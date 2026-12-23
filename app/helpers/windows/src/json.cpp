@@ -1,6 +1,7 @@
 #include "json.h"
 
 #include <cerrno>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -67,9 +68,13 @@ Value array() {
     return v;
 }
 
-Value object() {
+Value object(std::initializer_list<Field> fields) {
     Value v;
     v.type = Type::Obj;
+    for (const Field& field : fields) {
+        v.keys.push_back(field.key);
+        v.values.push_back(std::move(field.value));
+    }
     return v;
 }
 
@@ -137,16 +142,9 @@ private:
 
     bool hex4(uint32_t& out) {
         if (at_ + 4 > text_.size()) return false;
-        out = 0;
-        for (int k = 0; k < 4; ++k) {
-            char c = text_[at_++];
-            out <<= 4;
-            if (c >= '0' && c <= '9') out |= static_cast<uint32_t>(c - '0');
-            else if (c >= 'a' && c <= 'f') out |= static_cast<uint32_t>(c - 'a' + 10);
-            else if (c >= 'A' && c <= 'F') out |= static_cast<uint32_t>(c - 'A' + 10);
-            else return false;
-        }
-        return true;
+        const char* digits = text_.data() + at_;
+        at_ += 4;
+        return std::from_chars(digits, digits + 4, out, 16).ptr == digits + 4;
     }
 
     // After the opening quote.

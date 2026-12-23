@@ -1,7 +1,4 @@
-// The crash report: an unhandled exception, an invalid CRT parameter, a pure virtual call or an abort (std::terminate
-// among them) writes one line on stderr and a minidump of the threads' stacks into stderr's folder (helper.log's, when
-// the shell started the helper). The process then ends as it would have without it, so Windows Error Reporting still
-// sees the exception unless the error mode turned it off (the line says wer=off then).
+// The process ends as it would without the report, so Windows Error Reporting still sees the exception.
 #define NOMINMAX
 #include <windows.h>
 #include <dbghelp.h>
@@ -29,79 +26,19 @@ constexpr DWORD kFatalAppExit = 0x40000015;      // STATUS_FATAL_APP_EXIT, which
 constexpr auto kDumpType =
     static_cast<MINIDUMP_TYPE>(MiniDumpNormal | MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules);
 
-// Set once before any request runs; the report itself allocates nothing, since the heap may be what broke.
+// The report allocates nothing, so it formats with wsprintf: the heap may be what broke.
 HANDLE g_stderr = nullptr;
 WriteDumpFn g_write_dump = nullptr;
 wchar_t g_dir[MAX_PATH] = {};  // ends in a backslash; empty when stderr is not a file
 std::atomic<DWORD> g_reporter{0};
 thread_local const char* t_op = nullptr;
 
-struct Line {
-    char text[512];
-    size_t used = 0;
-
-    void add(const char* s) {
-        while (*s && used + 2 < sizeof text) text[used++] = *s++;
-    }
-    void add(const wchar_t* s) {
-        for (; *s && used + 2 < sizeof text; ++s) text[used++] = *s < 0x80 ? static_cast<char>(*s) : '?';
-    }
-    void hex(ULONG64 v, int digits = 1) {
-        char out[19];
-        int n = 0;
-        do {
-            out[n++] = "0123456789ABCDEF"[v & 0xF];
-            v >>= 4;
-        } while (v || n < digits);
-        add("0x");
-        while (n && used + 2 < sizeof text) text[used++] = out[--n];
-    }
-    void dec(ULONG64 v) {
-        char out[21];
-        int n = 0;
-        do {
-            out[n++] = static_cast<char>('0' + v % 10);
-            v /= 10;
-        } while (v);
-        while (n && used + 2 < sizeof text) text[used++] = out[--n];
-    }
-};
-
-void two_digits(wchar_t* at, unsigned v) {
-    at[0] = static_cast<wchar_t>(L'0' + v / 10 % 10);
-    at[1] = static_cast<wchar_t>(L'0' + v % 10);
-}
-
-// ac-helper-YYYYMMDD-HHMMSS-<pid>.dmp, which sorts by time.
-void dump_name(wchar_t (&name)[48]) {
-    SYSTEMTIME now;
-    GetLocalTime(&now);
-    std::wmemcpy(name, L"ac-helper-YYYYMMDD-HHMMSS-", 26);
-    two_digits(name + 10, now.wYear / 100);
-    two_digits(name + 12, now.wYear);
-    two_digits(name + 14, now.wMonth);
-    two_digits(name + 16, now.wDay);
-    two_digits(name + 19, now.wHour);
-    two_digits(name + 21, now.wMinute);
-    two_digits(name + 23, now.wSecond);
-    size_t at = 26;
-    wchar_t digits[12];
-    int n = 0;
-    for (DWORD pid = GetCurrentProcessId(); pid || !n; pid /= 10) digits[n++] = static_cast<wchar_t>(L'0' + pid % 10);
-    while (n) name[at++] = digits[--n];
-    std::wmemcpy(name + at, L".dmp", 5);
-}
-
-// g_dir followed by name; false when it does not fit.
 bool in_dir(const wchar_t* name, wchar_t (&path)[MAX_PATH]) {
-    size_t dir = std::wcslen(g_dir), length = std::wcslen(name);
-    if (dir + length + 1 > MAX_PATH) return false;
-    std::wmemcpy(path, g_dir, dir);
-    std::wmemcpy(path + dir, name, length + 1);
+    if (std::wcslen(g_dir) + std::wcslen(name) + 1 > MAX_PATH) return false;
+    wsprintfW(path, L"%s%s", g_dir, name);
     return true;
 }
 
-// Deletes the oldest dumps until fewer than kKeptDumps are left.
 void make_room() {
     wchar_t pattern[MAX_PATH];
     if (!in_dir(L"ac-helper-*.dmp", pattern)) return;
@@ -137,11 +74,14 @@ DWORD WINAPI write_dump(void* arg) {
     return 0;
 }
 
-// The dump's name once written, from a thread of its own (the faulting one may have little stack left).
+// From a thread of its own: the faulting one may have little stack left.
 bool dump(EXCEPTION_POINTERS* pointers, wchar_t (&name)[48]) {
     if (!g_dir[0] || !g_write_dump) return false;
     make_room();
-    dump_name(name);
+    SYSTEMTIME now;
+    GetLocalTime(&now);
+    wsprintfW(name, L"ac-helper-%04u%02u%02u-%02u%02u%02u-%lu.dmp", now.wYear, now.wMonth, now.wDay, now.wHour,
+              now.wMinute, now.wSecond, GetCurrentProcessId());
     wchar_t path[MAX_PATH];
     if (!in_dir(name, path)) return false;
     HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -159,19 +99,15 @@ bool dump(EXCEPTION_POINTERS* pointers, wchar_t (&name)[48]) {
     return job.written != FALSE;
 }
 
-void module_of(Line& line, void* address) {
+int module_of(char* text, void* address) {
     void* base = nullptr;
     wchar_t path[MAX_PATH];
-    if (!address || !RtlPcToFileHeader(address, &base) || !base ||
-        !GetModuleFileNameW(static_cast<HMODULE>(base), path, MAX_PATH)) {
-        line.add(" module=unknown");
-        return;
+    if (!RtlPcToFileHeader(address, &base) || !GetModuleFileNameW(static_cast<HMODULE>(base), path, MAX_PATH)) {
+        return wsprintfA(text, " module=unknown");
     }
     const wchar_t* name = std::wcsrchr(path, L'\\');
-    line.add(" module=");
-    line.add(name ? name + 1 : path);
-    line.add("+");
-    line.hex(static_cast<ULONG64>(static_cast<char*>(address) - static_cast<char*>(base)));
+    return wsprintfA(text, " module=%S+0x%IX", name ? name + 1 : path,
+                     static_cast<char*>(address) - static_cast<char*>(base));
 }
 
 void report(const char* reason, EXCEPTION_POINTERS* pointers) {
@@ -182,33 +118,23 @@ void report(const char* reason, EXCEPTION_POINTERS* pointers) {
         return;
     }
     const EXCEPTION_RECORD* record = pointers->ExceptionRecord;
-    Line line;
-    line.add("ac-helper: crash ");
-    line.add(reason);
-    line.add(" code=");
-    line.hex(record->ExceptionCode, 8);
-    line.add(" address=");
-    line.hex(reinterpret_cast<ULONG64>(record->ExceptionAddress));
-    module_of(line, record->ExceptionAddress);
-    if (record->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && record->NumberParameters >= 2) {
+    char line[1024];
+    int used = wsprintfA(line, "ac-helper: crash %s code=0x%08X address=0x%IX", reason, record->ExceptionCode,
+                         record->ExceptionAddress);
+    used += module_of(line + used, record->ExceptionAddress);
+    if (record->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
         ULONG_PTR how = record->ExceptionInformation[0];
-        line.add(how == 0 ? " read=" : how == 8 ? " execute=" : " write=");
-        line.hex(record->ExceptionInformation[1]);
+        used += wsprintfA(line + used, " %s=0x%IX", how == 0 ? "read" : how == 8 ? "execute" : "write",
+                          record->ExceptionInformation[1]);
     }
-    line.add(" thread=");
-    line.dec(me);
-    line.add(" op=");
-    line.add(t_op ? t_op : "none");
-    if (GetErrorMode() & SEM_NOGPFAULTERRORBOX) line.add(" wer=off");
     wchar_t name[48];
-    line.add(" dump=");
-    line.add(dump(pointers, name) ? name : L"none");
-    line.text[line.used++] = '\n';
+    used += wsprintfA(line + used, " thread=%lu op=%s%s", me, t_op ? t_op : "none",
+                      GetErrorMode() & SEM_NOGPFAULTERRORBOX ? " wer=off" : "");
+    used += wsprintfA(line + used, " dump=%S\n", dump(pointers, name) ? name : L"none");
     DWORD wrote = 0;
-    if (g_stderr) WriteFile(g_stderr, line.text, static_cast<DWORD>(line.used), &wrote, nullptr);
+    if (g_stderr) WriteFile(g_stderr, line, static_cast<DWORD>(used), &wrote, nullptr);
 }
 
-// A report from where the CRT gave up, with this place's context.
 __declspec(noinline) void report_here(const char* reason, DWORD code) {
     CONTEXT context = {};
     RtlCaptureContext(&context);

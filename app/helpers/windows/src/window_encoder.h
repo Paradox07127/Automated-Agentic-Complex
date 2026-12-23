@@ -1,7 +1,7 @@
-// The WGC worker feeds its scaled BGRA crop to a hardware-only asynchronous Media Foundation
-// transform. Input/output are independent key pictures, so a slow reader never needs a dropped frame.
+// Hardware H.264. Each picture is a key picture, so a slow reader never needs a dropped one.
 #pragma once
 #include <windows.h>
+#include <comdef.h>
 #include <strmif.h>
 #include <codecapi.h>
 #include <mfapi.h>
@@ -11,7 +11,6 @@
 #include <wrl/client.h>
 #include <algorithm>
 #include <atomic>
-#include <memory>
 #include <vector>
 
 #pragma comment(lib, "mfplat.lib")
@@ -57,13 +56,7 @@ class WindowEncoder {
             && SUCCEEDED(t->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive));
     }
 
-    void property(const GUID& key, VARTYPE type) {
-        VARIANT value{};
-        value.vt = type;
-        if (type == VT_BOOL) value.boolVal = VARIANT_TRUE;
-        else value.ulVal = 1;
-        codec_->SetValue(&key, &value);
-    }
+    void property(const GUID& key, _variant_t value) { codec_->SetValue(&key, &value); }
 
     bool activate(IMFActivate* factory, float quality) {
         if (FAILED(factory->ActivateObject(IID_PPV_ARGS(&encoder_)))) return false;
@@ -73,8 +66,8 @@ class WindowEncoder {
         if (FAILED(encoder_->GetAttributes(&attributes)) || FAILED(attributes->SetUINT32(MF_TRANSFORM_ASYNC_UNLOCK, TRUE))
             || FAILED(encoder_.As(&events_)) || FAILED(encoder_.As(&codec_))) return false;
         attributes->SetUINT32(MF_LOW_LATENCY, TRUE);
-        property(CODECAPI_AVLowLatencyMode, VT_BOOL);
-        property(CODECAPI_AVEncMPVGOPSize, VT_UI4);
+        property(CODECAPI_AVLowLatencyMode, true);
+        property(CODECAPI_AVEncMPVGOPSize, 1ul);
         const UINT rate = std::max(1000000u, static_cast<UINT>(width_ * height_ * (14.0 + quality * 30.0)));
         if (FAILED(MFCreateMediaType(&output)) || !type(output.Get(), MFVideoFormat_H264)
             || FAILED(output->SetUINT32(MF_MT_AVG_BITRATE, rate))
@@ -138,7 +131,7 @@ private:
             || FAILED(memory->Lock(&data, nullptr, nullptr))) return false;
         convert(bgra, data);
         memory->Unlock();
-        property(CODECAPI_AVEncVideoForceKeyFrame, VT_UI4);
+        property(CODECAPI_AVEncVideoForceKeyFrame, 1ul);
         const ULONGLONG now = GetTickCount64();
         if (!start_ms_) start_ms_ = now;
         return SUCCEEDED(memory->SetCurrentLength(bytes)) && SUCCEEDED(sample->AddBuffer(memory.Get()))
@@ -146,24 +139,16 @@ private:
             && SUCCEEDED(sample->SetSampleDuration(10000000 / fps_)) && SUCCEEDED(encoder_->ProcessInput(0, sample.Get(), 0));
     }
 
-    // Some devices send parameter sets only on their first sample or as the negotiated sequence header.
-    static unsigned nalUnits(const std::vector<BYTE>& data) {
-        unsigned units = 0;
-        for (size_t i = 0; i + 3 < data.size(); ++i) {
-            if (data[i] == 0 && data[i+1] == 0 && data[i+2] == 1) units |= 1u << (data[i+3] & 31);
-        }
-        return units;
-    }
-
-    // The sequence and picture parameter set units of an Annex B stream, each behind a 4-byte start code.
-    static std::vector<BYTE> parameterSets(const std::vector<BYTE>& data) {
+    // The bits of an Annex B stream's unit types; sets gets its parameter set units, each behind a 4-byte start code.
+    static unsigned nalUnits(const std::vector<BYTE>& data, std::vector<BYTE>& sets) {
         std::vector<size_t> starts;
         for (size_t i = 0; i + 3 < data.size(); ++i) {
             if (data[i] == 0 && data[i+1] == 0 && data[i+2] == 1) starts.push_back(i + 3);
         }
-        std::vector<BYTE> sets;
+        unsigned units = 0;
         for (size_t k = 0; k < starts.size(); ++k) {
             const unsigned type = data[starts[k]] & 31;
+            units |= 1u << type;
             if (type != 7 && type != 8) continue;
             size_t end = k + 1 < starts.size() ? starts[k + 1] - 3 : data.size();
             while (end > starts[k] && data[end - 1] == 0) --end;
@@ -171,7 +156,7 @@ private:
             sets.insert(sets.end(), code, code + 4);
             sets.insert(sets.end(), data.begin() + starts[k], data.begin() + end);
         }
-        return sets;
+        return units;
     }
 
     bool output(std::vector<BYTE>& data) {
@@ -197,12 +182,14 @@ private:
         data.assign(source, source + size);
         memory->Unlock();
         constexpr unsigned sets = (1u << 7) | (1u << 8);
-        const unsigned types = nalUnits(data);
+        std::vector<BYTE> own, unused;
+        const unsigned types = nalUnits(data, own);
         if (!(types & (1u << 5))) return false;
         if ((types & sets) == sets) {
-            prefix_ = parameterSets(data);
+            prefix_ = std::move(own);
             return true;
         }
+        // Some devices send parameter sets only on their first sample or as the negotiated sequence header.
         if (prefix_.empty()) {
             ComPtr<IMFMediaType> config;
             UINT32 length = 0;
@@ -210,7 +197,7 @@ private:
                 || FAILED(config->GetBlobSize(MF_MT_MPEG_SEQUENCE_HEADER, &length)) || !length || length > 65536) return false;
             prefix_.resize(length);
             if (FAILED(config->GetBlob(MF_MT_MPEG_SEQUENCE_HEADER, prefix_.data(), length, nullptr))
-                || (nalUnits(prefix_) & sets) != sets) return false;
+                || (nalUnits(prefix_, unused) & sets) != sets) return false;
         }
         data.insert(data.begin(), prefix_.begin(), prefix_.end());
         return true;

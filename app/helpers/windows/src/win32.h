@@ -1,5 +1,4 @@
-// Win32 helpers that more than one ops file uses: text conversion, process names and app ids,
-// and the on-screen window list.
+// Win32 helpers that more than one ops file uses.
 #pragma once
 
 #define NOMINMAX
@@ -9,10 +8,12 @@
 #include <propsys.h>
 #include <psapi.h>
 #include <shellapi.h>
+#include <tlhelp32.h>
 #include <windows.foundation.h>
 #include <winver.h>
 #include <wrl/client.h>
 #include <wrl/event.h>
+#include <wrl/wrappers/corewrappers.h>
 
 #include <cstdint>
 #include <cwchar>
@@ -26,47 +27,48 @@
 
 namespace win32 {
 
-// The dwExtraInfo of the input control.act sends, which input.watch skips: the Mac helper's marker cut to 32 bits, as
-// Raw Input reports it in a ULONG.
+
+// A null HANDLE is none, as CreateEventW and OpenProcess fail.
+using Handle = Microsoft::WRL::Wrappers::HandleT<Microsoft::WRL::Wrappers::HandleTraits::HANDLENullTraits>;
+
+// Null when pid is gone or may not be opened.
+inline Handle open_process(DWORD pid) { return Handle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)); }
+
+// dwExtraInfo of control.act's input, which input.watch skips: the Mac helper's marker cut to Raw Input's 32 bits.
 constexpr ULONG kInputMarker = 0x44464355;
 
 inline std::string utf8(const wchar_t* text, size_t length) {
-    if (length == 0) return {};
     int bytes = WideCharToMultiByte(CP_UTF8, 0, text, static_cast<int>(length), nullptr, 0, nullptr, nullptr);
-    std::string out(static_cast<size_t>(bytes > 0 ? bytes : 0), '\0');
-    if (bytes > 0) WideCharToMultiByte(CP_UTF8, 0, text, static_cast<int>(length), out.data(), bytes, nullptr, nullptr);
+    std::string out(static_cast<size_t>(bytes), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, text, static_cast<int>(length), out.data(), bytes, nullptr, nullptr);
     return out;
 }
 
 inline std::string utf8(const std::wstring& text) { return utf8(text.data(), text.size()); }
 
 inline std::wstring wide(const std::string& text) {
-    if (text.empty()) return {};
     int chars = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
-    std::wstring out(static_cast<size_t>(chars > 0 ? chars : 0), L'\0');
-    if (chars > 0) MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), out.data(), chars);
+    std::wstring out(static_cast<size_t>(chars), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), out.data(), chars);
     return out;
 }
 
-// Waits until operation completed, before deadline (a GetTickCount64 tick), then cancels it; false unless it completed.
+// deadline is a GetTickCount64 tick. False, the operation cancelled, unless it completed.
 template <typename T>
 bool await(ABI::Windows::Foundation::IAsyncOperation<T>* operation, ULONGLONG deadline) {
     namespace foundation = ABI::Windows::Foundation;
     Microsoft::WRL::ComPtr<foundation::IAsyncInfo> info;
     if (!operation || FAILED(operation->QueryInterface(IID_PPV_ARGS(&info)))) return false;
     // The handler may run after a timeout, so it shares the event.
-    std::shared_ptr<void> done(CreateEventW(nullptr, TRUE, FALSE, nullptr), [](HANDLE event) {
-        if (event) CloseHandle(event);
-    });
-    if (!done.get()) return false;
+    auto done = std::make_shared<Handle>(CreateEventW(nullptr, TRUE, FALSE, nullptr));
     auto handler = Microsoft::WRL::Callback<foundation::IAsyncOperationCompletedHandler<T>>(
         [done](foundation::IAsyncOperation<T>*, foundation::AsyncStatus) {
-            SetEvent(done.get());
+            SetEvent(done->Get());
             return S_OK;
         });
-    if (!handler || FAILED(operation->put_Completed(handler.Get()))) return false;
+    if (FAILED(operation->put_Completed(handler.Get()))) return false;
     ULONGLONG now = GetTickCount64();
-    if (WaitForSingleObject(done.get(), deadline > now ? static_cast<DWORD>(deadline - now) : 0) != WAIT_OBJECT_0) {
+    if (WaitForSingleObject(done->Get(), deadline > now ? static_cast<DWORD>(deadline - now) : 0) != WAIT_OBJECT_0) {
         info->Cancel();
         return false;
     }
@@ -74,27 +76,18 @@ bool await(ABI::Windows::Foundation::IAsyncOperation<T>* operation, ULONGLONG de
     return SUCCEEDED(info->get_Status(&status)) && status == foundation::AsyncStatus::Completed;
 }
 
-// COM for one op thread, joined to the multithreaded apartment; declare it before the objects it outlives.
-class Com {
-public:
-    Com() : hr_(CoInitializeEx(nullptr, COINIT_MULTITHREADED)) {}
-    ~Com() {
-        if (SUCCEEDED(hr_)) CoUninitialize();
-    }
-    Com(const Com&) = delete;
-    Com& operator=(const Com&) = delete;
-
-private:
-    HRESULT hr_;
+// Declare it before the COM objects it outlives.
+struct Com : Microsoft::WRL::Wrappers::RoInitializeWrapper {
+    Com() : RoInitializeWrapper(RO_INIT_MULTITHREADED) {}
 };
 
 inline json::Value rect(const RECT& r) {
-    json::Value v = json::object();
-    v.set("x", json::integer(r.left));
-    v.set("y", json::integer(r.top));
-    v.set("width", json::integer(r.right - r.left));
-    v.set("height", json::integer(r.bottom - r.top));
-    return v;
+    return json::object({
+        {"x", json::integer(r.left)},
+        {"y", json::integer(r.top)},
+        {"width", json::integer(r.right - r.left)},
+        {"height", json::integer(r.bottom - r.top)},
+    });
 }
 
 inline bool flag(const json::Value& params, const char* key) {
@@ -130,18 +123,10 @@ inline std::wstring lower(std::wstring text) {
     return text;
 }
 
-// This executable's path; empty when unreadable.
 inline std::wstring exe_path() {
-    std::wstring path(512, L'\0');
-    for (;;) {
-        DWORD length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
-        if (length == 0) return {};
-        if (length < path.size()) {
-            path.resize(length);
-            return path;
-        }
-        path.resize(path.size() * 2);
-    }
+    std::wstring path(32768, L'\0');
+    path.resize(GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size())));
+    return path;
 }
 
 struct ProcessUse {
@@ -150,22 +135,18 @@ struct ProcessUse {
     uint64_t working_set = 0;
 };
 
-// What a live process uses; nullopt when it is gone or unreadable.
+// nullopt when it is gone or unreadable.
 inline std::optional<ProcessUse> process_use(DWORD pid) {
-    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-    if (!process) return std::nullopt;
-    std::optional<ProcessUse> use;
+    Handle process = open_process(pid);
     DWORD code = 0;
     FILETIME created, exited, kernel, user;
     PROCESS_MEMORY_COUNTERS_EX2 memory{};
-    if (GetExitCodeProcess(process, &code) && code == STILL_ACTIVE &&
-        GetProcessTimes(process, &created, &exited, &kernel, &user) &&
-        GetProcessMemoryInfo(process, reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof memory)) {
-        use = ProcessUse{(ticks(kernel) + ticks(user)) * 100, static_cast<uint64_t>(memory.PrivateWorkingSetSize),
-                         static_cast<uint64_t>(memory.WorkingSetSize)};
+    if (!GetExitCodeProcess(process.Get(), &code) || code != STILL_ACTIVE ||
+        !GetProcessTimes(process.Get(), &created, &exited, &kernel, &user) ||
+        !GetProcessMemoryInfo(process.Get(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof memory)) {
+        return std::nullopt;
     }
-    CloseHandle(process);
-    return use;
+    return ProcessUse{(ticks(kernel) + ticks(user)) * 100, memory.PrivateWorkingSetSize, memory.WorkingSetSize};
 }
 
 inline std::wstring image_path(HANDLE process) {
@@ -178,12 +159,9 @@ inline std::wstring image_path(HANDLE process) {
 
 // The AUMID of a packaged app's process; empty for other processes.
 inline std::wstring package_app_id(HANDLE process) {
-    UINT32 length = 0;
-    if (GetApplicationUserModelId(process, &length, nullptr) != ERROR_INSUFFICIENT_BUFFER) return {};
-    std::wstring id(length, L'\0');
-    if (GetApplicationUserModelId(process, &length, id.data()) != ERROR_SUCCESS) return {};
-    id.resize(wcsnlen(id.c_str(), id.size()));
-    return id;
+    wchar_t id[APPLICATION_USER_MODEL_ID_MAX_LENGTH] = {};
+    UINT32 length = APPLICATION_USER_MODEL_ID_MAX_LENGTH;
+    return GetApplicationUserModelId(process, &length, id) == ERROR_SUCCESS ? id : std::wstring();
 }
 
 inline std::wstring file_description(const std::wstring& path) {
@@ -211,7 +189,7 @@ inline std::wstring file_description(const std::wstring& path) {
 
 // The AUMID of a packaged app, else the lower-case executable name.
 inline std::wstring app_id_of(HANDLE process, const std::wstring& exe) {
-    std::wstring id = process ? package_app_id(process) : std::wstring();
+    std::wstring id = package_app_id(process);
     return id.empty() ? lower(exe) : id;
 }
 
@@ -224,23 +202,25 @@ inline DWORD owner_pid(HWND hwnd) {
 // GetWindowTextW reads another process's caption without sending it a message, so a hung window cannot block this.
 inline std::string window_title(HWND hwnd) {
     wchar_t title[1024] = {};
-    int length = hwnd ? GetWindowTextW(hwnd, title, 1024) : 0;
-    return utf8(title, length > 0 ? static_cast<size_t>(length) : 0);
+    return utf8(title, static_cast<size_t>(GetWindowTextW(hwnd, title, 1024)));
 }
 
-// The AUMID the taskbar groups hwnd by: its own property (Chrome's, Edge's, a Store app's frame); empty without one.
+// Null without a window there.
+inline HWND root_at(POINT p) { return GetAncestor(WindowFromPoint(p), GA_ROOT); }
+inline HWND front_root() { return GetAncestor(GetForegroundWindow(), GA_ROOT); }
+
+// The AUMID the taskbar groups hwnd by (Chrome's, Edge's, a Store app's frame); empty without one.
 inline std::wstring window_app_id(HWND hwnd) {
     // PKEY_AppUserModel_ID, spelled out so that no library has to define it.
     constexpr PROPERTYKEY key = {{0x9f4c2855, 0x9f79, 0x4b39, {0xa8, 0xd0, 0xe1, 0xd4, 0x2d, 0xe1, 0xd5, 0xf3}}, 5};
     Com com;
-    IPropertyStore* store = nullptr;
+    Microsoft::WRL::ComPtr<IPropertyStore> store;
     std::wstring id;
     if (FAILED(SHGetPropertyStoreForWindow(hwnd, IID_PPV_ARGS(&store)))) return id;
     PROPVARIANT value;
     PropVariantInit(&value);
     if (SUCCEEDED(store->GetValue(key, &value)) && value.vt == VT_LPWSTR && value.pwszVal) id = value.pwszVal;
     PropVariantClear(&value);
-    store->Release();
     return id;
 }
 
@@ -248,7 +228,6 @@ struct App {
     json::Value name, app_id, path, launched_at;
 };
 
-// Names, app ids and paths of processes, each looked up once per op.
 class Apps {
 public:
     // exe: the executable name when the caller has it (a process this helper may not open still has one).
@@ -258,9 +237,7 @@ public:
         return apps_[pid] = look_up(pid, exe);
     }
 
-    // The app whose window hwnd is, a window of pid. ApplicationFrameHost.exe owns the windows of the Store apps: the
-    // name and app id are then the app's own, from the app's window inside (else, with titles, hwnd's title) and hwnd's
-    // AUMID.
+    // ApplicationFrameHost.exe owns the Store apps' windows: name and app id are those of the app inside.
     App of(HWND hwnd, DWORD pid, bool titles) {
         App app = get(pid);
         wchar_t type[32] = {};
@@ -275,23 +252,19 @@ public:
 private:
     App look_up(DWORD pid, std::wstring exe) {
         App app;
-        std::wstring path, id;
-        HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-        if (process) {
-            path = image_path(process);
-            FILETIME created, exited, kernel, user;
-            if (GetProcessTimes(process, &created, &exited, &kernel, &user)) {
-                app.launched_at = json::number(unix_seconds(created));
-            }
+        Handle process = open_process(pid);
+        const std::wstring path = image_path(process.Get());
+        FILETIME created, exited, kernel, user;
+        if (GetProcessTimes(process.Get(), &created, &exited, &kernel, &user)) {
+            app.launched_at = json::number(unix_seconds(created));
         }
         if (!path.empty()) {
             exe = base_name(path);
             app.path = json::str(utf8(path));
         }
-        if (process || !exe.empty()) id = app_id_of(process, exe);
-        if (process) CloseHandle(process);
+        const std::wstring id = app_id_of(process.Get(), exe);
         if (!id.empty()) app.app_id = json::str(utf8(id));
-        std::wstring name = path.empty() ? std::wstring() : description(path);
+        std::wstring name = description(path);
         if (name.empty()) name = stem(exe);
         if (!name.empty()) app.name = json::str(utf8(name));
         return app;
@@ -310,8 +283,7 @@ private:
 // The key is down now; every key reads up while another desktop (the lock screen, a UAC prompt) has the input.
 inline bool key_down(int vkey) { return (GetAsyncKeyState(vkey) & 0x8000) != 0; }
 
-// The bits of held, a set of modifier keys built from Raw Input, whose keys are still down: Raw Input never sees a
-// release that goes to another desktop. From the lowest bit: left and right Ctrl, Alt, Shift and Windows key.
+// Raw Input never sees a release that goes to another desktop. Bits: left and right Ctrl, Alt, Shift, Windows key.
 inline unsigned still_held(unsigned held) {
     unsigned bit = 1;
     for (int vkey : {VK_LCONTROL, VK_RCONTROL, VK_LMENU, VK_RMENU, VK_LSHIFT, VK_RSHIFT, VK_LWIN, VK_RWIN}) {
@@ -354,14 +326,13 @@ struct Window {
     double alpha;
 };
 
-// Visible, uncloaked top-level windows that are neither minimized, the desktop nor click-through, front to back.
+// Front to back, without the desktop and minimized, cloaked and click-through windows.
 inline std::vector<Window> screen_windows() {
     std::vector<Window> found;
     EnumWindows([](HWND hwnd, LPARAM into) -> BOOL {
         if (!IsWindowVisible(hwnd) || IsIconic(hwnd) || is_cloaked(hwnd) || is_desktop(hwnd)) return TRUE;
         LONG_PTR ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        // Windows' hit testing passes through a layered WS_EX_TRANSPARENT window (an overlay, another window's drop
-        // shadow): it covers nothing and nothing stands on it.
+        // Windows' hit testing passes through it (an overlay, another window's drop shadow).
         if ((ex & WS_EX_LAYERED) && (ex & WS_EX_TRANSPARENT)) return TRUE;
         DWORD pid = owner_pid(hwnd);
         RECT r = frame_rect(hwnd);
@@ -378,24 +349,36 @@ inline std::vector<Window> screen_windows() {
     return found;
 }
 
-// The process's start in FILETIME ticks, or UINT64_MAX when it cannot be read.
+struct Process {
+    DWORD pid, parent;
+    std::wstring exe;
+};
+
+inline std::vector<Process> processes() {
+    std::vector<Process> found;
+    Microsoft::WRL::Wrappers::FileHandle snapshot(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0));
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof entry;
+    for (BOOL more = Process32FirstW(snapshot.Get(), &entry); more; more = Process32NextW(snapshot.Get(), &entry)) {
+        found.push_back({entry.th32ProcessID, entry.th32ParentProcessID, entry.szExeFile});
+    }
+    return found;
+}
+
+// In FILETIME ticks; UINT64_MAX when unreadable.
 inline uint64_t started(DWORD pid) {
-    uint64_t at = UINT64_MAX;
-    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-    if (!process) return at;
     FILETIME created, exited, kernel, user;
-    if (GetProcessTimes(process, &created, &exited, &kernel, &user)) at = ticks(created);
-    CloseHandle(process);
-    return at;
+    return GetProcessTimes(open_process(pid).Get(), &created, &exited, &kernel, &user) ? ticks(created) : UINT64_MAX;
 }
 
 inline json::Value window_json(const Window& w, bool titles, Apps& apps) {
-    json::Value v = json::object();
-    v.set("window_id", handle_id(w.hwnd));
-    v.set("pid", json::integer(w.pid));
-    v.set("bounds", rect(w.bounds));
-    v.set("layer", json::integer(w.layer));
-    v.set("alpha", json::number(w.alpha));
+    json::Value v = json::object({
+        {"window_id", handle_id(w.hwnd)},
+        {"pid", json::integer(w.pid)},
+        {"bounds", rect(w.bounds)},
+        {"layer", json::integer(w.layer)},
+        {"alpha", json::number(w.alpha)},
+    });
     const App app = apps.of(w.hwnd, w.pid, titles);
     v.set("app_id", app.app_id);
     if (titles) {

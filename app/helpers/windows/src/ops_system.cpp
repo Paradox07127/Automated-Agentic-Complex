@@ -1,17 +1,15 @@
-// system.usage: the machine's CPU, memory and GPU, and what each listed pid uses with the processes under it. The GPU
-// is the one DXGI lists first for high performance, the adapter the renderer draws on (device.cpp).
+// system.usage. The GPU is the one DXGI lists first for high performance, which the renderer draws on (device.cpp).
 #define NOMINMAX
 #include <windows.h>
 #include <dxgi1_6.h>
 #include <pdh.h>
 #include <pdhmsg.h>
 #include <psapi.h>
-#include <tlhelp32.h>
 #include <wrl/client.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
-#include <cstdio>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -54,14 +52,12 @@ const std::optional<Adapter>& adapter() {
     return found;
 }
 
-// The pid of an instance named pid_<pid>_..., else 0.
 DWORD instance_pid(const std::wstring& name) {
     if (name.compare(0, 4, L"pid_") != 0) return 0;
     return static_cast<DWORD>(std::wcstoul(name.c_str() + 4, nullptr, 10));
 }
 
-// Each process that is a root or has one above it, with the nearest such root; a parent loop, a chain past 256 levels or
-// a parent younger than its child (the pid of one that has exited, used again) ends without one.
+// The nearest root above each process; a parent younger than its child is a reused pid.
 std::map<DWORD, DWORD> owners(const std::map<DWORD, DWORD>& parents, const std::set<DWORD>& roots) {
     std::map<DWORD, DWORD> memo;  // 0: none
     std::map<DWORD, DWORD> owner;
@@ -96,21 +92,7 @@ std::map<DWORD, DWORD> owners(const std::map<DWORD, DWORD>& parents, const std::
     return owner;
 }
 
-std::map<DWORD, DWORD> parent_table(std::map<DWORD, std::string>& names) {
-    std::map<DWORD, DWORD> table;
-    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snapshot == INVALID_HANDLE_VALUE) return table;
-    PROCESSENTRY32W entry{};
-    entry.dwSize = sizeof entry;
-    for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
-        names[entry.th32ProcessID] = utf8(entry.szExeFile);
-        table[entry.th32ProcessID] = entry.th32ParentProcessID;
-    }
-    CloseHandle(snapshot);
-    return table;
-}
-
-// A counter's raw values by instance; empty when unreadable.
+// Empty when unreadable.
 std::vector<std::pair<std::wstring, int64_t>> raw_values(PDH_HCOUNTER counter) {
     std::vector<std::pair<std::wstring, int64_t>> values;
     DWORD bytes = 0, count = 0;
@@ -127,7 +109,7 @@ std::vector<std::pair<std::wstring, int64_t>> raw_values(PDH_HCOUNTER counter) {
     return values;
 }
 
-// The dedicated GPU memory in use on the whole adapter and by each process, in bytes, as of now.
+// Dedicated, in bytes.
 struct GpuMemory {
     std::optional<uint64_t> adapter;
     std::map<DWORD, uint64_t> by_pid;
@@ -198,15 +180,18 @@ std::optional<std::vector<GpuEngineUse>> gpu_engine_use() {
     return last;
 }
 
-// A listed pid whose process is gone, or that this helper may not open, is left out. GPU use is the busiest engine of
-// the adapter: the whole adapter's from every process on it, each process's from its own counters.
+// The busiest engine: the adapter's from every process on it, each process's from its own counters.
 Outcome system_usage(const json::Value& params) {
     std::vector<DWORD> listed;
     for (const json::Value& pid : params.get("pids")->values) {
         if (pid.i <= static_cast<int64_t>(MAXDWORD)) listed.push_back(static_cast<DWORD>(pid.i));
     }
     std::map<DWORD, std::string> names;
-    const auto parents = parent_table(names);
+    std::map<DWORD, DWORD> parents;
+    for (const Process& process : processes()) {
+        names[process.pid] = utf8(process.exe);
+        parents[process.pid] = process.parent;
+    }
     const auto owner = owners(parents, std::set<DWORD>(listed.begin(), listed.end()));
     const std::optional<Adapter>& gpu = adapter();
     std::optional<std::vector<GpuEngineUse>> engines = gpu ? gpu_engine_use() : std::nullopt;
@@ -250,48 +235,42 @@ Outcome system_usage(const json::Value& params) {
 
     json::Value usage = json::array();
     for (const auto& [pid, reading] : readings) {
-        json::Value entry = json::object();
-        entry.set("pid", json::integer(pid));
-        entry.set("root_pid", json::integer(owner.at(pid)));
-        entry.set("parent_pid", json::integer(parents.at(pid)));
-        entry.set("name", json::str(names.at(pid)));
-        entry.set("cpu_time_ns", json::integer(static_cast<int64_t>(reading.cpu)));
-        entry.set("memory_bytes", json::integer(static_cast<int64_t>(reading.memory)));
-        entry.set("gpu_percent", engines ? json::number(busiest(reading.engines)) : json::null());
-        entry.set("gpu_memory_bytes", memory.adapter ? json::integer(static_cast<int64_t>(reading.gpu_memory)) : json::null());
-        usage.push(std::move(entry));
+        usage.push(json::object({
+            {"pid", json::integer(pid)},
+            {"root_pid", json::integer(owner.at(pid))},
+            {"parent_pid", json::integer(parents.at(pid))},
+            {"name", json::str(names.at(pid))},
+            {"cpu_time_ns", json::integer(static_cast<int64_t>(reading.cpu))},
+            {"memory_bytes", json::integer(static_cast<int64_t>(reading.memory))},
+            {"gpu_percent", engines ? json::number(busiest(reading.engines)) : json::null()},
+            {"gpu_memory_bytes", memory.adapter ? json::integer(static_cast<int64_t>(reading.gpu_memory)) : json::null()},
+        }));
     }
 
-    json::Value result = json::object();
-    LARGE_INTEGER counter{}, frequency{};
-    QueryPerformanceCounter(&counter);
-    QueryPerformanceFrequency(&frequency);
-    result.set("at_ns", json::integer(static_cast<int64_t>(
-        static_cast<double>(counter.QuadPart) * 1e9 / static_cast<double>(frequency.QuadPart))));
+    const auto now = std::chrono::steady_clock::now().time_since_epoch();
     FILETIME idle{}, kernel{}, user{};
-    uint64_t total = 0, busy = 0;
-    if (GetSystemTimes(&idle, &kernel, &user)) {  // kernel time includes idle time
-        total = (ticks(kernel) + ticks(user)) * 100;
-        busy = total - ticks(idle) * 100;
-    }
-    result.set("cpu_busy_ns", json::integer(static_cast<int64_t>(busy)));
-    result.set("cpu_total_ns", json::integer(static_cast<int64_t>(total)));
+    GetSystemTimes(&idle, &kernel, &user);
+    const uint64_t total = (ticks(kernel) + ticks(user)) * 100;  // kernel time includes idle time
     MEMORYSTATUSEX status{};
     status.dwLength = sizeof status;
     GlobalMemoryStatusEx(&status);
-    result.set("memory_total_bytes", json::integer(static_cast<int64_t>(status.ullTotalPhys)));
-    result.set("memory_used_bytes", json::integer(static_cast<int64_t>(status.ullTotalPhys - status.ullAvailPhys)));
+    json::Value card = json::null();
     if (gpu) {
-        json::Value g = json::object();
-        g.set("app_percent", engines ? json::number(busiest(app_engines)) : json::null());
-        g.set("busy_percent", engines ? json::number(busiest(adapter_engines)) : json::null());
-        bool vram = memory.adapter.has_value();
-        g.set("memory_total_bytes", vram ? json::integer(static_cast<int64_t>(gpu->dedicated)) : json::null());
-        g.set("memory_used_bytes", vram ? json::integer(static_cast<int64_t>(*memory.adapter)) : json::null());
-        result.set("gpu", std::move(g));
-    } else {
-        result.set("gpu", json::null());
+        const bool vram = memory.adapter.has_value();
+        card = json::object({
+            {"app_percent", engines ? json::number(busiest(app_engines)) : json::null()},
+            {"busy_percent", engines ? json::number(busiest(adapter_engines)) : json::null()},
+            {"memory_total_bytes", vram ? json::integer(static_cast<int64_t>(gpu->dedicated)) : json::null()},
+            {"memory_used_bytes", vram ? json::integer(static_cast<int64_t>(*memory.adapter)) : json::null()},
+        });
     }
-    result.set("usage", std::move(usage));
-    return success(std::move(result));
+    return success(json::object({
+        {"at_ns", json::integer(std::chrono::duration_cast<std::chrono::nanoseconds>(now).count())},
+        {"cpu_busy_ns", json::integer(static_cast<int64_t>(total - ticks(idle) * 100))},
+        {"cpu_total_ns", json::integer(static_cast<int64_t>(total))},
+        {"memory_total_bytes", json::integer(static_cast<int64_t>(status.ullTotalPhys))},
+        {"memory_used_bytes", json::integer(static_cast<int64_t>(status.ullTotalPhys - status.ullAvailPhys))},
+        {"gpu", std::move(card)},
+        {"usage", std::move(usage)},
+    }));
 }

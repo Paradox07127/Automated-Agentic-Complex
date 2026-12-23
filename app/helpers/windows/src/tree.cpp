@@ -1,4 +1,3 @@
-// The window tree control.observe, ax.window_tree and ax.window_text share (tree.h).
 #include "tree.h"
 
 #include <algorithm>
@@ -8,7 +7,8 @@
 namespace tree {
 namespace {
 
-using uia::cached_flag;
+using uia::cached_bool;
+using uia::cached_int;
 using uia::elements;
 using uia::Reads;
 
@@ -20,13 +20,11 @@ constexpr ULONGLONG kWalkMs = c12_generated::limits::control_observe_walk_ms;
 constexpr ULONGLONG kSplitMs = 1500;
 constexpr int kOwnerDepth = 32;  // ancestors searched for an element's line
 
-// A container with more than over child lines shows its first head and last tail children and the pinned ones, and
-// one unnumbered line for each run of the others.
+// Of more than over children only the first head, the last tail and the pinned ones show.
 struct Cut {
     size_t over = SIZE_MAX, head = 0, tail = 0;
 };
 
-// The window's lines whole, then with the middle of runs of over 30 siblings left out, then of over 12.
 constexpr Cut kCuts[] = {Cut(), {30, 20, 5}, {12, 8, 2}};
 
 // AXStaticText -> static text.
@@ -72,7 +70,6 @@ std::pair<std::string, std::string> describe(const Node& node, const Text& text)
     return {head, tail};
 }
 
-// The types the walk gives no line when they have nothing of their own (Rules).
 bool structural(CONTROLTYPEID type) {
     return type == UIA_PaneControlTypeId || type == UIA_GroupControlTypeId || type == UIA_CustomControlTypeId ||
            type == UIA_ImageControlTypeId || type == UIA_DataItemControlTypeId ||
@@ -84,9 +81,7 @@ std::string trimmed(const std::string& text) {
     return start == std::string::npos ? std::string() : text.substr(start, end - start + 1);
 }
 
-// A Text or Image control without children whose every name, description and value is in the name of the line it goes
-// under, when that line can be pressed (a web button "Send" over a text "Send"). Under a line that cannot, such as the
-// window's, a short text would vanish into any longer name.
+// A web button "Send" over a text "Send"; only under a line that can be pressed, else short texts would vanish.
 bool repeats_parent(const Item& item, bool childless, size_t parent, const Items& items) {
     if (!childless || parent == kNone || !items.items[parent].press ||
         (item.type != UIA_TextControlTypeId && item.type != UIA_ImageControlTypeId)) {
@@ -105,70 +100,6 @@ bool repeats_parent(const Item& item, bool childless, size_t parent, const Items
     return any;
 }
 
-// UIA thread only: cached IUIAutomationCacheRequest, condition and walker objects reused across calls.
-struct TreeCaches {
-    std::map<std::pair<bool, int>, ComPtr<IUIAutomationCacheRequest>> requests;
-    ComPtr<IUIAutomationCacheRequest> runtime_id;
-    ComPtr<IUIAutomationCacheRequest> values_cache;
-    ComPtr<IUIAutomationCondition> values_cond;
-    ComPtr<IUIAutomationCondition> worded_cond;
-    ComPtr<IUIAutomationTreeWalker> control_walker;
-};
-
-TreeCaches g_tree_caches;
-
-IUIAutomationCacheRequest* runtime_id_cache(IUIAutomation* automation) {
-    TreeCaches& caches = g_tree_caches;
-    if (!caches.runtime_id) {
-        ComPtr<IUIAutomationCacheRequest> cache;
-        if (SUCCEEDED(automation->CreateCacheRequest(&cache)) && cache &&
-            SUCCEEDED(cache->put_TreeScope(TreeScope_Element)) &&
-            SUCCEEDED(cache->AddProperty(UIA_RuntimeIdPropertyId))) {
-            caches.runtime_id = cache;
-        }
-    }
-    return caches.runtime_id.Get();
-}
-
-IUIAutomationTreeWalker* control_walker(IUIAutomation* automation) {
-    TreeCaches& caches = g_tree_caches;
-    if (!caches.control_walker) automation->get_ControlViewWalker(&caches.control_walker);
-    return caches.control_walker.Get();
-}
-
-bool cached_int(IUIAutomationElement* element, PROPERTYID property, int& out) {
-    VARIANT value;
-    VariantInit(&value);
-    bool found = SUCCEEDED(element->GetCachedPropertyValue(property, &value)) && value.vt == VT_I4;
-    if (found) out = value.lVal;
-    VariantClear(&value);
-    return found;
-}
-
-}  // namespace
-
-bool cached_bool(IUIAutomationElement* element, PROPERTYID property, bool& out) {
-    VARIANT value;
-    VariantInit(&value);
-    bool found = SUCCEEDED(element->GetCachedPropertyValue(property, &value)) && value.vt == VT_BOOL;
-    if (found) out = value.boolVal != VARIANT_FALSE;
-    VariantClear(&value);
-    return found;
-}
-
-std::wstring cached_wide(IUIAutomationElement* element, PROPERTYID property) {
-    VARIANT value;
-    VariantInit(&value);
-    std::wstring text;
-    if (SUCCEEDED(element->GetCachedPropertyValue(property, &value)) && value.vt == VT_BSTR && value.bstrVal) {
-        text.assign(value.bstrVal, SysStringLen(value.bstrVal));
-    }
-    VariantClear(&value);
-    return text;
-}
-
-namespace {
-
 std::vector<ComPtr<IUIAutomationElement>> children(IUIAutomationElement* element) {
     ComPtr<IUIAutomationElementArray> found;
     if (FAILED(element->GetCachedChildren(&found))) return {};
@@ -179,8 +110,7 @@ bool text_control(CONTROLTYPEID type) {
     return type == UIA_EditControlTypeId || type == UIA_DocumentControlTypeId || type == UIA_ComboBoxControlTypeId;
 }
 
-// The element's line and the children to walk: a list's on-screen items only, when some are off screen. A Text
-// control's name is its value, as AXStaticText's value is its text. Caller has already verified !secure.
+// Of a list with items off screen, kids are the others. The caller has checked !secure.
 Node build_node(IUIAutomationElement* element, const uia::Info& info, const std::string& at,
                 const std::map<std::string, std::string>& values,
                 const std::vector<ComPtr<IUIAutomationElement>>* override_children,
@@ -197,20 +127,14 @@ Node build_node(IUIAutomationElement* element, const uia::Info& info, const std:
         auto found = values.find(at);
         if (found != values.end()) node.value = found->second;
     }
-    int state = 0;
-    bool selected = false;
     std::string switched = tree::state(element, type);
     if (!switched.empty()) node.value = switched;
     // A toggle button or switch, which UIA calls a Button, is AppKit's check box.
     if (!switched.empty() && type == UIA_ButtonControlTypeId) node.role = "AXCheckBox";
-    if (type != UIA_RadioButtonControlTypeId && type != UIA_TabItemControlTypeId &&
-        cached_bool(element, UIA_SelectionItemIsSelectedPropertyId, selected)) {
-        node.selected = selected;
-    }
-    if (cached_int(element, UIA_ExpandCollapseExpandCollapseStatePropertyId, state) &&
-        state != ExpandCollapseState_LeafNode) {
-        node.expanded = state == ExpandCollapseState_Collapsed ? 0 : 1;
-    }
+    node.selected = type != UIA_RadioButtonControlTypeId && type != UIA_TabItemControlTypeId &&
+                    cached_bool(element, UIA_SelectionItemIsSelectedPropertyId) == true;
+    std::optional<int> state = cached_int(element, UIA_ExpandCollapseExpandCollapseStatePropertyId);
+    if (state && state != ExpandCollapseState_LeafNode) node.expanded = state != ExpandCollapseState_Collapsed;
     if (override_children) {
         kids = *override_children;
     } else {
@@ -268,7 +192,7 @@ std::vector<std::pair<size_t, size_t>> common_lines(const std::vector<std::strin
     return pairs;
 }
 
-// The lines of items in preorder with cut; a line that does not fit max_lines or max_scalars ends them, truncated.
+// A line that does not fit max_lines or max_scalars ends the lines, truncated.
 Walked render(const Items& items, const Text& text, size_t max_lines, size_t max_scalars, const Cut& cut,
               const std::vector<bool>& pinned) {
     Walked out;
@@ -329,11 +253,10 @@ Walked render(const Items& items, const Text& text, size_t max_lines, size_t max
     return out;
 }
 
-// The item whose line is element's or its nearest ancestor's; kNone when none of them is in items.
 size_t item_of(IUIAutomation* automation, ComPtr<IUIAutomationElement> element, const Items& items,
                IUIAutomationCacheRequest* cache, Reads& reads) {
-    IUIAutomationTreeWalker* walker = control_walker(automation);
-    if (!element || !walker || !cache) return kNone;
+    ComPtr<IUIAutomationTreeWalker> walker;
+    if (FAILED(automation->get_ControlViewWalker(&walker))) return kNone;
     for (int depth = 0; element && depth < kOwnerDepth; ++depth) {
         auto found = items.keys.find(key(element.Get()));
         if (found != items.keys.end()) return found->second;
@@ -344,7 +267,6 @@ size_t item_of(IUIAutomation* automation, ComPtr<IUIAutomationElement> element, 
     return kNone;
 }
 
-// An element of a cached subtree.
 struct Cached {
     ComPtr<IUIAutomationElement> element;
     size_t parent = kNone;
@@ -372,10 +294,7 @@ std::vector<Cached> cached_subtree(IUIAutomationElement* root) {
     return nodes;
 }
 
-// The text of each Document control of nodes that values holds no text of, through its TextPattern first
-// (uia::value_text), until the walk that began at started has taken kWalkMs. A Document's text holds its descendants'
-// text, so one with a password control under it keeps no text; it and one neither pattern gave a text of go in unread.
-// False when the time ran out or UIA did not answer in time.
+// A Document's text holds its descendants', so one over a password control keeps none. False when out of time.
 bool read_documents(const std::vector<Cached>& nodes, DWORD pid, ULONGLONG started, bool skip_live,
                     std::map<std::string, std::string>& values, std::set<std::string>& unread) {
     bool complete = !skip_live;
@@ -390,10 +309,8 @@ bool read_documents(const std::vector<Cached>& nodes, DWORD pid, ULONGLONG start
         }
         auto found = values.find(at);
         if (found != values.end() && !found->second.empty()) continue;
-        bool has_text = false, has_value = false;
-        bool known_text = cached_bool(node.element.Get(), UIA_IsTextPatternAvailablePropertyId, has_text);
-        bool known_value = cached_bool(node.element.Get(), UIA_IsValuePatternAvailablePropertyId, has_value);
-        if (known_text && !has_text && known_value && !has_value) {
+        if (cached_bool(node.element.Get(), UIA_IsTextPatternAvailablePropertyId) == false &&
+            cached_bool(node.element.Get(), UIA_IsValuePatternAvailablePropertyId) == false) {
             unread.insert(at);
             continue;
         }
@@ -401,8 +318,7 @@ bool read_documents(const std::vector<Cached>& nodes, DWORD pid, ULONGLONG start
             complete = false;
             continue;
         }
-        Reads reads;
-        reads.pid = pid;
+        Reads reads{pid};
         uia::Info info;
         info.type = node.type;
         bool missed = false;
@@ -420,167 +336,85 @@ bool read_documents(const std::vector<Cached>& nodes, DWORD pid, ULONGLONG start
 }  // namespace
 
 std::string state(IUIAutomationElement* element, CONTROLTYPEID type) {
-    int toggled = 0;
-    bool selected = false;
     // An element without the pattern may still answer the property's default, indeterminate.
-    if (cached_flag(element, UIA_IsTogglePatternAvailablePropertyId) &&
-        cached_int(element, UIA_ToggleToggleStatePropertyId, toggled)) {
-        return std::to_string(toggled);
+    if (cached_bool(element, UIA_IsTogglePatternAvailablePropertyId) == true) {
+        if (auto toggled = cached_int(element, UIA_ToggleToggleStatePropertyId)) return std::to_string(*toggled);
     }
-    if ((type == UIA_RadioButtonControlTypeId || type == UIA_TabItemControlTypeId) &&
-        cached_bool(element, UIA_SelectionItemIsSelectedPropertyId, selected)) {
-        return selected ? "1" : "0";
+    if (type == UIA_RadioButtonControlTypeId || type == UIA_TabItemControlTypeId) {
+        if (auto selected = cached_bool(element, UIA_SelectionItemIsSelectedPropertyId)) return *selected ? "1" : "0";
     }
     return {};
 }
 
-ComPtr<IUIAutomationCacheRequest> cache_request(IUIAutomation* automation, bool observe, TreeScope scope) {
-    TreeCaches& caches = g_tree_caches;
-    auto key_pair = std::make_pair(observe, static_cast<int>(scope));
-    auto found = caches.requests.find(key_pair);
-    if (found != caches.requests.end()) return found->second;
-    ComPtr<IUIAutomationCacheRequest> cache;
-    if (FAILED(automation->CreateCacheRequest(&cache)) || !cache) return nullptr;
-    cache->put_TreeScope(scope);
-    // The control view, and a password control that is no control element: it comes in to be left out with what is
-    // under it, which the control view would bring up in its place.
-    ComPtr<IUIAutomationCondition> control_view, password, either;
-    VARIANT yes;
-    VariantInit(&yes);
-    yes.vt = VT_BOOL;
-    yes.boolVal = VARIANT_TRUE;
-    if (FAILED(automation->get_ControlViewCondition(&control_view)) || !control_view ||
-        !(password = uia::condition(automation, UIA_IsPasswordPropertyId, yes)) ||
-        FAILED(automation->CreateOrCondition(control_view.Get(), password.Get(), &either)) || !either ||
-        FAILED(cache->put_TreeFilter(either.Get()))) {
+ComPtr<IUIAutomationCacheRequest> cache_request(IUIAutomation* automation, TreeScope scope) {
+    static std::map<TreeScope, ComPtr<IUIAutomationCacheRequest>> made;
+    ComPtr<IUIAutomationCacheRequest>& kept = made[scope];
+    if (kept) return kept;
+    // What is under a password control that is no control element would come up in its place: it is in to be left out.
+    uia::Condition control_view;
+    automation->get_ControlViewCondition(&control_view);
+    uia::Condition seen =
+        uia::any_of(automation, {control_view, uia::condition(automation, UIA_IsPasswordPropertyId, true)});
+    ComPtr<IUIAutomationCacheRequest> cache = uia::make_cache(
+        automation, {UIA_ControlTypePropertyId, UIA_NamePropertyId, UIA_HelpTextPropertyId, UIA_ClassNamePropertyId,
+                     UIA_IsPasswordPropertyId, UIA_IsEnabledPropertyId, UIA_IsOffscreenPropertyId,
+                     UIA_RuntimeIdPropertyId, UIA_ToggleToggleStatePropertyId, UIA_IsTogglePatternAvailablePropertyId,
+                     UIA_SelectionItemIsSelectedPropertyId, UIA_ExpandCollapseExpandCollapseStatePropertyId,
+                     UIA_ValueIsReadOnlyPropertyId, UIA_FrameworkIdPropertyId, UIA_BoundingRectanglePropertyId,
+                     UIA_IsInvokePatternAvailablePropertyId, UIA_IsExpandCollapsePatternAvailablePropertyId,
+                     UIA_IsSelectionItemPatternAvailablePropertyId, UIA_IsValuePatternAvailablePropertyId,
+                     UIA_IsTextPatternAvailablePropertyId});
+    if (!seen || !cache || FAILED(cache->put_TreeFilter(seen.Get())) || FAILED(cache->put_TreeScope(scope))) {
         return nullptr;
     }
-    for (PROPERTYID id : {UIA_ControlTypePropertyId, UIA_NamePropertyId, UIA_HelpTextPropertyId,
-                          UIA_ClassNamePropertyId, UIA_IsPasswordPropertyId, UIA_IsEnabledPropertyId,
-                          UIA_IsOffscreenPropertyId, UIA_RuntimeIdPropertyId, UIA_ToggleToggleStatePropertyId,
-                          UIA_IsTogglePatternAvailablePropertyId, UIA_SelectionItemIsSelectedPropertyId,
-                          UIA_ExpandCollapseExpandCollapseStatePropertyId, UIA_ValueIsReadOnlyPropertyId,
-                          UIA_FrameworkIdPropertyId}) {
-        cache->AddProperty(id);
-    }
-    if (observe) {
-        for (PROPERTYID id : {UIA_BoundingRectanglePropertyId, UIA_IsInvokePatternAvailablePropertyId,
-                              UIA_IsExpandCollapsePatternAvailablePropertyId,
-                              UIA_IsSelectionItemPatternAvailablePropertyId, UIA_IsValuePatternAvailablePropertyId,
-                              UIA_IsTextPatternAvailablePropertyId}) {
-            cache->AddProperty(id);
-        }
-    }
-    caches.requests.emplace(key_pair, cache);
-    return cache;
+    return kept = cache;
 }
 
 std::string key(IUIAutomationElement* element) {
-    VARIANT value;
-    VariantInit(&value);
-    std::string made;
-    if (SUCCEEDED(element->GetCachedPropertyValue(UIA_RuntimeIdPropertyId, &value)) &&
-        value.vt == (VT_ARRAY | VT_I4)) {
-        made = uia::runtime_key(value.parray);  // takes the array
-        value.vt = VT_EMPTY;
-    }
-    VariantClear(&value);
-    return made;
+    _variant_t value = uia::cached(element, UIA_RuntimeIdPropertyId);
+    // runtime_key takes the array.
+    return value.vt == (VT_ARRAY | VT_I4) ? uia::runtime_key(value.Detach().parray) : std::string();
 }
 
 PATTERNID press_pattern(IUIAutomationElement* element) {
-    int state = 0;
-    if (cached_flag(element, UIA_IsInvokePatternAvailablePropertyId)) return UIA_InvokePatternId;
-    if (cached_flag(element, UIA_IsTogglePatternAvailablePropertyId)) return UIA_TogglePatternId;
-    if (cached_flag(element, UIA_IsExpandCollapsePatternAvailablePropertyId) &&
-        !(cached_int(element, UIA_ExpandCollapseExpandCollapseStatePropertyId, state) &&
-          state == ExpandCollapseState_LeafNode)) {
+    auto has = [&](PROPERTYID property) { return cached_bool(element, property) == true; };
+    if (has(UIA_IsInvokePatternAvailablePropertyId)) return UIA_InvokePatternId;
+    if (has(UIA_IsTogglePatternAvailablePropertyId)) return UIA_TogglePatternId;
+    if (has(UIA_IsExpandCollapsePatternAvailablePropertyId) &&
+        cached_int(element, UIA_ExpandCollapseExpandCollapseStatePropertyId) != ExpandCollapseState_LeafNode) {
         return UIA_ExpandCollapsePatternId;
     }
-    if (cached_flag(element, UIA_IsSelectionItemPatternAvailablePropertyId)) return UIA_SelectionItemPatternId;
-    return 0;
+    return has(UIA_IsSelectionItemPatternAvailablePropertyId) ? UIA_SelectionItemPatternId : 0;
 }
 
 namespace {
 
-// The values of the text controls of root's subtree that are no password control (uia::secure), by element key, in
-// one more call: a password control's value is never asked for, nor that of a Document whose Name or HelpText holds a
-// keyword, which read_documents reads. The condition matches secure_words() as substrings, as UIA has no word match:
-// the fields it leaves out for one ("Shipping") are found in one more call and read one by one when secure() lets
-// them. False when UIA did not answer.
+// No password control's value is asked for. UIA matches words as substrings: "Shipping" is then read on its own.
 bool read_values(IUIAutomation* automation, IUIAutomationElement* root, uia::Reads& reads,
                  std::map<std::string, std::string>& values) {
-    TreeCaches& caches = g_tree_caches;
-    if (!caches.values_cache) {
-        ComPtr<IUIAutomationCacheRequest> cache;
-        if (FAILED(automation->CreateCacheRequest(&cache)) || !cache) return false;
-        cache->AddProperty(UIA_RuntimeIdPropertyId);
-        cache->AddProperty(UIA_ValueValuePropertyId);
-        cache->put_AutomationElementMode(AutomationElementMode_None);
-        caches.values_cache = cache;
-    }
-    if (!caches.values_cond) {
-        VARIANT no, yes;
-        VariantInit(&no);
-        VariantInit(&yes);
-        no.vt = yes.vt = VT_BOOL;
-        no.boolVal = VARIANT_FALSE;
-        yes.boolVal = VARIANT_TRUE;
-        ComPtr<IUIAutomationCondition> plain = uia::condition(automation, UIA_IsPasswordPropertyId, no);
-        ComPtr<IUIAutomationCondition> valued = uia::condition(automation, UIA_IsValuePatternAvailablePropertyId, yes);
-        ComPtr<IUIAutomationCondition> edit = uia::condition(automation, UIA_ControlTypePropertyId, UIA_EditControlTypeId);
-        ComPtr<IUIAutomationCondition> document =
-            uia::condition(automation, UIA_ControlTypePropertyId, UIA_DocumentControlTypeId);
-        ComPtr<IUIAutomationCondition> combo =
-            uia::condition(automation, UIA_ControlTypePropertyId, UIA_ComboBoxControlTypeId);
-        ComPtr<IUIAutomationCondition> named =
-            uia::secure_keyword(automation, {UIA_ClassNamePropertyId, UIA_NamePropertyId, UIA_HelpTextPropertyId});
-        ComPtr<IUIAutomationCondition> unnamed, either, all;
-        if (!plain || !named || !valued || !edit || !document || !combo) return false;
-        if (FAILED(automation->CreateNotCondition(named.Get(), &unnamed)) || !unnamed) return false;
-        IUIAutomationCondition* types[] = {edit.Get(), document.Get(), combo.Get()};
-        if (FAILED(automation->CreateOrConditionFromNativeArray(types, 3, &either))) return false;
-        IUIAutomationCondition* parts[] = {plain.Get(), unnamed.Get(), valued.Get(), either.Get()};
-        if (FAILED(automation->CreateAndConditionFromNativeArray(parts, 4, &all)) || !all) return false;
-        std::vector<ComPtr<IUIAutomationCondition>> made;
-        std::vector<IUIAutomationCondition*> any;
-        auto flags = static_cast<PropertyConditionFlags>(PropertyConditionFlags_IgnoreCase |
-                                                         PropertyConditionFlags_MatchSubstring);
-        for (PROPERTYID property : {UIA_NamePropertyId, UIA_HelpTextPropertyId}) {
-            for (const wchar_t* word : c12_generated::secure_words()) {
-                VARIANT text;
-                VariantInit(&text);
-                text.vt = VT_BSTR;
-                text.bstrVal = SysAllocString(word);
-                ComPtr<IUIAutomationCondition> holds;
-                HRESULT hr = text.bstrVal ? automation->CreatePropertyConditionEx(property, text, flags, &holds) : E_OUTOFMEMORY;
-                VariantClear(&text);
-                if (FAILED(hr) || !holds) return false;
-                made.push_back(holds);
-                any.push_back(holds.Get());
-            }
-        }
-        ComPtr<IUIAutomationCondition> worded, fields;
-        if (any.empty() ||
-            FAILED(automation->CreateOrConditionFromNativeArray(any.data(), static_cast<int>(any.size()), &worded))) {
-            return false;
-        }
-        IUIAutomationCondition* named_parts[] = {plain.Get(), worded.Get(), valued.Get(), either.Get()};
-        if (FAILED(automation->CreateAndConditionFromNativeArray(named_parts, 4, &fields)) || !fields) return false;
-        caches.values_cond = all;
-        caches.worded_cond = fields;
-    }
-    ComPtr<IUIAutomationElementArray> found;
-    if (!reads.ok(root->FindAllBuildCache(TreeScope_Subtree, caches.values_cond.Get(), caches.values_cache.Get(), &found))) {
-        return false;
-    }
+    const std::vector<const wchar_t*>& words = c12_generated::secure_words();
+    static const auto cache =
+        uia::make_cache(automation, {UIA_RuntimeIdPropertyId, UIA_ValueValuePropertyId}, AutomationElementMode_None);
+    static const uia::Condition field = uia::all_of(
+        automation, {uia::condition(automation, UIA_IsPasswordPropertyId, false),
+                     uia::condition(automation, UIA_IsValuePatternAvailablePropertyId, true),
+                     uia::any_of(automation, {uia::of_type(automation, UIA_EditControlTypeId),
+                                              uia::of_type(automation, UIA_DocumentControlTypeId),
+                                              uia::of_type(automation, UIA_ComboBoxControlTypeId)})});
+    static const uia::Condition named =
+        uia::secure_keyword(automation, {UIA_ClassNamePropertyId, UIA_NamePropertyId, UIA_HelpTextPropertyId});
+    static const uia::Condition plain = uia::all_of(automation, {field, uia::none_of(automation, {named})});
+    static const uia::Condition with_word =
+        uia::all_of(automation, {field, uia::any_of(automation, {uia::holds(automation, UIA_NamePropertyId, words),
+                                                                 uia::holds(automation, UIA_HelpTextPropertyId, words)})});
+    if (!plain || !with_word) return false;
+    ComPtr<IUIAutomationElementArray> found, worded;
+    if (!reads.ok(root->FindAllBuildCache(TreeScope_Subtree, plain.Get(), cache.Get(), &found))) return false;
     for (const auto& element : elements(found.Get())) {
         std::string at = key(element.Get());
-        if (!at.empty()) values[at] = win32::utf8(cached_wide(element.Get(), UIA_ValueValuePropertyId));
+        if (!at.empty()) values[at] = win32::utf8(uia::cached_wide(element.Get(), UIA_ValueValuePropertyId).value_or(L""));
     }
-    ComPtr<IUIAutomationElementArray> worded;
-    if (!reads.ok(root->FindAllBuildCache(TreeScope_Subtree, caches.worded_cond.Get(), uia::cache_request(automation),
-                                          &worded))) {
+    if (!reads.ok(root->FindAllBuildCache(TreeScope_Subtree, with_word.Get(), uia::cache_request(automation), &worded))) {
         return false;
     }
     // Each is judged again as it is right before its value is read; the first timeout ends the reads.
@@ -592,14 +426,12 @@ bool read_values(IUIAutomation* automation, IUIAutomationElement* root, uia::Rea
             continue;
         }
         SAFEARRAY* id = nullptr;
-        VARIANT value;
-        VariantInit(&value);
+        _variant_t value;
         std::string at = reads.ok(element->GetRuntimeId(&id)) ? uia::runtime_key(id) : std::string();
         if (!at.empty() && reads.ok(element->GetCurrentPropertyValue(UIA_ValueValuePropertyId, &value)) &&
             value.vt == VT_BSTR) {
             values[at] = win32::utf8(std::wstring(value.bstrVal, SysStringLen(value.bstrVal)));
         }
-        VariantClear(&value);
         if (reads.timed_out) return false;
     }
     return true;
@@ -633,7 +465,7 @@ Items gather(IUIAutomationElement* root, const std::map<std::string, std::string
         std::string at = key(element);
         item.node = build_node(element, info, at, values, element == root ? root_children : nullptr, kids);
         item.press = press_pattern(element);
-        cached_bool(element, UIA_SelectionItemIsSelectedPropertyId, item.chosen);
+        item.chosen = cached_bool(element, UIA_SelectionItemIsSelectedPropertyId) == true;
         const Node& n = item.node;
         bool kept = n.selected || item.chosen || (!at.empty() && at == rules.focused);
         bool gives_place = !kept && ((structural(item.type) && n.title.empty() && n.description.empty() &&
@@ -658,23 +490,20 @@ Items gather(IUIAutomationElement* root, const std::map<std::string, std::string
 Outcome walk(IUIAutomation* automation, HWND hwnd, DWORD pid, const RECT& window, bool values, bool pointer,
              const Request& request, Read& out) {
     ULONGLONG started = GetTickCount64();
-    ComPtr<IUIAutomationCacheRequest> whole = cache_request(automation, true, TreeScope_Subtree);
-    ComPtr<IUIAutomationCacheRequest> one = cache_request(automation, true, TreeScope_Element);
-    IUIAutomationCacheRequest* id_only = runtime_id_cache(automation);
-    if (!whole || !one || !id_only) return failure("internal", "cannot make a UIA cache request");
-    Reads reads;
-    reads.pid = pid;
+    static const auto id_only = uia::make_cache(automation, {UIA_RuntimeIdPropertyId});
+    ComPtr<IUIAutomationCacheRequest> whole = cache_request(automation, TreeScope_Subtree);
+    ComPtr<IUIAutomationCacheRequest> one = cache_request(automation, TreeScope_Element);
+    if (!whole || !one) return failure("internal", "cannot make a UIA cache request");
+    Reads reads{pid};
     ComPtr<IUIAutomationElement> root;
     std::vector<ComPtr<IUIAutomationElement>> parts;
     bool split = false;
     if (!reads.ok(automation->ElementFromHandleBuildCache(hwnd, whole.Get(), &root)) || !root) {
         if (!reads.timed_out) return failure("window_gone", "UI Automation has no element of that window");
-        // A subtree did not answer in time: the window's children are read one at a time, and those that do not
-        // answer are left out.
+        // A subtree did not answer in time: the window's children one at a time.
         ComPtr<IUIAutomationCacheRequest> shallow =
-            cache_request(automation, true, static_cast<TreeScope>(TreeScope_Element | TreeScope_Children));
-        Reads again;
-        again.pid = pid;
+            cache_request(automation, static_cast<TreeScope>(TreeScope_Element | TreeScope_Children));
+        Reads again{pid};
         if (!shallow || !again.ok(automation->ElementFromHandleBuildCache(hwnd, shallow.Get(), &root)) || !root) {
             return again.timed_out ? uia::timeout()
                                    : failure("window_gone", "UI Automation has no element of that window");
@@ -685,8 +514,7 @@ Outcome walk(IUIAutomation* automation, HWND hwnd, DWORD pid, const RECT& window
                 out.skipped = true;
                 break;
             }
-            Reads part;
-            part.pid = pid;
+            Reads part{pid};
             ComPtr<IUIAutomationElement> full;
             if (part.ok(child->BuildUpdatedCache(whole.Get(), &full)) && full) {
                 parts.push_back(full);
@@ -702,14 +530,12 @@ Outcome walk(IUIAutomation* automation, HWND hwnd, DWORD pid, const RECT& window
             if (!request.open) return failure("cancelled", "the request was answered before the window was read");
             std::vector<Cached> nodes = cached_subtree(from.Get());
             bool need_values = std::any_of(nodes.begin(), nodes.end(), [](const Cached& node) {
-                bool has_value = true;
                 return !node.secure && text_control(node.type) &&
-                       (!cached_bool(node.element.Get(), UIA_IsValuePatternAvailablePropertyId, has_value) || has_value);
+                       cached_bool(node.element.Get(), UIA_IsValuePatternAvailablePropertyId) != false;
             });
             bool skip_live = false;
             if (need_values) {
-                Reads asked;
-                asked.pid = pid;
+                Reads asked{pid};
                 if (GetTickCount64() - started > kWalkMs || !read_values(automation, from.Get(), asked, read)) {
                     out.skipped = true;
                     skip_live = true;
@@ -721,27 +547,21 @@ Outcome walk(IUIAutomation* automation, HWND hwnd, DWORD pid, const RECT& window
     if (!request.open) return failure("cancelled", "the request was answered before the window was read");
     // The focus is the app's in front: a timeout of it is not another app's, nor is it in another app's window.
     const bool in_front = win32::owner_pid(GetForegroundWindow()) == pid;
-    Reads after;
-    after.pid = in_front ? pid : 0;
+    Reads after{in_front ? pid : 0};
     ComPtr<IUIAutomationElement> hit;
     if (!after.ok(automation->GetFocusedElementBuildCache(one.Get(), &out.focus))) {
-        out.focus.Reset();
-        if (after.timed_out) out.skipped = true;
+        out.skipped = out.skipped || after.timed_out;
     }
     POINT p{};
     if (pointer && !after.timed_out && GetCursorPos(&p) && PtInRect(&window, p)) {
-        HWND under = WindowFromPoint(p);
-        if (under && GetAncestor(under, GA_ROOT) == hwnd &&
-            !after.ok(automation->ElementFromPointBuildCache(p, id_only, &hit))) {
-            hit.Reset();
-        }
+        if (win32::root_at(p) == hwnd) after.ok(automation->ElementFromPointBuildCache(p, id_only.Get(), &hit));
     }
     Rules rules;
     rules.window = window;
     if (out.focus) rules.focused = key(out.focus.Get());
     out.items = gather(root.Get(), read, rules, split ? &parts : nullptr);
-    if (in_front && !after.timed_out) out.focused = item_of(automation, out.focus, out.items, id_only, after);
-    if (!after.timed_out) out.pointed = item_of(automation, hit, out.items, id_only, after);
+    if (in_front && !after.timed_out) out.focused = item_of(automation, out.focus, out.items, id_only.Get(), after);
+    if (!after.timed_out) out.pointed = item_of(automation, hit, out.items, id_only.Get(), after);
     return success(json::object());
 }
 

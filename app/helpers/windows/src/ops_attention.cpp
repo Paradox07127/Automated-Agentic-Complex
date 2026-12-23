@@ -1,6 +1,4 @@
-// The attention ops (attention.sample, presence.watch, input.modifiers, input.watch) and
-// workspace.watch, with their events. One hidden window on its own thread receives the session, power,
-// display, foreground and Raw Input notifications of all three watches, and the actions of input.actions (uia.cpp).
+// attention.sample and the watches. One hidden window on its own thread receives every notification and Raw Input.
 #define NOMINMAX
 #include <windows.h>
 #include <audiopolicy.h>
@@ -21,11 +19,10 @@
 #include <cmath>
 #include <bitset>
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <cwchar>
-#include <exception>
+#include <future>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -43,6 +40,7 @@
 namespace {
 
 using namespace win32;
+using Microsoft::WRL::ComPtr;
 
 // GUID_CONSOLE_DISPLAY_STATE, spelled out so that no library has to define it.
 constexpr GUID kConsoleDisplayState = {0x6fe69556, 0x704a, 0x47a0, {0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47}};
@@ -69,56 +67,43 @@ std::atomic<uint64_t> g_last_key{0}, g_last_pointer{0}, g_last_scroll{0}, g_last
 uint64_t g_key_sent = 0, g_scroll_sent = 0, g_move_sent = 0;
 bool g_display_off = false;
 GUID g_desktop = GUID_NULL;
-IVirtualDesktopManager* g_desktops = nullptr;
+ComPtr<IVirtualDesktopManager> g_desktops;
 
-DWORD front_pid() {
-    HWND front = GetForegroundWindow();
-    return front ? owner_pid(front) : 0;
-}
+DWORD front_pid() { return owner_pid(GetForegroundWindow()); }
 
 void edge(const char* name) {
-    json::Value data = json::object();
-    data.set("edge", json::str(name));
-    send_event("presence.edge", std::move(data), g_presence);
+    send_event("presence.edge", json::object({{"edge", json::str(name)}}), g_presence);
 }
 
 void workspace_changed(const char* reason, DWORD pid) {
-    json::Value data = json::object();
-    data.set("reason", json::str(reason));
-    data.set("front_pid", pid ? json::integer(pid) : json::null());
-    send_event("workspace.changed", std::move(data), g_workspace);
+    send_event("workspace.changed", json::object({
+        {"reason", json::str(reason)},
+        {"front_pid", pid ? json::integer(pid) : json::null()},
+    }), g_workspace);
 }
 
-// The process a key goes to: that of the window with the keyboard focus, which a thread of another process attached to
-// the foreground thread can own, else the foreground window's.
+// A thread of another process attached to the foreground thread can own the window with the focus.
 DWORD key_target() {
     GUITHREADINFO info{};
     info.cbSize = sizeof info;
-    HWND focus = GetGUIThreadInfo(0, &info) ? info.hwndFocus : nullptr;
-    HWND window = focus ? focus : GetForegroundWindow();
-    return window ? owner_pid(window) : 0;
+    GetGUIThreadInfo(0, &info);
+    return info.hwndFocus ? owner_pid(info.hwndFocus) : front_pid();
 }
 
-// The process a pointer input goes to: that of the root owner of the window under the cursor. WindowFromPoint skips
-// click-through (layered WS_EX_TRANSPARENT), hidden and disabled windows, as macOS's event names the window able to
-// take it. Raw Input carries no target or position, so both are read as the message is handled, where macOS reads the
-// event's own.
+// Raw Input carries no target or position: both are read as the message is handled.
 DWORD pointer_target() {
     POINT at{};
-    HWND under = GetCursorPos(&at) ? WindowFromPoint(at) : nullptr;
-    HWND root = under ? GetAncestor(under, GA_ROOTOWNER) : nullptr;
-    return root ? owner_pid(root) : 0;
+    return GetCursorPos(&at) ? owner_pid(GetAncestor(WindowFromPoint(at), GA_ROOTOWNER)) : 0;
 }
 
-// sent: the tick of the last event of a throttled kind, else nullptr. escape: the key is an Escape press.
+// sent: the tick of the last event of a throttled kind.
 void activity(const char* kind, uint64_t* sent, uint64_t now, const char* motion = nullptr, bool escape = false) {
     if (!g_input) return;
     if (sent) {
         if (now - *sent < kActivityMs) return;
         *sent = now;
     }
-    json::Value data = json::object();
-    data.set("kind", json::str(kind));
+    json::Value data = json::object({{"kind", json::str(kind)}});
     if (motion) data.set("motion", json::str(motion));
     if (escape) {
         data.set("key", json::str("escape"));
@@ -136,15 +121,13 @@ void activity(const char* kind, uint64_t* sent, uint64_t now, const char* motion
     send_event("input.activity", std::move(data), g_input);
 }
 
-// The keyboard as Raw Input shows it, watch thread only: the keys down, to tell a press from its auto-repeat, and the
-// modifiers held (still_held's bits).
+// Watch thread only: the keys down, to tell a press from its auto-repeat, and the modifiers held (still_held's bits).
 std::bitset<256> g_down;
 enum : unsigned { kLeftCtrl = 1, kRightCtrl = 2, kLeftAlt = 4, kRightAlt = 8, kLeftShift = 16, kRightShift = 32,
-                  kLeftWin = 64, kRightWin = 128, kWin = kLeftWin | kRightWin };
+                  kLeftWin = 64, kRightWin = 128 };
 unsigned g_modifiers = 0;
 
-// The name of a shortcut's main key: the unmodified character on the foreground window's layout, else
-// key<virtual key code>.
+// The unmodified character on the foreground window's layout, else key<virtual key code>.
 std::string key_name(unsigned vkey) {
     switch (vkey) {
     case VK_RETURN: return "return";
@@ -158,8 +141,7 @@ std::string key_name(unsigned vkey) {
     case VK_UP: return "up";
     case VK_DOWN: return "down";
     }
-    HWND front = GetForegroundWindow();
-    HKL layout = GetKeyboardLayout(front ? GetWindowThreadProcessId(front, nullptr) : 0);
+    HKL layout = GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), nullptr));
     // The top bit marks a dead key.
     wchar_t c = static_cast<wchar_t>(MapVirtualKeyExW(vkey, MAPVK_VK_TO_CHAR, layout) & 0x7FFFFFFF);
     if (c <= L' ' || c == 0x7F || (c >= 0x80 && c < 0xA0) || (c >= 0xD800 && c <= 0xDFFF)) {
@@ -169,7 +151,7 @@ std::string key_name(unsigned vkey) {
     return utf8(&c, 1);
 }
 
-// Brings g_modifiers up to key's event; whether key is a modifier.
+// Whether key is a modifier.
 bool track_modifiers(const RAWKEYBOARD& key) {
     bool right = (key.Flags & RI_KEY_E0) != 0;
     unsigned bit = 0;
@@ -182,9 +164,7 @@ bool track_modifiers(const RAWKEYBOARD& key) {
     return bit != 0;
 }
 
-// A shortcut (with Ctrl, Alt or the Windows key) or a submit (Return or keypad Enter without them or Shift) to
-// input.actions; no other key's character is read. A synthetic key (SendInput: no device) is no action, but its
-// modifiers count as held.
+// Only a shortcut's or submit's key is read. A synthetic key (no device) is no action; its modifiers count as held.
 void key_action(const RAWKEYBOARD& key, bool modifier, bool synthetic) {
     unsigned vkey = key.VKey;
     if (vkey == 0 || vkey >= 255) return;
@@ -196,10 +176,9 @@ void key_action(const RAWKEYBOARD& key, bool modifier, bool synthetic) {
     bool ctrl = (g_modifiers & kRightCtrl) || ((g_modifiers & kLeftCtrl) && !(g_modifiers & kRightAlt));
     bool alt = (g_modifiers & kLeftAlt) || ((g_modifiers & kRightAlt) && !altgr);
     bool shift = (g_modifiers & (kLeftShift | kRightShift)) != 0;
-    bool win = (g_modifiers & kWin) != 0;
+    bool win = (g_modifiers & (kLeftWin | kRightWin)) != 0;
     if (altgr && !win && !(g_modifiers & kRightCtrl)) return;
-    HWND front = GetForegroundWindow();
-    DWORD pid = front ? owner_pid(front) : 0;
+    DWORD pid = front_pid();
     if (!pid) return;
     if (!ctrl && !alt && !win) {
         if (vkey == VK_RETURN && !shift) uia::key_action(pid, "submit", "return");
@@ -213,8 +192,7 @@ void key_action(const RAWKEYBOARD& key, bool modifier, bool synthetic) {
     uia::key_action(pid, "shortcut", keys + key_name(vkey));
 }
 
-// Called on the watch thread. Raw Input supplies relative counts, independent of monitor
-// pixel scale. Absolute pen and remote input have no safe delta and take over immediately.
+// Relative counts, whatever the pixel scale; absolute pen and remote input has no safe delta and takes over at once.
 void pointer_motion(const RAWMOUSE& mouse, uint64_t now, bool dragging) {
     if (!g_input) return;
     enum class Motion { none, nudge, continuous, drag };
@@ -241,8 +219,7 @@ void pointer_motion(const RAWMOUSE& mouse, uint64_t now, bool dragging) {
     prior = current;
 }
 
-// Counts only whether a key went down, never which one; the push-to-talk key is ops_voice.cpp's and the actions are
-// key_action's.
+// Counts only whether a key went down, never which one.
 void count_input(const RAWINPUT& raw, uint64_t now, bool dragging) {
     static uint64_t watch = 0;
     const uint64_t current_watch = g_input_watch;
@@ -311,14 +288,11 @@ void raw_input(HRAWINPUT handle) {
     UINT size = sizeof raw;
     if (GetRawInputData(handle, RID_INPUT, &raw, &size, sizeof(RAWINPUTHEADER)) == static_cast<UINT>(-1)) return;
     bool dragging = g_input && raw.header.dwType == RIM_TYPEMOUSE &&
-        ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON) | GetAsyncKeyState(VK_MBUTTON)) & 0x8000) != 0;
+                    (key_down(VK_LBUTTON) || key_down(VK_RBUTTON) || key_down(VK_MBUTTON));
     count_input(raw, GetTickCount64(), dragging);
 }
 
-// The replay's switch AC_HELPER_INPUT_PROBE: input.watch feeds count_input the steps it lists, separated by spaces, as
-// Raw Input reports them; no input is sent. A virtual-key code is a keyboard's press of that key, a negative one its
-// release, mouse a left button's press, X,Y a click at that point of the screen for input.actions, lock the session's
-// lock, and own makes the following keys and presses control.act's, or the user's again.
+// The replay's switch: virtual keys (negative: released), mouse, X,Y (a click), lock, own (control.act's input).
 void probe_input() {
     wchar_t steps[256] = {};
     GetEnvironmentVariableW(L"AC_HELPER_INPUT_PROBE", steps, 256);
@@ -366,9 +340,7 @@ void display_state(const POWERBROADCAST_SETTING& setting) {
     g_display_off = off;
 }
 
-// EVENT_SYSTEM_FOREGROUND also reports windows that did not get the foreground, so GetForegroundWindow
-// must agree. A new virtual desktop shows as the front window's desktop changing; the first change after
-// workspace.watch turns on only records the desktop.
+// The event also reports windows that did not get the foreground. The first desktop seen is only recorded.
 void CALLBACK foreground(HWINEVENTHOOK, DWORD, HWND hwnd, LONG, LONG, DWORD, DWORD) {
     HWND front = GetForegroundWindow();
     if (front && front == hwnd) uia::front_changed(front);
@@ -380,9 +352,8 @@ void CALLBACK foreground(HWINEVENTHOOK, DWORD, HWND hwnd, LONG, LONG, DWORD, DWO
     DWORD pid = owner_pid(front);
     GUID desktop = GUID_NULL;
     if (g_desktops && SUCCEEDED(g_desktops->GetWindowDesktopId(front, &desktop)) && desktop != GUID_NULL) {
-        bool moved = g_desktop != GUID_NULL && desktop != g_desktop;
-        g_desktop = desktop;
-        if (moved) workspace_changed("space", pid);
+        const GUID before = std::exchange(g_desktop, desktop);
+        if (before != GUID_NULL && before != desktop) workspace_changed("space", pid);
     }
     workspace_changed("front_app", pid);
 }
@@ -427,17 +398,16 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpar
     return DefWindowProcW(hwnd, message, wparam, lparam);
 }
 
-// A hidden top-level window rather than a message-only one: WM_DISPLAYCHANGE and the power broadcasts go to
-// top-level windows only. It is never shown, so no window list or taskbar has it.
-void watch_thread(HANDLE started) {
-    HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+// Hidden, but top-level: a message-only window gets no WM_DISPLAYCHANGE and no power broadcast.
+void watch_thread(std::promise<void> started) {
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     WNDCLASSW type{};
     type.lpfnWndProc = window_proc;
     type.hInstance = GetModuleHandleW(nullptr);
     type.lpszClassName = L"AcHelperWatch";
-    HWND window = RegisterClassW(&type) ? CreateWindowExW(WS_EX_TOOLWINDOW, type.lpszClassName, L"", WS_POPUP, 0, 0,
-                                                          0, 0, nullptr, nullptr, type.hInstance, nullptr)
-                                        : nullptr;
+    RegisterClassW(&type);
+    HWND window = CreateWindowExW(WS_EX_TOOLWINDOW, type.lpszClassName, L"", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr,
+                                  type.hInstance, nullptr);
     if (window) {
         WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
         RegisterPowerSettingNotification(window, &kConsoleDisplayState, DEVICE_NOTIFY_WINDOW_HANDLE);
@@ -445,16 +415,13 @@ void watch_thread(HANDLE started) {
                         WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, nullptr, window_moved, 0, 0,
                         WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
-        if (SUCCEEDED(com) &&
-            FAILED(CoCreateInstance(__uuidof(VirtualDesktopManager), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&g_desktops)))) {
-            g_desktops = nullptr;
-        }
+        CoCreateInstance(__uuidof(VirtualDesktopManager), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&g_desktops));
         RAWINPUTDEVICE devices[2] = {{0x01, 0x06, RIDEV_INPUTSINK, window}, {0x01, 0x02, RIDEV_INPUTSINK, window}};
         g_counting = RegisterRawInputDevices(devices, 2, static_cast<UINT>(sizeof(RAWINPUTDEVICE))) != 0;
         g_window = window;
         g_started = true;
     }
-    SetEvent(started);
+    started.set_value();
     if (!window) return;
     MSG message;
     while (GetMessageW(&message, nullptr, 0, 0) > 0) DispatchMessageW(&message);
@@ -465,9 +432,7 @@ Outcome watch(const json::Value& params, std::atomic<bool>& on, void (*turn_on)(
     if (!g_started) return failure("internal", "the helper's watch window did not start");
     bool enabled = flag(params, "enabled");
     if (!enabled) on = false;
-    json::Value result = json::object();
-    result.set("watching", json::boolean(enabled));
-    Outcome out = success(std::move(result));
+    Outcome out = success(json::object({{"watching", json::boolean(enabled)}}));
     if (enabled) out.answered = turn_on;
     return out;
 }
@@ -476,46 +441,39 @@ struct Audio {
     bool input = false, output = false;  // has an active session
 };
 
-// The processes with a session on device that has not expired; false when the sessions cannot be read.
+// False when the sessions cannot be read.
 bool add_sessions(IMMDevice* device, bool input, std::map<DWORD, Audio>& into) {
-    IAudioSessionManager2* manager = nullptr;
-    IAudioSessionEnumerator* sessions = nullptr;
+    ComPtr<IAudioSessionManager2> manager;
+    ComPtr<IAudioSessionEnumerator> sessions;
     int count = 0;
-    bool ok = SUCCEEDED(device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr,
-                                         reinterpret_cast<void**>(&manager))) &&
-              SUCCEEDED(manager->GetSessionEnumerator(&sessions)) && SUCCEEDED(sessions->GetCount(&count));
-    for (int k = 0; ok && k < count; ++k) {
-        IAudioSessionControl* control = nullptr;
-        IAudioSessionControl2* control2 = nullptr;
+    if (FAILED(device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, &manager)) ||
+        FAILED(manager->GetSessionEnumerator(&sessions)) || FAILED(sessions->GetCount(&count))) {
+        return false;
+    }
+    for (int k = 0; k < count; ++k) {
+        ComPtr<IAudioSessionControl> control;
+        ComPtr<IAudioSessionControl2> control2;
         AudioSessionState state = AudioSessionStateExpired;
         DWORD pid = 0;
-        if (FAILED(sessions->GetSession(k, &control)) || FAILED(control->GetState(&state))) {
-            ok = false;
-        } else if (state != AudioSessionStateExpired) {
-            if (FAILED(control->QueryInterface(IID_PPV_ARGS(&control2))) || FAILED(control2->GetProcessId(&pid))) {
-                ok = false;
-            } else if (pid) {
-                Audio& audio = into[pid];
-                if (state == AudioSessionStateActive) (input ? audio.input : audio.output) = true;
-            }
-        }
-        if (control2) control2->Release();
-        if (control) control->Release();
+        if (FAILED(sessions->GetSession(k, &control)) || FAILED(control->GetState(&state))) return false;
+        if (state == AudioSessionStateExpired) continue;
+        if (FAILED(control.As(&control2)) || FAILED(control2->GetProcessId(&pid))) return false;
+        if (!pid) continue;
+        Audio& audio = into[pid];
+        if (state == AudioSessionStateActive) (input ? audio.input : audio.output) = true;
     }
-    if (sessions) sessions->Release();
-    if (manager) manager->Release();
-    return ok;
+    return true;
 }
 
-// An active session on the default capture endpoint or the default one for calls; null while the helper itself records.
+// Null while the helper itself records.
 json::Value mic_active(IMMDeviceEnumerator* devices) {
     std::map<DWORD, Audio> sessions;
     for (ERole role : {eConsole, eCommunications}) {
-        IMMDevice* device = nullptr;
-        bool ok = SUCCEEDED(devices->GetDefaultAudioEndpoint(eCapture, role, &device)) &&
-                  add_sessions(device, true, sessions);
-        if (device) device->Release();
-        if (!ok) return json::null();
+        ComPtr<IMMDevice> device;
+        if (FAILED(devices->GetDefaultAudioEndpoint(eCapture, role, &device)) ||
+            !add_sessions(device.Get(), true, sessions)) {
+            return json::null();
+        }
     }
     auto mine = sessions.find(GetCurrentProcessId());
     if (mine != sessions.end() && mine->second.input) return json::null();
@@ -525,41 +483,37 @@ json::Value mic_active(IMMDeviceEnumerator* devices) {
     return json::boolean(false);
 }
 
-// The processes with a session on any active playback or capture endpoint.
 json::Value audio_clients(IMMDeviceEnumerator* devices, Apps& apps) {
     std::map<DWORD, Audio> clients;
     for (EDataFlow flow : {eRender, eCapture}) {
-        IMMDeviceCollection* endpoints = nullptr;
+        ComPtr<IMMDeviceCollection> endpoints;
         UINT count = 0;
         if (FAILED(devices->EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE, &endpoints)) ||
             FAILED(endpoints->GetCount(&count))) {
-            if (endpoints) endpoints->Release();
             return json::null();
         }
-        bool ok = true;
-        for (UINT k = 0; ok && k < count; ++k) {
-            IMMDevice* device = nullptr;
-            ok = SUCCEEDED(endpoints->Item(k, &device)) && add_sessions(device, flow == eCapture, clients);
-            if (device) device->Release();
+        for (UINT k = 0; k < count; ++k) {
+            ComPtr<IMMDevice> device;
+            if (FAILED(endpoints->Item(k, &device)) || !add_sessions(device.Get(), flow == eCapture, clients)) {
+                return json::null();
+            }
         }
-        endpoints->Release();
-        if (!ok) return json::null();
     }
     json::Value list = json::array();
     for (const auto& client : clients) {
         const App& app = apps.get(client.first);
-        json::Value entry = json::object();
-        entry.set("pid", json::integer(client.first));
-        entry.set("app_id", app.app_id);
-        entry.set("name", app.name);
-        entry.set("running_input", json::boolean(client.second.input));
-        entry.set("running_output", json::boolean(client.second.output));
-        list.push(std::move(entry));
+        list.push(json::object({
+            {"pid", json::integer(client.first)},
+            {"app_id", app.app_id},
+            {"name", app.name},
+            {"running_input", json::boolean(client.second.input)},
+            {"running_output", json::boolean(client.second.output)},
+        }));
     }
     return list;
 }
 
-// The busiest GPU engine's use by pid, 0-1; null while gpu_engine_use has none.
+// 0 to 1; null without a reading.
 json::Value gpu_busy(DWORD pid) {
     std::optional<std::vector<GpuEngineUse>> engines = gpu_engine_use();
     if (!engines) return json::null();
@@ -568,22 +522,20 @@ json::Value gpu_busy(DWORD pid) {
     for (const GpuEngineUse& engine : *engines) {
         if (engine.instance.compare(0, prefix.size(), prefix) == 0) busiest = std::max(busiest, engine.percent);
     }
-    return json::number(std::min(1.0, std::max(0.0, busiest / 100)));
+    return json::number(std::min(1.0, busiest / 100));
 }
 
 namespace control = ABI::Windows::Media::Control;
-using Microsoft::WRL::ComPtr;
 using Microsoft::WRL::Wrappers::HString;
 using Microsoft::WRL::Wrappers::HStringReference;
 
 std::wstring lower_text(HSTRING text) {
     UINT32 length = 0;
     const wchar_t* raw = WindowsGetStringRawBuffer(text, &length);
-    return lower(std::wstring(raw ? raw : L"", length));
+    return lower(std::wstring(raw, length));
 }
 
-// The AUMIDs of the media sessions the system reports playing (GlobalSystemMediaTransportControlsSessionManager), lower
-// case; false when the manager does not answer, as in a session without a desktop.
+// AUMIDs in lower case; false when the manager does not answer, as in a session without a desktop.
 bool playing_sessions(std::vector<std::wstring>& out) {
     ComPtr<control::IGlobalSystemMediaTransportControlsSessionManagerStatics> statics;
     ComPtr<ABI::Windows::Foundation::IAsyncOperation<control::GlobalSystemMediaTransportControlsSessionManager*>> request;
@@ -613,11 +565,7 @@ bool playing_sessions(std::vector<std::wstring>& out) {
     return true;
 }
 
-// video_pids: the processes of the visible top-level windows whose app a playing media session names, by the window's
-// AUMID, its package's or its executable's name with or without .exe. The pid is a window's, as front's is. Windows
-// keeps no per-process record of display-required power requests (powercfg /requests needs an administrator), so
-// unlike macOS's display assertion this counts music too: browsers report every session as music. Null when the
-// session manager does not answer.
+// Of the windows whose app a playing media session names; browsers report music too. Null without an answer.
 json::Value video_pids() {
     std::vector<std::wstring> playing;
     if (!playing_sessions(playing)) return json::null();
@@ -632,9 +580,8 @@ json::Value video_pids() {
             DWORD pid = IsWindowVisible(hwnd) ? owner_pid(hwnd) : 0;
             if (!pid || std::find(f.pids.begin(), f.pids.end(), pid) != f.pids.end()) return TRUE;
             if (!f.app_ids.count(pid)) {
-                HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-                f.app_ids[pid] = process ? lower(app_id_of(process, base_name(image_path(process)))) : std::wstring();
-                if (process) CloseHandle(process);
+                Handle process = open_process(pid);
+                f.app_ids[pid] = lower(app_id_of(process.Get(), base_name(image_path(process.Get()))));
             }
             const std::wstring& own = f.app_ids[pid];
             std::wstring names[] = {lower(window_app_id(hwnd)), own, stem(own)};
@@ -653,12 +600,9 @@ json::Value video_pids() {
     return list;
 }
 
-// The foreground window's root covers the whole of its display (not only the work area), as macOS's screen_mode reads
-// the front window; the desktop's own windows and click-through ones do not count, nor does a maximized window with a
-// title bar, which covers a display whose taskbar hides itself or that has none.
+// Not by a maximized window with a title bar, which covers a display without a taskbar.
 bool front_covers_display() {
-    HWND front = GetForegroundWindow();
-    HWND root = front ? GetAncestor(front, GA_ROOT) : nullptr;
+    HWND root = front_root();
     if (!root || is_desktop(root)) return false;
     LONG_PTR ex = GetWindowLongPtrW(root, GWL_EXSTYLE);
     if ((ex & WS_EX_LAYERED) && (ex & WS_EX_TRANSPARENT)) return false;
@@ -674,10 +618,7 @@ bool front_covers_display() {
     return r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom;
 }
 
-// screen_mode from SHQueryUserNotificationState, and fullscreen too when it reports nothing busy but the foreground
-// window covers its display (it does not report a browser's full-screen window as busy); null for a screen saver, a
-// locked session or one off the console (QUNS_NOT_PRESENT). Windows sends no notice when a full-screen program starts
-// or stops, so each sample reads it.
+// Null for a screen saver, a locked session or one off the console (QUNS_NOT_PRESENT).
 json::Value screen_mode() {
     QUERY_USER_NOTIFICATION_STATE state{};
     if (FAILED(SHQueryUserNotificationState(&state))) return json::null();
@@ -719,7 +660,6 @@ json::Value idle_seconds() {
     return json::number(static_cast<DWORD>(GetTickCount() - last.dwTime) / 1000.0);
 }
 
-// The foreground window's app, with the foreground window, else that app's front-most window on screen.
 json::Value front_json(const std::vector<Window>& windows, DWORD pid, HWND front, bool titles, Apps& apps) {
     if (!pid) return json::null();
     const Window* best = nullptr;
@@ -731,18 +671,15 @@ json::Value front_json(const std::vector<Window>& windows, DWORD pid, HWND front
         if (!best && w.pid == pid) best = &w;
     }
     const App app = apps.of(front, pid, titles);
-    json::Value v = json::object();
-    v.set("pid", json::integer(pid));
-    v.set("name", app.name);
-    v.set("app_id", app.app_id);
-    v.set("window", best ? window_json(*best, titles, apps) : json::null());
-    // Windows apps declare no category, and its game list (GamesEnumeration.GameList) fails for apps Microsoft has not
-    // provisioned; agentd's app table names the apps.
-    v.set("category", json::null());
-    return v;
+    return json::object({
+        {"pid", json::integer(pid)},
+        {"name", app.name},
+        {"app_id", app.app_id},
+        {"window", best ? window_json(*best, titles, apps) : json::null()},
+        {"category", json::null()},  // Windows apps declare none; agentd's app table names them
+    });
 }
 
-// Whether any subkey of key has a LastUsedTimeStart and a LastUsedTimeStop of 0.
 bool consent_in_use(HKEY key) {
     for (DWORD k = 0;; ++k) {
         wchar_t name[256];
@@ -764,8 +701,7 @@ bool consent_in_use(HKEY key) {
     }
 }
 
-// An app uses the camera now when its entry in the camera's consent store has started and not stopped;
-// packaged apps are the store's subkeys, desktop apps those of its NonPackaged. Null when the store cannot be read.
+// The consent store's entry has started and not stopped; desktop apps are under NonPackaged. Null when unreadable.
 json::Value camera_active() {
     const wchar_t* webcam =
         L"Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\webcam";
@@ -783,25 +719,23 @@ json::Value camera_active() {
     return json::boolean(active);
 }
 
-// The top-level window under the cursor, when it is one windows.list would list.
 json::Value mouse_window(const std::vector<Window>& windows, bool titles, Apps& apps) {
     POINT at{};
-    HWND under = GetCursorPos(&at) ? WindowFromPoint(at) : nullptr;
-    HWND root = under ? GetAncestor(under, GA_ROOT) : nullptr;
+    HWND root = GetCursorPos(&at) ? root_at(at) : nullptr;
     for (const Window& w : windows) {
-        if (root && w.hwnd == root) return window_json(w, titles, apps);
+        if (w.hwnd == root) return window_json(w, titles, apps);
     }
     return json::null();
 }
 
 json::Value input_counters() {
-    json::Value v = json::object();
-    v.set("keys", json::integer(static_cast<int64_t>(g_keys.load())));
-    v.set("left_clicks", json::integer(static_cast<int64_t>(g_left_clicks.load())));
-    v.set("right_clicks", json::integer(static_cast<int64_t>(g_right_clicks.load())));
-    v.set("scrolls", json::integer(static_cast<int64_t>(g_scrolls.load())));
-    v.set("moves", json::integer(static_cast<int64_t>(g_moves.load())));
-    return v;
+    return json::object({
+        {"keys", json::integer(static_cast<int64_t>(g_keys.load()))},
+        {"left_clicks", json::integer(static_cast<int64_t>(g_left_clicks.load()))},
+        {"right_clicks", json::integer(static_cast<int64_t>(g_right_clicks.load()))},
+        {"scrolls", json::integer(static_cast<int64_t>(g_scrolls.load()))},
+        {"moves", json::integer(static_cast<int64_t>(g_moves.load()))},
+    });
 }
 
 json::Value input_idles() {
@@ -810,18 +744,16 @@ json::Value input_idles() {
         uint64_t at = last.load();
         return json::number(at < now ? static_cast<double>(now - at) / 1000.0 : 0.0);
     };
-    json::Value v = json::object();
-    v.set("key", idle(g_last_key));
-    v.set("pointer", idle(g_last_pointer));
-    v.set("scroll", idle(g_last_scroll));
-    v.set("click", idle(g_last_click));
-    return v;
+    return json::object({
+        {"key", idle(g_last_key)},
+        {"pointer", idle(g_last_pointer)},
+        {"scroll", idle(g_last_scroll)},
+        {"click", idle(g_last_click)},
+    });
 }
 
 }  // namespace
 
-// A live picture requires a positive UIA result. The ordinary attention counter keeps its
-// original IsPassword semantics. No element value or identifier leaves the helper.
 std::optional<bool> focus_blocked(DWORD front, bool guard) {
     auto password = std::make_shared<std::optional<bool>>();
     auto work = [password, front, guard](IUIAutomation* automation) {
@@ -858,20 +790,10 @@ bool keyboard_watched() { return g_counting; }
 void start_watches() {
     uint64_t now = GetTickCount64();
     for (std::atomic<uint64_t>* last : {&g_last_key, &g_last_pointer, &g_last_scroll, &g_last_click}) *last = now;
-    HANDLE started = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    if (!started) {
-        std::fprintf(stderr, "ac-helper: attention could not create its watch event (%lu)\n", GetLastError());
-        std::fflush(stderr);
-        return;
-    }
-    try {
-        std::thread(watch_thread, started).detach();
-        WaitForSingleObject(started, INFINITE);
-    } catch (const std::exception& e) {
-        std::fprintf(stderr, "ac-helper: attention could not start its watch thread: %s\n", e.what());
-        std::fflush(stderr);
-    }
-    CloseHandle(started);
+    std::promise<void> started;
+    std::future<void> up = started.get_future();
+    std::thread(watch_thread, std::move(started)).detach();
+    up.wait();
 }
 
 Outcome attention_sample(const json::Value& params) {
@@ -882,14 +804,15 @@ Outcome attention_sample(const json::Value& params) {
     GetSystemTimePreciseAsFileTime(&now);
     std::vector<Window> windows = signals_only ? std::vector<Window>{} : screen_windows();
     HWND front = GetForegroundWindow();
-    DWORD pid = front ? owner_pid(front) : 0;
+    DWORD pid = owner_pid(front);
     Apps apps;
-    json::Value result = json::object();
-    result.set("ts", json::number(unix_seconds(now)));
-    result.set("front", signals_only ? json::null() : front_json(windows, pid, front, titles, apps));
-    result.set("mouse_window", signals_only ? json::null() : mouse_window(windows, titles, apps));
-    result.set("idle_s", idle_seconds());
-    result.set("locked", json::boolean(session_locked()));
+    json::Value result = json::object({
+        {"ts", json::number(unix_seconds(now))},
+        {"front", signals_only ? json::null() : front_json(windows, pid, front, titles, apps)},
+        {"mouse_window", signals_only ? json::null() : mouse_window(windows, titles, apps)},
+        {"idle_s", idle_seconds()},
+        {"locked", json::boolean(session_locked())},
+    });
     const bool guard = flag(params, "guard_focus");
     const std::optional<bool> secure = focus_blocked(pid, guard);
     result.set("secure_input", secure ? json::boolean(*secure) : json::null());
@@ -901,22 +824,18 @@ Outcome attention_sample(const json::Value& params) {
         uia::set_focus_roles(result, pid);
     }
     result.set("camera_active", media ? camera_active() : json::null());
-    HRESULT com = media ? CoInitializeEx(nullptr, COINIT_MULTITHREADED) : E_FAIL;
-    IMMDeviceEnumerator* devices = nullptr;
-    bool audio = media &&
-        SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&devices)));
-    result.set("mic_active", audio ? mic_active(devices) : json::null());
-    result.set("audio_clients", audio && flag(params, "include_audio") ? audio_clients(devices, apps) : json::null());
-    if (devices) devices->Release();
-    result.set("video_pids", media && SUCCEEDED(com) ? video_pids() : json::null());
-    if (SUCCEEDED(com)) CoUninitialize();
+    Com com;
+    ComPtr<IMMDeviceEnumerator> devices;
+    if (media) CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&devices));
+    result.set("mic_active", devices ? mic_active(devices.Get()) : json::null());
+    result.set("audio_clients",
+               devices && flag(params, "include_audio") ? audio_clients(devices.Get(), apps) : json::null());
+    result.set("video_pids", media ? video_pids() : json::null());
     bool counted = flag(params, "include_input") && g_counting;
     result.set("input_counters", counted ? input_counters() : json::null());
     result.set("input_idles", counted ? input_idles() : json::null());
     result.set("front_gpu_busy", media && pid ? gpu_busy(pid) : json::null());
-    // Windows has no capture indicator to read: Desktop Duplication, GDI and an unpackaged app's Windows.Graphics.Capture
-    // need no consent, so the capability consent store does not list them.
-    result.set("capture_indicator", json::null());
+    result.set("capture_indicator", json::null());  // Windows has none to read
     result.set("screen_mode", screen_mode());
     return success(std::move(result));
 }
@@ -929,8 +848,9 @@ Outcome input_watch(const json::Value& params) {
     // Each request runs on its own thread, and the shell's watchers can enable at once.
     static std::mutex serial;
     std::lock_guard<std::mutex> one(serial);
-    if (!g_counting && flag(params, "enabled")) return failure("internal", "Raw Input could not be registered");
-    if (flag(params, "enabled")) {
+    const bool enabled = flag(params, "enabled");
+    if (!g_counting && enabled) return failure("internal", "Raw Input could not be registered");
+    if (enabled) {
         std::optional<std::vector<DWORD>> own;
         if (const json::Value* pids = params.get("own_pids")) {
             own.emplace();
@@ -941,7 +861,7 @@ Outcome input_watch(const json::Value& params) {
     }
     // An enable without escape keeps it, also from an earlier enable not answered yet; a stop turns it off.
     const json::Value* escape = params.get("escape");
-    g_escape = flag(params, "enabled") && (escape ? flag(params, "escape") : g_escape.load());
+    g_escape = enabled && (escape ? escape->b : g_escape.load());
     return watch(params, g_input, [] {
         if (!g_input) ++g_input_watch;
         g_input = true;
@@ -949,7 +869,6 @@ Outcome input_watch(const json::Value& params) {
     });
 }
 
-// Turned on, the answer carries the front app at that moment.
 Outcome workspace_watch(const json::Value& params) {
     Outcome out = watch(params, g_workspace, [] { g_workspace = true; });
     if (out.ok && flag(params, "enabled")) {
@@ -959,12 +878,11 @@ Outcome workspace_watch(const json::Value& params) {
     return out;
 }
 
-// The keys' state now, as key_down reads it.
 Outcome input_modifiers(const json::Value&) {
-    json::Value result = json::object();
-    result.set("alt", json::boolean(key_down(VK_MENU)));
-    result.set("shift", json::boolean(key_down(VK_SHIFT)));
-    result.set("control", json::boolean(key_down(VK_CONTROL)));
-    result.set("meta", json::boolean(key_down(VK_LWIN) || key_down(VK_RWIN)));
-    return success(std::move(result));
+    return success(json::object({
+        {"alt", json::boolean(key_down(VK_MENU))},
+        {"shift", json::boolean(key_down(VK_SHIFT))},
+        {"control", json::boolean(key_down(VK_CONTROL))},
+        {"meta", json::boolean(key_down(VK_LWIN) || key_down(VK_RWIN))},
+    }));
 }

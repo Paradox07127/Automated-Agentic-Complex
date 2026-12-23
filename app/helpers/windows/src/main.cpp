@@ -1,8 +1,8 @@
-// ac-helper.exe: the Windows platform helper of protocol/C12-platform-helper. This file is the session layer:
-// NDJSON on stdin and stdout, errors, hello, cancel and exit.
+// The session layer of protocol/C12-platform-helper: NDJSON on stdin and stdout, errors, hello, cancel and exit.
 #define NOMINMAX
 #include <windows.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
@@ -23,8 +23,7 @@ namespace {
 constexpr const char* kHelperVersion = "0.1.0";
 
 HANDLE g_stdout = nullptr;
-// Held while writing to stdout and while reading or changing g_running and g_ready, so that an answer is written
-// at most once and nothing follows the shutdown answer.
+// Held while writing to stdout and while using g_running and g_ready: one answer each, none after the shutdown's.
 std::mutex g_lock;
 std::map<int64_t, std::shared_ptr<Request>> g_running;  // each request whose handler has not answered yet
 thread_local std::shared_ptr<Request> t_request;
@@ -36,41 +35,32 @@ bool is_session_op(const char* name) {
     return std::strcmp(name, "hello") == 0 || std::strcmp(name, "cancel") == 0 || std::strcmp(name, "shutdown") == 0;
 }
 
-// False when the line would be longer than max_line_bytes; then nothing is written.
+// False, with nothing written, when the line would be longer than max_line_bytes.
 bool write_message(const json::Value& message) {
     std::string line = json::dump(message);
     line += '\n';
     if (line.size() > c12_generated::max_line_bytes) return false;
-    const char* data = line.data();
-    size_t left = line.size();
-    while (left > 0) {
-        DWORD wrote = 0;
-        DWORD chunk = static_cast<DWORD>(left < (1u << 30) ? left : (1u << 30));
-        if (!WriteFile(g_stdout, data, chunk, &wrote, nullptr)) return true;  // the main process is gone
-        data += wrote;
-        left -= wrote;
-    }
+    DWORD wrote = 0;
+    WriteFile(g_stdout, line.data(), static_cast<DWORD>(line.size()), &wrote, nullptr);
     return true;
 }
 
 void answer(int64_t id, const Outcome& out) {
-    json::Value message = json::object();
-    message.set("v", json::integer(c12_generated::protocol_version));
-    message.set("id", json::integer(id));
-    message.set("ok", json::boolean(out.ok));
+    json::Value message = json::object({
+        {"v", json::integer(c12_generated::protocol_version)},
+        {"id", json::integer(id)},
+        {"ok", json::boolean(out.ok)},
+    });
     if (out.ok) {
         message.set("result", out.result);
     } else {
-        json::Value error = json::object();
-        error.set("code", json::str(out.code));
-        error.set("message", json::str(out.message));
+        json::Value error = json::object({{"code", json::str(out.code)}, {"message", json::str(out.message)}});
         if (out.retryable) error.set("retryable", json::boolean(true));
         message.set("error", std::move(error));
     }
     if (!write_message(message)) answer(id, failure("internal", "the answer is longer than max_line_bytes"));
 }
 
-// Exit code 2 after one line on stderr.
 [[noreturn]] void protocol_error(const char* why) {
     std::lock_guard<std::mutex> hold(g_lock);
     std::fprintf(stderr, "ac-helper: protocol error: %s\n", why);
@@ -83,20 +73,14 @@ std::string os_version() {
     RTL_OSVERSIONINFOW info{};
     info.dwOSVersionInfoSize = sizeof info;
     auto get = reinterpret_cast<RtlGetVersionFn>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"));
-    if (!get || get(&info) != 0) return "Windows";
-    std::string build = std::to_string(info.dwBuildNumber);
-    if (info.dwMajorVersion == 10) return (info.dwBuildNumber >= 22000 ? "Windows 11 " : "Windows 10 ") + build;
-    return "Windows " + std::to_string(info.dwMajorVersion) + "." + std::to_string(info.dwMinorVersion) + " " + build;
+    get(&info);
+    return (info.dwBuildNumber >= 22000 ? "Windows 11 " : "Windows 10 ") + std::to_string(info.dwBuildNumber);
 }
 
 std::string arch() {
     USHORT process = 0, native = 0;
-    if (IsWow64Process2(GetCurrentProcess(), &process, &native)) {
-        if (native == IMAGE_FILE_MACHINE_ARM64) return "arm64";
-        if (native == IMAGE_FILE_MACHINE_AMD64) return "x64";
-        if (native == IMAGE_FILE_MACHINE_I386) return "x86";
-    }
-    return "unknown";
+    IsWow64Process2(GetCurrentProcess(), &process, &native);
+    return native == IMAGE_FILE_MACHINE_ARM64 ? "arm64" : "x64";
 }
 
 // Callers hold g_lock.
@@ -114,14 +98,15 @@ void hello(int64_t id, const json::Value& params) {
     for (const OpSpec& op : c12_generated::ops()) {
         if (is_session_op(op.name) || (on_windows(op) && find_handler(op.name))) ops.push(json::str(op.name));
     }
-    json::Value result = json::object();
-    result.set("protocol", json::integer(c12_generated::protocol_version));
-    result.set("platform", json::str("windows"));
-    result.set("helper_version", json::str(kHelperVersion));
-    result.set("os_version", json::str(os_version()));
-    result.set("arch", json::str(arch()));
-    result.set("pid", json::integer(GetCurrentProcessId()));
-    result.set("ops", std::move(ops));
+    json::Value result = json::object({
+        {"protocol", json::integer(c12_generated::protocol_version)},
+        {"platform", json::str("windows")},
+        {"helper_version", json::str(kHelperVersion)},
+        {"os_version", json::str(os_version())},
+        {"arch", json::str(arch())},
+        {"pid", json::integer(GetCurrentProcessId())},
+        {"ops", std::move(ops)},
+    });
     json::Value events = json::array();
     for (const c12_generated::Event& event : c12_generated::events()) {
         if (on_windows(event) && find_handler(event.op)) events.push(json::str(event.name));
@@ -131,8 +116,7 @@ void hello(int64_t id, const json::Value& params) {
     answer(id, success(std::move(result)));
 }
 
-// The ops without side effects, which a cancel stops until they answer, and those whose handler
-// commit()s right before its side effect. Every other op commits as it starts.
+// The ops a cancel stops until they answer or commit() themselves; every other op commits as it starts.
 bool commits_itself(const std::string& op) {
     static const char* const names[] = {"ax.window_text",  "ax.window_tree", "capture.window", "ocr.recognize",
                                         "control.observe", "control.read",  "control.act",    "control.listen",
@@ -144,7 +128,7 @@ bool commits_itself(const std::string& op) {
     return false;
 }
 
-// Callers hold g_lock. A target past its commit point is not stopped: it answers its real result after this.
+// Callers hold g_lock. A target past its commit point answers its real result after this.
 void cancel(int64_t id, int64_t target) {
     auto found = g_running.find(target);
     bool stopped = found != g_running.end() && !found->second->committed;
@@ -154,8 +138,7 @@ void cancel(int64_t id, int64_t target) {
         g_running.erase(found);
         answer(target, failure("cancelled", "cancelled by request " + std::to_string(id)));
     }
-    json::Value result = json::object();
-    result.set("cancelled", json::boolean(stopped));
+    json::Value result = json::object({{"cancelled", json::boolean(stopped)}});
     answer(id, success(std::move(result)));
 }
 
@@ -202,7 +185,7 @@ void dispatch(int64_t id, const std::string& name, const json::Value* params) {
     const OpSpec* op = find_op(name);
     if (!op) return answer(id, failure("unknown_op", "this helper does not know the op"));
     if (!params || params->type != json::Type::Obj) return answer(id, failure("bad_request", "params is not an object"));
-    std::string problem = params_error(*op, *params);
+    std::string problem = op->params(*params);
     if (!problem.empty()) return answer(id, failure("bad_request", problem));
     if (name == "hello") return hello(id, *params);
     if (name == "cancel") return cancel(id, params->get("target")->i);
@@ -251,11 +234,12 @@ bool commit(Request& request) {
 void send_event(const char* name, json::Value data, const std::atomic<bool>& live) {
     std::lock_guard<std::mutex> hold(g_lock);
     if (!live) return;
-    json::Value message = json::object();
-    message.set("v", json::integer(c12_generated::protocol_version));
-    message.set("event", json::str(name));
-    message.set("seq", json::integer(++g_seq));
-    message.set("data", std::move(data));
+    json::Value message = json::object({
+        {"v", json::integer(c12_generated::protocol_version)},
+        {"event", json::str(name)},
+        {"seq", json::integer(++g_seq)},
+        {"data", std::move(data)},
+    });
     if (!write_message(message)) {
         --g_seq;
         std::fprintf(stderr, "ac-helper: dropped a %s event that is longer than max_line_bytes\n", name);
@@ -276,15 +260,16 @@ int wmain(int argc, wchar_t** argv) {
     std::vector<char> chunk(1 << 16);
     for (;;) {
         size_t newline = pending.find('\n', scanned);
+        if (std::min(newline, pending.size()) >= c12_generated::max_line_bytes) {
+            protocol_error("a line is longer than max_line_bytes");
+        }
         if (newline == std::string::npos) {
-            if (pending.size() >= c12_generated::max_line_bytes) protocol_error("a line is longer than max_line_bytes");
             scanned = pending.size();
             DWORD got = 0;
             if (!ReadFile(input, chunk.data(), static_cast<DWORD>(chunk.size()), &got, nullptr) || got == 0) break;
             pending.append(chunk.data(), got);
             continue;
         }
-        if (newline + 1 > c12_generated::max_line_bytes) protocol_error("a line is longer than max_line_bytes");
         std::string line = pending.substr(0, newline);
         pending.erase(0, newline + 1);
         scanned = 0;

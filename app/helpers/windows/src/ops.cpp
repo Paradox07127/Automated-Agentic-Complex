@@ -38,5 +38,3 @@ bool c12_generated::is_base64(const std::string& s) {
     }
     return padding <= 2;
 }
-
-std::string params_error(const OpSpec& op, const json::Value& params) { return op.params(params); }

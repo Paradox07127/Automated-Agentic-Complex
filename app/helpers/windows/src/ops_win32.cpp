@@ -1,5 +1,4 @@
-// The C12 ops this helper implements with plain Win32 and COM: screens, windows, permissions, clipboard.read
-// (files, URL, text), apps.running, apps.activate, console.focus, ax.video_rect and process.usage.
+// The ops with plain Win32 and COM, and the table of all handlers.
 #define NOMINMAX
 #include <windows.h>
 #include <appmodel.h>
@@ -11,7 +10,6 @@
 #include <roapi.h>
 #include <shellapi.h>
 #include <shellscalingapi.h>
-#include <tlhelp32.h>
 #include <windows.ui.notifications.h>
 #include <winver.h>
 #include <wrl/client.h>
@@ -35,9 +33,9 @@
 namespace {
 
 using namespace win32;
+using Microsoft::WRL::ComPtr;
 
-// A window the taskbar shows: visible, uncloaked, not the desktop, and unowned and not a tool window, or marked
-// as an app window.
+// A window the taskbar shows.
 bool is_app_window(HWND hwnd) {
     if (!IsWindowVisible(hwnd) || is_cloaked(hwnd) || is_desktop(hwnd)) return false;
     LONG_PTR ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
@@ -54,7 +52,6 @@ std::set<DWORD> pids_with_app_windows() {
     return pids;
 }
 
-// The front-most app window of pid, or nullptr.
 HWND app_window(DWORD pid) {
     std::pair<DWORD, HWND> search{pid, nullptr};
     EnumWindows([](HWND hwnd, LPARAM into) -> BOOL {
@@ -66,31 +63,20 @@ HWND app_window(DWORD pid) {
     return search.second;
 }
 
-// Every process in this helper's session: (pid, parent pid, executable name).
-struct Process {
-    DWORD pid, parent;
-    std::wstring exe;
-};
-
 std::vector<Process> session_processes() {
     std::vector<Process> found;
-    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snapshot == INVALID_HANDLE_VALUE) return found;
     DWORD session = 0;
     ProcessIdToSessionId(GetCurrentProcessId(), &session);
-    PROCESSENTRY32W entry{};
-    entry.dwSize = sizeof entry;
-    for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
+    for (Process& process : processes()) {
         DWORD theirs = 0;
-        if (!entry.th32ProcessID || !ProcessIdToSessionId(entry.th32ProcessID, &theirs) || theirs != session) continue;
-        found.push_back({entry.th32ProcessID, entry.th32ParentProcessID, entry.szExeFile});
+        if (process.pid && ProcessIdToSessionId(process.pid, &theirs) && theirs == session) {
+            found.push_back(std::move(process));
+        }
     }
-    CloseHandle(snapshot);
     return found;
 }
 
-// The taskbars' window rects, wherever they stand: Shell_TrayWnd is the primary display's, Shell_SecondaryTrayWnd each
-// other display's while the taskbar shows on all displays. None while they auto-hide: one setting for all of them.
+// None while they auto-hide: one setting for all of them.
 std::vector<RECT> taskbars() {
     APPBARDATA state{};
     state.cbSize = sizeof state;
@@ -105,8 +91,7 @@ std::vector<RECT> taskbars() {
     return found;
 }
 
-// The monitor device path (DISPLAYCONFIG_TARGET_DEVICE_NAME.monitorDevicePath) of each active display path by its source's
-// GDI device name (MONITORINFOEX.szDevice), the first path of a cloned source. It names the monitor across restarts.
+// Monitor device paths, which name a monitor across restarts, by MONITORINFOEX.szDevice.
 std::map<std::wstring, std::wstring> monitor_paths() {
     std::map<std::wstring, std::wstring> found;
     std::vector<DISPLAYCONFIG_PATH_INFO> paths;
@@ -155,15 +140,14 @@ Outcome screens_list(const json::Value&) {
         if (!GetMonitorInfoW(monitor, &info)) return TRUE;
         UINT dpi_x = 96, dpi_y = 96;
         if (FAILED(GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi_x, &dpi_y))) dpi_x = 96;
-        json::Value screen = json::object();
-        screen.set("display_id", handle_id(monitor));
+        json::Value screen = json::object({{"display_id", handle_id(monitor)}});
         auto path = into.paths.find(info.szDevice);
         if (path != into.paths.end()) screen.set("stable_key", json::str(utf8(path->second)));
         screen.set("frame", rect(info.rcMonitor));
         screen.set("visible", rect(info.rcWork));
         screen.set("scale", json::number(dpi_x / 96.0));
         screen.set("primary", json::boolean((info.dwFlags & MONITORINFOF_PRIMARY) != 0));
-        // The taskbar whose middle is on this display, at its bottom: a side one spans the display's height from its top.
+        // The taskbar at this display's bottom; a side one starts at its top.
         for (const RECT& r : into.bars) {
             if (PtInRect(&info.rcMonitor, POINT{(r.left + r.right) / 2, (r.top + r.bottom) / 2}) && r.top > info.rcMonitor.top &&
                 r.bottom >= info.rcMonitor.bottom) {
@@ -174,10 +158,7 @@ Outcome screens_list(const json::Value&) {
         into.screens.push(std::move(screen));
         return TRUE;
     }, reinterpret_cast<LPARAM>(&into));
-    json::Value& screens = into.screens;
-    json::Value result = json::object();
-    result.set("screens", std::move(screens));
-    return success(std::move(result));
+    return success(json::object({{"screens", std::move(into.screens)}}));
 }
 
 Outcome windows_list(const json::Value& params) {
@@ -189,21 +170,16 @@ Outcome windows_list(const json::Value& params) {
         if ((pid && w.pid != pid->i) || (layer0 && w.layer != 0)) continue;
         windows.push(window_json(w, titles, apps));
     }
-    json::Value result = json::object();
-    result.set("windows", std::move(windows));
-    return success(std::move(result));
+    return success(json::object({{"windows", std::move(windows)}}));
 }
 
 Outcome windows_nudge(const json::Value& params) {
     const int64_t direction = params.get("direction")->i;
     if (direction != -1 && direction != 1) return failure("bad_request", "direction must be -1 or 1");
     auto moved = [](bool yes) {
-        json::Value result = json::object();
-        result.set("moved", json::boolean(yes));
-        return success(std::move(result));
+        return success(json::object({{"moved", json::boolean(yes)}}));
     };
-    const auto id = static_cast<uintptr_t>(params.get("window_id")->i);
-    const HWND hwnd = reinterpret_cast<HWND>(id);
+    const HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(params.get("window_id")->i));
     const auto& expected = *params.get("expected");
     const double hand_y = params.get("contact_y")->n;
     const double hand_x = expected.get("x")->n + (direction > 0 ? 1 : expected.get("width")->n - 1);
@@ -214,7 +190,7 @@ Outcome windows_nudge(const json::Value& params) {
         const RECT& b = w.bounds;
         if (b.left != expected.get("x")->n || b.top != expected.get("y")->n ||
             b.right-b.left != expected.get("width")->n || b.bottom-b.top != expected.get("height")->n) break;
-        if (!is_app_window(hwnd) || IsZoomed(hwnd) || GetAncestor(hwnd, GA_ROOT) != hwnd || (GetAsyncKeyState(VK_LBUTTON) & 0x8000))
+        if (!is_app_window(hwnd) || IsZoomed(hwnd) || GetAncestor(hwnd, GA_ROOT) != hwnd || key_down(VK_LBUTTON))
             return moved(false);
         MONITORINFO info{sizeof(info)};
         RECT r{};
@@ -262,9 +238,7 @@ Outcome windows_at_point(const json::Value& params) {
             break;
         }
     }
-    json::Value result = json::object();
-    result.set("window", std::move(window));
-    return success(std::move(result));
+    return success(json::object({{"window", std::move(window)}}));
 }
 
 std::string format_name(UINT format) {
@@ -295,7 +269,7 @@ bool clipboard_concealed() {
     return refused;
 }
 
-// A wide-string clipboard format up to its first NUL; empty when the format is absent.
+// Up to its first NUL; empty when the format is absent.
 std::string clipboard_wide(UINT format) {
     HANDLE data = format && IsClipboardFormatAvailable(format) ? GetClipboardData(format) : nullptr;
     const wchar_t* chars = data ? static_cast<const wchar_t*>(GlobalLock(data)) : nullptr;
@@ -305,8 +279,7 @@ std::string clipboard_wide(UINT format) {
     return text;
 }
 
-// The Windows clipboard holds one item, or one per file of its CF_HDROP. As on macOS an item carries its file's
-// full path, else the URL of UniformResourceLocatorW, else CF_UNICODETEXT's text.
+// As on macOS an item is its file, else its URL, else its text.
 Outcome clipboard_read(const json::Value& params) {
     bool open = false;
     for (int attempt = 0; attempt < 10 && !(open = OpenClipboard(nullptr) != 0); ++attempt) Sleep(20);
@@ -324,16 +297,14 @@ Outcome clipboard_read(const json::Value& params) {
         for (UINT index = 0; index < files; ++index) {
             UINT length = DragQueryFileW(drop, index, nullptr, 0);
             std::wstring path(length + 1, L'\0');
-            json::Value item = json::object();
-            item.set("types", types);
+            json::Value item = json::object({{"types", types}});
             if (length && DragQueryFileW(drop, index, path.data(), length + 1) == length) {
                 item.set("file", json::str(utf8(path.data(), length)));
             }
             items.push(std::move(item));
         }
         if (!files && !types.values.empty()) {
-            json::Value item = json::object();
-            item.set("types", std::move(types));
+            json::Value item = json::object({{"types", std::move(types)}});
             std::string url = clipboard_wide(RegisterClipboardFormatW(L"UniformResourceLocatorW"));
             std::string text = url.empty() ? clipboard_wide(CF_UNICODETEXT) : std::string();
             if (!url.empty()) item.set("url", json::str(std::move(url)));
@@ -342,14 +313,13 @@ Outcome clipboard_read(const json::Value& params) {
         }
     }
     CloseClipboard();
-    json::Value result = json::object();
-    result.set("items", std::move(items));
-    result.set("concealed", json::boolean(concealed));
-    result.set("truncated", json::boolean(false));
-    return success(std::move(result));
+    return success(json::object({
+        {"items", std::move(items)},
+        {"concealed", json::boolean(concealed)},
+        {"truncated", json::boolean(false)},
+    }));
 }
 
-// The processes of this helper's session; regular ones have a window the taskbar shows.
 Outcome apps_running(const json::Value& params) {
     const json::Value* pid = params.get("pid");
     bool regular_only = flag(params, "regular_only");
@@ -361,28 +331,24 @@ Outcome apps_running(const json::Value& params) {
         bool is_regular = regular.count(process.pid) > 0;
         if (regular_only && !is_regular) continue;
         const App& app = apps.get(process.pid, process.exe);
-        json::Value entry = json::object();
-        entry.set("pid", json::integer(process.pid));
-        entry.set("name", app.name);
-        entry.set("app_id", app.app_id);
-        entry.set("path", app.path);
-        entry.set("launched_at", app.launched_at);
-        entry.set("regular", json::boolean(is_regular));
-        list.push(std::move(entry));
+        list.push(json::object({
+            {"pid", json::integer(process.pid)},
+            {"name", app.name},
+            {"app_id", app.app_id},
+            {"path", app.path},
+            {"launched_at", app.launched_at},
+            {"regular", json::boolean(is_regular)},
+        }));
     }
-    json::Value result = json::object();
-    result.set("apps", std::move(list));
-    return success(std::move(result));
+    return success(json::object({{"apps", std::move(list)}}));
 }
 
-// The process in this session whose app id is app_id, preferring one with an app window; 0 when none runs.
+// Preferring one with an app window; 0 when none runs.
 DWORD running_app(const std::string& app_id) {
     std::wstring wanted = wide(app_id);
     DWORD fallback = 0;
     for (const Process& process : session_processes()) {
-        HANDLE handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process.pid);
-        std::wstring id = app_id_of(handle, process.exe);
-        if (handle) CloseHandle(handle);
+        std::wstring id = app_id_of(open_process(process.pid).Get(), process.exe);
         if (CompareStringOrdinal(id.c_str(), -1, wanted.c_str(), -1, TRUE) != CSTR_EQUAL) continue;
         if (app_window(process.pid)) return process.pid;
         if (!fallback) fallback = process.pid;
@@ -390,7 +356,7 @@ DWORD running_app(const std::string& app_id) {
     return fallback;
 }
 
-// The nearest ancestor of pid with an app window, or 0. Ancestors started after their child are a reused pid.
+// An ancestor started after its child is a reused pid.
 DWORD app_ancestor(DWORD pid, HWND& window) {
     std::map<DWORD, DWORD> parents;
     for (const Process& process : session_processes()) parents[process.pid] = process.parent;
@@ -407,14 +373,13 @@ DWORD app_ancestor(DWORD pid, HWND& window) {
     return 0;
 }
 
-// Brings window to the front; whether it is there within 200 ms.
 bool to_front(HWND window) {
     uia::bring_front(window);
     for (int wait = 0; wait < 10 && GetForegroundWindow() != window; ++wait) Sleep(20);
     return GetForegroundWindow() == window;
 }
 
-// Brings the app's front-most window forward; the foreground lock may refuse, which is activated: false.
+// The foreground lock may refuse: activated is false then.
 Outcome apps_activate(const json::Value& params) {
     DWORD pid = 0;
     if (const json::Value* given = params.get("pid")) {
@@ -425,26 +390,19 @@ Outcome apps_activate(const json::Value& params) {
     }
     HWND window = pid ? app_window(pid) : nullptr;
     if (!window && pid && flag(params, "ancestors")) pid = app_ancestor(pid, window);
-    json::Value result = json::object();
-    if (!window) {
-        result.set("activated", json::boolean(false));
-        result.set("pid", json::null());
-        return success(std::move(result));
-    }
-    result.set("activated", json::boolean(to_front(window)));
-    result.set("pid", json::integer(pid));
-    return success(std::move(result));
+    return success(json::object({
+        {"activated", json::boolean(window && to_front(window))},
+        {"pid", window ? json::integer(pid) : json::null()},
+    }));
 }
 
-// The console window of pid's console and that console's title, read by `ac-helper.exe --console-of <pid>`: attaching
-// to another console replaces a process's standard handles, which this one's protocol runs on.
+// Through a child: attaching to another console replaces the standard handles, which the protocol runs on.
 HWND console_window(DWORD pid, std::wstring& title) {
     std::wstring exe = exe_path();
-    if (exe.empty()) return nullptr;
     SECURITY_ATTRIBUTES inherit{sizeof inherit, nullptr, TRUE};
-    HANDLE read = nullptr, write = nullptr;
-    if (!CreatePipe(&read, &write, &inherit, 1 << 13)) return nullptr;
-    SetHandleInformation(read, HANDLE_FLAG_INHERIT, 0);
+    Handle read, write;
+    if (!CreatePipe(read.GetAddressOf(), write.GetAddressOf(), &inherit, 1 << 13)) return nullptr;
+    SetHandleInformation(read.Get(), HANDLE_FLAG_INHERIT, 0);
     // Only the pipe is inherited: other ops' threads may start processes at the same time.
     SIZE_T size = 0;
     InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
@@ -453,58 +411,51 @@ HWND console_window(DWORD pid, std::wstring& title) {
     STARTUPINFOEXW startup{};
     startup.StartupInfo.cb = sizeof startup;
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-    startup.StartupInfo.hStdOutput = write;
+    startup.StartupInfo.hStdOutput = write.Get();
     startup.lpAttributeList = attributes;
     PROCESS_INFORMATION child{};
     std::wstring command = L"\"" + exe + L"\" --console-of " + std::to_wstring(pid);
-    bool listed = InitializeProcThreadAttributeList(attributes, 1, 0, &size) != FALSE;
-    bool started = listed &&
-                   UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &write, sizeof write,
-                                             nullptr, nullptr) &&
+    InitializeProcThreadAttributeList(attributes, 1, 0, &size);
+    bool started = UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                                             &startup.StartupInfo.hStdOutput, sizeof(HANDLE), nullptr, nullptr) &&
                    CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, TRUE,
                                   DETACHED_PROCESS | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr,
                                   &startup.StartupInfo, &child);
-    if (listed) DeleteProcThreadAttributeList(attributes);
-    CloseHandle(write);
-    if (!started) {
-        CloseHandle(read);
-        return nullptr;
-    }
+    DeleteProcThreadAttributeList(attributes);
+    write.Close();
+    if (!started) return nullptr;
+    Handle process(child.hProcess), thread(child.hThread);
     DWORD code = 1;
-    if (WaitForSingleObject(child.hProcess, 2000) != WAIT_OBJECT_0) TerminateProcess(child.hProcess, 1);
-    else GetExitCodeProcess(child.hProcess, &code);
-    CloseHandle(child.hThread);
-    CloseHandle(child.hProcess);
+    if (WaitForSingleObject(process.Get(), 2000) != WAIT_OBJECT_0) TerminateProcess(process.Get(), 1);
+    else GetExitCodeProcess(process.Get(), &code);
     std::string out;
     char chunk[4096];
     DWORD got = 0;
-    while (ReadFile(read, chunk, sizeof chunk, &got, nullptr) && got) out.append(chunk, got);
-    CloseHandle(read);
+    while (ReadFile(read.Get(), chunk, sizeof chunk, &got, nullptr) && got) out.append(chunk, got);
     size_t newline = out.find('\n');
     if (code != 0 || newline == std::string::npos) return nullptr;
     title = wide(out.substr(newline + 1));
     return reinterpret_cast<HWND>(static_cast<uintptr_t>(std::strtoull(out.c_str(), nullptr, 10)));
 }
 
-// Selects the one TabItem of window named title (a terminal names a tab after its console's title); false when no tab
-// or more than one has that name, or UIA does not answer in time.
+// A terminal names a tab after its console's title; false unless exactly one has it.
 bool select_tab(HWND window, const std::wstring& title) {
     if (title.empty() || !uia::available()) return false;
     auto selected = std::make_shared<bool>(false);
     bool answered = uia::call(uia::kTabMs, owner_pid(window), [selected, window, title](IUIAutomation* automation) {
-        uia::ComPtr<IUIAutomationElement> root;
-        uia::ComPtr<IUIAutomationElementArray> found;
-        auto tabs = uia::condition(automation, UIA_ControlTypePropertyId, UIA_TabItemControlTypeId);
-        if (!tabs || FAILED(automation->ElementFromHandle(window, &root)) || !root ||
+        ComPtr<IUIAutomationElement> root;
+        ComPtr<IUIAutomationElementArray> found;
+        auto tabs = uia::of_type(automation, UIA_TabItemControlTypeId);
+        if (FAILED(automation->ElementFromHandle(window, &root)) || !root ||
             FAILED(root->FindAll(TreeScope_Descendants, tabs.Get(), &found))) {
             return;
         }
-        std::vector<uia::ComPtr<IUIAutomationElement>> named;
+        std::vector<ComPtr<IUIAutomationElement>> named;
         for (const auto& tab : uia::elements(found.Get())) {
             BSTR name = nullptr;
             if (SUCCEEDED(tab->get_CurrentName(&name)) && uia::take_wide(name) == title) named.push_back(tab);
         }
-        uia::ComPtr<IUIAutomationSelectionItemPattern> item;
+        ComPtr<IUIAutomationSelectionItemPattern> item;
         if (named.size() != 1 ||
             FAILED(named[0]->GetCurrentPatternAs(UIA_SelectionItemPatternId, IID_PPV_ARGS(&item))) || !item) {
             return;
@@ -515,8 +466,7 @@ bool select_tab(HWND window, const std::wstring& title) {
     return answered && *selected;
 }
 
-// The window pid's session shows in: its console's own window, else the terminal window that owns its pseudo console
-// (Windows Terminal's), its tab selected, else the window of pid or its nearest ancestor with one (an IDE's).
+// Its console's own window, else the terminal's that owns its pseudo console, else its or an ancestor's (an IDE's).
 Outcome console_focus(const json::Value& params) {
     DWORD pid = uia::live_pid(*params.get("pid"));
     if (!pid) return uia::gone();
@@ -530,24 +480,23 @@ Outcome console_focus(const json::Value& params) {
     } else if (console) {
         HWND host = GetWindow(console, GW_OWNER);
         while (host && GetWindow(host, GW_OWNER)) host = GetWindow(host, GW_OWNER);
-        host = host ? GetAncestor(host, GA_ROOT) : nullptr;
-        if (host && is_app_window(host)) {
+        host = GetAncestor(host, GA_ROOT);
+        if (is_app_window(host)) {
             window = host;
             kind = "terminal";
             terminal = true;
         }
     }
     if (!window && ((window = app_window(pid)) != nullptr || app_ancestor(pid, window))) kind = "app";
-    json::Value result = json::object();
-    result.set("window", kind ? json::str(kind) : json::null());
-    result.set("pid", window ? json::integer(owner_pid(window)) : json::null());
-    result.set("tab_selected", terminal ? json::boolean(select_tab(window, title)) : json::null());
-    result.set("activated", json::boolean(window && to_front(window)));
-    return success(std::move(result));
+    return success(json::object({
+        {"window", kind ? json::str(kind) : json::null()},
+        {"pid", window ? json::integer(owner_pid(window)) : json::null()},
+        {"tab_selected", terminal ? json::boolean(select_tab(window, title)) : json::null()},
+        {"activated", json::boolean(window && to_front(window))},
+    }));
 }
 
-// ax.video_rect: the app's front window when it covers its whole display (a fullscreen player or browser) gives that
-// display's rect, else null. UIA names no video: Chromium's <video> is a plain Group, its controls' names translated.
+// UIA names no video: the front window when it covers its whole display (a fullscreen player or browser).
 Outcome ax_video_rect(const json::Value& params) {
     DWORD pid = uia::live_pid(*params.get("pid"));
     if (!pid) return uia::gone();
@@ -560,9 +509,7 @@ Outcome ax_video_rect(const json::Value& params) {
         const RECT& m = monitor.rcMonitor;
         if (r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom) found = rect(m);
     }
-    json::Value result = json::object();
-    result.set("rect", std::move(found));
-    return success(std::move(result));
+    return success(json::object({{"rect", std::move(found)}}));
 }
 
 // Processes that are gone, or that this helper may not open, are left out.
@@ -573,15 +520,13 @@ Outcome process_usage(const json::Value& params) {
         if (pid.i > static_cast<int64_t>(MAXDWORD) || !seen.insert(pid.i).second) continue;
         std::optional<ProcessUse> use = process_use(static_cast<DWORD>(pid.i));
         if (!use) continue;
-        json::Value entry = json::object();
-        entry.set("pid", json::integer(pid.i));
-        entry.set("cpu_time_ns", json::integer(static_cast<int64_t>(use->cpu_ns)));
-        entry.set("resident_bytes", json::integer(static_cast<int64_t>(use->working_set)));
-        usage.push(std::move(entry));
+        usage.push(json::object({
+            {"pid", json::integer(pid.i)},
+            {"cpu_time_ns", json::integer(static_cast<int64_t>(use->cpu_ns))},
+            {"resident_bytes", json::integer(static_cast<int64_t>(use->working_set))},
+        }));
     }
-    json::Value result = json::object();
-    result.set("usage", std::move(usage));
-    return success(std::move(result));
+    return success(json::object({{"usage", std::move(usage)}}));
 }
 
 bool registry_denies(HKEY root, const wchar_t* key) {
@@ -591,7 +536,6 @@ bool registry_denies(HKEY root, const wchar_t* key) {
     return std::wcscmp(value, L"Deny") == 0;
 }
 
-// The microphone is denied when the device switch, the user's switch or the desktop-apps switch is off.
 bool microphone_denied() {
     const wchar_t* microphone =
         L"Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone";
@@ -601,75 +545,63 @@ bool microphone_denied() {
            registry_denies(HKEY_CURRENT_USER, desktop_apps);
 }
 
-// The toast setting of the shell's AppUserModelID (config.ts IDS.appId): denied when the user, a group policy or the
-// manifest turned its toasts off; notDetermined when Windows has no setting for it.
+// The shell's AppUserModelID is config.ts IDS.appId; notDetermined when Windows has no setting for it.
 std::string notifications_state() {
     namespace notifications = ABI::Windows::UI::Notifications;
-    using Microsoft::WRL::ComPtr;
     using Microsoft::WRL::Wrappers::HStringReference;
     Com com;
-    std::string state = "notDetermined";
-    {
-        ComPtr<notifications::IToastNotificationManagerStatics> manager;
-        ComPtr<notifications::IToastNotifier> notifier;
-        notifications::NotificationSetting setting = notifications::NotificationSetting_Enabled;
-        if (SUCCEEDED(RoGetActivationFactory(
-                HStringReference(RuntimeClass_Windows_UI_Notifications_ToastNotificationManager).Get(),
-                IID_PPV_ARGS(&manager))) &&
-            SUCCEEDED(manager->CreateToastNotifierWithId(HStringReference(L"local.agenticcomplex.companion").Get(),
-                                                         &notifier)) &&
-            SUCCEEDED(notifier->get_Setting(&setting))) {
-            state = setting == notifications::NotificationSetting_Enabled ? "granted" : "denied";
-        }
+    ComPtr<notifications::IToastNotificationManagerStatics> manager;
+    ComPtr<notifications::IToastNotifier> notifier;
+    notifications::NotificationSetting setting = notifications::NotificationSetting_Enabled;
+    if (FAILED(RoGetActivationFactory(
+            HStringReference(RuntimeClass_Windows_UI_Notifications_ToastNotificationManager).Get(),
+            IID_PPV_ARGS(&manager))) ||
+        FAILED(manager->CreateToastNotifierWithId(HStringReference(L"local.agenticcomplex.companion").Get(),
+                                                  &notifier)) ||
+        FAILED(notifier->get_Setting(&setting))) {
+        return "notDetermined";
     }
-    return state;
+    return setting == notifications::NotificationSetting_Enabled ? "granted" : "denied";
 }
 
 // Windows has no switch for the other four.
 Outcome permissions_status(const json::Value&) {
-    json::Value result = json::object();
-    result.set("accessibility", json::str("notApplicable"));
-    result.set("screenRecording", json::str("notApplicable"));
-    result.set("microphone", json::str(microphone_denied() ? "denied" : "granted"));
-    result.set("automation", json::str("notApplicable"));
-    result.set("inputMonitoring", json::str("notApplicable"));
-    result.set("notifications", json::str(notifications_state()));
-    return success(std::move(result));
+    return success(json::object({
+        {"accessibility", json::str("notApplicable")},
+        {"screenRecording", json::str("notApplicable")},
+        {"microphone", json::str(microphone_denied() ? "denied" : "granted")},
+        {"automation", json::str("notApplicable")},
+        {"inputMonitoring", json::str("notApplicable")},
+        {"notifications", json::str(notifications_state())},
+    }));
 }
 
-// Starts and stops a shared-mode capture on the default microphone; without a device or access it does nothing.
 void open_microphone_once() {
     Com com;
-    IMMDeviceEnumerator* devices = nullptr;
-    IMMDevice* device = nullptr;
-    IAudioClient* client = nullptr;
+    ComPtr<IMMDeviceEnumerator> devices;
+    ComPtr<IMMDevice> device;
+    ComPtr<IAudioClient> client;
     WAVEFORMATEX* format = nullptr;
     const REFERENCE_TIME one_second = 10000000;  // in 100 ns
     if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&devices))) &&
         SUCCEEDED(devices->GetDefaultAudioEndpoint(eCapture, eConsole, &device)) &&
-        SUCCEEDED(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&client))) &&
+        SUCCEEDED(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, &client)) &&
         SUCCEEDED(client->GetMixFormat(&format)) &&
         SUCCEEDED(client->Initialize(AUDCLNT_SHAREMODE_SHARED, 0, one_second, 0, format, nullptr)) &&
         SUCCEEDED(client->Start())) {
         client->Stop();
     }
     CoTaskMemFree(format);
-    if (client) client->Release();
-    if (device) device->Release();
-    if (devices) devices->Release();
 }
 
-// The other four answer notApplicable at once. Opening the microphone lets a system with a per-app
-// switch show its first-use prompt; the state is read after that.
+// Opening the microphone lets a system with a per-app switch show its first-use prompt.
 Outcome permissions_request(const json::Value& params) {
     std::string state = "notApplicable";
     if (params.get("kind")->s == "microphone") {
         open_microphone_once();
         state = microphone_denied() ? "denied" : "granted";
     }
-    json::Value result = json::object();
-    result.set("state", json::str(state));
-    return success(std::move(result));
+    return success(json::object({{"state", json::str(state)}}));
 }
 
 }  // namespace

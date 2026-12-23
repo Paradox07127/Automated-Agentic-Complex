@@ -1,17 +1,15 @@
-// control.listen and control.respond, with the control.request event: a named pipe whose DACL
-// admits this user alone, local clients only. Each connection carries one request of at most 64 KiB from a process of
-// this user; at most 4 connections read their request at once. The request goes to the main process; control.respond
-// writes the answer and closes it.
+// control.listen, control.respond and control.request: a named pipe for local processes of this user alone.
 #define NOMINMAX
 #include <windows.h>
 #include <sddl.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cwchar>
-#include <exception>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -30,7 +28,9 @@ constexpr ULONGLONG kIoMs = 1500;  // under control.respond's timeout_ms, so tha
 constexpr DWORD kPipeBuffer = 65536;
 constexpr wchar_t kPipePrefix[] = L"\\\\.\\pipe\\";
 
-// A connection whose request went out and waits for control.respond; done is set once the answer is written.
+using win32::Handle;
+using Microsoft::WRL::Wrappers::FileHandle;
+
 struct Waiting {
     HANDLE pipe;
     HANDLE done;
@@ -44,8 +44,8 @@ std::wstring g_name;
 std::string g_token;
 std::vector<BYTE> g_user;                  // this process's TOKEN_USER
 PSECURITY_DESCRIPTOR g_security = nullptr;  // this user only; kept for every pipe instance
-HANDLE g_first = nullptr;                   // control.listen's instance until the accept thread takes it
-HANDLE g_stop = nullptr;                    // set by control_stop
+FileHandle g_first;                         // control.listen's instance until the accept thread takes it
+Handle g_stop;                              // set by control_stop
 int g_reading = 0;
 int64_t g_last_conn = 0;
 std::map<int64_t, Waiting> g_waiting;
@@ -59,16 +59,14 @@ bool pipe_name(const std::wstring& name) {
            name.find(L'\\', prefix) == std::wstring::npos && name.find(L'\0') == std::wstring::npos;
 }
 
-// The TOKEN_USER of process's token; empty when it cannot be read.
 std::vector<BYTE> token_user(HANDLE process) {
     std::vector<BYTE> user;
-    HANDLE token = nullptr;
-    if (!OpenProcessToken(process, TOKEN_QUERY, &token)) return user;
+    Handle token;
+    if (!OpenProcessToken(process, TOKEN_QUERY, token.GetAddressOf())) return user;
     DWORD size = 0;
-    GetTokenInformation(token, TokenUser, nullptr, 0, &size);
+    GetTokenInformation(token.Get(), TokenUser, nullptr, 0, &size);
     user.resize(size);
-    if (size == 0 || !GetTokenInformation(token, TokenUser, user.data(), size, &size)) user.clear();
-    CloseHandle(token);
+    if (!GetTokenInformation(token.Get(), TokenUser, user.data(), size, &size)) user.clear();
     return user;
 }
 
@@ -76,20 +74,16 @@ PSID sid_of(const std::vector<BYTE>& user) {
     return reinterpret_cast<const TOKEN_USER*>(user.data())->User.Sid;
 }
 
-// A protected DACL with one ACE, user, with all access; nullptr when it cannot be made.
 PSECURITY_DESCRIPTOR only_user(const std::vector<BYTE>& user) {
     LPWSTR sid = nullptr;
     if (!ConvertSidToStringSidW(sid_of(user), &sid)) return nullptr;
     std::wstring sddl = std::wstring(L"D:P(A;;GA;;;") + sid + L")";
     LocalFree(sid);
     PSECURITY_DESCRIPTOR security = nullptr;
-    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &security, nullptr)) {
-        return nullptr;
-    }
+    ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &security, nullptr);
     return security;
 }
 
-// INVALID_HANDLE_VALUE on failure, GetLastError telling why.
 HANDLE make_instance(const std::wstring& name, PSECURITY_DESCRIPTOR security, bool first) {
     SECURITY_ATTRIBUTES attributes{sizeof attributes, security, FALSE};
     return CreateNamedPipeW(name.c_str(),
@@ -98,8 +92,7 @@ HANDLE make_instance(const std::wstring& name, PSECURITY_DESCRIPTOR security, bo
                             PIPE_UNLIMITED_INSTANCES, kPipeBuffer, kPipeBuffer, 0, &attributes);
 }
 
-// One overlapped read or write that must finish by deadline (GetTickCount64); false on failure or the time running
-// out, which cancels it.
+// False on failure or at deadline (a GetTickCount64 tick), which cancels it.
 bool transfer(HANDLE pipe, HANDLE event, bool write, void* data, DWORD size, ULONGLONG deadline, DWORD& moved) {
     OVERLAPPED io{};
     io.hEvent = event;
@@ -116,7 +109,7 @@ bool transfer(HANDLE pipe, HANDLE event, bool write, void* data, DWORD size, ULO
 bool write_all(HANDLE pipe, HANDLE event, std::string bytes, ULONGLONG deadline) {
     size_t offset = 0;
     while (offset < bytes.size()) {
-        DWORD chunk = static_cast<DWORD>(bytes.size() - offset < kPipeBuffer ? bytes.size() - offset : kPipeBuffer);
+        DWORD chunk = static_cast<DWORD>(std::min<size_t>(bytes.size() - offset, kPipeBuffer));
         DWORD wrote = 0;
         if (!transfer(pipe, event, true, bytes.data() + offset, chunk, deadline, wrote) || wrote == 0) return false;
         offset += wrote;
@@ -124,82 +117,51 @@ bool write_all(HANDLE pipe, HANDLE event, std::string bytes, ULONGLONG deadline)
     return true;
 }
 
-// One line of at most kMaxLineBytes before its newline, within kIoMs; false on a longer line, the time running out or
-// the end of the stream.
+// False on a line over kMaxLineBytes, after kIoMs or at the end of the stream.
 bool read_line(HANDLE pipe, HANDLE event, std::string& line) {
     ULONGLONG deadline = GetTickCount64() + kIoMs;
     std::string data;
     char buffer[4096];
     for (;;) {
         size_t newline = data.find('\n');
+        if (std::min(newline, data.size()) > kMaxLineBytes) return false;
         if (newline != std::string::npos) {
-            if (newline > kMaxLineBytes) return false;
             line = data.substr(0, newline);
             return true;
         }
-        if (data.size() > kMaxLineBytes) return false;
         DWORD got = 0;
         if (!transfer(pipe, event, false, buffer, sizeof buffer, deadline, got) || got == 0) return false;
         data.append(buffer, got);
     }
 }
 
-// The client is a process of this user.
 bool same_user(HANDLE pipe, const std::vector<BYTE>& user) {
     ULONG pid = 0;
     if (!GetNamedPipeClientProcessId(pipe, &pid)) return false;
-    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-    if (!process) return false;
-    std::vector<BYTE> theirs = token_user(process);
-    CloseHandle(process);
+    std::vector<BYTE> theirs = token_user(win32::open_process(pid).Get());
     return !theirs.empty() && EqualSid(sid_of(theirs), sid_of(user));
 }
 
-// Constant-time comparison of two byte strings (avoids early exit on first mismatch).
+// In constant time.
 bool constant_time_equal(const std::string& expected, const std::string& actual) {
-    volatile unsigned char diff =
-        expected.size() == actual.size() ? static_cast<unsigned char>(0) : static_cast<unsigned char>(1);
-    const size_t expected_len = expected.size();
-    const size_t actual_len = actual.size();
-    for (size_t i = 0; i < expected_len; ++i) {
-        unsigned char a = static_cast<unsigned char>(expected[i]);
-        unsigned char b = i < actual_len ? static_cast<unsigned char>(actual[i]) : static_cast<unsigned char>(0);
-        diff = static_cast<unsigned char>(diff | static_cast<unsigned char>(a ^ b));
-    }
+    volatile int diff = expected.size() != actual.size();
+    for (size_t i = 0; i < expected.size(); ++i) diff = diff | (expected[i] ^ (i < actual.size() ? actual[i] : 0));
     return diff == 0;
 }
 
-// Extracts the last value of key (matching json::Value::get) and removes every occurrence of key from obj.
+// The last value of key, as json::Value::get gives it; every occurrence goes.
 bool take_field(json::Value& obj, const std::string& key, json::Value& out) {
     bool found = false;
-    size_t write = 0;
-    for (size_t read = 0; read < obj.keys.size(); ++read) {
-        if (obj.keys[read] == key) {
-            out = std::move(obj.values[read]);
-            found = true;
-        } else {
-            if (write != read) {
-                obj.keys[write] = std::move(obj.keys[read]);
-                obj.values[write] = std::move(obj.values[read]);
-            }
-            ++write;
-        }
-    }
-    if (found) {
-        obj.keys.resize(write);
-        obj.values.resize(write);
+    for (auto at = obj.keys.begin(); (at = std::find(at, obj.keys.end(), key)) != obj.keys.end(); found = true) {
+        auto value = obj.values.begin() + (at - obj.keys.begin());
+        out = std::move(*value);
+        obj.values.erase(value);
+        at = obj.keys.erase(at);
     }
     return found;
 }
 
-void stop_reading(HANDLE pipe, HANDLE event) {
-    CloseHandle(pipe);
-    CloseHandle(event);
-    std::lock_guard<std::mutex> hold(g_lock);
-    --g_reading;
-}
-
-// Until control.respond has answered conn or the client hangs up first; more bytes from the client are dropped.
+// Until control.respond has answered conn or the client hangs up; more bytes from the client are dropped.
 void wait_answer(int64_t conn, HANDLE pipe, HANDLE done, HANDLE event) {
     for (;;) {
         OVERLAPPED io{};
@@ -213,7 +175,7 @@ void wait_answer(int64_t conn, HANDLE pipe, HANDLE done, HANDLE event) {
             if (WaitForMultipleObjects(2, either, FALSE, INFINITE) == WAIT_OBJECT_0 + 1) {
                 CancelIoEx(pipe, &io);
                 GetOverlappedResult(pipe, &io, &got, TRUE);
-                break;
+                return;
             }
             if (GetOverlappedResult(pipe, &io, &got, FALSE) && got > 0) continue;
         }
@@ -224,14 +186,11 @@ void wait_answer(int64_t conn, HANDLE pipe, HANDLE done, HANDLE event) {
             answering = g_waiting.erase(conn) == 0;
         }
         if (answering) WaitForSingleObject(done, INFINITE);
-        break;
+        return;
     }
-    CloseHandle(pipe);
-    CloseHandle(done);
-    CloseHandle(event);
 }
 
-void serve(HANDLE pipe) {
+void serve(FileHandle pipe) {
     std::vector<BYTE> user;
     std::string expected_token;
     {
@@ -239,160 +198,106 @@ void serve(HANDLE pipe) {
         user = g_user;
         expected_token = g_token;
     }
-    HANDLE event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    if (!event) {
-        CloseHandle(pipe);
-        std::lock_guard<std::mutex> hold(g_lock);
-        --g_reading;
-        return;
-    }
+    Handle event(CreateEventW(nullptr, TRUE, FALSE, nullptr)), done(CreateEventW(nullptr, TRUE, FALSE, nullptr));
     std::string line;
-    json::Value request;
-    if (!same_user(pipe, user) || !read_line(pipe, event, line) || !json::parse(line, request) ||
-        request.type != json::Type::Obj) {
-        return stop_reading(pipe, event);
+    json::Value request, provided;
+    bool taken = same_user(pipe.Get(), user) && read_line(pipe.Get(), event.Get(), line) &&
+                 json::parse(line, request) && request.type == json::Type::Obj;
+    const bool has_token = taken && take_field(request, "token", provided);
+    if (taken && !expected_token.empty() &&
+        (!has_token || provided.type != json::Type::Str || !constant_time_equal(expected_token, provided.s))) {
+        taken = false;
+        const json::Value* id = request.get("id");
+        json::Value error = json::object({
+            {"code", json::str("unauthorized")},
+            {"message", json::str("Desktop control authentication failed")},
+            {"retryable", json::boolean(false)},
+        });
+        json::Value reply = json::object({{"id", id ? *id : json::null()}, {"error", std::move(error)}});
+        write_all(pipe.Get(), event.Get(), json::dump(reply) + "\n", GetTickCount64() + kIoMs);
     }
-    json::Value provided;
-    bool has_token = take_field(request, "token", provided);
-    if (!expected_token.empty()) {
-        if (!has_token || provided.type != json::Type::Str || !constant_time_equal(expected_token, provided.s)) {
-            json::Value err = json::object();
-            err.set("code", json::str("unauthorized"));
-            err.set("message", json::str("Desktop control authentication failed"));
-            err.set("retryable", json::boolean(false));
-            json::Value reply = json::object();
-            const json::Value* req_id = request.get("id");
-            reply.set("id", req_id ? *req_id : json::null());
-            reply.set("error", std::move(err));
-            write_all(pipe, event, json::dump(reply) + "\n", GetTickCount64() + kIoMs);
-            return stop_reading(pipe, event);
-        }
-    }
-    HANDLE done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     int64_t conn = 0;
     {
         // The slot is for reading: the main process bounds the requests it runs and lets desktop_cancel past them.
         std::lock_guard<std::mutex> hold(g_lock);
         --g_reading;
-        if (done && g_live) {
-            conn = ++g_last_conn;
-            g_waiting[conn] = Waiting{pipe, done};
-        }
+        if (!taken || !g_live) return;
+        conn = ++g_last_conn;
+        g_waiting[conn] = Waiting{pipe.Get(), done.Get()};
     }
-    if (conn == 0) {
-        if (done) CloseHandle(done);
-        CloseHandle(pipe);
-        CloseHandle(event);
-        return;
-    }
-    json::Value data = json::object();
-    data.set("conn", json::integer(conn));
-    data.set("request", std::move(request));
-    send_event("control.request", std::move(data), g_live);
-    wait_answer(conn, pipe, done, event);
+    send_event("control.request", json::object({{"conn", json::integer(conn)}, {"request", std::move(request)}}), g_live);
+    wait_answer(conn, pipe.Get(), done.Get(), event.Get());
 }
 
-// A connected instance is served on its own thread, or closed when kMaxReading connections read already.
-void admit(HANDLE pipe) {
+void admit(FileHandle pipe) {
     {
         std::lock_guard<std::mutex> hold(g_lock);
-        if (!g_live || g_reading >= kMaxReading) {
-            CloseHandle(pipe);
-            return;
-        }
+        if (!g_live || g_reading >= kMaxReading) return;
         ++g_reading;
     }
-    try {
-        std::thread(serve, pipe).detach();
-    } catch (const std::exception&) {
-        CloseHandle(pipe);
-        std::lock_guard<std::mutex> hold(g_lock);
-        --g_reading;
-    }
+    std::thread(serve, std::move(pipe)).detach();
 }
 
-void accept_loop(HANDLE pipe, std::wstring name, PSECURITY_DESCRIPTOR security, HANDLE stop) {
-    HANDLE event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    while (event && pipe != INVALID_HANDLE_VALUE) {
+void accept_loop(FileHandle pipe, std::wstring name, PSECURITY_DESCRIPTOR security, HANDLE stop) {
+    Handle event(CreateEventW(nullptr, TRUE, FALSE, nullptr));
+    while (pipe.IsValid()) {
         OVERLAPPED io{};
-        io.hEvent = event;
-        ResetEvent(event);
-        bool connected = ConnectNamedPipe(pipe, &io) != 0;
-        DWORD error = connected ? ERROR_SUCCESS : GetLastError();
-        if (error == ERROR_IO_PENDING) {
-            HANDLE either[2] = {event, stop};
+        io.hEvent = event.Get();
+        ResetEvent(event.Get());
+        bool connected = ConnectNamedPipe(pipe.Get(), &io) || GetLastError() == ERROR_PIPE_CONNECTED;
+        if (!connected && GetLastError() == ERROR_IO_PENDING) {
+            HANDLE either[2] = {event.Get(), stop};
             DWORD moved = 0;
             if (WaitForMultipleObjects(2, either, FALSE, INFINITE) != WAIT_OBJECT_0) {
-                CancelIoEx(pipe, &io);
-                GetOverlappedResult(pipe, &io, &moved, TRUE);
-                break;
+                CancelIoEx(pipe.Get(), &io);
+                GetOverlappedResult(pipe.Get(), &io, &moved, TRUE);
+                return;
             }
-            connected = GetOverlappedResult(pipe, &io, &moved, FALSE) != 0;
-        } else if (error == ERROR_PIPE_CONNECTED) {
-            connected = true;
+            connected = GetOverlappedResult(pipe.Get(), &io, &moved, FALSE) != 0;
         }
         // The next instance before this one is handed on: the name keeps a listening instance of this helper.
-        HANDLE next = make_instance(name, security, false);
-        if (next == INVALID_HANDLE_VALUE) {
+        FileHandle next(make_instance(name, security, false));
+        if (!next.IsValid()) {
             std::fprintf(stderr, "ac-helper: control.listen could not make another pipe instance (%lu)\n",
                          GetLastError());
             std::fflush(stderr);
         }
-        if (connected) {
-            admit(pipe);
-        } else {
-            CloseHandle(pipe);
-        }
-        pipe = next;
+        if (connected) admit(std::move(pipe));
+        pipe = std::move(next);
     }
-    if (pipe != INVALID_HANDLE_VALUE) CloseHandle(pipe);
-    if (event) CloseHandle(event);
 }
 
 // control.listen's answer is out: connections are taken from now on, so control.request follows it.
 void start_accepting() {
     std::lock_guard<std::mutex> hold(g_lock);
-    if (!g_first) return;
     g_live = true;
-    try {
-        std::thread(accept_loop, g_first, g_name, g_security, g_stop).detach();
-        g_first = nullptr;
-    } catch (const std::exception&) {
-        g_live = false;
-        std::fprintf(stderr, "ac-helper: control.listen could not start its accept thread\n");
-        std::fflush(stderr);
-    }
+    std::thread(accept_loop, std::move(g_first), g_name, g_security, g_stop.Get()).detach();
 }
 
 Outcome listen(const std::wstring& name, std::string token) {
     if (!pipe_name(name)) return unavailable("the endpoint is not a name \\\\.\\pipe\\<name>");
     std::vector<BYTE> user = token_user(GetCurrentProcess());
-    PSECURITY_DESCRIPTOR security = user.empty() ? nullptr : only_user(user);
+    std::unique_ptr<void, decltype(&LocalFree)> security(user.empty() ? nullptr : only_user(user), LocalFree);
     if (!security) return unavailable("no DACL of this user could be made");
-    HANDLE stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    HANDLE pipe = stop ? make_instance(name, security, true) : INVALID_HANDLE_VALUE;
-    if (pipe == INVALID_HANDLE_VALUE) {
+    Handle stop(CreateEventW(nullptr, TRUE, FALSE, nullptr));
+    FileHandle pipe(make_instance(name, security.get(), true));
+    if (!pipe.IsValid()) {
         DWORD error = GetLastError();
-        if (stop) CloseHandle(stop);
-        LocalFree(security);
         if (error == ERROR_ACCESS_DENIED || error == ERROR_PIPE_BUSY) {
             return failure("already_running", "another process listens on the endpoint");
         }
         return unavailable("the pipe could not be made (" + std::to_string(error) + ")");
     }
     if (!commit(*this_request())) {
-        CloseHandle(pipe);
-        CloseHandle(stop);
-        LocalFree(security);
         return failure("cancelled", "the request was answered before the endpoint took effect");
     }
     std::lock_guard<std::mutex> hold(g_lock);
     g_name = name;
     g_token = std::move(token);
     g_user = std::move(user);
-    g_security = security;
-    g_first = pipe;
-    g_stop = stop;
+    g_security = security.release();
+    g_first = std::move(pipe);
+    g_stop = std::move(stop);
     return success(json::object());
 }
 
@@ -429,20 +334,17 @@ Outcome control_respond(const json::Value& params) {
         found = it->second;
         g_waiting.erase(it);
     }
-    HANDLE event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    bool wrote = event && write_all(found.pipe, event, json::dump(*params.get("response")) + "\n",
-                                    GetTickCount64() + kIoMs);
-    if (event) CloseHandle(event);
+    Handle event(CreateEventW(nullptr, TRUE, FALSE, nullptr));
+    bool wrote = write_all(found.pipe, event.Get(), json::dump(*params.get("response")) + "\n",
+                           GetTickCount64() + kIoMs);
     SetEvent(found.done);  // the connection's thread closes it
     if (!wrote) return failure("conn_gone", "connection " + std::to_string(conn) + " hung up");
-    json::Value result = json::object();
-    result.set("sent", json::boolean(true));
-    return success(std::move(result));
+    return success(json::object({{"sent", json::boolean(true)}}));
 }
 
 void control_stop() {
     std::lock_guard<std::mutex> hold(g_lock);
     g_live = false;
     g_token.clear();
-    if (g_stop) SetEvent(g_stop);
+    if (g_stop.IsValid()) SetEvent(g_stop.Get());
 }

@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstdint>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -21,9 +22,14 @@ struct Value {
     bool is_number() const { return type == Type::Int || type == Type::Num; }
     // The last field named key (a repeated key keeps its last value, as Python's json does), or nullptr.
     const Value* get(const std::string& key) const;
-    // Replaces the field named key, or appends it.
     Value& set(const std::string& key, Value value);
     Value& push(Value value);
+};
+
+// mutable: object() moves it out of the list.
+struct Field {
+    const char* key;
+    mutable Value value;
 };
 
 Value null();
@@ -33,11 +39,10 @@ Value integer(int64_t i);
 Value number(double n);
 Value str(std::string s);
 Value array();
-Value object();
+Value object(std::initializer_list<Field> fields = {});
 
 // False when text is not exactly one JSON value (RFC 8259; no NaN or Infinity).
 bool parse(const std::string& text, Value& out);
-// One line: no whitespace, UTF-8 passed through, control characters escaped.
 std::string dump(const Value& value);
 
 }  // namespace json

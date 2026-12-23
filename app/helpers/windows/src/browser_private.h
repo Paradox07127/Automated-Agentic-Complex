@@ -1,5 +1,4 @@
-// What a Chromium browser window says of its page: whether it is private, from its window title and its root view's
-// accessible name, and the page's host, from the address bar's text.
+// What a Chromium window says of its page: whether it is private, and its host.
 #pragma once
 
 #include <cwctype>
@@ -8,21 +7,16 @@
 
 namespace browser_private {
 
-// What Chrome's IDS_ACCESSIBLE_INCOGNITO_WINDOW_TITLE_FORMAT ("$1 (Incognito)") appends in en, zh-CN, zh-TW and ja, as
-// Chrome's own locale.pak has it; no language-independent mark of the window is readable without a permission.
+// IDS_ACCESSIBLE_INCOGNITO_WINDOW_TITLE_FORMAT ("$1 (Incognito)") in en, zh-CN, zh-TW and ja, from Chrome's locale.pak.
 inline const wchar_t* const kChromeIncognito[] = {L" (Incognito)", L"（无痕）", L" (無痕模式)", L"（シークレット モード）"};
 
-// text without its zero width characters: Edge has one in the browser's name, of its window titles alone.
+// Without zero width characters: Edge has one in the browser's name.
 inline std::wstring visible(std::wstring text) {
     for (size_t at; (at = text.find_first_of(L"\u200b\u200c\u200d\u2060\ufeff")) != std::wstring::npos;) text.erase(at, 1);
     return text;
 }
 
-// Edge writes InPrivate behind the page's title into its window title ("page - [InPrivate] - Microsoft Edge") and, in
-// most languages, into its root view's name. A window whose title or name holds the word is private: a page that only
-// names the mode in its own title counts as private too, since nothing readable tells the two apart for sure. Chrome
-// appends one of the marks above to its root view's name only: a name that is just the title is a normal window in any
-// language, and one with more but none of those marks at its end is unknown (nullopt).
+// Edge has the word in its title or name; Chrome one of the marks at its name's end. nullopt: unknown, not normal.
 inline std::optional<bool> decide(bool edge, const std::wstring& title, const std::wstring& name) {
     if (edge) {
         if (title.empty() && name.empty()) return std::nullopt;
@@ -36,9 +30,7 @@ inline std::optional<bool> decide(bool edge, const std::wstring& title, const st
     return std::nullopt;
 }
 
-// The host in the address bar's text, scheme or not (Chromium leaves out http:// and https://), its ASCII in lower case;
-// empty for an empty bar and the browser's own, local and inline pages, which have none; nullopt for any other text,
-// such as a search being typed over the address of the page still shown.
+// Empty for an empty bar and pages without a host; nullopt for other text, such as a search being typed.
 inline std::optional<std::wstring> host(const std::wstring& shown) {
     size_t start = shown.find_first_not_of(L' '), end = shown.find_last_not_of(L' ');
     if (start == std::wstring::npos) return std::wstring();

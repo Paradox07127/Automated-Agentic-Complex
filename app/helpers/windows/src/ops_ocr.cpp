@@ -1,10 +1,10 @@
-// The OCR ops with Windows.Media.Ocr. A window_id is captured by ops_capture.cpp's frame grab, an
-// image is decoded by WIC; either reaches OcrEngine as an opaque Bgra8 SoftwareBitmap.
+// ocr.recognize with Windows.Media.Ocr.
 #define NOMINMAX
 #include <windows.h>
 #include <MemoryBuffer.h>
 #include <roapi.h>
 #include <wincodec.h>
+#include <wincrypt.h>
 #include <windows.foundation.h>
 #include <windows.globalization.h>
 #include <windows.graphics.imaging.h>
@@ -40,13 +40,6 @@ struct Language {
     ComPtr<ILanguage> language;
 };
 
-ComPtr<ocr::IOcrEngineStatics> engines() {
-    ComPtr<ocr::IOcrEngineStatics> statics;
-    RoGetActivationFactory(HStringReference(RuntimeClass_Windows_Media_Ocr_OcrEngine).Get(), IID_PPV_ARGS(&statics));
-    return statics;
-}
-
-// OcrEngine::AvailableRecognizerLanguages with their BCP-47 tags.
 std::vector<Language> available(ocr::IOcrEngineStatics* statics) {
     std::vector<Language> out;
     ComPtr<collections::IVectorView<ABI::Windows::Globalization::Language*>> list;
@@ -95,22 +88,13 @@ std::vector<const Language*> chosen(const std::vector<Language>& languages) {
     return out;
 }
 
+// text is valid base64: the op's check in ops_table.generated.h has seen it.
 std::vector<BYTE> unbase64(const std::string& text) {
-    std::vector<BYTE> out;
-    out.reserve(text.size() / 4 * 3);
-    uint32_t chunk = 0;
-    int bits = 0;
-    for (char c : text) {
-        int digit = c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26
-                  : c >= '0' && c <= '9' ? c - '0' + 52 : c == '+' ? 62 : c == '/' ? 63 : -1;
-        if (digit < 0) continue;  // '=' padding; params_error has checked the alphabet
-        chunk = chunk << 6 | static_cast<uint32_t>(digit);
-        bits += 6;
-        if (bits >= 8) {
-            bits -= 8;
-            out.push_back(static_cast<BYTE>(chunk >> bits & 0xFF));
-        }
-    }
+    DWORD size = static_cast<DWORD>(text.size() / 4 * 3);
+    std::vector<BYTE> out(size);
+    CryptStringToBinaryA(text.data(), static_cast<DWORD>(text.size()), CRYPT_STRING_BASE64, out.data(), &size, nullptr,
+                         nullptr);
+    out.resize(size);
     return out;
 }
 
@@ -121,8 +105,8 @@ bool to_bitmap(IWICImagingFactory* factory, IWICBitmapSource* source, UINT max_s
     if (FAILED(source->GetSize(&width, &height)) || width == 0 || height == 0) return false;
     if (std::max(width, height) > max_side) {
         double scale = static_cast<double>(max_side) / std::max(width, height);
-        width = std::max(1u, std::min(max_side, static_cast<UINT>(width * scale + 0.5)));
-        height = std::max(1u, std::min(max_side, static_cast<UINT>(height * scale + 0.5)));
+        width = std::max(1u, static_cast<UINT>(width * scale + 0.5));
+        height = std::max(1u, static_cast<UINT>(height * scale + 0.5));
     }
     Pixels sized;
     if (!fit(factory, source, width, height, sized)) return false;
@@ -192,7 +176,6 @@ struct Line {
     bool fits = false;  // the line has CJK characters exactly when its engine's language is Chinese or Japanese
 };
 
-// How much of the smaller of a and b their intersection covers.
 double overlap(const Line& a, const Line& b) {
     double w = std::min(a.x + a.width, b.x + b.width) - std::max(a.x, b.x);
     double h = std::min(a.y + a.height, b.y + b.height) - std::max(a.y, b.y);
@@ -200,8 +183,7 @@ double overlap(const Line& a, const Line& b) {
     return w > 0 && h > 0 && smaller > 0 ? w * h / smaller : 0;
 }
 
-// The lines one engine reads in bitmap, bounds normalized by its size; false when recognition failed, or was not done
-// by deadline (a GetTickCount64 tick) and is cancelled.
+// False when recognition failed or was not done by deadline (a GetTickCount64 tick).
 bool recognize(ocr::IOcrEngine* engine, imaging::ISoftwareBitmap* bitmap, size_t index, bool cjk_language,
                ULONGLONG deadline, std::vector<Line>& out) {
     INT32 width = 0, height = 0;
@@ -258,7 +240,8 @@ bool recognize(ocr::IOcrEngine* engine, imaging::ISoftwareBitmap* bitmap, size_t
 Outcome ocr_recognize(const json::Value& params) {
     ULONGLONG deadline = GetTickCount64() + kRecognizeMs;
     win32::Com com;
-    ComPtr<ocr::IOcrEngineStatics> statics = engines();
+    ComPtr<ocr::IOcrEngineStatics> statics;
+    RoGetActivationFactory(HStringReference(RuntimeClass_Windows_Media_Ocr_OcrEngine).Get(), IID_PPV_ARGS(&statics));
     std::vector<Language> languages = available(statics.Get());
     if (languages.empty()) return failure("ocr_unavailable", "Windows.Media.Ocr has no recognizer language");
     std::vector<const Language*> use = chosen(languages);
@@ -277,10 +260,7 @@ Outcome ocr_recognize(const json::Value& params) {
         std::string problem = grab_window(hwnd, frame);
         if (!problem.empty()) return failure(IsWindow(hwnd) ? "capture_failed" : "window_gone", problem);
         ComPtr<IWICBitmap> wic;
-        if (FAILED(factory->CreateBitmapFromMemory(frame.width, frame.height, GUID_WICPixelFormat32bppPBGRA,
-                                                   frame.width * 4, static_cast<UINT>(frame.data.size()),
-                                                   frame.data.data(), &wic)) ||
-            !to_bitmap(factory.Get(), wic.Get(), max_side, bitmap)) {
+        if (!bitmap_of(factory.Get(), frame, &wic) || !to_bitmap(factory.Get(), wic.Get(), max_side, bitmap)) {
             return failure("capture_failed", "the frame could not be made into a bitmap");
         }
     } else {
@@ -310,8 +290,7 @@ Outcome ocr_recognize(const json::Value& params) {
         }
         tags.push(json::str(use[index]->tag));
     }
-    // Two languages reading a line in the same place read the same text: keep the reading whose script fits the
-    // language, else the earlier language's.
+    // Two languages read a line in the same place: the one whose script fits wins, else the earlier one.
     std::stable_sort(read.begin(), read.end(), [](const Line& a, const Line& b) {
         return a.fits != b.fits ? a.fits : a.engine < b.engine;
     });
@@ -331,19 +310,17 @@ Outcome ocr_recognize(const json::Value& params) {
     for (const Line& line : lines) {
         if (&line != &lines.front()) text += '\n';
         text += line.text;
-        json::Value bounds = json::object();
-        bounds.set("x", json::number(line.x));
-        bounds.set("y", json::number(line.y));
-        bounds.set("width", json::number(line.width));
-        bounds.set("height", json::number(line.height));
-        json::Value entry = json::object();
-        entry.set("text", json::str(line.text));
-        entry.set("bounds", std::move(bounds));
-        out.push(std::move(entry));
+        json::Value bounds = json::object({
+            {"x", json::number(line.x)},
+            {"y", json::number(line.y)},
+            {"width", json::number(line.width)},
+            {"height", json::number(line.height)},
+        });
+        out.push(json::object({{"text", json::str(line.text)}, {"bounds", std::move(bounds)}}));
     }
-    json::Value result = json::object();
-    result.set("text", json::str(std::move(text)));
-    result.set("lines", std::move(out));
-    result.set("languages", std::move(tags));
-    return success(std::move(result));
+    return success(json::object({
+        {"text", json::str(std::move(text))},
+        {"lines", std::move(out)},
+        {"languages", std::move(tags)},
+    }));
 }
