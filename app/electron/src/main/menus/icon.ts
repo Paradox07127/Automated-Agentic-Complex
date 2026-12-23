@@ -126,29 +126,31 @@ function capsule(x: number, y: number, w: number, h: number): Shape {
 
 const ICON_CACHE = new Map<string, IconBitmap>();
 
-export function iconBitmap(state: MenuBarIconState, badge = 0): IconBitmap {
+/** `square`: the state's mark over a corner of the emblem, not beside it, for the Windows notification area. */
+export function iconBitmap(state: MenuBarIconState, badge = 0, square = false): IconBitmap {
   const text = badge > 9 ? '9+' : String(Math.max(badge, 0));
-  const key = state === 'pendingApproval' ? `${state}:${text}` : state;
+  const key = `${state}:${state === 'pendingApproval' ? text : ''}:${square}`;
   const cached = ICON_CACHE.get(key);
   if (cached) return cached;
-  const badgeWidth = Math.max(12, text.length * ADVANCE + 5);
-  const badgeRect = { x: H + 9 - badgeWidth, y: 0, w: badgeWidth, h: 12 };
-  const mark = MARKS[state];
-  const widthPt = state === 'pendingApproval' ? badgeRect.x + badgeRect.w
+  const k = square ? 0.8 : 1, badgeWidth = Math.max(12, text.length * ADVANCE + 5) * k;
+  const badgeRect = { x: (square ? H : H + 9) - badgeWidth, y: square ? H - 12 * k : 0, w: badgeWidth, h: 12 * k };
+  const mark = MARKS[state], corner = square ? H - MARK.size : MARK.x, down = square ? H - MARK.size : MARK.y;
+  const widthPt = square ? H : state === 'pendingApproval' ? badgeRect.x + badgeRect.w
     : mark || state === 'recording' ? MARK.x + MARK.size : H;
   const ops: { clear: boolean; shape: Shape }[] = state === 'hidden' ? [{ clear: false, shape: stroke(dashed([...CHEVRON, CHEVRON[0]!], 2, 1.5), 1.2) }]
     : [{ clear: false, shape: polygon(CHEVRON) }, { clear: true, shape: below(ORBIT_FRONT) }, { clear: true, shape: stroke([ORBIT_FRONT], 2.6) },
       { clear: false, shape: polygon(DIAMOND) }, { clear: false, shape: stroke(ORBIT, 1) }];
+  if (square && (mark || state === 'recording')) ops.push({ clear: true, shape: capsule(corner - 1.5, down - 1.5, MARK.size + 3, MARK.size + 3) });
   if (state === 'recording') {
-    const cx = MARK.x + 5 * 0.8, cy = MARK.y + 5 * 0.8, r = 3 * 0.8;
+    const cx = corner + 5 * 0.8, cy = down + 5 * 0.8, r = 3 * 0.8;
     ops.push({ clear: false, shape: (x, y) => Math.hypot(x - cx, y - cy) <= r });
   } else if (mark) {
-    ops.push({ clear: false, shape: stroke(place(mark, MARK.x, MARK.y, MARK.size / 10), 1.5) });
+    ops.push({ clear: false, shape: stroke(place(mark, corner, down, MARK.size / 10), 1.5) });
   }
   if (state === 'pendingApproval') {
-    const { x, y, w, h } = badgeRect, left = x + w / 2 - text.length * ADVANCE / 2;
+    const { x, y, w, h } = badgeRect, left = x + w / 2 - text.length * ADVANCE * k / 2;
     ops.push({ clear: true, shape: capsule(x - 1.5, y - 1.5, w + 3, h + 3) }, { clear: false, shape: capsule(x, y, w, h) },
-      { clear: true, shape: stroke([...text].flatMap((c, i) => place(GLYPHS[c]!, left + i * ADVANCE + 1, y + h / 2 - 3.5, 1)), 1.2) });
+      { clear: true, shape: stroke([...text].flatMap((c, i) => place(GLYPHS[c]!, left + (i * ADVANCE + 1) * k, y + h / 2 - 3.5 * k, k)), 1.2) });
   }
   const width = widthPt * SCALE, height = H * SCALE, pixels = new Uint8Array(width * height * 4);
   for (let py = 0; py < height; py++) {
@@ -172,16 +174,7 @@ export function iconBitmap(state: MenuBarIconState, badge = 0): IconBitmap {
   return bitmap;
 }
 
-/** The Windows notification area fits each icon into a square and has no template images. */
-export function squareIcon(b: IconBitmap, white: boolean): IconBitmap {
-  const side = Math.max(b.width, b.height), dx = Math.floor((side - b.width) / 2), dy = Math.floor((side - b.height) / 2);
-  const pixels = new Uint8Array(side * side * 4);
-  for (let y = 0; y < b.height; y++) {
-    for (let x = 0; x < b.width; x++) {
-      const alpha = b.pixels[(y * b.width + x) * 4 + 3]!, at = ((y + dy) * side + x + dx) * 4;
-      pixels.fill(white ? alpha : 0, at, at + 3);
-      pixels[at + 3] = alpha;
-    }
-  }
-  return { width: side, height: side, pixels };
+/** The Windows notification area has no template images. */
+export function whiteIcon(b: IconBitmap): IconBitmap {
+  return { ...b, pixels: b.pixels.map((_, i) => b.pixels[i | 3]!) };
 }

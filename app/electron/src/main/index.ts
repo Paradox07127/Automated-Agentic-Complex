@@ -86,7 +86,7 @@ import { appendLog, flushErrors, flushLogs, logPath, recordError } from './log.t
 import { closesOnceGone, hideOnClose, mainWindowOpener, mainWindowSize, reloadOnceGone } from './main-window.ts';
 import { appMenu, closeShortcut, pageShortcut } from './menus/app.ts';
 import { SettingsChanges } from './menus/items.ts';
-import { type IconBitmap, iconBitmap, squareIcon } from './menus/icon.ts';
+import { type IconBitmap, iconBitmap, whiteIcon } from './menus/icon.ts';
 import { shellMenus } from './menus/shell.ts';
 import { trayContextMenu } from './menus/tray.ts';
 import { SystemNotifier } from './notify/system.ts';
@@ -1213,7 +1213,7 @@ function makeMainWindow(prepared: boolean): BrowserWindow {
 const mainOpener = mainWindowOpener(() => mainWindow, makeMainWindow, supportDir === DEFAULT_SUPPORT_DIR);
 
 function trayIcon(icon: IconBitmap): NativeImage {
-  const b = themedTrayIcon() ? squareIcon(icon, nativeTheme.shouldUseDarkColorsForSystemIntegratedUI) : icon;
+  const b = themedTrayIcon() && nativeTheme.shouldUseDarkColorsForSystemIntegratedUI ? whiteIcon(icon) : icon;
   return trayImage(nativeImage.createFromBitmap(Buffer.from(b.pixels), { width: b.width, height: b.height, scaleFactor: 2 }));
 }
 

@@ -7,7 +7,7 @@
  "app/electron": {
   "generated": 1036,
   "product": 42204,
-  "test": 18489
+  "test": 18501
  },
  "app/helpers/mac": {
   "generated": 1088,
@@ -259,6 +259,13 @@
    "from": 82070,
    "to": 82082,
    "why": "Pi's bundle names what it exports and what it leaves out"
+  },
+  {
+   "area": "app/electron",
+   "kind": "test",
+   "from": 18489,
+   "to": 18501,
+   "why": "The Windows tray icon keeps its size with a state mark"
   }
  ]
 }

@@ -8,6 +8,7 @@ import type { DesktopAssembly } from '../desktop/assembly.ts';
 import type { ObservationControl } from '../ops/observation.ts';
 import type { AvatarPlacer } from '../placement/controller.ts';
 import type { HostLink } from '../renderer/link.ts';
+import { themedTrayIcon } from '../platform/index.ts';
 import { type IconBitmap, iconBitmap } from './icon.ts';
 import type { MenuPorts } from './items.ts';
 
@@ -64,7 +65,7 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
       switching: switcher?.busy ?? false,
       observationPaused: observation?.state.pausedUntil != null, meetingMode: observation?.state.meeting ?? false,
       clickThroughAll: link?.clickThroughAll ?? false, quietUntil: observation?.quietUntil() ?? null,
-    }), pending));
+    }), pending, themedTrayIcon()));
   };
 
   const state = (): MenuState => {
