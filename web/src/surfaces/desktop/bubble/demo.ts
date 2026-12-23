@@ -60,7 +60,7 @@ export function bubbleCards(demo: string | null): StackPayload | null {
     error: { id: 'err-d1', kind: 'error', at: now, task_id: 't-d1', title: '构建替换测试包', reason: 'swift build 在 HostLink 处失败：缺少 import' },
     voice: { id: 'voice-hint', kind: 'notice', variant: 'voice', at: now, phase: 'listening', title: '正在录音', elapsed_s: 3 },
     mic: { id: 'voice-hint', kind: 'notice', variant: 'voice', at: now, phase: 'mic_denied', title: '麦克风被拒', text: 'Agentic Complex 没有麦克风权限，按住说话用不了' },
-    'voice-base': { id: 'voice-base', kind: 'notice', variant: 'voice', at: now, phase: 'downloading', title: '首次使用需下载语音合成模型', text: '下载完成前以文字回复', fraction: 0.4 },
+    'voice-base': { id: 'voice-base', kind: 'notice', variant: 'voice', at: now, phase: 'downloading', title: '正在下载语音合成模型', text: '下载完成前以文字回复', fraction: 0.4 },
     'voice-base-failed': { id: 'voice-base', kind: 'notice', variant: 'voice', at: now, phase: 'download_failed', title: '语音合成模型下载失败', text: '网络下载失败' },
     loading: { id: 'avatar-loading', kind: 'notice', variant: 'loading', at: now, phase: 'failed', title: '角色进程没能启动' },
     look: { id: `look-${now}`, kind: 'notice', variant: 'look', at: now, title: '已识读：Xcode — AppDelegate.swift' },

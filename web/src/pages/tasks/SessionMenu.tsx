@@ -19,8 +19,6 @@ function whyNot(e: unknown): string | null {
   return failMessage(e);
 }
 
-const conflict = (e: unknown) => isConflict(e) && (e as AgentdCallError).code !== 'busy';
-
 /** ⋯ of an own coding session: rename, archive or unarchive, delete (asks first). PUT/DELETE /sessions/{own id} carry the revision read from GET /sessions. */
 export function SessionMenu({ sessionId }: { sessionId: string }) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
@@ -46,7 +44,7 @@ export function SessionMenu({ sessionId }: { sessionId: string }) {
     } catch (e) {
       const text = whyNot(e);
       if (text !== null) toast(text, { severity: 'danger' });
-      if (!conflict(e)) return;
+      if (!isConflict(e)) return;
     }
     void qc.invalidateQueries({ queryKey: ['tasks-page'] });
   };

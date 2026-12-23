@@ -444,10 +444,10 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 ### `surfaces/stack/`
 
-- Does: the model and parts of the desktop card stack: the `StackCard` model (approvals, questions, native notices), `CardFrame`, `HudCard`, `StackErrorBoundary`, the stack cards `AvatarLoading` and `VoiceHint`, and `useStackActions`, `useHover`, `useSeenReceipt`.
+- Does: the model and parts of the desktop card stack: the `StackCard` model (approvals, questions, native notices), `CardFrame`, `HudCard`, `StackErrorBoundary`, the stack cards `AvatarLoading` and `VoiceHint`, and `useStackActions` and `useHover`.
 - Entry: no window of its own. `BubbleRoot.tsx`, `ChipRoot.tsx`, `bubble/CommWindow.tsx`, `bubble/useBubbleCards.ts`, `stack.tsx` and `mock/stack.ts` use it. `stack.tsx` wraps each panel in `StackErrorBoundary`.
-- Data: `useStackActions.ts` sends agentd `/desktop/sessions/seen`, `POST /approvals/:id/decision`, `/agent/interactions/:id/answer`, `/agent/interactions/:id/dismiss`, `/tasks/:id/accept|reject|continue`, `/agent/tasks/:id/accept|reject` and `/agent/jobs/:id/resume`; `useSeenReceipt.ts` sends `POST /commitments/:id/seen`; bridge `stack.decide`, `open.jumpToSession`, `open.revealInFinder`, `open.runInTerminal`, `files.pickFolder`, `clipboard.writeText`, `supervisor.restart`, `window.onPointer`, `window.setInteractiveRegions`, `window.openMain`; `data/reminders`.
-- Tests: unit `seen-receipt`, `stack-reminders`, `use-hover`, `voice-hint-card`, `approval-session-stack`, `dangerous-approve`, `role-approval-order`, `error-page`.
+- Data: `useStackActions.ts` sends agentd `/desktop/sessions/seen`, `POST /approvals/:id/decision`, `/agent/interactions/:id/answer`, `/agent/interactions/:id/dismiss`, `/tasks/:id/accept|reject|continue`, `/agent/tasks/:id/accept|reject` and `/agent/jobs/:id/resume`; bridge `stack.decide`, `open.jumpToSession`, `open.revealInFinder`, `open.runInTerminal`, `files.pickFolder`, `clipboard.writeText`, `supervisor.restart`, `window.onPointer`, `window.setInteractiveRegions`, `window.openMain`; `data/reminders`.
+- Tests: unit `stack-reminders`, `use-hover`, `voice-hint-card`, `approval-session-stack`, `dangerous-approve`, `role-approval-order`, `error-page`.
 
 ### `ui/`
 

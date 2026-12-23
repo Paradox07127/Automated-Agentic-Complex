@@ -21,6 +21,7 @@ Chats and memories are kept until you delete them. What she gets from watching t
 | Screenshots | 2 hours |
 | Text read from the screen, action timeline | 24 hours |
 | How long each app was used | 7 days |
+| Time per kind of app in each hour (kept only while the Daily Brief is on, to write it) | 90 days (or History Retention, when that is shorter) |
 | Daily and weekly reports | 30 days (7 days when History Retention is set to 7 days) |
 
 Run records and logs are kept forever by default. You can change this to 7 or 30 days in [History Retention](app:settings/privacy/archive).

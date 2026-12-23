@@ -13,7 +13,7 @@ import type { DesktopStackCard } from '../model';
 import body from './NoticeBody.module.css';
 import styles from './DesktopNotice.module.css';
 
-/** 语音提示卡（P3，stk）：按住说话的录音、结果（2.5 秒后自己走）和模型下载；语音识别和语音合成模型下载前先问你，一直留着等你下载或以后再说；
+/** 语音提示卡：按住说话的录音、结果（2.5 秒后自己走）和模型下载；语音识别和语音合成模型下载前先问你，一直留着等你下载或以后再说；
  *  麦克风被拒、模型下载失败时一直留着，等你关掉、去设置或重试。识别模型的下载由外壳去做，合成模型的由后台。 */
 export interface VoiceHintStackCardProps {
   card: Extract<DesktopStackCard, { variant: 'voice' }>;

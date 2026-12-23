@@ -288,7 +288,6 @@
     "viewUsage": "View Usage",
     "changeModel": "Change Model",
     "testConnection": "Go Test the Connection",
-    "noReply": "No reply was returned",
     "empty": "No answer this time: the model returned no content. Send your message again; if it keeps happening, switch models in Settings › AI Engine."
   },
   "conversation": {

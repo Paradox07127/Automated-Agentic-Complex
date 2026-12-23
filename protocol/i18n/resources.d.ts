@@ -1283,7 +1283,6 @@ export interface Resources {
       "show": "显示角色",
       "hide": "隐藏角色",
       "pack": "角色包信息",
-      "onDesk": "在桌面上",
       "voice": "声线",
       "voiceLine": "{{lang}} · {{voice}}",
       "lang": {
@@ -3138,7 +3137,6 @@ export interface Resources {
       "viewUsage": "查看用量",
       "changeModel": "换个模型",
       "testConnection": "去测试连接",
-      "noReply": "未返回回复",
       "empty": "这次没有回答：模型这次没有返回任何内容。请再发一次；反复出现时，在「设置 › AI 引擎」换个模型。"
     },
     "conversation": {

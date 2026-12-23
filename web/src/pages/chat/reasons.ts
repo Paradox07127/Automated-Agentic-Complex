@@ -47,7 +47,7 @@ export function reasonOf(e: unknown): string {
   const fault = serverFaultText(e);
   if (fault) return fault;
   if (e.status === 503 && (e.body as { runtime?: unknown } | null)?.runtime != null) return i18next.t('chat:reasons.kernelNotReady');
-  if (e.code !== 'busy' && isConflict(e)) return conflictText();
+  if (isConflict(e)) return conflictText();
   return reason(e.code) ?? codeText(e.code) ?? i18next.t('chat:reasons.refused');
 }
 

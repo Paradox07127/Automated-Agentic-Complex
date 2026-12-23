@@ -1,6 +1,6 @@
 /* The game's white segmented switch (board .g-seg), also drawn by Switch: a see-through grey rounded track with a dark
    hairline, every option an equal column, the chosen one under a white block casting straight down. */
-/* A light plate around it (SRow in the light theme) hands down --plate-seg-*: the paper look below (.cr-band .fg .g-seg). */
+/* A light plate around it (SRow in the light theme) hands down --plate-seg-*. */
 .seg {
   --gs-track: var(--plate-seg-track, var(--ef-kit-seg-track));
   --gs-knob: var(--plate-seg-knob, var(--ef-kit-seg-knob));

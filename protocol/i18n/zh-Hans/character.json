@@ -517,7 +517,6 @@
     "show": "显示角色",
     "hide": "隐藏角色",
     "pack": "角色包信息",
-    "onDesk": "在桌面上",
     "voice": "声线",
     "voiceLine": "{{lang}} · {{voice}}",
     "lang": {

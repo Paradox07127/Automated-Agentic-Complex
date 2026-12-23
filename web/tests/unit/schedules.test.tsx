@@ -281,7 +281,7 @@ describe('tasks page 定时 tab', () => {
     const hear: Array<(e: StreamEvent) => void> = [];
     vi.spyOn(window.agenticComplex!.feed, 'subscribe').mockImplementation((e) => (hear.push(e), () => {}));
     const real = createFakeBridge({ surface: 'main', still: true }).agentd;
-    const row = (id: string, text: string, due: number) => ({ id, text, due_at: due, state: 'armed', created_at: NOW / 1000, created_line: null, delivered_line: null, updated_at: NOW / 1000, revision: 1, repeat: null, trigger: null, seen_at: null, handled_at: null });
+    const row = (id: string, text: string, due: number) => ({ id, text, due_at: due, state: 'armed', created_at: NOW / 1000, created_line: null, delivered_line: null, updated_at: NOW / 1000, revision: 1, repeat: null, series_at: null, trigger: null, seen_at: null, handled_at: null });
     let later: unknown[] | null = null;
     spy.mockImplementation((method, path, ...rest) =>
       method === 'GET' && path.startsWith('/commitments') && later ? Promise.resolve({ status: 200, body: { commitments: later } } as never) : real.request(method, path, ...rest));

@@ -15,8 +15,8 @@ export interface WireCommitment {
   revision: number;
   /** null: once; daily or weekdays: re-armed at its next time after it is due. */
   repeat: 'daily' | 'weekdays' | null;
-  /** A snoozed repeating reminder's series time, which due_at no longer holds; null or absent: not snoozed. */
-  series_at?: number | null;
+  /** A snoozed repeating reminder's series time, which due_at no longer holds; null: not snoozed. */
+  series_at: number | null;
   /** null: timed; otherwise armed with due_at null until it fires, missed after 24 h unfired. */
   trigger:
     | { kind: 'session_done'; agent: 'claude' | 'codex' | null; session_id?: string }

@@ -534,7 +534,6 @@
     "show": "Show Operator",
     "hide": "Hide Operator",
     "pack": "Operator Package",
-    "onDesk": "On the desktop",
     "voice": "Voice",
     "voiceLine": "{{lang}} · {{voice}}",
     "lang": {

@@ -24,7 +24,7 @@ const X_AT = R * (1 - Math.SQRT1_2) - X / 2;
 
 export interface HeadBubbleProps {
   kind: BubbleKind;
-  /** After the kind's word in its row: 刚刚 for a result. */
+  /** After the kind's word in its row: when it was said. */
   time?: string | undefined;
   /** The edge the tail leaves from, toward her head; none while she is not there to point at. */
   tail?: 'left' | 'right' | 'top' | 'bottom' | null;

@@ -444,10 +444,10 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 ### `surfaces/stack/`
 
-- 作用：桌面卡片栈的模型和部件：`StackCard` 模型（审批、提问、原生通知）、`CardFrame`、`HudCard`、`StackErrorBoundary`、栈卡 `AvatarLoading` 和 `VoiceHint`，以及 `useStackActions`、`useHover`、`useSeenReceipt`。
+- 作用：桌面卡片栈的模型和部件：`StackCard` 模型（审批、提问、原生通知）、`CardFrame`、`HudCard`、`StackErrorBoundary`、栈卡 `AvatarLoading` 和 `VoiceHint`，以及 `useStackActions`、`useHover`。
 - 入口：没有自己的窗口。`BubbleRoot.tsx`、`ChipRoot.tsx`、`bubble/CommWindow.tsx`、`bubble/useBubbleCards.ts`、`stack.tsx` 和 `mock/stack.ts` 使用它。`stack.tsx` 用 `StackErrorBoundary` 包住每个面板。
-- 数据：`useStackActions.ts` 发 agentd `/desktop/sessions/seen`、`POST /approvals/:id/decision`、`/agent/interactions/:id/answer`、`/agent/interactions/:id/dismiss`、`/tasks/:id/accept|reject|continue`、`/agent/tasks/:id/accept|reject`、`/agent/jobs/:id/resume`；`useSeenReceipt.ts` 发 `POST /commitments/:id/seen`；桥 `stack.decide`、`open.jumpToSession`、`open.revealInFinder`、`open.runInTerminal`、`files.pickFolder`、`clipboard.writeText`、`supervisor.restart`、`window.onPointer`、`window.setInteractiveRegions`、`window.openMain`；`data/reminders`。
-- 测试：单测 `seen-receipt`、`stack-reminders`、`use-hover`、`voice-hint-card`、`approval-session-stack`、`dangerous-approve`、`role-approval-order`、`error-page`。
+- 数据：`useStackActions.ts` 发 agentd `/desktop/sessions/seen`、`POST /approvals/:id/decision`、`/agent/interactions/:id/answer`、`/agent/interactions/:id/dismiss`、`/tasks/:id/accept|reject|continue`、`/agent/tasks/:id/accept|reject`、`/agent/jobs/:id/resume`；桥 `stack.decide`、`open.jumpToSession`、`open.revealInFinder`、`open.runInTerminal`、`files.pickFolder`、`clipboard.writeText`、`supervisor.restart`、`window.onPointer`、`window.setInteractiveRegions`、`window.openMain`；`data/reminders`。
+- 测试：单测 `stack-reminders`、`use-hover`、`voice-hint-card`、`approval-session-stack`、`dangerous-approve`、`role-approval-order`、`error-page`。
 
 ### `ui/`
 

@@ -52,7 +52,7 @@
     var(--yk-cast);
 }
 
-/* Icon and micro on top, the label under them. */
+/* The icon on top, the label under it. */
 .tall {
   --yk-th: var(--yk-h, 76px);
 

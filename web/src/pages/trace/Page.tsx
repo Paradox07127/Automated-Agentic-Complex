@@ -78,7 +78,6 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const all = useMemo(() => (state === 'empty' ? [] : [...(rows.data?.values() ?? [])].sort(newestFirst)), [rows.data, state]);
   const noOf = useMemo(() => new Map(all.map((r, i) => [r.turn_id, all.length - i])), [all]);
   const turnParam = useParam('turn');
-  const atParam = Number(useParam('at') ?? NaN);
   const srcParam = useParam('src');
   const put = useCallback((patch: Record<string, string | undefined>) => void navigate({ to: '/diag', search: (prev: Record<string, unknown>) => ({ ...prev, ...patch }), replace: true }), [navigate]);
 
@@ -97,9 +96,8 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
 
   // Opening on the newest turn that has ended; a running one stays on top without taking the pick.
   // `turn` is a turn_id or a trace_id (notifications link the trace_id); one the list does not hold is asked for by both.
-  const atTurn = Number.isFinite(atParam) ? all.findLast((r) => isoToMs(r.started_at) >= atParam) : undefined;
   const listed = turnParam ? all.find((r) => r.turn_id === turnParam || r.trace_id === turnParam) : undefined;
-  const selId = listed?.turn_id ?? turnParam ?? atTurn?.turn_id ?? (all.find((r) => shapeOf(r) !== 'run') ?? all[0])?.turn_id ?? null;
+  const selId = listed?.turn_id ?? turnParam ?? (all.find((r) => shapeOf(r) !== 'run') ?? all[0])?.turn_id ?? null;
   const recent = selId ? (rows.data?.get(selId) ?? null) : null;
   const ask = showsTurnDetail && live && src == null && rows.isSuccess && !recent;
   const byTurn = useTraceRow(selId, 'turn_id', ask);

@@ -64,7 +64,7 @@ First check that your computer is up to it. 7B–9B models need 16 GB of memory 
    `qwen3` is about 5 GB. The download takes a few minutes to half an hour, depending on your network. With LM Studio, download a model from its search, then click Start Server on the Local Server page.
 3. Under “Account”, choose “Compatible API”, click “Use Ollama” or “Use LM Studio”, then click “Apply”. The background service restarts by itself. Wait a few seconds.
 4. Under “Model”, click “Refresh List”, choose the model, and click “Apply” once more.
-5. Click “Test”, then say something to her. The first time a model loads, the first reply may take from ten-odd seconds to a minute. Under the test result the app shows how many tokens the model can read at once right now. Below 16384 it tells you to raise it; see “Ollama” under “Host your own model service” below.
+5. Click “Test”, then say something to her. The first time a model loads, the first reply may take from ten-odd seconds to a minute. With Ollama, the app also shows under the test result how many tokens the model can read at once right now. Below 16384 it tells you to raise it; see “Ollama” under “Host your own model service” below.
 
 > [!WARNING]
 > “Test Connection” only checks that the app can connect. It does not check tool calls. If the test passes but chat shows an error, the model most likely does not support tool calls. Switch to another model.
