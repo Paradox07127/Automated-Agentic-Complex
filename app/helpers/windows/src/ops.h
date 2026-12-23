@@ -104,6 +104,7 @@ Outcome speech_model(const json::Value& params);
 Outcome mic_devices(const json::Value& params);
 Outcome audio_outputs(const json::Value& params);
 Outcome mic_start(const json::Value& params);
+Outcome mic_pause(const json::Value& params);
 Outcome mic_stop(const json::Value& params);
 Outcome ptt_register(const json::Value& params);
 Outcome ptt_unregister(const json::Value& params);

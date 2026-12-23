@@ -785,6 +785,19 @@
       "errors": ["permission_denied", "mic_busy", "no_audio_device", "locale_unsupported", "asr_unavailable", "model_missing"],
       "events": ["mic.level", "speech.started", "speech.partial", "mic.silence", "mic.lost"]
     },
+    "mic.pause": {
+      "platforms": ["macos", "windows"],
+      "macos_since": 26,
+      "timeout_ms": 5000,
+      "description": "While on, the session records nothing of what its input hears, also while its mic.start still runs and before it does; mic.stop gives the words of the rest.",
+      "params": {
+        "type": "object",
+        "properties": {"session": {"type": "string", "minLength": 1}, "on": {"type": "boolean"}},
+        "required": ["session", "on"]
+      },
+      "result": {"type": "object", "properties": {"paused": {"type": "boolean"}}, "required": ["paused"]},
+      "errors": []
+    },
     "mic.stop": {
       "platforms": ["macos", "windows"],
       "macos_since": 26,
