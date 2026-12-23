@@ -2,6 +2,7 @@ import base64
 import binascii
 import datetime
 import logging
+import sqlite3
 import time
 from urllib.parse import parse_qs, urlparse
 
@@ -101,7 +102,10 @@ class ContextInputMixin:
         user_now = self.server.user_now
         user_now.coarse(beat)
         if window is not None and plugins.on("screen_awareness") and not self.server.screen_paused():
-            self._window_beat({**beat, **window})
+            try:
+                self._window_beat({**beat, **window})
+            except sqlite3.Error as error:  # a full disk: the shell still hears who is there
+                LOG.warning("/user/coarse window not stored: %s", error)
         now = user_now.snapshot()
         logged = (now["presence"], now["stage"], now["doing"])
         if logged != self.server.coarse_logged:
