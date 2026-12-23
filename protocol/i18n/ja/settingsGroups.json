@@ -72,10 +72,6 @@
     "signedIn": "ログイン済み",
     "notSignedIn": "未ログイン",
     "token": "トークン",
-    "pasteToken": "トークンを貼り付け",
-    "tokenSaved": "トークンを保存しました",
-    "tokenSaveFailed": "トークンを保存できませんでした：{{error}}",
-    "tokenDeleteFailed": "トークンを削除できませんでした：{{error}}",
     "notReadBackend": "バックグラウンドサービスの設定をまだ読み込んでいません",
     "readBackendFailed": "バックグラウンドサービスの設定を読み込めませんでした：{{error}}。このページを離れてから戻ると再試行します",
     "readBackendNoService": "バックグラウンドサービスの設定を読み込めませんでした：バックグラウンドサービスでこのサービスがまだ有効になっていません。プラグインを有効にした直後で、バックグラウンドサービスがまだ再起動していないことが主な原因です。再起動すると自動で読み込み直します",
@@ -129,9 +125,7 @@
     },
     "fonts": {
       "desc": "HarmonyOS Sans SC │ HarmonyOS Sans フォントライセンス契約；Material Symbols │ Apache 2.0",
-      "title": "フォントライセンス",
-      "note": "本アプリは HarmonyOS Sans SC フォント（Copyright 2021 Huawei Device Co., Ltd.）を使用し、HarmonyOS Sans Fonts License Agreement に従い改変せずに同梱しています。ライセンス本文は licenses/HarmonyOS-Sans-LICENSE.txt に同梱されています。Material Symbols は Apache License 2.0 に従います。",
-      "ok": "OK"
+      "note": "本アプリは HarmonyOS Sans SC フォント（Copyright 2021 Huawei Device Co., Ltd.）を使用し、HarmonyOS Sans Fonts License Agreement に従い改変せずに同梱しています。ライセンス本文は licenses/HarmonyOS-Sans-LICENSE.txt に同梱されています。Material Symbols は Apache License 2.0 に従います。"
     },
     "dev": {
       "desc": "診断ページと開発者向け設定を表示します",
@@ -207,9 +201,6 @@
     "none": "現在使用できる設定はありません",
     "restarting": "オペレーター表示を再起動中…",
     "restartFailed": "オペレーター表示を再起動できませんでした：オペレーターが応答しません。しばらくしてから再試行し、直らない場合は「設定 › アプリ情報」で診断情報をコピーしてください",
-    "saveFailed": "「{{label}}」を保存できませんでした",
-    "changedAgain": "「{{label}}」はその後また変更されたため、元に戻しませんでした",
-    "resetFailed": "このページをデフォルトに戻せませんでした",
     "desktopOperator": "デスクトップのオペレーター",
     "offline": "オペレーター表示が停止中です。変更は再起動後に反映されます",
     "restartProcess": "オペレーター表示を再起動"
@@ -707,7 +698,7 @@
     "noKeyNeeded": "ローカル接続ではキーは不要です",
     "keySavedIn": "キーは「設定 › AIエンジン › 自前のモデルAPI」に保存されています",
     "fillIn": "「設定 › AIエンジン › 自前のモデルAPI」でアドレスと API Key を入力してください",
-    "thinkInfo": "レベルが高いほどモデルはよく推論し、複雑な質問により正確に答えますが、応答時間とトークン使用量も増えます。",
+    "thinkInfo": "レベルが高いほどモデルはよく推論し、複雑な質問により正確に答えますが、応答時間とトークン使用量も増えます。「アプリのデフォルト」は内蔵エンジンでは追加の思考をせずに答えます。",
     "servedWindow": "このモデルが今一度に読めるのは {{n}} トークンです",
     "servedWindowSmall": "少なすぎてキャラクター設定が入りきりません。Ollama の設定でコンテキスト長（Context length）を 16384 以上にしてください"
   },
@@ -783,8 +774,6 @@
       "invalid_motion_format": "返された値は有効なモーションデータではありません",
       "retarget_failed": "現在のオペレーターにリターゲットできませんでした"
     },
-    "motionTokenDeleted": "モーション生成サービスのトークンを削除しました",
-    "mocapTokenDeleted": "モーションキャプチャサービスのトークンを削除しました",
     "motionOn": "会話中のリアルタイムモーション生成をONにしました",
     "motionOff": "オペレーター自身のモーションのみを使うように切り替えました",
     "motionSaveFailed": "モーション生成の設定を更新できませんでした：{{error}}",
@@ -1023,17 +1012,12 @@
   },
   "ttsSecret": {
     "token": {
-      "saved": "トークンを保存しました",
-      "saveFailed": "トークンを保存できませんでした：{{error}}",
       "stored": "トークンはバックグラウンドサービスにのみ保存され、再表示されません",
       "info": "トークンはバックグラウンドサービスにのみ保存されます。{{service}}のアドレスを変えると古いトークンは自動で消去されます。"
     },
     "apiKey": {
-      "saved": "API Key を保存しました",
-      "saveFailed": "API Key を保存できませんでした：{{error}}",
       "stored": "API Key はバックグラウンドサービスにのみ保存され、再表示されません",
-      "info": "API Key はバックグラウンドサービスにのみ保存されます。{{service}}のアドレスを変えると古い API Key は自動で消去されます。",
-      "paste": "API Key を貼り付け"
+      "info": "API Key はバックグラウンドサービスにのみ保存されます。{{service}}のアドレスを変えると古い API Key は自動で消去されます。"
     }
   },
   "speakWhen": {
@@ -1059,8 +1043,7 @@
     "fetchVia": "ページ閲覧：{{via}}",
     "readFailed": "読み込み失敗：{{error}}",
     "url": "サービスのアドレス",
-    "key": "API Key",
-    "pasteKey": "キーを貼り付け"
+    "key": "API Key"
   },
   "soundOutput": {
     "desc": "声、足音、ダンスの音楽をこのデバイスで鳴らします",
@@ -1077,5 +1060,16 @@
     "noPermission": "マイクの許可がありません。先に許可してください",
     "readFailed": "マイクの一覧を読み込めませんでした。マイクがつながっているか確かめてから、この一覧をもう一度開いてください",
     "none": "マイクが見つからないため、長押し音声入力で録音できません。マイクをつないでください。つなぐと自動で表示が更新されます"
+  },
+  "token": {
+    "saved": "トークンを保存しました",
+    "saveFailed": "トークンを保存できませんでした：{{error}}",
+    "removeTitle": "{{name}} のトークンを削除しますか？",
+    "removeWarning": "トークンはすぐに削除され、元に戻せません",
+    "removeNote": "サービスが認証を求める場合、入力し直すまで使えません。",
+    "removed": "トークンを削除しました",
+    "removeFailed": "トークンを削除できませんでした：{{error}}",
+    "placeholderReplace": "新しいトークンを入力して置き換え",
+    "placeholderPaste": "トークンを貼り付け"
   }
 }

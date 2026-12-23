@@ -253,11 +253,12 @@ class SpeechMixin:
         self.json(200, result)
 
     def _voice_token(self, body):
-        token = body["token"].strip()
-        if not token:
-            return self.json(400, {"error": "invalid_token"})
-        service = body["service"]
-        self.server.tts_credentials[service].put(token)
+        token, service = body["token"].strip() or None, body["service"]
+        credential = self.server.tts_credentials[service]
+        if token is None:
+            credential.remove()
+        else:
+            credential.put(token)
         if self.server.speech is not None and SERVICES.get(self.server.voice_kind) == service:
             self.server.speech.token = token
         self.json(200, {"ok": True})

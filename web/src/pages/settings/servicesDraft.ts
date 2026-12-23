@@ -120,7 +120,7 @@ export function useCredentialAsk(): (id: ServiceId, onConfirm: () => Promise<unk
     model.ask({
       title: i18next.t('settings:services.leave.title', { name: serviceName(id) }),
       danger: true,
-      warning: i18next.t('settings:services.leave.warning'),
+      alarm: i18next.t('settings:services.leave.warning'),
       confirmLabel: i18next.t('settings:services.leave.confirm'),
       onConfirm: async () => void (await onConfirm()),
     });

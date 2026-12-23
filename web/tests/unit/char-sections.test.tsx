@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { demoNative } from '../../src/mock/settings';
-import { SettingRows } from '../../src/pages/character/SettingRows';
-import type { CharTab } from '../../src/pages/character/sections';
+import { SettingRows } from '../../src/pages/settings/SettingRows';
+import type { CharTab } from '../../src/pages/settings/sections';
 import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
 import type { Native } from '../../src/pages/settings/native';
 

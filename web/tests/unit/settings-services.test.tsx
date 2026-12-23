@@ -133,7 +133,7 @@ describe('service cards', () => {
   it('saves a service before the voice interface that needs it, and keeps what was typed when it is refused', async () => {
     voice('gsv_cpp');
     const order: unknown[] = [];
-    const save = vi.spyOn(bridge().settings, 'save').mockImplementation(async (v) => (order.push(v), { restart: 'none', notApplied: [] }));
+    const save = vi.spyOn(bridge().settings, 'save').mockImplementation(async (v) => (order.push(v), { restart: 'none', values: {}, notApplied: [] }));
     const services = vi.spyOn(bridge().services, 'save').mockImplementation(async (id) => (order.push(id), { ok: true }));
     services.mockResolvedValueOnce({ ok: false, error: 'write_failed', message: '磁盘已满' });
     drawCards({});

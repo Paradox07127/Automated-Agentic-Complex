@@ -18,7 +18,10 @@ import type {
 import type { CharacterExpression, ExportItem } from '../character';
 import type { MockRoute } from '../../mock/types';
 import { chatRoutes } from '../../mock/chat';
-import { componentsInUse } from '../../mock/components';
+import { componentsBody, componentsInUse } from '../../mock/components';
+import { offerOf } from '../../../../protocol/ui-bridge/components.mts';
+import { withQuality } from '../../../../protocol/settings/quality.mts';
+import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { fakeAnnotate, fakeCamera, fakeCards, fakeGrant, fakeResize, PHOTO_DEMO } from './overlays';
 import { mockRoutes } from '../../mock';
 import { MOTIONS } from '../../mock/character';
@@ -162,6 +165,7 @@ function runtimeSnapshot(
   character: string,
   avatar: RuntimeSnapshot['avatar'],
   services: RuntimeSnapshot['services'],
+  installs: RuntimeSnapshot['installs'],
 ): RuntimeSnapshot {
   return {
     config_error: null,
@@ -173,7 +177,7 @@ function runtimeSnapshot(
     avatar: { ...avatar },
     tts: { state: 'off', reason: 'not_configured' },
     services,
-    installs: {},
+    installs,
     restarting: [],
     restart_waits: [],
     update: fakeUpdate(),
@@ -288,7 +292,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     ...demoPermissions(hashQuery().get('perms')),
   };
   const runtimeListeners = new Set<(s: RuntimeSnapshot) => void>();
-  const runtimeNow = () => runtimeSnapshot(processes, hidden, character, avatar, services.runtime());
+  const installs: RuntimeSnapshot['installs'] = {};
+  const runtimeNow = () => runtimeSnapshot(processes, hidden, character, avatar, services.runtime(), { ...installs });
   // As the shell's replayed push: still freezes timers and streams, not state, so a change goes out then too.
   const publish = () => runtimeListeners.forEach((l) => l(runtimeNow()));
 
@@ -344,11 +349,16 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         return { saved: { ...(await demoNative()).saved, ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }, statuses: {}, statusActions: {} };
       },
       save: async (changes) => {
-        Object.assign(saved, changes);
+        const now: Record<string, SettingValue> = { ...(await demoNative()).saved, ...saved };
+        const byKey = (v: Record<string, SettingValue>) => Object.fromEntries(SETTINGS.filter((s) => s.id in v).map((s) => [s.key, v[s.id]!]));
+        const old = byKey(now);
+        const next = withQuality(old, byKey(changes));
+        const values = Object.fromEntries(SETTINGS.filter((s) => s.id in changes || next[s.key] !== old[s.key]).map((s) => [s.id, next[s.key]!]));
+        Object.assign(saved, changes, values);
         // 跟随系统 reads the browser's languages.
         const lng = changes.uiLang === 'system' ? systemLanguage(navigator.languages) : changes.uiLang;
         if (isUiLanguage(lng)) void i18next.changeLanguage(lng);
-        return { restart: 'none', notApplied: [] };
+        return { restart: 'none', values, notApplied: [] };
       },
       previewDestructive: async () => ({
         total: 188,
@@ -374,7 +384,21 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       publish();
       return result;
     } },
-    components: { list: async () => componentsInUse() },
+    components: {
+      list: async () => componentsInUse(),
+      // The download stays where it began: no preview shows its end.
+      install: async (id) => {
+        installs[id] = { id, version: offerOf(componentsBody(), id)?.version ?? '', op: 'install', state: 'downloading', fraction: 0, reason: null };
+        publish();
+        return null;
+      },
+      cancel: async (id) => {
+        delete installs[id];
+        publish();
+        return true;
+      },
+      remove: async () => false,
+    },
     permissions: {
       status: async () => ({ ...permissions }),
       request: async (kind) => permissions[kind],

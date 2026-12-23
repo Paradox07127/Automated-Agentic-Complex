@@ -75,3 +75,10 @@ class TtsCredential:
     def put(self, token):
         with self.stage(token):
             pass
+
+    def remove(self):
+        self._retire()
+        with _private_files():
+            if self.ref.exists():
+                self.ref.replace(self.revoked)
+        self._retire()

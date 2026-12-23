@@ -4,7 +4,11 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
+import { useSettingsModel } from '../../src/pages/settings/model';
 import { SettingsPage } from '../../src/pages/settings/Page';
+import { SettingsOverlays } from '../../src/pages/settings/SettingsOverlays';
+import type { ConfirmSpec } from '../../src/shell/feedback';
+import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
 // Every plug-in on, so each group shows all its rows.
@@ -12,6 +16,7 @@ beforeEach(() => pluginsOn());
 afterEach(() => pluginsReset());
 
 async function mount(search: string, flags = 'still=1&') {
+  window.location.hash = `#/settings?${search}`;
   await pluginsSaved();
   const root = createRootRoute({ component: SettingsPage });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?${flags}${search}`] }) });
@@ -25,6 +30,7 @@ async function mount(search: string, flags = 'still=1&') {
 
 afterEach(() => {
   cleanup();
+  window.location.hash = '';
   delete window.agenticComplex;
 });
 
@@ -89,14 +95,36 @@ describe('states and navigation', () => {
     window.agenticComplex = { ...fake, settings: { ...fake.settings, wipeLocalData: () => new Promise<void>((r) => (finish = r)) } };
     await mount('&group=privacy');
     await act(async () => fireEvent.click(await screen.findByRole('button', { name: '删除全部' })));
-    const paper = () => screen.queryByRole('dialog');
+    const paper = () => screen.queryByRole('alertdialog');
     await act(async () => fireEvent.click(within(paper()!).getByRole('button', { name: '删除全部' })));
-    expect(within(paper()!).getByRole('button', { name: '正在处理…' })).toBeTruthy();
+    expect(within(paper()!).getByRole('button', { name: '删除全部' }).getAttribute('aria-busy')).toBe('true');
     await act(async () => void fireEvent.keyDown(document.body, { key: 'Escape' }));
-    await act(async () => void fireEvent.mouseDown(document.querySelector('[data-stub="SettingsConfirm"]')!));
+    await act(async () => void fireEvent.mouseDown(document.querySelector('[data-stub="Dialog"]')!));
     await act(async () => fireEvent.click(within(paper()!).getByRole('button', { name: '取消' })));
     expect(paper()?.textContent).toContain('删除所有本地数据？');
     await act(async () => finish());
     expect(paper()).toBeNull();
+  });
+
+  it('closes a confirm whose action failed, says why, and leaves the page usable', async () => {
+    const spec: ConfirmSpec = { title: '移除？', confirmLabel: '移除', onConfirm: () => Promise.reject({ code: 'failed' }) };
+    function Host() {
+      const model = useSettingsModel({});
+      return (
+        <>
+          <button type="button" onClick={() => model.ask(spec)}>打开</button>
+          <SettingsOverlays model={model} />
+          <ToastHost />
+        </>
+      );
+    }
+    render(<QueryClientProvider client={createQueryClient()}><Host /></QueryClientProvider>);
+    fireEvent.click(screen.getByRole('button', { name: '打开' }));
+    expect(document.activeElement?.textContent).toContain('取消');
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '移除' })));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toContain('未能完成「移除」');
+    fireEvent.click(screen.getByRole('button', { name: '打开' }));
+    expect(screen.getByRole('dialog', { name: '移除？' })).toBeTruthy();
   });
 });

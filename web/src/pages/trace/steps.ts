@@ -6,7 +6,7 @@ import i18next, { intlLocale } from '../../i18n';
 import type { TiMem } from '../chat/useTurnData';
 import { KERNEL_LABEL } from '../settings/fields';
 import { SRC_WORD, type TextEvent } from './data';
-import { isOne } from '../observe/data';
+import { isOne } from '../../features/observe/data';
 import { finiteNumber, nonEmptyString } from '../../../../protocol/ui-bridge/values.mts';
 
 type StepSt = 'ok' | 'fail' | 'cut' | 'wait' | 'skip' | 'run';

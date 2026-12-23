@@ -6,12 +6,7 @@ export const KIND_LABEL: Record<PendingItem['kind'], string> = labelTable(['appr
 
 export const requestKey = (item: PendingItem) => `${item.kind}:${item.id}:${item.generation}`;
 
-/** Seconds left at `now`, counted down from the snapshot time; null = no deadline. */
-function leftAt(item: PendingItem, now: number, at: number): number | null {
-  if (item.seconds_left == null) return null;
-  return Math.max(0, item.seconds_left - Math.floor((now - at) / 1000));
-}
-
+/** `at`: when the snapshot that gave its seconds left was read. */
 export function isExpired(item: PendingItem, now: number, at: number): boolean {
-  return item.kind === 'approval' && leftAt(item, now, at) === 0;
+  return item.kind === 'approval' && item.seconds_left != null && item.seconds_left <= Math.floor((now - at) / 1000);
 }

@@ -7,7 +7,7 @@ import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { ARCHIVE } from '../fields';
 import { Btn } from '../../../ui';
-import type { ConfirmSpec } from '../model';
+import type { ConfirmSpec } from '../../../shell/feedback';
 import { defaultsOf } from '../native';
 import { DELETE_WHAT, labelOf } from '../registry';
 import { SetRow } from '../SetRow';
@@ -25,7 +25,7 @@ export function ForgetRows() {
     model.ask({
       ...spec,
       danger: true,
-      warning: t('data.noUndo'),
+      alarm: t('data.noUndo'),
       onConfirm: () =>
         run().then(
           (done) => {
@@ -83,7 +83,7 @@ export function DataSections() {
     model.ask({
       title: t('data.wipe.title'),
       danger: true,
-      warning: t('data.noUndo'),
+      alarm: t('data.noUndo'),
       list: [t('data.wipe.memory'), t('data.wipe.tasks'), t('data.wipe.logs')],
       note: t('data.wipe.note'),
       confirmLabel: t('data.wipe.confirm'),
@@ -97,7 +97,7 @@ export function DataSections() {
   return (
     <>
       <SetSection title={t('data.retention')}>
-        <SetRow id="archive" title={labelOf('archive')} desc={t('data.archiveDesc')} control={c.seg('archive', ARCHIVE)} />
+        <SetRow id="archive" title={labelOf('archive')} desc={t('data.archiveDesc')} control={c.choice('archive', ARCHIVE)} />
         <SetRow
           id="datadir"
           title={labelOf('datadir')}
@@ -160,8 +160,8 @@ export function ResetRow() {
     model.ask({
       title: t('data.reset.title'),
       danger: gone.length > 0,
-      warning: gone.length ? t('data.reset.warnGone', { items: gone.join(sep) }) : t('data.reset.warnCount', { count: changes.length + plain.length }),
-      list: [on.length ? t('data.reset.turnOn', { names: on.join(sep) }) : '', off.length ? t('data.reset.turnOff', { names: off.join(sep) }) : '', other.length ? t('data.reset.other', { names: other.join(sep) }) : ''].filter(Boolean),
+      alarm: gone.length ? t('data.noUndo') : undefined,
+      list: [gone.length ? t('data.reset.warnGone', { items: gone.join(sep) }) : t('data.reset.warnCount', { count: changes.length + plain.length }), on.length ? t('data.reset.turnOn', { names: on.join(sep) }) : '', off.length ? t('data.reset.turnOff', { names: off.join(sep) }) : '', other.length ? t('data.reset.other', { names: other.join(sep) }) : ''].filter(Boolean),
       note: agentdOff ? `${t('data.reset.note')} ${t('data.reset.noteOffline')}` : t('data.reset.note'),
       confirmLabel: t('common:actions.resetToDefault'),
       onConfirm: async () => {

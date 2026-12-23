@@ -2,10 +2,10 @@ import { replyText } from '../bridge/fake/feed';
 import type { WireConversation, WireTurn } from '../domain/wire';
 import { atS, CHARACTERS, DAY, NOW, WIRE_CONVERSATIONS, WIRE_CONVERSATIONS_BUSY, WIRE_RUNS, wireTurn } from './fixtures';
 import { C1_TURNS, MEETUP, MEETUP_CONV, MEETUP_TURNS, OTHER_CONVS, OTHER_TURNS, S1, SPARSE_CONV, SPARSE_TURNS } from './fixtures/chatDemo';
-import { bad, obj, ok } from './respond';
+import { bad, never, obj, ok } from './respond';
 import type { MockRoute } from './types';
 import { C1, C2, C3, C4, C5, C6, C7, C8, CHARACTER } from './fixtures/ids';
-import { hashQuery } from '../ui/pageQuery';
+import { hashQuery, pageAsks } from '../ui/pageQuery';
 
 // Chat page endpoints in agentd's shapes (control_panel.py, history.py Conversations). `state=error` and
 // `demo=sendfail` in the page URL select the error demos, `demo=sparse` the one-conversation list.
@@ -139,6 +139,9 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
         const character = query.get('character') ?? present();
         if (!CHARACTERS.some((c) => c.id === character)) return bad('unknown_character', 404);
         if (hashQuery().get('state') === 'error') return bad('no_history', 503);
+        const overview = pageAsks('overview', 'state');
+        if (overview === 'loading') return never();
+        if (overview === 'empty') return ok({ conversations: [], busy: null, character });
         current = hashQuery().get('demo') === 'sparse' ? sparse : full;
         // history.py Conversations list(): pinned first, then newest.
         const listed = current.rows.filter((c) => c.character_id === character).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated_at - a.updated_at);

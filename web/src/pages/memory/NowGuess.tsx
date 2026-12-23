@@ -4,8 +4,8 @@ import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { useDiagState } from '../../data/diag';
 import { activityLabel, CORRECTABLE_ACTIVITIES } from '../../domain';
 import { Btn, KV, type KVProps, Menu } from '../../ui';
-import { nowOf, readTask, TASK_KEY } from './data';
-import { useActions } from './useActions';
+import { nowOf, readTask, TASK_KEY } from '../../features/observe/data';
+import { useActions } from '../../features/observe/useActions';
 
 /** No event marks a new guess, task or context item. */
 const POLL_MS = 30_000;

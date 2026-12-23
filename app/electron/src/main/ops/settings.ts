@@ -7,7 +7,7 @@ import { GUIDE_SETTINGS } from '../../common/onboarding.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
 import {
   allowsRightOption, behaviorSwitches, idsOfKeys, isHotkeyRow, parseChanges, planSave, Rejection, ROWS, rowById, schema,
-  type SettingValue, settingValues, snapshot, validateHotkey, webHotkey, withSettings,
+  type SettingValue, settingValues, snapshot, validateHotkey, valuesById, webHotkey, withSettings,
 } from '../../common/settings.ts';
 import { configStore } from '../config-store.ts';
 import { crashDumps } from '../crash.ts';
@@ -60,7 +60,7 @@ async function audioDevices(ctx: OpsContext, op: 'mic.devices' | 'audio.outputs'
 }
 
 /** A settings.save that wrote nothing: `error` a code of protocol/errors/errors.json, or `refused` with the sentence the page shows. */
-const refusal = (error: string, message?: string): OpAnswer<'settings.save'> => ({ restart: 'none', notApplied: [], error, ...(message !== undefined && { message }) });
+const refusal = (error: string, message?: string): OpAnswer<'settings.save'> => ({ restart: 'none', values: {}, notApplied: [], error, ...(message !== undefined && { message }) });
 
 export function settingsOps(ctx: OpsContext): PageOps {
   const path = ctx.config.path, platform = ctx.platform;
@@ -123,7 +123,11 @@ export function settingsOps(ctx: OpsContext): PageOps {
     }
     const plan = planSave(saved, ctx.loginItem.enabled(), changes, platform, refused(), ctx.app.updateChannel);
     if (plan.error !== undefined) return refusal('refused', plan.error);
-    if (Object.keys(plan.write).length === 0) return { restart: 'none', notApplied: [] };
+    const chosen = () => ctx.installs?.chosen(Object.keys(plan.values));
+    if (Object.keys(plan.write).length === 0) {
+      chosen();
+      return { restart: 'none', values: valuesById(plan.values, platform), notApplied: [] };
+    }
     const danced = danceOn(ctx);
     // Her own choice of a sharing switch makes the switches hers: agentd's next start takes them as the user's.
     const hers = ROWS.some((row) => row.revoke && Object.hasOwn(plan.write, row.key));
@@ -138,13 +142,14 @@ export function settingsOps(ctx: OpsContext): PageOps {
       ctx.log(`settings save: ${code} ${errorText(e)}`);
       return refusal(code);
     }
+    chosen();
     // The save does not wait for the system's prompt.
     const turnedOn = Object.keys(plan.write).filter((k) => k.startsWith('plugins.') && plan.write[k] === true);
     if (turnedOn.length > 0) void askForPluginGrants(ctx, turnedOn.map((k) => k.slice('plugins.'.length)));
     if (danced && plan.write['plugins.dance'] === false) stopDances(ctx);
     const failed = (await Promise.all(plan.effects.map(run))).flat();
     ctx.settingsChanged(Object.keys(plan.write));
-    return { restart: plan.restart, notApplied: idsOfKeys(failed) };
+    return { restart: plan.restart, values: valuesById(plan.values, platform), notApplied: idsOfKeys(failed) };
   };
   return {
     'settings.desktopShortcut': ([on]) => {

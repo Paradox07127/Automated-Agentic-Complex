@@ -16,3 +16,10 @@ test('each preset round-trips on both hosts and restores earlier manual choices 
     }
   }
 });
+
+test('a tier sent back with one of its rows holds only while no other row of it changed since', () => {
+  const low = { ...QUALITY_TIERS.low, render_quality: 'custom', render_bloom: true };
+  const back = { render_quality: 'low', render_bloom: false };
+  assert.deepEqual(planSave(low, null, back, 'windows').write, back);
+  assert.deepEqual(planSave({ ...low, render_particles: true }, null, back, 'windows').write, { render_bloom: false });
+});

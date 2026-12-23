@@ -73,10 +73,6 @@
     "signedIn": "Signed in",
     "notSignedIn": "Not signed in",
     "token": "Token",
-    "pasteToken": "Paste the token",
-    "tokenSaved": "Token saved",
-    "tokenSaveFailed": "Couldn’t save the token: {{error}}",
-    "tokenDeleteFailed": "Couldn’t delete the token: {{error}}",
     "notReadBackend": "The background service’s settings haven’t been read yet",
     "readBackendFailed": "Couldn’t read the background service’s settings: {{error}}. Leave this page and come back to try again",
     "readBackendNoService": "Couldn’t read the background service’s settings: the background service hasn’t set up this service yet, usually because the plug-in was just turned on and the background service hasn’t restarted. They’re read again by themselves once it restarts",
@@ -130,9 +126,7 @@
     },
     "fonts": {
       "desc": "HarmonyOS Sans SC │ HarmonyOS Sans Fonts License Agreement; Material Symbols │ Apache 2.0",
-      "title": "Font Licenses",
-      "note": "This app uses the HarmonyOS Sans SC font (Copyright 2021 Huawei Device Co., Ltd.), bundled unmodified under the HarmonyOS Sans Fonts License Agreement; the license text ships with the app at licenses/HarmonyOS-Sans-LICENSE.txt. Material Symbols is used under the Apache License 2.0.",
-      "ok": "OK"
+      "note": "This app uses the HarmonyOS Sans SC font (Copyright 2021 Huawei Device Co., Ltd.), bundled unmodified under the HarmonyOS Sans Fonts License Agreement; the license text ships with the app at licenses/HarmonyOS-Sans-LICENSE.txt. Material Symbols is used under the Apache License 2.0."
     },
     "dev": {
       "desc": "Shows the Diagnostics page and developer settings",
@@ -208,9 +202,6 @@
     "none": "No settings available right now",
     "restarting": "Restarting the Operator view…",
     "restartFailed": "Couldn’t restart the Operator view: the Operator isn’t responding. Try again later; if it keeps failing, copy diagnostic info in Settings › About",
-    "saveFailed": "Couldn’t save “{{label}}”",
-    "changedAgain": "“{{label}}” has changed again, so it wasn’t undone",
-    "resetFailed": "Couldn’t reset this page to defaults",
     "desktopOperator": "Desktop Operator",
     "offline": "The Operator view isn’t running; changes take effect after it restarts",
     "restartProcess": "Restart Operator View"
@@ -710,7 +701,7 @@
     "noKeyNeeded": "Local connections need no key",
     "keySavedIn": "The key is saved in Settings › AI Engine › Self-Hosted Model API",
     "fillIn": "Enter the address and API Key in Settings › AI Engine › Self-Hosted Model API",
-    "thinkInfo": "Higher levels reason more thoroughly and answer complex questions better, but take longer and use more tokens.",
+    "thinkInfo": "Higher levels reason more thoroughly and answer complex questions better, but take longer and use more tokens. App Default answers without extra thinking on the built-in engine.",
     "servedWindow": "This model can now read {{n}} tokens at once",
     "servedWindowSmall": "That is too few for her character notes to fit: in Ollama’s settings, raise Context length to 16384 or more"
   },
@@ -786,8 +777,6 @@
       "invalid_motion_format": "The reply isn’t valid motion data",
       "retarget_failed": "Couldn’t fit the motion to the current Operator"
     },
-    "motionTokenDeleted": "Motion generation service token deleted",
-    "mocapTokenDeleted": "Motion capture service token deleted",
     "motionOn": "Live motion generation in chat is on",
     "motionOff": "Switched to the Operator’s own motions only",
     "motionSaveFailed": "Couldn’t update the motion generation setting: {{error}}",
@@ -1027,17 +1016,12 @@
   },
   "ttsSecret": {
     "token": {
-      "saved": "Token saved",
-      "saveFailed": "Couldn’t save the token: {{error}}",
       "stored": "The token is kept only in the background service and never shown again",
       "info": "The token is kept only in the background service; changing the {{service}} address clears the old token."
     },
     "apiKey": {
-      "saved": "API Key saved",
-      "saveFailed": "Couldn’t save the API Key: {{error}}",
       "stored": "The API Key is kept only in the background service and never shown again",
-      "info": "The API Key is kept only in the background service; changing the {{service}} address clears the old API Key.",
-      "paste": "Paste the API Key"
+      "info": "The API Key is kept only in the background service; changing the {{service}} address clears the old API Key."
     }
   },
   "speakWhen": {
@@ -1063,8 +1047,7 @@
     "fetchVia": "Read pages: {{via}}",
     "readFailed": "Couldn’t read: {{error}}",
     "url": "Service Address",
-    "key": "API Key",
-    "pasteKey": "Paste the key"
+    "key": "API Key"
   },
   "soundOutput": {
     "desc": "Her voice, footsteps and dance music play on this device",
@@ -1081,5 +1064,16 @@
     "noPermission": "No microphone permission; turn it on first",
     "readFailed": "Couldn’t read the list of microphones. Check that a microphone is connected, then open this list again to retry",
     "none": "No microphone found, so hold-to-talk can’t record. Connect a microphone; this updates by itself once it’s connected"
+  },
+  "token": {
+    "saved": "Token saved",
+    "saveFailed": "Couldn’t save the token: {{error}}",
+    "removeTitle": "Remove the token for {{name}}?",
+    "removeWarning": "The token is deleted right away and can’t be restored",
+    "removeNote": "If the service asks for it, the service can’t be used until you enter it again.",
+    "removed": "Token removed",
+    "removeFailed": "Couldn’t remove the token: {{error}}",
+    "placeholderReplace": "Enter a new token to replace it",
+    "placeholderPaste": "Paste the token"
   }
 }

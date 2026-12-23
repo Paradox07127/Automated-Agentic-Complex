@@ -10,9 +10,9 @@ import { fromInteraction, sortPending, type Approval, type Question } from '../.
 import { mockRoutes, type MockRoute } from '../../src/mock';
 import { NOW, WIRE_CHARACTER_STATE, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_INTERACTIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { A1, A2, A3, Q1 } from '../../src/mock/fixtures/ids';
-import { overviewOf, readSnapshot, type OverviewSnapshot } from '../../src/pages/overview/load';
-import { useOverview } from '../../src/pages/overview/useOverview';
-import { useOverviewActions } from '../../src/pages/overview/useOverviewActions';
+import { overviewOf, readSnapshot, type OverviewSnapshot } from '../../src/data/overview';
+import { useOverview } from '../../src/data/overview';
+import { useOverviewActions } from '../../src/features/approval/useOverviewActions';
 import { toast as pushToast } from '../../src/shell/toast';
 import { WIRE_INTERACTION_APPROVAL } from './interactionApproval';
 import { pluginsOn, pluginsReset } from './plugins';
