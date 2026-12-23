@@ -263,11 +263,3 @@ export interface Goal {
   created_at: number;
   updated_at: number;
 }
-
-/** File impact. `path` is absolute. */
-export interface FileEffect {
-  path: string;
-  op: 'write' | 'modify';
-  added?: number | null;
-  removed?: number | null;
-}

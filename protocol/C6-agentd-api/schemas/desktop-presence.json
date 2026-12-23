@@ -276,9 +276,6 @@
         ]
       }
     },
-    "additional_sessions": {
-      "type": "number"
-    },
     "pending": {
       "type": "object",
       "properties": {
@@ -617,7 +614,6 @@
     "character_id",
     "role",
     "sessions",
-    "additional_sessions",
     "pending",
     "ritual",
     "agent",
@@ -693,7 +689,6 @@
           "doing": "4 分钟没动静"
         }
       ],
-      "additional_sessions": 0,
       "pending": {
         "questions": [
           {

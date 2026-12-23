@@ -10,9 +10,7 @@ PROFILES = {
 
 
 def catalog():
-    return [{'id': name, **profile, 'harness': 'pi', 'credential_backend': name, 'auth_source': 'api_key',
-             'model_required': True, 'live_provider_verified': False}
-            for name, profile in PROFILES.items()]
+    return [{'id': name, **profile, 'harness': 'pi', 'auth_source': 'api_key'} for name, profile in PROFILES.items()]
 
 
 def connection(provider, settings, auth_source):

@@ -1,7 +1,6 @@
 import type { WireDelivery, WireLedgerTask, WireRun, WireRunItem, WireTaskRow } from '../domain';
 import {
   atS,
-  FILE_EFFECTS,
   NOW,
   TASKS,
   WIRE_DELIVERIES,
@@ -201,16 +200,6 @@ export const routes: MockRoute[] = [
     handler: ({ params, query }) => {
       if (query.get('fail') || !rowOf(params.id ?? '')) return bad('unknown_task', 404);
       return ok({ steps: WIRE_STEPS[params.id ?? ''] ?? [], next_cursor: null });
-    },
-  },
-  {
-    method: 'GET',
-    path: '/agent/tasks/:id/files',
-    handler: ({ params }) => {
-      const row = rowOf(params.id ?? '');
-      if (!row) return bad('not_found', 404);
-      const files = (FILE_EFFECTS[row.canonical_task_id] ?? []).map((f) => ({ path: f.path.replace(/^~\//, '/Users/me/'), op: f.op, added: f.added ?? null, removed: f.removed ?? null, run_id: row.run_id }));
-      return ok({ files: files.sort((a, b) => a.path.localeCompare(b.path)) });
     },
   },
   {

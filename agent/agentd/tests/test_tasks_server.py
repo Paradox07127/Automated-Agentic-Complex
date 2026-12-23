@@ -134,7 +134,7 @@ class TaskServerTest(unittest.TestCase):
         third.recover_tasks()
         self.assertEqual(self.announced(third), [])
 
-    def test_the_day_and_the_evening_report_read_coding_sessions_only_with_consent(self):
+    def test_the_evening_report_reads_coding_sessions_only_with_consent(self):
         root = Path(self.tmp.name) / "ledger"
         at = datetime.datetime(2026, 10, 22, 10).astimezone()
         for project, sid in (("-w-alpha", "A1"), ("-w-beta", "B1")):
@@ -162,13 +162,6 @@ class TaskServerTest(unittest.TestCase):
                          memory=Memory(db), character=lambda: self.server.character, on_change=lambda: None,
                          greeted=lambda day: False)
 
-        def rows():
-            status, body = self.request("GET", "/day/segments?date=2026-10-22")
-            self.assertEqual(status, 200)
-            self.assertEqual(body["date"], "2026-10-22")
-            return [(g["project"], [s["session_id"] for s in g["sessions"]],
-                     [o["session_id"] for o in g["own"]]) for g in body["projects"]]
-
         def report():
             kind, data = ritual.pick()
             self.assertEqual(kind, "report")
@@ -176,20 +169,16 @@ class TaskServerTest(unittest.TestCase):
             self.assertIn("alpha", data["waiting"])
             return data
 
-        own_only = [("-w-alpha", [], ["own:1"])]
         for share in (False, True):
             with self.subTest(share=share):
                 policy.write_text(json.dumps({"observe_activity": True, "share_agent_sessions": share}), encoding="utf-8")
-                self.assertEqual(rows(), [("-w-alpha", ["A1"], ["own:1"]), ("-w-beta", ["B1"], [])] if share else own_only)
                 data = report()
                 self.assertEqual((data["sessions"], "external-waiting" in data["waiting"]), (2 if share else 0, share))
 
         self.server.set_paused_until(self.server.clock() + 120)
-        self.assertEqual(rows(), own_only)
         self.assertEqual(report()["sessions"], 0)
         self.server.set_paused_until(None)
         with unittest.mock.patch.dict("infra.plugins.resolved", coding_sessions=False):
-            self.assertEqual(rows(), own_only)
             self.assertEqual(report()["sessions"], 0)
 
 

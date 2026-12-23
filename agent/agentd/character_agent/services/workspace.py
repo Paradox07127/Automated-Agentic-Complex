@@ -589,31 +589,6 @@ class WorkspaceService:
         with self.lock:
             return [self._public(row) for row in self.db.execute('SELECT * FROM artifacts WHERE run_id=? ORDER BY path', (run_id,))]
 
-    def run_files(self, run_id):
-        """Files the run wrote (artifacts, unsettled effects), by absolute path.
-        added/removed: lines of a first write still as written; None where they are unknown."""
-        files = {}
-        with self.lock:
-            scopes = {row['id']: json.loads(row['data']) for row in self.db.execute('SELECT id,data FROM scopes')}
-            written = [(row['scope_id'], row['path'], row['version'], row['sha256'])
-                       for row in self.db.execute('SELECT * FROM artifacts WHERE run_id=?', (run_id,))]
-            for row in self.db.execute("SELECT receipt FROM effects WHERE run_id=? AND state='prepared'", (run_id,)):
-                receipt = json.loads(row['receipt'])
-                written.append((receipt['scope_id'], receipt['path'], receipt['version'], None))
-            for scope_id, relative, version, digest in written:
-                output = scopes[scope_id]['output']
-                path = str(Path(output['path']) / self._run_path(run_id, relative))
-                added = None
-                if version == 1 and digest is not None:
-                    try:
-                        text, current, _ = _read(output['path'], self._run_path(run_id, relative))
-                        added = len(text.splitlines()) if current == digest else None
-                    except WorkspaceError:
-                        pass
-                files[path] = {'path': path, 'op': 'write' if version == 1 else 'modify',
-                               'added': added, 'removed': None if added is None else 0}
-        return sorted(files.values(), key=lambda item: item['path'])
-
     def verify_artifact(self, run_id, path, *, scope_id=None, checks=None, model_requested=True):
         path = _relative(path); _check_spec_for_path(path, {} if checks is None else checks)
         with self.lock:

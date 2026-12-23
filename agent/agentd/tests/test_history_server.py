@@ -302,11 +302,11 @@ class ClearTest(HistoryServerCase):
         self.assertEqual(self.store().execute("SELECT COUNT(*) FROM trace_events").fetchone()[0], 0)
 
     def test_clearing_history_from_memory_mid_line_keeps_that_line_out(self):
-        self.clear_mid_line("/memory?scope=history", {"facts_deleted", "history_deleted"})
+        self.clear_mid_line("/memory?scope=history", {"facts_deleted"})
 
     def test_a_line_that_outlives_the_cancel_still_stores_nothing(self):
         self.server.cancel_turn = lambda reason: None  # the line finishes after the clear
-        self.clear_mid_line("/memory?scope=all", {"facts_deleted", "history_deleted"})
+        self.clear_mid_line("/memory?scope=all", {"facts_deleted"})
 
 
 if __name__ == "__main__":

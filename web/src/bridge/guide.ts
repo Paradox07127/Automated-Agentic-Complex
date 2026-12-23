@@ -9,6 +9,4 @@ export interface GuideOps {
   state(): Promise<GuideState>;
   /** Adds the tour to `seen`. */
   mark(id: string): Promise<GuideState>;
-  /** Empties `seen`: every tour shows again on its page's next visit. */
-  reset(): Promise<GuideState>;
 }

@@ -395,12 +395,6 @@ class DeliveryService:
         page, next_cursor = _page(values, cursor, limit, ['steps', canonical_task_id], lambda row: (row['at'], row['step_id']))
         return {'steps': page, 'next_cursor': next_cursor}
 
-    def task_runs(self, canonical_task_id):
-        """The task's run ids, oldest first; None for an unknown task."""
-        with self.runs.lock, self.lock:
-            task, runs = self._task_runs(canonical_task_id)
-        return None if task is None else sorted(runs, key=lambda run_id: (runs[run_id]['started_at'], run_id))
-
     def revoke(self, run_ids=(), *, scope_id=None):
         with self.lock:
             ids = {row[0] for row in self.db.execute('SELECT delivery_id FROM personal_deliveries WHERE scope_id=?', (scope_id,))} if scope_id else set()

@@ -56,7 +56,7 @@ class PlayRoutesTest(unittest.TestCase):
         status, body = start(self.server)
         self.assertEqual(status, 200)
         game = body["game"]
-        self.assertEqual((game["round"], game["phase"], game["choice_s"], game["choice_left_s"]), (1, "play", 20, 20.0))
+        self.assertEqual((game["round"], game["phase"], game["choice_left_s"]), (1, "play", 20.0))
         self.assertEqual((game["shop_s"], game["shop_left_s"]), (SHOP_S, None))
         self.assertEqual([len(game["sides"][s]["hand"]) for s in ("user", "character")], [1, 1])
         causes = ["start"]

@@ -13,8 +13,6 @@ const health = (): MocapHealth => ({
   service_backend: settings.engine === 'gemx_fah' ? 'gemx_fah' : 'instant',
   available_backends: ['instant', 'gemx_fah'],
   device: 'coreml',
-  weights_ready: true,
-  face_ready: true,
   busy: false,
   ...pub(),
 });

@@ -174,7 +174,7 @@ class IntegrationTests(IntegrationFixture):
         deadline = time.monotonic() + 3
         while time.monotonic() < deadline:
             rows = self.request('GET', '/agent/interactions')[1]['requests']
-            if rows: return submitted, self.request('GET', '/agent/jobs')[1]['jobs'][0], rows[0]
+            if rows: return submitted, self.server.character_agent.jobs.store.list()[0], rows[0]
             time.sleep(.01)
         self.fail('background question not reached')
 

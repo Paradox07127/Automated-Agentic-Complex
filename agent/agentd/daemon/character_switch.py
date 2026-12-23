@@ -315,11 +315,6 @@ class CharacterSwitchMixin:
             if self.switch is not None and self.clock() >= self.switch["expires_at"]:
                 self.switch = None
 
-    def switch_state(self):
-        switch = self.switch
-        return switch and {"switch_id": switch["switch_id"], "to": switch["to"],
-                           "expires_at": wall(switch["expires_at"])}
-
     def set_avatar(self, visible, reason):
         """A user's line plays on while she hides; a proactive line's or an announcement's speech stops at once."""
         since = self.avatar["since"] if visible == self.avatar["visible"] else wall(self.clock())

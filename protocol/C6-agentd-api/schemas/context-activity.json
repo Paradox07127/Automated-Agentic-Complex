@@ -12,25 +12,17 @@
         "string",
         "null"
       ]
-    },
-    "focus_id": {
-      "type": [
-        "string",
-        "null"
-      ]
     }
   },
   "required": [
     "activity",
-    "until",
-    "focus_id"
+    "until"
   ],
   "additionalProperties": false,
   "examples": [
     {
       "activity": "editing_code",
-      "until": "2026-12-20T17:20:00.000-05:00",
-      "focus_id": null
+      "until": "2026-12-20T17:20:00.000-05:00"
     }
   ]
 }

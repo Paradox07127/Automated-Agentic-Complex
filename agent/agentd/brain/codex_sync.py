@@ -148,7 +148,6 @@ class CodexSync:
         self._fetcher = fetcher
         self._lock = threading.RLock()
         self._checked_at = None  # epoch seconds
-        self._remote_version = None
         self._docs = None
 
     def _read_cache(self):
@@ -170,10 +169,8 @@ class CodexSync:
         with self._lock:
             cached = self._read_cache() or {"version": None, "notices": []}
             return {
-                "cached_version": cached["version"],
                 "checked_at": None if self._checked_at is None else wall(self._checked_at),
                 "notices": cached["notices"],
-                "has_update": self._remote_version is not None and self._remote_version != cached["version"],
                 "source": "builtin" if cached["version"] is None else "cache",
             }
 
@@ -185,7 +182,7 @@ class CodexSync:
         # Fetched outside the lock so readers never wait for the network.
         step = "manifest"
         try:
-            version = self._remote_version = _manifest_version(
+            version = _manifest_version(
                 json.loads(self._fetcher(f"{self.docs_url}/manifest.json", MANIFEST_MAX_BYTES, timeout)))
             updated = (self._read_cache() or {}).get("version") != version
             if updated:
@@ -199,13 +196,11 @@ class CodexSync:
         except ValueError as error:
             decoding = isinstance(error, (json.JSONDecodeError, UnicodeDecodeError))
             return self._failed("invalid_manifest_json" if decoding and step == "manifest" else str(error))
-        if updated:
-            self._remote_version = bundle["version"]
-            if self.cache_path is not None:
-                try:
-                    atomic_write_json(self.cache_path, bundle)
-                except OSError:
-                    return self._failed("cache_write_failed")
+        if updated and self.cache_path is not None:
+            try:
+                atomic_write_json(self.cache_path, bundle)
+            except OSError:
+                return self._failed("cache_write_failed")
         # Only now: a failed bundle is fetched again without waiting out the cooldown.
         self._checked_at = self._clock()
         return {"ok": True, "updated": updated, "skipped": False, **self.status()}

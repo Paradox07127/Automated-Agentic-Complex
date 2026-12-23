@@ -9,7 +9,6 @@ import subprocess
 from sessions import git_state
 from character.proactive import WAITING
 from sessions.registry import own_app_wait
-from sessions.own import LINE_MAX
 
 
 # Harness event ledger: <root>/<project key>/<local date>/<session>[.<writer>].jsonl.
@@ -87,54 +86,3 @@ def summarize(ledger_root, day, registry_snapshot, own_sessions):
     return {"sessions": len(starts), "agents_done": done, "agents_failed": failed,
             "gates_green": sum(gates), "gates_red": len(gates) - sum(gates),
             "guard_blocks": blocks, "own_sessions": len(own_today), "waiting": waiting}
-
-
-def segments(ledger_root, day, own_sessions):
-    """Per-project detail of one day for the UI and diagnostics, never for speech."""
-    groups, gates = {}, {}  # project -> group; (project, session id) -> (ts, n, passed) of its last gate
-
-    def group(project):
-        return groups.setdefault(project, {"project": project, "name": None, "sessions": {}, "own": []})
-
-    for project, entry, n in _entries(ledger_root, day):
-        name, attrs, ts = entry["event_name"], entry["attributes"], entry["ts"]
-        sid = attrs.get("session.id")
-        if not isinstance(sid, str):  # a line without a session has no row to count into
-            continue
-        row = group(project)["sessions"].setdefault(sid, {
-            "session_id": sid, "started_at": None, "ended_at": None, "agents_done": 0, "agents_failed": 0,
-            "last_gate": None, "guard_blocks": 0})
-        if ts is not None:
-            row["started_at"] = ts if row["started_at"] is None else min(row["started_at"], ts)
-            row["ended_at"] = ts if row["ended_at"] is None else max(row["ended_at"], ts)
-        if name == "agent.end":
-            row["agents_done" if attrs.get("state") == "done" else "agents_failed"] += 1
-        elif name == "gate.result":
-            last = (ts or 0, n, attrs.get("outcome") != "fail")
-            if last >= gates.get((project, sid), last):
-                gates[(project, sid)] = last
-                row["last_gate"] = {"at": ts, "passed": last[2]}
-        elif name == "guard.block":
-            row["guard_blocks"] += 1
-    for s in own_sessions:
-        if datetime.date.fromtimestamp(s["started_at"]).isoformat() != day:
-            continue
-        root = project_root(s["cwd"])
-        g = group(root.replace("/", "-"))
-        g["name"] = g["name"] or os.path.basename(root)
-        line = s["last_line"]
-        g["own"].append({"session_id": s["session_id"], "title": s["title"], "state": s["state"],
-                         "last_line": line[:LINE_MAX] if line is not None else None,
-                         "started_at": s["started_at"], "updated_at": s["updated_at"], "task_id": s.get("task_id")})
-
-    def first(starts):  # rows without any timestamp sort last
-        return min((t for t in starts if t is not None), default=float("inf"))
-
-    result = []
-    for g in groups.values():
-        g["sessions"] = sorted(g["sessions"].values(), key=lambda r: (first([r["started_at"]]), r["session_id"]))
-        g["own"].sort(key=lambda o: o["started_at"])
-        g["name"] = g["name"] or g["project"].split("-")[-1]
-        result.append(g)
-    return sorted(result, key=lambda g: (first([r["started_at"] for r in g["sessions"]] +
-                                               [o["started_at"] for o in g["own"]]), g["project"]))

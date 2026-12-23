@@ -75,7 +75,7 @@ def play_out(game, limit=2000):
             game.shop('finish')
         elif snap['pending'] is not None:
             game.time_out()
-        elif snap['to_move'] == USER:
+        elif USER in game.choosing():
             game.act(HIT if snap['sides'][USER]['points'] < 15 and HIT in snap['legal_actions'] else STAND)
         elif snap['phase'] == 'round_over':
             game.end_summary()

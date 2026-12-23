@@ -18,7 +18,7 @@ from daemon.agentd_server import AgentdServer
 from plugins.manifest import MAX_BYTES, PluginError, load
 from plugins.store import UserPlugins
 from test_plugin_routes import request
-from test_plugin_state import LIMITS, TODAY, running
+from test_plugin_state import running
 from tool_gateway.registry import BUILTIN, offer
 
 ID = "alice.screenshot-translate"
@@ -221,7 +221,6 @@ class RoutesTest(Scratch):
             self.server = AgentdServer(("127.0.0.1", 48810), "hook", support.UI)
         self.addCleanup(self.server.server_close)
         self.server.server_port = 48810
-        self.server.usage = NS(today=lambda: dict(TODAY), limits=lambda: LIMITS)
         self.server.user_plugins = self.store()
         self.said = []
         self.server.say = lambda text, **options: self.said.append((text, options)) or (202, {"line_id": "l1"})

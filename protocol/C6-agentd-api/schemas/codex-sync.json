@@ -16,12 +16,6 @@
     "reason": {
       "type": "string"
     },
-    "cached_version": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
     "checked_at": {
       "type": [
         "string",
@@ -54,9 +48,6 @@
         ]
       }
     },
-    "has_update": {
-      "type": "boolean"
-    },
     "source": {
       "enum": [
         "builtin",
@@ -66,10 +57,8 @@
   },
   "required": [
     "ok",
-    "cached_version",
     "checked_at",
     "notices",
-    "has_update",
     "source"
   ],
   "additionalProperties": false,
@@ -78,7 +67,6 @@
       "ok": true,
       "updated": true,
       "skipped": false,
-      "cached_version": "2026.12.1",
       "checked_at": "2026-12-20T16:59:23.433-05:00",
       "notices": [
         {
@@ -89,7 +77,6 @@
           "date": "2026-12-20"
         }
       ],
-      "has_update": false,
       "source": "cache"
     },
     {
@@ -97,7 +84,6 @@
       "updated": false,
       "skipped": true,
       "reason": "cooldown",
-      "cached_version": "2026.12.1",
       "checked_at": "2026-12-20T16:59:23.433-05:00",
       "notices": [
         {
@@ -108,7 +94,6 @@
           "date": "2026-12-20"
         }
       ],
-      "has_update": false,
       "source": "cache"
     }
   ]

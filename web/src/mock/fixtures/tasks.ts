@@ -1,4 +1,4 @@
-import type { FileEffect, Task, TaskKey } from '../../domain';
+import type { Task, TaskKey } from '../../domain';
 import { fromLedgerTask, fromTaskRow, mergeTasks } from '../../domain/adapt';
 import { at } from './clock';
 import { T1, T2, T3, T4, T6 } from './ids';
@@ -51,14 +51,3 @@ export const TASKS: Task[] = mergeTasks(
   WIRE_LEDGER.map(fromLedgerTask),
   SESSIONS,
 ).map((t) => ({ ...t, ...FEED[t.id] }));
-
-export const FILE_EFFECTS: Record<string, FileEffect[]> = {
-  [T1]: [
-    { path: '~/Documents/周报/2026-W44 周报.md', op: 'write', added: 86, removed: 0 },
-    { path: '~/Documents/周报/提交统计.csv', op: 'write', added: 143, removed: 0 },
-    { path: '~/Documents/周报/模板.md', op: 'modify', added: 4, removed: 2 },
-  ],
-  [T4]: [
-    { path: '~/Documents/报告/metal-bench-1029.md', op: 'write', added: 212, removed: 0 },
-  ],
-};

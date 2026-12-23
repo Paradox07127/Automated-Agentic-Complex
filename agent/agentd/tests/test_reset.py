@@ -311,7 +311,7 @@ class ResetTest(unittest.TestCase):
         self.server.mocap = MocapService(MocapSettings(self.state, MemorySecrets()), lambda: None,
                                          self.state / "mocap-cache")
         clip = "mc-0000000000000000"
-        self.server.mocap.store.put(clip, b"{}", b"keys", b"face", generation=self.server.mocap.store.generation)
+        self.server.mocap.store.put(clip, b"{}", b"keys", generation=self.server.mocap.store.generation)
         performer = self.server.motion = Performer(
             MotionSettings(self.state, MemorySecrets()), self.server.registry.publish_event,
             lambda: motion_base.fixture_package(self.state / "pkg"), self.state / "motion-cache",
@@ -412,7 +412,7 @@ class ResetTest(unittest.TestCase):
         beat = {"ts": time.time(), "idle_s": 0, "front": {"app": "Xcode", "window_id": 7}}
         self.assertEqual(self.request("POST", "/context/attention", beat), (200, {}))
         self.assertEqual(self.request("DELETE", "/memory?scope=facts"),
-                         (200, {"facts_deleted": 0, "history_deleted": 0}))
+                         (200, {"facts_deleted": 0}))
         status, body = self.request("POST", "/sessions", {"target": "claude", "cwd": self.tmp.name, "prompt": "再来"})
         self.assertEqual((status, body["state"]), (201, "accepted"))
 

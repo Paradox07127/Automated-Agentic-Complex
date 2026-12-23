@@ -11,7 +11,7 @@ MOTION_TRACKS_PATH = re.compile(r"^/motions/(gm-[0-9a-f]{16})/tracks$")
 MOTION_LIBRARY_PATH = re.compile(r"^/motions/library/(gm-[0-9a-f]{16})$")
 MOTION_LIBRARY_PLAY_PATH = re.compile(r"^/motions/library/(gm-[0-9a-f]{16})/play$")
 MOTION_LIBRARY_TABLE_PATH = re.compile(r"^/motions/library/(gm-[0-9a-f]{16})/table$")
-MOCAP_CLIP_PATH = re.compile(r"^/mocap/clips/(mc-[0-9a-f]{16})/(meta|keys|face)$")
+MOCAP_CLIP_PATH = re.compile(r"^/mocap/clips/(mc-[0-9a-f]{16})/(meta|keys)$")
 CHARACTER_BINDING_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/binding$")
 CHARACTER_VOICE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice$")
 CHARACTER_VOICE_BREEZE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice/breeze$")
@@ -36,7 +36,6 @@ CONVERSATION_PATH = re.compile(r"^/conversations/([a-f0-9]{32})$")
 CONVERSATION_TURNS_PATH = re.compile(r"^/conversations/([a-f0-9]{32})/turns$")
 CONVERSATION_ACTION_PATH = re.compile(r"^/conversations/([a-f0-9]{32})/(activate|messages|cancel)$")
 CANONICAL_TASK_STEPS_PATH = re.compile(r"^/agent/tasks/[^/]{1,196}/steps$")
-CANONICAL_TASK_FILES_PATH = re.compile(r"^/agent/tasks/[^/]{1,196}/files$")
 CANONICAL_TASK_DECISION_PATH = re.compile(r"^/agent/tasks/[^/]{1,196}/(accept|reject)$")
 DELIVERY_RECEIPT_PATH = re.compile(r"^/agent/deliveries/delivery-[a-f0-9]{32}/(presented|viewed)$")
 DELIVERY_OPENED_PATH = re.compile(r"^/agent/deliveries/delivery-[a-f0-9]{32}/opened$")
@@ -207,8 +206,7 @@ REGISTRY = (
     Route("GET", "/mocap/health", UI, "read", ("main",), owner=MOCAP, response="mocap-health.json"),
     Route("GET", "/mocap/live/stream", UI, "host_only", (), owner=MOCAP),
     Route("GET", MOCAP_CLIP_PATH, UI_EVENTS, "host_only", (),
-          templates=("/mocap/clips/:clip_id/meta", "/mocap/clips/:clip_id/keys", "/mocap/clips/:clip_id/face"),
-          owner=MOCAP),
+          templates=("/mocap/clips/:clip_id/meta", "/mocap/clips/:clip_id/keys"), owner=MOCAP),
     Route("GET", "/tasks", UI, "read", ("main",), action="_tasks_get", response="tasks.json"),
     Route("GET", "/capabilities", UI, "read", ("main", "onboarding"), action="_capabilities",
           response="capabilities.json"),
@@ -225,7 +223,6 @@ REGISTRY = (
           response="plugins-removed.json"),
     Route("POST", re.compile(r"^/plugins/([^/]{1,96})/actions/([^/]{1,64})$"), UI, "write", ("main", "stack"),
           templates=("/plugins/:plugin_id/actions/:action_id",), action="_plugin_action", request="plugin-action.json"),
-    Route("GET", "/day/segments", UI, "read", ("main",), action="_day_get", response="day-segments.json"),
     Route("GET", "/episodes", UI, "read", ("main",), action="_day_get", response="episodes.json", user_data=True),
     Route("GET", "/commitments", UI, "read", ("main",), action="_commitments_get", response="commitments.json"),
     Route("GET", "/schedules", UI, "read", ("main",), action="_schedules_get", response="schedules.json"),
@@ -277,12 +274,9 @@ REGISTRY = (
     Route("GET", MEMORY_RUN_PATH, UI, "read", ("main",), templates=("/memory/runs/:run_id",), owner=AGENT_HTTP,
           response="memory-run.json"),
     Route("GET", "/agent/goals", UI, "read", ("main",), owner=AGENT_HTTP, response="agent-goals.json"),
-    Route("GET", "/agent/jobs", UI, "read", ("main",), owner=AGENT_HTTP, response="agent-jobs.json"),
     Route("GET", "/agent/tasks", UI, "read", ("main",), owner=AGENT_HTTP, response="agent-tasks.json"),
     Route("GET", CANONICAL_TASK_STEPS_PATH, UI, "read", ("main",), templates=("/agent/tasks/:task_id/steps",),
           owner=AGENT_HTTP, response="agent-task.json"),
-    Route("GET", CANONICAL_TASK_FILES_PATH, UI, "read", ("main",), templates=("/agent/tasks/:task_id/files",),
-          owner=AGENT_HTTP, response="agent-task-files.json"),
     Route("GET", "/agent/deliveries", UI, "read", ("main",), owner=AGENT_HTTP, response="agent-deliveries.json"),
     Route("POST", CANONICAL_TASK_DECISION_PATH, UI, "write", ("main", "stack"),
           templates=("/agent/tasks/:task_id/accept", "/agent/tasks/:task_id/reject"), owner=AGENT_HTTP,

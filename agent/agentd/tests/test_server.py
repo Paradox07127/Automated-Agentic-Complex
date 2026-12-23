@@ -153,8 +153,7 @@ class ServerTest(unittest.TestCase):
         card = self.wait_for_approval()
         self.assertEqual(card["display_session"], "claude:A")
         self.assertEqual(card["tool_summary"], "/w/a.txt")
-        _, state = self.request("GET", "/state")
-        self.assertEqual(state["focus"]["state"], "awaiting_approval")
+        self.assertEqual(self.server.registry.snapshot()["focus"]["state"], "awaiting_approval")
         decision = {"decision": "allow", "generation": card["generation"]}
         self.assertEqual(self.request("POST", f"/approvals/{card['request_id']}/decision", decision),
                          (200, {"ok": True}))
@@ -296,7 +295,7 @@ class ServerTest(unittest.TestCase):
             time.sleep(0.02)
         self.assertEqual(self.request("GET", "/approvals")[1], {"approvals": []})
         # Claude closes the hook when the user denies natively, then waits for input.
-        self.assertEqual(self.request("GET", "/state")[1]["sessions"][0]["state"], "awaiting_input")
+        self.assertEqual(self.server.registry.snapshot()["sessions"][0]["state"], "awaiting_input")
 
     def test_forwarder_prints_the_card_decision(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as tmp:
@@ -994,7 +993,7 @@ class CharacterSwitchTest(FeedServerCase):
         done = (200, {"id": "birch", "character_generation": 1})
         self.assertEqual(self.commit(switch_id), done)
         state = self.state()
-        self.assertEqual((state["character"], state["character_generation"], state["switching"]),
+        self.assertEqual((state["character"], self.server.character_generation, state["switching"]),
                          ("birch", 1, None))
         self.assertEqual((self.server.speech.character, self.server.speech.language), ("voice_b", "zh"))
         self.assertEqual(self.server.mouth.history, [])
@@ -1005,7 +1004,7 @@ class CharacterSwitchTest(FeedServerCase):
         conn.close()
         self.assertEqual("".join(e["text_delta"] for e in events), "哼。")
         self.assertEqual(self.commit(switch_id), done)  # a repeat changes nothing
-        self.assertEqual(self.state()["character_generation"], 1)
+        self.assertEqual(self.server.character_generation, 1)
         self.assertEqual(self.abort(switch_id), (409, {"error": "committed", "id": "birch"}))
         self.now[0] += 61
         self.assertEqual(self.commit(switch_id), (404, {"error": "unknown_switch"}))
@@ -1016,7 +1015,7 @@ class CharacterSwitchTest(FeedServerCase):
         switch_id = self.prepare()[1]["switch_id"]
         self.assertEqual(self.abort(switch_id), (200, {}))
         state = self.state()
-        self.assertEqual((state["character"], state["character_generation"], state["switching"]),
+        self.assertEqual((state["character"], self.server.character_generation, state["switching"]),
                          ("aster", 0, None))
         self.assertIs(self.server.mouth, old)
         self.assertEqual((self.server.speech.character, self.server.speech.language), ("voice_a", "zh"))
@@ -1029,12 +1028,12 @@ class CharacterSwitchTest(FeedServerCase):
         switch_id = self.prepare()[1]["switch_id"]
         self.now[0] += 24.9
         time.sleep(0.3)  # ticks run; the lease still holds
-        self.assertEqual(self.state()["switching"]["switch_id"], switch_id)
+        self.assertEqual(self.state()["switching"], {"to": "birch"})
         self.now[0] += 0.2
         self.assertTrue(support.wait_for(lambda: self.state()["switching"] is None, timeout=2.0))
         self.assertEqual(self.say("静音"), (200, {"command": "mute"}))
         self.assertEqual(self.commit(switch_id), (404, {"error": "unknown_switch"}))
-        self.assertEqual((self.state()["character"], self.state()["character_generation"]), ("aster", 0))
+        self.assertEqual((self.state()["character"], self.server.character_generation), ("aster", 0))
 
     def test_a_failed_commit_keeps_the_old_character_and_the_switch(self):
         old = self.server.mouth
@@ -1043,8 +1042,8 @@ class CharacterSwitchTest(FeedServerCase):
             status, body = self.commit(switch_id)
         self.assertEqual((status, body["error"]), (500, "commit_failed"))
         state = self.state()
-        self.assertEqual((state["character"], state["character_generation"], state["switching"]["switch_id"]),
-                         ("aster", 0, switch_id))
+        self.assertEqual((state["character"], self.server.character_generation, state["switching"]),
+                         ("aster", 0, {"to": "birch"}))
         self.assertIs(self.server.mouth, old)
         self.assertEqual(self.server.speech.character, "voice_a")
         self.assertEqual(self.abort(switch_id), (200, {}))

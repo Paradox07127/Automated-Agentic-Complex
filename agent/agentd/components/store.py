@@ -129,9 +129,6 @@ class Store:
         path = self.root / id / version / "payload" if version is not None else None
         return path if path is not None and path.is_dir() else None
 
-    def versions(self):
-        return dict(self._read())
-
     def jobs(self):
         with self._lock:
             return [job.wire() for job in self._jobs.values() if not job.cancelled]

@@ -730,28 +730,12 @@
     "capability_flags": {
       "type": "object",
       "properties": {
-        "product_checkpoint": {
-          "type": "boolean"
-        },
-        "cost_limit_supported": {
-          "type": "boolean"
-        },
         "catalog_priced": {
-          "type": "boolean"
-        },
-        "native_images": {
-          "type": "boolean"
-        },
-        "custom_tools": {
           "type": "boolean"
         }
       },
       "required": [
-        "product_checkpoint",
-        "cost_limit_supported",
-        "catalog_priced",
-        "native_images",
-        "custom_tools"
+        "catalog_priced"
       ],
       "additionalProperties": false
     },
@@ -903,19 +887,12 @@
         "backend": {
           "type": "string"
         },
-        "discovered": {
-          "type": "boolean"
-        },
         "authenticated": {
           "type": "boolean"
         },
         "entry_supported": {
           "type": "boolean"
         },
-        "boundary_verified": {
-          "type": "boolean"
-        },
-        "tool_inventory_verified": {},
         "task_verified": {},
         "features": {
           "type": "object",
@@ -948,25 +925,6 @@
               ],
               "additionalProperties": false
             },
-            "observation_briefs": {
-              "type": "object",
-              "properties": {
-                "implemented": {
-                  "type": "boolean"
-                },
-                "reason": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                }
-              },
-              "required": [
-                "implemented",
-                "reason"
-              ],
-              "additionalProperties": false
-            },
             "goal_and_job_interaction": {
               "type": "object",
               "properties": {
@@ -974,44 +932,6 @@
                   "type": "boolean"
                 },
                 "reason": {}
-              },
-              "required": [
-                "implemented",
-                "reason"
-              ],
-              "additionalProperties": false
-            },
-            "persistent_reminder_tools": {
-              "type": "object",
-              "properties": {
-                "implemented": {
-                  "type": "boolean"
-                },
-                "reason": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                }
-              },
-              "required": [
-                "implemented",
-                "reason"
-              ],
-              "additionalProperties": false
-            },
-            "embodied_response": {
-              "type": "object",
-              "properties": {
-                "implemented": {
-                  "type": "boolean"
-                },
-                "reason": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                }
               },
               "required": [
                 "implemented",
@@ -1165,10 +1085,7 @@
           "required": [
             "domain_tools",
             "automatic_memory_observation_proactive",
-            "observation_briefs",
             "goal_and_job_interaction",
-            "persistent_reminder_tools",
-            "embodied_response",
             "memory_write_and_journal",
             "web_access",
             "native_shell",
@@ -1182,11 +1099,8 @@
       },
       "required": [
         "backend",
-        "discovered",
         "authenticated",
         "entry_supported",
-        "boundary_verified",
-        "tool_inventory_verified",
         "task_verified",
         "features"
       ],
@@ -1212,17 +1126,8 @@
           "harness": {
             "type": "string"
           },
-          "credential_backend": {
-            "type": "string"
-          },
           "auth_source": {
             "type": "string"
-          },
-          "model_required": {
-            "type": "boolean"
-          },
-          "live_provider_verified": {
-            "type": "boolean"
           }
         },
         "required": [
@@ -1231,10 +1136,7 @@
           "base_url",
           "docs",
           "harness",
-          "credential_backend",
-          "auth_source",
-          "model_required",
-          "live_provider_verified"
+          "auth_source"
         ],
         "additionalProperties": false
       }
@@ -1435,11 +1337,7 @@
       },
       "busy": false,
       "capability_flags": {
-        "product_checkpoint": true,
-        "cost_limit_supported": false,
-        "catalog_priced": false,
-        "native_images": false,
-        "custom_tools": true
+        "catalog_priced": false
       },
       "pi_session": {
         "sdk_version": "1.4.0",
@@ -1475,11 +1373,8 @@
       },
       "capabilities": {
         "backend": "codex",
-        "discovered": true,
         "authenticated": true,
         "entry_supported": true,
-        "boundary_verified": false,
-        "tool_inventory_verified": null,
         "task_verified": null,
         "features": {
           "domain_tools": {
@@ -1490,21 +1385,9 @@
             "implemented": true,
             "reason": null
           },
-          "observation_briefs": {
-            "implemented": true,
-            "reason": "evidence_bound_daily_weekly_backend"
-          },
           "goal_and_job_interaction": {
             "implemented": true,
             "reason": null
-          },
-          "persistent_reminder_tools": {
-            "implemented": true,
-            "reason": "explicit_user_instruction_and_versioned_receipts"
-          },
-          "embodied_response": {
-            "implemented": true,
-            "reason": "request_and_actor_receipt_separate"
           },
           "memory_write_and_journal": {
             "implemented": true,
@@ -1551,10 +1434,7 @@
           "base_url": "https://api.deepseek.com",
           "docs": "https://api-docs.deepseek.com/",
           "harness": "pi",
-          "credential_backend": "deepseek",
-          "auth_source": "api_key",
-          "model_required": true,
-          "live_provider_verified": false
+          "auth_source": "api_key"
         }
       ]
     }

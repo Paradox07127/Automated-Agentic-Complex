@@ -182,11 +182,9 @@ class Engine:
                 "installed_runtimes": self.installed_runtimes() if discover else [],
                 "installed_runtimes_pending": pending,
                 "selected_runtime": selected, "busy": self.busy(),
-                "capability_flags": {"product_checkpoint": True,
-                    "cost_limit_supported": HARNESSES[config["backend"]].cost_limit_supported,
+                "capability_flags": {
                     "catalog_priced": config["backend"] == "pi" and error is None and not self.session_factory_override
-                        and self._catalog_priced(config, wait),
-                    "native_images": False, "custom_tools": True},
+                        and self._catalog_priced(config, wait)},
                 "pi_session": self._pi_facts, "product_login": self.logins.public()}
         self._last_public = value
         value["capabilities"] = describe_capabilities(config, selected, computer_use_ready='act' in self._desktop_task_modes(config),
@@ -339,7 +337,7 @@ class Engine:
             rows.append({"id": agent["id"], "name": agent["name"],
                          "version": info.get("version") if agent["source"] == "local" else versions[agent["id"]],
                          "source": agent["source"], "command": agent["command"],
-                         "probe": {key: probe[key] for key in ("ok", "agent_info", "auth_methods", "error")}
+                         "probe": {key: probe[key] for key in ("ok", "auth_methods", "error")}
                          if probe else None,
                          "native_backend": acp_agents.NATIVE_BACKENDS.get(agent["id"])})
         path = acp_agents.search_path()

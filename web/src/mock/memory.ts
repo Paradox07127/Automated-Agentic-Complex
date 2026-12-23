@@ -96,13 +96,6 @@ function evidenceOf(e: WireEpisode) {
   };
 }
 
-/** `GET /episodes?date=` threads for the fixture day. */
-const THREADS = [
-  { session: 'HostLink 断线重连', status: 'ongoing', progress: '定位到心跳超时' },
-  { session: '周报', status: 'needs_you', progress: '待确认分组' },
-  { session: 'Metal 帧率', status: 'done', progress: null },
-];
-
 /** Two of the history rows belong to the first conversation, so「打开所属对话」has somewhere to go. */
 const HISTORY: WireTurn[] = WIRE_HISTORY.map((t, i) => (i < 2 ? { ...t, conversation_id: WIRE_CONVERSATIONS[0]?.id ?? null } : t));
 
@@ -132,14 +125,13 @@ export let paused = WIRE_MEMORY_PAUSED;
 let historyCleared = false;
 let newIds = 0;
 /** The user was away while the full test run went (the fixture's 12:00–13:10 afk span). */
-const AWAY_EPISODE: WireEpisode = { id: Math.max(...WIRE_EPISODES.map((e) => e.id)) + 1, start: isoAt(12, 10), end: isoAt(13, 5), created_at: isoAt(13, 5), title: '终端跑完整测试', apps: ['Terminal'] } as unknown as WireEpisode;
+const AWAY_EPISODE: WireEpisode = { id: Math.max(...WIRE_EPISODES.map((e) => e.id)) + 1, start: isoAt(12, 10), end: isoAt(13, 5), title: '终端跑完整测试', apps: ['Terminal'] } as unknown as WireEpisode;
 /** The rest of a v2 row of episodes.py `day()`, for fields the fixtures leave out. */
-const EPISODE_ROW = { hosts: [], threads: [], open_questions: [], user_actions: [], agent_actions: [], version: 2, run_id: null, edited: false, owner: null, outcome: 'committed', titles: [], typed: false };
+const EPISODE_ROW = { hosts: [], edited: false, outcome: 'committed' };
 const presenceOf = (e: WireEpisode) => (e === AWAY_EPISODE ? 'away' : e.start > AWAY_EPISODE.start ? 'unknown' : 'present');
 const episodes: WireEpisode[] = [...WIRE_EPISODES, AWAY_EPISODE]
   .sort((a, b) => a.start.localeCompare(b.start))
-  .map((e) => ({ ...EPISODE_ROW, ...e, description: `${e.title}（${(e.apps ?? []).join('、')}）`, presence: presenceOf(e), threads: [{ session: e.title,
-    status: 'unknown', progress: '', topic: e.title, blocked: false, evidence: [], source_ids: [], subject: null, goal: null, constraints: [], decisions: [], outcome: null, unresolved: [], next_steps: [], requires: [], scope_ids: [] }] }));
+  .map((e) => ({ ...EPISODE_ROW, ...e, description: `${e.title}（${(e.apps ?? []).join('、')}）`, presence: presenceOf(e) }));
 const hypotheses = [
   {
     id: 'hyp-7c1e2a9b4d6f4e0a8b3c5d7e9f1a2b3c',
@@ -236,9 +228,8 @@ export const routes: MockRoute[] = [
       // memory.py `clear`: owner as in GET /memory; the count is facts, not their versions.
       const gone = scope === 'history' ? [] : ownedBy(owner).filter((f) => scope === 'all' || (f.kind !== 'name' && f.kind !== 'birthday'));
       setFacts(facts().filter((f) => !gone.includes(f)));
-      const history = scope === 'facts' || historyCleared ? 0 : HISTORY.length;
       historyCleared ||= scope !== 'facts';
-      return ok({ facts_deleted: gone.length, history_deleted: history });
+      return ok({ facts_deleted: gone.length });
     },
   },
   {
@@ -275,7 +266,7 @@ export const routes: MockRoute[] = [
     handler: ({ query }) => {
       const date = query.get('date') ?? TODAY;
       const today = date === TODAY;
-      return ok({ date, enabled: true, episodes: today ? episodes : [], threads: today ? THREADS : [] });
+      return ok({ date, enabled: true, episodes: today ? episodes : [] });
     },
   },
   {

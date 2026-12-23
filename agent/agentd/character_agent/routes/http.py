@@ -10,10 +10,9 @@ from character_agent.engine import KernelNotReady
 from brain.language import localized
 from infra import plugins
 from infra.secrets import ModelError
-from route_registry import (CANONICAL_TASK_DECISION_PATH, CANONICAL_TASK_FILES_PATH, CANONICAL_TASK_STEPS_PATH,
-                            CHARACTER_TASK_PATH, DELIVERY_OPENED_PATH, DELIVERY_RECEIPT_PATH, INTERACTION_PATH,
-                            JOB_ACTION_PATH, JOB_PATH, MEMORY_RUN_PATH, RUN_CANCEL_PATH,
-                            RUN_ITEMS_PATH, SCOPE_REVOKE_PATH)
+from route_registry import (CANONICAL_TASK_DECISION_PATH, CANONICAL_TASK_STEPS_PATH, CHARACTER_TASK_PATH,
+                            DELIVERY_OPENED_PATH, DELIVERY_RECEIPT_PATH, INTERACTION_PATH, JOB_ACTION_PATH, JOB_PATH,
+                            MEMORY_RUN_PATH, RUN_CANCEL_PATH, RUN_ITEMS_PATH, SCOPE_REVOKE_PATH)
 
 # The user's line of a task continued without text, by reply language.
 CONTINUE_TEXT = {"zh-Hans": "请继续这项任务，并检查结果。",
@@ -74,9 +73,9 @@ def route(handler, method, path):
     job = JOB_PATH.fullmatch(path) or job_action
     run = RUN_CANCEL_PATH.fullmatch(path)
     run_items = RUN_ITEMS_PATH.fullmatch(path)
-    # ['tasks', task id, 'steps'|'files'|'accept'|'reject']
+    # ['tasks', task id, 'steps'|'accept'|'reject']
     canonical = path.split('/')[2:] if any(p.fullmatch(path) for p in (
-        CANONICAL_TASK_STEPS_PATH, CANONICAL_TASK_FILES_PATH, CANONICAL_TASK_DECISION_PATH)) else None
+        CANONICAL_TASK_STEPS_PATH, CANONICAL_TASK_DECISION_PATH)) else None
     # ['deliveries', delivery id, receipt]
     delivery = path.split('/')[2:] if DELIVERY_RECEIPT_PATH.fullmatch(path) or DELIVERY_OPENED_PATH.fullmatch(path) else None
     h, server = handler, handler.server
@@ -102,14 +101,7 @@ def route(handler, method, path):
                 filters = {key: query[key][0] for key in ('conversation_id', 'character_id') if key in query}
                 if path == '/agent/tasks': return reply(200, service.tasks_page(**options, **filters))
                 if path == '/agent/deliveries': return reply(200, service.list(**options, **filters))
-                if canonical[2] == 'steps': return reply(200, service.steps(ident, language=controller.semantic.reply(), **options))
-                if canonical[2] == 'files':
-                    run_ids = service.task_runs(ident)
-                    if run_ids is None: return reply(404, {'error': 'not_found'})
-                    files = {}  # a later run's entry replaces an earlier run's for the same path
-                    for run_id in run_ids:
-                        for item in controller.workspace.run_files(run_id): files[item['path']] = {**item, 'run_id': run_id}
-                    return reply(200, {'files': sorted(files.values(), key=lambda item: item['path'])})
+                return reply(200, service.steps(ident, language=controller.semantic.reply(), **options))
             body = h.body()
             if delivery and delivery[2] == 'opened':
                 return reply(200, {'delivery': service.opened(delivery[1], body['artifact_id'])})
@@ -119,7 +111,6 @@ def route(handler, method, path):
             return reply(200, {'delivery': service.receipt(delivery[1], delivery[2], **options)})
         if method == "GET":
             if path == '/agent/interactions': return reply(*snapshot_part(server, 'interactions'))
-            if path == '/agent/jobs': return reply(*snapshot_part(server, 'jobs'))
             if path == '/agent/goals' or job:
                 jobs = _jobs(controller)
                 if path == '/agent/goals': return reply(200, {'goals': jobs.store.goals()})

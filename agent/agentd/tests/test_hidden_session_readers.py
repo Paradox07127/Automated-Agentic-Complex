@@ -41,9 +41,7 @@ class HiddenSessionReaders(test_server.FeedServerCase):
     def readers(self):
         from character_agent.services.dispatch_tool import DispatchTurn
         from observation.desktop_presence import _session_rows
-        state = self.request("GET", "/state")[1]
         text = {"/sessions": json.dumps(self.request("GET", "/sessions")[1]["sessions"]),
-                "/state": json.dumps([state["sessions"], state["outcomes"]]),
                 "diagnostics": json.dumps(self.server.diag_state()["sessions"]["sessions"]),
                 "context": self.server.context("hi"),
                 "desktop presence": json.dumps(_session_rows(self.server, "en")[0])}
@@ -63,7 +61,8 @@ class HiddenSessionReaders(test_server.FeedServerCase):
     def test_a_list_that_hides_another_app_leaves_the_sessions_and_one_that_hides_theirs_takes_them_all(self):
         self.server.attention, self.server.state_dir = None, self.state
         lists = Blacklist(self.state / "blacklist.json"); lists.add("app_names", "Slack"); lists.add("title_patterns", "^payroll")
-        self.assertGreaterEqual(self.shown(), {"/sessions", "/state", "diagnostics", "context", "desktop presence", "dispatch by project"})
+        self.assertGreaterEqual(self.shown(), {"/sessions", "diagnostics", "context", "desktop presence",
+                                               "dispatch by project"})
         lists.add("app_names", "claude")
         for name, text in self.readers().items():
             self.assertNotIn("garden", text, name); self.assertNotIn("orchard", text, name)
@@ -81,4 +80,3 @@ class HiddenSessionReaders(test_server.FeedServerCase):
         self.assertEqual(self.shown(), set())
         self.server.registry.ingest(claude("Stop", self.now + 3, session="gardensession", cwd=str(self.state / "x" / "gardenproj")))
         self.assertEqual(self.shown(), set())
-        self.assertIn("orchard", json.dumps(self.request("GET", "/state")[1]["outcomes"]))

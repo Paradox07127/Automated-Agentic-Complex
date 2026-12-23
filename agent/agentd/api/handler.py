@@ -344,7 +344,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         # Read the locked watermark before any body so changes during collection remain replayable.
         state = self.server.feed.stream_state()
         snapshot = {"stream_epoch": state["stream_epoch"], "seq": state["latest_seq"]}
-        from character_agent.routes import http as agent_http, task_understanding_http
+        from character_agent.routes import http as agent_http
         import control_panel
 
         def read_part(part, route_path, fn):
@@ -359,12 +359,11 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
         read_part("conversations", "/conversations", lambda: control_panel.conversations_snapshot(self.server))
         for part, route_path in (("interactions", "/agent/interactions"),
-                                 ("jobs", "/agent/jobs"),
+                                 ("jobs", "/agent/tasks"),  # no route lists the jobs alone
                                  ("personal_tasks", "/agent/tasks"),
                                  ("deliveries", "/agent/deliveries")):
             read_part(part, route_path, lambda p=part: agent_http.snapshot_part(self.server, p))
         read_part("tasks", "/tasks", self._tasks_read)
-        read_part("task_understanding", "/task-understanding", lambda: task_understanding_http.snapshot(self.server))
         read_part("commitments", "/commitments", lambda: self._commitments_read(["armed", "triggered"]))
         read_part("approvals", "/approvals", lambda: (200, {"approvals": self.server.broker.pending()}))
         return self.json(200, snapshot)
@@ -421,9 +420,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             return self.json(400, {"error": "invalid_date"})
         if path == "/episodes":
             return self._episodes_day(day)
-        if path == "/summary/runs":
-            return self._summary_runs(day)
-        return self.json(200, {"date": day, "projects": self.server.day_segments(day)})
+        return self._summary_runs(day)
 
     def _desktop_presence(self):
         if self.server.resetting or self.server.closing:
@@ -450,13 +447,10 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(200, self.server.character_state())
 
     def _state(self):
-        snapshot = self.server.registry.snapshot()
-        hidden = {s["display_session"] for s in snapshot["sessions"] if self.server._session_hidden(s)}
-        return self.json(200, {**snapshot, "sessions": [s for s in snapshot["sessions"] if s["display_session"] not in hidden],
-                                "outcomes": [o for o in snapshot["outcomes"] if o["display_session"] not in hidden],
+        switch = self.server.switch
+        return self.json(200, {"epoch": self.server.registry.epoch,
                                 "character": self.server.character,
-                                "character_generation": self.server.character_generation,
-                                "switching": self.server.switch_state(),
+                                "switching": switch and {"to": switch["to"]},
                                 "turn_generation": self.server.turn_generation,
                                 "reply_language": self.server.reply_language_now(),
                                 "observation": self.server.observation_state(),
@@ -519,7 +513,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
     def _privacy_sync(self, body):
         if body.get("dry_run"):
-            return self.json(200, {"dry_run": True, "counts": self.server.privacy_preview(body.get("revoke", []))})
+            return self.json(200, {"counts": self.server.privacy_preview(body.get("revoke", []))})
         permissions, epoch = self.server.sync_privacy(body.get("revoke", []))
         return self.json(200, {"permissions": permissions, "consent_epoch": epoch})
 

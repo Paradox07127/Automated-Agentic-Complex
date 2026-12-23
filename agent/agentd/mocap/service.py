@@ -1,5 +1,5 @@
 """Video motion capture through an external service: its client, the clips it made and the live follow."""
-from collections import OrderedDict, deque
+from collections import deque
 from contextlib import contextmanager
 import importlib
 import json
@@ -45,19 +45,19 @@ def default_retarget(package, cache_dir):
 
 
 class MocapStore:
-    """The last KEPT clips as files root/<clip id>/{meta.json, keys.bin, face.json}: a clip runs to megabytes. A new
+    """The last KEPT clips as files root/<clip id>/{meta.json, keys.bin}: a clip runs to megabytes. A new
     store removes the clips of the last run."""
 
     def __init__(self, root):
         self.root = Path(root)
-        self._clips = OrderedDict()  # clip_id -> created, oldest first
+        self._clips = []  # clip ids, oldest first
         self._lock = threading.Lock()
         self.generation = 0  # bumped by clear(), so a capture begun before a reset keeps nothing
         self.left = 0  # files the last clear() could not delete
         shutil.rmtree(self.root, ignore_errors=True)
         self.root.mkdir(parents=True, exist_ok=True)
 
-    def put(self, clip_id, meta_bytes, keys_bytes, face_bytes=None, *, generation):
+    def put(self, clip_id, meta_bytes, keys_bytes, *, generation):
         """False, and nothing written, when clear() ran since `generation` was read."""
         with self._lock:
             if generation != self.generation:
@@ -66,11 +66,9 @@ class MocapStore:
             clip.mkdir()
             (clip / "meta.json").write_bytes(meta_bytes)
             (clip / "keys.bin").write_bytes(keys_bytes)
-            if face_bytes is not None:
-                (clip / "face.json").write_bytes(face_bytes)
-            self._clips[clip_id] = time.time()
+            self._clips.append(clip_id)
             while len(self._clips) > KEPT:
-                shutil.rmtree(self.root / self._clips.popitem(last=False)[0], ignore_errors=True)
+                shutil.rmtree(self.root / self._clips.pop(0), ignore_errors=True)
             return True
 
     def clear(self):
@@ -88,16 +86,13 @@ class MocapStore:
             self.root.mkdir(parents=True, exist_ok=True)
 
     def get(self, clip_id):
-        """(meta_bytes, keys_bytes, face_bytes or None, created), or None."""
+        """(meta_bytes, keys_bytes), or None."""
         with self._lock:
-            created = self._clips.get(clip_id)
-            if created is None:
+            if clip_id not in self._clips:
                 return None
             clip = self.root / clip_id
             try:
-                face = clip / "face.json"
-                return (clip / "meta.json").read_bytes(), (clip / "keys.bin").read_bytes(), \
-                    face.read_bytes() if face.exists() else None, created
+                return (clip / "meta.json").read_bytes(), (clip / "keys.bin").read_bytes()
             except OSError:
                 return None
 
@@ -274,9 +269,6 @@ class MocapService:
             "service_backend": remote.get("backend"),
             "available_backends": remote.get("available_backends", []),
             "device": remote.get("device"),
-            "weights_ready": bool(remote.get("weights_ready")),
-            "face_ready": bool(remote.get("face_ready")),
-            "hands_ready": bool(remote.get("hands_ready")),
             "busy": bool(remote.get("busy")),
             **({"reason": remote["reason"]} if "reason" in remote else {}),
             **pub,
@@ -319,8 +311,7 @@ class MocapService:
             raise ServiceError("retarget_failed") from err
         retarget_ms = (time.perf_counter() - t_retarget0) * 1000.0
 
-        face_bytes = json.dumps(face_doc, ensure_ascii=False).encode("utf-8") if face_doc else None
-        if not self.store.put(clip_id, json.dumps(meta, ensure_ascii=False).encode("utf-8"), keys, face_bytes,
+        if not self.store.put(clip_id, json.dumps(meta, ensure_ascii=False).encode("utf-8"), keys,
                               generation=generation):
             raise ServiceError("reset")
         return {

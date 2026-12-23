@@ -114,7 +114,6 @@ export function createFakeDesktop(
       sessions: sessions.slice(0, 3).map((s) => ({
         id: s.id, backend: s.target, title: s.title, state: s.state, updated_at: s.since / 1000, tool: null, target: null, approvals: [], ...SESSION_PRESENCE[s.id]!, started_at: null, own_app: false,
       })),
-      additional_sessions: Math.max(0, sessions.length - 3),
       pending,
       ritual: null,
       agent: { state: 'working', since: PRESENCE_ROLE.since / 1000, count: 1 },

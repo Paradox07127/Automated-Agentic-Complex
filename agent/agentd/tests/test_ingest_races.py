@@ -145,7 +145,6 @@ class IngestRacesTest(test_server.FeedServerCase):
         def readers():
             judged = {"signal": [s for s in self.server.registry.snapshot()["sessions"] if self.server._signals_allowed(s)],
                       "/sessions": self.request("GET", "/sessions")[1]["sessions"],
-                      "/state": self.request("GET", "/state")[1]["sessions"],
                       "diagnostics": self.server.diag_state()["sessions"]["sessions"]}
             text = {name: json.dumps(rows) for name, rows in judged.items()}
             text["day summary"] = json.dumps(self.server.day_session_summary(time.strftime("%Y-%m-%d")))

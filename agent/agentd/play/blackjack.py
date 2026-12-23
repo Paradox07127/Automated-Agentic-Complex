@@ -110,7 +110,6 @@ class Game:
         self.summary = False  # a settled round's summary is up, from the settle until end_summary()
         self.round_winner = None
         self.winner = None
-        self.winners = []  # the game's last winners: its survivor, or every seat that went out in its last round
         self.bought = []  # the relics she bought in the last step
         self._queue = []  # what the turn or the round's deal has still to play: (kind, seat, flag)
         self._plan = []  # her shop steps still to take
@@ -219,10 +218,7 @@ class Game:
             "turn": self.turn,
             "phase": self.phase,
             "dealer": self.dealer,
-            "to_move": USER if USER in choosing else CHARACTER if choosing else None,
             "legal_actions": legal,
-            "choice_s": CHOICE_S,
-            "turn_limit": TURN_LIMIT,
             "shop_s": SHOP_S,
             "settle_count_s": SETTLE_COUNT_S,
             "max_hp": MAX_HP,
@@ -232,7 +228,6 @@ class Game:
             "pending": pending,
             "round_winner": self.round_winner,
             "winner": self.winner,
-            "winners": list(self.winners),
             "events": [dict(e) for e in self._events],
         }
 
@@ -374,7 +369,6 @@ class Game:
         left = [name for name in playing if self._seats[name].hp > 0]
         if len(left) <= 1:
             self.phase = "game_over"
-            self.winners = left or playing  # all out in the same round: a tie of them all
             self.winner = left[0] if left else None
             self._emit({"type": "game_end", "winner": self.winner})
 
@@ -604,7 +598,6 @@ class Game:
             "timed_out": seat.timed_out,
             "hp": seat.hp,
             "hp_lost": seat.lost,
-            "deck_count": len(seat.deck),
             "deck_backs": [c["enh"] for c in reversed(seat.deck)],  # the draw pile's backs from its bottom
             "deck_uids": [c["uid"] for c in reversed(seat.deck)],  # and their cards' uids
             "discards": [shown(c) for c in seat.discards],
@@ -615,7 +608,6 @@ class Game:
             "gold": seat.gold,
             "relics": list(seat.relics),
             "relics_used": slots_used(seat.relics),
-            "relic_suits": {relic: state["suit"] for relic, state in seat.state.items() if state["suit"] is not None},
             "relic_slots": RELIC_SLOTS,
             "slotless_relics": sorted(SLOTLESS),
             "ready": seat.visit is not None and seat.visit.ready,

@@ -74,7 +74,7 @@ class ObservationMixin:
         if body["activity"] is None:
             server.correction = None
             server._context_changed("activity")
-            return self.json(200, {"activity": None, "until": None, "focus_id": None})
+            return self.json(200, {"activity": None, "until": None})
         chosen, minutes = body["activity"], body["minutes"]
         if not 1 <= minutes <= CORRECTION_MAX:
             return self.json(400, {"error": "invalid_payload"})
@@ -82,7 +82,7 @@ class ObservationMixin:
         until, focus_id = server.clock() + minutes * 60, scene and scene["focus_id"]
         server.correction = {"activity": chosen, "until": until, "focus_id": focus_id}
         server._context_changed("activity")
-        self.json(200, {"activity": chosen, "until": wall(until), "focus_id": focus_id})
+        self.json(200, {"activity": chosen, "until": wall(until)})
 
     def _observation_delete(self):
         span = parse_qs(urlparse(self.path).query).get("range", [None])[0]

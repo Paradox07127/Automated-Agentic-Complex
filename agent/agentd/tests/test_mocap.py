@@ -168,12 +168,6 @@ class MocapRoutesTests(unittest.TestCase):
                 if part == "keys":
                     self.assertTrue(praw.startswith(keys_v2.MAGIC1))
 
-            fcode, fraw = _req(self.server, "GET", f"/mocap/clips/{clip['id']}/face")
-            self.assertEqual(fcode, 200)
-            fdoc = json.loads(fraw)
-            self.assertEqual(fdoc["schema"], "endfield-mocap-face/v1")
-            self.assertEqual(len(fdoc["frames"]), clip["frames"])
-
             bcode, _ = _req(self.server, "POST", "/mocap/capture", {"video_path": "/nonexistent/file.mp4"})
             self.assertEqual(bcode, 400)
 
@@ -321,9 +315,9 @@ class MocapStoreTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, patch("mocap.service.CLEAR_WAIT", 0), \
                 patch("mocap.service.shutil.rmtree", scanner):
             store = MocapStore(Path(directory) / "clips")
-            for fails, left in ((2, 0), (99, 3)):
+            for fails, left in ((2, 0), (99, 2)):
                 held.clear()
-                store.put("mc-0000000000000000", b"{}", b"keys", b"face", generation=store.generation)
+                store.put("mc-0000000000000000", b"{}", b"keys", generation=store.generation)
                 store.clear()
                 self.assertEqual((store.left, store.get("mc-0000000000000000")), (left, None))
                 self.assertEqual(len([path for path in store.root.rglob("*") if path.is_file()]), left)

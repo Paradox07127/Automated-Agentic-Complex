@@ -80,7 +80,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/mocap/settings', templates: ['/mocap/settings'], class: 'read', surfaces: ['main'], plugin: 'motion_capture', response: 'mocap-settings.json' },
   { method: 'GET', path: '/mocap/health', templates: ['/mocap/health'], class: 'read', surfaces: ['main'], plugin: 'motion_capture', response: 'mocap-health.json' },
   { method: 'GET', path: '/mocap/live/stream', templates: ['/mocap/live/stream'], class: 'host_only', surfaces: [], plugin: 'motion_capture' },
-  { method: 'GET', path: '^/mocap/clips/(mc-[0-9a-f]{16})/(meta|keys|face)$', templates: ['/mocap/clips/:clip_id/meta', '/mocap/clips/:clip_id/keys', '/mocap/clips/:clip_id/face'], class: 'host_only', surfaces: [], plugin: 'motion_capture' },
+  { method: 'GET', path: '^/mocap/clips/(mc-[0-9a-f]{16})/(meta|keys)$', templates: ['/mocap/clips/:clip_id/meta', '/mocap/clips/:clip_id/keys'], class: 'host_only', surfaces: [], plugin: 'motion_capture' },
   { method: 'GET', path: '/tasks', templates: ['/tasks'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'tasks.json' },
   { method: 'GET', path: '/capabilities', templates: ['/capabilities'], class: 'read', surfaces: ['main', 'onboarding'], response: 'capabilities.json' },
   { method: 'GET', path: '/plugins', templates: ['/plugins'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], response: 'plugins-table.json' },
@@ -89,7 +89,6 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'PUT', path: '^/plugins/([^/]{1,96})$', templates: ['/plugins/:plugin_id'], class: 'write', surfaces: ['main'], request: 'plugin-put-request.json', response: 'plugin-user.json' },
   { method: 'DELETE', path: '^/plugins/([^/]{1,96})$', templates: ['/plugins/:plugin_id'], class: 'write', surfaces: ['main'], response: 'plugins-removed.json' },
   { method: 'POST', path: '^/plugins/([^/]{1,96})/actions/([^/]{1,64})$', templates: ['/plugins/:plugin_id/actions/:action_id'], class: 'write', surfaces: ['main', 'stack'], request: 'plugin-action.json' },
-  { method: 'GET', path: '/day/segments', templates: ['/day/segments'], class: 'read', surfaces: ['main'], plugin: 'daily_brief', response: 'day-segments.json' },
   { method: 'GET', path: '/episodes', templates: ['/episodes'], class: 'read', surfaces: ['main'], plugin: 'daily_brief', response: 'episodes.json' },
   { method: 'GET', path: '/commitments', templates: ['/commitments'], class: 'read', surfaces: ['main'], response: 'commitments.json' },
   { method: 'GET', path: '/schedules', templates: ['/schedules'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'schedules.json' },
@@ -122,10 +121,8 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/memory/runs', templates: ['/memory/runs'], class: 'read', surfaces: ['main'], plugin: 'light_ai', response: 'memory-runs.json' },
   { method: 'GET', path: '^/memory/runs/([A-Za-z0-9_-]{1,128})$', templates: ['/memory/runs/:run_id'], class: 'read', surfaces: ['main'], plugin: 'light_ai', response: 'memory-run.json' },
   { method: 'GET', path: '/agent/goals', templates: ['/agent/goals'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'agent-goals.json' },
-  { method: 'GET', path: '/agent/jobs', templates: ['/agent/jobs'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'agent-jobs.json' },
   { method: 'GET', path: '/agent/tasks', templates: ['/agent/tasks'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'agent-tasks.json' },
   { method: 'GET', path: '^/agent/tasks/[^/]{1,196}/steps$', templates: ['/agent/tasks/:task_id/steps'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'agent-task.json' },
-  { method: 'GET', path: '^/agent/tasks/[^/]{1,196}/files$', templates: ['/agent/tasks/:task_id/files'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'agent-task-files.json' },
   { method: 'GET', path: '/agent/deliveries', templates: ['/agent/deliveries'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'agent-deliveries.json' },
   { method: 'POST', path: '^/agent/tasks/[^/]{1,196}/(accept|reject)$', templates: ['/agent/tasks/:task_id/accept', '/agent/tasks/:task_id/reject'], class: 'write', surfaces: ['main', 'stack'], plugin: 'personal_agent', request: 'agent-task-decision-request.json', response: 'agent-task-decision.json' },
   { method: 'POST', path: '^/agent/deliveries/delivery-[a-f0-9]{32}/(presented|viewed)$', templates: ['/agent/deliveries/:delivery_id/presented', '/agent/deliveries/:delivery_id/viewed'], class: 'write', surfaces: ['main'], plugin: 'personal_agent', request: 'agent-delivery-receipt-request.json', response: 'agent-delivery.json' },
@@ -317,55 +314,8 @@ export interface ContextBrowserPolicyResponse { enabled: boolean; text_enabled: 
 /** protocol/C6-agentd-api/schemas/state.json */
 export interface StateResponse {
   epoch: number;
-  focus: {
-    display_session: string | null;
-    state: string;
-    priority: number;
-    tool_name: string | null;
-    tool_category: string | null;
-    expires_at: number | null;
-    run_id: string;
-    conversation_id: string;
-    run_generation: number;
-    phase: string;
-    outcome: string | null;
-    intent_override: string | null;
-    backend: string | null;
-    since: number;
-    additional_runs: number;
-    background_runs: number;
-    background: Array<{ run_id: string; generation: number }>;
-  };
-  sessions: Array<{
-    display_session: string;
-    source: string;
-    session_id: string;
-    cwd: string | null;
-    state: string;
-    effective_state: string;
-    started_at: number | null;
-    completed_at: unknown;
-    failed_at: unknown;
-    priority: number;
-    since: number;
-    expires_at: number | null;
-    tool_name: string | null;
-    tool_category: string | null;
-    tool_target: string | null;
-    last_tool_name: string | null;
-    last_tool_target: string | null;
-    subagents: unknown[];
-    pending_approvals: unknown[];
-    coalesced: number;
-    outcomes: unknown[];
-    origin: unknown;
-    observed_at: number;
-    capabilities: string[];
-  }>;
-  outcomes: unknown[];
   character: string | null;
-  character_generation: number;
-  switching: { switch_id: string; to: string; expires_at: string } | null;
+  switching: { to: string } | null;
   turn_generation: number;
   reply_language: string | null;
   observation: { paused_until: string | null; quiet_until: string | null; meeting: boolean; off: boolean };
@@ -617,7 +567,6 @@ export interface ComponentsResponse {
     publisher: string;
     revoked: string | null;
     installable: boolean;
-    installed_version: string | null;
   }>;
   jobs: Array<{
     id: string;
@@ -631,10 +580,8 @@ export interface ComponentsResponse {
 
 /** protocol/C6-agentd-api/schemas/codex-updates.json */
 export interface CodexUpdatesResponse {
-  cached_version: string | null;
   checked_at: string | null;
   notices: Array<{ id: string; title: string; body: string; date: string }>;
-  has_update: boolean;
   source: 'builtin' | 'cache';
 }
 
@@ -660,10 +607,7 @@ export interface PlayBlackjackResponse {
     turn: number;
     phase: string;
     dealer: string;
-    to_move: string | null;
     legal_actions: Array<'hit' | 'stand' | 'advance'>;
-    choice_s: number;
-    turn_limit: number;
     shop_s: number;
     settle_count_s: number;
     max_hp: number;
@@ -681,7 +625,6 @@ export interface PlayBlackjackResponse {
         timed_out: boolean;
         hp: number;
         hp_lost: number;
-        deck_count: number;
         deck_backs: Array<string | null>;
         deck_uids: number[];
         discards: Array<{ rank: number; suit: string; face_up: boolean; enh: string | null; temp: boolean; uid: number }>;
@@ -692,7 +635,6 @@ export interface PlayBlackjackResponse {
         gold: number;
         relics: string[];
         relics_used: number;
-        relic_suits: Record<string, string>;
         relic_slots: number;
         slotless_relics: string[];
         ready: boolean;
@@ -709,7 +651,6 @@ export interface PlayBlackjackResponse {
         timed_out: boolean;
         hp: number;
         hp_lost: number;
-        deck_count: number;
         deck_backs: Array<string | null>;
         deck_uids: number[];
         discards: Array<{ rank: number; suit: string; face_up: boolean; enh: string | null; temp: boolean; uid: number }>;
@@ -720,7 +661,6 @@ export interface PlayBlackjackResponse {
         gold: number;
         relics: string[];
         relics_used: number;
-        relic_suits: Record<string, string>;
         relic_slots: number;
         slotless_relics: string[];
         ready: boolean;
@@ -730,7 +670,6 @@ export interface PlayBlackjackResponse {
     pending: null | { kind: string };
     round_winner: string | null;
     winner: string | null;
-    winners: string[];
     events: Array<{ type: string }>;
     choice_left_s: number | null;
     settle_left_s: number | null;
@@ -1008,7 +947,6 @@ export interface AgentSnapshotResponse {
     }>;
     next_cursor: string | null;
   } | null;
-  task_understanding: unknown;
   commitments: {
     commitments: Array<{
       id: string;
@@ -1195,16 +1133,12 @@ export interface MemoryTasksResponse {
     project: string | null;
     title: string;
     goal: string;
-    goal_authority: string;
     status: string;
     progress: string;
     next_step: string | null;
-    blockers: string[];
-    first_at: number;
     last_at: number;
     sessions: number;
     revision: number;
-    edited: boolean;
   }>;
   counts: { active: number; done: number; parked: number; uncertain: number };
 }
@@ -1216,16 +1150,12 @@ export interface MemoryTaskResponse {
     project: string | null;
     title: string;
     goal: string;
-    goal_authority: string;
     status: string;
     progress: string;
     next_step: string | null;
-    blockers: string[];
-    first_at: number;
     last_at: number;
     sessions: number;
     revision: number;
-    edited: boolean;
   };
   sessions: Array<{
     id: string;
@@ -1251,16 +1181,12 @@ export interface MemoryTaskCardResponse {
   project: string | null;
   title: string;
   goal: string;
-  goal_authority: string;
   status: string;
   progress: string;
   next_step: string | null;
-  blockers: string[];
-  first_at: number;
   last_at: number;
   sessions: number;
   revision: number;
-  edited: boolean;
 }
 
 /** protocol/C6-agentd-api/schemas/memory-export.json */
@@ -1585,7 +1511,6 @@ export interface DesktopPresenceResponse {
     activity: string;
     doing: string;
   }>;
-  additional_sessions: number;
   pending: {
     questions: Array<{ id: string; generation: number; title: string; since: number }>;
     approvals: Array<{ id: string; generation: number; title: string; since: number }>;
@@ -1763,9 +1688,6 @@ export interface MocapHealthResponse {
   service_backend?: unknown;
   available_backends?: unknown;
   device?: unknown;
-  weights_ready?: boolean;
-  face_ready?: boolean;
-  hands_ready?: boolean;
   busy?: boolean;
   engine: 'auto' | 'instant' | 'gemx_fah';
   anime_style: boolean;
@@ -1972,58 +1894,6 @@ export interface PluginsTableResponse {
     reason: string | null;
     requires_unmet: unknown[];
   }>;
-  usage: {
-    calls: number;
-    input_tokens: number;
-    cache_creation_input_tokens: number;
-    cache_read_input_tokens: number;
-    output_tokens: number;
-    cost_usd: number;
-    unpriced: number;
-    incomplete: number;
-    failed: number;
-    cancelled: number;
-    local: number;
-    usage_missing: number;
-    pricing_unverified: number;
-    estimated_usd: number;
-    by_call: Record<string, {
-      calls: number;
-      input_tokens: number;
-      cache_creation_input_tokens: number;
-      cache_read_input_tokens: number;
-      output_tokens: number;
-      cost_usd: number;
-      unpriced: number;
-      incomplete: number;
-      failed: number;
-      cancelled: number;
-      local: number;
-      usage_missing: number;
-      pricing_unverified: number;
-      estimated_usd: number;
-    }>;
-    by_channel: Record<string, {
-      calls: number;
-      input_tokens: number;
-      cache_creation_input_tokens: number;
-      cache_read_input_tokens: number;
-      output_tokens: number;
-      cost_usd: number;
-      unpriced: number;
-      incomplete: number;
-      failed: number;
-      cancelled: number;
-      local: number;
-      usage_missing: number;
-      pricing_unverified: number;
-      estimated_usd: number;
-    }>;
-    over_daily_cap: boolean;
-    daily_budget_usd: number | null;
-    daily_token_cap: number | null;
-  };
-  at: string;
 }
 
 /** protocol/C6-agentd-api/schemas/plugins-install.json */
@@ -2245,33 +2115,6 @@ export type PluginUserResponse = {
 /** protocol/C6-agentd-api/schemas/plugins-removed.json */
 export interface PluginsRemovedResponse { removed: string }
 
-/** protocol/C6-agentd-api/schemas/day-segments.json */
-export interface DaySegmentsResponse {
-  date: string;
-  projects: Array<{
-    project: string;
-    name: string;
-    sessions: Array<{
-      session_id: string;
-      started_at: number | null;
-      ended_at: number | null;
-      agents_done: number;
-      agents_failed: number;
-      last_gate: { at: number | null; passed: boolean } | null;
-      guard_blocks: number;
-    }>;
-    own: Array<{
-      session_id: string;
-      title: string;
-      state: string;
-      last_line: string | null;
-      started_at: number;
-      updated_at: number;
-      task_id: string | null;
-    }>;
-  }>;
-}
-
 /** protocol/C6-agentd-api/schemas/episodes.json */
 export interface EpisodesResponse {
   date: string;
@@ -2282,40 +2125,12 @@ export interface EpisodesResponse {
     end: string;
     title: string;
     description: string;
-    threads: Array<{
-      session: string | null;
-      status: string | null;
-      progress: string | null;
-      evidence: number[];
-      topic: string | null;
-      blocked: boolean | null;
-      source_ids: string[];
-      subject: string | null;
-      goal: string | null;
-      constraints: string[];
-      decisions: Array<{ decision: string; reason: string }>;
-      outcome: string | null;
-      unresolved: string[];
-      next_steps: string[];
-      requires: string[];
-      scope_ids: string[];
-    }>;
-    open_questions: unknown[];
     apps: string[];
     hosts: string[];
-    created_at: string;
     presence: string | null;
-    user_actions: Array<{ text: string; evidence: number[] }>;
-    agent_actions: Array<{ session: string; text: string; evidence: number[] }>;
-    version: number;
-    run_id: string | null;
     edited: boolean;
-    owner: string | null;
     outcome: string | null;
-    titles: string[];
-    typed: boolean;
   }>;
-  threads: Array<{ session: string; status: string | null; progress: string | null }>;
 }
 
 /** protocol/C6-agentd-api/schemas/commitments.json */
@@ -2848,13 +2663,7 @@ export interface CharacterRuntimeResponse {
     auth_error?: string;
   } | null;
   busy: boolean;
-  capability_flags: {
-    product_checkpoint: boolean;
-    cost_limit_supported: boolean;
-    catalog_priced: boolean;
-    native_images: boolean;
-    custom_tools: boolean;
-  };
+  capability_flags: { catalog_priced: boolean };
   pi_session: {
     sdk_version: string;
     builtin_tools: string[];
@@ -2871,19 +2680,13 @@ export interface CharacterRuntimeResponse {
   };
   capabilities: {
     backend: string;
-    discovered: boolean;
     authenticated: boolean;
     entry_supported: boolean;
-    boundary_verified: boolean;
-    tool_inventory_verified: unknown;
     task_verified: unknown;
     features: {
       domain_tools: { implemented: boolean; reason: unknown };
       automatic_memory_observation_proactive: { implemented: boolean; reason: unknown };
-      observation_briefs: { implemented: boolean; reason: string | null };
       goal_and_job_interaction: { implemented: boolean; reason: unknown };
-      persistent_reminder_tools: { implemented: boolean; reason: string | null };
-      embodied_response: { implemented: boolean; reason: string | null };
       memory_write_and_journal: { implemented: boolean; reason: unknown };
       web_access: {
         implemented: boolean;
@@ -2901,17 +2704,7 @@ export interface CharacterRuntimeResponse {
       native_computer_use: { implemented: boolean; reason: string | null };
     };
   };
-  provider_profiles: Array<{
-    id: string;
-    title: string;
-    base_url: string;
-    docs: string;
-    harness: string;
-    credential_backend: string;
-    auth_source: string;
-    model_required: boolean;
-    live_provider_verified: boolean;
-  }>;
+  provider_profiles: Array<{ id: string; title: string; base_url: string; docs: string; harness: string; auth_source: string }>;
 }
 
 /** protocol/C6-agentd-api/schemas/character-models.json */
@@ -2940,7 +2733,7 @@ export interface CharacterAcpAgentsResponse {
     version: string | null;
     source: 'local' | 'npx' | 'uvx';
     command: string[];
-    probe: { ok: boolean; agent_info: unknown; auth_methods: unknown[] | null; error: string | null } | null;
+    probe: { ok: boolean; auth_methods: unknown[] | null; error: string | null } | null;
     native_backend: string | null;
   }>;
   npx: boolean;
@@ -3050,24 +2843,6 @@ export interface AgentGoalsResponse {
   }>;
 }
 
-/** protocol/C6-agentd-api/schemas/agent-jobs.json */
-export interface AgentJobsResponse {
-  jobs: Array<{
-    job_id: string;
-    goal_id: string | null;
-    title: string;
-    state: string;
-    run_id: string;
-    previous_run_id: string | null;
-    result: unknown;
-    created_at: number;
-    updated_at: number;
-    conversation_id: string | null;
-    source_turn_id: string | null;
-    generation: number;
-  }>;
-}
-
 /** protocol/C6-agentd-api/schemas/agent-tasks.json */
 export interface AgentTasksResponse {
   tasks: Array<{
@@ -3148,9 +2923,6 @@ export interface AgentTaskResponse {
   }>;
   next_cursor: string | null;
 }
-
-/** protocol/C6-agentd-api/schemas/agent-task-files.json */
-export interface AgentTaskFilesResponse { files: Array<{ path: string; run_id: string }> }
 
 /** protocol/C6-agentd-api/schemas/agent-deliveries.json */
 export interface AgentDeliveriesResponse {
@@ -3655,7 +3427,6 @@ export interface HooksDisconnectResponse { target: 'claude'; installed: false }
 
 /** protocol/C6-agentd-api/schemas/privacy-sync-result.json */
 export type PrivacySyncResultResponse = {
-  dry_run: true;
   counts: { task_understanding: number; browser_text: number; typed_values: number; episodes: number; facts: number };
 } | {
   permissions: {
@@ -3725,10 +3496,8 @@ export interface CodexSyncResponse {
   updated?: boolean;
   skipped?: boolean;
   reason?: string;
-  cached_version: string | null;
   checked_at: string | null;
   notices: Array<{ id: string; title: string; body: string; date: string }>;
-  has_update: boolean;
   source: 'builtin' | 'cache';
 }
 
@@ -4345,7 +4114,7 @@ export interface MotionsLibraryItemResponse {
 }
 
 /** protocol/C6-agentd-api/schemas/context-activity.json */
-export interface ContextActivityResponse { activity: string | null; until: string | null; focus_id: string | null }
+export interface ContextActivityResponse { activity: string | null; until: string | null }
 
 /** protocol/C6-agentd-api/schemas/behavior-capabilities.json */
 export interface BehaviorCapabilitiesResponse {
@@ -4506,7 +4275,7 @@ export interface CharacterVoiceBreezeSavedResponse {
 export interface AttentionDeleteResponse { deleted: number; trace_deleted: number }
 
 /** protocol/C6-agentd-api/schemas/memory-delete.json */
-export type MemoryDeleteResponse = { facts_deleted: number; history_deleted: number } | { cleanups: Array<{ id: string; intent: string; stage: string }> } | { id: string; intent: string; stage: string };
+export type MemoryDeleteResponse = { facts_deleted: number } | { cleanups: Array<{ id: string; intent: string; stage: string }> } | { id: string; intent: string; stage: string };
 
 /** protocol/C6-agentd-api/schemas/observation-delete.json */
 export interface ObservationDeleteResponse { events: number; context: number; observations: number; facts: number; episodes?: number }
@@ -4576,7 +4345,6 @@ export interface AgentdResponses {
   'POST /plugins/install/:token': PluginsInstallDoneResponse;
   'PUT /plugins/:plugin_id': PluginUserResponse;
   'DELETE /plugins/:plugin_id': PluginsRemovedResponse;
-  'GET /day/segments': DaySegmentsResponse;
   'GET /episodes': EpisodesResponse;
   'GET /commitments': CommitmentsResponse;
   'GET /schedules': SchedulesResponse;
@@ -4607,10 +4375,8 @@ export interface AgentdResponses {
   'GET /memory/runs': MemoryRunsResponse;
   'GET /memory/runs/:run_id': MemoryRunResponse;
   'GET /agent/goals': AgentGoalsResponse;
-  'GET /agent/jobs': AgentJobsResponse;
   'GET /agent/tasks': AgentTasksResponse;
   'GET /agent/tasks/:task_id/steps': AgentTaskResponse;
-  'GET /agent/tasks/:task_id/files': AgentTaskFilesResponse;
   'GET /agent/deliveries': AgentDeliveriesResponse;
   'POST /agent/tasks/:task_id/accept': AgentTaskDecisionResponse;
   'POST /agent/tasks/:task_id/reject': AgentTaskDecisionResponse;

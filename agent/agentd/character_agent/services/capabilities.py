@@ -15,11 +15,8 @@ def describe(config, selected=None, *, computer_use_ready=False, kernel_web=froz
     fetch_via = None if mode != "search_and_fetch" else "kernel" if "fetch" in kernel_web else "agentd"
     value = {
         "backend": backend,
-        "discovered": selected is not None,
         "authenticated": bool(selected and selected.get("authenticated")),
         "entry_supported": bool(selected and selected.get("entry_supported")),
-        "boundary_verified": bool(selected and selected.get("boundary_verified")),
-        "tool_inventory_verified": None,
         "task_verified": None,
         "features": {
             # backend_required: agentd must search and has no backend.
@@ -28,10 +25,7 @@ def describe(config, selected=None, *, computer_use_ready=False, kernel_web=froz
                 "backend_required": search_via == "agentd" and not search_ready},
             "domain_tools": {"implemented": True, "reason": None},
             "automatic_memory_observation_proactive": {"implemented": True, "reason": None},
-            "observation_briefs": {"implemented": True, "reason": "evidence_bound_daily_weekly_backend"},
             "goal_and_job_interaction": {"implemented": True, "reason": None},
-            "persistent_reminder_tools": {"implemented": True, "reason": "explicit_user_instruction_and_versioned_receipts"},
-            "embodied_response": {"implemented": True, "reason": "request_and_actor_receipt_separate"},
             "memory_write_and_journal": {"implemented": True, "reason": None},
             "native_shell": {"implemented": True, "enabled": True, "reason": "kernel_own_tools"},
             "clarification_and_approval": {"implemented": True, "enabled": config["interactive_tools"], "reason": "product_request_inbox"},

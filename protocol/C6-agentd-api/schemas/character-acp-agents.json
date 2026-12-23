@@ -39,7 +39,6 @@
                   "ok": {
                     "type": "boolean"
                   },
-                  "agent_info": {},
                   "auth_methods": {
                     "type": [
                       "array",
@@ -55,7 +54,6 @@
                 },
                 "required": [
                   "ok",
-                  "agent_info",
                   "auth_methods",
                   "error"
                 ],

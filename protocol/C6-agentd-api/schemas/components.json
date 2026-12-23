@@ -139,12 +139,6 @@
           },
           "installable": {
             "type": "boolean"
-          },
-          "installed_version": {
-            "type": [
-              "string",
-              "null"
-            ]
           }
         },
         "required": [
@@ -161,8 +155,7 @@
           "requires",
           "publisher",
           "revoked",
-          "installable",
-          "installed_version"
+          "installable"
         ],
         "additionalProperties": false
       }
@@ -253,8 +246,7 @@
           },
           "publisher": "test",
           "revoked": null,
-          "installable": true,
-          "installed_version": "1.0.0"
+          "installable": true
         },
         {
           "id": "engine.old",
@@ -272,8 +264,7 @@
           },
           "publisher": "test",
           "revoked": "unsafe",
-          "installable": false,
-          "installed_version": null
+          "installable": false
         },
         {
           "id": "runtime.win",
@@ -291,8 +282,7 @@
           },
           "publisher": "test",
           "revoked": null,
-          "installable": false,
-          "installed_version": null
+          "installable": false
         }
       ],
       "jobs": [

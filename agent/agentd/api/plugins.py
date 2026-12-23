@@ -17,10 +17,10 @@ REFUSED = {"invalid_package: archive": "plugin_not_archive", "invalid_package: k
 def table(server):
     state = plugin_state.collect(server)
     builtins = [{**{key: entry[key] for key in BUILTIN_FIELDS}, "kind": "builtin", "on": plugins.switched(entry["id"]),
-                 **state["plugins"][entry["id"]]} for entry in PLUGINS]
+                 **state[entry["id"]]} for entry in PLUGINS]
     language = server.reply_language_now()
     users = sorted(server.user_plugins.entries(), key=lambda entry: (text(entry["name"], language).casefold(), entry["id"]))
-    return {"plugins": builtins + users, "usage": state["usage"], "at": state["at"]}
+    return {"plugins": builtins + users}
 
 
 def refused(error):

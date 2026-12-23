@@ -18,8 +18,6 @@ export const T8 = `task:${T8_LEDGER}` as const;
 export const S_5E10 = 'claude:5e10c3a2-7b9d-4f1e-8a6c-2d4e6f8a0b1c';
 export const S_9A41 = 'codex:9a41b7e2-3c5d-4e6f-9a0b-1c2d3e4f5a6b';
 export const S_D0C2 = 'claude:d0c24f6a-8b1c-4d3e-9f5a-7b9c1d3e5f70';
-export const S_41B0 = 'codex:41b0e8d6-2f4a-4c6e-8a0b-3d5f7a9c1e2b';
-export const S_3C77 = 'claude:3c77a9b1-4d6f-4a8c-9e0b-5f7a9c1e3d4b';
 export const T5 = `ext:${S_5E10}` as const;
 
 /** Own coding session of T2 (`own:<12hex>`); its approval cards carry this id as session_id and display_session (own.py:618-621). */

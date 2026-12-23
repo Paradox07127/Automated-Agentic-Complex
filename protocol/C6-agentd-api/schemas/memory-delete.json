@@ -5,14 +5,10 @@
       "properties": {
         "facts_deleted": {
           "type": "integer"
-        },
-        "history_deleted": {
-          "type": "integer"
         }
       },
       "required": [
-        "facts_deleted",
-        "history_deleted"
+        "facts_deleted"
       ],
       "additionalProperties": false
     },
@@ -71,8 +67,7 @@
   ],
   "examples": [
     {
-      "facts_deleted": 0,
-      "history_deleted": 1
+      "facts_deleted": 0
     }
   ]
 }

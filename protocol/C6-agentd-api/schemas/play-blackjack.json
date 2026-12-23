@@ -21,12 +21,6 @@
             "dealer": {
               "type": "string"
             },
-            "to_move": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
             "legal_actions": {
               "type": "array",
               "items": {
@@ -36,12 +30,6 @@
                   "advance"
                 ]
               }
-            },
-            "choice_s": {
-              "type": "number"
-            },
-            "turn_limit": {
-              "type": "integer"
             },
             "shop_s": {
               "type": "number"
@@ -129,9 +117,6 @@
                     "hp_lost": {
                       "type": "integer"
                     },
-                    "deck_count": {
-                      "type": "integer"
-                    },
                     "deck_backs": {
                       "type": "array",
                       "items": {
@@ -283,12 +268,6 @@
                     "relics_used": {
                       "type": "integer"
                     },
-                    "relic_suits": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
-                    },
                     "relic_slots": {
                       "type": "integer"
                     },
@@ -314,7 +293,6 @@
                     "timed_out",
                     "hp",
                     "hp_lost",
-                    "deck_count",
                     "deck_backs",
                     "deck_uids",
                     "discards",
@@ -325,7 +303,6 @@
                     "gold",
                     "relics",
                     "relics_used",
-                    "relic_suits",
                     "relic_slots",
                     "slotless_relics",
                     "ready"
@@ -403,9 +380,6 @@
                     "hp_lost": {
                       "type": "integer"
                     },
-                    "deck_count": {
-                      "type": "integer"
-                    },
                     "deck_backs": {
                       "type": "array",
                       "items": {
@@ -557,12 +531,6 @@
                     "relics_used": {
                       "type": "integer"
                     },
-                    "relic_suits": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
-                    },
                     "relic_slots": {
                       "type": "integer"
                     },
@@ -588,7 +556,6 @@
                     "timed_out",
                     "hp",
                     "hp_lost",
-                    "deck_count",
                     "deck_backs",
                     "deck_uids",
                     "discards",
@@ -599,7 +566,6 @@
                     "gold",
                     "relics",
                     "relics_used",
-                    "relic_suits",
                     "relic_slots",
                     "slotless_relics",
                     "ready"
@@ -688,12 +654,6 @@
                 "null"
               ]
             },
-            "winners": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
             "events": {
               "type": "array",
               "items": {
@@ -732,10 +692,7 @@
             "turn",
             "phase",
             "dealer",
-            "to_move",
             "legal_actions",
-            "choice_s",
-            "turn_limit",
             "shop_s",
             "settle_count_s",
             "max_hp",
@@ -745,7 +702,6 @@
             "pending",
             "round_winner",
             "winner",
-            "winners",
             "events",
             "choice_left_s",
             "settle_left_s",
@@ -767,12 +723,9 @@
         "turn": 2,
         "phase": "play",
         "dealer": "character",
-        "to_move": "character",
         "legal_actions": [
           "advance"
         ],
-        "choice_s": 20,
-        "turn_limit": 15,
         "shop_s": 90,
         "settle_count_s": 3.9,
         "max_hp": 10,
@@ -799,7 +752,6 @@
             "timed_out": false,
             "hp": 10,
             "hp_lost": 0,
-            "deck_count": 9,
             "deck_backs": [
               null,
               null,
@@ -984,7 +936,6 @@
             "gold": 0,
             "relics": [],
             "relics_used": 0,
-            "relic_suits": {},
             "relic_slots": 4,
             "slotless_relics": [
               "R95",
@@ -1023,7 +974,6 @@
             "timed_out": false,
             "hp": 10,
             "hp_lost": 0,
-            "deck_count": 8,
             "deck_backs": [
               null,
               null,
@@ -1198,7 +1148,6 @@
             "gold": 0,
             "relics": [],
             "relics_used": 0,
-            "relic_suits": {},
             "relic_slots": 4,
             "slotless_relics": [
               "R95",
@@ -1213,7 +1162,6 @@
         "pending": null,
         "round_winner": null,
         "winner": null,
-        "winners": [],
         "events": [
           {
             "type": "draw",

@@ -1,25 +1,16 @@
 from character_agent.routes import service_or_refusal
 
 
-def _service(server):
-    return service_or_refusal(server, getattr(server.character_agent, 'observations', None), 'task_understanding_unavailable')
-
-
-def snapshot(server):
-    """(status, body) for GET /task-understanding."""
-    refused, service = _service(server)
-    return refused or (200, service.task_understanding_context())
-
-
 def route(handler, method, path):
     server = handler.server
     def reply(code, body):
         handler.json(code, body)
         return True
-    if method == 'GET' and path == '/task-understanding':
-        return reply(*snapshot(server))
-    refused, service = _service(server)
+    refused, service = service_or_refusal(server, getattr(server.character_agent, 'observations', None),
+                                          'task_understanding_unavailable')
     if refused: return reply(*refused)
+    if method == 'GET':
+        return reply(200, service.task_understanding_context())
     try:
         body = handler.body()
         return reply(200, service.correct_task(path.split('/')[2], body['revision'], action=body.get('action'), text=body.get('text')))

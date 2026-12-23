@@ -1,8 +1,6 @@
 """Work-memory L3: day and week summaries by one model call each, and their readers: the chat's work-memory block,
-the evening report, GET /episodes threads and knowledge_search."""
+the evening report and knowledge_search."""
 import datetime
-import io
-import json
 from pathlib import Path
 import sys
 import tempfile
@@ -11,7 +9,6 @@ from types import SimpleNamespace as NS
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from api.handler import Handler
 from character_agent.services.worklog import WorkLogService
 from infra.store import open_store
 from models.usage import UsageMeter
@@ -104,7 +101,7 @@ class WorkLogL3Test(unittest.TestCase):
 
 
 class ServerFixture(unittest.TestCase):
-    """An AgentdServer with its character agent, whose work memory holds two sessions of DAY."""
+    """An AgentdServer with its character agent and an empty work memory."""
     def setUp(self):
         from test_character_agent_semantic import SemanticTests
         self.fixture = SemanticTests()
@@ -113,39 +110,6 @@ class ServerFixture(unittest.TestCase):
         self.addCleanup(self.fixture.tearDown)
         self.server, self.c, self.db = self.fixture.server, self.fixture.c, self.fixture.db
         self.work = self.server.worklog = WorkLog(self.db, lambda: self.server.character)
-
-    def l1(self, key, start, title, body=None, requires=(), yours=1):
-        ident = self.work.add_segment("agent_session", key, start, start + 30 * MIN, input_sha256="h",
-                                      requires=list(requires), sources=["obs-1"], agent="codex", project="Endfield",
-                                      yours=yours, agent_events=3)
-        self.work.complete_segment(ident, {**summary(title), **(body or {})})
-        return ident
-
-    def request(self, method, path):
-        raw = (f'{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:48810\r\nAuthorization: Bearer ui\r\n'
-               'Content-Length: 0\r\n\r\n').encode()
-        handler = Handler.__new__(Handler)
-        handler.server = self.server
-        handler.rfile, handler.wfile = io.BytesIO(raw), io.BytesIO()
-        handler.handle_one_request()
-        headers, response = handler.wfile.getvalue().split(b'\r\n\r\n', 1)
-        return int(headers.split()[1]), json.loads(response)
-
-
-class ReadersTest(ServerFixture):
-    def test_episodes_threads_read_the_days_session_summaries(self):
-        start = datetime.datetime(2026, 11, 4, 9, 0).timestamp()
-        self.l1("sid-a", start, "修 HostLink 断线", {"status": "needs_you", "outcome": "等你批准权限"})
-        self.l1("sid-b", start + HOUR, "换 agentd 端口", {"status": "ongoing", "outcome": "",
-                                                       "next_steps": [{"text": "重跑测试"}]}, yours=0)
-        self.l1("sid-c", start + 2 * HOUR, "打字的事", requires=["typed_text"])
-        status, body = self.request("GET", f"/episodes?date={DAY}")
-        self.assertEqual(status, 200)
-        self.assertEqual(body["threads"], [
-            {"session": "修 HostLink 断线", "status": "needs_you",
-             "progress": "等你批准权限"},
-            {"session": "换 agentd 端口", "status": "ongoing",
-             "progress": "重跑测试"}])
 
 
 class ChatInjectionTest(ServerFixture):

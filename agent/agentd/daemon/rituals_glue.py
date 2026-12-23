@@ -169,21 +169,16 @@ class RitualsGlueMixin:
             self._ritual_kinds, self._ritual_since = kinds, self.clock()
             self.feed.publish("pending", {"kinds": kinds, "since": wall(self._ritual_since)})
 
-    def _day_read(self, read):
-        """root None once external session activity is not allowed through the whole read."""
+    def day_session_summary(self, day):
+        def read(root):
+            return day_summary.summarize(root, day, named_sessions(self) if root is not None else {"sessions": []}, own)
+
         own = [] if self.sessions is None else [s.to_dict() for s in list(self.sessions.sessions.values())]
         if self.external_session_activity_allowed():
-            result = read(self.ledger_root, own)
+            result = read(self.ledger_root)
             if self.external_session_activity_allowed():
                 return result
-        return read(None, own)
-
-    def day_segments(self, day):
-        return self._day_read(lambda root, own: day_summary.segments(root, day, own))
-
-    def day_session_summary(self, day):
-        return self._day_read(lambda root, own: day_summary.summarize(
-            root, day, named_sessions(self) if root is not None else {"sessions": []}, own))
+        return read(None)
 
     def day_arc(self, day):
         """What the user worked on: the permitted day summary, else the episodes, whose text needs page_text."""

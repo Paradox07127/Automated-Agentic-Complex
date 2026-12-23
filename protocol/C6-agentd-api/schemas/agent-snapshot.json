@@ -1051,7 +1051,6 @@
       ],
       "additionalProperties": false
     },
-    "task_understanding": {},
     "commitments": {
       "type": [
         "object",
@@ -1307,7 +1306,6 @@
     "tasks",
     "personal_tasks",
     "deliveries",
-    "task_understanding",
     "commitments",
     "approvals"
   ],
@@ -1521,7 +1519,6 @@
         ],
         "next_cursor": "eyJvZmZzZXQiOiA1MH0"
       },
-      "task_understanding": null,
       "commitments": {
         "commitments": [
           {

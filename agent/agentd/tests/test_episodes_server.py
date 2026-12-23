@@ -40,7 +40,7 @@ class EpisodesServerTest(test_server.FeedServerCase):
         ident = add(self.episodes, at(DAY, 9), at(DAY, 9, 10), "上午", apps=["Code"])
         self.server.share_page_text = False
         self.assertEqual(self.request("GET", f"/episodes?date={DAY}"),
-                         (200, {"date": DAY, "enabled": False, "episodes": [], "threads": []}))
+                         (200, {"date": DAY, "enabled": False, "episodes": []}))
         self.assertEqual(self.request("GET", f"/episodes/{ident}/evidence"), (403, {"error": "page_text_off"}))
 
     def test_delete_takes_the_episode_the_facts_drawn_from_it_and_the_batch_they_share(self):

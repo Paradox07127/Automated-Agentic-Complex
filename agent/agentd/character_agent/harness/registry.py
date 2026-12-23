@@ -19,7 +19,6 @@ class Harness:
     discovery_name: Optional[str]
     # Appended to the discovered executable to sign in; None: no login command.
     login_suffix: Optional[str]
-    cost_limit_supported: bool
     # Web tools of its own on a native turn: "search", "fetch"; agentd's web_search and web_fetch fill the rest.
     native_web: frozenset
     session: Callable
@@ -147,16 +146,14 @@ def _acp_session(integration, config, common, definitions):
 
 HARNESSES = {
     "codex": Harness(title="Codex", default_model="default", provider="openai", discovery_name="codex",
-        login_suffix=" login", cost_limit_supported=False, native_web=frozenset({"search"}),
-        session=_codex_session),
+        login_suffix=" login", native_web=frozenset({"search"}), session=_codex_session),
     "pi": Harness(title="Pi", default_model="", provider=None, discovery_name=None, login_suffix=None,
-        cost_limit_supported=True, native_web=frozenset(), session=_pi_session),
+        native_web=frozenset(), session=_pi_session),
     # The agent holds its own login and model connection. Its web tools depend on the agent: acp_agents.NATIVE_WEB.
     "acp": Harness(title="ACP", default_model="", provider="acp", discovery_name=None, login_suffix=None,
-        cost_limit_supported=False, native_web=frozenset(), session=_acp_session),
+        native_web=frozenset(), session=_acp_session),
     "claude": Harness(title="Claude Code", default_model="", provider="anthropic", discovery_name="claude",
-        login_suffix=" auth login", cost_limit_supported=False, native_web=frozenset({"search", "fetch"}),
-        session=_claude_session),
+        login_suffix=" auth login", native_web=frozenset({"search", "fetch"}), session=_claude_session),
 }
 
 

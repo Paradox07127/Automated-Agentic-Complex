@@ -2,9 +2,6 @@ import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { unmetRequires } from '../shell/switches';
 import type { UserPlugin } from '../shell/pluginTable';
 
-const CALLS = { calls: 1, input_tokens: 100, cache_creation_input_tokens: 0, cache_read_input_tokens: 20, output_tokens: 10, cost_usd: 0,
-  unpriced: 1, incomplete: 0, failed: 0, cancelled: 0, local: 0, usage_missing: 0, pricing_unverified: 0, estimated_usd: 0.00051 };
-
 /** agentd's reading of each built-in: `on` are the running plug-ins. `feature=service` in the page address: each plug-in's first service is not set up. */
 function builtinState(on: Readonly<Record<string, boolean>>, demo: string | null, liveKey: boolean) {
   const live = { ready: liveKey, error: liveKey ? null : 'missing_api_key' };
@@ -97,7 +94,5 @@ export function pluginsBody(on: Readonly<Record<string, boolean>>, demo: string 
   }));
   return {
     plugins: [...builtins, ...users],
-    usage: { ...CALLS, by_call: { mouth: CALLS }, by_channel: { anthropic_api: CALLS }, over_daily_cap: false, daily_budget_usd: 1.5, daily_token_cap: 200000 },
-    at: '2026-10-23T15:20:01.123+08:00',
   };
 }

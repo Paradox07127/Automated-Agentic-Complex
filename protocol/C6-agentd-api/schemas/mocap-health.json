@@ -13,15 +13,6 @@
     "service_backend": {},
     "available_backends": {},
     "device": {},
-    "weights_ready": {
-      "type": "boolean"
-    },
-    "face_ready": {
-      "type": "boolean"
-    },
-    "hands_ready": {
-      "type": "boolean"
-    },
     "busy": {
       "type": "boolean"
     },

@@ -71,7 +71,6 @@ class WorkspaceTests(WorkspaceCase):
             self.assertRaises(OSError, lambda: self.write('first'))
         self.assertEqual(self.effect_states(), ['failed'])
         self.assertEqual(os.listdir(self.target().parent), [])
-        self.assertEqual(self.service.run_files('run'), [])
         verified = self.service.verify_run('run')
         self.assertIn({'check': 'effects_reconciled', 'ok': True}, verified['checks'])
         self.assertIn({'check': 'write_committed', 'path': 'out/report.md', 'ok': False}, verified['checks'])

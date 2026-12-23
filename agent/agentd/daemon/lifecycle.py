@@ -266,7 +266,7 @@ class LifecycleMixin:
             with (runs.lock if runs is not None else nullcontext()):
                 # in History.clear's commit: a start finishes the deletion should this process end first
                 pending = conversation_deletion.PENDING + CLEARED
-                deleted = history.clear(pending=pending)
+                history.clear(pending=pending)
                 with history.lock:
                     run_ids = set(json.loads(history.db.execute("SELECT value FROM conversation_settings WHERE key=?",
                                                                 (pending,)).fetchone()[0])["run_ids"])
@@ -307,7 +307,6 @@ class LifecycleMixin:
         checkpoint(history)
         if not unread_gone:  # a restart would bring them back: the clear is not done
             raise OSError("the inbox file still holds her unread lines")
-        return deleted
 
     def reset(self, timeout=5.0):
         """409 while another reset runs."""

@@ -1,6 +1,5 @@
 from character.binding import motion_service_available
 from infra import plugins
-from infra.localtime import wall
 from infra.secrets import ModelError
 from infra.plugins_generated import PLUGINS
 from models import capabilities
@@ -8,7 +7,6 @@ from voice.voice_provider import SERVICES
 
 ACCOUNT_COSTS = ("model", "model_high", "own_account")
 UNAVAILABLE = ("off", "unavailable")
-CAPS = ("daily_budget_usd", "daily_token_cap")
 
 
 def account(server):
@@ -89,6 +87,4 @@ def plugin(server, entry):
 
 
 def collect(server):
-    limits = server.usage.limits()
-    usage = {**server.usage.today(), **{key: limits[key] for key in CAPS}}
-    return {"plugins": {entry["id"]: plugin(server, entry) for entry in PLUGINS}, "usage": usage, "at": wall()}
+    return {entry["id"]: plugin(server, entry) for entry in PLUGINS}

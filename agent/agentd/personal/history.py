@@ -195,7 +195,7 @@ class History:
                 self.db.execute(f"DELETE FROM task_events WHERE task_id IN (SELECT task_id FROM tasks WHERE {settled})")
                 self.db.execute(f"DELETE FROM tasks WHERE {settled}")
                 forget_index(self.db, run_ids)
-                deleted = self.db.execute("DELETE FROM history_turns").rowcount
+                self.db.execute("DELETE FROM history_turns")
                 self.db.execute("DELETE FROM history_fts")
                 conversations = self.conversations
                 conversations._forget_journal()
@@ -213,7 +213,6 @@ class History:
                     self.db.execute("INSERT OR REPLACE INTO conversation_settings VALUES(?,?)",
                                     (pending, json.dumps({"revision": 0, "character": "", "run_ids": run_ids})))
             self.unfinished.clear()  # once committed: a rolled-back clear leaves running rows running
-        return deleted
 
     def search(self, query, character_id, k):
         match = match_query(query)

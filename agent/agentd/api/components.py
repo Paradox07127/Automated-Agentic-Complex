@@ -3,9 +3,7 @@ from mocap.installed import COMPONENT
 
 def body(server):
     index, store = server.component_index, server.component_store
-    versions = store.versions()
-    available = [{**entry, "installable": index.installable(entry), "installed_version": versions.get(entry["id"])}
-                 for entry in index.entries()]
+    available = [{**entry, "installable": index.installable(entry)} for entry in index.entries()]
     return {"store": {"installed": store.installed()}, "index": index.status(), "available": available,
             "jobs": store.jobs()}
 

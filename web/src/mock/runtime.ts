@@ -8,19 +8,13 @@ const feature = (implemented: boolean, reason: string | null = null, enabled?: b
 /** character_agent/services/capabilities.py describe() for the selected Codex; public()'s `capabilities`. */
 const CAPABILITIES = {
   backend: WIRE_RUNTIME.backend,
-  discovered: true,
   authenticated: true,
   entry_supported: true,
-  boundary_verified: false,
-  tool_inventory_verified: null,
   task_verified: null,
   features: {
     domain_tools: feature(true),
     automatic_memory_observation_proactive: feature(true),
-    observation_briefs: feature(true, 'evidence_bound_daily_weekly_backend'),
     goal_and_job_interaction: feature(true),
-    persistent_reminder_tools: feature(true, 'explicit_user_instruction_and_versioned_receipts'),
-    embodied_response: feature(true, 'request_and_actor_receipt_separate'),
     memory_write_and_journal: feature(true),
     native_shell: feature(true, 'kernel_own_tools', true),
     clarification_and_approval: feature(true, 'product_request_inbox', WIRE_RUNTIME.interactive_tools),
@@ -35,14 +29,13 @@ const CAPABILITIES = {
 };
 
 const profile = (id: string, title: string, base_url: string, docs: string) => ({
-  id, title, base_url, docs, harness: 'pi', credential_backend: id, auth_source: 'api_key',
-  model_required: true, live_provider_verified: false,
+  id, title, base_url, docs, harness: 'pi', auth_source: 'api_key',
 });
 
 /** integration.py public() for the selected Codex; provider_profiles is providers.py catalog(). */
 const PUBLIC = {
   ...WIRE_RUNTIME,
-  capability_flags: { product_checkpoint: true, cost_limit_supported: false, catalog_priced: false, native_images: false, custom_tools: true },
+  capability_flags: { catalog_priced: false },
   capabilities: CAPABILITIES as unknown as WireRuntimePublic['capabilities'],
   provider_profiles: [
     profile('xai', 'Grok / xAI', 'https://api.x.ai/v1', 'https://docs.x.ai/developers/tools/function-calling'),

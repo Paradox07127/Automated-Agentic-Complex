@@ -15,13 +15,9 @@ from infra import plugins
 from models.plugin_state import collect
 from test_capabilities import no_network, voice
 
-TODAY = {"calls": 3, "input_tokens": 1200, "output_tokens": 80, "cost_usd": 0.02, "estimated_usd": 0,
-         "by_call": {"mouth": {"calls": 3}}, "by_channel": {}, "over_daily_cap": False}
-LIMITS = {"daily_budget_usd": 1.5, "daily_token_cap": 200_000, "unpriced_usd_per_mtok": {"input": 3.0, "output": 15.0}}
-
 
 def server(**overrides):
-    fields = dict(character_agent=NS(engine=NS(capability=lambda: {"state": "configured", "reason": None})), usage=NS(today=lambda: dict(TODAY), limits=lambda: LIMITS),
+    fields = dict(character_agent=NS(engine=NS(capability=lambda: {"state": "configured", "reason": None})),
                   voice=voice(None), voice_kind="gsv_remote", speech=object(), muted=False, _speech_failed=None,
                   _tts_last=None, motion=NS(service_url="http://127.0.0.1:1"), mocap=None)
     fields.update(overrides)
@@ -46,22 +42,22 @@ class PluginStateTest(unittest.TestCase):
 
     def test_a_missing_prerequisite(self):
         with running("external_access"):
-            access = collect(server())["plugins"]["external_access"]
+            access = collect(server())["external_access"]
         self.assertEqual((access["state"], access["requires_unmet"]), ("missing_prerequisite", ["light_ai|harness_bridge"]))
         # Its hot key asks through /say, which only these two serve.
         with running("screen_reading"):
-            reading = collect(server())["plugins"]["screen_reading"]
+            reading = collect(server())["screen_reading"]
         self.assertEqual((reading["state"], reading["requires_unmet"]), ("missing_prerequisite", ["light_ai|harness_bridge"]))
         for caller in ("light_ai", "harness_bridge"):
             with self.subTest(caller=caller), running("screen_reading", caller):
-                self.assertEqual(collect(server())["plugins"]["screen_reading"]["state"], "usable")
+                self.assertEqual(collect(server())["screen_reading"]["state"], "usable")
 
     def test_live_uses_its_own_key_instead_of_the_chat_account(self):
         with running("screen_live"):
-            absent = collect(server(live_key=NS(read=lambda: "")))["plugins"]["screen_live"]
+            absent = collect(server(live_key=NS(read=lambda: "")))["screen_live"]
             self.assertEqual(absent["state"], "missing_account")
             self.assertEqual(absent["account"]["error"], "missing_api_key")
-            ready = collect(server(live_key=NS(read=lambda: "live-only"), character_agent=None))["plugins"]["screen_live"]
+            ready = collect(server(live_key=NS(read=lambda: "live-only"), character_agent=None))["screen_live"]
             self.assertEqual(ready["state"], "usable")
             self.assertNotIn("live-only", str(ready))
 

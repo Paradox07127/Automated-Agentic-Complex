@@ -116,10 +116,9 @@ class RoutesTest(unittest.TestCase):
     def test_refresh_install_and_remove(self):
         code, body = self.request("POST", "/components/refresh")
         self.assertEqual((code, body["index"]["state"]), (200, "ready"))
-        self.assertEqual([(a["id"], a["installable"], a["installed_version"]) for a in body["available"]],
-                         [("engine.gsv", True, None), ("engine.old", False, None), ("runtime.win", False, None)])
-        self.assertEqual(body["available"][0], {**self.entry, "revoked": None, "installable": True,
-                                                "installed_version": None})
+        self.assertEqual([(a["id"], a["installable"]) for a in body["available"]],
+                         [("engine.gsv", True), ("engine.old", False), ("runtime.win", False)])
+        self.assertEqual(body["available"][0], {**self.entry, "revoked": None, "installable": True})
         code, body = self.request("POST", "/components/install", {"id": "engine.gsv", "version": "1.0.0"})
         self.assertEqual(code, 202)
         self.assertEqual(body["jobs"], [{"id": "engine.gsv", "version": "1.0.0", "op": "install",
@@ -131,9 +130,8 @@ class RoutesTest(unittest.TestCase):
         code, body = self.request("GET", "/components")
         self.assertEqual(body["store"]["installed"], [{"id": "engine.gsv", "version": "1.0.0", "bytes": 4096 + 19,
                                                        "files": 2, "platform": HERE, "broken": None}])
-        self.assertEqual(body["available"][0]["installed_version"], "1.0.0")
         code, body = self.request("POST", "/components/remove", {"id": "engine.gsv"})
-        self.assertEqual((code, body["store"]["installed"], body["available"][0]["installed_version"]), (200, [], None))
+        self.assertEqual((code, body["store"]["installed"]), (200, []))
         self.assertEqual(self.request("POST", "/components/remove", {"id": "engine.gsv"}),
                          (404, {"error": "not_installed"}))
 

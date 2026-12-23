@@ -9,8 +9,8 @@ from sessions.registry import APPS
 
 STATUSES = ('active', 'done', 'parked', 'uncertain')
 SESSION_FIELDS = ('id', 'kind', 'agent', 'project', 'title', 'start', 'end', 'status', 'task_id')
-TASK_FIELDS = ('id', 'project', 'title', 'goal', 'goal_authority', 'status', 'progress', 'next_step', 'blockers',
-               'first_at', 'last_at', 'sessions', 'revision', 'edited')
+TASK_FIELDS = ('id', 'project', 'title', 'goal', 'status', 'progress', 'next_step', 'last_at', 'sessions',
+               'revision')
 
 
 def _date(value):

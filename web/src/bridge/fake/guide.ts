@@ -10,9 +10,5 @@ export function createFakeGuide(query: () => URLSearchParams): GuideOps {
       if (!seen.includes(id)) seen = [...seen, id];
       return { seen: [...seen] };
     },
-    reset: async () => {
-      seen = [];
-      return { seen: [] };
-    },
   };
 }

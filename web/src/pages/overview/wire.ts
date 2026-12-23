@@ -43,31 +43,3 @@ export interface WireState {
   character: string | null;
   observation: WireObservation;
 }
-
-/** day_summary.py:84-86,96 ledger session row; times from the coding ledger, null when a row has none. */
-export interface WireDaySession {
-  session_id: string;
-  started_at: number | null;
-  ended_at: number | null;
-  agents_done: number;
-  agents_failed: number;
-  last_gate: { at: number | null; passed: boolean } | null;
-  guard_blocks: number;
-}
-
-/** day_summary.py:106-108 own coding session started that day. */
-interface WireDayOwn {
-  session_id: string;
-  title: string | null;
-  state: string;
-  last_line: string | null;
-  started_at: number;
-  updated_at: number;
-  task_id: string | null;
-}
-
-/** GET /day/segments?date= → {date, projects}. */
-export interface WireDaySegments {
-  date: string;
-  projects: Array<{ project: string; name: string; sessions: WireDaySession[]; own: WireDayOwn[] }>;
-}

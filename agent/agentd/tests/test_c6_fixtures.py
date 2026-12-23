@@ -213,14 +213,13 @@ class C6SchemaTest(unittest.TestCase):
     seeded_arrays = {
         "agent-goals.json": ("goals",),
         "agent-interactions.json": ("requests",),
-        "agent-jobs.json": ("jobs",),
         "agent-tasks.json": ("tasks",),
         "attention-summary.json": ("items",),
         "commitments.json": ("commitments",),
         "conversations.json": ("conversations",),
         "conversations-turns.json": ("turns",),
         "desktop-presence.json": ("sessions",),
-        "episodes.json": ("episodes", "episodes[].threads"),
+        "episodes.json": ("episodes",),
         "history.json": ("turns",),
         "integration-memory.json": ("facts",),
         "integration-motions.json": ("phrases",),
@@ -346,7 +345,7 @@ class C6SchemaTest(unittest.TestCase):
                            episode_id=str(episode), run_id="run-1", job_id=jobs.list()[0]["job_id"])
         # /agent/tasks/:task_id names a canonical task, not the work log card /memory/tasks/:task_id names.
         canonical = {"task_id": "task:" + "a" * 32}
-        self.route_params = {"/agent/tasks/:task_id/steps": canonical, "/agent/tasks/:task_id/files": canonical,
+        self.route_params = {"/agent/tasks/:task_id/steps": canonical,
                              "/agent/runs/:run_id/items": {"run_id": "run-1"},
                              "/characters/:character_id/mod-settings": {"character_id": server.character},
                              "/characters/:character_id/profile": {"character_id": server.character}}
@@ -514,7 +513,7 @@ class C6SchemaTest(unittest.TestCase):
         fixture = FIXTURES / "observation-state-unauthorized.json"
         self.assertEqual(real, json.loads(fixture.read_text(encoding="utf-8")))
 
-    def test_state_and_presence_idle_and_running_match_schemas(self):
+    def test_presence_idle_and_running_matches_schemas(self):
         controller = self.server.character_agent
         # Retire the seeded question before testing an active tool run and then idle.
         controller.interactions.invalidate(run_ids=["run-1"])
@@ -527,11 +526,13 @@ class C6SchemaTest(unittest.TestCase):
                     controller.store.finish("wire-run", "cancelled")
                     self.server.registry.sessions.clear()
                 controller.refresh_presentation()
-                for path, stem, key in (("/state", "state", "focus"), ("/desktop/presence", "desktop-presence", "role")):
-                    status, real = self.get(path, UI)
-                    self.assertEqual(status, 200)
-                    self.assertEqual(real[key]["state"], "idle" if idle else "running_tool")
-                    self.assert_schema(stem + ("-idle" if idle else "") + ".json", {key: real[key]} if idle else real)
+                status, real = self.get("/desktop/presence", UI)
+                self.assertEqual(status, 200)
+                self.assertEqual(real["role"]["state"], "idle" if idle else "running_tool")
+                if idle:
+                    self.assert_schema("desktop-presence-idle.json", {"role": real["role"]})
+                else:
+                    self.assert_schema("desktop-presence.json", real)
 
     def get(self, path, token):
         return self.send("GET", path, token)

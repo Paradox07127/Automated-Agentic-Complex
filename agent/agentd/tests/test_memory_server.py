@@ -219,7 +219,7 @@ class ChangedSourceTest(MemoryServerCase):
         row = self.row(said["line_id"])
         self.assertEqual((row["state"], row["user_text"], row["reply"]), ("cancelled", "", ""))
         self.assertEqual(self.request("GET", "/history")[1]["turns"][0]["turn_id"], said["line_id"])
-        self.assertEqual(self.request("DELETE", "/memory?scope=history"), (200, {"facts_deleted": 0, "history_deleted": 1}))
+        self.assertEqual(self.request("DELETE", "/memory?scope=history"), (200, {"facts_deleted": 0}))
         with closing(open_store(self.db)) as db:
             self.assertEqual(history_rows(History(db, character_id=None)), [])
 
@@ -348,7 +348,7 @@ class UninstallCleanupTest(MemoryServerCase):
         self.assertEqual(self.request("DELETE", path), (200, body["cleanups"][0]))
         self.assertEqual(self.request("DELETE", self.scope), (200, {"cleanups": []}))
         self.assertEqual(self.request("DELETE", "/memory?scope=facts&owner=shared"),
-                         (200, {"facts_deleted": 1, "history_deleted": 0}))
+                         (200, {"facts_deleted": 1}))
         self.assertEqual(self.fact_ids(), {"profile", "aster"})
 
     def test_reinstall_with_identical_bytes_and_retaining_removal_expire_the_old_intent(self):
@@ -382,7 +382,7 @@ class UninstallCleanupTest(MemoryServerCase):
         self.assertEqual(self.request('DELETE', self.scope + '&character=shared')[0], 400)
         archive = '/memory?scope=character_facts&character=shared'
         self.assertEqual(self.request('DELETE', archive + '&owner=shared')[0], 400)
-        self.assertEqual(self.request('DELETE', archive), (200, {'facts_deleted': 1, 'history_deleted': 0}))
+        self.assertEqual(self.request('DELETE', archive), (200, {'facts_deleted': 1}))
         self.assertEqual(self.fact_ids(), {'profile', 'aster', 'global'})
 
 
@@ -512,7 +512,7 @@ class DerivedFactsTest(MemoryServerCase):
                                     None, owner=owner, by="pipeline")
             self.memory.db.commit()
         self.assertEqual(self.request("DELETE", f"/memory?scope=facts&owner={mine}"),
-                         (200, {"facts_deleted": 2, "history_deleted": 0}))
+                         (200, {"facts_deleted": 2}))
         self.assertEqual({f["fact_id"] for f in self.facts()}, {"theirs", "common"})
         self.assertEqual(self.deleted(), set())  # no other fact is retracted along with them
         self.assertEqual([e["id"] for e in self.episodes.between(0, self.now)], [int(shared.split(":")[1].split("@")[0])])

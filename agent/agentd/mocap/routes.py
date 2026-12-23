@@ -48,11 +48,12 @@ def route(h, method, path):
         h.json(503, {"error": "no_mocap"})
         return True
     if clip is not None:
-        found, part = svc.store.get(clip[1]), ("meta", "keys", "face").index(clip[2])
-        if found is None or found[part] is None:
+        found = svc.store.get(clip[1])
+        if found is None:
             h.json(404, {"error": "unknown_mocap_clip"})
         else:
-            h.send_bytes(found[part], "application/octet-stream" if clip[2] == "keys" else "application/json")
+            h.send_bytes(*((found[1], "application/octet-stream") if clip[2] == "keys" else
+                           (found[0], "application/json")))
     elif path == "/mocap/health":
         h.json(200, svc.health())
     elif path == "/mocap/capture":

@@ -31,7 +31,8 @@ def stored(session):
 def seed_worklog(server, db):
     work = server.worklog = WorkLog(db, lambda: server.character, clock=lambda: 1793808000)
     card = fixture('tasks')['tasks'][0]
-    work.upsert_task({**card, 'status_authority': 'inferred', 'requires': []})
+    work.upsert_task({**card, 'goal_authority': 'inferred', 'status_authority': 'inferred', 'blockers': [],
+                      'first_at': card['last_at'], 'requires': []})
     session = fixture('sessions')['sessions'][0]
     ident = work.add_segment(session['kind'], 'session-1', session['start'], session['end'],
                              input_sha256='fixture', requires=[], sources=['source-1'],
@@ -93,9 +94,11 @@ class WorklogHTTPTest(unittest.TestCase):
         path = f'/memory/tasks/{self.task_id}'
         status, card = self.request('PATCH', path, {'expected_revision': 1, 'goal': '保留会话', 'status': 'done', 'title': '已恢复'})
         self.assertEqual(status, 200)
-        self.assertEqual((card['goal_authority'], card['edited'], card['revision']), ('user_corrected', True, 2))
+        self.assertEqual(card['revision'], 2)
         self.assertEqual((card['title'], card['goal'], card['status']), ('已恢复', '保留会话', 'done'))
-        self.assertEqual(self.work.tasks()[0]['status_authority'], 'user_corrected')
+        [stored] = self.work.tasks()
+        self.assertEqual((stored['goal_authority'], stored['status_authority'], stored['edited']),
+                         ('user_corrected', 'user_corrected', True))
         self.assertEqual(self.request('PATCH', path, {'expected_revision': 1, 'title': '覆盖'}),
                          (409, {'error': 'revision_conflict', 'task': card}))
         self.assertEqual(self.request('PATCH', '/memory/tasks/missing', {'expected_revision': 1, 'title': '未知'})[0], 404)

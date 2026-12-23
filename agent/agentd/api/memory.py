@@ -175,11 +175,10 @@ class MemoryMixin:
             cleared, said = memory.references(scope, owner)
             facts = memory.clear(scope, owner)
             self.server._memories_changed(cleared, deleted=True, said=list(said))
-        history = 0
         if scope != "facts":
-            history = self.server.clear_history()
+            self.server.clear_history()
         checkpoint(memory)
-        self.json(200, {"facts_deleted": facts, "history_deleted": history})
+        self.json(200, {"facts_deleted": facts})
 
     def _uninstalled_character_delete(self, query):
         character, intent = query.get("character", []), query.get("intent", [])

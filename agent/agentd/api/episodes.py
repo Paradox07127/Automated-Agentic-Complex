@@ -6,34 +6,16 @@ from urllib.parse import parse_qs, urlparse
 from api.observation import GONE_EPISODE
 from infra.store import checkpoint
 from personal.episodes import Episodes
-from sessions import threads
 from infra.localtime import wall
 
 EPISODE_ID = re.compile(r"[0-9]{1,18}")
-DAY_THREADS = 6
+EPISODE_FIELDS = ("id", "title", "description", "apps", "hosts", "presence", "edited", "outcome")
 RUN_KINDS = ("memory_extract", "observation_interpret", "observation_vision", "user_vision", "proactive_decide", "facing_decide", "observation_brief", "review", "conversation")
 
 
 def _episode_json(episode):
-    number = {}
-    for thread in episode['threads']:
-        for ref in thread.get('evidence', []):
-            number.setdefault(ref, len(number) + 1)
-    episode = {**episode, 'threads':[{**t,'source_ids':t.get('evidence',[]),
-        'evidence':[number[v] for v in t.get('evidence',[])]} for t in episode['threads']]}
-    defaults = {"session": None, "status": None, "progress": None, "topic": None, "blocked": None,
-                "subject": None, "goal": None, "outcome": None,
-                "evidence": [], "source_ids": [], "constraints": [], "decisions": [], "unresolved": [],
-                "next_steps": [], "requires": [], "scope_ids": []}
-    episode = {**episode, "threads": [{**defaults, **thread} for thread in episode["threads"]]}
-    return {**episode, "start": wall(episode["start"]), "end": wall(episode["end"]),
-            "created_at": wall(episode["created_at"])}
-
-
-def _thread_json(thread):
-    status = thread["status"] if thread["status"] in threads.STATES else None
-    return {"session": thread["session"], "status": status,
-            "progress": thread["progress"] if status not in (None, "done") else None}
+    return {**{key: episode[key] for key in EPISODE_FIELDS}, "start": wall(episode["start"]),
+            "end": wall(episode["end"])}
 
 
 class EpisodesMixin:
@@ -53,12 +35,8 @@ class EpisodesMixin:
         allowed = lambda row: controller._permitted('episodes',row) if controller else self.server.page_text_allowed()
         rows = [_episode_json(e) for e in episodes.day(date) if allowed(e)]
         if controller is None and not self.server.page_text_allowed():
-            return self.json(200, {'date':day,'enabled':False,'episodes':[],'threads':[]})
-        work = self.server.worklog
-        summaries = [row for row in (work.sessions_on(day) if work is not None and controller else [])
-                     if row["state"] == "completed" and controller._permitted("sessions", row)]
-        merged = threads.merge(threads.summary_rows(summaries))[:DAY_THREADS]
-        self.json(200, {"date": day, "enabled": True, "episodes": rows, "threads": [_thread_json(t) for t in merged]})
+            return self.json(200, {'date':day,'enabled':False,'episodes':[]})
+        self.json(200, {"date": day, "enabled": True, "episodes": rows})
 
     def _episode_evidence(self, raw_id):
         server = self.server

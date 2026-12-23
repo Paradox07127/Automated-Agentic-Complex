@@ -148,7 +148,6 @@ const episode = (n: number, start: [number, number], end: [number, number], titl
   id: n,
   start: isoAt(...start),
   end: isoAt(...end),
-  created_at: isoAt(...end),
   title,
   outcome: null,
   apps,

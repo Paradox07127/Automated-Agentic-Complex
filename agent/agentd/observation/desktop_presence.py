@@ -338,7 +338,7 @@ def snapshot(server, now=None):
     observation_paused = server.observation_paused()
     proactive = plugins.on('light_ai') and server.interaction.proactive_speech and server.gate.enabled
     return {'sampled_at': now, 'character_id': character_id, 'role': role,
-            'sessions': sessions[:SESSIONS_SHOWN], 'additional_sessions': max(0, len(sessions) - SESSIONS_SHOWN),
+            'sessions': sessions[:SESSIONS_SHOWN],
             'pending': pending, 'ritual': ritual, 'agent': agent_state({'sessions': work}, waiting, ended, now),
             'focus': server.focus.presence(), 'proactive_speech': proactive,
             'thought': thoughts.latest() if proactive and thoughts is not None else None,

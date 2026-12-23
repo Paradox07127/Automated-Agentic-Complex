@@ -52,7 +52,6 @@ export interface WireComponentEntry {
   publisher: string;
   revoked: string | null;
   installable: boolean;
-  installed_version: string | null;
 }
 
 /** `fraction`: the archive's share on disk while downloading; `reason` once failed. */

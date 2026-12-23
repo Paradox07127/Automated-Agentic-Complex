@@ -51,8 +51,6 @@ export interface MocapHealth extends MocapSource {
   service_backend?: string;
   available_backends?: string[];
   device?: string;
-  weights_ready?: boolean;
-  face_ready?: boolean;
   busy?: boolean;
   reason?: string;
 }
@@ -87,7 +85,7 @@ export interface AcpAgent {
   version: string | null;
   source: 'local' | 'npx' | 'uvx';
   command: string[];
-  probe: { ok: boolean; agent_info: unknown; auth_methods: Array<{ id?: string; name?: string; _meta?: Record<string, unknown> }> | null; error: string | null } | null;
+  probe: { ok: boolean; auth_methods: Array<{ id?: string; name?: string; _meta?: Record<string, unknown> }> | null; error: string | null } | null;
   /** The kernel that runs this harness directly; settings offer it instead of the bridge. */
   native_backend: 'claude' | 'codex' | null;
 }
