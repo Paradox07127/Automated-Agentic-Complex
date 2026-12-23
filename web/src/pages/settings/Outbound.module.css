@@ -147,10 +147,6 @@
   display: none;
 }
 
-.foot {
-  margin-top: var(--ef-sp-12);
-}
-
 /* Narrow: the columns stack as three sections in their order, and each reading names its service. */
 @container setp (max-width: 1040px) {
   .flow {
