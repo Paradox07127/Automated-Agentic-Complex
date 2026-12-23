@@ -121,7 +121,7 @@ export class CollaborationPanel {
   private sharedVoice = false;
   private receiving = false;
   private rest: 'dormant' | 'waking' | 'reconnecting' | 'awake' = 'awake';
-  private scope: CollaborationState['scope'] = 'window';
+  private scope: CollaborationState['scope'] = 'display';
   private handoff: Promise<boolean> | null = null;
   private recording = '';
   private serial = 0;
@@ -263,7 +263,7 @@ export class CollaborationPanel {
   /** What the user just asked for in the bar was not taken. */
   private refused(code: string) { this.post(code, undefined, 'refused'); }
 
-  show(id: string | null, desktop: boolean, standby = false) {
+  show(id: string | null, scope = this.scope, standby = false) {
     const old = this.win;
     this.dictation?.cancel();
     this.dictation = undefined;
@@ -281,7 +281,7 @@ export class CollaborationPanel {
     this.handoff = null;
     this.receiving = this.ready = false;
     this.rest = 'awake';
-    this.scope = desktop ? 'desktop' : 'window';
+    this.scope = scope;
     this.voice(false);
     this.pending = undefined;
     old?.destroy();

@@ -69,7 +69,7 @@ export type PanelSide = 'left' | 'right' | 'above' | 'below' | 'corner' | 'menub
 
 export interface CollaborationState {
   on: boolean;
-  scope: 'display' | 'desktop' | 'window';
+  scope: 'display' | 'window';
   phase: 'idle' | 'starting' | 'waiting' | 'sharing' | 'listening' | 'transcribing' | 'responding' | 'acting'
     | 'review' | 'manual' | 'paused' | 'stopped' | 'failed' | 'dormant' | 'waking' | 'reconnecting';
   receiving: boolean;

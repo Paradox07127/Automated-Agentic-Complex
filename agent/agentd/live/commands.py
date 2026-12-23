@@ -147,6 +147,10 @@ def _valid(op, a, size):
         return n == 1 and isinstance(a[0], str) and len(a[0]) <= 253
     if op in ("say", "insert", "check"):
         return n == 1 and _text(a[0], {"insert": 4000, "say": 600}.get(op, 100))
+    if op == "display":
+        return n == 1 and type(a[0]) is int and a[0] > 1
+    if op == "look" and not n:
+        return size == (0, 0)
     if op in ("look", "walk", "unit", "move"):
         return n in (2, 3) and _point(*a[:2], size) and (n == 2 or _number(a[2]) and 0 < a[2] <= 10000)
     if op in ("click", "fill") and n == 1:
@@ -291,7 +295,7 @@ class Lines:
                             cause = "invalid_key"
                         elif op not in ACTIONS and op not in SHAPES and op not in PAGE_LAYOUTS and op not in (
                                 "say", "site", "tool", "uncertain", "lookup", "settings", "table", "check", "handoff", "more",
-                                "look", "walk", "unit", "move", "point", "erase"):
+                                "look", "display", "walk", "unit", "move", "point", "erase"):
                             cause = "unknown_command"
                         if self.read_only and not commands and not first and not prefixed and (op in SHAPES or op in PAGE_LAYOUTS):
                             commands.append(Command("skipped", (), self.seq, self.revision, cause, self.line))

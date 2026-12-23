@@ -28,7 +28,7 @@ export function installCollaboration() {
     const headline = () => {
       const dot = get('b');
       const text = offline ? (restart.disabled ? labels.connecting : labels.notSharing) : resting ? labels[resting]
-        : scope === 'display' ? labels.onDisplay : scope === 'desktop' ? labels.onDesktop : labels.onWindow;
+        : scope === 'display' ? labels.onDisplay : labels.onWindow;
       dot.toggleAttribute('data-wait', offline || !receiving);
       dot.setAttribute('aria-label', text);
       dot.title = text;

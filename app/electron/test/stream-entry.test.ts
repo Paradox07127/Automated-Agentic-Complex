@@ -10,7 +10,7 @@ import type { FakeAnswer } from './fake-helper.ts';
 function setup(f: { consented?: boolean; accept?: boolean } = {}) {
   const calls: unknown[] = [];
   const s = { grant: true, saved: true, enabled: true, consented: f.consented ?? true, accept: f.accept ?? true,
-    scope: 'display' as 'display' | 'window' | 'desktop', hold: Promise.resolve(), asked: Promise.resolve() };
+    scope: 'display' as 'display' | 'window', hold: Promise.resolve(), asked: Promise.resolve() };
   const entry = collaborationEntry({
     client: { json: async (_, path, body) => {
       if (path === '/live/key') return { status: 200, body: { has_key: s.saved } };
@@ -41,7 +41,7 @@ test('a start sends the saved scope without a question; revoked grants or a conc
   s.saved = true;
   await entry('focus');
   await entry('start');
-  assert.deepEqual(calls, ['disabled', 'key', 'focus', ['/live/start', { scope: 'display', fps: 30, video: false }]]);
+  assert.deepEqual(calls, ['disabled', 'key', 'focus', ['/live/start', { scope: 'display' }]]);
   calls.length = 0;
   s.grant = false;
   await entry('start');
@@ -57,7 +57,7 @@ test('a start sends the saved scope without a question; revoked grants or a conc
   await old;
   s.scope = 'window';
   await entry('start');
-  assert.deepEqual(calls, [['/live/stop', undefined], ['/live/start', { scope: 'window', fps: 30, video: false }]]);
+  assert.deepEqual(calls, [['/live/stop', undefined], ['/live/start', { scope: 'window' }]]);
 });
 
 test('the first start shows one notice for the saved scope; declining starts nothing and accepting is kept', async () => {
@@ -65,11 +65,11 @@ test('the first start shows one notice for the saved scope; declining starts not
   await entry('start');
   assert.deepEqual(calls, ['notice:display']);
   s.accept = true;
-  s.scope = 'desktop';
+  s.scope = 'window';
   await entry('start');
   await entry('start');
-  assert.deepEqual(calls, ['notice:display', 'notice:desktop', 'consent', ['/live/start', { scope: 'desktop', fps: 30, video: false }],
-    ['/live/start', { scope: 'desktop', fps: 30, video: false }]]);
+  assert.deepEqual(calls, ['notice:display', 'notice:window', 'consent', ['/live/start', { scope: 'window' }],
+    ['/live/start', { scope: 'window' }]]);
 });
 
 test("the main window's stop while the first notice is open cancels that start, even when the notice is then accepted", async () => {
@@ -87,7 +87,7 @@ test("the main window's stop while the first notice is open cancels that start, 
 });
 
 test('a page may not send the start itself: the route is the host\'s alone', () => {
-  const checked = checkRequest(new RouteTable(routes), 'main', 'POST', '/live/start', { scope: 'display', fps: 30, video: false });
+  const checked = checkRequest(new RouteTable(routes), 'main', 'POST', '/live/start', { scope: 'display' });
   assert.deepEqual(checked, { ok: false, reply: { status: 0, body: null, error: { code: 'surface_not_allowed', detail: 'main' } } });
 });
 
@@ -99,5 +99,5 @@ test('a restart from a timed-out panel cannot revive a closed session', async ()
   assert.deepEqual(calls, []);
   visible = true;
   await entry('start', resume);
-  assert.deepEqual(calls, [['/live/start', { scope: 'display', fps: 30, video: false }]]);
+  assert.deepEqual(calls, [['/live/start', { scope: 'display' }]]);
 });

@@ -122,9 +122,8 @@
       "gpt-realtime-2.1": "Realtime 2.1"
     },
     "live_scope": {
-      "display": "Pointer display",
-      "window": "Current window",
-      "desktop": "All displays"
+      "display": "Whole screen",
+      "window": "Current window"
     },
     "stay_mode": {
       "stay": "Stay in Place",

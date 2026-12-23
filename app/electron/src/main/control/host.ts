@@ -29,6 +29,8 @@ export interface ControlPorts {
   /** `control.listen`'s endpoint (common/agentd.ts `controlEndpoint`). */
   endpoint: string;
   sharedCrop?(target: ControlTarget): Promise<string | null>;
+  /** The collaboration works on this window of another display, which is not in front yet: its first action brings it there. */
+  behind?(target: ControlTarget): boolean;
   /** config.json's `screen_reading` and `computer_use` plug-ins now; both off while config.json fails to load. */
   enabled(): ControlEnabled;
   /** `<agentd_state_dir>/blacklist.json`'s rules now. */
@@ -639,7 +641,8 @@ export class ControlHost {
     const actionId = this.ports.newId();
     if (streaming) {
       this.writer = session;
-      helperParams.streaming = true;
+      // With it the helper refuses a window that is not in front.
+      if (!this.ports.behind?.(target)) helperParams.streaming = true;
     }
     // Retire the grant before entering native code. A reply lost in transit never makes it reusable.
     if (streaming) this.dropObservations(o => o.session === session);

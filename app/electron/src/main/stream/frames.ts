@@ -1,6 +1,6 @@
 // One resident track per selected source. Another consumer never broadens its view.
 import { browserState, mayBePrivate, sampleKnown, type AttentionSample, type BlacklistRules, type Rect } from '../../common/attention.ts';
-import { contains, extent, overlaps, type MediaReader, type MotionRequest, type Part, type Picture, sameBounds, type SourceTile } from '../../common/capture.ts';
+import { contains, overlaps, type MediaReader, type MotionRequest, type Part, type Picture, sameBounds, type SourceTile } from '../../common/capture.ts';
 import { readGate } from '../../common/capture-rules.ts';
 import type { ControlTarget } from '../../common/computer-control.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
@@ -11,9 +11,35 @@ export interface DesktopFrame {
   picture: Picture;
   gap?: boolean;
   screens: Rect[];
-  bounds: Rect;
   target: { pid: number; windowId: number; bounds: Rect } | null;
+  /** The large view is the display the model chose. */
+  chosen: boolean;
 }
+
+/** The front window's app and, of a browser, its tab's host. */
+export type OnlyWindow = (front: { bundleId: string | null; urlHost: string | null }) => boolean;
+
+export interface ShareOptions {
+  /** Pixels of a picture's long side at most. */
+  side: number;
+  /** Only the front window shows, once this allows it; null shows whole displays. */
+  only: OnlyWindow | null;
+  /** The bounds of the display the model chose as the large view; null: the one under the pointer. */
+  chosen(): Rect | null;
+  /** A request runs: pictures come faster and the large view stays. */
+  busy(): boolean;
+}
+
+export interface Share {
+  stop(): void;
+  /** The next picture is read now. */
+  refresh(): void;
+}
+
+/** Pictures read a second from a display's track at most. */
+const TRACK_FPS = 10;
+/** Between two pictures while a request runs, and while the session waits for one. */
+const BUSY_MS = 100, IDLE_MS = 500;
 
 interface Ports {
   reader: MediaReader;
@@ -33,7 +59,10 @@ interface Ports {
   uncaptured(windowIds: number[]): number[];
   /** The system leaves her player surface out of every capture, Chromium's tracks too (Windows display affinity). */
   avatarExcluded(): boolean;
+  /** Motion capture is not to read the screen: agentd's screen intake is paused. */
   paused(): boolean;
+  /** She is hidden: nothing is shared. */
+  hidden(): boolean;
   front(): AttentionSample | null;
   // The panel may briefly take focus while the user types their request.
   panelFocused(): boolean;
@@ -76,6 +105,8 @@ function minus(r: Rect, cut: Rect): Rect[] {
 }
 
 interface Snapshot {
+  /** Why the front window does not show; '' when it does, is ours, or is not the app looked for. */
+  refusal: string;
   /** Taken while the panel held the focus, under `barFocusSafe` in place of `focusClear`. */
   panel: boolean;
   page: string | null;
@@ -85,6 +116,8 @@ interface Snapshot {
   whole: Rect[];
   blocked: Rect[];
   allowed: Rect[] | undefined;
+  /** `allowed` is the front window and what its app shows over it: a menu that opens there is no other view. */
+  only: boolean;
   target: DesktopFrame['target'];
   windows: Listed;
   /** The front browser window's tab; null unless the rules let the window show, so a refused one is read again each time. */
@@ -140,11 +173,26 @@ function showing(windows: Listed, i: number, refused: number[]): Rect[] {
   return shows;
 }
 
-/** `known`: an earlier answer, used in place of a new read while the same window with the same title is in front. A read
- *  can start a process. */
-async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, known: FrontTab | null = null, retryCanvas = true): Promise<Snapshot> {
-  // Paused before the titled window list is read; checked again after it.
-  if (p.paused()) throw new Error('paused');
+/** The points `a` and `b` share. */
+function area(a: Rect, b: Rect) {
+  return Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) *
+    Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+}
+
+interface Look {
+  retained?: DesktopFrame['target'];
+  /** An earlier answer, used in place of a new read while the same window with the same title is in front. A read can
+   *  start a process. */
+  known?: FrontTab | null;
+  only?: OnlyWindow | null;
+  /** The display the target is on; without it the target is the front window. */
+  on?: Rect | null;
+}
+
+async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snapshot> {
+  const { retained, known, only, on } = look;
+  // Hidden before the titled window list is read; checked again after it.
+  if (p.hidden()) throw new Error('paused');
   const canvas = p.drawing(), barFocused = p.panelFocused();
   const [list, signals] = await Promise.all([
     p.helper.request('windows.list', { include_titles: true }),
@@ -153,13 +201,13 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, known
   const sample = p.front();
   // The panel took or gave back the focus during the reads: neither check answers for now; the caller reads again.
   if (barFocused !== p.panelFocused()) throw Object.assign(new Error('paused'), { refocused: true });
-  if (!sample || p.paused() || sample.locked || sample.asleep || sample.secureInput || !signals || !list.ok) throw new Error('paused');
+  if (!sample || p.hidden() || sample.locked || sample.asleep || sample.secureInput || !signals || !list.ok) throw new Error('paused');
   const listed = listWindows(list.result);
   if (!listed.length || listed.length !== list.result.windows.length) throw new Error('paused');
   const drawing = p.drawing(), own = p.ownPids();
   // Closing the click overlay can race the window list. Never exempt a stale window id,
   // and never use that mismatched list to decide that a window disappeared.
-  if (retryCanvas && canvas !== drawing) return snapshot(p, retained, known, false);
+  if (retryCanvas && canvas !== drawing) return snapshot(p, look, false);
   const { windows, avatar } = apart(p, listed, drawing);
   const front = sample.front;
   const frontTitle = windows.find(w => w.pid === front?.pid && w.windowId === front.windowId)?.title;
@@ -168,7 +216,7 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, known
     ? browserState(front.bundleId, await p.helper.request('browser.front_tab', { app_id: front.bundleId }), front.windowId)
     : { host: null, incognito: false };
   const rules = p.blacklist(), blocked: Rect[] = [], visible: Rect[] = [], refused: number[] = [];
-  let target: DesktopFrame['target'] = null;
+  let target: DesktopFrame['target'] = null, refusal = '';
   for (const [i, w] of windows.entries()) {
     const focused = w.windowId === front?.windowId && w.pid === front.pid;
     const gate = readGate({ window: { windowId: w.windowId, pid: w.pid, app: w.appName, title: w.title,
@@ -177,23 +225,39 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, known
     { purpose: 'live', rules, ownPids: own, screenOff: false, paused: false, redact: false });
     if (gate.refusal || (!w.appId && !w.appName)) {
       refused.push(i);
-      if (!own.includes(w.pid)) blocked.push(w.bounds);
+      if (own.includes(w.pid)) continue;
+      blocked.push(w.bounds);
+      if (focused) refusal = gate.refusal ?? 'no_app';
     } else {
       visible.push(w.bounds);
-      if (focused || (retained?.pid === w.pid && retained.windowId === w.windowId && p.panelFocused())) target = { pid: w.pid, windowId: w.windowId, bounds: w.bounds };
+      const kept = retained?.pid === w.pid && retained.windowId === w.windowId;
+      // On the chosen display: the front window, else the one worked on, else the topmost.
+      if (on ? 2 * area(w.bounds, on) >= area(w.bounds, w.bounds) && (!target || focused || kept && target.windowId !== front?.windowId)
+        : focused && (!only || only({ bundleId: w.appId, urlHost: tab.host })) || kept && p.panelFocused()) {
+        target = { pid: w.pid, windowId: w.windowId, bounds: w.bounds };
+      }
     }
   }
+  const closed = refused.map(i => windows[i].bounds);
+  if (only) {
+    // The front window alone, with its app's own windows over it (a menu, a sheet).
+    const at = windows.findIndex(w => w.windowId === target?.windowId && w.pid === target.pid);
+    const shown = windows.flatMap((w, i) => target && i <= at && w.pid === target.pid && !refused.includes(i) &&
+      overlaps(w.bounds, target.bounds) ? [i] : []);
+    visible.splice(0, visible.length, ...shown.map(i => windows[i].bounds));
+    refused.splice(0, refused.length, ...windows.flatMap((w, i) => !shown.includes(i) && visible.some(v => overlaps(w.bounds, v)) ? [i] : []));
+    blocked.length = 0;
+  }
   const leftOut = p.uncaptured([...avatar ? [avatar.windowId] : [], ...refused.map(i => windows[i].windowId)]);
-  const masks = ownMasks(p, avatar && !leftOut.includes(avatar.windowId) ? avatar : null), whole = [...masks];
+  const masks = ownMasks(p, avatar && !leftOut.includes(avatar.windowId) ? avatar : null), whole = [...masks, ...closed];
   for (const i of refused) {
-    whole.push(windows[i].bounds);
     if (!leftOut.includes(windows[i].windowId)) masks.push(...showing(windows, i, refused));
   }
   // This key never leaves the shell. A changed tab must retire the old view even in the same browser window.
   const page = front && mayBePrivate(front.bundleId) ? JSON.stringify([tab.host, front.title, frontTitle]) : null;
   const kept = page !== null && target !== null && target.windowId === front!.windowId && frontTitle
     ? { app: front!.bundleId, windowId: target.windowId, title: frontTitle, state: tab } : null;
-  return { panel: barFocused, masks, whole, blocked, allowed: rules.mode === 'allow' ? visible : undefined, target, windows, page, tab: kept };
+  return { panel: barFocused, masks, whole, blocked, allowed: only || rules.mode === 'allow' ? visible : undefined, only: !!only, refusal, target, windows, page, tab: kept };
 }
 
 /** What whole-screen motion paints over: her figure, our panel and what shows of our windows, or she would follow herself. */
@@ -217,22 +281,23 @@ function motionWindowId(id: string): number | null {
   return m && Number(m[1]);
 }
 
-/** `tile`: only what shows on it counts. */
-function viewKey(id: string, s: Snapshot, tile?: Rect) {
-  const on = (rects?: Rect[]) => tile ? rects?.filter(r => overlaps(r, tile)) : rects;
+function viewKey(id: string, s: Snapshot) {
   // The companion's bubbles are masked on each read. Moving one must never cancel her own reply.
-  return JSON.stringify([id, s.target, on(s.blocked), on(s.allowed), s.page]);
+  return JSON.stringify([id, s.target, s.blocked, s.only ? null : s.allowed, s.page]);
 }
 
 export class FrameHub {
   private readonly p: Ports;
-  private desktop: { tiles: SourceTile[]; fps: number; epoch: number } | null = null;
+  private desktop: { tiles: SourceTile[]; epoch: number } | null = null;
   /** `time`: of the last picture, on the clock of MotionPicture.time; `at`: when it was drawn. */
   private motion: { id: string; stream: string; at: number; time: number; tile: SourceTile | null } | null = null;
   private epoch = 0;
   private opening = Promise.resolve();
   private command = 0;
   private focus: DesktopFrame['target'] = null;
+  private only: OnlyWindow | null = null;
+  /** The display the model chose. */
+  private aside: Rect | null = null;
 
   constructor(p: Ports) { this.p = p; }
 
@@ -245,23 +310,24 @@ export class FrameHub {
     }
     this.opening = this.opening.catch(() => {}).then(async () => {
       if (serial !== this.command) return;
-      await this.p.reader.sources(this.desktop?.tiles.map(t => t.id) ?? [], this.desktop?.fps ?? 30, this.desktop?.epoch ?? null,
+      await this.p.reader.sources(this.desktop?.tiles.map(t => t.id) ?? [], TRACK_FPS, this.desktop?.epoch ?? null,
         this.motion?.id ?? null);
     });
     return this.opening;
   }
 
-  /** `oneDisplay`: only the display under the pointer, at full size; the pointer settling on another one changes the view. */
-  share(fps: number, side: number, send: (frame: DesktopFrame) => Promise<void>, failed: (reason: string) => void,
-    oneDisplay = false): () => void {
+  /** The display under the pointer comes first at full size and the others beside it; the pointer settling on another one
+   *  changes the view while no request runs. With `only`, one window on its display and black around it. */
+  share(o: ShareOptions, send: (frame: DesktopFrame) => Promise<void>, failed: (reason: string) => void): Share {
     const epoch = ++this.epoch;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    this.only = o.only;
+    let timer: ReturnType<typeof setTimeout> | undefined, next: (() => void) | null = null;
     const current = () => epoch === this.epoch;
     const stop = () => {
       if (!current()) return;
       this.epoch++;
       clearTimeout(timer);
-      this.focus = null;
+      this.focus = this.only = this.aside = null;
       this.desktop = null;
       void this.sync().catch(() => {});
     };
@@ -274,91 +340,137 @@ export class FrameHub {
         return tiles.find(t => t.bounds.x === screen.x && t.bounds.y === screen.y);
       };
       let active = under() ?? tiles[0];
-      // One display opens only its own track.
-      const open = () => {
-        this.desktop = { tiles: oneDisplay ? [active] : tiles, fps, epoch };
+      const open = (shown: SourceTile[]) => {
+        this.desktop = { tiles: shown, epoch };
         return this.sync();
       };
-      await open();
-      let last = '', covered = '', force = true, gap = false;
+      await open(o.only ? [active] : tiles);
+      let last = '', covered = '', force = true, gap = false, refused = '', picked = 'null', sent = false;
       let canvas = this.p.drawing();
       let tab: FrontTab | null = null;
       const desktopSnapshot = async (known: FrontTab | null) => {
-        const view = await snapshot(this.p, this.focus, known).catch((e: unknown) => {
-          if (e instanceof Error && e.message === 'paused' && !this.p.paused() &&
+        const read = () => snapshot(this.p, { retained: this.focus, known, only: o.only, on: this.aside });
+        const view = await read().catch((e: unknown) => {
+          if (e instanceof Error && e.message === 'paused' && !this.p.hidden() &&
               (this.p.panelFocused() || (e as { refocused?: boolean }).refocused)) return null;
           throw e;
         });
         if (!view || view.panel !== this.p.panelFocused()) return null;
+        // While the panel holds the focus the page of the browser window worked on cannot be read: the last picture stands.
+        if (view.panel && this.focus && !view.target && view.windows.some(w => w.windowId === this.focus!.windowId)) return null;
         const previous = canvas;
         canvas = this.p.drawing();
         // The compositor can list the old surface after destroy(). Discard that list and
         // sample again next frame. An old id never grants a window permission to be captured.
         if (previous && canvas !== previous && view.windows.some(w => w.pid === process.pid && w.windowId === previous)) {
-          await new Promise(resolve => setTimeout(resolve, Math.ceil(1000 / fps)));
-          if (current()) return snapshot(this.p, this.focus, known);
+          await new Promise(resolve => setTimeout(resolve, BUSY_MS));
+          if (current()) return read();
         }
         return view;
       };
+      const pace = () => o.busy() ? BUSY_MS : IDLE_MS;
       const schedule = (delay: number) => {
-        if (current()) timer = setTimeout(() => void tick().catch(error), delay);
+        if (!current()) return;
+        next = () => {
+          clearTimeout(timer);
+          next = null;
+          void tick().catch(error);
+        };
+        timer = setTimeout(next, delay);
+      };
+      const lost = (reason: string) => {
+        gap = force = true;
+        if (reason && reason !== refused) failed(reason);
+        else if (last) failed('view_changed');
+        last = '';
+        refused = reason;
       };
       const retryAfterPanel = () => {
         // Never reuse an image taken while the user was interacting with our own panel.
         gap = force = true;
-        schedule(Math.ceil(1000 / fps));
+        schedule(BUSY_MS);
       };
       const tick = async () => {
         if (!current()) return;
-        const start = performance.now();
-        active = under() ?? active;
-        if (oneDisplay && this.desktop?.tiles[0] !== active) {
-          await open();
-          if (!current()) return;
-          force = true;
+        const start = performance.now(), wait = () => schedule(Math.max(0, pace() - (performance.now() - start)));
+        const chosen = o.chosen(), wanted = chosen && tiles.find(t => sameBounds(t.bounds, chosen));
+        if (JSON.stringify(chosen) !== picked) {
+          // agentd asked for this change and dropped the old view itself.
+          picked = JSON.stringify(chosen);
+          this.focus = null;
+          last = '';
+          sent = false;
+          gap = force = true;
         }
-        const ordered = oneDisplay ? [active] : [active, ...tiles.filter(t => t !== active)];
-        const bounds = extent(ordered.map(s => s.bounds));
-        const before = await desktopSnapshot(tab);
+        this.aside = wanted?.bounds ?? null;
+        if (!o.only) active = wanted ?? ((o.busy() && sent ? null : under()) ?? active);
+        let before;
+        try { before = await desktopSnapshot(tab); } catch (e) {
+          if (!(e instanceof Error) || e.message !== 'paused') throw e;
+          if (!current()) return;
+          lost('paused');
+          return wait();
+        }
         if (!current()) return;
-        if (!before) { retryAfterPanel(); return; }
+        if (!before) return retryAfterPanel();
         tab = before.tab;
-        const shown = oneDisplay ? active.bounds : undefined;
-        const key = viewKey(active.id, before, shown), masks = JSON.stringify(before.masks);
+        if (o.only) {
+          const box = before.target?.bounds;
+          if (!box) {
+            lost(before.refusal && 'blocked:' + before.refusal);
+            return wait();
+          }
+          const holds = (t: SourceTile) => area(t.bounds, box);
+          const holder = tiles.reduce((best, t) => holds(t) > holds(best) ? t : best);
+          if (holder !== active || this.desktop?.tiles[0] !== holder) {
+            active = holder;
+            await open([active]);
+            if (!current()) return;
+            force = true;
+          }
+        }
+        refused = '';
+        const ordered = o.only ? [active] : [active, ...tiles.filter(t => t !== active)];
+        const key = viewKey(active.id, before), masks = JSON.stringify([before.masks, before.allowed]);
         if (last && key !== last) {
           failed('view_changed');
           force = true;
           last = '';
         }
         const picture = await this.p.reader.read({ tiles: ordered, crop: null, masks: before.masks, allowed: before.allowed,
-          side, generation: epoch, purpose: 'desktop', force: force || key !== last || masks !== covered });
+          side: o.side, generation: epoch, purpose: 'desktop', force: force || key !== last || masks !== covered });
         if (!current()) return;
         if (picture) {
           // Whether this picture leaves the shell is decided on a tab read after it was taken.
-          const after = await desktopSnapshot(null);
+          let after;
+          try { after = await desktopSnapshot(null); } catch (e) {
+            if (!(e instanceof Error) || e.message !== 'paused') throw e;
+            if (!current()) return;
+            lost('paused');
+            return wait();
+          }
           if (!current()) return;
           tab = after?.tab ?? null;
-          if (!after || after.panel !== before.panel) { retryAfterPanel(); return; }
-          const cursor = this.p.cursorScreen();
-          if (key !== viewKey(active.id, after, shown) || this.p.paused() || (!this.p.panelFocused() &&
-              (active.bounds.x !== cursor.x || active.bounds.y !== cursor.y))) {
+          if (!after || after.panel !== before.panel) return retryAfterPanel();
+          if (key !== viewKey(active.id, after) || this.p.hidden()) {
             force = true;
             last = '';
             this.focus = null;
             failed('view_changed');
-          } else if (masks !== JSON.stringify(after.masks)) {
+          } else if (masks !== JSON.stringify([after.masks, after.allowed]) || JSON.stringify(o.chosen()) !== picked) {
             // A covered frame is not proof that the target underneath stayed unchanged.
             gap = force = true;
           } else {
             this.focus = after.target;
             last = key;
             covered = masks;
-            await send({ picture, gap, screens: ordered.map(t => t.bounds), bounds, target: this.focus });
+            await send({ picture, gap, screens: ordered.map(t => t.bounds), target: this.focus, chosen: !!wanted });
             gap = force = false;
+            sent = true;
           }
         }
         // The source controls cadence. Never queue a second capture behind an upload.
-        schedule(Math.max(0, Math.ceil(1000 / fps) - (performance.now() - start)));
+        wait();
       };
       await tick();
     };
@@ -368,7 +480,14 @@ export class FrameHub {
       failed(e instanceof Error ? e.message : 'capture_failed');
     };
     void run().catch(error);
-    return stop;
+    return { stop, refresh: () => next?.() };
+  }
+
+  /** `target` is the window on the display the model chose, and not in front yet. */
+  behind(target: { pid: number; windowId: number }): boolean {
+    const front = this.p.front()?.front;
+    return !!this.aside && this.focus?.windowId === target.windowId && this.focus.pid === target.pid &&
+      !(front?.pid === target.pid && front.windowId === target.windowId);
   }
 
   /** The live-mocap sources offered: all but our own windows (source ids in `own`, or of one of our processes), and none
@@ -467,8 +586,8 @@ export class FrameHub {
   // unshared or spanning window requires the native single-window observation instead.
   async control(target: ControlTarget): Promise<string | null> {
     const view = this.desktop;
-    const tile = view?.tiles.find(t => contains(t.bounds, target.frame));
-    if (!view || !tile || this.p.paused()) return null;
+    const tile = view?.tiles.find(t => contains(t.bounds, target.frame)), look = { only: this.only, on: this.aside, retained: this.focus };
+    if (!view || !tile || this.p.hidden()) return null;
     const valid = (s: Snapshot) => {
       const index = s.windows.findIndex(w => w.windowId === target.windowId && w.pid === target.pid);
       return this.desktop === view && view.epoch === this.epoch && index >= 0 && s.target?.windowId === target.windowId
@@ -477,10 +596,10 @@ export class FrameHub {
         && !s.whole.some(b => overlaps(b, target.frame));
     };
     try {
-      if (!valid(await snapshot(this.p))) return null;
+      if (!valid(await snapshot(this.p, look))) return null;
       const shot = await this.p.reader.read({ tiles: [tile], crop: target.frame, masks: [], side: 2560,
         purpose: 'control', generation: view.epoch });
-      return shot && shot.data.length <= 4 * 1024 * 1024 && valid(await snapshot(this.p)) ? shot.data : null;
+      return shot && shot.data.length <= 4 * 1024 * 1024 && valid(await snapshot(this.p, look)) ? shot.data : null;
     } catch { return null; }
   }
 }

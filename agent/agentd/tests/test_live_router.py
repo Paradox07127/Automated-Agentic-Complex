@@ -113,8 +113,7 @@ class SessionRoutingTest(unittest.TestCase):
         s = self.stream(fake, frame=False)
         s.request("不要看屏幕，帮我想个标题", "auto")
         self.assertTrue(support.wait_for(lambda: s.provider.texts == ["不要看屏幕，帮我想个标题"]))
-        self.assertEqual(s.provider.mode, "plain")
-        self.assertNotIn("capture_id", s.live.state())
+        self.assertEqual(s.provider.mode, "blind")
         self.assertEqual(fake.calls, [])
 
     def test_the_router_decides_what_every_other_request_is(self):

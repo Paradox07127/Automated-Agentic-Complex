@@ -22,7 +22,6 @@ export type GoneReason = 'user' | 'window_gone' | 'overlay_lost';
 interface AnnotationOverlayOptions extends OverlayOptions {
   /** Match new inline text to a shared surface once, never on the window poll. */
   matchPage?(list: Annotation[], previous: Annotation[]): Annotation[];
-  mayPlace?(window: RawWindow): boolean;
   screens(): ScreenInfo[];
   /** Her figure in C3 global points; null while she has none. It picks the screen and starts a pointer without `from`. */
   figure(): Box | null;
@@ -157,7 +156,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     const p = { x: at.x, y: this.o.helperY(at.y, 0, this.o.mainHeight()) }, v = this.visible;
     const page = v && globalToPage({ ...p, w: 0, h: 0 }, this.space(v));
     if (page && this.regions.some((r) => within(r, page.x, page.y))) return;
-    const box = boxAt(placeAnnotations(this.visibleMarks(), this.windows).placed, p);
+    const box = boxAt(placeAnnotations(this.list, this.windows).placed, p);
     if (box) this.o.onPressed(box.id);
   }
 
@@ -203,17 +202,9 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     }
   }
 
-  private visibleMarks(): Annotation[] {
-    if (!this.o.mayPlace || !this.windows) return this.list;
-    return this.list.filter(a => {
-      const owner = this.windows!.find(w => w.id === a.window_id);
-      return !owner || this.o.mayPlace!(owner);
-    });
-  }
-
   /** The display of the first annotation placed, else the one under her foot. */
   private screen(): ScreenInfo | undefined {
-    const screens = this.o.screens(), first = placeAnnotations(this.visibleMarks(), this.windows).placed[0];
+    const screens = this.o.screens(), first = placeAnnotations(this.list, this.windows).placed[0];
     const on = first && screenFor(this.placement(first.rect), screens);
     if (on) return on;
     return this.underFoot(this.o.figure(), screens);
@@ -240,7 +231,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     if (!v) return;
     const space = this.space(v);
     const figure = this.o.figure(), start = figure && pointerStart(figure, space.helperY, space.mainHeight);
-    const placed = placeAnnotations(this.visibleMarks(), this.windows, start).placed;
+    const placed = placeAnnotations(this.list, this.windows, start).placed;
     this.targets = placed.filter(a => !a.fading && ['box', 'sketch', 'pointer'].includes(a.kind)).map(a => this.placement(a.rect));
     if (!placed.some(a => a.text)) this.textBoxes = [];
     this.states.send({ annotations: placed.map((a) => pageAnnotation(a, space)), ...(this.style && { style: this.style }) });

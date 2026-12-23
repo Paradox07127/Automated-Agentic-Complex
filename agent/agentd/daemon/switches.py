@@ -227,8 +227,11 @@ class SwitchesMixin:
         until = self.quiet_until
         return until is not None and self.clock() < until
 
+    def hidden(self):
+        return not self.avatar["visible"]
+
     def screen_paused(self):
-        return not self.avatar["visible"] or self.observation_paused()
+        return self.hidden() or self.observation_paused()
 
     def paused_at(self, ts):
         return any(start <= ts <= end for start, end in self._quiets + self._hides)
@@ -261,7 +264,9 @@ class SwitchesMixin:
         self.feed.publish("observation_state", self.observation_state())
 
     def _withdraw_screen(self, reason):
-        self.live.stop(reason)
+        """What reads the screen by itself; a collaboration the user started goes on until she is hidden."""
+        if reason == "hidden":
+            self.live.stop(reason)
         self.guide.clear(reason)
         if self.capture is not None:
             self.capture.withdraw("paused" if reason == "hidden" else reason)

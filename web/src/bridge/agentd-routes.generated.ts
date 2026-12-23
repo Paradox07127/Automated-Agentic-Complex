@@ -2608,13 +2608,12 @@ export interface LiveStateResponse {
   receiving: boolean;
   phase: string;
   pending: number;
-  scope?: 'display' | 'desktop' | 'window';
-  fps?: number;
-  video?: boolean;
+  scope?: 'display' | 'window';
   session_id?: string;
   dormant?: true;
   capture_id?: string;
   capture_source?: string;
+  display?: { x: number; y: number; width: number; height: number };
   capture_error?: string;
   watch_input?: true;
   page_text?: true;
@@ -3685,7 +3684,7 @@ export interface AnnotationPressedRequestRequest { id: string }
 export type LiveKeyRequestRequest = { api_key: string } | { clear_key: true };
 
 /** protocol/C6-agentd-api/schemas/live-start-request.json */
-export interface LiveStartRequestRequest { scope: 'display' | 'desktop' | 'window'; fps: 30 | 60; video: boolean }
+export interface LiveStartRequestRequest { scope: 'display' | 'window' }
 
 /** protocol/C6-agentd-api/schemas/live-input-request.json */
 export interface LiveInputRequestRequest {
@@ -3727,13 +3726,13 @@ export interface LiveFrameRequestRequest {
   width: number;
   height: number;
   window_id: number;
-  window: { x: number; y: number; width: number; height: number };
   captured_at: number;
   regions?: { base_seq: number; changed: string };
   gap?: true;
-  screens?: Array<{ x: number; y: number; width: number; height: number }>;
-  focus?: null | { x: number; y: number; width: number; height: number };
-  views?: Array<{ x: number; y: number; width: number; height: number }>;
+  screens: Array<{ x: number; y: number; width: number; height: number }>;
+  focus: null | { x: number; y: number; width: number; height: number };
+  views: Array<{ x: number; y: number; width: number; height: number }>;
+  chosen?: true;
 }
 
 /** protocol/C6-agentd-api/schemas/context-timeline-request.json */

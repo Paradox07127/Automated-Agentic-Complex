@@ -75,7 +75,7 @@ async function run(c: Command): Promise<unknown> {
   switch (c.op) {
     case 'show': {
       await i18n.changeLanguage('zh-Hans');
-      panel.show('session', false);
+      panel.show('session', 'window');
       const ready = () => (panel as unknown as { ready: boolean }).ready;
       for (let i = 0; i < 400 && !ready(); i++) await new Promise(resolve => setTimeout(resolve, 25));
       return ready();

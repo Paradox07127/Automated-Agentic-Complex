@@ -211,7 +211,6 @@ public final class Session: @unchecked Sendable {
 
     private func stopAll() -> Never {
         ControlListen.stop()
-        WindowStream.shared.shutdown()
         DesktopStream.shared.shutdown()
         exit(0)
     }

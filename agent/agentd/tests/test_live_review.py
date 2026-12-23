@@ -9,7 +9,7 @@ from live.commands import Command
 from live.desktop import View, resolve
 
 BOUNDS = dict(x=0, y=0, width=800, height=600)
-FRAME = dict(width=800, height=600, bounds=BOUNDS)
+FRAME = dict(width=800, height=600, screens=[BOUNDS], views=[BOUNDS], focus=BOUNDS)
 ROLES = {"AXButton": "button", "AXStaticText": "static text", "AXTextField": "text field", "AXSheet": "sheet",
          "AXWindow": "window", "AXGroup": "group", "AXImage": "image", "AXComboBox": "combo box",
          "AXSearchField": "search field", "AXTextArea": "text area", "AXSwitch": "switch", "AXCheckBox": "check box",

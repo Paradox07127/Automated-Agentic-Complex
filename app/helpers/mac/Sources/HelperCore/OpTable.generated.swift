@@ -49,8 +49,8 @@ enum C12Ops {
         Op(name: "ax.watch", platforms: .both, params: Params.axWatch),
         Op(name: "capture.window", platforms: .both, params: Params.captureWindow),
         Op(name: "ocr.recognize", platforms: .both, params: Params.ocrRecognize),
-        Op(name: "stream.start", platforms: .both, params: Params.streamStart),
-        Op(name: "stream.stop", platforms: .both, params: Params.streamStop),
+        Op(name: "stream.start", platforms: .windows, params: Params.streamStart),
+        Op(name: "stream.stop", platforms: .windows, params: Params.streamStop),
         Op(name: "desktop.start", platforms: .mac, params: Params.desktopStart),
         Op(name: "desktop.stop", platforms: .mac, params: Params.desktopStop),
         Op(name: "mic.devices", platforms: .both, params: Params.micDevices),
@@ -981,10 +981,10 @@ enum C12Ops {
         Event(name: "ptt.typed", platforms: .both, op: "ptt.register"),
         Event(name: "speech.download", platforms: .mac, op: "speech.fetch"),
         Event(name: "control.request", platforms: .both, op: "control.listen"),
-        Event(name: "stream.frame", platforms: .both, op: "stream.start"),
+        Event(name: "stream.frame", platforms: .windows, op: "stream.start"),
         Event(name: "desktop.video", platforms: .mac, op: "desktop.start"),
         Event(name: "desktop.ended", platforms: .mac, op: "desktop.start"),
-        Event(name: "stream.ended", platforms: .both, op: "stream.start"),
+        Event(name: "stream.ended", platforms: .windows, op: "stream.start"),
     ]
 
     /// ops.json "secure_keywords" substrings: a node whose role or subrole, or an editable one whose title or

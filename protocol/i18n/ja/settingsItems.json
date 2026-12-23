@@ -122,9 +122,8 @@
       "gpt-realtime-2.1": "Realtime 2.1"
     },
     "live_scope": {
-      "display": "ポインターのある画面",
-      "window": "現在のウィンドウ",
-      "desktop": "すべての画面"
+      "display": "画面全体",
+      "window": "現在のウィンドウ"
     },
     "stay_mode": {
       "stay": "その場に留まる",

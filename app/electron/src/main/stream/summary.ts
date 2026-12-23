@@ -14,7 +14,7 @@ export function collaborationState(s: Record<string, unknown>): CollaborationSta
     ? 'responding' : s.phase === 'yielding' ? 'acting' : phases.find(key => key === s.phase);
   const ended = !on && typeof s.ended === 'string' ? (reasons.has(s.ended) ? s.ended : 'connection_failed') : null;
   return {
-    on, receiving, ended, scope: s.scope === 'desktop' || s.scope === 'display' ? s.scope : 'window',
+    on, receiving, ended, scope: s.scope === 'window' ? 'window' : 'display',
     phase: on ? s.wanted !== true ? 'paused' : phase ?? (receiving ? 'sharing' : 'waiting')
       : s.phase === 'starting' ? 'starting' : ended === null ? 'idle' : ended === 'stopped' ? 'stopped' : 'failed',
     pending: on && s.wanted === true && (phase === 'review' || phase === 'manual') && s.pending === 1 ? 1 : 0,

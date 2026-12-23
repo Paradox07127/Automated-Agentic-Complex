@@ -657,7 +657,7 @@
       "errors": ["permission_denied", "window_gone", "capture_failed", "ocr_unavailable"]
     },
     "stream.start": {
-      "platforms": ["macos", "windows"],
+      "platforms": ["windows"],
       "timeout_ms": 8000,
       "description": "One resident capture of window window_id of process pid, without the cursor, its long side scaled to max_side (default and most: limits max_side), as stream.frame JPEGs at quality (0 to 1, default quality_percent) and at most max_fps a second (above 0, default and most: limits max_fps); out of range is bad_request. The first frame of a target always goes; later ones when the window drew again, a frame held back by max_fps going once its time comes. A frame whose JPEG with its base64 would not fit max_line_bytes is encoded again at a lower quality, then smaller. One stream per helper: a start while one runs moves it onto the new window (replaced true). bad_request, permission_denied and a window_gone of a window that is not listed for pid leave a running stream as it was; a start that fails once capturing begins leaves none, and one that has not begun capturing within start_ms answers timeout (on macOS a second ScreenCaptureKit recorder in another process can hang it). The stream stops at stream.stop, at shutdown and when its window goes, which stream.ended tells. No frame is written to disk.",
       "params": {
@@ -684,7 +684,7 @@
       "events": ["stream.frame", "stream.ended"]
     },
     "stream.stop": {
-      "platforms": ["macos", "windows"],
+      "platforms": ["windows"],
       "timeout_ms": 5000,
       "description": "Stops the stream; stopped is false when none ran. No stream event follows its answer.",
       "params": {"type": "object"},
@@ -1352,7 +1352,7 @@
       }
     },
     "stream.frame": {
-      "platforms": ["macos", "windows"],
+      "platforms": ["windows"],
       "after": ["stream.start"],
       "description": "seq rises across the helper's streams; bounds is the window's as windows.list gives it when the frame was sent; captured_at wall-clock seconds.",
       "data": {
@@ -1396,7 +1396,7 @@
       "data": {"type": "object", "properties": {"display_id": {"type": "integer", "minimum": 1}}, "required": ["display_id"]}
     },
     "stream.ended": {
-      "platforms": ["macos", "windows"],
+      "platforms": ["windows"],
       "after": ["stream.start"],
       "description": "The stream stopped by itself: its window went, or the capture failed. Not sent for stream.stop, a replacing stream.start or shutdown.",
       "data": {

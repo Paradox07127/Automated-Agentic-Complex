@@ -242,7 +242,7 @@ enum InputWatch {
             guard state.live(generation) else { return }
             // With no pid in the event, the app with the keyboard focus; a non-activating panel's app while it has the focus.
             send(kind == "key" ? pid > 0 ? pid : AXReader(pid: 0, limit: AX.probe).element(AX.systemWide, kAXFocusedApplicationAttribute).flatMap(AX.pid)
-                : pointerTarget(window: window) { WindowStream.window($0).map { Int32($0.pid) } })
+                : pointerTarget(window: window) { Windows.owner($0) })
         }
     }
 }

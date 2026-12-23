@@ -946,8 +946,8 @@ inline const std::vector<Op>& ops() {
         {"ax.watch", Platforms::both, params_ax_watch},
         {"capture.window", Platforms::both, params_capture_window},
         {"ocr.recognize", Platforms::both, params_ocr_recognize},
-        {"stream.start", Platforms::both, params_stream_start},
-        {"stream.stop", Platforms::both, params_stream_stop},
+        {"stream.start", Platforms::windows, params_stream_start},
+        {"stream.stop", Platforms::windows, params_stream_stop},
         {"desktop.start", Platforms::mac, params_desktop_start},
         {"desktop.stop", Platforms::mac, params_desktop_stop},
         {"mic.devices", Platforms::both, params_mic_devices},
@@ -993,10 +993,10 @@ inline const std::vector<Event>& events() {
         {"ptt.typed", Platforms::both, "ptt.register"},
         {"speech.download", Platforms::mac, "speech.fetch"},
         {"control.request", Platforms::both, "control.listen"},
-        {"stream.frame", Platforms::both, "stream.start"},
+        {"stream.frame", Platforms::windows, "stream.start"},
         {"desktop.video", Platforms::mac, "desktop.start"},
         {"desktop.ended", Platforms::mac, "desktop.start"},
-        {"stream.ended", Platforms::both, "stream.start"},
+        {"stream.ended", Platforms::windows, "stream.start"},
     };
     return table;
 }

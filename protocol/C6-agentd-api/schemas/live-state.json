@@ -35,15 +35,8 @@
     "scope": {
       "enum": [
         "display",
-        "desktop",
         "window"
       ]
-    },
-    "fps": {
-      "type": "integer"
-    },
-    "video": {
-      "type": "boolean"
     },
     "session_id": {
       "type": "string"
@@ -56,6 +49,32 @@
     },
     "capture_source": {
       "type": "string"
+    },
+    "display": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "additionalProperties": false
     },
     "capture_error": {
       "type": "string"
@@ -93,7 +112,7 @@
       "wanted": false,
       "reason": "no_session",
       "ended": "stopped",
-      "frame_side": 1280,
+      "frame_side": 2560,
       "receiving": false,
       "phase": "stopped",
       "pending": 0,
@@ -120,11 +139,10 @@
       "receiving": false,
       "phase": "waiting",
       "pending": 0,
-      "frame_side": 1280,
-      "scope": "window",
-      "fps": 30,
-      "video": false,
-      "session_id": "b02882780445dcf3b6593e27"
+      "frame_side": 2560,
+      "scope": "display",
+      "session_id": "b02882780445dcf3b6593e27",
+      "capture_id": "6f1d0c2a9b8e7d6c5b4a3f2e"
     }
   ]
 }
