@@ -102,13 +102,30 @@ it('撤销 of a destructive switch turned on asks before it goes off again', asy
   expect(save).toHaveBeenCalledTimes(1);
 });
 
-it('恢复默认 saves the schema defaults: every read switch ends up off', async () => {
+it('恢复默认 puts every setting back but the ones marked to stay, agentd\'s own too', async () => {
   const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-  render(<Harness d={d}><ResetRow /></Harness>);
+  const changed = { login: true, uiLang: 'ja', 'rnd.bloom': false, 'beh.stay': 'stay', n_done: 'silent', voiceProvider: 'openai_speech', update: false };
+  request.mockImplementation((method, p) => Promise.resolve({ status: 200, body: p === '/settings/reset' ? { rows: method === 'GET' ? ['quiet_hours'] : [] } : {} } as never));
+  render(<Harness d={{ ...d, native: { ...d.native, saved: { ...d.native.saved, ...changed } } }}><ResetRow /></Harness>);
   await click(screen.getByRole('button', { name: '恢复默认' }));
+  const ask = screen.getByRole('dialog');
+  expect(ask.textContent).toContain('免打扰时段');
+  expect(sent('POST', '/settings/reset')).toBeUndefined();
+  expect(request.mock.calls.some(([method]) => method === 'POST')).toBe(false);
+  await click(within(ask).getByRole('button', { name: '恢复默认' }));
+  expect(request.mock.calls.filter(([method, p]) => method === 'POST' && p === '/settings/reset')).toHaveLength(1);
+  expect(save.mock.calls).toEqual([[{ wintext: false, web: false, shot: false, n_done: 'card', voiceProvider: 'breeze_cpp', update: true }]]);
+  expect(screen.getByTestId('toast').textContent).toBe('已恢复默认设置');
+});
+
+it('恢复默认 without the background service says which settings it leaves, and resets the rest', async () => {
+  const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+  render(<Harness d={d} agentdOff><ResetRow /></Harness>);
+  await click(screen.getByRole('button', { name: '恢复默认' }));
+  expect(screen.getByRole('dialog').textContent).toMatch(/后台服务未运行.*免打扰时段/);
   await click(within(screen.getByRole('dialog')).getByRole('button', { name: '恢复默认' }));
   expect(save).toHaveBeenCalledWith({ wintext: false, web: false, shot: false });
-  expect(screen.getByTestId('toast').textContent).toBe('已恢复默认设置');
+  expect(request).not.toHaveBeenCalled();
 });
 
 it('deletes all local data only after the confirm, with agentd down too', async () => {
@@ -266,18 +283,6 @@ it('uninstalls the approval hook only after a confirm', async () => {
   expect(sent('POST', '/integrations/hooks/disconnect')).toBeUndefined();
   await click(within(screen.getByRole('dialog')).getByRole('button', { name: '卸载' }));
   expect(sent('POST', '/integrations/hooks/disconnect')).toEqual({ target: 'claude' });
-});
-
-it('恢复这一页的默认值 lists what changes and saves nothing before the confirm', async () => {
-  const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-  const changed = { ...d, native: { ...d.native, saved: { ...d.native.saved, hk_hide: '⌃⌥J' } } };
-  render(<Harness d={changed}><ApplyBar group="keys" /></Harness>);
-  await click(screen.getByRole('button', { name: /恢复这一页的默认值/ }));
-  const ask = screen.getByRole('dialog', { name: '恢复这一页的默认值？' });
-  expect(ask.textContent).toContain('显示或隐藏角色');
-  expect(save).not.toHaveBeenCalled();
-  await click(within(ask).getByRole('button', { name: '恢复默认' }));
-  expect(save.mock.calls.map(([values]) => values)).toEqual([expect.objectContaining({ hk_hide: d.native.rows.hk_hide!.default })]);
 });
 
 describe('hot keys', () => {

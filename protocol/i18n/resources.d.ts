@@ -7266,7 +7266,6 @@ export interface Resources {
       "noModels": "尚未读取模型设置",
       "notSaved": "未能保存「{{what}}」：{{reason}}",
       "savedNeedsRestart": "已保存，{{list}}须重启 Agentic Complex 后生效",
-      "undoStale": "「{{label}}」已被再次修改，未执行撤销",
       "changed": "已更改「{{label}}」",
       "restartFailed": "未能重启后台服务：桌面端无响应",
       "restarting": "后台服务正在重启，完成后改动生效",
@@ -7327,8 +7326,7 @@ export interface Resources {
       "back": "返回",
       "resetNone": "这一页已经是默认值",
       "resetTitle": "恢复这一页的默认值？",
-      "resetCount_other": "将把 {{count}} 项设置恢复为默认值",
-      "resetDone": "已恢复这一页的默认值"
+      "resetCount_other": "将把 {{count}} 项设置恢复为默认值"
     },
     "bandRow": {
       "unread": "尚未读取设置",
@@ -8262,7 +8260,6 @@ export interface Resources {
       "choose": "选择",
       "recheck": "重新检测",
       "goConfigure": "前往配置",
-      "changed": "已更改「{{label}}」",
       "test": "测试",
       "testConnection": "测试连接",
       "testing": "正在测试连接…",
@@ -8515,7 +8512,8 @@ export interface Resources {
       },
       "load": {
         "app": "本应用（{{size}} 个进程）",
-        "note": "CPU 按整机计算。每组首行是小计，下方列出各进程及其上级进程编号。GPU 为估算值，可能有重叠。— 表示无法读取或仍在采样。",
+        "note": "CPU 按整机计算。GPU 为估算值，可能有重叠。— 表示无法读取或仍在采样。",
+        "noteProcesses": "每组首行是小计，下方列出各进程及其上级进程编号。",
         "label": "系统负载",
         "cpu": "处理器",
         "memory": "内存",
@@ -8570,12 +8568,14 @@ export interface Resources {
         "warnCount_other": "将重置 {{count}} 项设置至默认值",
         "turnOn": "将开启：{{names}}",
         "turnOff": "将关闭：{{names}}",
-        "other_other": "另有 {{count}} 项选项将恢复默认值",
-        "note": "保持不变：模型账号、API Key、角色页面设置、登录项及现有对话与记忆记录（除上述关联清除项外）。",
+        "other": "将恢复默认：{{names}}",
+        "note": "保持不变：AI 引擎、账号、API Key 与令牌、服务地址、用量上限、界面语言、开机启动、角色与桌面、画面、排除名单、授权目录，以及对话与记忆（上述关联清除项除外）。",
         "done": "已恢复默认设置",
-        "desc": "交流、功能开关、隐私、快捷键与外观设置恢复默认；模型账号、角色设定与既有记忆不受影响",
+        "desc": "功能开关、语音、通知、隐私、快捷键与外观等恢复默认；账号、服务地址、角色与画面、对话与记忆不受影响",
         "button": "恢复默认",
-        "cantReadCurrent": "未能读取当前设置"
+        "cantReadCurrent": "未能读取当前设置",
+        "noteOffline": "后台服务未运行，她主动说话的方式、免打扰时段、回复语言、联网、提问与审批、历史保留时长和简报设置这次不会恢复。",
+        "failed": "其余设置没能恢复：{{error}}"
       },
       "retention": "数据保留",
       "archiveDesc": "控制运行记录与状态日志的保留期限（7 天趋势图依赖此数据）",
@@ -9694,11 +9694,7 @@ export interface Resources {
         "off": "关闭 {{name}}",
         "words": "plugin feature 功能 开关",
         "wordsOn": "on enable 开启 启用",
-        "wordsOff": "off disable 关闭 停用 禁用",
-        "turnedOn": "已开启「{{name}}」，后台服务将自动重启后生效",
-        "turnedOff": "已关闭「{{name}}」，后台服务将自动重启后生效",
-        "fail": "「{{name}}」没有保存：{{reason}}。可以到功能页手动开关",
-        "goCard": "去功能页"
+        "wordsOff": "off disable 关闭 停用 禁用"
       },
       "assign": {
         "words": "task new assign 新建 派发 任务"

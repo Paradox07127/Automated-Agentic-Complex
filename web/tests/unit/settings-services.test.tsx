@@ -142,14 +142,12 @@ describe('service cards', () => {
     expect(order).toEqual(['tts_api', { voiceProvider: 'gsv_api' }]);
   });
 
-  it('switches at once to an interface that needs nothing more, and back with 撤销', async () => {
+  it('switches at once to an interface that needs nothing more', async () => {
     voice('gsv_api');
     const save = vi.spyOn(bridge().settings, 'save');
     drawCards({ tts_api: url('http://127.0.0.1:9880'), tts_openai: url('http://127.0.0.1:8880') });
     await pickInterface('OpenAI 兼容接口');
     expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'openai_speech' });
-    await click(screen.getByTestId('toast-action'));
-    expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'gsv_api' });
   });
 
   it('asks before an address goes, whose token is deleted with it', async () => {

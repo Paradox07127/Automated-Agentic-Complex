@@ -4,9 +4,11 @@ import i18next from '../i18n';
 import { settingPath } from '../domain/pageTabs';
 import { stoppable as canStop } from '../domain';
 import { RIGHT, rightBlock } from '../pages/home/rightKeys';
+import type { Vals } from '../pages/settings/fields';
+import { entryTarget, groupLabel, searchSettings } from '../pages/settings/registry';
 import { type PluginId, PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { navRoute, pageTitle, type NavTarget, type PageId } from './nav';
-import type { PluginState } from './plugins';
+import { pluginState, type PluginState } from './plugins';
 import type { ActionInput, PluginAction } from './pluginTable';
 import { kernelOff, offReason, PLUGIN_OPEN, pluginBlock, routeBlock, unmetRequires, type Blocked } from './switches';
 import type { CodexOpenDetail } from '../features/codex/types';
@@ -22,6 +24,9 @@ export interface PaletteIndex {
   conversations: readonly WireConversation[];
 }
 
+/** Turns a plug-in on or off as its card on 功能 does, `with` (prerequisites to turn on) saved with it. */
+export interface PluginFlipRequest { kind: 'plugin'; id: PluginId; on: boolean; with: PluginId[] }
+
 export type PaletteRun =
   | { kind: 'nav'; target: NavTarget }
   | { kind: 'stop'; task: Task }
@@ -31,8 +36,7 @@ export type PaletteRun =
   | { kind: 'quiet' }
   | { kind: 'quietEnd' }
   | { kind: 'recheck' }
-  /** Saves a plug-in's switch as its card on 功能 does, `with` (prerequisites to turn on) saved with it. */
-  | { kind: 'plugin'; id: PluginId; on: boolean; with: PluginId[] }
+  | PluginFlipRequest
   /** 对话 with the focus in its input. */
   | { kind: 'assign' }
   /** The query as the user's line in her current topic. */
@@ -61,6 +65,7 @@ export interface PaletteItem {
 }
 
 const MAX_HITS = 5;
+const MAX_SETTINGS = 6;
 
 /** 重新运行首次设置's row in 设置 › 关于, where its one confirm is. */
 export const ONBOARDING_ROW: NavTarget = { page: 'settings', group: 'about', item: 'onb' };
@@ -106,14 +111,14 @@ const places = (): Place[] => [
   pane('mocap', () => i18next.t('surfaces:ring.goMocap'), 'eye', { page: 'character', pane: 'mmd', view: 'mocap' }, 'motion_capture'),
 ];
 
-/** Items in display order. `saved`: the switches config.json holds, null while unread; `pi`: whether the kernel is Pi, null while unread. */
+/** Items in display order. `saved`: the values config.json holds, null while unread; `pi`: whether the kernel is Pi, null while unread. */
 export function paletteItems(
   query: string,
   routes: PageRoute[],
   index: PaletteIndex,
   keys: HotkeyLabels,
   plugins: PluginState,
-  { dev, saved, pi, quietOn }: { dev: boolean; saved: PluginState | null; pi: boolean | null; quietOn: boolean },
+  { dev, saved, pi, quietOn }: { dev: boolean; saved: Vals | null; pi: boolean | null; quietOn: boolean },
   pluginActions: readonly PluginAction[],
   manual?: typeof import('../features/codex/data'),
 ): PaletteItem[] {
@@ -151,11 +156,12 @@ export function paletteItems(
     ]);
   pages.push(...inside.filter((p) => p.key !== 'place-mmd'));
   // A switch's words are its direction's: 「关闭」 finds no 开启 row.
+  const switches = saved && pluginState(saved);
   const flip = (id: PluginId) => {
     const words = `${id} ${t('shell:palette.plugin.words')}`;
     if (!saved) return { label: name(id), words, ...closed(t('settings:bandRow.unread')) };
-    if (saved[id]) return { label: t('shell:palette.plugin.off', { name: name(id) }), words: `${words} ${t('shell:palette.plugin.wordsOff')}`, hint: t('common:nav.features'), run: { kind: 'plugin' as const, id, on: false, with: [] } };
-    const withIds = unmetRequires(id, saved).map((r) => r.split('|')[0] as PluginId);
+    if (switches![id]) return { label: t('shell:palette.plugin.off', { name: name(id) }), words: `${words} ${t('shell:palette.plugin.wordsOff')}`, hint: t('common:nav.features'), run: { kind: 'plugin' as const, id, on: false, with: [] } };
+    const withIds = unmetRequires(id, switches!).map((r) => r.split('|')[0] as PluginId);
     const on = { label: t('shell:palette.plugin.on', { name: name(id) }), words: `${words} ${t('shell:palette.plugin.wordsOn')}` };
     // 「AI 对话」 saves harness_bridge with it unless the kernel is Pi, so it waits for the kernel as its card on 功能 does.
     if (pi === null && [id, ...withIds].includes('light_ai')) return { ...on, ...closed(t('settings:bandRow.unread')) };
@@ -247,6 +253,13 @@ export function paletteItems(
       .slice(0, MAX_HITS)
       .map(({ d, a }) => ({ key: `file-${d.id}-${a.artifact_id}`, label: a.name, icon: 'narrate' as const, hint: t('shell:palette.hit.file'), run: { kind: 'nav' as const, target: { page: 'tasks', sel: d.task_id } as NavTarget } })),
   ];
+  // The rows 设置's own search finds, without those that are actions above.
+  const settings: PaletteItem[] = saved
+    ? searchSettings(q, { ...saved, ...(pi !== null && { kernel: pi ? 'pi' : (saved.kernel ?? null) }) }, plugins, () => dev, true)
+        .filter((r) => !r.id.startsWith('plugins.') && r.id !== 'onb')
+        .slice(0, MAX_SETTINGS)
+        .map((r) => ({ key: `setting-${r.id}`, group: t('common:nav.settings'), label: r.label, hint: r.group.startsWith('@') ? r.section : r.group === 'features' ? t('common:nav.features') : groupLabel(r.group), run: { kind: 'nav' as const, target: entryTarget(r) } }))
+    : [];
   const hits = found.map((h) => ({ ...h, group: t('shell:palette.found', { count: found.length }) }));
   // What the query itself can become: her answer in the current topic, or a task she does in the background.
   const directGroup = t('shell:palette.groups.direct');
@@ -274,7 +287,7 @@ export function paletteItems(
         })),
       ]
     : [];
-  const queried = [...codexHits, ...direct];
+  const queried = [...settings, ...codexHits, ...direct];
   // Enter runs the first row: an action the query names in full comes before the manual.
   return [...pages, ...hits, ...actions, ...(named.some(exact) ? [...plugin, ...queried] : [...queried, ...plugin]), ...detail];
 }

@@ -105,11 +105,13 @@
 }
 
 .mxK {
+  display: flex;
+  gap: 8px;
+  align-items: center;
   font: 500 14px/32px var(--ef-font-sans);
 }
 
 .mxK small {
-  margin-left: 8px;
   color: var(--ef-text-2);
   font-size: 12px;
   font-weight: 400;

@@ -10,6 +10,7 @@ import { Btn, SRow } from '../../../ui';
 import { type LiveScope, type LiveState, failure, liveKey, liveState, saveLiveKey, testLiveConnection } from '../api';
 import { useSettings } from '../ctx';
 import { labelOf } from '../registry';
+import { SavedMark } from '../SetRow';
 import { KeyEditor } from './ApiKey';
 
 const keyQuery = ['settings', 'live-key'] as const;
@@ -150,9 +151,9 @@ export function LiveScreen() {
         control={<KeyEditor key={String(enabled)} label="OpenAI API Key" onEdit={setEditing} name={t('liveScreen.keyName')} saved={saved}
           locked={!enabled || ro || writing || testing || credential.isPending || phase === 'starting' || phase === 'stopping'}
           offReason={phase === 'starting' || phase === 'stopping' ? status : offReason} removeNote={t('liveScreen.removeNote')} update={updateKey} />} />
-      <SRow data-keep-description id="liveModel" indent title={labelOf('liveModel')} desc={t('liveScreen.modelDesc')} tip={t('liveScreen.modelTip')}
+      <SRow data-keep-description id="liveModel" indent title={labelOf('liveModel')} marks={<SavedMark id="liveModel" />} desc={t('liveScreen.modelDesc')} tip={t('liveScreen.modelTip')}
         control={seg('liveModel', selected, active || testing)} />
-      <SRow data-keep-description id="liveAppearance" indent title={labelOf('liveAppearance')}
+      <SRow data-keep-description id="liveAppearance" indent title={labelOf('liveAppearance')} marks={<SavedMark id="liveAppearance" />}
         desc={t('liveScreen.appearanceDesc')} tip={t('liveScreen.appearanceTip')}
         control={seg('liveAppearance', appearance, active)} />
       <SRow data-keep-description id="live-test" indent title={t('liveScreen.connection')}
@@ -160,7 +161,7 @@ export function LiveScreen() {
         descTone={tested && !needsKey ? 'ok' : undefined}
         control={<Btn loading={testing} disabled={ro || needsKey || testing || writing || active}
           disabledReason={active ? t('liveScreen.stopToTest') : offReason} onClick={() => void test()}>{t('shared.testConnection')}</Btn>} />
-      <SRow data-keep-description id="liveScope" indent title={labelOf('liveScope')} desc={t('liveScreen.scopeDesc')}
+      <SRow data-keep-description id="liveScope" indent title={labelOf('liveScope')} marks={<SavedMark id="liveScope" />} desc={t('liveScreen.scopeDesc')}
         control={seg('liveScope', scope)} />
       <SRow data-keep-description id="live-session" indent title={t('liveScreen.session')} desc={status} descTone={error ? 'bad' : active ? 'ok' : undefined}
         control={<Btn disabled={phase === 'stopping' || (!active && (ro || needsKey || writing || testing))}

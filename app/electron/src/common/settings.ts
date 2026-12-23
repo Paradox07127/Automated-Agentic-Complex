@@ -52,7 +52,7 @@ export function optionLabel(key: string, value: string): string {
 const CHARACTER = SETTINGS.findIndex((s) => s.id === 'beh.sit');
 export const ROWS: readonly Setting[] = [
   ...SETTINGS.slice(0, CHARACTER),
-  ...PLUGINS.map((p): Setting => ({ key: `plugins.${p.id}`, id: `plugins.${p.id}`, group: 'plugins', kind: 'toggle', default: p.default, restart: 'backend' })),
+  ...PLUGINS.map((p): Setting => ({ key: `plugins.${p.id}`, id: `plugins.${p.id}`, kind: 'toggle', default: p.default, restart: 'backend' })),
   ...SETTINGS.slice(CHARACTER),
 ];
 
@@ -184,7 +184,7 @@ export function schema(platform: ShellPlatform, glass = true): Record<string, un
   return ROWS.map((row) => {
     const def = !glass && row.id === 'winBg' ? 'opaque' : defaultOf(row, platform);
     const label = platform === 'windows' && row.windowsTitle ? tKey(`settingsItems:itemsWindows.${row.key}`) : itemLabel(row.key);
-    const entry: Record<string, unknown> = { id: row.id, group: row.group, label, default: webValue(row, def, platform), kind: row.kind };
+    const entry: Record<string, unknown> = { id: row.id, label, default: webValue(row, def, platform), kind: row.kind };
     if (row.kind === 'choice' || row.kind === 'dropdown') {
       entry.kind = 'select';
       entry.options = row.options.map((value) => ({ value, label: optionLabel(row.key, value) }));

@@ -14,6 +14,8 @@ WAITS_FOR = {"disabled": "proactive_on", "companion_off": "companion_on", "muted
 NOT_RETRIED = ("said", "dismissed", "low_value", "offstage")
 LESS_STEP = 0.15
 KEPT = 256
+# (on, [[start, end], ...]): local minutes of the day 0-1439; a range may cross midnight
+NO_QUIET = (False, [[22 * 60, 8 * 60]])
 AVAILABLE_STAGES = ("normal", "engaged")
 
 
@@ -65,8 +67,7 @@ class Gate:
         self._speaking = False
         self.interaction = interaction
         self.enabled = enabled and self.interaction.proactive_speech
-        # (on, [[start, end], ...]): local minutes of the day 0-1439; a range may cross midnight
-        self.quiet_settings = (False, [[22 * 60, 8 * 60]])
+        self.quiet_settings = NO_QUIET
         self.muted = frozenset()
         self._said = collections.OrderedDict()
         self._lines = collections.OrderedDict()
@@ -124,6 +125,19 @@ class Gate:
             self._set(quiet_enabled="true" if on else "false", quiet_minute_ranges=json.dumps(ranges))
             self.quiet_settings = on, ranges
         self.refresh()
+
+    def changed_settings(self):
+        """The rows of the settings page whose saved value here is not the default."""
+        return [row for row, changed in (("speakWhen", self._companion is False), ("quiet_hours", self.quiet_settings != NO_QUIET),
+                                         ("less", bool(self.muted or any(self._raised.values())))) if changed]
+
+    def reset_settings(self):
+        with self._settings_lock:
+            self._store(("DELETE FROM proactive_settings", [()]), ("DELETE FROM gate_mute", [()]))
+            self._companion, self.quiet_settings, self._raised, self.muted = None, NO_QUIET, {}, frozenset()
+        self.refresh()
+        for event in ("companion_on", "unmuted", "subject_changes"):
+            self.wake(event)
 
     def set_interaction(self, enabled, interaction):
         with self._settings_lock:

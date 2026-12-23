@@ -33,7 +33,7 @@ related: voice, reply-language, other-kernels, model-offline
 ![设置 › AI 引擎顶部的步骤条，三格都是「已完成」](../../images/ai-engine-steps.webp)
 
 > [!NOTE]
-> 这一页一改就生效，引擎、账号和模型改错了可以马上点「撤销」。API Key 和服务地址填好后点旁边的「保存」。
+> 这一页一改就生效，引擎或账号改错了可以马上点「撤销」，别的项直接改回去。API Key 和服务地址填好后点旁边的「保存」。
 
 ### 用 ChatGPT 账号
 

@@ -72,11 +72,7 @@
       "off": "{{name}}をOFFにする",
       "words": "plugin feature プラグイン 機能 スイッチ",
       "wordsOn": "on enable オン 有効",
-      "wordsOff": "off disable オフ 無効",
-      "turnedOn": "「{{name}}」をONにしました。バックグラウンドサービスが自動で再起動すると有効になります",
-      "turnedOff": "「{{name}}」をOFFにしました。バックグラウンドサービスが自動で再起動すると有効になります",
-      "fail": "「{{name}}」を保存できませんでした：{{reason}}。機能ページで切り替えてください",
-      "goCard": "機能ページへ"
+      "wordsOff": "off disable オフ 無効"
     },
     "assign": {
       "words": "task new assign タスク 新規 依頼"

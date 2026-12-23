@@ -11,7 +11,7 @@ const POLL_MS = 2000;
 
 type LoadView = Load | null | undefined;
 
-/** Every mounted useLoad, fed by one poller: the settings page shows the same reading in its strip and its 组件 group. */
+/** Every mounted useLoad, fed by one poller. */
 const watchers = new Set<(view: LoadView) => void>();
 let current: LoadView;
 let stopPoll: (() => void) | null = null;
@@ -102,7 +102,8 @@ function tenthPercents(shares: number[]): number[] {
   });
 }
 
-export function UsagePanel({ view }: { view: LoadView }) {
+/** `processes`: each part's processes with their ids under it. */
+export function UsagePanel({ view, processes = false }: { view: LoadView; processes?: boolean }) {
   const { t } = useTranslation('settingsGroups');
   const waiting = t('components.load.reading');
   const absent = t('components.load.unavailable');
@@ -175,14 +176,14 @@ export function UsagePanel({ view }: { view: LoadView }) {
             <span key={part} className={styles.key}><i className={styles.swatch} data-part={part} aria-hidden="true" />{name(part)}</span>
           ))}
         >
-          <p className={styles.note}>{t('components.load.note')}</p>
+          <p className={styles.note}>{processes && t('components.load.noteProcesses')} {t('components.load.note')}</p>
           <div className={styles.scroll}>
             <table className={styles.uses}>
               <thead>
                 <tr>
                   <th scope="col"><span className={styles.hidden}>{t('components.load.label')}</span></th>
-                  <th scope="col">PID</th>
-                  <th scope="col">PPID</th>
+                  {processes && <th scope="col">PID</th>}
+                  {processes && <th scope="col">PPID</th>}
                   <th scope="col">CPU</th>
                   <th scope="col">{t('components.load.memory')}</th>
                   {gpuColumn && <th scope="col">{t('components.load.gpu')}</th>}
@@ -192,10 +193,10 @@ export function UsagePanel({ view }: { view: LoadView }) {
               <tbody>
                 {uses.map((u) => [
                   <tr key={u.part} className={styles.group}>
-                    <th scope="row" colSpan={3}><i className={styles.swatch} data-part={u.part} aria-hidden="true" />{name(u.part)}</th>
+                    <th scope="row" colSpan={processes ? 3 : 1}><i className={styles.swatch} data-part={u.part} aria-hidden="true" />{name(u.part)}</th>
                     {cells(u)}
                   </tr>,
-                  ...members.filter((m) => m.part === u.part).map((m) => (
+                  ...(processes ? members : []).filter((m) => m.part === u.part).map((m) => (
                     <tr key={m.pid}>
                       <th scope="row">{m.name || '—'}</th>
                       <td>{m.pid}</td>

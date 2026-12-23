@@ -6,7 +6,7 @@ import type { WireRuntimePublic } from '../domain';
 import { reread } from './queryClient';
 
 /** The one cache entry for `GET /character/runtime`: the sidebar, ⌘K and every page read it. */
-export const RUNTIME_KEY = ['runtime'] as const;
+const RUNTIME_KEY = ['runtime'] as const;
 
 export const RUNTIME_QUERY = queryOptions({ queryKey: RUNTIME_KEY, queryFn: () => get<WireRuntimePublic>('/character/runtime'), staleTime: 30_000 });
 

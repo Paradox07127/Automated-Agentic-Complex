@@ -6,12 +6,11 @@ import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import type { Severity } from '../../domain';
 import type { WireRuntimePublic } from '../../domain/wire';
 import type { WireCapabilities } from '../diag/wire';
-import { HTML_LANG } from '../../../../protocol/i18n/language.mts';
-import i18next, { language } from '../../i18n';
+import i18next from '../../i18n';
 import { failure, saveModels, saveRuntime } from './api';
 import { modelsBody, modelVals, runtimeBody, runtimeVals, targetOf, type Handles, type Target, type Vals } from './fields';
 import type { Native } from './native';
-import { DELETE_WHAT, labelOf } from './registry';
+import { DELETE_WHAT, labelOf, rowOf } from './registry';
 import type { WireModelSettings } from './wire';
 
 /** One confirm dialog; danger ones open with focus on cancel. */
@@ -46,6 +45,8 @@ export interface Sources {
   reload?: (target: Target) => void;
   /** When the running agentd started (epoch ms): changes saved before it already apply. */
   agentdStartedAt?: number | null;
+  /** No row shows the saved mark: each change says so with 撤销. */
+  everyUndo?: boolean;
 }
 
 /** The one danger-confirm wording for switching off a schema row marked destructive; `count` is undefined while counting, null when unknown. */
@@ -114,9 +115,11 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
 
   const value = useCallback((id: string): SettingValue | undefined => vals[id], [vals]);
 
+  /** Shows 已保存 on the row that holds `id`. */
   const flash = useCallback((id: string) => {
-    setOk(id);
-    window.setTimeout(() => setOk((o) => (o === id ? null : o)), 1200);
+    const row = id.startsWith('route_') ? 'routes' : rowOf(id);
+    setOk(row);
+    window.setTimeout(() => setOk((o) => (o === row ? null : o)), 1200);
   }, []);
 
   /** config.json through the shell. `notApplied`: saved, but a live effect did not take, and its warning is on screen. */
@@ -192,51 +195,35 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   );
   const save = useCallback(async (changes: Vals, what: string) => (await commit(changes, what)).saved, [commit]);
 
-  // 撤销 goes through `set`, which asks before a destructive switch goes off.
-  const setLatest = useRef<(id: string, v: SettingValue, extra?: Vals) => void>(() => {});
-  // Values `write` sent and not yet answered: `vals` still holds the one before them.
+  // Values sent and not yet answered: `vals` still holds the one before them.
   const writing = useRef<Vals>({});
-  const write = useCallback(
-    async (id: string, v: SettingValue, old: SettingValue | undefined, extra?: Vals): Promise<boolean> => {
-      // What 撤销 puts back for the values saved with it.
-      const extraOld = extra && Object.fromEntries(Object.keys(extra).map((k) => [k, now.current[k] ?? null]));
-      writing.current[id] = v;
-      const r = await commit({ ...extra, [id]: v }, labelOf(id)).finally(() => {
-        if (writing.current[id] === v) delete writing.current[id];
-      });
-      if (!r.saved) return false;
-      flash(id);
-      // The warning that it did not take stays on screen.
-      if (r.notApplied) return true;
-      const undo = () => {
-        if (now.current[id] === v) setLatest.current(id, old ?? null, extraOld);
-        else setToast({ message: i18next.t('settings:model.undoStale', { label: labelOf(id) }) });
-      };
-      const show = () => setToast({ message: i18next.t('settings:model.changed', { label: labelOf(id) }), action: { label: i18next.t('common:actions.undo'), onClick: undo } });
-      // A new display language: the shell has set `<html lang>`, and the text switches once its tables have loaded.
-      if (document.documentElement.lang !== HTML_LANG[language()]) {
-        const switched = () => {
-          i18next.off('languageChanged', switched);
-          show();
-        };
-        i18next.on('languageChanged', switched);
-      } else show();
-      return true;
-    },
-    [commit, flash],
-  );
-
-  /** Writes one setting; `extra`: values saved with it and undone with it. Resolves whether it was saved. */
+  /** Writes one setting, its row's mark says so; `extra`: values saved with it, which its notice undoes with it. Resolves whether it was saved. */
   const set = useCallback(
-    (id: string, v: SettingValue, extra?: Vals): void | Promise<boolean> => {
-      const old = id in writing.current ? writing.current[id] : vals[id];
+    (id: string, v: SettingValue, extra: Vals = {}): void | Promise<boolean> => {
+      const { native, everyUndo } = s.current;
+      const at = now.current;
+      const old = id in writing.current ? writing.current[id] : at[id];
       // Picking the option already chosen still fires onChange.
       if (v === old) return;
       const all: Vals = { ...extra, [id]: v };
+      const write = async (): Promise<boolean> => {
+        const extraOld = Object.fromEntries(Object.keys(extra).map((k) => [k, now.current[k] ?? null]));
+        writing.current[id] = v;
+        const r = await commit(all, labelOf(id)).finally(() => {
+          if (writing.current[id] === v) delete writing.current[id];
+        });
+        if (!r.saved) return false;
+        flash(id);
+        // The warning that it did not take stays on screen.
+        if (!r.notApplied && (everyUndo || Object.keys(all).length > 1)) {
+          setToast({ message: i18next.t('settings:model.changed', { label: labelOf(id) }), action: { label: i18next.t('common:actions.undo'), onClick: () => void set(id, old ?? null, extraOld) } });
+        }
+        return true;
+      };
       // A destructive switch going off, itself or saved with this one, asks first under its own name.
-      const gone = Object.keys(all).find((k) => s.current.native?.rows[k]?.destructive && vals[k] === true && all[k] === false);
+      const gone = Object.keys(all).find((k) => native?.rows[k]?.destructive && at[k] === true && all[k] === false);
       if (gone) {
-        const onConfirm = async () => void (await write(id, v, old, extra));
+        const onConfirm = async () => void (await write());
         const asking = deleteConfirm(gone, onConfirm);
         setConfirm(asking);
         // The count fills in when it arrives; a failed preview never blocks the switch.
@@ -247,28 +234,25 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
         return;
       }
       // agentd lists the GPUs at the first such ask, and says so first where her voice would be slow.
-      if (all[VOICE_PLUGIN] === true && vals[VOICE_PLUGIN] !== true) {
+      if (all[VOICE_PLUGIN] === true && at[VOICE_PLUGIN] !== true) {
         return bridge.agentd.request<WireCapabilities>('GET', '/capabilities?voice_speed=1').then(
           (r) => r.status === 200 && r.body?.voice_slow === true,
           () => false,
         ).then((slow) => {
-          if (!slow) return write(id, v, old, extra);
+          if (!slow) return write();
           return new Promise<boolean>((resolve) =>
-            setConfirm({ title: i18next.t('settings:voiceSlow.title'), note: i18next.t('settings:voiceSlow.note'), confirmLabel: i18next.t('settings:voiceSlow.confirm'), onConfirm: async () => resolve(await write(id, v, old, extra)), onCancel: () => resolve(false) }),
+            setConfirm({ title: i18next.t('settings:voiceSlow.title'), note: i18next.t('settings:voiceSlow.note'), confirmLabel: i18next.t('settings:voiceSlow.confirm'), onConfirm: async () => resolve(await write()), onCancel: () => resolve(false) }),
           );
         });
       }
-      return write(id, v, old, extra);
+      return write();
     },
-    [bridge, vals, write],
+    [bridge, commit, flash],
   );
-  setLatest.current = set;
 
   /** Saves a picked file or folder: the handle goes into the request, its name onto the screen. */
   const setHandle = useCallback(async (id: string, h: PickedHandle) => {
-    if (!(await saveAgentd({ [id]: h.displayName }, labelOf(id), { [id]: h }))) return;
-    flash(id);
-    setToast({ message: i18next.t('settings:model.changed', { label: labelOf(id) }) });
+    if (await saveAgentd({ [id]: h.displayName }, labelOf(id), { [id]: h })) flash(id);
   }, [saveAgentd, flash]);
 
   /** True once the new agentd runs; `pending` empties when its start time arrives (`agentdStartedAt`). */
@@ -301,6 +285,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     toast,
     value,
     set,
+    flash,
     setHandle,
     save,
     restartBackend,

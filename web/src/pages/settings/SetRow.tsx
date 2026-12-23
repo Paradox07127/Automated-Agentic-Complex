@@ -54,9 +54,20 @@ export function SetRow(p: SetRowProps) {
   );
 }
 
+/** 已保存 beside a row's title for a moment after its save; with the marks, so the control keeps its width. */
+export function SavedMark({ id }: { id: string }) {
+  const { model } = useSettings();
+  const { t } = useTranslation('common');
+  return model.ok === id && (
+    <div className={styles.saved}>
+      <Receipt>{t('status.saved')}</Receipt>
+    </div>
+  );
+}
+
 function Row({ id, title, subtitle, desc, descTone, keepDesc, info, state, control, indent, tall, disabled, disabledReason, children }: SetRowProps) {
-  const { model, ro, sel, native, attention } = useSettings();
-  const { t } = useTranslation(['settings', 'common']);
+  const { ro, sel, native, attention } = useSettings();
+  const { t } = useTranslation('settings');
   const off = disabled || ro;
   return (
     <SRow
@@ -80,12 +91,7 @@ function Row({ id, title, subtitle, desc, descTone, keepDesc, info, state, contr
             </span>
           )}
           {DEV_ROWS.has(id) && <DevMark />}
-          {/* With the marks, so the control keeps its width while it shows. */}
-          {model.ok === id && (
-            <div className={styles.saved}>
-              <Receipt>{t('common:status.saved')}</Receipt>
-            </div>
-          )}
+          <SavedMark id={id} />
         </>
       }
       control={control}

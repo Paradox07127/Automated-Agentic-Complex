@@ -389,7 +389,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
       {tab === 'proc' && (
         <div className={styles.view}>
           {gone}
-          <UsagePanel view={load} />
+          <UsagePanel view={load} processes />
           <Processes
             rows={procs}
             samples={procSamples}

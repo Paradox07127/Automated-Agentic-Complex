@@ -17,7 +17,7 @@ const shown = (of: (v: Load) => number | undefined) => (view: Load | null | unde
 const GPU = shown((v) => v.gpu?.used);
 const MEMORY = shown((v) => v.memory.used);
 
-/** The two bars atop every group (.s-load): the machine's GPU busy share and memory in use, read every 2 s from supervisor.usage. */
+/** The two bars atop 画面: the machine's GPU busy share and memory in use, read every 2 s from supervisor.usage. */
 export function LoadStrip() {
   const { t } = useTranslation('settings');
   const gpu = useLoad(true, GPU);

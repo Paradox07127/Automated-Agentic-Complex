@@ -34,7 +34,7 @@ describe('⌘K 停止说话', () => {
   const mount = () =>
     render(
       <QueryClientProvider client={createQueryClient()}>
-        <CmdPalette routes={visibleRoutes(true)} onClose={noop} />
+        <CmdPalette routes={visibleRoutes(true)} onClose={noop} onFlip={noop} />
       </QueryClientProvider>,
     );
 

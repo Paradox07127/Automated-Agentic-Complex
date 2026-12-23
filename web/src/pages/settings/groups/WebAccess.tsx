@@ -40,7 +40,7 @@ function WebAccessSection() {
       if ('key' in body) {
         model.notify({ message: body.key ? t('apiKey.saved') : t('apiKey.removed'), severity: body.key ? 'success' : undefined });
       } else {
-        model.notify({ message: t('shared.changed', { label: 'url' in body ? t('webAccess.url') : t('webAccess.searchService') }), severity: 'success' });
+        model.flash('url' in body ? 'webSearchUrl' : 'webSearchProvider');
       }
       return true;
     } catch (e) {

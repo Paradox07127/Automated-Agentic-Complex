@@ -1,4 +1,5 @@
 """Runtime settings over HTTP, revoking a folder, and background runs on their own kernel route."""
+import json
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -85,6 +86,22 @@ class RuntimeRouteTests(unittest.TestCase):
                 self.assertEqual({key: updated[key] for key in expected}, expected)
                 self.assertEqual({key: after[key] for key in expected}, expected)
                 self.assertEqual(RuntimeSettings(self.root).snapshot(), {**expected, 'routes': {}})
+
+    def test_a_reset_puts_plain_settings_back_and_leaves_the_engine_and_the_spending_cap(self):
+        self.put({'model': 'chosen-model', 'max_budget_usd': 2.5, 'reply_language': 'ja', 'history_retention': '7d',
+                  'pi_tool_approval': False})
+        self.server.memory.set_setting('observation_brief_settings', json.dumps({'weekly': False, 'minute': 60, 'daily': False}))
+        reset = lambda method: test_route_registry.ProactiveRoutesTest.request(self, method, '/settings/reset', None if method == 'GET' else {})  # noqa: E731
+        changed = {'rows': ['replyLang', 'piApproval', 'archive', 'brief_weekly', 'briefHour']}
+        self.assertEqual(reset('GET'), (200, changed))
+        before = self.controller.settings.snapshot()
+        self.assertEqual(reset('POST'), (200, {'rows': []}))
+        self.assertEqual(self.controller.settings.snapshot(),
+                         {**before, 'reply_language': 'auto', 'history_retention': 'keep', 'pi_tool_approval': True})
+        self.controller.settings.save({**before, 'reply_language': 'en'})
+        self.server.character_agent, self.server.state_dir = None, self.root  # AI 对话 is off
+        self.assertEqual(reset('POST')[0], 200)
+        self.assertEqual(RuntimeSettings(self.root).snapshot()['reply_language'], 'auto')
 
     def test_revoking_a_folder_takes_back_its_runs_and_deliveries_even_when_its_default_cannot_be_cleared(self):
         inputs = self.root / 'inputs'; inputs.mkdir()

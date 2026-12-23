@@ -283,7 +283,6 @@
     "noModels": "モデルの設定をまだ読み込んでいません",
     "notSaved": "「{{what}}」を保存できませんでした：{{reason}}",
     "savedNeedsRestart": "保存しました。{{list}}は Agentic Complex の再起動後に反映されます",
-    "undoStale": "「{{label}}」はその後また変更されたため、元に戻しませんでした",
     "changed": "「{{label}}」を変更しました",
     "restartFailed": "バックグラウンドサービスを再起動できませんでした：デスクトップアプリが応答しません",
     "restarting": "バックグラウンドサービスを再起動中です。完了すると変更が反映されます",
@@ -344,8 +343,7 @@
     "back": "戻る",
     "resetNone": "このページはすでに既定値です",
     "resetTitle": "このページを既定値に戻しますか？",
-    "resetCount_other": "{{count}} 件の設定を既定値に戻します",
-    "resetDone": "このページを既定値に戻しました"
+    "resetCount_other": "{{count}} 件の設定を既定値に戻します"
   },
   "bandRow": {
     "unread": "設定をまだ読み込んでいません",

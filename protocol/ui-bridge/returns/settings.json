@@ -6,7 +6,6 @@
     "value": [
       {
         "id": "mute",
-        "group": "speak",
         "label": "Mute",
         "kind": "toggle",
         "default": false,
@@ -14,7 +13,6 @@
       },
       {
         "id": "wintext",
-        "group": "privacy",
         "label": "Window text",
         "kind": "toggle",
         "destructive": true,
@@ -23,7 +21,6 @@
       },
       {
         "id": "voice_volume",
-        "group": "speak",
         "label": "Volume",
         "kind": "slider",
         "min": 0,
@@ -35,7 +32,6 @@
       },
       {
         "id": "proactive",
-        "group": "speak",
         "label": "Proactive",
         "kind": "select",
         "options": [
@@ -47,7 +43,6 @@
       },
       {
         "id": "hk_ptt",
-        "group": "keys",
         "label": "Push to talk",
         "kind": "hotkey",
         "default": "Right Option",

@@ -9,7 +9,7 @@ import { useSettings } from '../ctx';
 import { REPLY_LANGUAGE } from '../fields';
 import { optionsOf } from '../native';
 import { labelOf, usePluginsOn, useRowShown } from '../registry';
-import { SetRow } from '../SetRow';
+import { SavedMark, SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import { Slab } from '../Slab';
 import type { PluginId } from '../../../../../protocol/plugins/plugins.generated.mts';
@@ -163,6 +163,7 @@ export function GeneralGroup() {
                   <span className={[styles.mxK, hl === id && rows.hl].filter(Boolean).join(' ')}>
                     {label}
                     <small>{note}</small>
+                    <SavedMark id={id} />
                   </span>
                   {notifyLevels.map((o, i) => (
                     <span key={o.value} className={styles.mxCell}>

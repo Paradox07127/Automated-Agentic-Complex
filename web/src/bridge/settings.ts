@@ -8,7 +8,6 @@ export type SettingValue = string | number | boolean | null | string[];
 
 export interface SettingSchema {
   id: SettingId;
-  group: string;
   kind: 'toggle' | 'select' | 'text' | 'number' | 'hotkey' | 'path' | 'slider';
   label: string;
   default: SettingValue;

@@ -94,7 +94,7 @@ function BriefRows() {
     void saveBriefSettings(body).then(
       (r) => {
         setBriefs(r);
-        model.notify({ message: t('shared.changed', { label: labelOf(id) }) });
+        model.flash(id);
       },
       notSaved(id),
     );

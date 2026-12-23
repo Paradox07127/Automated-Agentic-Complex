@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { AgentdCallError } from '../../../bridge/agentd';
 import i18next from '../../../i18n';
-import { appAction, bridgeReason, clearAttention, failure, forgetRecent, type Range } from '../api';
+import { appAction, bridgeReason, clearAttention, failure, forgetRecent, readReset, saveReset, type Range } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { ARCHIVE } from '../fields';
@@ -34,9 +34,6 @@ export const WIPE: Omit<ConfirmSpec, 'onConfirm'> = {
 };
 
 const RANGES: Range[] = ['15m', '1h', 'today'];
-
-/** Groups 恢复默认 resets; the kernel and model rows, the login item and the character page stay. */
-const RESET_GROUPS = ['speak', 'keys', 'privacy', 'plugins', 'display'];
 
 /** 屏幕感知's records: forget the last span of observations, or clear the whole activity record (each confirmed on the white card; through agentd). */
 export function ForgetRows() {
@@ -151,32 +148,40 @@ export function DataSections() {
   );
 }
 
-/** 恢复默认设置: config.json's rows back to their defaults, confirmed on the white card; works without agentd. */
+/** What `GET /settings/reset` names: a page row, or `less`, the feedback that made her say less of a kind. */
+const plainLabel = (row: string) => (row === 'less' ? i18next.t('surfaces:bubble.vote.less') : labelOf(row));
+
+/** 恢复默认设置: every setting but the ones the note names, agentd's plain ones too while it runs, confirmed on the white card. */
 export function ResetRow() {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { model, ro: groupRo, native } = useSettings();
+  const { model, ro: groupRo, native, agentdOff, reload } = useSettings();
+  const failed = (e: unknown) => model.notify({ message: t('data.reset.failed', { error: failure(e).text }), severity: 'danger' });
   /** The confirm lists what this reset really changes: schema defaults turn some reading switches on and others off. */
-  const reset = () => {
+  const reset = async () => {
     // The key is off until `native` is read.
     const { rows } = native!;
-    const defaults = defaultsOf(native!, RESET_GROUPS);
+    const defaults = defaultsOf(native!);
+    const plain = agentdOff ? [] : await readReset().catch((e) => (failed(e), null));
+    if (!plain) return;
     const changes = Object.entries(defaults).filter(([id, v]) => model.vals[id] !== v);
-    if (changes.length === 0) return model.notify({ message: t('data.reset.alreadyDefault') });
+    if (changes.length + plain.length === 0) return model.notify({ message: t('data.reset.alreadyDefault') });
     const names = (to: boolean) => changes.filter(([, v]) => v === to).map(([id]) => labelOf(id));
     const on = names(true);
     const off = names(false);
-    const other = changes.length - on.length - off.length;
+    const other = [...new Set([...changes.filter(([, v]) => typeof v !== 'boolean').map(([id]) => labelOf(id)), ...plain.map(plainLabel)])];
     const sep = t('shared.listSep');
     const gone = changes.filter(([id, v]) => v === false && rows[id]?.destructive).map(([id]) => DELETE_WHAT[id] ?? labelOf(id));
     model.ask({
       title: t('data.reset.title'),
       danger: gone.length > 0,
-      warning: gone.length ? t('data.reset.warnGone', { items: gone.join(sep) }) : t('data.reset.warnCount', { count: changes.length }),
-      list: [on.length ? t('data.reset.turnOn', { names: on.join(sep) }) : '', off.length ? t('data.reset.turnOff', { names: off.join(sep) }) : '', other ? t('data.reset.other', { count: other }) : ''].filter(Boolean),
-      note: t('data.reset.note'),
+      warning: gone.length ? t('data.reset.warnGone', { items: gone.join(sep) }) : t('data.reset.warnCount', { count: changes.length + plain.length }),
+      list: [on.length ? t('data.reset.turnOn', { names: on.join(sep) }) : '', off.length ? t('data.reset.turnOff', { names: off.join(sep) }) : '', other.length ? t('data.reset.other', { names: other.join(sep) }) : ''].filter(Boolean),
+      note: agentdOff ? `${t('data.reset.note')} ${t('data.reset.noteOffline')}` : t('data.reset.note'),
       confirmLabel: t('common:actions.resetToDefault'),
       onConfirm: async () => {
-        if (await model.resetTo(defaults)) model.notify({ message: t('data.reset.done'), severity: 'success' });
+        // agentd first: a saved plug-in switch restarts it.
+        const agentd = plain.length === 0 || (await saveReset().then(() => (reload('runtime'), true), (e) => (failed(e), false)));
+        if ((await model.resetTo(defaults)) && agentd) model.notify({ message: t('data.reset.done'), severity: 'success' });
       },
     });
   };
@@ -187,7 +192,7 @@ export function ResetRow() {
       title={labelOf('reset')}
       desc={t('data.reset.desc')}
       control={
-        <Btn size="sm" disabled={groupRo || !native} disabledReason={t('data.reset.cantReadCurrent')} onClick={reset}>
+        <Btn size="sm" disabled={groupRo || !native} disabledReason={t('data.reset.cantReadCurrent')} onClick={() => void reset()}>
           {t('data.reset.button')}
         </Btn>
       }

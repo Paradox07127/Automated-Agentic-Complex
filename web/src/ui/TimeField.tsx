@@ -94,22 +94,6 @@ export function TimeField({ label, value, exclude, disabled, onChange, onInput }
     typed.current = '';
     setDraft({ ...parts, [part]: (((from + by) % n) + n) % n });
   };
-  const latest = useRef(bump);
-  latest.current = bump;
-
-  // React's wheel listener is passive: a non-passive one keeps the page still while a focused part takes the wheel.
-  useEffect(() => {
-    const el = root.current;
-    if (!el) return;
-    const wheel = (e: WheelEvent) => {
-      const part = (['h', 'm'] as const).find((p) => document.activeElement === seg[p].current && e.target === seg[p].current);
-      if (!part || e.deltaY === 0) return;
-      e.preventDefault();
-      latest.current(part, e.deltaY < 0 ? 1 : -1);
-    };
-    el.addEventListener('wheel', wheel, { passive: false });
-    return () => el.removeEventListener('wheel', wheel);
-  }, []);
 
   useEffect(() => {
     if (disabled) {

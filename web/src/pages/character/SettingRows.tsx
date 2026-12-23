@@ -8,6 +8,7 @@ import { Btn, DevMark, EffectTag, Fold, OrbitPad, Pill, Select, SRow, Switch, ty
 import type { Native, SchemaRow } from '../settings/native';
 import { SettingsCtx } from '../settings/ctx';
 import { DEV_ROWS, rowOf, useRowShown } from '../settings/registry';
+import { SavedMark } from '../settings/SetRow';
 import { SetSection } from '../settings/SetSection';
 import { shellFailure } from './labels';
 import { CHAR_SECTIONS, CUSTOM_ROWS, DROPDOWN_ROWS, LOOK_SECTIONS, MORE_ROWS, PADS, type Pad, OFF_WHEN, rowDesc, rowTip, SHOWN_WHEN, TOUCH_PAIR, type CharTab } from './sections';
@@ -20,7 +21,8 @@ interface SettingRowsProps {
   tab: CharTab;
   /** Resolves false when the save failed. */
   set: (id: string, v: SettingValue) => Promise<boolean>;
-  setMany: (changes: Record<string, SettingValue>, label: string) => Promise<boolean>;
+  /** Several values of the row `id`. */
+  setMany: (id: string, changes: Record<string, SettingValue>, label: string) => Promise<boolean>;
   pending: Set<string>;
   offline: boolean;
   toast: Toast;
@@ -87,6 +89,7 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
                 </span>
               )}
               {DEV_ROWS.has(id) && <DevMark />}
+              <SavedMark id={id} />
             </>
           }
           desc={n.statuses[id] ?? rowDesc(id) ?? when}
@@ -117,6 +120,7 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
         title={title}
         className={hl && (rowOf(hl) === p.yaw || hl === p.sub) ? rowStyles.hl : undefined}
         data-pad=""
+        marks={<SavedMark id={p.yaw} />}
         data-row={p.yaw}
         data-nav-target={`set-${p.yaw}`}
         desc={t(`rows.${p.text}.desc`)}
@@ -125,13 +129,14 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
             label={title}
             x={axisOf(yaw, n.saved[p.yaw], t(`rows.${p.text}.yaw`))}
             y={axisOf(pitch, n.saved[p.pitch], t(`rows.${p.text}.pitch`))}
-            onChange={(x, y) => setMany({ [p.yaw]: x, [p.pitch]: y }, title)}
+            onChange={(x, y) => setMany(p.yaw, { [p.yaw]: x, [p.pitch]: y }, title)}
           />
         }
       >
         {sub && (
           <div id={`set-${sub.id}`} className={styles.sub} data-row={sub.id}>
             <span className={styles.subLabel}>{sub.label}</span>
+            <SavedMark id={sub.id} />
             {gameControl(sub, n.saved[sub.id], false, (v) => set(sub.id, v))}
           </div>
         )}
@@ -142,13 +147,14 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
   const touch = () => {
     const ids = [TOUCH_PAIR.regions, TOUCH_PAIR.pat];
     const title = t('rows.touch.title');
-    const write = (on: boolean) => setMany(Object.fromEntries(ids.map((id) => [id, on])), title);
+    const write = (on: boolean) => setMany(TOUCH_PAIR.regions, Object.fromEntries(ids.map((id) => [id, on])), title);
     return (
       <SRow
         key="touch"
         id={TOUCH_PAIR.regions}
         title={title}
         className={hl && rowOf(hl) === TOUCH_PAIR.regions ? rowStyles.hl : undefined}
+        marks={<SavedMark id={TOUCH_PAIR.regions} />}
         data-row={TOUCH_PAIR.regions}
         data-nav-target={`set-${TOUCH_PAIR.regions}`}
         desc={t('rows.touch.desc')}

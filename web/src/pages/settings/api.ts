@@ -5,6 +5,7 @@ import type {
   AgentScopeRevokedResponse, AgentScopesResponse, AttentionDeleteResponse, BlacklistAddResponse, BlacklistDefaultsResponse, BlacklistRemoveResponse,
   CharacterAcpInstallResponse, ChatgptLogoutResponse, HooksDisconnectResponse, LiveKeyResponse, LiveStateResponse, LiveTestResponse, MocapSettingsResponse,
   MotionSettingsResponse, ObservationBriefsSettingsResponse, ProactiveStatsResponse,
+  SettingsResetResponse,
 } from '../../bridge/agentd-routes.generated';
 import type { AllowField, BlacklistField, WireBlacklist, WireKernelModels, WireProductLogin, WireRuntimePublic, WireRuntimeSettings } from '../../domain/wire';
 import type {
@@ -124,6 +125,9 @@ export interface ProactiveSettings {
 export const readProactiveSettings = () => get<ProactiveSettings>('/proactive/settings');
 /** Takes any non-empty subset of the settings and answers with all of them. */
 export const saveProactiveSettings = (body: Partial<ProactiveSettings>) => put<ProactiveSettings>('/proactive/settings', body);
+/** agentd's plain settings that are not at their default, by settings row. */
+export const readReset = () => get<SettingsResetResponse>('/settings/reset').then((r) => r.rows);
+export const saveReset = () => post<SettingsResetResponse>('/settings/reset');
 export const readProactiveStats = (days = 7) => get<ProactiveStats>(`/proactive/stats?days=${days}`);
 
 export type BriefSettings = ObservationBriefsSettingsResponse;

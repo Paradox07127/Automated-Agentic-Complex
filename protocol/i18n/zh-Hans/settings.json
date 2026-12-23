@@ -283,7 +283,6 @@
     "noModels": "尚未读取模型设置",
     "notSaved": "未能保存「{{what}}」：{{reason}}",
     "savedNeedsRestart": "已保存，{{list}}须重启 Agentic Complex 后生效",
-    "undoStale": "「{{label}}」已被再次修改，未执行撤销",
     "changed": "已更改「{{label}}」",
     "restartFailed": "未能重启后台服务：桌面端无响应",
     "restarting": "后台服务正在重启，完成后改动生效",
@@ -344,8 +343,7 @@
     "back": "返回",
     "resetNone": "这一页已经是默认值",
     "resetTitle": "恢复这一页的默认值？",
-    "resetCount_other": "将把 {{count}} 项设置恢复为默认值",
-    "resetDone": "已恢复这一页的默认值"
+    "resetCount_other": "将把 {{count}} 项设置恢复为默认值"
   },
   "bandRow": {
     "unread": "尚未读取设置",

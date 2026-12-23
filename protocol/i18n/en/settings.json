@@ -286,7 +286,6 @@
     "noModels": "Model settings haven’t been read yet",
     "notSaved": "“{{what}}” wasn’t saved: {{reason}}",
     "savedNeedsRestart": "Saved. {{list}} takes effect after Agentic Complex restarts",
-    "undoStale": "“{{label}}” has changed again, so it wasn’t undone",
     "changed": "Changed “{{label}}”",
     "restartFailed": "Couldn’t restart the background service: the desktop app isn’t responding",
     "restarting": "The background service is restarting; changes take effect when it’s done",
@@ -348,8 +347,7 @@
     "resetNone": "This page already uses the defaults",
     "resetTitle": "Restore this page’s defaults?",
     "resetCount_one": "{{count}} setting goes back to its default",
-    "resetCount_other": "{{count}} settings go back to their defaults",
-    "resetDone": "This page’s defaults are restored"
+    "resetCount_other": "{{count}} settings go back to their defaults"
   },
   "bandRow": {
     "unread": "Settings not read yet",

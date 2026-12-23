@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSettings } from './ctx';
 import { useRowShown } from './registry';
+import { SavedMark } from './SetRow';
 import styles from './rows.module.css';
 
 export interface SlabProps {
@@ -46,6 +47,7 @@ export function Slab({ id, title, desc, right, variant = 'row', indent, label, c
               {t('marks.attention')}
             </span>
           )}
+          <SavedMark id={id} />
           {right != null && <span className={styles.slabRight}>{right}</span>}
         </div>
       )}

@@ -16,9 +16,9 @@ FIELDS = {"toggle": {"default": {"type": "boolean"}}, "choice": {"options": TEXT
           "dropdown": {"options": TEXTS, "default": TEXT}, "hotkey": {"default": TEXT}, "text": {"default": TEXT},
           "slider": {"min": NUMBER, "max": NUMBER, "step": {"type": "number", "exclusiveMinimum": 0},
                      "format": {"enum": ["percent", "points", "degrees"]}, "default": NUMBER}}
-ROW = {"id": TEXT, "group": TEXT}
+ROW = {"id": TEXT}
 ROW_OPTIONAL = {"page": TEXT, "title": TEXT, "windowsTitle": {"const": True}, "windowsDefault": TEXT,
-                "live": {"enum": ["appearance", "agentd", "renderer"]}, "revoke": TEXT, "arg": TEXT}
+                "live": {"enum": ["appearance", "agentd", "renderer"]}, "revoke": TEXT, "arg": TEXT, "keep": {"const": True}}
 
 
 def setting(kind, fields):
@@ -34,8 +34,6 @@ export type Setting = {
   key: string;
   /** The row's id in the pages. */
   id: string;
-  /** The shell schema's group. */
-  group: string;
   /** `<group>/<section>` where the pages show it; absent for a row that another one's control writes. */
   page?: string;
   /** i18n key of the pages' name for it, where that is not settingsItems `items.<key>`. */
@@ -50,6 +48,8 @@ export type Setting = {
   revoke?: string;
   /** The renderer's launch argument, after `--agentic-complex-`, that sets how she is drawn. */
   arg?: string;
+  /** 恢复默认设置 leaves it as it is. */
+  keep?: true;
 } & (
   | { kind: 'toggle'; default: boolean }
   | { kind: 'choice' | 'dropdown'; options: readonly string[]; default: string }

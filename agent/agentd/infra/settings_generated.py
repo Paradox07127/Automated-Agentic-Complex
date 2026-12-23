@@ -66,7 +66,7 @@ SETTINGS = [{'key': 'mute', 'kind': 'toggle', 'default': False, 'restart': 'none
  {'key': 'share_background_screenshots', 'kind': 'toggle', 'default': False, 'restart': 'none'},
  {'key': 'sense_input_counts', 'kind': 'toggle', 'default': True, 'restart': 'none'},
  {'key': 'redact_sensitive', 'kind': 'toggle', 'default': True, 'restart': 'none'},
- {'key': 'launch_at_login', 'kind': 'toggle', 'default': True, 'restart': 'none'},
+ {'key': 'launch_at_login', 'kind': 'toggle', 'default': False, 'restart': 'none'},
  {'key': 'auto_update_check', 'kind': 'toggle', 'default': True, 'restart': 'none'},
  {'key': 'update_channel',
   'kind': 'choice',

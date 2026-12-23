@@ -52,6 +52,18 @@ INSTRUCTIONS += ('\nThe full output JSON Schema (keep its fields, lengths and co
                  'in result or another field):\n') + json.dumps(OUTPUT_SCHEMA,ensure_ascii=False)
 
 
+def changed_settings(memory):
+    """The rows of the settings page whose saved value is not the default."""
+    raw = memory.setting('observation_brief_settings')
+    saved = {**DEFAULTS, **json.loads(raw)} if raw else DEFAULTS
+    return [row for row, key in (('brief_weekly', 'weekly'), ('briefHour', 'minute')) if saved[key] != DEFAULTS[key]]
+
+
+def reset_settings(memory):
+    raw = memory.setting('observation_brief_settings')
+    if raw: memory.set_setting('observation_brief_settings', dump({**json.loads(raw), **{key: DEFAULTS[key] for key in ('weekly', 'minute')}}))
+
+
 class BriefValidationError(ValueError):
     def __init__(self, code, path):
         super().__init__(code)

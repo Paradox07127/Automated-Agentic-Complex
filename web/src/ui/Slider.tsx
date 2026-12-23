@@ -22,10 +22,6 @@ export interface SliderProps {
 const frac = (v: number, min: number, max: number) => (max > min ? Math.min(1, Math.max(0, (v - min) / (max - min))) : 0);
 /** Keys that move the value, in steps; Shift multiplies them by ten. */
 const MOVE: Record<string, number> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 };
-/** Pixels of wheel delta in one mouse-wheel notch (Chromium on Windows: 100 px, three lines). */
-const WHEEL_NOTCH = 100;
-/** A trackpad sends a wheel event every frame; a gap longer than this starts a new turn of the wheel. */
-const WHEEL_PAUSE_MS = 100;
 
 export function Slider({ value, min, max, label, step = 1, defaultValue, unit, digits, disabled, disabledReason, onChange }: SliderProps) {
   const { t } = useTranslation('ui');
@@ -39,35 +35,10 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
     const next = clamp(value + steps * step);
     if (next !== value) onChange?.(next);
   };
-  const latest = useRef(by);
-  latest.current = by;
 
   useEffect(() => {
     if (disabled) typeIn.current?.(null);
   }, [disabled]);
-
-  // React's wheel listener is passive: a non-passive one keeps the page from scrolling while the focused slider takes the wheel.
-  useEffect(() => {
-    const el = range.current;
-    if (!el) return;
-    let gathered = 0;
-    let last = -Infinity;
-    const wheel = (e: WheelEvent) => {
-      if (document.activeElement !== el || e.deltaY === 0) return;
-      e.preventDefault();
-      const px = e.deltaY * (e.deltaMode === 1 ? WHEEL_NOTCH / 3 : e.deltaMode === 2 ? WHEEL_NOTCH : 1);
-      // A wheel after a pause is a notch (a slow macOS notch is only 4 px) or a swipe's start: one step; then a
-      // trackpad's stream of small events takes WHEEL_NOTCH px a step.
-      gathered = e.timeStamp - last > WHEEL_PAUSE_MS ? Math.sign(px) * WHEEL_NOTCH : gathered + px;
-      last = e.timeStamp;
-      const steps = Math.trunc(gathered / WHEEL_NOTCH);
-      if (steps === 0) return;
-      gathered -= steps * WHEEL_NOTCH;
-      latest.current(-steps);
-    };
-    el.addEventListener('wheel', wheel, { passive: false });
-    return () => el.removeEventListener('wheel', wheel);
-  }, []);
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     const move = MOVE[e.key];

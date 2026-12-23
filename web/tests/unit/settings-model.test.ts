@@ -47,6 +47,20 @@ it('saves a move back to the saved value made while the move before it is still 
   expect(result.current.value('glassAlpha')).toBe(55);
 });
 
+it('one value saved shows on its row alone; several offer 撤销, which puts all of them back', async () => {
+  const bridge = createFakeBridge({ surface: 'main', still: true });
+  window.agenticComplex = bridge;
+  const native = await demoNative();
+  const { result } = renderHook(() => useSettingsModel({}, { native, runtime: null, models: null }));
+  await act(async () => void (await result.current.set('capHide', false)));
+  expect(result.current.ok).toBe('capHide');
+  expect(result.current.toast).toBeNull();
+  await act(async () => void (await result.current.set('n_done', 'silent', { n_err: 'silent' })));
+  const save = vi.spyOn(bridge.settings, 'save');
+  await act(async () => result.current.toast!.action!.onClick());
+  expect(save.mock.calls).toEqual([[{ n_done: 'card', n_err: 'sound' }]]);
+});
+
 it('a change the shell refuses keeps the old value and says it was not saved', async () => {
   const bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;

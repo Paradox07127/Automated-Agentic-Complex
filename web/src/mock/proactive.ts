@@ -3,7 +3,9 @@ import type { ProactiveStats } from '../pages/settings/api';
 import { ok } from './respond';
 import type { MockRoute } from './types';
 
-let settings = { companion_mode: false, quiet_enabled: false, quiet_ranges: [[22 * 60, 8 * 60]] };
+const DEFAULTS = { companion_mode: false, quiet_enabled: false, quiet_ranges: [[22 * 60, 8 * 60]] };
+let settings = DEFAULTS;
+const changed = () => ({ rows: settings.quiet_enabled ? ['quiet_hours'] : [] });
 
 const STATS: ProactiveStats = {
   comment: { shown: 5, replied: 2, accepted: 0, feedback: 1 },
@@ -14,5 +16,7 @@ const STATS: ProactiveStats = {
 export const routes: MockRoute[] = [
   { method: 'GET', path: '/proactive/settings', handler: () => ok(settings) },
   { method: 'PUT', path: '/proactive/settings', handler: ({ body }) => ok((settings = { ...settings, ...(body as Partial<typeof settings>) })) },
+  { method: 'GET', path: '/settings/reset', handler: () => ok(changed()) },
+  { method: 'POST', path: '/settings/reset', handler: () => ((settings = DEFAULTS), ok(changed())) },
   { method: 'GET', path: '/proactive/stats', handler: () => ok(STATS) },
 ];

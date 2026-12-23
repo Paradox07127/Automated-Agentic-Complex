@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NumberField, TimeField } from '../../src/ui';
+import { NumberField, Slider, TimeField } from '../../src/ui';
 
 afterEach(cleanup);
 
@@ -45,6 +45,17 @@ describe('NumberField', () => {
     commit(box, '1,000');
     expect(onChange).toHaveBeenLastCalledWith(1000);
   });
+});
+
+it('a wheel over a focused slider or time scrolls the page and changes nothing', () => {
+  const onChange = vi.fn();
+  render(<><Slider label="音量" value={50} min={0} max={100} onChange={onChange} /><TimeField label="开始" value={9 * 60} onChange={onChange} onInput={onChange} /></>);
+  for (const el of [screen.getByRole('slider', { name: '音量' }), screen.getByRole('spinbutton', { name: '开始 时' })]) {
+    el.focus();
+    // False once a listener keeps the page still.
+    expect(fireEvent.wheel(el, { deltaY: 100 })).toBe(true);
+  }
+  expect(onChange).not.toHaveBeenCalled();
 });
 
 describe('TimeField', () => {

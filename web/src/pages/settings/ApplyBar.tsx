@@ -2,16 +2,14 @@ import { useTranslation } from 'react-i18next';
 import { Btn, Kbd, SRowFoot, StatusTag } from '../../ui';
 import { FootBar } from '../../ui/game';
 import { useBackendRecovering } from '../../data/runtimeSnapshot';
-import { useSettings, type PageReset } from './ctx';
+import { useSettings } from './ctx';
 import { switchingText } from './flip';
-import { labelOf, REGISTRY, type RowGroup, useRowOff, useRowShown } from './registry';
 import styles from './ApplyBar.module.css';
 
-/** The page's foot; `group` null (a search on screen) leaves the reset key out, `features` draws the dark bar only while it has a state to show. */
-export function ApplyBar({ group = null, features = false }: { group?: RowGroup | null; features?: boolean }) {
-  const { model, roReason, agentdOff, goPage } = useSettings();
+/** The page's foot; `features` draws the dark bar only while it has a state to show. */
+export function ApplyBar({ features = false }: { features?: boolean }) {
+  const { model, agentdOff, pageReset: reset, goPage } = useSettings();
   const { t } = useTranslation(['settings', 'common', 'features']);
-  const reset = usePageReset(group);
   const recovering = useBackendRecovering(agentdOff);
   const switching = Object.keys(model.pending).length > 0 && (!agentdOff || recovering);
   const status = (
@@ -53,8 +51,8 @@ export function ApplyBar({ group = null, features = false }: { group?: RowGroup 
         <Btn
           size="lg"
           go
-          disabled={reset.busy || reset.ro}
-          disabledReason={reset.ro ? roReason : t('applyBar.saving')}
+          disabled={reset.busy}
+          disabledReason={t('applyBar.saving')}
           onClick={() => (reset.n === 0 ? model.notify({ message: t('applyBar.resetNone') }) : reset.run())}
         >
           {t('applyBar.resetPage')}
@@ -65,34 +63,4 @@ export function ApplyBar({ group = null, features = false }: { group?: RowGroup 
       <Kbd variant="bar" items={[{ keys: ['ESC'], label: t('applyBar.back') }]} />
     </div>
   );
-}
-
-/** 恢复这一页的默认值: a character group's own `pageReset`, else the group's config.json rows back to the schema defaults; agentd's rows have none on this side. */
-function usePageReset(group: RowGroup | null): (PageReset & { ro?: boolean }) | null {
-  const { model, ro, native, pageReset } = useSettings();
-  const { t } = useTranslation(['settings', 'common']);
-  const shown = useRowShown();
-  const off = useRowOff();
-  if (group == null) return null;
-  if (pageReset) return pageReset;
-  const ids = REGISTRY.filter((r) => r.group === group && native?.rows[r.id] && shown(r.id) && !off(r.id)).map((r) => r.id);
-  // AI 引擎 holds agentd's rows only: no key there.
-  if (ids.length === 0) return null;
-  const defaults = Object.fromEntries(ids.map((id) => [id, native!.rows[id]!.default]));
-  const changed = ids.filter((id) => model.vals[id] !== defaults[id]);
-  return {
-    n: changed.length,
-    busy: false,
-    ro,
-    run: () =>
-      model.ask({
-        title: t('applyBar.resetTitle'),
-        warning: t('applyBar.resetCount', { count: changed.length }),
-        list: changed.map((id) => labelOf(id)),
-        confirmLabel: t('common:actions.resetToDefault'),
-        onConfirm: async () => {
-          if (await model.resetTo(defaults)) model.notify({ message: t('applyBar.resetDone'), severity: 'success' });
-        },
-      }),
-  };
 }

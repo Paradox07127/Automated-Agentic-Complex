@@ -4,8 +4,6 @@ export type Setting = {
   key: string;
   /** The row's id in the pages. */
   id: string;
-  /** The shell schema's group. */
-  group: string;
   /** `<group>/<section>` where the pages show it; absent for a row that another one's control writes. */
   page?: string;
   /** i18n key of the pages' name for it, where that is not settingsItems `items.<key>`. */
@@ -20,6 +18,8 @@ export type Setting = {
   revoke?: string;
   /** The renderer's launch argument, after `--agentic-complex-`, that sets how she is drawn. */
   arg?: string;
+  /** 恢复默认设置 leaves it as it is. */
+  keep?: true;
 } & (
   | { kind: 'toggle'; default: boolean }
   | { kind: 'choice' | 'dropdown'; options: readonly string[]; default: string }
@@ -30,7 +30,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "mute",
     "id": "mute",
-    "group": "speak",
     "page": "features/chat",
     "title": "settings:rows.mute",
     "kind": "toggle",
@@ -41,7 +40,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "voice_volume",
     "id": "voice_volume",
-    "group": "speak",
     "page": "features/chat",
     "kind": "slider",
     "min": 0,
@@ -55,7 +53,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "mic_device",
     "id": "micDevice",
-    "group": "speak",
     "page": "features/chat",
     "kind": "text",
     "default": "",
@@ -64,7 +61,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "sound_output_device",
     "id": "soundOutput",
-    "group": "speak",
     "page": "features/chat",
     "kind": "text",
     "default": "",
@@ -73,7 +69,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "interaction_preset",
     "id": "proactive",
-    "group": "speak",
     "kind": "dropdown",
     "options": [
       "quiet",
@@ -87,7 +82,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "proactive_speech",
     "id": "speakUp",
-    "group": "speak",
     "kind": "toggle",
     "default": true,
     "restart": "none",
@@ -96,7 +90,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "notify_done",
     "id": "n_done",
-    "group": "general",
     "page": "general/notifications",
     "kind": "choice",
     "options": [
@@ -110,7 +103,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "notify_approval",
     "id": "n_appr",
-    "group": "general",
     "page": "general/notifications",
     "kind": "choice",
     "options": [
@@ -124,7 +116,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "notify_error",
     "id": "n_err",
-    "group": "general",
     "page": "general/notifications",
     "kind": "choice",
     "options": [
@@ -138,7 +129,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "notify_brief",
     "id": "n_brief",
-    "group": "general",
     "page": "general/notifications",
     "kind": "choice",
     "options": [
@@ -152,7 +142,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "notify_reminder",
     "id": "n_remind",
-    "group": "general",
     "page": "general/notifications",
     "kind": "choice",
     "options": [
@@ -166,7 +155,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "system_notifications",
     "id": "sysnotify",
-    "group": "general",
     "page": "general/notifications",
     "kind": "toggle",
     "default": true,
@@ -175,7 +163,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "hide_on_screen_capture",
     "id": "capHide",
-    "group": "speak",
     "page": "general/desktop",
     "kind": "toggle",
     "default": true,
@@ -184,7 +171,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "switch_title",
     "id": "switchTitle",
-    "group": "speak",
     "page": "general/desktop",
     "kind": "toggle",
     "default": true,
@@ -193,7 +179,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "voice_hotkey",
     "id": "hk_ptt",
-    "group": "keys",
     "page": "features/chat",
     "kind": "hotkey",
     "default": "right_option",
@@ -203,7 +188,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "hotkey_talk",
     "id": "hk_talk",
-    "group": "keys",
     "page": "features/chat",
     "kind": "hotkey",
     "default": "",
@@ -212,7 +196,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "hotkey_quick_input",
     "id": "hk_quick",
-    "group": "keys",
     "page": "keys/globalShortcuts",
     "kind": "hotkey",
     "default": "control+option+space",
@@ -221,7 +204,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "hotkey_look",
     "id": "hk_look",
-    "group": "keys",
     "page": "features/sense",
     "kind": "hotkey",
     "default": "control+option+l",
@@ -230,7 +212,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "hotkey_toggle_avatar",
     "id": "hk_hide",
-    "group": "keys",
     "page": "keys/globalShortcuts",
     "kind": "hotkey",
     "default": "control+option+h",
@@ -239,7 +220,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "hotkey_click_through",
     "id": "hk_pass",
-    "group": "keys",
     "page": "keys/globalShortcuts",
     "kind": "hotkey",
     "default": "control+option+p",
@@ -248,7 +228,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "hotkey_radial_menu",
     "id": "hk_wheel",
-    "group": "keys",
     "page": "keys/globalShortcuts",
     "kind": "hotkey",
     "default": "control+option+r",
@@ -257,7 +236,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "hotkey_selection",
     "id": "hk_sel",
-    "group": "keys",
     "page": "features/sense",
     "kind": "hotkey",
     "default": "control+option+s",
@@ -266,7 +244,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "share_window_text",
     "id": "wintext",
-    "group": "privacy",
     "page": "features/sense",
     "title": "settings:rows.wintext",
     "kind": "toggle",
@@ -278,7 +255,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "screen_context_level",
     "id": "grain",
-    "group": "privacy",
     "kind": "dropdown",
     "options": [
       "status",
@@ -291,7 +267,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "share_page_text",
     "id": "web",
-    "group": "privacy",
     "page": "features/sense",
     "kind": "toggle",
     "default": false,
@@ -302,7 +277,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "share_typed_text",
     "id": "typing",
-    "group": "privacy",
     "page": "features/sense",
     "kind": "toggle",
     "default": false,
@@ -313,7 +287,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "share_actions",
     "id": "actions",
-    "group": "privacy",
     "page": "features/sense",
     "kind": "toggle",
     "default": false,
@@ -322,7 +295,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "share_agent_sessions",
     "id": "agent_sessions",
-    "group": "privacy",
     "kind": "toggle",
     "default": false,
     "restart": "none",
@@ -332,7 +304,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "share_screenshots",
     "id": "shot",
-    "group": "privacy",
     "page": "features/sense",
     "kind": "toggle",
     "default": false,
@@ -343,7 +314,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "share_background_screenshots",
     "id": "bgshot",
-    "group": "privacy",
     "page": "features/sense",
     "kind": "toggle",
     "default": false,
@@ -354,7 +324,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "sense_input_counts",
     "id": "keys",
-    "group": "privacy",
     "page": "privacy/masking",
     "kind": "toggle",
     "default": true,
@@ -363,7 +332,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "redact_sensitive",
     "id": "mask",
-    "group": "privacy",
     "page": "privacy/masking",
     "kind": "toggle",
     "default": true,
@@ -373,16 +341,15 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "launch_at_login",
     "id": "login",
-    "group": "about",
     "page": "general/startup",
     "kind": "toggle",
-    "default": true,
-    "restart": "none"
+    "default": false,
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "auto_update_check",
     "id": "update",
-    "group": "about",
     "page": "about/about",
     "kind": "toggle",
     "default": true,
@@ -391,7 +358,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "update_channel",
     "id": "updateChannel",
-    "group": "about",
     "page": "about/about",
     "kind": "choice",
     "options": [
@@ -404,7 +370,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "live_appearance",
     "id": "liveAppearance",
-    "group": "services",
     "page": "features/act",
     "kind": "choice",
     "options": [
@@ -417,7 +382,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "live_provider",
     "id": "liveModel",
-    "group": "services",
     "page": "features/act",
     "kind": "choice",
     "options": [
@@ -430,7 +394,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "live_scope",
     "id": "liveScope",
-    "group": "services",
     "page": "features/act",
     "kind": "choice",
     "options": [
@@ -444,7 +407,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "voice_provider",
     "id": "voiceProvider",
-    "group": "services",
     "page": "features/chat",
     "title": "settings:feature.rows.voiceProvider",
     "kind": "choice",
@@ -462,7 +424,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "gsv_variant",
     "id": "gsvVariant",
-    "group": "services",
     "page": "features/chat",
     "kind": "choice",
     "options": [
@@ -475,7 +436,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "voice_model_source",
     "id": "voiceModelSource",
-    "group": "services",
     "page": "features/chat",
     "kind": "choice",
     "options": [
@@ -489,7 +449,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "voice_inline_sounds",
     "id": "voiceInlineSounds",
-    "group": "services",
     "page": "features/chat",
     "kind": "toggle",
     "default": true,
@@ -498,7 +457,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "app_theme",
     "id": "appTheme",
-    "group": "display",
     "page": "general/appearance",
     "kind": "choice",
     "options": [
@@ -513,7 +471,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "window_background",
     "id": "winBg",
-    "group": "display",
     "page": "general/appearance",
     "kind": "choice",
     "options": [
@@ -527,7 +484,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "window_glass_alpha",
     "id": "glassAlpha",
-    "group": "display",
     "page": "general/appearance",
     "kind": "slider",
     "min": 35,
@@ -541,7 +497,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "reduce_motion",
     "id": "reduceMotion",
-    "group": "display",
     "page": "general/appearance",
     "kind": "choice",
     "options": [
@@ -555,7 +510,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "ui_zoom",
     "id": "uiZoom",
-    "group": "display",
     "page": "general/appearance",
     "kind": "slider",
     "min": 90,
@@ -569,7 +523,6 @@ export const SETTINGS: readonly Setting[] = [
   {
     "key": "ui_language",
     "id": "uiLang",
-    "group": "general",
     "page": "general/language",
     "kind": "dropdown",
     "options": [
@@ -580,12 +533,12 @@ export const SETTINGS: readonly Setting[] = [
     ],
     "default": "system",
     "restart": "none",
+    "keep": true,
     "live": "agentd"
   },
   {
     "key": "stay_mode",
     "id": "beh.stay",
-    "group": "@character",
     "page": "behavior/common",
     "kind": "choice",
     "options": [
@@ -593,12 +546,12 @@ export const SETTINGS: readonly Setting[] = [
       "roam"
     ],
     "default": "roam",
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "framing",
     "id": "beh.framing",
-    "group": "@character",
     "page": "behavior/common",
     "kind": "choice",
     "options": [
@@ -606,12 +559,12 @@ export const SETTINGS: readonly Setting[] = [
       "bust"
     ],
     "default": "full",
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "render_fps",
     "id": "rnd.fps",
-    "group": "@character",
     "page": "render/quality",
     "kind": "dropdown",
     "options": [
@@ -621,12 +574,12 @@ export const SETTINGS: readonly Setting[] = [
       "30"
     ],
     "default": "60",
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "render_camera_track",
     "id": "rnd.track",
-    "group": "@mmd",
     "page": "@mmd/mmd",
     "kind": "choice",
     "options": [
@@ -635,111 +588,111 @@ export const SETTINGS: readonly Setting[] = [
     ],
     "default": "stage",
     "restart": "none",
+    "keep": true,
     "live": "renderer"
   },
   {
     "key": "sit_on_windows",
     "id": "beh.sit",
-    "group": "@character",
     "page": "behavior/windowInteraction",
     "kind": "toggle",
     "default": true,
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "lean_on_edges",
     "id": "beh.lean",
-    "group": "@character",
     "page": "behavior/windowInteraction",
     "kind": "toggle",
     "default": true,
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "allow_window_push",
     "id": "beh.push",
-    "group": "@character",
     "page": "behavior/windowInteraction",
     "kind": "toggle",
     "default": false,
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "look_at_cursor",
     "id": "beh.mouse",
-    "group": "@character",
     "page": "behavior/touch",
     "kind": "toggle",
     "default": true,
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "touch_regions",
     "id": "beh.touch",
-    "group": "@character",
     "page": "behavior/touch",
     "title": "character:rows.touch.title",
     "kind": "toggle",
     "default": true,
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "head_pat",
     "id": "beh.pat",
-    "group": "@character",
     "kind": "toggle",
     "default": true,
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "cheek_pinch",
     "id": "beh.pinch",
-    "group": "@character",
     "page": "behavior/touch",
     "kind": "toggle",
     "default": false,
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "greet_on_resume",
     "id": "beh.greet",
-    "group": "@character",
     "page": "behavior/touch",
     "kind": "toggle",
     "default": true,
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "drag_inertia",
     "id": "beh.inertia",
-    "group": "@character",
     "page": "behavior/windowInteraction",
     "kind": "toggle",
     "default": true,
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "state_affects_behavior",
     "id": "beh.mood",
-    "group": "@character",
     "page": "behavior/expression",
     "kind": "toggle",
     "default": true,
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "speech_expressions",
     "id": "beh.face",
-    "group": "@character",
     "page": "behavior/expression",
     "kind": "toggle",
     "default": true,
-    "restart": "avatar"
+    "restart": "avatar",
+    "keep": true
   },
   {
     "key": "render_facing_mode",
     "id": "beh.watch",
-    "group": "@character",
     "page": "behavior/expression",
     "kind": "dropdown",
     "options": [
@@ -750,30 +703,30 @@ export const SETTINGS: readonly Setting[] = [
     ],
     "default": "auto",
     "restart": "none",
+    "keep": true,
     "live": "renderer"
   },
   {
     "key": "desktop_presence",
     "id": "beh.rail",
-    "group": "@character",
     "page": "behavior/overlays",
     "kind": "toggle",
     "default": true,
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "desktop_bubble",
     "id": "beh.bubble",
-    "group": "@character",
     "page": "behavior/overlays",
     "kind": "toggle",
     "default": true,
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "desktop_bubble_opacity",
     "id": "beh.bubbleOpacity",
-    "group": "@character",
     "page": "behavior/overlays",
     "kind": "slider",
     "min": 0.6,
@@ -781,21 +734,21 @@ export const SETTINGS: readonly Setting[] = [
     "step": 0.05,
     "format": "percent",
     "default": 0.9,
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "desktop_hover_hints",
     "id": "beh.hint",
-    "group": "@character",
     "page": "behavior/overlays",
     "kind": "toggle",
     "default": true,
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "render_camera_yaw",
     "id": "rnd.yaw",
-    "group": "@character",
     "page": "render/camera",
     "title": "character:rows.camera.title",
     "kind": "slider",
@@ -805,12 +758,12 @@ export const SETTINGS: readonly Setting[] = [
     "format": "degrees",
     "default": 0,
     "restart": "none",
+    "keep": true,
     "live": "renderer"
   },
   {
     "key": "render_camera_pitch",
     "id": "rnd.pitch",
-    "group": "@character",
     "page": "render/camera",
     "kind": "slider",
     "min": -20,
@@ -819,12 +772,12 @@ export const SETTINGS: readonly Setting[] = [
     "format": "degrees",
     "default": 0,
     "restart": "none",
+    "keep": true,
     "live": "renderer"
   },
   {
     "key": "render_aa",
     "id": "rnd.aa",
-    "group": "@character",
     "page": "render/quality",
     "kind": "dropdown",
     "options": [
@@ -834,12 +787,12 @@ export const SETTINGS: readonly Setting[] = [
       "off"
     ],
     "default": "taa",
-    "restart": "avatar"
+    "restart": "avatar",
+    "keep": true
   },
   {
     "key": "render_shadow",
     "id": "rnd.shadow",
-    "group": "@character",
     "page": "render/quality",
     "kind": "dropdown",
     "options": [
@@ -849,12 +802,12 @@ export const SETTINGS: readonly Setting[] = [
     ],
     "default": "1024",
     "restart": "avatar",
+    "keep": true,
     "arg": "shadow-resolution"
   },
   {
     "key": "render_ground_shadow",
     "id": "rnd.ground",
-    "group": "@character",
     "page": "render/quality",
     "kind": "dropdown",
     "options": [
@@ -864,12 +817,12 @@ export const SETTINGS: readonly Setting[] = [
     ],
     "default": "cast",
     "restart": "none",
+    "keep": true,
     "live": "renderer"
   },
   {
     "key": "render_sharpen",
     "id": "rnd.sharpen",
-    "group": "@character",
     "page": "render/quality",
     "kind": "slider",
     "min": 0,
@@ -877,12 +830,12 @@ export const SETTINGS: readonly Setting[] = [
     "step": 0.05,
     "format": "percent",
     "default": 0,
-    "restart": "avatar"
+    "restart": "avatar",
+    "keep": true
   },
   {
     "key": "render_scale",
     "id": "rnd.scale",
-    "group": "@character",
     "page": "render/quality",
     "kind": "slider",
     "min": 0.5,
@@ -890,12 +843,12 @@ export const SETTINGS: readonly Setting[] = [
     "step": 0.01,
     "format": "percent",
     "default": 1,
-    "restart": "avatar"
+    "restart": "avatar",
+    "keep": true
   },
   {
     "key": "render_model_detail",
     "id": "rnd.detail",
-    "group": "@character",
     "page": "render/quality",
     "kind": "dropdown",
     "options": [
@@ -905,12 +858,12 @@ export const SETTINGS: readonly Setting[] = [
     ],
     "default": "100",
     "restart": "avatar",
+    "keep": true,
     "arg": "model-detail"
   },
   {
     "key": "render_texture_limit",
     "id": "rnd.texLimit",
-    "group": "@character",
     "page": "render/quality",
     "kind": "dropdown",
     "options": [
@@ -920,52 +873,52 @@ export const SETTINGS: readonly Setting[] = [
     ],
     "default": "0",
     "restart": "avatar",
+    "keep": true,
     "arg": "texture-limit"
   },
   {
     "key": "render_self_shadow",
     "id": "rnd.selfShadow",
-    "group": "@character",
     "page": "render/quality",
     "kind": "toggle",
     "default": true,
     "restart": "avatar",
+    "keep": true,
     "arg": "self-shadow"
   },
   {
     "key": "render_extra_lights",
     "id": "rnd.lights",
-    "group": "@character",
     "page": "render/quality",
     "kind": "toggle",
     "default": true,
     "restart": "avatar",
+    "keep": true,
     "arg": "extra-lights"
   },
   {
     "key": "render_bloom",
     "id": "rnd.bloom",
-    "group": "@character",
     "page": "render/quality",
     "kind": "toggle",
     "default": true,
     "restart": "avatar",
+    "keep": true,
     "arg": "bloom"
   },
   {
     "key": "render_particles",
     "id": "rnd.particles",
-    "group": "@character",
     "page": "render/quality",
     "kind": "toggle",
     "default": true,
     "restart": "avatar",
+    "keep": true,
     "arg": "character-particles"
   },
   {
     "key": "render_texture_filter",
     "id": "rnd.texture",
-    "group": "@character",
     "page": "render/quality",
     "kind": "dropdown",
     "options": [
@@ -977,21 +930,21 @@ export const SETTINGS: readonly Setting[] = [
     ],
     "default": "4",
     "restart": "avatar",
+    "keep": true,
     "arg": "texture-anisotropy"
   },
   {
     "key": "battery_low_fps",
     "id": "rnd.batt",
-    "group": "@character",
     "page": "render/quality",
     "kind": "toggle",
     "default": true,
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "render_outline",
     "id": "rnd.outline",
-    "group": "@character",
     "page": "render/light",
     "kind": "dropdown",
     "options": [
@@ -1001,13 +954,13 @@ export const SETTINGS: readonly Setting[] = [
     ],
     "default": "original",
     "restart": "none",
+    "keep": true,
     "live": "renderer",
     "arg": "outline"
   },
   {
     "key": "render_light_yaw",
     "id": "rnd.lightYaw",
-    "group": "@character",
     "page": "render/light",
     "title": "character:rows.light.title",
     "kind": "slider",
@@ -1017,13 +970,13 @@ export const SETTINGS: readonly Setting[] = [
     "format": "degrees",
     "default": 0,
     "restart": "none",
+    "keep": true,
     "live": "renderer",
     "arg": "light-yaw"
   },
   {
     "key": "render_light_pitch",
     "id": "rnd.lightPitch",
-    "group": "@character",
     "page": "render/light",
     "kind": "slider",
     "min": -60,
@@ -1032,13 +985,13 @@ export const SETTINGS: readonly Setting[] = [
     "format": "degrees",
     "default": 0,
     "restart": "none",
+    "keep": true,
     "live": "renderer",
     "arg": "light-pitch"
   },
   {
     "key": "render_light_strength",
     "id": "rnd.lightStrength",
-    "group": "@character",
     "page": "render/light",
     "kind": "slider",
     "min": 0.25,
@@ -1047,13 +1000,13 @@ export const SETTINGS: readonly Setting[] = [
     "format": "percent",
     "default": 1,
     "restart": "none",
+    "keep": true,
     "live": "renderer",
     "arg": "light-strength"
   },
   {
     "key": "avatar_click",
     "id": "avatar_click",
-    "group": "@character",
     "page": "behavior/common",
     "kind": "choice",
     "options": [
@@ -1061,42 +1014,42 @@ export const SETTINGS: readonly Setting[] = [
       "quick_input"
     ],
     "default": "interact",
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "render_secondary_motion",
     "id": "beh.physics",
-    "group": "@character",
     "page": "behavior/expression",
     "kind": "toggle",
     "default": true,
     "restart": "avatar",
+    "keep": true,
     "arg": "secondary-motion"
   },
   {
     "key": "render_imported_physics",
     "id": "beh.importedPhysics",
-    "group": "@character",
     "page": "behavior/expression",
     "kind": "toggle",
     "default": true,
     "restart": "avatar",
+    "keep": true,
     "arg": "imported-physics"
   },
   {
     "key": "step_sounds",
     "id": "beh.steps",
-    "group": "@character",
     "page": "behavior/expression",
     "kind": "toggle",
     "default": true,
     "restart": "none",
+    "keep": true,
     "live": "renderer"
   },
   {
     "key": "step_sounds_volume",
     "id": "beh.stepsVolume",
-    "group": "@character",
     "page": "behavior/expression",
     "kind": "slider",
     "min": 0,
@@ -1105,12 +1058,12 @@ export const SETTINGS: readonly Setting[] = [
     "format": "percent",
     "default": 1,
     "restart": "none",
+    "keep": true,
     "live": "renderer"
   },
   {
     "key": "step_sounds_ground",
     "id": "beh.stepsGround",
-    "group": "@character",
     "page": "behavior/expression",
     "kind": "choice",
     "options": [
@@ -1119,12 +1072,12 @@ export const SETTINGS: readonly Setting[] = [
     ],
     "default": "wood",
     "restart": "none",
+    "keep": true,
     "live": "renderer"
   },
   {
     "key": "render_cloth_lightness",
     "id": "beh.clothLightness",
-    "group": "@character",
     "page": "behavior/expression",
     "kind": "slider",
     "min": 0,
@@ -1133,12 +1086,12 @@ export const SETTINGS: readonly Setting[] = [
     "format": "percent",
     "default": 0,
     "restart": "avatar",
+    "keep": true,
     "arg": "cloth-lightness"
   },
   {
     "key": "render_weather",
     "id": "rnd.weather",
-    "group": "@character",
     "page": "render/weather",
     "kind": "choice",
     "options": [
@@ -1147,12 +1100,12 @@ export const SETTINGS: readonly Setting[] = [
       "snow"
     ],
     "default": "clear",
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "render_camera_zoom",
     "id": "rnd.zoom",
-    "group": "@character",
     "page": "render/camera",
     "kind": "slider",
     "min": 1,
@@ -1161,22 +1114,22 @@ export const SETTINGS: readonly Setting[] = [
     "format": "percent",
     "default": 1,
     "restart": "none",
+    "keep": true,
     "live": "renderer"
   },
   {
     "key": "render_camera_sway",
     "id": "rnd.sway",
-    "group": "@character",
     "page": "render/camera",
     "kind": "toggle",
     "default": false,
     "restart": "none",
+    "keep": true,
     "live": "renderer"
   },
   {
     "key": "render_camera_auto_closeup",
     "id": "rnd.closeup",
-    "group": "@character",
     "page": "render/camera",
     "kind": "choice",
     "options": [
@@ -1184,12 +1137,12 @@ export const SETTINGS: readonly Setting[] = [
       "session"
     ],
     "default": "off",
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   },
   {
     "key": "bust_camera_yaw",
     "id": "rnd.bustYaw",
-    "group": "@character",
     "page": "render/camera",
     "kind": "slider",
     "min": -180,
@@ -1198,12 +1151,12 @@ export const SETTINGS: readonly Setting[] = [
     "format": "degrees",
     "default": 0,
     "restart": "none",
+    "keep": true,
     "live": "renderer"
   },
   {
     "key": "bust_camera_pitch",
     "id": "rnd.bustPitch",
-    "group": "@character",
     "page": "render/camera",
     "kind": "slider",
     "min": -30,
@@ -1212,12 +1165,12 @@ export const SETTINGS: readonly Setting[] = [
     "format": "degrees",
     "default": 0,
     "restart": "none",
+    "keep": true,
     "live": "renderer"
   },
   {
     "key": "bust_camera_distance",
     "id": "rnd.bustDistance",
-    "group": "@character",
     "page": "render/camera",
     "kind": "slider",
     "min": 0.5,
@@ -1226,12 +1179,12 @@ export const SETTINGS: readonly Setting[] = [
     "format": "percent",
     "default": 1,
     "restart": "none",
+    "keep": true,
     "live": "renderer"
   },
   {
     "key": "bust_camera_fov",
     "id": "rnd.bustFov",
-    "group": "@character",
     "page": "render/camera",
     "kind": "slider",
     "min": 20,
@@ -1240,12 +1193,12 @@ export const SETTINGS: readonly Setting[] = [
     "format": "degrees",
     "default": 35,
     "restart": "none",
+    "keep": true,
     "live": "renderer"
   },
   {
     "key": "bust_head",
     "id": "rnd.bustHead",
-    "group": "@character",
     "page": "render/camera",
     "kind": "slider",
     "min": 0.4,
@@ -1254,12 +1207,12 @@ export const SETTINGS: readonly Setting[] = [
     "format": "percent",
     "default": 0.62,
     "restart": "none",
+    "keep": true,
     "live": "renderer"
   },
   {
     "key": "bust_size",
     "id": "rnd.bustSize",
-    "group": "@character",
     "page": "render/camera",
     "kind": "slider",
     "min": 0.5,
@@ -1268,12 +1221,12 @@ export const SETTINGS: readonly Setting[] = [
     "format": "percent",
     "default": 1,
     "restart": "none",
+    "keep": true,
     "live": "renderer"
   },
   {
     "key": "bust_rise",
     "id": "rnd.bustRise",
-    "group": "@character",
     "page": "render/camera",
     "kind": "slider",
     "min": 0,
@@ -1282,23 +1235,23 @@ export const SETTINGS: readonly Setting[] = [
     "format": "percent",
     "default": 0,
     "restart": "none",
+    "keep": true,
     "live": "renderer"
   },
   {
     "key": "bust_cover_taskbar",
     "id": "rnd.bustCover",
-    "group": "@character",
     "page": "render/camera",
     "kind": "toggle",
     "default": false,
     "restart": "none",
+    "keep": true,
     "live": "renderer",
     "windowsTitle": true
   },
   {
     "key": "bust_edge",
     "id": "rnd.bustEdge",
-    "group": "@character",
     "page": "render/camera",
     "kind": "choice",
     "options": [
@@ -1308,12 +1261,12 @@ export const SETTINGS: readonly Setting[] = [
     ],
     "default": "auto",
     "restart": "none",
+    "keep": true,
     "live": "renderer"
   },
   {
     "key": "render_quality",
     "id": "rnd.quality",
-    "group": "@character",
     "page": "render/quality",
     "kind": "dropdown",
     "options": [
@@ -1325,6 +1278,7 @@ export const SETTINGS: readonly Setting[] = [
       "custom"
     ],
     "default": "high",
-    "restart": "none"
+    "restart": "none",
+    "keep": true
   }
 ];

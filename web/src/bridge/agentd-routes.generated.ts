@@ -275,6 +275,8 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'PUT', path: '/behavior/capabilities', templates: ['/behavior/capabilities'], class: 'host_only', surfaces: [], request: 'behavior-capabilities-request.json', response: 'behavior-capabilities.json' },
   { method: 'PUT', path: '/behavior/motion_prefs', templates: ['/behavior/motion_prefs'], class: 'host_only', surfaces: [], request: 'behavior-motion-prefs-request.json', response: 'behavior-motion-prefs.json' },
   { method: 'PUT', path: '/behavior/switches', templates: ['/behavior/switches'], class: 'native_only', surfaces: [], request: 'behavior-switches.json', response: 'behavior-switches.json' },
+  { method: 'GET', path: '/settings/reset', templates: ['/settings/reset'], class: 'read', surfaces: ['main'], response: 'settings-reset.json' },
+  { method: 'POST', path: '/settings/reset', templates: ['/settings/reset'], class: 'write', surfaces: ['main'], response: 'settings-reset.json', noBody: ['/settings/reset'] },
   { method: 'POST', path: '/settings/changed', templates: ['/settings/changed'], class: 'native_only', surfaces: [], request: 'settings-changed-request.json', response: 'settings-changed.json' },
   { method: 'PUT', path: '/avatar/visibility', templates: ['/avatar/visibility'], class: 'host_only', surfaces: [], request: 'avatar-visibility-request.json', response: 'avatar-visibility.json' },
   { method: 'PUT', path: '/character/state/switch', templates: ['/character/state/switch'], class: 'native_only', surfaces: [], request: 'character-state-switch.json', response: 'character-state-switch.json' },
@@ -4138,6 +4140,9 @@ export interface BehaviorSwitchesResponse {
   window_push?: boolean;
 }
 
+/** protocol/C6-agentd-api/schemas/settings-reset.json */
+export interface SettingsResetResponse { rows: string[] }
+
 /** protocol/C6-agentd-api/schemas/settings-changed.json */
 export interface SettingsChangedResponse { ok: true }
 
@@ -4494,6 +4499,8 @@ export interface AgentdResponses {
   'PUT /behavior/capabilities': BehaviorCapabilitiesResponse;
   'PUT /behavior/motion_prefs': BehaviorMotionPrefsResponse;
   'PUT /behavior/switches': BehaviorSwitchesResponse;
+  'GET /settings/reset': SettingsResetResponse;
+  'POST /settings/reset': SettingsResetResponse;
   'POST /settings/changed': SettingsChangedResponse;
   'PUT /avatar/visibility': AvatarVisibilityResponse;
   'PUT /character/state/switch': CharacterStateSwitchResponse;

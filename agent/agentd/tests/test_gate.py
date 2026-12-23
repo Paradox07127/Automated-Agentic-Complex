@@ -92,6 +92,20 @@ class GateStoreTest(unittest.TestCase):
         self.assertEqual(g.quiet_settings, (False, ranges))
         self.assertIsNone(g.check("comment", NOON.replace(hour=23)))
 
+    def test_a_reset_clears_what_the_user_set_and_taught_also_after_a_restart(self):
+        g = self.restarted()
+        g.set_companion(False)
+        g.set_quiet(True, [[0, 60]])
+        g.set_muted({"back"})
+        g.admit("comment", "P0", NOON, key="line", subject="build")
+        g._lines["line"] = ("comment", "build")
+        g.feedback("line", "less")
+        self.assertEqual(g.changed_settings(), ["speakWhen", "quiet_hours", "less"])
+        g.reset_settings()
+        for gate in (g, self.restarted()):
+            self.assertEqual(gate.changed_settings(), [])
+            self.assertEqual((gate.companion, gate.quiet, gate.muted, gate.bar("comment")), (True, [], frozenset(), .5))
+
 
 if __name__ == "__main__":
     unittest.main()

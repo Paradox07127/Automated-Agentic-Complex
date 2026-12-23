@@ -17,6 +17,7 @@ import { toast as shellToast } from '../../src/shell/toast';
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 
 const toast = vi.mocked(shellToast);
+const saved = vi.fn();
 
 beforeEach(() => {
   localStorage.clear();
@@ -40,7 +41,7 @@ const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
  *  its white card is confirmed at once. */
 function Bar({ tab }: { tab: CharTab }) {
   const [reset, setPageReset] = useState<PageReset | null>(null);
-  const model = { ask: (c: { onConfirm: () => void }) => c.onConfirm(), value: () => undefined };
+  const model = { ask: (c: { onConfirm: () => void }) => c.onConfirm(), value: () => undefined, flash: saved, ok: null };
   return (
     <SettingsCtx.Provider value={{ setPageReset, model } as unknown as SettingsCtxValue}>
       <CharGroup tab={tab} />
@@ -131,7 +132,9 @@ describe('CharGroup', () => {
     toast.mockClear();
     fireEvent.click(screen.getByRole('switch', { name: '角色粒子特效' }));
     await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.particles': false }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^已保存/), expect.anything()));
+    await waitFor(() => expect(saved).toHaveBeenLastCalledWith('rnd.particles'));
+    // One value changed: its row says so, no notice does.
+    expect(toast).not.toHaveBeenCalled();
     undoBloom();
     await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.bloom': true }));
   });

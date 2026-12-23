@@ -1,6 +1,6 @@
 import { useCallback, useContext, useMemo } from 'react';
 import { SettingsCtx } from './ctx';
-import { ROUTES, routeIds } from './fields';
+import { ROUTES, routeIds, type Vals } from './fields';
 import { getBridge } from '../../bridge';
 import { SETTING_GROUPS, type GroupId } from '../../domain/pageTabs';
 import { windowsOnly } from '../../bridge/platformText';
@@ -9,7 +9,9 @@ import type { Resources } from '../../../../protocol/i18n/resources';
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { itemKey } from '../../../../protocol/i18n/settings-keys.mts';
+import { SHOWN_WHEN } from '../character/sections';
 import { useDevMode } from '../../shell/devMode';
+import type { NavTarget } from '../../shell/nav';
 import { pluginKey, usePlugins, type PluginState } from '../../shell/plugins';
 import type { KitGlyphName } from '../../ui/game';
 
@@ -32,10 +34,10 @@ export const GROUP_ICON: Record<GroupId, KitGlyphName> = {
 export const groupLabel = (id: string): string => SETTING_GROUPS.find((g) => g.id === id)!.label;
 
 /** Rows that exist only while the kernel is Pi; search leaves them out for other kernels. */
-export const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'piApproval', 'piTools', 'maxCost', 'svc', 'apiBase', 'chatModel', 'think', 'mtest', 'ctxWindow', 'maxOut', 'images', 'reasoning', 'svc_llm_presets']);
+const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'piApproval', 'piTools', 'maxCost', 'svc', 'apiBase', 'chatModel', 'think', 'mtest', 'ctxWindow', 'maxOut', 'images', 'reasoning', 'svc_llm_presets']);
 
 /** Rows of the other kernels' account and model; search leaves them out for Pi. */
-export const NOT_PI_ROWS: ReadonlySet<string> = new Set(['acct', 'kernelLogin', 'mainModel', 'mainEffort']);
+const NOT_PI_ROWS: ReadonlySet<string> = new Set(['acct', 'kernelLogin', 'mainModel', 'mainEffort']);
 
 /** Groups whose values come from agentd but for a block of config.json rows (`RowSource`); they turn read-only when the backend is down. */
 export const NEEDS_AGENTD: RowGroup[] = ['kernel'];
@@ -261,6 +263,9 @@ const OTHER_LABEL: Readonly<Record<string, string>> = {
   get proactive() {
     return i18next.t('settingsItems:items.interaction_preset');
   },
+  get speakUp() {
+    return i18next.t('settingsItems:items.proactive_speech');
+  },
   get grain() {
     return i18next.t('settingsItems:items.screen_context_level');
   },
@@ -341,7 +346,7 @@ const CARD_OWNER: ReadonlyMap<string, PluginId> = (() => {
 })();
 
 /** Rows their group draws only under a condition the other gates do not cover; search lists them only while it holds. */
-export const DRAWN_WHEN: Readonly<Record<string, (value: (id: string) => unknown) => boolean>> = {
+const DRAWN_WHEN: Readonly<Record<string, (value: (id: string) => unknown) => boolean>> = {
   desktopShortcut: () => getBridge().capabilities.desktopShortcut,
   'look-scale': () => getBridge().capabilities.avatar,
   'render-load': () => getBridge().capabilities.avatar,
@@ -349,11 +354,21 @@ export const DRAWN_WHEN: Readonly<Record<string, (value: (id: string) => unknown
   apiBase: (value) => !['chatgpt', 'deepseek', 'xai', 'pi_catalog', 'compatible'].includes(String(value('svc') ?? 'chatgpt')),
 };
 
-export function searchSettings(q: string): RegEntry[] {
+/** The rows a search finds: those their group draws now. `dev`: whether a developer row shows; `perms`: the permission rows are read. */
+export function searchSettings(q: string, vals: Vals, plugins: PluginState, dev: (id: string) => boolean, perms: boolean): RegEntry[] {
   const needle = q.trim().toLowerCase();
   if (!needle) return [];
-  return REGISTRY.map(onShell).filter((r) => `${r.label} ${r.section} ${r.keywords}`.toLowerCase().includes(needle));
+  const pi = vals.kernel === 'pi';
+  return REGISTRY.map(onShell).filter((r) => `${r.label} ${r.section} ${r.keywords}`.toLowerCase().includes(needle)
+    && SHOWN_WHEN[r.id]?.(vals) !== false && DRAWN_WHEN[r.id]?.((id) => vals[id]) !== false && !(pi ? NOT_PI_ROWS : PI_ONLY_ROWS).has(r.id) && rowShown(r.id, plugins, dev(r.id), pi)
+    && (perms || r.id === 'perms' || r.section !== i18next.t('settings:sections.permissions')));
 }
+
+/** The page a found row is on. */
+export const entryTarget = ({ id, group }: RegEntry): NavTarget =>
+  group === '@memory' ? { page: 'memory', view: 'about' }
+    : group === '@mmd' ? { page: 'character', pane: 'mmd' }
+      : group === 'features' ? { page: 'features', item: id } : { page: 'settings', group, item: id };
 
 type HelperBit = 'helperPushToTalk' | 'helperSoundOutputs' | 'helperWindowText' | 'helperTypedText' | 'helperActionTimeline' | 'helperSelectedText';
 

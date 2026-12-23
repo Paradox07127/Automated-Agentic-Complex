@@ -29,7 +29,7 @@ it('Enter runs the action picked by arrow even after search hits land above it',
     return { ...res, body: { tasks: tasks.map((r) => ({ ...r, title: `快速输入 ${r.title}` })) } };
   });
   const quick = vi.spyOn(bridge.app, 'openQuickInput').mockResolvedValue(undefined);
-  render(<CmdPalette routes={visibleRoutes(true)} onClose={() => {}} />, { wrapper: WithQuery });
+  render(<CmdPalette routes={visibleRoutes(true)} onClose={() => {}} onFlip={() => {}} />, { wrapper: WithQuery });
   const input = screen.getByRole('combobox', { name: '命令' });
   fireEvent.change(input, { target: { value: '快速输入' } });
   fireEvent.keyDown(input, { key: 'ArrowDown' });

@@ -1,6 +1,6 @@
 // A choice whose component is not in the app: asked with its size, saved only once its install is done, and never silent. One that is
 // on already downloads by itself at the start.
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +13,8 @@ import { demoNative } from '../../src/mock/settings';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { ServiceCards, useServices } from '../../src/pages/settings/groups/ServicesData';
 import { CmdPalette } from '../../src/shell/CmdPalette';
+import type { PluginFlipRequest } from '../../src/shell/CmdPalette.data';
+import { FlipHost } from '../../src/pages/settings/FlipHost';
 import { Layout } from '../../src/shell/Layout';
 import { visibleRoutes } from '../../src/shell/registry';
 import { ToastHost } from '../../src/shell/toast';
@@ -223,11 +225,15 @@ describe('和角色打牌', () => {
     expect(sent).toEqual([['install', 'props.cardtable'], ['cancel']]);
   });
 
-  it('turned on in ⌘K without the card table saves nothing and opens its card, which asks', async () => {
-    await page(<CmdPalette routes={visibleRoutes(true)} onClose={() => {}} />);
+  it('turned on in ⌘K without the card table asks to download it, and saves nothing before', async () => {
+    function Palette() {
+      const [flip, setFlip] = useState<PluginFlipRequest | null>(null);
+      return <><CmdPalette routes={visibleRoutes(true)} onClose={() => {}} onFlip={setFlip} />{flip && <FlipHost request={flip} />}</>;
+    }
+    await page(<Palette />);
     fireEvent.change(screen.getByRole('combobox', { name: '命令' }), { target: { value: '打牌' } });
     await click(await screen.findByRole('option', { name: /^开启 和角色打牌/ }));
-    expect(window.location.hash).toMatch(/item=plugins\.card_game/);
+    expect(await screen.findByRole('dialog', { name: '先下载牌桌素材？' })).toBeTruthy();
     expect(sent).toEqual([]);
   });
 });

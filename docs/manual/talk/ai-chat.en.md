@@ -33,7 +33,7 @@ Everything is done in [Settings › AI Engine](app:settings/kernel). A row of st
 ![The steps at the top of Settings › AI Engine, all three marked “Done”](../../images/ai-engine-steps.webp)
 
 > [!NOTE]
-> Changes on this page take effect at once. If you picked the wrong engine, account or model, click “Undo” right away. After you enter an API key or a service address, click “Save” next to it.
+> Changes on this page take effect at once. If you picked the wrong engine or account, click “Undo” right away; change anything else back directly. After you enter an API key or a service address, click “Save” next to it.
 
 ### Use a ChatGPT account
 
