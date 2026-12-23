@@ -116,8 +116,9 @@ class Gate:
         return self.enabled if self._companion is None else self._companion
 
     def set_companion(self, on):
-        self._set(companion_mode="true" if on else "false")
-        self._companion = on
+        with self._settings_lock:
+            self._set(companion_mode="true" if on else "false")
+            self._companion = on
         if on:
             self.wake("companion_on")
 
@@ -128,8 +129,9 @@ class Gate:
         return ranges if on else []
 
     def set_quiet(self, on, ranges):
-        self._set(quiet_enabled="true" if on else "false", quiet_minute_ranges=json.dumps(ranges))
-        self.quiet_settings = on, ranges
+        with self._settings_lock:
+            self._set(quiet_enabled="true" if on else "false", quiet_minute_ranges=json.dumps(ranges))
+            self.quiet_settings = on, ranges
         self.refresh()
 
     def set_interaction(self, enabled, interaction):
@@ -140,9 +142,10 @@ class Gate:
 
     def set_muted(self, categories):
         muted = frozenset(categories)
-        self._store(("DELETE FROM gate_mute", [()]),
-                    ("INSERT INTO gate_mute (kind) VALUES (?)", [(kind,) for kind in sorted(muted)]))
-        self.muted = muted
+        with self._settings_lock:
+            self._store(("DELETE FROM gate_mute", [()]),
+                        ("INSERT INTO gate_mute (kind) VALUES (?)", [(kind,) for kind in sorted(muted)]))
+            self.muted = muted
         self.wake("unmuted")
 
     def bar(self, category):
