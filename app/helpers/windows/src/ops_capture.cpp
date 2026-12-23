@@ -504,15 +504,13 @@ Grid luma_grid(const Pixels& pixels) {
     return grid;
 }
 
-// 1 when the grids differ in shape.
-double grid_change(const Grid& now, const Grid& before) {
-    if (now.width != before.width || now.height != before.height || now.cells.empty()) return 1;
+bool grid_changed(const Grid& now, const Grid& before) {
+    if (now.width != before.width || now.height != before.height) return true;
     const int delta = static_cast<int>(limits::stream_start_cell_delta);
-    size_t moved = 0;
     for (size_t k = 0; k < now.cells.size(); ++k) {
-        if (std::abs(static_cast<int>(now.cells[k]) - static_cast<int>(before.cells[k])) > delta) ++moved;
+        if (std::abs(static_cast<int>(now.cells[k]) - static_cast<int>(before.cells[k])) > delta) return true;
     }
-    return static_cast<double>(moved) / now.cells.size();
+    return false;
 }
 
 // Lower qualities, then half the size each time, until it fits kImageBytes; false below a long side of 160.
@@ -710,8 +708,7 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
             if (FAILED(hr)) return failed(hr);
             const UINT width = sized.width, height = sized.height;
             Grid grid = luma_grid(sized);
-            double change = sent_any ? grid_change(grid, last_grid) : 1;
-            if (!sent_any || change > 0) {
+            if (!sent_any || grid_changed(grid, last_grid)) {
                 RECT before{};
                 DWORD before_pid = 0;
                 bool seen = window_seen(s->hwnd, before, before_pid);
@@ -738,7 +735,6 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
                         {"captured_at", json::number(captured_at)},
                         {"capture_ms", json::number(std::chrono::duration<double, std::milli>(
                                            std::chrono::steady_clock::now() - captured).count())},
-                        {"change_ratio", json::number(change)},
                         {"jpeg", json::str(base64(bytes))},
                     });
                     send_event("stream.frame", std::move(data), s->live);
