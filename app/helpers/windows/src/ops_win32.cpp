@@ -496,22 +496,6 @@ Outcome console_focus(const json::Value& params) {
     }));
 }
 
-// UIA names no video: the front window when it covers its whole display (a fullscreen player or browser).
-Outcome ax_video_rect(const json::Value& params) {
-    DWORD pid = uia::live_pid(*params.get("pid"));
-    if (!pid) return uia::gone();
-    HWND hwnd = uia::front_window(pid);
-    MONITORINFO monitor{};
-    monitor.cbSize = sizeof monitor;
-    json::Value found = json::null();
-    if (hwnd && GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor)) {
-        RECT r = frame_rect(hwnd);
-        const RECT& m = monitor.rcMonitor;
-        if (r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom) found = rect(m);
-    }
-    return success(json::object({{"rect", std::move(found)}}));
-}
-
 // Processes that are gone, or that this helper may not open, are left out.
 Outcome process_usage(const json::Value& params) {
     json::Value usage = json::array();
@@ -638,7 +622,6 @@ Handler find_handler(const std::string& name) {
         {"ax.window_text", ax_window_text},
         {"ax.window_tree", ax_window_tree},
         {"ax.selected_text", ax_selected_text},
-        {"ax.video_rect", ax_video_rect},
         {"ax.watch", ax_watch},
         {"control.observe", control_observe},
         {"control.act", control_act},

@@ -526,3 +526,15 @@ test('frontNow while agentd\'s answer says paused: one sample without titles; no
   assert.equal(await t.sampler.frontNow(), null);
   t.sampler.agentd(false);
 });
+
+test('on Windows a video in front puts the reflex on its window, and the helper is not asked where the video is', async (t) => {
+  const here = Object.getOwnPropertyDescriptor(process, 'platform')!;
+  t.after(() => Object.defineProperty(process, 'platform', here));
+  Object.defineProperty(process, 'platform', { ...here, value: 'win32' });
+  const s = setup({ helper: { 'attention.sample': ok(sampleResult({ video_pids: [702] })) } });
+  s.sampler.agentd(true);
+  await s.second();
+  assert.deepEqual(s.sampler.reflex, { kind: 'video', rect: { x: 200, y: 180, w: 900, h: 600 } });
+  assert.equal(s.ops().includes('ax.video_rect'), false);
+  s.sampler.agentd(false);
+});

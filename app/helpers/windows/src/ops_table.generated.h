@@ -992,7 +992,7 @@ inline const std::vector<Op>& ops() {
         {"ax.window_text", Platforms::both, params_ax_window_text},
         {"ax.window_tree", Platforms::both, params_ax_window_tree},
         {"ax.selected_text", Platforms::both, params_ax_selected_text},
-        {"ax.video_rect", Platforms::both, params_ax_video_rect},
+        {"ax.video_rect", Platforms::mac, params_ax_video_rect},
         {"ax.watch", Platforms::both, params_ax_watch},
         {"capture.window", Platforms::both, params_capture_window},
         {"ocr.recognize", Platforms::both, params_ocr_recognize},

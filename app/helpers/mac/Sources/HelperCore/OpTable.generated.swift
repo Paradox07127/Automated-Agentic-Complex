@@ -45,7 +45,7 @@ enum C12Ops {
         Op(name: "ax.window_text", platforms: .both, params: Params.axWindowText),
         Op(name: "ax.window_tree", platforms: .both, params: Params.axWindowTree),
         Op(name: "ax.selected_text", platforms: .both, params: Params.axSelectedText),
-        Op(name: "ax.video_rect", platforms: .both, params: Params.axVideoRect),
+        Op(name: "ax.video_rect", platforms: .mac, params: Params.axVideoRect),
         Op(name: "ax.watch", platforms: .both, params: Params.axWatch),
         Op(name: "capture.window", platforms: .both, params: Params.captureWindow),
         Op(name: "ocr.recognize", platforms: .both, params: Params.ocrRecognize),

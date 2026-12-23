@@ -301,6 +301,11 @@ export function screenModeDecidesFullscreen(): boolean {
   return shellPlatform() === 'windows';
 }
 
+/** Whether the helper finds the video in the window in front (`ax.video_rect`): macOS's does; on Windows the window stands for it. */
+export function helperFindsVideo(): boolean {
+  return shellPlatform() === 'mac';
+}
+
 /** Whether the helper has the system's privacy grants to ask for and the settings page lists all of them: macOS's, each
  *  prompting once; Windows has only the microphone grant and the app's toast setting, both changed in Settings. */
 export function grantPrompts(platform: ShellPlatform = shellPlatform()): boolean {

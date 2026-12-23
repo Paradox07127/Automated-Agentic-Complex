@@ -7,7 +7,7 @@ import {
 } from '../../common/attention.ts';
 import { decodeApps } from '../../common/computer-control.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
-import { screenModeDecidesFullscreen } from '../platform/index.ts';
+import { helperFindsVideo, screenModeDecidesFullscreen } from '../platform/index.ts';
 import type { C12Screen } from '../../common/ops.generated.ts';
 import type { AxWatchMux } from './ax-watch.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
@@ -543,7 +543,7 @@ export class AttentionSampler {
     if (sample.frontVideo !== true) {
       this.videoActive = false;
       this.videoRect = null;
-    } else if (front && (full || !this.videoActive)) {
+    } else if (front && helperFindsVideo() && (full || !this.videoActive)) {
       this.videoActive = true;
       const video = await this.ports.helper.request('ax.video_rect', { pid: front.pid });
       this.videoRect = video.ok ? video.result.rect : null;

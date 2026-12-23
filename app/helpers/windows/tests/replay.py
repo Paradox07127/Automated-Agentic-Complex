@@ -1220,9 +1220,6 @@ def browsers(checks, scratch, desktop):
             if open_window:
                 video = open_window('--new-window', page.as_uri())
                 front_tab('msedge.exe', video)
-                got = helper.ask('ax.video_rect', pid=video['pid']).get('rect')
-                checks.expect(got in [s['frame'] for s in helper.ask('screens.list')['screens']],
-                              'ax.video_rect finds the fullscreen video', got)
                 got = soon(lambda: (s := helper.ask('attention.sample'))['screen_mode'] == 'fullscreen'
                            and video['pid'] in (s['video_pids'] or []), 5)
                 checks.expect(got, 'attention.sample notices the fullscreen window and the video that plays')

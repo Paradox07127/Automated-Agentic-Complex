@@ -623,7 +623,7 @@
       "errors": ["permission_denied", "ax_timeout"]
     },
     "ax.video_rect": {
-      "platforms": ["macos", "windows"],
+      "platforms": ["macos"],
       "timeout_ms": 1000,
       "params": {"type": "object", "properties": {"pid": {"type": "integer", "minimum": 1}}, "required": ["pid"]},
       "result": {"type": "object", "properties": {"rect": {"$ref": "#/types/rect", "type": ["object", "null"]}}, "required": ["rect"]},
