@@ -707,8 +707,7 @@ def eff_plan(mod, parts):
     for variable in [*(v for v in keys if v in named), *(v for v in named if v not in keys)]:
         default, found = mod.defaults.get(variable, 0.0), keys.get(variable, [])
         states = list(dict.fromkeys([default, *(v for s in found for v in s.values)] if found else [default, 0.0, 1.0]))[:mod_settings.MAX_VALUES]
-        # As in mod_settings, a switch named like underwear is no setting: its parts draw as at its default.
-        if len(states) < 2 or any(mod_settings.adult(t) for t in (found[0].label if found else '', variable)):continue
+        if len(states) < 2:continue
         sid = mod_settings.setting_id(variable, taken); taken.add(sid)
         name = mod_settings.label(found[0].label if found else '') or mod_settings.label(variable.lstrip('$')) or sid
         origin = dict(section=found[0].section, variable=variable, **({'type': found[0].type} if found[0].type else {})) if found else dict(variable=variable)
@@ -888,19 +887,17 @@ def import_outfit(package, mod_dir, name=None, progress=None):
     source, graph, pack, palette = copy.source, copy.graph, copy.pack, copy.palette
     read_blob, rig_ids, put = copy.read_blob, copy.rig_ids, copy.put
     switches = mod_settings.Switches(mod)
-    # An underwear switch is held where it draws most, for the defaults and every switch's values alike.
-    lod0, pinned = switches.pin(LOD0)
-    values = efmi_mod.with_values(mod.defaults, lod0)
+    values = efmi_mod.with_values(mod.defaults, LOD0)
     tables = copy.root, pack
     hints = config_table(HINTS_FILE, *tables)['characters'].get(package.id, {})
-    base, programs = efmi_mod.components(mod, lod0), config_table(PASS_FILE, *tables).get('programs', {})
-    switched = switches.drawing(lod0)
-    components = evaluate(mod, source, match_components(mod, source, palette, read_blob, values, base, switched)[3], hints, base, lod0,
+    base, programs = efmi_mod.components(mod, LOD0), config_table(PASS_FILE, *tables).get('programs', {})
+    switched = switches.drawing(LOD0)
+    components = evaluate(mod, source, match_components(mod, source, palette, read_blob, values, base, switched)[3], hints, base, LOD0,
                           programs)
     rows, drawn, hidden, by_component = match_components(mod, source, palette, read_blob, values, components, switched)
     bones = bone_sources(components, by_component, config_table(LOD1_FILE, *tables)['characters'].get(package.id, {}))
     shown = {r['component']: r['mesh'] for r in rows if (r['action'] == 'kept' or r.get('reason') == 'switch_only') and r.get('component') is not None}
-    plan = switches.plan(lod0, components, shown, lambda v: evaluate(mod, source, by_component, hints, efmi_mod.components(mod, v), v, programs))
+    plan = switches.plan(LOD0, components, shown, lambda v: evaluate(mod, source, by_component, hints, efmi_mod.components(mod, v), v, programs))
     planned = set(plan.used())
     for cid in {c for c, _ in plan.split}:
         components[cid] = dataclasses.replace(components[cid], segments=[dataclasses.replace(s, split=plan.split.get((cid, (s.first, s.count)), ()))
@@ -916,8 +913,6 @@ def import_outfit(package, mod_dir, name=None, progress=None):
             row['action'] = 'kept'; hidden.discard(row['mesh'])
     results = geometries(mod, rows, components, source, palette, read_blob, rig_ids, bones)
     geometry_warnings = [r.warnings for r in results.values() if r is not None]
-    plan.fixed[:0] = pinned
-    for sid in pinned:plan.warn('setting_fixed:'+sid)
     own = {c: len(r.replacement.groups) for c, r in results.items() if r is not None}
     drawn_with = dict(components)
     for cid, extra in sorted(added.items()):
