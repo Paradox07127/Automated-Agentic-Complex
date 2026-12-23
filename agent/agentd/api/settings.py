@@ -147,9 +147,8 @@ class SettingsMixin:
                 and all(len(r) == 2 and minute(r[0]) and minute(r[1]) and r[0] != r[1] for r in body["quiet_ranges"])):
             return self.json(400, {"error": "invalid_payload"})
         gate = self.server.gate
-        if "quiet_enabled" in body or "quiet_ranges" in body:
-            on, ranges = gate.quiet_settings
-            gate.set_quiet(body.get("quiet_enabled", on), body.get("quiet_ranges", ranges))
+        on, ranges = gate.quiet_settings
+        gate.set_quiet(body.get("quiet_enabled", on), body.get("quiet_ranges", ranges))
         self._proactive_settings_get()
 
     def _proactive_stats_get(self):

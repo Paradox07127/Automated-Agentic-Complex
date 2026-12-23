@@ -1400,15 +1400,7 @@ export interface DiagStateResponse {
     affects_behavior: boolean;
     updated_at: string;
   };
-  interaction: {
-    name: string;
-    model_every: number;
-    proactive_speech: boolean;
-    threshold: number;
-    need_rate: number;
-    focus_walk_probability: number;
-    updated_at: string;
-  };
+  interaction: { name: string; threshold: number; need_rate: number; focus_walk_probability: number; updated_at: string };
   rituals: { pending: string[]; today: Array<{ kind: string; line_id: string; at: string }>; updated_at: string };
   stages: { window_s: number; nodes: Record<string, { p50_ms: number; n: number }>; updated_at: string };
 }

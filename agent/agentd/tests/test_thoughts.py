@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from brain.egress import EgressPolicy  # noqa: E402
 from character.gate import Gate  # noqa: E402
-from support import NO_LOG  # noqa: E402
+from support import NO_LOG, user  # noqa: E402
 from character.thoughts import DAILY_CAP, Thoughts  # noqa: E402
 
 LATER = 90.0  # seconds between the triggers of these tests
@@ -123,10 +123,11 @@ class ThoughtsTest(unittest.TestCase):
         for drop in ("forget", "reset"):
             with self.subTest(drop):
                 self.setUp()
-                self.gate.meeting = True
+                self.gate.user = lambda: user('meeting')
                 self.t.notice("blocked", {"task_key": "k", "state": "blocked", "title": "SECRET-EVENT", "summary": "x"})
                 getattr(self.t, drop)()
-                self.gate.meeting = False
+                self.gate.user = user
+                self.gate.wake('meeting_ends')
                 self.assertEqual(self.client.calls, [])
 
     def test_a_thought_asked_for_before_a_reset_is_never_shown(self):

@@ -10,9 +10,6 @@ import { QuietHoursRow, useProactiveSettings } from './SpeakCompanion';
 
 const ASKED = 'asked';
 
-/** The 主动交互频率 level agentd runs without proactive speech (interactions.py). */
-const SILENT_LEVEL = 'quiet';
-
 /** One question over 主动发言 and 主动交互频率: 仅响应对话 writes the first off, a level keeps it on. */
 export function ProactiveRows() {
   const { t } = useTranslation('settingsGroups');
@@ -22,13 +19,11 @@ export function ProactiveRows() {
   const c = useControls();
   const title = labelOf('speakWhen');
   const nameOf = (id: string) => (id === 'speakUp' ? t('speakWhen.speakUp') : labelOf(id));
-  const levels = optionsOf(native?.rows.proactive).filter((o) => o.value !== SILENT_LEVEL);
-  const level = String(model.value('proactive') ?? '');
-  const raw = model.value('speakUp') === true;
-  const read = native !== null;
-  // A level reads only while 主动发言 is on; a level that keeps her silent never reads as a level.
-  const chosen = raw && level !== SILENT_LEVEL ? level : ASKED;
-  // Once the choice is read, a link to 免打扰时段 while it is not shown (or agentd cannot answer) lands on this row.
+  const level = model.value('proactive');
+  const speakUp = model.value('speakUp');
+  const read = speakUp !== undefined;
+  const chosen = speakUp ? String(level) : ASKED;
+  // Once the choice is read, a link to 免打扰时段 while it is not shown lands on this row.
   const childrenGone = read && (chosen === ASKED || ps.failed || agentdOff);
   useEffect(() => {
     if (hl === 'quiet_hours' && childrenGone) goRow('speakWhen');
@@ -37,11 +32,11 @@ export function ProactiveRows() {
   // One pick at a time. The control stays on meanwhile: turning it off would drop the keyboard's focus.
   const saving = useRef(false);
   const pick = async (value: string) => {
-    const on = value !== ASKED;
-    if (saving.current || (value === chosen && raw === on)) return;
+    if (saving.current || value === chosen) return;
     saving.current = true;
     try {
-      const changes: Record<string, boolean | string> = raw === on ? {} : { speakUp: on };
+      const on = value !== ASKED;
+      const changes: Record<string, boolean | string> = speakUp === on ? {} : { speakUp: on };
       if (on && level !== value) changes.proactive = value;
       await model.save(changes, Object.keys(changes).map(nameOf).join(t('shared.listSep')));
     } finally {
@@ -63,7 +58,7 @@ export function ProactiveRows() {
             <GameSeg
               label={title}
               value={chosen}
-              options={[{ value: ASKED, label: t('speakWhen.asked') }, ...levels]}
+              options={[{ value: ASKED, label: t('speakWhen.asked') }, ...optionsOf(native?.rows.proactive)]}
               disabled={disabled}
               onChange={(v) => void pick(v)}
             />

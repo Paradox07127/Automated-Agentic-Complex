@@ -1,16 +1,12 @@
 import datetime
-import json
 from pathlib import Path
 import sys
 import tempfile
-import threading
-from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from character.gate import LESS_STEP, Gate  # noqa: E402
-from daemon.switches import fold_companion_mode  # noqa: E402
+from character.gate import LESS_STEP, UNSEEN, Gate  # noqa: E402
 from infra.store import open_store  # noqa: E402
 
 NOON = datetime.datetime(2026, 10, 18, 12, 0, 0)
@@ -51,12 +47,12 @@ class GateTest(unittest.TestCase):
         g.meeting_manual = True
         self.assertEqual(g.admit("gate_fail", "P1", NOON), (False, "meeting"))
         g.focus = g.meeting_manual = False
-        g.stage = "quiet"
+        g.user = lambda: {**UNSEEN, "stage": "quiet"}
         self.assertEqual(g.admit("gate_fail", "P1", NOON), (True, None))
         self.assertEqual(g.admit("comment", "P2", NOON), (False, "quiet"))
-        g.stage = "offstage"
+        g.user = lambda: {**UNSEEN, "stage": "offstage"}
         self.assertEqual(g.admit("gate_fail", "P1", NOON), (False, "offstage"))
-        g.stage = "normal"
+        g.user = lambda: UNSEEN
         self.assertEqual(g.admit("comment", "P2", NOON), (True, None))
 
 
@@ -81,22 +77,10 @@ class GateStoreTest(unittest.TestCase):
         g.set_muted(set())
         self.assertIsNone(self.restarted().check("comment", NOON))
 
-    def test_a_stored_companion_switch_that_was_off_turns_proactive_speech_off_once(self):
-        config = self.path.with_name("config.json")
-        for stored, on, saved in (("false", True, False), ("true", True, True), ("false", False, False)):
-            with self.subTest(stored=stored, on=on):
-                config.write_text(json.dumps({"proactive_speech": on, "mute": True}), encoding="utf-8")
-                db = open_store(self.path)
-                self.addCleanup(db.close)
-                db.execute("INSERT INTO proactive_settings (key, value) VALUES ('companion_mode', ?)", (stored,))
-                db.commit()
-                args = SimpleNamespace(proactive=on, privacy_config=str(config))
-                fold_companion_mode(args, db, threading.RLock())
-                self.assertEqual((args.proactive, json.loads(config.read_text(encoding="utf-8"))),
-                                 (saved, {"proactive_speech": saved, "mute": True}))
-                again = SimpleNamespace(proactive=True, privacy_config=str(config))
-                fold_companion_mode(again, db, threading.RLock())
-                self.assertTrue(again.proactive)
+    def test_a_mute_of_water_reminders_from_an_earlier_version_mutes_breaks(self):
+        with self.restarted().db as db:
+            db.execute("INSERT INTO gate_mute (kind) VALUES ('water')")
+        self.assertEqual(self.restarted().muted, {"break"})
 
     def test_quiet_hours_hold_lines_in_each_range_also_after_a_restart(self):
         g = self.restarted()

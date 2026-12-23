@@ -22,6 +22,7 @@ sys.path.insert(1, str(HERE))  # support, when run as a script under -I
 
 from api.context import ContextInputMixin  # noqa: E402
 from character.focus import Focus  # noqa: E402
+from character.gate import Gate  # noqa: E402
 from daemon.context import ContextMixin  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
@@ -136,7 +137,8 @@ def replay(scenario):
                                    clock=clock)
         try:
             user_now = UserNow(clock=clock)
-            gate = SimpleNamespace(fullscreen=False, user_speaking=False, meeting=False, typing=False)
+            gate = Gate()
+            gate.user = user_now.snapshot
             consent = SimpleNamespace(snapshot=lambda: ({"typed_text": True},))
             own = _Own()
             server = SimpleNamespace(privacy_config=policy, user_now=user_now, gate=gate, coarse_logged=None,

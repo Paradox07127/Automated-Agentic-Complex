@@ -1,9 +1,11 @@
 """POST /settings/changed: what config.json says takes effect without a restart, a missing key as its table default."""
 import io
+import itertools
 import json
 from pathlib import Path
 import sys
 import tempfile
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -42,7 +44,7 @@ class LiveSettingsTest(unittest.TestCase):
                                      claim=lambda *_, **__: True, activity=lambda: None, sessions=support.NO_SESSIONS,
                                      log=support.NO_LOG)
         server.egress = EgressPolicy()
-        server.character_agent = SimpleNamespace(semantic=object(), cancel=lambda reason: None, close=lambda: None,
+        server.character_agent = SimpleNamespace(semantic=object(), cancel=lambda reason: None, busy=lambda: False, close=lambda: None,
                                                  refresh_presentation=lambda: None, observation_briefs=None)  # the ticker's
         server.capture = build_capture(server.feed, None, self.tmp, False)
         self.plugins(True)
@@ -73,6 +75,30 @@ class LiveSettingsTest(unittest.TestCase):
         notice."""
         self.saved(json.dumps(changes))
         self.assertEqual(self.notice({"ui_language": "zh-Hans"}), (200, {"ok": True}))
+
+    def test_the_gate_refuses_by_what_the_user_does_now_and_a_held_line_wakes_when_it_ends_or_beats_stop(self):
+        now, gate = self.server.user_now, self.server.gate
+        gate.spawn = lambda fn: fn()
+        start = time.time()
+        at = itertools.count(start)
+        coarse = lambda **beat: now.coarse({"ts": next(at), "idle_s": 0, **beat})  # noqa: E731
+        typing = {"input": {"keys_10s": 20, "key_idle_s": 0}}
+        for beat, reason in (({}, None), (typing, "typing"), ({}, None), ({"mic_active": True}, "meeting"), ({}, None),
+                             ({"screen_captured": True}, "meeting"), ({}, None), ({"fullscreen": True}, "fullscreen"),
+                             ({}, None), ({"user_speaking": True}, "user_speaking"), ({}, None)):
+            with self.subTest(beat=beat):
+                coarse(**beat)
+                self.assertEqual(gate.check("comment"), reason)
+        now.set_overrides(hidden=True)
+        self.assertEqual(gate.check("comment"), "offstage")
+        now.set_overrides(hidden=False)
+        for end in (lambda: coarse(), lambda: now.tick(next(at) + 6)):
+            with self.subTest(end=end):
+                woken = []
+                coarse(**typing)
+                self.assertEqual(gate.admit("comment", "P2", subject="s", retry=lambda: woken.append(1)), (False, "typing"))
+                end()
+                self.assertEqual(woken, [1])
 
     def test_each_sharing_switch_with_its_plugin(self):
         for key, kind in SWITCHES.items():

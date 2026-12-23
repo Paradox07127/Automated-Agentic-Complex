@@ -154,7 +154,7 @@ export const WIRE_DIAG_GATE: WireDiagGate = {
   fullscreen: false,
   user_speaking: false,
   threshold: 0.5,
-  waiting: { break: ['typing_stops'], comment: ['user_turn'] },
+  waiting: { back: ['typing_stops'], comment: ['user_turn'] },
   today: 6,
   blocked_today: 3,
   updated_at: isoAt(14, 31, 2),

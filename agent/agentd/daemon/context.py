@@ -261,7 +261,8 @@ class ContextMixin:
         summary = self.attention.summary(today, clock_now, "app")
         top = ", ".join(f"{i['key']} {round(i['seconds'] / 60)} min" for i in summary["items"][:5])
         text += f"\nActive today: {round(summary['active_s'] / 60)} min; most used: {top}" if summary["items"] else ""
-        runs = self.attention.afk_runs(today, clock_now)
+        # a user who muted breaks is not told how long they have sat there
+        runs = [] if "break" in self.gate.muted else self.attention.afk_runs(today, clock_now)
         away = [run for run in runs if run[2] == "afk"]
         if away:
             start, end, _ = away[-1]

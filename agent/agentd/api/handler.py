@@ -501,7 +501,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(200, {"target": target, "installed": False})
 
     def _hook_detail(self, error):
-        return localized(HOOK_DETAILS, self.server.reply_language_code())[error]
+        return localized(HOOK_DETAILS, self.server.ui_language)[error]
 
     def _privacy_sync(self, body):
         if body.get("dry_run"):
@@ -604,7 +604,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                 controller.observation_briefs.clear()
             elif self.server.memory is not None:
                 self._forget_stored_briefs()
-            self._forget_judged()
             for kind in SEEN:
                 self.server._context_changed(kind, since=0)
             if controller is None:

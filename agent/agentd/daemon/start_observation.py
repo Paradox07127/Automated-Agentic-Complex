@@ -15,7 +15,7 @@ def build_capture(feed, attention, state_dir, share_window_text, *, budget_db=No
         return None if window is None else {**window, "category": attention.app_category(window)}
     blacklist = attention.blacklist if attention is not None else Blacklist(paths.blacklist(state_dir))
     return CaptureManager(feed, blacklist, focus, paths.capture_log(state_dir),
-                          judge_log=paths.capture_judge_log(state_dir), budget_db=budget_db, budget_lock=budget_lock,
+                          budget_db=budget_db, budget_lock=budget_lock,
                           spawn=lambda fn: threading.Thread(target=fn, daemon=True).start(), share_text=share_window_text,
                           app_category=attention.app_category if attention is not None else None)
 

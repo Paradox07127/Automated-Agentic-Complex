@@ -25,7 +25,7 @@ def start(server, args, store_db, hook_token):
             args.hook_timeout,
             argv=installed_argv(server.character_agent.engine.program) if server.character_agent else real_argv,
             store=store_db, computer_control=server.computer_control if plugins.on("computer_use") else None,
-            reply_language=server.reply_language_code, egress=server.egress)
+            reply_language=server.word_language, egress=server.egress)
         server.sessions.on_change = lambda ev: server.feed.publish("session", ev)
         server.registry.on_session = server.sessions.on_change
         server.sessions.tasks = server.dispatcher.tasks = server.tasks

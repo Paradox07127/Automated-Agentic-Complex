@@ -40,6 +40,11 @@ A6 = {"hook_event_name", "session_id", "tool_name", "prompt", "tool_input", "too
 DEV_LIBRARY = Path(__file__).resolve().parent / "fixtures" / "characters"
 
 
+def user(doing="idle", typing=False, stage="normal", **flags):
+    """What a gate reads of UserNow.snapshot()."""
+    return {"doing": doing, "typing": typing, "stage": stage, "flags": {"fullscreen": False, "user_speaking": False, **flags}}
+
+
 def pack(root, output=None):
     """The package file of the tree at root, written by container.write beside it unless output is given; returns its path."""
     root = Path(root)

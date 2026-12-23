@@ -3107,8 +3107,6 @@ export interface Resources {
       "category": {
         "comment": "评论",
         "back": "回来问候",
-        "break": "休息提醒",
-        "water": "喝水提醒",
         "stuck": "遇阻时询问",
         "thought": "想法",
         "session": "会话提醒",
@@ -9573,7 +9571,6 @@ export interface Resources {
         "bust": "半身"
       },
       "interaction_preset": {
-        "quiet": "静默",
         "balanced": "均衡",
         "active": "高频"
       },

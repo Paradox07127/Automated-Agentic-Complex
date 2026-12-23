@@ -34,7 +34,7 @@ class CharacterSwitchMixin:
 
     def user_title(self):
         title = None if self.memory is None else self.memory.title()
-        card = persona.localized(self.characters.load_card(self.character), self.reply_language_code())
+        card = persona.localized(self.characters.load_card(self.character), self.word_language())
         return persona.prompt_user(persona.called(card, title))
 
     def history_retention(self):

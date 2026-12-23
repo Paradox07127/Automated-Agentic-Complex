@@ -1621,12 +1621,6 @@
         "name": {
           "type": "string"
         },
-        "model_every": {
-          "type": "number"
-        },
-        "proactive_speech": {
-          "type": "boolean"
-        },
         "threshold": {
           "type": "number"
         },
@@ -1642,8 +1636,6 @@
       },
       "required": [
         "name",
-        "model_every",
-        "proactive_speech",
         "threshold",
         "need_rate",
         "focus_walk_probability",
@@ -2168,8 +2160,6 @@
       },
       "interaction": {
         "name": "balanced",
-        "model_every": 180.0,
-        "proactive_speech": true,
         "threshold": 0.5,
         "need_rate": 1.0,
         "focus_walk_probability": 0.5,

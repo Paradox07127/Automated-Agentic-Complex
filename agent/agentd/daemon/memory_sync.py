@@ -9,8 +9,7 @@ from sessions.registry import remember
 LOG = logging.getLogger(__name__)
 
 # what a proactive line's reason code or a ritual's kind picks facts by; None: by activity alone
-FACT_QUERIES = {"back": "回来", "break": "休息", "water": "喝水", "birthday": "生日", "morning": "早上 早安",
-                "report": "今天 工作 汇报"}
+FACT_QUERIES = {"back": "回来", "birthday": "生日", "morning": "早上 早安", "report": "今天 工作 汇报"}
 
 
 class MemorySyncMixin:

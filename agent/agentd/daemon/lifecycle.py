@@ -69,13 +69,18 @@ def clear_derived(state_dir, deleted, files, errors=None, attention=None, timeli
             deleted["timeline"], files["timeline"] = timeline.clear(), path_of(timeline.db)
 
 
-def truncate_logs(state_dir, logs):
-    for name in (paths.CAPTURE_LOG, paths.CAPTURE_JUDGE_LOG, paths.PROACTIVE_JUDGE_LOG):
-        path = Path(state_dir) / name
-        if name not in logs and path.is_file():
-            path.write_text("", encoding="utf-8")
-            logs.append(name)
-    return logs
+def truncate_capture_log(state_dir):
+    path = paths.capture_log(state_dir)
+    if not path.is_file():
+        return []
+    path.write_text("", encoding="utf-8")
+    return [path.name]
+
+
+def remove_judge_logs(state_dir):
+    """The logs earlier versions kept of every judgement, with window titles and app names."""
+    for name in ("capture-judge.jsonl", "proactive-judge.jsonl"):
+        (Path(state_dir) / name).unlink(missing_ok=True)
 
 
 def usable(path):
@@ -114,7 +119,8 @@ def reset_local_data(state_dir):
     clear_derived(state_dir, deleted, files)
     kept = [path for path in set(files.values()) | (lifecycle.paths if lifecycle is not None else set())
             if not compact(path)]
-    logs = truncate_logs(state_dir, [])
+    logs = truncate_capture_log(state_dir)
+    remove_judge_logs(state_dir)
     (state_dir / "inbox.json").unlink(missing_ok=True)
     paths.focus(state_dir).unlink(missing_ok=True)
     kept += forget_set_aside(state_dir / "inbox.json") + forget_set_aside(paths.focus(state_dir))
@@ -369,12 +375,12 @@ class LifecycleMixin:
             clear_derived(self.state_dir, deleted, files, self.errors, self.tally, self.timeline)
             self.forget_user_state()
             kept = [path for path in set(files.values()) | lifecycle.paths if not compact(path)]
-            owners = (self.capture, self.capture and self.capture.judge, self.proactive and self.proactive.judge)
-            logs = [Path(owner.log_path).name for owner in owners if owner is not None and owner.truncate_log()]
-            if self.state_dir is not None:
-                truncate_logs(self.state_dir, logs)
+            logs = []
             if self.capture is not None:
+                logs = [paths.CAPTURE_LOG] if self.capture.truncate_log() else []
                 self.capture.clear()
+            elif self.state_dir is not None:
+                logs = truncate_capture_log(self.state_dir)
             if self.mocap is not None:
                 self.mocap.store.clear()
             elif self.state_dir is not None:

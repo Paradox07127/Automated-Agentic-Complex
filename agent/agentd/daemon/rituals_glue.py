@@ -8,7 +8,6 @@ from daemon.constants import FEEDBACK
 from daemon.named_sessions import named_sessions
 from personal.rituals import GREETING, TAP, TAPS, TEMPLATES, pick_line
 from sessions import day_summary, threads
-from voice.speech import TEXT_LANGUAGES
 from infra.localtime import wall
 
 TAP_REGION_TEXT = {
@@ -78,7 +77,7 @@ class RitualsGlueMixin:
                                             self.character_agent is not None and self.character_agent.busy())
                 return 409, {"error": "busy", "while": "working" if working else "speaking"}
             if scripted is None and self.rituals is not None:
-                picked = self.rituals.pick(language=self.reply_language_code())
+                picked = self.rituals.pick(language=self.word_language())
             if picked is None:
                 facts, aim = TAP if count == 1 else TAPS
                 line_id = secrets.token_hex(6)
@@ -147,7 +146,7 @@ class RitualsGlueMixin:
                             self._gift_pending = None
                             return
                     gift = self._gift_pending
-                    one, many = localized(GIFT_TEXT, self.reply_language_code())
+                    one, many = localized(GIFT_TEXT, self.word_language())
                     text = one if gift["count"] == 1 else many.format(count=gift["count"])
                     if self.start_line(secrets.token_hex(6), text, source="gift", gift=gift, scripted=scripted) is not False:
                         self._gift_pending = None
@@ -204,9 +203,7 @@ class RitualsGlueMixin:
         with self._announce_lock:
             if self.speech is not None and not self._text_only("proactive") and not self.closing \
                     and not self.spatial.dancing() and not self._occupied():
-                agent = self.character_agent
-                language = (agent.semantic.reply() if agent is not None else None) or self.reply_language_code()
-                self._voice_announcement(item["seq"], data["text"], event, TEXT_LANGUAGES[language or "zh-Hans"])
+                self._voice_announcement(item["seq"], data["text"], event)
         return item
 
     def _log_proactive_line(self, line_id, text, reason):

@@ -8,7 +8,7 @@ import time
 import types
 import unittest
 
-from support import deny_blacklist, HANG, NO_LOG, NO_SESSIONS
+from support import deny_blacklist, HANG, NO_LOG, NO_SESSIONS, user
 
 from observation.attention import AttentionStore
 from observation.blacklist import DEFAULTS, Blacklist
@@ -85,8 +85,8 @@ class ProactiveTest(unittest.TestCase):
     def nudges(self, kind):
         return [data for event, data in self.published if event == "nudge" and data["kind"] == kind]
 
-    def test_a_dwell_with_proactive_speech_off_calls_no_judge_and_says_nothing(self):
-        self.gate = self.p.gate = Gate(enabled=False)
+    def test_with_proactive_speech_off_a_dwell_asks_no_judge(self):
+        self.gate.enabled = False
         self.run_for(DWELL + 65, CODE)
         self.assertEqual(self.backend.states, [])
         self.assertEqual(self.lines, [])
@@ -96,7 +96,7 @@ class ProactiveTest(unittest.TestCase):
         self.assertEqual(self.backend.states, [])
 
     def test_the_user_starting_to_speak_while_the_judge_thinks_drops_the_comment(self):
-        self.backend.on_ask = lambda: setattr(self.gate, "user_speaking", True)
+        self.backend.on_ask = lambda: setattr(self.gate, "user", lambda: user(user_speaking=True))
         self.run_for(DWELL + 1, CODE)
         [nudge] = self.nudges("comment")
         self.assertFalse(nudge["speak"])
@@ -117,14 +117,15 @@ class WorkResultTest(unittest.TestCase):
     setUp, claim, voice = ProactiveTest.setUp, ProactiveTest.claim, ProactiveTest.voice
 
     def test_a_result_comment_held_before_a_reset_is_not_said_after_it(self):
-        self.backend.on_ask = lambda: setattr(self.gate, "typing", True)
+        self.backend.on_ask = lambda: setattr(self.gate, "user", lambda: user(typing=True))
         self.p.interpreted(analysis(self.now, "waiting"))
         self.p.interpreted(analysis(self.now, "result_observed", [{"title": "T", "summary": "secret summary", "task_key": "render",
                                                                    "state": "result_observed", "evidence": []}]))
         self.assertEqual(len(self.backend.states), 1)
         self.p.reset()
         self.gate.reset()
-        self.gate.typing = False
+        self.gate.user = user
+        self.gate.wake("typing_stops")
         self.assertEqual((self.lines, self.materials), ([], []))
 
 
@@ -246,7 +247,7 @@ class ProactiveServerTest(test_server.FeedServerCase):
 
     def test_a_back_line_names_no_coding_session_the_blacklist_hides(self):
         self.away()
-        self.server.proactive.back(1200.0)
+        self.assertEqual(self.server.proactive.back(1200.0), ("claude:C",))
         [(cue, _)] = self.claims
         self.assertIn('While away: "garden-notes" finished.', cue)
         self.assertTrue(test_turn.wait_for(lambda: self.server.mouth.calls and not self.server._live_lines))

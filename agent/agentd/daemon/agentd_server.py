@@ -153,7 +153,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
                             api_key=lambda: self.live_key.read() if self.live_key else "",
                             router=lambda key: Router(key) if key else None,
                             character=lambda: self.characters.load_card(self.character).get("name", "") if self.character else "",
-                            language=lambda: self.reply_language_code() or "zh-Hans",
+                            language=lambda: self.word_language(),
                             voice=lambda: self.speech if self.speech is not None and self.voice.voiced()
                             and not self._text_only("text") else None)
 
@@ -216,7 +216,6 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._announce_lock = threading.Lock()
         self._reported_tasks = set()
         self.gate = gate or Gate(interaction=self.interaction)
-        self.gate.enabled = self.gate.enabled and self.interaction.proactive_speech
         self.focus = Focus(clock=lambda: self.clock())
         self.mouth = mouth
         self.models = None
@@ -322,6 +321,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.proactive_log = None
         self.thoughts = None
         self.signals = None
+        self.gate.user = self.user_now.snapshot
         self.user_now.subscribe(self.user_event)
         self._feedback_lock = threading.Lock()
         self._feedback_seen = set()

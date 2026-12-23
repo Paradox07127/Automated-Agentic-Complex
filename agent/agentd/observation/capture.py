@@ -171,14 +171,14 @@ def _widened(old, new):
 
 class CaptureManager:
     def __init__(self, feed, blacklist, focus, log_path, clock=time.time, rules=None, vision=None,
-                 judge_log=None, budget_db=None, budget_lock=None, spawn=lambda run: run(), share_text=False,
+                 budget_db=None, budget_lock=None, spawn=lambda run: run(), share_text=False,
                  app_category=None):
         """focus() -> the scrubbed focus window or None; app_category(window) -> its declared category or None.
         vision: None for no image requests at all. budget_db: None keeps the image budget in memory."""
         self.feed, self.blacklist, self.focus, self.log_path, self.clock = feed, blacklist, focus, log_path, clock
         self.spawn, self.app_category = spawn, app_category
         rules = rules or RulesBackend(RULES)
-        self.judge = Judge(rules, judge_log, clock=clock)
+        self.judge = Judge(rules)
         self.share_text = bool(share_text)
         self.vision = vision
         self.budget = Budget(clock, db=budget_db, lock=budget_lock)
@@ -659,7 +659,6 @@ class CaptureManager:
     def forget_since(self, cutoff):
         with self._lock:
             self.log.forget_since(cutoff)
-            self.judge.forget_since(cutoff)
             self._pages.clear()
             # An image uploaded and not yet stored or described is of the span, whenever it was asked for.
             for request_id, record in self.observations.items():
@@ -673,11 +672,10 @@ class CaptureManager:
             return self._drop([r for r, record in self.observations.items()
                                if max(record["requested_at"], record["observed_at"] or 0) >= cutoff])
 
-    def forget_hidden(self, hides, field=None, delete_existing=True):
+    def forget_hidden(self, hides, delete_existing=True):
         with self._lock:
             self._sync_policy()
             hidden = {w for w, state in self.windows.items() if hides(state["meta"])}
-            self.judge.forget_hidden(hides, field)
             for window_id in hidden:
                 self._pages.pop(window_id, None)
             if not delete_existing:

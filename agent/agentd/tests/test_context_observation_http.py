@@ -6,17 +6,14 @@ import threading
 import time
 import unittest
 from unittest import mock
-from types import SimpleNamespace
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from support import deny_blacklist
 from brain.egress import EgressPolicy
-from character.judge import Judge
 from character_agent.integration import CharacterAgentController
 from character_agent.services.observation_briefs import ObservationBriefs
-from infra import paths
 from personal.episodes import Episodes
 from personal.history import History
 from personal.memory import Memory
@@ -184,30 +181,6 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         self.assertEqual(self.db.execute('SELECT detail FROM memory_agent_runs').fetchall(),[(None,)])
         self.assertEqual(self.request('DELETE','/attention')[0],200)
         self.assertEqual(*self.runs('old-reader','recent-reader','last-line'))
-
-    def test_deleting_observations_takes_the_window_titles_the_judges_logged(self):
-        self.server.state_dir=self.root
-        logs=(paths.capture_judge_log(self.root),paths.proactive_judge_log(self.root))
-        now=time.time()
-        def write():
-            for path in logs:
-                path.write_text(''.join(json.dumps({'ts':at,'state':{'front':{'title':title}}})+'\n'
-                                        for at,title in ((now-3600,'OLD TITLE'),(now-60,'RECENT TITLE'))),encoding='utf-8')
-        read=lambda:[path.read_text(encoding='utf-8') for path in logs]  # noqa: E731
-        write()
-        self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
-        for text in read():
-            self.assertIn('OLD TITLE',text);self.assertNotIn('RECENT TITLE',text)
-        write()
-        self.assertEqual(self.request('DELETE','/attention')[0],200)
-        self.assertEqual(read(),['',''])
-        # A judge that runs empties its own log.
-        write();self.server.proactive=SimpleNamespace(judge=Judge(None,logs[1]))
-        try:
-            self.assertEqual(self.request('DELETE','/attention')[0],200)
-        finally:
-            self.server.proactive=None
-        self.assertEqual(read(),['',''])
 
 
 if __name__=='__main__':unittest.main()

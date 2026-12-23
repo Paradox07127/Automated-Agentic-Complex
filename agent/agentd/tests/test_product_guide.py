@@ -148,6 +148,7 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
             self.assertTrue(self.server.muted)
             self.assertFalse(self.server.gate.enabled)
             saved_cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            self.assertFalse(saved_cfg["proactive_speech"])
             self.assertTrue(saved_cfg["plugins"]["daily_brief"])
             self.assertEqual(saved_cfg["voice_provider"], "openai_speech")
             self.assertTrue(saved_cfg["mute"])

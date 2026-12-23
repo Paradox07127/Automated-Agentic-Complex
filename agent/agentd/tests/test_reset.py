@@ -65,7 +65,6 @@ CLEARED = {"agentd.sqlite": ("history_turns", "own_sessions", "trace_events", "f
                             "personal_delivery_events", "observation_briefs", "observation_brief_failures", "observation_content", "observation_frames", "observation_analyses", "observation_work_events", "observation_processed", "observation_input_identity", "observation_aliases"),
            "attention.sqlite": ("events", "context", "events_raw")}
 KEPT = ("memory_settings", "capture_budget", "model_usage", "gate_day")
-LOGS = ("capture.jsonl", "capture-judge.jsonl", "proactive-judge.jsonl")
 LAUNCHER = Path(__file__).resolve().parents[3] / "app" / "Resources" / "agentd_launcher.py"
 
 
@@ -126,12 +125,12 @@ class ResetTest(unittest.TestCase):
             argv=fake_argv, store=open_store(self.db))
         server.attention = AttentionStore(state / "attention.sqlite", Blacklist(deny_blacklist(state / "blacklist.json")))
         server.capture = CaptureManager(server.feed, server.attention.blacklist, server.attention.focus,
-                                        state / "capture.jsonl", judge_log=state / "capture-judge.jsonl",
+                                        state / "capture.jsonl",
                                         budget_db=open_store(self.db))
         server.proactive = Proactive(server.attention, server.gate, server.feed.publish, server.busy,
                                      claim=server.claim_line, activity=lambda: None,
                                      sessions=server.registry.snapshot, log=NO_LOG,
-                                     judge=Judge(RulesBackend({}), state / "proactive-judge.jsonl"))
+                                     judge=Judge(RulesBackend({})))
         server.egress = EgressPolicy()
         server.state = CharacterState(open_store(self.db), lambda cid: None)
         server.state.use("aster")
@@ -228,9 +227,6 @@ class ResetTest(unittest.TestCase):
         db.close()
         server.capture._log("deny", 7, "daily_cap")
         server._proactive_lines.append("old-line")
-        server.proactive._judge_lines["old-line"] = "j2"
-        server.capture.judge.feedback("j1", "useful")
-        server.proactive.judge.feedback("j2", "useful")
         server.state.on_event("dispatch_done")
         server.state.flush()
         conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
@@ -246,21 +242,19 @@ class ResetTest(unittest.TestCase):
         for name, tables in CLEARED.items():
             for table in tables:
                 self.assertGreater(self.count(name, table), 0, table)
-        for log in LOGS:
-            self.assertGreater((self.state / log).stat().st_size, 0, log)
+        self.assertGreater((self.state / "capture.jsonl").stat().st_size, 0)
         status, body = self.request("POST", "/reset", CONFIRM)
         self.assertEqual(status, 200, body)
         self.assertFalse(self.server.feedback("old-line", "useful"))
         self.assertEqual(body["rows"], {t: 0 for tables in CLEARED.values() for t in tables})
         self.assertEqual(set(body["deleted"]), set(body["rows"]))
         self.assertTrue(all(n > 0 for n in body["deleted"].values()), body["deleted"])
-        self.assertEqual(sorted(body["logs"]), sorted(LOGS))
+        self.assertEqual(body["logs"], ["capture.jsonl"])
         self.server.trace.flush()
         for name, tables in CLEARED.items():
             for table in tables:
                 self.assertEqual(self.count(name, table), 0, table)
-        for log in LOGS:
-            self.assertEqual((self.state / log).stat().st_size, 0, log)
+        self.assertEqual((self.state / "capture.jsonl").stat().st_size, 0)
         for table in KEPT:
             self.assertGreater(self.count("agentd.sqlite", table), 0, table)
         self.assertEqual(self.server.sessions.sessions, {})
@@ -513,6 +507,7 @@ class ResetLocalDataTest(unittest.TestCase):
         (self.state / "agentd.sqlite").write_bytes(b"not a database " * 512)
         (self.state / "agentd.sqlite-wal").write_bytes(b"junk")
         (self.state / "capture.jsonl").write_text('{"ts": 1}\n', encoding="utf-8")
+        (self.state / "proactive-judge.jsonl").write_text('{"state": {"title": "SECRET"}}', encoding="utf-8")
         (self.state / "trace-archive").mkdir()
         (self.state / "trace-archive" / "2026-10-01.jsonl.gz").write_bytes(b"archived trace text")
         paths.focus(self.state).write_text('{"ends_at": 1}', encoding="utf-8")
@@ -528,7 +523,7 @@ class ResetLocalDataTest(unittest.TestCase):
         self.assertFalse((self.state / "agentd.sqlite-wal").exists())
         self.assertEqual(self.count("attention.sqlite", "events_raw"), 0)
         self.assertEqual((self.state / "capture.jsonl").stat().st_size, 0)
-        for gone in (self.state / "inbox.json", self.state / "trace-archive", paths.focus(self.state)):
+        for gone in (self.state / "inbox.json", self.state / "proactive-judge.jsonl", self.state / "trace-archive", paths.focus(self.state)):
             self.assertFalse(gone.exists(), gone)
         open_store(self.state / "agentd.sqlite").close()  # agentd starts over on an empty store
 

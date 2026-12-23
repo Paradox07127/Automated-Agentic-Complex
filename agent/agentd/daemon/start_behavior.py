@@ -8,7 +8,7 @@ from character.signals import Signals
 from character.thoughts import Thoughts
 from character_agent.services.worklog_digest import project
 from daemon.named_sessions import named_sessions
-from infra import paths, plugins
+from infra import plugins
 from personal.rituals import Rituals
 from personal.worklog import work_row_allowed
 
@@ -38,13 +38,11 @@ def start(server, store_db):
         from character_agent.services.semantic import SemanticJudge
         server.proactive = Proactive(server.attention, server.gate, server.feed.publish,
                                      lambda: server.live.active() or server.busy(),
-                                     judge=Judge(SemanticJudge(server.character_agent.semantic, "proactive_decide"),
-                                                 paths.proactive_judge_log(server.state_dir)),
+                                     judge=Judge(SemanticJudge(server.character_agent.semantic, "proactive_decide")),
                                      activity=server.activity, claim=server.claim_line,
                                      sessions=lambda: named_sessions(server),
                                      log=server.proactive_log, user=server.user_title,
                                      language=server.character_agent.semantic.reply,
-                                     absence=lambda: server.user_now.snapshot()["absence"],
                                      presence=lambda: server.user_now.snapshot()["presence"], work=work)
 
     if light:

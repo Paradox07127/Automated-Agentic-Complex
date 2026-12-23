@@ -219,7 +219,7 @@ def _session_rows(server, language):
 
 def acknowledge(server, session_id, updated_at=None):
     with server.registry.cv:
-        sessions, _ = _session_rows(server, server.reply_language_code())
+        sessions, _ = _session_rows(server, server.ui_language)
         row = next((s for s in sessions if s['id'] == session_id and s['state'] in ('done', 'error', 'stale')), None)
         if row is None or updated_at is not None and row['updated_at'] != updated_at:
             return False
@@ -231,7 +231,7 @@ def acknowledge(server, session_id, updated_at=None):
 
 def snapshot(server, now=None):
     now = time.time() if now is None else now
-    language = server.reply_language_code()
+    language = server.ui_language
     labels, intentions, phrases = localized(LABELS, language), localized(INTENTIONS, language), localized(PHRASES, language)
     sessions, observed_waiting = _session_rows(server, language)
     seen = server.registry.desktop_seen
@@ -329,7 +329,7 @@ def snapshot(server, now=None):
     ended = [(row['effective_state'], row['since']) for row in work if row['effective_state'] in ('done', 'error')]
     thoughts = server.thoughts
     observation_paused = server.observation_paused()
-    proactive = plugins.on('light_ai') and server.interaction.proactive_speech and server.gate.enabled
+    proactive = plugins.on('light_ai') and server.gate.enabled
     return {'sampled_at': now, 'character_id': character_id, 'role': role,
             'sessions': sessions[:SESSIONS_SHOWN],
             'pending': pending, 'ritual': ritual, 'agent': agent_state({'sessions': work}, waiting, ended, now),

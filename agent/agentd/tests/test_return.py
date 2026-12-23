@@ -10,7 +10,6 @@ import unittest
 import support
 import test_spatial
 
-from character.gate import Gate  # noqa: E402
 from character.returning import Return  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
@@ -127,7 +126,7 @@ class HiddenTest(ServerCase):
 
     def test_hidden_she_admits_no_proactive_line_and_plays_no_return_until_shown(self):
         self.server.spatial.stage = lambda: self.server.user_now.snapshot()["stage"]  # as main() wires it
-        self.server.gate = Gate(enabled=True)
+        self.server.gate.enabled = True
         shown = lambda visible: self.request("PUT", "/avatar/visibility", {"visible": visible, "reason": "user"})[0]  # noqa: E731
         self.assertEqual(shown(False), 200)
         self.assertEqual((self.server.gate.stage, self.server.registry.quiet), ("offstage", True))

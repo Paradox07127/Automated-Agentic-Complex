@@ -113,17 +113,15 @@ class ContextInputMixin:
         body = _without_input(self.server, body)
         user_now = self.server.user_now
         user_now.coarse(body)
-        now, gate = user_now.snapshot(), self.server.gate
+        now = user_now.snapshot()
         logged = (now["presence"], now["stage"], now["doing"])
         if logged != self.server.coarse_logged:
             self.server.coarse_logged = logged
             LOG.info("/user/coarse idle_s=%s presence=%s stage=%s doing=%s", body["idle_s"], now["presence"],
                      now["stage"], now["doing"])
-        gate.fullscreen, gate.user_speaking = now["flags"]["fullscreen"], now["flags"]["user_speaking"]
-        gate.meeting, gate.typing = now["doing"] in ("meeting", "sharing"), now["typing"]
         self.json(200, {"presence": now["presence"], "stage": now["stage"], "doing": now["doing"],
                          "absence": now["absence"] and dict(now["absence"]), "revision": now["revision"],
-                         "typing": gate.typing, "paused": self.server.screen_paused()})
+                         "typing": now["typing"], "paused": self.server.screen_paused()})
 
     def _attention_beat(self, body):
         store = self.server.attention

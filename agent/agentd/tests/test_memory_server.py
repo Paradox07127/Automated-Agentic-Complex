@@ -21,14 +21,12 @@ from character.character_state import CharacterState  # noqa: E402
 import character_library  # noqa: E402
 from character_library import Library  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import HANG, NO_LOG, add_episode, deny_blacklist, pack, wait_for  # noqa: E402
-from observation.capture import CaptureManager  # noqa: E402
+from support import HANG, add_episode, deny_blacklist, pack, wait_for  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
 from personal.history import PAGE_MAX, History  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from motion.performer import TRIED_DIR  # noqa: E402
-import test_capture  # noqa: E402
 import test_server  # noqa: E402
 from test_server import EVENTS, FakeRelay, Script, ScriptedMouth  # noqa: E402
 from test_character_library import text_fixture  # noqa: E402
@@ -100,32 +98,10 @@ class MemoryServerCase(test_server.FeedServerCase):
 
 class LocalLogsTest(MemoryServerCase):
     def setUp(self):
-        from character.judge import Judge, RulesBackend
-        from character.proactive import Proactive
         super().setUp()
-        self.root = root = Path(self.data.name)
+        root = Path(self.data.name)
         self.server.attention = AttentionStore(root / "attention.sqlite", Blacklist(deny_blacklist(root / "blacklist.json")))
         self.addCleanup(self.server.attention.close)
-        self.server.capture = CaptureManager(self.server.feed, self.server.attention.blacklist, lambda: test_capture.CODE,
-                                             root / "capture.jsonl", judge_log=root / "capture-judge.jsonl")
-        self.server.proactive = Proactive(self.server.attention, self.server.gate, self.server.feed.publish,
-                                          self.server.busy, claim=self.server.claim_line, activity=lambda: None,
-                                          sessions=self.server.registry.snapshot, log=NO_LOG,
-                                          judge=Judge(RulesBackend({}), root / "proactive-judge.jsonl"))
-
-    def test_blacklist_always_filters_logs(self):
-        rows = [{"ts": time.time() - 3601, "state": {"window": {"app": "Notes", "bundle_id": "com.apple.Notes"}}},
-                {"ts": time.time() - 100, "state": {"window": test_capture.CODE}}]
-        logs = [self.root / name for name in ("capture-judge.jsonl", "proactive-judge.jsonl")]
-        for delete_existing in (False, True):
-            with self.subTest(delete_existing=delete_existing):
-                for log in logs:
-                    log.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
-                self.assertEqual(self.request("POST", "/blacklist", {"field": "bundle_ids", "value": test_capture.CODE["bundle_id"],
-                                                                    "delete_existing": delete_existing})[0], 200)
-                for log in logs:
-                    self.assertNotIn("Code", log.read_text(encoding="utf-8"))
-                    self.assertIn("Notes", log.read_text(encoding="utf-8"))
 
     def test_a_name_from_the_start_menu_hides_its_program_too(self):
         with patch("api.observation.start_menu_programs", lambda name: ["code.exe"] if name == "Editor" else []):

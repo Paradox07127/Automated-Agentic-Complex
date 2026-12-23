@@ -6,29 +6,28 @@ import threading
 
 from character.interactions import PRESETS
 
-WAITS_FOR = {"disabled": "proactive_on", "muted": "unmuted",
-             "meeting": "meeting_ends", "offstage": "stage_normal", "quiet": "stage_normal", "focus": "focus_ends",
+WAITS_FOR = {"disabled": "proactive_on", "muted": "unmuted", "meeting": "meeting_ends", "offstage": "stage_normal", "quiet": "stage_normal", "focus": "focus_ends",
              "user_speaking": "user_speech_ends", "typing": "typing_stops", "fullscreen": "fullscreen_ends",
              "quiet_hours": "quiet_hours_end", "said": "user_turn", "dismissed": "subject_changes",
              "low_value": "subject_changes", "busy": "speech_ends", "cannot_interrupt": "scene_changes"}
 NOT_RETRIED = ("said", "dismissed", "low_value", "offstage")
 LESS_STEP = 0.15
 KEPT = 256
-AVAILABLE_STAGES = ("normal", "engaged")
+UNSEEN = {"typing": False, "doing": "idle", "stage": "normal", "flags": {"fullscreen": False, "user_speaking": False}}
 
 
 class _Fact:
-    def __init__(self, event, free, initial=False):
-        self.event, self.free, self.initial = event, free, initial
+    def __init__(self, event, free):
+        self.event, self.free = event, free
 
     def __set_name__(self, owner, name):
         self.slot = "_fact_" + name
 
     def __get__(self, gate, owner=None):
-        return self if gate is None else gate.__dict__.get(self.slot, self.initial)
+        return self if gate is None else gate.__dict__.get(self.slot, False)
 
     def __set__(self, gate, value):
-        was = gate.__dict__.get(self.slot, self.initial)
+        was = gate.__dict__.get(self.slot, False)
         gate.__dict__[self.slot] = value
         if value != was and self.free(value):
             gate.wake(self.event)
@@ -47,23 +46,19 @@ def _put(kept, key, value):
 
 class Gate:
     enabled = _Fact("proactive_on", bool)
-    user_speaking = _Fact("user_speech_ends", _off)
-    fullscreen = _Fact("fullscreen_ends", _off)
-    meeting = _Fact("meeting_ends", _off)
-    typing = _Fact("typing_stops", _off)
     meeting_manual = _Fact("meeting_ends", _off)
-    stage = _Fact("stage_normal", lambda stage: stage in AVAILABLE_STAGES, "normal")
     focus = _Fact("focus_ends", _off)
 
     def __init__(self, enabled=False, state_scale=None, interaction=PRESETS["balanced"], db=None, db_lock=None,
                  spawn=None):
         """db None: in memory. spawn(fn) runs a woken retry, by default on a thread: its waker may hold a lock."""
+        self.user = lambda: UNSEEN  # -> UserNow.snapshot()
         self._waiting = collections.OrderedDict()  # (category, subject) -> (event it waits for, retry or None)
         self._settings_lock = threading.RLock()
         self.spawn = spawn or (lambda fn: threading.Thread(target=fn, daemon=True).start())
         self._speaking = False
         self.interaction = interaction
-        self.enabled = enabled and self.interaction.proactive_speech
+        self.enabled = enabled
         # (on, [[start, end], ...]): local minutes of the day 0-1439; a range may cross midnight
         self.quiet_settings = (False, [[22 * 60, 8 * 60]])
         self.muted = frozenset()
@@ -83,7 +78,9 @@ class Gate:
                 row = db.execute("SELECT count, blocked FROM gate_day WHERE day = ?", (today.isoformat(),)).fetchone()
                 if row is not None:
                     self._day, (self._count, self._blocked) = today, row
-                self.muted = frozenset(kind for (kind,) in db.execute("SELECT kind FROM gate_mute"))
+                # an earlier version muted drinks of water apart from breaks
+                self.muted = frozenset("break" if kind == "water" else kind
+                                       for (kind,) in db.execute("SELECT kind FROM gate_mute"))
                 stored = dict(db.execute("SELECT key, value FROM proactive_settings").fetchall())
                 self._raised = {key.removeprefix("bar."): float(value) for key, value in stored.items()
                                 if key.startswith("bar.")}
@@ -100,6 +97,26 @@ class Gate:
         self._store(("INSERT OR REPLACE INTO proactive_settings (key, value) VALUES (?, ?)", list(settings.items())))
 
     @property
+    def typing(self):
+        return self.user()["typing"]
+
+    @property
+    def fullscreen(self):
+        return self.user()["flags"]["fullscreen"]
+
+    @property
+    def user_speaking(self):
+        return self.user()["flags"]["user_speaking"]
+
+    @property
+    def meeting(self):
+        return self.user()["doing"] in ("meeting", "sharing")
+
+    @property
+    def stage(self):
+        return self.user()["stage"]
+
+    @property
     def quiet(self):
         on, ranges = self.quiet_settings
         return ranges if on else []
@@ -113,7 +130,7 @@ class Gate:
     def set_interaction(self, enabled, interaction):
         with self._settings_lock:
             self.interaction = interaction
-        self.enabled = enabled and interaction.proactive_speech
+        self.enabled = enabled
         self.wake("subject_changes")
 
     def set_muted(self, categories):
@@ -227,8 +244,7 @@ class Gate:
             waiting = {}
             for (category, _), (event, _) in self._waiting.items():
                 waiting.setdefault(category, []).append(event)
-        return {"enabled": self.enabled,
-                "quiet_hours": self.quiet, "quiet_now": self._in_quiet_hours(now),
+        return {"enabled": self.enabled, "quiet_hours": self.quiet, "quiet_now": self._in_quiet_hours(now),
                 "meeting": self.meeting or self.meeting_manual, "focus": self.focus, "typing": self.typing,
                 "stage": self.stage, "fullscreen": self.fullscreen, "user_speaking": self.user_speaking,
                 "threshold": self.interaction.threshold, "waiting": waiting,

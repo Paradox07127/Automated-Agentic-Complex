@@ -257,9 +257,13 @@ class Signals:
                     self._tasks(now, rows)
                 self._repeat(now)
 
-    def returned(self):
+    def returned(self, told=()):
+        """told: the display_session ids her welcome line already names."""
         with self._lock:
             if self._held is None or self._held_at is not None:
+                return
+            if self._held[1]['display_session'] in told:
+                self._held = None
                 return
             now = self.clock()
             if self.gate.typing:

@@ -164,7 +164,7 @@ class DiagnosticsMixin:
         proactive = self.proactive
         asks = run is not None and proactive is not None and proactive.judge is not None and proactive._asked != run[0]
         return {"focus": run and {"category": category(run[2]), "dwell_s": round(run[1], 1)},
-                "next_judge_at": wall(run[0] + DWELL) if asks else None,
+                "next_judge_at": wall(run[0] + DWELL) if asks and self.gate.enabled else None,
                 "last_judge": self._last_judge,
                 "misses": proactive and proactive.misses, "factor": proactive and proactive.factor}
 

@@ -51,14 +51,16 @@ afterEach(() => {
 });
 
 describe('会不会主动找你', () => {
-  it('仅响应对话 writes 主动发言 off once, and leaves 角色语音输出 and the level alone', async () => {
+  it('仅响应对话 writes 主动发言 off and leaves 角色语音输出 and the level alone', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     const seg = await start(true, true);
     await click(within(seg).getByRole('radio', { name: '仅响应对话' }));
     expect(save).toHaveBeenCalledWith({ speakUp: false });
     expect(save).toHaveBeenCalledTimes(1);
-    expect(request.mock.calls.filter(([method, path]) => method === 'PUT' && path === '/proactive/settings')).toEqual([]);
     expect(checked(seg)).toEqual(['仅响应对话']);
+    await click(within(seg).getByRole('radio', { name: '高频' }));
+    expect(save).toHaveBeenLastCalledWith({ speakUp: true, proactive: 'active' });
+    expect(checked(seg)).toEqual(['高频']);
   });
 });
 

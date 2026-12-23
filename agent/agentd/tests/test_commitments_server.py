@@ -14,7 +14,7 @@ from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
 import test_server  # noqa: E402
-from support import serve_in_thread, local  # noqa: E402
+from support import serve_in_thread, local, user  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 
@@ -57,7 +57,8 @@ class CommitmentServerTest(unittest.TestCase):
 
     def test_a_due_reminder_is_said_past_the_usual_give_way_conditions_and_fulfilled(self):
         gate = self.server.gate
-        gate.meeting_manual = gate.typing = gate.fullscreen = gate.focus = True
+        gate.meeting_manual = gate.focus = True
+        gate.user = lambda: user(typing=True, fullscreen=True)
         item = self.server.commitments.add("喝水", self.now + 600)
         self.server._commitments_due()
         self.assertEqual(self.feed("announce"), [])
@@ -69,6 +70,19 @@ class CommitmentServerTest(unittest.TestCase):
         [done] = self.server.commitments.list()
         self.assertEqual((done["id"], done["state"]), (item["id"], "fulfilled"))
         self.assertEqual(self.changes(), [{"action": "fulfilled", "commitment": done}])
+
+    def test_a_reminder_is_said_in_the_language_of_her_voice_unless_the_user_picked_one(self):
+        agent = self.server.character_agent
+        self.server.ui_language = agent.reply_language.pinned = "en"
+        agent.reply_language.voice = lambda: "zh"
+        for setting, said in (("auto", ("日程提醒：tea", "zh")), ("en", ("Reminder: tea", "en"))):
+            with self.subTest(setting=setting):
+                agent.settings.snapshot = lambda setting=setting: {"reply_language": setting}
+                with mock.patch.object(self.server.speech, "add_clause", wraps=self.server.speech.add_clause) as clause:
+                    self.server.commitments.add("tea", self.now)
+                    self.server._commitments_due()
+                [call] = clause.call_args_list
+                self.assertEqual((call.args[1], call.kwargs["text_language"]), said)
 
     def test_a_shown_only_due_reminder_is_fulfilled_once_its_card_is_seen(self):
         for mode in ("muted", "voice_off", "hidden", "no_speech", "closing", "locked"):

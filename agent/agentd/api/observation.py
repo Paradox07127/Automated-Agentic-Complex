@@ -1,5 +1,4 @@
 from contextlib import ExitStack
-from pathlib import Path
 import re
 from urllib.parse import parse_qs, urlparse
 
@@ -10,8 +9,7 @@ from observation.privacy import PAUSE_MAX, delete_stored_since
 from observation.timeline import SEGMENT_S
 from daemon.constants import CLEARABLE, SEEN
 from daemon.lifecycle import derived_stores
-from infra import paths
-from infra.store import checkpoint, rewrite_jsonl
+from infra.store import checkpoint
 from infra.localtime import midnight, wall
 from infra.platform import start_menu_programs
 
@@ -104,7 +102,6 @@ class ObservationMixin:
             episodes = self._stored_episodes()
             ids = episodes.delete_since(cutoff) if episodes is not None else []
             observations =server.capture.forget_since(cutoff) if server.capture is not None else 0
-            self._forget_judged(cutoff)
             facts = server.memory.delete_since(cutoff, OBSERVED_SOURCES) if server.memory is not None else []
             for fact_id in facts:
                 server.feed.publish("memory", {"action": "deleted", "fact_id": fact_id})
@@ -129,19 +126,6 @@ class ObservationMixin:
             else:
                 memory.db.execute("DELETE FROM observation_briefs")
                 memory.db.execute("DELETE FROM observation_brief_failures")
-
-    def _forget_judged(self, cutoff=None):
-        """cutoff: None for all; what a judge that is off logged goes from its file."""
-        server = self.server
-        for judge, name in ((server.capture and server.capture.judge, paths.CAPTURE_JUDGE_LOG),
-                            (server.proactive and server.proactive.judge, paths.PROACTIVE_JUDGE_LOG)):
-            if judge is None:
-                if server.state_dir is not None:
-                    rewrite_jsonl(Path(server.state_dir) / name, lambda row: cutoff is not None and row.get("ts", 0) < cutoff)
-            elif cutoff is None:
-                judge.truncate_log()
-            else:
-                judge.forget_since(cutoff)
 
     def _observed_stores(self, dormant):
         server = self.server
@@ -187,12 +171,10 @@ class ObservationMixin:
             self._forget_hidden(blacklist.hides)
         self.json(200, {"removed": removed})
 
-    def _forget_hidden(self, hides, field=None, delete_existing=False, summaries=()):
+    def _forget_hidden(self, hides, delete_existing=False, summaries=()):
         dropped = 0
         if self.server.capture is not None:
-            dropped = self.server.capture.forget_hidden(hides, field, delete_existing)
-        if self.server.proactive is not None and self.server.proactive.judge is not None:
-            self.server.proactive.judge.forget_hidden(hides, field)
+            dropped = self.server.capture.forget_hidden(hides, delete_existing)
         observations=getattr(getattr(self.server,'character_agent',None),'observations',None)
         if observations: observations.forget_hidden(hides, delete_existing, summaries)
         return dropped
@@ -225,7 +207,7 @@ class ObservationMixin:
             kept = timeline.summarized()
             timeline.delete_hidden(hides)
             summaries = [f"tl-{segment}" for segment in kept - timeline.summarized()]
-        deleted["observations"] = self._forget_hidden(hides, field, body["delete_existing"], summaries)
+        deleted["observations"] = self._forget_hidden(hides, body["delete_existing"], summaries)
         if body["delete_existing"]:
             deleted["events"], deleted["context"] = attention.delete_hidden(hides)
             self.server.forget_user_state()

@@ -17,11 +17,11 @@ from personal.commitments import Commitments
 from daemon import (start_agent, start_behavior, start_character, start_motion, start_observation, start_sessions,
                     start_storage, start_voice)
 from daemon.agentd_server import AgentdServer
-from daemon.arguments import parse_args
+from daemon.arguments import carry_over_silence, parse_args
 from daemon.error_record import FILE as ERROR_FILE, WINDOW_S, ErrorLog, appender
+from daemon.lifecycle import remove_judge_logs
 from daemon.optional import start_optional
 from daemon.remote_services import clear_moved_credentials, ensurer, record_endpoint, service_endpoint
-from daemon.switches import fold_companion_mode
 from traces.trace_store import TURN_TRACE
 from character.gate import Gate
 from character.interactions import preset
@@ -103,6 +103,7 @@ def main(secret_store=None):
     if free < DISK_ROOM:
         refuse("no_disk_space", f"{free} bytes free")
     make_private_tree(state_dir)
+    remove_judge_logs(state_dir)
     from infra.platform import secret_store as system_store
     if secret_store is None:
         secret_store = system_store(state_dir)
@@ -120,7 +121,7 @@ def main(secret_store=None):
     except NewerStoreError as error:
         refuse(error.code, error)
     store_lock = store_db._idle_lock
-    fold_companion_mode(args, store_db, store_lock)
+    carry_over_silence(args, store_db)
     memory = Memory(store_db, lock=store_lock)
     from models.model_backends import ModelSettings
     from brain.provider import Mouth
@@ -189,7 +190,7 @@ def main(secret_store=None):
     start_character.start(server, args, store_db, mouth)
     server.egress, server.usage = egress, usage
     egress.on_masked = server.egress_masked
-    usage.language = server.reply_language_code
+    usage.language = server.word_language
     usage.on_near_cap = lambda headline: server.announce({
         "ts": server.clock(), "level": "P2", "kind": "usage_near_cap", "headline": headline, "project": None,
         "session_id": None, "detail": None, "origin": None})

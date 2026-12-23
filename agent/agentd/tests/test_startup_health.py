@@ -125,14 +125,15 @@ class MainStartupTest(unittest.TestCase):
         release = Path(tempfile.mkdtemp()) / "release"
         self.addCleanup(lambda: (release.unlink(missing_ok=True), release.parent.rmdir()))
         runtime = ("ui-runtime.json", "events-runtime.json", "integration-runtime.json")
-        self.start(runtime, TEST_RELEASE=str(release))
+        judge_logs = ("capture-judge.jsonl", "proactive-judge.jsonl")  # an earlier version's, with window titles
+        self.start(runtime + judge_logs, TEST_RELEASE=str(release))
         deadline = time.monotonic() + 10
         while request(self.port, "GET", "/health")[1].get("stage") != "recovery" and time.monotonic() < deadline:
             time.sleep(.02)
         self.assertEqual(request(self.port, "GET", "/health"),
                          (200, {"status": "starting", "stage": "recovery", "degraded": [], "c6_contract": "v1"}))
         # A previous run's runtime files are gone before serving: no client starts with their stale tokens.
-        self.assertEqual([name for name in runtime if (self.state / name).exists()], [])
+        self.assertEqual([name for name in runtime + judge_logs if (self.state / name).exists()], [])
         # Any token, stale or none, waits: the ui token is not published until ready.
         self.assertEqual(request(self.port, "GET", "/state"), (503, {"error": "starting"}))
         self.assertEqual(request(self.port, "GET", "/state", "previous-run-token"), (503, {"error": "starting"}))

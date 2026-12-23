@@ -112,6 +112,8 @@ def probe():
             # Today starts before the beats even just after midnight.
             with patch("daemon.context.midnight", return_value=now - 3600):
                 snapshot["context"] = server.context("hi")
+                server.gate.set_muted({"break"})
+                snapshot["context_break_muted"] = server.context("hi")
         if kept := os.environ.get("TEST_KEPT"):
             from support import add_episode
             observations, consents = agent.observations, ("background_screenshots", "screenshots", "window_text")
@@ -227,12 +229,14 @@ class PluginStartupTest(unittest.TestCase):
     def test_what_screen_awareness_declares_it_sends_goes_with_each_turn_only_while_it_runs(self):
         # The activity category, today's active time and the most used apps, with every sharing switch off.
         items = ("Scene: ", "Active today: 2 min; most used: Editor 2 min", "At the computer for ")
-        on = self.snapshot("--plugin-on", "screen_awareness", TEST_CONTEXT="1")["context"]
+        state = self.snapshot("--plugin-on", "screen_awareness", TEST_CONTEXT="1")
+        on = state["context"]
         off = self.snapshot("--plugin-off", "screen_awareness", TEST_CONTEXT="1")["context"]
         for item in items:
             self.assertIn(item, on)
             self.assertNotIn(item, off)
         self.assertNotIn("Editor", off)
+        self.assertEqual([item in state["context_break_muted"] for item in items], [True, True, False])
 
     def test_reset_clears_data_from_disabled_plugins(self):
         state = self.snapshot("--plugin-off", "light_ai", TEST_PLUGIN_RESET="1")

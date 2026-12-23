@@ -3,7 +3,7 @@ import math
 import threading
 
 from character.interactions import preset
-from infra import config_file, plugins
+from infra import plugins
 from infra.store import checkpoint
 from observation.privacy import forget_rescoped, read_consent, saved_settings, stored_grants
 from infra.localtime import wall
@@ -11,17 +11,10 @@ from traces.trace_store import TURN_TRACE, new_trace_id
 
 SAVED_LIVE = ("mute", "proactive_speech", "interaction_preset", "redact_sensitive", "share_page_text", "share_window_text",
               "share_typed_text", "share_agent_sessions", "share_screenshots", "share_background_screenshots", "voice_volume")
-
-
-def fold_companion_mode(args, db, lock):
-    """The switch over her comments that agentd once stored beside proactive_speech: off, it turns that one off."""
-    with lock, db:
-        found = db.execute("SELECT value FROM proactive_settings WHERE key = 'companion_mode'").fetchone()
-        if found == ("false",) and args.proactive:
-            args.proactive = False
-            if args.privacy_config is not None:
-                config_file.update(args.privacy_config, lambda body: body.update(proactive_speech=False))
-        db.execute("DELETE FROM proactive_settings WHERE key = 'companion_mode'")
+# user_now event -> the gate event lines held for it wait for
+GATE_WAKES = {"user.typing_ended": "typing_stops", "user.fullscreen_ended": "fullscreen_ends",
+              "user.user_speaking_ended": "user_speech_ends", "user.leave.meeting": "meeting_ends",
+              "user.leave.sharing": "meeting_ends", "stage.normal": "stage_normal", "stage.engaged": "stage_normal"}
 
 
 class SwitchesMixin:
@@ -147,25 +140,12 @@ class SwitchesMixin:
         saved = saved_settings(self.privacy_config, SAVED_LIVE)
         self.apply_live_settings({**saved, "ui_language": ui_language})
 
-    def _set_interaction(self, speaks_up, interaction):
-        self.gate.set_interaction(speaks_up, interaction)
-        self.interaction = interaction
-        self.spatial.set_interaction(interaction)
-
-    def set_speaks_up(self, on):
-        """Saves whether she may speak on her own; the quiet level, which keeps her silent, gives way to balanced."""
-        silent = not self.interaction.proactive_speech
-        changes = {"proactive_speech": on, **({"interaction_preset": "balanced"} if on and silent else {})}
-        if self.privacy_config is not None:
-            config_file.update(self.privacy_config, lambda body: body.update(changes))
-        with self._live_lock:
-            self._set_interaction(on, preset(changes.get("interaction_preset", self.interaction.name)))
-        self.feed.publish("settings_changed", {"keys": list(changes), "restart_needed": False})
-
     def apply_live_settings(self, settings):
         interaction = preset(settings["interaction_preset"])
         with self._live_lock:
-            self._set_interaction(settings["proactive_speech"], interaction)
+            self.gate.set_interaction(settings["proactive_speech"], interaction)
+            self.interaction = interaction
+            self.spatial.set_interaction(interaction)
             if settings["mute"] != self.muted:
                 self.set_mute(settings["mute"])
             self.voice_volume = settings["voice_volume"]
@@ -244,11 +224,12 @@ class SwitchesMixin:
         if on != self.gate.meeting_manual:
             self._trace("meeting.changed", new_trace_id(), attrs={"on": on})
         self._meetings = self._spans(self._meetings, until if on else None)
+        # before the gate, whose end of a meeting wakes the lines held for it
+        self.user_now.set_overrides(meeting_manual=self._quiet_meeting if self.quiet_until is not None else on,
+                                    dnd_until=self.quiet_until)
         self.gate.meeting_manual = on
         if on:
             self._withdraw_screen("meeting")
-        self.user_now.set_overrides(meeting_manual=self._quiet_meeting if self.quiet_until is not None else on,
-                                    dnd_until=self.quiet_until)
         self.sync_session_logs()
 
     def set_paused_until(self, until):
@@ -315,7 +296,8 @@ class SwitchesMixin:
         self.registry.set_quiet(self.user_now.snapshot()["stage"] in ("offstage", "quiet") or self.quiet_until is not None)
 
     def user_event(self, event):
-        self.gate.stage = self.user_now.snapshot()["stage"]
+        if event["name"] in GATE_WAKES:
+            self.gate.wake(GATE_WAKES[event["name"]])
         if event["name"].startswith("stage."):
             self.refresh_quiet()
             self.spatial.stage_event(event["name"])
@@ -324,10 +306,9 @@ class SwitchesMixin:
         elif event["name"] == "user.return":
             if not self.live.active():
                 self.returning.returned(event, self._greeted)
-            if self.proactive is not None:
-                self.proactive.back(event["data"]["away_s"])
+            told = self.proactive.back(event["data"]["away_s"]) if self.proactive is not None else ()
             if self.signals is not None:
-                self.signals.returned()
+                self.signals.returned(told)
 
     def egress_masked(self, counts):
         self._trace("egress.checked", TURN_TRACE.get() or new_trace_id(), attrs={

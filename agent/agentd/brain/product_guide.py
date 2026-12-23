@@ -121,8 +121,8 @@ def tool_definitions():
         tool(
             "app_config_propose",
             "Propose a safe configuration change (only plugins.<id>, voice_provider in "
-            "['breeze_cpp','breeze_api','gsv_cpp','gsv_api','openai_speech','gsv_remote'], proactive_speech, "
-            "quiet_enabled, reply_language, or mute) and ask the user to confirm via an approval card before writing anything. "
+            "['breeze_cpp','breeze_api','gsv_cpp','gsv_api','openai_speech','gsv_remote'], proactive_speech (whether you may "
+            "speak on your own at all; reminders still come), quiet_enabled, reply_language, or mute) and ask the user to confirm via an approval card before writing anything. "
             "Never use this for API keys, tokens, passwords or secrets: use app_guide_action(kind='open_page') instead.",
             {
                 "changes": {"type": "object", "minProperties": 1, "maxProperties": 10},
@@ -456,17 +456,17 @@ def apply_config_changes(controller, changes):
     server = controller.server
     plugin_updates = {key.removeprefix("plugins."): value for key, value in changes.items()
                       if key.startswith("plugins.")}
-    if "proactive_speech" in changes:
-        server.set_speaks_up(changes["proactive_speech"])
     if "quiet_enabled" in changes:
         server.gate.set_quiet(changes["quiet_enabled"], server.gate.quiet_settings[1])
     if "reply_language" in changes:
         controller.configure({"reply_language": changes["reply_language"]})
     if "mute" in changes:
         server.set_mute(changes["mute"])
-    scalars = {key: changes[key] for key in ("voice_provider", "mute") if key in changes}
+    scalars = {key: changes[key] for key in ("voice_provider", "mute", "proactive_speech") if key in changes}
     if (plugin_updates or scalars) and getattr(server, "privacy_config", None):
         _write_config_json(server.privacy_config, plugin_updates, scalars)
+    if "proactive_speech" in changes:
+        server.gate.set_interaction(changes["proactive_speech"], server.interaction)
     restart_needed = bool(plugin_updates) or "voice_provider" in changes
     server.feed.publish("settings_changed", {"keys": list(changes), "restart_needed": restart_needed})
     return {"applied": True, "restart_needed": restart_needed, "changes": changes}

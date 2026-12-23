@@ -76,7 +76,6 @@ const TABLE = [
     "group": "speak",
     "kind": "dropdown",
     "options": [
-      "quiet",
       "balanced",
       "active"
     ],

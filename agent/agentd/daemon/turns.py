@@ -579,7 +579,7 @@ class TurnsMixin:
             framed = 0
             performed = 0
             policy = "clause_end" if source == "proactive" else "immediate"
-            language = (self.reply_language_now() if self.character_agent else self.reply_language_code()) \
+            language = (self.reply_language_now() if self.character_agent else self.ui_language) \
                 or getattr(self.speech, "language", None)
             breeze = self.speech is not None and ENGINE_INFO[self.speech.engine.provider].breeze
             splitter = ClauseSplitter(language if language in MIN_CLAUSE else "zh",
