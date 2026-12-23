@@ -169,9 +169,10 @@ def backfilled(state_dir):
 # A Codex that logs each start. Its app-server ends the backfill of its sqlite_home before it answers initialize, and
 # keeps the user's MCP server "late" on unless its settings turn it off.
 FAKE_CODEX = r'''
-import json, os, sqlite3, sys
+import json, os, sqlite3, sys, uuid
 argv = sys.argv[1:]
-with open(os.environ["FAKE_CODEX_LOG"], "a", encoding="utf-8") as f: f.write(json.dumps(argv) + "\n")
+# A file each: two processes that append to one overwrite each other on Windows.
+open(os.path.join(os.environ["FAKE_CODEX_LOG"], uuid.uuid4().hex), "x").close()
 servers = json.loads(open(os.environ["FAKE_CODEX_SERVERS"], encoding="utf-8").read())
 if "--version" in argv: print("codex-cli 0.171.0")
 elif "debug" in argv: print(json.dumps({"models": [{"slug": "gpt-6.1-sol"}]}))
@@ -198,7 +199,8 @@ class RestrictedStartTests(unittest.IsolatedAsyncioTestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        script, self.log, self.servers = (self.root / name for name in ('fake.py', 'starts.jsonl', 'servers.json'))
+        script, self.log, self.servers = (self.root / name for name in ('fake.py', 'starts', 'servers.json'))
+        self.log.mkdir()
         script.write_text(FAKE_CODEX, encoding='utf-8')
         self.servers.write_text('["user.tools"]', encoding='utf-8')
         (self.root / 'bin').mkdir()
@@ -214,9 +216,9 @@ class RestrictedStartTests(unittest.IsolatedAsyncioTestCase):
         return subject
 
     def starts(self):
-        count = len(self.log.read_text(encoding='utf-8').splitlines())
-        self.log.unlink()
-        return count
+        files = list(self.log.iterdir())
+        for file in files: file.unlink()
+        return len(files)
 
     async def test_a_second_background_run_starts_codex_once(self):
         await self.start('one')
