@@ -17,8 +17,9 @@ LOG = logging.getLogger(__name__)
 
 
 class Reactor:
-    def __init__(self, voice, guide, publish, language, dismissed, revision, page_text, measure):
+    def __init__(self, voice, guide, publish, language, dismissed, revision, page_text, measure, recording):
         self.page_text = page_text
+        self._recording = recording
         self._measure = measure
         self._voice, self._guide, self._publish = voice, guide, publish
         self._dismissed, self._revision = dismissed, revision
@@ -95,7 +96,7 @@ class Reactor:
         if self._line is None:
             if not piece.text.strip():
                 return
-            self._begin(self._voice())
+            self._begin(None if self._recording() else self._voice())  # never into the user's open microphone
         if piece.text:
             shown = self._shown.feed(piece.text)
             if shown:

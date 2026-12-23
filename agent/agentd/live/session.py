@@ -101,6 +101,7 @@ class _Live:
         self.drafting = False  # the user is speaking a draft
         self.voice_anchor = None
         self.draft_id = self.draft_target = None
+        self.moves = []  # (edit_anchor before, after) of each step of hers since the last draft began
         self.session, self.reactor = session, reactor
         self.session_id = secrets.token_hex(12)
         self.high_water = -1
@@ -145,6 +146,9 @@ class _Live:
         if turn is not None:
             self.receipts = [dict(e) for e in turn.receipts]
             turn.cancel(reason)
+
+    def drop_draft(self):
+        self.voice_anchor = self.draft_id = self.draft_target = None
 
     def drop_queue(self):
         self.queued.clear()
@@ -432,7 +436,7 @@ class LiveSessions:
 
             live = _Live(session, Reactor(self._voice, self._guide, self._publish, language,
                                           lambda revision: self._dismissed(live, revision), lambda: live.revision,
-                                          config.page_text, measure),
+                                          config.page_text, measure, lambda: live.drafting),
                          self._clock(), scope, fps, video, config, name, self._router(key))
             with self._lock:
                 if self._opening is not ticket or self._paused():
@@ -518,7 +522,7 @@ class LiveSessions:
             # Never let the new window silently fulfil a request meant for the old one.
             interrupted = (live.turn is not None and not landing) or live.waiting or live.drafting or live.draft_id is not None
             live.drafting = False
-            live.voice_anchor = None
+            live.drop_draft()
             if interrupted:
                 self._interrupt(live, keep_notes=False, reason=error or "view_changed")
                 self._notice(live, error or "interrupted")
@@ -612,6 +616,8 @@ class LiveSessions:
         if progress and live.turn:
             details["token"] = live.turn.input_id
         pending = progress or code in ("readingView", "acting", "yielding", "review", "practice", "manual")
+        if live.drafting and not pending:
+            code = "ready"  # any other code ends the recording on the bar
         live.notice = {"code": code, **details} if pending else None
         public = {} if code in ("review", "manual") else {k: v for k, v in details.items() if k in ("token", "hint", "monitor")}
         if code == "acting" and "label" in details:
@@ -796,7 +802,7 @@ class LiveSessions:
                     self._guide.glance(live.reactor, None)
                 if phase == "draft_discard":
                     live.reactor.rest()
-                    live.voice_anchor = live.draft_id = live.draft_target = None
+                    live.drop_draft()
                 self._report_jobs(live)
                 return accepted()
             if phase == "text":
@@ -813,6 +819,7 @@ class LiveSessions:
                         return 409, {"error": "stale_draft"}
                     anchor = live.voice_anchor if draft else None
                     cue = live.reactor.cue() if draft else None
+                    live.drop_draft()
                     live.new_request()
                     self._interrupt(live, keep_queue=True)
                     live.request_id = request
@@ -830,6 +837,7 @@ class LiveSessions:
                 live.drop_queue()
                 if live.turn or live.waiting or self._speaking() or draft and live.voice_cut:
                     live.voice_cut = False
+                    live.drop_draft()
                     self._interrupt(live, keep_notes=False, reason="stopped")
                     self._notice(live, "interrupted")
                     self._report_jobs(live)
@@ -846,27 +854,28 @@ class LiveSessions:
                 else:
                     live.new_request()
                     self._interrupt(live, keep_queue=True)
-                live.draft_id, live.draft_target = draft, data.get("target")
+                live.voice_anchor, live.draft_id, live.draft_target = None, draft, data.get("target")
+                live.moves = []
                 live.drafting = True
                 frame = live.frames.get(live.last[0]) if live.last else data.get("target")
                 if data.get("unbound"):
                     frame = None
                 live.reactor.listen(frame, lambda: not was_acting and not live.done.is_set() and not self._paused())
                 if frame and frame["pid"] and plugins.on("computer_use"):
-                    if frame.get("focus_id"):
+                    if frame.get("focus_id") and not was_acting:
                         # The draft's end must report the same focused element: only a confirmed write reads it.
                         live.voice_anchor = frame
                     else:
-                        threading.Thread(target=self._pin_edit, args=(live, live.revision, frame),
+                        threading.Thread(target=self._pin_edit, args=(live, draft, frame),
                                          name="live-voice-target", daemon=True).start()
                 return accepted()
         self._end(live, "stopped", cause="user" if phase == "end" else "stop_phrase")
         return 200, {"ok": True}
 
-    def _pin_edit(self, live, revision, frame):
+    def _pin_edit(self, live, draft, frame):
         # Neither this snapshot nor its selection goes to the model.
         def current():
-            return live is self._live and live.revision == revision and live.drafting and \
+            return live is self._live and live.draft_id == draft and live.drafting and \
                 plugins.on("computer_use") and not self._paused()
 
         if not current():
@@ -891,8 +900,6 @@ class LiveSessions:
         live.active = self._clock()
         if not keep_queue:
             live.drop_queue()
-        live.drafting = False
-        live.voice_anchor = live.draft_id = live.draft_target = None
         live.notice = None
         live.panel_reply = live.request_id = None
         live.cancel_turn(reason)

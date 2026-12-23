@@ -15,7 +15,7 @@ from infra import plugins  # noqa: E402
 from character.guide import Guide  # noqa: E402
 from live import provider  # noqa: E402
 from live.commands import Command, Lines  # noqa: E402
-from live.provider import Ended, Say  # noqa: E402
+from live.provider import Ended, Interrupted, Say  # noqa: E402
 from live.session import IDLE_SECONDS, LiveSessions, QUEUE  # noqa: E402
 
 BOUNDS = {"x": 10, "y": 20, "width": 1280, "height": 800}  # points; the frames are 640 by 400 pixels: 2 points a pixel
@@ -546,6 +546,77 @@ class QueuedRequestTest(unittest.TestCase):
         self.dictate(s, "停")
         self.assertTrue(turn.cancelled.is_set())
         self.assertEqual((s.live._live.turn, s.live.state()["on"]), (None, True))
+
+    def test_a_spoken_correction_follows_her_own_step_but_not_the_users_move(self):
+        for text, op, value, sent in (("click Review instead", "click", "Review", "2"), ('Fill Name with "Bob"', "fill", "Bob", "1")):
+            for user in (False, True):
+                with self.subTest(op=op, user=user):
+                    s, focus = self.stream(), ["3"]
+                    s.form()
+                    plain = s.client.call
+
+                    def call(method, args, **kw):
+                        if method == "desktop_act":
+                            focus[0] = args.get("element_id")
+                        return dict(plain(method, args, **kw), focused=focus[0])
+                    s.client.call = call
+                    self.assertEqual(self.type(s, 'Fill Name with "Ada"')[0], 200)
+                    self.assertTrue(support.wait_for(lambda: s.live._live.turn and s.live._live.turn.yields))
+                    self.assertEqual(self.draft(s, "draft_begin"), 200)
+                    self.assertTrue(support.wait_for(lambda: s.live._live.voice_anchor))
+                    s.provider.emit(Command("fill", ("Ada",), 1, s.live._live.revision))
+                    self.assertTrue(support.wait_for(lambda: any(r.get("verified") for r in getattr(s.provider, "receipts", []))))
+                    s.dispatches.clear()
+                    if user:
+                        focus[0] = "2"
+                    results, first = s.results(), s.live._live.turn
+                    self.assertEqual(self.draft(s, "draft_ready"), 200)
+                    self.assertEqual(self.draft(s, "text", text=text, request_id="spoken"), 200)
+                    self.assertTrue(support.wait_for(lambda: s.live._live.turn not in (None, first) and s.live._live.turn.yields))
+                    s.provider.emit(Command(op, (value,), 1, s.live._live.revision))
+                    s.provider.emit(Say("", True, 1, s.live._live.revision))
+                    self.assertTrue(support.wait_for(lambda: results))
+                    self.assertEqual(s.dispatches, [] if user else [sent])
+
+    def test_work_that_ends_while_the_user_records_leaves_the_recording_alone(self):
+        def opened(s):
+            s.router.always = opens("app", "Notes")
+            with patch("live.intent.applications", return_value=[("Notes", "/N.app", "n")]), patch("live.turn.launch") as launch:
+                release = threading.Event()
+                launch.side_effect = lambda *a, **k: release.wait(5)
+                self.assertEqual(self.type(s, "open Notes")[0], 200)
+                self.assertTrue(support.wait_for(lambda: launch.called))
+                yield
+                release.set()
+                self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+
+        def failed(s):
+            self.acting(s)
+            yield
+            s.provider.emit(Interrupted("response_failed", s.live._live.revision))
+
+        def clicked(s):
+            s.after = lambda _: dict(verified=True)
+            self.acting(s)
+            yield
+            s.provider.emit(Command("click", ("保存草稿",), 1, s.live._live.revision))
+            s.provider.emit(Say("", True, 1, s.live._live.revision))
+            self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+        for work in (opened, failed, clicked):
+            with self.subTest(work=work.__name__):
+                s, relay = self.stream(), FakeRelay()
+                s.live._live.reactor._voice = lambda relay=relay: relay
+                steps = work(s)
+                next(steps)
+                self.assertEqual(self.draft(s, "draft_begin"), 200)
+                s.events.clear()
+                relay.calls.clear()
+                next(steps, None)
+                codes = {d["code"] for name, d in s.events if name == "live.notice"}
+                self.assertLessEqual(codes, {"ready", "acting"})  # any other code drops the recording on the bar
+                self.assertFalse([c for c in relay.calls if c[0] == "clause"])
+                self.assertTrue(any(d["text_delta"] for name, d in s.events if name == "line"))
+                self.assertEqual([self.draft(s, "draft_ready"), self.draft(s, "text", text="这是什么", request_id="spoken")], [200, 200])
 
     def test_a_spoken_request_that_waited_does_not_write_into_a_field_that_changed(self):
         s = self.stream()

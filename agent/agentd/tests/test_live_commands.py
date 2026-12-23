@@ -606,7 +606,7 @@ class DesktopStream(unittest.TestCase):
 
     def test_a_question_after_a_step_is_asked_and_a_claimed_success_is_not_spoken(self):
         self.after = lambda _: dict(verified=True)
-        for said, spoken in (("要哪个套餐？", True), ("需要你先登录", True), ("保存成功了", False), ("done", False)):
+        for said, spoken in (("要哪个套餐？", True), ("保存成功了", False), ("done", False)):
             with self.subTest(said=said):
                 self.events.clear()
                 self.request("点击审核")
@@ -614,13 +614,18 @@ class DesktopStream(unittest.TestCase):
                 self.emit("say", said)
                 self.assertEqual(said in self.done(), spoken)
 
-    def test_her_reason_for_not_acting_is_spoken_but_no_success_claim(self):
-        for said, spoken in (("这个按钮是灰色的，点不了", True), ("页面还在加载", True), ("要哪个套餐？", True), ("已保存", False)):
+    def test_what_she_says_without_acting_never_stands_as_done(self):
+        for goal, said, asks in (("点击审核", "这个按钮是灰色的，点不了", False), ("点击审核", "要哪个套餐？", True),
+                                 ("点击审核", "已完成。", False), ("帮我弄好这个窗口", "已打开设置。", False),
+                                 ("帮我弄好这个窗口", "I clicked Review.", False)):
             with self.subTest(said=said):
                 self.events.clear()
-                self.request("点击审核")
+                self.request(goal, "auto")
                 self.emit("say", said)
-                self.assertEqual(said in self.done(), spoken)
+                spoken = self.done()
+                self.assertTrue(spoken.startswith(said))
+                self.assertEqual(spoken.endswith(message("missing_steps", "zh-Hans")), not asks)
+        self.assertEqual(self.dispatches, [])
 
     def test_an_app_opens_only_for_a_request_that_names_it_and_asks_nothing_more(self):
         apps = [("System Settings", "/S.app", "s"), ("Notes", "/N.app", "n")]
@@ -775,6 +780,23 @@ class StepLoop(unittest.TestCase):
             else:
                 self.assertTrue(support.wait_for(lambda: len(s.dispatches) == n or results), results)
         self.assertEqual((len(s.dispatches), results), (70, []))
+
+    def test_only_a_question_or_a_reply_without_a_step_ends_a_task_of_many_steps(self):
+        s = self.s
+        self.wizard(9)
+        s.router.always = dict(ACT, steps="many")
+        for said in ("Clicked Next, which opens the license page.", "正在加载，需要等几秒。"):
+            with self.subTest(said=said):
+                self.resumed.clear()
+                s.events.clear()
+                s.request("Finish this setup", "auto")
+                s.provider.emit(Command("click", ("Next",), self.seq, s.revision))
+                s.provider.emit(Command("say", (said,), self.seq, s.revision))
+                self.end()
+                self.assertTrue(support.wait_for(lambda: self.resumed or not s.live._live.turn))
+                self.assertTrue(self.resumed)
+                s.provider.emit(Command("say", ("需要你先登录。",), self.seq, s.revision))
+                self.assertTrue(s.done().endswith("需要你先登录。"))
 
     def test_the_loop_ends_at_its_cap_with_its_own_message(self):
         s = self.s

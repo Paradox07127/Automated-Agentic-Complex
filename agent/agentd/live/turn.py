@@ -143,9 +143,6 @@ _MESSAGES = {
     "unavailable": ("现在没法继续操作，请检查目标窗口和权限。", "I stopped. Check the window and permissions.", "対象ウィンドウと権限を確認してください。"),
 }
 _SAME = {"element_required": "not_found", "blacklisted": "blocked", "target_ambiguous": "ambiguous", "user_typing": "user_paused"}
-_CLAIMS = re.compile(r"完成了|已(?:经|保存|发送|执行)|成功|\b(?:done|saved|completed|sent)\b|完了|保存しました", re.I)
-_ASKS = re.compile(r"[?？]\s*$|请先|需要|缺少|无法|没法|找不到|请选择|请提供|请确认|"
-                   r"\b(?:cannot|can't|need|please select|please provide|unable|missing|which)\b|必要|できません|ください", re.I)
 
 
 def message(code, language, expected=""):
@@ -231,6 +228,7 @@ class Turn:
         self.manual = None
         self._last_action = (0, 0.0)
         self._last_rect = self._before_dispatch = None
+        self._said = ""  # what the model told in an act reply with no action after it; "done" is the prompt's own word
         self._spoken = self._marked = self._missed_mark = False
         self._progress = 0
         self._continued = 0
@@ -521,7 +519,7 @@ class Turn:
         op = command.op
         receipt = {"op": op, "planned": True, "sent": False, "verified": False, "actor": None}
         self.receipts.append(receipt)
-        self._answer = ""
+        self._answer = self._said = ""
         if self.mode != "act" or not self.desktop:
             raise Refused("read_only")
         old = self.desktop.view
@@ -771,11 +769,19 @@ class Turn:
             if write and write.state == DISPATCHING:
                 write.state = UNKNOWN
 
+    def _moved(self, before):
+        """Her own step may move the selection a draft was pinned at."""
+        if self.desktop.view:
+            self.live.moves.append((edit_anchor(before), edit_anchor(self.desktop.view)))
+
     def _send(self, action, write):
+        before = self.desktop.view
         try:
             with self.held():
                 self._last_action = (self.live.high_water, time.time())
-            return self.desktop.perform(action)
+            after = self.desktop.perform(action)
+            self._moved(before)
+            return after
         except Refused as exc:
             # Only the shell's own refusal before its native call proves that no input began.
             self._settle(write, REFUSED if exc.dispatched is False else UNKNOWN)
@@ -783,7 +789,7 @@ class Turn:
 
     def _read_effect(self, matches, timeout):
         """Read again after a paint, within timeout s. Never repeat the input."""
-        started = time.monotonic()
+        started, before = time.monotonic(), self.desktop.view
         try:
             fresh = self.owner._new_picture(self, self._last_action, min(timeout, 2 / self.live.fps))
             if not self.current():
@@ -798,6 +804,7 @@ class Turn:
                 return matches(self.desktop.observe())
             return False
         finally:
+            self._moved(before)
             self.journal.add("verification_wait", started)
 
     def _reported_action(self, command):
@@ -868,15 +875,13 @@ class Turn:
             self.journal.step("ignored", reason="read_only_check")
             return
         if op == "say":
-            # Never play a model's unsubstantiated success announcement as the result of a write.
-            claims = _CLAIMS.search(args[0])
             if self.mode != "act":
                 if not self.receipts:
                     self._speak(args[0])
-            elif not self.receipts:
-                self._answer = message("read_only", self.owner._language()) if claims else args[0]
-            elif not claims and _ASKS.search(args[0]):
+            elif args[0].rstrip().endswith(("?", "？")):
                 self._answer = args[0]
+            else:
+                self._said = args[0]
         elif op == "check":
             if self.many or self.clicks and self.clicks.until and not self.clicks.done():
                 return
@@ -951,6 +956,9 @@ class Turn:
         try:
             self.desktop.acquire()
             self._initial = self.desktop.view
+            for before, after in self.live.moves:
+                if self._anchor == before:
+                    self._anchor = after
             if self.voice and isinstance(self._anchor, dict):
                 target = self._initial["target"]
                 if any(target.get(k) != self._anchor[k] for k in ("pid", "window_id", "bounds")) or \
@@ -1461,6 +1469,8 @@ class Turn:
             if self._answer:
                 self.result = None
                 return
+            if len(self.receipts) > start:
+                self._said = ""  # beside an action it only tells the progress
             if self.result != "verified" and self._unfinished(lines, start, last) and self._resume():
                 lines, start, last = 0, len(self.receipts), None
                 continue
@@ -1524,6 +1534,8 @@ class Turn:
                 return
             if self.mode == "act":
                 self.live.reactor.fade_actions()
+            if self._said and not self.result and not self._answer:
+                self.result = "missing_steps"  # asked to act, and nothing was done
             if self.result == "verified" and self.receipts and all("format" in r and r["verified"] for r in self.receipts):
                 self.result = "format"
             if not self._spoken and not self._answer and not self.result:
@@ -1538,6 +1550,9 @@ class Turn:
                                      "unknown" if self.sent else "not done")
             if self.result:
                 text = message(self.result, self.owner._language(), self.expected)
+                if self._said and self._said.casefold().strip(" .!") != "done":
+                    # Only the receipts tell whether what she says stands.
+                    text = self._said if status == "ok" else self._said + "\n" + text
                 self.live.reactor.say(Say(text, True, self.live.high_water, self.revision))
             elif self._answer:
                 self.live.reactor.say(Say(self._answer, True, self.live.high_water, self.revision))

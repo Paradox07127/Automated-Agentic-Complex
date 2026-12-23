@@ -85,6 +85,37 @@ test('while she acts beside a draft Esc twice neither ends nor loses the draft, 
   await type('');
 });
 
+test('stop stays in reach while she acts and the user records or is refused, and goes when her work ends', options, async () => {
+  await panel.send({ op: 'mic', open: true });
+  try {
+    await open();
+    const acting = { op: 'notice', code: 'acting', request: { token: 'busy', label: '正在填写' } } as const;
+    await panel.send(acting);
+    assert.ok(await until(3, () => shown('#interrupt')));
+    await page(`document.querySelector('#mic').click()`);
+    assert.ok(await until(3, () => page<boolean>(`document.querySelector('#mic').getAttribute('aria-pressed') === 'true'`)));
+    assert.equal(await shown('#interrupt'), true, 'while the user records');
+    assert.deepEqual(await page(`[...document.querySelectorAll('main>*,form>*')].filter(e => e.offsetParent && e.offsetWidth > 1 &&
+      (e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > innerWidth - 10)).map(e => e.id || e.tagName)`), [], 'nothing is cut');
+    await panel.send(acting);
+    assert.equal(await shown('#interrupt'), true, 'after a later step');
+    await click('#cancel');
+    assert.equal(await shown('#interrupt'), true, 'after the recording is dropped');
+    await panel.send({ op: 'answer', phase: 'text', status: 409 });
+    await type('顺便整理成表格');
+    await click('#send');
+    await posted('text');
+    assert.ok(await until(3, async () => await status() !== '提交中' && !await page(`document.querySelector('#send').disabled`)), await status());
+    assert.equal(await shown('#interrupt'), true, 'after a refused request');
+    await panel.send({ op: 'notice', code: 'ready' });
+    assert.ok(await until(3, async () => !await shown('#interrupt')), 'her work ended');
+  } finally {
+    await panel.send({ op: 'answer', phase: 'text', status: 200 });
+    await panel.send({ op: 'mic', open: false });
+    await type('');
+  }
+});
+
 test('a draft agentd takes after collaboration paused opens no microphone; one asked for after it resumes does', options, async () => {
   const opened = async () => (await panel.send<string[]>({ op: 'helper' })).filter(m => m === 'mic.start').length;
   const count = async (phase: string) => (await phases()).filter(p => p === phase).length;
