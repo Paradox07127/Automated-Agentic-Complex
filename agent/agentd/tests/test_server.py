@@ -580,6 +580,19 @@ class SayTest(FeedServerCase):
             self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
             self.assertEqual("speak" in [c[0] for c in self.server.speech.calls], spoken, language)
 
+    def test_the_first_line_left_unspoken_for_its_language_is_told_once(self):
+        self.server.speech.engine = SimpleNamespace(provider="breeze_cpp", wire_provider="local-breeze")
+        told = lambda: [e["event"] for e in self.server.feed.since(0)].count("voice_unspoken")  # noqa: E731
+        for language, muted, count in (("ja", True, 0), ("en", False, 0), ("ja", False, 1), ("ja", False, 1)):
+            self.server.reply_language_now = lambda: language
+            self.server.muted = muted
+            conn, response = self.open_feed()
+            self.start_line("你好")
+            self.lines_until_final(response)
+            conn.close()
+            self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
+            self.assertEqual(told(), count, (language, muted))
+
     def test_stop_and_mute_cancel_speech(self):
         self.server.mouth = FakeMouth(["[intent:explain]一"] + ["二"] * 50, delay=0.05)
         conn, response = self.open_feed()

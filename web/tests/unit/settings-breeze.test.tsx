@@ -103,3 +103,21 @@ it('says at 回复语言 that Breeze shows Japanese replies as text only', async
     cleanup();
   }
 });
+
+it('says under 跟随对话 that replies are text only while the language in use is Japanese', async () => {
+  const n = await demoNative(), agentd = window.agenticComplex!.agentd, real = agentd.request.bind(agentd);
+  const runtime = runtimeView({ ...WIRE_RUNTIME, reply_language: 'auto' });
+  for (const [reply_language, told] of [['ja', true], ['zh-Hans', false]] as const) {
+    const asked = vi.fn();
+    vi.spyOn(agentd, 'request').mockImplementation(((method: string, path: string, body?: unknown) => {
+      if (path !== '/state') return real(method as 'GET', path, body);
+      asked();
+      return Promise.resolve({ status: 200, body: { reply_language } });
+    }) as AgenticComplexBridge['agentd']['request']);
+    render(<SettingsHost runtime={runtime} native={{ ...n, saved: { ...n.saved, mute: false, voiceProvider: 'breeze_cpp' } }}><GeneralGroup /></SettingsHost>);
+    await waitFor(() => expect(asked).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.queryByText('Breeze 不会说日语，日语回复只显示文字') !== null).toBe(told);
+    cleanup();
+  }
+});

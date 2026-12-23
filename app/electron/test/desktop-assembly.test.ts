@@ -277,6 +277,25 @@ test('the page of a showing bubble hears when the user goes away and comes back'
   h.done();
 });
 
+test('that her voice does not speak the reply language is told on a card until the user had it before them', () => {
+  let push = (_event: string) => {};
+  const h = setup({ config: { name: 'x' }, feed: { subscribe: (listener) => {
+    push = (event) => listener({ event, id: null, data: '{}' });
+    return () => {};
+  } } });
+  h.desktop.start();
+  push('voice_unspoken');
+  const pushes = h.watch('/bubble', 'stack.onCards') as { cards: { id: string }[] }[];
+  const shown = () => pushes.at(-1)!.cards.map((c) => c.id);
+  assert.deepEqual(shown(), ['voice-unspoken']);
+  assert.deepEqual(JSON.parse(readFileSync(h.configPath, 'utf8')), { name: 'x' });
+  h.call('/bubble', 'stack.collapse', ['voice-unspoken']);
+  assert.deepEqual(JSON.parse(readFileSync(h.configPath, 'utf8')), { name: 'x', voice_unspoken_told: true });
+  const before = pushes.length;
+  push('voice_unspoken');
+  assert.equal(pushes.length, before);
+});
+
 test('a saved voice interface that is gone is told on a card and becomes the built-in Breeze once the user had it before them', () => {
   let away = false;
   const h = setup({ config: { voice_provider: 'gsv_remote', services: { tts: { url: 'http://gpu-box:9888' } } }, systemPaused: () => away });

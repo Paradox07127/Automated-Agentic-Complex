@@ -290,6 +290,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._assembled = None
         self._refused = None
         self._speech_failed = None
+        self._unspoken_told = False
         self._tts_last = None
         self._speaking = None
         self._audible = deque(maxlen=SPEECH_TRACES)

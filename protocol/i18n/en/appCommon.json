@@ -232,6 +232,8 @@
     },
     "speechFailed": "Could not speak this reply: {{why}}",
     "voiceChanged": "The Lip Sync Interface was removed; the voice now uses the built-in Breeze",
+    "voiceUnspoken": "This voice cannot speak Japanese, so Japanese replies are text only",
+    "voiceUnspokenText": "To hear a voice, pick another language in Settings › General › Reply Language, or another voice in Features › Voice",
     "lookReceipt": "Reading: {{title}}",
     "drop": "Handed to Operator",
     "dropItems_one": "{{count}} item",

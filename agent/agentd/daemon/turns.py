@@ -916,3 +916,5 @@ class TurnsMixin:
                                            "conversation_id": trace["conversation_id"],
                                            **({'final_item_id': trace['final_item_id']} if final and 'final_item_id' in trace else {}),
                                            **({'guide_actions': trace['guide_actions']} if final and trace.get('guide_actions') else {})})
+                if text and not stale:
+                    self._tell_unspoken(source)

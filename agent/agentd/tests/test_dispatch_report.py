@@ -35,7 +35,7 @@ class DispatchReportTests(unittest.TestCase):
         self.server._voice_announcement = Mock()
         self.server.gate.admit = Mock(return_value=(True, None))
         self.server.gate.check = Mock(return_value=None)
-        patcher = patch.object(self.server, '_text_only', side_effect=lambda source: source != 'announce')
+        patcher = patch.object(self.server, '_text_only', side_effect=lambda source, language=True: source != 'announce')
         patcher.start()
         self.addCleanup(patcher.stop)
 

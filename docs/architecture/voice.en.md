@@ -78,7 +78,7 @@ Each request (one clause, or a group of them; see Clauses and inline sounds belo
 
 ### Languages
 
-Breeze speaks `zh` and `en` only. When the voice's language is another (such as `ja`), the reason is `unsupported:language_unsupported` and the character gives text only; the user can switch to GPT-SoVITS in **Features › Voice**. A reply or an announcement in a language Breeze does not speak (Japanese) is text only.
+Breeze speaks `zh` and `en` only. When the voice's language is another (such as `ja`), the reason is `unsupported:language_unsupported` and the character gives text only; the user can switch to GPT-SoVITS in **Features › Voice**. A reply or an announcement in a language Breeze does not speak (Japanese) is text only; once a run, after the first such line, agentd sends the `/feed` event `voice_unspoken`, the shell explains it on a card, and once that card was put away with the user at the computer it saves `voice_unspoken_told` and shows it no more.
 
 ### Graphics memory hand-off to local motion generation
 

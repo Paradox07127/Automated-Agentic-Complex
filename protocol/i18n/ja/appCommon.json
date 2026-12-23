@@ -230,6 +230,8 @@
     },
     "speechFailed": "音声を読み上げられませんでした：{{why}}",
     "voiceChanged": "リップシンクインターフェースは削除されました。ボイスはアプリ内蔵の Breeze に切り替わりました",
+    "voiceUnspoken": "いまのボイスは日本語を話せないため、日本語の返答は文字だけになります",
+    "voiceUnspokenText": "声で聞くには「設定 › 一般 › 返答言語」で別の言語を選ぶか、「機能 › ボイス」で別のボイスを選んでください",
     "lookReceipt": "読み取り中：{{title}}",
     "drop": "オペレーターへ渡す",
     "dropItems_other": "{{count}} 件",

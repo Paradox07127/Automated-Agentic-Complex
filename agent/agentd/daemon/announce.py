@@ -472,6 +472,7 @@ class AnnounceMixin:
         return utterance
 
     def _text_announcement(self, seq, headline, kind):
+        self._tell_unspoken("announce")
         if kind != "reminder_due" or not self.avatar["visible"] or self.spatial.dancing() \
                 or self.spatial._table is not None or self.registry.snapshot()["focus"]["state"] != "idle":
             return

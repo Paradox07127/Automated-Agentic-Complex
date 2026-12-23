@@ -21,6 +21,6 @@ While following the chat, the language she listens for changes more slowly: only
 
 ## Can the voice keep up?
 
-The text can change language, but the voice may not be able to speak it. Breeze speaks Chinese and English, not Japanese, so Japanese replies are text only. To hear Japanese, see “Which voice to use” in [Voice](voice.md).
+The text can change language, but the voice may not be able to speak it. Breeze speaks Chinese and English, not Japanese, so Japanese replies are text only; her bubble says so the first time. To hear Japanese, see “Which voice to use” in [Voice](voice.md).
 
 Display Language is a separate setting, in the same place.
