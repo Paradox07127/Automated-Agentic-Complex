@@ -29,7 +29,7 @@ export const pluginsInUse = (running: Plugins, saved: Record<string, unknown> | 
   Object.fromEntries(PLUGIN_IDS.map((id) => [id, (saved?.[id] ?? DEFAULT_PLUGINS[id]) === true && (running[id] || id === 'dance')])) as Record<PluginId, boolean>;
 
 /** agentd reads, keeps or sends the user's things for these by itself until it ends. */
-const READERS: readonly PluginId[] = ['screen_awareness', 'daily_brief', 'external_access'];
+const READERS: readonly PluginId[] = ['screen_reading', 'screen_awareness', 'daily_brief', 'coding_sessions', 'external_access'];
 /** Whether one of READERS is off now though agentd runs with it: its restart must not wait. */
 export const readsOn = (running: Plugins, now: Plugins): boolean => READERS.some((id) => running[id] && !now[id]);
 

@@ -82,7 +82,7 @@ class PackagedE2ETest(unittest.TestCase):
     def test_a_value_over_its_limit_or_not_measured_is_named(self):
         run = make_run(self.root)
         run.cold_starts = [9.0, 2.0, 2.5]
-        run.idle = dict(idle_cpu=30.0, private_memory=P.private_bytes([P.os.getpid()]) / 1e9)
+        run.idle = dict(idle_cpu=30.0, private_memory=sum(P.private_bytes([P.os.getpid()]).values()) / 1e9)
         run.result['turns'] = [dict(ok=True, first_token_s=1.0, first_audio_s=5.0)]
         with mock.patch('builtins.print'):
             self.assertFalse(run.budget_report())
