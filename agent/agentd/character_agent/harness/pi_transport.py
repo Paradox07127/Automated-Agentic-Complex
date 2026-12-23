@@ -126,6 +126,12 @@ class ManagedPiSession(ManagedRunnerSession):
                 raise HarnessError("run_timeout" if timeout is not None and timeout <= 0 else "llm_ensure_failed")
         yield from super().stream(prompt, cancelled=cancelled, run_id=run_id, timeout=timeout, **options)
 
+    def _address(self):
+        """Where the model answers: the user's models.json names it for a provider of their own Pi."""
+        entry = self._user_entry or {}
+        model = next((m for m in entry.get("models") or () if m.get("id") == self.config.model), {})
+        return self.config.base_url or model.get("baseUrl") or entry.get("baseUrl") or ""
+
     def _write(self, message, proc=None):
         if message["type"] == "query" and self.credential is not None:
             try:
@@ -134,8 +140,10 @@ class ManagedPiSession(ManagedRunnerSession):
             except ValueError as error:
                 raise HarnessError(str(error)) from None
         if message["type"] == "init":
-            local = self.config.base_url and is_loopback(self.config.base_url)
+            local = is_loopback(self._address())
             message = {**message, "no_retry": NO_RETRY + (NO_RETRY_LOCAL if local else ())}
+            if local and self._user_entry:  # costs nothing; decided at each start, as the user can change the address
+                message["config"] = {**message["config"], "unpriced_usd_per_mtok": {"input": 0, "output": 0}}
         super()._write(message, proc)
 
     def _command(self):

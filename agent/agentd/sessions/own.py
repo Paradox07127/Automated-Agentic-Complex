@@ -625,7 +625,7 @@ class SessionManager:
             self.move_task(origin, "running", session_id=session.session_id)  # before its turn can end
         result = self.message(session.session_id, prompt)
         if origin is not None and result not in ("started", "interrupted", "failed"):
-            self.move_task(origin, "failed", result={"reason": "start_failed"})
+            self.move_task(origin, "cancelled", result={"reason": "not_started"})
             raise RuntimeError(f"dispatched session not started: {result}")
         return session
 
@@ -690,7 +690,7 @@ class SessionManager:
                 missing = getattr(e, "spawning", False) and Path(session.cwd).is_dir()
                 line = self.text("missing" if missing else "start_failed", target=session.target, error=type(e).__name__)
                 self.error_line(session, line)
-                self.turn_ended(session, "failed", tail or line, run=run)
+                self.turn_ended(session, "failed", tail or line, run=run, result={"reason": "start_failed"})
                 return "failed"
         finally:
             run.started.set()
@@ -804,7 +804,7 @@ class SessionManager:
                 session.native_id = native_id
                 self.save(session)
 
-    def turn_ended(self, session, status, text, backend=None, run=None):
+    def turn_ended(self, session, status, text, backend=None, run=None, result=None):
         with self.lock:
             if self.closed:
                 return
@@ -835,7 +835,7 @@ class SessionManager:
                 self.on_codex_done(session.session_id)
             return
         if dispatched:
-            self.move_task(session.origin, "failed")
+            self.move_task(session.origin, "failed", result=result)
             kind = "dispatch_failed"
         else:
             kind = "session_failed"

@@ -2859,6 +2859,7 @@ export interface Resources {
       "verify": {
         "reason": {
           "start_failed": "智能体工具启动失败。请确认该工具已安装、能在终端里运行，然后重试",
+          "not_started": "任务没能开始，请再交代一次",
           "interrupted": "当前轮次已中断",
           "restart": "后台服务重启时已中断",
           "stop_task": "已被停止"

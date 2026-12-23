@@ -6,7 +6,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.check_result import parse  # noqa: E402
-from sessions.codex_log import CodexLog  # noqa: E402
+from sessions.codex_log import CodexLog, _code_call  # noqa: E402
 from support import A6  # noqa: E402
 
 SHELL_ARGS = {"cmd": "ls -la", "workdir": "/work", "yield_time_ms": 1000}
@@ -83,6 +83,10 @@ class CodexLogTest(unittest.TestCase):
                     self.assertIsNone(check)
                 else:
                     self.assertEqual((body["tool_input"], check["failed"]), ({"cmd": command}, 1))
+
+    def test_a_command_whose_quote_never_closes_is_read_at_once(self):
+        code = 'await tools.exec_command({cmd: "' + r'\n' * 40
+        self.assertEqual(_code_call(code), ("exec_command", {"cmd": code}))
 
     def test_turn_in_both_history_modes(self):
         for mode in ("legacy", "paginated"):

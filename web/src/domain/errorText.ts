@@ -119,7 +119,7 @@ export function failureText(f: { status: number; code?: string | null; detail?: 
 }
 
 /** What a coding task's verify result says (dispatch.py, own.py and server.py stop_task). */
-const VERIFY_REASONS = ['start_failed', 'interrupted', 'restart', 'stop_task'] as const;
+const VERIFY_REASONS = ['start_failed', 'not_started', 'interrupted', 'restart', 'stop_task'] as const;
 type VerifyReason = (typeof VERIFY_REASONS)[number];
 
 export function verifyText(v: { exit_code: number | null; reason: string | null }): string {

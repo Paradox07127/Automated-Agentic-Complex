@@ -426,6 +426,8 @@ class CaptureManager:
             state = self.windows.get(window_id, {})
             if state.get("ocr_request") == request_id:
                 state["judge_at"] = self.clock()
+            if record["mode"] == "image":
+                state["image_at"] = self.clock()
             self._log("failure", window_id, error, request_id)
             return 200, {"request_id": request_id, "status": status}
 

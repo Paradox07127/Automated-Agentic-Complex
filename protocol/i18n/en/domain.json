@@ -104,6 +104,7 @@
     "verify": {
       "reason": {
         "start_failed": "The agent tool failed to start. Make sure it’s installed and runs in a terminal, then try again",
+        "not_started": "The task could not start. Please ask for it again",
         "interrupted": "This turn was interrupted",
         "restart": "Interrupted when the background service restarted",
         "stop_task": "Stopped"

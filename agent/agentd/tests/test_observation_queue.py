@@ -103,6 +103,25 @@ class ObservationQueueTests(unittest.TestCase):
         self.assertLessEqual(capture.budget.today()['used'],480)
         self.assertEqual(capture.look()[0],202)
 
+    def test_a_window_that_cannot_be_pictured_does_not_hold_back_its_runs(self):
+        clock,front=[time.time()],{'app':'Canvas','bundle_id':'x.canvas','window_id':9,'title':'Board'}
+        self.ready();self.o.clock=lambda:clock[0]
+        self.server.share_background_screenshots=self.server.share_screenshots=True
+        capture=self.server.capture=CaptureManager(self.server.feed,self.server.capture.blacklist,lambda:front,None,
+            budget_store(self),clock=lambda:clock[0],vision=object(),per_day=1500,share_text=True)
+        self.server.sync_privacy()
+        body={**front,'text':'tool','source':'ax','secure_input':False,'request_id':None}
+        capture.text(body);self.o.ingest_text(body)
+        asked,runs=[],[]
+        def run(): runs.append(clock[0]);self.o.last_attempt=clock[0]
+        self.o.run_once=run;self.o.next_scope=lambda cycle:self.o
+        for _ in range(1800):
+            clock[0]+=1;capture.tick();self.o.step(0)
+            for ident in list(capture.open):
+                asked.append(ident);capture.failure(ident,9,'permission_denied')
+        self.assertGreaterEqual(len(runs),3)
+        self.assertLessEqual(len(asked),60)
+
     def test_the_understanding_read_follows_a_character_switch(self):
         self.understood()
         self.server.character='birch'

@@ -327,7 +327,7 @@ class TurnsMixin:
                 yaw = glance_yaw(scene["body"], window["frame"], places["walk"])
             s = spatial.observe()
             with spatial._lock:
-                reason = None if spatial.director.glance(s, spatial.clock(), window_id, yaw) else "level"
+                reason = spatial.director.glance(s, spatial.clock(), window_id, yaw)
         if trace is not None:
             self._step(trace, "glance", span, attrs={"phase": "skipped" if reason else "start", "window_id": window_id,
                                                      "yaw": yaw, "reason": reason or trace["source"]})

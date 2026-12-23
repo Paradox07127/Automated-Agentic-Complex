@@ -645,7 +645,6 @@ export interface AgentSnapshotResponse {
         utterance: string | null;
         modes: string[];
         mode: string;
-        verify_cmd: string | null;
         cwd_from: null | { source: 'explicit' } | { source: 'focus'; display_session: string; state: string } | { source: 'agent'; project: string | null; matched: 'cwd' | 'project' | 'focus' | 'workspace' };
         title?: string;
         requested_by?: { run_id: string; conversation_id: string | null };

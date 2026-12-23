@@ -967,12 +967,16 @@ class Director:
             self._computer_use[app.casefold()] = window_id
 
     def glance(self, s, now, window_id, yaw):
+        """None when her eyes or her body turn, else what holds both back."""
         if self.level not in GLANCE_LEVELS:
-            return False
-        self._glance = {"eyes": self._look(s, now, window_id, "speech", "glance", GLANCE_LEASE)[2], "turn": None,
-                        "yaw": yaw, "until": now + GLANCE_LEASE}
+            return "level"
+        admitted, reason, eyes = self._look(s, now, window_id, "speech", "glance", GLANCE_LEASE)
+        self._glance = {"eyes": eyes, "turn": None, "yaw": yaw, "until": now + GLANCE_LEASE}
         self._glance_turn(s, now)
-        return True
+        if admitted or reason == "running" or self._glance["turn"] is not None:
+            return None
+        self._glance = None
+        return reason
 
     def glance_over(self):
         """The renderer turns a body no face holds back to the front."""

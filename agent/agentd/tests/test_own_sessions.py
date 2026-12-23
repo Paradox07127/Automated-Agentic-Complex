@@ -147,18 +147,21 @@ class UnwritableTranscriptTest(OwnSessionTestCase):
 
 
 class AdmissionTest(OwnSessionTestCase):
-    def test_a_dispatched_task_does_not_stay_running_after_close(self):
+    def test_a_dispatched_task_that_did_not_start_says_why(self):
         db = open_store(Path(self.folder) / "tasks.sqlite")
         self.addCleanup(db.close)
-        tasks = TaskLedger(db)
-        tasks.create("t1", "claude", self.folder, "t", "read_only")
-        tasks.transition("t1", "approved")
-        manager = self.manager()
-        manager.tasks = tasks
+        manager = self.manager(lambda *_, **__: [str(Path(self.folder) / "no-such-tool")])
+        tasks = manager.tasks = TaskLedger(db)
+        for task in ("missing", "late"):
+            tasks.create(task, "claude", self.folder, "t", "read_only")
+            tasks.transition(task, "approved")
+        manager.create("claude", self.folder, "x", origin="missing")
         manager.close(0)
         with self.assertRaises(RuntimeError):
-            manager.create("claude", self.folder, "late", origin="t1")
-        self.assertEqual(tasks.get("t1")["state"], "failed")
+            manager.create("claude", self.folder, "x", origin="late")
+        # Only the tool that was tried is one to check the installation of.
+        self.assertEqual([(tasks.get(t)["state"], tasks.get(t)["result"]["reason"]) for t in ("missing", "late")],
+                         [("failed", "start_failed"), ("cancelled", "not_started")])
 
 
 class CodexApprovalTest(OwnSessionTestCase):

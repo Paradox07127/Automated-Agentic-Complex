@@ -13,7 +13,7 @@ _CONTEXT_PREFIXES = ("<environment_context>", "<user_instructions>", "# AGENTS.m
                      "<user_shell_command>", "<turn_aborted>")
 
 
-_LITERAL = r"""(["'`])((?:\\.|(?!\1).)*)\1"""
+_LITERAL = r"""(["'`])((?:\\.|(?!\1)[^\\])*)\1"""
 _EXEC_CMD = re.compile(r"\btools\.exec_command\(\s*\{[^{}]*?\bcmd\s*:\s*" + _LITERAL, re.S)
 _TEMPLATE = re.compile(r"(`)((?:\\.|[^`\\])*)`", re.S)
 _CODE_TOOLS = {"apply_patch": "apply_patch", "web__run": "web_search"}

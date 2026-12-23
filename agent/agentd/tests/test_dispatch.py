@@ -74,14 +74,15 @@ class DispatchTest(unittest.TestCase):
     def test_a_task_whose_session_cannot_start_failed(self):
         dispatcher = self.dispatcher()
         dispatcher.tasks = self.ledger()
-        told = threading.Event()
+        told, said = threading.Event(), []
         self.sessions.create = mock.Mock(side_effect=OSError("disk full"))
-        self.sessions.announce = lambda announcement: told.set()
+        self.sessions.announce = lambda announcement: (said.append(announcement["detail"]), told.set())
         request = dispatcher.propose("codex", "/repo", "x")
         self.broker.decide(request.request_id, request.generation, "allow")
         self.assertTrue(told.wait(2))
         task = dispatcher.tasks.get(request.request_id)
-        self.assertEqual((task["state"], task["result"]), ("failed", {"reason": "start_failed"}))
+        self.assertEqual((task["state"], task["result"]), ("failed", {"reason": "not_started"}))
+        self.assertTrue(said[0])
 
 
 if __name__ == "__main__":

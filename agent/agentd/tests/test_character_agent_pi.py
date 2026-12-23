@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 from support import serve_in_thread, until
 from character_agent.engine import Engine
-from character_agent.harness import registry, transport
+from character_agent.harness import pi_transport, registry, transport
 from character_agent.harness.pi_config import PiConfig, pi_runner_environment, resolve_pi_runtime
 from character_agent.harness.pi_transport import RUNNER, ManagedPiSession
 from character_agent.harness.transport import HarnessError, join_reapers
@@ -553,6 +553,18 @@ class PiSDKTests(unittest.TestCase):
         free = self.session(self.model(), max_budget_usd=1e-9, unpriced_usd_per_mtok={'input': 0, 'output': 0})
         result = self.run_session(free)[-1]
         self.assertTrue(result['success'], result)
+
+    def test_a_model_on_this_computer_from_the_users_pi_costs_nothing_until_it_moves(self):
+        engine, folder = self.user_pi(relay=self.relay(self.model().url, 'relay-key'))
+        engine.server.models.save({'provider': 'pi_catalog', 'pi_provider': 'relay', 'model': 'fixture'})
+        config = {**RuntimeSettings.route(engine.settings.snapshot(), 'chat'), 'max_budget_usd': 1e-9}
+        session = engine._session_factory([], config)
+        self.resources.append(session)
+        self.assertTrue(self.run_session(session)[-1]['success'])
+        # The same service under a name that is not this computer's own: its tokens count again.
+        with patch.object(pi_transport, 'is_loopback', lambda url: False):
+            session.close()
+            self.assertEqual(self.run_session(session)[-1]['subtype'], 'max_budget')
 
     def test_a_tool_result_reaches_the_model(self):
         model = self.model([{'name': 'receipt_check', 'args': {}}, 'Checked.'])
