@@ -1,0 +1,33 @@
+// ac-helper.exe's manifest and version resource. The release replaces the version resource with the product's version
+// (tools/release/windows_exe.py) and keeps the manifest.
+#include <winver.h>
+
+1 24 "ac-helper.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION 0, 2, 0, 0
+PRODUCTVERSION 0, 2, 0, 0
+FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+FILEFLAGS 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+FILESUBTYPE 0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "Agentic Complex"
+            VALUE "FileDescription", "Agentic Complex Helper"
+            VALUE "FileVersion", "0.2.0"
+            VALUE "InternalName", "ac-helper"
+            VALUE "OriginalFilename", "ac-helper.exe"
+            VALUE "ProductName", "Agentic Complex"
+            VALUE "ProductVersion", "0.2.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END
