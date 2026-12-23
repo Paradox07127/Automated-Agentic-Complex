@@ -93,7 +93,7 @@ test('the focus stays in the list when the pressed control goes', async ({ page 
   await expect(page.locator('[data-ask]')).toHaveCount(0);
   await expect(page.locator('body')).not.toBeFocused();
 
-  await open(page, 'memory?plugins=all&view=pipeline&station=interp');
+  await open(page, 'memory?plugins=all&view=activity');
   await press(button(page, '否认'));
   await expect(button(page, '否认')).toHaveCount(0);
   await expect(page.locator('body')).not.toBeFocused();

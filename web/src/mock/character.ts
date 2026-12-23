@@ -1,13 +1,13 @@
 import type { AvatarAction } from '../bridge/protocol';
-import { fromCharacterState, isoToMs, isoWithOffset, msToEpochSec, type CharacterState, type WireCharacterState } from '../domain';
+import { fromCharacterState, isoToMs, isoWithOffset, type CharacterState, type WireCharacterState } from '../domain';
 import type { MockRoute } from './types';
-import { obj, ok } from './respond';
-import { at, HOUR, NOW, STATE_LOG, WIRE_CHARACTER_STATE } from './fixtures';
+import { ok } from './respond';
+import { at, HOUR, NOW, WIRE_CHARACTER_STATE } from './fixtures';
 import { hashQuery } from '../ui/pageQuery';
 
 // Character page endpoints in agentd's shapes (server.py:1407-1415, 4649-4662, 4102-4111).
 
-/** The 13:40 mood drop of STATE_LOG, and dips of the days before it. */
+/** A mood drop at 13:40, and dips of the days before it. */
 const EXTRA_CAUSES: WireCharacterState['causes'] = [
   { attr: 'valence', cause: 'dispatch_failed', delta: -0.1, at: isoWithOffset(at(13, 40)) },
   { attr: 'valence', cause: 'task_failed', delta: -0.12, at: isoWithOffset(NOW - (56 - 39) * 3 * HOUR) },
@@ -24,17 +24,6 @@ const WIRE_STATE_WITH_CAUSES: WireCharacterState = {
 };
 
 export const STATE_WITH_CAUSES: CharacterState = fromCharacterState(WIRE_STATE_WITH_CAUSES);
-
-/** After DELETE /character/state: energy back to her target, mood at the baseline, no causes, nothing logged. */
-const WIRE_STATE_FRESH: WireCharacterState = {
-  ...WIRE_STATE_WITH_CAUSES,
-  energy: 0.8,
-  valence: 0.2,
-  engagement: 0,
-  activity: null,
-  labels: { energy: 'lively', mood: 'steady', engagement: 'idle' },
-  causes: [],
-};
 
 const act = (section: string, id: string, label: string, enabled: boolean, extra: Partial<AvatarAction> = {}): AvatarAction => ({ id, label, enabled, defaultEnabled: true, section, ...extra });
 
@@ -64,31 +53,8 @@ export const MOTIONS: AvatarAction[] = [
 
 /** `?demo=state-none`: agentd runs without a character state. */
 const noState = () => hashQuery().get('demo') === 'state-none';
-/** `?demo=sparse`: the log starts at 13:20. */
-const SPARSE_FROM = msToEpochSec(at(13, 20));
 const NO_STATE = { status: 503, body: { error: 'no_state' } };
 
 export const routes: MockRoute[] = [
   { method: 'GET', path: '/character/state', handler: () => (noState() ? NO_STATE : ok(WIRE_STATE_WITH_CAUSES)) },
-  {
-    method: 'GET',
-    path: '/character/state/history',
-    handler: ({ query }) => {
-      if (noState()) return NO_STATE;
-      const since = Number(query.get('since') ?? '-Infinity');
-      const limit = Number(query.get('limit') ?? '1000');
-      const rows = hashQuery().get('demo') === 'sparse' ? STATE_LOG.filter((p) => p.at >= SPARSE_FROM) : STATE_LOG;
-      return ok({ items: rows.filter((p) => p.at >= since).slice(-limit) });
-    },
-  },
-  {
-    method: 'DELETE',
-    path: '/character/state',
-    handler: ({ body }) => {
-      const id = obj(body).character_id;
-      if (noState()) return NO_STATE;
-      if (id !== WIRE_STATE_WITH_CAUSES.character_id) return { status: 409, body: { error: 'character_changed', character_id: WIRE_STATE_WITH_CAUSES.character_id } };
-      return ok(WIRE_STATE_FRESH);
-    },
-  },
 ];

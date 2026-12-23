@@ -28,14 +28,13 @@ export interface ProcRowProps {
   /** agentd is gone: its row reads 没有响应 and its numbers stop. */
   stale: boolean;
   action: RowAction | undefined;
-  highlight: boolean;
   onLogs: () => void;
   onRestart: () => void;
   /** Opens the settings row that fixes the process; absent when nothing there needs fixing. */
   onFix?: (() => void) | undefined;
 }
 
-export function ProcRow({ p, metric, samples, now, uptime, stale, action, highlight, onLogs, onRestart, onFix }: ProcRowProps) {
+export function ProcRow({ p, metric, samples, now, uptime, stale, action, onLogs, onRestart, onFix }: ProcRowProps) {
   const { t } = useTranslation(['diag', 'common']);
   const thresholds = LIMITS[p.key];
   const lim = { mem: thresholds.mem, cpu: [thresholds.cpu[0] / p.cores, thresholds.cpu[1] / p.cores] as [number, number] };
@@ -65,7 +64,7 @@ export function ProcRow({ p, metric, samples, now, uptime, stale, action, highli
   const since = p.backoff_s != null && !busy ? t('proc.backoff', { count: p.backoff_s }) : t('proc.uptime', { time: uptime ?? '—' });
   const few = pts.filter(([, v]) => v != null).length < 2;
   return (
-    <div className={styles.row} data-tone={state === 'failed' ? 'bad' : undefined} data-hl={highlight || undefined} data-nav-target={`proc-${p.key}`}>
+    <div className={styles.row} data-tone={state === 'failed' ? 'bad' : undefined} data-proc={p.key}>
       <div className={styles.plate}>
         <span className={styles.glyph} aria-hidden="true">
           <Icon name={GLYPH[p.key]} size={20} />

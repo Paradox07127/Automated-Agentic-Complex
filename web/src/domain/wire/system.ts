@@ -1,13 +1,12 @@
 // agentd wire shapes for character state, runtime, diagnostics and trace (see index.ts).
 import type {
-  CharacterModelsResponse, CharacterRuntimeRequestRequest, CharacterRuntimeResponse, CharacterStateHistoryResponse, CharacterStateResponse,
+  CharacterModelsResponse, CharacterRuntimeRequestRequest, CharacterRuntimeResponse, CharacterStateResponse,
   CharacterVoiceBreezeResponse, CharacterVoiceRequestRequest, CharacterVoiceResponse, DiagStateResponse, StateResponse, TraceTurnsResponse,
   VoiceBaseResponse, VoiceModelsResponse, VoiceReferencesResponse, VoiceResetResponse, VoiceTestResultResponse,
 } from '../../bridge/agentd-routes.generated';
 
 export type WireCharacterState = CharacterStateResponse;
 
-export type WireStatePoint = CharacterStateHistoryResponse['items'][number];
 
 /** settings.py ROUTES: the purposes that can run on their own kernel. */
 export type WireRoutePurpose = keyof CharacterRuntimeResponse['routes'];

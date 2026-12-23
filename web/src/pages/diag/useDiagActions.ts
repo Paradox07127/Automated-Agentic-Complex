@@ -8,7 +8,6 @@ import { navigate, type NavTarget } from '../../shell/nav';
 import { toast } from '../../shell/toast';
 import { procName, type ProcKey } from './status';
 import { appNow } from '../../bridge/clock';
-import { bridgeFailure } from '../../domain/errorText';
 import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
 
 export type RestartTarget = 'agentd' | 'avatar' | 'all';
@@ -33,18 +32,6 @@ export const confirmOf = (target: RestartTarget): { title: string; note: string;
   danger: target !== 'avatar',
   confirmLabel: target === 'agentd' ? i18next.t('common:actions.restartBackgroundService') : target === 'avatar' ? i18next.t('diag:shared.restartAvatar') : i18next.t('diag:confirm.all.label'),
 });
-
-/** A bridge op's rejection as one short reason; the shell may not implement the op. A `failed` detail may be a raw exception, so it is not shown. */
-export const why = (e: unknown) => (bridgeFailure(e).code === 'not_implemented' ? i18next.t('diag:actions.notSupported') : i18next.t('diag:actions.failed'));
-
-export function useCopyRaw() {
-  return (text: string) => {
-    getBridge()
-      .clipboard.writeText(text)
-      .then(() => toast(i18next.t('diag:actions.copiedRaw')))
-      .catch((e: unknown) => toast(i18next.t('diag:actions.copyFailed', { why: why(e) }), { severity: 'danger' }));
-  };
-}
 
 const names = (keys: SupervisorTarget[]) => keys.map(procName).join(i18next.t('appCommon:listSeparator'));
 

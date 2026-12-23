@@ -1,0 +1,61 @@
+/* Why she stays quiet: the conditions, the held lines and the week's answers. */
+.rows {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 34px var(--ef-sp-12) var(--ef-sp-12);
+}
+
+.gr {
+  display: flex;
+  gap: var(--ef-sp-12);
+  align-items: center;
+  justify-content: space-between;
+  min-height: 34px;
+  padding: 0 var(--ef-sp-8);
+  border-bottom: 1px solid var(--ef-line);
+  font: var(--ef-t-meta);
+}
+
+.k {
+  color: var(--ef-text-2);
+}
+
+.v {
+  display: inline-flex;
+  gap: var(--ef-sp-8);
+  align-items: center;
+  color: var(--ef-text-1);
+}
+
+.st7 {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--ef-text-1);
+  font: var(--ef-t-meta);
+}
+
+.st7 th {
+  height: 26px;
+  padding: 0 var(--ef-sp-8);
+  background: var(--dg-read);
+  color: var(--ef-text-2);
+  font-weight: var(--ef-fw-medium);
+  text-align: left;
+}
+
+.st7 td {
+  height: 32px;
+  padding: 0 var(--ef-sp-8);
+  border-bottom: 1px solid var(--ef-line);
+}
+
+.dim {
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+.dim b {
+  color: var(--ef-text-1);
+  font-weight: var(--ef-fw-semibold);
+}

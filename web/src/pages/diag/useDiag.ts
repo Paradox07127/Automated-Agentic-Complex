@@ -1,15 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
-import { get, seg } from '../../bridge/agentd';
+import { get } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import { pushDiagState, useDiagState } from '../../data/diag';
 import { fromTraceTurn } from '../../domain/adapt';
 import { useRuntimePublic } from '../../data/runtime';
 import type { RenderSample, WireTraceTurn } from '../../domain';
-import { DAY, HOUR, isoWithOffset } from '../../domain/units';
-import type { WireCapabilities, WireDiagItem, WireTraceEvent, WireTurnEvents } from './wire';
-import type { DiagTab } from './Overview';
+import { HOUR, isoWithOffset } from '../../domain/units';
+import type { WireCapabilities, WireDiagItem } from './wire';
 import { AGENTD_CONNECTION_KEY, useAgentdConnection } from '../../data/agentdConnection';
 
 const opts = { staleTime: Number.POSITIVE_INFINITY } as const;
@@ -24,21 +23,21 @@ export function useDiagSnap(enabled: boolean) {
 }
 
 /** Bridge-side readings the page needs besides `/diag/state`. The user changes a permission in the system's settings: coming back to the window reads them again. */
-export function useSideReads(enabled: boolean, tab: DiagTab) {
+export function useSideReads(enabled: boolean) {
   const bridge = getBridge();
   const connection = useAgentdConnection(enabled);
   const caps = useQuery({ queryKey: ['diag', 'capabilities'], queryFn: () => get<WireCapabilities>('/capabilities'), enabled, ...opts });
-  const avatar = useQuery({ queryKey: ['diag', 'avatar'], queryFn: () => bridge.avatar.details(), enabled: enabled && bridge.capabilities.avatar && (tab === 'overview' || tab === 'render'), ...opts });
+  const avatar = useQuery({ queryKey: ['diag', 'avatar'], queryFn: () => bridge.avatar.details(), enabled: enabled && bridge.capabilities.avatar, ...opts });
   const runtime = useRuntimePublic({ enabled });
-  const perms = useQuery({ queryKey: ['diag', 'permissions'], queryFn: () => bridge.permissions.status(), enabled: enabled && tab === 'overview', ...opts, refetchOnMount: 'always' });
+  const perms = useQuery({ queryKey: ['diag', 'permissions'], queryFn: () => bridge.permissions.status(), enabled, ...opts, refetchOnMount: 'always' });
   const app = useQuery({ queryKey: ['diag', 'app'], queryFn: () => bridge.app.info(), enabled, ...opts });
   const reread = perms.refetch;
   useEffect(() => {
-    if (!enabled || tab !== 'overview') return;
+    if (!enabled) return;
     const onFocus = () => void reread();
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, [enabled, tab, reread]);
+  }, [enabled, reread]);
   return { connection, caps, runtime, avatar, perms, app };
 }
 
@@ -89,50 +88,23 @@ export function useDiagStream(live: boolean, onItem: (kind: 'trace' | 'decision'
 /** `/trace/turns` limit cap (trace_store.py PAGE_MAX). */
 const TURN_LIMIT = 200;
 
-/** The turns of `range`, newest first, as agentd sends them. */
-export function useTurns(range: '24h' | '7d', enabled: boolean) {
+/** The turns of the last hour, newest first, as agentd sends them. */
+export function useTurns(enabled: boolean) {
   return useQuery({
-    queryKey: ['diag', 'turns', range],
-    queryFn: async () => {
-      const end = appNow();
-      const since = isoWithOffset(end - (range === '7d' ? 7 * DAY : DAY));
-      const r = await get<{ turns: WireTraceTurn[] }>(`/trace/turns?since=${encodeURIComponent(since)}&limit=${TURN_LIMIT}`);
-      // `truncated`: the read hit the row limit, so older turns are missing.
-      return { end, truncated: r.turns.length >= TURN_LIMIT, turns: r.turns.map(fromTraceTurn) };
-    },
-    // The other range's rows hold the last hour too, so the flow keeps them while this range is read.
-    placeholderData: keepPreviousData,
-    enabled,
-    ...opts,
-  });
-}
-
-/** Events of the last hour's failed turns, to place each failure on its node. */
-export function useFailEvents(ids: readonly string[]) {
-  return useQueries({ queries: ids.map((id) => ({ queryKey: ['diag', 'turn', id], queryFn: () => get<WireTurnEvents>(`/trace/turns/${seg(id)}`), ...opts })) });
-}
-
-/** The last hour of /trace/decisions: the coding-tool lane's sessions and approvals. */
-export function useDecisions(enabled: boolean) {
-  return useQuery({
-    queryKey: ['diag', 'decisions', 'hour'],
-    queryFn: async () => (await get<{ events: WireTraceEvent[] }>(`/trace/decisions?since=${encodeURIComponent(isoWithOffset(appNow() - HOUR))}&limit=100`)).events,
+    queryKey: ['diag', 'turns'],
+    queryFn: async () => (await get<{ turns: WireTraceTurn[] }>(`/trace/turns?since=${encodeURIComponent(isoWithOffset(appNow() - HOUR))}&limit=${TURN_LIMIT}`)).turns.map(fromTraceTurn),
     enabled,
     ...opts,
   });
 }
 
 /** The last 60 one-second avatar.onStats samples; nothing is read while paused or without the avatar capability.
- *  While not `shown` they are kept without drawing the page, and handed back whole once it is; with `reads`, a sample
- *  that leaves what the page shows of them unchanged is kept without drawing it. */
-export function useRenderStats(enabled: boolean, shown = true, reads?: (samples: readonly RenderSample[]) => string): RenderSample[] {
+ *  With `reads`, a sample that leaves what the page shows of them unchanged is kept without drawing the page. */
+export function useRenderStats(enabled: boolean, reads?: (samples: readonly RenderSample[]) => string): RenderSample[] {
   const kept = useRef<RenderSample[]>([]);
   const [samples, setSamples] = useState<RenderSample[]>([]);
-  const showing = useRef({ shown, reads, drawn: samples });
-  showing.current = { shown, reads, drawn: samples };
-  useEffect(() => {
-    if (shown) setSamples(kept.current);
-  }, [shown, reads]);
+  const showing = useRef({ reads, drawn: samples });
+  showing.current = { reads, drawn: samples };
   useEffect(() => {
     if (!enabled) return;
     return getBridge().avatar.onStats((s) => {
@@ -141,8 +113,8 @@ export function useRenderStats(enabled: boolean, shown = true, reads?: (samples:
       const next: RenderSample = { at, fps: s.fps, p95_ms: s.frameMsP95 ?? null, gpu_ms: s.gpuMs ?? null };
       const last = x.at(-1);
       kept.current = (last && at - last.at < 1000 ? [...x.slice(0, -1), next] : [...x, next]).slice(-60);
-      const { shown, reads, drawn } = showing.current;
-      if (shown && !(reads && reads(kept.current) === reads(drawn))) setSamples(kept.current);
+      const { reads, drawn } = showing.current;
+      if (!reads || reads(kept.current) !== reads(drawn)) setSamples(kept.current);
     });
   }, [enabled]);
   return samples;

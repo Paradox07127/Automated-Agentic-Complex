@@ -5,14 +5,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { demoTraceEvents } from '../../src/bridge/fake/traceEvents';
 import { createQueryClient } from '../../src/data/queryClient';
 import { isoToMs } from '../../src/domain';
 import type { WireRunItem, WireTraceTurn } from '../../src/domain/wire';
 import { TRACE_TURNS } from '../../src/mock/diag';
 import type { MockRoute } from '../../src/mock/types';
 import { DiagPage } from '../../src/pages/diag/Page';
-import { causesOf, effectsOf, type LaneEvent, walkOf } from '../../src/pages/trace/lanes';
 import { DEFAULT_LEVELS, LogView } from '../../src/pages/trace/LogView';
 import { buildTurn } from '../../src/pages/trace/steps';
 import { TurnDetail } from '../../src/pages/trace/TurnDetail';
@@ -67,26 +65,6 @@ it('/trace?turn=<trace_id> outside the recent list reads that turn by its trace 
   fireEvent.click(screen.getByRole('button', { name: '查看日志' }));
   const around = await screen.findByRole('button', { name: /前后/ });
   expect(around.textContent).toBe('仅显示该轮前后');
-});
-
-it('事件线 reads the last hour and follows the cursor to the end', async () => {
-  // With a shell bridge the app clock is the wall clock.
-  const all = demoTraceEvents(Date.now());
-  mount('&tab=lanes', { method: 'GET', path: '/trace/events', handler: ({ query }) => ({ status: 200, body: query.get('cursor') == null ? { events: all.slice(0, 30), cursor: 'p2' } : { events: all.slice(30), cursor: null } }) });
-  await screen.findByRole('group', { name: '注意力' });
-  // A mark from the first page and one from the second are both drawn.
-  expect(within(screen.getByRole('group', { name: '粗判' })).getAllByRole('button').length).toBeGreaterThan(0);
-  expect(within(screen.getByRole('group', { name: '注意力' })).getByRole('button', { name: /side → left$/ })).toBeTruthy();
-});
-
-it('the causation walk stops at an event outside the stretch and at a loop', () => {
-  const a: LaneEvent = { event_id: 'a', trace_id: 't', causation_id: 'b', kind: 'motion.chosen', status: 'ok', producer: 'agentd', t_wall: '2026-11-22T10:00:00-05:00', attrs: {} };
-  const b: LaneEvent = { ...a, event_id: 'b', causation_id: 'a' };
-  const lone: LaneEvent = { ...a, event_id: 'c', causation_id: 'gone' };
-  const loop = walkOf([a, b, lone]);
-  expect(causesOf(loop, 'a').map((e) => e.event_id)).toEqual(['b']);
-  expect(effectsOf(loop, 'a').map((e) => e.event_id)).toEqual(['b']);
-  expect(causesOf(loop, 'c')).toEqual([]);
 });
 
 const ROW: WireTraceTurn = { trace_id: 't1', turn_id: 'u1', source: 'text', head: null, len: 4, producers: ['agentd'], started_at: '2026-11-24T10:00:00.000Z',

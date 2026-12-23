@@ -2,7 +2,6 @@
   "contentEmpty": "Content can’t be empty",
   "page": {
     "thisOperator": "this Operator",
-    "pipelineLink": "Processing Log ›",
     "manage": "Manage",
     "exportOne": "Export {{who}}’s Memories",
     "exportAll": "Export All Memories",
@@ -10,7 +9,6 @@
     "exportFile": "memory.json",
     "clearMenu": "Clear Memories…",
     "pendingMark": "Pending confirmation",
-    "pipelineTab": "Pipeline",
     "viewTabs": "Memory views",
     "record": "Auto Record",
     "resume": "Resume recording",
@@ -211,7 +209,14 @@
     "obsSummary": "Observation summary: {{title}}",
     "obsFallback": "Screen observation segment",
     "external": "Written by an external agent tool; no chat or screen observation source",
-    "quote": "“{{quote}}”"
+    "quote": "“{{quote}}”",
+    "redactedWhy": {
+      "context_revoked": "source permission revoked",
+      "scope_revoked": "data access revoked",
+      "context_changed": "privacy settings changed",
+      "memory_changed": "a linked memory was corrected or deleted",
+      "history_cleared": "chat history cleared"
+    }
   },
   "papers": {
     "deleteTitle": "Delete this memory?",

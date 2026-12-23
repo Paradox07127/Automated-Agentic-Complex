@@ -31,7 +31,7 @@ test('home list: in 开发者模式 the wheel reaches the developer views', asyn
   await page.getByRole('button', { name: '搜索' }).hover();
   for (let i = 0; i < 20; i++) await page.mouse.wheel(0, 100);
   await page.mouse.move(5, 5);
-  await expect.poll(shown).toEqual(expect.arrayContaining(['诊断', '对话轮次', '日志', '管线']));
+  await expect.poll(shown).toEqual(expect.arrayContaining(['诊断', '对话轮次', '日志']));
   await page.getByRole('button', { name: '对话轮次' }).click();
   await expect(page).toHaveURL(/#\/diag\?.*tab=turns/);
 });

@@ -58,7 +58,7 @@ Scroll, or drag while holding the mouse button, to see the further buttons below
 | Features | The [Features](app:features) page, where you turn every feature on and off |
 | Privacy | [Settings › Privacy & Data](app:settings/privacy) |
 
-With [Developer Mode](../basics/developer-mode.md) on, **Diagnostics**, **Chat Turns**, **Logs** and **Pipeline** appear here as well.
+With [Developer Mode](../basics/developer-mode.md) on, **Diagnostics**, **Chat Turns** and **Logs** appear here as well.
 
 ## The top row
 
@@ -68,7 +68,7 @@ The labels in the middle tell you whether each part works:
 
 | Label | What it is | Clicking it |
 | --- | --- | --- |
-| Service | The Background Service; chats, memories and tasks all run on it | Opens Diagnostics, only in Developer Mode |
+| Service | The Background Service; chats, memories and tasks all run on it | Opens Diagnostics: what runs, what was spent, recent errors |
 | Operator | Her on your desktop | The same |
 | Voice | Her voice | Goes to [Features › Voice](app:features/tts) |
 | Motion Generation, Video Motion Capture | Appear only when that feature is on | Goes to that feature's service settings |

@@ -209,8 +209,8 @@ All global shortcuts can be customized under **Settings › Shortcuts**:
 
 When diagnosing rendering issues, unwired controls, AI Engine errors, or unexpected token usage (ideally alongside an AI coding assistant):
 
-- **Developer mode**: enable under **Settings › About › Troubleshooting** to unlock **Diagnostics** (`诊断`), **Memory › Pipeline** (`管线`), and per-purpose AI Engine routing. You can also re-run **First-run setup** from the same section.
-- **Diagnostics (`诊断`)** (developer mode): inspect subprocess health, connections, today's model call counts and estimated cost, recent turns, failures, and detailed turn/event/log views.
+- **Developer mode**: enable under **Settings › About › Troubleshooting** to unlock the internal numbers, turns and logs of **Diagnostics** (`诊断`), and per-purpose AI Engine routing. You can also re-run **First-run setup** from the same section.
+- **Diagnostics (`诊断`)**: which parts run, recent errors and today's cost, with copy and restart; in developer mode also subprocess health, connections, today's model call counts and estimated cost, recent turns, failures, and detailed turn/log views.
 - **Standard troubleshooting tools** (no developer mode required): **Copy diagnostic summary** (version, platform, process states, and error-code counts only—no raw logs, chat text, or memories) under **Settings › About › Troubleshooting**. The Log Folder row that opens the logs directory shows only in developer mode.
 
 See [Components and installation](components.en.md) and [Repository and runtime architecture](architecture/overview.en.md) for bundle layout, upgrades, and degraded behavior.

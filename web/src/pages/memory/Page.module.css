@@ -76,10 +76,3 @@
   box-sizing: border-box;
 }
 
-.pipe {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr);
-  height: 100%;
-  padding-top: calc(var(--ef-sp-16) + var(--view-tabs));
-  box-sizing: border-box;
-}

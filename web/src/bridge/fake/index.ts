@@ -48,7 +48,6 @@ import { createFakeOnboarding } from './onboarding';
 import { fakeOutfit } from './outfit';
 import { FAKE_RUNNING, releaseMailRoutes } from './releaseMail';
 import { fakeServices } from './services';
-import { traceEventRoutes } from './traceEvents';
 import { voiceRoutes } from './voice';
 import type { PermissionKind } from '../../../../protocol/ui-bridge/shell.mts';
 import { MOTION_PROMPT_MAX } from '../../../../protocol/ui-bridge/motion.mts';
@@ -266,7 +265,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const imports = fakeImports(() => character);
   const outfit = fakeOutfit(() => character, avatar);
   const importing = fakeCharacterImport(imports.progressed, still, hashQuery);
-  const request = createDispatcher([...mockRoutes, ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes((inbox) => listeners.forEach((l) => l({ event: 'inbox', id: null, data: JSON.stringify(inbox) }))), ...importing.routes, ...(opts.routes ?? [])], () => character);
+  const request = createDispatcher([...mockRoutes, ...chat, ...motionGroupRoutes, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes((inbox) => listeners.forEach((l) => l({ event: 'inbox', id: null, data: JSON.stringify(inbox) }))), ...importing.routes, ...(opts.routes ?? [])], () => character);
   // One list for every character, as native's `motion_playlist`.
   let playlist: MotionPlaylist = { items: [], loop: 'off', speed: 1 };
   let playing: number | null = null;

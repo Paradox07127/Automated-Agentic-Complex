@@ -3,7 +3,7 @@ import { get } from '../bridge/agentd';
 import type { EpisodesResponse } from '../bridge/agentd-routes.generated';
 import type { WireEpisodeDay } from '../domain/wire';
 
-/** The cache entries for `GET /episodes?date=`, one per day: observe, pipeline and the memory page's 出处 read them. */
+/** The cache entries for `GET /episodes?date=`, one per day: observe and the memory page's 出处 read them. */
 export const EPISODES_KEY = ['episodes'] as const;
 
 const episodesKey = (date: string) => [...EPISODES_KEY, date] as const;

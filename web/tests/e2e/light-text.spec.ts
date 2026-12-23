@@ -5,7 +5,6 @@ const PAGES = [
   'memory',
   'memory?view=projects',
   'memory?view=activity',
-  'memory?view=pipeline',
   'tasks',
   'tasks?tab=sched',
   'overview',
@@ -17,9 +16,7 @@ const PAGES = [
   'character?pane=voice',
   'character?pane=mmd',
   'diag',
-  'diag?tab=flow',
   'diag?tab=turns',
-  'diag?tab=lanes',
   'diag?tab=logs',
 ];
 

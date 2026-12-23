@@ -1,9 +1,5 @@
-import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import type { CharacterProfile } from '../../domain';
-import type { WireStatePoint } from '../../domain/wire';
 import type { ModSettingsTable } from '../../pages/character/modSettingsTable';
-import { at, HOUR, MINUTE, NOW, SECOND } from './clock';
-import { WIRE_CHARACTER_STATE } from './wire/system';
 
 export const CHARACTERS: CharacterProfile[] = [
   { id: 'si', name: '祀', en: 'JSSPSI', active: true },
@@ -14,31 +10,6 @@ export const CHARACTERS: CharacterProfile[] = [
 export const GENDERS: Readonly<Record<string, 'female' | 'male'>> = { si: 'female', voice_a: 'female', cedar: 'female' };
 
 export const NO_VOICE: ReadonlySet<string> = new Set(['voice_a']);
-
-/** Range rule for valence: baseline ± 0.6, may go negative (character_state.py:11,23,266-270). */
-const VALENCE_SPAN = 0.6;
-
-/** Mood baseline of her card; agentd does not send it yet, so only demos and the history chart use it. */
-const BASELINE = 0.2;
-
-const ENERGY = WIRE_CHARACTER_STATE.energy!;
-const VALENCE = WIRE_CHARACTER_STATE.valence!;
-
-const round2 = (v: number) => Math.round(v * 100) / 100;
-const valence = (v: number) => round2(clamp(v, BASELINE - VALENCE_SPAN, BASELINE + VALENCE_SPAN));
-const point = (t: number, energy: number, v: number, cause: string | null = null): WireStatePoint => ({ at: t / SECOND, energy, valence: v, cause });
-
-/** `/character/state/history` items (character_state_log): 24 h at 30-minute steps, ending at NOW with the current values. */
-export const STATE_LOG: WireStatePoint[] = Array.from({ length: 49 }, (_, i) => {
-  const t = NOW - (48 - i) * 30 * MINUTE;
-  if (i === 48) return point(t, ENERGY, VALENCE, 'user_spoke');
-  const d = new Date(t);
-  const h = d.getHours() + d.getMinutes() / 60;
-  const awake = h >= 8 && t > NOW - 20 * HOUR;
-  const energy = awake ? clamp(0.86 - (h - 8) * 0.085 + (h > 12.6 && h < 13.4 ? 0.05 : 0), 0.31, 0.9) : 0.9;
-  const dip = t >= at(10, 15) && t < at(11, 2) ? 0.26 : t >= at(11, 2) ? 0.2 + (t > at(13, 40) ? 0.1 : 0) : 0;
-  return point(t, round2(energy), valence(0.2 + 0.12 * Math.sin(i / 5) - dip), t === at(10, 30) ? 'task_failed' : null);
-});
 
 /** Appearances per character (`CharacterEntry.appearances`). */
 export const CHARACTER_LOOKS: Record<string, Array<{ id: string; name: string; desc: string; kind?: 'original' | 'imported'; importedAt?: number }>> = {

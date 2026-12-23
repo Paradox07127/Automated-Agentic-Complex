@@ -19,19 +19,11 @@ export interface CharacterState {
 }
 
 /** Event that moved a state value; at most 8 kept. */
-export interface StateCause {
+interface StateCause {
   attr: 'energy' | 'valence';
   cause: string;
   delta: number;
   at: number;
-}
-
-/** character_state_log point. */
-export interface StatePoint {
-  at: number;
-  energy: number;
-  valence: number;
-  cause: string | null;
 }
 
 export interface CharacterProfile {
@@ -61,14 +53,6 @@ export interface RenderSample {
   fps: number | null;
   p95_ms: number | null;
   gpu_ms: number | null;
-}
-
-/** Current turn phases (`/diag/state` turn block). */
-export interface TurnNow {
-  /** trace_id. */
-  id: string;
-  phase: string | null;
-  phases_ms: Array<{ key: string; label: string; ms: number }>;
 }
 
 /** The proactive lines of one category the gate refused, and what each waits for, in words. */

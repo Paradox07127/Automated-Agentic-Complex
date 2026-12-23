@@ -18,23 +18,6 @@
   background: var(--dg-grid);
 }
 
-.row[data-hl] {
-  outline: 2px solid var(--ef-accent);
-  outline-offset: -2px;
-  animation: proc-hl 1.6s var(--ef-ease-g-fade) both;
-}
-
-@keyframes proc-hl {
-  0%,
-  60% {
-    outline-color: var(--ef-accent);
-  }
-
-  100% {
-    outline-color: transparent;
-  }
-}
-
 /* The name plate: dark in both themes, like DeviceRow's. */
 .plate {
   composes: plate from '../../ui/game/DevicePlate.module.css';

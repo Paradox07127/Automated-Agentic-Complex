@@ -26,7 +26,7 @@ import { dayEvents } from './events';
 import { useKernelRead } from './kernel';
 import { readConvs } from './loadBrief';
 import { navigate as go } from '../../shell/nav';
-import { useNow } from './nav';
+import { useNow } from '../../shell/pageHooks';
 import type { SideTab } from './Parts';
 import { isExpired } from './pending';
 import { RangeView } from './RangeView';
@@ -120,7 +120,7 @@ export function OverviewPage({ path, search }: { path: string; search: string })
             onSide={setSide}
             go={go}
             onErrors={() => setErrs(true)}
-            onCost={dev ? () => go({ page: 'diag', tab: 'flow', item: 'usage' }) : undefined}
+            onCost={dev ? () => go({ page: 'diag', item: 'usage' }) : undefined}
             unavailable={q.isError && !q.data}
             talkUnavailable={talkLost}
             onReread={reread}

@@ -1,38 +1,47 @@
+import { useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import type { AgentdConnection } from '../../bridge/protocol';
+import type { RuntimeSnapshot } from '../../bridge/runtimeSnapshot';
+import { UsagePanel, useLoad } from '../../features/usage/ComponentsLoad';
 import { SecHead, Skel } from '../../ui';
 import { GameSeg } from '../../ui/game';
 import { ProcRow } from './ProcRow';
-import { lampOf, SERVICE_ROWS, type DiagProcess, type ProcKey } from './status';
-import type { RowAction } from './useDiagActions';
-import type { ProcSample } from './useProcSamples';
+import { lampOf, processesOf, SERVICE_ROWS, type ProcKey } from './status';
+import { serviceSettings, viewLogs, type RowAction } from './useDiagActions';
+import { seedOf, useProcSamples } from './useProcSamples';
 import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
 import styles from './Proc.module.css';
 
 export interface ProcessesProps {
   /** null until the shell's runtime snapshot is read. */
-  rows: DiagProcess[] | null;
-  samples: readonly ProcSample[];
-  now: number;
-  metric: 'cpu' | 'mem';
-  onMetric: (m: 'cpu' | 'mem') => void;
+  runtime: RuntimeSnapshot | null;
+  connection: AgentdConnection | null;
+  live: boolean;
+  /** The page clock when it opened. */
+  base: number;
+  /** The `full` demo's process history. */
+  full: boolean;
   /** Uptime per process; only agentd reports its start. */
   uptime: Partial<Record<ProcKey, string>>;
   /** agentd is gone: its row stops. */
   agentdGone: boolean;
   actions: Partial<Record<ProcKey, RowAction>>;
-  highlight: ProcKey | null;
   onRestart: (target: 'agentd' | 'avatar') => void;
-  onLogs: (key: ProcKey) => void;
-  onService: (key: ServiceId) => void;
 }
 
-export function Processes({ rows, samples, now, metric, onMetric, uptime, agentdGone, actions, highlight, onRestart, onLogs, onService }: ProcessesProps) {
-  const mins = Math.max(1, Math.round((now - (samples[0]?.at ?? now)) / 60_000));
+/** The machine's load and each process's curve; it reads the load itself, so a reading redraws nothing else on the page. */
+export function Processes({ runtime, connection, live, base, full, uptime, agentdGone, actions, onRestart }: ProcessesProps) {
   const { t } = useTranslation('diag');
+  const [metric, setMetric] = useState<'cpu' | 'mem'>('cpu');
+  const load = useLoad(live);
+  const samples = useProcSamples(load, base, useMemo(() => seedOf(full), [full]));
+  const rows = runtime && processesOf(runtime, load, connection);
+  const now = samples.at(-1)?.at ?? base;
+  const mins = Math.max(1, Math.round((now - (samples[0]?.at ?? now)) / 60_000));
   return (
-    <section className={styles.sec} aria-label={t('tabs.proc')}>
+    <section className={styles.sec} aria-label={t('proc.title')}>
       <SecHead
-        title={t('tabs.proc')}
+        title={t('proc.title')}
         micro="PROCESS MONITOR"
         info={t('proc.info')}
         right={
@@ -44,10 +53,11 @@ export function Processes({ rows, samples, now, metric, onMetric, uptime, agentd
               { value: 'cpu', label: 'CPU' },
               { value: 'mem', label: t('shared.memory') },
             ]}
-            onChange={(v) => onMetric(v as 'cpu' | 'mem')}
+            onChange={(v) => setMetric(v as 'cpu' | 'mem')}
           />
         }
       />
+      <UsagePanel view={load} processes />
       {!rows ? (
         <Skel rows={3} shape="cards" />
       ) : (
@@ -63,10 +73,9 @@ export function Processes({ rows, samples, now, metric, onMetric, uptime, agentd
                 uptime={uptime[p.key] ?? null}
                 stale={agentdGone && p.key === 'agentd'}
                 action={actions[p.key]}
-                highlight={highlight === p.key}
-                onLogs={() => onLogs(p.key)}
+                onLogs={() => viewLogs(p.key)}
                 onRestart={() => onRestart(p.key as 'agentd' | 'avatar')}
-                onFix={SERVICE_ROWS.includes(p.key as ServiceId) && lampOf(p) !== 'ok' ? () => onService(p.key as ServiceId) : undefined}
+                onFix={SERVICE_ROWS.includes(p.key as ServiceId) && lampOf(p) !== 'ok' ? () => serviceSettings(p.key as ServiceId) : undefined}
               />
             ))}
           </div>

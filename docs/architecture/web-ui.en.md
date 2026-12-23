@@ -62,7 +62,7 @@ src/
   bridge/   protocol.ts (bridge interface and capability bits; every type is exported here) fake/ (fake bridge) index.ts (getBridge) agentd.ts (agentd requests)
   mock/     mock endpoint modules, usually one <id>.ts per page; endpoints that several pages call are in shared.ts; types.ts holds the types
   shell/    layout, command bar, router, ⌘K palette, useDemo, page registry
-  pages/    <id>/route.ts + Page.tsx: home overview chat tasks inbox memory character features diag settings onboarding (the mmd, observe, pipeline and trace directories have no route.ts: they are modules used by Character, Overview, Memory and Diagnostics, not pages)
+  pages/    <id>/route.ts + Page.tsx: home overview chat tasks inbox memory character features diag settings onboarding (the mmd, observe and trace directories have no route.ts: they are modules used by Character, Overview, Memory and Diagnostics, not pages)
   surfaces/ stack/ (panel card stack) desktop/ (root components of the desktop panels: bubble dock chip cmd console camera resize photo annotate title grant cards; the command wheel is cmd/ring)
   guide/    page tours
   i18n.ts  i18n/  locales/  display language switching and the resource chunk of each language
@@ -97,7 +97,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `charts/`
 
-- Does: chart components `BracketMeter`, `ChartState`, `LineChart`, `NodeChain`. The internal parts are the scales (`scale.ts`) and `useWidth`.
+- Does: chart components `ChartState`, `LineChart`, `NodeChain`. The internal parts are the scales (`scale.ts`) and `useWidth`.
 - Entry: library, imported from `charts/index.ts`. `useWidth` is not in `index.ts`; `pages/diag` imports it directly from `charts/useWidth`.
 - Data: props only.
 - Tests: unit `linechart-marks`.
@@ -182,7 +182,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 ### `features/labelTable.ts`
 
 - Does: `labelTable()` is a module-level label table. It reads each value at lookup time, so the labels follow the display language.
-- Entry: helper module. `pages/mmd/labels.ts`, `pages/diag/model.ts` and `pages/diag/NowPanel.tsx` import it.
+- Entry: helper module. `pages/mmd/labels.ts` imports it.
 - Data: none.
 - Tests: no unit test imports it directly.
 
@@ -210,7 +210,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 ### `features/usage/`
 
 - Does: the component load bars. It takes two `supervisor.usage` readings and splits CPU, memory and GPU by app part. `ComponentsLoad.tsx` exports the hook `useLoad` and the views `LoadPanel` and `UsagePanel`.
-- Entry: library. The settings page uses it in `LoadStrip.tsx` and `groups/Components.tsx`, the diagnostics page in `NowView.tsx` and `procText.ts`.
+- Entry: library. The settings page uses it in `LoadStrip.tsx` and `groups/Components.tsx`, the diagnostics page in `Processes.tsx` and `procText.ts`.
 - Data: bridge `supervisor.usage`.
 - Tests: unit `components-load`.
 
@@ -251,9 +251,9 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `pages/diag/` (Diagnostics)
 
-- Does: for developers. 现在 (Now) and 回看 (Review: turns, event line, behaviour decisions, logs) share one tab set. With developer mode off, its URL goes to Home.
+- Does: the state of each part, what the models cost today, the last errors, copy and restart, for everyone; `?turn=` opens the reason that turn failed. Developer mode adds the tabs 总览 (overview), 对话轮次 (turns) and 日志 (logs) and the internal numbers.
 - Entry: `main.html#/diag`; `order` 110, `devOnly`. It mounts `TraceView` from `pages/trace`.
-- Data: agentd `/diag/state`, `/trace/decisions`, `/trace/turns`, `/trace/turns/:id`, `/capabilities`, `POST /voice/reset`; `/character/state` and `/character/state/history` through `pages/character/api.ts`; bridge `diag.subscribe`, `supervisor.state`, `supervisor.restart`, `avatar.onStats`, `avatar.details`, `permissions.status`, `app.info`, `logs.errors`, `app.onRuntime`, `clipboard.writeText`; `data/agentdConnection`, `data/diag`, `data/runtime`.
+- Data: agentd `/diag/state`, `/proactive/stats`, `/trace/turns`, `/trace/turns/:id`, `/capabilities`, `POST /voice/reset`; bridge `diag.subscribe`, `supervisor.state`, `supervisor.restart`, `avatar.onStats`, `avatar.details`, `permissions.status`, `app.info`, `logs.errors`, `app.onRuntime`, `clipboard.writeText`; `data/agentdConnection`, `data/diag`, `data/runtime`.
 - Tests: unit `diag-*`; e2e `light-text`; `e2e:smoke`.
 
 ### `pages/features/` (Features)
@@ -279,8 +279,8 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `pages/memory/` (Memory)
 
-- Does: the tabs 档案 (Profile, the default), 项目 (Projects) and 回顾 (Review). Developer mode adds 管线 (Pipeline).
-- Entry: `main.html#/memory`; `order` 30, hotkey `⌘3`. `pluginsAny` is `light_ai`, `daily_brief`, `screen_awareness`. The Pipeline tab mounts `PipelineView` from `pages/pipeline`.
+- Does: the tabs 档案 (Profile, the default), 项目 (Projects) and 回顾 (Review).
+- Entry: `main.html#/memory`; `order` 30, hotkey `⌘3`. `pluginsAny` is `light_ai`, `daily_brief`, `screen_awareness`.
 - Data: agentd `/memory`, `/memory/tasks`, `/memory/paused`, `/memory/export`, `/memory/runs`, `/memory/facts`, `/episodes`, `/observation/sources`; bridge `feed.subscribe`, `files.saveAgentdExport`, `settings.onChange`; `data/accessReset`, `data/episodes`, `data/memory`, `data/roster`.
 - Tests: unit `memory-page`, `plugins-gating`, `power-shell-pages`, `home-list`; e2e `light-text`, `guide`; `e2e:smoke`.
 
@@ -294,7 +294,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 ### `pages/observe/`
 
 - Does: observation parts: the list, one item, hide and generate of observation briefs; episode detail and evidence; brief health. It has no page of its own.
-- Entry: no `route.ts`. `pages/overview` (`DayView.tsx`, `DayTimeline.tsx`) and `pages/pipeline` import it.
+- Entry: no `route.ts`. `pages/overview` (`DayView.tsx`, `DayTimeline.tsx`) and `pages/memory` (`NowGuess` in `Review.tsx`) import it.
 - Data: agentd `/task-understanding`, `POST /task-understanding/:id/correct`, `/blacklist`, `/context/activity`, `DELETE /context/items/:type`, `/observation/briefs`, `GET`/`DELETE /observation/briefs/:id`, `GET /episodes/:id/evidence`, `DELETE /episodes/:id`; bridge `feed.subscribe`; `data/accessReset`, `data/blacklist`, `data/diag`, `data/memory`.
 - Tests: unit `observe-actions`, `observe-briefs-feed`, `briefs`; no direct e2e.
 
@@ -312,13 +312,6 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Data: agentd `/brief/day`, `/brief/range`, `/memory/sessions`, `/agent/snapshot`, `/agent/runs`, `/sessions`, `/diag/state`, `/attention/summary`, `/conversations/:id/turns` (`loadBrief.ts`); bridge `feed.subscribe`, `agentd.connection`, `character.list`; `data/conversations`, `data/diag`, `data/episodes`, `data/memory`, `data/roster`, `data/runTools`, `data/runtime`.
 - Tests: unit `overview-page`, `overview-wiring`, `episode-sheet`, `today`; e2e `overview`, `today`, `command-palette`, `computer-use-banner`, `nav`, `shell-appearance`; `e2e:smoke`.
 
-### `pages/pipeline/`
-
-- Does: the Pipeline tab of the Memory page, for developers. The stations 观察 → 理解 → 整理 → 记忆库 (observe, understand, sort, memory store) stand in one line; pick one to see its detail.
-- Entry: no `route.ts`. `pages/memory/Page.tsx` mounts `PipelineView`.
-- Data: agentd `/summary/runs`, `/memory/runs`, `/diag/observations/:id` (`ObsRecord.tsx`); bridge `clipboard.writeText`; it uses the data and actions of `pages/observe`; `data/diag`, `data/episodes`, `data/memory`.
-- Tests: unit `pipeline-page`; e2e `light-text` opens `memory?view=pipeline`.
-
 ### `pages/settings/` (Settings)
 
 - Does: grouped settings rows; each group is one file in `groups/` (such as `General`, `Model`, `Kernel`, `Speak`, `Services`, `Keys`, `Components`, `Data`, `About`). The page has search, a foot bar and a game-style arrow-key cursor; each row is saved as it changes.
@@ -335,10 +328,10 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `pages/trace/`
 
-- Does: the Diagnostics tabs 对话轮次 (turns), 事件线 (event line) and 日志 (logs).
+- Does: the Diagnostics tabs 对话轮次 (turns) and 日志 (logs).
 - Entry: no `route.ts`. `pages/diag/Page.tsx` mounts `TraceView`.
-- Data: agentd `/trace/turns`, `/trace/turns/:id?with_text=1`, `/agent/runs/:id/items` (`trace/data.ts`); the rows of the turn list come from `useTraceRows` in `pages/chat/useTurnData.ts` (`/trace/turns?since=…`); the event line reads `/trace/events` (`bridge/traceEvents.ts`); it also uses `useDiagStream` from `pages/diag`; bridge `logs.sources`, `logs.read`, `app.info`, `app.action`, `clipboard.writeText`; `data/conversations`.
-- Tests: unit `log-poll`, `log-report`, `trace-page`; e2e that open it with `diag?tab=turns|lanes|logs`: , `light-text`, `overflow-guard`.
+- Data: agentd `/trace/turns`, `/trace/turns/:id?with_text=1`, `/agent/runs/:id/items` (`trace/data.ts`); the rows of the turn list come from `useTraceRows` in `pages/chat/useTurnData.ts` (`/trace/turns?since=…`); it also uses `useDiagStream` from `pages/diag`; bridge `logs.sources`, `logs.read`, `app.info`, `app.action`, `clipboard.writeText`; `data/conversations`.
+- Tests: unit `log-poll`, `log-report`, `trace-page`; e2e that open it with `diag?tab=turns|logs`: `light-text`, `overflow-guard`.
 
 ### `shell/`
 

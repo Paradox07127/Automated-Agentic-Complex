@@ -7,7 +7,16 @@
       "selection": "Selected Text",
       "lore": "Lore",
       "other": "Other Context"
-    }
+    },
+    "guess": "Guess",
+    "correct": "Correct",
+    "correctHead": "Correct the guess (used for one hour)",
+    "undoCorrect": "Undo Correction",
+    "task": "Task",
+    "until": "until {{time}}",
+    "taskUnread": "Couldn’t read the current task; it reads again within 30 seconds",
+    "deny": "Deny",
+    "ctx": "Context"
   },
   "errors": {
     "unknown_fact": "This item no longer exists",

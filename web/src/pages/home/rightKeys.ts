@@ -64,5 +64,4 @@ export const RIGHT: readonly RightSpec[] = [
   named(() => i18next.t('common:nav.diagnostics'), { id: 'diag', icon: 'd-overview', dev: true, to: { page: 'diag', tab: 'overview' } }),
   named(() => i18next.t('common:nav.chatTurns'), { id: 'turns', icon: 'g-chat', dev: true, to: { page: 'diag', tab: 'turns' } }),
   named(() => i18next.t('common:nav.logs'), { id: 'logs', icon: 'data', dev: true, to: { page: 'diag', tab: 'logs' } }),
-  named(() => i18next.t('home:right.pipeline'), { id: 'pipeline', icon: 'hub', dev: true, to: { page: 'memory', view: 'pipeline' } }),
 ];

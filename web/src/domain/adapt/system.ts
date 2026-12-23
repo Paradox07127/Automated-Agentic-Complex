@@ -4,16 +4,14 @@ import type { RuntimeChildState } from '../../bridge/runtimeSnapshot';
 import i18next, { tKey } from '../../i18n';
 import type { Turn } from '../context';
 import type { TurnResult } from '../states';
-import type { CharacterState, HeldLines, Health, RuntimeInfo, StatePoint, TurnNow } from '../system';
-import { isoToMs, secToMs } from '../units';
+import type { CharacterState, HeldLines, Health, RuntimeInfo } from '../system';
+import { isoToMs } from '../units';
 import { voiceState } from '../voiceState';
 import type {
   WireCharacterState,
   WireDiagConnections,
   WireDiagGate,
-  WireDiagTurn,
   WireRuntimePublic,
-  WireStatePoint,
   WireTraceTurn,
 } from '../wire';
 
@@ -32,15 +30,6 @@ export function fromCharacterState(w: WireCharacterState): CharacterState {
       delta: c.delta,
       at: isoToMs(c.at),
     })),
-  };
-}
-
-export function fromStatePoint(w: WireStatePoint): StatePoint {
-  return {
-    at: secToMs(w.at),
-    energy: w.energy,
-    valence: w.valence,
-    cause: w.cause,
   };
 }
 
@@ -126,23 +115,6 @@ export function fromWaiting(gate: WireDiagGate): HeldLines[] {
     label: labelOr('held.category', key),
     waits: [...new Set(waits)].map((w) => labelOr('held.until', w)),
   }));
-}
-
-/** server.py PHASES in order; their display labels are domain's `phase`. */
-const PHASES = ['received', 'waiting_observation', 'assembling', 'calling_model', 'streaming', 'synthesizing', 'playing', 'ended'] as const;
-
-/** `/diag/state` turn block; null before the first turn. */
-export function fromTurnNow(w: WireDiagTurn): TurnNow | null {
-  if (w.trace_id == null || w.turn_id == null) return null;
-  const known = PHASES.filter((k) => k in w.phases_ms).map((key) => ({ key, label: i18next.t(`domain:phase.${key}`), ms: w.phases_ms[key] ?? 0 }));
-  const other = Object.keys(w.phases_ms)
-    .filter((k) => !PHASES.some((p) => p === k))
-    .map((key) => ({ key, label: key, ms: w.phases_ms[key] ?? 0 }));
-  return {
-    id: w.trace_id,
-    phase: w.phase,
-    phases_ms: [...known, ...other],
-  };
 }
 
 /** Link health from the bridge connection, `/character/runtime`, supervisor state and `/diag/state` connections. */

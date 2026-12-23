@@ -62,7 +62,7 @@ src/
   bridge/   protocol.ts（桥接口和能力位，全部类型从这里导出） fake/（假桥） index.ts（getBridge） agentd.ts（agentd 请求）
   mock/     mock 端点模块，一般一页一个 <id>.ts，多页共用的端点在 shared.ts；types.ts 是类型
   shell/    布局、命令栏、路由、⌘K 面板、useDemo、页面注册表
-  pages/    <id>/route.ts + Page.tsx：home overview chat tasks inbox memory character features diag settings onboarding（mmd、observe、pipeline、trace 四个目录没有 route.ts，是被「角色」「总览」「记忆」「诊断」引用的模块，不是页面）
+  pages/    <id>/route.ts + Page.tsx：home overview chat tasks inbox memory character features diag settings onboarding（mmd、observe、trace 三个目录没有 route.ts，是被「角色」「总览」「记忆」「诊断」引用的模块，不是页面）
   surfaces/ stack/（浮层卡片栈） desktop/（各桌面面板的根组件：bubble dock chip cmd console camera resize photo annotate title grant cards；命令环在 cmd/ring）
   guide/    页面导览
   i18n.ts  i18n/  locales/  显示语言的切换和各语言的资源块
@@ -97,7 +97,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 ### `charts/`
 
-- 作用：图表组件 `BracketMeter`、`ChartState`、`LineChart`、`NodeChain`。内部件有比例尺（`scale.ts`）和 `useWidth`。
+- 作用：图表组件 `ChartState`、`LineChart`、`NodeChain`。内部件有比例尺（`scale.ts`）和 `useWidth`。
 - 入口：库，从 `charts/index.ts` 导入。`useWidth` 不在 `index.ts` 里，`pages/diag` 从 `charts/useWidth` 直接导入。
 - 数据：只用 props。
 - 测试：单测 `linechart-marks`。
@@ -182,7 +182,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 ### `features/labelTable.ts`
 
 - 作用：`labelTable()` 是模块级的文字表。每次查表时才取值，所以跟随显示语言。
-- 入口：辅助模块。`pages/mmd/labels.ts`、`pages/diag/model.ts`、`pages/diag/NowPanel.tsx` 导入它。
+- 入口：辅助模块。`pages/mmd/labels.ts` 导入它。
 - 数据：无。
 - 测试：没有单测直接导入它。
 
@@ -210,7 +210,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 ### `features/usage/`
 
 - 作用：组件负载条。它取两次 `supervisor.usage` 读数，按应用部件分出 CPU、内存和 GPU。`ComponentsLoad.tsx` 导出钩子 `useLoad` 和视图 `LoadPanel`、`UsagePanel`。
-- 入口：库。设置页的 `LoadStrip.tsx`、`groups/Components.tsx` 和诊断页的 `NowView.tsx`、`procText.ts` 使用它。
+- 入口：库。设置页的 `LoadStrip.tsx`、`groups/Components.tsx` 和诊断页的 `Processes.tsx`、`procText.ts` 使用它。
 - 数据：桥 `supervisor.usage`。
 - 测试：单测 `components-load`。
 
@@ -251,9 +251,9 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 ### `pages/diag/`（诊断）
 
-- 作用：给开发者用。「现在」和「回看」（对话轮次、事件线、行为决策、日志）在同一组页签里。开发者模式关闭时，它的 URL 转到主页。
+- 作用：各部分的状态、今天的模型费用、最近的错误、复制诊断信息和重启，所有人都能用；`?turn=` 打开那一轮的错误原因。开发者模式下多出页签「总览」「对话轮次」「日志」和内部数字。
 - 入口：`main.html#/diag`；`order` 110，`devOnly`。它挂 `pages/trace` 的 `TraceView`。
-- 数据：agentd `/diag/state`、`/trace/decisions`、`/trace/turns`、`/trace/turns/:id`、`/capabilities`、`POST /voice/reset`；`/character/state` 和 `/character/state/history` 经 `pages/character/api.ts`；桥 `diag.subscribe`、`supervisor.state`、`supervisor.restart`、`avatar.onStats`、`avatar.details`、`permissions.status`、`app.info`、`logs.errors`、`app.onRuntime`、`clipboard.writeText`；`data/agentdConnection`、`data/diag`、`data/runtime`。
+- 数据：agentd `/diag/state`、`/proactive/stats`、`/trace/turns`、`/trace/turns/:id`、`/capabilities`、`POST /voice/reset`；桥 `diag.subscribe`、`supervisor.state`、`supervisor.restart`、`avatar.onStats`、`avatar.details`、`permissions.status`、`app.info`、`logs.errors`、`app.onRuntime`、`clipboard.writeText`；`data/agentdConnection`、`data/diag`、`data/runtime`。
 - 测试：单测 `diag-*`；e2e `light-text`；`e2e:smoke`。
 
 ### `pages/features/`（功能）
@@ -279,8 +279,8 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 ### `pages/memory/`（记忆）
 
-- 作用：页签「档案」（默认）、「项目」、「回顾」。开发者模式下多一个「管线」。
-- 入口：`main.html#/memory`；`order` 30，快捷键 `⌘3`。`pluginsAny` 是 `light_ai`、`daily_brief`、`screen_awareness`。「管线」挂 `pages/pipeline` 的 `PipelineView`。
+- 作用：页签「档案」（默认）、「项目」、「回顾」。
+- 入口：`main.html#/memory`；`order` 30，快捷键 `⌘3`。`pluginsAny` 是 `light_ai`、`daily_brief`、`screen_awareness`。
 - 数据：agentd `/memory`、`/memory/tasks`、`/memory/paused`、`/memory/export`、`/memory/runs`、`/memory/facts`、`/episodes`、`/observation/sources`；桥 `feed.subscribe`、`files.saveAgentdExport`、`settings.onChange`；`data/accessReset`、`data/episodes`、`data/memory`、`data/roster`。
 - 测试：单测 `memory-page`、`plugins-gating`、`power-shell-pages`、`home-list`；e2e `light-text`、`guide`；`e2e:smoke`。
 
@@ -294,7 +294,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 ### `pages/observe/`
 
 - 作用：观察相关的部件：观察简报的列表、单条、隐藏和生成，片段详情和证据，简报健康度。它自己没有页面。
-- 入口：没有 `route.ts`。`pages/overview`（`DayView.tsx`、`DayTimeline.tsx`）和 `pages/pipeline` 导入它。
+- 入口：没有 `route.ts`。`pages/overview`（`DayView.tsx`、`DayTimeline.tsx`）和 `pages/memory`（`Review.tsx` 的 `NowGuess`）导入它。
 - 数据：agentd `/task-understanding`、`POST /task-understanding/:id/correct`、`/blacklist`、`/context/activity`、`DELETE /context/items/:type`、`/observation/briefs`、`GET`/`DELETE /observation/briefs/:id`、`GET /episodes/:id/evidence`、`DELETE /episodes/:id`；桥 `feed.subscribe`；`data/accessReset`、`data/blacklist`、`data/diag`、`data/memory`。
 - 测试：单测 `observe-actions`、`observe-briefs-feed`、`briefs`；没有直接的 e2e。
 
@@ -312,13 +312,6 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 - 数据：agentd `/brief/day`、`/brief/range`、`/memory/sessions`、`/agent/snapshot`、`/agent/runs`、`/sessions`、`/diag/state`、`/attention/summary`、`/conversations/:id/turns`（`loadBrief.ts`）；桥 `feed.subscribe`、`agentd.connection`、`character.list`；`data/conversations`、`data/diag`、`data/episodes`、`data/memory`、`data/roster`、`data/runTools`、`data/runtime`。
 - 测试：单测 `overview-page`、`overview-wiring`、`episode-sheet`、`today`；e2e `overview`、`today`、`command-palette`、`computer-use-banner`、`nav`、`shell-appearance`；`e2e:smoke`。
 
-### `pages/pipeline/`
-
-- 作用：记忆页的「管线」页签，给开发者用。观察 → 理解 → 整理 → 记忆库几站排成一行，选一站看详情。
-- 入口：没有 `route.ts`。`pages/memory/Page.tsx` 挂 `PipelineView`。
-- 数据：agentd `/summary/runs`、`/memory/runs`、`/diag/observations/:id`（`ObsRecord.tsx`）；桥 `clipboard.writeText`；复用 `pages/observe` 的数据和动作；`data/diag`、`data/episodes`、`data/memory`。
-- 测试：单测 `pipeline-page`；e2e `light-text` 打开 `memory?view=pipeline`。
-
 ### `pages/settings/`（设置）
 
 - 作用：分组的设置行，每组是 `groups/` 下的一个文件（如 `General`、`Model`、`Kernel`、`Speak`、`Services`、`Keys`、`Components`、`Data`、`About`）。页面有搜索、底栏和游戏式的方向键光标；每行一改就保存。
@@ -335,10 +328,10 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 ### `pages/trace/`
 
-- 作用：诊断页的「对话轮次」「事件线」「日志」页签。
+- 作用：诊断页的「对话轮次」「日志」页签。
 - 入口：没有 `route.ts`。`pages/diag/Page.tsx` 挂 `TraceView`。
-- 数据：agentd `/trace/turns`、`/trace/turns/:id?with_text=1`、`/agent/runs/:id/items`（`trace/data.ts`）；轮次列表的行来自 `pages/chat/useTurnData.ts` 的 `useTraceRows`（`/trace/turns?since=…`）；「事件线」读 `/trace/events`（`bridge/traceEvents.ts`）；另用 `pages/diag` 的 `useDiagStream`；桥 `logs.sources`、`logs.read`、`app.info`、`app.action`、`clipboard.writeText`；`data/conversations`。
-- 测试：单测 `log-poll`、`log-report`、`trace-page`；e2e 用 `diag?tab=turns|lanes|logs` 打开它：、`light-text`、`overflow-guard`。
+- 数据：agentd `/trace/turns`、`/trace/turns/:id?with_text=1`、`/agent/runs/:id/items`（`trace/data.ts`）；轮次列表的行来自 `pages/chat/useTurnData.ts` 的 `useTraceRows`（`/trace/turns?since=…`）；另用 `pages/diag` 的 `useDiagStream`；桥 `logs.sources`、`logs.read`、`app.info`、`app.action`、`clipboard.writeText`；`data/conversations`。
+- 测试：单测 `log-poll`、`log-report`、`trace-page`；e2e 用 `diag?tab=turns|logs` 打开它：`light-text`、`overflow-guard`。
 
 ### `shell/`
 

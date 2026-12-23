@@ -214,30 +214,6 @@
     "notSupported": "Not supported in this version yet",
     "rendererNoResponse": "The Operator did not respond. Make sure the Operator is running on the desktop, then try again",
     "notOnDesktop": "The Operator is not running on the desktop yet; start the Operator, then try again",
-    "cause": {
-      "session_done": "A chat just ended",
-      "dispatch_done": "An assigned task finished",
-      "dispatch_failed": "Task didn’t finish",
-      "task_verified": "Task verified",
-      "task_failed": "A task failed",
-      "user_spoke": "Chatted with you",
-      "feedback_useful": "You marked something useful",
-      "short_walk": "Took a short walk",
-      "climb_window_top": "Sat on top of a window",
-      "line": "Said something"
-    },
-    "causeShort": {
-      "session_done": "Session done",
-      "dispatch_done": "Task done",
-      "dispatch_failed": "Assign failed",
-      "task_verified": "Check passed",
-      "task_failed": "Task error",
-      "user_spoke": "Chat",
-      "feedback_useful": "Useful",
-      "short_walk": "Walk",
-      "climb_window_top": "Sat on top",
-      "line": "Spoke"
-    },
     "doing": {
       "sit": "Sitting idle",
       "observe": "Watching the screen",
@@ -307,10 +283,6 @@
       "sleep": "Sleep",
       "fly": "Mid-air Arts",
       "guard": "On Guard"
-    },
-    "beatSource": {
-      "rules": "Rules",
-      "hard": "Hard rules"
     },
     "motionWarning": {
       "bones_filled": "The motion file lacks some bones; they follow the bones next to them",

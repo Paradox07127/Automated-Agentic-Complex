@@ -22,7 +22,7 @@ const STATE_WORDS: Record<'energy' | 'mood' | 'engagement', Record<string, strin
 export const stateWord = (attr: keyof typeof STATE_WORDS, code: string): string => STATE_WORDS[attr][code] ?? code;
 
 /** behavior.ticked `chosen` (behavior.py ACTIVITIES). */
-export const BEHAVIOR: Record<string, string> = labelTable(
+const BEHAVIOR: Record<string, string> = labelTable(
   ['idle', 'relax', 'fidget', 'think', 'wait', 'react', 'yawn', 'sleep', 'fly', 'guard'] as const,
   (id) => i18next.t(`features:character.behavior.${id}`),
 );

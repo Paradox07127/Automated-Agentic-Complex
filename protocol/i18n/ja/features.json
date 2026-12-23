@@ -212,30 +212,6 @@
     "notSupported": "このバージョンではまだ対応していません",
     "rendererNoResponse": "オペレーターが応答しません。デスクトップで動作していることを確認してから、もう一度お試しください",
     "notOnDesktop": "オペレーターはまだデスクトップで動作していません。起動してからもう一度お試しください",
-    "cause": {
-      "session_done": "会話が終わったところ",
-      "dispatch_done": "依頼したタスクが完了",
-      "dispatch_failed": "依頼タスク未完了",
-      "task_verified": "タスクが検証を通過",
-      "task_failed": "タスクの実行に失敗",
-      "user_spoke": "あなたと会話",
-      "feedback_useful": "あなたが「役立った」と評価",
-      "short_walk": "少し歩いた",
-      "climb_window_top": "ウィンドウの上に座った",
-      "line": "ひと言話した"
-    },
-    "causeShort": {
-      "session_done": "会話終了",
-      "dispatch_done": "タスク完了",
-      "dispatch_failed": "依頼失敗",
-      "task_verified": "チェック通過",
-      "task_failed": "タスク失敗",
-      "user_spoke": "会話",
-      "feedback_useful": "役立った",
-      "short_walk": "歩く",
-      "climb_window_top": "窓に座った",
-      "line": "発言"
-    },
     "doing": {
       "sit": "座って待機",
       "observe": "画面を観察",
@@ -305,10 +281,6 @@
       "sleep": "睡眠",
       "fly": "空中アーツ",
       "guard": "警戒"
-    },
-    "beatSource": {
-      "rules": "ルール",
-      "hard": "固定ルール"
     },
     "motionWarning": {
       "bones_filled": "モーションファイルに一部のボーンがないため、隣のボーンから補いました",

@@ -9,7 +9,7 @@ related: no-voice, model-offline, avatar-missing
 
 When you ask for help, add the diagnostic info. It lets others see faster what went wrong.
 
-1. Open [Settings › About](app:settings/about/copydiag) and click “Copy” next to “Copy Diagnostic Info”.
+1. Open [Settings › About](app:settings/about/copydiag) and click “Copy” next to “Copy Diagnostic Info”. The bottom of the Diagnostics page, behind “Service” at the top of Home, has it too.
 2. When you see “Diagnostics copied”, paste it into your description of the problem.
 
 Also write what you did, what you expected to see, and what you actually saw.

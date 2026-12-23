@@ -16,6 +16,7 @@ import { errorText } from './errors';
 import { LeftCol } from './Index';
 import { Block, DetailCol, DetailHead, Glyph, List, Lnk, Panel, Quote, Row, useNarrow } from './parts';
 import styles from './Cols.module.css';
+import { NowGuess } from '../observe/NowGuess';
 import { isAccessChange } from '../../data/accessReset';
 import { dayKey } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
@@ -196,6 +197,7 @@ export function Review({ reads = true }: { reads?: boolean }) {
         {KINDS.map((k, i) => (
           <IndexCell key={k.id} i={i} icon={<Glyph name={k.icon} />} label={t(`review.kinds.${k.id}`)} pressed={kind === k.id} onClick={() => (setKind(k.id), setSel(null), setDrawer(false))} />
         ))}
+        {reads && <NowGuess />}
       </LeftCol>
       <section className={styles.ccol} aria-label={t('common:nav.recap')}>
         <div className={styles.crow}>

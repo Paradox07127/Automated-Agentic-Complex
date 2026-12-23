@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 
 /** Page-specific URL params (`tab`, `sel`, `item` …) as strings; the router may have parsed `1` into a number. */
@@ -38,3 +38,17 @@ export function useNow(base: number | undefined, still: boolean, stepMs = 60_000
   return now;
 }
 
+const mq = (query: string) => (typeof window.matchMedia === 'function' ? window.matchMedia(query) : null);
+
+export function useMaxWidth(px: number): boolean {
+  const query = `(max-width: ${px}px)`;
+  const subscribe = useCallback(
+    (on: () => void) => {
+      const m = mq(query);
+      m?.addEventListener('change', on);
+      return () => m?.removeEventListener('change', on);
+    },
+    [query],
+  );
+  return useSyncExternalStore(subscribe, () => mq(query)?.matches ?? false);
+}

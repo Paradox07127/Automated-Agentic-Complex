@@ -6,39 +6,15 @@
     "renderHost": "オペレーター表示プロセス",
     "restart": "再起動",
     "restartAvatar": "オペレーター表示を再起動",
-    "viewProc": "プロセスを確認",
     "memory": "メモリ",
     "muted": "ミュート中",
     "lastHour": "直近1時間",
     "today": "今日",
-    "none": "なし",
-    "deselect": "選択解除",
     "noTurnsLastHour": "直近1時間の会話ターンはありません",
     "approvals_other": "承認待ち {{count}} 件"
   },
   "tabs": {
-    "label": "診断タブ",
-    "proc": "プロセス",
-    "render": "フレームと負荷",
-    "flow": "パイプライン",
-    "state": "内部状態",
-    "lanes": "イベント",
-    "behavior": "行動判断"
-  },
-  "source": {
-    "text": "会話",
-    "voice": "ボイス",
-    "proactive": "自発的な発言",
-    "announce": "メッセージ",
-    "ritual": "儀式",
-    "tap": "オペレーターをクリック",
-    "gift": "ギフト",
-    "background": "バックグラウンドタスク"
-  },
-  "judgeBackend": {
-    "rules": "ルール",
-    "haiku": "Claude Haiku",
-    "character_agent": "オペレーターAIエンジン"
+    "label": "診断タブ"
   },
   "readReason": {
     "unknown_trace": "このターンのイベントは記録されていません",
@@ -48,45 +24,18 @@
   "renderWhy": {
     "unavailable": "現在のウィンドウ環境ではオペレーターのフレームデータを受け取れません",
     "notRunning": "オペレーター表示停止中 │ フレームデータが届いていません",
-    "noFrames": "オペレーター表示からフレームデータが届いていません"
-  },
-  "host": {
-    "title": "オペレーター表示の詳細",
-    "raw": "オペレーター表示の詳細の原文",
+    "noFrames": "オペレーター表示からフレームデータが届いていません",
+    "paused": "描画一時停止中",
+    "pausedFor": "描画一時停止中 │ {{reason}}",
     "suspend": {
       "system_sleep": "システムスリープ",
       "screen_sleep": "画面スリープ",
       "session_inactive": "セッション非アクティブ",
       "switching": "オペレーター切り替え中"
-    },
-    "paused": "描画一時停止中",
-    "pausedFor": "描画一時停止中 │ {{reason}}",
-    "unsupportedSetting": {
-      "ssaa": "SSAA オフ",
-      "temporal_aa": "テンポラルAA未適用"
-    },
-    "renderer": "オペレーター表示",
-    "build": "ビルド",
-    "character": "オペレーター",
-    "appearance": "外見",
-    "ssaa": "スーパーサンプリング",
-    "shadow": "影",
-    "outline": "輪郭線",
-    "pause": "一時停止",
-    "lastIssue": "前回の異常",
-    "quality": "画質",
-    "unsupported": "未適用の設定",
-    "fps": "フレームレート",
-    "vram": "VRAM",
-    "framesSubmitted": "送信済みフレーム",
-    "motion": "モーション",
-    "lastError": "前回のエラー",
-    "position": "位置",
-    "size": "サイズ",
-    "characterValue": "{{character}} │ {{appearance}}",
-    "characterFallback": "{{character}} │ {{appearance}}（{{fallback}} 使用不可）",
-    "qualityValue": "SSAA {{ssaa}}× │ 影 {{shadow}} │ 輪郭線 {{outline}}",
-    "fpsValue": "目標 {{target}} / 要求 {{requested}}"
+    }
+  },
+  "host": {
+    "fps": "フレームレート"
   },
   "process": {
     "service": {
@@ -216,17 +165,13 @@
     }
   },
   "actions": {
-    "notSupported": "このバージョンのアプリはこの操作に対応していません。アプリを更新してください",
-    "failed": "原因不明です。もう一度お試しください。繰り返す場合はアプリを再起動するか、ログを確認してください",
     "restarted": "✓ 再起動済み │ {{time}}",
     "restartFailedMark": "■ 再起動失敗",
     "restartedAll": "すべて再起動しました：{{names}}",
     "restartedNames": "{{names}}を再起動しました",
     "restartedSome": "{{ok}}を再起動しました。{{bad}}は再起動できませんでした",
     "notBack": "{{names}}は再起動できませんでした",
-    "restarting": "{{names}}は再起動中です",
-    "copiedRaw": "原文をコピーしました",
-    "copyFailed": "コピー失敗：{{why}}"
+    "restarting": "{{names}}は再起動中です"
   },
   "now": {
     "voiceReconnected": "音声サービスに再接続しました",
@@ -234,8 +179,6 @@
     "voiceReconnectFailed": "音声サービスへの再接続に失敗しました：{{why}}",
     "voiceReconnectOff": "音声は再接続されていません：音声がオフです。使うには設定でオンにしてください",
     "voiceReconnectProbing": "音声サービスを確認中です。終わるとこの行は自動で更新されます",
-    "avatarDown": "オペレーター表示停止中",
-    "hourFails_other": "直近1時間で {{count}} ターン失敗",
     "linkReads": "<long>サービス</long><num>{{ok}}</num>件正常<sl></sl>エラー<bad>{{bad}}</bad>",
     "live": "リアルタイム",
     "readFailed": "読み込み失敗",
@@ -245,68 +188,7 @@
       "jumpTab": "タブへ移動"
     },
     "copyDiag": "診断情報をコピー",
-    "restartAll": "すべて再起動…",
-    "stateGone": "バックグラウンドサービスが停止しているため内部状態を読み込めません",
-    "stateGoneSince": "最終記録は {{time}} です。バックグラウンドサービスを再起動すると再読み込みします",
-    "stateGoneHint": "バックグラウンドサービスを再起動すると再読み込みします",
-    "voice": {
-      "synthesizing": "合成中",
-      "playing": "再生中",
-      "playing_estimated": "再生中（推定）",
-      "buffering": "バッファリング中",
-      "interrupted": "中断",
-      "unknown": "不明"
-    },
-    "spatial": {
-      "idle": "静止待機",
-      "observe": "周囲を観察",
-      "short_walk": "短距離移動",
-      "sit": "座る",
-      "hold_window_edge": "ウィンドウの縁にもたれる",
-      "climb_window_top": "ウィンドウの上に乗る"
-    },
-    "category": {
-      "coding": "プログラミング",
-      "chat": "チャット",
-      "spreadsheet": "表計算・スライド",
-      "system": "システムツール",
-      "video": "動画視聴",
-      "terminal": "ターミナル",
-      "browsing": "Web閲覧",
-      "assistant": "AIアシスタント使用",
-      "files": "ファイル管理",
-      "reading": "ドキュメント閲覧",
-      "writing": "テキスト編集",
-      "media": "メディア再生",
-      "meeting": "会議",
-      "game": "ゲーム",
-      "other": "その他",
-      "canvas": "キャンバス使用",
-      "remote_desktop": "リモートデスクトップ使用"
-    },
-    "speechFailed": "音声合成失敗",
-    "speechFailedWhy": "音声合成失敗：{{why}}",
-    "speechFailedAt": "{{time}}、音声合成失敗",
-    "speechFailedAtWhy": "{{time}}、音声合成失敗：{{why}}",
-    "voiceOutput": "ボイスと出力",
-    "outputting": "出力中",
-    "noVoice": "ボイス未設定",
-    "avatarHidden": "オペレーター非表示",
-    "lastOutputFailed": "前回の出力失敗",
-    "stateMotion": "状態とモーション",
-    "otherMotion": "その他のモーション",
-    "runningList": "実行中：{{list}}",
-    "judge": "自発判断",
-    "focus": "現在のフォーカス：{{category}}",
-    "noFocus": "フォーカスなし",
-    "nextJudge": "次回 {{time}}",
-    "lastJudge": "前回 {{backend}}",
-    "misses_other": "未ヒット {{count}} 回",
-    "sessions": "セッション",
-    "sessionCount_other": "{{count}} 件",
-    "sessionCountStale_other": "{{count}} 件 │ 期限切れ {{stale}}",
-    "rituals": "儀式",
-    "ritualCounts": "発動待ち {{pending}} │ 今日発動済み {{today}}"
+    "restartAll": "すべて再起動…"
   },
   "overview": {
     "link": "サービス",
@@ -330,11 +212,9 @@
     },
     "avatar": {
       "name": "オペレーター表示",
-      "subPid": "オペレーター表示プロセス │ pid {{pid}}",
       "overBudget_other": "直近60秒で P95 が予算を {{count}} 秒超過",
       "steady": "フレームレート安定",
-      "hidden": "現在オペレーターは表示されていません",
-      "go": "フレームと負荷を確認"
+      "hidden": "現在オペレーターは表示されていません"
     },
     "voice": {
       "go": "機能 › 音声の状態",
@@ -348,16 +228,16 @@
       "why": "アプリが管理するトンネルまたはローカルプロセス"
     },
     "flow": {
-      "go": "パイプラインを確認",
       "turns": "ターン",
       "stoppedAt": "{{time}} で停止",
       "gone": "バックグラウンドサービスが停止しています。以下は最後にキャッシュしたデータです",
       "hasFails": "失敗あり",
-      "worst_other": "「{{node}}」が {{count}} 回失敗",
-      "noFails": "直近1時間に失敗なし"
+      "noFails": "直近1時間に失敗なし",
+      "unreadable": "ターンを読み込めません：{{why}}",
+      "attention": "要注意",
+      "ok": "正常"
     },
     "gate": {
-      "go": "内部状態を確認",
       "unreadable": "ゲートの状態を読み込めません",
       "held": "保留中",
       "allowed": "許可",
@@ -369,73 +249,6 @@
       "noReceipt": "ビルド証跡なし",
       "dirty": "未コミットの変更あり",
       "packaged": "正式パッケージ"
-    }
-  },
-  "flow": {
-    "section": "パイプライン",
-    "title": "ターンパイプライン",
-    "info": "ノードの回数は直近1時間のターンが通過した推定値です。所要時間はバックグラウンドサービスが記録した直近1時間の中央値で、バックグラウンドサービスの再起動後に集計し直します。入力・セリフ・セッション・承認は個別に計測せず「—」と表示します。観察・解釈・記憶抽出の回数は記憶パイプラインのページにあります。",
-    "head": "直近1時間 │ <num>{{turns}}</num> ターン │ 失敗 <bad>{{fails}}</bad>",
-    "liveAt": "「{{node}}」を処理中",
-    "turnsUnreadable": "ターンを読み込めません：{{why}}",
-    "failsUnplaced_other": "失敗した {{count}} ターンのイベントを読み込めないため、失敗した段階に表示していません：{{why}}",
-    "decisionsUnreadable": "承認とセッションの記録を読み込めないため、「セッション」と「承認」の回数と承認待ちは含まれていません：{{why}}",
-    "goChat": "会話へ",
-    "nodeTitle": "{{node}}ノード",
-    "p50": "p50 所要時間",
-    "approvals_other": "承認待ち：{{count}} 件",
-    "goTasks": "タスクへ",
-    "recentFails": "最近の失敗",
-    "time": "時刻",
-    "noFails": "直近1時間の失敗記録はありません",
-    "viewInTurns": "会話ターンで確認",
-    "legend": {
-      "title": "凡例",
-      "ok": "直近1時間に通過し、失敗なし",
-      "fail": "赤いバッジは失敗回数を示します",
-      "att": "音声合成の接続に失敗、または確認待ちあり",
-      "idle": "直近1時間に通過なし",
-      "note": "ノードをクリックすると失敗の詳細を確認できます。1ターンの実行の流れは「会話ターン」で確認してください。"
-    },
-    "lane": {
-      "side": "観察サイド",
-      "main": "メインライン",
-      "hook": "Claude / Codex"
-    },
-    "node": {
-      "obs": "観察",
-      "interp": "解釈",
-      "input": "入力",
-      "ctx": "文脈",
-      "judge": "判断",
-      "model": "モデル",
-      "line": "セリフ",
-      "tts": "ボイス",
-      "play": "再生",
-      "motion": "モーション",
-      "hook": "承認フック",
-      "sess": "セッション",
-      "appr": "承認",
-      "memx": "記憶抽出"
-    },
-    "state": {
-      "ok": "正常",
-      "att": "要注意",
-      "fail": "失敗あり"
-    },
-    "hookTip": "Claude Code / Codex のフックイベント",
-    "hook": {
-      "readFailed": "読み込み失敗",
-      "installed": "インストール済み",
-      "notInstalled": "未インストール"
-    },
-    "count_other": "{{count}} 回",
-    "station": "記憶 ›",
-    "tip": {
-      "station": "{{node}} │ 回数は記憶パイプラインのページにあります",
-      "count_other": "直近1時間 {{count}} 回",
-      "fails": "失敗 {{n}}",
-      "none": "直近1時間に通過なし"
     }
   },
   "gate": {
@@ -493,22 +306,8 @@
       "rate": "反応率"
     }
   },
-  "state": {
-    "section": "状態",
-    "turn": "現在のターン",
-    "mismatch": "返答言語の不一致 <num>{{mismatched}}/{{lines}}</num>",
-    "ended": "前のターンは終了しました",
-    "noTurn": "進行中のターンはありません",
-    "gate": "自発的な発言のゲート",
-    "held": "発言を控え中",
-    "clear": "発言可能",
-    "now": "現在",
-    "raw": "状態の原文",
-    "phases": "現在のターン {{phases}}",
-    "phaseTitleCur": "{{phase}} │ {{ms}}（進行中）",
-    "phaseCur": " │ 進行中"
-  },
   "proc": {
+    "title": "プロセス",
     "info": "各項目に子プロセスを含め、個別のサービスは一度だけ数えます。CPU は全コアに対する割合です。過去30分間に取得した値を表示します。",
     "curve": "曲線",
     "legend_other": "{{metric}} │ 直近 <num>{{count}}</num> 分",
@@ -526,26 +325,6 @@
     "memTick": "メモリ注意 {{value}}",
     "memBar": "{{name}}のメモリ。目盛りは注意ライン、満タンは過大ライン"
   },
-  "render": {
-    "section": "描画",
-    "title": "フレーム",
-    "info": "フレームデータはオペレーター表示が1秒に1回送信します。一時停止中は読み取りません。",
-    "span": "直近60秒 │ 1秒ごとに読み取り",
-    "fpsTarget": "フレームレート │ 目標 {{target}}",
-    "p95_other": "P95 │ 予算超過 {{count}} 秒",
-    "requested": "要求フレームレート",
-    "requestedPaused": "要求フレームレート │ 一時停止中",
-    "requestedRunning": "要求フレームレート │ 稼働中",
-    "fpsChart": "フレームレート 60秒",
-    "targetAt": "目標 {{value}}",
-    "targetLine": "目標ライン",
-    "lowAt": "過小 {{value}}",
-    "lowLine": "過小ライン",
-    "frameTime": "フレーム時間",
-    "frameTimeChart": "フレーム時間 P95 と GPU",
-    "budgetAt": "予算 {{value}}",
-    "budgetLine": "予算ライン"
-  },
   "usage": {
     "title": "モデル呼び出し",
     "info": "呼び出しは種類別に回数を、トークンはチャネル別に数えます。塗りつぶしは新規入力、斜線はキャッシュ、灰色は出力です。",
@@ -553,7 +332,6 @@
     "byCall": "種類別の呼び出し回数",
     "byChannel": "チャネル別トークン",
     "reading": "読み込み中",
-    "noCalls": "今日のモデル呼び出しはまだありません",
     "tokens": {
       "in": "新規入力",
       "cache": "キャッシュ",
@@ -582,7 +360,10 @@
       "worklog_fast": "作業ログ（クイック）",
       "worklog_deep": "作業ログ（詳細）",
       "model_test": "接続テスト"
-    }
+    },
+    "times_other": "{{count}} 回",
+    "cost": "費用",
+    "calls": "呼び出し回数"
   },
   "chart": {
     "keys": "{{label}}；←→ で判断を切り替え",
@@ -592,64 +373,10 @@
     "since": "（{{time}} から）",
     "then": "当時の元気 <num>{{energy}}</num>、気分 <num>{{mood}}</num>"
   },
-  "behavior": {
-    "energy": "元気",
-    "mood": "気分",
-    "engagement": "集中",
-    "activity": "現在の活動",
-    "affectsOn": "状態が行動に影響 ON",
-    "affectsOff": "状態が行動に影響 OFF",
-    "plate": "オペレーターの現在の状態",
-    "section": "状態と判断",
-    "causes": "変化の理由",
-    "range": "期間",
-    "range24h": "24時間",
-    "frame": "元気と気分 │ 行動判断",
-    "capped_other": "最新 {{count}} 件の判断のみ表示",
-    "noCurve": "状態はまだ記録されていません │ オペレーターの最初の活動後に描画を開始します",
-    "noBeatsToday": "今日の行動判断はまだありません │ オペレーターがモーションを選ぶたびに記録します",
-    "noBeats24h": "直近24時間の行動判断はまだありません │ オペレーターがモーションを選ぶたびに記録します",
-    "chartToday": "元気と気分の曲線、下は同じ時間軸の行動判断（今日）",
-    "chart24h": "元気と気分の曲線、下は同じ時間軸の行動判断（直近24時間）",
-    "noCauses": "変化の理由はまだありません",
-    "reset": {
-      "done": "状態をリセットしました",
-      "failed": "リセット失敗：{{why}}",
-      "title": "オペレーターの状態をリセットしますか？",
-      "note": "元気と気分がデフォルト値に戻り、変化の理由と状態の履歴が消去されます。記憶データには影響しません。",
-      "confirm": "リセット",
-      "history_other": "状態の履歴：直近24時間の記録点 <b>{{count}}</b> 件",
-      "causes_other": "変化の理由：<b>{{count}}</b> 件",
-      "keep": "保持：行動判断の記録、記憶、モーションのスイッチ",
-      "nothing": "リセットできる状態がまだありません",
-      "button": "状態をリセット…"
-    },
-    "stoppedAt": "<b>{{time}}</b> で停止",
-    "readAt": "<b>{{time}}</b> に読み込み",
-    "stateFailed": "オペレーターの状態を読み込めませんでした：{{why}}",
-    "hostNotResponding": "オペレーター表示が応答しません",
-    "disconnectedAt": "バックグラウンドサービスが停止しています │ 状態と判断は {{time}} で停止",
-    "disconnectedBefore": "バックグラウンドサービスが停止しています │ 状態と判断は切断前で停止"
-  },
   "errors": {
     "title": "エラー",
     "what": "エラー記録",
     "none": "エラー記録はありません",
     "toTurns": "会話ターン ›"
-  },
-  "hours": {
-    "hour": "{{hour}}時",
-    "last24h": "直近24時間",
-    "last7d": "直近7日",
-    "infoHour": "1時間ごとに1本の棒：灰色は成功、赤は失敗です。黄色の線はその時間帯の p50 所要時間です。棒をクリックすると会話ターンのその時間帯を開きます。",
-    "infoDay": "1日ごとに1本の棒：灰色は成功、赤は失敗です。黄色の線はその日の p50 所要時間です。棒をクリックすると会話ターンのその日を開きます。",
-    "truncated": "読み取り上限に達したため、それより前のターンは含まれていません。",
-    "range": "範囲",
-    "days7": "7日",
-    "titleHour": "ターン │ 時間",
-    "titleDay": "ターン │ 日",
-    "bars": "ターンの棒グラフ",
-    "barTitle_other": "{{name}} │ {{count}} ターン │ 失敗 {{fails}}",
-    "barAria_other": "{{name}}、{{count}} ターン、失敗 {{fails}}、会話ターンで開く"
   }
 }

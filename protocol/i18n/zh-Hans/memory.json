@@ -2,7 +2,6 @@
   "contentEmpty": "内容不能为空",
   "page": {
     "thisOperator": "该角色",
-    "pipelineLink": "整理记录 ›",
     "manage": "管理",
     "exportOne": "导出 {{who}} 的记忆",
     "exportAll": "导出全部记忆",
@@ -10,7 +9,6 @@
     "exportFile": "记忆.json",
     "clearMenu": "清空记忆…",
     "pendingMark": "存在待确认项",
-    "pipelineTab": "管线",
     "viewTabs": "记忆视图",
     "record": "自动记录",
     "resume": "继续记录",
@@ -206,7 +204,14 @@
     "obsSummary": "观察摘要：{{title}}",
     "obsFallback": "屏幕观察片段",
     "external": "由外部智能体接入工具写入，无对话或屏幕观察出处",
-    "quote": "「{{quote}}」"
+    "quote": "「{{quote}}」",
+    "redactedWhy": {
+      "context_revoked": "来源权限已撤回",
+      "scope_revoked": "资料授权已撤回",
+      "context_changed": "隐私设置已变更",
+      "memory_changed": "关联记忆已更正或删除",
+      "history_cleared": "聊天记录已清除"
+    }
   },
   "papers": {
     "deleteTitle": "删除该条记忆？",

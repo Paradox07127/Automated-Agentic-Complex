@@ -170,92 +170,6 @@
     "waiting": "Approval {{ms}}",
     "firstToken": "First token {{ms}}"
   },
-  "lanes": {
-    "name": {
-      "in": {
-        "coarse": "Coarse",
-        "content": "Content",
-        "pointer": "Pointer",
-        "attention": "Attention",
-        "present": "Present",
-        "touch": "Touch",
-        "override": "Manual",
-        "pause": "Pause",
-        "turn": "User turn"
-      },
-      "stage": "Stage",
-      "decide": "Decide",
-      "body": "Operator view",
-      "speech": "Voice"
-    },
-    "stage": {
-      "offstage": "Offstage",
-      "quiet": "Quiet",
-      "normal": "Normal",
-      "engaged": "Engaged"
-    },
-    "phase": {
-      "started": "started",
-      "cycle_end": "looped",
-      "ended": "ended",
-      "expired": "expired",
-      "rejected": "refused",
-      "prepared": "ready",
-      "running": "playing",
-      "completed": "done",
-      "blocked": "blocked",
-      "cancelled": "canceled"
-    },
-    "speech": {
-      "speech": {
-        "requested": "Voice requested",
-        "first_audio": "First audio",
-        "finished": "Synthesized"
-      },
-      "playback": {
-        "started": "Playback started",
-        "ended": "Playback ended",
-        "interrupted": "Interrupted",
-        "buffering": "Buffering",
-        "resumed": "Resumed",
-        "degraded": "Degraded"
-      }
-    },
-    "label": {
-      "chosen": "Pick {{clip}}",
-      "refused": "Refuse {{what}} │ {{reason}}",
-      "dispatched": "Send {{type}}"
-    },
-    "status": {
-      "ok": "OK",
-      "blocked": "Blocked",
-      "failed": "Failed",
-      "cancelled": "Canceled",
-      "expired": "Expired",
-      "unknown": "Unknown"
-    },
-    "view": {
-      "readFailed": "Can’t read events for this period",
-      "none_one": "No motion events in the last {{count}} minute",
-      "none_other": "No motion events in the last {{count}} minutes",
-      "board": "Event Lanes",
-      "range": "Time Range",
-      "lastMinutes_one": "Last {{count}} min",
-      "lastMinutes_other": "Last {{count}} min",
-      "count_one": "<num>{{count}}</num> event",
-      "count_other": "<num>{{count}}</num> events",
-      "hidden_one": "{{count}} lane hidden",
-      "hidden_other": "{{count}} lanes hidden",
-      "filter": "Filter Lanes",
-      "visible": "Visible Lanes",
-      "picked": "Selected Event",
-      "pickHint": "Select an event to see its causes and effects",
-      "fields": "Fields",
-      "causes": "Causes",
-      "effects": "Effects",
-      "noLinks": "None"
-    }
-  },
   "logs": {
     "source": {
       "agentd": "Service",
@@ -328,7 +242,6 @@
     "todayErrors_other": "<num>{{count}}</num> errors",
     "keys": {
       "tabs": "Switch Tabs",
-      "event": "Switch Event",
       "turn": "Switch Turn",
       "expand": "Expand Step",
       "latest": "Jump to Latest",

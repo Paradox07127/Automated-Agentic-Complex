@@ -1,4 +1,4 @@
-// A failed read on 诊断 and 记忆 › 管线 says it could not read, not that there is nothing; the pipeline re-reads on memory events.
+// A failed read on 诊断 says it could not read, not that there is nothing.
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, type RouteComponent } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -44,7 +44,7 @@ afterEach(() => {
 describe('diag read failures', () => {
   it('the week\'s counts that could not be read keep saying so, with 重试 there, while they are read again', async () => {
     const bridge = install('/proactive/stats');
-    mount(DiagPage, '&tab=state');
+    mount(DiagPage, '');
     const week = await screen.findByText('LAST 7 DAYS');
     const retry = within(week.nextElementSibling as HTMLElement).getByRole('button', { name: '重试' });
     const again = vi.spyOn(bridge.agentd, 'request').mockReturnValue(new Promise(() => {}));
@@ -53,12 +53,12 @@ describe('diag read failures', () => {
     expect(retry.isConnected).toBe(true);
   });
 
-  it('行为决策 with agentd gone offers 重启后台服务, which asks first and restarts only on yes', async () => {
+  it('a gone agentd offers 重启后台服务, which asks first and restarts only on yes', async () => {
     const bridge = install();
     vi.spyOn(bridge.agentd, 'connection').mockResolvedValue('offline');
     const restart = vi.spyOn(bridge.supervisor, 'restart').mockResolvedValue(undefined as never);
-    mount(DiagPage, '&tab=behavior');
-    const bar = await screen.findByText(/后台服务未运行 │/);
+    mount(DiagPage, '');
+    const bar = await screen.findByText('后台服务没有响应');
     const row = bar.closest('[role="alert"]') as HTMLElement;
     expect(within(row).queryByRole('button', { name: '重试' })).toBeNull();
     fireEvent.click(within(row).getByRole('button', { name: '重启后台服务' }));
@@ -74,6 +74,6 @@ describe('diag read failures', () => {
     const row = await waitFor(() => document.querySelector<HTMLElement>('[data-row="agentd"]') ?? Promise.reject(new Error('no agentd row')));
     await waitFor(() => expect(row.textContent).toContain('无法读取后台状态'));
     expect(row.textContent).not.toContain('无响应');
-    expect(screen.queryByRole('tab', { name: /后台服务没有响应/ })).toBeNull();
+    expect(screen.queryByText('后台服务没有响应')).toBeNull();
   });
 });

@@ -1,7 +1,7 @@
 // agentd wire shapes for conversations, history and memory (see index.ts).
 import type {
-  AttentionSummaryResponse, BlacklistResponse, ConversationsResponse, ConversationsTurnsResponse, DiagObservationResponse,
-  EpisodesResponse, MemoryResponse, MemoryVersionsResponse, SummaryRunsResponse,
+  AttentionSummaryResponse, BlacklistResponse, ConversationsResponse, ConversationsTurnsResponse,
+  EpisodesResponse, MemoryResponse, MemoryVersionsResponse,
 } from '../../bridge/agentd-routes.generated';
 
 export type WireConversation = ConversationsResponse['conversations'][number];
@@ -29,8 +29,3 @@ export type WireBlacklist = BlacklistResponse;
 
 export type WireAttention = AttentionSummaryResponse;
 
-/** Never carries pixels. */
-export type WireObservationDetail = DiagObservationResponse;
-
-/** Newest first, no text. */
-export type WireSummaryRun = SummaryRunsResponse['runs'][number];

@@ -342,16 +342,6 @@
       "companion_on": "Companion mode turned on"
     }
   },
-  "phase": {
-    "received": "Receive Input",
-    "waiting_observation": "Wait for Observation",
-    "assembling": "Assemble Context",
-    "calling_model": "Call Model",
-    "streaming": "Stream Output",
-    "synthesizing": "Voice Synthesis",
-    "playing": "Voice Playback",
-    "ended": "End"
-  },
   "pending": {
     "operatorApproval": "Operator │ Approval Request",
     "agentTool": "Agent Tool"

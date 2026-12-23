@@ -7,7 +7,16 @@
       "selection": "选中文字",
       "lore": "设定资料",
       "other": "其他上下文"
-    }
+    },
+    "guess": "推断",
+    "correct": "更正",
+    "correctHead": "更正推断（1 小时内按此结果生效）",
+    "undoCorrect": "撤销更正",
+    "task": "任务",
+    "until": "至 {{time}}",
+    "taskUnread": "当前任务读取失败，30 秒内会自动重读",
+    "deny": "否认",
+    "ctx": "上下文"
   },
   "errors": {
     "unknown_fact": "该条目已不存在",

@@ -3,7 +3,6 @@ import { resolve } from 'node:path';
 import { cleanup } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { doing } from '../../src/features/character/labels';
-import { VALENCE_CAUSES } from '../../src/features/character/tables';
 import '../../src/i18n';
 
 const STATE_PY = readFileSync(resolve(process.cwd(), '../agent/agentd/character/character_state.py'), 'utf-8');
@@ -23,9 +22,5 @@ describe('character labels', () => {
     expect(keys.filter((k) => doing(k) === k || doing(k)!.includes('.'))).toEqual([]);
     expect(doing('guard')).toBe('戒备');
     expect(doing('fly')).toBe('空中施术');
-  });
-
-  it('lists as causes only the VALENCE keys character_state.py takes', () => {
-    expect([...VALENCE_CAUSES].sort()).toEqual(pyKeys('VALENCE').sort());
   });
 });

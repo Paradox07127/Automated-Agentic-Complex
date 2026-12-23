@@ -26,11 +26,8 @@ for (const lang of ['en', 'ja'])
     await expect(page.getByRole('form')).toBeVisible();
     expect(await sideways(page)).toEqual([]);
 
-    await open(page, 'diag?tab=lanes&source=dev', lang);
-    for (const mark of await page.locator('button[data-id]').all()) {
-      await mark.dispatchEvent('click');
-      expect(await sideways(page)).toEqual([]);
-    }
+    await open(page, 'diag?source=dev', lang);
+    expect(await sideways(page)).toEqual([]);
 
     await open(page, 'overview?plugins=all', lang);
     await page.getByRole('radio', { name: lang === 'en' ? 'Motions' : 'モーション', exact: true }).click();

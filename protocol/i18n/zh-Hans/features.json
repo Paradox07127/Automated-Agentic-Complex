@@ -212,30 +212,6 @@
     "notSupported": "当前版本暂不支持",
     "rendererNoResponse": "角色没有回应，请确认角色在桌面上运行后重试",
     "notOnDesktop": "角色还没在桌面上运行，请先启动角色再试",
-    "cause": {
-      "session_done": "对话刚结束",
-      "dispatch_done": "委派的任务已完成",
-      "dispatch_failed": "委派的任务未完成",
-      "task_verified": "任务已通过验证",
-      "task_failed": "任务执行失败",
-      "user_spoke": "与你对话",
-      "feedback_useful": "已标记为有用",
-      "short_walk": "短距离走动",
-      "climb_window_top": "坐到了窗口顶部",
-      "line": "主动发言"
-    },
-    "causeShort": {
-      "session_done": "会话完成",
-      "dispatch_done": "任务完成",
-      "dispatch_failed": "派发失败",
-      "task_verified": "检查通过",
-      "task_failed": "任务出错",
-      "user_spoke": "对话",
-      "feedback_useful": "反馈有用",
-      "short_walk": "走动",
-      "climb_window_top": "坐到窗顶",
-      "line": "发言"
-    },
     "doing": {
       "sit": "坐着待机",
       "observe": "观察屏幕",
@@ -305,10 +281,6 @@
       "sleep": "睡觉",
       "fly": "空中施术",
       "guard": "戒备"
-    },
-    "beatSource": {
-      "rules": "规则",
-      "hard": "硬规则"
     },
     "motionWarning": {
       "bones_filled": "动作文件缺少部分骨骼，已按相邻骨骼推算",

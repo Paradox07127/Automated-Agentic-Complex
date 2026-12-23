@@ -5,9 +5,8 @@ import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
 import { keyText, revealText } from '../../bridge/platformText';
-import { type TraceEvent, traceEvents } from '../../bridge/traceEvents';
 import type { ChartStatus } from '../../charts';
-import { isoToMs, isoWithOffset } from '../../domain';
+import { isoToMs } from '../../domain';
 import type { VisualStateKey } from '../../domain/states';
 import type { WireTraceTurn } from '../../domain/wire';
 import { intlLocale } from '../../i18n';
@@ -21,11 +20,8 @@ import { shellFailure } from '../character/labels';
 import { useTurnDemo, useTraceRows, useTurnFacts } from '../chat/useTurnData';
 import { useDiagStream } from '../diag/useDiag';
 import type { WireDiagItem } from '../diag/wire';
-import { useParam } from '../overview/nav';
-import { useMaxWidth } from '../pipeline/narrow';
+import { useMaxWidth, useParam } from '../../shell/pageHooks';
 import { type ResFilter, shapeOf, type SrcGroup, useConvTitles, useTraceRow, useTurnEvents, useTurnItems } from './data';
-import { LaneView } from './LaneView';
-import { RANGES } from './lanes';
 import { dayRange, DEFAULT_LEVELS, filledSources, type LogFilters, LogView, shownLines } from './LogView';
 import { buildTurn } from './steps';
 import { TurnDetail } from './TurnDetail';
@@ -37,25 +33,12 @@ import bs from './Bars.module.css';
 import t from './Trace.module.css';
 
 const newestFirst = (a: WireTraceTurn, b: WireTraceTurn) => isoToMs(b.started_at) - isoToMs(a.started_at);
-const LANE_SPAN_MS = Math.max(...RANGES) * 60_000;
-
-async function laneStretch(now: number): Promise<TraceEvent[]> {
-  const [since, until] = [isoWithOffset(now - LANE_SPAN_MS), isoWithOffset(now)];
-  const out: TraceEvent[] = [];
-  let cursor: string | null = null;
-  do {
-    const page = await traceEvents({ since, until, cursor });
-    out.push(...page.events);
-    cursor = page.cursor;
-  } while (cursor != null);
-  return out;
-}
 
 const UPDATES_LIST = new Set(['input.received', 'model.finished', 'playback.ended', 'playback.interrupted', 'turn.settled']);
 const isLogId = (v: string | null): v is LogSourceId => v != null && (logIds() as string[]).includes(v);
 
 export interface TraceViewProps {
-  tab: 'turns' | 'lanes' | 'logs';
+  tab: 'turns' | 'logs';
   tabs: ReactNode;
 }
 
@@ -102,12 +85,8 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
     [selRow, ev.data, items.data, facts.data, src],
   );
 
-  // An event that came while the lanes were being read is past that read's window: read once more after it.
-  const laneMissed = useRef(false);
   const onItem = useCallback((kind: 'trace' | 'decision', it: WireDiagItem) => {
     if (kind !== 'trace') return;
-    if (qc.isFetching({ queryKey: ['trace-lane-events'] }) > 0) laneMissed.current = true;
-    else void qc.invalidateQueries({ queryKey: ['trace-lane-events'] });
     if (UPDATES_LIST.has(it.kind)) void qc.invalidateQueries({ queryKey: ['chat-trace-rows'] });
     if (it.turn_id === selTurn) {
       void qc.invalidateQueries({ queryKey: ['trace-turn-text', it.trace_id] });
@@ -117,7 +96,6 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   useDiagStream(live && src == null, onItem, () => {
     void qc.invalidateQueries({ queryKey: ['chat-trace-rows'] });
     void qc.invalidateQueries({ queryKey: ['trace-turn-text'] });
-    void qc.invalidateQueries({ queryKey: ['trace-lane-events'] });
   });
 
   const needsLogs = tab === 'logs' || (showsTurnDetail && selRow !== null);
@@ -131,28 +109,6 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const [sel, setSel] = useState<ReadonlySet<string>>(new Set());
   const anchor = useRef<string | null>(null);
   const now = appNow();
-  const lanes = useQuery({ queryKey: ['trace-lane-events'], queryFn: () => laneStretch(appNow()), enabled: live && tab === 'lanes' });
-  useEffect(() => {
-    if (lanes.isFetching || !laneMissed.current) return;
-    laneMissed.current = false;
-    void qc.invalidateQueries({ queryKey: ['trace-lane-events'] });
-  }, [lanes.isFetching, qc]);
-  // The lanes' right edge moves when a read brings something new, else once a minute: any other redraw leaves the marks in place.
-  const [laneNow, setLaneNow] = useState(now);
-  const [laneData, setLaneData] = useState(lanes.data);
-  if (laneData !== lanes.data) {
-    setLaneData(lanes.data);
-    setLaneNow(now);
-  }
-  useEffect(() => {
-    if (tab !== 'lanes') return;
-    setLaneNow(appNow());
-    if (still) return;
-    const id = setInterval(() => setLaneNow(appNow()), 60_000);
-    return () => clearInterval(id);
-  }, [tab, still]);
-  const laneEvents = state === 'empty' ? [] : (lanes.data ?? []);
-  const laneSt: ChartStatus = state === 'loading' || (live && lanes.isPending) ? 'loading' : state === 'error' || lanes.isError ? 'error' : 'ok';
 
   const copy = useCallback((text: string, done: string) => {
     getBridge().clipboard.writeText(text).then(() => toast(done)).catch((e: unknown) => toast(tr('page.copyFailed', { reason: shellFailure(e) }), { severity: 'danger' }));
@@ -275,7 +231,6 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   }, [tab, f.on, logLines, logSources, dayStart, dayEnd]);
   const lamp: [VisualStateKey, string] = tab === 'logs'
     ? logs.status === 'error' ? ['broken', tr('page.readFailed')] : !f.follow ? ['stopped', tr('common:status.paused')] : ['ok', tr('page.live')]
-    : tab === 'lanes' && lanes.isError ? ['broken', tr('page.readFailed')]
     : listSt === 'error' ? ['broken', isOffline(rows.error) ? tr('page.agentdDown') : tr('page.readFailed')] : ['ok', tr('page.live')];
   const conv = selRow?.conversation_id ?? null;
   const detail = (
@@ -324,9 +279,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
               held
               items={[
                 { keys: ['Q', 'E'], label: tr('page.keys.tabs') },
-                ...(tab === 'lanes'
-                  ? [{ keys: ['←', '→'], label: tr('page.keys.event') }]
-                  : tab === 'turns'
+                ...(tab === 'turns'
                     ? [{ keys: ['↑', '↓'], label: tr('page.keys.turn') }, { keys: ['↵'], label: tr('page.keys.expand'), more: true }]
                     : [{ keys: ['/'], label: tr('common:actions.search') }, { keys: ['End'], label: tr('page.keys.latest'), more: true }, { keys: ['⇧', tr('page.keys.click')], label: tr('page.keys.multi'), more: true }]),
                 { keys: ['esc'], label: tr('common:nav.home') },
@@ -335,7 +288,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
           </span>
         }
         actions={
-          tab === 'lanes' ? undefined : tab === 'turns' ? (
+          tab === 'turns' ? (
             selRow ? (
               <>
                 <span className={bs.note}>{no != null ? tr('page.turnLogs', { no }) : tr('page.thisTurnLogs')}</span>
@@ -350,9 +303,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
           )
         }
       />
-      {tab === 'lanes' ? (
-        <LaneView events={laneEvents} st={laneSt} error={lanes.error} now={laneNow} onRetry={() => void lanes.refetch()} />
-      ) : tab === 'turns' ? (
+      {tab === 'turns' ? (
         <div className={t.turns}>
           <TurnList
             rows={all}

@@ -1,5 +1,4 @@
 // Game-style pieces shared by the pages, the watch and the desktop layer. Each file exports <Name> and <Name>Props.
-export * from './AlertTip';
 export * from './Bubble';
 export * from './CharCard';
 export * from './CloseKey';
@@ -12,7 +11,6 @@ export * from './FootBar';
 export * from './FormationMark';
 export * from './GameFrame';
 export * from './GameSeg';
-export * from './GameTable';
 export * from './GameTabs';
 export * from './GameWheel';
 export * from './HeadStrip';
@@ -36,7 +34,6 @@ export * from './Readout';
 export * from './RoundKey';
 export * from './Slab';
 export * from './StateGlyph';
-export * from './StationCard';
 export * from './StatusLamp';
 export * from './StatusMark';
 export * from './StatusRow';

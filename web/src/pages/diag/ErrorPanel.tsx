@@ -6,6 +6,7 @@ import { getBridge } from '../../bridge';
 import type { ErrorRecordRow } from '../../bridge/logs';
 import { formatClock, pad2 } from '../../../../protocol/ui-bridge/time.mts';
 import { Btn, Region, SecHead } from '../../ui';
+import { failureLine } from '../../domain/errorText';
 import type { NavTarget } from '../../shell/nav';
 import s from './ErrorPanel.module.css';
 
@@ -35,11 +36,19 @@ function when(at: number, now: number): string {
   return d.toDateString() === new Date(now).toDateString() ? formatClock(at) : `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${formatClock(at)}`;
 }
 
-export const ErrorPanel = memo(function ErrorPanel({ now, go }: { now: number; go: (to: NavTarget) => void }) {
+export const ErrorPanel = memo(function ErrorPanel({ now, go, dev, turn: asked }: { now: number; go: (to: NavTarget) => void; dev: boolean; turn: string | null }) {
   const { t } = useTranslation('diag');
   const q = useQuery({ queryKey: ['diag', 'errors'], queryFn: () => getBridge().logs.errors() });
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const groups = useMemo(() => q.data && groupsOf(q.data.records), [q.data]);
+  const isAsked = (r: ErrorRecordRow) => asked != null && (r.turn_id === asked || r.trace_id === asked);
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  // The asked turn's group opens once it is read; closed by hand, it stays closed.
+  const want = groups?.find((g) => g.records.some(isAsked))?.key ?? null;
+  const [opened, setOpened] = useState<string | null>(null);
+  if (want !== opened) {
+    setOpened(want);
+    if (want) setOpen(new Set(open).add(want));
+  }
   const toggle = (key: string) =>
     setOpen((o) => {
       const n = new Set(o);
@@ -56,13 +65,13 @@ export const ErrorPanel = memo(function ErrorPanel({ now, go }: { now: number; g
               const last = records[0]!;
               return (
                 <li key={key} className={s.group}>
-                  <button type="button" className={s.head} aria-expanded={open.has(key)} onClick={() => toggle(key)}>
-                    <b className={s.code}>{last.code}</b>
-                    <span className={s.comp}>{last.component}</span>
+                  <button type="button" className={s.head} data-plain={!dev || undefined} aria-expanded={open.has(key)} onClick={() => toggle(key)}>
+                    {dev && <b className={s.code}>{last.code}</b>}
+                    {dev && <span className={s.comp}>{last.component}</span>}
                     <span className={`${s.n} num`}>×{total}</span>
                     <span className={`${s.at} num`}>{when(last.at, now)}</span>
-                    <span className={s.msg} title={last.message}>
-                      {last.message}
+                    <span className={s.msg} title={dev ? last.message : failureLine({ code: last.code })}>
+                      {dev ? last.message : failureLine({ code: last.code })}
                     </span>
                   </button>
                   {open.has(key) && (
@@ -70,14 +79,14 @@ export const ErrorPanel = memo(function ErrorPanel({ now, go }: { now: number; g
                       {records.map((r, i) => {
                         const turn = r.trace_id ?? r.turn_id;
                         return (
-                          <li key={i} className={s.rec}>
+                          <li key={i} className={s.rec} data-nav-target={isAsked(r) ? `error-${asked}` : undefined}>
                             <span className={`${s.at} num`}>{when(r.at, now)}</span>
                             <span className={s.msg}>
                               {r.count > 1 && <span className={`${s.n} num`}>×{r.count}</span>}
                               {r.message}
                               {r.detail && <span className={s.detail}>{r.detail}</span>}
                             </span>
-                            {turn && (
+                            {dev && turn && (
                               <Btn size="sm" variant="text" onClick={() => go({ page: 'diag', tab: 'turns', turn })}>
                                 {t('errors.toTurns')}
                               </Btn>

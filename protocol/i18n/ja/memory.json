@@ -2,7 +2,6 @@
   "contentEmpty": "内容を入力してください",
   "page": {
     "thisOperator": "このオペレーター",
-    "pipelineLink": "整理記録 ›",
     "manage": "管理",
     "exportOne": "{{who}}の記憶をエクスポート",
     "exportAll": "すべての記憶をエクスポート",
@@ -10,7 +9,6 @@
     "exportFile": "記憶.json",
     "clearMenu": "記憶を消去…",
     "pendingMark": "確認待ちあり",
-    "pipelineTab": "パイプライン",
     "viewTabs": "記憶ビュー",
     "record": "自動記録",
     "resume": "記録を再開",
@@ -206,7 +204,14 @@
     "obsSummary": "観察の要約：{{title}}",
     "obsFallback": "画面観察のセグメント",
     "external": "外部エージェント接続ツールが書き込みました。会話や画面観察の出典はありません",
-    "quote": "「{{quote}}」"
+    "quote": "「{{quote}}」",
+    "redactedWhy": {
+      "context_revoked": "ソースの権限が取り消されました",
+      "scope_revoked": "データへのアクセス許可が取り消されました",
+      "context_changed": "プライバシー設定が変更されました",
+      "memory_changed": "関連する記憶が訂正または削除されました",
+      "history_cleared": "チャット履歴が消去されました"
+    }
   },
   "papers": {
     "deleteTitle": "この記憶を削除しますか？",

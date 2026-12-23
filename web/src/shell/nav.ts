@@ -22,8 +22,7 @@ export type NavTarget =
   | { page: 'chat'; conv?: string; turn?: string; focus?: string }
   | {
       page: 'memory';
-      /** `pipeline` is the 管线 tab, there only in 开发者模式. */
-      view?: 'about' | 'projects' | 'activity' | 'pipeline';
+      view?: 'about' | 'projects' | 'activity';
       ep?: string;
       /** Fact id; opens 档案 (`view: 'about'`). */
       sel?: string;
@@ -31,10 +30,6 @@ export type NavTarget =
       src?: string;
       /** Character id: 档案 shows only her own facts (`GET /memory?owner=`). */
       owner?: string;
-      /** 管线: the station to open. */
-      station?: 'obs' | 'interp' | 'mem' | 'store';
-      /** 管线: a consolidation batch id; opens 整理 and that batch's record. */
-      run?: string;
       focus?: string;
     }
   | { page: 'home'; focus?: string }
@@ -44,11 +39,10 @@ export type NavTarget =
   | { page: 'character'; pane?: 'motion' | 'chain' | 'look' | 'import' | 'voice' | 'manage' | 'mmd' | 'persona'; row?: string; sel?: string; view?: 'mocap' | 'generate'; focus?: string }
   | {
       page: 'diag';
-      /** 现在: overview … state; 回看: turns … logs. */
-      tab?: 'overview' | 'proc' | 'render' | 'flow' | 'state' | 'turns' | 'lanes' | 'behavior' | 'logs';
-      /** Overview row (`agentd`, `avatar`, `voice`), `state` (internal state) or `usage` (model calls). */
+      tab?: 'overview' | 'turns' | 'logs';
+      /** Overview row (`agentd`, `avatar`, `voice`) or `usage` (model calls). */
       item?: string;
-      /** 对话轮次: a turn_id or trace_id. */
+      /** A turn_id or trace_id: 对话轮次 opens it, the overview its error record. */
       turn?: string;
       /** 日志: the log source. */
       src?: string;
@@ -103,7 +97,8 @@ function landing(t: NavTarget): string | null {
   if (t.page === 'tasks' && t.sel) return `task-${t.sel}`;
   if ((t.page === 'settings' || t.page === 'features') && t.item) return `set-${t.item}`;
   if (t.page === 'diag' && t.item === 'usage') return 'diag-usage';
-  if (t.page === 'diag' && t.item && t.item !== 'state') return `proc-${t.item}`;
+  if (t.page === 'diag' && t.item) return `proc-${t.item}`;
+  if (t.page === 'diag' && t.turn && !t.tab) return `error-${t.turn}`;
   return null;
 }
 
