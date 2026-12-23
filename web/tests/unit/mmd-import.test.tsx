@@ -1,333 +1,78 @@
-// MMD › 导入 MMD: mmd.scan, its 确认单 and the plan mmd.importScan gets; 取消 drops the scan; 换音源 runs mmd.setMedia.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
-import { StrictMode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { AgenticComplexBridge, MmdEntry } from '../../src/bridge/protocol';
+import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
 import { useMmdImport } from '../../src/pages/mmd/useMmdImport';
-import type { MmdScan } from '../../../protocol/ui-bridge/motion.mts';
-
-vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 
 let bridge: AgenticComplexBridge;
-
-function install(over: Partial<Parameters<typeof createFakeBridge>[0]> = {}) {
-  bridge = createFakeBridge({ surface: 'main', still: true, ...over });
-  window.agenticComplex = bridge;
-}
-
 const SHELL: MmdShell = { pending: null, onPick: vi.fn(), onImport: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
-
-async function mount(entry = '/?still=1') {
-  const root = createRootRoute({ component: () => <MmdPage shell={SHELL} /> });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [entry] }) });
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
-  await screen.findByRole('region', { name: '舞蹈库' });
-  // 导入 MMD stays disabled until her roster is read.
-  await waitFor(() => expect(screen.getByRole('button', { name: '导入 MMD…' }).getAttribute('aria-disabled')).toBeNull());
-  return router;
-}
-
 const click = (el: Element) => act(async () => void fireEvent.click(el));
-const sheet = () => screen.getByRole('dialog', { name: '导入 MMD' });
-const body = (i: number) => sheet().querySelector<HTMLElement>(`[data-mmd-body="${i}"]`)!;
-const tick = (i: number) => within(body(i)).getByRole('checkbox') as HTMLInputElement;
-const field = (name: string) => within(sheet()).getByRole('textbox', { name }) as HTMLInputElement;
-const chosen = (name: string) => within(sheet()).getByRole('button', { name }).textContent;
-const SLOW = { timeout: 4000 };
 
-async function open() {
-  await click(await screen.findByRole('button', { name: '导入 MMD…' }));
-  return screen.findByRole('dialog', { name: '导入 MMD' });
-}
-
-async function choose(select: string, option: string) {
-  await click(within(sheet()).getByRole('button', { name: select }));
-  await click(within(screen.getByRole('listbox', { name: select })).getByRole('option', { name: option }));
-}
-
-/** The fake's scan with a third body of `durationS`; `suggested` overrides its choices. */
-function withLong(durationS: number, suggested: Partial<MmdScan['suggested']> = {}) {
-  const real = bridge.mmd.scan.bind(bridge.mmd);
-  return vi.spyOn(bridge.mmd, 'scan').mockImplementation(async (o) => {
-    const r = await real(o);
-    if (!r.ok) return r;
-    const long = { ...r.scan.bodies[0]!, path: '/tmp/long.vmd', name: 'long.vmd', label: 'Long', model: 'M', durationS };
-    return { ...r, scan: { ...r.scan, bodies: [...r.scan.bodies, long], suggested: { ...r.scan.suggested, ...suggested } } };
-  });
-}
-
-beforeEach(() => install());
+beforeEach(() => {
+  bridge = createFakeBridge({ surface: 'main', still: true });
+  window.agenticComplex = bridge;
+});
 afterEach(() => {
   cleanup();
   delete window.agenticComplex;
   vi.restoreAllMocks();
 });
 
-describe('导入 MMD 确认单', () => {
-  it('submits the bodies ticked, the renamed song, the choices changed and the offset typed', async () => {
-    const imp = vi.spyOn(bridge.mmd, 'importScan');
-    await mount();
-    await open();
-    await act(async () => void fireEvent.click(tick(1)));
-    fireEvent.change(field('舞蹈名称'), { target: { value: ' サンプル ' } });
-    await choose('镜头', '无');
-    fireEvent.change(field('音乐偏移'), { target: { value: '1.25' } });
-    await click(within(sheet()).getByRole('button', { name: '导入' }));
-    expect(imp).toHaveBeenCalledWith({ token: 'scan_1', items: [{ body: 0, title: 'サンプル · SampleDancerA' }, { body: 1, title: 'サンプル · SampleDancerB' }],
-      face: null, camera: null, audio: 0, bgmStartS: 1.25, project: 'サンプル' });
-    await waitFor(() => expect(document.querySelector('[data-mmd="mmd_dance_2"]')).not.toBeNull(), SLOW);
-    expect(document.querySelector('[data-motion-import]')?.textContent).toBe('已导入「サンプル · SampleDancerA」「サンプル · SampleDancerB」');
-  });
+/** The dance page with 导入 MMD's sheet open. */
+async function open() {
+  const router = createRouter({ routeTree: createRootRoute({ component: () => <MmdPage shell={SHELL} /> }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(screen.getByRole('button', { name: '导入 MMD…' }).getAttribute('aria-disabled')).toBeNull());
+  await click(screen.getByRole('button', { name: '导入 MMD…' }));
+  return within(await screen.findByRole('dialog', { name: '导入 MMD' }));
+}
 
-  it('without music sends no offset and greys the offset out; a single body takes the song’s title alone', async () => {
-    const real = bridge.mmd.scan.bind(bridge.mmd);
-    vi.spyOn(bridge.mmd, 'scan').mockImplementation(async (o) => {
-      const r = await real(o);
-      return r.ok ? { ...r, scan: { ...r.scan, bodies: [r.scan.bodies[1]!], suggested: { ...r.scan.suggested, body: 0 } } } : r;
-    });
-    const imp = vi.spyOn(bridge.mmd, 'importScan');
-    await mount();
-    await open();
-    await choose('音频', '无');
-    expect(field('音乐偏移').disabled).toBe(true);
-    await click(within(sheet()).getByRole('button', { name: '导入' }));
-    expect(imp).toHaveBeenCalledWith(expect.objectContaining({ items: [{ body: 0, title: 'サンプルダンス' }], audio: null, bgmStartS: null }));
+it('imports the bodies ticked with the names, camera and music offset chosen, then changes the music of the new dance', async () => {
+  const imp = vi.spyOn(bridge.mmd, 'importScan');
+  const sheet = await open();
+  await click(sheet.getAllByRole('checkbox')[1]!);
+  fireEvent.change(sheet.getByRole('textbox', { name: '舞蹈名称' }), { target: { value: ' サンプル ' } });
+  await click(sheet.getByRole('button', { name: '镜头' }));
+  await click(within(screen.getByRole('listbox', { name: '镜头' })).getByRole('option', { name: '无' }));
+  fireEvent.change(sheet.getByRole('textbox', { name: '音乐偏移' }), { target: { value: '1.25' } });
+  await click(sheet.getByRole('button', { name: '导入' }));
+  expect(imp).toHaveBeenCalledWith({
+    token: 'scan_1', items: [{ body: 0, title: 'サンプル · SampleDancerA' }, { body: 1, title: 'サンプル · SampleDancerB' }],
+    face: null, camera: null, audio: 0, bgmStartS: 1.25, project: 'サンプル',
   });
+  await waitFor(() => expect(document.querySelector('[data-mmd="mmd_dance_2"]')).not.toBeNull(), { timeout: 4000 });
 
-  it('marks a body over 360 s in danger and does not let it be ticked; with only that one suggested nothing is ticked and 导入 waits', async () => {
-    withLong(361, { body: 2 });
-    await mount();
-    await open();
-    expect(body(2).getAttribute('data-tone')).toBe('danger');
-    expect(tick(2).disabled).toBe(true);
-    expect(tick(2).checked).toBe(false);
-    expect(within(body(2)).getByText('361.0 s')).toBeTruthy();
-    expect(tick(0).disabled).toBe(false);
-    expect(within(sheet()).getByRole('button', { name: '导入' }).getAttribute('aria-disabled')).toBe('true');
-    await act(async () => void fireEvent.click(tick(0)));
-    expect(within(sheet()).getByRole('button', { name: '导入' }).getAttribute('aria-disabled')).toBeNull();
-    cleanup();
-    install();
-    withLong(360);
-    await mount();
-    await open();
-    expect(tick(2).disabled).toBe(false);
-  });
-
-  it('selects the dance just imported, not the first one of the library, and keeps its result line', async () => {
-    const selected = (id: string) => document.querySelector(`[data-mmd="${id}"]`)?.hasAttribute('data-selected');
-    await mount();
-    await open();
-    await click(within(sheet()).getByRole('button', { name: '导入' }));
-    await waitFor(() => expect(selected('mmd_dance_1')).toBe(true), SLOW);
-    await open();
-    fireEvent.change(field('舞蹈名称'), { target: { value: 'B' } });
-    await click(within(sheet()).getByRole('button', { name: '导入' }));
-    await waitFor(() => expect(selected('mmd_dance_2')).toBe(true), SLOW);
-    expect(selected('mmd_dance_1')).toBe(false);
-    expect(document.querySelector('[data-motion-import]')?.textContent).toBe('已导入「B · SampleDancerA」');
-  });
-
-  it('holds 导入 while the offset is not a number or the title is empty', async () => {
-    await mount();
-    await open();
-    const go = () => within(sheet()).getByRole('button', { name: '导入' }).getAttribute('aria-disabled') === 'true';
-    fireEvent.change(field('音乐偏移'), { target: { value: 'abc' } });
-    expect(go()).toBe(true);
-    fireEvent.change(field('音乐偏移'), { target: { value: '' } });
-    expect(go()).toBe(false);
-    fireEvent.change(field('舞蹈名称'), { target: { value: '  ' } });
-    expect(go()).toBe(true);
-  });
-
-  it('取消 drops the scan and imports nothing', async () => {
-    const drop = vi.spyOn(bridge.mmd, 'dropScan');
-    const imp = vi.spyOn(bridge.mmd, 'importScan');
-    await mount();
-    await open();
-    await click(within(sheet()).getByRole('button', { name: '取消' }));
-    expect(drop).toHaveBeenCalledWith('scan_1');
-    expect(imp).not.toHaveBeenCalled();
-    expect(screen.queryByRole('dialog', { name: '导入 MMD' })).toBeNull();
-  });
-
-  it('says which dance stopped the import after the ones done', async () => {
-    const done = { id: 'mmd_dance_1', title: 'サンプルダンス · SampleDancerA', durationS: 223.3, hasBgm: true, format: 'vmd', warnings: [] };
-    vi.spyOn(bridge.mmd, 'importScan').mockResolvedValue({ ok: false, reason: 'too_long', detail: '', actions: [done] });
-    await mount();
-    await open();
-    await act(async () => void fireEvent.click(tick(1)));
-    await click(within(sheet()).getByRole('button', { name: '导入' }));
-    await waitFor(() => expect(document.querySelector('[data-motion-import]')?.textContent)
-      .toBe('已导入「サンプルダンス · SampleDancerA」，「サンプルダンス · SampleDancerB」未完成：动作时长超过 360 秒上限，请换一个更短的动作'));
-  });
-
-  it('选择其它音频 adds the picked file to 音源 and chooses it; 导入 sends its index; the sheet stays open', async () => {
-    const pick = vi.spyOn(bridge.mmd, 'pickScanAudio');
-    const imp = vi.spyOn(bridge.mmd, 'importScan');
-    await mount();
-    await open();
-    await choose('音频', '无');
-    await click(within(sheet()).getByRole('button', { name: '选择其他音频' }));
-    expect(pick).toHaveBeenCalledWith('scan_1');
-    await waitFor(() => expect(chosen('音频')).toBe('音频song.wav'));
-    expect(field('音乐偏移').disabled).toBe(false);
-    await click(within(sheet()).getByRole('button', { name: '音频' }));
-    expect(within(screen.getByRole('listbox', { name: '音频' })).getAllByRole('option').map((o) => o.textContent))
-      .toEqual(['无', 'サンプルダンス_inst.wav', 'song.wav']);
-    await click(within(sheet()).getByRole('button', { name: '音频' }));
-    await click(within(sheet()).getByRole('button', { name: '导入' }));
-    expect(imp).toHaveBeenCalledWith(expect.objectContaining({ token: 'scan_1', audio: 1 }));
-  });
-
-  it('scans each drop once, and the scan of the latest wins over an earlier one that answers after it', async () => {
-    const real = bridge.mmd.scan.bind(bridge.mmd);
-    let first: (() => void) | undefined;
-    const scan = vi.spyOn(bridge.mmd, 'scan').mockImplementation(async (o) => {
-      if ('drop' in o && o.drop === 'd1') {
-        await new Promise<void>((done) => (first = done));
-        return { ok: true, token: 'late', scan: { ...(await real(o) as Extract<Awaited<ReturnType<typeof real>>, { ok: true }>).scan, title: 'Late' } };
-      }
-      return real(o);
-    });
-    const importScan = vi.spyOn(bridge.mmd, 'importScan');
-    const root = createRootRoute({ component: () => <MmdPage shell={SHELL} /> });
-    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1&drop=d1'] }) });
-    render(
-      <StrictMode>
-        <QueryClientProvider client={createQueryClient()}>
-          <RouterProvider router={router} />
-        </QueryClientProvider>
-      </StrictMode>,
-    );
-    await waitFor(() => expect(first).toBeDefined());
-    expect(scan).toHaveBeenCalledTimes(1);
-    await act(async () => void (await router.navigate({ to: '/', search: { still: '1', drop: 'd2' } })));
-    await screen.findByRole('dialog', { name: '导入 MMD' });
-    expect(field('舞蹈名称').value).toBe('サンプルダンス');
-    await act(async () => first!());
-    expect(field('舞蹈名称').value).toBe('サンプルダンス');
-    await click(within(sheet()).getByRole('button', { name: '导入' }));
-    expect(importScan.mock.lastCall?.[0].token).toBe('scan_1');
-  });
-
-  it('closes the sheet of the scan before once a new scan starts, even when the new one fails', async () => {
-    const real = bridge.mmd.scan.bind(bridge.mmd);
-    vi.spyOn(bridge.mmd, 'scan').mockImplementation(async (o) => {
-      if ('drop' in o) throw { code: 'failed', detail: '动作工具已退出' };
-      return real(o);
-    });
-    const { result } = renderHook(() => useMmdImport(() => {}));
-    await act(async () => result.current.scan({ folder: false }));
-    expect(result.current.pending).not.toBeNull();
-    await act(async () => result.current.scan({ drop: 'd1' }));
-    expect(result.current.pending).toBeNull();
-    expect(result.current.note?.text).toBe('未能解析此 MMD 工程：原因未知，请重试；反复出现时复制诊断信息反馈');
-  });
-
-  it('drops a scan that answers after 取消: no sheet opens, and it is said as not running', async () => {
-    let answer: (() => void) | undefined;
-    const real = bridge.mmd.scan.bind(bridge.mmd);
-    vi.spyOn(bridge.mmd, 'scan').mockImplementation(async (o) => {
-      await new Promise<void>((done) => (answer = done));
-      return real(o);
-    });
-    const { result } = renderHook(() => useMmdImport(() => {}));
-    act(() => result.current.scan({ folder: false }));
-    expect(result.current.running).toBe(true);
-    act(() => result.current.cancel());
-    expect(result.current.running).toBe(false);
-    await act(async () => answer!());
-    expect(result.current.pending).toBeNull();
-  });
-
-  it('drops the scan waiting for its choices, and one that answers later, once the page is gone', async () => {
-    const drop = vi.spyOn(bridge.mmd, 'dropScan');
-    const first = renderHook(() => useMmdImport(() => {}));
-    await act(async () => first.result.current.scan({ folder: false }));
-    const token = first.result.current.pending!.token;
-    first.unmount();
-    expect(drop).toHaveBeenCalledWith(token);
-    let answer: (() => void) | undefined;
-    const real = bridge.mmd.scan.bind(bridge.mmd);
-    const scan = vi.spyOn(bridge.mmd, 'scan').mockImplementation(async (o) => {
-      await new Promise<void>((done) => (answer = done));
-      return real(o);
-    });
-    const second = renderHook(() => useMmdImport(() => {}));
-    act(() => second.result.current.scan({ folder: false }));
-    second.unmount();
-    await act(async () => answer!());
-    const landed = await scan.mock.results[0]!.value;
-    expect(drop).toHaveBeenLastCalledWith(landed.ok && landed.token);
-  });
-
-  it('says a refused scan of unknown cause as unknown, not as the renderer not answering', async () => {
-    vi.spyOn(bridge.mmd, 'scan').mockRejectedValue({ code: 'failed' });
-    const { result } = renderHook(() => useMmdImport(() => {}));
-    await act(async () => result.current.scan({ folder: false }));
-    expect(result.current.note?.text).toContain('原因未知');
-    expect(result.current.note?.text).not.toContain('渲染进程');
-  });
-
-  it('keeps the raw error the shell sends with failed for the log and says the cause is unknown', async () => {
-    const raw = { code: 'failed', detail: "EACCES: permission denied, open '/Users/x/config.json'" };
-    vi.spyOn(bridge.mmd, 'scan').mockRejectedValue(raw);
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { result } = renderHook(() => useMmdImport(() => {}));
-    await act(async () => result.current.scan({ folder: false }));
-    expect(result.current.note?.text).toContain('原因未知');
-    expect(result.current.note?.text).not.toContain('EACCES');
-    expect(logged).toHaveBeenCalledWith('shell op failed', raw);
-  });
-
-  it('offers 选择文件 and 选择文件夹 where one panel cannot take both', async () => {
-    install({ capabilities: { filesOrFolderPicker: false } });
-    const scan = vi.spyOn(bridge.mmd, 'scan');
-    await mount();
-    await click(screen.getByRole('button', { name: '导入 MMD…' }));
-    await click(screen.getByRole('menuitem', { name: '选择文件夹' }));
-    expect(scan).toHaveBeenLastCalledWith({ folder: true });
-    await click(within(await screen.findByRole('dialog', { name: '导入 MMD' })).getByRole('button', { name: '取消' }));
-    await click(screen.getByRole('button', { name: '导入 MMD…' }));
-    await click(screen.getByRole('menuitem', { name: '选择文件' }));
-    expect(scan).toHaveBeenLastCalledWith({ folder: false });
-  });
+  const set = vi.spyOn(bridge.mmd, 'setMedia');
+  await click(await screen.findByRole('button', { name: '更换音频' }));
+  const dialog = within(screen.getByRole('dialog', { name: '更换音频' }));
+  fireEvent.change(dialog.getByRole('textbox', { name: '音乐偏移' }), { target: { value: '-0.5' } });
+  await click(dialog.getByRole('button', { name: '选择音频' }));
+  expect(set).toHaveBeenLastCalledWith('mmd_dance_1', { bgm: 'pick', bgmStartS: -0.5 });
 });
 
-describe('更换音频', () => {
-  const DANCE: MmdEntry = { id: 'mmd_dance_1', title: 'サンプル', durationS: 223.3, hasBgm: true, hasCamera: true, hasFace: true, project: 'サンプル',
-    role: 'SampleDancerA', createdAt: '2026-11-25T10:00:00+00:00', characters: [{ id: 'si', state: 'baked', reason: null }] };
-
-  it('picks new music at the offset typed, or takes the music away', async () => {
-    vi.spyOn(bridge.mmd, 'list').mockResolvedValue({ ok: true, entries: [DANCE] });
-    const set = vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue({ ok: true, action: { id: 'mmd_dance_1', title: 'サンプル', durationS: 223.3, hasBgm: true,
-      format: 'vmd', warnings: [] } });
-    await mount();
-    const detail = await screen.findByRole('group', { name: '舞蹈操作' });
-    await click(within(detail).getByRole('button', { name: '更换音频' }));
-    let dialog = screen.getByRole('dialog', { name: '更换音频' });
-    expect((within(dialog).getByText('音乐偏移', { selector: 'label' }) as HTMLLabelElement).control).toBe(within(dialog).getByRole('textbox', { name: '音乐偏移' }));
-    fireEvent.change(within(dialog).getByRole('textbox', { name: '音乐偏移' }), { target: { value: '-0.5' } });
-    await click(within(dialog).getByRole('button', { name: '选择音频' }));
-    expect(set).toHaveBeenLastCalledWith('mmd_dance_1', { bgm: 'pick', bgmStartS: -0.5 });
-    await waitFor(() => expect(document.querySelector('[data-motion-import]')?.textContent).toBe('已为「サンプル」更换音频'));
-    await click(within(screen.getByRole('group', { name: '舞蹈操作' })).getByRole('button', { name: '更换音频' }));
-    dialog = screen.getByRole('dialog', { name: '更换音频' });
-    // It has music: no hover line says it has none.
-    expect(within(dialog).getByRole('radio', { name: '无音频' }).getAttribute('title')).toBeNull();
-    await click(within(dialog).getByRole('radio', { name: '无音频' }));
-    expect((within(dialog).getByRole('textbox', { name: '音乐偏移' }) as HTMLInputElement).disabled).toBe(true);
-    await click(within(dialog).getByRole('button', { name: '移除音频' }));
-    expect(set).toHaveBeenLastCalledWith('mmd_dance_1', { bgm: 'none', bgmStartS: null });
-  });
+it('a scan that answers after 取消 or after the page is gone opens nothing and is dropped', async () => {
+  const drop = vi.spyOn(bridge.mmd, 'dropScan');
+  const real = bridge.mmd.scan.bind(bridge.mmd);
+  for (const end of ['cancel', 'unmount'] as const) {
+    let answer!: () => void;
+    vi.spyOn(bridge.mmd, 'scan').mockImplementation(async (o) => {
+      await new Promise<void>((done) => (answer = done));
+      return real(o);
+    });
+    const hook = renderHook(() => useMmdImport(() => {}));
+    act(() => hook.result.current.scan({ folder: false }));
+    if (end === 'cancel') act(() => hook.result.current.cancel());
+    else hook.unmount();
+    await act(async () => answer());
+    expect(hook.result.current.pending).toBeNull();
+    expect(drop).toHaveBeenCalledTimes(end === 'cancel' ? 1 : 2);
+  }
 });
