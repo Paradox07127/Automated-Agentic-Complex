@@ -187,8 +187,12 @@ class TurnsMixin:
                         if look and controls is not None and plugins.on("screen_reading"):
                             image_later = (look_window,)
                         else:
-                            wait, refused = self._ask_look(trace, look_window, look)
-                self._look = wait
+                            with self._turn_lock:  # a stop comes before the request, or finds it in self._look
+                                if not cancel.is_set():
+                                    wait, refused = self._ask_look(trace, look_window, look)
+                                self._look = wait
+                if wait is None:
+                    self._look = wait
                 options = {"remember": remember, "scope_id": scope_id,
                            "expected_outputs": expected_outputs, "resume_run_id": resume_run_id, "side": side,
                            "read_url": read_url, "controls": controls, "image_later": image_later}
@@ -439,10 +443,14 @@ class TurnsMixin:
                             self.capture.cancel(wait, "controls_read")
                             self._step(trace, "observation.settled", trace["observation"], status="cancelled",
                                        attrs={"request_id": wait, "state": "cancelled"}, duration_ms=ms_since(looked))
-            if image_later is not None and "controls" not in trace and not self._stale(cancel, generation):
-                wait, refused = self._ask_look(trace, image_later[0], True)
-                if wait is not None and self._look is None:  # a stop now withdraws it (cancel_turn)
-                    self._look = wait
+            if image_later is not None and "controls" not in trace:
+                with self._turn_lock:  # a stop comes before the picture is asked for, or finds it in self._look
+                    if not self._stale(cancel, generation):
+                        wait, refused = self._ask_look(trace, image_later[0], True)
+                        if wait is not None:
+                            self._looks.add(wait)  # a stop withdraws it also when self._look is another line's
+                            if self._look is None:  # a stop now withdraws it (cancel_turn)
+                                self._look = wait
             if wait is not None and "controls" not in trace:
                 wait = self._await_look(wait, cancel, generation, cancel.wait)
                 seen = self.capture.result(wait)
@@ -918,6 +926,11 @@ class TurnsMixin:
                             user = {"role": "user", "content": _kept(source, text)}
                             if kept:
                                 self._keep_turn(line_id, user, earlier, kept)
+                                if self.history is not None and trace["remember"]:
+                                    try:  # a receipt that heard nothing, before the one that kept this, retracted its row
+                                        self.history.interrupt(line_id, kept, cut=True)
+                                    except sqlite3.Error:
+                                        LOG.exception("history_write_failed")
                             else:
                                 self._cut_lines[line_id] = (user, earlier, self._line_facts(line_id), trace.get("conversation_id"))
                                 while len(self._cut_lines) > LINE_ENTRIES:

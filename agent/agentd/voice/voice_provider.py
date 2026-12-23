@@ -146,7 +146,7 @@ class VoiceProvider:
 
     def on_speech(self, kind, attrs):
         """SpeechRelay events as server.on_speech_event receives them."""
-        if kind == "speech.failed":
+        if kind == "speech.failed" or kind == "speech.finished" and attrs.get("failed"):
             self._apply(lambda s, now: step(s, "speech_failed", now, reason=attrs.get("reason")))
         elif kind == "speech.finished":
             event = "speech_cancelled" if attrs.get("cancelled") else "speech_complete"

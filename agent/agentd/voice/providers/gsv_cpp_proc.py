@@ -63,19 +63,22 @@ def slow_device(listing):
 
 
 def list_devices(argv, root, env):
-    """The output of gsv_server --list-devices (argv) run in root/work, "" when it timed out; for one argv and root
-    only the first call runs it, so VoiceSpeed and every GsvCppProcesses a rebuilt provider makes share it. OSError
-    when gsv_server cannot be started."""
+    """The output of gsv_server --list-devices (argv) run in root/work, None when it timed out or failed; for one argv
+    and root it runs until one listing succeeds, so VoiceSpeed and every GsvCppProcesses a rebuilt provider makes
+    share it. OSError when gsv_server cannot be started."""
     key = (tuple(argv), str(root))
     with _LISTINGS_LOCK:
         if key not in _LISTINGS:
             try:
                 done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=LIST_S, env=env,
                                       cwd=root / "work", **new_group_options())
-                _LISTINGS[key] = done.stdout.decode("utf-8", "replace")
             except subprocess.TimeoutExpired:
-                logging.getLogger(__name__).warning("gsv_server --list-devices timed out; using the cpu")
-                _LISTINGS[key] = ""
+                logging.getLogger(__name__).warning("gsv_server --list-devices timed out")
+                return None
+            if done.returncode != 0:
+                logging.getLogger(__name__).warning("gsv_server --list-devices exited %s", done.returncode)
+                return None
+            _LISTINGS[key] = done.stdout.decode("utf-8", "replace")
         return _LISTINGS[key]
 
 
@@ -123,7 +126,7 @@ class VoiceSpeed:
         except OSError as error:
             logging.getLogger(__name__).warning("gsv_server --list-devices: %s", type(error).__name__)
             return None
-        return slow_device(listing)  # a timed-out listing is "", the cpu gsv_server then runs on
+        return None if listing is None else slow_device(listing)
 
 
 class GsvCppProcesses(Supervisor):
@@ -161,7 +164,7 @@ class GsvCppProcesses(Supervisor):
                 listing = list_devices(self._server_argv("--list-devices"), self.root, env)
             except OSError as error:
                 raise _Ended(f"server_unavailable: {type(error).__name__}", final=True) from error
-            self._device = choose_device(listing)
+            self._device = choose_device(listing or "")  # a failed listing leaves these processes on the cpu
             self._set(device=self._device)
         # gsv_server loads its default voice without the sidecar and only logs whether it answers
         # (gsv_server.cpp:602-629); its /health asks it each time (:945). The sidecar listens before it warms up

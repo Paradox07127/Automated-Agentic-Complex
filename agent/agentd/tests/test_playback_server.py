@@ -2,6 +2,7 @@
 from pathlib import Path
 import random
 import sys
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -356,6 +357,40 @@ class CutWhileStreamingTest(PlaybackCase):
         self.assertEqual(self.receipt(first, "ended", 2 * HALF)[1]["applied"], True)
         self.assert_left_out()
 
+    def test_receipts_before_its_row_is_written_keep_what_was_heard_also_when_an_empty_one_comes_first(self):
+        # The second clause's interrupted receipt at its first sample says nothing was heard; the first clause's end
+        # says its words were, and either may come alone.
+        for first_ends, expected in ((True, ("interrupted", [self.FIRST])), (False, ("cancelled", []))):
+            with self.subTest(first_ends=first_ends):
+                self.server.mouth.history.clear()
+                before = len(self.tts.bodies)
+                self.fake.chunks, self.fake.delay = [self.FIRST, "第二句话也说完了。"] + ["二"] * 20, 0.1
+                status, body = self.request("POST", "/say", {"text": "你好"})
+                self.assertEqual(status, 202)
+                self.assertTrue(wait_for(lambda: len(self.tts.bodies) == before + 2))
+                first, second = [b["speech_id"] for _, b in self.tts.bodies[before:]]
+                self.receipt(first, "started")
+                end_utterance = self.relay.end_utterance
+
+                def receipts_first(utterance_id):
+                    # The cut line has stopped streaming and not yet written its row when the renderer's receipts
+                    # come, out of order.
+                    sent = [self.receipt(second, "interrupted", 0, reason="barge_in")]
+                    if first_ends:
+                        sent.append(self.receipt(first, "ended", 2 * HALF))
+                    self.assertEqual([answer["applied"] for _, answer in sent], [True] * len(sent))
+                    return end_utterance(utterance_id)
+                with patch.object(self.relay, "end_utterance", receipts_first):
+                    self.cut()
+                [row] = [r for r in self.rows() if r["turn_id"] == body["line_id"]]
+                live = [turn[1]["content"] for turn in self.server.mouth.history]
+                reloaded = [turn[1]["content"] for line_id, turn in self.server._read_window(self.server.character,
+                                                                                             self.server.mouth)
+                            if line_id == body["line_id"]]
+                self.assertEqual((row["state"], live, reloaded), (*expected, expected[1]))
+                if first_ends:
+                    self.assertEqual(row["reply"], self.FIRST)
+
     def test_a_receipt_as_the_next_line_lets_go_of_the_mouth_keeps_the_cut_line(self):
         _, first = self.streaming()
         self.receipt(first, "started")
@@ -526,6 +561,79 @@ class PlayerGoneTest(PlaybackCase):
                 self.assertEqual(row["raw_reply"], expected[0])
                 self.assertEqual([turn[1]["content"] for turn in self.server.mouth.history
                                   if turn[0]["content"] == "你好"], [expected[0]])
+
+
+    def test_a_renderer_lost_in_the_first_clause_and_back_for_the_third_keeps_the_written_line(self):
+        # The second clause went out while no renderer read the stream: it never plays, though it is estimated to.
+        whole = "".join(self.CLAUSES)
+        for cut in ("new_input", "stop", "stop_while_the_second_plays"):
+            with self.subTest(cut=cut):
+                self.server.mouth.history.clear()
+                self.relay.clock = lambda: 100.0
+                self.requested()
+                self.fake.chunks, before = self.CLAUSES, len(self.tts.bodies)
+                ended = sum(line["event"] in ("complete", "cancelled") for line in self.collect(self.relay, 0))
+                body, _ = self.line("你好")
+                self.assertTrue(wait_for(lambda: not self.server._live_lines))
+                self.collect(self.relay, ended + 3)
+                first, second, third = [b["speech_id"] for _, b in self.tts.bodies[before:before + 3]]
+                self.receipt(first, "started")
+                self.receipt(first, "interrupted", HALF, reason=CONNECTION_LOST)
+                if cut == "stop_while_the_second_plays":  # the user's own stop: as any, it keeps what was heard
+                    self.receipt(second, "started")
+                    self.assertEqual(self.request("POST", "/turn/cancel", {"reason": "client_cancel"})[0], 202)
+                    self.receipt(second, "interrupted", 0, reason="client_cancel")
+                    expected = "cancelled"
+                else:
+                    self.receipt(third, "started")
+                    self.receipt(third, "ended", 2 * HALF)
+                    if cut == "stop":
+                        self.assertEqual(self.request("POST", "/turn/cancel", {"reason": "client_cancel"})[0], 202)
+                    else:
+                        self.fake.chunks = REPLY
+                        self.line("下一句")
+                    expected = "completed"
+                [row] = [r for r in self.rows() if r["turn_id"] == body["line_id"]]
+                self.assertEqual(row["state"], expected)
+                self.assertEqual([turn[1]["content"] for turn in self.server.mouth.history
+                                  if turn[0]["content"] == "你好"], [whole] if expected == "completed" else [])
+
+
+class BrokenSpeechTest(PlaybackCase):
+    """A clause whose TTS stream breaks off after its first lines is recorded as a speech failure with its code."""
+
+    def test_a_clause_the_tts_breaks_off_is_a_failure_and_one_the_user_cuts_is_not(self):
+        self.fake.chunks = ["第一句话说完了，", "第二句话也说完了。"]
+        self.tts.fail = {0: "drop"}
+        with patch.object(self.server.errors, "record") as record:
+            body, _ = self.line("你好")
+            self.assertTrue(wait_for(lambda: not self.server._live_lines))
+            self.collect(self.relay, 2)
+            broken = self.tts.bodies[0][1]["speech_id"]
+            self.assertTrue(wait_for(lambda: self.server._speech_failed is not None))
+            self.assertEqual((self.server._speech_failed["speech_id"], self.server._speech_failed["reason"]),
+                             (broken, "empty_stream"))
+            self.assertEqual([(c.args[0], c.args[1].split(" ")[0], c.kwargs["turn_id"]) for c in record.call_args_list],
+                             [("speech_failed", "empty_stream", body["line_id"])])
+            seen, relayed = [], self.relay.on_event
+            self.relay.on_event = lambda kind, speech_id, attrs: (seen.append((kind, speech_id, attrs)),
+                                                                  relayed(kind, speech_id, attrs))
+            self.tts.fail, self.fake.chunks = {}, ["第三句话说完了。"]
+            for cut_by in ({"reason": "client_cancel"}, {"text": "换个话题"}):  # the stop, and new input
+                release = threading.Event()
+                self.addCleanup(release.set)
+                self.tts.hold = {len(self.tts.bodies): release}
+                self.assertEqual(self.request("POST", "/say", {"text": "再说"})[0], 202)
+                self.assertTrue(wait_for(lambda: self.relay.lines.since(0)[-1]["data"]["event"] == "speech.begin"))
+                held = self.relay.lines.since(0)[-1]["data"]["speech_id"]
+                self.assertEqual(self.request("POST", "/turn/cancel" if "reason" in cut_by else "/say", cut_by)[0], 202)
+                self.assertTrue(wait_for(lambda: any(k == "speech.finished" and s == held for k, s, _ in seen)))
+                [ended] = [a for k, s, a in seen if k == "speech.finished" and s == held]
+                self.assertEqual(ended, {"total_samples": 0, "cancelled": True})
+                release.set()
+                self.assertTrue(wait_for(lambda: not self.server._live_lines and not self.relay.busy()))
+            self.assertEqual(len(record.call_args_list), 1)
+        self.assertEqual(self.server._speech_failed["speech_id"], broken)
 
 
 class BusyKernel(KernelLines):

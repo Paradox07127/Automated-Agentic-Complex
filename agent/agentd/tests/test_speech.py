@@ -621,6 +621,30 @@ class RemoteFailureTest(unittest.TestCase):
         self.assertEqual((voice.state().state, voice.state().reason), ("unreachable", "http_503"))
         self.assertEqual(relay.lines.since(0), [])
 
+    def test_a_stream_the_tts_breaks_off_fails_with_its_code_and_one_agentd_cuts_is_cancelled(self):
+        release = threading.Event()
+        self.addCleanup(release.set)
+        tts = self.tts(fail={0: "drop"}, hold={1: release})
+        args = Namespace(tts_url=f"http://127.0.0.1:{tts.server_port}", tts_ensure_host=None, tts_ensure_script=None,
+                         character="voice_a", fallback_tts_url=None)
+        voice = make_provider(args, Namespace(voice=lambda character: ("voice_a", "zh"), package=lambda c: None,
+                                              voice_provider="gsv_remote"), "voice_a", 1, "tok-1")
+        relay, seen = voice.relay(), []
+        relay.on_event = lambda kind, speech_id, attrs: (seen.append((kind, speech_id, attrs)),
+                                                         voice.on_speech(kind, attrs))
+
+        def finished(speech_id):
+            self.assertTrue(wait_for(lambda: any(k == "speech.finished" and s == speech_id for k, s, _ in seen)))
+            return next(a for k, s, a in seen if k == "speech.finished" and s == speech_id)
+        broken = relay.speak("line-1", "你好")
+        self.assertEqual(finished(broken), {"total_samples": 2 * 44800, "failed": True, "reason": "empty_stream"})
+        self.assertEqual((voice.state().state, voice.state().reason), ("unreachable", "empty_stream"))
+        cut = relay.speak("line-2", "你好")
+        self.assertTrue(wait_for(lambda: any(i["data"]["speech_id"] == cut for i in relay.lines.since(0))))
+        relay.cancel()
+        self.assertEqual(finished(cut), {"total_samples": 0, "cancelled": True})
+        self.assertEqual((voice.state().state, voice.state().reason), ("ready", None))
+
     def test_a_tts_host_that_does_not_answer_is_given_up_after_the_connect_timeout(self):
         relay = SpeechRelay("http://192.0.2.1:9880", epoch=1, character="voice_a", language="zh")  # TEST-NET-1
         seen, waited = SpeechRelayTest.failures(self, relay), []

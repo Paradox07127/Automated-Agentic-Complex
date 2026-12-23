@@ -9,13 +9,14 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 
-from voice.providers import local_proc  # noqa: E402
+from voice.providers import gsv_cpp_proc, local_proc  # noqa: E402
 from voice.providers.gsv_cpp_proc import (FAILED, READY, STOPPED, GsvCppProcesses)
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -211,6 +212,26 @@ class GsvCppProcessesTest(unittest.TestCase):
         state, server_pid, sidecar_pid = json.loads(done.stdout.strip().splitlines()[-1])
         self.assertEqual(state, READY, done.stderr)
         self.assertTrue(gone_within([server_pid, sidecar_pid], 10))
+
+
+class VoiceSpeedTest(unittest.TestCase):
+    def speed(self, *results):
+        """VoiceSpeed.slow(list_now=True) asked three times while --list-devices gives results in turn."""
+        state = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, state, True)
+        speed = gsv_cpp_proc.VoiceSpeed(Path(state) / "gsv_server", state)
+        with mock.patch.object(gsv_cpp_proc.subprocess, "run", side_effect=results) as run:
+            return [speed.slow(list_now=True) for _ in range(3)], run.call_count
+
+    def test_a_timed_out_or_failed_listing_judges_no_speed_and_the_next_ask_lists_again(self):
+        good = SimpleNamespace(returncode=0, stdout=DGPU_AND_IGPU.encode())
+        for failed in (subprocess.TimeoutExpired("gsv_server", 30), SimpleNamespace(returncode=1, stdout=b"")):
+            with self.subTest(failed=failed):
+                self.assertEqual(self.speed(failed, good), ([None, False, False], 2))
+
+    def test_a_listing_with_the_cpu_alone_is_slow_and_kept(self):
+        cpu = SimpleNamespace(returncode=0, stdout=b"ggml devices (1):\n  --   CPU   CPU   Apple M2\n")
+        self.assertEqual(self.speed(cpu), ([True, True, True], 1))
 
 
 if __name__ == "__main__":

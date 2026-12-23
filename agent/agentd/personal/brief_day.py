@@ -112,7 +112,7 @@ def _focus(server, enabled, sites_allowed, since, start, end, add):
             if host and bundle in ('com.google.Chrome', 'chrome.exe', 'msedge.exe'):
                 if host != HIDDEN['app'] and not attention.blacklist.hides_domain(host):
                     hosts[host] += y - x
-            elif bundle in CHROMIUM or bundle in ('chrome.exe', 'msedge.exe', 'brave.exe'):
+            elif bundle in CHROMIUM:
                 browser_spans.append((x, y))
     browser_spans = _union(browser_spans)
     browser_ends = [b for _, b in browser_spans]

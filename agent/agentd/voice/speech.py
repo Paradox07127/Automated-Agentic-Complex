@@ -171,7 +171,7 @@ class _Out:
 
     def finish(self, failure):
         """The clause is over: a stream cut short gets its cancelled line, one that never began a speech.failed
-        event with failure. Once only."""
+        event with failure. A stream agentd did not cut ends failed with failure, not cancelled. Once only."""
         if self.done:
             return
         self.done = True
@@ -182,7 +182,8 @@ class _Out:
         if self.last_seq is not None and not self.ended:
             relay.lines.publish(None, {"event": "cancelled", **self.ids, "seq": self.last_seq + 1,
                                        "reason": speech.reason or "error", "last_sample_sent": self.sent})
-            relay._event("speech.finished", speech, {"total_samples": self.sent, "cancelled": True})
+            end = {"cancelled": True} if speech.reason else {"failed": True, "reason": failure}
+            relay._event("speech.finished", speech, {"total_samples": self.sent, **end})
         speech.state = "ready" if speech.total_samples is not None else "cancelled" if speech.reason else "failed"
         speech.done.set()
 
@@ -460,7 +461,11 @@ class SpeechRelay:
         """Whether ending the utterance now cuts what the user hears: a clause plays by its receipts, or, while no
         clause's renderer was lost (a gone or stale receipt) with no receipt for a later clause since, one is still
         requested or estimated to play."""
-        playing = [c for c in utterance.clauses if self._playing(c)]
+        # The renderer plays clauses in order: one without a receipt before a clause that began playing no longer
+        # plays, as its receipts were lost or the renderer that came back never got it.
+        began = max((n for n, c in enumerate(utterance.clauses) if c.began), default=-1)
+        playing = [c for n, c in enumerate(utterance.clauses)
+                   if self._playing(c) and (c.played is not None or n > began)]
         if any(c.played is not None for c in playing):
             return True
         lost = [n for n, c in enumerate(utterance.clauses) if c.played == "unknown"]

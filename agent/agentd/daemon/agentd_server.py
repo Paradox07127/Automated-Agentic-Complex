@@ -425,6 +425,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._user_cut = set()  # cancel events of live lines the user cut: a key, 「停下」, new input or a switch
         self._turn_lock = threading.RLock()
         self._look = None  # request_id of the look the current turn waits for
+        self._looks = set()  # request_ids of implicit looks asked for under _turn_lock, which a stop withdraws
         # Guards short mouth.history reads/mutations and character swaps; not held during streaming.
         self._mouth_lock = threading.Lock()
         self._mouth_cv = threading.Condition()

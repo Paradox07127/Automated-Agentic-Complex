@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 import threading
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402,F401
@@ -373,6 +374,37 @@ class GuideTurnTest(test_server.FeedServerCase):
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
         _, wait, refused = self.server.character_agent.seen
         self.assertEqual((self.server.capture.observation(wait)["text"], refused), ("用户在看代码", None))
+
+    def test_a_stop_as_the_picture_is_asked_for_lets_no_picture_be_used_and_without_one_it_is(self):
+        capture, vision = self.server.capture, self.server.capture.vision
+        real_look = capture.look
+        for stopped in (False, True):
+            with self.subTest(stopped=stopped):
+                asked, stops = [], []
+
+                def look(*args, **kwargs):
+                    status, looked = real_look(*args, **kwargs)
+                    if stopped:  # the user's stop lands on another thread as the request is made
+                        stop = threading.Thread(target=self.server.cancel_turn, args=("client_cancel",))
+                        stop.start()
+                        stops.append(stop)
+                        self.server._line_cancel.wait(1.0)
+                    asked.append(looked.get("request_id"))
+                    return status, looked
+                self.client = self.server.guide.client = FakeClient(observed(lines=1, window_id=2))
+                seq = self.server.feed.seq
+                with patch.object(capture, "look", look):
+                    self.assertEqual(self.request("POST", "/say", {"text": "这个怎么弄", "look": True})[0], 202)
+                    self.assertTrue(wait_for(lambda: asked))
+                for stop in stops:
+                    stop.join(5)
+                [request_id] = asked
+                self.assertEqual(capture.image(request_id, 2, test_capture.png())[0], 404 if stopped else 202)
+                self.assertTrue(wait_for(lambda: not self.server._live_lines))
+                self.assertEqual(len(vision.images), 1, "only the look nobody stopped")
+                if stopped:
+                    self.assertEqual(capture.result(request_id), "cancelled")
+                self.assertEqual(len([i for i in self.server.feed.since(seq) if i["event"] == "request"]), 1)
 
     def test_a_press_on_an_excluded_window_agentd_never_saw_asks_for_no_picture(self):
         requests = self.press(FakeClient(observed(lines=1, window_id=5)), bundle_id=test_capture.KEYCHAIN["bundle_id"])

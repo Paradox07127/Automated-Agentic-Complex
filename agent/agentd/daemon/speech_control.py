@@ -396,9 +396,10 @@ class SpeechControlMixin:
                     self.tts_ensurer.request()  # the user is about to speak: a cold TTS starts now
                 if self.voice is not None:
                     self.voice.wake()
-            look = self._look if row["look"] else None
-            observation = look is not None and self.capture is not None \
-                and self.capture.cancel(look, "turn_cancelled")
+            looks = ({self._look, *self._looks} - {None}) if row["look"] else set()
+            if row["look"]:
+                self._looks.clear()
+            observation = self.capture is not None and any([self.capture.cancel(look, "turn_cancelled") for look in looks])
             return "cancelled", self.turn_generation, {"line": cut, "speech": bool(speech),
                                                        "observation": observation}
 
@@ -449,6 +450,8 @@ class SpeechControlMixin:
         if kind == "speech.failed":  # nothing reached /speech, so the feed carries this speech's end
             self.live.reached(speech_id, started=False)
             self.feed.publish("speech_failed", {"speech_id": speech_id, **attrs})
+            kind, attrs = "speech.finished", {"total_samples": 0, "failed": True, **attrs}
+        if kind == "speech.finished" and attrs.get("failed"):  # also one the TTS broke off after its first lines
             self._speech_failed = {"speech_id": speech_id, "reason": attrs.get("reason"), "at": now}
             self._tts_last = {"result": attrs.get("reason"), "at": now}
             turn = self.speech and self.speech.turn_of(speech_id)  # None: a relay agentd does not speak through
@@ -456,7 +459,6 @@ class SpeechControlMixin:
                 self._speech_failed_turns.append(turn)
                 host = self.speech.host if self.speech is not None else "unknown"
                 self.errors.record("speech_failed", f"{attrs.get('reason')} from {host}", turn_id=turn)
-            kind, attrs = "speech.finished", {"total_samples": 0, "failed": True, **attrs}
         elif kind == "speech.finished":
             self._tts_last = {"result": "cancelled" if attrs.get("cancelled") else "complete", "at": now}
         with self._speech_trace_lock:
