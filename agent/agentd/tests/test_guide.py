@@ -172,6 +172,38 @@ class GuideTurnTest(test_server.FeedServerCase):
         trace, _, refused = self.server.character_agent.seen
         self.assertEqual((refused, trace.get("snapshot_id"), self.client.calls), ("incognito", None, []))
 
+    SPOKEN = {"window_id": 5, "pid": 7}
+
+    def test_a_spoken_line_that_is_not_about_the_screen_reads_nothing_and_names_the_window_for_the_tool(self):
+        for text in ("现在几点了", "讲个笑话", "这周有什么安排", "那你呢", "What time is it?", "Tell me a joke",
+                     "what's on this week", "今何時ですか", "この前の話の続きをして"):
+            with self.subTest(text):
+                self.client = self.server.guide.client = FakeClient(observed(window_id=5))
+                seq = self.server.feed.seq
+                said, _ = self.look(text, source="voice", look_window=self.SPOKEN)
+                trace, wait, refused = self.server.character_agent.seen
+                self.assertEqual((said.get("command"), self.client.calls, wait, refused, trace.get("controls")),
+                                 (None, [], None, None, None))
+                self.assertEqual([i for i in self.server.feed.since(seq) if i["event"] == "request"], [])
+                self.assertEqual(trace["window_in_front"], self.SPOKEN)
+
+    def test_a_spoken_line_about_the_screen_reads_the_window_that_was_in_front_at_the_press(self):
+        for text in ("这个按钮是干什么的", "这里怎么弄", "屏幕上写的什么", "怎么导出成 PDF", "What does this button do?",
+                     "how do I export it", "read what's on my screen", "このボタンは何", "どうやって保存するの", "画面を見て"):
+            with self.subTest(text):
+                self.client = self.server.guide.client = FakeClient(observed(window_id=5))
+                self.look(text, source="voice", look_window=self.SPOKEN)
+                self.assertEqual([call[1]["target"] for call in self.client.calls], [{"pid": 7, "window_id": 5}])
+                self.assertIn("button 取消", self.server.character_agent.seen[0]["controls"])
+
+    def test_a_typed_line_with_an_attached_window_always_reads_it_and_a_refused_window_is_never_named(self):
+        self.client = self.server.guide.client = FakeClient(observed(window_id=5))
+        self.look("现在几点了", source="text", look_window=self.SPOKEN)
+        self.assertEqual(len(self.client.calls), 1)
+        self.server.capture.secure_input(True)
+        self.look("现在几点了", source="voice", look_window=self.SPOKEN)
+        self.assertNotIn("window_in_front", self.server.character_agent.seen[0])
+
     def press(self, client, **window):
         """屏幕识读's one press while screen awareness is off: agentd knows no focus window, the shell names the one in front."""
         capture = self.server.capture
@@ -240,6 +272,38 @@ class GuideTurnTest(test_server.FeedServerCase):
         self.assertEqual(server.character_agent.seen[0]["snapshot_id"], "snap-1")
         self.assertEqual((capture.windows, capture.focus(), capture.view(), list(capture.observations)),
                          (windows, focus, view, requests))
+
+
+class ActTest(unittest.TestCase):
+    """What an act frames, and what it waits for."""
+
+    def setUp(self):
+        FakeTimer.made, self.log = [], []
+        self.guide = Guide(lambda event, data: self.log.append([a["window_id"] for a in data["annotations"]]),
+                           timer=FakeTimer, sleep=lambda seconds: self.log.append(seconds))
+        self.guide.client = FakeClient(observed())
+        self.guide.client.call("desktop_observe", {})
+        self.told = []
+        self.guide.on_change(self.told.append)
+
+    def test_an_act_is_framed_then_drawn_and_never_waits_for_her(self):
+        self.guide.before_act("snap-1", "3")
+        self.assertEqual(self.log, [[42, 42], 0.35])
+        self.assertEqual((self.told[-1]["window_id"], self.told[-1]["act"]), (42, True))
+
+    def test_her_place_outlasts_its_box_while_she_is_on_her_way_and_a_clear_ends_it_at_once(self):
+        self.guide.before_act("snap-1", "3")
+        self.guide.arrived(self.told[-1], on_way=True)
+        self.guide.after_act()
+        FakeTimer.made[-1].fn()
+        self.assertEqual((self.log[-1], self.told[-1]["window_id"]), ([], 42))
+        self.guide.clear("user_spoke")
+        self.assertIsNone(self.told[-1])
+
+    def test_the_place_of_an_act_that_did_not_run_goes_at_once(self):
+        self.guide.before_act("snap-1", "3")
+        self.guide.after_act(ran=False)
+        self.assertIsNone(self.told[-1])
 
 
 if __name__ == "__main__":

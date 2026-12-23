@@ -288,7 +288,6 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.body_state = self.spatial.body_state
         self.guide.on_change(self.spatial.director.guided)
         self.spatial.director.arrived = self.guide.arrived
-        self.guide.attend(lambda: self.spatial.stage() != "offstage")
         self.guide.dress(lambda: chooser.pack.annotate if (chooser := self.spatial.chooser) is not None else None)
         self.registry.consumed = self.spatial.consumed
         self.registry.on_intent = self.spatial.motion_intent

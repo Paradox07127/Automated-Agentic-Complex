@@ -14,6 +14,7 @@ from brain.language import SUPPORTED, mismatch
 from brain.markers import MarkerStream, Unsounded, unsounded
 from character.binding import effective, motion_service_available
 from brain.parser import parse_command
+from brain.request_bounds import about_screen
 from character_agent.harness.transport import failure_detail
 from daemon.constants import LINE_ENTRIES
 from observation.facing_decisions import glance_yaw
@@ -151,6 +152,11 @@ class TurnsMixin:
                                    ("quote", quote), ("reply_to", reply_to)):
                     if value:
                         trace[key] = value
+                if source == "voice" and look_window and not look and not about_screen(text):
+                    target = self._controls_target(look_window) if self.capture is not None else None
+                    if target is not None:
+                        trace["window_in_front"] = target
+                    look_window = None
                 if look_window:
                     # the user's own ask names the window: read even while the screen intake is off, and nothing kept
                     trace['look_window'] = {k: look_window[k] for k in ("window_id", "pid") if k in look_window}

@@ -42,11 +42,11 @@ def _lease(key):
     return key.conversation_id or key.run_id
 
 
-def _point_at(guide, client, args, is_current):
+def _point_at(guide, client, args):
     if "element_id" in args:
-        guide.before_act(args["snapshot_id"], args["element_id"], client=client, is_current=is_current)
+        guide.before_act(args["snapshot_id"], args["element_id"], client=client)
     elif "x" in args and "y" in args:
-        guide.before_act(args["snapshot_id"], client=client, point=(args["x"], args["y"]), is_current=is_current)
+        guide.before_act(args["snapshot_id"], client=client, point=(args["x"], args["y"]))
     else:
         return False
     return True
@@ -149,7 +149,7 @@ class DesktopLeases:
                 if name == "desktop_show" or name == "desktop_act" and guide is not None:
                     validate(name, args)
                 if name == "desktop_act" and guide is not None:
-                    pointing = _point_at(guide, client, args, live)
+                    pointing = _point_at(guide, client, args)
                 if name in ("desktop_show", "desktop_act") and not live():
                     return tool_error("stopped" if is_current() else "run_cancelled")
                 if name == "desktop_show":
