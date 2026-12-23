@@ -68,7 +68,7 @@ export interface MotionGraph {
   chains: Record<string, GraphSeg[]>;
   poses?: Record<string, GraphPose>;
   /** The installed pack's `<id>@<version>#<overlay revision>`, which a structure proposal names. */
-  package_key?: string;
+  package_key: string;
   chains_edited?: boolean;
 }
 

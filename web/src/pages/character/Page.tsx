@@ -112,7 +112,7 @@ function BatchRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange:
 type Outcome = { removed: boolean; reason?: string; danger?: boolean; thrown?: boolean; sync?: boolean; changed?: boolean; unclean?: boolean; reported?: boolean };
 
 export function CharacterPage() {
-  const { t } = useTranslation(['character', 'common', 'features', 'motions']);
+  const { t } = useTranslation(['character', 'common', 'features']);
   const fb = useFeedback();
   const params = usePageParams();
   const row = params.get('row');
@@ -208,16 +208,11 @@ export function CharacterPage() {
   // A package installed over hers keeps her id: what the page read of her is read again, and the operator starts anew.
   const [replaced, setReplaced] = useState(0);
   const [imported, setImported] = useState(0);
-  // The dance page takes the place of 动作编排, whose unsaved edits would go with them.
-  const leave = (go: () => void) => {
-    if (!document.querySelector('[data-motion-graph] [data-unsaved]')) return go();
-    fb.ask({ title: t('motions:graph.leave.title'), danger: true, confirmLabel: t('operator.leave.confirm'), onConfirm: go });
-  };
   const packages = usePackageImport(fb.toast, (ids) => {
     refreshCharacters();
     if (ids.includes(cur)) setReplaced((n) => n + 1);
     else if (ids.length === 0) setImported((n) => n + 1);
-  }, { current: her, onSwitch: (c) => (switching ? fb.toast(t('heads.switching'), { severity: 'warning' }) : sw.request(c, cur, name)), leave });
+  }, { current: her, onSwitch: (c) => (switching ? fb.toast(t('heads.switching'), { severity: 'warning' }) : sw.request(c, cur, name)) });
   const handed = params.get('import');
   useEffect(() => {
     if (handed) packages.take(handed);

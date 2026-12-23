@@ -16,7 +16,7 @@ The most common use is to have her do [motions you imported](motions.md) on her 
 1. Open [Operator › Motions](app:character/motion).
 2. Click "Motion editor" to the right of the tabs. It fills the whole window.
 
-Click the back button at the top left, or press Esc, to leave. If you have unsaved changes, you are asked first; leaving throws them away.
+Click the back button at the top left, or press Esc, to leave. **There is no Save button**: each change takes effect and is stored at once, and she stays on the desktop.
 
 ## Read the graph
 
@@ -39,8 +39,7 @@ Only one group of motions is shown at a time; switch groups in the drop-down at 
 
 1. Choose a group in the drop-down at the top and click a trigger, such as "Idle tier 1".
 2. On the right, under "Candidate chains", choose your motion from "Add a Same-Posture Chain Start…". You can also drag a motion from the "Clip library" on the left onto the trigger.
-3. Adjust the weight. The bigger the number, the more often it is drawn; the percentage is shown next to it.
-4. Click "Save". When you see "Saved", it takes effect.
+3. Drag the slider under it towards "Rare" or "Often"; "Normal" is in the middle. You can also click the number and type 1 to 9. The percentage is shown next to the name. A trigger with only one chain has no slider, because it always draws that one.
 
 A trigger holds at most 64 chains and keeps at least one. If you don't want her to do one, click delete next to it. Items marked "Operator Suggestions" are motions the app thinks fit. Click "Accept" to add them, or "Ignore".
 
@@ -56,7 +55,7 @@ Click a motion box, and its settings appear on the right:
 | Hold | How long it stays, in seconds or loops. Only looping clips have it | Same as above |
 | Replace, Insert before | Swap out this clip, or add one before it. Not for the first clip | All clips |
 | Insert After | Add a clip with a similar pose after it | All clips |
-| What starts this chain | Change its weight in each trigger | Triggers you can change |
+| What starts this chain | Change how often it comes in each trigger | Triggers you can change |
 | When Any Pool Draws It | When off, no trigger draws it | Except the ones marked as base motions |
 | Remove from graph | Takes this chain out of the triggers you can change. The motion itself stays | |
 
@@ -66,32 +65,25 @@ Click the line between two boxes to see how many centimeters the poses differ: u
 
 ## Try it first
 
-- **A chain**: click any of its boxes and press play on the timeline below. The "Stage preview" on the left plays it. Unsaved changes show here.
+- **A chain**: click any of its boxes and press play on the timeline below. The "Stage preview" on the left plays it.
 - **A clip**: click "Preview alone".
-- **On the desktop**: click "Try on Desktop" at the top. Save your changes first; only then does the desktop show them.
+- **On the desktop**: click "Try on Desktop" at the top. A chain you just replaced, inserted into or gave a new hold can be tried this way only after the Operator next starts; when she does it on her own, it is already the new one.
 
-## Save and restore
+## Go back
 
-After you click "Save", one of two things happens, depending on what you changed:
+Use "Undo" and "Redo" at the top, step by step; each step is stored at once too. You can't undo after leaving this page, but you can still:
 
-| What you changed | When saving |
-| --- | --- |
-| Weights, the motions in a trigger, Blend in, switches | Takes effect at once |
-| Replace, insert, how long to hold | The Operator pack must be rebuilt; you are asked first. It usually takes 1 to 2 minutes, and she leaves the desktop for a while |
-
-Before saving, use "Undo" and "Redo" at the top to step back. After saving:
-
-- For triggers and Blend in, click "Reset to default" in their settings, then save.
+- For triggers and Blend in, click "Reset to default" in their settings.
 - For switches, flip them back.
 
-**To undo everything**: click "Restore" at the top. This button appears only after a rebuild, and it is hidden while you have unsaved changes: save or undo first. It undoes all replace, insert and hold changes at once, and takes 1 to 2 minutes to rebuild. Weights, triggers, Blend in and switches stay as they are, and imported motions are kept too.
+**To undo everything**: click "Restore" at the top. It undoes all replace, insert and hold changes at once; how often motions come, triggers, Blend in and switches stay as they are, and imported motions are kept too. The button appears only after one of these three was changed.
 
 > [!WARNING]
-> Changes that needed a rebuild can only be undone as a whole, not one step at a time. When you install another version of the Operator pack, replace, insert and hold changes also go back to what the Operator pack had. The import says so first.
+> If the Operator pack already had replace, insert or hold changes from before, new changes of this kind can't be undone step by step, only with "Restore". When you install another version of the Operator pack, they also go back to what the Operator pack had. The import says so first.
 
 ## A change wasn't accepted
 
-The app checks changes that need a rebuild before saving. If there is a problem, it doesn't rebuild, and "Check" opens on the right; the items marked "Refused" are the reason. Fix them and save again, or click "Undo" to step back. Weights, Blend in and switches you changed in the same go aren't affected; they are already saved.
+The app checks each replace, insert and hold change first. If it can't work, nothing is changed, and a message says why.
 
 | Message | Meaning |
 | --- | --- |
@@ -99,16 +91,16 @@ The app checks changes that need a rebuild before saving. If there is a problem,
 | …can’t get back to its starting stance at the end | The last clip ends in another pose. Add a clip after it that brings her back |
 | …would loop back on itself | The chain goes back to itself. Remove the repeated clip |
 | Game clips keep the game’s timing | Built-in clips can't change how long they hold |
-| The Operator pack changed after editing began | Motions were imported or deleted in the meantime. Discard these changes and start again |
+| Something else just changed the Operator pack | Motions were imported or deleted in the meantime. Make the change once more |
 
-"Check" also lists missing transitions and hard cuts. The Operator pack's own ones show up too; they don't stop you from saving.
+"Check" at the top lists missing transitions and hard cuts. The Operator pack's own ones show up too.
 
-If a message after saving says some "changes not applied", those items don't match the Operator; the others are saved. Open the matching box to see why.
+If a message says some "changes not applied", those items don't match the Operator; the others are saved. Open the matching box to see why.
 
 ## Common problems
 
 **Nothing happens when I drag**: read the message that pops up. If it says the starting pose doesn't match, a motion that starts standing can only go into a standing trigger.
 
-**"Save" can't be clicked**: there are no changes, or she isn't running or Operators are switching.
+**Nothing can be changed**: she isn't running, or Operators are switching.
 
 **It says the Operator pack has no motion graph yet**: this Operator pack is too old. Install a newer Operator pack.

@@ -85,13 +85,13 @@ test('a stored set whose notes no longer parse still loads its switches, pools a
   });
 });
 
-test('no character switch runs while a chain edit rewrites her package and she restarts, and no edit starts during a switch', async () => {
+test('a chain edit leaves her on the desktop, no character switch runs while it rewrites her package, and no edit starts during a switch', async () => {
   const proposal = { schema: 'endfield-motion-chain-proposal/v1', character: 'si', package_key: 'si@1.2.42#1', edits: [{ op: 'set', clip: 'A_think_loop', hold: 3 }] };
   await shell(async (f) => {
     assert.deepEqual(await f.call('avatar.motionChain.apply', proposal), { ok: true, character: 'si', version: '1.2.43' });
-    assert.deepEqual([f.held, f.switcher.held], [[true, true], false]);
+    assert.deepEqual([f.held, f.switcher.held], [[true], false]);
     f.switcher.busy = true;
     assert.equal(await f.call('avatar.motionChain.apply', proposal), 'busy');
-    assert.equal(f.held.length, 2);
+    assert.equal(f.held.length, 1);
   });
 });

@@ -27,7 +27,17 @@ const KINDS = new Set<string>(['event', 'tier', 'activity', 'intent', 'speech'])
 const LOCKED: Record<string, string> = labelTable(['activity', 'intent', 'speech'] as const, (id) => i18next.t(`motions:pool.locked.${id}`));
 
 const editable = (kind: PoolKind, key: string) => kind === 'event' || (kind === 'tier' && /^idle\.t\d+$/.test(key));
-export const asWeight = (w: number | null | undefined) => Math.min(100000, Math.max(1, Math.round(w ?? 1)));
+/** The weight stored for a motion drawn as often as the pack's weight 1, so that others can be rarer. */
+export const NORMAL = 100;
+/** A pack's weight as an override stores it. */
+export const asWeight = (w: number | null | undefined) => Math.min(100000, Math.max(1, Math.round((w ?? 1) * NORMAL)));
+/** The slider's scale: 5 is NORMAL, 1 a tenth of it, 9 ten times it. */
+export const OFTEN = { min: 1, normal: 5, max: 9 };
+export const oftenOf = (weight: number) => Math.min(OFTEN.max, Math.max(OFTEN.min, Math.round((OFTEN.normal + 4 * Math.log10(weight / NORMAL)) * 10) / 10));
+export const weightOf = (often: number) => Math.round(NORMAL * 10 ** ((often - OFTEN.normal) / 4));
+
+/** A stored pool in today's scale, whose smallest weight is 10; one saved with the pack's own numbers has smaller ones. */
+export const inScale = (pool: MotionPoolEntry[]): MotionPoolEntry[] => (pool.some((e) => e.weight < 10) ? pool.map((e) => ({ ...e, weight: asWeight(e.weight) })) : pool);
 
 export function poolsOf(g: MotionGraph, mg?: MotionGroups): Pool[] {
   const pools = new Map<string, Pool>();
@@ -65,7 +75,7 @@ function emptyPools(mg: MotionGroups, g: MotionGraph, have: Pool[]): Pool[] {
   return out;
 }
 
-/** The pack's pool as an override starts it: integer weights 1–100000. */
+/** The pack's pool as an override starts it. */
 export const packEntries = (p: Pool): MotionPoolEntry[] => p.entries.map((e) => ({ clip: e.clip, weight: asWeight(e.weight) }));
 
 export function candidates(g: MotionGraph, ix: GraphIndex, posture: string, have: MotionPoolEntry[]): string[] {

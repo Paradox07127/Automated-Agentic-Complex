@@ -20,7 +20,6 @@ export const pose = (dx: number) => Array.from({ length: 17 }, (_, i) => [dx, i 
 export const still = (dx: number) => ({ start: pose(dx), end: pose(dx) });
 
 export const click = (el: Element) => act(async () => void fireEvent.click(el));
-export const save = () => click(screen.getByRole('button', { name: '保存' }));
 
 export async function mount(toast: Toast = () => {}, o: { ask?: (s: ConfirmSpec) => void; offline?: boolean; switching?: boolean } = {}) {
   const view = render(
@@ -42,7 +41,6 @@ export const node = (name: string) => {
 };
 export const trigger = (name: string) => nodes().find((x) => x.getAttribute('aria-label') === `触发：${name}`)!;
 export const inspector = () => screen.getByRole('complementary', { name: '检视' });
-export const unsaved = () => document.querySelector('[data-unsaved]')?.textContent ?? '';
 
 export async function toView(title: string) {
   await click(screen.getByRole('button', { name: /^动作图分组/ }));

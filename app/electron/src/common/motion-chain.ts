@@ -4,22 +4,17 @@ import { SPEEDS, toolFailure } from './character.ts';
 import { i18n } from './i18n.ts';
 import { isKey, isObject, parseJson } from './json.ts';
 
-/** motion_tool's arguments for `chain`: `check` only checks the proposal, else it rebuilds the installed pack with it. */
-export function chainArgs(library: string, character: string, proposal: string, check: boolean): string[] {
-  return ['chain', '--library', library, '--character', character, '--proposal', proposal, ...(check ? ['--check'] : [])];
-}
-
 /** The tool's stderr, whose last line is the failure JSON except after a usage error or a crash. */
 export function chainFailure(stderr: string): BridgeFailure {
   const failure = toolFailure(stderr);
   return new BridgeFailure(failure.reason, failure.detail);
 }
 
-/** The tool's reply: a check's `{ok, problems, graph_changes}`, an apply's `{ok: true, character, version}`. A BridgeFailure
- *  for a line that is not JSON, since the caller answers any other error `failed`. */
-export function chainReply(line: string, check: boolean): Record<string, unknown> {
+/** The tool's reply, `{ok: true, character, version}`. A BridgeFailure for a line that is not JSON, since the caller answers any
+ *  other error `failed`. */
+export function chainReply(line: string): Record<string, unknown> {
   const reply = parseJson(line);
-  if (!isObject(reply) || (!check && reply.ok !== true)) throw new BridgeFailure('internal', `motion_tool printed no result: ${line}`);
+  if (!isObject(reply) || reply.ok !== true) throw new BridgeFailure('internal', `motion_tool printed no result: ${line}`);
   return reply;
 }
 

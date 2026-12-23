@@ -1,6 +1,7 @@
 // The fake bridge's motion settings: one override set per character, as native keeps them in config.json `motion_overrides`.
 import { MOTION_GRAPH } from '../../mock/motionGraph';
-import type { BridgeError, ChainCheck, ChainProposal, MotionAvatarOps, MotionChainOps, MotionOverrides } from '../protocol';
+import type { MotionGraph } from '../../pages/character/graph/graph';
+import type { BridgeError, MotionAvatarOps, MotionChainOps, MotionOverrides } from '../protocol';
 import { fakeModSettings } from './modSettings';
 
 const copy = (o: MotionOverrides): MotionOverrides => JSON.parse(JSON.stringify(o)) as MotionOverrides;
@@ -9,26 +10,37 @@ export const guardCharacter = (current: () => string) => (c: string) => {
   if (c !== current()) throw { code: 'character_changed', detail: `${c} is not the current character` } satisfies BridgeError;
 };
 
-/**
- * `avatar.motionChain`: check finds only clips the mock graph lacks and a replace or insert past its chain's end (lengths as the
- * mock graph has them, not as earlier edits leave them); apply always rebuilds.
- */
-const fakeMotionChain = (): MotionChainOps => ({
-  check: async (p: ChainProposal): Promise<ChainCheck> => {
-    const clips = new Set(MOTION_GRAPH.clips.map((c) => c.name));
-    const chains: Record<string, unknown[]> = MOTION_GRAPH.chains;
-    const problems = p.edits.flatMap((e, edit) => {
-      if (e.op === 'restore') return [];
-      if (!clips.has(e.clip)) return [{ edit, reason: `unknown_clip:${e.clip}` }];
-      if (e.op === 'set') return [];
-      const n = chains[e.chain]?.length ?? 0;
-      return e.index > (e.op === 'insert' ? n : n - 1) ? [{ edit, reason: 'bad_index' }] : [];
-    });
-    const changed = problems.length === 0 ? [...new Set(p.edits.flatMap((e) => ('chain' in e ? [e.chain] : [])))].sort() : [];
-    return { ok: problems.length === 0, problems, graph_changes: { chains_added: [], chains_removed: [], chains_changed: changed } };
-  },
-  apply: async (p) => ({ ok: true, character: p.character, version: '1.2.43' }),
-});
+/** `avatar.motionChain`: rewrites the mock graph's chains; it refuses only a clip the graph lacks. */
+function fakeMotionChain(): MotionChainOps {
+  const graph = MOTION_GRAPH as unknown as Pick<MotionGraph, 'clips' | 'edges' | 'chains' | 'package_key' | 'chains_edited'>;
+  const { chains, edges } = structuredClone(graph);
+  let version = 0;
+  return {
+    apply: async (p) => {
+      for (const e of p.edits) {
+        if (e.op === 'restore') {
+          Object.assign(graph, structuredClone({ chains, edges }));
+          continue;
+        }
+        const clip = graph.clips.find((c) => c.name === e.clip);
+        if (!clip) throw { code: 'chain_refused', detail: JSON.stringify([{ edit: 0, reason: `unknown_clip:${e.clip}` }]) } satisfies BridgeError;
+        if (e.op === 'set') {
+          for (const s of Object.values(graph.chains).flat()) if (s.clip === e.clip) s.hold_range_s = [e.hold, e.hold];
+          continue;
+        }
+        const segs = graph.chains[e.chain]!;
+        segs.splice(e.index, e.op === 'replace' ? 1 : 0, { clip: clip.name, length_s: clip.length_s ?? null, loop: !!clip.loop, blend_in_s: clip.blend_in_s ?? null });
+        const last = segs.at(-1)!.clip;
+        // agentd measures the way back; the mock goes back to the first stance.
+        if (!graph.edges.some((x) => x.from === last)) graph.edges.push({ from: last, to: graph.clips[0]!.name, kind: 'end', gap: null, blend_s: 0.25 });
+      }
+      graph.chains_edited = p.edits[0].op !== 'restore';
+      version += 1;
+      graph.package_key = `${p.package_key.split('#')[0]}#${version}`;
+      return { ok: true, character: p.character, version: '1.2.43' };
+    },
+  };
+}
 
 /** Takes every entry; `character` is the current character, and a call for another is refused. */
 export function fakeMotion(character: () => string): Omit<MotionAvatarOps, 'preview'> {

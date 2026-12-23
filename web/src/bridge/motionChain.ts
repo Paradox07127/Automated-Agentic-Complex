@@ -19,19 +19,6 @@ export interface ChainProposal {
   edits: ChainEdit[] | [ChainRestore];
 }
 
-/** `edit` is the index into `edits`; null for the whole proposal or a chain. `reason` may carry `:<clip>` or `:<a>><b>`. */
-export interface ChainProblem {
-  edit: number | null;
-  reason: string;
-}
-
-/** `avatar.motionChain.check`; `graph_changes` lists chain keys, all empty when there are problems. */
-export interface ChainCheck {
-  ok: boolean;
-  problems: ChainProblem[];
-  graph_changes: { chains_added: string[]; chains_removed: string[]; chains_changed: string[] };
-}
-
 /** `avatar.motionChain.apply`: the pack's new version. */
 interface ChainApplied {
   ok: true;
@@ -40,11 +27,9 @@ interface ChainApplied {
 }
 
 export interface MotionChainOps {
-  /** Checks the proposal against the installed pack; writes nothing. */
-  check(p: ChainProposal): Promise<ChainCheck>;
   /**
-   * Rebuilds the pack with the proposal and reloads her; resolves once she is back. Rejects with `stale`, `bad_proposal` or
-   * `chain_refused` (detail: the problems JSON), `busy`, `validate_failed`, `internal`, `invalid_args` or `not_implemented`.
+   * Writes the proposal into her pack; agentd takes it up while she stays on the desktop. Rejects with `stale`, `bad_proposal` or
+   * `chain_refused` (detail: a JSON list of problems, each `reason` maybe with `:<clip>` or `:<a>><b>`), `busy`, `validate_failed`, `internal`, `invalid_args` or `not_implemented`.
    */
   apply(p: ChainProposal): Promise<ChainApplied>;
 }

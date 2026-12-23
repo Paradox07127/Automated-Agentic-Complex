@@ -535,9 +535,6 @@
     "wore": "Switched the appearance to “{{name}}”",
     "wear": "Switching the appearance",
     "requesting": "Requesting the live preview",
-    "leave": {
-      "confirm": "Discard and Go"
-    },
     "tab": {
       "outfits": "Outfits",
       "show": "Layers",

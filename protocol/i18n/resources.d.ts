@@ -1186,9 +1186,6 @@ export interface Resources {
       "wore": "已切换外观为「{{name}}」",
       "wear": "切换外观",
       "requesting": "正在请求实时预览",
-      "leave": {
-        "confirm": "放弃并前往"
-      },
       "tab": {
         "outfits": "服装",
         "show": "分层",
@@ -3982,10 +3979,6 @@ export interface Resources {
     },
     "statusRow": {
       "label": "组件状态"
-    },
-    "stepper": {
-      "decrease": "{{label}}：减少",
-      "increase": "{{label}}：增加"
     }
   };
   "guide": {
@@ -4856,7 +4849,6 @@ export interface Resources {
         "stance_mismatch": "部分动作片段的姿态与动作池不一致"
       },
       "noPlay": "当前版本暂不支持桌面播放",
-      "noPackageKey": "无法读取角色包版本信息，无法校验或应用更改",
       "readGraphFailed": "读取动作图失败：{{reason}}",
       "noGraph": "该角色包尚未生成动作图，请重新构建角色包",
       "readGroupsFailed": "读取动作池失败：{{reason}}",
@@ -4880,12 +4872,6 @@ export interface Resources {
     "chainDetail": {
       "whenDrawn": "所有动作池触发时",
       "switchLabel": "所有动作池触发「{{name}}」时"
-    },
-    "editBar": {
-      "noChanges": "当前无修改",
-      "rebuild": "重建",
-      "confirmRebuild_other": "将使用当前 {{count}} 处修改重新构建角色包，并在构建完成后重新加载角色。",
-      "confirmWait": "构建完成后{{ta}}会暂时离开桌面并重新加载，之后按新动作链运行。"
     },
     "strip": {
       "noBack": "不回站姿"
@@ -4912,7 +4898,6 @@ export interface Resources {
     },
     "pool": {
       "adjusted": "上次保存未生效：{{reason}}",
-      "weight": "「{{name}}」的权重",
       "addLabel": "向「{{name}}」添加动作链",
       "noCandidates": "无可用的同姿态动作链起始项",
       "add": "添加同姿态动作链起始项…",
@@ -5019,8 +5004,8 @@ export interface Resources {
       }
     },
     "reasons": {
-      "bad_proposal": "提案无效：格式错误、角色不符或未包含任何修改。请放弃本次修改后重新编辑",
-      "stale": "角色包在编辑后已发生变更，请放弃本次修改后重新编辑",
+      "bad_proposal": "提案无效：格式错误、角色不符或未包含任何修改。请再改一次",
+      "stale": "角色包刚被别处改过，已重新读取，请再改一次",
       "bad_edit": "该处修改的格式无效",
       "unknown_clip": "角色包中不存在动作片段 {{x}}",
       "unknown_chain": "角色包中不存在以 {{x}} 起始的动作链",
@@ -5041,15 +5026,10 @@ export interface Resources {
       "resting_loop": "{{x}} 是动作结束后停留的站姿，会一直播放，后面不能再接动作，也不能设保持时长"
     },
     "failures": {
-      "chain_refused": "角色包未接受该项修改，具体原因列在「检查」里",
       "busy": "角色切换中或另一项导入尚未完成，请稍后再试",
-      "validate_failed": "重建后的角色包没有通过检查，原角色包未做任何修改。请再试一次，仍失败请复制诊断信息",
-      "invalid_args": "这次修改没能提交，内容格式不对。请放弃当前修改后重新编辑；重复出现请复制诊断信息",
+      "validate_failed": "改过的角色包没有通过检查，原角色包未做任何修改。请再试一次，仍失败请复制诊断信息",
+      "invalid_args": "这次修改没能提交，内容格式不对。请再改一次；重复出现请复制诊断信息",
       "not_implemented": "当前版本暂不支持修改动作链结构"
-    },
-    "chainEdit": {
-      "stale": "角色包在编辑后已变更，请放弃当前修改后重新编辑",
-      "applied": "已应用到角色包（版本 {{version}}）"
     },
     "graph": {
       "title": "动作编排",
@@ -5058,11 +5038,12 @@ export interface Resources {
       "viewLabel": "动作图分组",
       "undo": "撤销",
       "redo": "重做",
-      "unsaved_other": "未保存 {{count}} 处",
       "check": "检查",
       "problems_other": "问题",
       "play": "桌面试播",
       "playPick": "请先在图中选择一条动作链",
+      "playLater": "这条链刚改过，桌面试播要等角色下次启动才会用新的。先在底下的时间轴播放",
+      "refused": "没有改成：{{reason}}",
       "noCharacter": "无可编辑的角色：当前桌面没有正在使用的角色",
       "library": "片段库",
       "search": "搜索片段或触发",
@@ -5099,7 +5080,8 @@ export interface Resources {
         "rest": "休息",
         "unwired": "未接入动作图的片段"
       },
-      "more_other": "还有 {{count}} 项，可输入名称搜索",
+      "expand_other": "展开其余 {{count}} 个",
+      "less": "收起",
       "inspector": "检视",
       "trigger": "触发",
       "triggerLabel": "触发：{{name}}",
@@ -5111,6 +5093,12 @@ export interface Resources {
       "inChain": "「{{name}}」已存在于当前动作链中",
       "wrongPose": "「{{name}}」的起始姿态与「{{pool}}」不匹配",
       "draws": "触发候选链",
+      "often": {
+        "label": "「{{pool}}」中「{{name}}」出现多少",
+        "rare": "少见",
+        "normal": "平常",
+        "common": "常见"
+      },
       "remove": "移除「{{name}}」",
       "origin": {
         "game": "游戏片段",
@@ -5131,7 +5119,6 @@ export interface Resources {
       "swap": "替换或前插",
       "insertBefore": "前插",
       "follow": "可衔接片段",
-      "weightIn": "「{{pool}}」中「{{name}}」的抽取权重",
       "gap": "缺过渡",
       "gapNote": "补齐过渡前，{{ta}}衔接至「{{name}}」时将直接跳切。",
       "fixes": "可用过渡片段",
@@ -5156,29 +5143,18 @@ export interface Resources {
       },
       "sev": {
         "gap": "缺过渡",
-        "hard": "跳切",
-        "refused": "未通过"
+        "hard": "跳切"
       },
       "hardSub": "姿态偏差 {{gap}} cm，衔接时将跳切",
       "gapSub": "姿态无法衔接，请补充过渡片段",
       "checkSum": "{{gaps}} 处缺过渡 │ {{hard}} 处跳切",
       "closeCheck": "关闭检查",
       "fine_other": "其余 {{count}} 处衔接正常",
-      "leave": {
-        "title": "放弃未保存的改动？",
-        "note_other": "还有 {{count}} 处更改尚未保存，离开后将丢失。",
-        "confirm": "放弃并返回"
-      },
       "restore": {
         "button": "恢复原样",
         "title": "恢复角色包原样？",
-        "note": "替换、插入和保持的改动会全部撤掉，且无法找回。权重、触发、进入混合和开关不变，你导入的动作也会保留。重建完成后{{ta}}会暂时离开桌面并重新加载。",
-        "confirm": "恢复",
-        "done": "动作链已恢复为角色包原样"
-      },
-      "rebuild": {
-        "title": "保存并重建角色包",
-        "changes_other": "改动 {{count}} 条链：{{names}}"
+        "note": "替换、插入和保持的改动会全部撤掉。离开这一页后就无法找回。出现多少、触发、进入混合和开关不变，你导入的动作也会保留。",
+        "confirm": "恢复"
       },
       "timeline": "时间轴",
       "unknownTime": "未知",
@@ -5205,7 +5181,6 @@ export interface Resources {
       "frameTimed_other": "动作链 · {{count}} 段 · 约 {{time}}",
       "segCount_other": "{{count}} 段",
       "libLength": "{{n}}s",
-      "moreTrig_other": "还有 {{count}} 个",
       "tl": {
         "stage": "舞台预览",
         "stageTag": "{{name}} · {{role}}",
@@ -5255,7 +5230,7 @@ export interface Resources {
       "bySec": "秒数",
       "byLoop": "圈数",
       "drawnBy": "谁会触发这条链",
-      "gameNote": "游戏片段保留游戏自己的长度、速度、混合和停留时长。这里只能改这条链被抽中的权重。",
+      "gameNote": "游戏片段保留游戏自己的长度、速度、混合和停留时长。这里只能改这条链出现多少。",
       "ownNote": "混合只在两边姿势本来就接得上时起作用；接不上的地方照样要补过渡，不会用混合糊过去。",
       "previewOne": "单独预览",
       "removeChain": "从图里拿掉",

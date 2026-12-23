@@ -61,7 +61,6 @@
     "avatar.motionOverrides.get": {"on": ["main"]},
     "avatar.motionOverrides.set": {"on": ["main"]},
     "avatar.playChain": {"on": ["main"]},
-    "avatar.motionChain.check": {"on": ["main"]},
     "avatar.motionChain.apply": {"on": ["main"]},
     "avatar.modSettings.get": {"on": ["main"]},
     "avatar.modSettings.set": {"on": ["main"]},

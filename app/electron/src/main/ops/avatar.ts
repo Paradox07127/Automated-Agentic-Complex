@@ -9,7 +9,7 @@ import type { ActionPlayed, ActionRow, Stats } from '../../common/c3.ts';
 import { decodePlaylist, motionID, SPEEDS } from '../../common/character.ts';
 import { isObject } from '../../common/json.ts';
 import { modValues } from '../../common/looks.ts';
-import { chainArgs, chainFailure, chainRefused, chainRejected, chainReply, playChainArg } from '../../common/motion-chain.ts';
+import { chainFailure, chainRefused, chainRejected, chainReply, playChainArg } from '../../common/motion-chain.ts';
 import {
   loadOverrides, overridesArg, overridesEmpty, storeOverrides,
 } from '../../common/motion-overrides.ts';
@@ -23,7 +23,7 @@ import {
 import { playChain } from '../renderer/play-chain.ts';
 import type { PageOps, OpsContext } from './context.ts';
 import { watch } from './events.ts';
-import { holdingMotions, listed, reloadAvatar } from './holding.ts';
+import { holdingMotions, listed } from './holding.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** What the ops need of the host link. */
@@ -210,33 +210,6 @@ export function avatarOps(ctx: OpsContext): PageOps {
     return id;
   };
 
-  /** `motion_tool.py chain` with the proposal in a temporary file. */
-  const runChain = async <T>(proposal: Record<string, unknown>, character: string, check: boolean): Promise<T> => {
-    const library = ctx.library!;
-    const file = join(tmpdir(), `agentic-complex-motion-chain-${randomUUID()}.json`);
-    writeFileSync(file, JSON.stringify(proposal));
-    try {
-      const { last, status, stderr } = await library.runTool('motion_tool.py', chainArgs(dirname(library.catalog!), character, file, check));
-      if (status !== 0) throw chainFailure(stderr);
-      return chainReply(last, check) as T;
-    } finally {
-      rmSync(file, { force: true });
-    }
-  };
-
-  const motionChain = <T>(check: boolean) => async ([proposal]: unknown[]): Promise<T> => {
-    // The tool refuses a proposal that breaks its shape or names a clip she lacks.
-    if (!isObject(proposal)) throw new BridgeFailure('invalid_args', '{schema, character, package_key, edits}');
-    const link = ctx.avatar, sw = ctx.switcher;
-    if (!ctx.library?.catalog || !link || !sw) throw new BridgeFailure('failed', NO_LINK());
-    if (check) return runChain<T>(proposal, characterOrFail(), true);
-    return holdingMotions(link, sw, async (character) => {
-      const applied = await runChain<T>(proposal, character, false);
-      await reloadAvatar(ctx, link);
-      return applied;
-    });
-  };
-
   return {
     'avatar.details': () => avatarDetails(host()),
     'avatar.setVisible': ([visible]) => {
@@ -403,8 +376,25 @@ export function avatarOps(ctx: OpsContext): PageOps {
       if (end.played.phase === 'rejected') throw chainRejected(end.played.reason ?? '');
       return null;
     },
-    'avatar.motionChain.check': motionChain<OpAnswer<'avatar.motionChain.check'>>(true),
-    'avatar.motionChain.apply': motionChain<OpAnswer<'avatar.motionChain.apply'>>(false),
+    'avatar.motionChain.apply': async ([proposal]) => {
+      // The tool refuses a proposal that breaks its shape or names a clip she lacks.
+      if (!isObject(proposal)) throw new BridgeFailure('invalid_args', '{schema, character, package_key, edits}');
+      const { library, avatar: link, switcher: sw } = ctx;
+      if (!library?.catalog || !link || !sw) throw new BridgeFailure('failed', NO_LINK());
+      // agentd draws from the new pack by itself and names every clip it asks for, so the renderer goes on.
+      return holdingMotions(link, sw, async (character) => {
+        const file = join(tmpdir(), `agentic-complex-motion-chain-${randomUUID()}.json`);
+        writeFileSync(file, JSON.stringify(proposal));
+        try {
+          const { last, status, stderr } = await library.runTool('motion_tool.py',
+            ['chain', '--library', dirname(library.catalog!), '--character', character, '--proposal', file]);
+          if (status !== 0) throw chainFailure(stderr);
+          return chainReply(last) as unknown as OpAnswer<'avatar.motionChain.apply'>;
+        } finally {
+          rmSync(file, { force: true });
+        }
+      });
+    },
     'avatar.playPlaylist': async ([value]) => {
       const start = asObject(value)?.start ?? 0;
       if (typeof start !== 'number' || !Number.isInteger(start) || start < 0) {
