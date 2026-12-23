@@ -68,6 +68,18 @@ class HistoryTest(unittest.TestCase):
         hits = self.history.search("部署", "aster", 5)
         self.assertEqual([hit["user_text"] for hit in hits], ["帮我部署一下服务"])
 
+    def test_find_lists_the_turns_with_every_word_and_their_topics_newest_first(self):
+        first = self.history.conversations.active
+        self.add("帮我部署一下服务", "好的")
+        second = self.history.conversations.create()["id"]
+        self.history.record(turn_id="t-late", source="text", character_id="aster", persona_revision="abc", user_text="服务呢",
+                            reply="部署好了", state="completed", started_at=self.now, conversation_id=second)
+        self.add("部署", "好了", character_id="voice_a_alt")
+        self.add("服务很慢", "嗯")
+        self.assertEqual([(t["turn_id"], t["conversation_id"]) for t in self.history.find("部署 服务", "aster")],
+                         [("t-late", second), ("t-帮我部署一下服务", first)])
+        self.assertEqual(self.history.find("!?", "aster"), [])
+
     def test_clear_keeps_the_task_of_a_tasks_page_job_still_open_and_deletes_a_conversations_ended_one(self):
         from character_agent.services.jobs import JobStore
         from personal.memory import Memory

@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.parse import quote
 
 import support
 from api.handler import Handler
@@ -25,7 +26,7 @@ from route_registry import REGISTRY
 
 # A minimal request each user_data route answers with its own handler.
 QUERIES = {"DELETE /memory": "?scope=all", "DELETE /memory/facts/:fact_id": "?expected_version=1&cascade=",
-           "DELETE /observation": "?range=15m"}
+           "DELETE /observation": "?range=15m", "GET /history": "?character=aster&q=" + quote("乌龙茶")}
 BODIES = {"POST /memory/facts": {"text": "喜欢乌龙茶"}, "POST /memory/facts/:fact_id/confirm": {"expected_version": 1},
           "POST /memory/facts/:fact_id/reject": {"expected_version": 1}, "PUT /memory/paused": {"paused": True},
           "PUT /memory/facts/:fact_id/locked": {"locked": True},

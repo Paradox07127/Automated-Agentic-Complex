@@ -338,7 +338,7 @@ RECALL_LINE = "刚才那个网页说了什么"  # asks for the page read before 
 # What the app, her model and an outside agent read of what was observed; the blacklist page itself lists the entries.
 LISTS_READS = ("/observation/state",
                "/observation/sources", "/observation/briefs", "/task-understanding", "/episodes", "/brief/day",
-               "/history", "/trace/events", "/memory/export", "/memory/tasks", "/memory/sessions")
+               "/trace/events", "/memory/export", "/memory/tasks", "/memory/sessions")
 
 
 class Watched(World):

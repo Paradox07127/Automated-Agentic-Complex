@@ -12,7 +12,7 @@ from infra.platform import lock_file
 from personal.memory import CHARACTER_OWNER_PREFIX, SOURCES, CascadeChanged, VersionConflict
 from infra.store import checkpoint
 from motion.performer import TRIED_DIR
-from api.views import _add_guide_actions, _fact_text
+from api.views import _fact_text
 
 NO_MEMORY = {"error": "no_memory", "detail": "记忆没有开启"}
 
@@ -23,17 +23,13 @@ def _character_id(value):
 
 class MemoryMixin:
     def _history(self):
+        """What the user and one character said that holds every word of q."""
         query = parse_qs(urlparse(self.path).query)
         history = self.server.stored_history()
         if history is None:
             return self.json(503, NO_HISTORY)
-        try:
-            before = int(query["before"][0]) if "before" in query else None
-            turns, after = history.page(before, int(query.get("limit", ["50"])[0]))
-        except ValueError:
-            return self.json(400, {"error": "invalid_cursor"})
-        _add_guide_actions(self.server, turns)
-        self.json(200, {"turns": turns, "next": after})
+        character = query.get("character", [self.server.character])[0]
+        self.json(200, {"turns": history.find(query.get("q", [""])[0], character)})
 
     def _memory_read(self):
         url = urlparse(self.path)

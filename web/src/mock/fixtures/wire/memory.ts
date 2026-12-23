@@ -1,8 +1,7 @@
-// Memory, episodes, attention and history as agentd sends them.
-import type { WireAttention, WireEpisode, WireFact, WireTurn } from '../../../domain/wire';
+// Memory, episodes and attention as agentd sends them.
+import type { WireAttention, WireEpisode, WireFact } from '../../../domain/wire';
 import { at, atS, DAY, isoAt, NOW, TODAY } from '../clock';
-import { CHARACTER, E1, E2, E3, E4, E5, F1, F2, F3, F4, F5, F6, F7, F8 } from '../ids';
-import { wireTurn } from './chat';
+import { E1, E2, E3, E4, E5, F1, F2, F3, F4, F5, F6, F7, F8 } from '../ids';
 
 const DAY_S = DAY / 1000;
 const daysAgoS = (n: number, h = 12, m = 0) => atS(h, m) - n * DAY_S;
@@ -191,18 +190,3 @@ export const WIRE_ATTENTION_DOMAIN: WireAttention = {
     { key: 'docs.swift.org', seconds: 4 * 60 },
   ],
 };
-
-const hist = (n: number, source: string, user_text: string, reply: string, started_at: number, character_id = CHARACTER): WireTurn => ({
-  ...wireTurn(null, n, `turn-${n}`, source, user_text, reply, started_at, started_at + 8),
-  character_id,
-  raw_reply: null,
-});
-
-/** `GET /history` turns, newest first (`{turns, next}`). */
-export const WIRE_HISTORY: WireTurn[] = [
-  hist(309, 'text', '顺便查下 HostLink 断线是哪次提交引入的？', '初步看是 10-27 那组改 HostLink 心跳超时的提交……', atS(14, 29)),
-  hist(305, 'text', '按项目分组，不要按日期。', '好，我按目录把提交归到 4 个项目里重写。', atS(14, 22)),
-  hist(288, 'voice', '下午三点提醒我交报销单', '好，15:00 提醒你交报销单。', atS(13, 5)),
-  hist(271, 'text', 'HostLink 又断了，帮我看看日志。', '日志里 11:38 心跳连续 3 次超时，之后重连成功……', atS(11, 40)),
-  hist(240, 'text', '今天先到这', '好，明天见。', atS(21, 14) - DAY_S, 'voice_a'),
-];

@@ -1,4 +1,4 @@
-import type { WireEpisode, WireFact, WireTurn } from '../domain/wire';
+import type { WireEpisode, WireFact } from '../domain/wire';
 import { isoWithOffset } from '../domain/units';
 import type { MockResponse, MockRoute } from './types';
 import { bad, obj, ok } from './respond';
@@ -8,10 +8,8 @@ import {
   NOW,
   WIRE_ATTENTION_APP,
   WIRE_ATTENTION_DOMAIN,
-  WIRE_CONVERSATIONS,
   WIRE_EPISODES,
   WIRE_FACTS,
-  WIRE_HISTORY,
   WIRE_MEMORY_PAUSED,
   isoAt,
   TODAY,
@@ -96,9 +94,6 @@ function evidenceOf(e: WireEpisode) {
   };
 }
 
-/** Two of the history rows belong to the first conversation, so「打开所属对话」has somewhere to go. */
-const HISTORY: WireTurn[] = WIRE_HISTORY.map((t, i) => (i < 2 ? { ...t, conversation_id: WIRE_CONVERSATIONS[0]?.id ?? null } : t));
-
 /** The memory page's own demos (`#/memory…`) read the prototype set; ⌘K on other pages and unit tests keep the shared fixtures,
  *  but 主页's `demo=palette` the facts the mockup's ⌘K finds for 「周报」. */
 type SetKey = 'base' | 'v31' | 'sparse' | 'palette';
@@ -122,7 +117,6 @@ const wireFacts = (rows: WireFact[]): WireFact[] => [
   ...rows.filter((f) => f.state === 'candidate'),
 ];
 export let paused = WIRE_MEMORY_PAUSED;
-let historyCleared = false;
 let newIds = 0;
 /** The user was away while the full test run went (the fixture's 12:00–13:10 afk span). */
 const AWAY_EPISODE: WireEpisode = { id: Math.max(...WIRE_EPISODES.map((e) => e.id)) + 1, start: isoAt(12, 10), end: isoAt(13, 5), title: '终端跑完整测试', apps: ['Terminal'] } as unknown as WireEpisode;
@@ -228,7 +222,6 @@ export const routes: MockRoute[] = [
       // memory.py `clear`: owner as in GET /memory; the count is facts, not their versions.
       const gone = scope === 'history' ? [] : ownedBy(owner).filter((f) => scope === 'all' || (f.kind !== 'name' && f.kind !== 'birthday'));
       setFacts(facts().filter((f) => !gone.includes(f)));
-      historyCleared ||= scope !== 'facts';
       return ok({ facts_deleted: gone.length });
     },
   },
@@ -248,16 +241,6 @@ export const routes: MockRoute[] = [
     handler: ({ params }) => {
       const run = runDetail(params.id ?? '') ?? v31RunDetail(params.id ?? '');
       return run ? ok(run) : bad('unknown_memory_run', 404);
-    },
-  },
-  {
-    method: 'GET',
-    path: '/history',
-    handler: ({ query }) => {
-      const limit = Number(query.get('limit') ?? '50');
-      const before = query.get('before');
-      const rows = (historyCleared ? [] : HISTORY).filter((t) => before == null || t.id < Number(before));
-      return ok({ turns: rows.slice(0, limit), next: rows.length > limit ? (rows[limit - 1]?.id ?? null) : null });
     },
   },
   {

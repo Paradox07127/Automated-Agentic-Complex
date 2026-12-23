@@ -163,7 +163,7 @@ class UnfinishedTurnTest(HistoryServerCase):
 
     def turns(self):
         return [(t["turn_id"], t["user_text"], t["reply"], t["raw_reply"], t["state"])
-                for t in self.request("GET", "/history")[1]["turns"]]
+                for t in self.server.history.page()[0]]
 
     def hold_reply(self, text, **body):
         """A /say whose reply stops after its first chunk, which ends a clause; its line_id."""
@@ -184,11 +184,11 @@ class UnfinishedTurnTest(HistoryServerCase):
         self.assertTrue(wait_for(lambda: (text, reply) in [(r["user_text"], r["reply"]) for r in self.rows()]))
 
     def listed(self):
-        """What the page reads: /history, the active conversation's turns and the conversation list's entries."""
+        """What the page reads: the active conversation's turns and the conversation list's entries."""
         active = self.server.history.conversations.active
         entries = [{k: c[k] for k in ("id", "turn_count", "preview", "updated_at")}
                    for c in self.request("GET", "/conversations")[1]["conversations"]]
-        return (self.request("GET", "/history")[1], self.request("GET", f"/conversations/{active}/turns")[1], entries)
+        return (self.request("GET", f"/conversations/{active}/turns")[1], entries)
 
     def test_a_turn_in_progress_changes_nothing_the_page_lists(self):
         self.line("第一句")
@@ -198,7 +198,7 @@ class UnfinishedTurnTest(HistoryServerCase):
         self.assertEqual(self.listed(), before)
         self.assertIsNone(self.server.history.conversations.turn(self.server.history.conversations.active, line_id))
         self.finish_reply()
-        self.assertEqual([(t["turn_id"], t["state"]) for t in self.request("GET", "/history")[1]["turns"]][0],
+        self.assertEqual([(t["turn_id"], t["state"]) for t in self.server.history.page()[0]][0],
                          (line_id, "completed"))
 
     def test_a_turn_whose_run_fails_is_listed_failed_with_her_words(self):

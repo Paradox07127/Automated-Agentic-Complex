@@ -582,7 +582,8 @@ class C6SchemaTest(unittest.TestCase):
         self.assertEqual(status, 202)
         self.paths = {"/diag/observations/:request_id": f"/diag/observations/{request_id}",
                       "/integration/reminders/:request_id": f"/integration/reminders/{proposal['request_id']}",
-                      "/integration/memory": "/integration/memory?q=" + quote("回答先给结论")}
+                      "/integration/memory": "/integration/memory?q=" + quote("回答先给结论"),
+                      "/history": "/history?q=" + quote("你好")}
 
     def test_user_coarse_fixtures(self):
         policy = Path(self.tmp.name) / "privacy.json"

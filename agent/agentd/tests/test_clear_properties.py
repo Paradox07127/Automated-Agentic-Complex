@@ -54,7 +54,7 @@ RANGES = {"15m": 900, "1h": 3600}  # DELETE /observation?range=
 AGES = (60, 1800, 5400)  # seconds before now an observation or summary is from: inside 15m, inside 1h, before both
 QUIET = 3600  # seconds: a conversation this quiet is read by her next memory extraction
 # what the app reads; with the feed a reconnecting client is replayed and the window her next line is written with
-READS = ("/history", "/memory", "/memory/tasks", "/memory/export", "/desktop/inbox", "/stack", "/episodes",
+READS = ("/memory", "/memory/tasks", "/memory/export", "/desktop/inbox", "/stack", "/episodes",
          "/trace/events", "/trace/turns", "/conversations", "/agent/runs", "/memory/runs", "/agent/goals",
          "/agent/tasks", "/agent/deliveries", "/attention/summary", "/task-understanding", "/observation/state",
          "/observation/briefs", "/tasks", "/memory/sessions")

@@ -14,14 +14,14 @@ const DAY_S = DAY / 1000;
 
 const HISTORY: Record<string, WireTurn[]> = {
   [C2]: [
-    wireTurn(C2, 198, 'tr198', 'text', 'HostLink 重连要多久？', '从断开到重连成功平均 2.4 s，最长一次 6.1 s。', atS(10, 42), atS(10, 43)),
-    wireTurn(C2, 199, 'tr199', 'text', '断线前后 CPU 有异常吗？', '没有，断线前后 CPU 都在 12% 上下。', atS(10, 55), atS(10, 56)),
-    wireTurn(C2, 200, 'tr200', 'text', '把重连日志的级别调到 debug。', '已改为 debug，下次断线会记下每次握手。', atS(11, 5), atS(11, 6)),
-    wireTurn(C2, 201, 'tr201', 'text', 'HostLink 又断了，帮我看看日志。', '日志里 11:38 心跳连续 3 次超时，之后重连成功。超时阈值是 1.5 s，网络抖动时偏紧。', atS(11, 38), atS(11, 40)),
+    wireTurn(198, 'tr198', 'text', 'HostLink 重连要多久？', '从断开到重连成功平均 2.4 s，最长一次 6.1 s。', atS(10, 42), atS(10, 43)),
+    wireTurn(199, 'tr199', 'text', '断线前后 CPU 有异常吗？', '没有，断线前后 CPU 都在 12% 上下。', atS(10, 55), atS(10, 56)),
+    wireTurn(200, 'tr200', 'text', '把重连日志的级别调到 debug。', '已改为 debug，下次断线会记下每次握手。', atS(11, 5), atS(11, 6)),
+    wireTurn(201, 'tr201', 'text', 'HostLink 又断了，帮我看看日志。', '日志里 11:38 心跳连续 3 次超时，之后重连成功。超时阈值是 1.5 s，网络抖动时偏紧。', atS(11, 38), atS(11, 40)),
   ],
-  [C3]: [wireTurn(C3, 181, 'tr181', 'text', '十月的开销先按类别归一下。', '好的，我先读 10 月账单，按餐饮、交通、订阅和其他四类归类。', atS(9, 10), atS(9, 12))],
-  [C4]: [wireTurn(C4, 121, 'tr121', 'text', 'Metal 帧率在 120 Hz 下掉到 90 多，帮我看看。', '主要耗时在阴影 pass，降一级阴影分辨率后 p95 回到 7.9 ms。', atS(16, 2) - 2 * DAY_S, atS(16, 5) - 2 * DAY_S)],
-  [C5]: [wireTurn(C5, 61, 'tr61', 'text', '搬家要准备什么，列个清单。', '按「搬家前一周 / 前一天 / 当天」三段列好了，放在对话里。', atS(20, 38) - 8 * DAY_S, atS(20, 40) - 8 * DAY_S)],
+  [C3]: [wireTurn(181, 'tr181', 'text', '十月的开销先按类别归一下。', '好的，我先读 10 月账单，按餐饮、交通、订阅和其他四类归类。', atS(9, 10), atS(9, 12))],
+  [C4]: [wireTurn(121, 'tr121', 'text', 'Metal 帧率在 120 Hz 下掉到 90 多，帮我看看。', '主要耗时在阴影 pass，降一级阴影分辨率后 p95 回到 7.9 ms。', atS(16, 2) - 2 * DAY_S, atS(16, 5) - 2 * DAY_S)],
+  [C5]: [wireTurn(61, 'tr61', 'text', '搬家要准备什么，列个清单。', '按「搬家前一周 / 前一天 / 当天」三段列好了，放在对话里。', atS(20, 38) - 8 * DAY_S, atS(20, 40) - 8 * DAY_S)],
 };
 
 const archived = (id: string, title: string, days: number): WireConversation => ({
@@ -56,8 +56,7 @@ const ROWS: WireConversation[] = [
   ...OTHER_CONVS,
 ].map((c) => ({ ...c, preview: previewOf(TURNS[c.id], c.preview) }));
 
-/** history.py Conversations `turns` rows: history.py COLUMNS, without the conversation_id a /history row adds. */
-const asTurn = ({ conversation_id: _c, ...t }: WireTurn): WireTurn => ({ ...t, raw_reply: t.raw_reply ?? null });
+const asTurn = (t: WireTurn): WireTurn => ({ ...t, raw_reply: t.raw_reply ?? null });
 
 /** A line agentd took: the fake bridge streams its reply on the feed. */
 interface SaidLine {
@@ -145,6 +144,19 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
         // history.py Conversations list(): pinned first, then newest.
         const listed = current.rows.filter((c) => c.character_id === character).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated_at - a.updated_at);
         return ok({ conversations: listed.map((c) => shown(current, c)), busy: busyFor(current, character), character });
+      },
+    },
+    {
+      method: 'GET',
+      path: '/history',
+      handler: ({ query }) => {
+        // history.py `find`: every word, newest first, 20 at most.
+        const words = (query.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+        const hits = Object.entries(turns).flatMap(([conversation_id, rows]) =>
+          rows
+            .filter((t) => t.character_id === query.get('character') && words.every((w) => `${t.user_text} ${t.reply}`.toLowerCase().includes(w)))
+            .map((t) => ({ turn_id: t.turn_id, conversation_id, user_text: t.user_text, reply: t.reply, started_at: t.started_at })));
+        return ok({ turns: words.length ? hits.sort((a, b) => b.started_at - a.started_at).slice(0, 20) : [] });
       },
     },
     {

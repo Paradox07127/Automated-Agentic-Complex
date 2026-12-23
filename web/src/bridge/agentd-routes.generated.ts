@@ -1044,32 +1044,7 @@ export interface SessionsResponse {
 
 /** protocol/C6-agentd-api/schemas/history.json */
 export interface HistoryResponse {
-  turns: Array<{
-    id: number;
-    event_id: string;
-    turn_id: string | null;
-    source: string;
-    character_id: string;
-    persona_revision: string | null;
-    user_text: string;
-    reply: string;
-    state: string;
-    started_at: number;
-    ended_at: number | null;
-    raw_reply: string | null;
-    conversation_id: string | null;
-    guide_actions?: Array<{
-      kind: 'open_page' | 'start_tour' | 'open_codex' | 'ask_followup';
-      label: string;
-      target?: Record<string, unknown>;
-      tour_id?: string;
-      doc_id?: string;
-      guide_id?: string;
-      tab?: string;
-      prompt?: string;
-    }>;
-  }>;
-  next: number | null;
+  turns: Array<{ turn_id: string; conversation_id: string; user_text: string; reply: string; started_at: number }>;
 }
 
 /** protocol/C6-agentd-api/schemas/memory.json */

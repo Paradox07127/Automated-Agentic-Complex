@@ -30,7 +30,7 @@ export const WIRE_CONVERSATIONS: WireConversation[] = [
 export const WIRE_CONVERSATIONS_BUSY = true;
 
 /** A completed turn row of agentd's history.py turns(). */
-export const wireTurn = (conversation_id: string | null, n: number, turn_id: string, source: string, user_text: string, reply: string, started_at: number, ended_at: number): WireTurn => ({
+export const wireTurn = (n: number, turn_id: string, source: string, user_text: string, reply: string, started_at: number, ended_at: number): WireTurn => ({
   id: n,
   event_id: `evt-${n}`,
   turn_id,
@@ -42,5 +42,4 @@ export const wireTurn = (conversation_id: string | null, n: number, turn_id: str
   state: 'completed',
   started_at,
   ended_at,
-  conversation_id,
 } as unknown as WireTurn);

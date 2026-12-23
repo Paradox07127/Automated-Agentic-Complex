@@ -6,29 +6,11 @@
       "items": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "number"
-          },
-          "event_id": {
-            "type": "string"
-          },
           "turn_id": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source": {
             "type": "string"
           },
-          "character_id": {
+          "conversation_id": {
             "type": "string"
-          },
-          "persona_revision": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "user_text": {
             "type": "string"
@@ -36,123 +18,36 @@
           "reply": {
             "type": "string"
           },
-          "state": {
-            "type": "string"
-          },
           "started_at": {
             "type": "number"
-          },
-          "ended_at": {
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "raw_reply": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "conversation_id": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "guide_actions": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "kind": {
-                  "enum": [
-                    "open_page",
-                    "start_tour",
-                    "open_codex",
-                    "ask_followup"
-                  ]
-                },
-                "label": {
-                  "type": "string"
-                },
-                "target": {
-                  "type": "object"
-                },
-                "tour_id": {
-                  "type": "string"
-                },
-                "doc_id": {
-                  "type": "string"
-                },
-                "guide_id": {
-                  "type": "string"
-                },
-                "tab": {
-                  "type": "string"
-                },
-                "prompt": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "label"
-              ],
-              "additionalProperties": false
-            }
           }
         },
         "required": [
-          "id",
-          "event_id",
           "turn_id",
-          "source",
-          "character_id",
-          "persona_revision",
+          "conversation_id",
           "user_text",
           "reply",
-          "state",
-          "started_at",
-          "ended_at",
-          "raw_reply",
-          "conversation_id"
+          "started_at"
         ],
         "additionalProperties": false
       }
-    },
-    "next": {
-      "type": [
-        "number",
-        "null"
-      ]
     }
   },
   "required": [
-    "turns",
-    "next"
+    "turns"
   ],
   "additionalProperties": false,
   "examples": [
     {
       "turns": [
         {
-          "id": 41,
-          "event_id": "8a6f3c2e-1d4b-4e8a-9c7d-2b5e6f8a9c0d",
           "turn_id": "tr41",
-          "source": "text",
-          "character_id": "voice_a",
-          "persona_revision": "3",
+          "conversation_id": "3a9f1c2e",
           "user_text": "你好",
           "reply": "在呢",
-          "state": "completed",
-          "started_at": 1793503660.1,
-          "ended_at": 1793503662.4,
-          "raw_reply": "在呢",
-          "conversation_id": "0123456789abcdef0123456789abcdef"
+          "started_at": 1760000000
         }
-      ],
-      "next": 40
+      ]
     }
   ]
 }

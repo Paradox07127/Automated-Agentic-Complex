@@ -1,8 +1,8 @@
 {
  "agent/agentd": {
   "generated": 3000,
-  "product": 84854,
-  "test": 47315
+  "product": 84864,
+  "test": 47324
  },
  "app/electron": {
   "generated": 1036,
@@ -196,6 +196,20 @@
    "from": 2190,
    "to": 2191,
    "why": "a full disk is named at start-up instead of a crash loop"
+  },
+  {
+   "area": "agent/agentd",
+   "kind": "product",
+   "from": 84854,
+   "to": 84864,
+   "why": "Search what was said in old chats"
+  },
+  {
+   "area": "agent/agentd",
+   "kind": "test",
+   "from": 47315,
+   "to": 47324,
+   "why": "Search what was said in old chats"
   }
  ]
 }

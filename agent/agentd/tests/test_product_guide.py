@@ -92,13 +92,8 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
         final_event = events[-1]
         self.assertEqual([a["label"] for a in final_event["guide_actions"]], ["去配 AI 引擎", "跟着配置"])
 
-        # Also exposed in GET /history and GET /conversations/:id/turns
-        status, hist = self.request("GET", "/history")
-        self.assertEqual(status, 200)
-        self.assertEqual(hist["turns"][0]["guide_actions"], final_event["guide_actions"])
-        self.assertEqual(list(c6.problems(c6.schema("history.json"), hist)), [])
-
-        conv_id = hist["turns"][0]["conversation_id"]
+        # Also exposed in GET /conversations/:id/turns
+        conv_id = self.server.history.conversations.active
         status, conv_turns = self.request("GET", f"/conversations/{conv_id}/turns")
         self.assertEqual(status, 200)
         self.assertEqual(conv_turns["turns"][-1]["guide_actions"], final_event["guide_actions"])

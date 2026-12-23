@@ -40,10 +40,10 @@ def terms(text):
     return out
 
 
-def match_query(text):
-    """An FTS5 MATCH for any of text's terms; None when it has none."""
+def match_query(text, among=" OR "):
+    """An FTS5 MATCH for any of text's terms, or with among " AND " for all; None when it has none."""
     words = dict.fromkeys(terms(text))
-    return " OR ".join(f'"{word}"' for word in words) if words else None
+    return among.join(f'"{word}"' for word in words) if words else None
 
 
 def _title_of(user_text):
@@ -226,6 +226,20 @@ class History:
                 (match, character_id, k)).fetchall()
         return [dict(zip(("id", "turn_id", "character_id", "source", "user_text", "reply", "started_at"), row))
                 for row in rows]
+
+    def find(self, query, character_id, limit=20):
+        """The turns of character_id's topics that hold every term of query, newest first, for the page's search."""
+        match = match_query(query, " AND ")
+        if match is None:
+            return []
+        columns = ("turn_id", "conversation_id", "user_text", "reply", "started_at")
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT h.turn_id, t.conversation_id, h.user_text, h.reply, h.started_at FROM history_fts"
+                " JOIN history_turns h ON h.id = history_fts.rowid JOIN conversation_turns t ON t.event_id = h.event_id"
+                f" WHERE history_fts MATCH ? AND h.{FINISHED} AND h.character_id = ? ORDER BY h.id DESC LIMIT ?",
+                (match, self._running(), character_id, limit)).fetchall()
+        return [dict(zip(columns, row)) for row in rows]
 
 
 class Conversations:

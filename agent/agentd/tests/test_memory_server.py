@@ -156,7 +156,7 @@ class RememberTest(MemoryServerCase):
         self.lines_until_final(response)
         conn.close()
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
-        self.assertEqual(self.request("GET", "/history")[1]["turns"], [])
+        self.assertEqual(self.server.history.page()[0], [])
         self.server.trace.flush()
         rows = open_store(self.db).execute("SELECT kind, event, text FROM trace_events").fetchall()
         self.assertIn("input.received", [kind for kind, *_ in rows])
@@ -166,7 +166,7 @@ class RememberTest(MemoryServerCase):
             self.assertNotIn(words, stored)
         self.assertTrue(self.in_window(said))  # the live window keeps it; nothing on disk does
         self.line("再说一句")
-        self.assertEqual([t["user_text"] for t in self.request("GET", "/history")[1]["turns"]], ["再说一句"])
+        self.assertEqual([t["user_text"] for t in self.server.history.page()[0]], ["再说一句"])
 
 
 class ManualFactTest(MemoryServerCase):
@@ -218,7 +218,7 @@ class ChangedSourceTest(MemoryServerCase):
         self.request("DELETE", f"/memory/facts/{fact_id}?expected_version=1&cascade=")
         row = self.row(said["line_id"])
         self.assertEqual((row["state"], row["user_text"], row["reply"]), ("cancelled", "", ""))
-        self.assertEqual(self.request("GET", "/history")[1]["turns"][0]["turn_id"], said["line_id"])
+        self.assertEqual(self.server.stored_history().page()[0][0]["turn_id"], said["line_id"])
         self.assertEqual(self.request("DELETE", "/memory?scope=history"), (200, {"facts_deleted": 0}))
         with closing(open_store(self.db)) as db:
             self.assertEqual(history_rows(History(db, character_id=None)), [])
