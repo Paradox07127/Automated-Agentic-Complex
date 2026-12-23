@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AgenticComplexBridge, PermissionState } from '../../bridge';
 import type { PermissionRow } from '../../domain';
+import type { VisualStateKey } from '../../domain/states';
 import i18next from '../../i18n';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import type { PluginState } from '../../shell/plugins';
@@ -88,3 +89,12 @@ export function usePerms(bridge: AgenticComplexBridge) {
   );
   return { perms, recheckPerms };
 }
+
+export const PERM_TONE: Record<PermRow['state'], VisualStateKey> = {
+  granted: 'ok',
+  denied: 'broken',
+  notDetermined: 'waiting',
+  unsupported: 'stopped',
+  loading: 'idle',
+  unread: 'idle',
+};

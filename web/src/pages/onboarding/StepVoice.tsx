@@ -1,4 +1,3 @@
-import { PERM_TONE } from '../settings/groups/See';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type CharacterEntry } from '../../bridge';
@@ -16,7 +15,7 @@ import { capsOf, useHotkeyRecorder } from '../settings/groups/Keys';
 import { Btn } from '../../ui';
 import { GameSeg, LoadBar, StatusLamp } from '../../ui/game';
 import { Dis, KeyCell } from '../settings/kit';
-import { permTip, useNoMicrophone, type PermRow } from '../settings/perms';
+import { PERM_TONE, permTip, useNoMicrophone, type PermRow } from '../settings/perms';
 import { labelOf } from '../settings/registry';
 import { SetRow } from '../settings/SetRow';
 import { SetSection } from '../settings/SetSection';

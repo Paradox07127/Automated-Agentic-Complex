@@ -2,14 +2,13 @@ import { useRef } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { asksForNotifications, systemSettingsText } from '../../../bridge/platformText';
-import type { VisualStateKey } from '../../../domain/states';
 import i18next from '../../../i18n';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { FeatureJumpRow } from '../FeatureJumpRow';
 import { Btn, Fold, StatusTag } from '../../../ui';
 import { OutboundPlate } from '../Outbound';
-import { permTip, permUsers, unconfirmed, type PermRow } from '../perms';
+import { PERM_TONE, permTip, permUsers, unconfirmed, type PermRow } from '../perms';
 import { labelOf, usePluginsOn } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
@@ -55,15 +54,6 @@ export function SeeGroup() {
     </>
   );
 }
-
-export const PERM_TONE: Record<PermRow['state'], VisualStateKey> = {
-  granted: 'ok',
-  denied: 'broken',
-  notDetermined: 'waiting',
-  unsupported: 'stopped',
-  loading: 'idle',
-  unread: 'idle',
-};
 
 const stateText = (s: PermRow['state']) => (s === 'loading' || s === 'unread' ? i18next.t(`settingsGroups:act.permState.${s}`) : i18next.t(`settings:perms.state.${s}`));
 

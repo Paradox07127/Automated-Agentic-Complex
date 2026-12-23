@@ -95,7 +95,7 @@ function demoRoster(demo: string | null, list: CharacterEntry[]): CharacterEntry
 /** `base` as the guide's `?demo=` view finds it; agentd is down on agentd-off. */
 export function guideDemo(base: AgenticComplexBridge): AgenticComplexBridge {
   const demo = () => hashQuery().get('demo');
-  const off = () => demo() === 'agentd-off';
+  const off = () => demo() === 'agentd-off', { request } = base.agentd;
   const answer = (method: HttpMethod, path: string, body: unknown): unknown => {
     if (method !== 'GET') return body;
     if (path === '/model/settings') return demoModels(demo(), body as WireModelSettings);
@@ -114,7 +114,7 @@ export function guideDemo(base: AgenticComplexBridge): AgenticComplexBridge {
       connection: async () => (off() ? 'offline' : base.agentd.connection()),
       request: async <T,>(method: HttpMethod, path: string, body?: unknown, headers?: Parameters<AgenticComplexBridge['agentd']['request']>[3]): Promise<AgentdResponse<T>> => {
         if (off()) return { status: 0, body: null, error: { code: 'offline' } as BridgeError };
-        const r = await base.agentd.request<T>(method, path, body, headers);
+        const r = await request<T>(method, path, body, headers);
         return r.body == null || r.status >= 300 ? r : { ...r, body: answer(method, path, r.body) as T };
       },
     },
