@@ -1,5 +1,5 @@
 // 按住说话 wired as index.ts wires it, end to end: a fake platform helper in Node under HelperSupervisor sends ptt.down,
-// a partial and ptt.up; the transcript reaches a local fake agentd's POST /say and the hints follow. No microphone,
+// and ptt.up; the transcript reaches a local fake agentd's POST /say and the hints follow. No microphone,
 // hot key or permission prompt is touched.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -29,7 +29,7 @@ process.stdin.on('data', (chunk) => {
     if (op === 'hello') {
       send({ id, ok: true, result: { protocol: 1, platform: 'macos', os_version: 'x', arch: 'arm64', pid: process.pid,
         ops: ${JSON.stringify([...opsOf('macos'), 'speech.model', 'speech.fetch', 'mic.start', 'mic.stop'])},
-        events: ['ptt.down', 'ptt.up', 'mic.level', 'speech.partial'] } });
+        events: ['ptt.down', 'ptt.up', 'mic.level'] } });
     } else if (op === 'ptt.register') {
       send({ id, ok: true, result: { registered: true } });
       setTimeout(() => event('ptt.down', {}), 50);
@@ -41,7 +41,6 @@ process.stdin.on('data', (chunk) => {
     } else if (op === 'mic.start') {
       send({ id, ok: true, result: { session: params.session, locale: params.locale, device: null } });
       event('mic.level', { session: params.session, rms: 0.05 });
-      event('speech.partial', { session: params.session, text: '明天 下午' });
       setTimeout(() => event('ptt.up', {}), 400);
     } else if (op === 'mic.stop') {
       send({ id, ok: true, result: { session: params.session, text: '明天 下午三点', duration_ms: 400 } });
@@ -56,7 +55,7 @@ process.stdin.on('data', (chunk) => {
 process.stdin.on('end', () => process.exit(0));
 `;
 
-test('ptt.down → barge-in, mic.start, the partial hint, ptt.up → mic.stop → POST /say with the text', async () => {
+test('ptt.down → barge-in, mic.start, ptt.up → mic.stop → POST /say with the text', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ptt-'));
   const said: unknown[] = [], cancels: unknown[] = [];
   const server = createServer((req, res) => {

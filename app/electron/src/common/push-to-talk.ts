@@ -26,7 +26,7 @@ export interface HelperPort {
 /** `downloadAsk` is the recognition model's `speech.model` answer: its
  *  size in bytes (null when the system decides it) and where it comes from (a host, or `apple`). */
 export type VoiceHint =
-  | { kind: 'listening'; text: string }
+  | { kind: 'listening' }
   | { kind: 'downloadAsk'; bytes: number | null; source: string }
   | { kind: 'downloading'; fraction: number; receivedMB: number; totalMB: number }
   | { kind: 'downloaded' }
@@ -65,7 +65,7 @@ const LOCALE_WAIT_MS = 150;
 const RESULT_LINGER_MS = 1500;
 /** A shorter hold is discarded as too short. */
 const MIN_HOLD_MS = 300;
-/** Minimum gap between mid-speech chat prewarm requests across utterances. */
+/** Minimum gap between a recording's chat prewarm requests. */
 const PREWARM_COOLDOWN_MS = 30_000;
 /** How often agentd's download of the recognition model is read. */
 const MODEL_POLL_MS = 500;
@@ -237,10 +237,7 @@ export class PushToTalk {
   held = false;
   private share: SharedVoicePress | null = null;
   private fetches = 0;
-  private presses = 0;
-  /** The press whose mid-speech prewarm already fired. */
-  private prewarmed = 0;
-  /** Unix ms of the last mid-speech prewarm request; reset when agentd stops. */
+  /** Unix ms of the last recording's prewarm request; reset when agentd stops. */
   private lastPrewarmAt = -Infinity;
   private cancelConfirm: (() => void) | null = null;
   private cancelDismissal: (() => void) | null = null;
@@ -257,10 +254,6 @@ export class PushToTalk {
   /** Shared with the collaboration bar. */
   readonly recorder: Recorder;
   private readonly sink: TakeSink = {
-    partial: (text) => {
-      if (this.hint?.kind === 'listening') this.show({ kind: 'listening', text });
-      if (text.trim() !== '') this.maybePrewarm(this.ports.now());
-    },
     silence: (heard) => {
       if (heard) this.released();
       else this.drop(words('nothingHeard'), 'tap unheard');
@@ -498,12 +491,10 @@ export class PushToTalk {
     this.recorder.event(name, data);
   }
 
-  /** Warms the chat session once the user starts speaking, at most once per press and cooldown window. */
-  private maybePrewarm(now: number): void {
-    if (!this.agentdRunning || (this.phase !== 'starting' && this.phase !== 'recording')
-      || this.releasedAt !== null || this.typedWhileHeld) return;
-    if (this.prewarmed === this.presses || now - this.lastPrewarmAt < PREWARM_COOLDOWN_MS) return;
-    this.prewarmed = this.presses;
+  /** Warms the chat session as a recording begins. */
+  private prewarm(): void {
+    const now = this.ports.now();
+    if (!this.agentdRunning || now - this.lastPrewarmAt < PREWARM_COOLDOWN_MS) return;
     this.lastPrewarmAt = now;
     void this.ports.agentd('POST', '/chat/prewarm', {}).catch(() => {});
   }
@@ -597,7 +588,6 @@ export class PushToTalk {
 
   /** A press from idle: confirming, with the shared voice and the window in front read now. */
   private startPress(): void {
-    this.presses += 1;
     this.phase = 'confirming';
     this.pressedAt = this.ports.now();
     this.share = this.box ? null : this.ports.sharedVoice();
@@ -704,7 +694,7 @@ export class PushToTalk {
     // The download hint stays.
     if (this.box === null && this.recorder.mic === 'granted' && this.fetching === null) {
       this.cancelDismissal?.();
-      this.show({ kind: 'listening', text: '' });
+      this.show({ kind: 'listening' });
     }
     let prompted = false, box = null as Box;
     const why = await this.recorder.start(this.sink, { tap: this.tapping, locale: () => this.openingLocale(), wanted: () => this.releasedAt === null,
@@ -722,8 +712,9 @@ export class PushToTalk {
     }
     if (why === null) {
       this.phase = 'recording';
-      if (this.box === null) this.show({ kind: 'listening', text: '' });
-      if (this.releasedAt !== null) await this.stop();
+      if (this.box === null && this.hint?.kind !== 'listening') this.show({ kind: 'listening' });
+      if (this.releasedAt !== null) return this.stop();
+      this.prewarm();
     } else if (why === 'cancelled') {
       // Let go before the microphone opened: a quick tap, which records nothing.
       const { dropAs } = this;

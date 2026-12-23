@@ -412,16 +412,16 @@ struct Session {
     std::string device;  // mic.start's device param; empty while it follows the default input
     std::shared_ptr<Request> request;  // mic.start's
     std::atomic<bool> committed{false};  // mic.start passed its commit point
-    bool transcribe = true, levels = false;
+    bool transcribe = true, levels = false, preview = false;  // preview: mic.start's live_preview
     size_t end_silence = 0, no_speech = 0;  // mic.start's end_silence_ms and no_speech_ms in samples, 0 without
-    bool silence_sent = false;              // partial_sender's: mic.silence went out
+    bool silence_sent = false;              // hearer's: mic.silence went out
     std::atomic<bool> live{false};  // mic.start has answered; its events go out until mic.stop
     std::atomic<bool> stop{false};
     std::atomic<bool> stream_lost{false};  // capture_thread could not recover the audio device
     Handle go{CreateEventW(nullptr, TRUE, FALSE, nullptr)};    // set when it may record, or with stop to end
     Handle done{CreateEventW(nullptr, TRUE, FALSE, nullptr)};  // set with stop
-    std::thread capture, level_sender, partial_sender;
-    std::unique_ptr<Segments> segments;  // with transcribe: partial_sender's, then mic.stop's once it has ended
+    std::thread capture, level_sender, hearer;
+    std::unique_ptr<Segments> segments;  // with transcribe: hearer's, then mic.stop's once it has ended
     std::mutex lock;  // the fields below
     std::vector<float> audio;  // with transcribe: the samples recorded since the VAD was last given them
     double squares = 0;        // since the last mic.level
@@ -665,8 +665,9 @@ void send_silence(Session& s, const Segments& segments) {
     send_event("mic.silence", json::object({{"session", json::str(s.id)}, {"heard", json::boolean(heard)}}), s.live);
 }
 
-// SenseVoice does not stream: the speech going on is decoded again.
-void send_partials(std::shared_ptr<Session> s) {
+// The voice activity, each closed segment's text and, with live_preview, the speech going on decoded again for a partial:
+// SenseVoice does not stream.
+void hear(std::shared_ptr<Session> s) {
     Segments& segments = *s->segments;
     std::string said;
     ULONGLONG decoded = 0, sampled = GetTickCount64();  // sampled: when samples last came
@@ -691,7 +692,7 @@ void send_partials(std::shared_ptr<Session> s) {
             segments.feed(audio.data(), audio.size());
             send_silence(*s, segments);
         }
-        if (audio.empty()) continue;
+        if (audio.empty() || !s->preview) continue;
         ULONGLONG now = GetTickCount64();
         if (now - decoded < kPartialMs) continue;
         decoded = now;
@@ -708,7 +709,7 @@ void finish(const std::shared_ptr<Session>& s) {
     s->stop = true;
     SetEvent(s->done.Get());
     SetEvent(s->go.Get());
-    for (std::thread* t : {&s->capture, &s->level_sender, &s->partial_sender}) {
+    for (std::thread* t : {&s->capture, &s->level_sender, &s->hearer}) {
         if (t->joinable()) t->join();
     }
 }
@@ -899,6 +900,7 @@ Outcome mic_start(const json::Value& params) {
     s->id = params.get("session")->s;
     s->transcribe = !transcribe_param || transcribe_param->b;
     s->levels = flag(params, "level_events");
+    s->preview = flag(params, "live_preview");
     if (const json::Value* device = params.get("device")) s->device = device->s;
     if (const json::Value* ms = params.get("end_silence_ms")) s->end_silence = static_cast<size_t>(ms->i * kSampleRate / 1000);
     if (const json::Value* ms = params.get("no_speech_ms")) s->no_speech = static_cast<size_t>(ms->i * kSampleRate / 1000);
@@ -943,7 +945,7 @@ Outcome mic_start(const json::Value& params) {
                                                                        : "sherpa-onnx could not load the SenseVoice model"));
             }
             s->segments = std::make_unique<Segments>(*api, std::move(recognizer), vad);
-            s->partial_sender = std::thread(send_partials, s);
+            s->hearer = std::thread(hear, s);
         }
         if (s->levels) s->level_sender = std::thread(send_levels, s);
     } catch (const std::exception& e) {

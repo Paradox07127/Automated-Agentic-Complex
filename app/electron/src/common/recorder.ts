@@ -19,8 +19,8 @@ export type StopFailure = 'recognition_failed' | 'nothing_heard';
 export interface TakeSink {
   /** 0–1; the helper sends levels only to a take that draws them. */
   level?(level: number): void;
-  /** The settled words and those still changing together. */
-  partial(text: string): void;
+  /** The settled words and those still changing together, only to a take with `preview`. */
+  partial?(text: string): void;
   /** A tap's end by silence, after speech or without any. */
   silence(heard: boolean): void;
   /** The microphone went. */
@@ -31,7 +31,7 @@ interface TakeOptions {
   locale(): Promise<string>;
   /** The helper ends the take on silence. */
   tap: boolean;
-  /** Fast partial results. */
+  /** Partial results while the user speaks. */
   preview?: boolean;
   /** False once the take was let go before its microphone opened. */
   wanted?(): boolean;
@@ -98,7 +98,7 @@ export class Recorder {
     if (name === 'mic.level') t.sink.level?.(voiceLevel(data.rms as number));
     else if (name === 'speech.partial') {
       t.said = (data.text as string).trim() !== '';
-      t.sink.partial(data.text as string);
+      t.sink.partial?.(data.text as string);
     // The first words may come while the helper's `heard` false is on its way.
     } else if (name === 'mic.silence') t.sink.silence(data.heard as boolean || t.said);
     else if (name === 'mic.lost') t.sink.lost();

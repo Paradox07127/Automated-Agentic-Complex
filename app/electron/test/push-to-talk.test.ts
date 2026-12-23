@@ -12,12 +12,12 @@ const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result 
 const err = (code: string): FakeAnswer => ({ ok: false, error: { code, message: '' } });
 
 /** A hint as a phase; a download has none. */
-function pushToTalkState(hint: VoiceHint | null): { phase: string; partial?: string; error?: string } | null {
+function pushToTalkState(hint: VoiceHint | null): { phase: string; text?: string; error?: string } | null {
   if (hint === null) return { phase: 'idle' };
   switch (hint.kind) {
     case 'downloading': return null;
-    case 'listening': return { phase: 'listening', partial: hint.text };
-    case 'sent': return { phase: 'sent', partial: hint.text };
+    case 'listening': return { phase: 'listening' };
+    case 'sent': return { phase: 'sent', text: hint.text };
     case 'discarded': return { phase: 'error', error: hint.reason };
     case 'micDenied': return { phase: 'error', error: 'mic_denied' };
     case 'downloadAsk': case 'downloaded': case 'downloadFailed': return null;
@@ -271,7 +271,7 @@ test('按一下说话: a tap records at once, holds Esc, and silence after speec
   assert.ok(!s.ops().includes('mic.stop'), 'another session\'s');
   await s.event('mic.silence', { session, heard: true });
   assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 1);
-  assert.deepEqual([s.escape.calls, s.ptt.held, s.last()], [['hold', 'release'], false, { phase: 'sent', partial: '明天下午三点开会' }]);
+  assert.deepEqual([s.escape.calls, s.ptt.held, s.last()], [['hold', 'release'], false, { phase: 'sent', text: '明天下午三点开会' }]);
 });
 
 const hint = (key: 'tooShort' | 'nothingHeard' | 'notSent' | 'micLost' | 'unavailable' | 'busy' | 'stopped') =>
@@ -497,6 +497,21 @@ test('a press the helper sends while the key is let go for a recording starts no
   assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 1, 'the key registered again records');
 });
 
+
+test('a chat take shows one listening hint and warms the chat once as it records, at most every 30 s', async () => {
+  const s = setup();
+  const warmed = () => s.posts.filter(([p]) => p === 'POST /chat/prewarm').length;
+  await s.up();
+  await s.event('ptt.down');
+  assert.deepEqual([s.micOpen.size, warmed(), s.hints.filter((h) => h?.kind === 'listening').length], [1, 1, 1]);
+  await s.advance(900);
+  await s.event('ptt.up');
+  await s.hold(900);
+  assert.equal(warmed(), 1);
+  await s.advance(30_000);
+  await s.hold(900);
+  assert.equal(warmed(), 2);
+});
 
 test('a chat take asks for no level events, whose readings it draws nowhere', async () => {
   const s = setup();

@@ -61,7 +61,7 @@ test('closing during setup or recognition drops late results and releases only t
 
 test('one take at a time: the bar neither records over a press nor ends it', async () => {
   const { d, recorder, requests, sent } = setup();
-  const press: TakeSink = { partial: () => {}, silence: () => {}, lost: () => {} };
+  const press: TakeSink = { silence: () => {}, lost: () => {} };
   assert.equal(await recorder.start(press, { locale: async () => 'zh-CN', tap: false }), null);
   await d.start('one');
   d.cancel();

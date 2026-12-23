@@ -35,7 +35,7 @@ export type DesktopStackCard =
       phase: 'listening' | 'sent' | 'discarded' | 'downloading' | 'download_ask' | 'downloaded' | 'download_failed' | 'mic_denied';
       /** `voice-base`'s ask under Breeze without a model, whose models are on 功能 › 语音. */
       engine?: 'breeze';
-      /** Transcript, sent text, why it was not sent, the 麦克风 notice, a model download's size and source, its line, that it
+      /** Sent text, why it was not sent, the 麦克风 notice, a model download's size and source, its line, that it
        *  is done or why it failed. */
       text?: string;
       fraction?: number;
