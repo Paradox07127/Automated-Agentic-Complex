@@ -38,7 +38,7 @@ function DgBars({ rows, label }: { rows: BarRow[]; label: string }) {
     <div className={styles.bars} role="list" aria-label={label}>
       {rows.map((r) => (
         <div key={r.k} role="listitem" className={styles.bar} data-em={r === top || undefined}>
-          <span className={styles.bl}>{r.label}</span>
+          <span className={styles.bl} title={r.label}>{r.label}</span>
           <span className={styles.bt}>
             <i style={{ width: `${(r.v / mx) * 100}%` }} />
           </span>
@@ -89,7 +89,7 @@ export function UsageCard({ budget, loading, unread }: UsageCardProps) {
                 const sum = c.p.in + c.p.cache + c.p.out;
                 return (
                   <div key={c.k} role="listitem" className={styles.bar} aria-label={`${c.label} ${TOKC.map((id) => `${tokName(id)} ${formatTokens(c.p[id])}`).join(' │ ')}`}>
-                    <span className={styles.bl}>{c.label}</span>
+                    <span className={styles.bl} title={c.label}>{c.label}</span>
                     <span className={styles.stk} style={{ width: `${(sum / cmax) * 100}%` }}>
                       {TOKC.map((id) => (
                         <i key={id} data-k={id} style={{ width: `${sum ? (c.p[id] / sum) * 100 : 0}%` }} />

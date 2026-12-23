@@ -249,6 +249,7 @@
 /* The picked event. */
 .dscroll {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 8px;
   height: 100%;
@@ -262,6 +263,7 @@
 
 .dh {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   min-width: 0;
@@ -333,6 +335,7 @@
 
 .refs {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   margin: 0;
   padding: 0;

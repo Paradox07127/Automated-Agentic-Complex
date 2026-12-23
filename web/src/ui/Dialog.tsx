@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { FOCUSABLE, focusTitle, holdFocus, tabStops } from './focus';
 import { MODAL_ROOT_ID, useExitFade } from './overlay';
 import styles from './Dialog.module.css';
 
@@ -11,12 +12,6 @@ export interface DialogProps {
   onClose?: () => void;
   danger?: boolean;
   alarm?: string;
-}
-
-const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
-
-function tabStops(panel: HTMLElement): HTMLElement[] {
-  return Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((control) => control.tabIndex >= 0);
 }
 
 // The control pressed last: a field that blurred itself on Enter leaves activeElement at <body> when an overlay opens.
@@ -36,7 +31,7 @@ const openStack: object[] = [];
 
 /**
  * Shared by Dialog, Sheet and the pages' own overlays: focuses the first control outside `[data-part="head"]` and InfoTips, on
- * mount, closes on Esc (only the topmost overlay, unless a child already handled it), returns focus on unmount. The returned handler
+ * mount, closes on Esc (only the topmost overlay, unless a child already handled it), returns focus on unmount (`holdFocus`). The returned handler
  * keeps Tab inside `panel`.
  */
 export function useOverlayFocus(panel: RefObject<HTMLElement | null>, onClose: (() => void) | undefined) {
@@ -46,6 +41,7 @@ export function useOverlayFocus(panel: RefObject<HTMLElement | null>, onClose: (
   useEffect(() => {
     const active = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     const prev = active ?? lastPressed?.deref();
+    const back = prev ? holdFocus(prev) : focusTitle;
     const el = panel.current;
     const first = el && tabStops(el).find((n) => !n.closest('[data-part="head"], [data-stub="InfoTip"]'));
     (first ?? el)?.focus({ preventScroll: true });
@@ -60,7 +56,7 @@ export function useOverlayFocus(panel: RefObject<HTMLElement | null>, onClose: (
     return () => {
       document.removeEventListener('keydown', onKey);
       openStack.splice(openStack.indexOf(self), 1);
-      if (prev?.isConnected) prev.focus();
+      back();
     };
   }, []);
 

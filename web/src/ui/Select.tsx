@@ -6,7 +6,7 @@ import { ExitFade } from './overlay';
 import { placePopup, usePopupLayer } from './popup';
 import styles from './Select.module.css';
 
-/** The plate reaches 4 px past the caption on each side; the list is as wide. */
+/** The plate reaches 4 px past the caption on each side; the list is at least as wide. */
 const PLATE_OUT = 4;
 const LIST_MAX = 235;
 
@@ -45,8 +45,8 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
     if (!d || !l) return null;
     const r = d.getBoundingClientRect();
     const plate = { top: r.top, bottom: r.bottom, left: r.left - PLATE_OUT, right: r.right + PLATE_OUT };
-    const width = plate.right - plate.left;
-    return { ...placePopup(plate, width, l.scrollHeight, 'left', LIST_MAX), width };
+    const minWidth = plate.right - plate.left;
+    return { ...placePopup(plate, Math.max(minWidth, l.offsetWidth), l.scrollHeight, 'left', LIST_MAX), minWidth };
   }, []);
   const { inline, layer, portal } = usePopupLayer(open, root, place);
   const up = !inline && layer?.place.bottom !== undefined;
@@ -127,7 +127,7 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
         aria-expanded={open}
         aria-controls={open ? `${id}-list` : undefined}
         aria-label={label}
-        title={text(value)}
+        title={text(value) || prefix}
         disabled={disabled}
         onClick={() => (openState ? close(false) : show())}
         onKeyDown={onTriggerKey}
@@ -164,7 +164,7 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
               className={styles.opt}
               aria-selected={o.value === value}
               aria-disabled={o.off !== undefined || undefined}
-              title={o.off}
+              title={o.off ?? text(o.value)}
               data-active={i === active || undefined}
               onMouseEnter={() => setActive(i)}
               onClick={() => choose(i)}

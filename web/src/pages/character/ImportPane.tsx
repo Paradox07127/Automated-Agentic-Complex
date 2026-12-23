@@ -49,7 +49,7 @@ export function ImportPane(p: ImportPaneProps) {
         {running && (
           <div className={styles.run} role="status" aria-label={t('importPane.progress')}>
             <div className={styles.runTop}>
-              <b>{importing.title ?? t('importPane.untitled')}</b>
+              <b title={importing.title ?? undefined}>{importing.title ?? t('importPane.untitled')}</b>
               <span className={styles.runK}>{t('importPane.stage', { stage: importStageLabel(importing.stage) })}</span>
               <span className={styles.pct}>
                 {pct}
@@ -60,7 +60,7 @@ export function ImportPane(p: ImportPaneProps) {
               {stages.map((s, i) => (
                 <li key={s} data-s={now < 0 ? undefined : i < now ? 'done' : i === now ? 'now' : undefined}>
                   <span className={styles.chNo}>{String(i + 1).padStart(2, '0')}</span>
-                  <span className={styles.chT}>{importStageLabel(s)}</span>
+                  <span className={styles.chT} title={importStageLabel(s)}>{importStageLabel(s)}</span>
                 </li>
               ))}
             </ol>

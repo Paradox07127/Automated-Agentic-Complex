@@ -1,5 +1,5 @@
 // The editor in the detail column: 派发任务 (role task or coding session, now or on a schedule), 新建 / 编辑定时任务.
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { WEEKDAYS } from '../../domain/schedules';
 import { usePlugins } from '../../shell/plugins';
@@ -32,9 +32,9 @@ interface EditorProps {
   goals?: Choice[] | undefined;
 }
 
-function Row({ label, note, top, children }: { label: string; note?: string; top?: boolean; children: ReactNode }) {
+function Row({ label, note, top, ref, children }: { label: string; note?: string; top?: boolean; ref?: Ref<HTMLDivElement>; children: ReactNode }) {
   return (
-    <div className={styles.fr} data-top={top || undefined}>
+    <div ref={ref} className={styles.fr} data-top={top || undefined}>
       <span className={styles.lbl}>
         {label}
         {note && <small>{note}</small>}
@@ -75,6 +75,8 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, onRetry
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell', 'settings']);
   const set = (patch: Partial<EditDraft>) => onChange({ ...d, ...patch });
   const codeOn = usePlugins().coding_sessions;
+  const executor = useRef<HTMLDivElement>(null);
+  useEffect(() => executor.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus({ preventScroll: true }), []);
   const repeat = d.when === 'repeat';
   const role = d.type === 'role';
   const title = d.scheduleId ? t('editor.title.edit') : repeat ? t('editor.title.new') : t('common:actions.assignTask');
@@ -105,7 +107,7 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, onRetry
       <div className={detail.scroll}>
         <div className={styles.form} role="form" aria-label={title} data-nav-target="task-create">
           {!d.scheduleId && (
-            <Row label={t('editor.executor')}>
+            <Row ref={executor} label={t('editor.executor')}>
               <GameSeg width="auto" label={t('editor.executor')} value={d.type} options={[{ value: 'role', label: t('editor.roleOption', { who }) }, { value: 'code', label: t('rows.codeSession'), ...(codeOn ? {} : { disabled: true, title: offReason('coding_sessions') }) }]} onChange={(v) => set({ type: v as EditDraft['type'], ...(v === 'code' ? { when: 'now' as const } : {}) })} />
             </Row>
           )}

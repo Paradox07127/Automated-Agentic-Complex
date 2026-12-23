@@ -56,14 +56,6 @@
   transition-duration: 0ms;
 }
 
-.slot:focus-visible {
-  outline: none;
-}
-
-.slot:focus-visible [data-tone] {
-  --rim: var(--ef-focus);
-}
-
 /* The small black square in the bottom strip, by the inner edge. */
 .mark {
   position: absolute;

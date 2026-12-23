@@ -168,7 +168,8 @@
 }
 
 /* A text note or sub line: a block, so it ends in an ellipsis where a flex box would cut the glyph. */
-.clip {
+.clip,
+.sub > span:not([aria-label]) {
   display: block;
   min-width: 0;
   overflow: hidden;

@@ -35,7 +35,7 @@ export function PalRow({ id, icon, label, hint, keys, selected, disabled, onHove
         </span>
       )}
       <span className={styles.label}>{label}</span>
-      {hint && <span className={styles.hint}>{hint}</span>}
+      {hint && <span className={styles.hint} title={hint}>{hint}</span>}
       <span className={styles.keys}>{keys}</span>
     </button>
   );

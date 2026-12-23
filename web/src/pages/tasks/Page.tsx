@@ -18,7 +18,7 @@ import { isPluginOff, usePlugins } from '../../shell/plugins';
 import { routeOff, switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { addFolder } from '../settings/api';
-import { Btn, Empty, isTyping, overlayOpen, SearchField, Skel, Tabs } from '../../ui';
+import { Btn, Empty, focusNext, isTyping, overlayOpen, SearchField, Skel, Tabs, useKeepFocus } from '../../ui';
 import { Ground, PowerState } from '../../ui/game';
 import { TasksLoadError } from '../../data/tasksBase';
 import type { Approval, Question, Task } from '../../domain';
@@ -76,6 +76,8 @@ export function TasksPage() {
   const put = (next: { tab?: TasksTab | undefined; sel?: string | undefined; create?: undefined }) =>
     void navigate({ to: path, search: (prev: Record<string, unknown>) => ({ ...prev, ...next }), replace: true });
 
+  const root = useRef<HTMLDivElement>(null);
+  useKeepFocus(root);
   const [draft, setDraft] = useState<EditDraft | null>(null);
   const [base, setBase] = useState<string>('');
   const [leave, setLeave] = useState<(() => void) | null>(null);
@@ -425,7 +427,7 @@ export function TasksPage() {
   );
 
   return (
-    <div className={styles.page} data-page="tasks">
+    <div ref={root} className={styles.page} data-page="tasks">
       <span className={styles.paper}>
         <Ground tone="paper" />
       </span>
@@ -525,6 +527,7 @@ export function TasksPage() {
             void writes.remove(delSched);
             if (del === sel) put({ tab: 'sched', sel: undefined });
             setDel(null);
+            focusNext('[data-page="tasks"] [data-row][aria-pressed="true"]');
           }}
         />
       )}

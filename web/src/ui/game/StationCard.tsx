@@ -64,7 +64,7 @@ export function StationCard({ no, micro, icon, name, value, unit, note, sub, sta
         </b>
         {note != null && <small>{clip(note)}</small>}
       </span>
-      <span id={`${id}-sub`} className={styles.sub}>{clip(sub)}</span>
+      <span ref={(el) => void (el && (el.title = el.textContent))} id={`${id}-sub`} className={styles.sub}>{clip(sub)}</span>
       <span className={styles.strip}>
         <StateStrip state={state} label={stateLabel} why={why} />
       </span>

@@ -211,11 +211,6 @@
   opacity: 1;
 }
 
-.cell:focus-visible {
-  outline: 2px solid var(--ef-accent);
-  outline-offset: -4px;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .cell :is(.plate, .light) {
     transition: none;

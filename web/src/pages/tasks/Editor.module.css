@@ -172,9 +172,20 @@
 }
 
 @container page (max-width: 1100px) {
+  /* A control too wide to stand beside its name goes under it. */
   .fr {
-    grid-template-columns: 96px minmax(0, 1fr);
+    display: flex;
+    flex-wrap: wrap;
     padding-left: 14px;
+  }
+
+  .lbl {
+    width: 96px;
+  }
+
+  .ctl {
+    flex: 1;
+    min-width: min-content;
   }
 
   .lbl small {

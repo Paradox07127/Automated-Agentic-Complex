@@ -57,7 +57,13 @@
 }
 
 .prefix {
-  flex: none;
+  min-width: 0;
+  /* As in .value: room for tails in a box that clips. */
+  padding-block: 3px;
+  margin-block: -3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: color-mix(in srgb, var(--ef-dropdown-text) 72%, var(--ef-dropdown-field));
 }
 
@@ -102,9 +108,12 @@
   border-radius: 0 0 5px 5px;
 }
 
-/* Portalled to body and placed by Select.tsx; above a Modal the control may sit in. */
+/* Portalled to body and placed by Select.tsx; above a Modal the control may sit in. As wide as its longest option, 8 px inside the
+   window at most. */
 .list {
   position: fixed;
+  width: max-content;
+  max-width: calc(100vw - 16px);
   z-index: calc(var(--ef-z-modal) + 1);
   box-sizing: border-box;
   max-height: 235px;
@@ -223,6 +232,7 @@
 :global([data-demo]) .drop[data-open] .list {
   position: relative;
   inset: auto;
+  width: auto;
   margin: var(--ef-sp-4) calc(-1 * var(--ef-sp-4)) 0;
 }
 

@@ -14,6 +14,7 @@ export * from './EffectTag';
 export * from './Empty';
 export * from './ErrBar';
 export * from './Field';
+export { focusNext, useKeepFocus } from './focus';
 export * from './Fold';
 export * from './Fraction';
 export * from './Icon';

@@ -96,13 +96,29 @@
   text-align: right;
 }
 
+/* Beside a pill the key gives way first, then the pill; both go on in a second line. */
+.kv[data-look='row'] .key:has(+ [data-pill]) {
+  flex: 0 1000 auto;
+  min-width: min-content;
+  max-width: none;
+  margin: 5px var(--ef-sp-8) 5px 0;
+  white-space: normal;
+  word-break: keep-all;
+}
+
+/* Japanese names have no spaces to break at. */
+.kv[data-look='row'] .key:lang(ja):has(+ [data-pill]) {
+  min-width: 5em;
+  word-break: normal;
+}
+
 .kv[data-look='row'] .value[data-pill] {
-  height: 20px;
+  min-height: 20px;
+  margin-block: 5px;
   padding: 0 var(--ef-sp-16);
   border-radius: var(--ef-r-10);
   background: var(--ef-k-w25);
   font: var(--ef-fw-regular) var(--ef-fs-body) / 20px var(--ef-font-sans);
-  white-space: nowrap;
 }
 
 /* Pop look (.g-kv inside a popup's light body): the row bar at 8 % black, keys and values in #333, 4 px apart, no shadow. */

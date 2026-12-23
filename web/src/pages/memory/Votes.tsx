@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 
 import { useTranslation } from 'react-i18next';
 import { dayKey, type Fact } from '../../domain';
 import { toast } from '../../shell/toast';
-import { Btn, pageKeysOff } from '../../ui';
+import { Btn, focusNext, pageKeysOff } from '../../ui';
 import { MailNote, MailRow } from '../../ui/game';
 import { useEvidence } from './data';
 import { unmasked } from '../../i18n/unmask';
@@ -85,6 +85,7 @@ export function Votes({ asks, now, still, interactive, initialSel, onConfirm, on
             clearTimeout(timers.current.get(f.id));
             denies.current.delete(f.id);
             put(f.id, null);
+            focusNext(`[data-ask="${f.id}"] button`);
             toast(t('votes.undone'));
           },
         },

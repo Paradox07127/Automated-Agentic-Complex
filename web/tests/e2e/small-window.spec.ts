@@ -1,0 +1,59 @@
+import { expect, test, type Page } from '@playwright/test';
+
+test.use({ viewport: { width: 900, height: 600 } });
+
+const open = async (page: Page, hash: string, lang: string) => {
+  await page.goto('about:blank');
+  await page.goto(`main.html#/${hash}&still=1&lang=${lang}`);
+  await page.waitForLoadState('networkidle');
+};
+
+/** Boxes that scroll or cut their content sideways without an ellipsis; the canvas pans, the top bar's tabs have their own keys. */
+const sideways = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('main *')]
+      .filter((e) => {
+        const s = getComputedStyle(e);
+        return s.overflowX !== 'visible' && s.textOverflow !== 'ellipsis' && e.clientWidth > 150 && e.scrollWidth > e.clientWidth + 1 && !e.closest('[data-cut], header') && !e.querySelector('main, canvas');
+      })
+      .map((e) => `${e.scrollWidth} in ${e.clientWidth}: ${e.textContent!.trim().slice(0, 40)}`),
+  );
+
+for (const lang of ['en', 'ja'])
+  test(`nothing runs past its box at the least window size (${lang})`, async ({ page }) => {
+    await open(page, 'tasks?plugins=all&tab=sched&create=sched', lang);
+    expect(await sideways(page)).toEqual([]);
+
+    await open(page, 'diag?tab=lanes&source=dev', lang);
+    for (const mark of await page.locator('button[data-id]').all()) {
+      await mark.dispatchEvent('click');
+      expect(await sideways(page)).toEqual([]);
+    }
+
+    await open(page, 'overview?plugins=all', lang);
+    await page.getByRole('radio', { name: lang === 'en' ? 'Motions' : 'モーション', exact: true }).click();
+    expect(await sideways(page)).toEqual([]);
+
+    await open(page, 'character?plugins=all&pane=chain', lang);
+    const inspector = page.locator('aside [data-inspector]');
+    const wide = () => inspector.evaluate((e) => e.scrollWidth - e.clientWidth);
+    await page.getByRole('button', { name: lang === 'en' ? /^Trigger/ : /^トリガー/ }).first().dispatchEvent('click');
+    expect(await wide()).toBe(0);
+    await page.locator('main svg path[role="button"], main svg path[tabindex]').last().dispatchEvent('click');
+    expect(await wide()).toBe(0);
+    const over = await inspector.locator('dt').evaluateAll((keys) =>
+      keys.filter((k) => {
+        const text = document.createRange();
+        text.selectNodeContents(k);
+        return text.getBoundingClientRect().right > k.nextElementSibling!.getBoundingClientRect().left;
+      }).map((k) => k.textContent),
+    );
+    expect(over, 'names that run under their value').toEqual([]);
+  });
+
+test('an open list shows its longest option whole', async ({ page }) => {
+  await open(page, 'character?plugins=all&pane=chain', 'en');
+  await page.locator('[data-stub="Select"][data-look="dark"] button').click();
+  const cut = await page.getByRole('option').locator('span').evaluateAll((spans) => spans.filter((s) => s.scrollWidth > s.clientWidth).map((s) => s.textContent));
+  expect(cut).toEqual([]);
+});

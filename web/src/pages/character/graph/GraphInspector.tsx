@@ -137,6 +137,7 @@ function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
         <Select
           label={t('pool.addLabel', { name: triggerName(pool, c.groupTitle) })}
           value=""
+          width={224}
           prefix={full ? t('shared.poolFull', { max: MAX_ENTRIES }) : more.length === 0 ? t('pool.noCandidates') : t('pool.add')}
           options={more.map((k) => ({ value: k, label: c.nameOf(k) }))}
           disabled={c.lock != null || full || more.length === 0}

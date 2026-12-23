@@ -395,7 +395,9 @@
   white-space: nowrap;
 }
 
+/* Set to the right end, so a long time runs into the gap before it, not past the list. */
 .tVal {
+  justify-self: end;
   font: var(--ef-fw-semibold) var(--ef-fs-12h) / 1 var(--ef-font-num);
   text-align: right;
   white-space: nowrap;

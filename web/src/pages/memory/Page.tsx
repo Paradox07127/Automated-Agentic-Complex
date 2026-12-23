@@ -21,7 +21,7 @@ import { navigate as go } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason, switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
-import { Btn, Menu, SearchField } from '../../ui';
+import { Btn, Menu, SearchField, useKeepFocus } from '../../ui';
 import { GameSeg, Ground, PowerState, WikiTabs } from '../../ui/game';
 import { PipelineView } from '../pipeline/Page';
 import { Archive } from './Archive';
@@ -74,6 +74,8 @@ export function MemoryPage() {
   const projectsOn = projectsOff.length === 0 && recording !== false;
   const nameList = (ids: PluginId[]) => new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(ids.map((p) => t(`plugins:${p}`)));
 
+  const root = useRef<HTMLDivElement>(null);
+  useKeepFocus(root);
   const [picked, setPicked] = useState<View | null>(viewParam(params));
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   // 清空 holds the owner it was opened for, and closes (dropping the typed word) once the address names another.
@@ -262,7 +264,7 @@ export function MemoryPage() {
   );
 
   return (
-    <div className={styles.page} data-page="memory">
+    <div ref={root} className={styles.page} data-page="memory">
       <PageHeaderSlot
         right={
           view !== 'pipeline' &&

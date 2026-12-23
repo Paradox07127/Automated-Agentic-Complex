@@ -20,7 +20,7 @@ export function YouPlate({ micro, name, note, empty, label, pressed, onClick }: 
         <small aria-hidden="true">{micro}</small>
         <span className={styles.who}>
           <b title={name ?? undefined}>{name ?? empty}</b>
-          {note != null && <span>{note}</span>}
+          {note != null && <span title={typeof note === 'string' ? note : undefined}>{note}</span>}
         </span>
       </button>
     </span>

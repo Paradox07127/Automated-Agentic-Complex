@@ -1,4 +1,4 @@
-import { type Dispatch, type SetStateAction, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { listHintText } from '../../bridge/platformText';
 import type { AllowField, BlacklistField, WireBlacklist } from '../../domain/wire';
@@ -18,22 +18,19 @@ const FLAT = 3;
 /** The line that adds an entry; `purge` also deletes what is recorded. */
 const NEW: { field: BlacklistField; value: string; purge: boolean } = { field: 'app_names', value: '', purge: false };
 
-/** 不看的应用和网站: agentd's blacklist, or in mode allow its allow list, the only windows read. */
+/**
+ * 不看的应用和网站: agentd's blacklist, or in mode allow its allow list, the only windows read, as removable chips and a line to add
+ * to it; adding an exclusion can also delete what was already recorded from those windows.
+ */
 export function ExcludeList() {
-  const allow = useSettings().blacklist?.mode === 'allow';
-  // What is half typed for the exclusions outlasts a look at the allow list.
-  const draft = useState(NEW);
-  return <WindowList key={String(allow)} allow={allow} draft={draft} />;
-}
-
-/** One list as removable chips and a line to add to it; adding an exclusion can also delete what was already recorded from those windows. */
-function WindowList({ allow, draft }: { allow: boolean; draft: [typeof NEW, Dispatch<SetStateAction<typeof NEW>>] }) {
   const { t } = useTranslation(['settings', 'common']);
   const { model, ro: groupRo, agentdOff, blacklist, reload } = useSettings();
   const ro = groupRo || agentdOff;
+  const allow = blacklist?.mode === 'allow';
   const text = allow ? 'allow' : 'exclude';
-  const own = useState(NEW);
-  const [{ field, value, purge }, setDraft] = allow ? own : draft;
+  // What is half typed for one list outlasts a look at the other.
+  const drafts = { allow: useState(NEW), exclude: useState(NEW) };
+  const [{ field, value, purge }, setDraft] = drafts[text];
   const set = (d: Partial<typeof NEW>) => setDraft((was) => ({ ...was, ...d }));
   const [adding, setAdding] = useState(false);
   const fail = (what: string) => (e: unknown) => model.notify({ message: t('lists.failed', { what, reason: failure(e).text }), severity: 'danger', persistent: true });
@@ -106,7 +103,7 @@ function WindowList({ allow, draft }: { allow: boolean; draft: [typeof NEW, Disp
         {shown.map(chip)}
       </div>
       {rest.length > 0 && (
-        <Fold id={`${text}-rest`} label={t('lists.rest')} count={rest.length} summary={rest.map((x) => x.value).join(t('listSep'))}>
+        <Fold key={text} id={`${text}-rest`} label={t('lists.rest')} count={rest.length} summary={rest.map((x) => x.value).join(t('listSep'))}>
           <div className={styles.chips}>{rest.map(chip)}</div>
         </Fold>
       )}

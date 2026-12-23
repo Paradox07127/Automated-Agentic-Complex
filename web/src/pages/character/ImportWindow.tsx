@@ -8,7 +8,7 @@ import i18next, { pronounOf } from '../../i18n';
 import { getBridge } from '../../bridge';
 import { getPlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
-import { Btn, CharacterArt, Field, Fold, KV, Pill, Select, Switch } from '../../ui';
+import { Btn, CharacterArt, Field, focusNext, Fold, KV, Pill, Select, Switch } from '../../ui';
 import { FactCells, GameSeg, LoadBar, PanelHead, Pop } from '../../ui/game';
 import { baseReason, formatText, importReason, leftOutGroups, licenseText, originText, type ImportFailure } from './importText';
 import { sizeText, voiceLanguage } from './labels';
@@ -413,7 +413,7 @@ export function ImportWindow(p: ImportWindowProps) {
     </Btn>
   );
   const actions = only === undefined && shown ? (
-    <Btn variant="primary" minWidth={132} onClick={() => setOpen(null)}>
+    <Btn variant="primary" minWidth={132} onClick={() => (setOpen(null), focusNext(`[data-import] [data-${shown.id[0] === 'p' ? 'package' : 'file'}="${shown.id.slice(1)}"] button`))}>
       {t('importer.back')}
     </Btn>
   ) : only?.bad || only?.baseless ? (

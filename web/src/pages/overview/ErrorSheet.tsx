@@ -18,7 +18,8 @@ export function ErrorSheet({ errors, isToday, go, onClose }: { errors: WireBrief
           <div className={s.rows}>
             {list.map((e) => {
               const kind = t(`errors.kind.${e.kind}`);
-              const untitled = t(`errors.untitled.${e.kind}`);
+              const title = e.title ?? t(`errors.untitled.${e.kind}`);
+              const why = `${kind}${e.reason ? ` │ ${reasonText(e.reason, dev)}` : ''}`;
               const trace = e.trace_id ?? e.turn_id;
               const open = errorOpen(e, dev);
               return (
@@ -26,13 +27,13 @@ export function ErrorSheet({ errors, isToday, go, onClose }: { errors: WireBrief
                   <Row
                     height="compact"
                     category={e.task_id ? 'mission' : 'neutral'}
-                    title={e.title ?? untitled}
+                    title={title}
                     sub={
                       <>
-                        <span className="num">{formatClock(secToMs(e.at))}</span> │ {kind}
-                        {e.reason && ` │ ${reasonText(e.reason, dev)}`}
+                        <span className="num">{formatClock(secToMs(e.at))}</span> │ {why}
                       </>
                     }
+                    tip={`${title} │ ${why}`}
                     data-err
                     disabled={!open}
                     onClick={() => open && go(open)}

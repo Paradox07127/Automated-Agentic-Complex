@@ -1,6 +1,7 @@
 import { useId, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { OverlayPortal, useOverlayFocus } from '../Dialog';
+import { useKeepFocus } from '../focus';
 import { useExitFade } from '../overlay';
 import { RoundKey } from './RoundKey';
 import styles from './Pop.module.css';
@@ -30,6 +31,7 @@ function PopBody({ title, children, actions, onClose, keepOnScrim, width = 380 }
   const panel = useRef<HTMLElement>(null);
   const titleId = useId();
   const trap = useOverlayFocus(panel, onClose);
+  useKeepFocus(panel);
   useExitFade(scrim);
   return (
     <div

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { failure } from '../api';
 import { useControls } from '../controls';
@@ -37,13 +37,13 @@ export function ProactiveRows() {
     if (hl === 'quiet_hours' && childrenGone) goRow('speakWhen');
   }, [hl, childrenGone, goRow]);
 
-  // One pick at a time: the control is off while one is out.
-  const [saving, setSaving] = useState(false);
+  // One pick at a time. The control stays on meanwhile: turning it off would drop the keyboard's focus.
+  const saving = useRef(false);
   const pick = async (value: string) => {
     // A pick the two stores disagree on is written again.
     const on = value !== ASKED;
-    if (value === chosen && raw === on && companion === on) return;
-    setSaving(true);
+    if (saving.current || (value === chosen && raw === on && companion === on)) return;
+    saving.current = true;
     try {
       const changes: Record<string, boolean | string> = raw === on ? {} : { speakUp: on };
       if (on && level !== value) changes.proactive = value;
@@ -60,7 +60,7 @@ export function ProactiveRows() {
         }
       }
     } finally {
-      setSaving(false);
+      saving.current = false;
     }
   };
 
@@ -79,7 +79,7 @@ export function ProactiveRows() {
               label={title}
               value={chosen}
               options={[{ value: ASKED, label: t('speakWhen.asked') }, ...levels]}
-              disabled={disabled || saving}
+              disabled={disabled}
               onChange={(v) => void pick(v)}
             />
           ) : (

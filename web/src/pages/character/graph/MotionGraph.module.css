@@ -116,6 +116,15 @@
   box-shadow: inset calc(var(--ef-lw-hair) * -1) 0 0 color-mix(in srgb, var(--ef-list) 22%, transparent);
 }
 
+/* Four filters in 178 px: each as wide as its word and an equal share of the rest. */
+.lib [role='radiogroup'] {
+  grid-auto-columns: auto;
+}
+
+.lib [role='radio'] {
+  padding-inline: var(--ef-sp-2);
+}
+
 .libHead b {
   font-weight: inherit;
 }

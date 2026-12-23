@@ -124,8 +124,10 @@ export function LiveScreen() {
   };
 
   const seg = (id: string, value: string, off = false) => (
-    <GameSeg label={labelOf(id)} value={value} options={native?.rows[id]?.options ?? []} disabled={off || ro || writing || !enabled || !native}
+    <GameSeg label={labelOf(id)} value={value} options={native?.rows[id]?.options ?? []} disabled={off || ro || !enabled || !native}
       onChange={async (v) => {
+        // One write at a time. The control stays on meanwhile: turning it off would drop the keyboard's focus.
+        if (writing) return;
         setWriting(true);
         try { await model.set(id, v); } finally { setWriting(false); }
       }} />
