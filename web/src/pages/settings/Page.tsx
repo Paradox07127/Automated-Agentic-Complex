@@ -351,18 +351,17 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
         {() => null}
       </Region>
     );
-  else if (agentdOff && NEEDS_AGENTD.includes(group))
-    body = model.restarting.length ? (
+  else {
+    const down = agentdOff && NEEDS_AGENTD.includes(group), switching = down && model.restarting.length > 0;
+    body = (
       <>
-        <Banner severity="info" title={t('page.agentdTitle')} desc={switchingText(model)} />
-        <Group />
+        {switching && <Banner severity="info" title={t('page.agentdTitle')} desc={switchingText(model)} />}
+        <BackendDown mode="block" down={down && !switching} reason={t('page.agentdOff')}>
+          <Group />
+        </BackendDown>
       </>
-    ) : (
-      <BackendDown mode="block" reason={t('page.agentdOff')}>
-        <Group />
-      </BackendDown>
     );
-  else body = <Group />;
+  }
 
   return (
     <SettingsCtx.Provider value={ctx}>

@@ -3,6 +3,7 @@ import type { PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.gen
 import { keyText } from '../../bridge/platformText';
 import i18next, { tKey } from '../../i18n';
 import { localized, type UserPlugin } from '../../shell/pluginTable';
+import { unmet } from '../../shell/switches';
 import type { KitGlyphName } from '../../ui/game';
 import type { RuntimeView } from '../settings/ctx';
 
@@ -66,6 +67,10 @@ export const effectOf = (e: FeatureEntry): string => (e.user ? localized(e.user.
 
 export const nameOf = (id: string, user?: UserPlugin | null): string =>
   user ? localized(user.name) : builtin(id) ? i18next.t(`plugins:${id as PluginId}`) : id;
+
+/** The built-ins `requires` names that are off: of each `a|b`, the first. */
+export const unmetOf = (requires: readonly string[], on: (id: string) => boolean): PluginId[] =>
+  unmet(requires, on).map((r) => r.split('|')[0] as PluginId);
 
 /** What a user plug-in sends out. The conversation goes with every action; named alone only when it reads nothing else. */
 export const outboundOf = (p: UserPlugin): string[] =>

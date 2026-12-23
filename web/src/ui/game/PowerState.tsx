@@ -5,7 +5,8 @@ import styles from './PowerState.module.css';
 
 /** 通电状态（游戏 BuildingStateStopped / NoPower / NotLinked） */
 export interface PowerStateProps {
-  state: 'off' | 'unlinked';
+  /** null, of a block: powered, only the content shows, and it stays mounted when the state changes. */
+  state: 'off' | 'unlinked' | null;
   mode: 'page' | 'block';
   title: string;
   reason: ReactNode;
@@ -16,6 +17,8 @@ export interface PowerStateProps {
   hud?: boolean;
   guide?: string;
 }
+
+type Unpowered = NonNullable<PowerStateProps['state']>;
 
 const WORD = { off: 'status.off', unlinked: 'status.notConnected' } as const;
 const MICRO = { off: 'STATE CLOSED', unlinked: 'POWER NOT LINKED' } as const;
@@ -41,10 +44,10 @@ function PlugGlyph({ size }: { size: number }) {
   );
 }
 
-const glyph = (state: PowerStateProps['state'], size: number) => (state === 'off' ? <OffGlyph size={size} /> : <PlugGlyph size={size} />);
+const glyph = (state: Unpowered, size: number) => (state === 'off' ? <OffGlyph size={size} /> : <PlugGlyph size={size} />);
 
 /** 色块状态词 + α0.6 的箭头尾，深色字 */
-function Word({ state }: { state: PowerStateProps['state'] }) {
+function Word({ state }: { state: Unpowered }) {
   const { t } = useTranslation('common');
   return (
     <span className={styles.word}>
@@ -63,8 +66,8 @@ export function PowerState({ state, mode, title, reason, action, more, children,
   );
   if (mode === 'block')
     return (
-      <div className={styles.block} data-stub="PowerState" data-state={state} data-mode="block" data-hud={hud || undefined}>
-        <div className={styles.strip} role="status" aria-labelledby={id} data-guide={guide}>
+      <div className={state ? styles.block : styles.powered} data-stub="PowerState" data-state={state ?? undefined} data-mode="block" data-hud={hud || undefined}>
+        {state && <div className={styles.strip} role="status" aria-labelledby={id} data-guide={guide}>
           <span className={styles.mark}>{glyph(state, 20)}</span>
           <Word state={state} />
           <span className={styles.text}>
@@ -75,12 +78,13 @@ export function PowerState({ state, mode, title, reason, action, more, children,
             {more}
             {go}
           </span>
-        </div>
-        <div className={styles.content} data-dim="">
+        </div>}
+        <div className={state ? styles.content : styles.powered} data-dim={state ? '' : undefined}>
           {children}
         </div>
       </div>
     );
+  if (!state) return children;
   return (
     <div className={styles.page} data-stub="PowerState" data-state={state} data-mode="page" data-hud={hud || undefined}>
       <div className={styles.content} data-dim="" inert>
@@ -117,7 +121,7 @@ export function PowerState({ state, mode, title, reason, action, more, children,
 
 /** 放不下状态条的地方（状态格、小标签） */
 export interface PowerMarkProps {
-  state: PowerStateProps['state'];
+  state: Unpowered;
   reason?: string;
 }
 

@@ -142,6 +142,7 @@ it('says the backend is coming back, leads to 诊断 once it failed, and goes on
   const push = (s: typeof up) => listeners.forEach((cb) => cb(s));
   mount();
   await screen.findByText('后台服务正在恢复', undefined, T);
+  const kept = document.querySelector('[data-stub="PowerState"]')!.lastElementChild!;
   expect(screen.queryByRole('button', { name: '打开诊断' })).toBeNull();
   act(() => push({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'failed' } } }));
   expect(screen.getByText('后台服务没有恢复')).toBeTruthy();
@@ -152,6 +153,7 @@ it('says the backend is coming back, leads to 诊断 once it failed, and goes on
   expect(await screen.findByText(/^未能刷新：后台服务未响应/)).toBeTruthy();
   act(() => push(up));
   expect(screen.queryByText('后台服务没有恢复')).toBeNull();
+  expect(kept.isConnected).toBe(true);
 });
 
 it('closing a linked episode drops ep from the address, so a step to another day does not open it again', async () => {

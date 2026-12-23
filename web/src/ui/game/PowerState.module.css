@@ -17,6 +17,10 @@
   opacity: 0.45;
 }
 
+.powered {
+  display: contents;
+}
+
 /* ---- 区块：顶部状态条 ---- */
 .block {
   display: grid;

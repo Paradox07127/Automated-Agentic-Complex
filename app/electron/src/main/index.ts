@@ -389,7 +389,10 @@ const hostLink = new HostLink({
   buttonsDown: (): boolean => watchers?.buttonsDown ?? false,
   traceEpoch: () => nextTraceEpoch(supportDir),
   recordError: (e) => recordError(supportDir, e),
-  onAvatarShown: raiseOverlays,
+  onAvatarShown: () => {
+    shownAt = performance.now();
+    raiseOverlays();
+  },
   onTrace: forwarding.onTrace, onBehaviorReceipt: forwarding.onBehaviorReceipt, onMotionState: forwarding.onMotionState, onUnitState: forwarding.onUnitState,
   onBodyState: forwarding.onBodyState, onBodyAction: forwarding.onBodyAction,
   onUserPlay: forwarding.onUserPlay, onMotionRequest: forwarding.onMotionRequest, onReaction: forwarding.onReaction, onDragBegin: forwarding.onDragBegin,
@@ -1454,11 +1457,14 @@ const checkUpdates = updatesOn ? () => { void updater.check(true); } : undefined
 
 /** Kept: Electron takes a notification away once its object is collected. */
 let failureNote: Notification | null = null;
-let lastFailed = -Infinity;
-/** Said once while she keeps failing: the app starts her again by itself, at most a minute apart. */
+let lastFailed = { at: -Infinity, character: '' };
+let shownAt = -Infinity;
+/** Said once while the same character keeps failing: the app starts her again by itself, at most a minute apart. One that ran
+ *  for a minute was up again. */
 function tellAvatarFailed(reason: string): void {
-  const again = performance.now() - lastFailed < 10 * 60_000;
-  lastFailed = performance.now();
+  const at = performance.now(), character = childCharacter(config);
+  const again = character === lastFailed.character && at - lastFailed.at < 10 * 60_000 && !(shownAt > lastFailed.at && at - shownAt > 60_000);
+  lastFailed = { at, character };
   if (again) return;
   failureNote = new Notification({ title: i18n.t('appMain:renderer.failed'), body: reason });
   failureNote.on('click', () => openMainAt('#/character'));

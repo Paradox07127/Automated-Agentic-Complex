@@ -82,6 +82,18 @@ describe('功能 canvas from GET /plugins', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
 
+    it('names an AI engine that is off on the form too, and turns it on with the save', async () => {
+      pluginsReset();
+      await mount();
+      await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '新建插件…' })));
+      const form = await screen.findByRole('dialog', { name: '新建插件' });
+      fireEvent.change(within(form).getByRole('textbox', { name: '名字' }), { target: { value: '解释' } });
+      fireEvent.change(within(form).getByRole('textbox', { name: '问法' }), { target: { value: '解释一下' } });
+      await act(async () => void fireEvent.click(within(form).getByRole('button', { name: /^保存并打开/ })));
+      await screen.findByRole('complementary', { name: '解释' });
+      expect((await window.agenticComplex!.settings.read()).saved['plugins.light_ai']).toBe(true);
+    });
+
     it('keeps the form and its words when agentd refuses the save', async () => {
       const real = window.agenticComplex!.agentd.request;
       vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation(((method: 'GET', path: string, body: unknown) =>

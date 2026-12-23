@@ -174,22 +174,19 @@ export function OverviewPage({ path, search }: { path: string; search: string })
         }
       />
       <PageIssues offline={offline} at={snap.now}>
-        {offline ? (
-          <BackendDown
-            mode="block"
-            refused={connection === 'unauthorized'}
-            reason={t('page.offlineReason', { lost: lostOf(connection), time: formatClock(snap.now) })}
-            more={
-              <Btn variant="ghost" size="sm" icon="refresh" loading={rereading} onClick={reread}>
-                {t('page.reread')}
-              </Btn>
-            }
-          >
-            {content}
-          </BackendDown>
-        ) : (
-          content
-        )}
+        <BackendDown
+          down={offline}
+          mode="block"
+          refused={connection === 'unauthorized'}
+          reason={t('page.offlineReason', { lost: lostOf(connection), time: formatClock(snap.now) })}
+          more={
+            <Btn variant="ghost" size="sm" icon="refresh" loading={rereading} onClick={reread}>
+              {t('page.reread')}
+            </Btn>
+          }
+        >
+          {content}
+        </BackendDown>
       </PageIssues>
       {ep && (
         <EpisodeSheet
