@@ -4,7 +4,7 @@ import unicodedata
 
 from live.desktop import (Refused, canonical, controls, explicit_result, named, named_field, quoted_values,
                           same_page_after_press, same_review, shows, window_title)
-from live.language import _LITERAL, NAVIGATION, click_words
+from brain.request_bounds import _LITERAL, NAVIGATION, click_words
 
 _PAGE = re.compile(r"(?:\b(?:step|page)|步骤|ステップ|第(?=\s*\d{1,5}\s*[步页頁]))\s*"
                    r"(\d{1,5})(?!\d)(?:\s*(?:/|of)\s*(\d{1,5}))?", re.I)

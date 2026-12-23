@@ -6,7 +6,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from live.commands import Command
 from live.desktop import Refused, check_intent, switch_wanted
-from live.language import read_only
+from brain.request_bounds import read_only
 
 
 def pressed(label, state, goal, names):

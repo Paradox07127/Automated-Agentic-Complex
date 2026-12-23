@@ -4,7 +4,7 @@ import re
 from infra.platform import SHORTCUT_MODIFIER
 from live.commands import Command
 from live.desktop import FORMATS, Refused, canonical, format_at, formatting, quoted_values
-from live.language import needs_edit, needs_save, outside
+from brain.request_bounds import needs_edit, needs_save, outside
 
 
 def save_key(command):

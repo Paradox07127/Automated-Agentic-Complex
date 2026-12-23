@@ -16,7 +16,7 @@ from live.guidance import takeover_reply
 from live.geometry import changes, overlaps
 from live.intent import classify, description_only, destination, needs_view, no_view, stops
 from live.journal import Journal
-from live.language import forbids_action, forbids_live, outside
+from brain.request_bounds import forbids_action, forbids_live, outside
 from live.metrics import Timings
 from live.record import ACCEPTED, DISPATCHING, UNKNOWN, VERIFIED, ExecutionRecord
 from live.turn import Turn, message

@@ -6,7 +6,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from live.desktop import Action, Refused
 from live.intent import needs_view
-from live.language import forbids_save, forbids_send, needs_save
+from brain.request_bounds import forbids_save, forbids_send, needs_save
 from live.steps import ClickSteps
 from test_live_review import view
 

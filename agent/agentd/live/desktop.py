@@ -8,7 +8,7 @@ import unicodedata
 from infra import plugins
 from infra.platform import SHORTCUT_MODIFIER
 from live.geometry import contains, overlaps, projection
-from live.language import (_LITERAL, NAVIGATION, click_words, draft_name, forbids_action, forbids_save, forbids_send, needs_save,
+from brain.request_bounds import (_LITERAL, NAVIGATION, click_words, draft_name, forbids_action, forbids_save, forbids_send, needs_save,
                            outside, read_only)
 from tool_gateway.gateway import SessionKey
 

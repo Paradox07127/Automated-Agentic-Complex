@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402
 
 from daemon.agentd_server import AgentdServer  # noqa: E402
+from infra import plugins  # noqa: E402
 from live import provider  # noqa: E402
 from live.credential import LiveCredential  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
@@ -45,6 +46,7 @@ class LiveRoutesTest(unittest.TestCase):
         registered = patch.dict(provider.PROVIDERS, {"scripted": self.open})
         registered.start()
         self.addCleanup(registered.stop)
+        support.enable_plugins(self, "screen_live")
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, support.UI)
         thread = support.serve_in_thread(self.server)
         self.addCleanup(thread.join, 2)
@@ -67,6 +69,9 @@ class LiveRoutesTest(unittest.TestCase):
         self.server.privacy_config = str(self.config)
 
     def test_every_route_is_refused_and_nothing_runs_while_the_plug_in_is_off(self):
+        off_now = patch.dict(plugins.resolved, screen_live=False)
+        off_now.start()
+        self.addCleanup(off_now.stop)
         before = set(threading.enumerate())
         self.provide("scripted")
         off = (409, {"error": "plugin_off", "plugin": "screen_live"})
@@ -88,7 +93,7 @@ class LiveRoutesTest(unittest.TestCase):
         return self.server.live.state()["capture_id"]
 
     def test_a_cold_request_cannot_follow_a_replaced_window_or_a_cancelled_question(self):
-        support.enable_plugins(self, "screen_live", "computer_use")
+        support.enable_plugins(self, "computer_use")
         self.server.avatar["visible"] = True
         self.provide("scripted")
         sid = self.request("POST", "/live/start")[1]["session_id"]
@@ -113,7 +118,6 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertFalse(self.opened[0].texts or self.opened[0].frames)
 
     def test_live_key_is_independent_persistent_and_never_returned(self):
-        support.enable_plugins(self, "screen_live")
         self.server.avatar["visible"] = True
         self.server.models = ModelSettings(self.config.parent, self.secrets)
         self.provide(provider.REALTIME)
@@ -146,7 +150,6 @@ class LiveRoutesTest(unittest.TestCase):
             self.assertFalse(self.secrets._values)
 
     def test_invalid_edits_and_failed_storage_preserve_existing_key_and_session(self):
-        support.enable_plugins(self, "screen_live")
         self.provide("scripted")
         self.server.avatar["visible"] = True
         self.assertEqual(self.request("POST", "/live/key", {"api_key": "valid-fixture"})[0], 200)
@@ -163,7 +166,6 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertEqual(self.request("POST", "/live/test")[0], 409)
 
     def test_local_dictation_sends_only_the_edited_draft_once_and_rejects_a_replaced_window(self):
-        support.enable_plugins(self, "screen_live")
         self.provide("scripted")
         self.server.avatar["visible"] = True
         status, state = self.request("POST", "/live/start")
@@ -202,7 +204,6 @@ class LiveRoutesTest(unittest.TestCase):
             audio.assert_not_called()
 
     def test_hiding_stops_the_stream_and_refuses_reopening_while_hidden(self):
-        support.enable_plugins(self, "screen_live")
         self.provide("scripted")
         self.server.avatar["visible"] = True
         self.assertEqual(self.request("POST", "/live/start")[0], 200)
@@ -212,7 +213,6 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertEqual(len(self.opened), 1)
 
     def test_agentd_shutting_down_ends_the_session_on(self):
-        support.enable_plugins(self, "screen_live")
         self.provide("scripted")
         self.server.avatar["visible"] = True
         self.assertEqual(self.request("POST", "/live/start")[0], 200)

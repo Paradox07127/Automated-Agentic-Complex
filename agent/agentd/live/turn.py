@@ -24,7 +24,7 @@ from live.geometry import projection, unchanged
 from live.guidance import Practice, announcement, done, narrated, progress
 from live.journal import Journal
 from live.intent import app_names, proposed_homepage, search_for
-from live.language import NAVIGATION, forbids_save, outside
+from brain.request_bounds import NAVIGATION, forbids_save, outside
 from live.record import DISPATCHING, PLANNED, UNKNOWN, Step
 from live.steps import ClickSteps, page_advanced, page_changed
 from live.provider import Say

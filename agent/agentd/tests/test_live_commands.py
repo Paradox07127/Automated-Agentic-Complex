@@ -83,7 +83,7 @@ class StreamParsing(unittest.TestCase):
     def test_every_reading_of_a_request_stays_linear_on_a_long_request(self):
         code = """import time
 from live import desktop, effects, tables
-from live.language import click_words
+from brain.request_bounds import click_words
 n = 50000
 data = [["Origin", "Destination", "Sales"], ["Paris", "Rome", "10"], ["Rome", "Paris", "20"]]
 view = dict(selected_text="hi", tree="1 check box Bold, Value: 0", elements=[dict(element_id="1", role="AXCheckBox",

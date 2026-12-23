@@ -11,7 +11,7 @@ from live import tables
 from models.usage import UNFINISHED
 from live.steps import form_route, pointing_route
 from live.intent import wants_marks
-from live.language import click_words
+from brain.request_bounds import click_words
 from live.commands import ACTION_INSTRUCTIONS, DRAW_EXAMPLE, GAME_TEXT, INSTRUCTIONS, PAGE_EXAMPLE, PAGE_TEXT, Lines
 from live.provider import REALTIME, Ended, Interrupted, ProviderError, Say, Transcript
 

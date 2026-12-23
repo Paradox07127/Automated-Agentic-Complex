@@ -12,7 +12,7 @@ from live.commands import Command
 from live.desktop import Refused
 from live.guidance import localized
 from live.intent import no_view, search_for
-from live.language import outside
+from brain.request_bounds import outside
 from live.provider import Say
 from live.sites import result_row, search_backend
 from tool_gateway.web import WebError, search

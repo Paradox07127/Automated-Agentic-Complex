@@ -28,6 +28,7 @@ class DaemonEndCauseTest(unittest.TestCase):
         registered = patch.dict(provider.PROVIDERS, {"scripted": ScriptedSession})
         registered.start()
         self.addCleanup(registered.stop)
+        support.enable_plugins(self, "screen_live", "computer_use")
         self.server = AgentdServer(("127.0.0.1", 0), "hook-token", support.UI)
         thread = support.serve_in_thread(self.server)
         self.addCleanup(thread.join, 2)
@@ -40,7 +41,6 @@ class DaemonEndCauseTest(unittest.TestCase):
         config.write_text('{"live_provider": "scripted"}', encoding="utf-8")
         self.server.privacy_config = str(config)
         self.server.live_key = LiveCredential(config.parent, MemorySecrets())
-        support.enable_plugins(self, "screen_live", "computer_use")
         self.server.avatar["visible"] = True
 
     def test_each_privacy_or_owner_change_ends_the_session_and_the_log_holds_no_request(self):

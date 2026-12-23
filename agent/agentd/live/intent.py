@@ -6,7 +6,7 @@ from urllib.parse import urlencode, urlsplit
 from brain.parser import parse_command
 from live import editor
 from live.desktop import background_request, permits, title_transfer
-from live.language import forbids_action, outside, read_only, wants_help
+from brain.request_bounds import forbids_action, outside, read_only, wants_help
 
 _ALIASES = {
     "天气": ("Weather", "MSN Weather"), "天気": ("Weather", "MSN Weather"),

@@ -11,7 +11,7 @@ from character_agent.services.personal import PERSONAL_INSTRUCTIONS
 from character_agent.services.semantic import MARKER
 from infra import plugins
 from infra.platform import USER_MACHINE
-from live.language import forbids_live, outside, read_only
+from brain.request_bounds import forbids_live, outside, read_only
 from observation.privacy import saved_switch
 from voice.voice_provider import ENGINE_INFO
 

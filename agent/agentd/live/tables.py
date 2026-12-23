@@ -9,7 +9,7 @@ from statistics import median
 
 from brain.egress import redact
 from live.geometry import contains, projection
-from live.language import outside
+from brain.request_bounds import outside
 
 
 def requested(goal):

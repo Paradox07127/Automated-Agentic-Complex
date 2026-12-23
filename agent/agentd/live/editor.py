@@ -11,7 +11,7 @@ from brain.egress import redact
 from infra.platform import make_private_dir, open_private_file, serve_ipc
 from live.desktop import VSCODE_APPS, Refused, permits, window_title
 from live.guidance import localized
-from live.language import forbids_save, outside
+from brain.request_bounds import forbids_save, outside
 
 
 def eligible(text):
