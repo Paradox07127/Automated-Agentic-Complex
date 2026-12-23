@@ -11,8 +11,6 @@
   "child": {
     "crashLoop_one": "Crashed {{count}} time in {{window}} s",
     "crashLoop_other": "Crashed {{count}} times in {{window}} s",
-    "contractMismatch": "The background service doesn’t match this version of the app. Reinstall the app",
-    "missingComponent": "Missing the {{id}} component",
     "notFound": "Program not found: {{path}}",
     "noPermission": "No permission to run {{path}}",
     "cannotRun": "Can’t run {{path}}",
@@ -60,6 +58,7 @@
     "cannotStop": "This Operator version can’t stop motions yet"
   },
   "hotkey": {
+    "right": "Right ",
     "title": "Shortcut Not Registered",
     "voiceTitle": "Hold to Talk Shortcut Not Registered",
     "taken": "{{name}} may be in use by another app; pick another in Settings › Shortcuts",
@@ -68,10 +67,9 @@
   "diagnostics": {
     "platform": "Platform {{os}}",
     "children": "Child processes",
-    "codes": "Error codes (error.jsonl: {{fields}})",
+    "codes": "Error codes ({{fields}})",
     "count": "count",
     "latest": "latest",
-    "errorLines": "Error lines: companion.log {{companion}}, agentd.log {{agentd}}",
     "dumps": "Crash dumps (logs/crashes)"
   },
   "handover": {
@@ -101,12 +99,6 @@
     "reminder": "Reminder"
   },
   "onboarding": {
-    "steps": {
-      "operator": "Operator",
-      "chat": "Chat",
-      "voice": "Voice",
-      "finish": "Finish"
-    },
     "notSaved": "Could not save settings. Check write permissions for the config file and try again."
   },
   "pushToTalk": {
@@ -179,10 +171,6 @@
     }
   },
   "cards": {
-    "approvalSource": "Operator │ Approval Request",
-    "operator": "Operator",
-    "taskSource": "Operator Task │ {{title}}",
-    "coding": "Review the result yourself.",
     "voice": {
       "listening": "Recording",
       "sent": "Sent",
@@ -218,19 +206,6 @@
     }
   },
   "stack": {
-    "computerUse": {
-      "observing": "Viewing",
-      "executing": "Operating",
-      "verifying": "Checking Result",
-      "paused": "Paused",
-      "failed": "Action Not Completed"
-    },
-    "speech": {
-      "http_401": "Invalid voice service token",
-      "http_503": "Voice service unavailable for now",
-      "unreachable": "Couldn’t connect to the voice service"
-    },
-    "speechFailed": "Could not speak this reply: {{why}}",
     "lookReceipt": "Reading: {{title}}",
     "drop": "Handed to Operator",
     "dropItems_one": "{{count}} item",

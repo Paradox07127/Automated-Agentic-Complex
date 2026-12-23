@@ -60,9 +60,6 @@ class InteractionService:
                 "WHERE state IN ('pending','answered','resuming') "
                 "ORDER BY created_at DESC LIMIT 100")]
             rows = [self._get(ident) for ident in ids]
-            for row in rows:
-                if row['data'] and row['data'].get('preview') is not None:
-                    row['data']['preview_text'] = json.dumps(row['data']['preview'], ensure_ascii=False, indent=2)
         for ident in expired:self.emit({'request_id':ident,'kind':'approval','state':'expired'})
         return rows
 

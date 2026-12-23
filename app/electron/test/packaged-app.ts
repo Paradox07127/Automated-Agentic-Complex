@@ -18,45 +18,28 @@ export function temp(t: { after: (fn: () => void) => void }): string {
 }
 
 /**
- * An app at `<root>/Agentic Complex.app` as package_app.py lays it out: host and renderer placed in `Contents`, every
- * other component in `Resources/components` beside the lock. On Windows the portable directory `<root>/Agentic Complex`
- * takes the place of `Contents`, with the shell's exe in it, the renderer's in `bin` and `resources` below it.
+ * An app at `<root>/Agentic Complex.app` as package_app.py lays it out: the renderer in `Contents`, every
+ * other component in `Resources/components`. On Windows the portable directory `<root>/Agentic Complex`
+ * takes the place of `Contents`, with the renderer in `bin` and `resources` below it.
  */
 export function packagedApp(root: string, os: ShellPlatform = 'mac') {
   const windows = os === 'windows';
   const app = join(root, windows ? 'Agentic Complex' : 'Agentic Complex.app'), contents = windows ? app : join(app, 'Contents');
   const resources = join(contents, windows ? 'resources' : 'Resources'), platform = windows ? 'windows-x64' : 'macos-arm64';
-  const host = windows ? 'Agentic Complex.exe' : 'MacOS/AgenticComplex', renderer = windows ? 'efw.exe' : 'MacOS/AgenticComplexMetalAvatar';
-  const rendererPlaced = windows ? 'bin/efw.exe' : renderer;
-  const parts: { id: string; entrypoints: Record<string, string>; placed?: Record<string, string>; files: Record<string, string | Buffer> }[] = [
-    { id: 'host', entrypoints: { executable: host }, placed: { [host]: host }, files: {} },
-    { id: 'renderer', entrypoints: { executable: renderer }, placed: { [renderer]: rendererPlaced }, files: {} },
+  write(join(contents, windows ? 'bin/efw.exe' : 'MacOS/AgenticComplexMetalAvatar'), '', 0o755);
+  const parts: { id: string; entrypoints: Record<string, string>; files: Record<string, string | Buffer> }[] = [
     { id: 'web-ui', entrypoints: { index: 'ui/main.html' }, files: { 'ui/main.html': '<p>', 'ui/art/brand/mark.png': 'png', 'ui-bridge/routes.json': '{}' } },
     windows ? { id: 'runtime.python', entrypoints: { python: 'python.exe' }, files: { 'python.exe': '' } }
-      : { id: 'runtime.python', entrypoints: { python: 'bin/python3' }, files: { 'bin/python3': '#!/bin/sh\n' } },
+      : { id: 'runtime.python', entrypoints: { python: 'bin/agentic-complex-python' }, files: { 'bin/agentic-complex-python': '#!/bin/sh\n' } },
     { id: 'agentd', entrypoints: { launcher: 'agentd_launcher.py' },
       files: { 'agentd_launcher.py': '', 'agentd/character_tool.py': '' } },
     { id: 'harness.pi', entrypoints: { node: 'node/bin/node' }, files: { 'node/bin/node': '' } },
   ];
-  const refs: Record<string, unknown>[] = [];
   for (const part of parts) {
-    const dir = join(resources, 'components', part.id), payload = join(dir, 'payload');
-    for (const target of Object.values(part.placed ?? {})) write(join(contents, target), '', 0o755);
-    mkdirSync(payload, { recursive: true });
-    for (const [path, text] of Object.entries(part.files)) write(join(payload, path), text, path.startsWith('bin/') ? 0o755 : 0o644);
-    write(join(dir, 'component.json'), JSON.stringify({
-      schema: 'endfield-component/v1', id: part.id, version: '1', files: 1, bytes: 0,
-      entrypoints: part.entrypoints, platform,
-      // As tools/release/package_app.py and build_components.py declare them.
-      provides: part.id === 'agentd' ? { C6: '1', C9: '1' } : {},
-      requires: ({ host: { C6: '1', C9: '1' }, agentd: { 'runtime.python': '1' } } as Record<string, object>)[part.id] ?? {},
-      ...(part.placed ? { placed: part.placed } : {}),
-    }));
-    if (part.placed) rmSync(payload, { recursive: true });
-    if (part.id !== 'host') refs.push({ id: part.id, version: '1', placement: 'bundle' });
+    const dir = join(resources, 'components', part.id);
+    for (const [path, text] of Object.entries(part.files)) write(join(dir, 'payload', path), text, path.startsWith('bin/') ? 0o755 : 0o644);
+    write(join(dir, 'component.json'), JSON.stringify({ id: part.id, version: '1', bytes: 0, entrypoints: part.entrypoints, platform }));
   }
-  write(join(resources, 'composition.lock.json'), JSON.stringify({ schema: 'endfield-composition/v1', edition: 'portable',
-    platform, created_at: '2026-11-20T00:00:00Z', host: { id: 'host', version: '1' }, components: refs }));
   const distribution = { schema: 'endfield-distribution/v3', id: ID, layout: 'portable', port: 48810,
     buildVersion: '20261126.1' };
   write(join(resources, 'distribution.json'), JSON.stringify(distribution));

@@ -62,7 +62,7 @@ it('the character page shows the player of a motion on the desktop while she rep
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: /桌面预览/ })));
   await push({ id: 'nod', tS: 0.5, durationS: 1.2, paused: true });
   await act(async () => void fireEvent.click(within(player()!).getByRole('button', { name: '继续' })));
-  expect(control).toHaveBeenCalledWith('resume');
+  expect(control).toHaveBeenCalledWith('resume', undefined);
   await push(null);
   expect(player()).toBeNull();
 });

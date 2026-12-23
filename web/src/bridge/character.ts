@@ -307,7 +307,8 @@ type MocapLiveFrameResult =
   | {
       ok: true;
       streamId: string;
-      preview: string;
+      /** A picture of the followed window; absent between two of them. */
+      preview?: string;
       dt: number;
       /** From taking the picture until its pose went to the desktop host. */
       latencyMs: number;

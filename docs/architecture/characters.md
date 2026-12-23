@@ -33,7 +33,7 @@ python3 packaging/native_bundle.py verify DIRECTORY
 
 | 文件 | 内容 |
 |---|---|
-| `server.py` | HTTP 服务：`GET /v1/health`、`GET /v1/skeleton`、`POST /v1/generate`，每个请求都要带 `Authorization: Bearer <token>`；默认 `--backend ardy`（4 步自回归扩散），也支持 `--backend kimodo` 和 `--backend both` |
+| `server.py` | HTTP 服务：`GET /v1/health`、`GET /v1/skeleton`、`POST /v1/generate`，每个请求都要带 `Authorization: Bearer <token>`；默认 `--backend ardy`（自回归扩散），也支持 `--backend kimodo` 和 `--backend both` |
 | `backend_ardy.py` | ARDY 与文本编码（`--text-encoder adapter` 或 `llama`；后者用 Qwen3-8B）的加载和生成 |
 | `backend_both.py` | `--backend both`：ARDY 与 Kimodo 在同一服务里共用 ARDY 的文本编码，原地动作和连续几个动作由 Kimodo 生成，走向某处的单个动作和路线由 ARDY 生成 |
 | `text_encoder_llama.py` | 跑在 llama.cpp `llama-server` 上的 Qwen3-8B GGUF 文本编码（Windows 用 Vulkan，macOS 用 Metal），由 `server.py --text-encoder llama` 使用 |

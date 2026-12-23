@@ -65,7 +65,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 
 ## 复制诊断信息
 
-**设置 › 关于 › 复制诊断信息** 把一段纯文本放进剪贴板：版本和构建号、平台、各子进程（后台服务、角色画面、外置服务）的状态、`error.jsonl` 里各错误码的次数和最近一次时间，以及 `companion.log`、`agentd.log` 的错误行数，有崩溃转储时再加它们的文件名。不含对话正文和记忆内容。提 issue 时附上它，再附相关日志的片段。旁边的「日志目录」直接打开 `<应用数据目录>/logs`；这一行只在开发者模式下显示，先在同一分组打开「开发者模式」。
+**设置 › 关于 › 复制诊断信息** 把一段纯文本放进剪贴板：版本和构建号、平台、各子进程（后台服务、角色画面、外置服务）的状态、`error.jsonl` 和 `agentd-error.jsonl` 里各错误码的次数和最近一次时间，有崩溃转储时再加它们的文件名。不含对话正文和记忆内容。提 issue 时附上它，再附相关日志的片段。旁边的「日志目录」直接打开 `<应用数据目录>/logs`；这一行只在开发者模式下显示，先在同一分组打开「开发者模式」。
 
 ## 按组件排障
 
@@ -114,7 +114,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 
 ## 错误码
 
-修法一栏是界面里给这个码的修复动作。`cli_exit_<n>` 代表所有以 `cli_exit_` 开头的码。本表由 `python3 -I protocol/tools/gen_errors.py --write` 从 `protocol/errors/errors.json` 生成，不要手改。
+修法一栏是界面里给这个码的修复动作。`cli_exit_<n>` 代表所有以 `cli_exit_` 开头的码。本表由 `python3 -I protocol/tools/gen_errors.py --write` 从 `protocol/errors/errors.json` 和 `protocol/i18n/zh-Hans/` 生成，不要手改。
 
 <!-- BEGIN:error-codes -->
 | 码 | 组件 | 原因 | 下一步 | 修法 |
@@ -182,6 +182,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `shell_process_gone` | shell | 应用的一个画面进程意外退出，已自动恢复 | 无需处理；反复出现时复制诊断信息 | 复制诊断信息 |
 | `page_exception` | shell | 页面出错了，部分内容可能没有显示 | 切到别的页面再回来；反复出现时复制诊断信息 | 复制诊断信息 |
 | `switch_failed` | shell | 角色没有切换成功 | 换回之前的角色，或重新导入这个角色包后再切换 | 打开日志目录 |
+| `role_not_saved` | shell | 没能保存所选的角色，这次没有切换 | 检查磁盘空间后再试一次 | — |
 | `import_failed` | shell | 角色包没有导入成功 | 检查文件是否完整后再导入一次；仍失败时打开详情复制诊断信息 | 导入角色包 |
 | `config_unreadable` | shell | 设置文件读不出来，这次修改没有保存 | 在「设置」里点「打开配置文件」，改好内容后再试 | — |
 | `write_failed` | shell | 没能写入设置文件，这次修改没有保存 | 关掉正在使用 config.json 的程序，再试一次 | — |
@@ -191,7 +192,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `character_changed` | agentd | 角色状态已变更 | 刷新后重试 | — |
 | `unknown_switch` | agentd | 后台服务找不到这次切换的记录 | 重新发起切换 | — |
 | `commit_failed` | agentd | 后台服务没能完成角色切换 | 查看日志后重试 | 打开日志目录 |
-| `internal_error` | agentd | 后台服务处理这项请求时出错 | 查看日志 | 打开诊断、复制诊断信息 |
+| `internal_error` | agentd | 后台服务处理这项请求时出错 | 查看日志 | 打开诊断、打开日志目录、复制诊断信息 |
 | `agentd_exit` | agentd | 后台服务意外退出 | 查看日志；app 通常会自动重启它，一直起不来时复制诊断信息 | 打开日志目录、复制诊断信息 |
 | `local_data_newer_version` | agentd | 本地数据来自更新版本的 app，当前版本无法读取 | 在「设置 › 隐私与数据」里「删除所有本地数据」，或装回更新版本的 app | 打开数据设置 |
 | `no_disk_space` | agentd | 磁盘满了，后台服务启动不了 | 腾出一些空间，再重启后台服务 | 打开诊断 |
@@ -221,6 +222,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `request_rejected` | provider | 模型服务不接受这次请求的内容或参数 | 再试一次；反复出现时在设置的「AI 引擎」页换个模型 | 打开 AI 引擎设置 |
 | `model_tools_unsupported` | provider | 当前选的模型不支持工具调用，角色没法用它 | 在设置的「AI 引擎」页换一个支持工具调用的模型 | 打开 AI 引擎设置 |
 | `local_model_offline` | provider | 本机的模型服务没有运行 | 先启动它（如 Ollama、LM Studio），再到设置的「AI 引擎」页重新测试连接 | 重新测试模型连接 |
+| `llm_ensure_failed` | provider | 未能启动自建模型接口 | 在设置的「AI 引擎」页检查自建服务后再试 | 打开 AI 引擎设置 |
 | `context_window_too_small` | provider | 这个模型一次能读的内容太少，角色设定和工具说明没有送全 | 在 Ollama 的设置里把上下文长度（Context length）调到 16384 或更大，再到设置的「AI 引擎」页重新测试连接 | 重新测试模型连接 |
 | `no_llm` | agentd | 还没有可用的对话模型 | 在设置的「AI 引擎」页登录账号或配置模型后再试 | 打开 AI 引擎设置、重新测试模型连接 |
 | `select_model` | agentd | 还没有选好对话用的模型 | 在设置的「AI 引擎」页选好模型后再试 | 打开 AI 引擎设置 |
@@ -232,7 +234,6 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `sdk_startup_timeout` | agentd | 负责对话的程序没有按时启动 | 在设置的「AI 引擎」页重新检测后再试 | 打开 AI 引擎设置 |
 | `sdk_unavailable` | agentd | 负责对话的程序缺少需要的部分 | 在设置的「AI 引擎」页重新检测；仍不行时重新安装 | 打开 AI 引擎设置 |
 | `pi_runtime_unavailable` | agentd | 内置的对话程序没能启动 | 在设置的「AI 引擎」页重新检测后再试 | 打开 AI 引擎设置、打开日志目录 |
-| `tool_unavailable` | agentd | 角色想用的工具现在用不了 | 再发一次；反复出现时复制诊断信息 | 复制诊断信息 |
 | `unknown_tool` | agentd | 角色想用一个不存在的工具 | 再发一次；反复出现时复制诊断信息 | 复制诊断信息 |
 | `frame_too_large` | agentd | 这次要传给模型的内容太大，没能送出 | 缩短内容或少带几个文件后再试 | — |
 | `plugin_invalid_setting` | agentd | 这个设置值插件不接受 | 重新选择或输入 | — |

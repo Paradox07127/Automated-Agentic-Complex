@@ -39,33 +39,23 @@ function callArguments(raw: unknown): string | null {
   return Object.keys(raw).length > 0 ? JSON.stringify(raw, null, 2) : null;
 }
 
-/** integration.py _harness_permission (`agent` asks to run a tool) or services/interactions.py approved() (agentd asks before
- *  its own tool, `raw_input` an object); null for any other preview. */
-function callPreview(text: string): { agent?: string; title?: string | null; call: string | null } | null {
-  let p: { source?: string; agent: string; title?: string | null; kind?: string | null; locations?: string[] | null; raw_input?: unknown };
-  try {
-    p = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  if (p.source === 'agentd') {
-    const lines = Object.entries(p.raw_input ?? {}).map(([k, v]) => i18next.t('features:approval.argLine', { key: k, value: typeof v === 'string' ? v : JSON.stringify(v) }));
-    return { title: p.title, call: lines.join('\n') || null };
-  }
-  if (!['claude', 'codex', 'pi', 'acp_agent'].includes(p.source ?? '')) return null;
-  const lines = [p.kind && i18next.t('features:approval.callKindLine', { kind: CALL_KIND[p.kind] ?? p.kind }), callArguments(p.raw_input), ...(p.locations ?? [])];
-  return { agent: p.agent, title: p.title, call: lines.filter(Boolean).join('\n') || null };
+/** The call a role approval asks for: agentd's own tool (`raw_input` an object) by argument, any other by kind, arguments and places. */
+function callText(p: NonNullable<Question['preview']>): string | null {
+  const lines = p.source === 'agentd'
+    ? Object.entries(p.raw_input ?? {}).map(([k, v]) => i18next.t('features:approval.argLine', { key: k, value: typeof v === 'string' ? v : JSON.stringify(v) }))
+    : [p.kind && i18next.t('features:approval.callKindLine', { kind: CALL_KIND[p.kind] ?? p.kind }), callArguments(p.raw_input), ...(p.locations ?? [])];
+  return lines.filter(Boolean).join('\n') || null;
 }
 
 /** A role approval; its answer names the option in agentd's reply language, which may differ from this page's. */
 export function roleView(item: Question): ApprovalView<Extract<CardAction, { type: 'answer' }>> {
   // The verdict each option answers, in option order; agentd reads a row without it as allow / deny.
   const verdicts = item.approval_answers ?? ['allow', 'deny'];
-  const call = callPreview(item.preview_text ?? '');
+  const { preview } = item;
   return {
-    title: call?.title || item.title || i18next.t('features:approval.titleFallback'),
-    source: call?.agent ? i18next.t('features:approval.harnessOrigin', { agent: call.agent }) : item.source,
-    previewText: call ? call.call : (item.preview_text ?? null),
+    title: preview?.title || item.title || i18next.t('features:approval.titleFallback'),
+    source: preview?.agent ? i18next.t('features:approval.harnessOrigin', { agent: preview.agent }) : item.source,
+    previewText: preview ? callText(preview) : null,
     dangerous: item.dangerous ?? false,
     danger_rule: item.danger_rule ?? undefined,
     scope_ok: verdicts.includes('allow_session') && !item.danger_rule,

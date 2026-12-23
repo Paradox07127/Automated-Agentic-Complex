@@ -162,7 +162,7 @@ The upgrade steps are in [development and releases · upgrading Electron](#upgra
 
 - It renames `MacOS/Electron` to `MacOS/AgenticComplex` and removes `Resources/default_app.asar` and `Resources/electron.icns`.
 - The bundle ids of Electron's helper apps start with the distribution id instead.
-- It adds `Resources/app/` (`package.json`, `dist/main.mjs`, `dist/preload.cjs`, `dist/native/preview.node`) and `MacOS/ac-helper`.
+- It adds `Resources/app/` (`package.json`, `dist/main.mjs`, `dist/preload.cjs`, `dist/native/preview.node`, `tray/`) and `MacOS/ac-helper`.
 - `Info.plist` keeps Electron's keys except `ElectronAsarIntegrity`, the icon and every `*UsageDescription`, then takes the distribution identity, the app's own usage strings and the build keys.
 
 ### Fuses

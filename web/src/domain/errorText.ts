@@ -20,7 +20,7 @@ export const failureEntry = (code: string | null | undefined): FailureEntry | nu
 
 /** What the user reads for a failure: the table's reason and next step; for a code it lacks, neutral words naming `component`
  *  (or `failed`'s detail, the shell's finished sentence). `code` is set only for a code the table lacks, for raw details; `logs`
- *  when the next step points to the log. */
+ *  when the log can tell more. */
 export function failureWords(f: Failure, component?: FailureComponent): { reason: string; next: string; severity: FailureSeverity; code: string | null; logs: boolean } {
   const entry = failureEntry(f.code);
   if (entry) {
@@ -29,7 +29,7 @@ export function failureWords(f: Failure, component?: FailureComponent): { reason
       next: i18next.t(`errors:${entry.code}.next`),
       severity: entry.severity,
       code: null,
-      logs: entry.user_next.includes(i18next.t('common:nav.logs', { lng: 'zh-Hans' })),
+      logs: entry.actions.includes('reveal_logs'),
     };
   }
   if (f.code === 'failed' && f.detail) return { reason: f.detail, next: '', severity: 'error', code: null, logs: false };
@@ -64,6 +64,18 @@ export function bridgeFailure(e: unknown): { code: string | null; detail: string
     code: typeof err?.code === 'string' ? err.code : null,
     detail: typeof err?.detail === 'string' ? err.detail : null,
   };
+}
+
+/** A rejected bridge op in words; a code nothing names goes to the console as it came. */
+export function shellReason(e: unknown): string {
+  const { code, detail } = bridgeFailure(e);
+  if ((code === 'failed' || code === 'busy') && detail) return detail;
+  if (code === 'not_implemented') return i18next.t('features:character.notSupported');
+  // Of domain:errorText.code only `offline`: it words others (`busy`) for chat.
+  if (code === 'offline') return i18next.t('domain:errorText.code.offline');
+  if (failureEntry(code)) return failureLine({ code: code! });
+  console.warn('shell op failed', e);
+  return i18next.t('domain:errorText.unfinished.any');
 }
 
 export const conflictText = (): string => i18next.t('domain:errorText.conflict');

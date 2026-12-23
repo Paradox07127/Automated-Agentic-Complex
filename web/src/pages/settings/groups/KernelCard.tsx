@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next';
 import { type RuntimeInfo } from '../../../domain';
-import { codeText } from '../../../domain/errorText';
 import { FixActions } from '../../../features/fix';
 import { KernelChain, kernelBreak } from '../../../features/kernel';
 import { Btn, Fold, Pill, StatusTag } from '../../../ui';
@@ -64,9 +63,7 @@ export function KernelCard({ cur, altOf, onSwitch }: { cur: RuntimeInfo; altOf: 
           {reason == null ? (
             <StatusTag state="ok" label={[t('kernel.status.ready'), runtime!.wire.auto_selected && t('kernelCard.autoSelected')].filter(Boolean).join(' │ ')} />
           ) : (
-            <span title={(code && !runtimeError(code) && codeText(code)) || undefined}>
-              <StatusTag wrap state="broken" label={t('kernelCard.notReady', { reason: reason.label })} />
-            </span>
+            <StatusTag wrap state="broken" label={t('kernelCard.notReady', { reason: reason.label })} />
           )}
           {reason?.fix && <Btn variant="link" onClick={() => goRow(reason.fix!.row)}>{reason.fix.action}</Btn>}
           {unknown && <FixActions code={code ?? 'unknown'} ids={['copy_diagnostics']} />}

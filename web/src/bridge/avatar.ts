@@ -7,8 +7,6 @@ export interface AvatarStats {
   /** When the host measured it (epoch ms); absent means now. */
   at?: number;
   fps: number;
-  frameMs: number;
-  cpuPercent: number;
   frameMsP95?: number;
   gpuMs?: number;
   /** High GPU load: `background` from other programs, `settings` from her own picture settings. */

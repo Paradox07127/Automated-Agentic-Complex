@@ -1,4 +1,4 @@
-import type { AgenticComplexBridge, AgentdResponse, BridgeError, CharacterEntry, HttpMethod, OnboardingOps, PermissionState, SettingValue } from '../protocol';
+import type { AgenticComplexBridge, AgentdResponse, BridgeError, CharacterEntry, HttpMethod, PermissionState, SettingValue } from '../protocol';
 import type { WireRuntimePublic, WireVoiceBase, WireVoiceBaseModel } from '../../domain/wire';
 import { hashQuery } from '../../ui/pageQuery';
 import type { LocalKernel } from '../../pages/settings/api';
@@ -7,7 +7,7 @@ import type { PermissionKind } from '../../../../protocol/ui-bridge/shell.mts';
 
 // The guide's views in the browser preview (`?demo=`, `?state=`): what the shell and agentd answer in each.
 
-/** The step each view opens on; the steps before it count as passed. */
+/** The step each view opens on. */
 const STEP: Record<string, number> = {
   chat: 2, 'chat-ok': 2, 'chat-off': 2, 'chat-key': 2, 'chat-local': 2, 'chat-login': 2, 'agentd-off': 2,
   voice: 3, 'voice-loading': 3, 'voice-nochar': 3, 'voice-novoice': 3, 'voice-granted': 3,
@@ -15,23 +15,6 @@ const STEP: Record<string, number> = {
 };
 
 const CONNECTED = new Set(['chat-ok', 'voice', 'voice-loading', 'voice-nochar', 'voice-novoice', 'voice-granted', 'done']);
-
-function demoOps(base: OnboardingOps): OnboardingOps {
-  let warm: Promise<void> | null = null;
-  return {
-    ...base,
-    state: async () => {
-      const state = hashQuery().get('state');
-      if (state === 'loading') return new Promise<never>(() => {});
-      if (state === 'error') throw { code: 'offline', detail: '' } satisfies BridgeError;
-      warm ??= (async () => {
-        for (let i = 1; i < (STEP[hashQuery().get('demo') ?? ''] ?? 1); i += 1) await base.advance();
-      })();
-      await warm;
-      return base.state();
-    },
-  };
-}
 
 /** The views on a kernel of this machine. */
 const LOCAL = new Set(['chat-local', 'chat-login']);
@@ -95,6 +78,7 @@ function demoRoster(demo: string | null, list: CharacterEntry[]): CharacterEntry
 /** `base` as the guide's `?demo=` view finds it; agentd is down on agentd-off. */
 export function guideDemo(base: AgenticComplexBridge): AgenticComplexBridge {
   const demo = () => hashQuery().get('demo');
+  if (demo()) sessionStorage.setItem('onboarding.step', String(STEP[demo()!] ?? 1));
   const off = () => demo() === 'agentd-off', { request } = base.agentd;
   const answer = (method: HttpMethod, path: string, body: unknown): unknown => {
     if (method !== 'GET') return body;
@@ -106,7 +90,6 @@ export function guideDemo(base: AgenticComplexBridge): AgenticComplexBridge {
   };
   return {
     ...base,
-    onboarding: demoOps(base.onboarding),
     character: { ...base.character, list: async () => demoRoster(demo(), await base.character.list()) },
     permissions: { ...base.permissions, status: async () => demoPerms(demo(), await base.permissions.status()) },
     settings: { ...base.settings, read: () => base.settings.read().then((s) => ({ ...s, saved: demoSaved(demo(), s.saved) })) },

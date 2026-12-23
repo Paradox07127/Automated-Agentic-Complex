@@ -250,7 +250,7 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(len(performer.library()), 1)
         status, body = self.request("POST", "/reset", CONFIRM)
         self.assertEqual(status, 200, body)
-        self.assertIsNone(self.server.mocap.store.get(clip))
+        self.assertIsNone(self.server.mocap.store.files(clip))
         self.assertFalse((self.server.mocap.store.root / clip).exists())
         self.assertEqual((performer.library(), performer.recent_prompts()), ([], []))
         self.assertEqual([path for path in (self.state / TRIED_DIR).rglob("*") if path.is_file()], [])
@@ -317,11 +317,11 @@ class ResetTest(unittest.TestCase):
         try:
             self.assertTrue(inside.wait(5))
             refused = (503, {"error": "resetting"})
-            beat = {"ts": time.time(), "idle_s": 0, "front": {"app": "Xcode", "window_id": 7}}
+            beat = {"ts": time.time(), "idle_s": 0, "window": {"front": {"app": "Xcode", "window_id": 7}}}
             self.assertEqual(self.request("POST", "/say", {"text": "你好"}), refused)
             self.assertEqual(self.request("POST", "/hook/claude", {"hook_event_name": "Stop", "session_id": "A"},
                                           token=HOOK), refused)
-            self.assertEqual(self.request("POST", "/context/attention", beat), refused)
+            self.assertEqual(self.request("POST", "/user/coarse", beat), refused)
             self.assertEqual(self.request("DELETE", "/memory?scope=all"), refused)
             self.assertEqual(self.request("PUT", "/memory/paused", {"paused": True}), refused)
             switches = {"stay_in_place": True, "sit_window_top": True, "hold_window_edge": True}
@@ -334,8 +334,8 @@ class ResetTest(unittest.TestCase):
             resetter.join(10)
         self.assertEqual(result["status"], 200, result.get("body"))
         self.assertNotEqual(self.server.feed.stream_epoch, epoch)
-        beat = {"ts": time.time(), "idle_s": 0, "front": {"app": "Xcode", "window_id": 7}}
-        self.assertEqual(self.request("POST", "/context/attention", beat), (200, {}))
+        beat = {"ts": time.time(), "idle_s": 0, "window": {"front": {"app": "Xcode", "window_id": 7}}}
+        self.assertEqual(self.request("POST", "/user/coarse", beat)[0], 200)
         self.assertEqual(self.request("DELETE", "/memory?scope=facts"),
                          (200, {"facts_deleted": 0}))
         status, body = self.request("POST", "/sessions", {"target": "claude", "cwd": self.tmp.name, "prompt": "再来"})

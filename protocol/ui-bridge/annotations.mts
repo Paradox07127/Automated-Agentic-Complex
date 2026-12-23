@@ -17,8 +17,7 @@ export interface PageTypography {
   layout: 'inline' | 'aside' | 'card';
 }
 
-export const ANNOTATION_KINDS = ['box', 'ring', 'arrow', 'label', 'pointer', 'line', 'arc', 'path', 'ink', 'highlight', 'hand', 'note', 'sketch'] as const;
-export type AnnotationKind = typeof ANNOTATION_KINDS[number];
+export type AnnotationKind = 'box' | 'ring' | 'arrow' | 'label' | 'pointer' | 'line' | 'arc' | 'path' | 'ink' | 'highlight' | 'hand' | 'note' | 'sketch';
 
 /** How her character draws them; without one they are the page's plain lines. */
 export interface AnnotationStyle {

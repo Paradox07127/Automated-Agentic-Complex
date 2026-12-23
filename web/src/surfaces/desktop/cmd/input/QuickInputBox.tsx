@@ -43,9 +43,6 @@ interface QuickInputBoxProps {
   onClose: () => void;
   /** 结束 in the talk window's input row: the talk ends, and the next open is the capsule. */
   onEnd?: () => void;
-  /** 重启后台服务 runs: its key waits and says so. */
-  restarting?: boolean;
-  onRestartBackend: () => void;
   onRecheck: () => void;
   onOpenChat: () => void;
 }
@@ -104,41 +101,34 @@ export function QuickInputBox(p: QuickInputBoxProps) {
 
   const err = p.error;
   const inRow = p.kind === 'row';
-  const field = (
-    <InputCapsule
-      size={inRow ? 'sm' : 'lg'}
-      textareaRef={p.field}
-      rows={rows}
-      value={p.text}
-      readOnly={p.sending}
-      placeholder={inRow ? t('quickInput.replyPlaceholder') : t('quickInput.placeholder')}
-      label={t('quickInput.fieldLabel', { name: p.role })}
-      failed={err != null}
-      onChange={p.onText}
-      onKeyDown={onKey}
-      keys={
-        inRow && !p.voice?.live && !p.attach ? null : (
-          <>
-            {p.voice && <IconBtn icon="mic" shape="disc" label={p.voice.live ? t('dock.talkTapDraft') : t('shared.voiceInput')} pressed={p.voice.live} onClick={p.voice.onToggle} />}
-            {onAttach && <IconBtn icon="g-window" shape="disc" label={t('quickInput.attachWindow')} pressed={p.attach} onClick={() => onAttach(!p.attach)} />}
-          </>
-        )
-      }
-      send={inRow ? undefined : { label: t('quickInput.sendMessage'), disabled: !said || p.sending, onSend: press }}
-    />
-  );
   return (
     <div className={styles.box} role="dialog" aria-label={t('shared.quickInput')} data-err={err ? err.reason : undefined} data-kind={p.kind} data-region="">
       {p.attachment}
       {p.menu && <div className={styles.menu}>{p.menu.node}</div>}
       <div className={styles.row}>
-        {p.unlinked ? (
-          <PowerState hud mode="block" {...p.unlinked}>
-            {field}
-          </PowerState>
-        ) : (
-          field
-        )}
+        <PowerState hud mode="block" {...(p.unlinked ?? { state: null, title: '', reason: '' })}>
+          <InputCapsule
+            size={inRow ? 'sm' : 'lg'}
+            textareaRef={p.field}
+            rows={rows}
+            value={p.text}
+            readOnly={p.sending}
+            placeholder={inRow ? t('quickInput.replyPlaceholder') : t('quickInput.placeholder')}
+            label={t('quickInput.fieldLabel', { name: p.role })}
+            failed={err != null}
+            onChange={p.onText}
+            onKeyDown={onKey}
+            keys={
+              inRow && !p.voice?.live && !p.attach ? null : (
+                <>
+                  {p.voice && <IconBtn icon="mic" shape="disc" label={p.voice.live ? t('dock.talkTapDraft') : t('shared.voiceInput')} pressed={p.voice.live} onClick={p.voice.onToggle} />}
+                  {onAttach && <IconBtn icon="g-window" shape="disc" label={t('quickInput.attachWindow')} pressed={p.attach} onClick={() => onAttach(!p.attach)} />}
+                </>
+              )
+            }
+            send={inRow ? undefined : { label: t('quickInput.sendMessage'), disabled: !said || p.sending, onSend: press }}
+          />
+        </PowerState>
         {inRow && (
           <Btn size="sm" tail="close" onClick={p.onEnd}>
             {t('quickInput.end')}
@@ -155,17 +145,15 @@ export function QuickInputBox(p: QuickInputBoxProps) {
           <ErrBar tone="warning" message={t('chat:composer.tooLong', { max: MAX_MESSAGE })} detail={t('quickInput.current', { count: [...p.text.trim()].length })} />
         </div>
       )}
-      {err && (
+      {err?.reason === 'kernel' && !p.unlinked && (
         <div className={styles.err} data-theme="dark">
-          {err.reason === 'agentd' && (
-            <ErrBar message={t('shell:agentdOffline')} detail={p.restarting ? t('quickInput.restarting') : (err.detail ?? t('quickInput.kept'))}
-              actions={<Btn variant="ghost" size="sm" disabled={p.restarting} onClick={p.onRestartBackend}>{t('common:actions.restartBackgroundService')}</Btn>} />
-          )}
-          {err.reason === 'kernel' && (
-            <ErrBar tone="warning" message={t('agentd.kernelNotReady')} detail={err.detail ?? (err.code ? refusalText(err) : t('quickInput.kept'))}
-              actions={<Btn variant="ghost" size="sm" icon="refresh" onClick={p.onRecheck}>{t('quickInput.retrySend')}</Btn>} />
-          )}
-          {err.reason === 'rejected' && <ErrBar message={t('shared.sendFailed', { reason: err.detail || err.status != null ? refusalText(err) : t('shell:desktop.notAccepted') })} detail={t('quickInput.kept')} />}
+          <ErrBar tone="warning" message={t('agentd.kernelNotReady')} detail={err.detail ?? (err.code ? refusalText(err) : t('quickInput.kept'))}
+            actions={<Btn variant="ghost" size="sm" icon="refresh" onClick={p.onRecheck}>{t('quickInput.retrySend')}</Btn>} />
+        </div>
+      )}
+      {err?.reason === 'rejected' && (
+        <div className={styles.err} data-theme="dark">
+          <ErrBar message={t('shared.sendFailed', { reason: err.detail || err.status != null ? refusalText(err) : t('shell:desktop.notAccepted') })} detail={t('quickInput.kept')} />
         </div>
       )}
     </div>

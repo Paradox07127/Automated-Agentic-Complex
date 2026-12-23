@@ -1,5 +1,6 @@
 // Bridge contract between the web UI and the shell.
 // Single source of truth for bridge types; the web layer degrades by capability bits, never by platform name (`platform` only words text).
+import type { Surface } from '../../../protocol/ui-bridge/ops.mts';
 import type { AppActionName, DragGrantKind, PermissionKind, ServiceId, ShellPlatform } from '../../../protocol/ui-bridge/shell.mts';
 import type { FileAdopt } from './adopt';
 import type { AppInfo } from './appInfo';
@@ -45,7 +46,7 @@ export type * from './services';
 export type * from './settings';
 export type * from './stackCards';
 
-export type Surface = 'main' | 'stack' | 'onboarding';
+export type { Surface };
 
 export type Unsubscribe = () => void;
 
@@ -280,7 +281,7 @@ export interface AgenticComplexBridge {
      *  `watchStack` (stackWatch.ts) merges agentd's in. */
     onCards(cb: (p: StackPayload) => void, onError?: (e: BridgeError) => void): Unsubscribe;
     decide(id: string, decision: StackDecision): Promise<void>;
-    /** One of the shell's own cards: a notice or voice hint moves to history, the computer use card folds. */
+    /** Puts away one of the shell's own cards. */
     collapse(id: string): Promise<void>;
   };
   desktop: DesktopOps;

@@ -204,7 +204,6 @@ export function ChatPage() {
     character,
     present,
     askSwap: (text) => (who ? ask(who, text) : Promise.resolve(false)),
-    busy: tasksQ.data?.frontRunning ?? false,
     setFailed,
     dropFailed,
     setSending,

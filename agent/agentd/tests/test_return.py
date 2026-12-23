@@ -105,6 +105,16 @@ class ServerCase(unittest.TestCase):
         return self.server.spatial.diag()["return"]
 
 
+class GreetingTest(ServerCase):
+    request = support.request
+
+    def test_the_end_of_the_first_run_guide_has_her_wave_without_a_model(self):
+        since = self.server.registry.intent_seq
+        self.assertEqual(self.request("POST", "/character/greeting", {}), (200, {"ok": True}))
+        self.server.spatial.motion_step()
+        self.assertEqual([m["clip"]["id"] for m in self.server.registry.intents_since(since)], ["wave"])
+
+
 def run_sent(server, since):
     """The renderer runs each behavior agentd sent after intent seq since: its running receipt."""
     for message in server.registry.intents_since(since):

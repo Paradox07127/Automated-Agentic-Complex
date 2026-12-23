@@ -15,7 +15,6 @@
   "user_speaking": false,
   "input": {
     "key_idle_s": 1,
-    "pointer_idle_s": 7,
     "keys_10s": 12,
     "keys_60s": 50,
     "switches_60s": 1

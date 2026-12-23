@@ -689,7 +689,6 @@
     "noKey": "No valid keys detected; “{{label}}” stays the same",
     "cantRecord": "Couldn’t record the “{{label}}” shortcut. Try again",
     "noInputMonitoring": "Right ⌥ isn’t working: this app isn’t allowed Input Monitoring. Click here to allow it, or use a key combination instead",
-    "findSettings": "Search Settings",
     "backHome": "Back to Home",
     "globalSection": "Global Shortcuts",
     "globalInfo": "Work in any app without switching back to the main window. Shortcuts shown in the wheel, menus and hover hints always match these.",
@@ -823,7 +822,6 @@
     "mocapOff": "Video Motion Capture is off",
     "mocapSaveFirst": "The test uses only the saved token. Save the token you typed, then test",
     "llmKeyLabel": "Self-Hosted Model API Key",
-    "llmKeyCleared": "The address changed, so the saved API Key was removed and isn’t sent to the new address; enter it again and save",
     "llmNeedPi": "To test, set the AI engine to Pi and the model provider to Compatible API",
     "llmNotUsed": "Pi isn’t using this API right now"
   },

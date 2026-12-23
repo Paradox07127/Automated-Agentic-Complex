@@ -62,8 +62,6 @@ export class CardsOverlayWindow extends InteractiveOverlay<CardsOverlayOptions> 
     return { 'cards.onSeat': watch('cards.onSeat', this.seats) };
   }
 
-  protected key(): boolean { return false; }
-
   /** A page that is gone or hung. */
   protected cancel(): void {
     const gone = this.gone;

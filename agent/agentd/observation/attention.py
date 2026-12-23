@@ -174,7 +174,7 @@ class AttentionStore:
         pointed = min(counts.get("scroll_idle_s", math.inf), counts.get("click_idle_s", math.inf))
         gaze_moved = mouse is not None and pointed < GAZE_INPUT and pointed < counts.get("key_idle_s", math.inf) \
             and front.get("app") != HIDDEN["app"] and mouse.get("window_id") != front.get("window_id")
-        sensed = {k: beat[k] for k in SENSED if k in beat}
+        sensed = {k: beat[k] for k in SENSED if beat.get(k) is not None}
         if category is not None:
             sensed["category"] = category
         idles = [v for k, v in counts.items()

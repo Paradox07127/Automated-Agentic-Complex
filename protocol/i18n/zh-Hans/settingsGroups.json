@@ -686,7 +686,6 @@
     "noKey": "未检测到有效按键，「{{label}}」保持不变",
     "cantRecord": "无法录制「{{label}}」快捷键，请重试",
     "noInputMonitoring": "右⌥ 未生效：系统没有允许本应用使用「输入监控」。点此前往授权，或改用组合键",
-    "findSettings": "搜索设置",
     "backHome": "返回主页",
     "globalSection": "全局快捷键",
     "globalInfo": "在任意应用中均可全局触发，无需切回主窗口。轮盘、菜单及悬浮提示中的快捷键均与此处保持一致。",
@@ -820,7 +819,6 @@
     "mocapOff": "视频动捕未开启",
     "mocapSaveFirst": "测试只用已保存的令牌，请先保存输入的令牌再测试",
     "llmKeyLabel": "自建模型接口 API Key",
-    "llmKeyCleared": "地址已更改，原有 API Key 已清除，不会发往新地址；请重新填写并保存",
     "llmNeedPi": "需将 AI 引擎设为 Pi 且模型提供方选择「兼容 API」后方可测试",
     "llmNotUsed": "Pi 当前未使用该接口"
   },

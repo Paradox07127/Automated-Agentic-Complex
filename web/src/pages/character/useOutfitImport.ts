@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
 import { ROSTER_KEY } from '../../data/roster';
-import { bridgeFailure } from '../../domain/errorText';
+import { bridgeFailure, shellReason } from '../../domain/errorText';
 import i18next from '../../i18n';
 import type { Toast } from '../../shell/feedback';
 import { outfitDone, outfitImportReason } from './labels';
@@ -44,7 +44,7 @@ export function useOutfitImport(
   }
   const why = (e: unknown) => {
     const { code, detail } = bridgeFailure(e);
-    return code === 'not_implemented' ? i18next.t('features:character.notSupported') : code ? outfitImportReason(code, detail ?? undefined) : i18next.t('features:character.rendererNoResponse');
+    return code && code !== 'not_implemented' ? outfitImportReason(code, detail ?? undefined) : shellReason(e);
   };
   // An import or remove publishes a new overlay, which the package key of her motion graph names.
   const motionChanged = (of: string) => {

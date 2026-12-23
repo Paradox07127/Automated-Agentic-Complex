@@ -6,8 +6,7 @@ import { FootBar, Stepper } from '../../ui/game';
 import { useAppTheme } from './useAppTheme';
 import { useCompact } from './compact';
 import type { Toast } from '../../shell/feedback';
-import { bridgeFailure } from '../../domain/errorText';
-import i18next from '../../i18n';
+import { shellReason } from '../../domain/errorText';
 import { SHOWN_NAMES, type ModSettingRow } from './modSettingsTable';
 import { previewLookChanged } from '../../features/character/usePreview';
 import pane from './LookPane.module.css';
@@ -23,11 +22,6 @@ interface ModSettingsProps {
   ro: string | null;
   toast: Toast;
 }
-
-const unreachable = (e: unknown) => {
-  const code = bridgeFailure(e).code;
-  return i18next.t(code === 'not_implemented' ? 'character:mods.notSupported' : 'features:character.rendererNoResponse');
-};
 
 const nameOf = (s: ModSettingRow, v: number) => s.values.find((x) => x.value === v)?.name ?? String(v);
 
@@ -100,7 +94,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
         (e: unknown) => {
           if (!live) return;
           setStored((x) => (x?.character === character ? x : { character, values: {} }));
-          setUnread({ character, why: unreachable(e) });
+          setUnread({ character, why: shellReason(e) });
         },
       );
     return () => {
@@ -139,7 +133,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
         (e: unknown) => {
           put(old);
           setPrev({ appearance: id, values: before });
-          setMarks({ appearance: id, notes: {}, fail: { ...c, text: c.fail(bridgeFailure(e).code === 'failed' ? t('mods.refused') : unreachable(e)) } });
+          setMarks({ appearance: id, notes: {}, fail: { ...c, text: c.fail(shellReason(e)) } });
         },
       )
       .finally(() => {

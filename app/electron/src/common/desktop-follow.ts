@@ -71,9 +71,9 @@ const sameLayout = (a: LayoutInput, b: LayoutInput) => sameRect(a.body, b.body) 
   && a.scale === b.scale && a.bust === b.bust && a.holdSides === b.holdSides && a.pixelsPerDip === b.pixelsPerDip
   && samePoint(a.mouse, b.mouse) && sameList(a.reserved, b.reserved, sameRect) && sameScreens(a.screens, b.screens)
   && sameList(a.requests, b.requests, sameRequest);
-/** With no side waiting to flip and no hidden column, `place` gives the same layout at any later time. */
-const resting = (a: SideMemory | null, b: SideMemory | null) => (b === null || (b.candidate === null && b.hiddenAt === null))
-  && (a === b || (!!a && !!b && a.side === b.side && a.candidate === b.candidate && a.since === b.since && a.hiddenAt === b.hiddenAt));
+/** With no hidden column, `place` gives the same layout at any later time. */
+const resting = (a: SideMemory | null, b: SideMemory | null) => b === null ? a === null
+  : b.hiddenAt === null && a !== null && a.side === b.side && a.hiddenAt === null;
 
 function followRadius(height: number, unit: number): number { return Math.max(48 * unit, 0.12 * height); }
 

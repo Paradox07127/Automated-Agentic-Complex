@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { HelpPanel } from '../../src/features/help/HelpPanel';
+import { recentErrors } from '../../src/features/help/TroubleTab';
 import { useChatInput } from '../../src/shell/chatInput';
 import { navRoute } from '../../src/shell/nav';
 import { setPlugins } from './plugins';
@@ -49,4 +50,11 @@ it('问角色 on an error opens 对话 with it written in the input, unsent; not
   expect(window.location.hash).toBe(`#${navRoute({ page: 'chat' })}`);
   expect(useChatInput.getState().words).toMatch(/已经超时（timeout）/);
   expect(request.mock.calls.filter(([method]) => method === 'POST' ).map(([, path]) => path)).not.toContain('/say');
+});
+
+it('an agentd request refused for a reason the table has no words for is no entry; one that broke is', () => {
+  const row = (code: string, message: string) =>
+    ({ source: 'agentd' as const, at: Date.now(), component: 'agentd', code, message, detail: null, turn_id: null, trace_id: null, req: null, count: 1 });
+  const listed = recentErrors([row('busy', 'POST /interaction/tap 409'), row('no_memory', 'GET /memory/facts 503'), row('output_truncated', 'text turn failed: x')]);
+  expect(listed.map((r) => r.code).sort()).toEqual(['no_memory', 'output_truncated']);
 });

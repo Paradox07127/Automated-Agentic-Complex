@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChipRoot } from '../../src/surfaces/desktop/ChipRoot';
-import { desktopHarness, state } from './desktopHarness';
+import type { DesktopPresence } from '../../src/surfaces/desktop/tags/presence';
+import { desktopHarness, pendingOf, state } from './desktopHarness';
 import { stubMatchMedia } from './mediaStub';
 
 stubMatchMedia();
@@ -37,14 +38,14 @@ it('marks agentd as away, and opens 诊断 once it did not come back', async () 
 it('marks an approval that waits and opens it', async () => {
   const h = mount();
   const action = vi.spyOn(h.bridge.desktop, 'action').mockResolvedValue();
-  await h.push.presence({ pending: { approvals: [{ id: 'a1' }] } });
+  await h.push.presence({ pending: pendingOf({ approvals: [{ title: 'Edit: a' }] }) });
   await press('待批准 1 项');
   expect(action).toHaveBeenCalledWith('openStack');
 });
 
 it('shows while she records and while she watches the desktop', async () => {
   const h = mount();
-  await h.push.presence({ observation: { paused: false, active: true } });
+  await h.push.presence({ observation: { active: true } });
   await h.push.cards({ id: 'voice-hint', kind: 'notice', variant: 'voice', at: 1, phase: 'listening', title: '正在录音' });
   screen.getByRole('img', { name: '录音中' });
   screen.getByRole('img', { name: '观察桌面' });
@@ -61,7 +62,7 @@ it('ends 免打扰 on a click', async () => {
 
 it('counts only the approvals her bubble does not show', async () => {
   const h = mount();
-  await h.push.presence({ pending: { approvals: [{ id: 'a1' }, { id: 'a2' }] } });
+  await h.push.presence({ pending: pendingOf({ approvals: [{ title: 'Edit: a' }, { title: null }] }) });
   await h.push.cards({ id: 'a1', kind: 'approval', at: 1, item: { id: 'a1' } } as never);
   screen.getByRole('button', { name: '待批准 1 项' });
 });
@@ -93,15 +94,15 @@ describe('an error', () => {
   const fade = () => act(async () => vi.advanceTimersByTime(10_000));
 
   it.each([
-    ['a session', { sessions: [{ id: 's1', title: '修复登录', status: 'error', updated_at: 1 }], agent: { state: 'failed', since: 1 } }, /^\/tasks\?.*sel=s1/, '修复登录 │ 出错'],
-    ['her run', { role: { state: 'error', run_id: 'r1' } }, /^\/chat\?turn=r1$/, '出错'],
-    ['her state alone', { agent: { state: 'failed', since: 1 } }, /^\/tasks\?$/, '出错'],
-  ])('of %s opens where it can be read', async (_, presence, route, tip) => {
+    ['a session', { sessions: [{ id: 's1', status: 'error', own_app: false, updated_at: 1 }], agent: { state: 'failed', since: 1 } }, /^\/tasks\?.*sel=s1/],
+    ['her run', { role: { state: 'error', tool: null, run_id: 'r1', since: 1, background: [], body: { activity: null, mood: null } } }, /^\/chat\?turn=r1$/],
+    ['her state alone', { agent: { state: 'failed', since: 1 } }, /^\/tasks\?$/],
+  ] satisfies [string, DesktopPresence, RegExp][])('of %s opens where it can be read', async (_, presence, route) => {
     const h = mount();
     const { open, action } = error(h);
     await h.push.presence(presence);
     fireEvent.mouseEnter(screen.getByRole('button', { name: '出错' }).closest('[data-item]')!);
-    expect(screen.getByRole('tooltip').textContent).toBe(tip);
+    expect(screen.getByRole('tooltip').textContent).toBe('出错');
     expect(await open()).toMatch(route);
     expect(action).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: '出错' })).toBeNull();

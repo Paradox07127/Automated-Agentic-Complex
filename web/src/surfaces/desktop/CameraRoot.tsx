@@ -30,7 +30,7 @@ const RANGE: Record<CameraOverlayState['framing'], Partial<Record<Field, ReturnT
 };
 
 /** `stack.html#/camera`: 调整镜头. Native covers her screen with the page and owns the camera; the page draws the receiving area
- *  over her (drag turns, wheel and pinch zoom) and one panel beside her. Esc is the shell's 取消; Enter is 完成. */
+ *  over her (drag turns, wheel and pinch zoom) and one panel beside her. Esc is 取消, Enter 完成. */
 export function CameraRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const camera = getBridge().camera;
@@ -40,13 +40,12 @@ export function CameraRoot() {
     setNote(null);
     void camera.act(a).then(() => a === 'reset' && setNote({ kind: 'ok', text: t('camera.resetDone') }), fail);
   };
-  // The shell takes Esc itself once the panel has the keyboard and leaves Enter to the page, where a box keeps its own.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('button, input'))) {
-        e.preventDefault();
-        act('commit');
-      }
+      if (e.key === 'Escape') act('cancel');
+      else if (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('button, input'))) act('commit');
+      else return;
+      e.preventDefault();
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);

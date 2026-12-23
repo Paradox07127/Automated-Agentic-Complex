@@ -5,7 +5,7 @@ import { serviceProblem } from '../../../../protocol/ui-bridge/services.mts';
 import { getBridge } from '../../bridge';
 import { reread } from '../../data/queryClient';
 import type { ServicesSaveResult } from '../../bridge/services';
-import { failureLine } from '../../domain/errorText';
+import { bridgeFailure, failureLine } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { useSettings } from './ctx';
 
@@ -86,8 +86,9 @@ export async function applyService(id: ServiceId, draft: ServiceDraft): Promise<
   let r: ServicesSaveResult;
   try {
     r = await getBridge().services.save(id, record);
-  } catch {
-    return fail(i18next.t('settings:services.noReply'));
+  } catch (e) {
+    const { code, detail } = bridgeFailure(e);
+    return fail(code ? failureLine({ code, detail: detail ?? undefined }) : i18next.t('settings:services.noReply'));
   }
   if (r.ok) return { ok: true, record, tokenCleared: r.ttsTokenCleared === true };
   if (r.error === 'declined') return { ok: false, message: null };

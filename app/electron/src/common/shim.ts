@@ -25,9 +25,8 @@ export function installBridge(boot: Boot, invoke: (op: string, args: unknown[]) 
     if (detail) e.detail = detail;
     return e;
   }
-  function call(op: string, args: ArrayLike<unknown>): Promise<unknown> {
-    const list = Array.prototype.map.call(args, (a: unknown) => (a === undefined ? null : a)) as unknown[];
-    return invoke(op, list).then((reply) => {
+  function call(op: string, args: unknown[]): Promise<unknown> {
+    return invoke(op, args).then((reply) => {
       if (reply.ok) return reply.value;
       throw failure(reply.error.code, reply.error.detail);
     });

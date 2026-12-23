@@ -69,7 +69,7 @@ describe('what 快速输入 opened with', () => {
     await press('记住');
     expect(say).toHaveBeenCalledTimes(1);
     await flush(async () => answer({ ok: false, reason: 'agentd' }));
-    within(dialog).getByRole('alert');
+    within(dialog).getByRole('status');
     expect(dialog.querySelector('[data-attachment-text]')?.textContent).toBe(SELECTION.text);
   });
 

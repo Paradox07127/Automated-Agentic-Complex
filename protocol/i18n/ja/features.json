@@ -211,7 +211,6 @@
     "quoteJoin": "」「",
     "notSupported": "このバージョンではまだ対応していません",
     "rendererNoResponse": "オペレーターが応答しません。デスクトップで動作していることを確認してから、もう一度お試しください",
-    "notOnDesktop": "オペレーターはまだデスクトップで動作していません。起動してからもう一度お試しください",
     "doing": {
       "sit": "座って待機",
       "observe": "画面を観察",
@@ -504,7 +503,6 @@
     "transport": {
       "label": "プレーヤー",
       "progress": "再生位置",
-      "dragging": "オペレーターがドラッグされています",
       "failed": {
         "pause": "一時停止できません：{{reason}}",
         "resume": "再開できません：{{reason}}",

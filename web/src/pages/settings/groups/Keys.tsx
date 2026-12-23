@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { KEYED_PAGES, PAGES } from '../../../../../protocol/ui-bridge/pages.mts';
+import { KEYED_PAGES, PAGES, WINDOW_KEYS } from '../../../../../protocol/ui-bridge/pages.mts';
 import i18next from '../../../i18n';
 import { getBridge, type BridgeError, type HotkeyCheck } from '../../../bridge';
 import { hotkeyInvalidText, hotkeyText, inputSwitchClashText, keyText, pttDescText, shellPlatform } from '../../../bridge/platformText';
@@ -34,18 +34,14 @@ const INPUT_SWITCH_FIX = '⌃⌥Space';
 /** The main window's fixed keys by row id; the guide's and the manual's `{key:…}` read them from here. */
 export const FIXED_KEYS: Readonly<Record<string, string>> = {
   ...Object.fromEntries(KEYED_PAGES.map((id) => [`hk_page_${id}`, PAGES[id].hotkey])),
-  hk_cmdk: '⌘K',
-  hk_new: '⌘N',
-  hk_find: '⌘F',
+  ...Object.fromEntries(Object.entries(WINDOW_KEYS).map(([id, { key }]) => [id, key])),
   hk_esc: 'Esc',
 };
 
 function mainKeys(): Array<[id: string, title: string, key: string]> {
   return [
     ...KEYED_PAGES.map((id): [string, string, string] => [`hk_page_${id}`, pageTitle(id), PAGES[id].hotkey]),
-    ['hk_cmdk', labelOf('hk_cmdk'), FIXED_KEYS.hk_cmdk!],
-    ['hk_new', i18next.t('common:actions.assignTask'), FIXED_KEYS.hk_new!],
-    ['hk_find', i18next.t('settingsGroups:keys.findSettings'), FIXED_KEYS.hk_find!],
+    ...Object.entries(WINDOW_KEYS).map(([id, { key, label }]): [string, string, string] => [id, i18next.t(label), key]),
     ['hk_esc', i18next.t('settingsGroups:keys.backHome'), FIXED_KEYS.hk_esc!],
   ];
 }
@@ -53,7 +49,7 @@ function mainKeys(): Array<[id: string, title: string, key: string]> {
 /** A combo as key caps: each modifier its own cap, the key after them one cap; Windows text splits on +. */
 export function capsOf(text: string): string[] {
   if (text.includes('+')) return text.split('+').map((k) => k.trim()).filter(Boolean);
-  const m = /^([⌃⌥⇧⌘]*)(.*)$/u.exec(text.replace(/\s+/g, ''));
+  const m = /^([⌃⌥⇧⌘]*)(.*)$/u.exec(text);
   return [...Array.from(m?.[1] ?? ''), ...(m?.[2] ? [m[2]] : [])];
 }
 
@@ -77,9 +73,6 @@ export function useHotkeyRecorder() {
     }
   };
   const use = async (id: string, label: string, combo: string) => {
-    // A global key would take the combo from the main window too; the shell checks only the global keys.
-    const page = mainKeys().find(([, , key]) => keyText(key) === hotkeyText(combo));
-    if (page) return model.notify({ message: t('keys.taken', { combo: hotkeyText(combo), other: page[1], label }), severity: 'warning' });
     const r = await check(id, combo);
     if (!r) return;
     if (!r.ok) return model.notify({ message: t('keys.taken', { combo: hotkeyText(combo), other: r.conflictWith, label }), severity: 'warning' });

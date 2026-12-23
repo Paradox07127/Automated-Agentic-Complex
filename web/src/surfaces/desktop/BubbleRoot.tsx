@@ -8,6 +8,7 @@ import { completeReminder } from '../../data/reminders';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { canRetry } from '../../domain/replyFailure';
 import { formatAgo } from '../../domain/time';
+import { ttsText } from '../../domain/voiceState';
 import { unmasked } from '../../i18n/unmask';
 import { navRoute, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
@@ -305,6 +306,7 @@ export function BubbleRoot() {
     [cards.done && `card:${cards.done.id}`, 7],
     [cards.usage && `card:${cards.usage.id}`, 7],
     [cards.brief && `card:${cards.brief.id}`, 7],
+    [cards.fault && `card:${cards.fault.id}`, 7],
     [hint && `card:${hint.id}`, 7],
   ];
   // Docked, only her line draws (in the subtitle bar), so nothing else may take its place and stop its time.
@@ -381,28 +383,24 @@ export function BubbleRoot() {
       return { text: reopened.text, replyTo: { kind: reopened.kind, id: reopened.id }, onClose: () => setAgain(null), ms: lingerMs(reopened.text) };
     if (due && pick === `card:${due.id}`) {
       // A `reminder_due` announce card may merge several commitments.
-      const revisions = Object.entries(due.commitment_revisions ?? {});
-      const ids = revisions.map(([id]) => id);
+      const ids = Object.keys(due.commitment_revisions ?? {});
       return {
         text: unmasked(due.title),
         strip: { tone: 'remind', icon: 'ui_main_menu_notice_btn', word: t('bubble.kind.remind'), sub: due.body, time: formatAgo(Date.now() - due.at) },
         // A missed reminder's card names no commitment to put off.
         one: ids.length > 0 && link(t('bubble.snooze15'), () => act({ type: 'snooze', id: due.id, commitments: ids, minutes: 15 })),
-        // It has no time of its own: it stays until 关闭, the only sign the user saw it (agentd's seen settles a one-off, and
-        // its card leaves the stack). A failed complete keeps the card up, so 关闭 can be pressed again.
-        onClose: () => void Promise.all(revisions.map(([id, revision]) => post(`/commitments/${seg(id)}/seen`, { revision }).catch(logError)))
-          .then(() => Promise.all(ids.map(completeReminder)))
-          .then(
-            () => {
-              setActionError(null);
-              // agentd drops the card of the commitments it settled itself.
-              (ids.length > 0 ? hideCard : putCard)(due.id);
-            },
-            (e: unknown) => setActionError(t('stack.toast.completeFailed', { reason: reasonOrOff(e) })),
-          ),
+        // It has no time of its own: it stays until 关闭. A failed complete keeps the card up, so 关闭 can be pressed again.
+        onClose: () => void Promise.all(ids.map(completeReminder)).then(
+          () => {
+            setActionError(null);
+            // agentd drops the card of the commitments it settled itself.
+            (ids.length > 0 ? hideCard : putCard)(due.id);
+          },
+          (e: unknown) => setActionError(t('stack.toast.completeFailed', { reason: reasonOrOff(e) })),
+        ),
       };
     }
-    const { failed, done, usage, brief } = cards;
+    const { failed, done, usage, brief, fault } = cards;
     if (failed && pick === `card:${failed.id}`)
       return event(failed.id, failed.reason ? t('bubble.failed', { title: failed.title, reason: failed.reason }) : failed.title, ERROR_MS, { tone: 'error', icon: 'warn', word: t('common:status.error') },
         link(t('common:actions.viewDetails'), () => go({ page: 'tasks', sel: failed.task_id })));
@@ -414,6 +412,10 @@ export function BubbleRoot() {
         link(t('bubble.adjustLimit'), () => go({ page: 'settings', group: 'kernel', item: 'capUsd' })));
     if (brief && pick === `card:${brief.id}`)
       return event(brief.id, brief.title, lingerMs(brief.title + (brief.body ?? '')), { tone: 'done', icon: 'narrate', word: t('bubble.kind.brief'), sub: brief.body, time: formatClock(brief.at) });
+    if (fault && pick === `card:${fault.id}`) {
+      const text = fault.code == null ? fault.title : t('bubble.speechFailed', { why: ttsText(fault.code) });
+      return event(fault.id, text, lingerMs(text), { tone: 'error', icon: 'warn', word: t('common:status.error'), time: formatClock(fault.at) });
+    }
     if (hint && pick === `card:${hint.id}`) {
       const denied = hint.phase === 'mic_denied', loading = hint.phase === 'downloading';
       return {
@@ -516,6 +518,12 @@ export function BubbleRoot() {
   useEffect(() => {
     if (said && ownIds && (hovered || typing) && !covered) for (const id of ownIds.split('\n')) seen.current.add(id);
   }, [said, ownIds, hovered, typing, covered]);
+  // A due reminder on screen is seen by a user at the computer, no press needed.
+  const dueSeen = !still && !state?.away && !typing && !covered && due && pick === `card:${due.id}` ? JSON.stringify(due.commitment_revisions ?? {}) : null;
+  useEffect(() => {
+    for (const [id, revision] of Object.entries<number>(JSON.parse(dueSeen ?? '{}')))
+      void post(`/commitments/${seg(id)}/seen`, { revision }).catch(logError);
+  }, [dueSeen]);
   const alert = (words: string | null) => words && <p className={bubble.err} role="alert">{words}</p>;
   const stopNote = stopped && <p className={bubble.note} role="status">{t('common:status.stopped')}</p>;
   const decideLine = decideNote && (decideNote.danger ? alert(decideNote.text) : <p className={bubble.note} role="status">{decideNote.text}</p>);

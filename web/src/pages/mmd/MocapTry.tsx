@@ -9,7 +9,7 @@ import {
   type PickedHandle,
 } from '../../bridge';
 import { get } from '../../bridge/agentd';
-import { bridgeFailure } from '../../domain/errorText';
+import { bridgeFailure, shellReason } from '../../domain/errorText';
 import { MOCAP_SERVICE } from '../../../../protocol/ui-bridge/components.mts';
 import type { WireComponents } from '../../../../protocol/ui-bridge/components.mts';
 import { toast } from '../../shell/toast';
@@ -23,7 +23,6 @@ import { offReason, switchRoute } from '../../shell/switches';
 import { Btn, SecHead, SRow, Switch } from '../../ui';
 import { DarkRow, GameSeg, LoadBar } from '../../ui/game';
 import rowStyles from '../character/SettingRows.module.css';
-import { refusal } from './labels';
 import { ReadError } from './Library';
 import styles from './MocapTry.module.css';
 
@@ -85,7 +84,7 @@ const MAX_VIDEO_MB = 256;
 const errorReason = (e: unknown, other?: 'unreachable') => mocapReason(bridgeFailure(e).code ?? '', other);
 
 const failed = (key: 'pickFailed' | 'playFailed') => (e: unknown) => {
-  toast(i18next.t(`mmd:mocap.${key}`, { reason: refusal(e) }), { severity: 'danger' });
+  toast(i18next.t(`mmd:mocap.${key}`, { reason: shellReason(e) }), { severity: 'danger' });
 };
 
 export function MocapTry(p: MocapTryProps) {

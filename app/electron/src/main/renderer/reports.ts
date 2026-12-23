@@ -1,5 +1,5 @@
 // What the renderer link reports to agentd beside trace and receipts (forward.ts).
-import { type Body, behaviorCapabilities, touchSettings } from '../../common/c3.ts';
+import { type Body, type BodyState, behaviorCapabilities, touchSettings } from '../../common/c3.ts';
 import type { A2c } from '../../common/c3.generated.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { storedSwitches } from '../../common/looks.ts';
@@ -26,8 +26,8 @@ interface ReportPorts {
   companionLog(line: string): void;
   /** An utterance's `playback()` changed. */
   playbackChanged?(): void;
-  /** PUT /behavior/capabilities answered 2xx. */
-  capabilitiesDelivered?(): void;
+  /** `put` in the order of her states, with her latest one: agentd takes both together. */
+  withBodyState<T>(put: (state: BodyState | null) => Promise<T>): Promise<T>;
 }
 
 /** Where her voice is in an utterance (agentd's utterance_id, which the `/feed` line carries too): `playing` from a clause's
@@ -55,7 +55,7 @@ export function rendererReports(o: ReportPorts) {
    *  after the one before it. agentd refuses with `switching` until its character switch commits: tried again after 250 ms
    *  doubling to 5 s until it takes the table or the table, run or link is another. */
   const putter = <T extends object>(path: string, table: () => T | null, switching: (a: { status: number; reply: Record<string, unknown> }) => boolean,
-    taken: (sent: T, reply: Record<string, unknown>) => void) => {
+    taken: (sent: T, reply: Record<string, unknown>) => void = () => {}, put = (sent: T) => request('PUT', path, sent)) => {
     let tail: Promise<void> = Promise.resolve(), delivered = '';
     const key = () => JSON.stringify([run, link, table()]);
     return () => {
@@ -63,7 +63,7 @@ export function rendererReports(o: ReportPorts) {
         const sent = table(), sentKey = key(), sentLink = link;
         if (sent === null || sentKey === delivered) return;
         for (let pause = 250; ; pause = Math.min(pause * 2, 5000)) {
-          const answer = await request('PUT', path, sent);
+          const answer = await put(sent);
           if (switching(answer)) {
             if (pause === 250) o.log(`${path}: agentd is switching character, trying again until it takes them`);
             await sleep(pause);
@@ -81,7 +81,8 @@ export function rendererReports(o: ReportPorts) {
 
   let capabilities: { character_id: string; capabilities: Record<string, string | null> } | null = null;
   let dispatchesUnit = false;
-  const deliver = putter('/behavior/capabilities', () => capabilities, (a) => a.status === 409, () => o.capabilitiesDelivered?.());
+  const deliver = putter('/behavior/capabilities', () => capabilities, (a) => a.status === 409, undefined,
+    (sent) => o.withBodyState((body_state) => request('PUT', '/behavior/capabilities', { ...sent, body_state })));
 
   // Her action switches and motion overrides without notes as config.json has them now.
   let character: string | null = null;

@@ -26,18 +26,13 @@ export function clearPasted(supportDir: string): void {
   rmSync(join(supportDir, 'pasted'), { recursive: true, force: true });
 }
 
-/** Twice agentd's expiry of a file scope (`create_scope`'s default `ttl`, 24 h, in
- *  agent/agentd/character_agent/services/workspace.py): a pasted image is read by its path until its scope expires, and the
- *  scope starts when the message is sent, when agentd.request sets the file's mtime anew. */
-export const PASTED_KEEP_MS = 48 * 3600 * 1000;
+/** A draft may stay open for days, and once it is sent agentd reads the image for the 24 h of its file scope. */
+const PASTED_KEEP_MS = 7 * 24 * 3600 * 1000;
 /** The names `adoptPasted` writes. */
 const PASTED_NAME = new RegExp(`^pasted-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(${[...imageExtensions.values()].join('|')})$`);
-/** The pages that pasted: a draft holds its pasted files by the handles in its page's `picked`. */
-const pastingPages = new Set<PageSession>();
 
-/** Deletes the pasted images in `<supportDir>/pasted` written more than PASTED_KEEP_MS before `now`, but none a page still
- *  holds a handle of; nothing else there. */
-export function dropOldPasted(supportDir: string, now = Date.now()): void {
+/** Deletes the pasted images in `<supportDir>/pasted` older than PASTED_KEEP_MS; nothing else there. */
+export function dropOldPasted(supportDir: string): void {
   const dir = join(supportDir, 'pasted');
   let names: string[];
   try {
@@ -45,14 +40,12 @@ export function dropOldPasted(supportDir: string, now = Date.now()): void {
   } catch {
     return;
   }
-  const held = new Set([...pastingPages].flatMap((page) => [...page.picked.values()].map((entry) => entry.path)));
   for (const name of names) {
     if (!PASTED_NAME.test(name)) continue;
     const path = join(dir, name);
-    if (held.has(path)) continue;
     try {
       const s = lstatSync(path);
-      if (s.isFile() && now - s.mtimeMs > PASTED_KEEP_MS) rmSync(path, { force: true });
+      if (s.isFile() && Date.now() - s.mtimeMs > PASTED_KEEP_MS) rmSync(path, { force: true });
     } catch {
       // Gone meanwhile, or open in agentd on Windows: the next run takes it.
     }
@@ -90,7 +83,6 @@ export async function adoptPasted(items: unknown, page: PageSession, dir: string
   const generation = page.generation, batch = pasteGeneration;
   /** Written and not handed over yet. */
   const files: { path: string; name: string; size: number }[] = [];
-  pastingPages.add(page);
   await mkdir(dir, { recursive: true });
   try {
     for (const { type, data } of images) {

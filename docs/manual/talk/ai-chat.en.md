@@ -145,7 +145,7 @@ With the app’s built-in Pi engine, web search also needs a search service (Bra
 
 **“Local, No Key Needed” works only with Compatible API**: this happens when the sign-in method is still “Local, No Key Needed” but the provider is not “Compatible API”. Choose “Compatible API” again first, then choose the provider you want. When you change the provider, the method switches back to “API Key” by itself.
 
-**Unable to connect to the required network service**: check your network. With a local model, check that Ollama or LM Studio is running. After you change the system proxy, restart the background service.
+**Unable to connect to the required network service**: check your network. With a local model, check that Ollama or LM Studio is running. Right after you change the system proxy, wait half a minute and send again.
 
 **This request is too long for the model to read**: start a new topic, or raise the model’s context length.
 

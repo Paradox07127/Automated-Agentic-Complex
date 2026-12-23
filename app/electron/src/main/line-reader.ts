@@ -33,4 +33,9 @@ export class LineReader {
       start = newline + 1;
     }
   }
+
+  /** Gives the last line when the bytes ended without a newline. */
+  end(): void {
+    if (this.parts.length > 0) this.line(Buffer.concat(this.parts).toString('utf8'));
+  }
 }

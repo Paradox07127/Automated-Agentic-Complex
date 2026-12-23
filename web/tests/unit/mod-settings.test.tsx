@@ -72,13 +72,13 @@ async function wear(appearance: string) {
 
 describe('角色页 · 模组设置', () => {
   it('changes nothing while the stored values cannot be read, without a retry key, and reads them again when the tab opens again', async () => {
-    const get = vi.spyOn(bridge.avatar.modSettings, 'get').mockRejectedValueOnce({ code: 'failed', detail: 'config.json' });
+    const get = vi.spyOn(bridge.avatar.modSettings, 'get').mockRejectedValueOnce({ code: 'failed', detail: '与角色的连接已断开' });
     const set = vi.spyOn(bridge.avatar.modSettings, 'set');
     await bridge.avatar.setAppearance('imported_summer');
     render(<Op />, { wrapper: WithQuery });
     fireEvent.click(await screen.findByRole('tab', { name: '模组开关' }));
     const bar = await screen.findByRole('alert');
-    expect(bar.textContent).toContain('读取模组设置失败：角色没有回应，请确认角色在桌面上运行后重试');
+    expect(bar.textContent).toContain('读取模组设置失败：与角色的连接已断开');
     expect(isDisabled(arrow('裙长', '下一个'))).toBe(true);
     fireEvent.click(arrow('裙长', '下一个'));
     expect(set).not.toHaveBeenCalled();

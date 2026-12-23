@@ -191,28 +191,12 @@ export const appAction = (notify: SettingsModel['notify'], name: AppActionName, 
     },
   );
 
-/** The codes with their own reason in `settings:api.reason`. */
-const REASON = [
-  'invalid_runtime_settings', 'provider_not_supported_by_harness', 'handle_required', 'invalid_base_url', 'invalid_output_budget',
-  'invalid_pattern', 'invalid_payload', 'credentials_rejected', 'model_access_denied', 'provider_unreachable',
-  'provider_request_failed', 'sign_in_pending', 'hook_file_unavailable', 'hook_settings_unreadable_or_changed',
-  'hook_settings_write_failed', 'invalid_scope',
-  'scope_expired', 'no_attention', 'acp_install_unsupported', 'acp_installer_missing', 'runtime_unavailable', 'auth_required',
-  'models_unavailable', 'model_list_unavailable', 'semantic_incomplete', 'llm_service_off', 'llm_ensure_failed',
-  'account_mismatch', 'auth_unavailable', 'sign_in_denied', 'sign_in_expired', 'unknown_profile', 'invalid_identity',
-  'invalid_registration', 'invalid_revocation_endpoint', 'invalid_token_response', 'invalid_provider', 'invalid_pi_provider',
-  'invalid_model', 'invalid_api_key', 'invalid_context_window', 'invalid_supports_images', 'invalid_reasoning',
-  'invalid_acp_agent', 'model_error',
-] as const;
-const isReason = (code: string): code is (typeof REASON)[number] => (REASON as readonly string[]).includes(code);
-
 /** The reason for a failed call, then the cause as the service reported it; `unknown`: the reason for a code nothing here names. */
 export function failure(e: unknown, unknown: string = i18next.t('settings:api.refused')): { text: string; reason: string; conflict: boolean } {
   const plain = (reason: string, conflict = false) => ({ text: reason, reason, conflict });
   if (!(e instanceof AgentdCallError)) return plain(i18next.t('settings:api.noNative'));
   if (e.code === 'offline') return plain(i18next.t('settings:api.offline'));
   if (isConflict(e)) return plain(conflictText(), true);
-  const reason = serverFaultText(e) ?? (isReason(e.code) ? i18next.t(`settings:api.reason.${e.code}`) : null) ?? codeText(e.code) ??
-    runtimeError(e.code)?.label ?? unknown;
+  const reason = serverFaultText(e) ?? runtimeError(e.code)?.label ?? unknown;
   return { text: e.detail ? `${reason}\n${e.detail}` : reason, reason, conflict: false };
 }

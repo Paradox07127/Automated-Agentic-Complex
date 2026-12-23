@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, StreamEvent } from '../../src/bridge/protocol';
 import { ChipRoot } from '../../src/surfaces/desktop/ChipRoot';
+import { pendingOf } from './desktopHarness';
 import { stubMatchMedia } from './mediaStub';
 import { pluginsReset } from './plugins';
 
@@ -21,8 +22,8 @@ afterEach(() => {
 const SAMPLED = 1_800_000_000;
 const presenceOf = (state: string, questions = 0) => ({
   sampled_at: SAMPLED,
-  role: { state, run_id: 'r1', since: SAMPLED - 300, intention: '整理周报', background: [] },
-  pending: { questions: Array.from({ length: questions }, (_, i) => ({ id: `q${i}`, generation: 1, title: '问题', since: SAMPLED })) },
+  role: { state, tool: 'read', run_id: 'r1', since: SAMPLED - 300, background: [], body: { activity: null, mood: null } },
+  pending: pendingOf({ questions: Array.from({ length: questions }, () => ({ title: '问题' })) }),
 });
 const plan = (data: Record<string, unknown>): StreamEvent => ({ event: 'plan', id: null, data: JSON.stringify(data) });
 
@@ -46,6 +47,7 @@ describe('任务追踪', () => {
   it('shows her run, the step she is on of how many, and a question waiting; a click opens 任务', async () => {
     const c = mountChip('light_ai,personal_agent');
     await c.presence(presenceOf('running_tool', 1));
+    screen.getByRole('button', { name: '在任务页打开：读取文件中' });
     const steps = ['读', '分组', '汇总', '统计', '写'].map((text, i) => ({ text, status: i < 3 ? 'completed' : i === 3 ? 'in_progress' : 'pending' }));
     await c.feed(plan({ run_id: 'r1', title: '整理本周提交周报', steps }));
     const track = screen.getByRole('button', { name: '在任务页打开：整理本周提交周报' });

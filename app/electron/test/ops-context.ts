@@ -16,7 +16,7 @@ export function opsContext(dir: string, extra: Partial<OpsContext> = {}): OpsCon
     clipboard: { writeText: () => {} },
     dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => false },
     app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource, log: () => {}, setAvatarHidden: () => {},
-    openOnboarding: () => {}, quit: () => {}, openMain: () => {},
+    openOnboarding: () => {}, endOnboarding: () => {}, quit: () => {}, openMain: () => {},
     ...extra,
   };
 }

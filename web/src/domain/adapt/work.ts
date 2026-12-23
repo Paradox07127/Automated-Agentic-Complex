@@ -93,7 +93,7 @@ export function fromInteraction(w: WireInteraction, nowMs: number): Question {
     job_id: jobId,
     generation: w.generation,
     expires_at: w.expires_at === 0 ? null : secToMs(w.expires_at),
-    ...(w.data?.preview_text != null ? { preview_text: w.data.preview_text } : {}),
+    ...(w.data?.preview ? { preview: w.data.preview } : {}),
     ...(w.data?.dangerous != null ? { dangerous: w.data.dangerous, danger_rule: w.data.danger_rule ?? null } : {}),
     ...(w.data?.approval_answers != null ? { approval_answers: w.data.approval_answers } : {}),
     conversation_id: w.conversation_id,

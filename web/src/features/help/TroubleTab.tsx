@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import type { ErrorRecordRow } from '../../bridge/logs';
-import { failureWords } from '../../domain/errorText';
+import { failureEntry, failureWords } from '../../domain/errorText';
 import { intlLocale } from '../../i18n';
 import { openChatDraft } from '../../shell/chatInput';
 import { usePlugins } from '../../shell/plugins';
@@ -16,9 +16,12 @@ import { EntryStrips, FootKey, GroupRow, Paper, Strip, type HelpActions } from '
 const RECENT = 5;
 const DAY_MS = 86_400_000;
 
+/** A request agentd refused (`<method> <path> 4xx`) for a reason the table has no words for: the page that sent it showed it. */
+const refused = (r: ErrorRecordRow): boolean => / 4\d\d$/.test(r.message) && failureEntry(r.code) === null;
+
 /** The newest record of each code in the last day, newest first, at most 5. */
 export function recentErrors(records: readonly ErrorRecordRow[]): ErrorRecordRow[] {
-  const recent = records.filter((r) => Date.now() - r.at < DAY_MS).sort((a, b) => a.at - b.at);
+  const recent = records.filter((r) => Date.now() - r.at < DAY_MS && !refused(r)).sort((a, b) => a.at - b.at);
   const newest = [...new Map(recent.map((r) => [r.code, r])).values()];
   return newest.sort((a, b) => b.at - a.at).slice(0, RECENT);
 }

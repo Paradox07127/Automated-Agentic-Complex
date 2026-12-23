@@ -182,15 +182,3 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 `app/electron/src/common/computer-control.ts` 与 `app/electron/src/main/control/{host,shell}.ts` 管理插件开关、拒绝规则、快照与打断；macOS 执行端在 `app/helpers/mac/Sources/HelperCore/{Control,ControlListen}.swift`，Windows 执行端在 `app/helpers/windows/src/{ops_control,ops_control_ui}.cpp`。agentd 没给 `--computer-control-socket` 就不注入 MCP。Codex 用每进程的 `mcp_servers.agentic_complex_desktop`，Claude 用临时 0600 的 `--mcp-config`。会话原有的权限模式不变。
 
 关闭：在设置里关掉开关，执行端下一次请求起就拒绝；要立即停，用顶栏的「停止」。不需要撤销系统权限；要完全撤销，可以在系统设置里关掉 Agentic Complex 对应的权限。
-
-### 合成窗口验收
-
-`agent/computer-control/ControlFixture.swift` 是独立的 AppKit 窗口，只有测试文字、输入框、按钮和结果标签，不打开用户文件或账号。先用 `swiftc -framework AppKit` 把它编译成独立的 `.app`（bundle ID 必须是 `local.agenticcomplex.controlfixture`）并启动，再运行：
-
-```sh
-python3 agent/computer-control/acceptance.py \
-  --support-dir /absolute/test/support \
-  --exercise-fixture
-```
-
-先在设置里打开「电脑操作」。脚本即时返回，被拒绝时以 2 退出，不会循环等待：写入合成文字 → 完整读回 → 拒绝旧快照 → AXPress 测试按钮 → 新观察验证结果 → 取消任务。去掉 `--exercise-fixture` 只做只读检查。脚本只选这个固定窗口，不碰任何用户应用。

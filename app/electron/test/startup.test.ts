@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -30,6 +30,13 @@ test('after a damaged start a good role is remembered before both children start
     assert.deepEqual(await choose('birch', null), { ok: false, stage: 'prepare', reason: 'invalid_package' });
     assert.deepEqual([lastCharacter(supportDir), started], ['si', []]);
     assert.deepEqual(await choose('birch', 'birch'), { ok: true });
+    assert.deepEqual(started, ['birch']);
+    const dies = (stderr: string) => activateRole('si', { characterCatalog: '/library/current.json', supportDir }, async () => ({ last: '', status: 2, stderr }), () => started.push('si'));
+    assert.deepEqual(await dies('unknown_character: si'), { ok: false, stage: 'prepare', reason: 'unknown_character', detail: 'unknown_character: si' });
+    assert.deepEqual(await dies('Traceback'), { ok: false, stage: 'prepare', reason: 'internal_error', detail: 'Traceback' });
+    rmSync(join(supportDir, 'state.json'));
+    mkdirSync(join(supportDir, 'state.json', 'x'), { recursive: true });
+    assert.deepEqual(await choose('si', 'si'), { ok: false, stage: 'prepare', reason: 'role_not_saved' });
     assert.deepEqual(started, ['birch']);
   } finally {
     rmSync(supportDir, { recursive: true, force: true });

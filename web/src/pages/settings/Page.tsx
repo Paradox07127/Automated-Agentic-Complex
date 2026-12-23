@@ -146,7 +146,6 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     native: nativeQ.data ?? null,
     runtime: data.runtime.data ?? null,
     models: data.models.data ?? null,
-    agentdStartedAt: data.view.agentdStartedAt,
     merge,
     reload,
   });

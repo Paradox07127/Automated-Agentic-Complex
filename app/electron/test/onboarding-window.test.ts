@@ -6,7 +6,6 @@ import { test } from 'node:test';
 import { type Handler, handle } from '../src/common/bridge.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
-import type { OnboardingDestination } from '../src/main/onboarding/window.ts';
 import { coalescedRestart } from '../src/main/ops/supervisor.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { opsContext } from './ops-context.ts';
@@ -24,61 +23,45 @@ async function call(ops: ReadonlyMap<string, Handler<PageSession>>, op: string, 
   return handle(surface, sender, { op, args }, ops, page);
 }
 
-/** The guide over `config`; `complete` walks to its closing screen first; `ends`, `restarts` and `quick` count what its end did. */
+/** The guide over `config`; `ends`, `told` and `restarts` record what its ops did. */
 function closing(dir: string, config: Record<string, unknown>) {
   writeFileSync(join(dir, 'config.json'), JSON.stringify(config));
-  const ends: (OnboardingDestination | null)[] = [];
-  const told: string[][] = [];
-  const greets: (OnboardingDestination | null)[] = [];
-  let restarts = 0, quick = 0;
+  const ends: boolean[] = [], told: string[][] = [];
+  let restarts = 0;
   const ops = registry(context(dir, {
     settingsChanged: (keys) => { told.push(keys); },
-    endOnboarding: (destination) => {
+    endOnboarding: (completed) => {
       assert.equal(JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')).onboarding_done, true, 'marked before it ends');
-      ends.push(destination);
+      ends.push(completed);
     },
-    openQuickInput: () => { quick += 1; },
-    greet: (destination) => { greets.push(destination); },
     supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, ...coalescedRestart(() => { restarts += 1; }, () => {}), avatar: () => ({ kind: 'stopped' }) },
   }));
-  const complete = async (...args: unknown[]) => {
-    for (let i = 0; i < 3; i += 1) assert.ok((await call(ops, 'onboarding.advance')).ok);
-    return call(ops, 'onboarding.complete', args);
-  };
-  return { ops, ends, told, complete, restarts: () => restarts, quick: () => quick, greets: () => greets,
-    config: () => JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')) };
+  return { ops, ends, told, restarts: () => restarts, config: () => JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')) };
 }
 
-const stateOf = (reply: Awaited<ReturnType<typeof call>>) => {
-  assert.ok(reply.ok);
-  return reply.value as { step: number; done: boolean; canAdvance: boolean; steps: { id: number; title: string; result: string }[] };
-};
-
-test('完成 stores only onboarding_done, closes the guide and has her greet; 和她说句话 opens 快速输入, 打开主窗口 the main window at 主页', async () => {
+test('完成 and 跳过引导 keep the settings, mark the guide done and close it', async () => {
   const dir = tempDir();
   try {
-    for (const [args, end, quick] of [[[], null, 0], [[{}], null, 0], [[{ destination: 'talk' }], 'talk', 1], [[{ destination: 'home' }], 'home', 0]] as const) {
+    for (const completed of [true, false]) {
       const g = closing(dir, { mute: false, plugins: { light_ai: true } });
-      const reply = stateOf(await g.complete(...args));
-      assert.equal(reply.done, true);
+      assert.deepEqual(await call(g.ops, 'onboarding.finish', [completed]), { ok: true, value: null });
       assert.deepEqual(g.config(), { mute: false, onboarding_done: true, plugins: { light_ai: true } });
-      assert.deepEqual([g.ends, g.quick(), g.restarts(), g.greets()], [[end], quick, 0, [end]], JSON.stringify(args));
+      assert.deepEqual([g.ends, g.restarts()], [[completed], 0]);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('完成 that cannot write config.json keeps the guide open with the error', async () => {
+test('完成 that cannot write config.json keeps the guide open and says so', async () => {
   const dir = tempDir();
   try {
     const g = closing(dir, { mute: false });
     // The temporary file config.json is written through cannot be made.
     mkdirSync(join(dir, `config.json.${process.pid}.tmp`));
-    const reply = await g.complete();
-    assert.ok(reply.ok);
-    assert.equal((reply.value as { completionError: string | null }).completionError, '配置未能保存，请检查配置文件写入权限后重试');
-    assert.deepEqual([g.ends, g.restarts(), g.greets()], [[], 0, []]);
+    assert.deepEqual(await call(g.ops, 'onboarding.finish', [true]),
+      { ok: false, error: { code: 'failed', detail: '配置未能保存，请检查配置文件写入权限后重试' } });
+    assert.deepEqual(g.ends, []);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -109,30 +92,15 @@ test('the guide reads and saves the model service\'s address only: no other serv
   }
 });
 
-test('the guide reads the model service as its mode and address only, past another service\'s bad record, and replaces no record that runs something', async () => {
+test('an address typed in the guide replaces a saved local command, which the guide shows by its mode alone', async () => {
   const dir = tempDir();
   try {
     const local = { mode: 'local', url: 'http://127.0.0.1:11434/v1', command: ['ollama', 'serve'], cwd: '/Users/me/models' };
-    const address = { mode: 'url', url: 'http://127.0.0.1:11434/v1', command: [], cwd: '' };
-    const main = registry(context(dir, { surface: 'main' }));
-    for (const [llm, kept] of [[local, 'mode'], ['not a record', 'unread']] as const) {
-      const g = closing(dir, { services: { llm } });
-      if (typeof llm !== 'string') {
-        assert.deepEqual(await call(g.ops, 'services.read'), { ok: true, value: { llm: { mode: llm.mode, url: llm.url } } }, llm.mode);
-        assert.deepEqual(((await call(main, 'services.read', [], undefined, 'main')) as { value: Record<string, unknown> }).value.llm, llm,
-          'the main window reads the whole record');
-      }
-      assert.deepEqual(await call(g.ops, 'services.save', ['llm', address]),
-        { ok: false, error: { code: 'op_not_allowed', detail: `services.save llm kept ${kept}` } }, JSON.stringify(llm));
-      assert.deepEqual(g.config().services, { llm }, 'left as it was');
-    }
-    const bad = closing(dir, { services: { tts: 'not a record', llm: address } });
-    assert.deepEqual(await call(bad.ops, 'services.read'), { ok: true, value: { llm: { mode: 'url', url: address.url } } });
-    assert.equal((await call(main, 'services.read', [], undefined, 'main') as { error?: { code: string } }).error?.code, 'invalid_record');
-    const g = closing(dir, { services: { llm: address } });
-    const moved = { ...address, url: 'http://192.168.1.20:11434/v1' };
-    assert.deepEqual(await call(g.ops, 'services.save', ['llm', moved]), { ok: true, value: { ok: true } }, 'an address record is replaced');
-    assert.deepEqual(g.config().services.llm, moved);
+    const address = { mode: 'url', url: 'http://192.168.1.20:11434/v1', command: [], cwd: '' };
+    const g = closing(dir, { services: { tts: 'not a record', llm: local } });
+    assert.deepEqual(await call(g.ops, 'services.read'), { ok: true, value: { llm: { mode: 'local', url: local.url } } });
+    assert.deepEqual(await call(g.ops, 'services.save', ['llm', address]), { ok: true, value: { ok: true } });
+    assert.deepEqual(g.config().services, { tts: 'not a record', llm: address });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

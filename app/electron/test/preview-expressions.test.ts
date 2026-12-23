@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,7 +11,7 @@ import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { characterOps, endLiveFollows } from '../src/main/ops/character.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
-import { generatedClipDir, previewOps } from '../src/main/ops/preview.ts';
+import { previewOps } from '../src/main/ops/preview.ts';
 import { type GeneratedFiles, PreviewController, type PreviewView } from '../src/main/preview/controller.ts';
 import type { MotionLibrary } from '../src/main/preview/library.ts';
 import type { PreviewSelection } from '../src/main/preview/session.ts';
@@ -54,7 +54,6 @@ after(() => {
   server.closeAllConnections();
   server.close();
   rmSync(dir, { recursive: true, force: true });
-  rmSync(generatedClipDir(dir), { recursive: true, force: true });
 });
 
 const context = (preview: OpsContext['preview'] = null) => ({
@@ -64,35 +63,42 @@ const context = (preview: OpsContext['preview'] = null) => ({
 const call = (ctx: OpsContext, op: string, args: unknown[], page = new PageSession(() => {})) =>
   handle('main', sender, { op, args }, new Map(Object.entries({ ...previewOps(ctx), ...characterOps(ctx) })), page);
 
-test('avatar.preview.playGenerated writes the clip agentd has into a folder of its id, the last one kept, and plays those files', async () => {
+test('avatar.preview.playGenerated plays the files agentd holds of the clip', async () => {
   const played: GeneratedFiles[] = [];
-  const host = { playGenerated: async (fetch: () => Promise<GeneratedFiles>) => { played.push(await fetch()); return true; },
-    generatedFiles: () => played.at(-1) ?? null } as unknown as OpsContext['preview'];
-  const ctx = context(host);
-  for (const [id, meta, keys] of [['gm-0123456789abcdef', '{"length":2}', 'KEYS1'], ['gm-fedcba9876543210', '{"length":3}', 'KEYS22']]) {
-    answers.set(`GET /motions/${id}/meta`, Buffer.from(meta!));
-    answers.set(`GET /motions/${id}/keys`, Buffer.from(keys!));
+  const ctx = context({ playGenerated: async (fetch: () => Promise<GeneratedFiles>) => { played.push(await fetch()); return true; } } as unknown as OpsContext['preview']);
+  const files = (id: string) => ({ meta: `/clips/${id}/meta.json`, keys: `/clips/${id}/keys.bin` });
+  const ids = { 'gm-0123456789abcdef': '/motions/gm-0123456789abcdef', 'mc-fedcba9876543210': '/mocap/clips/mc-fedcba9876543210' };
+  for (const [id, path] of Object.entries(ids)) {
+    answers.set(`GET ${path}/files`, Buffer.from(JSON.stringify(files(id))));
     assert.deepEqual(await call(ctx, 'avatar.preview.playGenerated', [id]), { ok: true, value: true });
-    assert.equal(readFileSync(join(generatedClipDir(dir), id!, 'meta.json'), 'utf8'), meta);
-    assert.equal(readFileSync(join(generatedClipDir(dir), id!, 'keys.bin'), 'utf8'), keys);
   }
-  const files = (id: string) => ({ meta: join(generatedClipDir(dir), id, 'meta.json'), keys: join(generatedClipDir(dir), id, 'keys.bin') });
-  assert.deepEqual(played, [files('gm-0123456789abcdef'), files('gm-fedcba9876543210')]);
-  assert.ok(!existsSync(join(generatedClipDir(dir), 'gm-0123456789abcdef')), 'only the clip played last is kept');
+  assert.deepEqual(played, Object.keys(ids).map(files));
   const gone = await call(ctx, 'avatar.preview.playGenerated', ['gm-1111111111111111']) as { ok: boolean; error?: { code: string } };
   assert.equal(gone.error?.code, 'failed');
   for (const bad of ['gm-123', 'x', null, 3, '../gm-0123456789abcdef']) {
     const r = await call(ctx, 'avatar.preview.playGenerated', [bad]) as { ok: boolean; error?: { code: string } };
     assert.equal(r.error?.code, 'invalid_args', JSON.stringify(bad));
   }
-  assert.equal(played.length, 2);
+});
+
+test('a generated clip deleted while it is on the stage gives way to the action at the next show', async () => {
+  const view = new FakeView();
+  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), modSettings: () => ({}), renderArgs: () => [], library: async () => library });
+  await c.show(rect, 'wave', false, 1);
+  const meta = join(dir, 'meta.json');
+  writeFileSync(meta, '{}');
+  await c.playGenerated(async () => ({ meta, keys: join(dir, 'keys.bin') }));
+  rmSync(meta);
+  await c.facial(null);
+  assert.deepEqual(view.loads.map((s) => s.generated?.meta), [undefined, meta, undefined]);
 });
 
 test('of two generated clips clicked in a row the second plays, though the first one\'s files arrive last', async () => {
   const view = new FakeView();
   const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), modSettings: () => ({}), renderArgs: () => [], library: async () => library });
   await c.show(rect, 'wave', false, 1);
-  const files = (id: string): GeneratedFiles => ({ meta: `/g/${id}/meta.json`, keys: `/g/${id}/keys.bin` });
+  const files = (id: string): GeneratedFiles => ({ meta: join(dir, `${id}.json`), keys: join(dir, `${id}.bin`) });
+  writeFileSync(files('b').meta, '{}');
   let arriveA!: (f: GeneratedFiles) => void, arriveB!: (f: GeneratedFiles) => void;
   const first = c.playGenerated(() => new Promise((resolve) => { arriveA = resolve; }));
   const second = c.playGenerated(() => new Promise((resolve) => { arriveB = resolve; }));
@@ -100,7 +106,7 @@ test('of two generated clips clicked in a row the second plays, though the first
   assert.equal(await second, true);
   arriveA(files('a'));
   assert.equal(await first, false);
-  assert.deepEqual(view.loads.map((s) => s.generated?.meta), [undefined, '/g/b/meta.json']);
+  assert.deepEqual(view.loads.map((s) => s.generated?.meta), [undefined, files('b').meta]);
 });
 
 /** The ops over sockets the test answers by hand; each picture is its number, the page's own 9. */

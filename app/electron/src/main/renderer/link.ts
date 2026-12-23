@@ -10,7 +10,7 @@ import {
   companionHello, CURSOR,
   CursorKinematics, decodeLine, type Body, detailOf, encodeLine, type Failure, failureOf, helloFallback, type MotionOverridesReceipt,
   type PointerState, type ReactionTrigger, SPEECH_CANCEL_REASONS, TERMINAL_BEHAVIOR_PHASES,
-  fpsTier, LineFramer, MAX_LINE, type Stats, type UserFps, Watchdog,
+  fpsTier, MAX_LINE, type Stats, type UserFps, Watchdog,
 } from '../../common/c3.ts';
 import { type A2c, type A2cMessage, a2cProblem, type C2a, type C2aMessage, isA2c } from '../../common/c3.generated.ts';
 import { type AppearanceOption, type LayerOption, type ModReceipt, type ModValues, type SwitchReply } from '../../common/looks.ts';
@@ -18,6 +18,7 @@ import { type ErrorInput, LineLimiter } from '../../common/error-record.ts';
 import type { SurfaceUpdate, SurfaceWindow } from '../../common/surfaces.ts';
 import type { CharacterEvent } from '../../common/switch.ts';
 import type { WindowPose } from '../../common/window-scene.ts';
+import { LineReader } from '../line-reader.ts';
 import { AvatarBody } from './body.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
@@ -190,7 +191,6 @@ export interface LinkOptions {
 
 class Connection {
   readonly socket: Socket;
-  readonly framer = new LineFramer();
   hello: AvatarHello | null = null;
   watchdog: Watchdog | null = null;
   /** `heartbeat stale` and `rejected type=…` lines, at most one a minute each. */
@@ -474,30 +474,23 @@ export class HostLink {
     const c = new Connection(socket);
     this.candidate = c;
     this.options.log('avatar connected');
-    socket.on('data', (chunk: Buffer) => this.readable(c, chunk));
+    const reader = new LineReader(MAX_LINE - 1, (line) => this.line(c, line), () => this.close(c, `a line is longer than ${MAX_LINE} bytes`));
+    socket.on('data', (chunk: Buffer) => reader.push(chunk));
     socket.on('drain', () => this.flush(c));
     socket.on('error', (e) => this.close(c, `read: ${e.message}`));
     socket.on('close', () => this.close(c, 'EOF'));
   }
 
-  private readable(c: Connection, chunk: Buffer): void {
-    let lines: string[];
+  private line(c: Connection, line: string): void {
+    if (this.conn !== c && this.candidate !== c) return;
+    const m = decodeLine(line);
+    if (m === null) return;
+    // A message the handler cannot use is dropped, not the link.
     try {
-      lines = c.framer.append(chunk);
+      if (isA2c(m)) this.handle(m, c);
+      else this.rejected(m, a2cProblem(m), c);
     } catch (e) {
-      return this.close(c, errorText(e));
-    }
-    for (const line of lines) {
-      if (this.conn !== c && this.candidate !== c) return;
-      const m = decodeLine(line);
-      if (m === null) continue;
-      // A message the handler cannot use is dropped, not the link.
-      try {
-        if (isA2c(m)) this.handle(m, c);
-        else this.rejected(m, a2cProblem(m), c);
-      } catch (e) {
-        this.options.log(`rejected type=${m.type} why=${errorText(e)}`);
-      }
+      this.options.log(`rejected type=${m.type} why=${errorText(e)}`);
     }
   }
 
@@ -751,7 +744,7 @@ export class HostLink {
       c.watchdog.reset(at);
       return this.options.log(`watchdog clock reset after a main-loop stall of ${gap.toFixed(1)} s`);
     }
-    const verdict = c.watchdog.check(at, this.hidden);
+    const verdict = c.watchdog.check(at);
     if (verdict === null) return;
     if ('log' in verdict) {
       const line = c.lines.pass('stale', 'heartbeat stale 300 ms', Date.now());
@@ -956,7 +949,7 @@ export class HostLink {
   }
 
   /** Waits while the avatar restarts for her hello, at most LINK_TIMING.relink seconds. */
-  private linked(): Promise<void> {
+  linked(): Promise<void> {
     if (this.connected) return Promise.resolve();
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {

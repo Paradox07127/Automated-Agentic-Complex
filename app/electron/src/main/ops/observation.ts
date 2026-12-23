@@ -1,5 +1,5 @@
 // agentd's `/state` `observation` (免打扰 and its end), read when agentd is ready and as her wheel opens, and kept by the `/feed`
-// `observation` event, for `desktop.onState`.
+// `observation_state` event, for `desktop.onState`.
 import type { AgentdApi } from '../../common/c6.ts';
 import { observationState, type ObservationState } from '../../common/desktop-action.ts';
 import { parseJson } from '../../common/json.ts';
@@ -30,9 +30,9 @@ export class ObservationControl {
     if (s && mine === this.turn) this.take(s);
   }
 
-  /** A `/feed` event: an `observation` is taken over any read still out. */
+  /** A `/feed` event: an `observation_state` is taken over any read still out. */
   receive(e: StreamEvent): void {
-    if (e.event !== 'observation') return;
+    if (e.event !== 'observation_state') return;
     const s = observationState({ observation: parseJson(e.data) });
     if (s) this.take(s);
   }

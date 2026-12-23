@@ -8,9 +8,7 @@
   },
   "agentd": {
     "unreachable": "Can't reach the background service",
-    "noResponse": "The background service isn't responding",
-    "kernelNotReady": "The AI engine isn't ready",
-    "restartFailed": "Couldn't restart the background service: {{reason}}"
+    "kernelNotReady": "The AI engine isn't ready"
   },
   "bubble": {
     "kind": {
@@ -19,6 +17,7 @@
       "brief": "Message"
     },
     "failed": "{{title}}: {{reason}}",
+    "speechFailed": "Could not speak this reply: {{why}}",
     "justNow": "Just now",
     "adjustLimit": "Adjust Limit",
     "snooze15": "Snooze 15 Min",
@@ -66,7 +65,6 @@
     "more_one": "{{count}} more",
     "more_other": "{{count}} more",
     "fold": "Collapse",
-    "runIn": "{{who}} wants to run this in “{{where}}”",
     "secondsLeft": "{{s}} s"
   },
   "chip": {
@@ -200,9 +198,7 @@
     "quit": "Quit",
     "keys": "Quick Access",
     "waiting": {
-      "reviews": "Awaiting Review",
-      "total_one": "{{count}} item pending",
-      "total_other": "{{count}} items pending"
+      "reviews": "Awaiting Review"
     },
     "process": {
       "running": "Running",
@@ -305,10 +301,26 @@
       "compacting": "Tidying Context",
       "subagent": "Assigning Subtasks",
       "background": "Working in Background",
-      "stale": "Waiting for Response",
       "unknown": "Unknown State"
     },
-    "backgroundTask": "Background Task"
+    "backgroundTask": "Background Task",
+    "approval": "An Action Needs Your Approval",
+    "tool": {
+      "command": "Running a Command",
+      "read": "Reading a File",
+      "write": "Editing a File",
+      "search": "Looking Things Up"
+    },
+    "activity": {
+      "wait": "Waiting for a Reply",
+      "sleep": "Resting",
+      "read": "Reading",
+      "sit": "Sitting with You",
+      "observe": "Looking Around",
+      "walk": "Taking a Walk",
+      "climb": "Sitting on the Window Edge",
+      "lean": "Leaning on the Window"
+    }
   },
   "quickInput": {
     "source": {
@@ -357,6 +369,7 @@
     },
     "noModel": "Go to Settings › AI Engine to sign in or enter a model API Key",
     "notSentKept": "Nothing was sent; your text is kept in the box",
+    "sendsWhenBack": "Your line is sent once it is back",
     "noModelTitle": "No Model Set Up",
     "runtimeUnreadTitle": "Couldn't Check the Model",
     "runtimeUnread": "Reason: {{reason}}. You can still send; choose Retry to check again.",
@@ -372,8 +385,6 @@
     "attachWindow": "Attach Current Window",
     "end": "End",
     "voiceFailed": "Voice input failed: {{reason}}",
-    "restarting": "Restarting the background service…",
-    "restartNoAnswer": "it still can't be reached 30 seconds after the restart, for an unknown reason",
     "sendMessage": "Send Message",
     "say": {
       "remember": "Remember this: {{text}}",

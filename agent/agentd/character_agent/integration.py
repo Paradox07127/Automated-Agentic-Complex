@@ -25,7 +25,7 @@ from character_agent.engine import DEFAULT_MODEL, Engine, KernelNotReady, accoun
 from character_agent.job_runner import JobRunner
 from character_agent.presentation import PreparedReply
 from character_agent.runtime import PersonalAgentRuntime
-from character_agent.services.settings import COST, RETENTION, RuntimeSettings, engine_defaults, session_part
+from character_agent.services.settings import COST, RETENTION, RuntimeSettings, engine_defaults, kernel_part, session_part
 from character_agent.services.store import RunStore
 from personal.history import is_conversation_id
 from character_agent import turn_context
@@ -676,7 +676,7 @@ class CharacterAgentController:
 
     def _fill_side_spare(self):
         config = RuntimeSettings.route(self.settings.snapshot(), 'chat')
-        built = session_part(config)
+        built = kernel_part(config)
         with self._lock:
             if self._closing or self._side_spare is not None:
                 return
@@ -689,7 +689,7 @@ class CharacterAgentController:
             return
         with self._lock:
             keep = not self._closing and self._side_spare is None \
-                and session_part(RuntimeSettings.route(self.settings.snapshot(), 'chat')) == built
+                and kernel_part(RuntimeSettings.route(self.settings.snapshot(), 'chat')) == built
             if keep:
                 self._side_spare = (built, runtime)
         if not keep:
@@ -719,7 +719,7 @@ class CharacterAgentController:
             snapshot = self.settings.snapshot()
             config = RuntimeSettings.route(snapshot, "chat")
             runtime, native = self.runtime, self._native_tools(snapshot)
-            built = session_part(config)
+            built = kernel_part(config)
             if runtime is None or built != self._runtime_config or native['native_tools'] != runtime.native_tools:
                 if runtime:
                     runtime.close()
@@ -1263,7 +1263,7 @@ class CharacterAgentController:
             if side and self._side_spare is not None:
                 spared, spare = self._side_spare
                 self._side_spare = None
-                if spared != session_part(config):
+                if spared != kernel_part(config):
                     spare.close()
                     spare = None
             if runtime is None:
@@ -1306,7 +1306,7 @@ class CharacterAgentController:
         runtime = self._embodied
         if self._closing or runtime is not None and any(held is runtime for _, held in self._side_runtimes.values()):
             return None
-        built = session_part(config)
+        built = kernel_part(config)
         if runtime is None or built != self._embodied_config or native['native_tools'] != runtime.native_tools \
                 or conversation != self._embodied_conversation:
             if runtime:

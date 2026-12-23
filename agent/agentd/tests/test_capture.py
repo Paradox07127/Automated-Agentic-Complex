@@ -402,7 +402,7 @@ class CaptureServerTest(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
         now = time.time()
         for i in range(9):
-            self.post("/context/attention", {"ts": now - 8 + i, "front": CODE, "mouse": None, "idle_s": 0.0})
+            self.post("/user/coarse", {"ts": now - 8 + i, "idle_s": 0.0, "window": {"front": CODE, "mouse": None}})
 
     def post(self, path, body):
         return request(self, "POST", path, body)

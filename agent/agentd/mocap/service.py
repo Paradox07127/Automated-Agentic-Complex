@@ -70,16 +70,11 @@ class MocapStore:
             self.left = sum(path.is_file() for path in self.root.rglob("*"))
             self.root.mkdir(parents=True, exist_ok=True)
 
-    def get(self, clip_id):
-        """(meta_bytes, keys_bytes), or None."""
+    def files(self, clip_id):
+        """The paths of its files, or None."""
         with self._lock:
-            if clip_id not in self._clips:
-                return None
-            clip = self.root / clip_id
-            try:
-                return (clip / "meta.json").read_bytes(), (clip / "keys.bin").read_bytes()
-            except OSError:
-                return None
+            clip = self.root.absolute() / clip_id
+            return {"meta": str(clip / "meta.json"), "keys": str(clip / "keys.bin")} if clip_id in self._clips else None
 
 
 def _json_object(raw):

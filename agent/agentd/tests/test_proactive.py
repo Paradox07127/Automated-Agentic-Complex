@@ -8,7 +8,7 @@ import time
 import types
 import unittest
 
-from support import deny_blacklist, HANG, NO_LOG, NO_SESSIONS, user
+from support import deny_blacklist, HANG, NO_LOG, NO_SESSIONS, user, user_beat
 
 from observation.attention import AttentionStore
 from observation.blacklist import DEFAULTS, Blacklist
@@ -27,7 +27,7 @@ WECHAT = {"app": "WeChat", "bundle_id": "com.tencent.xinWeChat", "pid": 12, "win
 
 def beat(ts, front, **extra):
     return {"ts": ts, "front": front, "mouse": None, "idle_s": 0.0, "locked": False, "asleep": False,
-            "focus_role": None, "secure_input": False, **extra}
+            "secure_input": False, **extra}
 
 
 class WantBackend:
@@ -158,13 +158,15 @@ class ProactiveServerTest(test_server.FeedServerCase):
                                           **{"claim": self.server.claim_line, "activity": lambda: None, "log": NO_LOG,
                                              "sessions": self.server.registry.snapshot, "spawn": lambda f: f(), **changes})
 
+    def post(self, body):
+        return self.request("POST", "/user/coarse", user_beat(body))
+
     def test_the_judge_state_carries_no_raw_sensing_value(self):
         backend = WantBackend(want=False)
         self.proactive(judge=Judge(backend), activity=lambda: {**self.server.activity(), "can_interrupt": True})
         now = time.time()
         for i in range(DWELL + 2):
-            self.assertEqual(self.request("POST", "/context/attention",
-                                          beat(now - DWELL - 1 + i, CODE, **test_server.RAW_SENSING))[0], 200)
+            self.assertEqual(self.post(beat(now - DWELL - 1 + i, CODE, **test_server.RAW_SENSING))[0], 200)
         [state] = backend.states
         sent = json.dumps(state, ensure_ascii=False)
         for raw in test_server.RAW_SENSING_VALUES:
@@ -177,13 +179,12 @@ class ProactiveServerTest(test_server.FeedServerCase):
         self.assertEqual(self.request("PUT", "/observation/quiet", {"on": True}), (200, {"quiet": True, "quiet_until": None}))
         now = time.time()
         for i in range(DWELL + 2):  # it pauses observation: proactive sees no beat
-            self.assertEqual(self.request("POST", "/context/attention", beat(now - DWELL - 1 + i, CODE)),
-                             (200, {"paused": True}))
+            self.assertTrue(self.post(beat(now - DWELL - 1 + i, CODE))[1]["paused"])
         self.assertEqual(comments(), [])
         self.assertEqual([i for i in self.server.feed.since(0) if i["event"] == "line"], [])
         self.assertEqual(self.request("PUT", "/observation/quiet", {"on": False}), (200, {"quiet": False, "quiet_until": None}))
         for i in range(DWELL + 2):
-            self.request("POST", "/context/attention", beat(now + 1 + i, SAFARI))
+            self.post(beat(now + 1 + i, SAFARI))
         self.assertEqual(comments(), [(True, None)])
         self.assertTrue(test_turn.wait_for(lambda: not self.server._live_lines))
 

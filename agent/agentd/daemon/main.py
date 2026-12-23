@@ -187,7 +187,7 @@ def main(secret_store=None):
     server.user_plugins.scan()
     server.errors = errors
     server.inbox.keep(state_dir / "inbox.json", os.environ.get("AGENTD_SHELL_LAUNCH"))
-    threading.Thread(target=server.stack_view.follow, args=(server.feed, server._stopped), name="stack", daemon=True).start()
+    threading.Thread(target=server.stack_view.follow, args=(server._stopped,), name="stack", daemon=True).start()
     enter("init")
     # a previous run's files would hand clients its tokens
     runtime_files = (paths.ui_runtime(state_dir), paths.events_runtime(state_dir), paths.integration_runtime(state_dir))

@@ -1,5 +1,6 @@
 """The TS types and agentd's Python copy of the shared error table protocol/errors/errors.json, and the code table in
 docs/troubleshooting.md and docs/troubleshooting.en.md."""
+import json
 from pathlib import Path
 import pprint
 import sys
@@ -15,17 +16,16 @@ SCHEMA = "endfield-errors/v1"
 COMPONENTS = ["renderer", "preview", "agentd", "provider", "shell", "helper", "import", "library"]
 SEVERITIES = ["error", "warning"]
 SNAKE = "^[a-z][a-z0-9]*(?:_[a-z0-9]+)*"
-CHINESE = {"type": "string", "pattern": "[一-鿿]"}
 ACTIONS = {"type": "object", "propertyNames": {"pattern": SNAKE + "$"}, "additionalProperties": {"anyOf": [
-    strict(label=CHINESE, kind={"const": "nav"}, target={
+    strict(kind={"const": "nav"}, target={
         "type": "object", "properties": {"page": TEXT}, "required": ["page"], "additionalProperties": TEXT}),
     # A bridge op with its one argument, or an agentd route as `<METHOD> <path>`.
-    strict(label=CHINESE, kind={"const": "op"}, target={"type": "string", "pattern":
+    strict(kind={"const": "op"}, target={"type": "string", "pattern":
         "^(?:[a-z]+\\.[A-Za-z]+(?: [a-z_]+)?|(?:GET|POST|PUT|PATCH|DELETE) /[a-z0-9/_-]+)$"})]}}
 ROW = strict(
     # A trailing `_` makes the row a prefix row: it stands for every code that starts with it.
     code={"type": "string", "pattern": SNAKE + "_?$"}, component={"enum": COMPONENTS},
-    user_reason=CHINESE, user_next=CHINESE, severity={"enum": SEVERITIES}, retry={"const": True},
+    severity={"enum": SEVERITIES}, retry={"const": True},
     actions={"type": "array", "items": TEXT, "uniqueItems": True})
 ROW["required"].remove("retry")
 ROW["properties"]["package"] = {"const": True}
@@ -57,17 +57,14 @@ def render_ts(errors):
         "/** A fix the user can take: `nav` opens a NavTarget (web/src/shell/nav.ts); `op` runs `<bridge op>[ <argument>]` or",
         " *  the agentd route `<METHOD> <path>`. */",
         "export type FailureAction =",
-        "  | { label: string; kind: 'nav'; target: { page: string; [field: string]: string } }",
-        "  | { label: string; kind: 'op'; target: string };",
+        "  | { kind: 'nav'; target: { page: string; [field: string]: string } }",
+        "  | { kind: 'op'; target: string };",
         "",
-        "/** One row: `user_reason` one Chinese sentence of what went wrong, `user_next` what the user can do, `retry` set where sending",
-        " *  the same message again can help, `actions` its fixes in order; `package` marks the renderer's codes for a character's package",
-        " *  it does not load, which a restart loads no better. */",
+        "/** One row; its words are protocol/i18n `errors`. `retry` is set where sending the same message again can help, `actions` are its",
+        " *  fixes in order; `package` marks the renderer's codes for a character's package it does not load, which a restart loads no better. */",
         "export interface FailureEntry {",
         "  code: FailureCode;",
         "  component: FailureComponent;",
-        "  user_reason: string;",
-        "  user_next: string;",
         "  severity: FailureSeverity;",
         "  retry?: true;",
         "  actions: FailureActionId[];",
@@ -87,21 +84,27 @@ def render_ts(errors):
 
 
 def render_py(errors):
-    rows = {e["code"]: {k: v for k, v in e.items() if k not in ("code", "package")} for e in errors["errors"]}
+    components = {e["code"]: e["component"] for e in errors["errors"]}
     return (f"# {NOTICE}\n# The longest `detail` in characters.\nDETAIL_MAX = {errors['detail_max']}\n"
-            f"# action id -> label, kind, target.\nACTIONS = {pprint.pformat(errors['actions'], sort_dicts=False, width=110)}\n"
-            f"# code -> component, user_reason, user_next, severity, retry when a repeat can help, actions; a code ending in `_` stands for every code that"
-            f" starts with it.\nERRORS = {pprint.pformat(rows, sort_dicts=False, width=110)}\n")
+            f"# code -> component; a code ending in `_` stands for every code that starts with it.\n"
+            f"ERRORS = {pprint.pformat(components, sort_dicts=False, width=110)}\n")
+
+
+def words(language, namespace):
+    return json.loads((ROOT / f"protocol/i18n/{language}/{namespace}.json").read_text(encoding="utf-8"))
 
 
 def render_doc(errors, english):
     """The rows between BEGIN and END: every code with its reason, next step and fixes."""
+    language = "en" if english else "zh-Hans"
+    texts, labels = words(language, "errors"), words(language, "features")["fix"]["actions"]
     head = "| Code | Component | Reason | Next step | Fix |" if english else "| 码 | 组件 | 原因 | 下一步 | 修法 |"
     out = [head, "|---|---|---|---|---|"]
     for e in errors["errors"]:
         code = f"{e['code']}<n>" if e["code"].endswith("_") else e["code"]
-        fixes = ", ".join(f"`{a}`" for a in e["actions"]) if english else "、".join(errors["actions"][a]["label"] for a in e["actions"])
-        out.append(f"| `{code}` | {e['component']} | {e['user_reason']} | {e['user_next']} | {fixes or '—'} |")
+        fixes = (", " if english else "、").join(labels[a] for a in e["actions"])
+        text = texts[e["code"]]
+        out.append(f"| `{code}` | {e['component']} | {text['reason']} | {text['next']} | {fixes or '—'} |")
     return "\n".join(out)
 
 
