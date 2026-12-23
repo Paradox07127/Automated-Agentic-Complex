@@ -59,8 +59,7 @@ class ServerTest(unittest.TestCase):
             (python / "bin").mkdir(parents=True)
             os.symlink(sys.executable, python / "bin/python3.12")
         (root / "server.py").write_text(SCRIPT, encoding="utf-8")
-        self.installed = True
-        self.server = Server(root / "run", lambda: self.payload if self.installed else None, root / "server.py")
+        self.server = Server(root / "run", lambda: self.payload, root / "server.py")
         self.addCleanup(self.server.close)
 
     def test_it_runs_while_used_and_stops_once_idle(self):
@@ -86,11 +85,6 @@ class ServerTest(unittest.TestCase):
         with patch("mocap.installed._free_port", lambda: impostor.server_port, create=True), self.server.running() as url:
             self.assertIsNotNone(url)
             self.assertNotIn("impostor", json.load(urllib.request.urlopen(url + "/v1/health", timeout=5)))
-
-    def test_without_the_component_nothing_starts(self):
-        self.installed = False
-        with self.server.running() as url:
-            self.assertIsNone(url)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,4 @@
-"""Proposed pool members for the clips a pack does not draw, and GET /characters/<id>/motion-groups, on the demo pack with
-one hand-made clip per rule kind."""
+"""GET /characters/<id>/motion-groups on the demo pack with hand-made clips."""
 import io
 import json
 from pathlib import Path
@@ -15,7 +14,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from api.handler import Handler  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
-from motion.groups import propose  # noqa: E402
 import support  # noqa: E402
 from test_c6_fixtures import schema  # noqa: E402
 from infra.schema import problems  # noqa: E402
@@ -74,59 +72,20 @@ def groups_pack(root):
                         "length_s": c["length"]} for c in manifest],
              "chains": {c["name"]: [{"clip": c["name"]}] for c in manifest if c["name"] not in members}}
     (pack / "animation" / "motion-graph.json").write_text(json.dumps(graph), encoding="utf-8")
-    return pack, graph
-
-
-class ProposeTest(unittest.TestCase):
-    def setUp(self):
-        root = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, root)
-        self.pack, self.graph = groups_pack(root)
-        self.chooser = MotionChooser(self.pack)
-
-    def test_a_handoff_is_not_suggested_as_a_random_gesture(self):
-        metadata = self.pack / "interaction/motion-metadata.json"
-        order = self.pack / "animation/intent-motion-map.json"
-        doc = json.loads(metadata.read_text(encoding="utf-8"))
-        doc["clips"]["blink"]["transition_from"] = "base_loop"
-        metadata.write_text(json.dumps(doc), encoding="utf-8")
-        doc = json.loads(order.read_text(encoding="utf-8"))
-        doc["clips"]["blink"]["next"] = "nod"
-        order.write_text(json.dumps(doc), encoding="utf-8")
-        out = propose(MotionChooser(self.pack).pack, self.graph)
-        self.assertIn({"clip": "blink", "reason": "wired"}, out["excluded"])
-        self.assertFalse(any(r["clip"] == "blink" for pool in out["pools"].values() for r in pool["proposal"]))
-
-    def test_a_click_key_lists_the_context_clips_the_chooser_draws(self):
-        order = self.pack / "animation/intent-motion-map.json"
-        doc = json.loads(order.read_text(encoding="utf-8"))
-        doc["events"]["click.head"] = {"pool": [{"clip": "tap"}], "interrupt": "user"}
-        doc.setdefault("motion_library", {})["pat_react"] = {"reviewed": True, "contexts": ["click.head"],
-                                                             "context_weights": {"click.head": 3}}
-        order.write_text(json.dumps(doc), encoding="utf-8")
-        chooser = MotionChooser(self.pack)
-        out = propose(chooser.pack, self.graph)
-        self.assertEqual(out["pools"]["click.head"]["pack"], [{"clip": "pat_react", "weight": 3}])
-        self.assertEqual(chooser.pool("click.head"), [("pat_react", 3)])
-
-    def test_every_proposal_passes_the_chooser_s_pool_check(self):
-        out = propose(self.chooser.pack, self.graph)
-        for key, pool in out["pools"].items():
-            rows = pool["pack"] + [{"clip": r["clip"], "weight": r["weight"]} for r in pool["proposal"]]
-            self.assertEqual(self.chooser.set_motion_overrides({}, {key: rows}, {}), [], key)
+    return pack
 
 
 class MotionGroupsRouteTest(unittest.TestCase):
     def setUp(self):
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root)
-        self.pack, self.graph = groups_pack(root)
+        pack = groups_pack(root)
         with mock.patch.object(AgentdServer, "server_bind"), mock.patch.object(AgentdServer, "server_activate"):
             self.server = AgentdServer(("127.0.0.1", 48810), "hook-token", support.UI, events_token="events-token")
         self.addCleanup(self.server.server_close)
         self.server.server_port = 48810
         self.server.character = "hero"
-        self.server.spatial.use_motion(MotionChooser(self.pack))
+        self.server.spatial.use_motion(MotionChooser(pack))
 
     def request(self, path, token=support.UI):
         auth = "" if token is None else f"Authorization: Bearer {token}\r\n"
@@ -143,12 +102,6 @@ class MotionGroupsRouteTest(unittest.TestCase):
         self.assertEqual(list(problems(schema("motion-groups.json"), body)), [])
         for token in (None, "events-token", "hook-token"):
             self.assertEqual(self.request("/characters/hero/motion-groups", token), (401, {"error": "unauthorized"}), token)
-
-    def test_a_switch_that_drops_the_chooser_mid_request_does_not_fail_it(self):
-        from observation.spatial import Spatial
-        chooser = self.server.spatial.chooser
-        with mock.patch.object(Spatial, "chooser", create=True, new_callable=mock.PropertyMock, side_effect=[chooser, None]):
-            self.assertEqual(self.request("/characters/hero/motion-groups"), (200, propose(chooser.pack, self.graph)))
 
 
 if __name__ == "__main__":

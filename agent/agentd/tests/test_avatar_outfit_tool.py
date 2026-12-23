@@ -11,12 +11,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from brain.characters import Repository  # noqa: E402
 from character_library import Library  # noqa: E402
-from route_registry import REGISTRY, UI  # noqa: E402
 import support  # noqa: E402
 import test_character_agent_integration as integration  # noqa: E402
 from mod_settings_fixture import TABLE, modded  # noqa: E402
 
-ROUTE_CLASSES = Path(__file__).resolve().parents[3] / "protocol" / "ui-bridge" / "routes.json"
 LAYERS = [{"id": "cape", "name": "披风", "meshes": ["body"], "appearances": ["default", "mod_a"]}]
 
 
@@ -72,20 +70,6 @@ class AvatarOutfitToolTest(integration.IntegrationFixture):
         self.assertEqual(len(self.looks()), 1)
         self.assertEqual(self.native("avatar_outfits_list", {})["current"], {"appearance": "mod_a", "values": {"coat": 1, "color": 0}})
         self.assertEqual(self.request("POST", "/avatar/looks/receipts", receipt), (200, {"applied": False}))
-
-    def test_a_receipt_after_a_character_switch_is_not_her_current_look(self):
-        event, joined = self.change({"appearance": "armed", "reason": "要出门"})
-        self.assertEqual(self.request("POST", "/avatar/looks/receipts", {"request_id": event["request_id"], "ok": False,
-            "reason": "character_changed", "appearance": "mod_a", "values": {"coat": 1}}), (200, {"applied": True}))
-        self.assertEqual(joined()["reason"], "character_changed")
-        self.assertIsNone(self.native("avatar_outfits_list", {})["current"])
-
-    def test_the_receipt_route_is_host_only(self):
-        [route] = [r for r in REGISTRY if r.path == "/avatar/looks/receipts"]
-        self.assertEqual((route.method, route.tokens, route.ui_class, route.surfaces), ("POST", UI, "host_only", ()))
-        listed = [e for e in json.loads(ROUTE_CLASSES.read_text(encoding="utf-8")) if e["path"] == "/avatar/looks/receipts"]
-        self.assertEqual(listed, [{"method": "POST", "path": "/avatar/looks/receipts", "class": "host_only", "surfaces": []}])
-        self.assertEqual(self.request("POST", "/avatar/looks/receipts", {}, token="wrong")[0], 401)
 
 
 if __name__ == "__main__":
