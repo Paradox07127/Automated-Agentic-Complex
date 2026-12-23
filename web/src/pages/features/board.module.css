@@ -124,6 +124,12 @@
     top: 0;
     right: 0;
     bottom: 0;
+    background: var(--ef-surface-1);
+  }
+
+  /* Left of the details, on as many rows as it takes. */
+  .board[data-picked] .goalBar {
+    right: calc(460px + var(--ef-sp-16));
   }
 }
 
