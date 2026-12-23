@@ -1009,7 +1009,7 @@ let mainCtx: OpsContext | null = null;
 /** 屏幕识读, 显示 / 隐藏角色 and 读取选中文字; registered once the app is ready and re-synced when `plan()` changes. */
 let hotkeys: ShellHotkeys | null = null;
 /** null until the keys were first registered. */
-let hotkeysReading: boolean | null = null;
+let hotkeysReading: 'off' | 'unanswered' | 'on' | null = null;
 /** `settings.onChange`: config.json keys something other than a settings page changed. */
 const settingsChanges = new SettingsChanges();
 settingsChanges.subscribe(() => {
@@ -1555,14 +1555,19 @@ function setAppMenu(): void {
 
 function syncHotkeys(): void {
   if (configError !== null || !readsUser) return;
-  const reading = plan().has('reading');
+  const reading = plan().has('reading') ? 'on' : pluginsNow().screen_reading ? 'unanswered' : 'off';
   if (hotkeysReading === reading) return;
   hotkeys?.stop();
   hotkeysReading = reading;
   hotkeys = shellHotkeys({
     shortcut: { register: (accelerator, pressed) => globalShortcut.register(accelerator, pressed),
       unregister: (accelerator) => globalShortcut.unregister(accelerator) },
-    settings: readObject, context: reading ? context : null,
+    settings: readObject, context: reading === 'on' ? context : null,
+    ...(reading === 'unanswered' && { unanswered: () => {
+      const said = new Notification({ title: i18n.t('appMain:look.unanswered'), body: i18n.t('appMain:look.unansweredWhy') });
+      said.on('click', () => openMainAt('#/features'));
+      said.show();
+    } }),
     avatarHidden: () => hostLink.hidden, setHidden: (hidden, reason) => { setAvatarHidden(hidden, reason); },
     quickInput: () => desktop && ((first) => desktop!.openQuickInput(first)),
     toggleClickThrough: () => {

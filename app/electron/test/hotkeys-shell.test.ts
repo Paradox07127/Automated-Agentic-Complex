@@ -34,6 +34,16 @@ test('按一下说话\'s key opens the microphone only while voice can record; a
   assert.equal(s.held.size, 0);
 });
 
+test('the keys that read the screen say so while no plug-in can answer, and are left to other programs with 屏幕识读 off', () => {
+  let said = 0;
+  const keys = { hotkey_look: 'control+option+l', hotkey_selection: 'control+option+s' };
+  const s = setup(keys, { unanswered: () => { said += 1; } });
+  s.held.get('Control+Alt+L')!();
+  s.held.get('Control+Alt+S')!();
+  assert.equal(said, 2);
+  assert.ok(!setup(keys).held.has('Control+Alt+L'));
+});
+
 test('refused keys give one notification with every name, none again when the keys are registered anew, and one when the user saves a taken one', () => {
   const taken = new Set(['Control+Alt+F7', 'Control+Alt+F8']);
   const settings = { hotkey_quick_input: 'control+option+f7', hotkey_toggle_avatar: 'control+option+f8' };

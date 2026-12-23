@@ -207,6 +207,10 @@
     "plugin": "プラグインパッケージ（.acplugin）またはプラグインフォルダを選択",
     "pluginType": "プラグインパッケージ"
   },
+  "look": {
+    "unanswered": "「$t(plugins:screen_reading)」は今は回答できません",
+    "unansweredWhy": "クリックして機能ページを開き、「$t(plugins:personal_agent)」か「$t(plugins:harness_bridge)」をONにしてください"
+  },
   "capture": {
     "saved": "スクリーンショットを保存しました"
   },

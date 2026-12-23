@@ -12,6 +12,8 @@ export interface ShellHotkeysOptions {
   settings(): Record<string, unknown>;
   /** The screen context capturer; without one neither 屏幕识读 nor 读取选中文字 registers, as both read the user's windows. */
   context: Pick<ContextCapturer, 'look' | 'readSelection'> | null;
+  /** 屏幕识读 is on but no plug-in that answers: both keys register without `context` and their press says so. */
+  unanswered?(): void;
   avatarHidden(): boolean;
   setHidden(hidden: boolean, reason: string): void;
   /** The desktop panels' 快速输入 open, with what it opens with; null without the panels. */
@@ -45,8 +47,9 @@ export function shellHotkeys(o: ShellHotkeysOptions): ShellHotkeys {
   const saved = o.settings();
   const nameOf = (key: string) => (typeof saved[key] === 'string' ? saved[key] : DEFAULTS[key]) as string;
   const register = (key: string, action: () => void) => keys.register(key, nameOf(key), action);
-  const context = o.context;
+  const { context, unanswered } = o;
   if (context) register('hotkey_look', () => { void context.look(); });
+  else if (unanswered) register('hotkey_look', unanswered);
   register('hotkey_toggle_avatar', () => o.setHidden(!o.avatarHidden(), 'user'));
   register('hotkey_click_through', () => o.toggleClickThrough());
   // Without the panels there is no wheel to toggle.
@@ -66,7 +69,7 @@ export function shellHotkeys(o: ShellHotkeysOptions): ShellHotkeys {
       if (!open) return o.log('SELECTION no_web_desktop');
       void context.readSelection().then(({ decision, app }) => open(selectionCommand(decision, app)));
     });
-  }
+  } else if (unanswered) register('hotkey_selection', unanswered);
   register('hotkey_quick_input', () => o.quickInput()?.());
   let talkName = nameOf('hotkey_talk'), talkOn = false;
   // Claimed for a moment, so that the one notification names it too; `talk` holds it while voice can record.
