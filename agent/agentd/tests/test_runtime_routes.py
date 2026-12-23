@@ -129,7 +129,7 @@ class SemanticRouteTests(unittest.TestCase):
                 self.c.semantic.run('proactive_decide', '返回JSON', {})
             rows.append(RuntimeRouteTests.found('claude', False))
             with self.assertRaisesRegex(ValueError, '^native_login_required$'):
-                self.c.semantic.run('facing_decide', '返回JSON', {})
+                self.c.semantic.run('thought', '返回JSON', {})
             self.assertEqual(self.c.engine.public()['routes']['judge']['error'], 'native_login_required')
             self.assertEqual(configs, [])
             self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {'sources': []})['backend'], 'codex')

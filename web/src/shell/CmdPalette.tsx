@@ -26,7 +26,6 @@ import { paletteItems, type PaletteItem, type PaletteRun } from './CmdPalette.da
 import { PLUGIN_TABLE_KEY, pluginActions, readPluginTable } from './pluginTable';
 import { look, lookTarget, openQuickInput, stopSpeech } from './desktopOps';
 import { endQuiet, quietHeld } from '../surfaces/desktop/cmd/actions';
-import { dailyOnAfter } from '../pages/settings/flip';
 import { labelOf } from '../pages/settings/registry';
 import { runtimeProblem } from '../pages/settings/runtimeProblem';
 import { openTaskChat } from './chatInput';
@@ -114,7 +113,6 @@ async function flipPlugin(qc: QueryClient, id: PluginId, on: boolean, withIds: r
       fail(saveRefused(r));
       return;
     }
-    if (id === 'daily_brief' && on) dailyOnAfter(Promise.resolve(true), { notify: ({ message, ...opts }) => toast(message, opts) });
     if (r.notApplied.length) {
       toast(i18next.t('settings:model.savedNeedsRestart', { list: r.notApplied.map(labelOf).join(i18next.t('settings:listSep')) }), { severity: 'warning' });
       return;

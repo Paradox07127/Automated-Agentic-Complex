@@ -82,7 +82,7 @@ class SemanticTests(unittest.TestCase):
         meter = self.c.semantic.usage
         for backend, provider in (('pi', 'deepseek'), ('codex', '')):
             self.c.settings.save({'backend': backend, 'runtime_source': 'local', 'provider': provider})
-            self.c.semantic.run('review', '返回JSON', {})
+            self.c.semantic.run('worklog_deep', '返回JSON', {})
         self.assertEqual(meter.today()['usage_missing'], 0)
         self.assertAlmostEqual(meter.today()['cost_usd'], .30)
         self.assertEqual(self.db.execute('SELECT outcome,counted FROM semantic_attempts').fetchall(), [('succeeded', 1)] * 2)

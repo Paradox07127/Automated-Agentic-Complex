@@ -68,11 +68,19 @@ class BriefTests(unittest.TestCase):
             with self.subTest(change=change):
                 self.ready(); src = self.segment('seg-'+change)
                 self.reply=self.findings(src)
-                self.during=(lambda:setattr(self.server,'share_page_text',False)) if change=='consent' else lambda:self.service.configure({'enabled':False})
+                self.during=(lambda:setattr(self.server,'share_page_text',False)) if change=='consent' else lambda:self.service.configure({'minute':0})
                 with self.assertRaises(ValueError): self.service.run_once('daily','2026-10-30')
                 self.assertEqual(self.service.list(),[])
                 self.during=lambda:None
-                self.server.share_page_text=True; self.service.configure({'enabled':True}); self.service.clear()
+                self.server.share_page_text=True; self.service.clear()
+
+    def test_only_the_weekly_switch_stops_a_period_and_older_stored_switches_do_not(self):
+        self.ready(); self.segment(); self.reply = self.findings()
+        self.server.memory.set_setting('observation_brief_settings',
+                                       '{"enabled": false, "daily": false, "weekly": false, "minute": 0, "timezone": null}')
+        self.service.tick()
+        self.assertTrue(self.service.worker_lock.acquire(timeout=10)); self.service.worker_lock.release()
+        self.assertEqual([(a['period'],a['date'],a['state']) for a in self.service.attempts()],[('daily','2026-10-30','completed')])
 
     def test_a_brief_whose_source_the_lists_hide_goes_out_nowhere_and_comes_back_as_it_was(self):
         lists = Blacklist(deny_blacklist(self.root / 'blacklist.json'))

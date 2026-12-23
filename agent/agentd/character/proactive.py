@@ -44,8 +44,8 @@ WORK_BLOCKED_FOR = 180
 WORK_FRESH = 600
 WAITED = ("waiting", "blocked")
 WANT_RESULT = {"id": "want_comment", "type": "yes_no",
-               "text": "Something {user_title} was waiting for just got a result; is it a good moment for the desktop "
-                       "character to say a line on its own? From the given hour and activity, weigh the cost of "
+               "text": "Something {user_title} was waiting for just got a result; what it is stays out of the state. From the given "
+                       "hour and activity alone, is it a good moment for the desktop character to say a line on its own? Weigh the cost of "
                        "interrupting against the value of speaking: interrupting costs a lot during focused typing, a "
                        "meeting, watching video or a late-night push; with the result just in, a line that is glad for "
                        "them or mentions the next step in passing has value. Answer yes when the value is greater, else no."}

@@ -291,8 +291,36 @@ class IntegrationTests(IntegrationFixture):
                 for private in ('PRIVATE TASK TEXT', 'PRIVATE JOB TEXT', 'PRIVATE DISPATCHED TEXT'):
                     self.assertNotIn(private, text)
                 self.assertIn('Visible job' if reader == 'desktop presence' else 'Visible task', text)
-        # Each kept one is named once.
-        self.assertEqual((prompt.count('Visible task'), prompt.count('Visible job')), (1, 1))
+
+    def test_a_turn_names_each_piece_of_her_work_once_with_a_readable_state(self):
+        store, tasks, active = self.controller.store, self.server.tasks, self.server.history.conversations.active
+        jobs = self.controller.jobs.store
+        def task(task_id, title, states, **options):
+            tasks.create(task_id, options.pop('target', 'character'), str(self.root), title, 'workspace_write', **options)
+            for state in states: tasks.transition(task_id, state)
+        waiting = jobs.submit('整理发票', {'user_request': 'x'}, conversation_id=active)
+        store.begin(waiting['run_id'], active, self.server.character, 0)
+        task('character-job', '整理发票', ('approved', 'running'))
+        store.checkpoint(waiting['run_id'], 'character-job', {})
+        store.begin('done-run', active, self.server.character, 0)
+        task('character-done', '写周报', ('approved', 'running', 'returned', 'verifying', 'succeeded'))
+        store.finish('done-run', 'completed', task_id='character-done')
+        self.server.stored_worklog().upsert_task({'id': 'task-role-character-done', 'project': '', 'title': '写周报', 'goal': '',
+            'goal_authority': '', 'status': 'done', 'status_authority': 'tool_verified', 'progress': 'ok', 'next_step': '',
+            'blockers': [], 'first_at': time.time(), 'last_at': time.time(), 'requires': []})
+        task('coding', '修登录页', ('approved', 'running'), target='claude',
+             requested_by={'kind': 'agent', 'character_id': self.server.character, 'conversation_id': 'other', 'run_id': 'r'})
+        old = jobs.submit('上周的事', {'user_request': 'x'}, conversation_id=active)
+        jobs.settle(old['job_id'], 'failed', {}, from_states=('queued',))
+        self.server.memory.db.execute('UPDATE personal_jobs SET updated_at=updated_at-2*86400 WHERE job_id=?', (old['job_id'],))
+        card = {'run_id': waiting['run_id'], 'title': '发送邮件', 'waited_s': 130}
+        with patch.object(self.controller.interactions, 'pending_approvals', lambda *_: [card]):
+            self.line('忙完了吗？')
+        prompt = self.sessions[-1].calls[-1]['prompt']
+        self.assertEqual([line for line in prompt.split('\n') if any(t in line for t in ('整理发票', '修登录页', '写周报', '上周的事'))],
+                         ['- 整理发票 (waiting for the user to approve "发送邮件", 2 min) (this conversation)',
+                          '- 修登录页 → claude (running)', '- 写周报 (done) (this conversation)'])
+        self.assertEqual(prompt.count('发送邮件'), 1)
 
     def test_taken_back_words_keep_a_work_card_title_the_user_wrote(self):
         fact, used = self.read_fact()

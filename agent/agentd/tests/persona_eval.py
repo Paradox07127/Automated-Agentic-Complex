@@ -139,7 +139,7 @@ def load_card(cid, cards=None):
 
 def build(card, prompt):
     """(system prompt, user turn) of prompt as a main-session turn on the desktop, built as build_turn_prompts does."""
-    system = render_persona(card, embodied=True) + "\n\n" + PERSONAL_INSTRUCTIONS + "\n" + foreground_instructions(set()) + \
+    system = render_persona(card, embodied=True) + "\n\n" + PERSONAL_INSTRUCTIONS + "\n" + foreground_instructions(set(), False) + \
         "\n" + SYSTEM_RULE
     before_input = "<reply_style>\n" + card["post_history_instructions"] + "\n</reply_style>\n<reply_language>" + \
         SUPPORTED[LANGUAGE] + "</reply_language>"

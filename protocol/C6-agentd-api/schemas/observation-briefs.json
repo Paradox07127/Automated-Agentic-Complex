@@ -4,12 +4,6 @@
     "settings": {
       "type": "object",
       "properties": {
-        "enabled": {
-          "type": "boolean"
-        },
-        "daily": {
-          "type": "boolean"
-        },
         "weekly": {
           "type": "boolean"
         },
@@ -21,8 +15,6 @@
         }
       },
       "required": [
-        "enabled",
-        "daily",
         "weekly",
         "minute",
         "timezone"
@@ -365,8 +357,6 @@
   "examples": [
     {
       "settings": {
-        "enabled": true,
-        "daily": true,
         "weekly": true,
         "minute": 540,
         "timezone": "America/New_York"

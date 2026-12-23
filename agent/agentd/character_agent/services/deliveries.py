@@ -7,6 +7,7 @@ import time
 
 from brain.language import localized
 from character_agent.services.jobs import job_record
+from character_agent.services.workspace import RUN_ARTIFACTS
 
 
 TERMINAL_RESULTS = frozenset(('succeeded', 'needs_review', 'failed', 'accepted', 'rejected'))
@@ -231,7 +232,7 @@ class DeliveryService:
                              private=True) if task['job_id'] else None
             if not summary and job: summary = (job.get('result') or {}).get('reply') or ''
             artifacts = [{key: item[key] for key in ARTIFACT_FIELDS if key in item}
-                         for item in result.get('artifacts', [])[:12] if isinstance(item, dict)]
+                         for item in result.get('artifacts', [])[:RUN_ARTIFACTS] if isinstance(item, dict)]
             payload = {'summary': summary[:4000], 'artifacts': artifacts}
             ident = 'delivery-' + hashlib.sha256(run_id.encode()).hexdigest()[:32]
             verified = task['state'] == 'succeeded'

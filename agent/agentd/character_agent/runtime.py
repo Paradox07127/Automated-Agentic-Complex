@@ -634,7 +634,6 @@ class PersonalAgentRuntime:
                         return {"error": {"code": "invalid_task_plan"}}
                     if not scope_id and args["outputs"]:
                         return NO_FOLDER
-                    begin_task(args["title"])
                     if args["outputs"]:
                         if planned_outputs is not None and planned_outputs != args["outputs"]:
                             return {"error": {"code": "goal_revision_required"}}
@@ -644,6 +643,7 @@ class PersonalAgentRuntime:
                             if expected_outputs is None:
                                 self.workspace.set_expectations(run_id, {"artifacts": [{"path": p} for p in args["outputs"]]})
                             planned_outputs = list(args["outputs"])
+                    begin_task(args["title"])
                     value = {"task_id": task_id, "outputs": args["outputs"], "status": "running"}
                 elif family == "workspace":
                     if not scope_id:

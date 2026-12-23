@@ -1086,7 +1086,7 @@ export interface MemorySessionsResponse {
     status: string;
     goal: string;
     outcome: string;
-    did: Array<{ text: string; authority: string }>;
+    did: Array<{ text: string }>;
     next_steps: string[];
     task_id: string | null;
   }>;
@@ -1135,7 +1135,7 @@ export interface MemoryTaskResponse {
     status: string;
     goal: string;
     outcome: string;
-    did: Array<{ text: string; authority: string }>;
+    did: Array<{ text: string }>;
     next_steps: string[];
     task_id: string | null;
   }>;
@@ -3184,7 +3184,7 @@ export interface ObservationSourcesResponse {
 
 /** protocol/C6-agentd-api/schemas/observation-briefs.json */
 export interface ObservationBriefsResponse {
-  settings: { enabled: boolean; daily: boolean; weekly: boolean; minute: number; timezone: string };
+  settings: { weekly: boolean; minute: number; timezone: string };
   reports: Array<{
     id: string;
     state: string;
@@ -3232,7 +3232,7 @@ export interface ObservationBriefsResponse {
 }
 
 /** protocol/C6-agentd-api/schemas/observation-briefs-settings.json */
-export interface ObservationBriefsSettingsResponse { enabled: boolean; daily: boolean; weekly: boolean; minute: number; timezone: string }
+export interface ObservationBriefsSettingsResponse { weekly: boolean; minute: number; timezone: string }
 
 /** protocol/C6-agentd-api/schemas/observation-brief.json */
 export type ObservationBriefResponse = {
@@ -4567,7 +4567,7 @@ export interface AgentDeliveryOpenedRequestRequest { artifact_id: string }
 export interface ObservationBriefsRequestRequest { period?: string; date?: string; retry?: boolean }
 
 /** protocol/C6-agentd-api/schemas/observation-briefs-settings-request.json */
-export interface ObservationBriefsSettingsRequestRequest { enabled?: boolean; daily?: boolean; weekly?: boolean; minute?: number; timezone?: string | null }
+export interface ObservationBriefsSettingsRequestRequest { weekly?: boolean; minute?: number; timezone?: string | null }
 
 /** protocol/C6-agentd-api/schemas/task-understanding-correction-request.json */
 export type TaskUnderstandingCorrectionRequestRequest = { revision: number; action: 'correct'; text: string } | { revision: number; action: 'reject' };

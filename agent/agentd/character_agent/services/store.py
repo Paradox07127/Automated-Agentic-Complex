@@ -59,8 +59,7 @@ class RunStore:
         self.db = open_private_db(path, RUN_STORE_SCHEMA)
         self.lock = threading.RLock()
         self.db.execute("INSERT OR IGNORE INTO character_metadata VALUES('conversation_id',?)", (str(uuid.uuid4()),))
-        self.db.execute("UPDATE character_runs SET state='interrupted',ended_at=? "
-                        "WHERE state IN ('queued','running','awaiting_approval')", (time.time(),))
+        self.db.execute("UPDATE character_runs SET state='interrupted',ended_at=? WHERE state='running'", (time.time(),))
         self.db.execute("UPDATE character_effects SET state='unknown' WHERE state='prepared'")
         self.db.commit()
         self._closed = False
@@ -98,7 +97,6 @@ class RunStore:
             if not self.db.execute("SELECT 1 FROM character_runs WHERE run_id=?", (value['run_id'],)).fetchone():
                 return
             text = (value.get('text') or '') if value['kind'] in ('assistant_text', 'reasoning_summary') else ''
-            text = text.encode('utf-8')[:65536].decode('utf-8', errors='ignore')
             summary = value.get('summary')
             steps = json.dumps(value['steps']) if value.get('steps') is not None else None
             if value['run_id'] in self._redacted_runs:
@@ -223,14 +221,6 @@ class RunStore:
             rows = self.db.execute("SELECT * FROM character_runs WHERE NOT run_is_retiring(run_id) "
                                    "ORDER BY started_at DESC LIMIT 50").fetchall()
         return [_run(row) for row in rows]
-
-    def tasks_since(self, character_id, since):
-        """since: epoch seconds."""
-        with self.lock:
-            rows = self.db.execute("SELECT task_id,conversation_id,MAX(started_at) AS started_at FROM character_runs "
-                                   "WHERE character_id=? AND task_id IS NOT NULL AND started_at>=? AND NOT run_is_retiring(run_id) "
-                                   "GROUP BY task_id ORDER BY started_at DESC", (character_id, since)).fetchall()
-        return [dict(row) for row in rows]
 
     def hide_conversation_deletion(self, conversation_id, run_ids):
         with self.lock:

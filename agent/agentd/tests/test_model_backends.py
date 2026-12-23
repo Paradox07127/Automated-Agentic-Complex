@@ -415,15 +415,15 @@ class ModelEndpointsTest(unittest.TestCase):
                 _session_factory=lambda definitions, config, actor_id, native_tools, retry: Session())))
             for _ in range(HOUR_CAP):
                 self.assertTrue(handler._model_test()["ok"])
-            self.assertTrue(meter.admit("review"))
+            self.assertTrue(meter.admit("memory_extract"))
             today = meter.today()
             self.assertEqual(today["by_call"]["model_test"]["calls"], HOUR_CAP)
             self.assertAlmostEqual(today["cost_usd"], 0.01 * HOUR_CAP)
             capped = UsageMeter(db, limits=lambda: {**NO_LIMITS, "daily_budget_usd": 0.1})
-            self.assertEqual((capped.today()["over_daily_cap"], capped.admit("review")), (True, False))
+            self.assertEqual((capped.today()["over_daily_cap"], capped.admit("memory_extract")), (True, False))
             for _ in range(HOUR_CAP):
-                meter.record("gateway-model", "review", None)
-            self.assertFalse(meter.admit("review"))
+                meter.record("gateway-model", "memory_extract", None)
+            self.assertFalse(meter.admit("memory_extract"))
 
 
 if __name__ == "__main__":

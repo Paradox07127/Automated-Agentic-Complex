@@ -48,8 +48,9 @@ class WorkLogDigestTest(unittest.TestCase):
         self.assertEqual(cut[0]["project"], "Endfield")
         self.assertEqual([line["tag"] for line in digest(cut[0], None)["lines"] if line["text"] == "修重连"],
                          ["orchestrator"])
-        cut = segments(self.work(T0, 8, session="w1", cwd="C:\\Users\\me\\src\\Endfield-20261104-100000-ab0"), [],
-                       T0 + 120 * MIN)
+        short = [self.frame(T0, "prompt_submit", {"prompt": "修重连"}, cwd=cwd),
+                 self.frame(T0 + 8 * MIN, "stop", {"last_assistant_message": "改好了"}, cwd=cwd)]
+        cut = segments(short, [], T0 + 120 * MIN)
         self.assertEqual([(s["kind"], s["project"]) for s in cut], [("worker_batch", "Endfield")])
 
 

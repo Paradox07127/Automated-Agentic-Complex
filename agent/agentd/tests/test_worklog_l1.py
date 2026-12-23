@@ -73,7 +73,7 @@ class WorkLogL1Test(test_worklog_l2.WorkLogCase):
         self.assertEqual(self.rows(), [])
 
     def test_while_she_is_hidden_nothing_is_asked_and_once_shown_the_segment_is_summarized_once(self):
-        prompt, _test, _stop = self.session()
+        self.session()
         self.service.client = Client([summary()])
         self.hidden = True
         self.now = T0 + 30 * MIN
@@ -84,8 +84,20 @@ class WorkLogL1Test(test_worklog_l2.WorkLogCase):
         for self.now in (T0 + 40 * MIN, T0 + 41 * MIN):
             self.service.tick(self.now)
         self.assertEqual([c["purpose"] for c in self.service.client.calls], ["worklog_fast"])
-        self.assertIn(prompt, self.service.client.calls[0]["messages"][0]["content"])
+        self.assertIn("请修好 HostLink 断线重连", self.service.client.calls[0]["messages"][0]["content"])
         self.assertEqual([r["state"] for r in self.rows()], ["completed"])
+
+    def test_the_card_round_learns_how_much_of_a_session_was_verified(self):
+        self.session()
+        self.service.client = Client([summary(did=[
+            {"text": "加了指数退避重连", "verified": True}, {"text": "说是都改好了", "verified": False},
+            {"text": " ", "verified": True}])])
+        self.now = T0 + 30 * MIN
+        self.service.tick(self.now)
+        self.assertEqual([item["text"] for item in self.rows()[0]["body"]["did"]], ["加了指数退避重连", "说是都改好了"])
+        self.service.deep = Client([{}])
+        self.service.merge_tasks(self.now)
+        self.assertIn('"verified": 1', self.service.deep.calls[0]["messages"][0]["content"])
 
     def test_after_a_restart_a_completed_segment_is_not_resummarized_from_expired_text(self):
         self.session()

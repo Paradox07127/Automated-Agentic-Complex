@@ -59,7 +59,7 @@ function mountObserve() {
 }
 
 describe('settings › 观察 › 每日简报', () => {
-  it('shows the daily and weekly switches from GET settings and posts only the changed key', async () => {
+  it('shows the weekly switch from GET settings and posts only the changed key', async () => {
     const spy = install();
     const native = await demoNative();
     render(
@@ -70,40 +70,12 @@ describe('settings › 观察 › 每日简报', () => {
         </SettingsHost>
       </InFeatures>,
     );
-    // The 每日简报 band is the daily report's switch: no row of its own.
     const weekly = await screen.findByRole('switch', { name: '启用每周简报' });
-    expect(document.getElementById('set-brief_daily')).toBeNull();
     expect(weekly.getAttribute('aria-checked')).toBe('true');
     await act(async () => fireEvent.click(weekly));
     await waitFor(() => expect(sent(spy, 'POST', '/observation/briefs/settings')).toEqual([['POST', '/observation/briefs/settings', { weekly: false }, undefined]]));
     await waitFor(() => expect(screen.getByRole('switch', { name: '启用每周简报' }).getAttribute('aria-checked')).toBe('false'));
   });
-
-  /** agentd holding the daily report off, as an earlier version could save it. */
-  const dailyOff: MockRoute[] = [{ method: 'GET', path: '/observation/briefs/settings', handler: () => ({ status: 200, body: { enabled: true, daily: false, weekly: true, minute: 540, timezone: null } }) }];
-
-  it('turning 每日简报 on before agentd runs it writes the daily report on once the settings read', async () => {
-    pluginsReset();
-    let up = () => {};
-    const backend = new Promise<void>((r) => (up = r));
-    const spy = install([{ ...dailyOff[0]!, handler: async (req) => (await backend, dailyOff[0]!.handler(req)) }]);
-    const base = await demoNative();
-    const native = { ...base, saved: { ...base.saved, 'plugins.daily_brief': false } };
-    render(
-      <InFeatures>
-        <SettingsHost native={native} recheckPerms={async () => 'denied'}>
-          <FeatureList />
-          <FeatureRows />
-        </SettingsHost>
-      </InFeatures>,
-    );
-    await act(async () => fireEvent.click(await screen.findByRole('switch', { name: '每日简报' })));
-    expect(sent(spy, 'POST', '/observation/briefs/settings')).toEqual([]);
-    // The backend comes up running the plug-in and answers the read.
-    await act(async () => up());
-    await waitFor(() => expect(sent(spy, 'POST', '/observation/briefs/settings')).toEqual([['POST', '/observation/briefs/settings', { daily: true }, undefined]]));
-  });
-
 });
 
 describe('简报 section', () => {

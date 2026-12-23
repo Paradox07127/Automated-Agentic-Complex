@@ -24,8 +24,8 @@ def _date(value):
 
 def _session(row):
     return {**{key: row[key] for key in SESSION_FIELDS}, 'agent_name': APPS.get(row['agent'], row['agent']),
-            **{key: row['body'].get(key, '' if key in ('goal', 'outcome') else [])
-               for key in ('goal', 'outcome', 'did')},
+            **{key: row['body'].get(key, '') for key in ('goal', 'outcome')},
+            'did': [{'text': item['text']} for item in row['body'].get('did', [])],
             'next_steps': [step['text'] for step in row['body'].get('next_steps', [])]}
 
 

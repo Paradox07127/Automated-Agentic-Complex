@@ -3,6 +3,7 @@ import json
 import math
 import threading
 import time
+from typing import NamedTuple
 
 from brain.language import localized
 
@@ -15,18 +16,41 @@ PRICES = {
     "claude-haiku-5-5": {"short": (0.10, 0.125, 0.20, 0.01, 0.50), "long": (0.50, 0.625, 1.0, 0.05, 2.50)},
     "claude-sonnet-5-5": {"short": (2, 2.5, 4, 0.10, 10), "long": (2, 2.5, 4, 0.10, 10)},
 }
-BACKGROUND = ("judge", "behavior", "capture_judge", "memory_extract", "observation_interpret", "observation_vision", "proactive_decide", "review", "facing_decide", "observation_brief", "worklog_fast", "worklog_deep", "repeat", "thought", "observation_summary")
-HOUR_CAP = 12
-DAY_CAP = 48
+HOUR_CAP = 12  # calls an hour of the background purposes without an hour cap of their own, together
 ATTEMPT_DAYS = 8
-PURPOSE_CAPS = {"proactive_decide": 10, "memory_extract": 40,
-                "observation_interpret": 240, "observation_vision": 20, "observation_brief": 3,
-                "worklog_fast": 120, "worklog_deep": 38, "repeat": 1, "thought": 120,
-                "observation_summary": 144}
-OWN_HOUR_CAPS = {"observation_interpret": 30, "worklog_fast": 30, "repeat": 1, "thought": 30, "observation_summary": 12}
-BACKGROUND_DAY_CAP = max(DAY_CAP, sum(PURPOSE_CAPS.get(purpose, DAY_CAP) for purpose in BACKGROUND))
-# Daily reported tokens, cache included, past which no further call starts; about seven briefs.
-PURPOSE_TOKEN_CAPS = {'observation_brief': 160_000}
+
+
+class Purpose(NamedTuple):
+    route: str
+    effort: str
+    seconds: int = 120
+    calls: int = 8  # tool calls
+    output: int = 16_000  # characters
+    tools: tuple[str, ...] = ()
+    shown: bool = True  # its text reaches the user, so it follows the reply language
+    priority: int = 4  # lower runs first
+    day: int | None = None  # calls a day; None: the user asked for it, so no cap holds it
+    hour: int | None = None  # calls an hour; None: HOUR_CAP, shared
+    day_tokens: int | None = None  # reported tokens a day, cache included, past which no further call starts
+
+
+PURPOSES = {
+    "proactive_decide": Purpose("judge", "low", seconds=30, calls=4, shown=False, priority=1, day=10),
+    "thought": Purpose("judge", "low", seconds=30, calls=4, priority=1, day=120, hour=30),
+    "look": Purpose("judge", "low", seconds=30, calls=4, priority=0),
+    "repeat": Purpose("judge", "low", seconds=30, calls=4, day=1, hour=1),
+    "observation_interpret": Purpose("understand", "low", calls=16, output=64_000,
+                                     tools=("observation_read", "observation_changes", "observation_image"), day=240, hour=30),
+    "observation_vision": Purpose("understand", "low", day=20),
+    "user_vision": Purpose("understand", "low", priority=0),
+    "observation_brief": Purpose("understand", "medium", calls=12, tools=("knowledge_search", "knowledge_read"), day=3, day_tokens=160_000),
+    "observation_summary": Purpose("understand", "low", calls=4, shown=False, day=144, hour=12),
+    "memory_extract": Purpose("memory", "medium", output=64_000, priority=2, day=40),
+    "worklog_fast": Purpose("memory", "low", day=120, hour=30),
+    "worklog_deep": Purpose("memory", "medium", day=38),
+}
+BACKGROUND = frozenset(name for name, row in PURPOSES.items() if row.day is not None)
+SHARED_HOUR = tuple(name for name in PURPOSES if name in BACKGROUND and PURPOSES[name].hour is None)
 # USD per million tokens for a call without a price: Sonnet-class list prices, above most compatible APIs.
 UNPRICED_USD_PER_MTOK = {"input": 3.0, "output": 15.0}
 NO_LIMITS = {"daily_budget_usd": None, "daily_token_cap": None, "unpriced_usd_per_mtok": UNPRICED_USD_PER_MTOK}
@@ -189,20 +213,16 @@ class UsageMeter:
             return True
         if self._over(self._total()[0]):
             return False
-        if call in PURPOSE_TOKEN_CAPS:
+        row = PURPOSES[call]
+        if row.day_tokens is not None:
             spent = self.db.execute('SELECT COALESCE(SUM(input_tokens+cache_creation_input_tokens+cache_read_input_tokens+output_tokens),0) FROM model_usage WHERE day=? AND call=?', (self._day(),call)).fetchone()[0]
-            if spent >= PURPOSE_TOKEN_CAPS[call]: return False
-        pool = (call,) if call in OWN_HOUR_CAPS else tuple(OWN_HOUR_CAPS)
-        hour = self.db.execute("SELECT COUNT(*) FROM semantic_attempts WHERE at>? AND counted=1 AND purpose "+
-            ("IN" if call in OWN_HOUR_CAPS else "NOT IN")+" ("+",".join("?"*len(pool))+")",
-            (self.clock()-3600,*pool)).fetchone()[0]
-        if hour >= OWN_HOUR_CAPS.get(call, HOUR_CAP):
-            return False
-        day = self._day()
-        attempts = dict(self.db.execute("SELECT purpose,COUNT(*) FROM semantic_attempts WHERE day=? AND counted=1 GROUP BY purpose", (day,)))
-        counted = {purpose:attempts.get(purpose,0) for purpose in BACKGROUND}
-        if sum(counted.values()) >= BACKGROUND_DAY_CAP: return False
-        return counted[call] < PURPOSE_CAPS.get(call,DAY_CAP)
+            if spent >= row.day_tokens: return False
+        pool, cap = (SHARED_HOUR, HOUR_CAP) if row.hour is None else ((call,), row.hour)
+        hour = self.db.execute(f"SELECT COUNT(*) FROM semantic_attempts WHERE at>? AND counted=1 AND purpose IN ({','.join('?' * len(pool))})",
+                               (self.clock() - 3600, *pool)).fetchone()[0]
+        day = self.db.execute("SELECT COUNT(*) FROM semantic_attempts WHERE day=? AND counted=1 AND purpose=?",
+                              (self._day(), call)).fetchone()[0]
+        return hour < cap and day < row.day
 
     def admit(self, call):
         with self.lock:

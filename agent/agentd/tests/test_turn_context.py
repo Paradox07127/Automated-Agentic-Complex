@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402,F401
@@ -49,6 +49,21 @@ class TurnContextTests(unittest.TestCase):
             self.assertNotIn(raw, prompt)
         self.assertIn('- 回复 [已遮蔽:邮箱] [waiting] now: 起草', prompt)
         self.assertIn('- Mail — 收件箱: 回电 [已遮蔽:电话]，周五交稿 (id obs-1)', prompt)
+
+    def test_the_front_windows_text_is_whole_and_once_when_observation_also_holds_the_window(self):
+        body = '预算第一段。' + '数' * 3500
+        front = {'app': 'Mail', 'title': '收件箱', 'text': body}
+        observed = {'available': True, 'current_sources': [
+            {'id': 'obs-1', 'origin': 'native_ax', 'metadata': {'app': 'Mail', 'title': '收件箱'}, 'preview': body[:1200],
+             'total_chars': len(body)},
+            {'id': 'obs-2', 'origin': 'native_ax', 'metadata': {'app': 'Notes', 'title': '清单'}, 'preview': '买牛奶'}]}
+        capture = MagicMock(window_text=lambda: front, view=lambda: None, observations_snapshot=lambda: [])
+        with patch.object(self.c.observations, 'context', lambda: observed), patch.object(self.server, 'capture', capture):
+            self.prepare('帮我看看')
+        prompt = self.sessions[-1].calls[-1]['prompt']
+        self.assertIn(body[:3000], prompt)
+        self.assertEqual((prompt.count('预算第一段'), prompt.count('收件箱')), (1, 1))
+        self.assertIn('- Notes — 清单: 买牛奶 (id obs-2)', prompt)
 
     def test_another_window_or_a_new_preference_keeps_the_cached_prompt_and_a_forgotten_one_leaves_it(self):
         def turn(index):

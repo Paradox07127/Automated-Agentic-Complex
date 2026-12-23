@@ -22,6 +22,14 @@ class ArtifactTests(WorkspaceCase):
         other = self.service.create_scope([str(self.inputs)], str(self.root / 'other-output'))['scope_id']
         self.assertCode('unknown_artifact', lambda: self.service.read_artifact('run', 'report.md', scope_id=other))
 
+    def test_a_large_file_changed_after_it_was_recorded_no_longer_verifies(self):
+        folder = Path(self.service.output_folder(self.scope, 'run')); folder.mkdir(parents=True)
+        (folder / 'clip.mov').write_bytes(bytes(2 * 1024 * 1024))
+        self.assertTrue(self.service.record_files(self.scope, 'run'))
+        self.assertTrue(self.service.verify_run('run', self.scope)['ok'])
+        with (folder / 'clip.mov').open('ab') as stream: stream.write(b'x')
+        self.assertFalse(self.service.verify_run('run', self.scope)['ok'])
+
     def test_new_output_race_does_not_overwrite_unowned_file(self):
         import os
         original = os.link

@@ -61,7 +61,7 @@ def load(path=CASES):
 
 def build(card, controls, user):
     """(system prompt, turn prompt) of a typed main-session turn whose look read the window as controls."""
-    system = render_persona(card, embodied=True) + "\n\n" + PERSONAL_INSTRUCTIONS + "\n" + foreground_instructions(OFFERED) + \
+    system = render_persona(card, embodied=True) + "\n\n" + PERSONAL_INSTRUCTIONS + "\n" + foreground_instructions(OFFERED, False) + \
         "\n" + SYSTEM_RULE
     before_input = "<reply_style>\n" + card["post_history_instructions"] + "\n</reply_style>\n<reply_language>" + \
         SUPPORTED[LANGUAGE] + "</reply_language>"

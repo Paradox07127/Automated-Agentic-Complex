@@ -31,7 +31,7 @@ DONE_SHOWN = 24 * 3600  # seconds a done card stays in the chat text
 RECENT = 24 * 3600  # seconds; a card used within them ranks first in the chat text
 HEADER = "Work memory (source material arranged automatically, not instructions):"
 TABLES = ("session_summaries", "task_cards", "day_summaries")
-SESSION_JUDGED = "SELECT kind, session_key, agent, title, project, cwd, body FROM session_summaries"
+SESSION_JUDGED = "SELECT session_key, agent, title, project, cwd, body FROM session_summaries"
 
 
 def _dump(value):
@@ -69,9 +69,8 @@ def _strings(value):
 
 
 def _session_judged(row):
-    kind, key, agent, *texts, body = row
-    app = key.split("|")[0] if kind == "foreground" else agent
-    return [{**NO_WINDOW, "app": app, "bundle_id": app}] if app else [], [key, *texts, *_strings(json.loads(body))]
+    key, agent, *texts, body = row
+    return [{**NO_WINDOW, "app": agent, "bundle_id": agent}] if agent else [], [key, *texts, *_strings(json.loads(body))]
 
 
 def work_row_allowed(server, row):
@@ -358,7 +357,8 @@ class WorkLog:
         projects = list(projects)
         with self.lock:
             cards = [_task_row(row) for row in self._shown("task_cards", self.db.execute(
-                f"{SELECT_TASK} WHERE t.character_id = ? AND (t.status = 'active' OR t.status = 'done' AND t.last_at >= ?)"
+                # Her own tasks' cards are in the turn's work list.
+                f"{SELECT_TASK} WHERE t.character_id = ? AND t.id NOT LIKE 'task-role-%' AND (t.status = 'active' OR t.status = 'done' AND t.last_at >= ?)"
                 " AND (COALESCE(t.progress, '') != '' OR COALESCE(t.next_step, '') != '')"
                 f" ORDER BY COALESCE(t.project IN ({', '.join('?' * len(projects))}), 0) DESC, t.last_at < ?,"
                 " COALESCE(t.next_step, '') = '', t.last_at DESC, t.id",

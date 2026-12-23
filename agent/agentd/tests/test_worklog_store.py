@@ -78,8 +78,8 @@ class WorkLogStoreTest(unittest.TestCase):
         self.assertEqual([s["id"] for s in self.log.pending_sessions()], [kept])
 
     def test_delete_matching_removes_rows_a_hidden_title_appears_in(self):
-        hidden = self.log.add_segment("foreground", "Secret|plan.doc", T0, T0 + 600, input_sha256="h",
-                                      requires=[], sources=[])
+        hidden = self.log.add_segment("agent_session", "s0", T0, T0 + 600, input_sha256="h", requires=[], sources=[],
+                                      agent="Secret")
         kept = self.segment()
         self.log.complete_segment(kept, L1)
         task = self.log.upsert_task(card("看 Secret 文档"))

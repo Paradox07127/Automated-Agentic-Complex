@@ -1,12 +1,6 @@
 {
   "type": "object",
   "properties": {
-    "enabled": {
-      "type": "boolean"
-    },
-    "daily": {
-      "type": "boolean"
-    },
     "weekly": {
       "type": "boolean"
     },

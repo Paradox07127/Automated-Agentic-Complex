@@ -227,15 +227,12 @@ class TaskLedger:
                                    " WHERE e.task_id = tasks.task_id) DESC LIMIT ?", (limit,)).fetchall()
         return [_row(row) for row in rows]
 
-    def agent_dispatches(self, character_id, *, task_id=None, limit=5, since=None):
+    def agent_dispatches(self, character_id, *, task_id=None, limit=5):
         where = "json_extract(requested_by, '$.kind') = 'agent' AND json_extract(requested_by, '$.character_id') = ?"
         args = [character_id]
         if task_id is not None:
             where += " AND task_id = ?"
             args.append(task_id)
-        if since is not None:
-            where += " AND created_at >= ?"
-            args.append(since)
         with self.lock:
             # rowid breaks ties: Windows' 15.6 ms clock gives tasks created together one created_at.
             rows = self.db.execute(f"{SELECT} WHERE {where} ORDER BY created_at DESC, rowid DESC LIMIT ?",

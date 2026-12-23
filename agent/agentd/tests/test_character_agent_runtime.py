@@ -228,7 +228,7 @@ class RuntimeTests(unittest.TestCase):
             yield from chat(session, prompt, options)
         self.script = script
         reply = self.run_agent()
-        self.assertEqual([a['path'] for a in reply.result['artifacts']], ['data/sheet.xlsx', 'report.md'])
+        self.assertEqual([a['path'] for a in reply.result['artifacts']], ['data/sheet.xlsx', 'huge.md', 'report.md'])
         self.assertTrue(reply.result['ok'], reply.result['checks'])
         self.assertEqual(self.tasks.get(reply.task_id)['state'], 'needs_review')
 
@@ -321,6 +321,34 @@ class RuntimeTests(unittest.TestCase):
         for index, scope in enumerate((None, self.scope, self.scope, None)):
             self.assertIsNone(self.run_agent(f'run-{index}', scope_id=scope).error)
         self.assertEqual([len(session.calls) for session in self.sessions], [3, 1])
+
+    def test_planned_files_of_any_kind_and_size_are_listed_and_a_missing_one_fails(self):
+        files = {'report.pdf': b'%PDF-1.7\xff\x00', 'data.csv': b'a,b\n' * 500_000, 'chart.png': b'\x89PNG\x00'}
+        written = {**files, **{f'part-{i:02d}.bin': b'\x00' * 10 for i in range(17)}}
+
+        def script(session, prompt, options):
+            yield from session.use(options, 'task_plan', {'title': 'Report', 'outputs': list(files)})
+            folder = Path(self.workspace.output_folder(self.scope, options['run_id']))
+            folder.mkdir(parents=True)
+            for name, data in written.items(): (folder / name).write_bytes(data)
+            yield {'type': 'result', 'success': True, 'final_text': 'Done'}
+        self.script = script
+        reply = self.run_agent()
+        self.assertIsNone(reply.error)
+        self.assertEqual(len(reply.result['artifacts']), 20)
+        self.assertEqual((reply.result['ok'], self.tasks.get(reply.task_id)['state']), (True, 'needs_review'))
+        written = {'report.pdf': files['report.pdf']}
+        reply = self.run_agent('run-2')
+        self.assertEqual(self.tasks.get(reply.task_id)['state'], 'failed')
+
+    def test_a_refused_plan_leaves_no_task(self):
+        def script(session, prompt, options):
+            with self.assertRaisesRegex(ValueError, 'invalid_path'):
+                options['tool_handler']('task_plan', {'title': 'Report', 'outputs': ['../report.md']})
+            yield {'type': 'result', 'success': True, 'final_text': 'Done'}
+        self.script = script
+        reply = self.run_agent()
+        self.assertEqual((reply.error, reply.task_id), (None, None))
 
     def test_scope_revoked_during_run_prevents_writes(self):
         def script(session, prompt, options):
