@@ -473,6 +473,7 @@ export interface C2a {
   room: { v: 1; type: 'room'; req: number; open?: string; station?: string; stage?: 'band'; close?: true };
   set_action_switches: { v: 1; type: 'set_action_switches'; character: string; switches: Record<string, boolean> };
   set_appearance: { v: 1; type: 'set_appearance'; id: string };
+  set_audio_output: { v: 1; type: 'set_audio_output'; device: string };
   set_character: {
     v: 1;
     type: 'set_character';

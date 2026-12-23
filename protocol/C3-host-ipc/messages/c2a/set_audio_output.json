@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "set_audio_output"
+    },
+    "device": {
+      "type": "string",
+      "maxBytes": 512
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "device"
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "set_audio_output",
+      "device": "BuiltInSpeakerDevice"
+    }
+  ]
+}
