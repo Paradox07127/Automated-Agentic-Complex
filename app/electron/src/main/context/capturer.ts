@@ -282,7 +282,7 @@ export class ContextCapturer {
       async () => {
         if (pid === null) return null;
         const r = await this.ports.helper.request('ax.selected_text', { pid });
-        return r.ok ? r.result.text : null;
+        return r.ok ? r.result : null;
       },
       async () => {
         const again = await this.frontNow();

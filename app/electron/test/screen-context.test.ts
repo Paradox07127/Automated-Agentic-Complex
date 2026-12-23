@@ -91,12 +91,13 @@ test('contextTextBodies and contextImageBody: nothing of a blocked window is sen
 test('decideSelection: the clipboard is read only without a selection and while the front window is still allowed; concealed items are not used', async () => {
   const text = ['public.utf8-plain-text'];
   for (const [selected, blocked, types, decision, clipboardRead] of [
-    ['sel', null, text, { kind: 'read', read: { source: 'selection', text: 'sel', truncated: false } }, false],
-    ['  ', null, text, { kind: 'read', read: { source: 'clipboard', text: 'clip', truncated: false } }, true],
-    [null, null, [...text, 'org.nspasteboard.ConcealedType'], { kind: 'empty' }, true],
+    [{ text: 'sel' }, null, text, { kind: 'read', read: { source: 'selection', text: 'sel', truncated: false } }, false],
+    [{ text: '  ' }, null, text, { kind: 'read', read: { source: 'clipboard', text: 'clip', truncated: false } }, true],
+    [{ text: null }, null, [...text, 'org.nspasteboard.ConcealedType'], { kind: 'empty' }, true],
     [null, null, ['org.nspasteboard.TransientType'], { kind: 'empty' }, true],
     [null, 'secure_input', text, { kind: 'refused', message: '当前处于安全输入状态，未读取内容' }, false],
-    ['sel', 'incognito', text, { kind: 'refused', message: '当前为无痕浏览器窗口，未读取内容' }, false],
+    [{ text: 'sel' }, 'incognito', text, { kind: 'refused', message: '当前为无痕浏览器窗口，未读取内容' }, false],
+    [{ text: null, refused: true }, null, text, { kind: 'refused', message: '当前处于安全输入状态，未读取内容' }, false],
   ] as const) {
     let read = false;
     const answer = await decideSelection(null, async () => selected, async () => blocked, async () => { read = true; return { types: [...types], text: 'clip' }; });

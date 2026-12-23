@@ -692,7 +692,8 @@ def secrets(checks, scratch, desktop):
 
         helper.ask('ax.watch', pid=me, notifications=['focus', 'value', 'selection'], read_selected_text=True, read_value=True)
         for name in SECRETS:
-            _, sample, seen = read(name)
+            selected, sample, seen = read(name)
+            checks.expect(selected == {'text': None, 'refused': True}, f'the selection of {name} is refused', selected)
             if name in ('password', 'inner', 'nested'):
                 checks.expect(sample['secure_input'] is True and sample['focus_clear'] is False and 'image' not in seen
                               and (seen == {'error': 'secure_input'} or name == 'inner'), f'the focus on {name} stops the pictures',
@@ -1233,6 +1234,19 @@ def browsers(checks, scratch, desktop):
                 state = got.get('incognito') is True or exe == 'chrome.exe' and not english and got.get('incognito') is None
                 checks.expect(state and got['url_host'] is None and got['window_id'] in (hidden['window_id'], None),
                               f'browser.front_tab gives no host of a private {exe} window', got)
+
+        page = scratch / 'form.html'
+        page.write_text(f'''<!doctype html><title>C12 replay form</title><body id="all"><p id="beside">{VISIBLE}</p>
+            <form><div><input type="password" value="{SECRETS['password']}"></div></form><p>below</p>
+            <script>getSelection().selectAllChildren(document.getElementById(location.hash.slice(1)))</script>''', encoding='utf-8')
+        with browser(checks, helper, 'msedge.exe') as open_window:
+            for part, want in (('beside', {'text': VISIBLE}), ('all', {'text': None, 'refused': True})) if open_window else ():
+                opened = open_window('--new-window', page.as_uri() + '#' + part)
+                front_tab('msedge.exe', opened)
+                # Chromium builds its tree once a client reads it.
+                soon(lambda: helper.ask('ax.selected_text', pid=opened['pid']) != {'text': None})
+                got = helper.ask('ax.selected_text', pid=opened['pid'])
+                checks.expect(got == want, f'on a page with a password box, a selection {part} gives {want}', got)
 
         page = scratch / 'video.html'
         silence(scratch / 'video.wav', 30)

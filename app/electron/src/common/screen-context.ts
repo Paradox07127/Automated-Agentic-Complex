@@ -389,13 +389,15 @@ function clip(text: string, source: SelectionRead['source']): SelectionRead {
 
 /** `axText`, `recheck` and `clipboard` are called only once the checks before them pass, each at most once. `recheck`
  *  gives the block reason of the front window after the selection read, as selectionBlockReason or `secure_input`. */
-export async function decideSelection(blockReason: string | null, axText: () => Promise<string | null>,
+export async function decideSelection(blockReason: string | null, axText: () => Promise<{ text: string | null; refused?: boolean } | null>,
   recheck: () => Promise<string | null>, clipboard: () => Promise<C12ClipItem | null>): Promise<SelectionDecision> {
   if (blockReason !== null) return { kind: 'refused', message: selectionMessage(blockReason) };
-  const text = await axText();
+  const selected = await axText();
+  if (selected?.refused) return { kind: 'refused', message: selectionMessage('secure_input') };
   const again = await recheck();
   if (again !== null) return { kind: 'refused', message: selectionMessage(again) };
-  if (text !== null && !blank(text)) return { kind: 'read', read: clip(text, 'selection') };
+  const text = selected?.text;
+  if (text != null && !blank(text)) return { kind: 'read', read: clip(text, 'selection') };
   const item = await clipboard();
   if (!item || item.types.some((t) => SKIPPED_TYPES.includes(t)) || item.text === undefined || blank(item.text)) return { kind: 'empty' };
   return { kind: 'read', read: clip(item.text, 'clipboard') };

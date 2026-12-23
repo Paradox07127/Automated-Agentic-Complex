@@ -618,8 +618,9 @@
     "ax.selected_text": {
       "platforms": ["macos", "windows"],
       "timeout_ms": 1000,
+      "description": "refused: the selection is in or over a password control, or that could not be told; text is null.",
       "params": {"type": "object", "properties": {"pid": {"type": "integer", "minimum": 1}}, "required": ["pid"]},
-      "result": {"type": "object", "properties": {"text": {"type": ["string", "null"]}}, "required": ["text"]},
+      "result": {"type": "object", "properties": {"text": {"type": ["string", "null"]}, "refused": {"type": "boolean"}}, "required": ["text"]},
       "errors": ["permission_denied", "ax_timeout"]
     },
     "ax.video_rect": {

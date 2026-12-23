@@ -550,7 +550,7 @@ Outcome read_on(IUIAutomation* automation, const Snapshot& snapshot, const std::
     json::Value value = json::null();
     if (is_text) {
         value = json::str(win32::utf8(i.name));
-    } else if (i.type != UIA_DocumentControlTypeId || uia::reads_selection(automation, element.Get(), i, reads)) {
+    } else if (i.type != UIA_DocumentControlTypeId || uia::page_clear(automation, element.Get(), i, reads)) {
         // The text of a Document that holds a password control holds that control's.
         value = uia::value_text(element.Get(), i, uia::kMaxTextUnits, reads);
     }

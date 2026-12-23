@@ -182,7 +182,7 @@ export interface HelperResults {
     truncated: boolean;
     secure: boolean;
   };
-  'ax.selected_text': { text: string | null };
+  'ax.selected_text': { text: string | null; refused?: boolean };
   'ax.video_rect': { rect: C12Rect | null };
   'ax.watch': {
     watching: boolean;
@@ -310,7 +310,7 @@ const RESULTS: { readonly [K in HelperOp]: (v: Record<string, unknown>) => boole
   'ax.hit_chain': (v) => (Number.isInteger(v.pid) || v.pid === null) && Array.isArray(v.chain) && v.chain.every((i1: unknown) => isC12AxHit(i1)),
   'ax.window_text': (v) => typeof v.snapshot_id === 'string' && typeof v.matched === 'boolean' && typeof v.text === 'string' && Array.isArray(v.nodes) && v.nodes.every((i1: unknown) => isC12AxNode(i1)) && isC12Coverage(v.coverage),
   'ax.window_tree': (v) => typeof v.matched === 'boolean' && typeof v.tree_id === 'string' && (['full', 'diff', 'no_change'] as unknown[]).includes(v.mode) && typeof v.text === 'string' && Number.isInteger(v.lines) && typeof v.truncated === 'boolean' && typeof v.secure === 'boolean',
-  'ax.selected_text': (v) => (typeof v.text === 'string' || v.text === null),
+  'ax.selected_text': (v) => (typeof v.text === 'string' || v.text === null) && (v.refused === undefined || typeof v.refused === 'boolean'),
   'ax.video_rect': (v) => (v.rect === null || isC12Rect(v.rect)),
   'ax.watch': (v) => typeof v.watching === 'boolean' && (Number.isInteger(v.pid) || v.pid === null) && (v.watch_id === undefined || typeof v.watch_id === 'string') && (v.element === undefined || (v.element === null || isC12AxElement(v.element))) && (v.window === undefined || (v.window === null || isC12AxWindow(v.window))) && (v.manual_accessibility === undefined || typeof v.manual_accessibility === 'boolean') && (v.subscribed === undefined || Array.isArray(v.subscribed) && v.subscribed.every((i1: unknown) => typeof i1 === 'string')),
   'capture.window': (v) => isC12Image(v.image) && typeof v.scale === 'number',

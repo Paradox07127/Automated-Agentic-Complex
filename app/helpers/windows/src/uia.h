@@ -140,12 +140,13 @@ bool secure_or_under(IUIAutomation* automation, IUIAutomationElement* element, c
 bool inside_password(IUIAutomation* automation, IUIAutomationElement* element);
 // After a focus change.
 void forget_ancestors();
-// False too when the page around element, whose text holds theirs, has a password control or could not be searched.
-bool reads_selection(IUIAutomation* automation, IUIAutomationElement* element, const Info& info, Reads& reads);
-// The first selection's text; null when there is none or reads_selection refuses it.
+// Neither element nor the page around it, whose text holds theirs, has a password control; false when either was not read.
+bool page_clear(IUIAutomation* automation, IUIAutomationElement* element, const Info& info, Reads& reads);
+// The first selection's text; null when there is none, or when it is refused: in or over a password control, or unread
+// around it.
 struct Selection { int start = -1, length = 0; };
 json::Value selected_text(IUIAutomation* automation, IUIAutomationElement* element, const Info& info, Reads& reads,
-                          Selection* range = nullptr);
+                          Selection* range = nullptr, bool* refused = nullptr);
 // Never of a password control. cut: there were more than max_units UTF-16 units; unread: neither pattern gave a text.
 json::Value value_text(IUIAutomationElement* element, const Info& info, int max_units, Reads& reads,
                        bool* cut = nullptr, bool* unread = nullptr);

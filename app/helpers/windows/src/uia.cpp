@@ -393,7 +393,7 @@ bool inside_password(IUIAutomation* automation, IUIAutomationElement* element) {
     return walk_up(automation, element, [](const Node& node) { return info(node.Get()).password; }, own, false);
 }
 
-bool reads_selection(IUIAutomation* automation, IUIAutomationElement* element, const Info& info, Reads& reads) {
+bool page_clear(IUIAutomation* automation, IUIAutomationElement* element, const Info& info, Reads& reads) {
     if (secure_or_under(automation, element, info, reads)) return false;
     if (info.type == UIA_EditControlTypeId || info.type == UIA_ComboBoxControlTypeId) return true;
     ComPtr<IUIAutomationElement> page(element), held;
@@ -407,16 +407,59 @@ bool reads_selection(IUIAutomation* automation, IUIAutomationElement* element, c
     return secret && reads.ok(page->FindFirst(TreeScope_Descendants, secret, &held)) && !held;
 }
 
-json::Value selected_text(IUIAutomation* automation, IUIAutomationElement* element, const Info& info, Reads& reads,
-                          Selection* range) {
-    if (!reads_selection(automation, element, info, reads)) return json::null();
-    ComPtr<IUIAutomationTextPattern> pattern = text_pattern(element, reads);
+namespace {
+
+// None of selection's text is a password control's. False too when what is around or in it could not be read.
+bool selection_clear(IUIAutomation* automation, IUIAutomationTextPattern* pattern, IUIAutomationTextRange* selection,
+                     Reads& reads) {
+    ComPtr<IUIAutomationElement> bare, around;
+    ComPtr<IUIAutomationElementArray> secrets;
+    IUIAutomationCondition* secret = secure_control(automation);
     int count = 0;
+    if (!secret || !reads.ok(selection->GetEnclosingElement(&bare)) || !bare ||
+        !reads.ok(bare->BuildUpdatedCache(cache_request(automation), &around)) || !around ||
+        secure_or_under(automation, around.Get(), info(around.Get()), reads) ||
+        !reads.ok(around->FindAll(TreeScope_Descendants, secret, &secrets)) || !secrets ||
+        FAILED(secrets->get_Length(&count))) {
+        return false;
+    }
+    // GetChildren would give only the outermost of the elements in the range, not a password control inside one.
+    for (int k = 0; k < count; ++k) {
+        ComPtr<IUIAutomationElement> control;
+        ComPtr<IUIAutomationTextRange> its;
+        int from = 0, to = 0;
+        if (FAILED(secrets->GetElement(k, &control)) || !reads.ok(pattern->RangeFromChild(control.Get(), &its)) || !its ||
+            !reads.ok(selection->CompareEndpoints(TextPatternRangeEndpoint_Start, its.Get(), TextPatternRangeEndpoint_End, &from)) ||
+            !reads.ok(selection->CompareEndpoints(TextPatternRangeEndpoint_End, its.Get(), TextPatternRangeEndpoint_Start, &to)) ||
+            (from < 0 && to > 0)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+}  // namespace
+
+json::Value selected_text(IUIAutomation* automation, IUIAutomationElement* element, const Info& info, Reads& reads,
+                          Selection* range, bool* refused) {
+    auto refuse = [refused] {
+        if (refused) *refused = true;
+        return json::null();
+    };
+    if (secure_or_under(automation, element, info, reads)) return refuse();
+    ComPtr<IUIAutomationTextPattern> pattern = text_pattern(element, reads);
+    int count = 0, length = 0;
     BSTR read = nullptr;
     ComPtr<IUIAutomationTextRange> first = first_selection(pattern.Get(), reads, count);
-    if (!first || !reads.ok(first->GetText(kMaxTextUnits, &read))) return json::null();
+    if (!first) return json::null();
+    const bool field = info.type == UIA_EditControlTypeId || info.type == UIA_ComboBoxControlTypeId;
+    const bool caret = reads.ok(first->CompareEndpoints(TextPatternRangeEndpoint_Start, first.Get(),
+                                                        TextPatternRangeEndpoint_End, &length)) && length == 0;
+    if (!field && !caret && !selection_clear(automation, pattern.Get(), first.Get(), reads)) return refuse();
+    if (!reads.ok(first->GetText(kMaxTextUnits, &read))) return json::null();
     const std::wstring text = take_wide(read);
-    if (range && count == 1 && text.size() < kMaxTextUnits) {
+    // The offset is counted in all the text before the selection.
+    if (range && count == 1 && text.size() < kMaxTextUnits && page_clear(automation, element, info, reads)) {
         // Compare UTF-16 offsets, as on macOS.
         range->start = prefix_units(pattern.Get(), first.Get(), reads);
         range->length = range->start < 0 ? 0 : static_cast<int>(text.size());
@@ -529,7 +572,7 @@ json::Value element_json(IUIAutomation* automation, IUIAutomationElement* elemen
     v.set("label", i.secure || label.empty() ? json::null() : json::str(label));
     bool cut = false;
     json::Value read = json::null();
-    if (asked.length && (i.type != UIA_DocumentControlTypeId || reads_selection(automation, element, i, reads))) {
+    if (asked.length && (i.type != UIA_DocumentControlTypeId || page_clear(automation, element, i, reads))) {
         read = value_text(element, i, kMaxTextUnits, reads, &cut);
     }
     bool counted = read.type == json::Type::Str && !cut;
@@ -922,7 +965,7 @@ Outcome focused_read(IUIAutomation* automation, DWORD pid, bool check) {
             {"editable", json::boolean(can_edit)},
             {"element_key", element_key(element.Get())},
         });
-        if (check && !reads.timed_out && reads_selection(automation, element.Get(), i, reads)) {
+        if (check && !reads.timed_out && page_clear(automation, element.Get(), i, reads)) {
             check_selection(element.Get(), reads, focus);
         }
     }
@@ -933,9 +976,13 @@ Outcome focused_read(IUIAutomation* automation, DWORD pid, bool check) {
 Outcome selected_read(IUIAutomation* automation, DWORD pid) {
     Reads reads{pid};
     ComPtr<IUIAutomationElement> element = focused(automation, pid, reads);
-    json::Value text = element ? selected_text(automation, element.Get(), info(element.Get()), reads) : json::null();
-    if (reads.timed_out) return timeout();
-    return success(json::object({{"text", std::move(text)}}));
+    bool refused = false;
+    json::Value text = element ? selected_text(automation, element.Get(), info(element.Get()), reads, nullptr, &refused)
+                               : json::null();
+    if (reads.timed_out && !refused) return timeout();
+    json::Value result = json::object({{"text", std::move(text)}});
+    if (refused) result.set("refused", json::boolean(true));
+    return success(std::move(result));
 }
 
 }  // namespace
