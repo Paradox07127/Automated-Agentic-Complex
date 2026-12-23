@@ -95,7 +95,7 @@
     "label": "Topics",
     "titleField": "Topic name",
     "home": "Default",
-    "homeNote": "Everything you say to the Operator on the desktop lands here",
+    "homeNote": "Desktop chats too",
     "messages_one": "{{count}} turn",
     "messages_other": "{{count}} turns",
     "contactTitle": "{{name}}, {{messages}}",

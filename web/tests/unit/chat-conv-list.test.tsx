@@ -108,6 +108,6 @@ describe('the 默认 topic names the listed character', () => {
   it('says 他 of a man listed while a woman is on the desk', () => {
     setCharacterGender('female');
     render(<ConvList {...props({ contact: { id: 'argentflow', name: '明河', gender: 'male' } })} />);
-    expect(screen.getByText('桌面上和他说的话都接在这里')).toBeTruthy();
+    expect(screen.getByText('桌面上和他说的也在这')).toBeTruthy();
   });
 });

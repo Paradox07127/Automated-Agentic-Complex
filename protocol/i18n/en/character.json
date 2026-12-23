@@ -541,7 +541,7 @@
       "ja": "Japanese"
     },
     "packMenu": "Package actions",
-    "plateVoice": "{{label}} │ {{voice}}"
+    "plateVoice": "{{label}} · {{voice}}"
   },
   "stage": {
     "retryPreview": "Retry Preview",

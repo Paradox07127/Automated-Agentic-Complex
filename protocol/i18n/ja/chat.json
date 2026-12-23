@@ -91,7 +91,7 @@
     "label": "トピック",
     "titleField": "トピック名",
     "home": "デフォルト",
-    "homeNote": "デスクトップでオペレーターに話したことはここに続きます",
+    "homeNote": "デスクトップも",
     "messages_other": "{{count}} ターン",
     "contactTitle": "{{name}}、{{messages}}",
     "unread_other": "未読 {{count}} 件",

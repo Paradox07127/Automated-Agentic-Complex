@@ -518,14 +518,14 @@
     "pack": "オペレーターパック",
     "onDesk": "デスクトップに表示中",
     "voice": "ボイス",
-    "voiceLine": "{{lang}}・{{voice}}",
+    "voiceLine": "{{lang}} · {{voice}}",
     "lang": {
       "zh": "中国語",
       "en": "英語",
       "ja": "日本語"
     },
     "packMenu": "パッケージの操作",
-    "plateVoice": "{{label}}・{{voice}}"
+    "plateVoice": "{{label}} · {{voice}}"
   },
   "stage": {
     "retryPreview": "プレビューを再試行",

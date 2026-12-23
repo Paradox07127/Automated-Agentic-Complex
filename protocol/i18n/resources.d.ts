@@ -1897,7 +1897,7 @@ export interface Resources {
       "label": "话题",
       "titleField": "话题名称",
       "home": "默认",
-      "homeNote": "桌面上和{{ta}}说的话都接在这里",
+      "homeNote": "桌面上和{{ta}}说的也在这",
       "messages_other": "{{count}} 轮对话",
       "contactTitle": "{{name}}，{{messages}}",
       "unread_other": "{{count}} 条未读",

@@ -364,7 +364,7 @@
     "more_other": "{{count}} Earlier Turns │ {{total}} Total",
     "label": "Turn List",
     "search": "Search turns",
-    "searchHint": "Opening text or turn number",
+    "searchHint": "Text or turn no.",
     "bySource": "By Source",
     "byResult": "Filter by Result",
     "res": {

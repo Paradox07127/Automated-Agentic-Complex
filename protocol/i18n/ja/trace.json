@@ -343,7 +343,7 @@
     "more_other": "さらに前の {{count}} ターン │ 全 {{total}}",
     "label": "ターン一覧",
     "search": "ターンを検索",
-    "searchHint": "冒頭のテキストまたはターン番号",
+    "searchHint": "テキストか番号",
     "bySource": "ソース別",
     "byResult": "結果で絞り込み",
     "res": {
