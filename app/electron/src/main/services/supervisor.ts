@@ -110,20 +110,21 @@ export class ServiceSupervisor extends ChildSupervisor<ServiceOptions> {
   }
 
   /** Stops the service, then starts it with `config` (config.json read again) and a fresh backoff. */
-  override async restart(config: Config): Promise<void> {
+  override async restart(config: Config): Promise<boolean> {
     if (JSON.stringify(config.services[this.id]) !== JSON.stringify(this.record)) this.lastFailure = null;
-    await super.restart(config);
+    const began = await super.restart(config);
     this.changed();
+    return began;
   }
 
   /** A settings save's restart: `restart` only when `config` changes the record, its plug-in's switch or whether
    *  voice_provider uses it; otherwise the service keeps running untouched. */
-  restartIfChanged(config: Config): Promise<void> {
+  async restartIfChanged(config: Config): Promise<void> {
     const owner = OWNER.get(this.id), wanted = this.config;
     const changed = JSON.stringify(config.services[this.id]) !== JSON.stringify(wanted.services[this.id])
       || (owner !== undefined && config.plugins[owner] !== wanted.plugins[owner])
       || serviceInUse(this.id, config.voiceProvider) !== serviceInUse(this.id, wanted.voiceProvider);
-    return changed ? this.restart(config) : Promise.resolve();
+    if (changed) await this.restart(config);
   }
 
   /** `services.start`: starts the process unless it runs or its plug-in is off. */

@@ -54,13 +54,7 @@
 
 .wait > svg {
   flex: none;
-  animation: wait-spin 1s linear infinite;
-}
-
-@keyframes wait-spin {
-  to {
-    transform: rotate(360deg);
-  }
+  animation: var(--spin) 1s linear infinite;
 }
 
 .err {
@@ -72,4 +66,39 @@
   background: color-mix(in srgb, var(--ef-hud-row-head) 88%, transparent);
   color: var(--ef-text-1);
   font-size: var(--ef-fs-body);
+}
+
+/* A row's end mark: its place in the setlist on a 24 px yellow square, or a 24 px white round +. */
+.queue,
+.add {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}
+
+.queue {
+  background: var(--ef-accent);
+  color: var(--ef-bubble-me-text);
+  font: 700 var(--ef-fs-body) / 1 var(--ef-font-num);
+}
+
+.add {
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ef-btn-light);
+  color: var(--ef-k-pp-text);
+  font: var(--ef-fw-regular) var(--ef-fs-17) / 1 var(--ef-font-sans);
+  cursor: pointer;
+}
+
+.add[aria-disabled='true'] {
+  background: var(--ef-kit-cap-off);
+  color: var(--ef-kit-cap-ink-off);
+  cursor: not-allowed;
+}
+
+.queued {
+  composes: vh from '../../ui/Parts.module.css';
 }

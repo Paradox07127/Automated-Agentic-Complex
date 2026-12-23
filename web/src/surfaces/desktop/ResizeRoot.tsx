@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
-import type { ResizeAction, ResizeOverlayState } from '../../bridge/resize';
+import type { ResizeAction, ResizeOverlayState } from '../../bridge/overlays';
 import { Btn, Slider } from '../../ui';
 import { DeskRow, NoteLine, ValueBox } from './DeskPanel';
 import panel from './DeskPanel.module.css';

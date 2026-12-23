@@ -5,7 +5,7 @@
   display: flex;
   justify-content: flex-end;
   background: rgb(22 22 22 / 0.5);
-  animation: fade 240ms var(--ef-ease-mech);
+  animation: var(--fade-in) 240ms var(--ef-ease-mech);
 }
 
 :global([data-theme='dark']) .scrim {
@@ -14,7 +14,7 @@
 
 .scrim[data-closing] {
   pointer-events: none;
-  animation: fade-out var(--ef-dur-g-panel-out) var(--ef-ease-g-fade) forwards;
+  animation: var(--fade-out) var(--ef-dur-g-panel-out) var(--ef-ease-g-fade) forwards;
 }
 
 .panel {
@@ -85,7 +85,7 @@
   background-color: var(--ef-raised);
   color: var(--ef-text-1);
   font: var(--ef-t-text);
-  animation: fade var(--ef-dur-panel-in) var(--ef-ease-standard);
+  animation: var(--fade-in) var(--ef-dur-panel-in) var(--ef-ease-standard);
 }
 
 .panel:focus {
@@ -120,18 +120,6 @@
   min-height: 0;
   padding: var(--ef-space-block) var(--ef-space-page);
   overflow-y: auto;
-}
-
-@keyframes fade {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes fade-out {
-  to {
-    opacity: 0;
-  }
 }
 
 @keyframes slide-in {

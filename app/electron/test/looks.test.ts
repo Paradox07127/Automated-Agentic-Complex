@@ -164,6 +164,19 @@ test('an appearance or layer change the renderer does not answer fails, and what
   }
 });
 
+test('layer switches clicked faster than the renderer answers are all applied', async () => {
+  const s = await stack({ state: { hidden_layers: { aster: ['coat'] } } });
+  try {
+    const a = await s.avatar();
+    const replies = await Promise.all([{ hide: [], show: ['coat'] }, { hide: ['coat'], show: [] }, { hide: [], show: ['coat'] }]
+      .map((change) => s.call('avatar.setLayers', 'aster', change)));
+    assert.deepEqual(replies.map((r) => r.ok), [true, true, true]);
+    assert.deepEqual(a.hidden, []);
+  } finally {
+    s.done();
+  }
+});
+
 test('her start neither sends nor drops stored mod settings, also of an outfit her package lacks; a set she takes is stored as she drew it', async () => {
   const stored = { default: { coat: 2 }, plain: { coat: 1 }, mod_waiting: { coat: 1 } };
   const s = await stack({ config: { mod_settings: { aster: stored } } });

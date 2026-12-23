@@ -198,7 +198,6 @@
   },
   "page": {
     "nativeRo": "Couldn’t read the settings, so this group can’t be changed for now",
-    "configUnreadable": "The settings file can’t be read",
     "attention": {
       "voice": "Voice synthesis not connected",
       "group": "Settings need attention ({{list}})"
@@ -276,6 +275,15 @@
   "applyBar": {
     "readOnly": "AI settings are read-only for now",
     "switching": "Restarting the background service to {{what}}; this usually takes under a minute",
+    "waiting": "Waiting for {{waits}} to finish, then restarting the background service to {{what}}",
+    "waits": {
+      "reply": "the conversation",
+      "live": "the live collaboration",
+      "task": "a task",
+      "coding": "a coding session",
+      "download": "a download"
+    },
+    "restartNow": "Restart Now",
     "switchOn": "turn on “{{name}}”",
     "switchOff": "turn off “{{name}}”",
     "switchRow": "change “{{name}}”",

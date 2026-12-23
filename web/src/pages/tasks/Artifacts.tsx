@@ -10,7 +10,7 @@ import { failedChecks } from '../../features/delivery';
 import i18next from '../../i18n';
 import { Confirm } from '../../shell/feedback';
 import { ContextMenu, type MenuItem } from '../../ui';
-import { ItemSlot, KitGlyph } from '../../ui/game';
+import { KitGlyph } from '../../ui/game';
 import { versionWord } from './Papers';
 import styles from './Artifacts.module.css';
 
@@ -101,7 +101,12 @@ export function Artifacts({ delivery: d, canReveal, onOpen, onReveal, onCopy, on
                     }
                   }}
                 >
-                  <ItemSlot icon={<KitGlyph name={/\.(csv|json|xlsx?)$/i.test(a.name) ? 'hubdata' : 'narrate'} size={28} />} version={`v${a.version}`} seen={a.opened} bad={a.validation?.ok === false} />
+                  <span className={styles.slot} data-stub="ItemSlot" data-seen={a.opened ? '' : undefined} data-bad={a.validation?.ok === false ? '' : undefined}>
+                    <KitGlyph name={/\.(csv|json|xlsx?)$/i.test(a.name) ? 'hubdata' : 'narrate'} size={28} />
+                    <small className="num" aria-hidden="true">
+                      {`v${a.version}`}
+                    </small>
+                  </span>
                 </button>
               ))}
             </div>

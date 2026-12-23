@@ -92,18 +92,12 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  animation: cell-in var(--ef-dur-g-cell-in) both;
+  animation: var(--fade-in) var(--ef-dur-g-cell-in) both;
   transition: background-color var(--ef-dur-instant);
 }
 
 .tr:focus-visible {
   outline-offset: -3px;
-}
-
-@keyframes cell-in {
-  from {
-    opacity: 0;
-  }
 }
 
 .tr::before {
@@ -191,13 +185,13 @@
   background: var(--ef-accent);
   box-shadow: 0 0 0 1px var(--ef-accent-press);
   color: var(--ef-on-accent);
-  animation: band 0.5s var(--ef-ease-g-enter) both;
+  animation: var(--wipe-in) 0.5s var(--ef-ease-g-enter) both;
 }
 
 .tr[aria-selected='true']::after {
   background: repeating-linear-gradient(115deg, color-mix(in srgb, var(--ef-on-accent) 9%, transparent) 0 3px, transparent 3px 9px);
   opacity: 1;
-  animation: stripe var(--ef-dur-g-hatch) linear infinite;
+  animation: var(--stripe) var(--ef-dur-g-hatch) linear infinite;
 }
 
 /* The stripes repaint on every frame: they hold while the window is hidden or out of focus. */
@@ -225,22 +219,6 @@
 
 .tr[aria-selected='true'] .no {
   color: color-mix(in srgb, var(--ef-on-accent) 60%, transparent);
-}
-
-@keyframes band {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-
-  to {
-    clip-path: inset(0);
-  }
-}
-
-@keyframes stripe {
-  to {
-    background-position: 22px 0;
-  }
 }
 
 .more {

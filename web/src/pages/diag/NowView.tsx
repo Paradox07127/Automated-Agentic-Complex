@@ -50,25 +50,23 @@ const overviewReads = (samples: readonly RenderSample[]) => {
 /** `dev`: 开发者模式, with the tabs, the processes' curves, the turns and what holds her speech back. */
 export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
   const { t } = useTranslation(['diag', 'common']);
-  const { state, still } = useDemo();
+  const { still } = useDemo();
   const qc = useQueryClient();
   const item = useParam('item');
   const [paused, setPaused] = useState(false);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<RestartTarget | null>(null);
 
-  const enabled = state !== 'loading';
   const base = useMemo(() => appNow(), []);
   const now = useNow();
-  const ds = useDiagSnap(enabled);
-  const live = enabled && !paused;
-  const side = useSideReads(enabled);
-  const turns = useTurns(enabled && dev);
-  const { data: work } = useOverview(state, dev);
+  const ds = useDiagSnap();
+  const live = !paused;
+  const side = useSideReads();
+  const turns = useTurns(dev);
+  const { data: work } = useOverview(dev);
   const renderAvailable = getBridge().capabilities.avatar;
   const samples = useRenderStats(renderAvailable && !paused, overviewReads);
-  const shell = useRuntimeSnapshot();
-  const runtime = enabled ? shell : null;
+  const runtime = useRuntimeSnapshot();
   const act = useDiagActions(now);
 
   const turnsRead = useRef<{ at: number; timer?: ReturnType<typeof setTimeout> }>({ at: -TURNS_READ_MS });
@@ -92,7 +90,7 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
     [qc],
   );
   useDiagStream(live, onItem);
-  useAgentdRuntime(enabled, live);
+  useAgentdRuntime(live);
 
   // 检测中 while the reset runs, then the state it answers; a failure rereads /diag/state.
   const reconnectVoice = useCallback(() => {
@@ -163,7 +161,7 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
   // A shell without this permission (Windows) leaves it out.
   const screenOff = side.perms.data?.screenRecording === 'denied' || side.perms.data?.screenRecording === 'notDetermined';
   const why = renderWhy(renderAvailable, health?.avatar ?? null, side.avatar.data ?? null);
-  const loading = !enabled || (!ds.data && !ds.isError);
+  const loading = !ds.data && !ds.isError;
 
   const ov: OverviewProps = {
     dev,

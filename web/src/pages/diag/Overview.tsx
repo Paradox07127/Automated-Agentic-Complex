@@ -7,7 +7,7 @@ import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { ttsText, voiceShort, voiceSource, voiceText } from '../../domain/voiceState';
 import i18next from '../../i18n';
 import { Btn, ErrBar, SecHead, Skel } from '../../ui';
-import { Barcode, DeviceRow, ReadTick, type DeviceRowProps } from '../../ui/game';
+import { Barcode, ReadTick } from '../../ui/game';
 import type { NavTarget } from '../../shell/nav';
 import { ErrorPanel } from './ErrorPanel';
 import { gateHolds, GatePanel, SPEAK_WHEN } from './GatePanel';
@@ -16,6 +16,7 @@ import { CAP_REASON, lampOf, SERVICE_ROWS, type DiagIssue, type DiagProcess } fr
 import { UsageCard } from './UsageCard';
 import { serviceTarget, viewLogs } from './useDiagActions';
 import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
+import { DeviceRow, type DeviceRowProps } from './DeviceRow';
 import styles from './Diag.module.css';
 
 /** /capabilities items that land on the 角色内核 row; `voice` lands on the 语音 row, the rest go to the bar above. */

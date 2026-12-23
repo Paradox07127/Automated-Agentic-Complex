@@ -31,7 +31,7 @@ import {
 import { failureText } from '../../domain/errorText';
 import { kernelBreak } from '../../features/kernel';
 import i18next from '../../i18n';
-import { readModels } from '../settings/api';
+import { MODELS_QUERY } from '../settings/api';
 import { providerName } from '../settings/groups/KernelSteps';
 
 /** A failed read: `offline` is a disconnect, anything else says why in words. */
@@ -51,7 +51,7 @@ interface ConvIndex {
 }
 
 /** Her conversations. */
-export function useConversations(character: string | null, enabled: boolean) {
+export function useConversations(character: string | null) {
   return useQuery({
     queryKey: [...CONVERSATIONS_KEY, character],
     queryFn: async (): Promise<ConvIndex> => {
@@ -66,7 +66,7 @@ export function useConversations(character: string | null, enabled: boolean) {
         busy: body.busy,
       };
     },
-    enabled: enabled && character != null,
+    enabled: character != null,
     staleTime: 5_000,
     refetchOnMount: 'always',
   });
@@ -153,7 +153,7 @@ async function taskOf(runs: readonly WireRun[]): Promise<Pick<ChatTasks, 'task' 
  * 派发任务与定时任务's: with it off only the requests are read. Nothing is read while disabled, `refetch` included
  * (a query's own refetch reads even while disabled).
  */
-export function useChatTasks(conv: string | null, enabled: boolean) {
+export function useChatTasks(conv: string | null) {
   const qc = useQueryClient();
   const agent = usePlugins().personal_agent;
   const queryKey = ['chat-tasks', conv, agent];
@@ -178,7 +178,7 @@ export function useChatTasks(conv: string | null, enabled: boolean) {
         throw loadError(e, i18next.t('chat:load.tasks'));
       }
     },
-    enabled: enabled && conv != null,
+    enabled: conv != null,
     staleTime: 5_000,
     refetchOnMount: 'always',
     // A run waiting for the user moves on only through feed events (agent_run, agent_interaction), which read these again.
@@ -187,7 +187,7 @@ export function useChatTasks(conv: string | null, enabled: boolean) {
   const waiting = useRef<string | null>(null);
   /** Events that come while a read is out share one read after it. */
   const refetch = () => {
-    if (!enabled || conv == null || waiting.current === conv) return;
+    if (conv == null || waiting.current === conv) return;
     if (qc.isFetching({ queryKey, exact: true }) === 0) return void query.refetch();
     waiting.current = conv;
     void query.refetch({ cancelRefetch: false }).then(() => {
@@ -210,15 +210,14 @@ const UNREADY_BACKOFF_MS = [3000, 6000, 15_000, 30_000] as const;
 const chatRuntime = (wire: WireRuntimePublic): ChatRuntime => ({ wire, info: fromRuntimePublic(wire) });
 
 /** `GET /character/runtime`, the shared entry agentd's runtime notices reread: whether the role can answer, and the kernel chain when it cannot. */
-export function useRuntime(enabled: boolean) {
+export function useRuntime() {
   const qc = useQueryClient();
   const unreadyTries = useRef(0);
   const counted = useRef(0);
-  useRuntimePublic({ enabled });
+  useRuntimePublic();
   const query = useQuery({
     ...RUNTIME_QUERY,
     select: chatRuntime,
-    enabled,
     // An unready kernel is reread on focus or remount: the user may have logged in elsewhere.
     staleTime: (q) => (q.state.data?.ready === false ? 0 : Number.POSITIVE_INFINITY),
     refetchInterval: (q) => {
@@ -249,7 +248,7 @@ export function kernelState(r: ChatRuntime | undefined) {
 /** For Pi without a connection (`on`): its saved provider when that provider's key is what is missing (`/model/settings`),
  *  and a signed-in engine it could go back to; null otherwise. */
 export function usePiKeyMissing(on: boolean, runtimes: readonly RuntimeInfo[] | undefined): { provider: string; other: string | null } | null {
-  const models = useQuery({ queryKey: ['settings', 'models'], queryFn: readModels, enabled: on });
+  const models = useQuery({ ...MODELS_QUERY, enabled: on });
   const m = on ? models.data : undefined;
   const cfg = m?.backends[m.provider];
   if (!m || m.provider === 'chatgpt' || (m.provider === 'pi_catalog' && !cfg?.pi_provider) || cfg?.has_key) return null;

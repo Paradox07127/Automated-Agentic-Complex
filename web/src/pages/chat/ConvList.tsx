@@ -8,8 +8,8 @@ import type { Conversation } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { pronounOf } from '../../i18n';
 import { Btn, capCount, CharacterArt, ContextMenu, Field, Icon, Pill, SearchField, type MenuItem } from '../../ui';
-import { Diamond, FieldKey, TopicCell, TopicGroup } from '../../ui/game';
-import { startClip } from '../../ui/ToggleClip';
+import { Diamond, TopicCell, TopicGroup } from '../../ui/game';
+import { startClip } from '../../ui/fx/ToggleClip';
 import { Play } from './motion';
 import { useUnread, type ChatCharacter } from './useChatData';
 import styles from './ConvList.module.css';
@@ -105,9 +105,6 @@ function TopicCard({ c, on, home, ta, now, unread, editing, onOpen, onDone }: {
   c: Conversation; on: boolean; ta: string; home: boolean; now: number; unread: number; editing: boolean; onOpen: () => void; onDone: (title: string | null, opened: Conversation) => void;
 }) {
   const { t } = useTranslation('chat');
-  const open = () => {
-    if (!editing) onOpen();
-  };
   const ref = useRef<HTMLDivElement>(null);
   // snsCellSelectIn on the card that becomes the open one: the white frame fades in, the corner brackets flicker on.
   const was = useRef(on);
@@ -119,8 +116,6 @@ function TopicCard({ c, on, home, ta, now, unread, editing, onOpen, onDone }: {
   return (
     <TopicCell
       ref={ref}
-      role="button"
-      tabIndex={0}
       aria-pressed={on}
       title={editing ? <TitleBox c={c} onDone={onDone} /> : c.title}
       sub={home ? t('topics.homeNote', { ta }) : c.preview}
@@ -132,12 +127,7 @@ function TopicCard({ c, on, home, ta, now, unread, editing, onOpen, onDone }: {
           <Diamond />
         </span>
       )}
-      onClick={open}
-      onKeyDown={(e) => {
-        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
-        e.preventDefault();
-        open();
-      }}
+      onOpen={() => !editing && onOpen()}
       data-g="cell"
       data-topic={c.id}
       data-archived={c.archived || undefined}
@@ -285,17 +275,10 @@ export function ConvList(p: ConvListProps) {
             {said.map(({ turn, topic }) => (
               <TopicCell
                 key={turn.turn_id}
-                role="button"
-                tabIndex={0}
                 title={excerpt([turn.user_text, turn.reply], low)}
                 sub={topic.title}
                 time={whenOf(turn.started_at * 1000, now)}
-                onClick={() => p.onTurn(topic, turn.turn_id)}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Enter' && e.key !== ' ') return;
-                  e.preventDefault();
-                  p.onTurn(topic, turn.turn_id);
-                }}
+                onOpen={() => p.onTurn(topic, turn.turn_id)}
               />
             ))}
           </div>
@@ -313,9 +296,10 @@ export function ConvList(p: ConvListProps) {
         )}
         {(home || live.length > 0) && <Play clip={gameClips.snsCellIn} root={root} />}
       </div>
-      <FieldKey icon="plus" disabled={busy} disabledReason={t('topics.busyNew')} onClick={p.onNew}>
+      <button type="button" className={styles.fresh} data-stub="FieldKey" title={busy ? t('topics.busyNew') : undefined} disabled={busy} onClick={p.onNew}>
         {t('topics.new')}
-      </FieldKey>
+        <Icon name="plus" size={16} />
+      </button>
       <ContextMenu label={menuRow ? t('topics.manage', { title: menuRow.title }) : ''} items={menuRow ? p.manageItems(menuRow) : []} at={menuRow ? (ctx?.at ?? null) : null} onClose={() => setCtx(null)} />
     </nav>
   );

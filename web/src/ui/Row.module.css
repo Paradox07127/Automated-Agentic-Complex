@@ -127,7 +127,7 @@
 
 .row[aria-pressed='true']::after {
   visibility: visible;
-  animation: fade-in 83ms var(--ef-ease-g-fade) 167ms both;
+  animation: var(--fade-in) 83ms var(--ef-ease-g-fade) 167ms both;
 }
 
 /* Lit strip (bg_mission_select_*): a glow around a 4 px bar, 11 px past the top, bottom and left edges. */
@@ -157,7 +157,7 @@
 
 .row[aria-pressed='true'] .lit {
   visibility: visible;
-  animation: fade-in 83ms var(--ef-ease-g-fade) 167ms both;
+  animation: var(--fade-in) 83ms var(--ef-ease-g-fade) 167ms both;
 }
 
 /* Track mark ◎: two rings, faint at rest, yellow on the selected row. The sprite's own blue rings times the mark's colour
@@ -300,10 +300,4 @@
 /* The deep plate is lighter than the dark ground, so its disabled ink is a step lighter too. */
 :global([data-theme='light']) .row[aria-disabled='true']:not([aria-pressed='true']) :is(.title, .sub) {
   color: var(--ef-text-3);
-}
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
 }

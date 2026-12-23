@@ -66,7 +66,7 @@ export function targetOf(id: string): Target | null {
   return null;
 }
 
-export const KERNEL_LABEL: Readonly<Record<string, string>> = { codex: 'Codex', pi: 'Pi', get acp() { return i18next.t('settings:rows.acpAgent'); }, claude: 'Claude Code' };
+export const KERNEL_LABEL: Readonly<Record<string, string>> = { codex: 'Codex', pi: 'Pi', get acp() { return i18next.t('settings:rows.acpAgent'); }, claude: 'Claude Code', claude_agent_sdk: 'Claude Agent SDK' };
 
 export const RUNSRC: Opt[] = [
   { value: 'bundled', get label() { return i18next.t('settings:fields.runsrc.bundled'); } },

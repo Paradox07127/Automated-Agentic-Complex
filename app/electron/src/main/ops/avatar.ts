@@ -160,7 +160,16 @@ export function avatarOps(ctx: OpsContext): PageOps {
     if (!ctx.placement) throw new BridgeFailure('failed', i18n.t('appMain:shared.notConnectedConfig'));
     return ctx.placement;
   };
-  let switchSaving: Promise<unknown> = Promise.resolve();
+  /** Runs each call it gets after the one before it ended. */
+  const inTurn = () => {
+    let last: Promise<unknown> = Promise.resolve();
+    return <T>(run: () => Promise<T>): Promise<T> => {
+      const task = last.then(run);
+      last = task.catch(() => {});
+      return task;
+    };
+  };
+  const switchTurn = inTurn(), layerTurn = inTurn();
   const fallback = () => ctx.library?.launched || null;
   const statsSource: EventSource = {
     subscribe: (onEvent) => {
@@ -304,11 +313,12 @@ export function avatarOps(ctx: OpsContext): PageOps {
       const ids = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string' && x !== '');
       if (!ids(c.hide) || !ids(c.show)) throw new BridgeFailure('invalid_args', '{hide, show: layer ids}');
       const hide = c.hide, show = c.show;
-      return bridged(async () => {
+      // The renderer takes one change at a time.
+      return layerTurn(() => bridged(async () => {
         sameCharacter(expected, current());
         await looks('avatar.setLayers').setLayers({ hide, show });
         return null;
-      });
+      }));
     },
     'avatar.setActionSwitches': ([of, raw]) => {
       const expected = characterArg(of);
@@ -317,7 +327,7 @@ export function avatarOps(ctx: OpsContext): PageOps {
       }
       const changes = raw as Record<string, boolean>;
       // Each save merges into the table the one before it stored.
-      const task = switchSaving.then(async () => {
+      return switchTurn(async () => {
         // The page sends only what it changed; the avatar stores the table it gets as the user's whole table.
         const character = sameCharacter(expected, current());
         const switches = (await host().actions(character)).switches;
@@ -328,8 +338,6 @@ export function avatarOps(ctx: OpsContext): PageOps {
         if (reply.error !== undefined) value.error = reply.error;
         return value;
       });
-      switchSaving = task.catch(() => {});
-      return task;
     },
     'avatar.modSettings.get': ([o]) => {
       const store = looks('avatar.modSettings.get');

@@ -2,15 +2,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { CharacterEntry, AgenticComplexBridge } from '../../src/bridge/protocol';
-import { CHARACTER_LOOKS } from '../../src/mock/fixtures';
-import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
-import { Operator } from '../../src/pages/character/Operator';
-import { pageProps } from './operatorPage';
+import type { AgenticComplexBridge } from '../../src/bridge/protocol';
+import { OperatorPage } from './operatorPage';
 import { isDisabled } from './dom';
 import { WithQuery } from './withQuery';
 
-const noop = () => {};
 let bridge: AgenticComplexBridge;
 
 beforeEach(() => {
@@ -24,28 +20,6 @@ afterEach(() => {
   window.location.hash = '';
   vi.restoreAllMocks();
 });
-
-const si: CharacterEntry = { id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: CHARACTER_LOOKS.si ?? [] };
-
-function Op({ toast = noop }: { toast?: (m: string) => void }) {
-  return (
-    <Operator
-      {...pageProps}
-      roster={[si]}
-      current="si"
-      sw={{ state: { phase: 'idle' }, request: noop, retry: noop, dismiss: noop }}
-      offline={false}
-      backoff={null}
-      onRestart={noop}
-      actions={MOTIONS}
-      motionsError={null}
-      onRetryMotions={noop}
-      charState={STATE_WITH_CAUSES}
-      toast={toast}
-      pane="look"
-    />
-  );
-}
 
 const mods = () => screen.getByRole('group', { name: '模组设置' });
 /** A setting's stepper: the row (the shared SRow) is a group of the same name around it. */
@@ -64,7 +38,7 @@ const settled = (id: string, check: () => void) => waitFor(() => (check(), expec
 
 async function wear(appearance: string) {
   await bridge.avatar.setAppearance(appearance);
-  render(<Op />, { wrapper: WithQuery });
+  render(<OperatorPage pane="look" />, { wrapper: WithQuery });
   // The 模组 tab shows up once the table names this appearance.
   fireEvent.click(await screen.findByRole('tab', { name: '模组开关' }));
   await screen.findByRole('group', { name: '模组设置' });
@@ -75,7 +49,7 @@ describe('角色页 · 模组设置', () => {
     const get = vi.spyOn(bridge.avatar.modSettings, 'get').mockRejectedValueOnce({ code: 'failed', detail: '与角色的连接已断开' });
     const set = vi.spyOn(bridge.avatar.modSettings, 'set');
     await bridge.avatar.setAppearance('imported_summer');
-    render(<Op />, { wrapper: WithQuery });
+    render(<OperatorPage pane="look" />, { wrapper: WithQuery });
     fireEvent.click(await screen.findByRole('tab', { name: '模组开关' }));
     const bar = await screen.findByRole('alert');
     expect(bar.textContent).toContain('读取模组设置失败：与角色的连接已断开');
@@ -96,7 +70,7 @@ describe('角色页 · 模组设置', () => {
     const set = vi.spyOn(bridge.avatar.modSettings, 'set');
     const toast = vi.fn();
     await bridge.avatar.setAppearance('imported_field');
-    render(<Op toast={toast} />, { wrapper: WithQuery });
+    render(<OperatorPage pane="look" toast={toast} />, { wrapper: WithQuery });
     fireEvent.click(await screen.findByRole('tab', { name: '模组开关' }));
     await screen.findByRole('group', { name: '模组设置' });
     const reset = (group: string) => within(within(mods()).getByRole('group', { name: group })).getByRole('button', { name: '恢复默认' });

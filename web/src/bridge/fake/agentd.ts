@@ -2,6 +2,22 @@ import type { AgentdHeaders, AgentdResponse, BridgeError, HttpMethod } from '../
 import { matchPath } from '../agentd';
 import type { MockRoute } from '../../mock/types';
 import { agentdError } from '../../../../protocol/ui-bridge/shell.mts';
+import { hashQuery } from '../../ui/pageQuery';
+
+const SNAPSHOT = { '/agent/snapshot': { interactions: { requests: [] }, tasks: { tasks: [] }, personal_tasks: { tasks: [], next_cursor: null }, deliveries: { deliveries: [], next_cursor: null }, commitments: { commitments: [] }, approvals: { approvals: [] } } };
+const CONVERSATIONS = { '/conversations': { conversations: [], busy: false, character: '' } };
+/** By page: the reads that `?state=loading` leaves without an answer, with what `?state=empty` answers; null: as ever. */
+const PAGE_READS: Record<string, Record<string, object | null>> = {
+  home: { ...SNAPSHOT, '/memory': null, '/diag/state': null, '/character/state': null },
+  overview: { ...SNAPSHOT, ...CONVERSATIONS, '/brief/day': null, '/brief/range': null, '/memory/sessions': null },
+  chat: CONVERSATIONS,
+  tasks: {
+    '/agent/tasks': { tasks: [], next_cursor: null }, '/agent/deliveries': { deliveries: [], next_cursor: null }, '/tasks': { tasks: [] }, '/agent/runs': { runs: [] }, '/sessions': { sessions: [] },
+    '/approvals': { approvals: [] }, '/agent/interactions': { requests: [] }, '/schedules': { schedules: [] }, '/commitments': { commitments: [] },
+  },
+  diag: { ...SNAPSHOT, '/diag/state': null, '/trace/turns': { turns: [] } },
+  memory: { '/memory': { paused: false, facts: [], counts: { active: 0, candidate: 0, archived: 0 } }, '/memory/runs': { runs: [], paused: null }, '/memory/tasks': { tasks: [], counts: {} } },
+};
 
 function reply<T>(status: number, body: unknown, error?: BridgeError): AgentdResponse<T> {
   const e = error ?? (status >= 200 && status < 300 ? undefined : agentdError(status, body));
@@ -27,6 +43,10 @@ export function createDispatcher(routes: MockRoute[], character?: () => string) 
       if (!r || r.method !== method) continue;
       const params = matchPath(r.path, path);
       if (!params) continue;
+      const state = method === 'GET' ? hashQuery().get('state') : null;
+      const empty = state && PAGE_READS[/^#\/([^?]*)/.exec(location.hash)?.[1] ?? '']?.[path];
+      if (state === 'loading' && empty !== undefined) return new Promise<never>(() => {});
+      if (state === 'empty' && empty) return reply<T>(200, empty);
       const res = await r.handler({ method, path, params, query: new URLSearchParams(qs), body: body ?? {} });
       const out = reply<T>(res.status, res.body, res.error);
       return character && method === 'GET' && path === '/state' && out.body ? { ...out, body: { ...out.body, character: character() } } : out;

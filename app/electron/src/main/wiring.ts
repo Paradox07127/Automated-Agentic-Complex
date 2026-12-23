@@ -50,7 +50,7 @@ export function handleAnnotations(e: StreamEvent, overlay: { set(list: Annotatio
   point([...new Set(annotations.flatMap((a) => (a.window_id === undefined ? [] : [a.window_id])).reverse())]);
 }
 
-/** For a `/feed` event: `settings_changed` notifies open pages and shell listeners that agentd updated config.json. */
+/** For a `/feed` event: `settings_changed` tells open pages and shell listeners which settings agentd keeps itself changed. */
 export function handleSettingsChanged(e: StreamEvent, changed: (keys: string[]) => void): void {
   if (e.event !== 'settings_changed') return;
   const { keys } = JSON.parse(e.data) as { keys: string[] };

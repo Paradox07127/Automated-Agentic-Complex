@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Trans, useTranslation } from 'react-i18next';
 import type { AvatarAction, ImportedMotionEntry } from '../../bridge';
 import { Btn, Empty, ErrBar, Chips, Pill, SearchField, SecHead, SRow, SRowFoot, SRowFootScope, Switch } from '../../ui';
-import { DarkRow, FootBar, GameSeg, PickBar, PickBox, ReqMark } from '../../ui/game';
+import { DarkRow, FootBar, GameSeg, PickBar, PickBox } from '../../ui/game';
 import { useCompact } from './compact';
 import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
 import { motionWarnings } from '../../features/character/labels';
@@ -263,7 +263,9 @@ export function MotionSwitches(p: MotionSwitchesProps) {
                     selected={p.sel === a.id}
                     control={
                       a.requiredReason ? (
-                        <ReqMark>{t('motionTable.required')}</ReqMark>
+                        <span className={styles.req} data-stub="ReqMark" tabIndex={0}>
+                          {t('motionTable.required')}
+                        </span>
                       ) : (
                         <Switch label={a.label} checked={on} disabled={lockReason != null} disabledReason={lockReason} onChange={(v) => p.onToggle(a, v)} />
                       )

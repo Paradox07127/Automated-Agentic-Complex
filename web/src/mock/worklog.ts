@@ -2,7 +2,7 @@
 import memorySessionsSchema from '../../../protocol/C6-agentd-api/schemas/memory-sessions.json';
 import memoryTaskSchema from '../../../protocol/C6-agentd-api/schemas/memory-task.json';
 import memoryTasksSchema from '../../../protocol/C6-agentd-api/schemas/memory-tasks.json';
-import { asAsked, paused } from './memory';
+import { paused } from './memory';
 import { bad, ok } from './respond';
 import type { MockRoute } from './types';
 
@@ -22,12 +22,12 @@ export const routes: MockRoute[] = [
   },
   {
     method: 'GET', path: '/memory/tasks',
-    handler: ({ query }) => asAsked({ tasks: [], counts: {} }, () => {
+    handler: ({ query }) => {
       const statuses = query.has('status') ? query.get('status')!.split(',') : workStatuses;
       const tasks = paused() ? [] : workTasks;
       return ok({ tasks: tasks.filter((task) => statuses.includes(task.status)),
         counts: Object.fromEntries(workStatuses.map((status) => [status, tasks.filter((task) => task.status === status).length])) });
-    }),
+    },
   },
   {
     method: 'GET', path: '/memory/tasks/:task_id',

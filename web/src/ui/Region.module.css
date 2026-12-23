@@ -8,13 +8,7 @@
 }
 
 .region:not([data-state='wait'], [data-state='loading'], [data-state='slow']) {
-  animation: cell-fade var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) both;
-}
-
-@keyframes cell-fade {
-  from {
-    opacity: 0;
-  }
+  animation: var(--fade-in) var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) both;
 }
 
 .num {
