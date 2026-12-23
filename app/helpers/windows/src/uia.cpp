@@ -323,15 +323,16 @@ ComPtr<IUIAutomationElement> nearest(IUIAutomation* automation, IUIAutomationEle
     return found;
 }
 
-bool ancestor_secure(IUIAutomation* automation, IUIAutomationElement* element, const Info& given, Reads& reads) {
+using Node = ComPtr<IUIAutomationElement>;
+
+bool walk_up(IUIAutomation* automation, IUIAutomationElement* element, const std::function<bool(const Node&)>& secure,
+             Reads& reads, bool unfinished) {
     ComPtr<IUIAutomationTreeWalker> raw;
     ComPtr<IUIAutomationElement> desktop;
-    if (FAILED(automation->get_RawViewWalker(&raw)) || FAILED(automation->GetRootElement(&desktop))) return true;
-    using Node = ComPtr<IUIAutomationElement>;
+    if (FAILED(automation->get_RawViewWalker(&raw)) || FAILED(automation->GetRootElement(&desktop))) return unfinished;
     const ULONGLONG until = GetTickCount64() + kAncestorMs;
     return ancestors::secure_or_under(
-        Node(element), kAncestorLimit,
-        [&](const Node& node) { return node.Get() == element ? given.secure : info(node.Get()).secure; },
+        Node(element), kAncestorLimit, secure,
         [&](const Node& node, Node& up) {
             BOOL top = FALSE;
             if (!reads.ok(raw->GetParentElementBuildCache(node.Get(), cache_request(automation), &up))) {
@@ -341,7 +342,7 @@ bool ancestor_secure(IUIAutomation* automation, IUIAutomationElement* element, c
             if (FAILED(automation->CompareElements(up.Get(), desktop.Get(), &top))) return ancestors::Up::failed;
             return top ? ancestors::Up::top : ancestors::Up::node;
         },
-        [&] { return GetTickCount64() >= until; });
+        [&] { return GetTickCount64() >= until; }, unfinished);
 }
 
 // UIA thread only: what secure_or_under found last.
@@ -362,12 +363,20 @@ bool secure_or_under(IUIAutomation* automation, IUIAutomationElement* element, c
     if (key.type == json::Type::Str && g_above.pid == info.pid && g_above.key == key.s && now - g_above.at < kAncestorKeepMs) {
         return g_above.secure;
     }
-    const bool secure = ancestor_secure(automation, element, info, reads);
+    const bool secure = walk_up(
+        automation, element,
+        [&](const Node& node) { return node.Get() == element ? info.secure : uia::info(node.Get()).secure; }, reads, true);
     if (key.type == json::Type::Str && !reads.timed_out) g_above = {info.pid, key.s, secure, now};
     return secure;
 }
 
 void forget_ancestors() { g_above = {}; }
+
+bool inside_password(IUIAutomation* automation, IUIAutomationElement* element) {
+    Patience brief(automation, kAncestorMs);
+    Reads own;  // an app slow to give a parent is not backed off from, nor its action refused
+    return walk_up(automation, element, [](const Node& node) { return info(node.Get()).password; }, own, false);
+}
 
 bool reads_selection(IUIAutomation* automation, IUIAutomationElement* element, const Info& info, Reads& reads) {
     if (secure_or_under(automation, element, info, reads)) return false;

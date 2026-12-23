@@ -136,6 +136,8 @@ ComPtr<IUIAutomationTextPattern> text_pattern(IUIAutomationElement* element, Rea
 struct Info;
 // element or one above it may be a password control, whose text a child holds; an unfinished walk counts as one.
 bool secure_or_under(IUIAutomation* automation, IUIAutomationElement* element, const Info& info, Reads& reads);
+// Before typing, not before a read: only a password control found above element counts, an unfinished walk does not.
+bool inside_password(IUIAutomation* automation, IUIAutomationElement* element);
 // UIA thread only; after a focus change.
 void forget_ancestors();
 // False too when the page around element, whose text holds theirs, has a password control or could not be searched.

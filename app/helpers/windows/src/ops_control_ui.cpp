@@ -791,23 +791,32 @@ std::optional<Outcome> forward(const Request& request, const Target& target, con
         return in_front(target) && std::all_of(at.begin(), at.end(),
                                                [&](POINT p) { return win32::root_at(p) == target.hwnd; });
     };
-    // Bringing the target to the front moves the focus, and would not uncover a point under these.
-    auto stays_covered = [&](POINT p) {
-        HWND over = win32::root_at(p);
-        auto topmost = [](HWND hwnd) { return (GetWindowLongW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0; };
-        return over != target.hwnd &&
-               ((topmost(over) && !topmost(target.hwnd)) || GetAncestor(over, GA_ROOTOWNER) == target.hwnd);
-    };
-    bool brought = false;
+    if (ready()) return std::nullopt;
+    if (!request.open) return answered_before();
+    uia::bring_front(target.hwnd);
     for (ULONGLONG until = GetTickCount64() + kFrontMs; !ready(); Sleep(20)) {
         if (!request.open) return answered_before();
-        if (GetTickCount64() >= until) return !brought || in_front(target) ? occluded() : not_in_front();
-        if (!brought && std::none_of(at.begin(), at.end(), stays_covered)) {
-            uia::bring_front(target.hwnd);
-            brought = true;
-        }
+        if (GetTickCount64() >= until) return in_front(target) ? occluded() : not_in_front();
     }
     return std::nullopt;
+}
+
+HWND focus_of(HWND window) {
+    GUITHREADINFO info{};
+    info.cbSize = sizeof info;
+    return GetGUIThreadInfo(GetWindowThreadProcessId(window, nullptr), &info) ? info.hwndFocus : nullptr;
+}
+
+// Not every app puts the focus back on its control when its window comes to the front again.
+void give_back(HWND window, HWND focus) {
+    uia::bring_front(window);
+    const DWORD mine = GetCurrentThreadId(), theirs = GetWindowThreadProcessId(window, nullptr);
+    if (GetForegroundWindow() != window || !focus || focus_of(window) == focus || !uia::answers(window) ||
+        !AttachThreadInput(mine, theirs, TRUE)) {
+        return;
+    }
+    SetFocus(focus);
+    AttachThreadInput(mine, theirs, FALSE);
 }
 
 // At once where Windows routes the wheel to the pointer's window, else once the focus, moved after a commit, is in it.
@@ -820,10 +829,8 @@ bool wheel_reaches(IUIAutomation* automation, const Target& target, POINT p, Rea
     if (routing == MOUSEWHEEL_ROUTING_MOUSE_POS) return true;
     // The wheel goes to the focus, then up its parents.
     auto focused = [hit] {
-        GUITHREADINFO info{};
-        info.cbSize = sizeof info;
-        return GetGUIThreadInfo(GetWindowThreadProcessId(hit, nullptr), &info) && info.hwndFocus &&
-               (info.hwndFocus == hit || IsChild(hit, info.hwndFocus));
+        HWND focus = focus_of(hit);
+        return focus && (focus == hit || IsChild(hit, focus));
     };
     if (focused()) return true;
     ComPtr<IUIAutomationElement> element;
@@ -1047,12 +1054,16 @@ bool focus_in(IUIAutomation* automation, const Target& target, Reads& reads, Com
         return false;
     }
     Info i = uia::info(focus.Get());
-    if (uia::secure_or_under(automation, focus.Get(), i, reads)) {
+    if (i.secure) {
         why = failure("secure_element", "the keyboard focus is on a password control");
         return false;
     }
     if (i.pid != target.pid || !in_window(automation, focus.Get(), target.hwnd, reads)) {
         why = unread(reads, "foreground_required", "the keyboard focus is in another window");
+        return false;
+    }
+    if (uia::inside_password(automation, focus.Get())) {
+        why = failure("secure_element", "the keyboard focus is on a password control");
         return false;
     }
     return true;
@@ -1127,7 +1138,7 @@ Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const s
             return unread(reads, "action_refused", "the element did not take the keyboard focus");
         }
         // SetFocus may hand the focus on to a control inside element, which no check has seen yet.
-        if (uia::secure_or_under(automation, landed.Get(), uia::info(landed.Get()), reads)) {
+        if (uia::info(landed.Get()).secure || uia::inside_password(automation, landed.Get())) {
             return failure("secure_element", "the keyboard focus is on a password control");
         }
     }
@@ -1433,12 +1444,21 @@ Outcome control_act(const json::Value& params) {
             POINT p{};
             if (screen_point(snapshot->target.bounds, point.first, point.second, p)) at.push_back(p);
         }
-        if (std::optional<Outcome> refused = forward(*request, snapshot->target, at)) return *refused;
-        ULONGLONG spent = GetTickCount64() - started;
-        DWORD left = spent < kActMs + kFrontMs ? static_cast<DWORD>(kActMs + kFrontMs - spent) : 0;
-        if (!left) return late(true);
-        *until = GetTickCount64() + left - std::min(left, kTypeMarginMs);
-        if (!uia::call(left, snapshot->target.pid, work)) return late(false);
+        const HWND was = GetForegroundWindow(), focus = focus_of(was);
+        if (std::optional<Outcome> refused = forward(*request, snapshot->target, at)) {
+            *out = *refused;
+        } else {
+            ULONGLONG spent = GetTickCount64() - started;
+            DWORD left = spent < kActMs + kFrontMs ? static_cast<DWORD>(kActMs + kFrontMs - spent) : 0;
+            *until = GetTickCount64() + left - std::min(left, kTypeMarginMs);
+            if (!left) *out = late(true);
+            else if (!uia::call(left, snapshot->target.pid, work)) return late(false);
+        }
+        // Refused with nothing sent: the user goes on where they were.
+        if (!out->ok && !request->committed && was != snapshot->target.hwnd && in_front(snapshot->target) &&
+            IsWindowVisible(was)) {
+            give_back(was, focus);
+        }
     }
     return *out;
 }

@@ -296,6 +296,7 @@ class Window:
     """A top-level window of this process on a thread of its own, open for a with block. controls: {name: (window class,
     text, style, x, y, width, height, the control it is in)}, their handles after. clicks counts those of button."""
 
+    flyout = False  # it hides once another window comes to the front
     base = None  # main's window: it takes the front from one that closes, else the replay could not take it back
 
     def __init__(self, title, x=160, y=160, width=640, height=420, controls=None):
@@ -330,6 +331,8 @@ class Window:
             return 0
         if message == 0x0111 and not wparam >> 16 and lparam == self.controls.get('button'):  # WM_COMMAND, BN_CLICKED
             self.clicks += 1
+        if message == 0x0006 and not wparam & 0xFFFF and self.flyout:  # WM_ACTIVATE, WA_INACTIVE
+            user.ShowWindow(hwnd, 0)
         if message == 0x8001:  # its thread's keyboard focus
             return user.GetFocus() or 0
         if message == 0x0002 and hwnd == self.hwnd:  # WM_DESTROY
@@ -1016,15 +1019,15 @@ def refusals(checks, scratch, desktop):
             with Window('C12 replay cover', *rect(window.hwnd).values()) as cover:
                 user.SetWindowPos(cover.hwnd, -1, 0, 0, 0, 0, 0x0013)  # HWND_TOPMOST
                 time.sleep(0.2)
-                yield
+                yield cover
         refused('into a window over the point', 'occluded_target', click, meanwhile=covered)
-        with covered(), Window('C12 replay beside', 900, 500, 240, 120) as beside:
-            bring_front(beside.hwnd)
-            focused = user.SendMessageW(beside.hwnd, 0x8001, 0, 0)
-            got = helper.ask('control.act', **aimed(seen, window, 'scroll', at='free', delta_y=-120))
+        scroll = aimed(seen, window, 'scroll', at='free', delta_y=-120)
+        with covered(), Window('C12 replay beside', 900, 500, 240, 120, {'field': ('EDIT', 'x', EDIT, 8, 8, 100, 24)}) as beside:
+            beside.focus('field')
+            got = helper.ask('control.act', **scroll)
             now = user.GetForegroundWindow(), user.SendMessageW(beside.hwnd, 0x8001, 0, 0)
-            checks.expect(got == {'error': 'occluded_target'} and focused and now == (beside.hwnd, focused),
-                          'a scroll refused under a window that stays on top leaves the keyboard focus', f'{got}, {now}')
+            checks.expect(got == {'error': 'occluded_target'} and now == (beside.hwnd, beside.controls['field']),
+                          'a scroll refused under a window that stays on top gives the keyboard focus back', f'{got}, {now}')
         window.focus('edit')
 
         @contextlib.contextmanager
@@ -1054,6 +1057,14 @@ def refusals(checks, scratch, desktop):
             checks.expect(got == {'error': 'secure_element'}, 'a field that became a password field is not read', got)
             user.SetWindowLongW(edit, -16, style)
         refused('into a field that became a password field', 'secure_element', write, meanwhile=turned_password)
+
+        with covered() as cover:
+            cover.flyout = True
+            bring_front(cover.hwnd)
+            before = len(recorded(helper))
+            got = helper.ask('control.act', **scroll)
+            checks.expect(got == {'effect': 'unverifiable'} and len(recorded(helper)) > before,
+                          'a scroll goes through once the window over the point closes', got)
 
     inside = {'outer': ('EDIT', 'x', PASSWORD, 8, 8, 280, 40), 'inner': ('EDIT', 'plain', EDIT, 60, 6, 200, 24, 'outer')}
     with Window('C12 replay inside a password', controls=inside) as window, \
