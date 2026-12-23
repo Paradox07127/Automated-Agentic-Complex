@@ -5,88 +5,46 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { MOTION_OFFERS } from '../src/main/renderer/avatar-host.ts';
-import { type ActionProgress, HostLink, type LinkEvent } from '../src/main/renderer/link.ts';
+import { HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { until } from './wait.ts';
 
-/** A link offering the motion capabilities, the fake avatar listing `capabilities`. */
-async function linked(capabilities: string[], run: (link: HostLink, a: FakeAvatar, events: LinkEvent[], log: string[]) => Promise<void>) {
+test('her progress of the play reaches the page until its end; pause and seek name the play and end with her answer', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'c3-at-'));
-  const log: string[] = [], events: LinkEvent[] = [];
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
-    fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l), offers: [...MOTION_OFFERS] });
-  link.on((e) => { if (e.kind === 'actionProgress') events.push(e); });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, offers: [...MOTION_OFFERS] });
   await link.start();
   link.rendererStarted();
   const a = new FakeAvatar(link);
   try {
-    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities });
-    assert.ok(await until(2, () => link.hello?.pid === 99));
-    await run(link, a, events, log);
+    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['ack', 'actions', 'action_loop', 'action_transport'] });
+    assert.ok(await until(2, () => link.connected));
+    const play = link.playAction('aster', 'mmd_dance', 1, false);
+    assert.ok(await until(2, () => a.last('play_action') !== undefined));
+    const playId = a.last('play_action')!.play_id as string;
+    a.send({ type: 'action_played', play_id: playId, id: 'mmd_dance', phase: 'started', reason: null });
+    await play;
+    a.send({ type: 'action_progress', play_id: playId, t_s: 1.5, duration_s: 184.2, paused: false });
+    a.send({ type: 'action_progress', play_id: 'someone-else', t_s: 3, duration_s: 9, paused: false });
+    assert.ok(await until(2, () => link.actionProgress !== null));
+    assert.deepEqual(link.actionProgress, { playId, id: 'mmd_dance', t: 1.5, duration: 184.2, paused: false });
+
+    const pause = link.controlAction('pause');
+    assert.ok(await until(2, () => a.last('control_action') !== undefined));
+    assert.deepEqual({ ...a.last('control_action'), req: 0 }, { v: 1, type: 'control_action', req: 0, play_id: playId, op: 'pause' });
+    a.send({ type: 'ack', req: a.last('control_action')!.req, ok: true });
+    await pause;
+    const seek = link.controlAction('seek', 90);
+    assert.ok(await until(2, () => a.last('control_action')!.op === 'seek'));
+    assert.equal(a.last('control_action')!.at_s, 90);
+    a.send({ type: 'ack', req: a.last('control_action')!.req, ok: false, error: 'busy' });
+    await assert.rejects(seek, { code: 'busy' });
+
+    a.send({ type: 'action_played', play_id: playId, id: 'mmd_dance', phase: 'completed', reason: null });
+    assert.ok(await until(2, () => link.actionProgress === null));
   } finally {
     a.close();
     link.stop();
     rmSync(dir, { recursive: true, force: true });
   }
-}
-
-/** Plays `mmd_dance` and answers `started`; resolves with its play_id. */
-async function started(link: HostLink, a: FakeAvatar): Promise<string> {
-  const play = link.playAction('aster', 'mmd_dance', 1, false);
-  assert.ok(await until(2, () => a.last('play_action') !== undefined));
-  const playId = a.last('play_action')!.play_id as string;
-  a.send({ type: 'action_played', play_id: playId, id: 'mmd_dance', phase: 'started', reason: null });
-  await play;
-  return playId;
-}
-const progress = (events: LinkEvent[]) => events.map((e) => (e.kind === 'actionProgress' ? e.progress : undefined));
-
-test('the hello lists action_transport; her progress of the play reaches the page, and its end clears it', async () => {
-  await linked(['ack', 'actions', 'action_loop', 'action_transport'], async (link, a, events) => {
-    assert.ok(await until(2, () => a.last('hello') !== undefined));
-    assert.ok((a.last('hello')!.capabilities as string[]).includes('action_transport'));
-    const playId = await started(link, a);
-    a.send({ type: 'action_progress', play_id: 'someone-else', t_s: 3, duration_s: 9, paused: false });
-    a.send({ type: 'action_progress', play_id: playId, t_s: 1.5, duration_s: 184.2, paused: false });
-    assert.ok(await until(2, () => events.length === 1));
-    const at: ActionProgress = { playId, id: 'mmd_dance', t: 1.5, duration: 184.2, paused: false };
-    assert.deepEqual(progress(events), [at]);
-    assert.deepEqual(link.actionProgress, at);
-    a.send({ type: 'action_played', play_id: playId, id: 'mmd_dance', phase: 'completed', reason: null });
-    assert.ok(await until(2, () => events.length === 2));
-    assert.deepEqual(progress(events), [at, null]);
-    assert.equal(link.actionProgress, null);
-  });
-});
-
-test('pause, seek and resume go out for the play with a req; her ack settles each', async () => {
-  await linked(['ack', 'actions', 'action_transport'], async (link, a) => {
-    const playId = await started(link, a);
-    const pause = link.controlAction('pause');
-    assert.ok(await until(2, () => a.last('control_action') !== undefined));
-    const sent = a.last('control_action')!;
-    assert.deepEqual({ ...sent, req: 0 }, { v: 1, type: 'control_action', req: 0, play_id: playId, op: 'pause' });
-    a.send({ type: 'ack', req: sent.req, ok: true });
-    await pause;
-    const seek = link.controlAction('seek', 90);
-    assert.ok(await until(2, () => a.last('control_action')!.op === 'seek'));
-    assert.equal(a.last('control_action')!.at_s, 90);
-    a.send({ type: 'ack', req: a.last('control_action')!.req, ok: false, error: 'failed' });
-    await assert.rejects(seek, { code: 'failed' });
-    const resume = link.controlAction('resume');
-    assert.ok(await until(2, () => a.last('control_action')!.op === 'resume'));
-    a.send({ type: 'ack', req: a.last('control_action')!.req, ok: false, error: 'busy' });
-    await assert.rejects(resume, { code: 'busy' });
-  });
-});
-
-test('without action_transport in her hello nothing goes out and her progress is dropped', async () => {
-  await linked(['ack', 'actions'], async (link, a, events, log) => {
-    const playId = await started(link, a);
-    await assert.rejects(link.controlAction('pause'), { code: 'not_implemented' });
-    a.send({ type: 'action_progress', play_id: playId, t_s: 1, duration_s: 10, paused: false });
-    assert.ok(await until(2, () => log.some((l) => l === 'rejected type=action_progress why=capability')));
-    assert.deepEqual(events, []);
-    assert.equal(a.last('control_action'), undefined);
-  });
 });

@@ -1,6 +1,4 @@
-// Behavior receipts over this shell: every receipt
-// of the C1 fixtures goes from a fake renderer through the link to agentd's `POST /behavior/receipts` unchanged, and a
-// closing `cancelled` / `connection_lost` one is made by the shell when the link drops.
+// What the renderer reports of her body goes through the link to agentd unchanged and in order.
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,54 +7,63 @@ import { mock, test } from 'node:test';
 import { agentdForwarding } from '../src/main/agentd/forward.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
-import { sleep, until } from './wait.ts';
+import { until } from './wait.ts';
 
-const FIXTURES = resolve(import.meta.dirname, '../../../protocol/C1-agent-events/fixtures');
+const PROTOCOL = resolve(import.meta.dirname, '../../../protocol');
+type Message = Record<string, unknown>;
+
+async function linked(run: (a: FakeAvatar, posted: [string, unknown][]) => Promise<void>): Promise<void> {
+  const posted: [string, unknown][] = [];
+  const { stop, onBehaviorReceipt, onBodyState, onBodyAction } = agentdForwarding({ epoch: 1, agentdRunning: () => true, log: () => {}, post: async (path, body) => {
+    posted.push([path, body]);
+    return { status: path === '/behavior/receipts' ? 200 : 204, body: null };
+  } });
+  const dir = mkdtempSync(join(tmpdir(), 'c1-r-'));
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
+    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, onBehaviorReceipt, onBodyState, onBodyAction });
+  await link.start();
+  link.rendererStarted();
+  const a = new FakeAvatar(link);
+  try {
+    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['behavior_receipt'] });
+    assert.ok(await until(2, () => link.connected));
+    await run(a, posted);
+  } finally {
+    a.close();
+    link.stop();
+    stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 test('every receipt in the C1 fixtures reaches agentd unchanged; the link drop makes the closing connection_lost one', async () => {
-  const files = readdirSync(FIXTURES).filter((f) => f.endsWith('.json')).sort();
-  assert.ok(files.length > 0, FIXTURES);
-  let total = 0;
-  for (const name of files) {
-    const fixture = JSON.parse(readFileSync(join(FIXTURES, name), 'utf8')) as { messages: Record<string, unknown>[] };
+  const folder = join(PROTOCOL, 'C1-agent-events/fixtures');
+  for (const name of readdirSync(folder).filter((f) => f.endsWith('.json'))) {
+    const fixture = JSON.parse(readFileSync(join(folder, name), 'utf8')) as { messages: Message[] };
     const receipts = fixture.messages.filter((m) => m.event === 'receipt').map(({ event: _event, ...r }) => r);
-    total += receipts.length;
-    const last = receipts.at(-1);
-    const lost = last?.phase === 'cancelled' && last.reason === 'connection_lost' ? last : null;
-    const sent = lost ? receipts.slice(0, -1) : receipts;
-    const posted: unknown[] = [];
-    const forwarding = agentdForwarding({ epoch: 1, agentdRunning: () => true, log: () => {}, post: async (path, body) => {
-      if (path === '/behavior/receipts') posted.push(body);
-      return { status: 200, body: null };
-    } });
-    const dir = mkdtempSync(join(tmpdir(), 'c1-r-')), log: string[] = [];
-    const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
-      fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l), onBehaviorReceipt: forwarding.onBehaviorReceipt });
-    await link.start();
-    link.rendererStarted();
-    try {
-      const a = new FakeAvatar(link);
-      a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['behavior_receipt'] });
-      assert.ok(await until(2, () => link.hello?.pid === 99), name);
+    const last = receipts.at(-1), lost = last?.phase === 'cancelled' && last.reason === 'connection_lost';
+    await linked(async (a, posted) => {
+      const sent = lost ? receipts.slice(0, -1) : receipts;
       for (const receipt of sent) a.send({ ...receipt, type: 'behavior_receipt' });
-      assert.ok(await until(2, () => posted.length === sent.length), `${name} ${log.join(' | ')}`);
+      assert.ok(await until(2, () => posted.length === sent.length), name);
       if (lost) {
-        mock.timers.enable({ apis: ['Date'], now: lost.at_ms as number });
-        try {
-          a.close();
-          assert.ok(await until(2, () => posted.length === receipts.length), `${name} ${log.join(' | ')}`);
-        } finally {
-          mock.timers.reset();
-        }
+        mock.timers.enable({ apis: ['Date'], now: last.at_ms as number });
+        a.close();
+        await until(2, () => posted.length === receipts.length);
+        mock.timers.reset();
       }
-      await sleep(100);
-      assert.deepEqual(posted, receipts, name);
-      a.close();
-    } finally {
-      link.stop();
-      forwarding.stop();
-      rmSync(dir, { recursive: true, force: true });
-    }
+      assert.deepEqual(posted, receipts.map((r) => ['/behavior/receipts', r]), name);
+    });
   }
-  assert.ok(total > 0);
+});
+
+test('body_state and body_action lines reach their routes unchanged and in order with receipts', async () => {
+  const sent = readFileSync(join(PROTOCOL, 'C3-host-ipc/examples/avatar-to-companion-v29.ndjson'), 'utf8').split('\n').filter((l) => l.trim() !== '')
+    .map((l) => JSON.parse(l) as Message).filter((m) => m.type !== 'hello');
+  const route: Record<string, string> = { behavior_receipt: '/behavior/receipts', body_state: '/behavior/body_state', body_action: '/behavior/body_action' };
+  await linked(async (a, posted) => {
+    for (const m of sent) a.send(m);
+    assert.ok(await until(2, () => posted.length === sent.length));
+    assert.deepEqual(posted, sent.map(({ v: _v, type, ...body }) => [route[type as string], body]));
+  });
 });

@@ -151,6 +151,7 @@ test('agentd.request and an export check the path the client sends: one that URL
   assert.equal(code('PUT', '/schedules/%2e%2e\\behavior\\switches', {}), 'invalid_path');
   assert.equal(code('PUT', '/schedules/%2E%2E%2Fcharacter%2Fruntime', {}), 'ok', 'an encoded slash stays in the segment');
   assert.equal(code('GET', '/trace/turns/.'), 'invalid_path');
+  assert.equal(code('POST', '/plugins/install#/actions/x'), 'invalid_path', 'would POST /plugins/install');
   assert.equal(code('GET', '/trace/turns?since=2026-11-20T10%3A00%3A00%2B08%3A00&limit=200'), 'ok');
   assert.equal(code('DELETE', '/memory/facts/own:f%201%2F2?expected_version=3'), 'ok');
   assert.equal(code('GET', `/observation/sources?${new URLSearchParams({ kind: 'work_events', query: '会议 纪要' })}`), 'ok');

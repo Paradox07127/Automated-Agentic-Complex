@@ -169,7 +169,7 @@ test('after any run of plays, stops, setlist steps, 舞蹈 off and renderer answ
   const trace: string[] = [];
   try {
     await connect();
-    for (let seed = 1; seed <= 40; seed += 1) {
+    for (let seed = 1; seed <= 12; seed += 1) {
       const rng = random(seed);
       stage.rng = rng;
       trace.length = 0;

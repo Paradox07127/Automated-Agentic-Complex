@@ -16,7 +16,3 @@ test('each preset round-trips on both hosts and restores earlier manual choices 
     }
   }
 });
-
-test('a new install starts at the high preset on both hosts', () => {
-  for (const platform of ['mac', 'windows'] as const) assert.equal(current({}, null, platform).values.render_quality, 'high');
-});

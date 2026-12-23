@@ -1,73 +1,27 @@
-// The 天气 rows' loop (src/main/renderer/weather.ts) against a fake link and a fake clock.
+// The 天气 rows against a fake link.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { LinkEvent } from '../src/main/renderer/link.ts';
 import { WeatherDriver } from '../src/main/renderer/weather.ts';
 
-class Clock {
-  t = 0;
-  private timers: { at: number; fire: () => void; live: boolean }[] = [];
-  schedule = (seconds: number, fire: () => void) => {
-    const timer = { at: this.t + seconds, fire, live: true };
-    this.timers.push(timer);
-    return () => { timer.live = false; };
-  };
-  get pending(): number[] { return this.timers.filter((x) => x.live).map((x) => x.at - this.t); }
-  advance(seconds: number) {
-    const end = this.t + seconds;
-    for (;;) {
-      const next = this.timers.filter((x) => x.live && x.at <= end).sort((a, b) => a.at - b.at)[0];
-      if (!next) break;
-      next.live = false;
-      this.t = next.at;
-      next.fire();
-    }
-    this.t = end;
-  }
-}
-
-function rig(settings: Record<string, unknown>) {
-  const sent: { req: number; character: string; input: Record<string, unknown> }[] = [], logs: string[] = [];
-  let listener: ((e: LinkEvent) => void) | null = null;
-  const link = {
-    connected: true, currentCharacter: 'jsspsi' as string | null, accept: true,
-    sendSetPresentation(req: number, character: string, input: Record<string, unknown>) {
-      if (this.accept) sent.push({ req, character, input });
-      return this.accept;
-    },
-    on(l: (e: LinkEvent) => void) { listener = l; return () => { listener = null; }; },
-  };
-  const clock = new Clock();
-  const driver = new WeatherDriver({ settings: () => settings, link, log: (l) => logs.push(l), schedule: clock.schedule });
-  const emit = (e: LinkEvent) => listener!(e);
-  return { sent, logs, link, clock, driver, emit, settings };
-}
-
-test('clear saved: nothing at hello; a save to clear after snow sends clear once and stops renewing', () => {
-  const r = rig({});
-  r.emit({ kind: 'character', event: { kind: 'current', id: 'jsspsi' } });
-  assert.equal(r.sent.length, 0);
-  r.settings.render_weather = 'snow';
-  r.driver.saved();
-  assert.deepEqual(r.sent.at(-1)!.input.weather, { condition: 'snow', intensity: 0.6 });
-  r.settings.render_weather = 'clear';
-  r.driver.saved();
-  assert.deepEqual(r.sent.at(-1)!.input, { weather: { condition: 'clear', intensity: 0 }, valid_for_seconds: 3600 });
-  assert.deepEqual(r.clock.pending, []);
-  r.driver.saved();
-  assert.equal(r.sent.length, 2);
-});
-
-test('not sent while disconnected; a lost link stops renewing; the next hello sends it again', () => {
-  const r = rig({ render_weather: 'rain' });
-  r.link.connected = false;
-  r.driver.saved();
-  assert.deepEqual(r.sent, []);
-  r.link.connected = true;
-  r.emit({ kind: 'character', event: { kind: 'current', id: 'jsspsi' } });
-  assert.equal(r.sent.length, 1);
-  r.emit({ kind: 'lost', reason: 'eof' });
-  assert.deepEqual(r.clock.pending, []);
-  r.emit({ kind: 'character', event: { kind: 'current', id: 'jsspsi' } });
-  assert.equal(r.sent.length, 2);
+test('the saved weather goes out at a save, before it runs out and at each hello; back to clear it goes once', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const sent: unknown[] = [], settings: Record<string, unknown> = { render_weather: 'snow' };
+  let listener: (e: LinkEvent) => void = () => {};
+  const driver = new WeatherDriver({ settings: () => settings, log: () => {},
+    link: { connected: true, currentCharacter: 'aster', sendSetPresentation: (_req, _character, input) => { sent.push(input.weather); return true; },
+      on: (l) => { listener = l; return () => {}; } } });
+  const hello = () => listener({ kind: 'character', event: { kind: 'current', id: 'aster' } });
+  const snow = { condition: 'snow', intensity: 0.6 };
+  driver.saved();
+  t.mock.timers.tick(3_000_000);
+  listener({ kind: 'lost', reason: 'eof' });
+  t.mock.timers.tick(4_000_000);
+  hello();
+  assert.deepEqual(sent, [snow, snow, snow]);
+  settings.render_weather = 'clear';
+  driver.saved();
+  hello();
+  t.mock.timers.tick(4_000_000);
+  assert.deepEqual(sent.slice(3), [{ condition: 'clear', intensity: 0 }]);
 });

@@ -1,9 +1,12 @@
-// src/main/child.ts's stopChild against a fake child process.
+// src/main/child.ts: stopChild against a fake child process, and what a run's log says it died of.
 import assert from 'node:assert/strict';
 import type { ChildProcess } from 'node:child_process';
 import { EventEmitter } from 'node:events';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { stopChild } from '../src/main/child.ts';
+import { errorLineFailure, exitCause, stopChild } from '../src/main/child.ts';
 
 /** A child that exits when `exit()` is called and records the signals it was sent. */
 function fakeChild() {
@@ -30,4 +33,14 @@ test('stopChild sends SIGKILL after the grace period only to a child that has no
   gone.exit();
   await stopChild(gone.child, () => {}, 20);
   assert.deepEqual(gone.signals, []);
+});
+
+test('a long error line keeps its code', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'c-')), log = join(dir, 'log');
+  try {
+    writeFileSync(log, `loading\nerror: package_too_new: ${'x'.repeat(500)}\n`);
+    assert.equal(errorLineFailure(exitCause(log, 0)!)?.code, 'package_too_new');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
