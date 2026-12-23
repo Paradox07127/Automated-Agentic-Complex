@@ -66,9 +66,9 @@ function NodeBody({ entry, state, dim }: { entry: FeatureEntry; state: FeatureGr
   );
 }
 
-/** The board's 34 px from the legend capsule to the hint; at least 12 px from the hint to the zoom bar. */
-const HINT_GAP = 34;
-const HINT_END_GAP = 12;
+/** The board's 24 px from the legend capsule to the hint; at least 8 px from the hint to the zoom bar. */
+const HINT_GAP = 24;
+const HINT_END_GAP = 8;
 
 /** The canvas's nodes: the built-ins GET /plugins lists (plugins.json's while agentd has not answered), then the user's own. */
 export function useFeatureEntries(): FeatureEntry[] {

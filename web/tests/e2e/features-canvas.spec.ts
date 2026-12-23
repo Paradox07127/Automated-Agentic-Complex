@@ -67,6 +67,29 @@ test('a canvas opened wide and narrowed to the smallest window refits its nodes 
     .toEqual([]);
 });
 
+for (const [w, h] of [[1385, 770], [900, 600]] as const) {
+  for (const lang of ['zh-Hans', 'en', 'ja']) {
+    for (const theme of ['dark', 'light']) {
+      test(`the canvas hint shows whole clear of the zoom bar or not at all at ${w}×${h} in ${lang} ${theme}`, async ({ page }) => {
+        await page.setViewportSize({ width: w, height: h });
+        await page.goto(`main.html#/features?plugins=all&still=1&lang=${lang}&theme=${theme}`);
+        await expect(page.locator('[data-legend]')).toBeVisible();
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        const at = () =>
+          page.evaluate(() => {
+            const box = document.querySelector('[data-guide="features-canvas"]')!;
+            const hint = box.querySelector(':scope > span:last-child')!;
+            const zoom = box.querySelector('[data-stub="CanvasZoomBar"]')!.getBoundingClientRect().left;
+            return { shown: getComputedStyle(hint).visibility !== 'hidden', clear: hint.getBoundingClientRect().right <= zoom };
+          });
+        // At 1385 wide the Chinese hint has the room to show.
+        if (w === 1385 && lang === 'zh-Hans') await expect.poll(at).toEqual({ shown: true, clear: true });
+        else expect(await at()).not.toEqual({ shown: true, clear: false });
+      });
+    }
+  }
+}
+
 for (const lang of ['zh-Hans', 'en', 'ja']) {
   for (const width of [1280, 1370, 1440]) {
     test(`the goal filters leave every section title clear on the first view at ${width} px in ${lang}`, async ({ page }) => {

@@ -36,10 +36,10 @@
   font: var(--ef-fw-bold) var(--ef-fs-title-1) / 1 var(--ef-font-num);
 }
 
-/* Right of the legend, the board's 34 px after its capsule: how the canvas is moved. */
+/* Right of the legend, the board's 24 px after its capsule: how the canvas is moved. */
 .hint {
   position: absolute;
-  left: calc(var(--legend-end, 322px) + var(--ef-sp-34));
+  left: calc(var(--legend-end, 322px) + var(--ef-sp-24));
   bottom: 22px;
   color: var(--ef-k-w60);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / 1 var(--ef-font-sans);
