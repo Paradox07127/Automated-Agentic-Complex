@@ -6,11 +6,9 @@ import { runsEnd, startClip } from '../ui/ToggleClip';
 /** The out clip each page plays on its leaving copy. */
 const OUT: Partial<Record<string, GameClip>> = {
   home: gameClips.watchOut,
-  overview: gameClips.missionOut,
   chat: gameClips.snsFriendOut,
   settings: gameClips.settingOut,
   character: gameClips.charInfoOut,
-  memory: gameClips.prtsOut,
   inbox: gameClips.mailOut,
 };
 

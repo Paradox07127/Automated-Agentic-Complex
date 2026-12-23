@@ -1,7 +1,7 @@
 // 任务页（游戏任务面板）：页签 进行中 / 定时 / 已完成，左列表右详情，底栏放对选中项的操作；地址里是 tab=、sel=。
 // 新任务在对话里交代；派发任务与定时任务开着时，「定时」的新建打开定时任务的编辑器。只开智能体会话时没有定时和新建。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { GameClip } from '../../design/gameClips.generated';
+import { gameClips, type GameClip } from '../../design/gameClips.generated';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { useBlocker, useNavigate, useRouterState } from '@tanstack/react-router';
@@ -39,7 +39,7 @@ import { doneGroups, endedTasks, matches, schedGroups, type RowGroup } from './r
 import { ScheduleDetail } from './ScheduleDetail';
 import { useContextOptions, useSchedules, useScheduleWrites } from './schedules';
 import { TaskDetail } from './TaskDetail';
-import { INFO_IN, LIST_IN, useClipIn } from './motion';
+import { useClipIn } from './motion';
 import { useTaskDesk } from './useTaskDesk';
 import blank from './Empty.module.css';
 import styles from './Page.module.css';
@@ -428,7 +428,7 @@ export function TasksPage() {
         </div>
       ) : (
         <>
-          <Col clip={LIST_IN} className={styles.list} g="list" label={t('page.list')}>
+          <Col clip={gameClips.missionIn} className={styles.list} g="list" label={t('page.list')}>
             {/* Grouped lists count per group; 历史记录 keeps its own line, so the search box stays put while hits come and go. */}
             {tab === 'done' && (
               <ListHead
@@ -444,7 +444,7 @@ export function TasksPage() {
             {listBody}
           </Col>
           <div className={styles.vdiv} aria-hidden="true" />
-          <Col key={draft ? 'edit' : `${tab}:${sel ?? ''}`} clip={INFO_IN} className={styles.detail} g="body" label={t('common:actions.details')}>
+          <Col key={draft ? 'edit' : `${tab}:${sel ?? ''}`} clip={gameClips.missionInfoIn} className={styles.detail} g="body" label={t('common:actions.details')}>
             {detailBody}
           </Col>
         </>

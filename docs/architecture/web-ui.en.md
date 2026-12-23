@@ -114,7 +114,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: design tokens and global CSS. `tokens.json` is the source, and `gen-tokens.ts` writes `tokens.css` (committed, never edited by hand). `base.css` loads HarmonyOS Sans with `@font-face`. It also holds `keyboardFocus.ts` and `gameClips.generated.ts`.
 - Entry: `main.tsx` and `stack.tsx` import `tokens.css` and `base.css` first. `npm run gen:tokens` writes `tokens.css` again.
 - Data: static files only.
-- Tests: `game-kit` and `fx-idle` import `gameClips.generated.ts`.
+- Tests: `fx-idle` imports `gameClips.generated.ts`.
 
 ### `domain/`
 

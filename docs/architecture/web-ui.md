@@ -114,7 +114,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 - 作用：设计令牌和全局 CSS。`tokens.json` 是来源，`gen-tokens.ts` 生成 `tokens.css`（提交，不手改）。`base.css` 用 `@font-face` 引入 HarmonyOS Sans。另有 `keyboardFocus.ts` 和 `gameClips.generated.ts`。
 - 入口：`main.tsx` 和 `stack.tsx` 最先导入 `tokens.css` 和 `base.css`。`npm run gen:tokens` 重新生成 `tokens.css`。
 - 数据：只有静态文件。
-- 测试：`game-kit`、`fx-idle` 导入 `gameClips.generated.ts`。
+- 测试：`fx-idle` 导入 `gameClips.generated.ts`。
 
 ### `domain/`
 

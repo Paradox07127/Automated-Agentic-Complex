@@ -7,7 +7,7 @@ import chat from './Chat.module.css';
 /** snsCellIn on a message row: the cell's fade, and its body's 11 px slide moved onto the whole row. */
 const ROW_IN: GameClip = {
   ...gameClips.snsCellIn,
-  tracks: gameClips.snsCellIn.tracks.filter((t) => t.key === 'cell' || t.key === 'cellBody').map((t) => ({ ...t, key: 'cell' })),
+  tracks: gameClips.snsCellIn.tracks.map((t) => ({ ...t, key: 'cell' })),
 };
 /** The user's rows sit on the right: the same slide from the right. */
 const ROW_IN_SELF: GameClip = {
