@@ -1,70 +1,47 @@
-// One desktop panel window, sized to its content and placed by its owner: `stack.html#<route>` in a
-// transparent overlay, shown while its page reports cards or regions, placed by the owner's follower, and clicked through
-// except where the pointer is in a region the page reported. Frames are in the placement space (y up). It takes the
-// keyboard for a command the app started or right after a click in a region, without activating the app.
 import type { BrowserWindow, Rectangle, WebContents } from 'electron';
 import type { FollowPanel } from '../../common/desktop-follow.ts';
 import { type AnchorPayload, type CardInsets, insetsOf, type PanelKind } from '../../common/desktop-layout.ts';
 import { type Cancel, PageSession, pageSessionFor } from '../../common/page.ts';
 import { boxContains, boxUnion } from '../../common/c3.ts';
-import type { Rect } from '../../common/placement.ts';
+import type { Point, Rect } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { within } from '../interactive-overlay.ts';
 import { guardWebContents, type WebGuardPorts } from '../web-guard.ts';
 import type { PanelGroup, TakeWindow } from './group.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
-/** A region the page reported, in its CSS px, top-left origin. */
 export interface Region { x: number; y: number; width: number; height: number; drag: boolean }
 
 export interface PanelOptions {
   kind: PanelKind;
-  /** The page's hash route. */
-  route: string;
   url: string;
-  /** Asks for the panel's window: `take` gets it, now or later, `loading` when it already loads `url`; the returned
-   *  function drops a request `take` has not answered. */
   makeWindow(take: TakeWindow): Cancel;
-  /** The group whose windows share one page process with this one's: its page may open the group's windows, and after a
-   *  crash its window is made again rather than loaded again. */
   group?: Pick<PanelGroup, 'opens'>;
-  /** While this holds, a hidden panel keeps its window past IDLE_WINDOW_MS. */
   keep?(): boolean;
   toDip(r: Rect): Rectangle;
-  /** The pointer, in DIPs, and in the placement space. */
-  cursor(): { x: number; y: number };
-  mouse(): { x: number; y: number };
-  /** Click-through-all is on: every click passes through the panel, regions too. */
+  cursor(): Point;
+  mouse(): Point;
   passAll(): boolean;
-  /** Gives the window's page its bridge. */
   register(contents: WebContents, page: PageSession): void;
   unregister(id: number): void;
   log(line: string): void;
-  /** The page's navigation, edit menu and error log guards; absent leaves them off. */
-  guard?: WebGuardPorts;
-  /** The windows she is drawn behind, in the placement space: the page is cut out under them and passes clicks there.
-   *  Absent, the panel stays in front. */
+  guard: WebGuardPorts;
   covers?(): Rect[];
 }
 
 const FREEZE_SLOP = 12;
 const HIDE_DELAY_MS = 1000;
 const IDLE_WINDOW_MS = 12_000;
-/** The wheel and the console open often and load slowly cold: their hidden windows stay this long. */
+/** The wheel and the console open often and load slowly cold. */
 const COMMAND_IDLE_WINDOW_MS = 10 * 60_000;
 const THAW_DELAY_MS = 400;
-/** A page that crashed is loaded again at most this many times within CRASH_WINDOW_MS. */
 const CRASH_RELOADS = 3;
 const CRASH_WINDOW_MS = 60_000;
 const SIZE_STEP = 2;
-/** Pointer travel (pt) past which a press in a drag region drags; a shorter one is a click on the page. */
+/** Points. */
 const DRAG_SLOP = 4;
-/** `releaseKey` hides these routes' panels instead of ordering them front again. */
-const COMMAND_ROUTES = new Set(['/cmd', '/console']);
-/** A hidden command panel's window size, the size it was made at. */
 const CLOSED_SIZE = 100;
-/** An animated move's ms per DIP of its largest change, as macOS's own animated setBounds measured (which blocks the main
- *  process for its whole length), and its step. */
+/** ms per DIP of the largest change. macOS's own animated setBounds blocks the main process for its whole length. */
 const GLIDE_MS_PER_DIP = 0.9;
 const GLIDE_STEP_MS = 1000 / 60;
 
@@ -73,23 +50,16 @@ export class DesktopPanel implements FollowPanel {
   readonly visibility = new PushSource('visibility');
   readonly anchor = new PushSource('anchor');
   isShown = false;
-  /** The last mouse down in a region (epoch ms), the gesture that spares a workspace_write confirm (DesktopAssembly.gestured). */
+  /** Epoch ms, as `lastKeyActivation`; null without one. */
   lastRegionClick: number | null = null;
-  /** The last keyboard activation (Enter/Space) on a stack card (epoch ms), the same gesture. */
   lastKeyActivation: number | null = null;
-  /** Called on each show or hide. */
   onVisibility: () => void = () => {};
-  /** The panel lost the keyboard. */
   onBlur: () => void = () => {};
-  /** A drag by a drag region ended away from where it began; the panel's frame then. */
   onUserMoved: (frame: Rect) => void = () => {};
-  /** A double click in a drag region. */
   onResetOffset: () => void = () => {};
   private readonly o: PanelOptions;
   private win: BrowserWindow | null = null;
-  /** Drops the request for a window not yet come; null while none waits. */
   private waiting: Cancel | null = null;
-  /** The page's crashes (epoch ms) since the panel was last stopped. */
   private crashes: number[] = [];
   private preferredSize: { w: number; h: number } | null = null;
   private regions: Region[] = [];
@@ -104,21 +74,14 @@ export class DesktopPanel implements FollowPanel {
   private hideTimer: ReturnType<typeof setTimeout> | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private alive = false;
-  /** Command panels only accept regions while their owner has opened a command. */
   private commandRequested = false;
-  /** `takeKey` came while hidden: the panel takes key when it shows. */
   private keyOnShow = false;
-  /** The frame the owner last gave it, or the user dragged it to. */
   private frame: Rect | null = null;
-  /** The pointer and the frame as the running drag by a drag region began; null while none runs. */
-  private drag: { pointer: { x: number; y: number }; from: Rect } | null = null;
-  /** A left press in a drag region that is no drag yet: where it was in the page, and the pointer then. */
-  private press: { x: number; y: number; pointer: { x: number; y: number } } | null = null;
-  /** The panel is sending a press that did not travel to the page. */
+  private drag: { pointer: Point; from: Rect } | null = null;
+  private press: { x: number; y: number; pointer: Point } | null = null;
   private replaying = false;
   private lastPollKey: string | null = null;
   private glideTimer: ReturnType<typeof setInterval> | null = null;
-  /** The cut-out path in the page now, and its insertCSS key. */
   private clipPath = '';
   private clipCss: Promise<string> | null = null;
 
@@ -126,41 +89,36 @@ export class DesktopPanel implements FollowPanel {
     this.o = options;
   }
 
-  /** It has its window or waits for it. */
+  get kind(): PanelKind { return this.o.kind; }
   get loaded(): boolean { return this.win !== null || this.waiting !== null; }
   get isFrozen(): boolean { return this.frozen; }
   get isKey(): boolean { return !!this.win && !this.win.isDestroyed() && this.win.isFocused(); }
   get isDragging(): boolean { return this.drag !== null; }
   get contentSize(): { w: number; h: number } | null { return this.preferredSize; }
 
-  /** `p` (placement space) is in the frame the panel shows at; false while it is not placed. */
-  contains(p: { x: number; y: number }): boolean {
+  contains(p: Point): boolean {
     const f = this.frame;
     return this.isShown && !this.awaitingFrame && f !== null && boxContains(f, p);
   }
 
-  /** `p` (placement space) in the page's CSS px from its top-left; null while the panel is not placed. */
-  pagePoint(p: { x: number; y: number }): { x: number; y: number } | null {
+  pagePoint(p: Point): Point | null {
     const win = this.win;
     if (!win || win.isDestroyed() || !this.isShown || this.awaitingFrame) return null;
     const b = win.getBounds(), d = this.o.toDip({ x: p.x, y: p.y, w: 0, h: 0 });
     return { x: d.x - b.x, y: d.y - b.y };
   }
 
-  /** Around the bounds of the page's cards. */
   get cardInsets(): CardInsets | null {
     const size = this.preferredSize, first = this.glass[0];
     if (!size || !first) return null;
     return insetsOf(this.glass.slice(1).reduce(boxUnion, first), size);
   }
 
-  /** Loads the page hidden; it shows once it has something to show. */
   start(): void {
     if (this.loaded) {
       if (!this.isShown) this.reapWhenIdle();
       return;
     }
-    // A page gone more than CRASH_RELOADS times within CRASH_WINDOW_MS is not made again until fewer are; the crash logged it.
     const now = Date.now();
     if (this.crashes.filter((t) => now - t < CRASH_WINDOW_MS).length > CRASH_RELOADS) return;
     this.reapWhenIdle();
@@ -173,14 +131,13 @@ export class DesktopPanel implements FollowPanel {
     if (!taken) this.waiting = cancel;
   }
 
-  /** Takes `win` for the panel. A window opened by a page runs its preload at once, which asks for its bridge: the page
-   *  is registered before this returns. */
+  /** A window opened by a page asks for its bridge at once: the page is registered before this returns. */
   private attach(win: BrowserWindow, loading: boolean): void {
     this.win = win;
     const contents = win.webContents, id = contents.id, group = this.o.group;
     const page = pageSessionFor(contents);
     this.o.register(contents, page);
-    if (this.o.guard) guardWebContents(contents, 'stack', this.o.guard, group && ((url) => group.opens(contents, url)));
+    guardWebContents(contents, 'stack', this.o.guard, group && ((url) => group.opens(contents, url)));
     contents.on('did-start-navigation', (e) => {
       if (!e.isMainFrame || e.isSameDocument) return;
       page.end();
@@ -191,9 +148,6 @@ export class DesktopPanel implements FollowPanel {
       this.clipPath = '';
       this.clipCss = null;
     });
-    // A crashed page loads again; until it reports regions and the owner's frame, the panel is hidden. A window whose page
-    // crashes more than CRASH_RELOADS times within CRASH_WINDOW_MS stays blank until it is reaped or made again (a group's
-    // window is closed until made again).
     contents.on('render-process-gone', () => {
       page.end();
       this.alive = false;
@@ -206,14 +160,13 @@ export class DesktopPanel implements FollowPanel {
       this.hide('page gone');
       const now = Date.now();
       const crashes = this.crashes = [...this.crashes.filter((t) => now - t < CRASH_WINDOW_MS), now];
-      // Loaded again in place, a group's page would get a process of its own: its window is made again through the group.
+      // Loaded again in place, a group's page would get a process of its own.
       if (group) win.destroy();
       if (crashes.length > CRASH_RELOADS) return this.desk(`page gone ${crashes.length} times in ${CRASH_WINDOW_MS / 1000} s, not loaded again`);
       if (group) this.start();
       else if (!win.isDestroyed()) void win.loadURL(this.o.url);
     });
-    // A left mouse down in a drag region does not reach the page: once the pointer travels past DRAG_SLOP it drags the panel
-    // until the mouse up; released before, it reaches the page as a click where it was pressed.
+    // A left press in a drag region drags past DRAG_SLOP; released before, it reaches the page as a click.
     contents.on('before-mouse-event', (e, mouse) => {
       if (this.replaying) return;
       if (mouse.type === 'mouseDown' && mouse.button === 'left') {
@@ -249,11 +202,11 @@ export class DesktopPanel implements FollowPanel {
       }
     });
     contents.on('before-input-event', (_e, input) => {
-      if (input.type === 'keyDown' && !input.isAutoRepeat && (input.key === 'Enter' || input.key === ' ' || input.key === 'Spacebar')) {
-        if (this.regions.length > 0) this.lastKeyActivation = Date.now();
+      if (input.type === 'keyDown' && !input.isAutoRepeat && (input.key === 'Enter' || input.key === ' ') && this.regions.length > 0) {
+        this.lastKeyActivation = Date.now();
       }
     });
-    // Unfocusable but while it takes key: a key panel that hides would hand the keyboard to another panel, not back.
+    // Unfocusable but while it takes key: a key panel that hides would hand the keyboard to another panel.
     win.setFocusable(false);
     win.on('blur', () => {
       if (!win.isDestroyed()) win.setFocusable(false);
@@ -298,14 +251,12 @@ export class DesktopPanel implements FollowPanel {
     }, this.isCommand ? COMMAND_IDLE_WINDOW_MS : IDLE_WINDOW_MS);
   }
 
-  /** The page subscribed to `op`; `window.onAnchor` tells it is alive. */
   markAlive(op: string): void {
     if (op !== 'window.onAnchor' || this.alive) return;
     this.alive = true;
     this.desk(`alive ${op}`);
   }
 
-  /** `window.setInteractiveRegions`, whose bridge op has validated the regions. */
   setInteractiveRegions(regions: Region[], glass: Rect[]): void {
     if (this.isCommand && !this.commandRequested) return;
     this.regions = regions.filter((r) => r.width > 0 && r.height > 0);
@@ -315,7 +266,6 @@ export class DesktopPanel implements FollowPanel {
     if (this.isShown) this.poll();
   }
 
-  /** `window.setContentSize`: a change under `SIZE_STEP` is dropped; the owner's next `setFrame` takes it. */
   setContentSize(size: { w: number; h: number }): void {
     const old = this.preferredSize;
     if (old && Math.abs(old.w - size.w) < SIZE_STEP && Math.abs(old.h - size.h) < SIZE_STEP) return;
@@ -324,7 +274,6 @@ export class DesktopPanel implements FollowPanel {
     this.preferredSize = size;
   }
 
-  /** `window.close`: hides the panel; the command panel shows again with its next layer's regions. */
   close(): void {
     if (this.isCommand) {
       this.commandRequested = false;
@@ -334,7 +283,6 @@ export class DesktopPanel implements FollowPanel {
     this.hide('window.close');
   }
 
-  /** Makes the panel key for a command the app started, with no click needed; a hidden panel takes key when it shows. */
   takeKey(): void {
     if (!this.loaded) this.start();
     if (this.isCommand) this.commandRequested = true;
@@ -342,8 +290,7 @@ export class DesktopPanel implements FollowPanel {
     else this.keyOnShow = true;
   }
 
-  /** `window.releaseKey`: the command panel hides; the others are ordered out and straight back in, which gives up key
-   *  without activating another window. */
+  /** The others are ordered out and back in, which gives up key without activating another window. */
   releaseKey(): void {
     this.keyOnShow = false;
     if (this.isCommand) {
@@ -356,9 +303,8 @@ export class DesktopPanel implements FollowPanel {
     }
   }
 
-  private get isCommand(): boolean { return COMMAND_ROUTES.has(this.o.route); }
+  private get isCommand(): boolean { return this.o.kind === 'cmd' || this.o.kind === 'console'; }
 
-  /** A panel window's `focus` keys it without activating the app. */
   private makeKey(): void {
     if (!this.win || this.win.isDestroyed()) return;
     this.win.setFocusable(true);
@@ -372,7 +318,6 @@ export class DesktopPanel implements FollowPanel {
     this.lastPollKey = null;
   }
 
-  /** Places the panel for its owner; a panel waiting to be shown lands at once and then shows. */
   move(frame: Rect, animated: boolean): void {
     const win = this.win;
     if (!win || win.isDestroyed()) return;
@@ -398,11 +343,9 @@ export class DesktopPanel implements FollowPanel {
     if (this.isShown) this.poll();
   }
 
-  /** Eases the window from `from` to `to`, one setBounds per step; `frame` is where it shows, and a frozen panel waits
-   *  only to move at its own size. */
   private glide(win: BrowserWindow, from: Rect, to: Rect): void {
     const a = this.o.toDip(from), b = this.o.toDip(to);
-    // The page lays out at its new size at once and a key panel stays frozen while it is open: a held resize cuts the page.
+    // The page lays out at its new size at once: a held resize would cut it.
     const waits = a.width === b.width && a.height === b.height;
     let start = performance.now(), last = start;
     const ms = GLIDE_MS_PER_DIP * Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y), Math.abs(b.width - a.width), Math.abs(b.height - a.height));
@@ -429,19 +372,17 @@ export class DesktopPanel implements FollowPanel {
     this.anchor.send(anchor);
   }
 
-  /** One pointer poll from the owner's clock; none while hidden. */
-  tick(cursor?: { x: number; y: number }): void {
+  tick(cursor?: Point): void {
     if (this.isShown) this.poll(cursor);
   }
 
-  /** Sets click-through from the pointer and pushes `window.onPointer` and the frozen state on change. */
-  private poll(cursor?: { x: number; y: number }): void {
+  private poll(cursor?: Point): void {
     const win = this.win;
     if (!win || win.isDestroyed()) return;
     const b = win.getBounds(), m = cursor ?? this.o.cursor(), passAll = this.o.passAll();
     const holes = this.holes(b);
     this.clip(win.webContents, holes);
-    const keyNow = `${m.x},${m.y},${b.x},${b.y},${b.width},${b.height},${this.regionsKey},${this.isKey ? 1 : 0},${this.pressedInRegion ? 1 : 0},${passAll ? 1 : 0},${this.clipPath}`;
+    const keyNow = `${m.x},${m.y},${b.x},${b.y},${b.width},${b.height},${this.regionsKey},${this.isKey},${this.pressedInRegion},${passAll},${this.clipPath}`;
     if (keyNow === this.lastPollKey && this.thawFrom === null) return;
     this.lastPollKey = keyNow;
     const x = m.x - b.x, y = m.y - b.y;
@@ -469,8 +410,7 @@ export class DesktopPanel implements FollowPanel {
     }
   }
 
-  /** The parts of the window `b` (DIPs) under `covers`, in its page's CSS px from its top-left. */
-  private holes(b: Rectangle): { x: number; y: number; width: number; height: number }[] {
+  private holes(b: Rectangle): Rectangle[] {
     return (this.o.covers?.() ?? []).flatMap((c) => {
       const d = this.o.toDip(c);
       const x = Math.max(d.x - b.x, 0), y = Math.max(d.y - b.y, 0);
@@ -479,8 +419,7 @@ export class DesktopPanel implements FollowPanel {
     });
   }
 
-  /** Cuts the page out under `holes`, as her renderer cuts her out under the same windows. */
-  private clip(contents: WebContents, holes: { x: number; y: number; width: number; height: number }[]): void {
+  private clip(contents: WebContents, holes: Rectangle[]): void {
     // Under evenodd two overlapping holes would show again where they overlap: they go in as disjoint bands.
     const ys = [...new Set(holes.flatMap((h) => [h.y, h.y + h.height]))].sort((a, b) => a - b);
     let path = '';
@@ -505,14 +444,13 @@ export class DesktopPanel implements FollowPanel {
       .catch((e: unknown) => this.desk(`clip-path remove failed: ${errorText(e)}`));
   }
 
-  /** `pointer`: where the pointer was at the press. */
-  private dragBegan(pointer: { x: number; y: number }): void {
+  private dragBegan(pointer: Point): void {
     this.endGlide();
     this.drag = this.frame && { pointer, from: this.frame };
   }
 
-  /** A left click at `at` (the page's CSS px); Electron emits `before-mouse-event` for each before `sendInputEvent` returns. */
-  private click(contents: WebContents, at: { x: number; y: number }): void {
+  /** Electron emits `before-mouse-event` for each before `sendInputEvent` returns. */
+  private click(contents: WebContents, at: Point): void {
     this.replaying = true;
     try {
       for (const type of ['mouseDown', 'mouseUp'] as const) contents.sendInputEvent({ type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
@@ -521,7 +459,6 @@ export class DesktopPanel implements FollowPanel {
     }
   }
 
-  /** The panel moved by the pointer's travel since the drag began. */
   private dragMoved(): void {
     const d = this.drag, win = this.win;
     if (!d || !win || win.isDestroyed()) return;
@@ -567,7 +504,6 @@ export class DesktopPanel implements FollowPanel {
     this.desk(`hidden (${reason})`);
     this.endGlide();
     this.win?.hide();
-    // Its next layer is placed before it shows.
     if (this.isCommand && this.win) this.win.setBounds({ ...this.win.getBounds(), width: CLOSED_SIZE, height: CLOSED_SIZE }, false);
     this.awaitingFrame = false;
     this.isShown = false;
@@ -582,8 +518,7 @@ export class DesktopPanel implements FollowPanel {
     this.onVisibility();
   }
 
-  /** One `desk:` line naming this panel. */
   private desk(line: string): void {
-    this.o.log(`desk: ${this.o.route.slice(1)} ${line}`);
+    this.o.log(`desk: ${this.o.kind} ${line}`);
   }
 }

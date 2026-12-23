@@ -207,7 +207,7 @@ test('displays that stand as they were saved have their keys before the helper a
     const written: unknown[] = [];
     let late = 0;
     const keys = new DisplayKeys(screensList(answer), () => {}, { read: () => saved, write: (k) => written.push(k) });
-    return { keys, written, late: () => late, ready: (frames: Rect[]) => keys.ready(10, frames, () => { late += 1; }) };
+    return { keys, written, late: () => late, ready: (frames: { x: number; y: number; w: number; h: number }[]) => keys.ready(10, frames, () => { late += 1; }) };
   };
   const same = boot([MONITOR_A, MONITOR_B]);
   assert.equal(await same.ready(now), true);

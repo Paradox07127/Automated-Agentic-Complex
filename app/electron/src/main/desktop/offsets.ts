@@ -1,5 +1,3 @@
-// The desktop panels' user offsets across launches: each under `desktopPanelOffset.v3.<kind>` in one JSON file of the
-// support dir.
 import { mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { OffsetStore } from '../../common/desktop-follow.ts';
@@ -13,7 +11,6 @@ const SIDES = new Set(['left', 'right', 'above', 'below']);
 export class OffsetFile implements OffsetStore {
   private readonly path: string;
   private readonly log: (line: string) => void;
-  /** The file as last read or written; this process is its only writer, so it is read once. */
   private cache: Record<string, unknown> | null = null;
 
   constructor(path: string, log: (line: string) => void) {
@@ -21,7 +18,6 @@ export class OffsetFile implements OffsetStore {
     this.log = log;
   }
 
-  /** An entry that is not a side beside her with finite numbers reads as none. */
   get(kind: PanelKind): UserOffset | null {
     const d = this.read()[PREFIX + kind] as Record<string, unknown> | undefined;
     if (typeof d !== 'object' || d === null || typeof d.side !== 'string' || !SIDES.has(d.side)) return null;
@@ -48,7 +44,6 @@ export class OffsetFile implements OffsetStore {
       text = readFileSync(this.path, 'utf8');
       v = asObject(JSON.parse(text));
     } catch (e) {
-      // Unread, it reads as empty; read but not JSON, it is moved aside below.
       if (text === null && (e as NodeJS.ErrnoException).code !== 'ENOENT') this.log(`DESKTOP offsets_unreadable not read ${this.path}:${errorText(e)}`);
     }
     this.cache = v ?? {};
@@ -56,7 +51,6 @@ export class OffsetFile implements OffsetStore {
     return this.cache;
   }
 
-  /** To `<path>.unreadable`, replacing an older one, so the next write does not replace its bytes. */
   private setAside(): void {
     try {
       renameSync(this.path, `${this.path}.unreadable`);
@@ -66,7 +60,6 @@ export class OffsetFile implements OffsetStore {
     }
   }
 
-  /** A temp file renamed over the old one; a failed write is logged and the offset lasts this launch only. */
   private write(value: Record<string, unknown>): void {
     this.cache = value;
     try {

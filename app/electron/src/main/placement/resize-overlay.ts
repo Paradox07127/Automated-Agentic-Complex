@@ -1,7 +1,3 @@
-// 调整大小's window: `stack.html#/resize` in a transparent overlay over the visible frame of the screen under her foot, shown
-// without taking the front app. Only the panel the page reports takes the pointer; Esc and a press outside it cancel; Return
-// reaches the page, whose number boxes keep their own and which finishes otherwise. Only this page gets the `resize.*` ops.
-// Frames are in the placement space (y up) unless named DIP or page.
 import { i18n } from '../../common/i18n.ts';
 import { ResizeMode, SCALE_MAX } from '../../common/avatar-resize.ts';
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
@@ -12,11 +8,9 @@ import { finite, InteractiveOverlay, type OverlayOptions } from '../interactive-
 import { watch } from '../ops/events.ts';
 import type { AvatarPlacer } from './controller.ts';
 
-/** Where resize mode starts and where its values go. */
 type ResizeTarget = Pick<AvatarPlacer, 'resizeStart' | 'resizePreview' | 'resizeGround' | 'resizeCommit' | 'followResize'>;
 
 interface ResizeOverlayOptions extends OverlayOptions {
-  /** `stack.html#/resize`. */
   url: string;
   target: ResizeTarget;
 }
@@ -24,13 +18,11 @@ interface ResizeOverlayOptions extends OverlayOptions {
 const ACTIONS = ['restoreDefault', 'done', 'cancel'] as const;
 
 export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions> {
-  /** `resize.onState`: her frame in the page, the scale and her standing line; the last one replayed to a new page. */
   readonly states = new PushSource('state');
   private mode: ResizeMode | null = null;
 
   get open(): boolean { return this.mode !== null; }
 
-  /** False when there is no frame of hers to start on. */
   begin(): boolean {
     if (this.mode) return true;
     const start = this.o.target.resizeStart();
@@ -93,8 +85,6 @@ export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions
     this.mode?.cancel();
   }
 
-  /** Her frame and standing line in the top-left space of the visible frame (CSS px), the lowest that line goes at her size and
-   *  the largest whole percent of her size it shows. */
   private push(): void {
     const m = this.mode, v = this.visible;
     if (!m || !v) return;
@@ -103,7 +93,6 @@ export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions
       ground: m.ground, minGround: m.groundMin, maxPercent: SCALE_MAX * 100 });
   }
 
-  /** Leaves resize mode without committing or reverting and destroys the transient overlay window. */
   protected end(): void {
     this.mode = null;
     this.o.target.followResize(null);

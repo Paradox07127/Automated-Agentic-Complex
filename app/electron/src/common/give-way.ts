@@ -1,26 +1,17 @@
-// Giving way to the user over the platform helper's readings: the screen targets she walks clear of and
-// hiding her during a screen capture. The front window covering her is src/common/surfaces.ts's. Helper rects come in its
-// coordinates (the main display's top left, y down) and leave in C3 global points through a `HelperY`.
-// The helper already applies ScreenTargets.isEditable, caretRect, dialogButtons, bannerRects and imeRects (AX.swift AXRules).
 import { type AttentionSample, decodeRect, type HelperY, type Rect as HelperRect, type ReflexState } from './attention.ts';
-import { finiteNumber } from '../../../../protocol/ui-bridge/values.mts';
+import { asObject, finiteNumber } from '../../../../protocol/ui-bridge/values.mts';
 import type { KeepClearRect } from './keepclear.ts';
 import type { Rect } from './placement.ts';
-import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 
-/** A focused field larger than `fieldMax` is a document view, of which only the caret counts; the points the caret grows by
- *  on each side. */
-export const FEED = { fieldMax: { w: 800, h: 160 }, caretGrow: { w: 60, h: 8 } } as const;
+/** Points. A field over `fieldMax` is a document view, of which only the caret counts. */
+const FEED = { fieldMax: { w: 800, h: 160 }, caretGrow: { w: 60, h: 8 } } as const;
 
-/** `mainHeight` is the main display's height. */
 export function fromHelper(r: HelperRect, mainHeight: number, y: HelperY): Rect {
   return { x: r.x, y: y(r.y, r.height, mainHeight), w: r.width, h: r.height };
 }
 
-/** The helper's `focus`, as far as the feed reads it. */
 export interface Focus { pid: number; frame: HelperRect; caret: HelperRect | null; editable: boolean }
 
-/** `ax.focused`'s `focus`; null when it is null or malformed. */
 export function decodeFocus(v: unknown): Focus | null {
   const o = asObject(v);
   const frame = o && decodeRect(o.frame);
@@ -28,15 +19,12 @@ export function decodeFocus(v: unknown): Focus | null {
   return { pid: o.pid as number, frame, caret: decodeRect(o.caret), editable: o.editable === true };
 }
 
-/** A `rect` array such as `ax.overlays`' `banners`; malformed items are left out. */
 export function decodeRects(v: unknown): HelperRect[] {
   return Array.isArray(v) ? v.map(decodeRect).filter((x): x is HelperRect => x !== null) : [];
 }
 
-/** One read: `buttons` is `ax.dialog_buttons` of the focus's app, `reflex` AttentionSampler.reflex (C3 global points). */
 interface FeedReading { focus: Focus | null; buttons: HelperRect[]; banners: HelperRect[]; ime: HelperRect[]; reflex: ReflexState | null }
 
-/** In C3 global points; `unit` is the helper's units per point at the focus. */
 export function feedRects(r: FeedReading, mainHeight: number, y: HelperY, unit: number): KeepClearRect[] {
   const out: KeepClearRect[] = [];
   const at = (b: HelperRect) => fromHelper(b, mainHeight, y);
@@ -56,47 +44,32 @@ export function feedRects(r: FeedReading, mainHeight: number, y: HelperY, unit: 
   return out;
 }
 
-// ---- Screen capture (a fullscreen app is given way to, not hidden from)
-
-type FullscreenStep = 'hide' | 'show' | 'none';
-
-/** `captureStarted`: a capture began, or began while she was hidden for another reason that has since shown her. */
-function fullscreenStep(o: { captured: boolean; captureStarted: boolean; hiddenByUser: boolean;
-  hiddenByFullscreen: boolean }): FullscreenStep {
-  if (o.hiddenByFullscreen && !o.captured) return 'show';
-  // Only on starting, so a user who shows her again during a capture keeps it.
-  if (o.captureStarted && !o.hiddenByUser && !o.hiddenByFullscreen) return 'hide';
-  return 'none';
-}
-
-/** Hides her during a screen capture, after each attention sample; the hidden reason stays 'fullscreen'. */
 export class FullscreenHider {
-  /** She is hidden by this rule. */
   hidden = false;
   private wasCaptured = false;
-  /** The last read screenCaptured: an unread one (the mic or camera in use) does not end a capture. */
+  /** An unread `screenCaptured` (the mic or camera in use) does not end a capture. */
   private capturing = false;
   /** A capture began while she was hidden for another reason: hide her when that reason shows her. */
   private captureOwed = false;
 
-  /** `avatarHidden`: she is hidden for any reason. The step to take, or null. */
-  sampled(s: AttentionSample, avatarHidden: boolean, config: { hideOnScreenCapture(): boolean }): { hide: boolean } | null {
+  sampled(s: AttentionSample, avatarHidden: boolean, hideOnScreenCapture: () => boolean): { hide: boolean } | null {
     if (s.screenCaptured !== null) this.capturing = s.screenCaptured;
-    const captured = this.capturing && config.hideOnScreenCapture();
+    const captured = this.capturing && hideOnScreenCapture();
     const wasCaptured = this.wasCaptured;
     this.wasCaptured = captured;
-    const owed = captured && (this.captureOwed || !wasCaptured);
-    this.captureOwed = owed;
-    if (captured === wasCaptured && !this.hidden && !(owed && !avatarHidden)) return null;
-    const step = fullscreenStep({ captured, captureStarted: owed, hiddenByUser: avatarHidden && !this.hidden,
-      hiddenByFullscreen: this.hidden });
-    this.captureOwed = step === 'none' && owed && !this.hidden;
-    if (step === 'none') return null;
-    this.hidden = step === 'hide';
-    return { hide: this.hidden };
+    if (this.hidden) {
+      if (captured) return null;
+      this.hidden = false;
+      return { hide: false };
+    }
+    // Owed only from its start, so a user who shows her again during a capture keeps it.
+    this.captureOwed = captured && (this.captureOwed || !wasCaptured);
+    if (!this.captureOwed || avatarHidden) return null;
+    this.captureOwed = false;
+    this.hidden = true;
+    return { hide: true };
   }
 
-  /** A hide or show for any other reason: the capture ending does not undo it. */
   userSet(): void {
     this.hidden = false;
   }

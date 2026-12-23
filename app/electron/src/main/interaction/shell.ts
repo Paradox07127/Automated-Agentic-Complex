@@ -1,103 +1,82 @@
-// Clicks on her and the desktop actions that act on her, as index.ts wires them: a single click claims a ritual and, with
-// `avatar_click` `quick_input`, opens 快速输入; a double click opens the sessions page; the right button goes to the
-// character menu and is recorded for the daily brief; 送礼物, 自由活动 and 临时全部点穿 from the desktop.
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import { type DesktopActionPorts, RitualTap, RITUAL, ritualFailure } from '../../common/desktop-action.ts';
+import { type DesktopActionPorts, ritualFailure } from '../../common/desktop-action.ts';
 import type { Actions } from '../../common/c3.ts';
 import type { AgentdApi } from '../../common/c6.ts';
+import { parseJson } from '../../common/json.ts';
 import type { ClickEvent, RightDragEvent } from '../renderer/link.ts';
 import { giftAction } from '../../../../../protocol/ui-bridge/desktop.mts';
 import { localIso } from '../../../../../protocol/ui-bridge/time.mts';
 
-export interface InteractionOptions {
-  /** agentd. */
+/** Outlasts the renderer's 350 ms double-click window, so a double click's first half never asks. */
+const RUN_END_MS = 800;
+const MAX_COUNT = 20;
+
+interface InteractionOptions {
   request: AgentdApi['text'];
-  /** config.json as saved now; `{}` when it cannot be read. */
   settings(): Record<string, unknown>;
-  /** `settings.save` of the main window: free roam saves `beh.stay` as the settings page does, with its effects. */
   saveSettings(changes: Record<string, string>): Promise<{ error?: string }>;
-  /** The renderer link; null without one. */
   link: {
     clickThroughAll: boolean;
     readonly currentCharacter: string | null;
     actions(character: string): Promise<Actions>;
     playAction(character: string, id: string, speed: number, loop: boolean): Promise<void>;
   } | null;
-  /** The desktop panels; null without them. */
   desktop(): { readonly quickInputOpen: boolean; openQuickInput(): void; notice(text: string): void; pushState(): void } | null;
   openSessions(): void;
-  /** The right button on her, at `at` in global points; `held`, it is still down. */
   onContextMenu(at: { x: number; y: number }, held: boolean): void;
-  /** The held right button moved or came up at `at`, global points. */
   onRingPointer(phase: 'move' | 'up', at: { x: number; y: number }): void;
-  /** refreshStatusIcon after click-through-all changed. */
   clickThroughChanged(): void;
   log(line: string): void;
-  /** Seconds on a monotonic clock, and a timer on it; tests drive both. */
-  clock?: { now(): number; after(seconds: number, fn: () => void): void };
 }
 
-export interface Interaction {
-  /** HostLink's `onClick`. */
+interface Interaction {
   click(e: ClickEvent): void;
-  /** HostLink's `onRightDrag`: its `down` is a right click that stays held. */
   rightDrag(e: RightDragEvent): void;
-  /** `desktop.action`'s ports that act on her. */
   actions: Required<Pick<DesktopActionPorts, 'claimRitual' | 'gift' | 'freeRoam' | 'framing' | 'clickThroughAll'>>;
 }
 
 export function interactionShell(o: InteractionOptions): Interaction {
-  const clock = o.clock ?? { now: () => performance.now() / 1000, after: (s: number, fn: () => void) => { setTimeout(fn, s * 1000); } };
-  const tap = new RitualTap();
+  let clicks = 0, asking = false, run: ReturnType<typeof setTimeout> | undefined;
 
-  /** The tap that claims a pending ritual, from `count` clicks on her or from the web ritual tag (null). */
   const claimRitual = async (count: number | null, region: string | null): Promise<string | null> => {
     const now = Date.now();
     const json: Record<string, unknown> = { at: localIso(now, new Date(now).getTimezoneOffset()) };
     if (count !== null) json.count = count;
     if (region !== null) json.region = region;
-    let status = 0, body: unknown = null;
-    try {
-      const reply = await o.request('POST', '/interaction/tap', json);
-      status = reply.status;
-      body = JSON.parse(reply.body);
-    } catch { /* agentd did not answer, or not in JSON: status and body as far as they came */ }
+    const reply = await o.request('POST', '/interaction/tap', json).catch(() => null), status = reply?.status ?? 0;
     o.log(`RITUAL tap status=${status}`);
-    return ritualFailure(status, body, count);
+    return ritualFailure(status, reply && parseJson(reply.body), count);
   };
 
   const leftClicked = (region: string | null) => {
-    tap.click(clock.now());
-    clock.after(RITUAL.runEnd, () => {
-      const settled = tap.settled(clock.now());
-      if (!settled) return;
-      if (settled.kind === 'ask') {
-        void claimRitual(settled.count, settled.count === 1 ? region : null).then((failure) => {
-          tap.answered();
+    clicks += 1;
+    clearTimeout(run);
+    run = setTimeout(() => {
+      if (clicks === 0) return;
+      const count = Math.min(clicks, MAX_COUNT);
+      clicks = 0;
+      if (!asking) {
+        asking = true;
+        void claimRitual(count, count === 1 ? region : null).then((failure) => {
+          asking = false;
           if (failure !== null) o.desktop()?.notice(failure);
         });
       }
       const desktop = o.desktop();
-      // `quick_input` opens 快速输入 besides the ritual tap.
       if (o.settings().avatar_click === 'quick_input' && desktop && !desktop.quickInputOpen) desktop.openQuickInput();
-    });
+    }, RUN_END_MS);
   };
 
   const changed = () => new Error(i18n.t('appMain:interaction.changed'));
 
-  /** Saves settings row `row` as `on` while config.json `key` is not `on` yet, else as `off`; `what` names it in the log. */
-  const toggle = async (key: string, row: string, on: string, off: string, what: string) => {
+  const toggle = async (key: string, row: string, on: string, off: string) => {
     const r = await o.saveSettings({ [row]: o.settings()[key] !== on ? on : off });
-    if (r.error !== undefined) {
-      o.log(`${what} not saved: ${r.error}`);
-      throw new BridgeFailure('failed', r.error);
-    }
+    if (r.error !== undefined) throw new BridgeFailure('failed', r.error);
     o.desktop()?.pushState();
   };
 
   const rightClicked = (at: { x: number; y: number }, held: boolean) => {
-    // Each right click on her is one `wheel`.
     void o.request('POST', '/interaction/record', { kind: 'wheel' }).then((r) => r.status, () => 0).then((status) => {
       if (status !== 204) o.log(`RECORD kind=wheel status=${status}`);
     });
@@ -108,7 +87,7 @@ export function interactionShell(o: InteractionOptions): Interaction {
     click: (e) => {
       if (e.kind === 'left') leftClicked(e.region);
       else if (e.kind === 'double') {
-        tap.doubleClick();
+        clicks = Math.max(clicks - 1, 0);
         o.openSessions();
       } else rightClicked(e.at, false);
     },
@@ -118,7 +97,6 @@ export function interactionShell(o: InteractionOptions): Interaction {
       gift: async () => {
         const link = o.link;
         if (!link) throw new Error(i18n.t('appMain:shared.noLink'));
-        // Her list, for the character she still is.
         const character = link.currentCharacter;
         if (character === null) throw changed();
         const list = await link.actions(character);
@@ -126,15 +104,13 @@ export function interactionShell(o: InteractionOptions): Interaction {
         const gift = giftAction(list.actions);
         if (!gift || gift.missing !== null) throw new Error(gift?.missing ?? i18n.t('appMain:interaction.noGift'));
         if (gift.section === 'move') throw new Error(i18n.t('appMain:shared.notPlayable'));
-        // Played at speed 1.
         await link.playAction(character, gift.id, 1, false);
-        // agentd queues the gift and has her react to it; 202 is its only success.
         void o.request('POST', '/interaction/gift', { action_id: gift.id }).then((r) => r.status, () => 0).then((status) => {
           if (status !== 202) o.log(`GIFT action_id=${gift.id} status=${status}`);
         });
       },
-      freeRoam: () => toggle('stay_mode', 'beh.stay', 'stay', 'roam', 'free roam'),
-      framing: () => toggle('framing', 'beh.framing', 'bust', 'full', 'framing'),
+      freeRoam: () => toggle('stay_mode', 'beh.stay', 'stay', 'roam'),
+      framing: () => toggle('framing', 'beh.framing', 'bust', 'full'),
       clickThroughAll: () => {
         const link = o.link;
         if (!link) return o.log('CLICK_THROUGH source=desktop: no avatar link (config failed)');

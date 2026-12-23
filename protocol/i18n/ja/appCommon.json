@@ -48,7 +48,6 @@
   },
   "desktopAction": {
     "quickInputArgs": "quickInput の引数は {scopeId, files} です",
-    "missingArg": "{{action}} の引数がありません",
     "talkArg": "talk の引数は start または stop です",
     "ritual": {
       "working": "オペレーターは前の会話を処理中です。しばらくお待ちください",

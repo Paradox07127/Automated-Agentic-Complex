@@ -1,17 +1,13 @@
-// The bubble's, the chip's and the dock's windows: one page process for the three. With no window in the group the
-// next is made directly; else a window of the group whose page is up opens it with `window.open`, which keeps the new
-// page in its opener's process, and the new window outlives its opener.
+// One page process for the group: `window.open` keeps the new page in its opener's process.
 import type { BrowserWindow, BrowserWindowConstructorOptions, WebContents, WindowOpenHandlerResponse } from 'electron';
 import type { PanelKind } from '../../common/desktop-layout.ts';
 import type { Cancel } from '../../common/page.ts';
 
-/** Gets a panel's window; `loading`, it already loads the URL asked for. */
 export type TakeWindow = (win: BrowserWindow, loading: boolean) => void;
 
 export interface GroupPorts {
-  /** What a panel window is made with: a new object at each call, as two windows must not share one. */
+  /** A new object at each call: two windows must not share one. */
   options(): BrowserWindowConstructorOptions;
-  /** A panel window at `kind`'s overlay level. */
   make(kind: PanelKind, options: BrowserWindowConstructorOptions): BrowserWindow;
 }
 
@@ -20,17 +16,14 @@ interface Request { kind: PanelKind; url: string; take: TakeWindow | null }
 export class PanelGroup {
   private readonly ports: GroupPorts;
   private readonly windows = new Set<BrowserWindow>();
-  /** The windows whose page is up, the opener first. */
   private readonly ready = new Set<BrowserWindow>();
   private readonly waiting: Request[] = [];
-  /** The request whose window.open `by`'s page runs; `url` is what its open handler may allow, once. */
   private opening: { request: Request; by: WebContents; url: string | null } | null = null;
 
   constructor(ports: GroupPorts) {
     this.ports = ports;
   }
 
-  /** `take` gets a window that loads `url`, now or once an opener's page is up; the returned function drops the request. */
   request(kind: PanelKind, url: string, take: TakeWindow): Cancel {
     const request: Request = { kind, url, take };
     this.waiting.push(request);
@@ -42,7 +35,6 @@ export class PanelGroup {
     };
   }
 
-  /** `contents`' page opens `url`: the open handler's answer when it is the open the group waits for, else null. */
   opens(contents: WebContents, url: string): WindowOpenHandlerResponse | null {
     const o = this.opening;
     if (!o || o.by !== contents || o.url !== url) return null;
@@ -94,7 +86,7 @@ export class PanelGroup {
       this.next();
     });
     contents.on('render-process-gone', () => {
-      // Every window in this group shares one renderer process, so none of the survivors can run window.open.
+      // The group's windows share one renderer process: no survivor can run window.open.
       this.ready.clear();
       const o = this.opening;
       if (o) {

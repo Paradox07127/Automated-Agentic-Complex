@@ -1,5 +1,3 @@
-// Giving way over the platform helper: after each attention sample with a fresh workspace the screen targets
-// (`ax.focused`, `ax.dialog_buttons`, `ax.overlays`), and after each sample the screen-capture hiding. `screens.list` gives the main display height for the helper's rects.
 import { type AttentionSample, decodeRect, type HelperY, type ReflexState } from '../../common/attention.ts';
 import { decodeFocus, decodeRects, feedRects, type Focus, fromHelper, FullscreenHider } from '../../common/give-way.ts';
 import type { KeepClearRect } from '../../common/keepclear.ts';
@@ -8,32 +6,21 @@ import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
 import type { HelperOp } from '../../common/ops.generated.ts';
 
-export interface GiveWayPorts {
+interface GiveWayPorts {
   helper: HelperPort;
-  /** Shared `workspace.watch` broadcaster. */
   workspace: WorkspaceWatch;
-  /** This shell's processes (main and helper): their focus never counts. */
   ownPids(): readonly number[];
-  /** AttentionSampler.reflex. */
   reflex(): ReflexState | null;
-  /** The screen targets, in C3 global points, each time a read changes them. */
   keepClear(rects: KeepClearRect[]): void;
-  /** config.json `hide_on_screen_capture`. */
   hideOnScreenCapture(): boolean;
-  /** She is hidden, for any reason. */
   avatarHidden(): boolean;
-  /** Screen is locked or asleep. */
   systemPaused(): boolean;
-  /** Hides or shows her for this rule; the caller does not call userSetHidden for these two reasons. */
   setHidden(hidden: boolean, reason: 'fullscreen' | 'fullscreen_exit'): void;
   log(line: string): void;
-  /** The helper rects' C3 y (`helperYFor`). */
   helperY: HelperY;
-  /** The helper's units per point at `p` in C3 global points. */
   unitAt(p: Point): number;
 }
 
-/** The loop, idle until `helper(true)`. */
 export class GiveWay {
   private readonly ports: GiveWayPorts;
   private mainHeight: number | null = null;
@@ -46,7 +33,6 @@ export class GiveWay {
   private running = false;
   private readonly hider = new FullscreenHider();
   private readonly failed = new Map<string, string>();
-  /** `workspace.watch` answered; after a restart the supervisor asks for it again. */
   private workspaceWatched = false;
   private unsubWorkspace: (() => void) | null = null;
   private lastDialogKey: string | null = null;
@@ -58,12 +44,10 @@ export class GiveWay {
     this.unsubWorkspace = ports.workspace.subscribe((data) => this.workspaceChanged(data));
   }
 
-  /** She is hidden by the fullscreen rule. */
   get fullscreenHidden(): boolean {
     return this.hider.hidden;
   }
 
-  /** The helper said hello (true) or went (false). */
   helper(running: boolean): void {
     this.invalidate();
     this.running = running;
@@ -95,10 +79,9 @@ export class GiveWay {
     }
   }
 
-  /** After each attention sample. */
   sampled(s: AttentionSample, freshWorkspace: boolean): void {
     const p = this.ports;
-    const step = this.hider.sampled(s, p.avatarHidden(), { hideOnScreenCapture: () => p.hideOnScreenCapture() });
+    const step = this.hider.sampled(s, p.avatarHidden(), p.hideOnScreenCapture);
     if (step !== null) {
       p.setHidden(step.hide, step.hide ? 'fullscreen' : 'fullscreen_exit');
       p.log(step.hide ? 'FULLSCREEN hide captured=true' : 'FULLSCREEN show');
@@ -107,7 +90,6 @@ export class GiveWay {
     else if (freshWorkspace) void this.feed();
   }
 
-  /** She was hidden or shown for a reason other than this rule's. */
   userSetHidden(): void {
     this.hider.userSet();
     this.suspend();
@@ -141,7 +123,6 @@ export class GiveWay {
     return this.running && revision === this.revision && !this.ports.systemPaused() && !this.ports.avatarHidden();
   }
 
-  /** Logs a failed op once until it answers again; true when it answered. */
   private answered<K extends HelperOp>(op: K, r: HelperAnswer<K>): r is Extract<HelperAnswer<K>, { ok: true }> {
     if (r.ok) {
       this.failed.delete(op);
@@ -196,8 +177,7 @@ export class GiveWay {
     }
   }
 
-  /** The focus of another app and its dialog buttons. The app is `ax.focused`'s `app_pid`, even
-   *  without a focused control; without the field (Windows) it is the focus's. */
+  /** `app_pid` is there even without a focused control; Windows leaves it out and the focus's pid stands in. */
   private async focus(revision: number): Promise<{ focus: Focus | null; buttons: ReturnType<typeof decodeRects> } | null> {
     const r = await this.ports.helper.request('ax.focused', {});
     if (!this.current(revision)) return null;

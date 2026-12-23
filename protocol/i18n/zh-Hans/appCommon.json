@@ -48,7 +48,6 @@
   },
   "desktopAction": {
     "quickInputArgs": "quickInput 的参数应是 {scopeId, files}",
-    "missingArg": "{{action}} 缺少参数",
     "talkArg": "talk 的参数应是 start 或 stop",
     "ritual": {
       "working": "{{ta}}正在处理上一轮对话，请稍候",

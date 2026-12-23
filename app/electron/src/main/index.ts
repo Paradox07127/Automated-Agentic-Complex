@@ -408,7 +408,6 @@ const drops = config && new DropHandover({
   desktop: () => desktop && { addDrop: (items, truncated) => desktop!.source.addDrop(items, truncated), notice: (text) => desktop!.notice(text) },
   importMotion: (files) => importDroppedMotion(mainCtx!, files),
   dance: (paths) => opsDance(mainCtx!, openMainAt)(paths),
-  log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`),
 });
 const hostLink = config && new HostLink({
   path: transport === 'pipe' ? hostPipePath(config.supportDir) : hostSocketPath(config.supportDir, process.getuid?.() ?? 0),
@@ -929,7 +928,7 @@ const attention = config && helper && agentdClient !== null && workspaceWatch &&
   onSystemPaused: (paused) => {
     if (paused) { endLiveFollows(); frames?.stopMotion(); }
     hostLink?.setSystemPaused(paused);
-    desktop?.systemPausedChanged();
+    desktop?.syncClock();
   },
   onSample: (s, freshWorkspace) => {
     watchers?.sampled(s, freshWorkspace);
@@ -1874,7 +1873,6 @@ function startDesktop(): void {
         buttonsDown: watchers?.buttonsDown ?? false, lastCursorHit: hostLink?.lastCursorHit ?? false });
       return {
         present: !!hostLink?.connected && !hidden && placer?.anchorSample().body != null,
-        get hovered() { return near(0); },
         within: near,
         hints: (() => {
           const now = performance.now();

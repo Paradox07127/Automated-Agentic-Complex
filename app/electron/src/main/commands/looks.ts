@@ -1,5 +1,3 @@
-// Each `/feed` `looks` event, her own change of outfit, is carried out with the calls the menu makes (AvatarLooks), so it
-// is remembered the same way, one at a time, and answered with `POST /avatar/looks/receipts`. Platform-free.
 import { feedLooks, type FeedLooks } from '../../common/commands.ts';
 import type { ModReceipt } from '../../common/looks.ts';
 import type { StreamEvent } from '../../common/page.ts';
@@ -7,16 +5,13 @@ import type { HostLink } from '../renderer/link.ts';
 import type { AvatarLooks } from '../renderer/looks.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
-export interface LooksCommandOptions {
+interface LooksCommandOptions {
   looks: Pick<AvatarLooks, 'setAppearance' | 'setLayers' | 'saveModSettings' | 'modSettings'>;
   link: Pick<HostLink, 'currentCharacter' | 'currentAppearance'>;
-  /** agentd's HTTP API. */
   post(path: string, body: unknown): Promise<{ status: number }>;
-  /** The companion log. */
   log(line: string): void;
 }
 
-/** Appearance, then layers, then mod switches; stops at the first that fails. Another character's ids are not applied. */
 async function run(o: LooksCommandOptions, c: FeedLooks): Promise<void> {
   const character = o.link.currentCharacter;
   let reason: string | null = character === null ? 'no_character' : c.character !== character ? 'character_changed' : null;
@@ -42,7 +37,6 @@ async function run(o: LooksCommandOptions, c: FeedLooks): Promise<void> {
   o.log(`FEED looks request=${c.requestId} ok=${reason === null}${reason === null ? '' : ` reason=${reason}`} receipt=${status}`);
 }
 
-/** The `/feed` subscriber (AgentStore.subscribe); a receipt that does not reach agentd is logged. */
 export function looksCommands(o: LooksCommandOptions): (e: StreamEvent) => void {
   let queue = Promise.resolve();
   return (e) => {

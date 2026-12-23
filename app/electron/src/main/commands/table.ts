@@ -1,30 +1,23 @@
-// 桌面打牌's table room: agentd opens it at a game's start and closes it at the game's end with `/feed` `room` events. The
-// shell sends each to the renderer as C3 `room` (HostLink.sendRoom), answers it with `POST /play/blackjack/receipts`, and
-// keeps the cards overlay up while she sits at the table, told where her head and her cards are. Platform-free.
 import { statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Box, C3Message } from '../../common/c3.ts';
 import { i18n } from '../../common/i18n.ts';
-import { isObject } from '../../common/json.ts';
+import { isObject, parseJson } from '../../common/json.ts';
 import type { StreamEvent } from '../../common/page.ts';
 import type { Rect } from '../../common/placement.ts';
 import type { CardsOverlayWindow } from '../cards-overlay.ts';
 import { finite, type Region } from '../interactive-overlay.ts';
 import type { CommandResult, HostLink, LinkEvent } from '../renderer/link.ts';
-import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
+import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
-/** The renderer's C3 event with her seat as the open's ack has it, sent again when its camera or window changes. */
-export const ROOM_SEAT = 'room_seat';
+const ROOM_SEAT = 'room_seat';
 
-/** The one room agentd opens; the renderer hosts open her table for a C3 `room` dir whose last part is this. */
+/** The renderers open her table for a C3 `room` dir whose last part is this. */
 const TABLE_ROOM = 'cardtable';
 
-/** The app's component holding the props package every character's table draws (build_components.py `stage_props`), and
- *  its file. */
+/** build_components.py `stage_props`. */
 const PROPS_COMPONENT = 'props.cardtable', PROPS_FILE = 'cardtable.acchar';
 
-/** The props package file: in a packaged app (`contents` not null) PROPS_COMPONENT's under `resources`; in a repo launch
- *  `env.AAC_PROPS`, else `<repo>/.local/props/cardtable.acchar`. Null when no file is there. */
 export function propsPackage(o: { contents: string | null; resources: string; repo: string; env: Record<string, string | undefined> }): string | null {
   const path = o.contents !== null ? join(o.resources, 'components', PROPS_COMPONENT, 'payload', PROPS_FILE)
     : o.env.AAC_PROPS ? resolve(o.env.AAC_PROPS) : join(o.repo, '.local', 'props', PROPS_FILE);
@@ -35,53 +28,28 @@ export function propsPackage(o: { contents: string | null; resources: string; re
   }
 }
 
-/** seq: the feed event's. `open`: the room's id. */
-export type FeedRoom = { seq: number; requestId: string; open: string; station: string; stage: 'band' }
+type FeedRoom = { seq: number; requestId: string; open: string; station: string; stage: 'band' }
   | { seq: number; requestId: string; close: true };
 
-/** Her head and her cards on the table, in points from the top-left of her window. */
-export interface RoomSeat { head: Region; hand: Region }
+/** Points from the top-left of her window. */
+interface RoomSeat { head: Region; hand: Region }
 
-const OPEN_KEYS = ['seq', 'request_id', 'open', 'station', 'stage'], CLOSE_KEYS = ['seq', 'request_id', 'close'];
-
-
-/** Null for another event or one that does not decode. */
-function feedRoom(e: { event: string; data: string }): FeedRoom | null {
-  if (e.event !== 'room') return null;
-  let v: unknown;
-  try {
-    v = JSON.parse(e.data);
-  } catch {
-    return null;
-  }
-  if (!isObject(v) || !Number.isInteger(v.seq) || typeof v.request_id !== 'string' || !/^[0-9a-f]{16}$/.test(v.request_id)) return null;
-  const keys = Object.keys(v), seq = v.seq as number, requestId = v.request_id;
-  if (v.close === true) return keys.every((k) => CLOSE_KEYS.includes(k)) ? { seq, requestId, close: true } : null;
-  const { open, station, stage } = v;
-  return keys.every((k) => OPEN_KEYS.includes(k)) && typeof open === 'string' && open !== '' && typeof station === 'string'
-    && station !== '' && stage === 'band' ? { seq, requestId, open, station, stage } : null;
-}
-
-/** A feed `blackjack` event's data says agentd has no game. */
-function noGame(data: string): boolean {
-  try {
-    const v: unknown = JSON.parse(data);
-    return isObject(v) && v.game === null;
-  } catch {
-    return false;
-  }
+function feedRoom(e: StreamEvent): FeedRoom | null {
+  const v = e.event === 'room' ? asObject(parseJson(e.data)) : null;
+  if (!v || !Number.isInteger(v.seq) || typeof v.request_id !== 'string') return null;
+  const seq = v.seq as number, requestId = v.request_id, { open, station, stage } = v;
+  if (v.close === true) return { seq, requestId, close: true };
+  return typeof open === 'string' && typeof station === 'string' && stage === 'band' ? { seq, requestId, open, station, stage } : null;
 }
 
 const region = (v: unknown): Region | null => (isObject(v) && finite(v.x, v.y, v.width, v.height) && (v.width as number) >= 0
   && (v.height as number) >= 0 ? { x: v.x as number, y: v.y as number, width: v.width as number, height: v.height as number } : null);
 
-/** `head` and `hand` of an open's ack or a ROOM_SEAT event; null without both. */
 function roomSeat(m: C3Message | null): RoomSeat | null {
   const head = region(m?.head), hand = region(m?.hand);
   return head && hand ? { head, hand } : null;
 }
 
-/** `r`, in points from the top-left of her window, in the placement space (y up), where her window's frame is `frame`. */
 function windowToPlacement(r: Region, frame: Rect): Rect {
   return { x: frame.x + r.x, y: frame.y + frame.h - (r.y + r.height), w: r.width, h: r.height };
 }
@@ -91,38 +59,24 @@ type TableOverlay = Pick<CardsOverlayWindow, 'open' | 'start' | 'close' | 'place
 interface CardTableOptions {
   link: Pick<HostLink, 'sendRoom' | 'avatarFrame' | 'on'>;
   overlay(): TableOverlay | null;
-  /** Her character's id; null when she has none. */
   character(): string | null;
-  /** The props package file; null when there is none (propsPackage). */
   props(): string | null;
-  /** A C3 global rect in the placement space. */
   fromC3(b: Box): Rect;
-  /** agentd's HTTP API. */
   post(path: string, body: unknown): Promise<{ status: number }>;
   get(path: string): Promise<{ status: number; body: Record<string, unknown> | null }>;
-  /** The companion log. */
   log(line: string): void;
-  /** A short line to the user on the desktop. */
   notify(text: string): void;
-  /** The wait before a close the renderer refused as busy is sent again. */
-  retryMs?: number;
 }
 
-/** Sends of a close the renderer refuses as busy, the first one too. */
-const CLOSE_SENDS = 4;
+const CLOSE_SENDS = 4, CLOSE_RETRY_MS = 500;
 
-/** Why the table did not open, as the user is told it: the shell's own refusals and the renderer's ack errors. */
 type Why = 'noCharacter' | 'noProps' | 'unsupported' | 'unknownRoom' | 'busy' | 'unknown';
-const RENDERER_WHY: Readonly<Record<string, Why>> = { unsupported: 'unsupported', busy: 'busy' };
 const notOpened = (why: Why) => i18n.t('appMain:desktop.tableNotOpened', { why: i18n.t(`appMain:desktop.tableWhy.${why}`) });
 
-/** `feed` is the `/feed` subscriber (AgentStore.subscribe), `reload` its reload after a gap or a reset (AgentStore.onReload).
- *  The renderer's answer, or `unsupported` when it does not list `room_switch`, goes back as the receipt. */
 export class CardTable {
   private readonly o: CardTableOptions;
-  /** Bumped at each room event and each end of the table: an ack that comes after either changes nothing here. */
+  /** Bumped at each room event and each end: an ack that comes after either changes nothing. */
   private turn = 0;
-  /** An open was sent and neither closed nor refused. */
   private table = false;
   private seat: RoomSeat | null = null;
 
@@ -133,8 +87,8 @@ export class CardTable {
 
   readonly feed = (e: StreamEvent): void => {
     if (e.event === 'blackjack') {
-      // agentd has no game any more (she went to the lobby or left): the final results kept up go down.
-      if (!this.table && this.o.overlay()?.open && noGame(e.data)) this.end();
+      // agentd has no game any more: the final results kept up go down.
+      if (!this.table && this.o.overlay()?.open && asObject(parseJson(e.data))?.game === null) this.end();
       return;
     }
     const c = feedRoom(e);
@@ -147,7 +101,7 @@ export class CardTable {
     };
     if ('close' in c) {
       this.table = false;
-      // The game's last close: the overlay stays up for its final results, until she leaves or a new open takes it.
+      // The game's last close: the overlay stays up for its final results.
       const over = this.game().then((g) => g?.phase === 'game_over');
       let sends = 1;
       const closed = (r: CommandResult) => {
@@ -156,7 +110,7 @@ export class CardTable {
           setTimeout(() => {
             if (turn !== this.turn) answer(r);
             else if (!this.o.link.sendRoom({ close: true }, closed)) closed({ ok: false, reason: 'unsupported' });
-          }, this.o.retryMs ?? 500);
+          }, CLOSE_RETRY_MS);
           return;
         }
         answer(r);
@@ -170,7 +124,7 @@ export class CardTable {
       if (!this.o.link.sendRoom({ close: true }, closed)) closed({ ok: false, reason: 'unsupported' });
       return;
     }
-    // A refused open ends the table here too: a close still on its way is stale by now and would leave the overlay up.
+    // A refused open ends the table here too: a close still on its way is stale and would leave the overlay up.
     const refuse = (reason: string, why: Why) => {
       this.end();
       answer({ ok: false, reason });
@@ -187,21 +141,19 @@ export class CardTable {
       if (turn !== this.turn) return;
       if (!r.ok) {
         this.end();
-        this.o.notify(notOpened(RENDERER_WHY[r.reason] ?? 'unknown'));
+        this.o.notify(notOpened(r.reason === 'busy' || r.reason === 'unsupported' ? r.reason : 'unknown'));
         return;
       }
       this.seat = roomSeat(ack) ?? this.seat;
       this.o.overlay()?.start(() => this.quit());
       this.push();
     };
-    // The hosts read the table from the props package they were launched with; the dir only names it, inside that file.
+    // The hosts read the table from the props package they were launched with; the dir only names it.
     if (!this.o.link.sendRoom({ open: join(props, 'interaction', TABLE_ROOM), station: c.station, stage: c.stage }, opened)) {
       refuse('unsupported', 'unsupported');
     }
   };
 
-  /** agentd restarted, or its feed lost events: a table agentd no longer has a game for is closed, and final results kept
-   *  up go down once agentd has no game at all. */
   async reload(): Promise<void> {
     const final = !this.table;
     if (final && !this.o.overlay()?.open) return;
@@ -218,7 +170,6 @@ export class CardTable {
     this.leave();
   }
 
-  /** agentd's game now; null without one or without agentd. */
   private async game(): Promise<Record<string, unknown> | null> {
     try {
       const r = await this.o.get('/play/blackjack'), game = r.status === 200 ? r.body?.game : null;
@@ -228,12 +179,10 @@ export class CardTable {
     }
   }
 
-  /** She was hidden: the renderer drops the room with her. */
   hidden(): void {
     if (this.table || this.o.overlay()?.open) this.leave();
   }
 
-  /** The displays changed: the overlay covers the display under her again and hears her seat in it. */
   screensChanged(): void {
     this.o.overlay()?.place();
     this.push();
@@ -256,7 +205,6 @@ export class CardTable {
     }
   }
 
-  /** Her seat, from her window's points to the overlay's page. */
   private push(): void {
     const overlay = this.o.overlay(), frame = this.o.link.avatarFrame, seat = this.seat;
     if (!overlay?.open || !frame || !seat) return;
@@ -264,7 +212,6 @@ export class CardTable {
     if (head && hand) overlay.seat({ head, hand });
   }
 
-  /** The table went with the renderer or the overlay's page: agentd lets her body go and closes its game's room. */
   private quit(): void {
     void this.o.post('/play/blackjack/leave', {}).then(
       ({ status }) => this.o.log(`FEED room left: the table is gone leave=${status}`),

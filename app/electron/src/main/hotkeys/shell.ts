@@ -4,7 +4,6 @@
 import { current } from '../../common/settings.ts';
 import { shellPlatform } from '../platform/index.ts';
 import { GlobalHotkeys, HOTKEY_IDS, type HotkeyPorts, type SelectionCommand, selectionCommand } from '../../common/desktop-hotkey.ts';
-import type { CmdMode } from '../../common/desktop-layout.ts';
 import type { ContextCapturer } from '../context/capturer.ts';
 
 export interface ShellHotkeysOptions {
@@ -23,7 +22,7 @@ export interface ShellHotkeysOptions {
   /** HostLink.clickThroughAll; `set` also tells the runtime and the desktop state. null or absent without the avatar link. */
   clickThroughAll?: { on(): boolean; set(on: boolean): void } | null;
   /** The desktop panels' command layer; absent, or null, without the panels. */
-  commandRing?(): { readonly cmdMode: CmdMode | null; open(mode: CmdMode): void; close(): void } | null;
+  commandRing?(): { readonly wheelOpen: boolean; open(): void; close(): void } | null;
   /** 按一下说话's press. */
   talk(): void;
   log(line: string): void;
@@ -67,12 +66,12 @@ export function shellHotkeys(o: ShellHotkeysOptions): ShellHotkeys | null {
   register('hotkey_radial_menu', HOTKEY_IDS.radialMenu, () => {
     const ring = o.commandRing?.();
     if (!ring) return;
-    if (ring.cmdMode === 'ring') {
+    if (ring.wheelOpen) {
       o.log('COMMAND_RING source=hotkey action=close');
       return ring.close();
     }
     o.log('COMMAND_RING source=hotkey action=open');
-    ring.open('ring');
+    ring.open();
   });
   if (context) {
     register('hotkey_selection', HOTKEY_IDS.selection, () => {

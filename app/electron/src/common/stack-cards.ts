@@ -1,5 +1,3 @@
-// The voice hint, base model and drop cards the shell raises on the desktop stack as web `StackCard`s, and the main window
-// routes its notifications open.
 import { baseName } from '../../../../protocol/ui-bridge/values.mts';
 import { i18n } from './i18n.ts';
 import { oneOf } from './json.ts';
@@ -8,17 +6,14 @@ import type { VoiceHint } from './push-to-talk.ts';
 type Json = Record<string, unknown>;
 
 export type DropItem = { kind: 'file'; path: string } | { kind: 'url'; url: string } | { kind: 'text'; text: string };
-/** A drop as its card holds it: each file with the handle the shell issued for it (DropHandover.dropped). */
 export type HandedItem = Exclude<DropItem, { kind: 'file' }> | { kind: 'file'; path: string; handle: string };
 
-/** Each value escaped as a URL query keeps it, less `&`, `=`, `+` and `#`. */
 export function mainRoute(path: string, items: [string, string][]): string {
   const query = items.map(([name, value]) => `${name}=${[...value].map((c) => (/[A-Za-z0-9!$'()*,\-./:;?@_~]/.test(c) ? c
     : encodeURIComponent(c))).join('')}`);
   return query.length === 0 ? path : `${path}?${query.join('&')}`;
 }
 
-/** The sessions page's route, on session `id` when given: a hash route without `#`. */
 export function sessionsRoute(id?: string): string {
   return id === undefined ? '/overview?focus=running' : mainRoute('/overview', [['sel', id], ['focus', `task-${id}`]]);
 }
@@ -43,18 +38,13 @@ export function voiceCard(hint: VoiceHint): Json {
 
 export const VOICE_BASE_ID = 'voice-base';
 
-/** What failed, by the first part of agentd's base model failure reason (voice/base_model.py State.reason). */
+/** The first part of agentd's failure reason (voice/base_model.py State.reason). */
 const BASE_FAILURES = ['disk_space', 'download', 'sha256', 'unpack'] as const;
 
-/** The models' download hosts (agentd's `sources`, the helper's `speech.model` source) in words; any other host as is. */
 const BASE_SOURCES: Record<string, string> = { 'huggingface.co': 'Hugging Face', 'github.com': 'GitHub' };
 
-/** `bytes` as 约 2.6 GB, or whole MB under 1 GB. */
 const baseSize = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`);
 
-/** agentd's voice state wire as the card of the base model her voice engine runs from: the ask before its download, its
- *  download, or why it failed; under Breeze without a model (`engine: 'breeze'`) the ask for one; null for any other state,
- *  Breeze without its engine too. */
 export function voiceBaseCard(wire: unknown): Json | null {
   const v = typeof wire === 'object' && wire !== null
     ? wire as { reason?: unknown; fraction?: unknown; bytes_total?: unknown; sources?: unknown } : {};

@@ -1,20 +1,18 @@
-// `desktop.say`: 快速输入's send as agentd's
-// `POST /say`. A refusal because the chat kernel is not ready is `kernel`, another refusal is `rejected`, each with
-// agentd's status and error code for the page to put in words; no answer is `agentd`.
 import { MAX_SAY } from '../../../../protocol/ui-bridge/desktop.mts';
 import { BridgeFailure } from './bridge.ts';
 import type { AgentdApi } from './c6.ts';
+import { parseJson } from './json.ts';
 import type { LookTarget } from './screen-context.ts';
 import { markNow, type TurnMarks } from './turn-marks.ts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 
-export interface SayRequest {
+interface SayRequest {
   text: string; attachWindow: boolean; noMemory: boolean; scopeId?: string; surface?: string;
   quote?: { text: string; app: string | null }; replyTo?: { kind: string; id: string }; lookWindow?: { windowId: number; pid: number };
   readUrl?: string;
 }
 
-export type SayResult = { ok: true } | { ok: false; reason: 'agentd' } | { ok: false; reason: 'rejected'; detail: string } | { ok: false; reason: 'kernel' | 'rejected'; status: number; code?: string };
+type SayResult = { ok: true } | { ok: false; reason: 'agentd' } | { ok: false; reason: 'rejected'; detail: string } | { ok: false; reason: 'kernel' | 'rejected'; status: number; code?: string };
 
 const SURFACES = new Set(['quick_input', 'bubble_reply', 'thought_offer']);
 const ARGS = '{text, attachWindow, noMemory?, scopeId?, surface?, quote?, replyTo?, lookWindow?, readUrl?}';
@@ -58,10 +56,8 @@ export function parseSay(arg: unknown): SayRequest {
   return out;
 }
 
-/** The window an `attachWindow` line goes with. */
 type AttachedWindow = Extract<LookTarget, { window: unknown }>['window'];
 
-/** postSay's body. */
 function sayBody(r: SayRequest, attached?: AttachedWindow): Record<string, unknown> {
   const body: Record<string, unknown> = { text: r.text, source: 'text' };
   if (r.noMemory) body.no_memory = true;
@@ -69,14 +65,13 @@ function sayBody(r: SayRequest, attached?: AttachedWindow): Record<string, unkno
   else if (attached) Object.assign(body, { look: true, look_window: attached });
   if (r.scopeId !== undefined) body.scope_id = r.scopeId;
   if (r.surface !== undefined) body.surface = r.surface;
-  if (r.quote) body.quote = { text: r.quote.text, app: r.quote.app };
-  if (r.replyTo) body.reply_to = { kind: r.replyTo.kind, id: r.replyTo.id };
+  if (r.quote) body.quote = r.quote;
+  if (r.replyTo) body.reply_to = r.replyTo;
   if (r.readUrl !== undefined) body.read_url = r.readUrl;
   return body;
 }
 
-/** POST /say: one Idempotency-Key per say and one retry with it after a dropped connection, so agentd
- *  takes the line at most once. Status 0 when agentd could not be reached twice. */
+/** Resent once with the same Idempotency-Key, so agentd takes the line at most once; status 0 when it was not reached. */
 export async function postSay(request: AgentdApi['text'], body: Record<string, unknown>):
   Promise<{ status: number; body: Record<string, unknown> | null }> {
   const headers = { 'Idempotency-Key': crypto.randomUUID() };
@@ -90,14 +85,9 @@ export async function postSay(request: AgentdApi['text'], body: Record<string, u
   } catch {
     return { status: 0, body: null };
   }
-  try {
-    return { status: reply.status, body: asObject(JSON.parse(reply.body)) };
-  } catch {
-    return { status: reply.status, body: null };
-  }
+  return { status: reply.status, body: asObject(parseJson(reply.body)) };
 }
 
-/** Sends `r` with the window `attached`; `log` gets the `QUICKINPUT web say` line, `marks` the line agentd took. */
 export async function say(r: SayRequest, request: AgentdApi['text'], log: (line: string) => void, marks?: TurnMarks,
   attached?: AttachedWindow): Promise<SayResult> {
   const submitted = markNow();
@@ -108,7 +98,7 @@ export async function say(r: SayRequest, request: AgentdApi['text'], log: (line:
   if ((status === 202 && typeof body?.line_id === 'string') || ((status === 200 || status === 202) && typeof body?.command === 'string')) {
     return { ok: true };
   }
-  // turns.py names the chat kernel (`runtime`) only when that kernel is not ready.
+  // agentd names the chat kernel (`runtime`) only when that kernel is not ready.
   const reason = typeof body?.runtime === 'string' ? 'kernel' : 'rejected';
-  return typeof body?.error === 'string' ? { ok: false, reason, status, code: body.error } : { ok: false, reason, status };
+  return { ok: false, reason, status, ...(typeof body?.error === 'string' && { code: body.error }) };
 }

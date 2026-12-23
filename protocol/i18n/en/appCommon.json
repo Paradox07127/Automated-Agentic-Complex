@@ -49,7 +49,6 @@
   },
   "desktopAction": {
     "quickInputArgs": "quickInput takes {scopeId, files}",
-    "missingArg": "{{action}} is missing its argument",
     "talkArg": "talk takes start or stop",
     "ritual": {
       "working": "The Operator is still working on the last message; please wait",

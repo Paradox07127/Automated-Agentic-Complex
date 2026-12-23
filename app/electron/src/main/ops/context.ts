@@ -182,7 +182,7 @@ export interface OpsContext {
   /** The computer control host; null or absent leaves `computerUse.*` unimplemented. */
   computerUse?: ComputerUseHost | null;
   /** 拖进系统设置 (src/main/grant/guide.ts); null or absent leaves `permissions.guide` unimplemented. */
-  grantGuide?: Pick<GrantGuide, 'open' | 'drops'> | null;
+  grantGuide?: Pick<GrantGuide, 'begin' | 'drops'> | null;
   /** Opens the first-run guide's window or brings it front; null or absent leaves `open_onboarding` unimplemented. */
   openOnboarding?: (() => void) | null;
   /** Quits the app (`app.action('quit')`); null or absent leaves it unimplemented. */

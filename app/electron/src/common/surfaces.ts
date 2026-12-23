@@ -1,13 +1,10 @@
-// Desktop surfaces and pass-through: the platform helper's `screens.list`, `windows.list` and `ax.hit_chain` replies in,
-// the `surfaces`, `surface`, `covered` and `pass_through` contents out. Rects are C3 global points (AppKit's, y up, unless a
-// `HelperY` says otherwise) unless a field says CG (the helper's: main display's top-left origin, y down).
+// Rects are C3 global points unless marked CG (the helper's: y down from the main display's top left).
 import type { HelperY } from './attention.ts';
 import { type Box, boxContains, boxGrow, boxIntersection, boxUnion } from './c3.ts';
 import type { C2a } from './c3.generated.ts';
 import { finite, isObject } from './json.ts';
 import { maxX, maxY, sameRect } from './placement.ts';
 
-/** A 「桌面表面」 window item; `above` only on the attached track. */
 export type SurfaceWindow = NonNullable<C2a['surface']['window']>;
 export type SurfaceUpdate = { track_id: string; state: 'tracking'; window: SurfaceWindow }
   | { track_id: string; state: 'gone'; reason: NonNullable<C2a['surface']['reason']> };
@@ -15,42 +12,31 @@ export type SurfaceUpdate = { track_id: string; state: 'tracking'; window: Surfa
 type Range = [number, number];
 type Point = { x: number; y: number };
 
-/** One helper `window`; `bounds` in CG global points. */
+/** `bounds` are CG. */
 export interface RawWindow { id: number; pid: number; layer: number; alpha: number; bounds: Box }
 
-/** `frame` and `visible` (without the menu bar and the Dock) in global points; `dock`: the Dock or taskbar at the bottom of
- *  this display that does not auto-hide, null without one. */
 export interface SurfaceScreen { displayId: number; frame: Box; visible: Box; dock: Box | null }
 
-/** One read, windows front to back. */
 export interface SurfaceInput {
   windows: RawWindow[];
   excludedPids: ReadonlySet<number>;
   screens: SurfaceScreen[];
-  /** Height of the primary display, for the CG → global flip. */
   mainHeight: number;
-  /** The front app's pid; null when unknown. */
   frontPid: number | null;
-  /** The CG → global y (`helperYFor`). */
   helperY: HelperY;
 }
 
-/** `frame` in global points. */
 interface UnderlayElement { role: string | null; subrole: string | null; frame: Box | null }
 
-// CGRect's semantics: `boxContains` is half-open, `boxIntersection` needs overlap, a null rect is `null`.
 const sameRects = (a: readonly Box[] | null, b: readonly Box[] | null) =>
-  a === b || (a !== null && b !== null && a.length === b.length && a.every((r, i) => sameRect(r, b[i]!)));
-/** CG global bounds → global points. */
+  a === b || (a !== null && b !== null && sameList(a, b, sameRect));
 const flip = (b: Box, mainHeight: number, y: HelperY): Box => ({ x: b.x, y: y(b.y, b.h, mainHeight), w: b.w, h: b.h });
 
-/** A C12 `rect` as a Box; null when it is not one. */
 function helperRect(v: unknown): Box | null {
   if (!isObject(v) || ![v.x, v.y, v.width, v.height].every(finite)) return null;
   return { x: v.x as number, y: v.y as number, w: v.width as number, h: v.height as number };
 }
 
-/** Over `screens.list`: frames in global points, the primary display's height (0 without). */
 export function readScreens(result: Record<string, unknown>, y: HelperY): { screens: SurfaceScreen[]; mainHeight: number } {
   const list = Array.isArray(result.screens) ? result.screens.filter(isObject) : [];
   const mainHeight = helperRect(list.find((s) => s.primary === true)?.frame)?.h ?? 0;
@@ -62,7 +48,6 @@ export function readScreens(result: Record<string, unknown>, y: HelperY): { scre
   return { screens, mainHeight };
 }
 
-/** Over `windows.list`: only id, pid, layer (0 when absent), alpha (1 when absent) and bounds. */
 export function readWindows(result: Record<string, unknown>): RawWindow[] {
   const list = Array.isArray(result.windows) ? result.windows.filter(isObject) : [];
   return list.flatMap((w) => {
@@ -72,7 +57,6 @@ export function readWindows(result: Record<string, unknown>): RawWindow[] {
   });
 }
 
-/** Over `ax.hit_chain`: the hit element and its ancestors, frames in global points. */
 export function readHitChain(result: Record<string, unknown>, mainHeight: number, y: HelperY): UnderlayElement[] {
   const list = Array.isArray(result.chain) ? result.chain.filter(isObject) : [];
   return list.map((e) => {
@@ -82,10 +66,10 @@ export function readHitChain(result: Record<string, unknown>, mainHeight: number
   });
 }
 
-/** Window size limits in points. */
+/** Sizes in points. */
 const SURFACE_LIMITS = { minSize: 80, minSegment: 40, maxWindows: 32, maxSegments: 8 } as const;
 
-export type Presence = { kind: 'listed'; window: SurfaceWindow } | { kind: 'notListed' } | { kind: 'closed' };
+type Presence = { kind: 'listed'; window: SurfaceWindow } | { kind: 'notListed' } | { kind: 'closed' };
 
 const clamp = (a: Range, b: Range): Range | null => {
   const lo = Math.max(a[0], b[0]), hi = Math.min(a[1], b[1]);
@@ -108,15 +92,13 @@ function merge(ranges: Range[]): Range[] {
   return out;
 }
 
-/** Whether `y` leaves the helper's y pointing down (Windows) instead of flipping it up (AppKit's). */
+/** Windows keeps the helper's y pointing down. */
 const keepsDown = (y: HelperY) => y(1, 0, 0) > y(0, 0, 0);
 
-/** The uncovered parts of the top, left and right edges of `f`; `down`: global y points down, so the top line is `f.y`. */
-function surfaceEdges(f: Box, covers: Box[], screens: Box[], down = false): SurfaceWindow['edges'] {
+function surfaceEdges(f: Box, covers: Box[], screens: Box[], down: boolean): SurfaceWindow['edges'] {
   const lines: [SurfaceWindow['edges'][number]['side'], number, Range, boolean][] = [
     ['top', down ? f.y : maxY(f), [f.x, maxX(f)], true], ['left', f.x, [f.y, maxY(f)], false], ['right', maxX(f), [f.y, maxY(f)], false]];
   return lines.flatMap(([side, at, span, horizontal]) => {
-    // The parts of the line on some display, minus every rect in front that reaches the line.
     const across = (r: Box): Range | null => (horizontal ? (r.y <= at && at <= maxY(r) ? [r.x, maxX(r)] : null)
       : (r.x <= at && at <= maxX(r) ? [r.y, maxY(r)] : null));
     let free = screens.map(across).flatMap((r) => (r ? [clamp(r, span)] : [])).filter((r): r is Range => r !== null);
@@ -130,7 +112,6 @@ function surfaceEdges(f: Box, covers: Box[], screens: Box[], down = false): Surf
   });
 }
 
-/** The strips of `frame` outside `visible` (menu bar and Dock). */
 function outsideVisible(frame: Box, visible: Box): Box[] {
   return [{ x: frame.x, y: maxY(visible), w: frame.w, h: maxY(frame) - maxY(visible) },
     { x: frame.x, y: frame.y, w: frame.w, h: visible.y - frame.y },
@@ -138,13 +119,10 @@ function outsideVisible(frame: Box, visible: Box): Box[] {
     { x: maxX(visible), y: frame.y, w: maxX(frame) - maxX(visible), h: frame.h }].filter((r) => r.w > 0 && r.h > 0);
 }
 
-/** The Dock or taskbar seat's `window_id`: above every CG window number and HWND the helper lists; agentd's director
- *  (protocol/ids.json surfaces.dock_window_id) knows it. */
+/** Above every CG window number and HWND; agentd knows it (protocol/ids.json surfaces.dock_window_id). */
 export const DOCK_WINDOW_ID = 2147483647;
 
-/** The band below `s`'s visible frame that its Dock or taskbar stands in, as wide as the Dock (a macOS Dock as its tiles, a
- *  taskbar mostly the display); null unless the Dock's middle is in that band: auto-hidden it keeps no band (or a sliver), on
- *  a side or at the top none at the bottom. `down`: global y points down. */
+/** Null when the Dock's middle is not in the band below the visible frame: auto-hidden, on a side or at the top. */
 function dockSeat(s: SurfaceScreen, down: boolean): Box | null {
   const d = s.dock;
   if (d === null) return null;
@@ -153,41 +131,34 @@ function dockSeat(s: SurfaceScreen, down: boolean): Box | null {
   return band.h > 0 && band.y <= mid && mid <= band.y + band.h ? { x: d.x, y: band.y, w: d.w, h: band.h } : null;
 }
 
-const sameList = <T>(a: readonly T[], b: readonly T[], same: (x: T, y: T) => boolean) =>
+export const sameList = <T>(a: readonly T[], b: readonly T[], same: (x: T, y: T) => boolean = (x, y) => x === y): boolean =>
   a === b || (a.length === b.length && a.every((x, i) => same(x, b[i]!)));
 const sameScreen = (a: SurfaceScreen, b: SurfaceScreen) =>
   a.displayId === b.displayId && sameRect(a.frame, b.frame) && sameRect(a.visible, b.visible) && sameRect(a.dock, b.dock);
 const sameRaw = (a: RawWindow, b: RawWindow) =>
   a.id === b.id && a.pid === b.pid && a.layer === b.layer && a.alpha === b.alpha && sameRect(a.bounds, b.bounds);
-/** Everything of a read `DesktopSurfaces.update` uses. */
 const sameRead = (a: SurfaceInput, b: SurfaceInput) => a.mainHeight === b.mainHeight && a.helperY === b.helperY
   && a.excludedPids.size === b.excludedPids.size && [...a.excludedPids].every((p) => b.excludedPids.has(p))
   && sameList(a.screens, b.screens, sameScreen) && sameList(a.windows, b.windows, sameRaw);
 
-/** Which windows are listed, their generations and uncovered edges. */
 export class DesktopSurfaces {
   private readonly generations = new Map<number, number>();
   private listed = new Set<number>();
   private onScreen = new Set<number>();
-  /** The display of the listed Dock or taskbar seat; null while none is listed. */
   private dockDisplay: number | null = null;
   private last: { input: SurfaceInput; seat: Box | null } | null = null;
-  /** Every listed window, front to back; `windows` is the part a `surfaces` snapshot carries. */
   all: SurfaceWindow[] = [];
-  /** By window id, how each listed window differs from the previous update; unchanged ones are absent. */
   changed = new Map<number, 'new' | 'raised' | 'moved'>();
 
   get windows(): SurfaceWindow[] {
     return this.all.slice(0, SURFACE_LIMITS.maxWindows);
   }
 
-  /** A window id that left the list and comes back gets the next generation. `body`: her body frame; the Dock or taskbar of
-   *  the display her body's middle is on, where it is a seat (`dockSeat`), comes first, in front of every window. */
   update(input: SurfaceInput, body: Box | null = null): void {
     const down = keepsDown(input.helperY);
     const her = body && input.screens.find((s) => boxContains(s.frame, { x: body.x + body.w / 2, y: body.y + body.h / 2 }));
     const seat = her ? dockSeat(her, down) : null;
-    // A read equal to the last one with the same seat leaves every window as it is: `all` keeps its identity.
+    // An equal read keeps `all` the same array, which callers compare by identity.
     if (this.last !== null && (seat && her ? her.displayId : null) === this.dockDisplay && sameRect(seat, this.last.seat)
       && sameRead(this.last.input, input)) {
       if (this.changed.size > 0) this.changed = new Map();
@@ -230,7 +201,6 @@ export class DesktopSurfaces {
     }
   }
 
-  /** Where `id` stands after the last update; tracking is not bound by the snapshot's 32 windows. */
   presence(id: number): Presence {
     const w = this.all.find((x) => x.window_id === id);
     if (w) return { kind: 'listed', window: w };
@@ -238,12 +208,10 @@ export class DesktopSurfaces {
   }
 }
 
-/** Tracking intervals in seconds. `aboveMargin` is in points. `seatInterval`: while a track is attached (she sits on its
- *  window), every 60 Hz link tick, less the timer's whole-millisecond rounding. */
+/** Seconds; `aboveMargin` in points. `seatInterval`: each 60 Hz tick, less the timer's whole-millisecond rounding. */
 export const TRACKING = { snapshotInterval: 0.5, trackInterval: 1 / 30, seatInterval: 0.015, keepalive: 0.1, maxTracks: 4,
   requestsPerSecond: 10, aboveMargin: 40, maxAbove: 8 } as const;
 
-/** One line SurfaceTracking hands out. */
 export type SurfaceMessage = { kind: 'surfaces'; seq: number; windows: SurfaceWindow[] } | { kind: 'surface'; update: SurfaceUpdate };
 
 const gone = (trackId: string, reason: NonNullable<C2a['surface']['reason']>): SurfaceMessage => ({ kind: 'surface', update: { track_id: trackId, state: 'gone', reason } });
@@ -251,8 +219,6 @@ const sameWindow = (a: SurfaceWindow, b: SurfaceWindow) => JSON.stringify(a) ===
 
 interface Track { id: string; windowId: number; generation: number; last: SurfaceWindow; sentAt: number; above: Box[] | null }
 
-/** `seq` resets on reconnect. Poll times are in seconds. `surfaces` are the connection's: its owner updates them on
- *  each read, so the snapshot and every other user of them share window ids and generations. */
 export class SurfaceTracking {
   private readonly surfaces: DesktopSurfaces;
   private tracks: Track[] = [];
@@ -260,7 +226,6 @@ export class SurfaceTracking {
   private requestTimes: number[] = [];
   private seq = 0;
   private lastSnapshot: SurfaceWindow[] | null = null;
-  /** The surfaces' `all` at the last check: while it is the same array the snapshot is too. */
   private checkedAll: SurfaceWindow[] | null = null;
   private polledAt = -Infinity;
   private checkedAt = -Infinity;
@@ -272,22 +237,18 @@ export class SurfaceTracking {
     this.surfaces = surfaces;
   }
 
-  /** The attached `track_id`, tracked or still pending. */
   get attached(): string | null {
     return this.attachedId;
   }
 
-  /** How often the owner reads for the tracks: `seatInterval` while one is attached, else `trackInterval`. */
   get interval(): number {
     return this.attachedId === null ? TRACKING.trackInterval : TRACKING.seatInterval;
   }
 
-  /** The `above` of the attached track's latest `surface`; null while nothing is attached. */
   get attachedAbove(): Box[] | null {
     return this.attachedId === null ? null : this.tracks.find((t) => t.id === this.attachedId)?.above ?? null;
   }
 
-  /** `attach`; an id that is not tracked or pending counts as null. Goes out on the next tick. */
   attach(id: string | null): void {
     const known = id !== null && (this.tracks.some((t) => t.id === id) || this.pending.some((p) => p.id === id)) ? id : null;
     if (known === this.attachedId) return;
@@ -300,12 +261,10 @@ export class SurfaceTracking {
     }
   }
 
-  /** The front app, the Space or the displays changed: poll and check the snapshot on the next tick. */
   refreshSoon(): void {
     this.refresh = true;
   }
 
-  /** `track_surface`; answered on the next tick, or at once with `gone` `too_many`. */
   track(id: string, windowId: number, generation: number | null, now: number): SurfaceMessage[] {
     this.requestTimes = this.requestTimes.filter((t) => now - t < 1);
     if (this.requestTimes.length >= TRACKING.requestsPerSecond || this.tracks.length + this.pending.length >= TRACKING.maxTracks) {
@@ -322,24 +281,19 @@ export class SurfaceTracking {
     if (this.attachedId === id) this.attachedId = null;
   }
 
-  /** Every link tick, after the owner updated the surfaces with any new read; `read` returns that read, null while a
-   *  requested read is pending. `body` is her body frame, null without one. */
   tick(now: number, body: Box | null, read: () => SurfaceInput | null): SurfaceMessage[] {
     const polling = this.refresh || this.attachDue || this.pending.length > 0 || now - this.polledAt >= TRACKING.snapshotInterval
-      // Attached, every tick: the owner's read then goes out on the tick it lands.
       || (this.tracks.length > 0 && (this.attachedId !== null || now - this.polledAt >= TRACKING.trackInterval));
     const out: SurfaceMessage[] = [];
-    let input: SurfaceInput | null = null;
-    const fresh = polling ? read() : null;
-    if (fresh !== null) {
-      input = fresh;
+    const input = polling ? read() : null;
+    if (input !== null) {
       this.polledAt = now;
       if (this.refresh || now - this.checkedAt >= TRACKING.snapshotInterval) {
         this.checkedAt = now;
         if (this.surfaces.all !== this.checkedAll) {
           this.checkedAll = this.surfaces.all;
           const list = this.surfaces.windows;
-          if (this.lastSnapshot === null || list.length !== this.lastSnapshot.length || list.some((w, i) => !sameWindow(w, this.lastSnapshot![i]!))) {
+          if (this.lastSnapshot === null || !sameList(list, this.lastSnapshot, sameWindow)) {
             this.lastSnapshot = list;
             out.push({ kind: 'surfaces', seq: this.seq, windows: list });
             this.seq += 1;
@@ -396,9 +350,6 @@ export class SurfaceTracking {
   }
 }
 
-/** The windows in front of `windowId` in the same read, layer 0, alpha > 0, not
- *  excluded, within `aboveMargin` of `body`, front to back; past `maxAbove`, the pair whose bounding box adds the least
- *  area becomes that box, at the front one's place. */
 function aboveRects(input: SurfaceInput, windowId: number, body: Box | null): Box[] {
   const at = input.windows.findIndex((w) => w.id === windowId);
   if (body === null || at < 0) return [];
@@ -408,7 +359,7 @@ function aboveRects(input: SurfaceInput, windowId: number, body: Box | null): Bo
   return fitOccluders(rects);
 }
 
-/** Fit the display shader's slots while retaining coverage of all foreground windows. */
+/** The display shader has `maxAbove` slots. */
 export function fitOccluders(rects: Box[]): Box[] {
   while (rects.length > TRACKING.maxAbove) {
     let best = { i: 0, j: 1, cost: Infinity };
@@ -425,62 +376,11 @@ export function fitOccluders(rects: Box[]): Box[] {
   return rects;
 }
 
-/** Seconds. `moved`: the points a frame side of the covering window moves to send it again. */
-export const COVER = { enterFraction: 0.15, leaveFraction: 0.05, dwell: 0.3, moved: 16 } as const;
-
-/** Whether the front app's window covers her, from window list reads and her body frame. */
-export class CoverState {
-  covered = false;
-  fraction = 0;
-  /** The covering window while covered; null when the front app has none. */
-  frame: Box | null = null;
-  private since: number | null = null;
-
-  /** One window list read; `body` is her body frame. */
-  update(input: SurfaceInput, body: Box, now: number): 'entered' | 'left' | null {
-    const window = coveringWindow(input);
-    const overlap = window && boxIntersection(window, body);
-    const area = body.w * body.h;
-    this.fraction = overlap === null || area <= 0 ? 0 : overlap.w * overlap.h / area;
-    if (this.covered) this.frame = window;
-    if (!(this.covered ? this.fraction < COVER.leaveFraction : this.fraction >= COVER.enterFraction)) {
-      this.since = null;
-      return null;
-    }
-    const start = this.since ?? now;
-    this.since = start;
-    if (now - start < COVER.dwell) return null;
-    this.since = null;
-    this.covered = !this.covered;
-    this.frame = this.covered ? window : null;
-    return this.covered ? 'entered' : 'left';
-  }
-
-  /** Dragged, hidden, attached, or the screen locked or asleep: nothing is judged, and a cover ends at once. */
-  pause(): 'left' | null {
-    this.since = null;
-    if (!this.covered) return null;
-    this.covered = false;
-    this.frame = null;
-    return 'left';
-  }
-}
-
-/** The front app's frontmost layer 0 window; null when the front app is unknown, is
- *  excluded, or has none. */
-function coveringWindow(input: SurfaceInput): Box | null {
-  const pid = input.frontPid;
-  if (pid === null || input.excludedPids.has(pid)) return null;
-  const w = input.windows.find((x) => x.pid === pid && x.layer === 0);
-  return w ? flip(w.bounds, input.mainHeight, input.helperY) : null;
-}
-
 const INTERACTIVE = new Set(['AXTextField', 'AXTextArea', 'AXComboBox', 'AXButton', 'AXPopUpButton', 'AXMenuButton', 'AXCheckBox',
   'AXRadioButton', 'AXLink', 'AXSlider', 'AXIncrementor', 'AXDisclosureTriangle', 'AXMenuItem', 'AXMenuBarItem', 'AXColorWell',
   'AXDateTimeArea']);
 const BOUNDARIES = new Set(['AXWindow', 'AXApplication', 'AXWebArea']);
 
-/** `chain` is the hit element, then its ancestors. */
 export function firstInteractive(chain: UnderlayElement[]): UnderlayElement | null {
   for (const e of chain) {
     if (e.role !== null && BOUNDARIES.has(e.role)) return null;
@@ -492,17 +392,12 @@ export function firstInteractive(chain: UnderlayElement[]): UnderlayElement | nu
 /** Seconds. */
 const PASS_THROUGH = { probeInterval: 0.05, refreshAfter: 0.5, maxAge: 2, maxEntries: 8, refusedInterval: 60 } as const;
 
-/** Cached frames of the user's controls under her body, each with the time it was last probed. */
 export class PassThroughCache {
   private entries: { frame: Box; probedAt: number }[] = [];
   private framesOf: { frame: Box; probedAt: number }[] | null = null;
   private frames: Box[] = [];
   private lastProbeAt = -Infinity;
   private refused = false;
-
-  contains(p: Point, now: number): boolean {
-    return this.entries.some((e) => now - e.probedAt < PASS_THROUGH.maxAge && boxContains(e.frame, p));
-  }
 
   needsProbe(p: Point, now: number): boolean {
     if (now - this.lastProbeAt < (this.refused ? PASS_THROUGH.refusedInterval : PASS_THROUGH.probeInterval)) return false;
@@ -511,9 +406,7 @@ export class PassThroughCache {
     return entry === undefined || now - entry.probedAt >= PASS_THROUGH.refreshAfter;
   }
 
-  /** `element` is the interactive element at `p`, or null when there is none; `refused` when the helper lacks the grant,
-   *  which spaces probes `refusedInterval` apart until one answers. */
-  record(p: Point, element: UnderlayElement | null, now: number, refused = false): void {
+  record(p: Point, element: UnderlayElement | null, now: number, refused: boolean): void {
     this.lastProbeAt = now;
     this.refused = refused;
     this.entries = this.entries.filter((e) => !boxContains(e.frame, p));
@@ -527,7 +420,7 @@ export class PassThroughCache {
     if (!this.entries.every(live)) this.entries = this.entries.filter(live);
   }
 
-  /** The same array until `record` or `expire` changes the entries. */
+  /** The same array until the entries change. */
   get rects(): Box[] {
     if (this.framesOf !== this.entries) {
       this.framesOf = this.entries;
@@ -537,7 +430,6 @@ export class PassThroughCache {
   }
 }
 
-/** The cursor is near her capsules, in the capsules' space. */
 export function nearCapsules(p: Point, bounds: Box | null, margin: number, near: number): boolean {
   return bounds !== null && boxContains(boxGrow(bounds, margin + near), p);
 }

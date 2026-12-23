@@ -121,7 +121,7 @@ export function permissionsOps(ctx: OpsContext): Ops {
       // A list that takes no drop offers the app under its + only after the app asked.
       if (!ctx.grantGuide.drops) await helperRequest(ctx, kind);
       await openSettings(ctx, kind, false);
-      return ctx.grantGuide.open(kind as DragGrantKind, { x: r!.x as number, y: r!.y as number, width: r!.width as number, height: r!.height as number });
+      return ctx.grantGuide.begin(kind as DragGrantKind, { x: r!.x as number, y: r!.y as number, width: r!.width as number, height: r!.height as number });
     },
     'permissions.openSettings': async ([pane]) => {
       if (typeof pane !== 'string' || !(PERMISSION_KINDS.includes(pane as PermissionKind) || pane === 'loginItems')) {

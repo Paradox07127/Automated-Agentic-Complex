@@ -1,9 +1,6 @@
-// Where she is for the desktop panels: raw body samples from C3 `hit_capsules` and her `placement`
-// turned into the follow phases and the box the panels follow. Rects are in the placement space (y up); times in seconds.
 import { contains, maxX, maxY, midX, midY, offset, type Rect, sameRect, type ScreenInfo } from './placement.ts';
 
 export interface AnchorInput {
-  /** Her capsules' bounds; null without them. */
   body: Rect | null;
   bodyAt: number | null;
   hidden: boolean;
@@ -11,33 +8,23 @@ export interface AnchorInput {
   dragging: boolean;
   now: number;
   screens: ScreenInfo[];
-  /** `placementBox` of her last C3 `placement`; null before one. */
   placement: Rect | null;
-  /** Her character and appearance; a change forgets the extents learned from her capsules. */
   figure: string | null;
-  /** The host's box over every visible mesh of hers, sent with `body`; null when the host left it out. */
   visual: Rect | null;
-  /** Her head capsule's disc, sent with `body`; null or left out when the renderer sends none. */
   head?: Rect | null;
 }
 
 export type DockPhase = 'hidden' | 'fullscreen' | 'offscreen' | 'stale';
 type AnchorPhase = 'settled' | 'moving' | 'dragging' | { docked: DockPhase };
 
-export interface AnchorSnapshot {
+interface AnchorSnapshot {
   phase: AnchorPhase;
   body: Rect | null;
-  /** Where panels follow: her body column on her placement, or without one the body once it stopped. */
   settledBody: Rect | null;
-  /** Her head top on `settledBody`'s top edge, as a rect of no size. */
   head: Rect | null;
   screen: ScreenInfo | null;
   lastScreen: ScreenInfo | null;
-  /** Her anchor, what her column's extents came from and her posture; null without a placement. */
-  column: { anchor: { x: number; y: number }; source: 'visual' | 'capsules' | 'placement'; posture: Posture } | null;
-  /** Her head capsule's disc from her last fresh sample; null when that sample had none. */
   liveHead: Rect | null;
-  /** No fresh sample for `STALE`, short of `STALE_DOCK`: the panels hold where they are. */
   stalled: boolean;
 }
 
@@ -45,7 +32,7 @@ interface Extents { lo: number; hi: number; top: number }
 type Posture = 'standing' | 'seated' | 'lying';
 
 const SETTLE = 0.3;
-/** In points, as are `FOLLOW_STEP` and `walkStep`'s floor. */
+/** Points, as are `FOLLOW_STEP` and `walkStep`'s floor; the times are seconds. */
 const DEAD_ZONE = 1.5;
 const SWAY_SETTLE = 1;
 const FOLLOW_STEP = 24;
@@ -59,13 +46,11 @@ const VISUAL_PADDING = 24;
 const LOW_TOP = 0.7;
 const POSTURE_HOLD = 0.5;
 
-
-/** C3 `placement`: the render's 540 × 780 pt at `scale` 1, bottom-centred on the anchor (her feet). */
+/** The render is 540 × 780 points at `scale` 1, bottom-centred on her feet. */
 export function placementBox(x: number, y: number, scale: number): Rect {
   return { x: x - 270 * scale, y, w: 540 * scale, h: 780 * scale };
 }
 
-/** Her body column on the placement box `p`: the median extents around her anchor at `p`'s scale, each side clamped. */
 function column(p: Rect, extents: Extents[]): Rect {
   if (extents.length === 0) return p;
   const median = (v: number[]) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)]!;
@@ -75,15 +60,12 @@ function column(p: Rect, extents: Extents[]): Rect {
   return { x: midX(p) + lo * s, y: p.y, w: (hi - lo) * s, h: median(extents.map((e) => e.top)) * s };
 }
 
-/** On a display of `unit` placement units a point. */
-export function walkStep(height: number, unit = 1): number { return Math.max(12 * unit, 0.03 * height); }
+function walkStep(height: number, unit: number): number { return Math.max(12 * unit, 0.03 * height); }
 
-/** The largest edge shift between two boxes. */
 export function shift(a: Rect, b: Rect): number {
   return Math.max(Math.abs(a.x - b.x), Math.abs(maxX(a) - maxX(b)), Math.abs(a.y - b.y), Math.abs(maxY(a) - maxY(b)));
 }
 
-/** From `b` to `a`, on each axis the shift both its edges share, with its sign. */
 function rootDelta(a: Rect, b: Rect): { dx: number; dy: number } {
   const shared = (d0: number, d1: number) => (d0 * d1 > 0 ? (d0 > 0 ? Math.min(d0, d1) : Math.max(d0, d1)) : 0);
   return { dx: shared(a.x - b.x, maxX(a) - maxX(b)), dy: shared(a.y - b.y, maxY(a) - maxY(b)) };
@@ -94,7 +76,6 @@ function rootShift(a: Rect, b: Rect): number {
   return Math.max(Math.abs(d.dx), Math.abs(d.dy));
 }
 
-/** Turns raw body samples into the follow phases; feed it every tick. */
 export class AnchorTracker {
   private motion: 'settled' | 'moving' | 'dragging' = 'settled';
   private body: Rect | null = null;
@@ -120,10 +101,8 @@ export class AnchorTracker {
   private nextPosture: { posture: Posture; since: number } | null = null;
   private liveHead: Rect | null = null;
   private readonly pixelsPerDip: (screen: ScreenInfo) => number;
-  /** Placement units per point on the display under her feet, for this update. */
   private unit = 1;
 
-  /** `pixelsPerDip` is a display's placement units per point. */
   constructor(pixelsPerDip: (screen: ScreenInfo) => number) {
     this.pixelsPerDip = pixelsPerDip;
   }
@@ -213,7 +192,7 @@ export class AnchorTracker {
       this.boxBody = this.body;
       this.headDX = midX(this.placement) - c.x;
     }
-    // A flight brings no placement: settled up there, her column goes with her root until she comes down.
+    // A flight brings no placement: her column goes with her root until she comes down.
     if (refresh || this.motion === 'dragging') {
       this.grounded = null;
     } else if (sample && this.placement && this.box) {
@@ -237,11 +216,9 @@ export class AnchorTracker {
     }
     const settledBody = this.box ?? this.settled;
     const pl = this.placement;
-    const placedColumn = pl && { anchor: { x: midX(pl), y: pl.y }, posture: this.posture,
-      source: this.visualSamples[this.posture] ? 'visual' as const : this.samples[this.posture] ? 'capsules' as const : 'placement' as const };
     const head = settledBody && { x: settledBody.x + (this.box === null ? settledBody.w / 2 : this.headDX), y: maxY(settledBody), w: 0, h: 0 };
     const on = (x: number, y: number) => input.screens.find((s) => contains(s.frame, x, y)) ?? null;
-    // Her feet on a screen keep her on it when her head is not: a bad visual sample can lift her column past its top.
+    // Her feet count when her head is off screen: a bad visual sample can lift her column past the top.
     const herScreen = (head && on(head.x, head.y)) ?? (pl && on(midX(pl), pl.y));
     if (herScreen) this.lastScreenId = herScreen.id;
     const lastScreen = this.lastScreenId === null ? null : input.screens.find((s) => s.id === this.lastScreenId) ?? null;
@@ -254,7 +231,7 @@ export class AnchorTracker {
     else if (!herScreen) phase = { docked: 'offscreen' };
     else phase = this.motion;
     const stalled = typeof phase !== 'object' && this.lastFreshAt !== null && now - this.lastFreshAt >= STALE;
-    return { phase, body: this.body, settledBody, head, screen, lastScreen, column: placedColumn, liveHead: this.liveHead, stalled };
+    return { phase, body: this.body, settledBody, head, screen, lastScreen, liveHead: this.liveHead, stalled };
   }
 
   private postureOf(b: Rect, p: Rect): Posture {
