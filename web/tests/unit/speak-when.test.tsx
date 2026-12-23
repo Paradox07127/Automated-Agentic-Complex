@@ -6,7 +6,7 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { demoNative } from '../../src/mock/settings';
 import type { ProactiveSettings, QuietRange } from '../../src/pages/settings/api';
 import { ProactiveRows } from '../../src/pages/settings/groups/SpeakWhen';
-import { SettingsHost } from './settingsHarness';
+import { SettingsHost, type SettingsHostProps } from './settingsHarness';
 import type { Native } from '../../src/pages/settings/native';
 
 // Publishes a read as soon as it is answered, so an `act` sees it.
@@ -18,7 +18,7 @@ let quiet: { enabled: boolean; ranges: QuietRange[] };
 let request: MockInstance<AgenticComplexBridge['agentd']['request']>;
 
 /** Saved config.json values before the page opens. */
-async function start(mute: boolean, speakUp: boolean) {
+async function start(mute: boolean, speakUp: boolean, over: Partial<SettingsHostProps> = {}) {
   native = { ...native, saved: { ...native.saved, mute, speakUp, proactive: 'balanced' } };
   const real = window.agenticComplex!.agentd.request.bind(window.agenticComplex!.agentd);
   request = vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation(async (method, path, body) => {
@@ -28,7 +28,7 @@ async function start(mute: boolean, speakUp: boolean) {
     }
     return { status: 200, body: { quiet_enabled: quiet.enabled, quiet_ranges: quiet.ranges } } as never;
   });
-  render(<SettingsHost native={native}><ProactiveRows /></SettingsHost>);
+  render(<SettingsHost native={native} {...over}><ProactiveRows /></SettingsHost>);
   // The quiet hours read lands.
   await act(async () => {});
   return screen.getByRole('radiogroup', { name: '主动交互' });
@@ -70,6 +70,12 @@ describe('a level and the rows under it', () => {
     await start(false, false);
     await click(screen.getByRole('switch', { name: '免打扰时段' }));
     expect(request).toHaveBeenCalledWith('PUT', '/proactive/settings', { quiet_enabled: false }, undefined);
+  });
+
+  it('takes a link to 免打扰时段 to the row above while agentd is off and cannot say the hours', async () => {
+    const goRow = vi.fn();
+    await start(false, true, { hl: 'quiet_hours', agentdOff: true, goRow });
+    expect(goRow).toHaveBeenCalledWith('speakWhen');
   });
 
   it('adds, edits and deletes ranges, sending the whole list each time; the last one cannot be deleted', async () => {

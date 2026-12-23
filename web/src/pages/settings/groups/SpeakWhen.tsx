@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
@@ -13,7 +13,7 @@ const ASKED = 'asked';
 /** One question over 主动发言 and 主动交互频率: 仅响应对话 writes the first off, a level keeps it on. */
 export function ProactiveRows() {
   const { t } = useTranslation('settingsGroups');
-  const { model, ro, agentdOff, native } = useSettings();
+  const { model, ro, hl, agentdOff, goRow, native } = useSettings();
   const disabled = ro || agentdOff;
   const ps = useProactiveSettings();
   const c = useControls();
@@ -23,6 +23,11 @@ export function ProactiveRows() {
   const speakUp = model.value('speakUp');
   const read = speakUp !== undefined;
   const chosen = speakUp ? String(level) : ASKED;
+  // A link to 免打扰时段 lands on this row while the hours cannot be read and their row is not drawn.
+  const hoursGone = ps.failed || agentdOff;
+  useEffect(() => {
+    if (hl === 'quiet_hours' && hoursGone) goRow('speakWhen');
+  }, [hl, hoursGone, goRow]);
 
   // One pick at a time. The control stays on meanwhile: turning it off would drop the keyboard's focus.
   const saving = useRef(false);
