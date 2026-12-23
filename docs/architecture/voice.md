@@ -37,17 +37,17 @@ Breeze 也可以跑在用户自己运行的 Breeze 服务上（官方 Breeze-TTS
 
 - 下载：只在路由 `POST /voice/models/download` 要求时开始；agentd 在下载途中停下的，下次启动且语音插件开着时接着下（`voice-models/breeze/downloading` 记着是哪个模型，取消即删），别的时候不会自动下载。下载和导入共用一个任务位置，同一时间只跑一个；另一个在跑时两者都答 `409 busy`。来源由设置 `voice_model_source` 选：`huggingface`、`hf_mirror`（hf-mirror.com），`auto`（默认）在 5 秒内 Hugging Face 答了 HEAD 就用它，否则用镜像。地址钉在目录里的提交上。先查磁盘空间；断点续传，`POST /voice/models/cancel` 停下时保留未完成的部分。下完后算一次 sha256，不符就删掉文件，失败原因 `sha_mismatch`；其余原因是 `disk_space`、`download`、`error:<异常类型>`。
 - 导入：`POST /voice/models/import` 在后台复制一个非空 `.gguf` 文件，原文件不动，id 是 `imported-<8 位十六进制>`。它立刻答 `202 {"job": ...}`，任务状态是 `importing`，进度和下载一样从 `GET /voice/models` 读。能克隆就用 APFS 克隆，否则分块复制。复制前查磁盘空间（不够时失败原因是 `disk_space`）；`POST /voice/models/cancel` 停下时删掉复制了一半的文件。不校验 sha256，估计内存是文件大小加余量（macOS 0.5 GiB，Windows 1.3 GiB）。
-- 选用和删除：第一个装好的模型自动成为当前模型；`POST /voice/models/activate` 换当前模型，`DELETE /voice/models/<id>` 删除：删当前模型时先让它不再是当前模型、等进程停下放开文件，再删目录，目录删完才从 `models.json` 去掉这一条；有文件删不掉（Windows 上文件正被打开）时这一条留着，答 `500 delete_incomplete`。换当前模型、装好第一个模型和删除依次进行，进程换用模型的顺序与 `models.json` 的写入顺序相同。换角色或换模型重建声音时，旧声音关闭：它正在说和排着的句子被切掉，进程不再启动。`DELETE /voice/base` 和 `DELETE /voice/base/old/<version>` 有文件删不掉时同样答 `500 delete_incomplete`。每次当前模型变化，agentd（`daemon/start_voice.py` 的 `follow_breeze_model`）让在跑的 Breeze 换用新模型，或在没有模型时重建为只出文字。
+- 选用和删除：第一个装好的模型自动成为当前模型；`POST /voice/models/activate` 换当前模型，`DELETE /voice/models/<id>` 删除：删当前模型时先让它不再是当前模型、等进程停下放开文件，再删目录，目录删完才从 `models.json` 去掉这一条；有文件删不掉（Windows 上文件正被打开）时这一条留着，答 `500 delete_incomplete`。换当前模型、装好第一个模型和删除依次进行，进程换用模型的顺序与 `models.json` 的写入顺序相同。换角色或换模型重建声音时，旧声音关闭：它正在说和排着的句子被切掉，进程不再启动。`DELETE /voice/base` 有文件删不掉时同样答 `500 delete_incomplete`。每次当前模型变化，agentd（`daemon/start_voice.py` 的 `follow_breeze_model`）让在跑的 Breeze 换用新模型，或在没有模型时重建为只出文字。
 - `GET /voice/models` 回目录里的和导入的模型、下载进度和当前模型。
 
 ### GPT-SoVITS 底模
 
-本机 gsv.cpp（`gsv_cpp`）跑在共用底模上，它的下载和校验见 [agentd](agentd.md)。设置「功能 › 语音合成」的「管理模型」不论选哪个引擎都列出两组：Breeze 模型，和 GPT-SoVITS 底模的当前版本与旧版本；「模型下载来源」两组共用。
+本机 gsv.cpp（`gsv_cpp`）跑在共用底模上，它的下载和校验见 [agentd](agentd.md)。设置「功能 › 语音合成」的「管理模型」不论选哪个引擎都列出两组：Breeze 模型，和 GPT-SoVITS 底模的当前版本；「模型下载来源」两组共用。
 
-- `GET /voice/base` 回 `{state, fraction, bytes_done, bytes_total, reason, version, in_use, old}`：`bytes_total` 在 `absent` 时只算缺的文件，其余时候是底模的总大小，`version` 是清单版本，`in_use` 在当前引擎是 `gsv_cpp` 时为真，`old` 是 `<支持目录>/voice-base/` 下其他版本目录的 `[{version, bytes}]`（app 换了新版清单后旧目录留着，`bytes` 是其中文件的大小之和）。
+- `GET /voice/base` 回 `{state, fraction, bytes_done, bytes_total, reason, version, in_use}`：`bytes_total` 在 `absent` 时只算缺的文件，其余时候是底模的总大小，`version` 是清单版本，`in_use` 在当前引擎是 `gsv_cpp` 时为真。
 - `DELETE /voice/base` 删掉当前版本的目录；下载或导入在跑时答 `409 busy`。`gsv_cpp` 在跑时先让底模读作缺失，再像删当前 Breeze 模型那样重建声音，旧进程随之停下（Windows 删不了打开着的文件），然后才删文件；之后回复只出文字，直到重新下载或导入。
-- `DELETE /voice/base/old/<version>` 删一个旧版本目录；不是单纯的目录名答 `400 invalid_payload`，是当前版本答 `409 current`，不存在答 `404 unknown_version`。
-- 两条删除都回删除后的 `GET /voice/base`。替换是先删再导入或下载：导入本来就只复制缺的或大小不对的文件。
+- app 换了新版清单后，新版的文件都核对过时 agentd 删掉 `<支持目录>/voice-base/` 下旧版本的目录（只删有校验记录的）。
+- 删除回删除后的 `GET /voice/base`。替换是先删再导入或下载：导入本来就只复制缺的或大小不对的文件。
 
 ### 参考音
 

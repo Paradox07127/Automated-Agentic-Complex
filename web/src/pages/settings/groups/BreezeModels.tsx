@@ -10,7 +10,7 @@ import { PLUGIN_TABLE_KEY } from '../../../shell/pluginTable';
 import type { VisualStateKey } from '../../../domain/states';
 import { downloadSize } from '../../../domain/voiceState';
 import type { WireVoiceBase, WireVoiceBaseModel, WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../../../domain/wire';
-import i18next, { intlLocale } from '../../../i18n';
+import i18next from '../../../i18n';
 import { Btn, Fold, Menu, SecHead, StatusTag } from '../../../ui';
 import { failure } from '../api';
 import { useControls } from '../controls';
@@ -121,25 +121,10 @@ export function useVoiceBase(on: boolean) {
           return importFolder();
         }, failed('services.baseModel.deleteFailed')),
     });
-  const removeOld = (o: WireVoiceBaseModel['old'][number]) =>
-    model.ask({
-      title: t('services.baseModel.deleteOldTitle', { version: oldTitle(o) }),
-      danger: true,
-      note: t('services.baseModel.deleteOldNote', { size: downloadSize(o.bytes) }),
-      confirmLabel: t('common:actions.delete'),
-      onConfirm: () => del<WireVoiceBaseModel>(`/voice/base/old/${seg(o.version)}`).then(took, failed('services.baseModel.deleteFailed')),
-    });
-  return { base: q.data ?? null, failed: q.isError, read: () => void q.refetch(), retry, cancel, importFolder, remove, replace, removeOld };
+  return { base: q.data ?? null, failed: q.isError, read: () => void q.refetch(), retry, cancel, importFolder, remove, replace };
 }
 
 export type VoiceBase = ReturnType<typeof useVoiceBase>;
-
-/** An old base version in plain words: its family from the id (gsv-v5-0c1d2e3 → v5) and the day its directory was last written. */
-const oldTitle = (o: WireVoiceBaseModel['old'][number]): string =>
-  i18next.t('settingsGroups:services.baseModel.oldTitle', {
-    family: o.version.match(/v\d+/)?.[0] ?? o.version,
-    date: new Intl.DateTimeFormat(intlLocale(), { month: 'short', day: 'numeric' }).format(o.modified * 1000),
-  });
 
 function BaseRows({ v, base: x, estimate, disabled }: { v: VoiceBase; base: WireVoiceBaseModel; estimate: string | null; disabled: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
@@ -197,28 +182,6 @@ function BaseRows({ v, base: x, estimate, disabled }: { v: VoiceBase; base: Wire
           )
         }
       />
-      {x.old.length > 0 && (
-        <Fold label={t('services.baseModel.old')} count={x.old.length}>
-          {x.old.map((o) => (
-            // SetRow's title is text only, so the full id rides on a wrapper.
-            <div key={o.version} title={o.version}>
-              <SetRow
-                id={`voiceBaseOld_${o.version}`}
-                title={oldTitle(o)}
-                indent
-                control={
-                  <>
-                    <span className={styles.meta}>{downloadSize(o.bytes)}</span>
-                    <Btn size="sm" disabled={disabled} disabledReason={off} onClick={() => v.removeOld(o)}>
-                      {t('common:actions.delete')}
-                    </Btn>
-                  </>
-                }
-              />
-            </div>
-          ))}
-        </Fold>
-      )}
     </>
   );
 }

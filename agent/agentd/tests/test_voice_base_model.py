@@ -349,14 +349,19 @@ class BaseModelTest(unittest.TestCase):
         (model.root / "config.json").unlink()
         self.assertEqual((self.model().state().name, self.model().missing_bytes()), ("absent", len(self.blobs["config.json"])))
 
-    def test_another_spelling_of_the_current_version_is_not_deleted_as_old(self):
+    def test_an_earlier_version_goes_once_the_current_one_is_ready_and_nothing_else(self):
         model = self.model()
-        model.root.mkdir(parents=True)
-        (model.root / "model.bin").write_bytes(b"x")
-        if not (model.root.parent / model.root.name.upper()).exists():
-            self.skipTest("the temporary directory's filesystem is case-sensitive")
-        self.assertRaises(ValueError, model.delete_old, model.root.name.upper())
-        self.assertTrue((model.root / "model.bin").exists())
+        old, own = model.root.parent / "v0", model.root.parent / "my-files"
+        for folder, name in ((old, base_model.MARKER), (old, "voices/a.bin"), (own, "note.txt")):
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_bytes(b"x")
+        model.resume()
+        self.assertTrue((old / "voices/a.bin").exists(), "the current version is not whole yet")
+        model.start()
+        self.assertEqual(self.finish(model).name, "ready")
+        until(self, lambda: not old.exists())
+        self.assert_files(model)
+        self.assertTrue((own / "note.txt").exists())
 
 
 if __name__ == "__main__":

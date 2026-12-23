@@ -38,9 +38,6 @@ class FakeBase:
         if self.on_change is not None:
             self.on_change()
 
-    def old(self):
-        return []
-
     def missing_bytes(self):
         return 100
 
@@ -123,7 +120,7 @@ class Processes:
 
 
 class ServerBaseManageTest(FeedServerCase):
-    """DELETE /voice/base and /voice/base/old/<version> on a base model on disk."""
+    """DELETE /voice/base on a base model on disk."""
 
     def setUp(self):
         super().setUp()
@@ -137,9 +134,6 @@ class ServerBaseManageTest(FeedServerCase):
         self.addCleanup(self.opener.release.set)
         self.base = BaseModel(root, REAL, opener=self.opener, free_space=lambda path: 1 << 40)
         self.server.gsv_base = self.base
-        self.old = support_dir / "voice-base" / "v0"
-        self.old.mkdir()
-        (self.old / "x.bin").write_bytes(b"x" * 12)
 
     request = support.request
 
@@ -161,11 +155,9 @@ class ServerBaseManageTest(FeedServerCase):
     def test_a_delete_that_leaves_files_answers_delete_incomplete(self):
         from voice import base_model
         with mock.patch.object(base_model.shutil, "rmtree", side_effect=PermissionError(13, "in use")):
-            current = self.request("DELETE", "/voice/base")
-            old = self.request("DELETE", "/voice/base/old/v0")
-        self.assertEqual([(status, body.get("error")) for status, body in (current, old)],
-                         [(500, "delete_incomplete")] * 2)
-        self.assertTrue((self.base.root / "a.bin").exists() and self.old.exists())
+            status, body = self.request("DELETE", "/voice/base")
+        self.assertEqual((status, body.get("error")), (500, "delete_incomplete"))
+        self.assertTrue((self.base.root / "a.bin").exists())
 
 
 if __name__ == "__main__":

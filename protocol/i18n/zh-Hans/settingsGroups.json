@@ -900,14 +900,10 @@
       "verifying": "核对中",
       "replace": "替换",
       "more": "更多",
-      "old": "旧版本",
       "deleteTitle": "删除 GPT-SoVITS 底模 {{version}}？",
       "deleteInUse": "当前正在使用该底模。删除后{{ta}}将仅以文字回复，直至重新下载或导入。",
       "replaceTitle": "替换 GPT-SoVITS 底模 {{version}}？",
       "replaceNote": "将先删除现有文件，再从所选文件夹重新导入。",
-      "deleteOldTitle": "删除旧版本 {{version}}？",
-      "deleteOldNote": "将释放约 {{size}} 磁盘空间。旧版本删除后不可重新下载，当前版本不受影响。",
-      "oldTitle": "{{family}} │ {{date}}",
       "deleteFailed": "删除底模失败：{{error}}"
     },
     "unsaved": "未保存"

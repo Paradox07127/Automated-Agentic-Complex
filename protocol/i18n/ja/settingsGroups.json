@@ -900,14 +900,10 @@
       "verifying": "確認中",
       "replace": "置き換え",
       "more": "その他",
-      "old": "旧バージョン",
       "deleteTitle": "GPT-SoVITS ベースモデル {{version}} を削除しますか？",
       "deleteInUse": "使用中のベースモデルです。削除すると、再ダウンロードまたはインポートするまで文字だけで返答します。",
       "replaceTitle": "GPT-SoVITS ベースモデル {{version}} を置き換えますか？",
       "replaceNote": "今のファイルを削除してから、選んだフォルダからインポートします。",
-      "deleteOldTitle": "旧バージョン {{version}} を削除しますか？",
-      "deleteOldNote": "約 {{size}} のディスク容量が空きます。旧バージョンは再ダウンロードできません。現在のバージョンはそのまま残ります。",
-      "oldTitle": "{{family}} │ {{date}}",
       "deleteFailed": "ベースモデルを削除できませんでした：{{error}}"
     },
     "unsaved": "未保存"

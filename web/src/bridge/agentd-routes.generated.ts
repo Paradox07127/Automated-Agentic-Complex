@@ -132,7 +132,6 @@ export interface VoiceBaseResponse {
   reason: string | null;
   version: string;
   in_use: boolean;
-  old: Array<{ version: string; bytes: number; modified: number }>;
 }
 
 /** protocol/C6-agentd-api/schemas/voice-models.json */
@@ -3580,7 +3579,6 @@ export interface AgentdResponses {
   'DELETE /sessions/:session_id': DeletedResponse;
   'DELETE /voice/models/:model_id': VoiceModelsResponse;
   'DELETE /voice/base': VoiceBaseResponse;
-  'DELETE /voice/base/old/:version': VoiceBaseResponse;
   'DELETE /characters/:character_id/voice/references/:clip_id': CharacterVoiceBreezeSavedResponse;
 }
 

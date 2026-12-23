@@ -226,20 +226,6 @@ class SpeechMixin:
             return self.json(500, _incomplete(error))
         self._base_reply(base)
 
-    def _voice_base_delete_old(self, version):
-        base = self.server.gsv_base
-        if version == base.manifest.version:
-            return self.json(409, {"error": "current"})
-        try:
-            base.delete_old(version)
-        except ValueError:
-            return self.json(400, {"error": "invalid_payload"})
-        except FileNotFoundError:
-            return self.json(404, {"error": "unknown_version"})
-        except OSError as error:
-            return self.json(500, _incomplete(error))
-        self._base_reply(base)
-
     def _voice_test(self, body):
         relay, voice = self.server.speech, self.server.voice
         url = self.server.tts_urls.get("tts_openai")

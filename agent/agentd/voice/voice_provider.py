@@ -217,14 +217,14 @@ class EngineVoice:
 
 
 def base_wire(base, in_use):
-    """GET /voice/base body. in_use: whether the running engine runs from base; old: the versions an earlier manifest
-    left beside it. bytes_total: what a download brings while the model is absent, else its size."""
+    """GET /voice/base body. in_use: whether the running engine runs from base; bytes_total: what a download brings while
+    the model is absent, else its size."""
     state = base.state()
     total = base.missing_bytes() if state.name == "absent" else sum(f.bytes for f in base.manifest.files)
     fraction = 1.0 if state.name == "ready" else state.fraction
     return {"state": state.name, "fraction": fraction, "bytes_done": None if fraction is None else round(fraction * total),
             "bytes_total": total, "reason": state.reason, "version": base.manifest.version,
-            "in_use": in_use, "old": base.old()}
+            "in_use": in_use}
 
 
 # (root, manifest) -> the one BaseModel there: a provider rebuilt on a character switch sees the running download.

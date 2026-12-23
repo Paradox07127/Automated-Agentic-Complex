@@ -141,15 +141,6 @@ def _remove_tree(path):
         shutil.rmtree(path)
 
 
-def _tree_bytes(path):
-    """The sizes of the regular files under path, reached through no link."""
-    total = 0
-    for top, dirs, names in os.walk(path):
-        dirs[:] = [d for d in dirs if _real_dir(Path(top) / d)]
-        total += sum(info.st_size for info in (os.lstat(Path(top) / n) for n in names) if stat.S_ISREG(info.st_mode))
-    return total
-
-
 def _candidates(folder, files):
     """{f: [path, ...]} of the regular files under folder, at most IMPORT_DEPTH directory levels down and reached
     through no link, whose basename and size are f's."""
@@ -217,13 +208,15 @@ class BaseModel:
         if self._worker.left() is not None:
             self.start()
         else:
-            self._drop_retired()
+            self._drop_old()
 
-    def _drop_retired(self):
-        """Removes RETIRED's files once every file in use is there."""
+    def _drop_old(self):
+        """Removes RETIRED's files and the versions earlier manifests left beside root, once every file in use is there."""
         if self.state().name != "ready":
             return
-        for path in self.retired():
+        versions = [marker.parent for marker in self.root.parent.glob(f"*/{MARKER}")
+                    if not os.path.samefile(marker.parent, self.root)]
+        for path in self.retired() + versions:
             try:
                 _remove_tree(path)
             except OSError as error:
@@ -250,31 +243,9 @@ class BaseModel:
             _remove_tree(self.root)
         return True
 
-    def old(self):
-        """[{"version", "bytes", "modified"}] of the other version directories beside root, which an earlier manifest left;
-        modified: the directory's mtime in epoch seconds."""
-        try:
-            entries = sorted(self.root.parent.iterdir())
-        except FileNotFoundError:
-            return []
-        return [{"version": path.name, "bytes": _tree_bytes(path), "modified": int(os.lstat(path).st_mtime)} for path in entries
-                if path.name != self.root.name and _NAME.fullmatch(path.name) and _real_dir(path)]
-
-    def delete_old(self, version):
-        """Removes the version directory beside root; ValueError when version is no plain name or root's own,
-        FileNotFoundError when there is no such directory, another OSError when a file stays."""
-        if not _NAME.fullmatch(version) or version == self.root.name:
-            raise ValueError(f"{version!r} is not an old version")
-        path = self.root.parent / version
-        if not _real_dir(path):
-            raise FileNotFoundError(version)
-        if self.root.exists() and os.path.samefile(path, self.root):  # another spelling on a case-insensitive filesystem
-            raise ValueError(f"{version!r} is not an old version")
-        _remove_tree(path)
-
     def _end(self, phase, error):
         self._set(State("failed", reason=error) if error else phase)
-        self._drop_retired()
+        self._drop_old()
 
     def _download_all(self, source):
         if all(self._done(f) for f in self.manifest.files):
