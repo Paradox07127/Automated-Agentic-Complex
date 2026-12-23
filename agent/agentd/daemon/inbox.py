@@ -1,8 +1,6 @@
 """The desktop's 未读 (her lines and thoughts the bubble put away unseen) and 最近消息 (the last announcements, read or
 not), with the feed `inbox` event that carries both after each change. Kept in a state-dir file under the shell's
 launch id: an agentd restart keeps them, a new app launch starts empty."""
-import fnmatch
-import glob
 import logging
 import os
 import re
@@ -30,7 +28,9 @@ def forget_set_aside(path):
     except OSError:
         return [path.parent]
     left = []
-    for aside in (path.parent / name for name in fnmatch.filter(names, glob.escape(path.name) + ".unreadable*")):
+    # The names keep and Focus give a set-aside copy: <name>.unreadable, then <name>.unreadable-2, -3 …
+    aside_name = re.compile(re.escape(path.name) + r"\.unreadable(-\d+)?")
+    for aside in (path.parent / name for name in names if aside_name.fullmatch(name)):
         try:
             aside.unlink(missing_ok=True)
         except OSError:

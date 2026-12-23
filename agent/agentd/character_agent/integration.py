@@ -1981,6 +1981,11 @@ class CharacterAgentController:
         task_ids.discard(None)
         db, lock = (tasks.db, tasks.lock) if tasks else (memory.db, memory.lock)
         with lock:
+            # The title each card was given, which _role_worklog takes from the task; '' or no row: not known.
+            generated = {}
+            for task_id in task_ids:
+                row = db.execute('SELECT title FROM tasks WHERE task_id=?', (task_id,)).fetchone()
+                generated[task_id] = (row and row[0] or '')[:40] or None
             db.executemany("UPDATE tasks SET title='' WHERE task_id=?", [(task_id,) for task_id in task_ids])
             db.commit()
         if memory is not None:
@@ -1991,8 +1996,10 @@ class CharacterAgentController:
                 memory.db.commit()
             work = self.server.stored_worklog()
             with work.lock:
-                work.db.executemany("UPDATE task_cards SET title='',progress='',revision=revision+1 WHERE id=?",
-                                    [('task-role-' + task_id,) for task_id in task_ids])
+                # A title the user wrote is not the taken-back words': it stays unless it is still the generated one.
+                work.db.executemany("UPDATE task_cards SET title=CASE WHEN edited=0 OR ? IS NULL OR title=? THEN '' ELSE title END,"
+                                    "progress='',revision=revision+1 WHERE id=?",
+                                    [(generated[task_id], generated[task_id], 'task-role-' + task_id) for task_id in task_ids])
                 work.db.commit()
         # Pages already open read the blanked rows again.
         for job, _, _ in jobs:

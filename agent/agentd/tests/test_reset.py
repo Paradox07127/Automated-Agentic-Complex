@@ -351,11 +351,15 @@ class ResetTest(unittest.TestCase):
         self.assertFalse(server.focus.running())
         (self.state / "inbox.json.unreadable-2").write_text("私密想法", encoding="utf-8")
         aside = [self.state / name for name in ("inbox.json.unreadable", "inbox.json.unreadable-2", "focus.json.unreadable")]
+        others = [self.state / name for name in ("inbox.json.unreadable-notes", "inbox.json.unreadable.bak", "focus.json.unreadable.bak")]
+        for path in others:  # names neither file is set aside under
+            path.write_text("kept", encoding="utf-8")
         self.assertTrue(all(path.is_file() for path in aside))
         status, body = self.request("POST", "/reset", CONFIRM)
         self.assertEqual(status, 200, body)
         self.assertEqual([path for path in aside if path.exists()], [])
         self.assertTrue(settings.is_file())
+        self.assertTrue(all(path.is_file() for path in others))
         held = self.state / "inbox.json.unreadable-3"  # a name unlink cannot take
         (held / "copy").mkdir(parents=True)
         status, body = self.request("POST", "/reset", CONFIRM)
@@ -394,9 +398,13 @@ class ResetTest(unittest.TestCase):
         path.write_text('{"unread": [{"text": "私密想法"', encoding="utf-8")
         self.server.inbox.keep(path, "launch-1")
         self.assertTrue((self.state / "inbox.json.unreadable").is_file())
+        (self.state / "inbox.json.unreadable-2").write_text("私密想法", encoding="utf-8")
+        for name in ("inbox.json.unreadable-notes", "inbox.json.unreadable.bak"):  # names the inbox never sets aside under
+            (self.state / name).write_text("kept", encoding="utf-8")
         status, body = self.request("DELETE", "/memory?scope=history")
         self.assertEqual(status, 200, body)
-        self.assertEqual(sorted(p.name for p in self.state.glob("inbox.json*")), ["inbox.json"])
+        self.assertEqual(sorted(p.name for p in self.state.glob("inbox.json*")),
+                         ["inbox.json", "inbox.json.unreadable-notes", "inbox.json.unreadable.bak"])
         (self.state / "inbox.json.unreadable-2" / "copy").mkdir(parents=True)  # a name unlink cannot take
         status, body = self.request("DELETE", "/memory?scope=history")
         self.assertEqual((status, body.get("error")), (500, "internal_error"))
@@ -980,9 +988,12 @@ class ResetLocalDataTest(unittest.TestCase):
     def test_the_inbox_and_focus_files_set_aside_as_unreadable_are_removed_and_one_that_stays_fails_it(self):
         for name in ("inbox.json.unreadable", "inbox.json.unreadable-2", "focus.json.unreadable"):
             (self.state / name).write_text("私密想法", encoding="utf-8")
+        others = ["focus.json.unreadable-notes", "inbox.json.unreadable-notes", "inbox.json.unreadable.bak"]
+        for name in others:  # names neither file is set aside under
+            (self.state / name).write_text("kept", encoding="utf-8")
         code, line = reset_local_data(self.state)
         self.assertEqual(code, 0, line)
-        self.assertEqual(list(self.state.glob("*.unreadable*")), [])
+        self.assertEqual(sorted(p.name for p in self.state.glob("*.unreadable*")), others)
         (self.state / "focus.json.unreadable-2" / "copy").mkdir(parents=True)  # a name unlink cannot take
         code, line = reset_local_data(self.state)
         self.assertEqual((code, line.get("error")), (1, "reset_incomplete"), line)

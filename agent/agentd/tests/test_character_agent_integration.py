@@ -435,6 +435,27 @@ class IntegrationTests(IntegrationFixture):
         self.assertIn('- Visible task (proposed)', prompt)
         self.assertIn('- Visible job (needs_review)', prompt)
 
+    def test_taken_back_words_keep_a_work_card_title_the_user_wrote(self):
+        fact = self.server.memory.add('旧资料', 'asserted_by_user')
+        used = [{'source': 'memory', 'id': fact, 'version': self.server.memory.versions(fact)[-1]['version']}]
+        store, active, work = self.controller.store, self.server.history.conversations.active, self.server.stored_worklog()
+        for ident in ('retitled', 'untouched', 'goal only'):
+            task_id = 'character-' + ident
+            self.server.tasks.create(task_id, 'character', str(self.root), 'PRIVATE ' + ident, 'workspace_write')
+            store.begin(ident, active, self.server.character, 0)
+            store.finish(ident, 'completed', task_id=task_id, dependencies=used)
+            card = work.upsert_task({'id': 'task-role-' + task_id, 'project': '', 'title': 'PRIVATE ' + ident, 'goal': '',
+                                     'goal_authority': '', 'status': 'done', 'status_authority': 'tool_verified',
+                                     'progress': 'Answered: PRIVATE', 'next_step': '', 'blockers': [], 'first_at': 1.,
+                                     'last_at': 2., 'requires': []})
+            edit = {'retitled': {'title': '我自己起的名字'}, 'goal only': {'goal': '我的目标'}}.get(ident)
+            if edit: work.edit_task(card, work.task(card)['revision'], **edit)
+        self.server.memory.correct(fact, '更正资料')
+        self.server._memories_changed([fact])
+        cards = {ident: (work.task('task-role-character-' + ident)['title'], work.task('task-role-character-' + ident)['progress'])
+                 for ident in ('retitled', 'untouched', 'goal only')}
+        self.assertEqual(cards, {'retitled': ('我自己起的名字', ''), 'untouched': ('', ''), 'goal only': ('', '')})
+
     def test_taken_back_words_leave_no_delivery_of_what_they_named_or_what_went_on_from_them(self):
         store, deliveries, active = self.controller.store, self.controller.deliveries, self.server.history.conversations.active
         def task(task_id, title):
