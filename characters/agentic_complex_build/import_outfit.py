@@ -397,7 +397,7 @@ def learn_textures(mod, source, read_blob, targets, slots, hashes):
     return blobs, unchanged, known, claimed
 
 
-def match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, components=None, groups=None, programs=None):
+def match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, filled, components=None, groups=None, programs=None):
     """(rows, place -> {(material, resource name): TextureBlob}, warnings) for every texture file the mod binds."""
     targets, slots, hashes, warnings = texture_targets(mod, drawn, hidden, by_component, components, groups)
     unsupported = {f: targets.pop(f) for f in sorted(targets) if (efmi_mod.dds_header(mod.files[f]) or (None,))[0] is None}
@@ -527,17 +527,19 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, c
         if filename in guessed:warnings.append(f'texture_guessed:{filename}->{chosen[0]}')
         tag = re.search(r'bc7-srgb|bc7-linear|bc5-linear', Path(filename).name, re.IGNORECASE)
         if tag and FORMAT_TAGS[tag.group(0).lower()] != blob.rd_format_name:warnings.append('format_tag:'+filename)
-    fill_mips({(f, n): held for f, (n, held) in short.items() if n > 1}, blobs.get, warnings)
+    fill_mips({(f, n): held for f, (n, held) in short.items() if n > 1}, blobs.get, warnings, filled)
     return rows, assigned, warnings
 
 
-def fill_mips(short, blob_of, warnings):
-    """`short`: (file, levels) -> the (dict, key) pairs that hold its one-level texture."""
+def fill_mips(short, blob_of, warnings, filled):
+    """`short`: (file, levels) -> the (dict, key) pairs that hold its one-level texture; `filled`: (file, levels) -> its texture
+    with all its levels, once made."""
     warnings += ['needs_mips:'+f for f in dict.fromkeys(f for f, _ in short) if blob_of(f).rd_format_name not in texture_mips.CODECS]
-    jobs = [k for k in short if blob_of(k[0]).rd_format_name in texture_mips.CODECS]
+    jobs = [k for k in short if k not in filled and blob_of(k[0]).rd_format_name in texture_mips.CODECS]
     # A texture smaller than its slot's template has fewer levels than the template's chain, down to 1x1.
-    for k, blob in zip(jobs, texture_mips.fill_all([(blob_of(f), min(n, max(blob_of(f).width, blob_of(f).height).bit_length())) for f, n in jobs])):
-        for held, key in short[k]:held[key] = blob
+    filled.update(zip(jobs, texture_mips.fill_all([(blob_of(f), min(n, max(blob_of(f).width, blob_of(f).height).bit_length())) for f, n in jobs])))
+    for k in short:
+        for held, key in short[k] if k in filled else ():held[key] = filled[k]
 
 
 def has_geometry(mod, component):
@@ -835,7 +837,7 @@ def compose_eff(mod, copy, name):
         warnings += [w for w in result.warnings if w not in warnings]
     if not results and not hidden:raise ValueError('unsupported_mod:nothing_to_import')
     for linear, pending in short.items():
-        fill_mips(pending, {t.dds.relative_to(mod.root).as_posix(): blobs[t.dds, linear] for t in mod.textures.values() if (t.dds, linear) in blobs}.get, warnings)
+        fill_mips(pending, {t.dds.relative_to(mod.root).as_posix(): blobs[t.dds, linear] for t in mod.textures.values() if (t.dds, linear) in blobs}.get, warnings, {})
     warnings = [w for w in warnings if not (w.startswith('texture_unbound:') and w[16:] in placed)]
     appearance = new_appearance(pack, name or mod.id or mod.root.name, 'eff', mod.id, mod.root.name)
     clones = [outfit_compose.clone_mesh(source, copy.graph, palette, pack, copy.put, read_blob, mesh, [results[mesh]], appearance['id'])
@@ -936,7 +938,8 @@ def import_outfit(package, mod_dir, name=None, progress=None):
         results[cid] = union
         moved_layouts[cid] = [g for p in parts for g in mod_settings.groups(mod, p, {}, plan.warn)]
     geometric = {c: r for c, r in results.items() if r is not None}
-    texture_rows, assigned, warnings = match_textures(mod, source, read_blob, drawn, hidden, by_component, hints,
+    filled = {}
+    texture_rows, assigned, warnings = match_textures(mod, source, read_blob, drawn, hidden, by_component, hints, filled,
                                                       components, {c: r.group_textures[:own[c]] for c, r in geometric.items()}, programs)
     warnings = mod.warnings+warnings
     cloned = {p[0] for p in assigned} | {r.replacement.mesh for r in geometric.values()}
@@ -993,11 +996,11 @@ def import_outfit(package, mod_dir, name=None, progress=None):
             except ValueError:blob = None
             if blob is not None and fmt == blob.rd_format_name:out[resource] = blob; files[resource] = filename
             else:plan.warn('variant_unplaced:'+filename)
-        levels, short, filled = material_textures(source, mesh), {}, []
+        levels, short, unfilled = material_textures(source, mesh), {}, []
         for resource, blob in out.items():
             if len(blob.mips) == 1 and (n := levels[resource]['mip_count']) > 1:short.setdefault((files[resource], n), []).append((out, resource))
-        fill_mips(short, texture, filled)
-        for w in filled:plan.warn(w)
+        fill_mips(short, texture, unfilled, filled)
+        for w in unfilled:plan.warn(w)
         return out
     wanted = [(sid, value, shown[cid], default_file, filename, None) for (cid, _), (default_file, changes) in plan.slots.items()
               for sid, value, filename in changes]
