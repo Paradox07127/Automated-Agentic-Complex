@@ -80,6 +80,18 @@ final class MediaTests: XCTestCase {
         XCTAssertNil(quiet.add(level: 0.3, seconds: 1))
     }
 
+    /// A voice too quiet for the level is speech by its words; in a loud room the words that stay the same end the take.
+    func testWordsCountAsSpeechAndEndTheTakeWhenTheyRest() {
+        for level in [0.004, 0.2] {
+            var watch = SilenceWatch(endSilence: 0.8, noSpeech: 8)
+            for _ in 0..<10 {
+                watch.words()
+                XCTAssertNil(watch.add(level: level, seconds: 1), "still speaking at \(level)")
+            }
+            XCTAssertEqual(watch.add(level: level, seconds: 0.5), true)
+        }
+    }
+
     /// Hot-swapping the audio input format swaps the converter and keeps silence state and analyzer output across the transition.
     @available(macOS 26, *)
     func testReconfigureRebuildsConverterAndPreservesSilenceWatch() throws {

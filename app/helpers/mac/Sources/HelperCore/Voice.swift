@@ -6,18 +6,22 @@ import Foundation
 import Speech
 
 /// mic.start's `end_silence_ms` and `no_speech_ms` over the input's buffers by their level: a buffer at `speechLevel` or
-/// louder is speech, and speech is heard once it has lasted `minSpeech` without a quieter buffer.
+/// louder is speech, and speech is heard once it has lasted `minSpeech` without a quieter buffer, or once it gave words.
 struct SilenceWatch {
     /// −40 dBFS RMS.
     private static let speechLevel = 0.01
     /// The Windows helper's voice activity detector's shortest speech.
     private static let minSpeech: TimeInterval = 0.25
+    /// Words that stay the same this long, or for a longer `endSilence`, end a take whose level never falls or never rose.
+    private static let wordsRest: TimeInterval = 1.5
     private let endSilence: TimeInterval?
     private let noSpeech: TimeInterval?
     private var elapsed: TimeInterval = 0
     private var speech: TimeInterval = 0
     private var quiet: TimeInterval = 0
     private var heard = false
+    /// Since the words last changed; nil before any.
+    private var unchanged: TimeInterval?
     private var answered = false
 
     init(endSilence: TimeInterval?, noSpeech: TimeInterval?) {
@@ -31,10 +35,14 @@ struct SilenceWatch {
         self.init(endSilence: end.map { Double($0) / 1000 }, noSpeech: none.map { Double($0) / 1000 })
     }
 
+    /// The recognizer's text changed and is not blank.
+    mutating func words() { unchanged = 0 }
+
     /// mic.silence's `heard` once one is due; nil before it and ever after.
     mutating func add(level: Double, seconds: TimeInterval) -> Bool? {
         guard !answered else { return nil }
         elapsed += seconds
+        unchanged = unchanged.map { $0 + seconds }
         if level >= Self.speechLevel {
             speech += seconds
             quiet = 0
@@ -43,11 +51,11 @@ struct SilenceWatch {
             speech = 0
             quiet += seconds
         }
-        if heard, let endSilence, quiet >= endSilence - 1e-9 {
+        if let endSilence, heard && quiet >= endSilence - 1e-9 || (unchanged ?? 0) >= max(endSilence, Self.wordsRest) - 1e-9 {
             answered = true
             return true
         }
-        if !heard, let noSpeech, elapsed >= noSpeech - 1e-9 {
+        if !heard, unchanged == nil, let noSpeech, elapsed >= noSpeech - 1e-9 {
             answered = true
             return false
         }
@@ -205,6 +213,8 @@ enum Mic {
             }
             if status != .error, out.frameLength > 0 { input.yield(AnalyzerInput(buffer: out)) }
         }
+
+        func words() { lock.withLock { watch?.words() } }
 
         func tickSilence(_ seconds: TimeInterval, for recording: Recording) {
             guard live(recording), let heard = lock.withLock({ watch?.add(level: 0, seconds: seconds) }) else { return }
@@ -388,11 +398,16 @@ enum Mic {
             let (stream, input) = AsyncStream.makeStream(of: AnalyzerInput.self)
             let text = Task {
                 // The final pieces; the volatile one after them gives way to the next result.
-                var final = ""
+                var final = "", last = ""
                 do {
                     for try await result in transcriber.results {
                         let sofar = final + String(result.text.characters)
                         if result.isFinal { final = sofar }
+                        let words = sofar.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if words != last {
+                            last = words
+                            if !words.isEmpty { recording.lock.withLock { recording.feed }?.words() }
+                        }
                         Events.emit("speech.partial", ["session": recording.id, "text": sofar], live: { live(recording) })
                     }
                 } catch is CancellationError {

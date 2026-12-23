@@ -99,7 +99,7 @@ export class Recorder {
     else if (name === 'speech.partial') {
       t.said = (data.text as string).trim() !== '';
       t.sink.partial(data.text as string);
-    // The Mac helper hears speech by its level alone, so a quiet voice may have words and no `heard`.
+    // The first words may come while the helper's `heard` false is on its way.
     } else if (name === 'mic.silence') t.sink.silence(data.heard as boolean || t.said);
     else if (name === 'mic.lost') t.sink.lost();
   }
