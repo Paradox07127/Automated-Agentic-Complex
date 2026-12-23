@@ -632,7 +632,7 @@ class QueuedRequestTest(unittest.TestCase):
                 self.assertLessEqual({d["code"] for name, d in s.events if name == "live.notice"}, {"ready", "acting"})
                 other = dict(pid=88, window_id=456, bounds=BOUNDS)
                 self.assertEqual(self.draft(s, "text", text="点击审核", request_id="spoken", target=other), 200)
-                s.live.frame(9, "dGVzdA==", 1600, 1040, 123, dict(x=-800, y=45, width=800, height=520), time.time(), .2, pid=88)
+                s.live.frame(9, "dGVzdA==", 1600, 1040, 123, dict(x=-800, y=45, width=800, height=520), time.time(), pid=88)
                 self.assertTrue(support.wait_for(lambda: s.provider.texts[-1] == "点击审核"), s.events)
                 s.provider.emit(Command("click", ("审核",), 9, s.live._live.revision))
                 self.assertTrue(support.wait_for(lambda: s.dispatches == ["1", "3"]))
@@ -678,7 +678,7 @@ class QueuedRequestTest(unittest.TestCase):
                     def show():
                         now["window_id"] = 456
                         seq[0] += 1
-                        s.live.frame(seq[0], "dGVzdA==", 1600, 1040, 456, s_bounds, time.time(), .2, pid=88)
+                        s.live.frame(seq[0], "dGVzdA==", 1600, 1040, 456, s_bounds, time.time(), pid=88)
                     s_bounds = dict(x=-800, y=45, width=800, height=520)
                     steps = work(s, show)
                     next(steps)
@@ -722,7 +722,7 @@ class QueuedRequestTest(unittest.TestCase):
                 bounds = dict(x=-800, y=45, width=800, height=520)
                 target = dict(pid=88, window_id=window, bounds=bounds, focus_id="a")
                 self.assertEqual(self.draft(s, "text", text="点击审核", request_id="spoken", target=target), 200)
-                s.live.frame(9, "dGVzdA==", 1600, 1040, 123, bounds, time.time(), .2, pid=88)
+                s.live.frame(9, "dGVzdA==", 1600, 1040, 123, bounds, time.time(), pid=88)
                 self.assertTrue(support.wait_for(lambda: results or s.live._live.turn and s.live._live.turn.yields))
                 s.provider.emit(Command("click", ("审核",), 9, s.live._live.revision))
                 s.provider.emit(Say("", True, 9, s.live._live.revision))

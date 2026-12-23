@@ -133,7 +133,7 @@ class DesktopStream(unittest.TestCase):
         self.revision += 1
         result = self.live.input(dict(phase="text", session_id=self.session, mode=mode, text=text, **extra), None)
         if self.router.go.is_set():
-            self.assertTrue(support.wait_for(lambda: self.live._live is None or not self.live._live.waiting))
+            self.assertTrue(support.wait_for(lambda: (live := self.live._live) is None or not (live.waiting or live.routing)))
         return result
 
     def emit(self, op, *args):
