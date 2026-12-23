@@ -45,7 +45,7 @@ A yellow mark on a tab means something is waiting for you. Click a task, and the
 
 ### Answer and approve
 
-- **Waiting for your answer**: click an option to answer, and undo it within 5 seconds if needed; or write your own, then click “Submit Answer”. Questions do not expire. If you do not want her to show question cards, turn off [Allow the Operator to Ask You via Question Cards](app:settings/kernel/k_ask).
+- **Waiting for your answer**: click an option to answer, and she goes on at once; or write your own, then click “Submit Answer”. Questions do not expire. If you do not want her to show question cards, turn off [Allow the Operator to Ask You via Question Cards](app:settings/kernel/k_ask).
 - **Waiting for your approval**: check the command to run or the files to change, then click “Approve” or “Deny”. Her own requests are dropped if nobody answers within 3 minutes, and they do not run. Risky actions take two presses to approve.
 - **Waiting for your review**: look over the delivered files, then click “Accept version 1”, or click “Reject” and write what needs changing. She goes on with the next version.
 

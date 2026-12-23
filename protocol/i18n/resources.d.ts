@@ -3719,8 +3719,6 @@ export interface Resources {
         "waited": "等了 {{time}}",
         "option": "{{label}}，{{description}}",
         "answered": "✓ 已回答",
-        "answeredWith": "已回答：{{answer}}",
-        "undoWithin": "{{seconds}} 秒内可撤销",
         "options": "选项",
         "optionsFor": "选项：{{question}}",
         "writeAnswer": "输入回答",

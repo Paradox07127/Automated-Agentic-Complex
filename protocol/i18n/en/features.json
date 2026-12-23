@@ -89,8 +89,6 @@
       "waited": "Waited {{time}}",
       "option": "{{label}}, {{description}}",
       "answered": "✓ Answered",
-      "answeredWith": "Answered: {{answer}}",
-      "undoWithin": "Undo within {{seconds}} s",
       "options": "Options",
       "optionsFor": "Options: {{question}}",
       "writeAnswer": "Write an answer",

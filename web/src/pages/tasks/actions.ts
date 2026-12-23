@@ -34,6 +34,8 @@ export interface ActionDeps {
   setLocal: Dispatch<SetStateAction<TasksLocal>>;
   /** Task rows in drawn order, for picking the row that takes a decided item's task's place. */
   order: string[];
+  /** The task the detail shows now. */
+  selected: () => string | null;
   /** After a decision: the row that took its task's place. */
   select: (id: string | null) => void;
   /** `taskId`: the task the failed decision was sent for. */
@@ -239,9 +241,10 @@ export function createTasksActions(d: ActionDeps) {
     void d.reload();
   };
 
-  /** `unmounted`: sent by a card no longer on screen, so the selection stays where the user has gone since. `done`: the notice. */
-  const answer = async (q: Question, answers: Record<string, string[]>, unmounted = false, done: string = i18next.t('tasks:actions.answered', { answer: Object.values(answers).flat()[0] ?? '' })) => {
+  /** `done`: the notice. */
+  const answer = async (q: Question, answers: Record<string, string[]>, done: string = i18next.t('tasks:actions.answered', { answer: Object.values(answers).flat()[0] ?? '' })) => {
     let resume: (() => Promise<void>) | undefined;
+    const from = d.selected();
     try {
       ({ resume } = await sendAnswer(q, answers));
     } catch (e) {
@@ -249,7 +252,8 @@ export function createTasksActions(d: ActionDeps) {
       return;
     }
     resolve(q.id);
-    if (!unmounted) leave(q.id);
+    // The user may have opened another task while the answer was on its way.
+    if (d.selected() === from) leave(q.id);
     toast(
       done,
       resume && { action: { label: i18next.t('common:actions.continue'), onClick: () => void send(resume, i18next.t('tasks:actions.resumed')) } },
@@ -266,7 +270,7 @@ export function createTasksActions(d: ActionDeps) {
     /** An approval card's verdict: a broker approval is decided, a role's exact-call approval answered. */
     decideAsk: (item: AskItem, v: Verdict, mode?: string, reason?: string) => {
       if (item.kind === 'approval') return approve(item, v, mode, reason);
-      return answer(item, roleView(item).action(v).answers, false, i18next.t(v === 'deny' ? 'tasks:actions.denied' : 'tasks:actions.approved', { session: i18next.t('common:nav.operator') }));
+      return answer(item, roleView(item).action(v).answers, i18next.t(v === 'deny' ? 'tasks:actions.denied' : 'tasks:actions.approved', { session: i18next.t('common:nav.operator') }));
     },
     cancelQuestion: async (q: Question) => {
       if (!(await send(() => post(`/agent/interactions/${seg(q.id)}/dismiss`, interactionDismiss(q)), i18next.t('tasks:actions.questionCanceled')))) return;

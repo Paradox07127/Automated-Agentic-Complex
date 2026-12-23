@@ -154,22 +154,14 @@ describe('approvals and questions', () => {
     }
   });
 
-  it('a pick on her question can be undone for 5 s, and typed text is sent as the answer', async () => {
+  it('text typed under her question is sent as the answer', async () => {
     const { writes } = installBridge();
     mountTasksPage(`&sel=${T1}`);
-    const pickOne = await screen.findByRole('radio', { name: '包含' });
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    fireEvent.click(pickOne);
-    await act(async () => void vi.advanceTimersByTime(4900));
-    fireEvent.click(screen.getByRole('button', { name: '撤销' }));
-    await act(async () => void vi.advanceTimersByTime(10_000));
-    expect(writes()).toEqual([]);
-    const field = screen.getByRole('textbox', { name: '输入回答' });
+    const field = await screen.findByRole('textbox', { name: '输入回答' });
     fireEvent.change(field, { target: { value: '只写结论' } });
     fireEvent.keyDown(field, { key: 'Enter' });
-    await act(async () => void vi.advanceTimersByTime(5000));
     const q = pick(QUESTIONS, Q1);
-    expect(writes()).toEqual([{ method: 'POST', path: `/agent/interactions/${Q1}/answer`, body: { expected_version: q.revision, answers: { [q.questions[0]!.id]: ['只写结论'] } } }]);
+    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/agent/interactions/${Q1}/answer`, body: { expected_version: q.revision, answers: { [q.questions[0]!.id]: ['只写结论'] } } }]));
   });
 
   it('↑↓ in the options of her question do not move the task list', async () => {
@@ -188,7 +180,6 @@ describe('approvals and questions', () => {
     const { writes } = installBridge();
     const { router } = mountTasksPage(`&sel=${T1}`);
     fireEvent.click(await screen.findByRole('radio', { name: '包含' }));
-    act(() => void window.dispatchEvent(new Event('pagehide')));
     await waitFor(() => expect(writes()).toHaveLength(1));
     await screen.findAllByText(/^已回答/, { selector: '[data-stub="Toast"] *' });
     expect((router.state.location.search as { sel?: string }).sel).toBe(T1);

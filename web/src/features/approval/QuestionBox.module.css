@@ -63,19 +63,6 @@
   border-top: var(--ef-lw-hair) solid var(--ef-line-subtle);
 }
 
-/* The held answer: its receipt, 撤销 and how long it stays undoable. */
-.undo {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ef-sp-8);
-}
-
-.cap {
-  font: var(--ef-t-meta);
-  color: var(--ef-text-2);
-}
-
 .done {
   color: var(--ef-success-text);
   font-size: var(--ef-fs-caption);

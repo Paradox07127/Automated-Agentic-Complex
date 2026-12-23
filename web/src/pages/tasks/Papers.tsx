@@ -102,7 +102,7 @@ export function DecideFail({ code, onLatest }: { code: DecideFailCode; onLatest:
 
 /** Her question: QuestionBox on paper. Without `onCancel` it is the one her step waits on: no 取消请求, and one item with
  *  options takes the step's small capsules. */
-export function QuestionPaper({ question, now, onAnswer, onCancel }: { question: Question; now: number; onAnswer: (a: Record<string, string[]>, unmounted?: boolean) => Promise<unknown>; onCancel?: (() => void) | undefined }) {
+export function QuestionPaper({ question, now, onAnswer, onCancel }: { question: Question; now: number; onAnswer: (a: Record<string, string[]>) => Promise<unknown>; onCancel?: (() => void) | undefined }) {
   const compact = !onCancel && question.questions.length === 1 && question.questions[0]!.options.length > 0;
   return (
     <div className={styles.paper} data-theme="light" data-ask={compact || undefined} tabIndex={-1}>

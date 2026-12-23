@@ -48,7 +48,7 @@ export function ItemDetail({ item, desk, onOpenTurn, onOpenTask }: ItemDetailPro
             onOpenTimeline={onOpenTurn && item.kind === 'approval' && item.trace_id ? () => onOpenTurn(item.trace_id!) : undefined}
           />
         ) : (
-          <QuestionPaper key={item.id} question={item} now={desk.now} onAnswer={(ans, unmounted) => actions.answer(item, ans, unmounted)} onCancel={() => void actions.cancelQuestion(item)} />
+          <QuestionPaper key={item.id} question={item} now={desk.now} onAnswer={(ans) => actions.answer(item, ans)} onCancel={() => void actions.cancelQuestion(item)} />
         )}
       </div>
     </>

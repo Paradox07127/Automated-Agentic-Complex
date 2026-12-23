@@ -86,6 +86,7 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
         view,
         setLocal,
         order,
+        selected,
         select: (id) => {
           setDecideFail(null);
           select(id);
