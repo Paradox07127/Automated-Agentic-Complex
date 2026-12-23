@@ -28,7 +28,7 @@ The Operator writes a daily report every day and a weekly report every week. The
 
 The weekly report is on by default. If you do not want it, turn off [Enable Weekly Report](app:features/brief_weekly).
 
-If the app is not open at the set time, it writes the report when you open the app later that day. If the app is not opened at all that day, that day’s daily report is not written later. A weekly report can still be written later in the same week.
+If the app is not open at the set time, it writes the report when you open the app any time before the next set time. After that, that daily report is not written any more. A weekly report can still be written for a week.
 
 She does not write at these times, and writes once they are over:
 
