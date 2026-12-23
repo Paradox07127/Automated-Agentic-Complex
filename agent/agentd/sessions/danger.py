@@ -6,6 +6,8 @@ import posixpath
 import re
 import shlex
 
+from infra.platform import name_alias
+
 COMMAND_TOOLS = {"Bash", "command", "commandExecution", "shell"}
 FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit", "fileChange"}
 PUNCTUATION = "();<>|&\n"
@@ -44,8 +46,12 @@ _WIN_SYSTEM_RE = re.compile(r"^[a-z]:/programdata/ssh/")
 
 
 def secret_path(path):
-    """Whether a path names or lies under an anchored home or system secret directory, in any case."""
-    norm = posixpath.normpath(re.sub(r"/+", "/", os.path.expanduser(path).replace("\\", "/"))).casefold()
+    """Whether a path names or lies under an anchored home or system secret directory, in any case, or names an NTFS
+    stream or attribute."""
+    alias = name_alias(path)
+    if alias is None:
+        return True
+    norm = posixpath.normpath(re.sub(r"/+", "/", os.path.expanduser(alias).replace("\\", "/"))).casefold()
     norm_slash = "/" if norm == "/" else norm + "/"
     if norm_slash.startswith(_SYSTEM_SECRETS) or _WIN_SYSTEM_RE.match(norm_slash):
         return True
@@ -378,7 +384,10 @@ def _git(sub, args):
 
 
 def _path(path, cwd):
-    path = os.path.expanduser(path).replace("\\", "/")
+    alias = name_alias(path)
+    if alias is None:
+        return "sensitive_path"
+    path = os.path.expanduser(alias).replace("\\", "/")
     if cwd and not path.startswith("/") and not re.match(r"[A-Za-z]:/", path):
         path = cwd.replace("\\", "/") + "/" + path
     # both separators, no repeated slashes or dot segments, casefolded as on the default macOS and Windows volumes

@@ -12,12 +12,13 @@ import itertools
 import json
 import math
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePath, PurePosixPath
 import secrets
 import sqlite3
 import threading
 import time
 from infra import paths
+from infra.platform import name_alias
 from infra.store import open_private_db
 from infra.canonical_json import dump
 
@@ -66,6 +67,11 @@ def _hash(value):
 
 
 def _is_env_file(path):
+    """Also true for an NTFS stream or attribute, which may be the file itself: .env::$DATA."""
+    alias = name_alias(str(path))
+    if alias is None:
+        return True
+    path = PurePath(alias)
     name = path.name.lower()
     return name == '.env' or name.startswith('.env.') or path.suffix.lower() == '.env'
 

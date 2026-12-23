@@ -92,6 +92,9 @@ plain_path(path)                   the str of path without that prefix, for what
                                    argument, a log line, a response).
 plain_text(text)                   text with every \\?\ (and \\?\UNC\) prefix taken out of the paths in it, for an error
                                    message the user reads; on other platforms text unchanged.
+name_alias(path)                   the str to match file names of path on: on Windows windows_name_alias(path), each name
+                                   without the trailing dots and spaces Windows drops, or None for an NTFS stream or
+                                   attribute (.env::$DATA is .env itself); elsewhere path unchanged.
 command_line(cmd)                  what Popen starts for a stored command line: on Windows the line whole, which
                                    CreateProcess splits as Windows programs expect, backslashes included; elsewhere
                                    shlex.split(cmd), which raises ValueError when it cannot be split.
@@ -175,6 +178,27 @@ def windows_pipe_name(path):
             and len(path) <= 256)
 
 
+# A \\?\ or \\.\ prefix with its drive or UNC\server\share, a \\server\share, or a drive; a prefix may come with its
+# doubled slashes joined into one.
+_WINDOWS_ROOT = re.compile(r"[\\/]{1,2}[?.][\\/](?:unc[\\/][^\\/:]*[\\/][^\\/:]*|[a-z]:)?|[\\/]{2}[^\\/:]+[\\/][^\\/:]*|[a-z]:",
+                           re.IGNORECASE)
+
+
+def windows_name_alias(path):
+    r"""path with each name past its root (_WINDOWS_ROOT) without the trailing dots and spaces Windows drops when it
+    opens it; None when such a name holds a colon, which no file name can: a stream or attribute of a file or folder,
+    .env::$DATA being .env itself. String work only, so it runs on every platform."""
+    text = os.fspath(path)
+    root = _WINDOWS_ROOT.match(text)
+    start = root.end() if root else 0
+    if ":" in text[start:]:
+        return None
+    # A name of dots and spaces alone ("...", " .") is kept as it is: dropping it would let a ".." after it climb
+    # out of the folder before it, so C:/Users/me/.ssh/ ./../config would no longer lie in .ssh.
+    parts = re.split(r"([\\/])", text[start:])
+    return text[:start] + "".join(part.rstrip(". ") or part for part in parts)
+
+
 def posix_cli_dirs(home):
     """The native installers' ~/.local/bin; Homebrew's and the system's bin directories."""
     return [(home / ".local/bin", "")], [(Path("/opt/homebrew/bin"), ""), (Path("/usr/local/bin"), "")]
@@ -218,6 +242,7 @@ else:
 
 if sys.platform == "win32":
     long_path, plain_path, plain_text = windows_long_path, windows_plain_path, windows_plain_text
+    name_alias = windows_name_alias
     def command_line(cmd): return cmd
     def cli_command(argv):
         argv = [shutil.which(argv[0]) or argv[0], *argv[1:]]
@@ -229,6 +254,7 @@ else:
     def long_path(path): return os.fspath(path)
     def plain_path(path): return os.fspath(path)
     def plain_text(text): return text
+    def name_alias(path): return os.fspath(path)
     def command_line(cmd): return shlex.split(cmd)
     def cli_command(argv): return argv
     shell_quote = shlex.quote

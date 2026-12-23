@@ -161,8 +161,24 @@ function isWithin(target, base) {
   const rel = path.relative(norm(base), norm(target));
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 }
+// A \\?\ or \\.\ prefix with its drive or UNC\server\share, a \\server\share, or a drive.
+const WINDOWS_ROOT = /^(?:[\\/]{1,2}[?.][\\/](?:unc[\\/][^\\/:]*[\\/][^\\/:]*|[a-z]:)?|[\\/]{2}[^\\/:]+[\\/][^\\/:]*|[a-z]:)/i;
+// agentd's infra.platform windows_name_alias: target with each name past its root without the trailing dots and spaces
+// Windows drops when it opens it; null when such a name holds a colon, which no file name can: a stream or attribute
+// of a file or folder, .env::$DATA being .env itself.
+function windowsNameAlias(target) {
+  const start = WINDOWS_ROOT.exec(target)?.[0].length ?? 0;
+  if (target.slice(start).includes(":")) return null;
+  return target.slice(0, start) + target.slice(start).split(/([\\/])/)
+    .map(part => part.replace(/[. ]+$/, "") || part).join("");
+}
+const nameAlias = process.platform === "win32" ? windowsNameAlias : target => target;
 function isSecretPath(target) {
-  const norm = path.posix.normalize(target.replace(/\\/g, "/").replace(/\/+/g, "/")).toLowerCase();
+  return nameAlias(target) === null || isSecretName(target);
+}
+// isSecretPath without the stream rule: a stream's own spelling judged by its names.
+function isSecretName(target) {
+  const norm = path.posix.normalize((nameAlias(target) ?? target).replace(/\\/g, "/").replace(/\/+/g, "/")).toLowerCase();
   const normSlash = norm === "/" ? "/" : norm.endsWith("/") ? norm : norm + "/";
   if (SYSTEM_SECRET_DIRS.some(dir => normSlash.startsWith(dir)) || WIN_SYSTEM_RE.test(normSlash)) return true;
   const home = path.posix.normalize(os.homedir().replace(/\\/g, "/").replace(/\/+/g, "/")).toLowerCase();
@@ -222,7 +238,9 @@ function redactGrepResult(event, cwd) {
       const file = path.resolve(base, line.slice(0, m.index));
       let exists = false;
       try { exists = fs.statSync(file).isFile(); } catch {}
-      if (isSecretPath(file) || isSecretPath(realOrNearest(file))) return exists ? "secret" : null;
+      // A missing name past a Windows line's first ":N: " holds that colon: the line's text, judged by names alone.
+      const secret = exists ? isSecretPath : isSecretName;
+      if (secret(file) || secret(realOrNearest(file))) return exists ? "secret" : null;
       kept ||= exists;
     }
     return kept ? "kept" : null;
@@ -690,3 +708,5 @@ process.on("SIGTERM", () => void shutdown());
 process.on("SIGINT", () => void shutdown());
 process.on("uncaughtException", () => { fail("pi_runner_error"); void shutdown(2); });
 process.on("unhandledRejection", () => { fail("pi_runner_error"); void shutdown(2); });
+// For agentd's tests; a module importing these statically runs before the runner reads any stdin.
+export { windowsNameAlias, isSecretPath, redactGrepResult };

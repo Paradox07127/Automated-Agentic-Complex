@@ -93,6 +93,22 @@ class DispatchToolTests(unittest.TestCase):
         patcher = patch.object(self.server.registry, 'snapshot', return_value=snapshot)
         patcher.start(); self.addCleanup(patcher.stop)
 
+    def test_on_windows_a_folder_named_as_a_stream_or_with_a_trailing_dot_of_a_secret_one_is_rejected(self):
+        from character_agent.services.dispatch_tool import DispatchTurn
+        from infra.platform import windows_name_alias
+        from sessions import danger
+        project = self.root / 'project'; project.mkdir()
+        # On macOS folders of these names; on NTFS the first opens project, the second .ssh.
+        aliases = [self.root / 'project::$INDEX_ALLOCATION', self.root / '.ssh.']
+        for path in aliases:
+            path.mkdir(exist_ok=True)
+        with patch.object(danger, 'name_alias', windows_name_alias), \
+                patch.dict(os.environ, {'HOME': str(self.root), 'USERPROFILE': str(self.root)}):
+            for path in aliases:
+                with self.subTest(path.name), self.assertRaisesRegex(ValueError, 'invalid_cwd'):
+                    DispatchTurn._directory(str(path))
+            self.assertEqual(DispatchTurn._directory(str(project)), str(project))
+
     def test_invalid_cwds_and_secret_symlinks_are_rejected(self):
         from sessions.danger import secret_path
         home = Path.home()

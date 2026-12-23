@@ -349,6 +349,20 @@ class DropScopeTests(unittest.TestCase):
         self.assertEqual(scope['unsupported'], [{'path': str(self.folder / 'notes'), 'reason': 'unsupported_type'}])
         self.assertEqual([Path(f['path']).name for f in scope['files']], ['note.md'])
 
+    def test_on_windows_a_stream_or_trailing_space_spelling_of_a_file_is_not_dropped(self):
+        from character_agent.services import workspace
+        from infra.platform import windows_name_alias
+        (self.folder / '.env').write_text('TOKEN=x\n', encoding='utf-8')
+        names = ['.env::$DATA', '.env ', 'note.md:hidden.md']
+        # On macOS files of these names; on NTFS the first two write .env itself, the last a stream of note.md.
+        for name in names:
+            (self.folder / name).write_text('TOKEN=x\n', encoding='utf-8')
+        with patch.object(workspace, 'name_alias', windows_name_alias):
+            scope = self.drop('note.md', *names)
+            self.assertEqual(scope['unsupported'], [{'path': str(self.folder / name), 'reason': 'unsupported_type'} for name in names])
+            self.assertEqual([Path(f['path']).name for f in scope['files']], ['note.md'])
+            self.assertCode('unsupported_format', lambda: self.call(scope, 'artifact_write', {'path': '.env::$DATA', 'content': 'x'}))
+
     def test_drop_scope_revoked_denies_writes(self):
         scope = self.drop('note.md')
         self.service.revoke_scope(scope['scope_id'])
