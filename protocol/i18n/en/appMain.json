@@ -412,7 +412,7 @@
     "clickNeedsElement": "To click a control, look at the window first to get its ID",
     "textNeedsElement": "Needs a control ID and text of at most 4096 bytes",
     "pointOutside": "The point must be inside the target window",
-    "axPermission": "Accessibility permission is not granted. Allow this app in System Settings › Privacy & Security › Accessibility",
+    "axPermission": "Accessibility permission is not granted. Allow this app in System Settings › Privacy & Security › System & App Protection Override (Accessibility on older macOS)",
     "targetMoved": "The target process, window or position changed. Look again",
     "elementGone": "Look at the window again to get the control ID",
     "windowStale": "The window state is out of date. Look at the window again first",

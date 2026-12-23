@@ -29,7 +29,7 @@ Chatting, dancing and card games need no system permission.
 
 1. Open [Settings › Privacy & Data › System Permissions](app:settings/privacy/perms) and expand **Permissions**. Each one says which feature uses it now.
 2. Click **Request Access** and allow it in the window the system shows. If there is no such button, click **Open System Settings**.
-3. In the system's list, turn on Agentic Complex. If it is not in the list, click **+** below the list to add it.
+3. In the system's list, turn on Agentic Complex. If it is not in the list, click **+** below the list to add it. From macOS 27.3 System Settings calls Accessibility “System & App Protection Override”. The other page there named “Accessibility” lists only tools such as screen readers.
 4. Back in the app, click **Check Again**.
 
 When you see **Allowed**, you are done. If nothing changed, quit the app and open it again.

@@ -685,7 +685,7 @@ export interface Resources {
       "clickNeedsElement": "点击控件需要先通过页面观察获取目标控件标识",
       "textNeedsElement": "需要目标控件标识及不超过 4096 字节的文本",
       "pointOutside": "坐标必须位于目标窗口范围内",
-      "axPermission": "辅助功能权限未授予：请在系统设置的「隐私与安全性 › 辅助功能」中允许本应用",
+      "axPermission": "辅助功能权限未授予：请在系统设置的「隐私与安全性 › 系统与App保护覆盖」中允许本应用（旧版 macOS 为「辅助功能」）",
       "targetMoved": "目标进程、窗口或几何位置已改变，请重新观察",
       "elementGone": "需要重新观察后获取目标控件标识",
       "windowStale": "窗口状态已过期，请先重新执行页面观察",
@@ -7234,7 +7234,7 @@ export interface Resources {
       },
       "accessibility": {
         "label": "辅助功能",
-        "tip": "允许应用读取窗口控件文本，并在排除名单以外的应用窗口里点击与输入（浏览器除外）；未授予时无法读取窗口文本或执行电脑操作。"
+        "tip": "允许应用读取窗口控件文本，并在排除名单以外的应用窗口里点击与输入（浏览器除外）；未授予时无法读取窗口文本或执行电脑操作。macOS 27.3 起在系统设置里叫「系统与App保护覆盖」。"
       },
       "microphone": {
         "label": "麦克风与语音识别",
