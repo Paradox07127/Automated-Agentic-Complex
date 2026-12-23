@@ -63,23 +63,32 @@ test('on Windows the renderer hides on a screen capture unless the setting is of
   }
 });
 
-test('a restart while she is hidden and shown again before she has stopped starts her with the new config', async () => {
-  const s = setup(STAY);
-  const next = { ...s.config, characters: [{ ...s.config.characters[0]!, name: '示例乙' }] };
-  const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), platform: 'mac', character: () => 'aster', link: null,
-    captureDir: s.dir, prefix: s.prefix, reload: () => next });
-  try {
-    r.start();
-    assert.ok(await until(5, () => s.count() === 1));
-    const restarted = r.restart();
-    r.setEnabled(false);
-    r.setEnabled(true);
-    await restarted;
-    assert.ok(await until(5, () => s.count() === 2));
-    assert.equal((r as unknown as { config: Config }).config, next);
-  } finally {
-    await r.stop();
-    s.done();
+test('a restart starts her with the new config when she is hidden and shown again just before or after it', async () => {
+  for (const restartFirst of [true, false]) {
+    const s = setup(STAY), launched: Config[] = [];
+    const next = { ...s.config, characters: [{ ...s.config.characters[0]!, name: '示例乙' }] };
+    class Recorded extends RendererSupervisor {
+      protected override launch(...args: [executable: string, args: string[]]) {
+        launched.push(this.config);
+        return super.launch(...args);
+      }
+    }
+    const r = new Recorded({ config: s.config, settings: () => ({}), state: () => ({}), platform: 'mac', character: () => 'aster', link: null,
+      captureDir: s.dir, prefix: s.prefix, reload: () => next });
+    try {
+      r.start();
+      assert.ok(await until(5, () => s.count() === 1));
+      const toggle = () => { r.setEnabled(false); r.setEnabled(true); };
+      if (!restartFirst) toggle();
+      const restarted = r.restart();
+      if (restartFirst) toggle();
+      await restarted;
+      assert.ok(await until(5, () => s.count() === 2));
+      assert.deepEqual(launched, [s.config, next]);
+    } finally {
+      await r.stop();
+      s.done();
+    }
   }
 });
 

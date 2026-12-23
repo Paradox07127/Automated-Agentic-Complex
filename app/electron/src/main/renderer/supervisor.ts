@@ -355,9 +355,13 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
     return super.halt(reason);
   }
 
-  protected exited(code: number | null, signal: NodeJS.Signals | null, message: string, output: string | null): ChildState {
+  protected explains(found: string, how: string): boolean {
+    return how !== 'status=0' && found.startsWith('error:');
+  }
+
+  protected exited(code: number | null, signal: NodeJS.Signals | null, message: string, cause: string | null): ChildState {
     this.clearStartupStatus();
-    const crash = this.run.asked === null && message !== 'status=0', cause = crash && output?.startsWith('error:') ? output : null;
+    const crash = this.run.asked === null && message !== 'status=0';
     if (crash) recordError(this.config.supportDir, { component: 'host', code: 'host_exit', message, ...(cause !== null && { detail: cause }) });
     // Its own `error: <code>: <detail>`, else its startup status's failure, else the line as the detail of the status's code.
     const failure: Partial<Failure> = (cause !== null ? errorLineFailure(cause) : null) ?? this.startupFailure

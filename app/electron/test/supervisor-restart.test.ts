@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { cliScript, hookScript } from '../src/common/onboarding.ts';
 import { AgentdSupervisor, type SupervisorOptions } from '../src/main/agentd/supervisor.ts';
 import { loadConfig } from '../src/main/config.ts';
-import { flushLogs } from '../src/main/log.ts';
+import { flushLogs, logPath } from '../src/main/log.ts';
 import { settle, sleep, until } from './wait.ts';
 
 /** Appends its arguments to `launches`, answers /health with `health` on `--port`, and exits when its stdin ends (Windows' stop). */
@@ -119,6 +119,31 @@ test('an agentd that ends on its own time-and-pid-stamped error: line fails with
     assert.equal((supervisor.state as { code?: string }).code, 'local_data_newer_version');
   }, { body: String.raw`console.error('2026-12-03T22:00:00.000-05:00 pid=4242 error: local_data_newer_version: agentd.sqlite is from a newer version');
 process.exit(2);` });
+});
+
+test('the log gives no unrelated last line as the cause of an agentd killed by a signal', { skip: process.platform === 'win32' && 'no signals' }, async () => {
+  await withAgentd(async ({ dir, supervisor }) => {
+    supervisor.start();
+    assert.ok(await until(20, () => supervisor.state.kind === 'backoff'), JSON.stringify(supervisor.state));
+    await flushLogs();
+    const line = readFileSync(logPath(join(dir, 's'), 'companion'), 'utf8').split('\n').find((l) => l.includes('exit child=agentd'))!;
+    assert.match(line, /signal=9 runtime=[\d.]+s$/);
+  }, { body: String.raw`console.error('2026-12-03T22:00:00.000-05:00 pid=4242 WARNING voice: gsv restarts after exit');
+process.kill(process.pid, 'SIGKILL');` });
+});
+
+test('a system sleep while agentd starts does not count as its start time, so it is not killed on waking', async (t) => {
+  const stages: (string | null)[] = [];
+  // The wall clock alone jumps, as in a sleep.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  await withAgentd(async ({ supervisor, launches }) => {
+    supervisor.start();
+    for (let i = 0; i < 1000 && stages.length === 0; i += 1) await sleep(10);
+    assert.deepEqual(stages, ['store']);
+    t.mock.timers.setTime(Date.now() + 3600_000);
+    await sleep(500);
+    assert.deepEqual([supervisor.state.kind, launches().length], ['starting', 1]);
+  }, { health: { status: 'starting', stage: 'store', degraded: [] }, options: { onHealth: (stage) => stages.push(stage) } });
 });
 
 test('an agentd of another C6 version is stopped and fails without a restart', async () => {

@@ -97,7 +97,9 @@ export abstract class ChildSupervisor<O extends ChildOptions> {
   protected abstract startChild(): void;
   /** Asks `child` to stop. */
   protected abstract ask(child: ChildProcess, reason: string): void;
-  /** The state after an exit; `cause` is what exitCause found when the shell did not end it. */
+  /** Whether `found` (exitCause) is why a run the shell did not end exited. */
+  protected abstract explains(found: string, how: string): boolean;
+  /** The state after an exit; `cause` is exitCause's when it explains it. */
   protected abstract exited(code: number | null, signal: NodeJS.Signals | null, how: string, cause: string | null): ChildState;
 
   get state(): ChildState { return this.current; }
@@ -113,8 +115,9 @@ export abstract class ChildSupervisor<O extends ChildOptions> {
       return Promise.resolve();
     }
     const stopped = this.halt('restart'), request = this.requests;
+    // Before the wait: a start asked for while the child stops comes first and launches with it.
+    this.config = config;
     return stopped.then(() => {
-      this.config = config;
       if (request !== this.requests) return;
       this.backoff.reset();
       this.startChild();
@@ -194,7 +197,8 @@ export abstract class ChildSupervisor<O extends ChildOptions> {
     child.once('exit', (code, signal) => {
       this.child = null;
       const how = signal !== null ? `signal=${constants.signals[signal] ?? signal}` : `status=${code}`;
-      const cause = run.asked === null ? exitCause(output, logStart) : null;
+      const found = run.asked === null ? exitCause(output, logStart) : null;
+      const cause = found !== null && this.explains(found, how) ? found : null;
       this.log(`${run.asked !== null ? `closed(quit) child=${this.name} reason=${run.asked}` : `exit child=${this.name} ${how}`}`
         + ` runtime=${((performance.now() - began) / 1000).toFixed(3)}s${cause === null ? '' : ` cause=${cause.split('\n').at(-1)}`}`);
       if (gen !== this.generation) return;
@@ -400,12 +404,16 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
     }
   }
 
-  protected exited(_code: number | null, signal: NodeJS.Signals | null, message: string, cause: string | null): ChildState {
+  /** Its last output has nothing to do with a signal's end. */
+  protected explains(found: string, how: string): boolean {
+    return !how.startsWith('signal=') || errorLineFailure(found) !== null;
+  }
+
+  protected exited(_code: number | null, _signal: NodeJS.Signals | null, message: string, cause: string | null): ChildState {
     // agentd ends with its own `error: <code>: <detail>` only when a restart cannot help; its state carries that code.
     const refused = cause !== null ? errorLineFailure(cause) : null;
     if (refused !== null) return failedState(refused);
-    // Its last output has nothing to do with a signal's end.
-    const detail = cause !== null && signal === null ? { detail: cause } : {};
+    const detail = cause !== null ? { detail: cause } : {};
     recordError(this.config.supportDir, { component: 'agentd', code: 'agentd_exit', message, ...detail });
     return crashState(this.backoff.recordCrash(), { code: 'agentd_exit', ...detail });
   }

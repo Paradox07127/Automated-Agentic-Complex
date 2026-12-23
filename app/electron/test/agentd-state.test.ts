@@ -19,13 +19,16 @@ test('an agentd that answers nothing for 15 s or is not ready within 90 s is kil
   assert.equal(slow.observe(starting, 90).action, 'kill');
 });
 
-test('her words go only to the selected voice service', () => {
+test('her words go only to the selected voice service, and each service has a key file of its own', () => {
   const services = { tts: { mode: 'url', url: 'http://192.168.1.20:9888' }, tts_api: { mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'gpu', start_script: '/g.sh' },
     tts_openai: { mode: 'url', url: 'https://speech.example.com/v1' }, tts_breeze: { mode: 'url', url: 'http://127.0.0.1:8090' } };
   const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: 'aster', platform: 'mac' as const, uid: 501 };
   for (const [voice_provider, active] of [['gsv_cpp', null], ['gsv_api', 'tts_api'], ['openai_speech', 'tts_openai'], ['breeze_api', 'tts_breeze'], ['gsv_remote', 'tts']] as const) {
     const args = agentdArguments(config({ voice_provider, services }), ctx);
-    for (const [id, { url }] of Object.entries(services)) assert.equal(args.includes(url), id === active, `${voice_provider} ${id}`);
+    for (const [id, { url }] of Object.entries(services)) {
+      assert.equal(args.includes(url), id === active, `${voice_provider} ${id}`);
+      assert.equal(args[args.indexOf(`--${id}-token-file`) + 1], `/s/${id}-token`);
+    }
   }
 });
 
