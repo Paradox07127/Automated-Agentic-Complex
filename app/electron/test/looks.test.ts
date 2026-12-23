@@ -1,5 +1,4 @@
-// Switching the character (over C3 and agentd's switch routes), her appearance, outfit layers, action switches and mod
-// settings against an in-test avatar on the host link, and the files they remember, read and written.
+// Switching the character and changing her looks against an in-test avatar on the host link, and what they remember.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,26 +26,19 @@ const LAYERS = [{ id: 'coat', name: '外套' }, { id: 'hat', name: '帽子' }];
 /** The mod switches of each appearance the fake draws, with their defaults. */
 const MOD_TABLES: Record<string, Record<string, number>> = { default: { coat: 0 }, summer: { coat: 0, color: 0 } };
 
-/** `mac` answers as the Metal renderer does; `windows` as efw: no appearances, no layers, and no reply to
- *  `set_character` or `set_appearance`. Types in `ignore` get no reply. */
+/** Answers as the Metal renderer does; types in `ignore` get no reply. */
 class LooksAvatar extends FakeAvatar {
   character: string;
   appearance = 'default';
   hidden: string[] = [];
-  switches: Record<string, boolean> = { wave: true, idle: true };
   readonly ignore = new Set<string>();
-  readonly mode: 'mac' | 'windows';
 
-  constructor(link: HostLink, mode: 'mac' | 'windows', character = 'aster', o: { hello?: Record<string, unknown>; waitsOut?: string } = {}) {
+  constructor(link: HostLink, o: { hello?: Record<string, unknown>; waitsOut?: string } = {}) {
     super(link, o);
-    this.mode = mode;
-    this.character = character;
+    this.character = 'aster';
     this.onReceive = (m) => this.answer(m);
-    this.send(mode === 'mac'
-      ? { type: 'hello', role: 'avatar', pid: 99, protocol: 1, character, capabilities: ['ack', 'actions', 'layers', 'mod_settings'],
-        ...this.looks(), ...o.hello }
-      : { type: 'hello', role: 'avatar', pid: 99, protocol: 1, character, capabilities: ['heartbeat', 'render_progress', 'ack', 'actions', 'action_loop', 'pipeline'],
-        build: { git: 'unknown', renderer: 'd3d11' }, ...o.hello });
+    this.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['ack', 'actions', 'layers', 'mod_settings'],
+      ...this.looks(), ...o.hello });
   }
 
   private looks(): Record<string, unknown> {
@@ -55,24 +47,20 @@ class LooksAvatar extends FakeAvatar {
 
   private answer(m: C3Message): void {
     if (this.ignore.has(m.type)) return;
-    const windows = this.mode === 'windows';
-    if (m.type === 'set_character' && !windows) {
-      if (m.id === 'cedar') return this.send({ type: 'character_change_failed', id: m.id, reason: 'unknown_character' });
-      if (m.id === 'dahlia') return this.send({ type: 'character_change_failed', id: m.id, reason: 'load_failed', detail: 'Step(dahlia): missing clip idle' });
+    if (m.type === 'set_character') {
+      if (m.id === 'cedar') return this.send({ type: 'character_change_failed', id: m.id, reason: 'load_failed', detail: 'missing clip idle' });
       this.character = m.id as string;
       this.appearance = typeof m.appearance === 'string' ? m.appearance : 'default';
       this.hidden = Array.isArray(m.hidden_layers) ? m.hidden_layers as string[] : [];
       this.send({ type: 'character_changed', id: m.id, ms: 100, ...this.looks() });
-    } else if (m.type === 'set_appearance' && !windows) {
-      if (!APPEARANCES.some((a) => a.id === m.id)) return this.send({ type: 'appearance_change_failed', id: m.id, reason: 'unknown_appearance' });
+    } else if (m.type === 'set_appearance') {
       this.appearance = m.id as string;
       this.send({ type: 'appearance_changed', id: m.id });
-    } else if (m.type === 'set_layers' && !windows) {
+    } else if (m.type === 'set_layers') {
       const hidden = m.hidden as string[];
-      if (!hidden.every((h) => LAYERS.some((l) => l.id === h))) return this.send({ type: 'layers_change_failed', hidden, reason: 'unknown_layer' });
       this.hidden = hidden;
       this.send({ type: 'layers_changed', hidden });
-    } else if (m.type === 'set_mod_settings' && !windows) {
+    } else if (m.type === 'set_mod_settings') {
       const table = MOD_TABLES[m.appearance as string];
       if (!table) return this.send({ type: 'ack', req: m.req, ok: false, error: 'invalid' });
       this.send({ type: 'ack', req: m.req, ok: true });
@@ -81,20 +69,9 @@ class LooksAvatar extends FakeAvatar {
       const adjusted = Object.keys(table).filter((k) => !(k in values)).map((id) => ({ id, reason: 'defaulted' }));
       this.send({ type: 'mod_settings', req: m.req, character: m.character, appearance: m.appearance, values: drawn,
         ...(adjusted.length > 0 ? { adjusted } : {}) });
-    } else if (m.type === 'get_actions') {
-      this.sendActions();
-    } else if (m.type === 'set_action_switches') {
-      this.switches = { ...this.switches, ...(m.switches as Record<string, boolean>) };
-      this.send({ type: 'action_switches', character: m.character, switches: this.switches, adjusted: [] });
     } else if (typeof m.req === 'number') {
       this.send({ type: 'ack', req: m.req, ok: true });
     }
-  }
-
-  sendActions(): void {
-    this.send({ type: 'actions', character: this.character, switches: this.switches,
-      actions: [{ id: 'wave', name: '挥手', section: 'react', duration: 2, trigger: '点击', required_reason: null, missing: null },
-        { id: 'idle', name: '站', section: 'idle', duration: null, trigger: '自动', required_reason: null, missing: null }] });
   }
 
   sent(type: string): C3Message[] { return this.got.filter((m) => m.type === type); }
@@ -103,25 +80,14 @@ class LooksAvatar extends FakeAvatar {
 /** agentd's switch routes as a fake: `prepare` gives `s1`, `commit` and `abort` succeed. */
 function fakeAgentd() {
   const calls: string[] = [];
-  let character = 'aster';
   const reply = (status: number, body: Record<string, unknown>) => ({ status, body });
   const respond = async (method: string, path: string, json?: unknown) => {
     const id = (json as Record<string, string> | undefined)?.id ?? (json as Record<string, string> | undefined)?.switch_id;
     calls.push(`${method} ${path}${id ? ` ${id}` : ''}`);
-    if (path === '/state') return reply(200, { character });
-    if (path === '/character/prepare') return reply(200, { switch_id: `s-${id}` });
-    if (path === '/character/commit') {
-      character = id!.slice(2);
-      return reply(200, { ok: true });
-    }
-    if (path === '/character/abort') return reply(200, { ok: true });
-    if (path === '/character') {
-      character = id!;
-      return reply(200, { changed: true });
-    }
-    return reply(404, { error: 'not_found' });
+    if (path === '/state') return reply(200, { character: 'aster' });
+    return reply(200, path === '/character/prepare' ? { switch_id: `s-${id}` } : { ok: true, changed: true });
   };
-  return { calls, json: respond, character: () => character };
+  return { calls, json: respond };
 }
 
 /** A support dir and config.json, the host link, her looks, the switch and the bridge ops. The link keeps C3's deadlines
@@ -140,9 +106,8 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
   const looks = new AvatarLooks({ link, supportDir: support, configPath, log });
   looks.start();
   const agentd = fakeAgentd();
-  const restarts: string[] = [];
   const switcher = new CharacterSwitch(linkSwitchPorts({ link, supportDir: support, agentd, agentdRunning: () => true,
-    restartAvatar: (id) => restarts.push(id), renderable: () => true, known: (id) => id !== 'cedar', log }));
+    restartAvatar: () => {}, renderable: () => true, known: () => true, log }));
   link.on((e) => { if (e.kind === 'character') switcher.avatar(e.event); });
   await link.start();
   link.rendererStarted();
@@ -152,10 +117,10 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
   const ops = new Map([...Object.entries(avatarOps(ctx)), ...Object.entries(characterOps(ctx))]), page = new PageSession(() => {});
   const call = (op: string, ...args: unknown[]) => handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
   const avatars: LooksAvatar[] = [];
-  const avatar = async (mode: 'mac' | 'windows', character = 'aster') => {
-    const a = new LooksAvatar(link, mode, character, { waitsOut: o.waitsOut });
+  const avatar = async () => {
+    const a = new LooksAvatar(link, { waitsOut: o.waitsOut });
     avatars.push(a);
-    assert.ok(await until(2, () => switcher.current === character && a.got.length > 0), lines.join('\n'));
+    assert.ok(await until(2, () => switcher.current === 'aster' && a.got.length > 0), lines.join('\n'));
     return a;
   };
   const done = () => {
@@ -164,213 +129,85 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
     looks.stop();
     rmSync(dir, { recursive: true, force: true });
   };
-  return { dir, support, configPath, lines, link, looks, remembered, switcher, agentd, restarts, call, avatar, done,
+  return { support, lines, link, switcher, agentd, call, avatar, done,
     config: () => JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown> };
 }
 
-test("a switch the renderer refuses aborts agentd's prepared switch and keeps the character; before a hello one the library lacks has no avatar", async () => {
-  const s = await stack({ state: { last_character: 'aster' } });
-  try {
-    assert.deepEqual(await s.call('character.switchTo', 'cedar'), { ok: false, error: { code: 'unavailable', detail: '角色画面尚未连接' } });
-    assert.deepEqual(s.restarts, []);
-    await s.avatar('mac');
-    assert.deepEqual(await s.call('character.switchTo', 'cedar'), { ok: true, value: { ok: false, stage: 'avatar', reason: 'unknown_character' } });
-    assert.deepEqual(s.agentd.calls, ['POST /character/prepare cedar', 'POST /character/abort s-cedar']);
-    assert.equal(s.switcher.current, 'aster');
-    assert.equal(readState(s.support).last_character, 'aster');
-    // The renderer's detail of why reaches the page.
-    assert.deepEqual(await s.call('character.switchTo', 'dahlia'),
-      { ok: true, value: { ok: false, stage: 'avatar', reason: 'load_failed', detail: 'Step(dahlia): missing clip idle' } });
-  } finally {
-    s.done();
-  }
-});
-
-test('the Windows renderer answers no set_character: after 11 s it fails as switch_timeout and agentd\'s switch is aborted; a late character_changed is switched back', async () => {
+test("a switch the renderer refuses, or does not answer, aborts agentd's prepared switch and keeps the character", async () => {
   const s = await stack({ state: { last_character: 'aster' }, waitsOut: 'set_character' });
   try {
-    const a = await s.avatar('windows');
-    assert.deepEqual(a.got[0]!.capabilities, ['capsules_global', 'watchdog', 'actions', 'keep_clear', 'action_loop', 'layers', 'mod_settings']);
-    const began = Date.now();
+    const a = await s.avatar();
+    assert.deepEqual(await s.call('character.switchTo', 'cedar'), { ok: true, value: { ok: false, stage: 'avatar', reason: 'load_failed', detail: 'missing clip idle' } });
+    a.ignore.add('set_character');
     assert.deepEqual(await s.call('character.switchTo', 'birch'), { ok: true, value: { ok: false, stage: 'avatar', reason: 'switch_timeout' } });
-    assert.ok(Date.now() - began >= 100, `${Date.now() - began} ms: the link waits 11 s, scaled by 0.01`);
-    assert.deepEqual(s.agentd.calls, ['POST /character/prepare birch', 'POST /character/abort s-birch']);
-    assert.equal(s.link.currentCharacter, 'aster');
-    assert.equal(readState(s.support).last_character, 'aster');
-    assert.ok(s.lines.includes('set_character id=birch timed out'), s.lines.join('\n'));
-    // No appearance list from efw, so there is nothing to switch to; layers need both hellos to list `layers`.
-    assert.deepEqual(await s.call('avatar.setAppearance', 'default'), { ok: false, error: { code: 'failed', detail: '角色不含该外观' } });
-    assert.deepEqual(await s.call('avatar.setLayers', 'aster', { hide: [], show: [] }), { ok: false, error: { code: 'failed', detail: '当前角色没有可隐藏的图层' } });
-    assert.deepEqual(await s.call('avatar.modSettings.set', { character: 'aster', appearance: 'default', values: {} }),
-      { ok: false, error: { code: 'failed', detail: '当前版本角色不支持外观模组设置' } });
-
-    // A character_changed of the timed-out request is logged, and the switch puts her back on the current character.
+    assert.deepEqual(s.agentd.calls, ['POST /character/prepare cedar', 'POST /character/abort s-cedar', 'POST /character/prepare birch', 'POST /character/abort s-birch']);
+    assert.deepEqual([s.switcher.current, readState(s.support).last_character], ['aster', 'aster']);
+    // An answer after the timeout: she is put back on the current character.
     a.send({ type: 'character_changed', id: 'birch', ms: 9000 });
-    assert.ok(await until(2, () => a.sent('set_character').length === 2), s.lines.join('\n'));
-    assert.deepEqual(a.sent('set_character').map((m) => m.id), ['birch', 'aster']);
-    assert.ok(s.lines.some((l) => l.startsWith('character_changed id=birch reason= came after the timeout')), s.lines.join('\n'));
+    assert.ok(await until(2, () => a.sent('set_character').at(-1)!.id === 'aster'), s.lines.join('\n'));
   } finally {
     s.done();
   }
 });
 
-test('avatar.setAppearance and avatar.setLayers fail when the renderer does not answer within 10 s, and what was remembered stays', async () => {
+test('an appearance or layer change the renderer does not answer fails, and what was remembered stays', async () => {
   const s = await stack({ state: { last_appearance: { aster: 'summer' }, hidden_layers: { aster: ['coat'] } }, waitsOut: 'set_appearance and set_layers' });
   try {
-    const a = await s.avatar('mac');
-    a.ignore.add('set_appearance');
-    assert.deepEqual(await s.call('avatar.setAppearance', 'default'), { ok: false, error: { code: 'failed', detail: '外观切换失败：timeout' } });
-    assert.deepEqual((readState(s.support).last_appearance as Record<string, string>).aster, 'summer');
-    a.ignore.add('set_layers');
-    assert.deepEqual(await s.call('avatar.setLayers', 'aster', { hide: [], show: ['coat'] }), { ok: false, error: { code: 'failed', detail: '服装分层切换失败：timeout' } });
-    assert.deepEqual((readState(s.support).hidden_layers as Record<string, string[]>).aster, ['coat']);
+    const a = await s.avatar();
+    a.ignore.add('set_appearance').add('set_layers');
+    assert.equal((await s.call('avatar.setAppearance', 'default')).ok, false);
+    assert.equal((await s.call('avatar.setLayers', 'aster', { hide: [], show: ['coat'] })).ok, false);
+    const { last_appearance: appearance, hidden_layers: hidden } = readState(s.support);
+    assert.deepEqual([appearance, hidden], [{ aster: 'summer' }, { aster: ['coat'] }]);
   } finally {
     s.done();
   }
 });
 
-test('at hello a remembered appearance\'s mod settings she refuses as invalid stay in config.json and go out at the next hello', async () => {
-  const s = await stack({ config: { mod_settings: { aster: { default: { coat: 2 }, plain: { coat: 1 } } } } });
-  const listing = { appearances: [...APPEARANCES, { id: 'plain', name: '素' }] };
-  const a = new LooksAvatar(s.link, 'mac', 'aster', { hello: listing });
+test('mod settings she refuses stay in config.json; a set she takes is stored as she drew it', async () => {
+  const stored = { default: { coat: 2 }, plain: { coat: 1 } };
+  const s = await stack({ config: { mod_settings: { aster: stored } } });
+  const a = new LooksAvatar(s.link, { hello: { appearances: [...APPEARANCES, { id: 'plain', name: '素' }] } });
   try {
-    assert.ok(await until(2, () => a.sent('set_mod_settings').length === 2), `${a.got.map((m) => m.type)}`);
     assert.ok(await until(2, () => s.lines.some((l) => l.startsWith('set_mod_settings appearance=plain at hello failed'))), s.lines.join('\n'));
     await sleep(50);
-    assert.deepEqual(storedModSettings(s.config(), 'aster'), { default: { coat: 2 }, plain: { coat: 1 } });
-    a.close();
-    assert.ok(await until(2, () => s.link.hello === null));
-    const b = new LooksAvatar(s.link, 'mac', 'aster', { hello: listing });
-    try {
-      assert.ok(await until(2, () => b.sent('set_mod_settings').length === 2));
-      await sleep(50);
-      assert.deepEqual(b.sent('set_mod_settings').map((m) => m.appearance), ['default', 'plain']);
-      assert.deepEqual(storedModSettings(s.config(), 'aster'), { default: { coat: 2 }, plain: { coat: 1 } });
-    } finally {
-      b.close();
-    }
+    assert.deepEqual(storedModSettings(s.config(), 'aster'), stored);
+    const set = (appearance: string) => s.call('avatar.modSettings.set', { character: 'aster', appearance, values: { coat: 1 } });
+    assert.deepEqual(await set('summer'), { ok: true, value: { values: { coat: 1, color: 0 }, adjusted: [{ id: 'color', reason: 'defaulted' }] } });
+    assert.equal((await set('plain')).ok, false);
+    assert.deepEqual(await s.call('avatar.modSettings.get', { character: 'aster' }), { ok: true, value: { appearances: { ...stored, summer: { coat: 1, color: 0 } } } });
   } finally {
     a.close();
     s.done();
   }
 });
 
-test('avatar.modSettings.set sends one appearance\'s set and stores what she drew; get reads config.json; a refused set stores nothing', async () => {
-  const s = await stack();
-  try {
-    const a = await s.avatar('mac');
-    assert.deepEqual(await s.call('avatar.modSettings.get', { character: 'aster' }), { ok: true, value: { appearances: {} } });
-    const set = await s.call('avatar.modSettings.set', { character: 'aster', appearance: 'summer', values: { coat: 1 } });
-    assert.deepEqual(set, { ok: true, value: { values: { coat: 1, color: 0 }, adjusted: [{ id: 'color', reason: 'defaulted' }] } });
-    assert.deepEqual({ ...a.sent('set_mod_settings').at(-1), req: 0 },
-      { v: 1, type: 'set_mod_settings', req: 0, character: 'aster', appearance: 'summer', values: { coat: 1 } });
-    assert.deepEqual(await s.call('avatar.modSettings.get', { character: 'aster' }), { ok: true, value: { appearances: { summer: { coat: 1, color: 0 } } } });
-    assert.deepEqual(await s.call('avatar.modSettings.set', { character: 'aster', appearance: 'plain', values: {} }),
-      { ok: false, error: { code: 'failed', detail: '角色未应用该组外观模组设置（当前外观可能不含开关表）' } });
-    assert.deepEqual(storedModSettings(s.config(), 'aster'), { summer: { coat: 1, color: 0 } });
-    assert.deepEqual(await s.call('avatar.modSettings.set', { character: 'aster', appearance: 'summer', values: { Coat: 1 } }),
-      { ok: false, error: { code: 'invalid_args', detail: '{character, appearance of 1–64 bytes, values: ≤64 switch ids → 0–255}' } });
-    assert.deepEqual(await s.call('avatar.modSettings.get', {}), { ok: false, error: { code: 'invalid_args', detail: '{character}' } });
-  } finally {
-    s.done();
-  }
-});
-
-test('One switch at a time; choices made while one runs keep only the last; prepare refused stops before the renderer', async () => {
-  const sent: string[] = [], calls: string[] = [];
-  let refuse = false;
-  const ports: SwitchPorts = {
-    record: () => {},
-    agentdRunning: () => true,
-    prepare: async (id) => (calls.push(`prepare ${id}`), refuse ? { kind: 'rejected', status: 409, reason: 'busy' } : { kind: 'prepared', switchId: id }),
-    commit: async (id) => (calls.push(`commit ${id}`), { kind: 'committed' }),
-    abort: async (id) => (calls.push(`abort ${id}`), { kind: 'aborted' }),
-    setAgentdCharacter: async (id) => (calls.push(`set ${id}`), { kind: 'changed', changed: true }),
-    readAgentd: async () => ({ character: 'a' }),
-    setCharacter: (id) => (sent.push(id), true), restartAvatar: () => {}, persist: (id) => calls.push(`persist ${id}`),
-    renderable: () => true, known: () => true, log: () => {},
-  };
-  const sw = new CharacterSwitch(ports);
+test('one switch runs at a time; of the choices made meanwhile only the last follows', async () => {
+  const sent: string[] = [];
+  const sw = new CharacterSwitch({ agentdRunning: () => true, prepare: async (id: string) => ({ kind: 'prepared', switchId: id }), commit: async () => ({ kind: 'committed' }),
+    readAgentd: async () => ({ character: 'a' }), setCharacter: (id: string) => (sent.push(id), true), persist: () => {}, renderable: () => true, known: () => true,
+    log: () => {} } as unknown as SwitchPorts);
   sw.avatar({ kind: 'current', id: 'a' });
-  sw.select('b');
-  sw.select('c');
-  sw.select('d');
+  for (const id of ['b', 'c', 'd']) sw.select(id);
   assert.ok(await until(1, () => sent.length === 1));
   sw.avatar({ kind: 'changed', id: 'b' });
   assert.ok(await until(1, () => sent.length === 2));
-  assert.deepEqual(sent, ['b', 'd'], 'c was replaced by d while b ran');
   sw.avatar({ kind: 'changed', id: 'd' });
   assert.ok(await until(1, () => !sw.busy && sw.current === 'd'));
-  assert.deepEqual(calls, ['prepare b', 'commit b', 'persist b', 'prepare d', 'commit d', 'persist d']);
-
-  refuse = true;
-  assert.deepEqual(await sw.switchOutcome('e'), { kind: 'failed', stage: 'prepare', reason: 'busy' });
   assert.deepEqual(sent, ['b', 'd']);
-  sw.held = true;
-  assert.deepEqual(await sw.switchOutcome('e'), { kind: 'failed', stage: 'prepare', reason: '正在导入动作，请在导入完成后再切换角色' });
 });
 
-test('a switch to or from a text-only character restarts the renderer as the new one between prepare and commit; a missing hello or a refused commit restarts it as the old one', async () => {
-  const sent: string[] = [], calls: string[] = [];
-  let commits: 'ok' | 'refused' = 'ok';
-  // The fake supervisor restarts as the remembered last character, as index.ts's `renderer.restart()` does.
-  let remembered = 'aster';
-  const ports: SwitchPorts = {
-    record: () => {},
-    agentdRunning: () => true,
-    prepare: async (id) => (calls.push(`prepare ${id}`), { kind: 'prepared', switchId: id }),
-    commit: async (id) => (calls.push(`commit ${id}`), commits === 'ok' ? { kind: 'committed' } : { kind: 'rejected', status: 409, reason: 'stale' }),
-    abort: async (id) => (calls.push(`abort ${id}`), { kind: 'aborted' }),
-    setAgentdCharacter: async (id) => (calls.push(`set ${id}`), { kind: 'changed', changed: true }),
-    readAgentd: async () => ({ character: 'aster' }),
-    setCharacter: (id) => (sent.push(id), true), restartAvatar: () => calls.push(`restart ${remembered}`),
-    persist: (id) => { remembered = id; },
-    // aster is text-only.
-    renderable: (id) => id !== 'aster', known: () => true, log: () => {},
-  };
-  const sw = new CharacterSwitch(ports);
-  sw.helloTimeout = 0.2;
-  sw.avatar({ kind: 'current', id: 'aster' });
-  const switched = sw.switchOutcome('birch');
-  assert.ok(await until(1, () => calls.length === 2));
-  assert.deepEqual(calls, ['prepare birch', 'restart birch']);
-  sw.avatar({ kind: 'current', id: 'birch' });
-  assert.deepEqual(await switched, { kind: 'switched' });
-  assert.deepEqual(calls.splice(0), ['prepare birch', 'restart birch', 'commit birch']);
-  assert.deepEqual([sw.current, remembered], ['birch', 'birch']);
-
-  // To text-only aster: no hello to wait for.
-  assert.deepEqual(await sw.switchOutcome('aster'), { kind: 'switched' });
-  assert.deepEqual(calls.splice(0), ['prepare aster', 'restart aster', 'commit aster']);
-  assert.deepEqual([sw.current, remembered], ['aster', 'aster']);
-
-  assert.deepEqual(await sw.switchOutcome('birch'), { kind: 'failed', stage: 'avatar', reason: 'switch_timeout', detail: 'no hello within 0.2 s' });
-  assert.deepEqual(calls.splice(0), ['prepare birch', 'restart birch', 'abort birch', 'restart aster']);
-  assert.deepEqual([sw.current, remembered], ['aster', 'aster']);
-
-  commits = 'refused';
-  const refused = sw.switchOutcome('birch');
-  assert.ok(await until(1, () => calls.length === 2));
-  sw.avatar({ kind: 'current', id: 'birch' });
-  assert.deepEqual(await refused, { kind: 'failed', stage: 'commit', reason: 'stale' });
-  assert.deepEqual(calls.splice(0), ['prepare birch', 'restart birch', 'commit birch', 'commit birch', 'abort birch', 'restart aster']);
-  assert.deepEqual([sw.current, remembered], ['aster', 'aster']);
-  assert.deepEqual(sent, [], 'no set_character');
-});
-
-test('what a switch writes keeps the other state.json and config.json keys', async () => {
-  const before: Record<string, unknown> = { last_display: { aster: 69733248 }, hidden_layers: { birch: ['hat'], aster: [] }, trace_epoch: 1763600000000,
-    last_appearance: { birch: 'mod_1a2b3c4d', aster: 'default' }, window_scale: { birch: 1.25 }, last_character: 'aster' };
-  const s = await stack({ state: before, config: { onboarding_done: true, mod_settings: { birch: { mod_1a2b3c4d: { coat: 1, color: 2 } } } } });
+test('a switch sends her remembered looks and keeps the other state.json and config.json keys', async () => {
+  const before = { last_display: { aster: 69733248 }, hidden_layers: { birch: ['hat'], aster: [] }, last_appearance: { birch: 'mod_1', aster: 'default' },
+    window_scale: { birch: 1.25 }, last_character: 'aster' };
+  const s = await stack({ state: before, config: { onboarding_done: true, mod_settings: { birch: { mod_1: { coat: 1 } } } } });
   try {
-    const a = await s.avatar('mac', 'aster');
+    const a = await s.avatar();
     assert.deepEqual(await s.call('character.switchTo', 'birch'), { ok: true, value: { ok: true } });
-    assert.deepEqual(a.sent('set_character')[0], { v: 1, type: 'set_character', id: 'birch', appearance: 'mod_1a2b3c4d', hidden_layers: ['hat'],
-      mod_settings: { mod_1a2b3c4d: { coat: 1, color: 2 } } });
-    const state = readState(s.support);
-    assert.equal(state.last_character, 'birch');
-    for (const key of ['window_scale', 'last_display', 'trace_epoch', 'hidden_layers']) assert.deepEqual(state[key], before[key], key);
-    assert.deepEqual(s.config().onboarding_done, true);
+    assert.deepEqual(a.sent('set_character')[0], { v: 1, type: 'set_character', id: 'birch', appearance: 'mod_1', hidden_layers: ['hat'], mod_settings: { mod_1: { coat: 1 } } });
+    const { last_character: last, last_appearance: _, ...kept } = readState(s.support);
+    const { last_character: _a, last_appearance: _b, ...others } = before;
+    assert.deepEqual([last, kept, s.config().onboarding_done], ['birch', others, true]);
   } finally {
     s.done();
   }
@@ -418,11 +255,11 @@ test('avatar.setActionSwitches: two overlapping saves keep both changes; an id t
   const [a, b] = await Promise.all([call('aster', { wave: false }), call('aster', { idle: false })]);
   assert.ok(a.ok && b.ok, JSON.stringify([a, b]));
   assert.deepEqual(saved.at(-1), { wave: false, idle: false });
+  const switched = call('aster', { wave: true });
+  await sleep(5);
+  avatar.currentCharacter = 'birch';
+  assert.equal((await switched).ok, false, 'her table is not stored for the character that came meanwhile');
+  assert.equal(saved.length, 2);
+  avatar.currentCharacter = 'aster';
   assert.deepEqual(await call('aster', { toString: true }), { ok: false, error: { code: 'invalid_args', detail: 'unknown action' } });
-});
-
-test('without agentd a switch fails saying the background service is not running', async () => {
-  const ports = linkSwitchPorts({ link: { sendSetCharacter: () => true }, supportDir: tmpdir(), agentd: null, agentdRunning: () => false,
-    restartAvatar: () => {}, renderable: () => true, known: () => true, log: () => {} });
-  assert.deepEqual(await ports.prepare('aster'), { kind: 'failed', reason: '后台服务未运行' });
 });

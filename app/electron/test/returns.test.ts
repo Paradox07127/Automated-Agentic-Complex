@@ -103,7 +103,6 @@ const avatar: AvatarHost = {
     setTimeout(() => { onResult?.({ ok: true }); played(playId); }, 1);
     return true;
   },
-  send: () => true,
   playListed: () => 'p1', linkKey: linkListeners,
   on: (listener) => { linkListeners.add(listener); return () => linkListeners.delete(listener); },
   clickThroughAll: false,
@@ -224,8 +223,8 @@ async function outfitTool(args: string[]): Promise<{ last: string; status: numbe
 /** The import ops ask with open panels, which the registry's ops would open for real; these tests pick with a fake. */
 const IMPORTS = ['character.importMotion', 'character.importOutfit', 'character.removeOutfit', 'mmd.scan', 'mmd.importScan', 'mmd.pickScanAudio', 'mmd.setMedia',
   'mmd.detail', 'voice.importPack', 'character.exportPackage'];
-const picker: ImportPicker = { files: async (o) => (o.title === '导入动作' ? [join(dir, 'dance.bvh')] : o.title === '选择配套音频' ? [join(dir, 'off vocal.wav')]
-  : o.title === '导入声线包' ? [join(dir, 'si-20261130.1.endfield-voice')] : []), folder: async () => join(dir, 'Mod'),
+const picker: ImportPicker = { file: async (o) => (o.title === '导入动作' ? join(dir, 'dance.bvh') : o.title === '选择配套音频' ? join(dir, 'off vocal.wav')
+  : o.title === '导入声线包' ? join(dir, 'si-20261130.1.endfield-voice') : null), folder: async () => join(dir, 'Mod'),
   filesOrFolder: async () => [join(dir, 'pack')], saveAs: async () => join(dir, 'export') };
 
 function context(surface: Surface): OpsContext {
@@ -451,7 +450,7 @@ test('every fixture of an import op resolves to the fixture shape when the picke
   for (const c of checked) {
     const ctx = context(c.surface);
     const reply = await call(c, new Map([...registry(ctx),
-      ...Object.entries({ ...characterOps(ctx, picker), ...mmdOps(ctx, picker, join(dir, 'scans')) })]));
+      ...Object.entries({ ...characterOps(ctx, picker), ...mmdOps(ctx, picker) })]));
     assert.ok(reply.ok, `${c.op}: ${JSON.stringify(reply)}`);
     assert.deepEqual(mismatches(c.value, reply.value, c.nullable ?? [], c.free_keys ?? []), [], c.op);
   }
@@ -465,7 +464,7 @@ test('character.onImport pushes the character.importState fixture shape through 
     progress?.({ stage: 'read', fraction: 0.5 });
     return script === 'outfit_tool.py' ? outfitTool(args) : motionTool(args);
   };
-  const ops = new Map([...registry(ctx), ...Object.entries({ ...characterOps(ctx, picker), ...mmdOps(ctx, picker, join(dir, 'scans')) })]);
+  const ops = new Map([...registry(ctx), ...Object.entries({ ...characterOps(ctx, picker), ...mmdOps(ctx, picker) })]);
   const pushed: unknown[] = [];
   const page = new PageSession((_id, stream, kind, payload) => {
     if (stream === 'character.onImport' && kind === 'event') pushed.push(JSON.parse(payload!.data));

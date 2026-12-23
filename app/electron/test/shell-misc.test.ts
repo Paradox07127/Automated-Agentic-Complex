@@ -28,7 +28,7 @@ test('after agentd starts its voice engine again, supervisor.state names the new
 
 test('the helper CPU reader forgets a pid the helper no longer lists or fails for', async () => {
   let reply: FakeAnswer = { ok: true, result: { usage: [{ pid: 7, cpu_time_ns: 2e9, resident_bytes: 1 }] } };
-  const cpuSeconds = processUsageReader({ request: async () => reply }).cpuSeconds;
+  const cpuSeconds = processUsageReader({ request: async () => reply });
   cpuSeconds(7);
   await new Promise((r) => setImmediate(r));
   reply = { ok: true, result: { usage: [] } };
