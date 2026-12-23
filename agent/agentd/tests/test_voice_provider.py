@@ -19,6 +19,7 @@ from voice.voice_provider import make_provider  # noqa: E402
 
 class Processes:
     """A GsvCppProcesses double that counts start() and stop(), close() as a stop."""
+    IDLE_S = 600.0
 
     def __init__(self, *args, **kwargs):
         self.starts = self.stops = 0

@@ -75,6 +75,7 @@ class Supervisor:
     subclass names them in logs (NAME) and runs them once in _run; its status is a namedtuple with state, reason, url,
     token, server_pid and sidecar_pid."""
     NAME = ""
+    IDLE_S = 600.0  # seconds without speech after which the voice provider stops it, to release VRAM and RAM
     POLL_S = 0.5
     READY_POLL_S = 0.05  # seconds between /health asks while a process starts
     HEALTH_S = 1.0  # seconds for one GET /health

@@ -48,7 +48,8 @@ class BreezeSpeed(VoiceSpeed):
 
 class BreezeCppProcesses(Supervisor):
     NAME = "breeze-server"
-    READY_S = 300.0  # breeze-server loads its model and warms up before /health says loaded
+    READY_S = 300.0  # breeze-server loads its model before /health says loaded
+    IDLE_S = 120.0  # it starts again in 1-2 s, while the reply is being written
 
     def __init__(self, server, model_path, state_dir):
         super().__init__(Path(state_dir).absolute() / "breeze_cpp",
@@ -85,10 +86,10 @@ class BreezeCppProcesses(Supervisor):
     def _run(self, stop, procs, ready_at):
         port, token = _free_port(), secrets.token_urlsafe(32)
         # No --webui, --cors or --voices-dir: references are registered in memory only. --split-chars 0: each clause
-        # comes whole.
+        # comes whole. --no-warmup: a throwaway generation would hold the first line up longer than it saves it.
         procs["server"] = self._spawn("server", [
             plain_path(self.server), plain_path(self.model_path), "--host", HOST, "--port", str(port), "--ws-port", "-1",
-            "--split-chars", "0", "--parallel", "1", "--token", token, "--parent-pid", str(os.getpid())],
+            "--split-chars", "0", "--parallel", "1", "--no-warmup", "--token", token, "--parent-pid", str(os.getpid())],
             child_environment(self.root / "tmp"))
         self._set(server_pid=procs["server"].pid)
         self._await(stop, procs, "server", port, token, _loaded, self.READY_S)

@@ -28,8 +28,7 @@ from voice.speech import SpeechRelay
 from infra.service_ensure import ServiceEnsurer
 
 IDLE = 3600.0  # seconds; ws stops the TTS after TTS_IDLE_S, so an older success predicts `cold`
-LOCAL_IDLE = 600.0  # seconds without speech before a local engine's processes stop, to release VRAM and RAM
-HIDDEN_IDLE = 30.0  # the same while she is hidden: longer than the pause between two clauses of one reply
+HIDDEN_IDLE = 30.0  # a local engine's IDLE_S while she is hidden: longer than the pause between two clauses of one reply
 HANDOFF_GIB = 8.5  # a graphics card of at most this much memory holds Breeze or local motion generation, not both
 HANDOFF_WAIT = 5.0  # seconds unload() waits for the clause being synthesized, which a hung stream would not end
 BASE_MANIFEST = Path(__file__).with_name("gsv_base_manifest.json")
@@ -98,7 +97,7 @@ class EngineVoice:
     def __init__(self, speech, ensurer=None, clock=time.monotonic, base=None, processes=None, *,
                  muted=False, hidden=False):
         """processes: the Supervisor a local engine runs on; None for a remote one. base: the BaseModel a gsv.cpp engine
-        runs from, None for another. Local processes stop on mute, once she is hidden, and after LOCAL_IDLE seconds
+        runs from, None for another. Local processes stop on mute, once she is hidden, and after their IDLE_S
         without speech, HIDDEN_IDLE while she is hidden."""
         self.clock = clock
         self._lock = threading.Lock()
@@ -168,7 +167,7 @@ class EngineVoice:
         if self.processes is None or self._closed or self._muted or self._stream_active or self._unloaded:
             return
         # Woken while hidden, she still writes the reply: HIDDEN_IDLE runs from the end of a clause only.
-        self._idle_timer = threading.Timer(HIDDEN_IDLE if self._hidden and not self._woken else LOCAL_IDLE,
+        self._idle_timer = threading.Timer(HIDDEN_IDLE if self._hidden and not self._woken else self.processes.IDLE_S,
                                            self._idle_stop)
         self._idle_timer.daemon = True
         self._idle_timer.start()

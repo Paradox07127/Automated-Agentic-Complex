@@ -110,7 +110,7 @@ When you change the main “Voice” switch or the interface, the background ser
 
 - **Which language she speaks**: when Reply Language is “Follow the Chat”, she answers in the language of her current voice style, whatever language you type in. To fix one language, see [Reply Language](reply-language.md).
 - **After you hide her**: when you ask her something, she still speaks. What she says on her own, and reminders, appear only as text.
-- **No load while she is quiet**: after 10 minutes without speaking, the voice engine quits and gives the memory back. The next line is a little slower.
+- **No load while she is quiet**: after 2 minutes without speaking (10 for GPT-SoVITS), the voice engine quits and gives the memory back. The next line is a little slower.
 - **If speech cannot be made, there is only text**: she does not switch to the system’s own reading voice.
 - The Breeze model is for non-commercial use only.
 
