@@ -19,7 +19,7 @@ import { EdgeDeco } from '../../shell/EdgeDeco';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { useGo } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { offReason } from '../../shell/switches';
+import { offReason, switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { Btn, Menu, SearchField } from '../../ui';
 import { GameSeg, Ground, PowerState, WikiTabs } from '../../ui/game';
@@ -68,14 +68,13 @@ export function MemoryPage() {
   const { t, i18n } = useTranslation(['memory', 'common', 'plugins']);
   const owner = params.get('owner');
   const plugins = usePlugins();
-  const mem = useMemory({ owner, enabled: plugins.light_ai && state !== 'loading' && state !== 'error' });
+  const mem = useMemory({ owner, enabled: state !== 'loading' && state !== 'error' });
   const roster = useRoster(owner != null);
   const who = owner ? (roster.data?.find((c) => c.id === owner)?.name ?? t('page.thisOperator')) : null;
   const runs = useLastConsolidation(plugins.light_ai && (state == null || state === 'error'));
   const empty = state === 'empty';
   const dev = useDevMode();
-  // A disabled read still returns what it cached while AI 对话 was on.
-  const facts = useMemo(() => (empty ? [] : plugins.light_ai ? mem.data?.facts : undefined), [empty, plugins.light_ai, mem.data]);
+  const facts = useMemo(() => (empty ? [] : mem.data?.facts), [empty, mem.data]);
   const model = useFacts(facts ?? [], owner);
   const [pausedDemo, setPausedDemo] = useState(demo === 'paused');
   // Undefined until GET /memory answers: the switch shows neither 开 nor 关.
@@ -282,6 +281,13 @@ export function MemoryPage() {
       onChat={() => go({ page: 'chat' })}
       scope={who}
       actions={actions}
+      notice={
+        !plugins.light_ai && (
+          <PowerState state="off" mode="block" title={t('plugins:light_ai')} reason={t('page.off.light_ai')} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => go(switchRoute('light_ai')) }}>
+            {null}
+          </PowerState>
+        )
+      }
     />
   );
   const capped = lastRun !== undefined && runs.capped && !empty;
@@ -362,10 +368,6 @@ export function MemoryPage() {
             <Review reads={false} />
           </Off>
         )
-      ) : !plugins.light_ai ? (
-        <Off plugin="light_ai" title={t('plugins:light_ai')} reason={t('page.off.light_ai')}>
-          {archive}
-        </Off>
       ) : offline ? (
         <Unlinked title={t('page.unlinkedTitle')} reason={t('page.unlinked')}>
           {archive}

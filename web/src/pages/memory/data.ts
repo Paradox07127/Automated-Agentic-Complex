@@ -87,10 +87,11 @@ export function useEvidence(f: Fact, now: number): { ev: Evidence | null; pendin
   const ref = f.evidence.findLast((r) => EPISODE_REF.test(r)) ?? f.evidence.at(-1) ?? '';
   const run = RUN_REF.exec(ref)?.[1] ?? null;
   const ep = EPISODE_REF.exec(ref);
-  const runQ = useQuery({ queryKey: runKey(run ?? ''), queryFn: () => readRun(run ?? ''), enabled: run != null, staleTime: Infinity });
-  // agentd serves /episodes only while 每日简报 runs; with it off the episode is named without its title or apps.
-  const briefs = usePlugins().daily_brief;
-  const epQ = useEpisodes(ep?.[2] ?? '', { enabled: ep != null && briefs });
+  // agentd serves a run only while AI 对话 is on; the stored facts stay readable without it.
+  const ai = usePlugins().light_ai;
+  const runQ = useQuery({ queryKey: runKey(run ?? ''), queryFn: () => readRun(run ?? ''), enabled: run != null && ai, staleTime: Infinity });
+  const epQ = useEpisodes(ep?.[2] ?? '', { enabled: ep != null });
+  if (run != null && !ai) return { ev: { k: 'chat', when: stamp(f.recorded_at, now), title: null, quote: null, missing: i18next.t('memory:source.aiOff') }, pending: false, error: false };
   if (run != null) {
     const d = runQ.data;
     const said = d?.detail?.proposals.find((p) => p.receipt.fact_id === f.id)?.proposal.evidence_quote || d?.detail?.user_input || null;
@@ -104,8 +105,8 @@ export function useEvidence(f: Fact, now: number): { ev: Evidence | null; pendin
     const span = e ? `${formatClock(e.start)}${e.end != null ? `–${formatClock(e.end)}` : ''}` : '';
     return {
       ev: { k: 'obs', date: ep[2]!, ep: `${ep[1]}@${ep[2]}`, when: `${day}${span ? ` ${span}` : ''}`, title: e?.title ?? null, quote: e?.apps.length ? e.apps.join(' │ ') : null },
-      pending: briefs && epQ.isPending,
-      error: briefs && epQ.isError,
+      pending: epQ.isPending,
+      error: epQ.isError,
     };
   }
   return { ev: null, pending: false, error: false };

@@ -25,7 +25,7 @@
       "projects": "Not enabled yet: {{names}}. Turn on {{all}} in Features to organize your work projects here.",
       "recording": "Memory recording is paused, so no new work projects are organized. Set Auto Record at the top right of this page to On to resume.",
       "screen_awareness": "Screen Awareness isn’t on yet. Turn it on in Features › Screen Awareness to read screen context and organize work segments.",
-      "light_ai": "AI Chat isn’t on yet. Turn it on in Features to record and organize personal memories."
+      "light_ai": "AI Chat is off, so no new memories are recorded. You can still view, export and delete the ones you have. Turn it on in Features to record and organize again."
     },
     "unlinkedTitle": "Background Service",
     "unlinked": "The background service isn’t running, so memories can’t be read or written. Restart the background service to recover.",
@@ -218,6 +218,7 @@
     "cleared": "The original was cleared ({{why}}); this memory itself is kept",
     "clearedAny": "The original was cleared; this memory itself is kept",
     "noQuote": "No original was saved with this record; this memory itself is kept",
+    "aiOff": "AI Chat is off, so the original chat can’t be shown. Turn it on in Features to see it",
     "viewBrief": "View in Daily Report ›",
     "obsSummary": "Observation summary: {{title}}",
     "obsFallback": "Screen observation segment",

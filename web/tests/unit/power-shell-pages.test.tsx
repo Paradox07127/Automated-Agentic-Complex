@@ -124,7 +124,7 @@ describe('gated pages make no agentd or feed calls', () => {
       expect(await screen.findByRole('region', { name: '消息' })).toBeTruthy();
     });
 
-    it('MemoryPage gates archive reads on light_ai and hides header action button when offline or pipeline', async () => {
+    it('MemoryPage with light_ai off reads the stored facts but no consolidation runs, and hides header action button', async () => {
       const bridge = createFakeBridge({ surface: 'main', still: true });
       const req = vi.spyOn(bridge.agentd, 'request');
       window.agenticComplex = bridge;
@@ -144,13 +144,13 @@ describe('gated pages make no agentd or feed calls', () => {
       mountWithRouter(<Shell />);
       expect(await screen.findByRole('status', { name: 'AI 对话' })).toBeTruthy();
       await act(async () => new Promise((r) => setTimeout(r, 50)));
-      expect(req.mock.calls.filter(([, p]) => p.startsWith('/memory') || p.startsWith('/summary/runs'))).toEqual([]);
+      expect(req.mock.calls.filter(([, p]) => p.startsWith('/memory') || p.startsWith('/summary/runs')).map(([m, p]) => `${m} ${p}`)).toEqual(['GET /memory']);
       expect(screen.getByTestId('slot-action').childElementCount).toBe(0);
     });
   });
 
   describe('MemoryPage with AI 对话 off', () => {
-    it('draws none of the facts it cached while on, and no header status', async () => {
+    it('draws the facts already stored, and no header status', async () => {
       const bridge = createFakeBridge({ surface: 'main', still: true });
       window.agenticComplex = bridge;
       const client = createQueryClient();
@@ -179,7 +179,7 @@ describe('gated pages make no agentd or feed calls', () => {
       );
       expect(await screen.findByRole('status', { name: 'AI 对话' })).toBeTruthy();
       const text = document.body.textContent ?? '';
-      expect(cached.facts.filter((f) => text.includes(f.text))).toEqual([]);
+      expect(cached.facts.some((f) => text.includes(f.text))).toBe(true);
       expect(screen.getByTestId('slot-right').textContent).toBe('');
     });
   });

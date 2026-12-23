@@ -3,6 +3,8 @@ import { Trans, useTranslation } from 'react-i18next';
 import { keyText } from '../../bridge/platformText';
 import type { Fact, FactKind } from '../../domain';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
+import { usePlugins } from '../../shell/plugins';
+import { offReason } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { Btn, Empty, ErrBar, Kbd, pageKeysOff, Pill, SecHead, Select, Skel } from '../../ui';
 import { IndexCell } from '../../ui/game';
@@ -76,7 +78,7 @@ interface ArchiveProps {
   onRetry: () => void;
   now: number;
   still: boolean;
-  /** False while memory is off or agentd is gone: 待确认's foot bar and keys write nothing. */
+  /** False while memory is off or agentd is gone: 待确认's foot bar, 新增 and the keys write nothing. */
   interactive: boolean;
   fresh: ReadonlySet<string>;
   /** `?sel=` on arrival. */
@@ -98,12 +100,15 @@ interface ArchiveProps {
   scope?: string | null;
   /** 整理记录 › 导出 清空记忆… at the right of the bottom bar. */
   actions: ReactNode;
+  /** Over the nameplate: why nothing new is recorded while what is stored stays usable. */
+  notice?: ReactNode;
 }
 
 /** 档案：左栏名牌和分类格，中栏搜索、排序、新增和记录行，右栏这条记忆（窄窗是抽屉）；有待确认时先停在「待确认」的收件箱。 */
-export function Archive({ facts, fetched, error, onRetry, now, still, interactive, fresh, initialSel, q, write, onJump, onChat, scope = null, actions }: ArchiveProps) {
+export function Archive({ facts, fetched, error, onRetry, now, still, interactive, fresh, initialSel, q, write, onJump, onChat, scope = null, actions, notice }: ArchiveProps) {
   const { t } = useTranslation(['memory', 'common']);
   const narrow = useNarrow();
+  const ai = usePlugins().light_ai;
   const all = facts ?? EMPTY_FACTS;
   const { asks, active, activeById, countsByCat } = useMemo(() => {
     const nextAsks: Fact[] = [];
@@ -186,7 +191,7 @@ export function Archive({ facts, fetched, error, onRetry, now, still, interactiv
     setDrawer(narrowRef.current);
   }, []);
 
-  // ↑ ↓ move the selection, Enter edits it, Delete asks to delete it; not while typing or over a dialog.
+  // ↑ ↓ move the selection, Enter edits it, Delete asks to delete it (those two only while interactive); not while typing or over a dialog.
   const keys = useRef({ order, open, listing, interactive, narrow, askDelete });
   keys.current = { order, open, listing, interactive, narrow, askDelete };
   useEffect(() => {
@@ -194,7 +199,7 @@ export function Archive({ facts, fetched, error, onRetry, now, still, interactiv
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || pageKeysOff(e)) return;
       const el = e.target instanceof Element ? e.target : null;
       const { order: rows, open: selected, listing: on, interactive: live, narrow: drawn, askDelete: onDel } = keys.current;
-      if (!on || !live) return;
+      if (!on) return;
       // A focused row is the one the keys act on, though focus alone does not select it.
       const focused = el?.closest('[data-fact]')?.getAttribute('data-fact');
       const cur = rows.find((f) => f.id === focused) ?? selected;
@@ -208,12 +213,12 @@ export function Archive({ facts, fetched, error, onRetry, now, still, interactiv
         setSel(next.id);
         setEditing(false);
         document.querySelector<HTMLElement>(`[data-fact="${next.id}"] [role="button"]`)?.focus({ preventScroll: false });
-      } else if (e.key === 'Enter' && cur && onRow) {
+      } else if (e.key === 'Enter' && live && cur && onRow) {
         e.preventDefault();
         setSel(cur.id);
         setEditing(true);
         setDrawer(drawn);
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && cur && onRow) {
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && live && cur && onRow) {
         e.preventDefault();
         onDel(cur);
       }
@@ -307,6 +312,7 @@ export function Archive({ facts, fetched, error, onRetry, now, still, interactiv
     <div className={styles.body} data-wide={(wide && cat !== 'pending') || undefined} data-inbox={cat === 'pending' || undefined} data-guide="memory-facts">
       <PageHeaderSlot title={[t('common:nav.memory'), level]} />
       <LeftCol label={t('archive.categories')}>
+        {notice}
         {scope != null && <p className={styles.scope}>{t('archive.scope', { who: scope })}</p>}
         <Plate plate={plate} hint={!blank} selected={cat === 'about'} onClick={() => pick('about')} />
         {cells.map((c, i) => (
@@ -320,7 +326,7 @@ export function Archive({ facts, fetched, error, onRetry, now, still, interactiv
           <div className={styles.crow}>
             <span className={styles.sp} />
             {!blank && <Select label={t('archive.sort')} prefix={t('archive.sort')} value={sort} options={sortOptions} width={124} onChange={(v) => setSort(v as Sort)} />}
-            <Btn onClick={() => ((addSeq.current += 1), setAdding(true))}>
+            <Btn disabled={!interactive} disabledReason={ai ? t('votes.off') : offReason('light_ai')} onClick={() => ((addSeq.current += 1), setAdding(true))}>
               {t('archive.add')}
             </Btn>
           </div>

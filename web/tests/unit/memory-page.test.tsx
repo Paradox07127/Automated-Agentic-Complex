@@ -6,13 +6,15 @@ import { getBridge } from '../../src/bridge';
 import { appNow } from '../../src/bridge/clock';
 import type { StreamEvent } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
-import { v31Id } from '../../src/mock/fixtures/ids';
+import { TODAY } from '../../src/mock/fixtures/clock';
+import { E5, v31Id } from '../../src/mock/fixtures/ids';
 import { fromFact } from '../../src/domain/adapt/context';
 import type { WireFact } from '../../src/domain/wire';
 import { catOf, howText, plateOf, SORTERS } from '../../src/pages/memory/model';
 import { MemoryPage } from '../../src/pages/memory/Page';
 import { UNDO_MS } from '../../src/pages/memory/Votes';
 import { setDevMode } from '../../src/shell/devMode';
+import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset } from './plugins';
 import { isDisabled } from './dom';
@@ -383,15 +385,46 @@ describe('memory › reads that fail or do not apply', () => {
     expect(q.get('ep')).toBe('5@2026-12-20');
   });
 
-  it('a fact sorted from an episode while 每日简报 is off does not say its source failed to load', async () => {
+  it('a fact sorted from an episode while 每日简报 is off still names that episode in its source', async () => {
     pluginsOn('light_ai');
     const id = v31Id('p5');
-    answer((p) => p === '/memory', facts((all) => all.map((f) => (f.fact_id === id ? { ...f, evidence: ['episode:5@2026-12-20', 'agent_run:r1'] } : f))));
-    answer((p) => p.startsWith('/episodes'), () => ({ status: 409, body: { error: 'plugin_off' }, error: { code: 'plugin_off' } }));
+    answer((p) => p === '/memory', facts((all) => all.map((f) => (f.fact_id === id ? { ...f, evidence: [`episode:${E5}@${TODAY}`, 'agent_run:r1'] } : f))));
     mount(`?still=1&sel=${id}`);
     const detail = await screen.findByRole('complementary', { name: '记忆详情' });
-    await within(detail).findByText(/观察摘要/, {}, { timeout: 3000 });
+    expect(await within(detail).findByText(/观察摘要：写周报、跑测试/, {}, { timeout: 3000 })).toBeTruthy();
+    expect(sent('GET', `/episodes?date=${TODAY}`)).toHaveLength(1);
+  });
+
+  it('with AI 对话 off the archive still lists, exports and clears what is stored, but adds nothing and says no new memories are made', async () => {
+    setPlugins({ [pluginKey('light_ai')]: false });
+    mount();
+    await openAll();
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    expect(document.activeElement?.closest('[data-fact]')).not.toBeNull();
+    const status = screen.getByRole('status', { name: 'AI 对话' });
+    expect(within(status).getByText(/不会记录新的记忆/)).toBeTruthy();
+    fireEvent.click(within(status).getByRole('button', { name: /前往开启/ }));
+    expect(window.location.hash).toMatch(/^#\/features\?/);
+    const add = screen.getByRole('button', { name: /^新增/ });
+    expect(isDisabled(add)).toBe(true);
+    expect(document.getElementById(add.getAttribute('aria-describedby') ?? '')?.textContent).toBe('已关闭：请在「功能」开启「AI 对话」');
+    fireEvent.click(screen.getByRole('button', { name: /^管理/ }));
+    expect(isDisabled(await screen.findByRole('menuitem', { name: /导出全部记忆/ }))).toBe(false);
+    fireEvent.click(screen.getByRole('menuitem', { name: /清空记忆/ }));
+    const ask = await screen.findByRole('alertdialog', { name: '清空全部记忆？' });
+    fireEvent.change(within(ask).getByRole('textbox', { name: '输入删除确认' }), { target: { value: '删除' } });
+    fireEvent.click(within(ask).getByRole('button', { name: '清空' }));
+    await waitFor(() => expect(sent('DELETE', '/memory')).toHaveLength(1));
+  });
+
+  it('with AI 对话 off a memory learnt in a chat names that chat as its source and says why its line is not shown, without reading the run agentd refuses', async () => {
+    setPlugins({ [pluginKey('light_ai')]: false });
+    answer((p) => p.startsWith('/memory/runs/'), () => ({ status: 409, body: { error: 'plugin_off' }, error: { code: 'plugin_off' } }));
+    mount(`?still=1&sel=${v31Id('g2')}`);
+    const detail = await screen.findByRole('complementary', { name: '记忆详情' });
+    expect(await within(detail).findByText('AI 对话已关闭，暂时无法显示对话原文；在「功能」中开启后即可查看', {}, { timeout: 3000 })).toBeTruthy();
     expect(within(detail).queryByText('未能读取出处信息')).toBeNull();
+    expect(sent('GET', '/memory/runs/')).toEqual([]);
   });
 
   it('memories that arrive for confirmation do not take over 全部 while a memory is being edited', async () => {
