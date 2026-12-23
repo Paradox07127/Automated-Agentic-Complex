@@ -56,7 +56,7 @@ final class FakeCapture: StreamCapture, @unchecked Sendable {
     /// after the capture's stop, as a frame already under way would.
     func show(_ sample: WindowSample, late: Bool = false) {
         let state = lock.withLock { self.state }
-        state.queue?.sync { (late ? state.lastFrame : state.frame)?(WindowSample(image: sample.image, pixels: sample.pixels, excluded: state.excluded)) }
+        state.queue?.sync { (late ? state.lastFrame : state.frame)?(WindowSample(pixels: sample.pixels, excluded: state.excluded)) }
     }
 
     func stopByItself() { lock.withLock { state.stopped }?() }
@@ -108,15 +108,11 @@ func eventually(_ seconds: TimeInterval, _ condition: () -> Bool) -> Bool {
     return true
 }
 
-/// A sample of width x height pixels of one grey, with its pixel buffer.
-func sample(_ width: Int = 64, _ height: Int = 40, grey: UInt8 = 128) throws -> WindowSample {
-    let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
-    context.setFillColor(gray: CGFloat(grey) / 255, alpha: 1)
-    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+/// A sample of width x height pixels.
+func sample(_ width: Int = 64, _ height: Int = 40) throws -> WindowSample {
     var pixels: CVPixelBuffer?
     XCTAssertEqual(CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &pixels), kCVReturnSuccess)
-    return WindowSample(image: try XCTUnwrap(context.makeImage()), pixels: try XCTUnwrap(pixels))
+    return WindowSample(pixels: try XCTUnwrap(pixels))
 }
 
 final class KnownWindows: @unchecked Sendable {
@@ -176,11 +172,11 @@ final class StreamTests: XCTestCase {
         XCTAssertNil(FrameEncoding.jpeg(noise, maxSide: 1280, quality: 0.9, maxBytes: 100))
     }
 
-    func testFramesFollowTheAnswerAtMostOncePerIntervalAndOnlyWhenChanged() throws {
+    func testFramesFollowTheAnswerAtMostOncePerInterval() throws {
         let capture = FakeCapture()
         let stream = stream(capture)
         XCTAssertNil(code { try stream.start(["pid": 501, "window_id": 11, "max_fps": 2], request) })
-        capture.show(try sample(grey: 128))
+        capture.show(try sample())
         XCTAssertTrue(events.all.isEmpty, "nothing before the answer")
         stream.state.answered()
         XCTAssertTrue(events.wait(for: 1, 1))
@@ -188,13 +184,9 @@ final class StreamTests: XCTestCase {
         XCTAssertTrue(first["width"] as? Int == 64 && first["height"] as? Int == 40)
         XCTAssertEqual(first["bounds"] as? [String: Double], ["x": 10, "y": 20, "width": 640, "height": 400])
         let sentAt = Date()
-        capture.show(try sample(grey: 255))
-        XCTAssertTrue(events.wait(for: 2, 2), "the change was not sent once the interval had passed")
+        capture.show(try sample())
+        XCTAssertTrue(events.wait(for: 2, 2), "the picture was not sent once the interval had passed")
         XCTAssertGreaterThan(Date().timeIntervalSince(sentAt), 0.3)
-        XCTAssertEqual(events.all.last?.data["change_ratio"] as? Double, 1)
-        Thread.sleep(forTimeInterval: 0.6)
-        capture.show(try sample(grey: 255))
-        XCTAssertFalse(events.wait(for: 3, 0.3), "an unchanged frame does not go")
         XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, true)
     }
 
@@ -299,7 +291,6 @@ final class StreamTests: XCTestCase {
         XCTAssertEqual(frame["display_id"] as? Int, 1)
         XCTAssertEqual(frame["excluded"] as? [Int], [700])
         XCTAssertTrue(frame["width"] as? Int == 64 && frame["height"] as? Int == 40)
-        XCTAssertEqual(frame["change_ratio"] as? Double, 1)
         XCTAssertEqual(frame["avc"] as? String, Data("w".utf8).base64EncodedString())
         XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, true)
     }

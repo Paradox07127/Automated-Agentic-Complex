@@ -145,11 +145,14 @@ function StateRow({ title, sub, children }: { title: string; sub?: ReactNode; ch
   );
 }
 
-export function OfflineRow({ backoff, hidden, onRestart }: { backoff: number | null; hidden: boolean; onRestart: () => void }) {
+/** `failure`: why her process stopped; it goes unsaid while she is hidden. */
+export function OfflineRow({ backoff, hidden, failure, onRestart }: { backoff: number | null; hidden: boolean; failure: Failure | null; onRestart: () => void }) {
   const { t } = useTranslation('character');
   return (
     <div className={rows.state} role="status">
-      <StateRow title={t(hidden ? 'name.hidden' : 'commit.offline')} sub={backoff != null && !hidden ? t('name.retryIn', { seconds: backoff }) : undefined} />
+      <StateRow title={t(hidden ? 'name.hidden' : 'commit.offline')} sub={backoff != null && !hidden ? t('name.retryIn', { seconds: backoff }) : undefined}>
+        {failure && !hidden && <ErrorNotice failure={failure} component="renderer" />}
+      </StateRow>
       <div className={rows.acts}>
         <Btn variant="primary" size="sm" onClick={onRestart}>
           {t(hidden ? 'name.show' : 'name.restart')}

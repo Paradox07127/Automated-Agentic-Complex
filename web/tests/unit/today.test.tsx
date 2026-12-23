@@ -6,7 +6,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { A1 } from '../../src/mock/fixtures/ids';
 import type { SettingsChange } from '../../src/bridge/protocol';
 import { OverviewGate } from '../../src/pages/overview/Gate';
-import { resetOnAccessChange } from '../../src/data/accessReset';
+import { followSettings } from '../../src/data/accessReset';
 import { pluginsOn, pluginsReset } from './plugins';
 
 afterEach(() => {
@@ -30,7 +30,7 @@ it('lists an unresolved approval among the day’s events with 外部智能体�
 it('a consent change drops what the pages cached under the old consent and reads it again; other settings leave it', async () => {
   const client = createQueryClient();
   let push: (c: SettingsChange) => void = () => {};
-  resetOnAccessChange(client, (cb) => {
+  followSettings(client, (cb) => {
     push = cb;
     return () => {};
   });

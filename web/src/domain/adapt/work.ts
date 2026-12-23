@@ -151,7 +151,7 @@ function verifyOf(r: WireLedgerTask['result'] | undefined): TaskVerify | null {
 
 /** `/agent/tasks` row, with its `/tasks` ledger row when there is one and the run it points at for `started_at`. */
 export function fromTaskRow(row: WireTaskRow, ledger?: WireLedgerTask, run?: WireRun): Task {
-  const target = ledger?.target ?? (row.job_id ? 'character' : undefined);
+  const { target } = row;
   const source = sourceOf(row.job_id, target);
   const delivery = row.delivery ? fromDelivery(row.delivery) : null;
   const updated = secToMs(row.updated_at);
@@ -175,7 +175,7 @@ export function fromTaskRow(row: WireTaskRow, ledger?: WireLedgerTask, run?: Wir
     // agentd blanks the title when the words that named the task are taken back.
     title: row.title || i18next.t('overview:running.withdrawn'),
     source,
-    ...(source === 'code' && target ? { agent: agentName(target) } : {}),
+    ...(source === 'code' ? { agent: agentName(target) } : {}),
     status: row.state as TaskStatus,
     created_at: secToMs(row.created_at),
     started_at: currentRun ? secToMs(currentRun.started_at) : null,

@@ -71,6 +71,7 @@
     "cancelVoice": "破棄",
     "undoVoice": "取り消す",
     "escapeAgain": "再度 Esc で終了",
+    "escapeAgainStop": "再度 Esc で停止",
     "editDraft": "確認して送信",
     "stale_draft": "対象が変化。取り消して再試行",
     "notSharing": "協力は終了しました",
@@ -336,7 +337,8 @@
   "renderer": {
     "noExecutableWindows": "オペレーター表示のコンポーネントがありません。アプリを再インストールしてください",
     "noBundleExecutable": "オペレーター表示のコンポーネントがありません。アプリを再インストールしてください",
-    "runDirFailed": "オペレーターの起動フォルダを作成できません"
+    "runDirFailed": "オペレーターの起動フォルダを作成できません",
+    "failed": "オペレーターの読み込みに失敗しました"
   },
   "role": {
     "checkUnfinished": "オペレーターパックの起動チェックが完了しませんでした",

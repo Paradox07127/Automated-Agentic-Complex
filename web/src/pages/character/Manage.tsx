@@ -22,6 +22,7 @@ export interface ManageProps {
   /** supervisor.state backoff seconds. */
   backoff: number | null;
   hidden: boolean;
+  failure: Failure | null;
   onRestart: () => void;
   onBack: () => void;
   importing: boolean;
@@ -120,7 +121,7 @@ export function Manage(p: ManageProps) {
       </PkgHead>
       {p.offline && p.current !== '' && !cantLoad.some(({ c }) => c.id === p.current) && (
         <div className={styles.off}>
-          <OfflineRow backoff={p.backoff} hidden={p.hidden} onRestart={p.onRestart} />
+          <OfflineRow backoff={p.backoff} hidden={p.hidden} failure={p.failure} onRestart={p.onRestart} />
         </div>
       )}
       {cantLoad.map(({ c, failure }) => (

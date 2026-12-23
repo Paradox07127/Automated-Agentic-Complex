@@ -64,6 +64,9 @@
         "title": {
           "type": "string"
         },
+        "target": {
+          "type": "string"
+        },
         "state": {
           "type": "string"
         },
@@ -347,6 +350,7 @@
         "generation",
         "run_count",
         "title",
+        "target",
         "state",
         "created_at",
         "updated_at",
@@ -622,6 +626,7 @@
         "character_id": "birch",
         "generation": 1,
         "title": "整理周报",
+        "target": "character",
         "state": "accepted",
         "created_at": 1797803963.3479521,
         "updated_at": 1797803963.356849,

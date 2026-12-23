@@ -5,7 +5,7 @@ import { ROSTER_KEY } from '../../data/roster';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 
 export function useLook() {
-  const [runtime] = useRuntimeSnapshot();
+  const runtime = useRuntimeSnapshot();
   const s = getBridge().capabilities.avatar ? runtime : null;
   const appearance = s?.avatar.appearance, percent = s && Math.round(s.avatar.scale * 100);
   const [id, setId] = useState<string | null>(null);

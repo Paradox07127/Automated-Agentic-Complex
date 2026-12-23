@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { parseBlacklist, type AttentionSample } from '../src/common/attention.ts';
-import { type MediaMessage, type MotionRequest, type Part, type Picture, type RenderRequest, project } from '../src/common/capture.ts';
+import { type MotionRequest, type Part, type RenderRequest, project } from '../src/common/capture.ts';
 import { barFocusSafe, focusClear, FrameHub, type DesktopFrame } from '../src/main/stream/frames.ts';
 import { type FakeAnswer, SECURE_READINGS, secureAnswers } from './fake-helper.ts';
 
@@ -30,7 +29,7 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
         requests.push(req);
         h.onDraw();
         if (h.still && !req.force) return null;
-        return { data: req.purpose, width: 2560, height: 864, at: Date.now(), change: 1 };
+        return { data: req.purpose, width: 2560, height: 864, at: Date.now() };
       },
       async motion(req) { motions.push(req); h.onMotion(); return { jpeg: MOTION, at: Date.now(), time: h.frame }; },
       dispose: () => h.stopped++,
@@ -381,123 +380,8 @@ test('the motion sources are not offered when observation pauses or the screen l
       if (change === 'paused') h.paused = true;
       else if (change !== 'none') h.front = { ...h.front, [change]: true };
     };
-    assert.deepEqual(await hub.filterMotionSources(raw), change === 'none' ? raw : [], change);
+    assert.deepEqual(await hub.filterMotionSources(raw, []), change === 'none' ? raw : [], change);
   }
-});
-
-/** A track of the media page's fake `getUserMedia`. */
-class FakeTrack {
-  stopped = false; muted = false;
-  stop() { this.stopped = true; }
-}
-/** How the media page's next `getUserMedia` of a source answers; each track it gave, by source. */
-const media = { open: async (_id: string) => {}, tracks: [] as [string, FakeTrack][] };
-
-/** The media page (src/preload/capture.ts) over a fake ipcRenderer, Chromium's media and canvases; `ask` sends it one request. */
-const mediaPage = (() => {
-  let page: Promise<(request: MediaMessage) => Promise<unknown[]>> | undefined;
-  return () => page ??= (async () => {
-  const handlers: ((event: unknown, n: number, request: MediaMessage) => void)[] = [];
-  const replies = new Map<number, (reply: unknown[]) => void>();
-  (globalThis as Record<string, unknown>).__fakeElectron = { ipcRenderer: {
-    on: (_: string, fn: (event: unknown, n: number, request: MediaMessage) => void) => handlers.push(fn),
-    send: (_: string, n: number, ...reply: unknown[]) => replies.get(n)!(reply) } };
-  registerHooks({ resolve: (specifier, context, next) => specifier === 'electron'
-    ? { url: `data:text/javascript,${encodeURIComponent('export const ipcRenderer = globalThis.__fakeElectron.ipcRenderer;')}`, shortCircuit: true }
-    : next(specifier, context) });
-  const getUserMedia = async (c: { video: { mandatory: { chromeMediaSourceId: string } } }) => {
-    const id = c.video.mandatory.chromeMediaSourceId, track = new FakeTrack();
-    await media.open(id);
-    media.tracks.push([id, track]);
-    return { getTracks: () => [track], getVideoTracks: () => [track], get active() { return !track.stopped; } };
-  };
-  Object.defineProperty(globalThis, 'navigator', { value: { mediaDevices: { getUserMedia } }, configurable: true });
-  class Processor {
-    readable = { getReader: () => ({ read: () => new Promise(() => {}), cancel: async () => {} }) };
-  }
-  const document = { createElement: () => ({ muted: false, playsInline: false, srcObject: null, videoWidth: 100, videoHeight: 100, readyState: 4,
-    play: async () => {} }) };
-  // Each encoded picture is the list of rectangles its last paint filled: the background, then the masks.
-  class Canvas {
-    width: number; height: number; fills: number[][] = [];
-    constructor(width: number, height: number) { this.width = width; this.height = height; }
-    getContext() {
-      return { fillRect: (...r: number[]) => this.fills.push(r), beginPath() {}, rect() {}, clip() {}, save() {}, restore() {}, drawImage() {},
-        getImageData: () => ({ data: new Uint8ClampedArray(this.width * this.height * 4) }) };
-    }
-    async convertToBlob() {
-      const fills = this.fills;
-      this.fills = [];
-      return new Blob([JSON.stringify(fills)]);
-    }
-  }
-  class Reader {
-    result: string | null = null; onload?: () => void; onerror?: () => void;
-    readAsDataURL(blob: Blob) { void blob.text().then(text => { this.result = 'data:;base64,' + btoa(text); this.onload?.(); }); }
-  }
-  class Decoder {
-    state = 'configured'; output: (frame: unknown) => void;
-    constructor(init: { output: (frame: unknown) => void }) { this.output = init.output; }
-    configure() {}
-    decode() { this.output({ displayWidth: 100, displayHeight: 100, close() {} }); }
-    flush() { return Promise.resolve(); }
-    close() { this.state = 'closed'; }
-  }
-  Object.assign(globalThis, { window: { addEventListener() {} }, document, OffscreenCanvas: Canvas, FileReader: Reader, VideoDecoder: Decoder,
-    EncodedVideoChunk: class {}, MediaStreamTrackProcessor: Processor });
-  const { installCapture } = await import('../src/preload/capture.ts');
-  installCapture();
-  let n = 0;
-  return (request: MediaMessage) => new Promise<unknown[]>(resolve => { replies.set(++n, resolve); handlers[0]({}, n, request); });
-  })();
-})();
-const fills = (picture: unknown) => (JSON.parse(atob((picture as Picture).data)) as number[][]).slice(1);
-
-test('a control crop of an older pushed picture keeps the masks the desktop drew it under', async () => {
-  const ask = await mediaPage();
-  const tile = { id: 'display:1', bounds: { x: 0, y: 0, width: 100, height: 100 } };
-  await ask({ ids: [tile.id], fps: 1, sharing: 1, motion: null });
-  await ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now() - 1000, change: 1 } });
-  const blocked = { x: 10, y: 10, width: 20, height: 20 }, moved = { x: 60, y: 10, width: 20, height: 20 };
-  for (const masks of [[blocked], [moved]]) {
-    await ask({ tiles: [tile], crop: null, masks, side: 100, purpose: 'desktop', generation: 0, force: true });
-  }
-  const [control, error] = await ask({ tiles: [tile], crop: tile.bounds, masks: [], side: 2560, purpose: 'control', generation: 0 });
-  assert.equal(error, undefined);
-  assert.deepEqual(fills(control), [[8, 8, 25, 25], [58, 8, 25, 25]], 'the picture predates both masks, so both cover it');
-});
-
-test("a control read between two desktop pictures leaves the desktop's own masks on the next pushed picture", async () => {
-  const ask = await mediaPage();
-  const tile = { id: 'display:2', bounds: { x: 0, y: 0, width: 100, height: 100 } };
-  const desktop = (masks: typeof tile.bounds[]) => ask({ tiles: [tile], crop: null, masks, side: 100, purpose: 'desktop', generation: 1, force: true });
-  await ask({ ids: [tile.id], fps: 1, sharing: 2, motion: null });
-  await ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now() - 1000, change: 1 } });
-  const shown = { x: 20, y: 50, width: 10, height: 10 }, moved = { x: 70, y: 50, width: 10, height: 10 };
-  await desktop([shown]);
-  await ask({ tiles: [tile], crop: tile.bounds, masks: [], side: 2560, purpose: 'control', generation: 1 });
-  // A picture taken after that read and before the window moved shows it where it was.
-  await ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now(), change: 1 } });
-  await new Promise(resolve => setTimeout(resolve, 5));
-  assert.deepEqual(fills((await desktop([moved]))[0]), [[18, 48, 15, 15], [68, 48, 15, 15]], 'both places stay covered');
-  await ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now(), change: 1 } });
-  assert.deepEqual(fills((await desktop([moved]))[0]), [[68, 48, 15, 15]], 'a picture taken after the move keeps only its mask');
-});
-
-test('a display track that opens after a later request is stopped and never drawn from', async () => {
-  const ask = await mediaPage();
-  media.tracks = [];
-  const slow = Promise.withResolvers<void>();
-  media.open = () => slow.promise;
-  const first = ask({ ids: ['screen:1'], fps: 1, sharing: 3, motion: null });
-  assert.deepEqual(await ask({ ids: [], fps: 1, sharing: 3, motion: null }), [undefined]);
-  slow.resolve();
-  assert.equal((await first)[1], 'capture_failed');
-  assert.equal(media.tracks[0][1].stopped, true);
-  media.open = async () => {};
-  assert.deepEqual(await ask({ ids: ['screen:1'], fps: 1, sharing: 3, motion: null }), [undefined]);
-  assert.equal(media.tracks[1][1].stopped, false, 'a request still waited for keeps its track');
-  await ask({ ids: [], fps: 1, sharing: null, motion: null });
 });
 
 test('the motion sources offered leave out only her own windows, and none is offered while paused', async () => {
@@ -508,9 +392,11 @@ test('the motion sources offered leave out only her own windows, and none is off
     { id: 'screen:1:0', name: 'Display 1', kind: 'screen' as const, thumbnailDataUrl: 'data:image/png;base64,SCREEN' },
     { id: 'window:42:0', name: 'Editor', kind: 'window' as const, thumbnailDataUrl: 'data:image/png;base64,ED' },
     { id: 'window:43:0', name: 'Secret', kind: 'window' as const, thumbnailDataUrl: 'data:image/png;base64,SEC' },
+    { id: 'window:44:0', name: 'Agentic Complex', kind: 'window' as const, thumbnailDataUrl: 'data:image/png;base64,FOLDER' },
+    { id: 'window:78:0', name: '', kind: 'window' as const, thumbnailDataUrl: 'data:image/png;base64,OVERLAY' },
     { id: 'window:77:0', name: 'Own', kind: 'window' as const, thumbnailDataUrl: 'data:image/png;base64,OWN' },
   ];
-  assert.deepEqual(await hub.filterMotionSources(raw), raw.slice(0, 3));
+  assert.deepEqual(await hub.filterMotionSources(raw, ['window:78:1']), raw.slice(0, 4));
   h.paused = true;
-  assert.deepEqual(await hub.filterMotionSources(raw), []);
+  assert.deepEqual(await hub.filterMotionSources(raw, []), []);
 });

@@ -3,7 +3,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { pluginKey, usePlugins } from '../../shell/plugins';
-import { pageKeysOff } from '../../ui';
+import { Btn, pageKeysOff } from '../../ui';
 import { FeatureIcon, TechTag } from '../../ui/game';
 import { boundsOf, Canvas, fitView, layout, useKept, type CanvasGroupProps, type CanvasJoinSpec, type CanvasNodeSpec, type CanvasPoint, type CanvasView } from '../../ui/canvas';
 import { useSettings } from '../settings/ctx';
@@ -14,6 +14,7 @@ import { cardOf, useRowShown } from '../settings/registry';
 import { FeatureDetail } from './Detail';
 import { effectOf, iconOf, nameOf, type FeatureEntry } from './entries';
 import { PluginDetail } from './PluginDetail';
+import { PluginForm } from './PluginForm';
 import { PluginImport } from './PluginImport';
 import { featureGraph, homeLayout, NODE, SECTIONS, type FeatureGraph } from './graph';
 import styles from './board.module.css';
@@ -69,7 +70,7 @@ function useFeatureEntries(): FeatureEntry[] {
 
 /** 功能 as a canvas: a wire runs from each prerequisite to what it frees; a diamond stands for any one of several. */
 export function FeatureBoard() {
-  const { t, i18n } = useTranslation(['settings', 'common']);
+  const { t, i18n } = useTranslation(['settings', 'common', 'userPlugins']);
   const { item } = useSettings();
   const entries = useFeatureEntries();
   const on = useFeatureOn(entries);
@@ -89,6 +90,7 @@ export function FeatureBoard() {
   // A pick holds until the next link, to another row of the same card too.
   const sel = picked && picked.from === (item ?? null) ? picked.id : (linked ?? graph.nodes[0]?.id ?? null);
   const pick = (id: string | null) => setPicked({ from: item ?? null, id });
+  const [making, setMaking] = useState(false);
 
   const lang = i18n.language;
   const nodes = useMemo((): CanvasNodeSpec[] => {
@@ -167,10 +169,14 @@ export function FeatureBoard() {
             <span className={styles.count}>
               <Trans t={t} i18nKey="featureBoard.count" values={{ on: lit, total: graph.nodes.length }} components={{ n: <b className={styles.num} /> }} />
             </span>
+            <Btn size="sm" variant="secondary" onClick={() => setMaking(true)}>
+              {t('userPlugins:form.key')}
+            </Btn>
             <PluginImport on={on} onInstalled={pick} />
           </span>
         }
       />
+      {making && <PluginForm on={on} onClose={() => setMaking(false)} onSaved={(id) => (setMaking(false), pick(id))} />}
       <div className={styles.board} data-picked={picks ?? undefined}>
         <div ref={box} className={styles.canvas} data-guide="features-canvas">
           <Canvas

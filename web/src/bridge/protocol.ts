@@ -92,8 +92,6 @@ export interface AgentdResponse<T> {
   error?: BridgeError;
 }
 
-export type AgentdConnection = 'offline' | 'connected' | 'unauthorized';
-
 export interface StreamEvent {
   event: string;
   id: string | null;
@@ -200,7 +198,6 @@ export interface AgenticComplexBridge {
   };
   agentd: {
     request<T>(method: HttpMethod, path: string, body?: unknown, headers?: AgentdHeaders): Promise<AgentdResponse<T>>;
-    connection(): Promise<AgentdConnection>;
   };
   feed: {
     subscribe(onEvent: (e: StreamEvent) => void, onReload: () => void): Unsubscribe;

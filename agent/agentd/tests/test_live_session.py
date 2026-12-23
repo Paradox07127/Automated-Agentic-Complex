@@ -182,8 +182,8 @@ class LiveSessionTest(unittest.TestCase):
         self.opened.append(session)
         return session
 
-    def frame(self, seq, window_id=7, change=0.5):
-        status, body = self.live.frame(seq, "anBlZw==", 640, 400, window_id, BOUNDS, 1765800000.0 + seq, change)
+    def frame(self, seq, window_id=7):
+        status, body = self.live.frame(seq, "anBlZw==", 640, 400, window_id, BOUNDS, 1765800000.0 + seq)
         self.assertEqual(status, 200)
         return body["reason"]
 
@@ -254,7 +254,7 @@ class LiveSessionTest(unittest.TestCase):
     def test_input_is_pinned_and_late_replies_never_reach_a_new_window(self):
         with self.assertRaisesRegex(provider.ProviderError, "no_live_window"):
             self.ask("保存", "act")
-        self.live.frame(2, "anBlZw==", 640, 400, 7, BOUNDS, 1.0, .5, pid=42)
+        self.live.frame(2, "anBlZw==", 640, 400, 7, BOUNDS, 1.0, pid=42)
         self.assertEqual(self.live.input({"session_id": "old"}, None)[0], 409)
         self.ask("点击保存", "guide")
         self.assertEqual(self.session.mode, "guide")
@@ -268,7 +268,7 @@ class LiveSessionTest(unittest.TestCase):
         screen = self.opened[-1]
         places = []
         self.guide.on_change(places.append)
-        self.live.frame(1, "anBlZw==", 1600, 540, 7, dict(x=-1280, y=0, width=3200, height=1080), 1, 1, pid=20,
+        self.live.frame(1, "anBlZw==", 1600, 540, 7, dict(x=-1280, y=0, width=3200, height=1080), 1, pid=20,
                         screens=[dict(x=-1280, y=100, width=1280, height=800), dict(x=0, y=0, width=1920, height=1080)],
                         views=[dict(x=0, y=50, width=640, height=400), dict(x=640, y=0, width=960, height=540)],
                         focus=dict(x=100, y=40, width=700, height=500))
@@ -359,7 +359,7 @@ class LiveSessionTest(unittest.TestCase):
         self.assertTrue(self.lines()[-1]["final"] and self.lines()[-1]["cancelled"])
         self.assertTrue(self.session.closed.is_set())
         self.assertFalse(self.live.state()["on"])
-        self.assertEqual(self.live.frame(2, "anBlZw==", 640, 400, 7, BOUNDS, 0.0, 0.5), (409, {"error": "no_session"}))
+        self.assertEqual(self.live.frame(2, "anBlZw==", 640, 400, 7, BOUNDS, 0.0), (409, {"error": "no_session"}))
 
     def test_an_idle_session_goes_dormant_sends_nothing_and_wakes_on_presence(self):
         self.frame(1)
@@ -371,7 +371,7 @@ class LiveSessionTest(unittest.TestCase):
         self.assertEqual((state["on"], state["phase"], state["dormant"], state["receiving"]), (True, "dormant", True, False))
         self.assertNotIn("capture_id", state)
         self.assertEqual(self.session.frames, [])
-        self.assertEqual(self.live.frame(2, "anBlZw==", 640, 400, 7, BOUNDS, 1.0, .5)[1]["taken"], False)
+        self.assertEqual(self.live.frame(2, "anBlZw==", 640, 400, 7, BOUNDS, 1.0)[1]["taken"], False)
         self.later(IDLE_SECONDS * 10)
         self.live.expire()
         self.assertEqual((self.session.frames, self.session.texts, self.live.state()["on"]), ([], [], True))

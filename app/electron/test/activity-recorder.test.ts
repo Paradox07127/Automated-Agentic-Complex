@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ActivityEvent, ActivityPolicy } from '../src/common/activity.ts';
-import { type AttentionSample, type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
-import type { FakeAnswer } from './fake-helper.ts';
+import { type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
+import { attentionSample, err, type FakeAnswer, ok } from './fake-helper.ts';
 import { ActivityRecorder, type ActivityPorts } from '../src/main/activity/recorder.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
@@ -13,8 +13,6 @@ import { settle } from './wait.ts';
 // Deny mode with no rules: every window but our own is read.
 const NO_RULES = parseBlacklist({ mode: 'deny' });
 
-const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
-const err = (code: string): FakeAnswer => ({ ok: false, error: { code, message: '' } });
 type Answer = FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer | Promise<FakeAnswer>);
 
 const TEXTEDIT = { pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit' };
@@ -27,14 +25,6 @@ const element = (over: Record<string, unknown> = {}) => ({
   doc: '/Users/u/notes.txt', ...over,
 });
 
-function sample(over: Partial<AttentionSample> = {}): AttentionSample {
-  return {
-    ts: 0, front: { app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 702, windowId: 640, title: 'notes.txt', urlHost: null },
-    frontIncognito: false, mouse: null, idleSeconds: 0, locked: false, asleep: false, focusRole: null, secureInput: false,
-    fullscreen: false, cameraActive: null, micActive: null, userSpeaking: null, focusWindow: null, input: null,
-    frontAudioOut: null, frontVideo: null, frontGpu: null, screenCaptured: null, screenMode: null, edge: null, frontBounds: null, ...over,
-  };
-}
 
 function later<T>() {
   let resolve!: (v: T) => void;
@@ -81,7 +71,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     recorder, requests, posts, logs, workspace, axWatch,
     set policy(p: ActivityPolicy) { policy = p; },
     set intakePaused(p: boolean) { intakePaused = p; },
-    async start() { recorder.update(sample()); recorder.start(); await settle(20); },
+    async start() { recorder.update(attentionSample()); recorder.start(); await settle(20); },
     /** Half-second ticks for `seconds`. */
     async run(seconds: number) { for (let i = 0; i < seconds * 2; i += 1) { clock += 500; fire?.(); await settle(20); } },
     notify(notification: string, el: unknown = element(), pid = 702, over: Record<string, unknown> = {}) {
@@ -99,14 +89,14 @@ test('nothing is recorded while the sample is locked or asleep, nothing posted b
   t.notify('focus');
   await t.run(6);
   assert.equal(t.posts.length, 0);
-  t.recorder.update(sample({ locked: true }));
+  t.recorder.update(attentionSample({ locked: true }));
   t.notify('focus', element({ label: 'Locked' }));
   await t.run(6);
   assert.equal(t.posts.length, 0);
-  t.recorder.update(sample({ asleep: true }));
+  t.recorder.update(attentionSample({ asleep: true }));
   await t.run(6);
   assert.equal(t.posts.length, 0);
-  t.recorder.update(sample());
+  t.recorder.update(attentionSample());
   await t.run(0.5);
   assert.deepEqual(t.posts.flat().map((e) => [e.kind, e.label]), [['app', null], ['focus', 'Body']]);
 });

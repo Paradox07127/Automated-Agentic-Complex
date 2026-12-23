@@ -23,18 +23,24 @@ enum Permissions {
     }
 
     /// Off the main thread: AEDeterminePermissionToAutomateTarget can wait on the target app.
-    static func status(_ params: [String: Any]) -> Outcome { .success(states()) }
+    static func status(_ params: [String: Any]) -> Outcome {
+        var states: [String: String] = [:]
+        for kind in params["kinds"] as? [String] ?? kinds { states[kind] = state(kind) }
+        return .success(states)
+    }
 
-    private static func states() -> [String: String] {
-        [
-            "accessibility": AXIsProcessTrusted() ? "granted" : "denied",
-            "screenRecording": CGPreflightScreenCaptureAccess() ? "granted" : "denied",
-            "microphone": microphone(),
-            "automation": automation(),
-            "inputMonitoring": inputMonitoring(),
-            "notifications": notifications(),
-            "browserAutomation": Browser.automation(),
-        ]
+    private static let kinds = ["accessibility", "screenRecording", "microphone", "automation", "inputMonitoring", "notifications", "browserAutomation"]
+
+    private static func state(_ kind: String) -> String {
+        switch kind {
+        case "accessibility": AXIsProcessTrusted() ? "granted" : "denied"
+        case "screenRecording": CGPreflightScreenCaptureAccess() ? "granted" : "denied"
+        case "microphone": microphone()
+        case "automation": automation()
+        case "inputMonitoring": inputMonitoring()
+        case "notifications": notifications()
+        default: Browser.automation()
+        }
     }
 
     /// Outside an app bundle the notification center raises.
@@ -61,7 +67,7 @@ enum Permissions {
 
     /// The shell's open.runInTerminal scripts Terminal; macOS asks per target the first time.
     private static func automation() -> String {
-        switch Int(automate("com.apple.Terminal", ask: false)) {
+        switch Int(Browser.bounded("com.apple.Terminal", seconds: 2) { automate("com.apple.Terminal", ask: false) } ?? OSStatus(procNotFound)) {
         case Int(noErr): "granted"
         case Int(errAEEventNotPermitted): "denied"
         default: "notDetermined"  // errAEEventWouldRequireUserConsent, or Terminal not running (procNotFound)
@@ -104,6 +110,6 @@ enum Permissions {
             done.wait()
         default: CGRequestListenEventAccess()
         }
-        return .success(["state": states()[kind]!])
+        return .success(["state": state(kind)])
     }
 }

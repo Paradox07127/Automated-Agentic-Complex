@@ -21,7 +21,7 @@ export const RUNTIME_DOWN: ReadonlySet<string> = new Set(['stopped', 'backoff', 
 const UNKNOWN: HostCharacter = { current: null, shown: null, known: false, switching: false, avatar: null };
 
 export function useHostCharacter(canAvatar: boolean): HostCharacter & { confirm: (id: string) => void } {
-  const [snapshot] = useRuntimeSnapshot();
+  const snapshot = useRuntimeSnapshot();
   // A confirmed switch holds until a snapshot newer than the one it was made over.
   const [confirmed, setConfirmed] = useState<{ id: string; over: RuntimeSnapshot | null } | null>(null);
   const s = canAvatar ? snapshot : null;

@@ -55,7 +55,7 @@ describe('首次设置 · 01 角色', () => {
     window.agenticComplex = { ...fake, character: { ...fake.character, list } } as AgenticComplexBridge;
     const root = createRootRoute({ component: OnboardingPage });
     const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
-    render(<RouterProvider router={router} />);
+    render(<QueryClientProvider client={createQueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
     const bar = await screen.findByText(/读取名册失败/);
     const alert = bar.closest('[role="alert"]') as HTMLElement;
     expect(screen.queryByText(/尚未导入角色/)).toBeNull();

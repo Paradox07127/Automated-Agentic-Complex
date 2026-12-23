@@ -9,3 +9,6 @@ export function pinClock(at: number): void {
 export function appNow(): number {
   return window.agenticComplex ? Date.now() : (pinned ?? Date.now());
 }
+
+/** When a read landed (react-query's `dataUpdatedAt`) on the page clock; undefined before the first. */
+export const readAtOf = (updatedAt: number): number | undefined => (updatedAt === 0 ? undefined : window.agenticComplex ? updatedAt : (pinned ?? updatedAt));

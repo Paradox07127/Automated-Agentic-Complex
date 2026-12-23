@@ -71,6 +71,7 @@
     "cancelVoice": "Cancel",
     "undoVoice": "Undo",
     "escapeAgain": "Esc again to end",
+    "escapeAgainStop": "Esc again to stop",
     "editDraft": "Check, then send",
     "stale_draft": "Target changed. Undo and retry.",
     "notSharing": "Collaboration ended",
@@ -336,7 +337,8 @@
   "renderer": {
     "noExecutableWindows": "A component of the Operator view is missing. Reinstall the app",
     "noBundleExecutable": "A component of the Operator view is missing. Reinstall the app",
-    "runDirFailed": "Can’t create the Operator’s startup folder"
+    "runDirFailed": "Can’t create the Operator’s startup folder",
+    "failed": "Operator Failed to Load"
   },
   "role": {
     "checkUnfinished": "The Operator Pack startup check didn’t finish",

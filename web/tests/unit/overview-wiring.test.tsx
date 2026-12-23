@@ -10,7 +10,7 @@ import { fromInteraction, sortPending, type Approval, type Question } from '../.
 import { mockRoutes, type MockRoute } from '../../src/mock';
 import { NOW, WIRE_CHARACTER_STATE, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_INTERACTIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { A1, A2, A3, DLV_T1_V2, Q1 } from '../../src/mock/fixtures/ids';
-import { overviewOf, readRole, readSnapshot, type OverviewSnapshot } from '../../src/pages/overview/load';
+import { overviewOf, readSnapshot, type OverviewSnapshot } from '../../src/pages/overview/load';
 import { useOverview } from '../../src/pages/overview/useOverview';
 import { useOverviewActions } from '../../src/pages/overview/useOverviewActions';
 import { toast as pushToast } from '../../src/shell/toast';
@@ -58,13 +58,6 @@ describe('overview reads', () => {
     // seconds_left 23 of a 55 s window, read at NOW: it opened 32 s ago.
     expect(a2.since).toBe(NOW - 32_000);
     expect(a2.generation).toBe(7);
-  });
-
-  it('a /diag/state without its blocks blanks what she does, not who she is', async () => {
-    serve([{ method: 'GET', path: '/diag/state', handler: () => ({ status: 200, body: {} }) }]);
-    const s = await readRole();
-    expect(s.role).toEqual({ app: null, doing: null });
-    expect(s.character.name).not.toBeNull();
   });
 });
 
@@ -124,7 +117,7 @@ describe('overview writes', () => {
 });
 
 describe('overview feed', () => {
-  function live(on = { snapshot: true, role: false }, client = createQueryClient(), hold?: (path: string) => Promise<void> | null) {
+  function live(on = true, client = createQueryClient(), hold?: (path: string) => Promise<void> | null) {
     const spy = serve([], hold);
     let emit: (e: StreamEvent) => void = () => {};
     const feed = vi.spyOn(getBridge().feed, 'subscribe').mockImplementation((onEvent) => ((emit = onEvent), () => {}));
@@ -138,8 +131,7 @@ describe('overview feed', () => {
     const client = createQueryClient();
     serve();
     client.setQueryData(['overview', 'snapshot'], await readSnapshot());
-    const { hook, feed } = live({ snapshot: false, role: true }, client);
-    await waitFor(() => expect(hook.result.current.data.character.name).not.toBeNull());
+    const { hook, feed } = live(false, client);
     expect(hook.result.current.data.pending).toEqual([]);
     expect(feed).not.toHaveBeenCalled();
   });

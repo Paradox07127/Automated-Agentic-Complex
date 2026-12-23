@@ -2,6 +2,7 @@ import base64
 from dataclasses import dataclass
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import threading
@@ -11,7 +12,6 @@ import zlib
 from character_library import PackageError, extract_zip
 from fsutil import atomic_write_json, read_json
 from infra import plugins
-from infra.localtime import wall
 from infra.set_aside import set_aside
 from plugins.manifest import ICON_TYPES, MAX_BYTES, MAX_FILES, Manifest, PluginError, files, load, valid
 
@@ -19,6 +19,8 @@ STATE = "state.json"
 STAGING = ".staging"
 REPLACED = "-replaced"
 ARCHIVES = (".acplugin", ".zip")
+# The ids of the plug-ins made in the app, the ones its form can edit.
+MADE = re.compile(r"mine\.[0-9a-f]{8}")
 
 
 @dataclass(frozen=True)
@@ -134,8 +136,7 @@ class UserPlugins:
         saved = saved if isinstance(saved, dict) else {}
         settings = saved["settings"] if isinstance(saved.get("settings"), dict) else {}
         return {"on": saved["on"] if isinstance(saved.get("on"), bool) else True,
-                "settings": _values(found.manifest.settings, settings) if found.manifest else settings,
-                "installed_at": saved["installed_at"] if isinstance(saved.get("installed_at"), str) else None}
+                "settings": _values(found.manifest.settings, settings) if found.manifest else settings}
 
     def _write(self):
         try:
@@ -167,8 +168,7 @@ class UserPlugins:
         with self._lock:
             self._staged[token] = (folder, found)
             old = self._installed.get(manifest.id)
-            record = {"on": True, "settings": _values(manifest.settings, self._state.get(manifest.id, {}).get("settings", {})),
-                      "installed_at": None}
+            record = {"on": True, "settings": _values(manifest.settings, self._state.get(manifest.id, {}).get("settings", {}))}
         replaces = None
         if old is not None:
             before = old.manifest
@@ -199,8 +199,25 @@ class UserPlugins:
             shutil.rmtree(self.root / STAGING / token, ignore_errors=True)
             shutil.rmtree(aside, ignore_errors=True)
             self._installed[plugin_id] = found
-            self._state[plugin_id] = {"on": True, "installed_at": wall(), "settings": _values(
+            self._state[plugin_id] = {"on": True, "settings": _values(
                 found.manifest.settings, self._state.get(plugin_id, {}).get("settings", {}))}
+            self._write()
+        return plugin_id
+
+    def make(self, name, prompt, reads, plugin_id=None):
+        """Writes a plug-in of one action, or plugin_id's again; its id, None when plugin_id was not made here."""
+        with self._lock:
+            if plugin_id is not None and not (plugin_id in self._installed and MADE.fullmatch(plugin_id)):
+                return None
+            self._writable()
+            plugin_id = plugin_id or "mine." + secrets.token_hex(4)
+            folder = self.root / plugin_id
+            folder.mkdir(exist_ok=True)
+            atomic_write_json(folder / "plugin.json", {"id": plugin_id, "name": name, "actions": [
+                {"id": "ask", "title": name, "inputs": [] if reads == "none" else [reads], "prompt": prompt}]},
+                ensure_ascii=False, indent=2)
+            self._installed[plugin_id] = _loaded(folder)
+            self._state.setdefault(plugin_id, {"on": True, "settings": {}})
             self._write()
         return plugin_id
 
@@ -266,7 +283,7 @@ class UserPlugins:
         manifest = found.manifest
         entry = {"id": plugin_id, "kind": "user", "icon": found.icon, "section": "custom", "default": True,
                  "requires": [], "permissions": [], "outbound": [], "cost": "model", "on": record["on"],
-                 "name": plugin_id, "description": None, "author": None, "version": None, "source": "file",
+                 "name": plugin_id, "description": None, "author": None, "version": None, "prompt": None,
                  "settings": [], "actions": [], "state": "broken", "reason": found.reason, "unmet": []}
         if manifest is None:
             return entry
@@ -276,6 +293,7 @@ class UserPlugins:
         return {**entry, "requires": manifest.requires, "permissions": manifest.permissions,
                 "outbound": manifest.outbound, "cost": manifest.cost, "name": manifest.name,
                 "description": manifest.description, "author": manifest.author, "version": manifest.version,
+                "prompt": manifest.actions[0]["prompt"] if MADE.fullmatch(plugin_id) else None,
                 "settings": [{**row, "value": record["settings"][row["key"]]} for row in manifest.settings],
                 "actions": [{key: action[key] for key in ("id", "title", "inputs")} for action in manifest.actions],
                 "state": state, "reason": "state_unreadable" if self._unreadable else None, "unmet": unmet}

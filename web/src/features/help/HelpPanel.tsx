@@ -6,7 +6,7 @@ import { getBridge } from '../../bridge';
 import { noticeMail, useCodex, useReleaseMail } from '../../data/releaseMail';
 import { gameClips } from '../../design/gameClips.generated';
 import { fillKeys } from '../../guide/engine';
-import { useSavedSettingsRead } from '../../shell/hotkeys';
+import { useSavedSettings } from '../../data/settings';
 import { navigate } from '../../shell/nav';
 import { Empty, isTyping, OverlayPortal, pickTracks, SearchField, useExitFade, useGameClip, useOverlayFocus } from '../../ui';
 import { CloseKey, Diamond } from '../../ui/game';
@@ -97,7 +97,7 @@ function HelpWindow({ page, notices, place, stale, onPlace, onClose }: HelpWindo
   useGameClip(WINDOW_IN, root, { autoplay: true });
   useExitFade(root, WINDOW_OUT);
 
-  const saved = useSavedSettingsRead().data ?? {};
+  const saved = useSavedSettings().data ?? {};
   const { read, markRead } = useReleaseMail();
   const errQ = useQuery({ queryKey: ['diag', 'errors'], queryFn: () => getBridge().logs.errors() });
   const errors = errQ.data ? recentErrors(errQ.data.records) : [];

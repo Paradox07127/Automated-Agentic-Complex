@@ -36,7 +36,7 @@ Each capability is a plug-in with its own switch, managed on the separate **Feat
   - **Motion Capture** (`Features`): calls an external video mocap service to extract body, 3D fingers, face, and gaze onto the character.
   - **Cards with the Character** (`Features`): pick Play › Cards from the right-click wheel to open the table and play twenty-one with the character.
   - **Live Desktop Collaboration** (`Features`): start from Play › Collaborate on the right-click wheel to ask the Operator to explain, guide, or act live; shared views and text go to OpenAI, billed by usage.
-- **Custom plug-ins**: on the Features page, click **Import plug-in…** to import a local plug-in package or folder; then call its actions by typing `/` in quick input or from `⌘K`.
+- **Custom plug-ins**: on the Features page, click **New plug-in…** to make one from a name and a question, or **Import plug-in…** to import a local plug-in package or folder; then call its actions by typing `/` in quick input or from `⌘K`.
 
 ### Settings Groups Overview (7 groups; plug-ins live on the Features page)
 

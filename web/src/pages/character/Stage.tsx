@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { Failure } from '../../domain/errorText';
 import { FixActions, NOTICE_OFFERS } from '../../features/fix';
 import { ErrorNotice } from '../../features/error';
 import { Btn, IconBtn } from '../../ui';
@@ -32,6 +33,8 @@ export interface StageProps {
   /** supervisor.state backoff seconds. */
   backoff: number | null;
   hidden?: boolean;
+  /** Why the avatar process stopped. */
+  failure?: Failure | null;
   onRestart: () => void;
   unloadable?: UnloadableActions | null | undefined;
   manage?: boolean;
@@ -75,7 +78,7 @@ export function Stage(p: StageProps) {
     blocked,
   });
   // A show refused before her renderer said hello is asked again once it has.
-  const shown = useRuntimeSnapshot()[0]?.character.shown ?? null;
+  const shown = useRuntimeSnapshot()?.character.shown ?? null;
   useEffect(() => {
     if (shown !== null && preview.phase === 'failed' && preview.failure.code === 'not_connected') preview.retry();
   }, [shown]);
@@ -148,7 +151,7 @@ export function Stage(p: StageProps) {
             <span className={styles.tag} role="status">{t('stage.none')}</span>
           )}
           {p.offline && p.characterId !== '' && !p.manage && (p.unloadable ? <UnloadableRow title={t('name.unloadable')} {...p.unloadable} />
-            : <OfflineRow backoff={p.backoff} hidden={p.hidden === true} onRestart={p.onRestart} />)}
+            : <OfflineRow backoff={p.backoff} hidden={p.hidden === true} failure={p.failure ?? null} onRestart={p.onRestart} />)}
           {p.sw.phase !== 'idle' && <SwitchStatus sw={p.sw} currentName={p.currentName} onRetry={p.onRetry} onDismiss={p.onDismiss} />}
         </div>
       )}

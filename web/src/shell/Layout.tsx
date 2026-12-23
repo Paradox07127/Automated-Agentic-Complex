@@ -13,11 +13,13 @@ import { usePageParams } from './feedback';
 import { HeaderSlotContext, type FullWindowDeco } from './headerSlot';
 import { pageTitle, useLandingFocus } from './nav';
 import { PageExit } from './pageExit';
-import { getBridge } from '../bridge';
+import { getBridge, type DesktopState } from '../bridge';
 import { AgentdCallError, get } from '../bridge/agentd';
 import type { CapabilitiesResponse } from '../bridge/agentd-routes.generated';
 import { dropRecordReads } from '../data/accessReset';
-import { OVERVIEW_ROLE, reread } from '../data/queryClient';
+import { agentdUp } from '../data/agentdUp';
+import { DIAG_STATE_KEY } from '../data/diag';
+import { reread } from '../data/queryClient';
 import { failureText } from '../domain/errorText';
 import { OPEN_HELP } from '../features/help';
 import type { CodexOpenDetail } from '../features/codex/types';
@@ -90,7 +92,7 @@ export function Layout() {
     };
     refresh();
     const offRuntime = getBridge().app.onRuntime((s) => {
-      const up = s.processes.agentd.state === 'running';
+      const up = agentdUp(s);
       const pid = s.processes.agentd.pid;
       if (up && (!wasUp || pid !== lastPid)) refresh();
       if (!following && getBridge().surface === 'main' && Object.keys(s.installs).length > 0) {
@@ -108,18 +110,15 @@ export function Layout() {
     };
   }, []);
 
-  // Quiet, 开会 and the pause changed on her wheel, in search or from the menu bar: the overview's role read (useOverview),
-  // whose `/diag/state` says what she does under them, is read again. A pause also changes what the record pages show of it.
+  // Quiet, 开会 and the pause changed on her wheel, in search or from the menu bar: `/diag/state`,
+  // which says what she does under them, is read again. A pause also changes what the record pages show of it.
   const qc = useQueryClient();
   useEffect(() => {
-    let last: string | null = null;
-    let paused: number | null | undefined;
+    let last: DesktopState | null = null;
     return getBridge().desktop.onState((s) => {
-      if (paused !== undefined && (s.pausedUntil ?? null) !== paused) dropRecordReads(qc);
-      paused = s.pausedUntil ?? null;
-      const now = JSON.stringify([s.quietUntil, s.meeting === true, s.pausedUntil ?? null]);
-      if (last !== null && now !== last) void reread(qc, OVERVIEW_ROLE);
-      last = now;
+      if (last && (s.pausedUntil ?? null) !== (last.pausedUntil ?? null)) dropRecordReads(qc);
+      else if (last && (s.quietUntil !== last.quietUntil || (s.meeting === true) !== (last.meeting === true))) void reread(qc, { queryKey: DIAG_STATE_KEY });
+      last = s;
     });
   }, [qc]);
 

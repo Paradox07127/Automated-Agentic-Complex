@@ -2,13 +2,13 @@
 import { Backoff } from '../../common/agentd.ts';
 import type { SSEEvent } from '../../common/c6.ts';
 import type { Cancel, EventSource, StreamEvent } from '../../common/page.ts';
+import type { AgentdConnection } from '../../common/runtime.ts';
 import { FeedClient, FeedStatusError } from './client.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
-export type Connection = 'offline' | 'connected' | 'unauthorized';
-
 export class AgentStore implements EventSource {
-  connection: Connection = 'offline';
+  private connection: AgentdConnection = 'offline';
+  private readonly onConnection: (c: AgentdConnection) => void;
   private readonly feed: FeedClient;
   private readonly log: (line: string) => void;
   /** `<stream_epoch>-<seq>` to resume after; undefined until a connection names one. */
@@ -17,11 +17,12 @@ export class AgentStore implements EventSource {
   private readonly reloads = new Set<() => void>();
 
   /** `retryDelay(n)` is the wait in ms after the n-th failure in a row; `log` gets a subscriber's or reload's throw and
-   *  why a stream ended. */
+   *  why a stream ended; `onConnection` gets each connection state. */
   constructor(runtimePath: string, retryDelay = (n: number) => Backoff.delay(n) * 1000,
-    log: (line: string) => void = (line) => console.error(line)) {
+    log: (line: string) => void = (line) => console.error(line), onConnection: (c: AgentdConnection) => void = () => {}) {
     this.feed = new FeedClient(runtimePath, '/feed', log, retryDelay);
     this.log = log;
+    this.onConnection = onConnection;
   }
 
   subscribe(onEvent: (e: StreamEvent) => void, onReload?: () => void): Cancel {
@@ -45,13 +46,13 @@ export class AgentStore implements EventSource {
       this.lastEventID = cursor;
       this.receive(e);
     }, () => this.lastEventID, {
-      onOpen: () => { this.connection = 'connected'; },
+      onOpen: () => this.connect('connected'),
       onEnd: (e) => {
         if (e instanceof FeedStatusError && (e.status === 401 || e.status === 403)) {
-          this.connection = 'unauthorized';
+          this.connect('unauthorized');
           return false;
         }
-        this.connection = 'offline';
+        this.connect('offline');
         return true;
       },
     });
@@ -59,7 +60,12 @@ export class AgentStore implements EventSource {
 
   stop(): void {
     this.feed.stop();
-    this.connection = 'offline';
+    this.connect('offline');
+  }
+
+  private connect(c: AgentdConnection): void {
+    this.connection = c;
+    this.onConnection(c);
   }
 
   private receive(e: SSEEvent): void {

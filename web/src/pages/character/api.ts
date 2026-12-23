@@ -3,25 +3,7 @@ import type { AgentTasksResponse, MotionsLibraryItemResponse, MotionsLibraryPlay
 import { codeText, conflictText, serverFaultText } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { getPlugins } from '../../shell/plugins';
-import {
-  fromCharacterState,
-  fromTaskRow,
-  type CharacterState,
-  type WireCharacterState,
-} from '../../domain';
-
-const noState = (e: unknown) => e instanceof AgentdCallError &&
-  ((e.status === 503 && e.code === 'no_state') || (e.status === 409 && e.code === 'no_character'));
-
-/** GET /character/state; null while agentd has no state yet (503 no_state). */
-export async function readState(): Promise<CharacterState | null> {
-  try {
-    return fromCharacterState(await get<WireCharacterState>('/character/state'));
-  } catch (e) {
-    if (noState(e)) return null;
-    throw e;
-  }
-}
+import { fromTaskRow } from '../../domain';
 
 /** Character tasks running now among the newest 100 (`/agent/tasks`, agentd's page maximum); a switch pauses their input for a moment. None without 派发任务与定时任务. */
 export async function readRunningTasks(): Promise<Array<{ title: string }>> {

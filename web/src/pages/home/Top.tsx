@@ -89,7 +89,7 @@ const SERVICE_PLUGINS = PLUGINS.flatMap((p) => (p.id === 'voice' ? [] : p.requir
  *  A tab goes where its state is set: AI 引擎, 语音, the services and 屏幕感知 to their settings,
  *  后台 and 角色 to their 诊断 row. */
 export function Status({ box, conn }: { box: Box; conn: Conn }) {
-  const [rt] = useRuntimeSnapshot();
+  const rt = useRuntimeSnapshot();
   const plugins = usePlugins();
   const [desk, setDesk] = useState<DesktopState | null>(null);
   useEffect(() => getBridge().desktop.onState(setDesk), []);

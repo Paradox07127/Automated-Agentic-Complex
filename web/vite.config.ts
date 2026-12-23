@@ -32,6 +32,11 @@ export default defineConfig(({ mode }) => ({
       },
       transformIndexHtml: { order: 'pre', handler: (html, ctx) => (ctx.server ? html.replace('<html', '<html data-kit=""') : html) },
     },
+    // A local preview with `/art` mounted wears the character art, as the shell marks the pages it serves with `art/`.
+    process.env.VITE_AC_ART === '1' && {
+      name: 'art-preview',
+      transformIndexHtml: { order: 'pre' as const, handler: (html: string) => html.replace('<html', '<html data-art=""') },
+    },
     {
       // An import.meta.glob expansion changes when files are added or removed; vitest skips caching only `import.meta.glob(`, not `glob<T>(`.
       name: 'glob-cache-key',

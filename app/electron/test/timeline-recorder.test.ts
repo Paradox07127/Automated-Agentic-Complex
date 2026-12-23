@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ActivityEvent } from '../src/common/activity.ts';
 import { type AttentionSample, type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
-import type { FakeAnswer } from './fake-helper.ts';
+import { attentionSample, err, type FakeAnswer, ok } from './fake-helper.ts';
 import type { TimelinePolicy, TimelineRecord } from '../src/common/timeline.ts';
 import { TimelineRecorder, type TimelinePorts } from '../src/main/timeline/recorder.ts';
 import { settle } from './wait.ts';
@@ -12,8 +12,6 @@ import { settle } from './wait.ts';
 const NO_RULES = parseBlacklist({ mode: 'deny' });
 const ON: TimelinePolicy = { allowActions: true, allowWindowText: true, allowTypedText: true, redact: false };
 
-const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
-const err = (code: string): FakeAnswer => ({ ok: false, error: { code, message: '' } });
 type Answer = FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer | Promise<FakeAnswer>);
 
 const FULL = 'window "notes.txt"\n  button "Save"';
@@ -28,14 +26,6 @@ function trees() {
 /** The helper's `ax_element` of TextEdit's Save button. */
 const button = { role: 'AXButton', subrole: null, label: 'Save', value_length: null, window_title: 'notes.txt' };
 
-function sample(over: Partial<AttentionSample> = {}): AttentionSample {
-  return {
-    ts: 0, front: { app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 702, windowId: 640, title: 'notes.txt', urlHost: null },
-    frontIncognito: false, mouse: null, idleSeconds: 0, locked: false, asleep: false, focusRole: null, secureInput: false,
-    fullscreen: false, cameraActive: null, micActive: null, userSpeaking: null, focusWindow: null, input: null,
-    frontAudioOut: null, frontVideo: null, frontGpu: null, screenCaptured: null, screenMode: null, edge: null, frontBounds: null, ...over,
-  };
-}
 /** ActivityRecorder's event of typed text. */
 const TYPED: ActivityEvent = { ts: 1, kind: 'value', app: 'TextEdit', bundle_id: 'com.apple.TextEdit', pid: 702, window: 'notes.txt', url_host: null,
   doc: null, role: 'AXTextArea', subrole: null, label: 'Body', value: 'milk', value_len: 4, shrink: 0, edits: 1 };
@@ -93,7 +83,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     set policy(p: TimelinePolicy) { policy = p; },
     /** As AxWatchMux counts them, each pause that begins counts one. */
     set intakePaused(p: boolean) { if (p && !intakePaused) pauses += 1; intakePaused = p; },
-    async start(s: AttentionSample | null = sample()) { recorder.start(); await settle(20); if (s) show(s); await settle(20); },
+    async start(s: AttentionSample | null = attentionSample()) { recorder.start(); await settle(20); if (s) show(s); await settle(20); },
     /** A sample of `s` now, and each second after. */
     show,
     /** 100 ms steps for `ms`. */
@@ -137,7 +127,7 @@ test('while agentd\'s screen intake is paused input.actions is off, no tree is r
   assert.deepEqual(t.ops('input.actions').at(-1), { enabled: false });
   const reads = t.ops('ax.window_tree').length;
   t.act('click');
-  t.show(sample({ front: NOTES }));
+  t.show(attentionSample({ front: NOTES }));
   t.recorder.mirror(TYPED);
   await t.run(6000);
   assert.equal(t.ops('ax.window_tree').length, reads);
@@ -160,7 +150,7 @@ test('actions, typed text and a window change caught before a tick sees the paus
   t.act('click');
   t.act('shortcut', { keys: 'cmd+s' });
   t.recorder.mirror(TYPED);
-  t.show(sample({ front: NOTES }));
+  t.show(attentionSample({ front: NOTES }));
   await t.run(500);
   assert.deepEqual(t.ops('input.actions').at(-1), { enabled: false });
   assert.equal(t.ops('ax.window_tree').length, reads);
@@ -192,7 +182,7 @@ test('allowWindowText off: the window and the click are recorded and no tree is 
   const t = setup({ policy: { ...ON, allowWindowText: false } });
   await t.start();
   t.act('click');
-  t.show(sample({ front: NOTES }));
+  t.show(attentionSample({ front: NOTES }));
   await t.run(5000);
   assert.deepEqual(t.ops('ax.window_tree'), []);
   assert.deepEqual(t.ops('input.actions'), [{ enabled: true }]);
@@ -206,12 +196,12 @@ test('a tree read that returns after a switch to a blocked tab in the same windo
   const answers: (FakeAnswer | Promise<FakeAnswer>)[] = [tree('full', 't1', FULL), pending.promise];
   const t = setup({ helper: { 'ax.window_tree': () => answers.shift()! },
     blacklist: parseBlacklist({ mode: 'deny', domains: ['bank.example'] }) });
-  await t.start(sample({ front: SAFARI }));
+  await t.start(attentionSample({ front: SAFARI }));
   await t.run(1000);
   t.act('click', { target: { ...button, window_title: 'Docs' } });
   await t.run(300);
   assert.equal(t.ops('ax.window_tree').length, 2);
-  t.show(sample({ front: { ...SAFARI, title: 'Account', urlHost: 'bank.example' } }));
+  t.show(attentionSample({ front: { ...SAFARI, title: 'Account', urlHost: 'bank.example' } }));
   pending.resolve(tree('diff', 't2', 'MARKER balance'));
   await t.run(5000);
   assert.deepEqual(t.records().filter((r) => r.tree?.text.includes('MARKER')).map((r) => r.url_host), []);
@@ -222,7 +212,7 @@ test('a tree read that returns after a switch to a blocked tab in the same windo
 test('an action whose own window is not the sampled one is not recorded and reads no tree', async () => {
   const SAFARI = { app: 'Safari', bundleId: 'com.apple.Safari', pid: 702, windowId: 640, title: 'Docs', urlHost: 'docs.example' };
   const t = setup({ blacklist: parseBlacklist({ mode: 'deny', domains: ['bank.example'] }) });
-  await t.start(sample({ front: SAFARI }));
+  await t.start(attentionSample({ front: SAFARI }));
   await t.run(5000);
   t.act('click', { target: { ...button, label: 'Transfer', window_title: 'Account' } });
   await t.run(5000);
@@ -240,15 +230,15 @@ test('a tree is kept only when a sample after the read still shows its window wi
   t.act('click');
   await t.run(300);
   assert.equal(t.ops('ax.window_tree').length, 2);
-  t.show(sample({ secureInput: true }));
+  t.show(attentionSample({ secureInput: true }));
   pending[0]!.resolve(tree('diff', 't2', 'MARKER typed'));
   await t.run(5000);
-  t.show(sample());
+  t.show(attentionSample());
   t.act('click');
   await t.run(300);
   assert.equal(t.ops('ax.window_tree').length, 3);
-  t.show(sample({ secureInput: true }));
-  t.show(sample());
+  t.show(attentionSample({ secureInput: true }));
+  t.show(attentionSample());
   pending[1]!.resolve(tree('diff', 't3', 'MARKER again'));
   await t.run(5000);
   assert.deepEqual(t.records().map((r) => [r.kind, r.tree?.text ?? null]), [['window', FULL], ['click', null], ['click', null]],
@@ -257,7 +247,7 @@ test('a tree is kept only when a sample after the read still shows its window wi
 
 test('our own process and another app\'s pid are not recorded or read', async () => {
   const own = setup();
-  await own.start(sample({ front: { ...NOTES, pid: 4000 } }));
+  await own.start(attentionSample({ front: { ...NOTES, pid: 4000 } }));
   own.recorder.event('input.action', { kind: 'click', pid: 4000, target: button });
   await own.run(5000);
   assert.deepEqual([own.ops('ax.window_tree'), own.posts], [[], []]);
@@ -270,7 +260,7 @@ test('our own process and another app\'s pid are not recorded or read', async ()
 
 test('secure input: the window and the click are recorded without a tree, and no tree is read', async () => {
   const t = setup();
-  await t.start(sample({ secureInput: true }));
+  await t.start(attentionSample({ secureInput: true }));
   t.act('click', { target: { ...button, value: 'x' } });
   await t.run(5000);
   assert.deepEqual(t.ops('ax.window_tree'), []);
@@ -324,7 +314,7 @@ test('a tree answer that comes after the window changed is dropped; its click go
   await t.run(1000);
   t.act('click');
   await t.run(300);
-  t.show(sample({ front: NOTES }));
+  t.show(attentionSample({ front: NOTES }));
   await settle(20);
   assert.equal(t.ops('ax.window_tree').length, 2, 'the new window waits for the read in flight');
   pending.resolve(tree('diff', 't2'));

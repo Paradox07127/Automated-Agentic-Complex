@@ -28,11 +28,13 @@
   margin-top: 0;
 }
 
-/* PkgRow's columns, on the list so that every row shares them: head 64, name 140, version 112, contents, tags, size 64 and the
+/* PkgRow's columns, on the list so that every row shares them: head, name and version (--pkg-cols), contents, tags, size 64 and the
    row's 12 px right padding, which a subgrid takes out of its last column. */
 .rows {
+  --pkg-cols: 64px minmax(0, 140px) minmax(0, 112px);
+
   display: grid;
-  grid-template-columns: 64px minmax(0, 140px) minmax(0, 112px) minmax(0, 1fr) auto 76px;
+  grid-template-columns: var(--pkg-cols) minmax(0, 1fr) auto 76px;
   gap: var(--ef-sp-6) var(--ef-sp-12);
   min-height: 0;
   margin: 0;
@@ -72,7 +74,7 @@
 
   /* The tags keep their width: a contents column of 1fr would get the little left. */
   .rows {
-    grid-template-columns: 64px minmax(0, 140px) minmax(0, 112px) minmax(0, 150px) auto 76px;
+    grid-template-columns: var(--pkg-cols) minmax(0, 150px) auto 76px;
   }
 }
 

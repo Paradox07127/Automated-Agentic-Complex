@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { appKitY, type AttentionSample, type BlacklistRules, EMPTY_BLACKLIST, parseBlacklist } from '../src/common/attention.ts';
-import { type FakeAnswer, SECURE_READINGS, secureAnswers } from './fake-helper.ts';
+import { err, type FakeAnswer, ok, SECURE_READINGS, secureAnswers } from './fake-helper.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { AttentionSampler, type AttentionPorts, NO_ANSWER } from '../src/main/attention/sampler.ts';
@@ -16,8 +16,6 @@ import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 // Deny mode with no rules: every window but our own is read.
 const NO_RULES = parseBlacklist({ mode: 'deny' });
 
-const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
-const err = (code: string): FakeAnswer => ({ ok: false, error: { code, message: '' } });
 type Answer = FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer | Promise<FakeAnswer>);
 
 /** `attention.sample`: TextEdit in front on a 1440×900 display. */

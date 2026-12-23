@@ -18,8 +18,8 @@ import { useDemo } from '../../shell/demo';
 import { Confirm } from '../../shell/feedback';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { toast } from '../../shell/toast';
-import { navigate as go } from '../../shell/nav';
-import { useNow, useParam } from '../../shell/pageHooks';
+import { navigate as go, useParam } from '../../shell/nav';
+import { useNow } from '../../shell/clock';
 import { useOverview } from '../overview/useOverview';
 import { Overview, rowsOf, type OverviewProps } from './Overview';
 import { renderWhy } from './renderWhy';
@@ -58,15 +58,15 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
 
   const enabled = state !== 'loading';
   const base = useMemo(() => appNow(), []);
-  const now = useNow(base, still);
+  const now = useNow();
   const ds = useDiagSnap(enabled);
   const live = enabled && !paused;
   const side = useSideReads(enabled);
   const turns = useTurns(enabled && dev);
-  const { data: work } = useOverview(state, { snapshot: dev, role: false });
+  const { data: work } = useOverview(state, dev);
   const renderAvailable = getBridge().capabilities.avatar;
   const samples = useRenderStats(renderAvailable && !paused, overviewReads);
-  const shell = useRuntimeSnapshot()[0];
+  const shell = useRuntimeSnapshot();
   const runtime = enabled ? shell : null;
   const act = useDiagActions(now);
 
@@ -147,13 +147,13 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
   const d = ds.data ?? null;
   // An error agentd answered means it is up; only no answer, or 503 while it starts or stops, means it is gone.
   const unanswered = ds.isError && !(ds.error instanceof AgentdCallError && ds.error.status !== 0 && ds.error.status !== 503);
-  const connection = unanswered ? 'offline' : (side.connection.data ?? 'connected');
+  const connection = unanswered ? 'offline' : (side.connection ?? 'connected');
   const last = samples.at(-1) ?? null;
   const health = d || ds.isError ? composeHealth(connection, side.runtime.data ?? null, runtime?.processes.avatar.state ?? null, d) : null;
   const offline = connection === 'offline';
   const staleAt = offline ? (ds.data ? ds.at : 0) : null;
   const unreadAt = ds.isError && !offline && d ? ds.at : null;
-  const procs = runtime ? processesOf(runtime, null, side.connection.data ?? null) : null;
+  const procs = runtime ? processesOf(runtime, null, side.connection) : null;
 
   const since = now - HOUR;
   const hourTurns = (turns.data ?? []).filter((x) => x.started_at >= since);
@@ -197,7 +197,7 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
     turn: useParam('turn'),
     processes: {
       runtime,
-      connection: side.connection.data ?? null,
+      connection: side.connection,
       live,
       base,
       full: demo === 'full',

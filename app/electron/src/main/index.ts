@@ -19,7 +19,6 @@ import { type ActionPlayed, type Box, boxContains, type UserFps } from '../commo
 import { DesktopPlay, dictation, mainDesktopAction } from '../common/desktop-action.ts';
 import { avatarHovered } from '../common/desktop-hover.ts';
 import { remindersRoute } from '../common/stack-cards.ts';
-import { AVATAR_STAGE_TITLES } from '../common/stack-source.ts';
 import type { KeepClearRect } from '../common/keepclear.ts';
 import type { Point } from '../common/placement.ts';
 import { rendererPreflight } from '../common/components.ts';
@@ -132,7 +131,7 @@ import { AvatarLooks, linkSwitchPorts, rememberedLooks } from './renderer/looks.
 import { rendererReports } from './renderer/reports.ts';
 import { sendLiveRender } from './renderer/saved.ts';
 import { WeatherDriver } from './renderer/weather.ts';
-import { type Loading, lookArguments, RendererSupervisor } from './renderer/supervisor.ts';
+import { lookArguments, RendererSupervisor } from './renderer/supervisor.ts';
 import { activateRole, blockedStartupRole, type RoleRecovery } from './role-recovery.ts';
 import { catalogPackage, UnloadablePackages } from './renderer/unloadable.ts';
 import { diskFreeBytes, singleInstance } from './single-instance.ts';
@@ -448,7 +447,7 @@ const renderer = config && new RendererSupervisor({
     syncAttentionDemand();
     runtimeChanged();
   },
-  onLoading: (loading) => showAvatarLoading(loading),
+  onFailed: tellAvatarFailed,
 });
 hostLink?.on((e) => {
   if (e.kind !== 'message' ? ['hello', 'lost', 'character', 'appearance'].includes(e.kind) : ['placement', 'playback', 'stats'].includes(e.message.type)) avatarChanged();
@@ -647,7 +646,7 @@ function syncTalk(switching: boolean): void {
   hotkeys?.talk(on && pushToTalk !== null);
   desktop?.pushState();
 }
-const store = runtimePath === null ? null : new AgentStore(runtimePath, undefined, companionLog);
+const store = runtimePath === null ? null : new AgentStore(runtimePath, undefined, companionLog, (connection) => runtime.set({ connection }));
 store?.subscribe((e) => {
   if (e.event === 'speech_failed') return desktop?.source.speechFailed(e.data);
   const tts = e.event === 'voice_state' ? agentdTts(e.data) : null;
@@ -857,7 +856,7 @@ const collaboration: CollaborationPanel | null = agentdClient && new Collaborati
   dictation: pushToTalk ? { recorder: pushToTalk.recorder,
     locale: () => replyLocale(agentdClient.json.bind(agentdClient), i18n.language as UiLanguage) } : undefined,
   // The saved scope and quality, not the ended session's.
-  restart: async (_scope, options) => { await collaborate?.('start', options); },
+  restart: async (options) => { await collaborate?.('start', options); },
   withdraw: cause => live?.withdraw(cause),
 });
 
@@ -873,7 +872,7 @@ const collaborate = agentdClient && helper && collaboration ? collaborationEntry
   enabled: () => !!live && supervisor?.plugins.screen_live === true,
   paused: () => !attention?.reading || hostLink?.hidden === true,
   focus: () => collaboration.focus(),
-  permissions: () => helper.request('permissions.status', {}),
+  permissions: () => helper.request('permissions.status', { kinds: ['screenRecording', 'accessibility'] }),
   scope: () => settingsNow().live_scope as Scope,
   consented: () => seenIn(configPath).includes('live_consent'),
   notice: async scope => {
@@ -918,14 +917,6 @@ const frames: FrameHub | null = helper && sharedBlacklist && new FrameHub({
 const mocap = new MocapLive({ frames, link: hostLink, enabled: () => supervisor?.plugins.motion_capture === true, changed: syncAttentionDemand });
 const live = config && helper && agentdClient !== null && sharedBlacklist && attention && store ? new LiveStream({
   helper, agentd: agentdClient, frames: frames ?? undefined,
-  windowScreen: bounds => {
-    const display = screen.getAllDisplays().find(d => {
-      const b = captureBounds(screen, d.bounds);
-      return b.x <= bounds.x && b.y <= bounds.y && b.x + b.width >= bounds.x + bounds.width &&
-        b.y + b.height >= bounds.y + bounds.height;
-    });
-    return display ? JSON.stringify([display.id, display.scaleFactor, display.rotation]) : null;
-  },
   pixels: picture => {
     const image = nativeImage.createFromBuffer(Buffer.from(picture.data, 'base64'));
     const size = image.getSize();
@@ -1164,7 +1155,7 @@ function opsContext(surface: Surface): OpsContext {
     surface, routes, platform: shellPlatform(), glassSupported: glassOnSystem,
     config: { path: configPath, supportDir: config?.supportDir ?? null, devResources: config?.devResources ?? null,
       agentdStateDir: config?.agentdStateDir ?? null },
-    agentd: agentdClient, store, feedSource: store,
+    agentd: agentdClient, feedSource: store,
     diag: diagSource,
     components: () => composition?.inUse ?? null,
     supervisor: supervisor && agentdRestart && {
@@ -1455,10 +1446,17 @@ const updater = new Updater({
 });
 const checkUpdates = updatesOn ? () => { void updater.check(true); } : undefined;
 
-function showAvatarLoading(loading: Loading): void {
-  desktop?.source.setAvatarLoading(loading.kind === 'loading'
-    ? { kind: 'loading', character: characterName(loading.character), title: AVATAR_STAGE_TITLES[loading.stage] ?? loading.stage }
-    : loading.kind === 'recovering' ? { ...loading, character: characterName(loading.character) } : loading);
+/** Kept: Electron takes a notification away once its object is collected. */
+let failureNote: Notification | null = null;
+let lastFailed = -Infinity;
+/** Said once while she keeps failing: the app starts her again by itself, at most a minute apart. */
+function tellAvatarFailed(reason: string): void {
+  const again = performance.now() - lastFailed < 10 * 60_000;
+  lastFailed = performance.now();
+  if (again) return;
+  failureNote = new Notification({ title: i18n.t('appMain:renderer.failed'), body: reason });
+  failureNote.on('click', () => openMainAt('#/character'));
+  failureNote.show();
 }
 
 function startDesktop(): void {
@@ -1493,7 +1491,7 @@ function startDesktop(): void {
     mouseDowns: presses,
     notifier: new SystemNotifier({ supported: () => Notification.isSupported(), create: (c) => new Notification(c),
       notificationPath: (id) => desktop?.source.notificationPath(id) ?? null, openMain: openMainAt, recent: inbox,
-      granted: async () => (await helperStatus({ helper, log }))?.notifications === 'granted' }),
+      granted: async () => (await helperStatus({ helper, log }, ['notifications']))?.notifications === 'granted' }),
     sample: () => placer?.anchorSample() ?? { now: performance.now() / 1000, body: null, bodyAt: null, visual: null, placement: null, dragging: false },
     avatarHidden: () => hostLink?.hidden ?? false,
     frontFullscreen: () => attention?.frontFullscreen ?? false,
@@ -1556,7 +1554,6 @@ function startDesktop(): void {
   desktop.source.onCount = (n) => menus.pendingApprovalsChanged(n);
   desktop.source.onVoiceDownload = () => void pushToTalk?.download();
   if (agentdState.kind === 'running') desktop.agentd(true);
-  if (renderer) showAvatarLoading(renderer.loading);
 }
 
 ipcMain.on(BRIDGE_BOOT, (e) => {
@@ -1760,7 +1757,8 @@ void app.whenReady().then(async () => {
   if (DEV_WEB !== null) log(`DEV_WEB pages from ${DEV_WEB}`);
   else if (process.argv.includes(DEV_WEB_FLAG)) log(`DEV_WEB ignored: ${CONTENTS !== null ? 'a packaged app' : 'not a loopback http origin'}`);
   protocol.handle(SCHEME, async (request) => {
-    const dev = DEV_WEB === null ? null : await devWebResponse(DEV_WEB, request, (url, init) => net.fetch(url, init), log);
+    const dev = DEV_WEB === null ? null : await devWebResponse(DEV_WEB, request, (url, init) => net.fetch(url, init), log,
+      (html) => serve?.mark(html) ?? html);
     if (dev) return dev;
     return serve ? serve(request.url) : new Response(null, { status: 404 });
   });

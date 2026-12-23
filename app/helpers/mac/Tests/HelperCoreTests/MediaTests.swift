@@ -34,6 +34,11 @@ final class MediaTests: XCTestCase {
         XCTAssertTrue(bounds["x"]! > 0 && bounds["y"]! > 0.2 && bounds["y"]! + bounds["height"]! < 0.9, "\(bounds)")
     }
 
+    /// Asked for the microphone, status asks no browser and no Terminal, one of which may hang.
+    func testStatusReadsOnlyTheGrantsAskedFor() {
+        XCTAssertEqual(Permissions.status(["kinds": ["microphone"]]).successResult?.keys.sorted(), ["microphone"])
+    }
+
     /// The audio thread never waits for stdout: a level goes out from elsewhere while the main process is not reading.
     @available(macOS 26, *)
     func testTheTapDoesNotWaitForStdout() throws {

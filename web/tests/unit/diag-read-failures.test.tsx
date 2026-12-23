@@ -55,7 +55,8 @@ describe('diag read failures', () => {
 
   it('a gone agentd offers 重启后台服务, which asks first and restarts only on yes', async () => {
     const bridge = install();
-    vi.spyOn(bridge.agentd, 'connection').mockResolvedValue('offline');
+    const snap = await bridge.app.runtime();
+    vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => (cb({ ...snap, agentd_connection: 'offline' }), () => {}));
     const restart = vi.spyOn(bridge.supervisor, 'restart').mockResolvedValue(undefined as never);
     mount(DiagPage, '');
     const bar = await screen.findByText('后台服务没有响应');

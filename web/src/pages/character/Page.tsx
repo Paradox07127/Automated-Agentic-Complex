@@ -13,10 +13,9 @@ import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
 import { Btn, CharacterArt, Empty, ErrBar, Spinner, Switch } from '../../ui';
 import { BackendDown } from '../../features/fix';
 import { GameSeg, Ground, TrainingRoom } from '../../ui/game';
-import { failure, readRunningTasks, readState } from './api';
+import { failure, readRunningTasks } from './api';
 import { demo as slot } from './demoSlot';
 import { shellFailure, sizeText } from './labels';
-import { appNow } from '../../bridge/clock';
 import { useFeedback, usePageParams, type Toast } from '../../shell/feedback';
 import { navigate } from '../../shell/nav';
 import { MmdPage } from '../mmd/Page';
@@ -34,7 +33,10 @@ import { useMotionLibrary } from '../../features/character/useMotionLibrary';
 import { useImportState } from '../../features/character/useImportState';
 import { pendingHead, useSwitch, type SwitchState } from './useSwitch';
 import styles from './Page.module.css';
-import { useAgentdConnection } from '../../data/agentdConnection';
+import { readAtOf } from '../../bridge/clock';
+import { useCharacterState } from '../../data/characterState';
+import { useAgentdConnection } from '../../data/runtimeSnapshot';
+import { SAVED_QUERY } from '../../data/settings';
 import { CATALOG_CHANGED } from '../../../../protocol/ui-bridge/shell.mts';
 
 type Roster = CharacterEntry[];
@@ -111,8 +113,6 @@ function BatchRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange:
  *  `changed` a catalog that is not what the page read, `unclean` memories left behind, `reported` a cleanup with its own toasts. */
 type Outcome = { removed: boolean; reason?: string; danger?: boolean; thrown?: boolean; sync?: boolean; changed?: boolean; unclean?: boolean; reported?: boolean };
 
-const OK_SEED = { stretch: false, watch: true };
-
 function initialSwitch(demo: string | null, roster: Roster | undefined): SwitchState {
   const target = roster?.find((c) => c.id === (demo === 'switchfail' ? slot.switchReject?.id : 'voice_a'));
   if (!target) return { phase: 'idle' };
@@ -136,19 +136,12 @@ export function CharacterPage() {
   useMmdSync(canAvatar);
 
   const list = useRoster(canAvatar);
-  const [readAt, setReadAt] = useState<number>();
-  const cs = useQuery({
-    queryKey: ['character', 'state'],
-    queryFn: async () => {
-      const s = await readState();
-      setReadAt(appNow());
-      return s;
-    },
-  });
+  const cs = useCharacterState();
+  const readAt = readAtOf(cs.dataUpdatedAt);
   const conn = useAgentdConnection();
   const toast = fb.toast;
   useEffect(() => {
-    if (!canAvatar || conn.data !== 'connected') return;
+    if (!canAvatar || conn !== 'connected') return;
     let closed = false;
     void getBridge().character.removePackage({ recover: true }).then((r) => {
       if (!closed) for (const cleanup of r.cleanups ?? []) reportUninstallCleanup(cleanup, cleanup.id, toast);
@@ -156,11 +149,11 @@ export function CharacterPage() {
       if (!closed) toast(t('page.cleanup.readFailed', { reason: opFailure(e) }), { severity: 'danger' });
     });
     return () => { closed = true; };
-  }, [canAvatar, conn.data, toast]);
+  }, [canAvatar, conn, toast]);
   // agentd can be running again before the shell is connected to it, so a state read then still failed as offline.
   useEffect(() => {
-    if (conn.data === 'connected' && cs.error != null && failure(cs.error).kind === 'offline') void cs.refetch();
-  }, [conn.data]);
+    if (conn === 'connected' && cs.error != null && failure(cs.error).kind === 'offline') void cs.refetch();
+  }, [conn]);
   // No catalog when the shell has no avatar or does not implement the op.
   const noCatalog = !canAvatar || bridgeFailure(list.error).code === 'not_implemented';
   const roster = noCatalog ? NO_ROSTER : list.data;
@@ -170,6 +163,11 @@ export function CharacterPage() {
   const name = roster?.find((c) => c.id === cur)?.name ?? '';
   const motions = useQuery({ queryKey: ['character', 'motions', cur], queryFn: () => getBridge().avatar.actions(), enabled: canAvatar && roster != null && host.shown != null });
   const qc = useQueryClient();
+  // What config.json keeps of a character goes with her package.
+  const refreshCharacters = () => {
+    void qc.invalidateQueries({ queryKey: ['character'] });
+    void qc.invalidateQueries({ queryKey: SAVED_QUERY.queryKey });
+  };
   const packRebuilt = () => {
     void motions.refetch();
     void qc.invalidateQueries({ queryKey: ['character', 'motion-graph'] });
@@ -208,7 +206,7 @@ export function CharacterPage() {
   const [scene, setScene] = useState<SceneReport>({ deck: false, compact: false });
   // The same report again keeps the state, so the page and the operator under it do not draw again.
   const onScene = useCallback((s: SceneReport) => setScene((o) => (o.deck === s.deck && o.compact === s.compact ? o : s)), []);
-  const disconnected = conn.data === 'offline' || (cs.error != null && failure(cs.error).kind === 'offline');
+  const disconnected = conn === 'offline' || (cs.error != null && failure(cs.error).kind === 'offline');
   const stateError = state === 'error' || (cs.isError && !disconnected);
   const empty = !noCatalog && list.data?.length === 0;
   const listError = !noCatalog && list.isError;
@@ -223,15 +221,13 @@ export function CharacterPage() {
   // A package installed over hers keeps her id: what the page read of her is read again, and the operator starts anew.
   const [replaced, setReplaced] = useState(0);
   const [imported, setImported] = useState(0);
-  const leaveOperator = useRef<(go: () => void) => void>(null);
-  // The dance page takes the place of the operator or 动作编排, whose unsaved edits would go with them.
+  // The dance page takes the place of 动作编排, whose unsaved edits would go with them.
   const leave = (go: () => void) => {
-    if (leaveOperator.current) return leaveOperator.current(go);
     if (!document.querySelector('[data-motion-graph] [data-unsaved]')) return go();
     fb.ask({ title: t('motions:graph.leave.title'), danger: true, confirmLabel: t('operator.leave.confirm'), onConfirm: go });
   };
   const packages = usePackageImport(fb.toast, (ids) => {
-    void qc.invalidateQueries({ queryKey: ['character'] });
+    refreshCharacters();
     if (ids.includes(cur)) setReplaced((n) => n + 1);
     else if (ids.length === 0) setImported((n) => n + 1);
   }, { current: her, onSwitch: (c) => (switching ? fb.toast(t('heads.switching'), { severity: 'warning' }) : sw.request(c, cur, name)), leave });
@@ -286,14 +282,14 @@ export function CharacterPage() {
       void removeOne(c, forget).then((o) => {
         if (o.changed) return void reread().then((ok) => ok && fb.toast(t('page.catalogChanged'), { severity: 'warning' }));
         if (o.sync) {
-          void qc.invalidateQueries({ queryKey: ['character'] });
+          refreshCharacters();
           return fb.toast(o.reason!, { severity: 'warning' });
         }
         if (o.reason !== undefined) return fb.toast(t('page.removeFailed', { reason: o.reason }), { severity: 'danger' });
         if (!o.removed) return;
         if (o.unclean) fb.toast(t('page.removedUnclean', { name: c.name }), { severity: 'danger' });
         else if (!o.reported) fb.toast(t('page.removed', { name: c.name }));
-        void qc.invalidateQueries({ queryKey: ['character'] });
+        refreshCharacters();
       });
     if (c.damaged) return remove(); // the shell asks for this exact damaged package
     const last = roster?.length === 1;
@@ -319,7 +315,7 @@ export function CharacterPage() {
       const order = [...cs.filter((c) => c.id !== cur), ...cs.filter((c) => c.id === cur)];
       const outcomes: Outcome[] = [];
       for (const c of order) outcomes.push(await removeOne(c, forget));
-      void qc.invalidateQueries({ queryKey: ['character'] });
+      refreshCharacters();
       const read = outcomes.some((o) => o.changed) && (await reread());
       const changed = t(read ? 'page.catalogChanged' : 'page.catalogChangedUnread');
       const lines = outcomes.flatMap((o, i) => {
@@ -443,11 +439,9 @@ export function CharacterPage() {
           voiceTab={params.get('tab') === 'cfg' || row ? 'cfg' : undefined}
           // agentd's state of the character before a switch is not hers.
           charState={state !== 'empty' && cs.data?.character_id === cur ? cs.data : null}
-          seed={demo === 'ok' && pane === 'motion' ? OK_SEED : undefined}
           playing={demo === 'playing' ? 'nod' : undefined}
           toast={fb.toast}
           ask={fb.ask}
-          leaveRef={leaveOperator}
           imported={imported}
         />
       </div>

@@ -1,6 +1,6 @@
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { unmetRequires } from '../shell/switches';
-import type { UserPlugin } from '../shell/pluginTable';
+import type { ActionInput, UserPlugin } from '../shell/pluginTable';
 
 /** agentd's reading of each built-in: `on` are the switches. `feature=service` in the page address: each plug-in's first service is not set up. */
 function builtinState(on: Readonly<Record<string, boolean>>, demo: string | null, liveKey: boolean) {
@@ -26,7 +26,7 @@ export const USER_PLUGIN: UserPlugin = {
   requires: ['light_ai|harness_bridge', 'screen_reading'], permissions: ['screenRecording'], outbound: ['kernel', 'shot', 'wintext'], cost: 'model',
   on: true, name: { 'zh-Hans': '截图翻译', en: 'Screenshot translate', ja: 'スクショ翻訳' },
   description: { 'zh-Hans': '把你按下时那一屏里的字翻成你选的语言，角色在通讯浮窗里念给你。', en: 'Translates the text on screen into the language you pick.', ja: '押したときの画面の文字を選んだ言語に訳します。' },
-  author: 'alice', version: '1.0.0', source: 'file',
+  author: 'alice', version: '1.0.0', prompt: null,
   settings: [{ key: 'target', kind: 'select', title: { 'zh-Hans': '翻成', en: 'Into', ja: '訳す言語' }, description: null,
     options: [{ value: 'zh-Hans', label: '简体中文' }, { value: 'en', label: 'English' }, { value: 'ja', label: '日本語' }], default: 'zh-Hans', value: 'zh-Hans' }],
   actions: [
@@ -52,6 +52,17 @@ export function userPluginStore(initial: readonly UserPlugin[]) {
   const staged = new Map<string, UserPlugin>();
   return {
     list: () => users,
+    make: ({ plugin_id: old, name, prompt, reads }: { plugin_id?: string; name: string; prompt: string; reads: 'none' | ActionInput }): UserPlugin => {
+      const id = old ?? `mine.${`${users.length}`.padStart(8, '0')}`;
+      const inputs = reads === 'none' ? [] : [reads];
+      const made: UserPlugin = {
+        ...USER_PLUGIN, id, name, prompt, description: null, author: null, version: null, settings: [],
+        requires: ['light_ai|harness_bridge', ...(inputs.length ? ['screen_reading'] : [])], permissions: reads === 'screenshot' ? ['screenRecording'] : [],
+        outbound: ['kernel', ...(reads === 'screenshot' ? ['shot'] : reads === 'selection' ? ['wintext'] : [])], actions: [{ id: 'ask', title: name, inputs }],
+      };
+      users = [...users.filter((u) => u.id !== id), made];
+      return made;
+    },
     stage: (): { token: string; preview: UserPlugin & { replaces: null } } => {
       const token = `${staged.size}`.padStart(32, '0');
       staged.set(token, STAGED_PLUGIN);

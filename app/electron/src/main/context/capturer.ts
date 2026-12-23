@@ -378,7 +378,7 @@ export class ContextCapturer {
 
   /** AXIsProcessTrusted: `permissions.status`'s accessibility (Windows has none to grant). */
   private async axTrusted(): Promise<boolean> {
-    const r = await this.ports.helper.request('permissions.status', {});
+    const r = await this.ports.helper.request('permissions.status', { kinds: ['accessibility'] });
     return r.ok && (r.result.accessibility === 'granted' || r.result.accessibility === 'notApplicable');
   }
 

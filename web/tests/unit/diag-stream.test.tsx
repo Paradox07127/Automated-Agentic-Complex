@@ -34,11 +34,9 @@ it('agentd leaving running in the shell\'s runtime push turns the header off 实
   const listeners = new Set<(s: RuntimeSnapshot) => void>();
   const runtime = (s: RuntimeSnapshot) => listeners.forEach((cb) => cb(s));
   const fake = createFakeBridge({ surface: 'main' });
-  const connection = vi.fn(fake.agentd.connection);
   const bridge: AgenticComplexBridge = {
     ...fake,
     app: { ...fake.app, onRuntime: (cb) => (listeners.add(cb), () => listeners.delete(cb)) },
-    agentd: { ...fake.agentd, connection },
   };
   window.agenticComplex = bridge;
   const snap = await fake.app.runtime();
@@ -55,12 +53,12 @@ it('agentd leaving running in the shell\'s runtime push turns the header off 实
   const lamp = () => screen.getAllByRole('status').map((s) => s.textContent ?? '').join(' ');
   await waitFor(() => expect(lamp()).toContain('实时'));
   expect(screen.queryByText('后台服务没有响应')).toBeNull();
-  const reads = connection.mock.calls.length;
-  act(() => runtime({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'stopped', pid: null } } }));
+  const reads = vi.spyOn(bridge.agentd, 'request');
+  act(() => runtime({ ...snap, agentd_connection: 'offline', processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'stopped', pid: null } } }));
   await waitFor(() => expect(lamp()).toContain('已断开'));
   expect(lamp()).not.toContain('实时');
   expect(screen.getByText('后台服务没有响应')).toBeTruthy();
   act(() => runtime({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'running', pid: 2 } } }));
   await waitFor(() => expect(lamp()).toContain('实时'));
-  expect(connection.mock.calls.length).toBeGreaterThan(reads);
+  expect(reads).toHaveBeenCalledWith('GET', '/diag/state', undefined, undefined);
 });

@@ -7,7 +7,7 @@ import { box, chatBridge, mountChat, press, tab, topics, type } from './chatPage
 type Row = (typeof WIRE_CONVERSATIONS)[number];
 
 /** agentd's topics as history.py keeps them: one selected per character; a switch, or a list of the present character, makes one when she has none. */
-function agentd() {
+function agentd(refused?: { stage: 'avatar'; reason: string }) {
   const rows: Row[] = WIRE_CONVERSATIONS.filter((c) => c.character_id === 'si');
   const actives: Record<string, string> = { si: rows.find((c) => c.active)!.id };
   let made = 0;
@@ -51,6 +51,7 @@ function agentd() {
     character: {
       ...base.character,
       switchTo: async (id) => {
+        if (refused) return { ok: false, ...refused };
         const r = await base.character.switchTo(id);
         if (r.ok) ensure((present = id));
         return r;
@@ -95,13 +96,14 @@ describe('the first line of a character with no topic', () => {
     await waitFor(() => expect(s.said).toHaveLength(2));
   });
 
-  it('that failed is kept with her, not with another character without topics', async () => {
-    agentd();
+  it('that failed says why she could not come, and is kept with her, not with another character without topics', async () => {
+    const s = agentd({ stage: 'avatar', reason: 'pack_clip_missing: clips/idle.bin' });
     const thread = await mountChat('', '周报整理');
-    // The fake desktop refuses to bring 陈千语 out.
     await open(thread, '陈千语');
     await sendSwapped(thread, '你好');
     expect(await within(thread).findByRole('button', { name: /重新发送/ })).toBeTruthy();
+    expect(within(thread).getByText(/角色包缺少它要用的动作文件/)).toBeTruthy();
+    expect(s.said).toEqual([]);
     await open(thread, '佩丽卡');
     expect(within(thread).queryByRole('button', { name: /重新发送/ })).toBeNull();
     await open(thread, '陈千语');

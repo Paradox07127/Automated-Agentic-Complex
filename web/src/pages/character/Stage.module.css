@@ -1,9 +1,5 @@
 /* The stage on the training room floor, as large as the layout leaves; the name block on the scene beside or over it. */
 .frame {
-  /* Detail pages: the status slot under the stage, clear of the live preview drawn over the stage, and the page's action bar under it (Commit.module.css). */
-  --slot-h: 26px;
-  --deck-h: 0px;
-
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -23,10 +19,6 @@
     left var(--switch-in, 667ms) var(--ef-ease-g-enter),
     right var(--switch-in, 667ms) var(--ef-ease-g-enter),
     bottom var(--switch-in, 667ms) var(--ef-ease-g-enter);
-}
-
-.frame[data-deck] {
-  --deck-h: 60px;
 }
 
 /* Detail pages: the left part, next to the panel, above the status slot and the action bar. */
@@ -199,15 +191,7 @@
 }
 
 /* Compact: a lower slot and action bar, a narrower stage, the left column closer to the strip. */
-@container op (max-width: 1100px) {
-  .frame {
-    --slot-h: 22px;
-  }
-
-  .frame[data-deck] {
-    --deck-h: 48px;
-  }
-
+@container op (max-width: 1100px) or (max-height: 560px) {
   .slot {
     padding-left: 10px;
   }
@@ -237,43 +221,12 @@
 }
 
 @container op (max-height: 560px) {
-  .frame {
-    --slot-h: 22px;
-  }
-
-  .frame[data-deck] {
-    --deck-h: 48px;
-  }
-
-  .slot {
-    padding-left: 10px;
-  }
-
-  .tag {
-    height: 18px;
-  }
-
-  .stage {
-    right: 30%;
-    left: 30%;
-  }
-
   .details {
     top: 14px;
   }
 
   .frame[data-mode='overview'] .details {
     max-height: calc(100% - 14px - 74px);
-  }
-
-  /* Clear of the shell's ruler on the window's left edge. */
-  .details,
-  .pv {
-    left: calc(var(--strip) + 24px);
-  }
-
-  .pv {
-    bottom: 74px;
   }
 }
 

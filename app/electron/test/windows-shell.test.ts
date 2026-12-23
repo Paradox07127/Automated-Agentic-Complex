@@ -1,6 +1,6 @@
 // The hook install command and hook script (common/onboarding.ts), run for real.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -56,7 +56,7 @@ test('run by cmd.exe /s as 在终端运行 runs it, the Windows hook install com
     }
   });
 
-test('the generated Windows hook script posts the hook to a fake agentd from a directory with a space',
+test('the generated Windows hook script posts the hook to a fake agentd from a directory with a space, run by cmd and by PowerShell as Claude Code runs it',
   { skip: process.platform !== 'win32' && 'runs cmd.exe and the host\'s Python', timeout: 60_000 }, async () => {
     const python = process.env.AGENTD_PYTHON;
     assert.ok(python, 'AGENTD_PYTHON');
@@ -80,18 +80,29 @@ test('the generated Windows hook script posts the hook to a fake agentd from a d
     });
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
     try {
-      const port = (server.address() as AddressInfo).port;
-      const command = `"${join(bin, name)}" --endpoint /hook/claude --timeout 5 --url http://127.0.0.1:${port} --token-file "${token}"`;
-      const child = spawn(command, { shell: true, cwd: root, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
-      let output = '';
-      child.stdout.on('data', (b: Buffer) => { output += b.toString('utf8'); });
-      child.stderr.on('data', (b: Buffer) => { output += b.toString('utf8'); });
-      child.stdin.end(JSON.stringify({ hook_event_name: 'SessionStart', session_id: 'hook-session' }));
-      const code = await new Promise<number | null>((r) => child.once('close', r));
-      const p = posts[0];
-      assert.deepEqual([code, posts.length, p?.url, p?.auth, p?.body.session_id, output],
-        [0, 1, '/hook/claude', 'Bearer hook-token', 'hook-session', '{}']);
-      assert.equal(typeof p?.body.agentd_origin, 'object');
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`, settings = join(root, 'settings.json');
+      execFileSync(python, ['-I', join(REPO, 'agent/agentd/tools/install_hooks.py'), '--hook-script', join(bin, name), '--url', url,
+        '--token-file', token, '--claude-settings', settings], { windowsHide: true, stdio: 'ignore' });
+      const { hooks } = JSON.parse(readFileSync(settings, 'utf8')) as { hooks: { PermissionRequest: { hooks: { command: string }[] }[] } };
+      const options = { cwd: root, windowsHide: true };
+      const runs = {
+        cmd: () => spawn(`"${join(bin, name)}" --endpoint /hook/claude --timeout 5 --url ${url} --token-file "${token}"`, { ...options, shell: true }),
+        powershell: () => spawn('powershell', ['-NoProfile', '-NonInteractive', '-Command', hooks.PermissionRequest[0]!.hooks[0]!.command], options),
+      };
+      for (const [shell, run] of Object.entries(runs)) {
+        posts.length = 0;
+        const child = run();
+        let output = '';
+        child.stdout.on('data', (b: Buffer) => { output += b.toString('utf8'); });
+        child.stderr.on('data', (b: Buffer) => { output += b.toString('utf8'); });
+        child.stdin.end(JSON.stringify({ hook_event_name: 'SessionStart', session_id: 'hook-session' }));
+        const code = await new Promise<number | null>((r) => child.once('close', r));
+        const p = posts[0];
+        // PowerShell passes the reply on as a line.
+        assert.deepEqual([code, posts.length, p?.url, p?.auth, p?.body.session_id, output.trim()],
+          [0, 1, '/hook/claude', 'Bearer hook-token', 'hook-session', '{}'], shell);
+        assert.equal(typeof p?.body.agentd_origin, 'object');
+      }
     } finally {
       server.close();
       rmSync(dir, { recursive: true, force: true });

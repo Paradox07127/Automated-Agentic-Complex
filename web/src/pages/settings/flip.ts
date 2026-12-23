@@ -1,4 +1,5 @@
 import { createElement, Fragment } from 'react';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { CARD_TABLE } from '../../../../protocol/ui-bridge/components.mts';
 import i18next from '../../i18n';
 import { pluginKey } from '../../shell/plugins';
@@ -39,9 +40,9 @@ export const selectedKernel = (model: Pick<SettingsModel, 'value'>, runtime: Run
  * harness_bridge with it for another kernel than Pi, saved at once with undo. Resolves false when nothing was saved: the kernel
  * is not read yet, the save failed or was cancelled at its ask, or the card table is downloaded first.
  */
-export const usePluginFlip = () => pluginFlip(useSettings());
+export const usePluginFlip = () => pluginFlip({ ...useSettings(), client: useQueryClient() });
 
-export function pluginFlip({ model, runtime, goRow }: Pick<SettingsCtxValue, 'model' | 'runtime' | 'goRow'>) {
+export function pluginFlip({ model, runtime, goRow, client }: Pick<SettingsCtxValue, 'model' | 'runtime' | 'goRow'> & { client: QueryClient }) {
   const known = kernelKnown(model, runtime);
   const pi = selectedKernel(model, runtime) === 'pi';
   return (id: PluginId, next: boolean, withIds: readonly PluginId[] = []): Promise<boolean> => {
@@ -63,7 +64,7 @@ export function pluginFlip({ model, runtime, goRow }: Pick<SettingsCtxValue, 'mo
       const saved = model.set(pluginKey(id), next, Object.keys(extra).length ? extra : undefined);
       return Promise.resolve(saved).then((ok) => ok !== false);
     };
-    if (next && [id, ...withIds].includes('card_game')) return firstUse(CARD_TABLE, model.ask, write, () => saveChoice({ ...extra, [pluginKey(id)]: true }, labelOf(pluginKey(id))));
+    if (next && [id, ...withIds].includes('card_game')) return firstUse(CARD_TABLE, model.ask, write, () => saveChoice(client, { ...extra, [pluginKey(id)]: true }, labelOf(pluginKey(id))));
     if (id !== 'screen_awareness' || next) return write();
     // Turning it off keeps what it observed: asked once, with the way to clear those records first.
     return new Promise((resolve) => {

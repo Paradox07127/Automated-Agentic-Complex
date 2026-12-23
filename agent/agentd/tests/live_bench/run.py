@@ -81,7 +81,7 @@ def bench(name, runs=50):
     def picture():
         seq = next(seqs)
         jpeg = base64.b64encode(b"bench" + seq.to_bytes(4, "big")).decode()
-        live.frame(seq, jpeg, 640, 360, 17, BOUNDS, time.time(), .5, pid=44)
+        live.frame(seq, jpeg, 640, 360, 17, BOUNDS, time.time(), pid=44)
 
     view, perform, desk = _desktop(scenario["buttons"], scenario.get("pages"), picture)
 

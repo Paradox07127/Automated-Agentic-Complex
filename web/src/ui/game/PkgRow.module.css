@@ -34,12 +34,12 @@
   font-family: var(--ef-font-num);
 }
 
-/* One package (.cr-pk): head 64, name 140, version 112, contents 150, tags, size 64. */
+/* One package (.cr-pk): head, name and version (--pkg-cols, set by the list), contents 150, tags, size 64. */
 .row {
   position: relative;
   display: grid;
   /* The tags keep their width and take what is left; a narrow window shrinks the name, version and contents, whose words end in …. */
-  grid-template-columns: 64px minmax(0, 140px) minmax(0, 112px) minmax(0, 150px) auto 64px;
+  grid-template-columns: var(--pkg-cols) minmax(0, 150px) auto 64px;
   gap: 0 var(--ef-sp-12);
   align-items: center;
   height: 64px;

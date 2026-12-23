@@ -1,17 +1,13 @@
 // What a page shows of agentd comes back by itself once agentd runs, without a manual 重试.
 import { QueryObserver } from '@tanstack/react-query';
-import { afterEach, expect, it, vi } from 'vitest';
-import type { AgentdConnection } from '../../src/bridge/protocol';
+import { expect, it } from 'vitest';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
-import { agentdConnectionQuery } from '../../src/data/agentdConnection';
 import { refetchFailedWhenAgentdUp } from '../../src/data/agentdUp';
 import { createQueryClient } from '../../src/data/queryClient';
 
 const snap = (state: RuntimeSnapshot['processes']['agentd']['state']) =>
   ({ processes: { agentd: { state } } }) as unknown as RuntimeSnapshot;
 const settle = () => new Promise((r) => setTimeout(r, 0));
-
-afterEach(() => vi.useRealTimers());
 
 function follow() {
   const client = createQueryClient();
@@ -50,19 +46,5 @@ it('reads again a page query still on its way to the agentd that stopped', async
   answers.at(-1)!(true);
   await settle();
   expect(observer.getCurrentResult()).toMatchObject({ status: 'success', data: 'brief' });
-  off();
-});
-
-it('shows the connection once the shell\'s feed has reconnected', async () => {
-  vi.useFakeTimers();
-  const client = createQueryClient();
-  let now: AgentdConnection = 'offline';
-  const observer = new QueryObserver(client, agentdConnectionQuery(async () => now, client));
-  const off = observer.subscribe(() => {});
-  await vi.advanceTimersByTimeAsync(0);
-  expect(observer.getCurrentResult().data).toBe('offline');
-  now = 'connected';
-  await vi.advanceTimersByTimeAsync(3_000);
-  expect(observer.getCurrentResult().data).toBe('connected');
   off();
 });

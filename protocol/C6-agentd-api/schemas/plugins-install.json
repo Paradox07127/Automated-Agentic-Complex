@@ -76,8 +76,11 @@
             "null"
           ]
         },
-        "source": {
-          "type": "string"
+        "prompt": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "settings": {
           "type": "array",
@@ -381,7 +384,7 @@
         "description",
         "author",
         "version",
-        "source",
+        "prompt",
         "settings",
         "actions",
         "state",
@@ -429,7 +432,7 @@
         },
         "author": "alice",
         "version": "1.0.0",
-        "source": "file",
+        "prompt": null,
         "settings": [
           {
             "key": "target",

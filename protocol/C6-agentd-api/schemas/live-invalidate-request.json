@@ -21,9 +21,6 @@
         "blocked",
         null
       ]
-    },
-    "moving": {
-      "const": true
     }
   },
   "required": [

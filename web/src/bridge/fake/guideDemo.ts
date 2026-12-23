@@ -111,7 +111,6 @@ export function guideDemo(base: AgenticComplexBridge): AgenticComplexBridge {
     permissions: { ...base.permissions, status: async () => demoPerms(demo(), await base.permissions.status()) },
     settings: { ...base.settings, read: () => base.settings.read().then((s) => ({ ...s, saved: demoSaved(demo(), s.saved) })) },
     agentd: {
-      connection: async () => (off() ? 'offline' : base.agentd.connection()),
       request: async <T,>(method: HttpMethod, path: string, body?: unknown, headers?: Parameters<AgenticComplexBridge['agentd']['request']>[3]): Promise<AgentdResponse<T>> => {
         if (off()) return { status: 0, body: null, error: { code: 'offline' } as BridgeError };
         const r = await request<T>(method, path, body, headers);

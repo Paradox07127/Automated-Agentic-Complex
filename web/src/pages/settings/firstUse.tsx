@@ -1,9 +1,11 @@
 // The components downloaded when a choice first needs them: asked with the size where the choice is made and saved once installed,
 // or started by the shell at the app's start for a choice that is on. A download goes on, and shows again, whatever page is open.
 import { useEffect, type ReactNode } from 'react';
+import type { QueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
 import { AgentdCallError, get, post } from '../../bridge/agentd';
 import { CARD_TABLE, offerOf, RUNNING, type StartInstalls, VOICE_ENGINE, type WireComponentEntry, type WireComponentIndex, type WireComponents } from '../../../../protocol/ui-bridge/components.mts';
+import { writeSettings } from '../../data/settings';
 import { saveRefused } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
@@ -150,8 +152,8 @@ export async function firstUse<T>(id: FirstUseId, ask: (spec: ConfirmSpec) => vo
 }
 
 /** Saves config.json rows from any page, and says why when it could not. */
-export async function saveChoice(changes: Vals, what: string): Promise<void> {
-  const why = await getBridge().settings.save(changes).then((r) => r.error && saveRefused(r), () => i18next.t('settings:api.noNative'));
+export async function saveChoice(client: QueryClient, changes: Vals, what: string): Promise<void> {
+  const why = await writeSettings(client, changes).then((r) => r.error && saveRefused(r), () => i18next.t('settings:api.noNative'));
   if (why) toast(i18next.t('settings:model.notSaved', { what, reason: why }), { severity: 'danger' });
 }
 

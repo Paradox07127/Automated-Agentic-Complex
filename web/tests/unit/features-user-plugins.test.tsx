@@ -46,7 +46,7 @@ describe('功能 canvas from GET /plugins', () => {
       expect(panel.textContent).toContain('按它用到的输入算出');
       await act(async () => void fireEvent.click(within(panel).getByRole('button', { name: '移除插件…' })));
       const ask = await screen.findByRole('dialog', { name: /移除「截图翻译」/ });
-      expect(ask.textContent).toContain('会删掉它的设置和存的密钥');
+      expect(ask.textContent).toContain('不能撤销');
       await act(async () => void fireEvent.click(within(ask).getByRole('button', { name: '移除' })));
       await waitFor(() => expect(node(USER_PLUGIN.id)).toBeNull());
     });
@@ -57,6 +57,43 @@ describe('功能 canvas from GET /plugins', () => {
       const panel = await screen.findByRole('complementary');
       await waitFor(() => expect(panel.textContent).toContain('屏幕录制'));
       expect(panel.textContent).not.toContain('屏幕录制 · 未授权');
+    });
+
+    it('makes a plug-in with the form, turns on what it reads with, and edits it with the same form', async () => {
+      pluginsOn('light_ai');
+      await mount();
+      await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '新建插件…' })));
+      let form = await screen.findByRole('dialog', { name: '新建插件' });
+      fireEvent.change(within(form).getByRole('textbox', { name: '名字' }), { target: { value: '改得客气点' } });
+      fireEvent.change(within(form).getByRole('textbox', { name: '问法' }), { target: { value: '改得客气一些' } });
+      expect(within(form).getByRole('button', { name: '保存' })).toBeTruthy();
+      fireEvent.click(within(form).getByRole('radio', { name: '选中的文字' }));
+      await act(async () => void fireEvent.click(within(form).getByRole('button', { name: '保存并打开屏幕识读' })));
+      const panel = await screen.findByRole('complementary', { name: '改得客气点' });
+      expect((await window.agenticComplex!.settings.read()).saved['plugins.screen_reading']).toBe(true);
+      await act(async () => void fireEvent.click(within(panel).getByRole('button', { name: '编辑…' })));
+      form = await screen.findByRole('dialog', { name: '编辑「改得客气点」' });
+      expect((within(form).getByRole('textbox', { name: '问法' }) as HTMLTextAreaElement).value).toBe('改得客气一些');
+      expect(within(form).getByRole('radio', { name: '选中的文字' }).getAttribute('aria-checked')).toBe('true');
+      fireEvent.change(within(form).getByRole('textbox', { name: '名字' }), { target: { value: '解释一下' } });
+      await act(async () => void fireEvent.click(within(form).getByRole('button', { name: '保存' })));
+      expect(await screen.findByRole('complementary', { name: '解释一下' })).toBeTruthy();
+      expect(document.querySelectorAll('[data-node^="mine."]')).toHaveLength(1);
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('keeps the form and its words when agentd refuses the save', async () => {
+      const real = window.agenticComplex!.agentd.request;
+      vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation(((method: 'GET', path: string, body: unknown) =>
+        path === '/plugins' && (method as string) === 'POST' ? Promise.resolve({ status: 500, body: null, error: { code: 'internal' } }) : real(method, path, body)) as typeof real);
+      await mount();
+      await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '新建插件…' })));
+      const form = await screen.findByRole('dialog', { name: '新建插件' });
+      fireEvent.change(within(form).getByRole('textbox', { name: '名字' }), { target: { value: '解释' } });
+      fireEvent.change(within(form).getByRole('textbox', { name: '问法' }), { target: { value: '解释这一段' } });
+      await act(async () => void fireEvent.click(within(form).getByRole('button', { name: '保存' })));
+      await screen.findByText(/^没存上/);
+      expect((within(form).getByRole('textbox', { name: '问法' }) as HTMLTextAreaElement).value).toBe('解释这一段');
     });
 
     it('imports a package: the confirm window lists what it needs, and 安装并开启 puts it on the canvas', async () => {

@@ -58,8 +58,13 @@ interface AvatarView {
   gpuLoad: Stats['gpu_load'];
 }
 
+/** `unauthorized`: agentd refused the token. */
+export type AgentdConnection = 'offline' | 'connected' | 'unauthorized';
+
 interface Runtime {
   configError: string | null;
+  /** The `/feed` connection's. */
+  connection: AgentdConnection;
   processes: Record<RuntimeChild, ProcessStage>;
   /** The platform helper; null where the shell has none. */
   helper: ProcessStage | null;
@@ -77,7 +82,7 @@ interface Runtime {
 function initialRuntime(): Runtime {
   const stopped = (): ProcessStage => ({ state: { kind: 'stopped' }, pid: null });
   return {
-    configError: null, processes: { agentd: stopped(), avatar: stopped() }, helper: null,
+    configError: null, connection: 'offline', processes: { agentd: stopped(), avatar: stopped() }, helper: null,
     character: { current: null, shown: null, agentd: null, pending: null, switching: false, failure: null }, gender: null,
     visibility: { hidden: false }, avatar: { character: null, appearance: null, scale: 1, speaking: false, gpuLoad: null }, tts: NO_TTS,
     services: Object.fromEntries(SERVICE_IDS.map((id) => [id, { mode: 'off', state: null, pid: null, detail: null, reachable: null }])) as Record<ServiceId, ServiceView>,
@@ -137,6 +142,7 @@ function runtimeJson(s: Runtime) {
   const { current, shown, switching } = s.character, t = s.tts;
   return {
     config_error: s.configError,
+    agentd_connection: s.connection,
     processes: { agentd: process(s.processes.agentd), avatar: process(s.processes.avatar), helper: s.helper && process(s.helper) },
     character: { current, shown, switching, gender: s.gender },
     visibility: s.visibility,

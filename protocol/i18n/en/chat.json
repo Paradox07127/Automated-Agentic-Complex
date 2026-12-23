@@ -271,8 +271,6 @@
     "unknown_scope": "The work folder access doesn’t exist",
     "idempotency_conflict": "This request doesn’t match the one sent before, so it didn’t run. Start it again",
     "character_not_present": "The Operator isn’t on the desktop right now",
-    "switch_refused": "Couldn’t switch the Operator",
-    "switch_timeout": "Switching the Operator timed out before it finished loading",
     "not_stopped": "The background service didn’t stop the task: its state may have changed",
     "unfinished": "Unknown cause. Try again; if it keeps happening, copy the diagnostics from Diagnostics",
     "offline": "The background service isn’t running",

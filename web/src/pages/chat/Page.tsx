@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import type { ActiveRun, Conversation, Question, Task } from '../../domain';
+import type { Conversation, Question, Task } from '../../domain';
 import { canContinue, StopConfirm } from '../../features/task';
 import { appNow } from '../../bridge/clock';
 import { CONVERSATIONS_KEY } from '../../data/conversations';
@@ -32,20 +32,13 @@ import { Examples, MessageList, timeLine, useOneTabStop, walkLines } from './Mes
 import { ChatEmpty, useChatMotion } from './motion';
 import { RosterEnd } from './RosterEnd';
 import { chatStream, runEndLabel } from './stream';
-import { kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, usePiKeyMissing, usePresent, useRuntime, useTurns, type ChatCharacter, type ChatTasks } from './useChatData';
+import { kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, usePiKeyMissing, usePresent, useRuntime, useTurns, type ChatCharacter } from './useChatData';
 import { useChatFeed } from './useChatFeed';
 import { useTurnDemo, useTraceRows, useTurnFacts } from './useTurnData';
 import styles from './Chat.module.css';
 import { newTopic, useSendState } from './useSendState';
 import { useStreamScroll } from './useStreamScroll';
 import { useTopicOpen } from './useTopicOpen';
-
-/** The topic's role task whose run goes now, a foreground one first: 停止 asks before it stops that run, and a side reply names it. */
-function frontTask(data: ChatTasks | undefined, conv: string | null): { task: Task | null; run: ActiveRun | null } {
-  const mine = conv == null || !data ? [] : data.tasks.filter((t) => t.conversation_id === conv && t.source === 'role' && data.activeRuns[t.id]);
-  const task = mine.find((t) => !t.run_id?.startsWith('bg-')) ?? mine[0] ?? null;
-  return { task, run: (task && data?.activeRuns[task.id]) ?? null };
-}
 
 const openTrace = (turn: string) => navigate({ page: 'diag', tab: 'turns', turn });
 
@@ -116,7 +109,7 @@ export function ChatPage() {
     reloadTurns();
     refetchTasks();
   };
-  const [shell] = useRuntimeSnapshot();
+  const shell = useRuntimeSnapshot();
   const speaking = shell?.avatar.speaking === true;
   const agentd = shell?.processes.agentd;
   const textOnly = plugins.voice && shell?.tts.state === 'off' && shell.tts.reason === 'breeze_model_absent';
@@ -130,7 +123,8 @@ export function ChatPage() {
     setStopAsk(null);
   }, [q, demo]);
 
-  const { task: defaultTask, run: headerRun } = frontTask(tasksQ.data, conv);
+  const defaultTask = tasksQ.data?.task ?? null;
+  const headerRun = tasksQ.data?.run ?? null;
   const activeTurn = tasksQ.data?.activeTurn;
   const topBusy = convs.data?.busy ?? false;
   // Requests of this topic still waiting: the stream shows one line that leads to them on the tasks page.
@@ -168,18 +162,18 @@ export function ChatPage() {
     if (code) liveCodes.current.set(r.line_id, code);
   }
   const failureOf = (turnId: string) => {
-    const found = wire.findIndex((w) => w.turn_id === turnId);
-    const stored = wire[found]?.failure;
+    const at = wire.findIndex((w) => w.turn_id === turnId);
+    const turn = wire[at]!;
+    const stored = turn.failure;
     const code = [stored?.code, liveCodes.current.get(turnId)].find((c) => codeText(c));
     const f = code ? { reason: codeText(code)!, code, detail: stored?.detail ?? null } : null;
-    const at = history ? -1 : found;
-    const turn = wire[at];
     // Other sources store her cue as user_text, which he never said.
-    const said = turn && (turn.source === 'text' || turn.source === 'voice') ? turn.user_text : undefined;
+    const said = !history && (turn.source === 'text' || turn.source === 'voice') ? turn.user_text : undefined;
+    const later = history ? [] : wire.slice(at + 1);
     // A line already sent again and answered is not offered again.
-    const answered = wire.slice(at + 1).some((w) => w.user_text === said && w.state !== 'failed');
+    const answered = later.some((w) => w.user_text === said && w.state !== 'failed');
     // A reply that came after it shows the engine answers again.
-    const helps = canRetry(f?.code, (turn?.started_at ?? 0) * 1000, turn && runtime.data?.wire.mended_at) || (turn != null && wire.slice(at + 1).some((w) => w.state === 'completed'));
+    const helps = canRetry(f?.code, turn.started_at * 1000, runtime.data?.wire.mended_at) || later.some((w) => w.state === 'completed');
     return { reason: f?.reason ?? t('turn.failedUnknown'), code: f?.code ?? null, detail: f?.detail ?? null, helps, ...(said && !answered ? { retry: () => void resend.current(said) } : {}) };
   };
   const memsOf = (turnId: string | undefined) => ({ mems: facts.data?.get(turnId ?? '') });
@@ -421,7 +415,7 @@ export function ChatPage() {
           setDropped({ files: [...e.dataTransfer.files], topic: slot });
         }}>{motion.node}
         {current && !empty && state == null && <SnsHead title={current.title} meta={t('head.meta', { name: roleName, count: current.turn_count })} menu={<MoreMenu label={t('topics.manage', { title: current.title })} items={manageItems(current)} />} />}
-        {convs.data && state !== 'empty' && <ChatReadBanner errors={[convs.error, turns.query.error, tasksQ.error]} disconnected={convs.data.offline} agentd={agentdDown} readAt={convs.dataUpdatedAt} onRetry={reloadAll} />}
+        {convs.data && state !== 'empty' && <ChatReadBanner errors={[convs.error, turns.query.error, tasksQ.error]} disconnected={shell?.agentd_connection === 'offline'} agentd={agentdDown} readAt={convs.dataUpdatedAt} onRetry={reloadAll} />}
         {fresh && replies.length === 0 ? (
           <ChatEmpty>
             <Examples onPick={(text) => setDraft({ text, topic: slot })} />

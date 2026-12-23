@@ -71,6 +71,7 @@
     "cancelVoice": "放弃",
     "undoVoice": "撤销听写",
     "escapeAgain": "再按 Esc 结束",
+    "escapeAgainStop": "再按 Esc 停下",
     "editDraft": "核对后发送",
     "stale_draft": "目标已变，请撤销重试",
     "notSharing": "协作已结束",
@@ -336,7 +337,8 @@
   "renderer": {
     "noExecutableWindows": "角色画面的组件缺失，请重新安装应用",
     "noBundleExecutable": "角色画面的组件缺失，请重新安装应用",
-    "runDirFailed": "无法创建角色启动目录"
+    "runDirFailed": "无法创建角色启动目录",
+    "failed": "角色加载失败"
   },
   "role": {
     "checkUnfinished": "角色包启动校验未完成",

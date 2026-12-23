@@ -59,8 +59,8 @@ final class DesktopStream: @unchecked Sendable {
                 state.send("desktop.ended", ["display_id": id], generation)
                 Task.detached { await Self.stopAll(captures) }
             }
-            pacer.send = { [weak self, weak pacer] frame, change, now in
-                pacer?.encode(frame, change, at: now, by: encoder, quality: options.quality) { fields in
+            pacer.send = { [weak self, weak pacer] frame, now in
+                pacer?.encode(frame, at: now, by: encoder, quality: options.quality) { fields in
                     guard let self else { return }
                     let seq = self.lock.withLock { self.seq += 1; return self.seq }
                     self.state.send("desktop.video", fields.merging(["seq": seq, "display_id": id, "excluded": frame.sample.excluded]) { $1 },

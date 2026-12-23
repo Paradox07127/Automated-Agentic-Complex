@@ -68,7 +68,7 @@ test('a review or manual card that comes while the user records shows once the r
   }
 });
 
-test('while she acts beside a draft Esc twice neither ends nor loses the draft, and stop reaches agentd', options, async () => {
+test('while she acts beside a draft Esc twice stops her and neither ends nor loses the draft', options, async () => {
   const esc = () => page(`void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
   await open();
   const before = (await phases()).length;
@@ -80,7 +80,6 @@ test('while she acts beside a draft Esc twice neither ends nor loses the draft, 
   await sleep(150);
   assert.equal((await phases()).slice(before).includes('end'), false, 'the collaboration goes on');
   assert.equal(await page(`document.querySelector('#request').value`), '顺便整理成表格', 'the draft stays');
-  await click('#interrupt');
   await posted('interrupt');
   await type('');
 });
@@ -114,6 +113,46 @@ test('stop stays in reach while she acts and the user records or is refused, and
     await panel.send({ op: 'mic', open: false });
     await type('');
   }
+});
+
+test('Esc twice in the bar stops her step while she acts and ends the collaboration when nothing runs; a review card takes the first Esc', options, async () => {
+  // Ending destroys the page: press after this script has answered.
+  const esc = () => page(`setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })), 0)`);
+  await open();
+  let before = (await phases()).length;
+  const since = async () => (await phases()).slice(before);
+  await panel.send({ op: 'notice', code: 'acting', request: { token: 't3', label: '正在打开浏览器' } });
+  assert.ok(await until(3, () => shown('#interrupt')));
+  await esc();
+  assert.ok(await until(3, async () => await status() === '再按 Esc 停下'), await status());
+  await esc();
+  assert.ok(await until(3, async () => (await since()).length > 0));
+  assert.deepEqual(await since(), ['interrupt']);
+
+  // Her step ends between the two presses: the second one has nothing to stop, and never ends the collaboration.
+  before = (await phases()).length;
+  await panel.send({ op: 'notice', code: 'acting', request: { token: 't4', label: '正在打开浏览器' } });
+  await until(3, () => shown('#interrupt'));
+  await esc();
+  assert.ok(await until(3, async () => await status() === '再按 Esc 停下'), await status());
+  await panel.send({ op: 'notice', code: 'answer', request: { token: 'other', label: '好了' } });
+  await until(3, async () => !await shown('#interrupt'));
+  await esc();
+  await sleep(300);
+  assert.deepEqual(await since(), []);
+
+  await panel.send({ op: 'notice', code: 'review', request: { token: 'r3', label: '打开 example.com？' } });
+  assert.ok(await until(3, () => shown('#review')));
+  await esc();
+  await posted('decline');
+  await panel.send({ op: 'notice', code: 'ready' });
+  await resting('after the card');
+  before = (await phases()).length;
+  await esc();
+  assert.ok(await until(3, async () => await status() === '再按 Esc 结束'), await status());
+  await esc();
+  assert.ok(await until(3, async () => (await since()).length > 0));
+  assert.deepEqual(await since(), ['end']);
 });
 
 test('a draft agentd takes after collaboration paused opens no microphone; one asked for after it resumes does', options, async () => {

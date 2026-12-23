@@ -10,6 +10,3 @@ export function createQueryClient(): QueryClient {
 
 /** Reads what `filters` match again. A read still on its way may hold the old state and an invalidation alone would join it, so it is dropped first. */
 export const reread = (client: QueryClient, filters: QueryFilters): Promise<void> => client.cancelQueries(filters).then(() => client.invalidateQueries(filters));
-
-/** The overview's role read (useOverview). */
-export const OVERVIEW_ROLE: QueryFilters = { queryKey: ['overview', 'role'] };

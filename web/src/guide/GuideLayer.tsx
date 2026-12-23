@@ -3,7 +3,7 @@ import { getBridge } from '../bridge';
 import { useRoster } from '../data/roster';
 import i18next from '../i18n';
 import { GUIDE_DEMO } from '../shell/demo';
-import { useSavedSettingsRead } from '../shell/hotkeys';
+import { useSavedSettings } from '../data/settings';
 import { toast } from '../shell/toast';
 import { overlayOpen } from '../ui';
 import { canOpen } from './engine';
@@ -71,7 +71,7 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
   const [asked, setAsked] = useState<GuideTour | null>(null);
   const current = useRef(page);
   current.current = page;
-  const { data: saved = {}, isPending: unread } = useSavedSettingsRead();
+  const { data: saved = {}, isPending: unread } = useSavedSettings();
   const roster = useRoster(getBridge().capabilities.avatar && run != null);
   const me = roster.data?.find((c) => c.active);
   const [voice, setVoice] = useState<Narrator | null>(null);

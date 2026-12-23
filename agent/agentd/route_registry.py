@@ -207,6 +207,8 @@ REGISTRY = (
           response="capabilities.json"),
     Route("GET", "/plugins", UI, ("main", "stack", "onboarding"), action="_plugins_get",
           response="plugins-table.json"),
+    Route("POST", "/plugins", UI, ("main",), action="_plugins_post", request="plugins-request.json",
+          response="plugin-user.json"),
     Route("POST", "/plugins/install", UI, ("main",), action="_plugins_install",
           request="plugins-install-request.json", response="plugins-install.json"),
     Route("POST", re.compile(r"^/plugins/install/([0-9a-f]{32})$"), UI, ("main",),

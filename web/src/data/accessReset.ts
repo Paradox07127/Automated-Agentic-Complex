@@ -3,6 +3,7 @@ import type { SettingsChange, Unsubscribe } from '../bridge/protocol';
 import { BLACKLIST_KEY } from './blacklist';
 import { DIAG_STATE_KEY } from './diag';
 import { EPISODES_KEY } from './episodes';
+import { SAVED_QUERY } from './settings';
 
 /** The privacy rows: what agentd lets the pages read follows them. */
 const ACCESS_SETTINGS = new Set(['wintext', 'grain', 'web', 'typing', 'actions', 'agent_sessions', 'shot', 'bgshot', 'keys', 'mask']);
@@ -14,8 +15,9 @@ export function dropRecordReads(client: QueryClient): void {
   for (const queryKey of [['today'], ['overview'], ['memory'], ['observe'], ['brief'], EPISODES_KEY, BLACKLIST_KEY, DIAG_STATE_KEY]) void client.resetQueries({ queryKey });
 }
 
-export function resetOnAccessChange(client: QueryClient, onChange: (cb: (c: SettingsChange) => void) => Unsubscribe): Unsubscribe {
-  return onChange(({ ids }) => {
+/** A change made outside the pages reads the saved values again; one of a privacy row also drops the records read under the old one. */
+export const followSettings = (client: QueryClient, onChange: (cb: (c: SettingsChange) => void) => Unsubscribe): Unsubscribe =>
+  onChange(({ ids }) => {
+    void client.invalidateQueries({ queryKey: SAVED_QUERY.queryKey });
     if (isAccessChange(ids)) dropRecordReads(client);
   });
-}

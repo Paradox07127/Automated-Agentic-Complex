@@ -2,7 +2,7 @@
 import { BrowserWindow, desktopCapturer } from 'electron';
 import type { Part } from '../../common/capture.ts';
 import type { HostLink, LivePosePayload } from '../renderer/link.ts';
-import { type FrameHub, withoutOwnWindows } from './frames.ts';
+import type { FrameHub } from './frames.ts';
 
 interface Ports {
   frames: FrameHub | null;
@@ -37,12 +37,12 @@ export class MocapLive {
     const sources = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 240, height: 150 }, fetchWindowIcons: false });
     const avatarWindow = this.o.link?.avatarWindowNumber;
     const own = [...BrowserWindow.getAllWindows().map((w) => w.getMediaSourceId()), ...(avatarWindow != null ? [`window:${avatarWindow}:0`] : [])];
-    const choices = await frames.filterMotionSources(withoutOwnWindows(sources, own).map((s) => ({
+    const choices = await frames.filterMotionSources(sources.map((s) => ({
       id: s.id,
       name: s.name || s.id,
       kind: s.id.startsWith('screen:') ? 'screen' as const : 'window' as const,
       thumbnailDataUrl: s.thumbnail.isEmpty() ? '' : s.thumbnail.toDataURL(),
-    })));
+    })), own);
     this.offered = new Set(choices.map((c) => c.id));
     return choices;
   }

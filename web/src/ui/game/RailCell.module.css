@@ -149,22 +149,6 @@
   opacity: 0.2;
 }
 
-/* Unsaved work behind the cell: an orange diamond over its top-right corner. */
-.dia {
-  position: absolute;
-  top: -4px;
-  right: 6px;
-  width: 9px;
-  height: 9px;
-  background: var(--ef-g-reddot);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--rc-black) 85%, transparent);
-  transform: rotate(45deg);
-}
-
-.cell[aria-current] .dia {
-  box-shadow: 0 0 0 2px var(--ef-k-rail-on);
-}
-
 .ic {
   display: grid;
   place-items: center;

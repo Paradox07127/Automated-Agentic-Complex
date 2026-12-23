@@ -7,33 +7,6 @@
   width: var(--panel-w);
 }
 
-/* What the save writes: n changed, then which ones and how, on one line. */
-.st {
-  display: flex;
-  align-items: baseline;
-  gap: var(--ef-sp-8);
-  min-width: 0;
-  color: var(--ef-hud-ink);
-}
-
-.n {
-  font: var(--ef-fw-bold) var(--ef-fs-16) / 1 var(--ef-font-num);
-  color: var(--ef-accent);
-}
-
-.l {
-  overflow: hidden;
-  color: var(--ef-k-w62);
-  font-size: var(--ef-fs-caption);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.l b {
-  font-weight: var(--ef-fw-medium);
-  color: var(--ef-hud-ink);
-}
-
 .ro {
   display: flex;
   align-items: center;

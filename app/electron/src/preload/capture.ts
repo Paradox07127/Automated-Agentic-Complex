@@ -153,13 +153,12 @@ function pushed(fps: number): Feed {
     } };
 }
 
-function difference(pixels: Uint8ClampedArray): number {
-  if (!last || pixels.length !== last.length) return 1;
-  let changed = 0;
+function changed(pixels: Uint8ClampedArray): boolean {
+  if (!last || pixels.length !== last.length) return true;
   for (let i = 0; i < pixels.length; i += 4) {
-    if (Math.abs(pixels[i] - last[i]) + Math.abs(pixels[i + 1] - last[i + 1]) + Math.abs(pixels[i + 2] - last[i + 2]) > 18) changed++;
+    if (Math.abs(pixels[i] - last[i]) + Math.abs(pixels[i + 1] - last[i + 1]) + Math.abs(pixels[i + 2] - last[i + 2]) > 18) return true;
   }
-  return changed / (pixels.length / 4);
+  return false;
 }
 
 const buffers = new Map<string, OffscreenCanvas>();
@@ -233,18 +232,16 @@ async function draw(request: RenderRequest): Promise<Picture | null> {
     }
     return ctx;
   };
-  let change = 1;
   if (purpose === 'desktop') {
     const grid = canvas('grid', 128, Math.max(1, Math.round(height / width * 128)));
     const pixels = paint(grid).getImageData(0, 0, grid.width, grid.height).data;
-    if (generation === request.generation && !request.force) change = difference(pixels);
-    if (change === 0) return null;
+    if (generation === request.generation && !request.force && !changed(pixels)) return null;
     last = pixels;
     generation = request.generation;
   }
   const surface = canvas(purpose, width, height);
   paint(surface);
-  return { width, height, at, data: await encodeImage(surface, purpose), change, views: desktop?.views };
+  return { width, height, at, data: await encodeImage(surface, purpose), views: desktop?.views };
 }
 
 let sent: MotionPicture | null = null;

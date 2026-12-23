@@ -11,7 +11,7 @@ export function opsContext(dir: string, extra: Partial<OpsContext> = {}): OpsCon
   return {
     platform: 'mac', feedSource: null, components: () => [], processHistory: new ProcessHistory(),
     surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null, agentdStateDir: join(dir, 'agentd') }, agentd: null,
-    store: null, diag: null, supervisor: null, library: null, confirm: async () => true,
+    diag: null, supervisor: null, library: null, confirm: async () => true,
     shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} },
     clipboard: { writeText: () => {} },
     dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => false },

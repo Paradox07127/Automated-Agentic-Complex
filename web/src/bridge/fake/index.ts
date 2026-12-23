@@ -172,6 +172,8 @@ function runtimeSnapshot(
 ): RuntimeSnapshot {
   return {
     config_error: null,
+    // `demo=disconnected` or `agentdoff`: agentd is gone while the bridge still serves the last data it read.
+    agentd_connection: ['disconnected', 'agentdoff'].includes(hashQuery().get('demo') ?? '') ? 'offline' : 'connected',
     processes: { ...processes, helper: null },
     character: { current: character, shown: character, switching: false, gender: GENDERS[character] ?? null },
     visibility: { hidden },
@@ -236,6 +238,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const users = userPluginStore([USER_PLUGIN]);
   const pluginRoutes: MockRoute[] = [
     { method: 'GET', path: '/plugins', handler: () => ({ status: 200, body: pluginsBody(pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }), hashQuery().get('feature'), liveKey, users.list()) }) },
+    { method: 'POST', path: '/plugins', handler: ({ body }) => ({ status: 200, body: users.make(body as Parameters<typeof users.make>[0]) }) },
     { method: 'POST', path: '/plugins/install', handler: () => ({ status: 200, body: users.stage() }) },
     { method: 'POST', path: '/plugins/install/:token', handler: ({ params, body }) => {
       const found = users.decide(params.token ?? '', (body as { confirm?: unknown })?.confirm === true);
@@ -312,11 +315,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         return () => void runtimeListeners.delete(cb);
       },
     },
-    agentd: {
-      request: (method, path, body, headers) => request(method, path, body, headers),
-      // `demo=disconnected` or `agentdoff`: agentd is gone while the bridge still serves the last data it read.
-      connection: async () => (['disconnected', 'agentdoff'].includes(hashQuery().get('demo') ?? '') ? 'offline' : 'connected'),
-    },
+    agentd: { request: (method, path, body, headers) => request(method, path, body, headers) },
     feed: {
       subscribe: (onEvent) => {
         listeners.add(onEvent);

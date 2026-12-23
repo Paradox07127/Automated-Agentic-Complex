@@ -217,15 +217,6 @@ export interface Resources {
       }
     },
     "stack": {
-      "stages": {
-        "starting": "正在启动角色",
-        "loading_character": "正在加载角色",
-        "loading_animations": "正在加载动作",
-        "preparing_graphics": "正在准备画面",
-        "connecting": "正在连接角色",
-        "ready": "角色已就绪",
-        "failed": "角色加载失败"
-      },
       "computerUse": {
         "observing": "正在查看",
         "executing": "正在操作",
@@ -239,7 +230,6 @@ export interface Resources {
         "unreachable": "语音服务连接失败"
       },
       "speechFailed": "语音播报失败：{{why}}",
-      "recovering": "角色恢复中",
       "lookReceipt": "正在识读：{{title}}",
       "drop": "拖给{{ta}}",
       "dropItems_other": "{{count}} 项",
@@ -334,6 +324,7 @@ export interface Resources {
       "cancelVoice": "放弃",
       "undoVoice": "撤销听写",
       "escapeAgain": "再按 Esc 结束",
+      "escapeAgainStop": "再按 Esc 停下",
       "editDraft": "核对后发送",
       "stale_draft": "目标已变，请撤销重试",
       "notSharing": "协作已结束",
@@ -599,7 +590,8 @@ export interface Resources {
     "renderer": {
       "noExecutableWindows": "角色画面的组件缺失，请重新安装应用",
       "noBundleExecutable": "角色画面的组件缺失，请重新安装应用",
-      "runDirFailed": "无法创建角色启动目录"
+      "runDirFailed": "无法创建角色启动目录",
+      "failed": "角色加载失败"
     },
     "role": {
       "checkUnfinished": "角色包启动校验未完成",
@@ -986,9 +978,6 @@ export interface Resources {
     "commit": {
       "offline": "角色未运行",
       "readOnly": "只读",
-      "changed_other": "已修改 <num>{{count}}</num> 项",
-      "toOn": "关→开",
-      "toOff": "开→关",
       "preview": "桌面预览",
       "showAndPreview": "显示角色并预览",
       "speed": "播放速度",
@@ -1129,7 +1118,6 @@ export interface Resources {
         "camera": "相机",
         "bgm": "背景音乐"
       },
-      "unsaved": "未保存",
       "missing": "缺少资源",
       "required": "必需",
       "all": "全部动作",
@@ -1238,11 +1226,7 @@ export interface Resources {
       "wear": "切换外观",
       "requesting": "正在请求实时预览",
       "leave": {
-        "title": "放弃未保存的动作开关？",
-        "note_other": "有 {{count}} 项动作开关尚未保存，前往舞蹈页将丢失这些更改。",
-        "confirm": "放弃并前往",
-        "toChain_other": "有 {{count}} 项动作开关尚未保存，打开动作编排将丢失这些更改。",
-        "toFeatures_other": "有 {{count}} 项动作开关尚未保存，前往功能页将丢失这些更改。"
+        "confirm": "放弃并前往"
       },
       "tab": {
         "outfits": "服装",
@@ -1272,8 +1256,7 @@ export interface Resources {
       "failed": "保存失败：{{reason}}",
       "backItem": "{{label}}（{{reason}}）",
       "join": "、",
-      "restored": "动作开关已保存 │ 以下项目已自动恢复：{{items}}",
-      "saved_other": "动作开关已保存 │ {{count}} 项"
+      "restored": "动作开关已保存 │ 以下项目已自动恢复：{{items}}"
     },
     "preview": {
       "noPick": "未选中动作",
@@ -1979,8 +1962,6 @@ export interface Resources {
       "unknown_scope": "工作目录授权不存在",
       "idempotency_conflict": "这条请求与之前发送的不一致，未执行。请重新发起",
       "character_not_present": "角色当前未在桌面显示",
-      "switch_refused": "未能切换角色出场",
-      "switch_timeout": "切换角色超时，尚未完成加载",
       "not_stopped": "后台服务未停止该任务：任务状态可能已变更",
       "unfinished": "原因未知。请再试一次；反复出现时在「诊断」复制诊断信息",
       "offline": "后台服务未运行",
@@ -3897,7 +3878,6 @@ export interface Resources {
     }
   };
   "game": {
-    "hasChanges": "有改动",
     "changed": "已改",
     "charCard": {
       "label": "角色：{{name}}"
@@ -9422,16 +9402,6 @@ export interface Resources {
     },
     "stack": {
       "crashed": "浮窗出错，没能显示，原因未知。点重试；反复出现时在「诊断」复制诊断信息",
-      "avatar": {
-        "title": "角色加载失败",
-        "label": "角色：{{title}}",
-        "restarted": "已重新启动",
-        "restarting": "正在重新启动",
-        "restart": "重新启动",
-        "openedDiag": "已在主窗口打开：诊断 › 角色",
-        "goDiag": "前往诊断",
-        "restartFailed": "重启失败：{{reason}}"
-      },
       "voice": {
         "failed": {
           "download": "下载失败：{{reason}}",
@@ -10310,6 +10280,18 @@ export interface Resources {
       "account": "AI 引擎还没就绪",
       "broken": "「{{name}}」读不了"
     },
+    "form": {
+      "key": "新建插件…",
+      "title": "新建插件",
+      "editTitle": "编辑「{{name}}」",
+      "name": "名字",
+      "prompt": "问法",
+      "reads": "带上",
+      "none": "不带",
+      "window": "最前面的窗口",
+      "empty": "先写好名字和问法",
+      "saveWith": "保存并打开{{names}}"
+    },
     "import": {
       "key": "导入插件…",
       "folder": "导入插件文件夹…",
@@ -10344,10 +10326,11 @@ export interface Resources {
     },
     "detail": {
       "from": "来自",
+      "made": "自己写的",
       "computed": "按它用到的输入算出",
       "remove": "移除插件…",
       "removeTitle": "移除「{{name}}」？",
-      "removeBody": "会删掉它的设置和存的密钥，不能撤销。",
+      "removeBody": "会连它的设置一起删掉，不能撤销。",
       "removeConfirm": "移除",
       "removed": "已移除「{{name}}」",
       "removeFailed": "没能移除：{{reason}}。插件还在，可以稍后再试",
@@ -10358,7 +10341,8 @@ export interface Resources {
       "quickValue": "打「/」列出的「{{names}}」",
       "palette": "命令面板",
       "paletteValue": "「{{names}}」",
-      "namesSep": "」「"
+      "namesSep": "」「",
+      "edit": "编辑…"
     },
     "quick": {
       "needTyped": "「{{name}}」要你在后面打一句话再发",
