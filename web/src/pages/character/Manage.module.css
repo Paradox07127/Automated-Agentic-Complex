@@ -28,10 +28,12 @@
   margin-top: 0;
 }
 
+/* PkgRow's columns, on the list so that every row shares them: head 64, name 140, version 112, contents, tags, size 64 and the
+   row's 12 px right padding, which a subgrid takes out of its last column. */
 .rows {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ef-sp-6);
+  display: grid;
+  grid-template-columns: 64px minmax(0, 140px) minmax(0, 112px) minmax(0, 1fr) auto 76px;
+  gap: var(--ef-sp-6) var(--ef-sp-12);
   min-height: 0;
   margin: 0;
   padding: 0;
@@ -39,6 +41,20 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
   list-style: none;
+}
+
+.rows > li {
+  grid-column: 1 / -1;
+}
+
+.rows > li:not([data-bad]) {
+  grid-template-columns: subgrid;
+}
+
+/* A damaged package keeps PkgRow's own columns and sizes none of the list's: its 重新导入 key would widen the shared tags
+   column and narrow every row's contents. */
+.rows > li[data-bad] {
+  contain: inline-size;
 }
 
 /* Multi-select: the boxes sit left of the rows. */
@@ -52,6 +68,11 @@
     bottom: var(--ef-sp-12);
     left: var(--ef-sp-12);
     width: min(520px, calc(100cqw - var(--rail) - 2 * var(--ef-sp-12)));
+  }
+
+  /* The tags keep their width: a contents column of 1fr would get the little left. */
+  .rows {
+    grid-template-columns: 64px minmax(0, 140px) minmax(0, 112px) minmax(0, 150px) auto 76px;
   }
 }
 

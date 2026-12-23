@@ -1,5 +1,6 @@
-/* Slider: a 4 px track filled up to the value, a 38x6 white handle centred on the value with a small shadow below; the readout
-   on the right. The native range sits on top, transparent, with a 1 px thumb so a click maps straight to the value. */
+/* Slider: a 4 px track filled up to the value, a 38x6 white handle with a small shadow below that stays inside the track (its ends
+   meet the track's ends at min and max); the readout on the right. The native range sits on top, transparent, with a thumb as
+   wide as the handle so a click maps to the handle's place. */
 .slider {
   display: inline-flex;
   align-items: center;
@@ -30,14 +31,14 @@
 }
 
 .range::-webkit-slider-thumb {
-  width: 1px;
+  width: 38px;
   height: 20px;
   -webkit-appearance: none;
   appearance: none;
 }
 
 .range::-moz-range-thumb {
-  width: 1px;
+  width: 38px;
   height: 20px;
   border: 0;
 }
@@ -55,7 +56,7 @@
 .knob {
   position: absolute;
   top: 7px;
-  left: calc(var(--fill-n, 0.5) * 100% - 19px);
+  left: calc(var(--fill-n, 0.5) * (100% - 38px));
   width: 38px;
   height: 6px;
   background: var(--ef-kit-slider-handle);
@@ -94,7 +95,7 @@
 .tick {
   position: absolute;
   top: 14px;
-  left: calc(var(--tick-n, 0) * 100%);
+  left: calc(var(--tick-n, 0) * (100% - 38px) + 19px);
   width: 1px;
   height: 6px;
   background: var(--ef-text-2);

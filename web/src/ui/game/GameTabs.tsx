@@ -25,6 +25,8 @@ export interface GameTabsProps {
   label: string;
   /** 切换 */
   onChange?: (id: string) => void;
+  /** 点了已选中的页签 */
+  onReselect?: ((id: string) => void) | undefined;
 }
 
 const STEP: Record<string, (i: number, n: number) => number> = {
@@ -73,7 +75,7 @@ function fitTabs(widths: number[], avail: number, gap: number, headGap: number, 
   return keep;
 }
 
-export function GameTabs({ tabs, value, label, onChange }: GameTabsProps) {
+export function GameTabs({ tabs, value, label, onChange, onReselect }: GameTabsProps) {
   const { t: tr } = useTranslation('game');
   const [current, setCurrent] = useControlled(value, onChange);
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -204,7 +206,7 @@ export function GameTabs({ tabs, value, label, onChange }: GameTabsProps) {
                 hidden={!shown(i)}
                 data-tab={t.id}
                 data-dormant={t.dormant ? '' : undefined}
-                onClick={() => t.id !== current && setCurrent(t.id)}
+                onClick={() => (t.id !== current ? setCurrent(t.id) : onReselect?.(t.id))}
               >
                 <i className={styles.hatch} aria-hidden="true" />
                 {(on || t.id === leaving) && (

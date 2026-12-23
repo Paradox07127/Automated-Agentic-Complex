@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { StrictMode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  AlertTip, CharCard, CharMeta, ChatLine, CommFloat, DarkRow, FeatureCard, FitCell, GameSeg, GameTabs, GameWheel, LoadBar, MailNote, MoreMenu, NewsBanner, OptionStack, PkgRow, RowMenu, SideKV,
+  AlertTip, CharCard, CharMeta, ChatLine, CommFloat, DarkRow, FeatureCard, FitAdd, FitCell, GameSeg, GameTabs, GameWheel, LoadBar, MailNote, MoreMenu, NewsBanner, OptionStack, PkgRow, RowMenu, SideKV,
   StateGlyph, StationCard, StatusMark, Stepper, WatchKey, YellowKey, type GameWheelItem,
 } from '../../src/ui/game';
 import { gameClips } from '../../src/design/gameClips.generated';
@@ -225,6 +225,21 @@ describe('FitCell', () => {
     Element.prototype.animate = run;
     render(<FitCell label="常服" source="own" i={2} />);
     expect(run.mock.contexts).toContain(screen.getByRole('button', { name: '常服' }));
+  });
+
+  it('draws the MOD mark with the shared blue Pill, as the motion list marks an import', () => {
+    render(<FitCell label="夏装" source="imported" mark="MOD" />);
+    const pill = screen.getByRole('button', { name: '夏装' }).querySelector('[data-stub="Pill"]');
+    expect(pill?.getAttribute('data-tone')).toBe('info');
+    expect(pill?.textContent).toBe('MOD');
+  });
+
+  it('FitAdd breaks its words only between words, never inside a Chinese or katakana word', () => {
+    const { rerender } = render(<FitAdd label="导入外观模组" onClick={() => {}} />);
+    const label = () => screen.getByRole('button').querySelector('span')!.innerHTML;
+    expect(label()).toBe('导入<wbr>外观<wbr>模组');
+    rerender(<FitAdd label="外見MODをインポート" onClick={() => {}} />);
+    expect(label()).toBe('外見<wbr>MOD<wbr>を<wbr>インポート');
   });
 });
 

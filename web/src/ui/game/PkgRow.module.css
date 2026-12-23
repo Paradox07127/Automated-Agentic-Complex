@@ -1,8 +1,12 @@
 /* Package list title (.cr-pkh): back key, title, a rule to the total, keys. */
+/* The keys go under the title, at the right, when both do not fit on one line. */
 .head {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
-  gap: var(--ef-sp-10);
+  /* The half pixel puts wrapped 27 px keys on a half pixel, as on one line, where their words sit centred. */
+  gap: calc(var(--ef-sp-8) + 0.5px) var(--ef-sp-10);
   min-height: 40px;
 }
 

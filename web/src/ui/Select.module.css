@@ -14,7 +14,7 @@
   z-index: var(--ef-z-dropdown);
 }
 
-/* Caption: a light pill 27 tall inside the 32 row, a small shadow straight below. */
+/* Caption: a light pill 27 tall, a small shadow straight below. */
 .head {
   position: relative;
   z-index: calc(var(--ef-z-dropdown) + 1);
@@ -23,7 +23,6 @@
   gap: var(--ef-sp-8);
   width: 100%;
   height: 27px;
-  margin: 2.5px 0;
   padding: 0 var(--ef-sp-12) 0 17px;
   border: 0;
   border-radius: var(--ef-r-key-sm);
@@ -87,21 +86,20 @@
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 
-/* Plate behind the caption; the list continues it downward, or upward when it opens above. */
+/* Plate behind the caption, 4.5 px past it; the list, 4 px off the caption, continues it downward, or upward when it opens above. */
 .drop[data-open]::before {
   content: '';
   position: absolute;
-  top: -2px;
+  top: -4.5px;
   right: -4px;
   left: -4px;
   z-index: var(--ef-z-dropdown);
-  height: 38px;
+  height: 36px;
   border-radius: 5px 5px 0 0;
   background: var(--ef-dropdown-list);
 }
 
 .drop[data-up]::before {
-  top: -4px;
   border-radius: 0 0 5px 5px;
 }
 

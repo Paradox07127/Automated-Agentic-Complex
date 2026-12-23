@@ -67,7 +67,8 @@
 .marks i {
   position: absolute;
   top: 0;
-  left: calc(100% * var(--at));
+  /* The knob's centre: it travels inside the track, 19 px (half its width) in from each end. */
+  left: calc((100% - 38px) * var(--at) + 19px);
   font: 600 9px / 1 var(--ef-font-num);
   font-style: normal;
   color: var(--ef-text-3);

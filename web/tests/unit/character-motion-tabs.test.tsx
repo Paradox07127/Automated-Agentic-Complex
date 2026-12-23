@@ -24,7 +24,7 @@ function install() {
   return { bridge, facial: vi.spyOn(bridge.avatar.preview, 'facial') };
 }
 
-function Op({ motionRow, motionView, ask }: { motionRow?: string; motionView?: 'generate' | 'switches'; ask?: OperatorProps['ask'] }) {
+function Op({ motionRow, motionView, ask, pane }: { motionRow?: string; motionView?: 'generate' | 'switches'; ask?: OperatorProps['ask']; pane?: OperatorProps['pane'] }) {
   const [client] = useState(createQueryClient);
   return (
     <QueryClientProvider client={client}>
@@ -44,6 +44,7 @@ function Op({ motionRow, motionView, ask }: { motionRow?: string; motionView?: '
         {...(motionRow ? { motionRow } : {})}
         {...(motionView ? { motionView } : {})}
         {...(ask ? { ask } : {})}
+        {...(pane ? { pane } : {})}
       />
     </QueryClientProvider>
   );
@@ -144,6 +145,14 @@ describe('动作 links and leaving', () => {
     expect(lit('动作库')).toBe(true);
     navigate(to);
     await waitFor(() => expect(lit('生成')).toBe(true));
+  });
+
+  it('lights 动作库 on 导入动作, whose key stands beside that list, and a click on it goes back to the list', async () => {
+    install();
+    render(<Op pane="import" />);
+    expect(lit('动作库')).toBe(true);
+    await tab('动作库');
+    expect(window.location.hash).toContain('pane=motion');
   });
 
   it('does not call a switch that saves as it flips unsaved when 动作编排 opens before it answers', async () => {

@@ -275,7 +275,7 @@ button.hit:focus-visible {
 }
 
 .row[data-kind='motion'] .meta {
-  width: 72px;
+  width: 7em;
   color: var(--ef-k-w80);
   font-size: var(--ef-fs-12h);
 }
@@ -298,6 +298,13 @@ button.hit:focus-visible {
 
 .row[data-kind='motion'] .len {
   width: 46px;
+  /* The compact row has no chips to fill the line: the length still ends it. */
+  margin-left: auto;
+}
+
+/* The compact plate's 6 px end and 6 more keep the length's words 12 px in from the key's edge. */
+.row[data-kind='motion'][data-compact] .len {
+  margin-right: var(--ef-sp-6);
 }
 
 /* Over the 14.5 px name the line's ink sits 1 px high: the words 1 px lower. */
@@ -341,9 +348,9 @@ button.hit:focus-visible {
   content: none;
 }
 
-/* Compact (.cr-trk): a 30 px row, a 30 px #2a2a29 lead, the name at 13.5 px medium. */
+/* Compact (.cr-trk): a 32 px #2a2a29 lead under the hit's 2 px, so a 34 px row; the name at 13.5 px medium. */
 .row[data-compact] {
-  --dr-h: 30px;
+  --dr-h: 32px;
   --dr-row: var(--ef-k-trk);
   --dr-lead: var(--ef-k-trk-lead);
   --dr-gap: var(--ef-sp-10);

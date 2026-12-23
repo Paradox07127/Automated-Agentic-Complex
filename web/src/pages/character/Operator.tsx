@@ -306,7 +306,8 @@ export function Operator(p: OperatorProps) {
           { id: 'expression', label: t('common:nav.expressions'), icon: 'icon_sns_chat_emoticon' },
           { id: 'generate', label: t('common:nav.generate'), icon: 'icon_explore', dormant: plugins.motion_generation ? undefined : offReason('motion_generation') },
         ];
-  const tab = at === 'look' && pane === 'look' ? lt : pane === 'motion' ? motionTab : pane;
+  // 导入's page lights 动作库, the list its key stands beside.
+  const tab = at === 'look' && pane === 'look' ? lt : pane === 'motion' ? motionTab : pane === 'import' ? 'motion' : pane;
   // 导入 is a key beside its list now, not a tab.
   const openImport = () => go({ pane: 'import' });
   const onTab = (id: string) => {
@@ -413,7 +414,7 @@ export function Operator(p: OperatorProps) {
       ) : pane === 'persona' ? (
         <PersonaPane character={p.current} toast={p.toast} {...(p.personaOpen ? { open: p.personaOpen } : {})} />
       ) : (
-        <Panel tabs={tabs} value={tab} onTab={onTab} pane={pane}>
+        <Panel tabs={tabs} value={tab} onTab={onTab} onReselect={pane === 'import' ? onTab : undefined} pane={pane}>
           {pane === 'motion' && (
             // Stays mounted, hidden, under the pane's other tabs: a return to 动作表 does not build every row again.
             <section className={styles.motions} aria-label={t('operator.tab.library')} hidden={!(pane === 'motion' && motionTab === 'motion')}>

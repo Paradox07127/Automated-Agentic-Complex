@@ -360,3 +360,29 @@ describe('Failed reply line', () => {
     expect(darkInk(hover)).not.toEqual(darkInk(''));
   });
 });
+
+describe('Btn busy with reduced motion', () => {
+  const file = 'ui/Btn.module.css';
+  const busy = ".btn[aria-busy='true'] .face";
+  const still = `:global([data-reduce-motion]) ${busy}`;
+  /** The stripe colour of a repeating gradient's last stop, its positions cut off. */
+  const stripe = (gradient: string) => color(split(/\((.*)\)$/.exec(gradient)![1]!).at(-1)!.replace(/(\s+[\d.]+px)+$/, ''));
+
+  it('its still hatch stands apart from the capsule in every variant and theme, also on a disabled key', () => {
+    for (const theme of ['dark', 'light'] as const) {
+      for (const v of ['ghost', 'primary', 'secondary', 'danger']) {
+        for (const state of [[], [".btn[aria-disabled='true']"]]) {
+          const got = style(file, theme, ['.btn', `.${v}`, ...state, busy, still]);
+          const vars = { ...tokens(theme), ...got };
+          const fill = paint(got['--btn-fill'], vars);
+          expect(contrast(over(stripe(resolve(got['background-image']!, vars)), fill), fill), `${theme} ${v} ${state.join()}`).toBeGreaterThanOrEqual(1.5);
+        }
+      }
+    }
+  });
+
+  it('the system setting draws the same still hatch as the app setting', () => {
+    const media = [...read(file).matchAll(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]!).find((b) => b.includes('aria-busy'))!;
+    expect(media).toContain(`background-image: ${style(file, 'dark', [busy, still])['background-image']};`);
+  });
+});

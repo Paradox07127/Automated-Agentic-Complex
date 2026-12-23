@@ -1,5 +1,5 @@
-/* Wardrobe cell (.cr-fit): a dark 166 px cell, the 128 px thumbnail on top, the 3 px source bar under it, the name at its lower left
-   and the MOD mark at its lower right; the worn one has a yellow frame round it and its picture and a yellow corner with the game's tick. */
+/* Wardrobe cell (.cr-fit): a dark 166 px cell, the 128 px thumbnail on top with the MOD mark at its lower right, the 3 px source bar
+   under it, the name at the cell's lower left; the worn one has a yellow frame round it and its picture and a yellow corner with the game's tick. */
 .cell {
   all: unset;
   position: relative;
@@ -73,23 +73,12 @@
   white-space: nowrap;
 }
 
-.mark + .nm,
-.nm:has(+ .mark) {
-  max-width: calc(100% - 66px);
-}
-
+/* On the thumbnail's lower right, so the name keeps its whole line in a narrow cell. */
 .mark {
   position: absolute;
+  top: 105px;
   right: 8px;
-  bottom: 10px;
-  box-sizing: border-box;
-  height: 16px;
-  padding: 0 var(--ef-sp-6);
-  border: var(--ef-lw-hair) solid var(--ef-kit-tag-blue);
-  border-radius: var(--ef-r-8);
-  color: var(--ef-kit-tag-blue);
-  font: var(--ef-fw-bold) var(--ef-fs-micro) / 14px var(--ef-font-num);
-  letter-spacing: 0.05em;
+  display: flex;
 }
 
 /* Worn: the picture would cover an inset shadow on the cell, so the picture has its own frame over it. */
@@ -184,6 +173,11 @@
 .add:focus-visible {
   outline: 2px solid var(--ef-focus);
   outline-offset: 2px;
+}
+
+/* Breaks only at the <wbr> FitAdd puts between words, not between any two CJK letters. */
+.lb {
+  word-break: keep-all;
 }
 
 .plus {
