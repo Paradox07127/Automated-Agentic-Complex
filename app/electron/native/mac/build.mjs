@@ -1,5 +1,4 @@
-// Compiles preview.m into a Node-API addon with the Xcode clang. Node-API is ABI-stable, so the pinned node-api-headers
-// serve the Node inside the pinned Electron; NAPI_VERSION holds the addon to what Electron 45's Node 24 has.
+// Compiles preview.m into a Node-API addon. NAPI_VERSION holds it to what Electron 45's Node 24 has.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';

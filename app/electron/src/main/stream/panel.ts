@@ -99,7 +99,6 @@ interface PanelServices {
   dictation?: DictationPorts;
   draftTarget(): Promise<{ pid: number; window_id: number; bounds: Rectangle } | null> | null;
   log(message: string): void;
-  /** The end did not reach agentd: stop sharing here. */
   withdraw(cause: string): void;
   restart(scope: 'desktop' | 'window', options: { fps: 30 | 60; video: boolean; current(): boolean }): Promise<void>;
 }
@@ -116,7 +115,6 @@ export class CollaborationPanel {
   private rest: 'dormant' | 'waking' | 'reconnecting' | 'awake' = 'awake';
   private scope: CollaborationState['scope'] = 'window';
   private handoff: Promise<boolean> | null = null;
-  /** The draft whose dictation agentd's answer may start. */
   private recording = '';
   private readonly verifyFocus?: () => Promise<boolean>;
   private readonly changed: () => void;
@@ -147,12 +145,19 @@ export class CollaborationPanel {
     this.addon = addon;
   }
   focus(): boolean {
-    const win = this.win;
-    if (!this.ready || !win || win.isDestroyed()) return false;
+    const win = this.open();
+    if (!this.ready || !win) return false;
     win.show();
     win.focus();
-    win.webContents.send(PANEL_STATE, 'focusPanel');
+    this.post('focusPanel');
     return true;
+  }
+
+  private open(): BrowserWindow | null { return this.win && !this.win.isDestroyed() ? this.win : null; }
+
+  /** To the page, once it has its labels. */
+  private post(code: string, request?: PanelRequest, press?: string, tap?: boolean) {
+    if (this.ready) this.open()?.webContents.send(PANEL_STATE, code, undefined, request, press, tap);
   }
 
   event(name: string, data: Record<string, unknown>) {
@@ -163,7 +168,7 @@ export class CollaborationPanel {
     if (s.on) this.quality = { fps: s.fps, video: s.video };
     if (s.phase === 'paused' && !this.paused) this.pauses++;
     this.paused = s.phase === 'paused';
-    if (s.phase === 'paused') {
+    if (this.paused) {
       this.recording = '';
       this.dictation?.cancel();
       this.notice('interrupted');
@@ -171,17 +176,15 @@ export class CollaborationPanel {
     const rest = s.on && (s.phase === 'dormant' || s.phase === 'waking' || s.phase === 'reconnecting') ? s.phase : 'awake';
     if (rest !== this.rest) {
       this.rest = rest;
-      if (this.ready && this.win && !this.win.isDestroyed()) this.win.webContents.send(PANEL_STATE, rest);
+      this.post(rest);
     }
     if (s.on && s.scope !== this.scope) {
       this.scope = s.scope;
-      if (this.ready && this.win && !this.win.isDestroyed()) this.win.webContents.send(PANEL_STATE, 'scope', undefined, undefined, s.scope);
+      this.post('scope', undefined, s.scope);
     }
     if (s.receiving === this.receiving) return;
     this.receiving = s.receiving;
-    if (this.ready && this.win && !this.win.isDestroyed()) {
-      this.win.webContents.send(PANEL_STATE, s.receiving ? 'viewOn' : 'viewOff');
-    }
+    this.post(s.receiving ? 'viewOn' : 'viewOff');
   }
 
   /** A frame can be dropped during a focus transition. It never gets an exception to the privacy checks. */
@@ -205,11 +208,11 @@ export class CollaborationPanel {
   voiceSelected() { return this.sharedVoice; }
 
   press(): SharedVoicePress | null {
-    const win = this.win;
-    if (!this.sharedVoice || !this.ready || !win || win.isDestroyed()) return null;
+    const win = this.open();
+    if (!this.sharedVoice || !this.ready || !win) return null;
     let id = '';
     return (action, cancelled, options) => {
-      if (win !== this.win || win.isDestroyed() || !this.sharedVoice) return cancelled?.();
+      if (win !== this.open() || !this.sharedVoice) return cancelled?.();
       if (action === 'start') {
         if (this.external) return cancelled?.();
         id = String(++this.serial);
@@ -218,23 +221,21 @@ export class CollaborationPanel {
         if (this.external?.id !== id) return;
         this.external = null;
       }
-      const code = action === 'start' ? 'voiceBegin' : action === 'stop' ? 'voiceEnd' : 'voiceDiscard';
-      win.webContents.send(PANEL_STATE, code, undefined, undefined, id, options?.tap === true);
+      this.post(action === 'start' ? 'voiceBegin' : action === 'stop' ? 'voiceEnd' : 'voiceDiscard', undefined, id, options?.tap === true);
     };
   }
 
   syncVoice() {
-    const win = this.win;
-    if (!this.ready || !win || win.isDestroyed()) return;
+    if (!this.ready || !this.open()) return;
     const available = !this.standby && this.voiceAvailable();
     if (!available) this.voice(false);
-    win.webContents.send(PANEL_STATE, available ? 'showShortcut' : 'hideShortcut');
+    this.post(available ? 'showShortcut' : 'hideShortcut');
   }
 
   private voice(on: boolean) {
     if (on === this.sharedVoice) return;
     if (!on && this.external) {
-      this.win?.webContents.send(PANEL_STATE, 'voiceDiscard', undefined, undefined, this.external.id);
+      this.post('voiceDiscard', undefined, this.external.id);
       this.external = null;
     }
     this.sharedVoice = on;
@@ -245,18 +246,15 @@ export class CollaborationPanel {
   /** Protected panels can be absent from the system window list. Also mask their known bounds.
    *  The mask is the tallest the panel grows to: it must not move when a review card opens, or the grant being checked is lost. */
   bounds() {
-    const win = this.win;
-    if (!win || win.isDestroyed()) return null;
+    const win = this.open();
+    if (!win) return null;
     // A bar dragged below the work area reaches past the tallest extent kept inside it.
     const grown = this.extent(win, TALLEST), now = win.getBounds();
     const x = Math.min(grown.x, now.x), y = Math.min(grown.y, now.y);
     return captureBounds(screen, { x, y, width: Math.max(grown.x + grown.width, now.x + now.width) - x,
       height: Math.max(grown.y + grown.height, now.y + now.height) - y });
   }
-  frame() {
-    const win = this.win;
-    return win && !win.isDestroyed() ? win.getBounds() : null;
-  }
+  frame() { return this.open()?.getBounds() ?? null; }
   /** The panel at `height` with its bottom edge where it was left, kept inside the work area of its display. */
   private extent(win: BrowserWindow, height: number): Rectangle {
     const now = win.getBounds(), was = this.placed;
@@ -270,10 +268,9 @@ export class CollaborationPanel {
     this.placed = win.getBounds();
   }
   notice(code: string, request?: PanelRequest) {
-    const win = this.win;
-    if (!win || win.isDestroyed()) return;
-    if (!this.ready) { this.pending = { code, request }; return; }
-    win.webContents.send(PANEL_STATE, code, undefined, request);
+    if (!this.open()) return;
+    if (this.ready) this.post(code, request);
+    else this.pending = { code, request };
   }
 
   show(id: string | null, desktop: boolean, standby = false) {
@@ -340,7 +337,7 @@ export class CollaborationPanel {
     win.on('blur', () => this.returning(win));
     win.on('closed', end);
     win.webContents.once('render-process-gone', end);
-    const current = () => this.win === win && !win.isDestroyed();
+    const current = () => this.open() === win;
     if (this.services.dictation) {
       this.dictation = new PanelDictation(this.services.dictation, event => {
         if (!current() || this.standby) return;
@@ -386,7 +383,7 @@ export class CollaborationPanel {
       if (data.phase === 'voice') {
         if (!this.ready || !this.voiceAvailable() || (data.target !== 'chat' && data.target !== 'panel')) return;
         this.voice(data.target === 'panel');
-        win.webContents.send(PANEL_STATE, this.sharedVoice ? 'toPanel' : 'toChat');
+        this.post(this.sharedVoice ? 'toPanel' : 'toChat');
         return;
       }
       // No microphone bytes, partial words or global chat routes cross this boundary.
@@ -409,6 +406,7 @@ export class CollaborationPanel {
       }
       queued++;
       const pauses = this.pauses;
+      const answer = (code: string) => { if (data.phase === 'text') this.post(code, undefined, data.request_id); };
       chain = chain.then(async () => {
         if (!current() || this.standby) return;
         let unbound = false;
@@ -420,7 +418,7 @@ export class CollaborationPanel {
             if (data.phase === 'draft_begin') unbound = true;
             else if (current() && !this.standby) {
               if (data.phase === 'confirm') await this.client.json('POST', '/live/input', { phase: 'decline', mode: data.mode, token: data.token, session_id: id });
-              if (data.phase === 'text') win.webContents.send(PANEL_STATE, 'sendFailed', undefined, undefined, data.request_id);
+              answer('sendFailed');
               this.notice('no_live_window');
               return;
             }
@@ -431,10 +429,7 @@ export class CollaborationPanel {
         const target = (data.phase === 'draft_begin' || (data.phase === 'text' && data.draft_id)) &&
           !unbound && await this.services.draftTarget();
         if (!current() || this.standby || (data.phase === 'draft_begin' && data.draft_id !== this.recording)) return;
-        if ((data.phase === 'text' || data.phase === 'confirm') && pauses !== this.pauses) {
-          if (data.phase === 'text') win.webContents.send(PANEL_STATE, 'sendFailed', undefined, undefined, data.request_id);
-          return;
-        }
+        if ((data.phase === 'text' || data.phase === 'confirm') && pauses !== this.pauses) return answer('sendFailed');
         const { tap, ...fields } = data;
         const r = await this.client.json('POST', '/live/input', { ...fields, session_id: id, ...(unbound && { unbound }),
           ...(target && { target }) });
@@ -442,17 +437,15 @@ export class CollaborationPanel {
         if (data.phase === 'draft_discard' || (data.phase === 'interrupt' && r.status === 409 && r.body?.error === 'stale_turn')) return;
         this.services.log(data.phase + ' status=' + r.status);
         if (r.status !== 200) {
-          if (data.phase === 'text') win.webContents.send(PANEL_STATE,
-            r.status > 0 && r.status < 500 ? 'sendFailed' : 'uncertainDelivery', undefined, undefined, data.request_id);
+          answer(r.status > 0 && r.status < 500 ? 'sendFailed' : 'uncertainDelivery');
           this.notice(r.status ? String(r.body?.error ?? 'failed') : 'connectionError');
         } else if (data.phase === 'draft_begin' && this.recording === data.draft_id) {
-          if (this.dictation) void this.dictation.start(this.recording, tap === 'true');
-          else this.notice('asrError');
-        } else if (data.phase === 'text') win.webContents.send(PANEL_STATE, 'accepted', undefined, undefined, data.request_id);
+          void this.dictation?.start(this.recording, tap === 'true');
+        } else answer('accepted');
       }).catch(() => {
         if (!current() || this.standby) return;
         this.services.log(data.phase + ' connection failed');
-        if (data.phase === 'text') win.webContents.send(PANEL_STATE, 'uncertainDelivery', undefined, undefined, data.request_id);
+        answer('uncertainDelivery');
         this.notice('connectionError');
       }).finally(() => { queued--; });
     });
@@ -461,8 +454,8 @@ export class CollaborationPanel {
       const labels = i18n.t('appMain:collaboration', { returnObjects: true });
       win.webContents.send(PANEL_STATE, 'ready', { ...labels, scope: this.scope, receiving: this.receiving, voiceAvailable: this.voiceAvailable(),
         dictation: !!this.dictation });
-      if (this.rest !== 'awake') win.webContents.send(PANEL_STATE, this.rest);
       this.ready = true;
+      if (this.rest !== 'awake') this.post(this.rest);
       if (this.pending) this.notice(this.pending.code, this.pending.request);
       this.pending = undefined;
       win.showInactive();

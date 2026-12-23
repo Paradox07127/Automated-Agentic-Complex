@@ -1,4 +1,4 @@
-// Sandboxed media surface with its own non-persistent session. There is no page script or main-window bridge.
+// The sandboxed media page: its own non-persistent session, no page script, no main-window bridge.
 import { BrowserWindow, desktopCapturer, screen, session } from 'electron';
 import { MEDIA_REPLY, MEDIA_REQUEST, MEDIA_ROLE, PANEL_ROLE, type MediaMessage, type MediaReader, type MotionPicture, type MotionRequest, type Picture, type RenderRequest, type VideoPicture } from '../../common/capture.ts';
 import { ORIGIN, SCHEME } from '../../common/ui.ts';
@@ -13,7 +13,7 @@ export async function displays() {
   const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
   return screens.map(d => {
     const source = sources.find(s => s.display_id === String(d.id));
-    if (!source || !source.display_id) throw new Error('capture_failed');
+    if (!source) throw new Error('capture_failed');
     return { id: source.id, bounds: captureBounds(screen, d.bounds) };
   });
 }

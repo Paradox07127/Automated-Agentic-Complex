@@ -1,6 +1,5 @@
-// The character page's live preview from the desktop renderer over its rendezvous, Mach on macOS and a named pipe on Windows:
-// one connection while the window lives and the preview was on screen within `releaseAfter`, `pause` while it is not on screen and
-// `resume` after, `ack` once the GPU is through with a frame, frames of an older `load_id` dropped (and acked).
+// The character page's live preview from the desktop renderer: one connection while the window lives and the preview was on
+// screen within RELEASE_AFTER_MS.
 import { BridgeFailure } from '../../common/bridge.ts';
 import { detailOf, type Failure, failureOf } from '../../common/c3.ts';
 
@@ -23,9 +22,7 @@ export interface PreviewTransport<S> {
   stop(): void;
 }
 
-/** Where frames are drawn. */
 interface PreviewPresenter<S> {
-  /** The preview is placed and on screen. */
   readonly active: boolean;
   /** Drops the drawn frame: a load that builds anew draws nothing for seconds. */
   clear(): void;
@@ -65,7 +62,7 @@ export interface PreviewSelection {
 export type StageControl = { op: 'pause' } | { op: 'resume' } | { op: 'seek'; at: number };
 
 /** A stage load's `position`: `t` seconds of `duration` into its clip; `action` the dance it plays. */
-export interface StagePosition { t: number; duration: number; playing: boolean; action: string }
+interface StagePosition { t: number; duration: number; playing: boolean; action: string }
 
 /** Preview `view`: `turn` degrees on her camera yaw, `tilt` degrees on its pitch (±80), `zoom` the share 0.1–2 of the fitted
  *  frame shown, `pan` the shown centre's offset from the fit's in fitted-frame sizes (y down), `frame` where the fit sits in the
@@ -92,20 +89,14 @@ export function previewOutput(rect: { w: number; h: number }, scale: number): [n
   return [OUTPUT_MAX, Math.max(240, Math.floor((OUTPUT_MAX * rect.h) / rect.w / 16) * 16)];
 }
 
-export interface SessionOptions<S> {
+interface SessionOptions<S> {
   transport: PreviewTransport<S>;
   /** `<bundle id>.preview`. */
   service: string;
   presenter: PreviewPresenter<S>;
   log(line: string): void;
-  /** ms to wait for a load's first frame. */
-  firstFrameTimeout?: number;
-  /** ms off screen before the connection ends, so the service process exits and frees its GPU memory. */
-  releaseAfter?: number;
   /** The service went away under a preview on screen: ask for the page's last show again, so it loads with the settings as they are now. */
   reload?(): void;
-  /** ms after the service went away before `reload`, and between tries while it is not back. */
-  reconnectAfter?: number;
   /** A load that builds anew: its share done (the service's `progress`, 0.95 at `loaded`); null once it is drawn, fails or is replaced. */
   progress?(fraction: number | null): void;
   /** The current stage load's position while on screen; null once there is none (another load, hidden, failed, gone). */
@@ -114,6 +105,12 @@ export interface SessionOptions<S> {
 
 type Phase = { kind: 'idle' | 'loading' | 'live' } | { kind: 'failed'; failure: Failure };
 
+/** For a load's first frame. */
+const FIRST_FRAME_MS = 15_000;
+/** Off screen before the connection ends, so the service process exits and frees its GPU memory. */
+const RELEASE_AFTER_MS = 20_000;
+/** After the service went away before `reload`, and between tries while it is not back. */
+const RECONNECT_AFTER_MS = 1000;
 const NOT_SENT: Failure = { code: 'preview_disconnected', detail: 'request not sent: too large or the connection is gone' };
 /** Tries to bring the preview back after the service went away, about as long as a renderer restart takes. */
 const MAX_RELOADS = 20;
@@ -136,8 +133,8 @@ export class PreviewSession<S> {
   private readonly options: SessionOptions<S>;
   private selection: PreviewSelection | null = null;
   private phase: Phase = { kind: 'idle' };
-  /** Callers waiting for the first frame of load `load`. */
-  private waiters: { load: number; resolve(): void; reject(e: Error): void }[] = [];
+  /** Callers waiting for the current load's first frame. */
+  private readonly waiters: { resolve(): void; reject(e: Error): void }[] = [];
   /** The selection's clip has drawn (or a sequence replaced it): a rebuild of the same playback does not play it again. */
   private played = false;
   private sequenced = false;
@@ -145,36 +142,30 @@ export class PreviewSession<S> {
   private connectionID = 0;
   private servicePaused = false;
   private loadID = 0;
-  private timeout: ReturnType<typeof setTimeout> | null = null;
-  private releaseTimer: ReturnType<typeof setTimeout> | null = null;
-  private ackTimer: ReturnType<typeof setTimeout> | null = null;
-  private reloadTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Reloads asked since the last drawn frame. */
+  private timeout?: ReturnType<typeof setTimeout>;
+  private releaseTimer?: ReturnType<typeof setTimeout>;
+  private ackTimer?: ReturnType<typeof setTimeout>;
+  private reloadTimer?: ReturnType<typeof setTimeout>;
   private reloads = 0;
   private readonly pendingAcks = new Set<number>();
   private recoveredAcks = false;
   private loadStarted = 0;
-  private framesReported = 0;
-  /** When the last `stats` line went to the log (performance.now ms). */
-  private statsLoggedAt = 0;
+  /** When the load's last `stats` line went to the log (performance.now ms). */
+  private statsLoggedAt = -Infinity;
   /** The current load's last reported share; null when it reported none. */
   private progressed: number | null = null;
-  /** The last `view` asked for; null before one. */
   private lastView: CameraView | null = null;
   /** A stage load stands paused until the page resumes it. */
   private held = false;
   /** The presenter's `active` as of the last syncPlayback. */
   private onScreen = false;
-  /** The stage load's last reported `t`. */
   private stageAt = 0;
-  /** The last position reported was not null. */
   private positioned = false;
 
   constructor(options: SessionOptions<S>) {
     this.options = options;
   }
 
-  /** Plays `value`; resolves once a frame of it is drawn, rejects when the service reports an error or goes away. */
   load(value: PreviewSelection): Promise<void> {
     const changed = !sameSelection(value, this.selection);
     if (changed) this.recoveredAcks = false;
@@ -224,7 +215,6 @@ export class PreviewSession<S> {
     return this.settled();
   }
 
-  /** Preview `sequence` on top of the drawn load. */
   async sequence(clips: string[], blendSeconds: number[]): Promise<void> {
     if (!this.connected || this.selection === null || this.phase.kind !== 'live') throw new BridgeFailure('preview_disconnected', 'no drawn load to sequence on');
     this.phase = { kind: 'loading' };
@@ -242,7 +232,6 @@ export class PreviewSession<S> {
     return this.settled();
   }
 
-  /** Preview `view`; kept for a new connection. */
   view(v: CameraView): void {
     this.lastView = v;
     if (this.connected) this.send({ op: 'view', ...v });
@@ -252,9 +241,9 @@ export class PreviewSession<S> {
   syncPlayback(): void {
     const active = this.options.presenter.active;
     if (active || !this.connected) {
-      if (this.releaseTimer !== null) clearTimeout(this.releaseTimer);
-      this.releaseTimer = null;
-    } else this.releaseTimer ??= setTimeout(() => this.release(), this.options.releaseAfter ?? 20_000);
+      clearTimeout(this.releaseTimer);
+      this.releaseTimer = undefined;
+    } else this.releaseTimer ??= setTimeout(() => this.release(), RELEASE_AFTER_MS);
     if (!active) this.endPosition();
     const appeared = active && !this.onScreen;
     this.onScreen = active;
@@ -284,32 +273,29 @@ export class PreviewSession<S> {
     this.syncPlayback();
   }
 
-  /** The window is gone: ends the connection; nothing of it is handled after. */
   disconnect(): void {
-    if (this.reloadTimer !== null) clearTimeout(this.reloadTimer);
-    this.reloadTimer = null;
+    clearTimeout(this.reloadTimer);
     this.endConnection();
     this.fail({ code: 'preview_disconnected', detail: 'the window closed' });
   }
 
-  /** Off screen for `releaseAfter`: ends the connection but keeps the selection, so the next load of it does not replay a drawn one-shot. */
+  /** Off screen for RELEASE_AFTER_MS: ends the connection but keeps the selection, so the next load of it does not replay a drawn one-shot. */
   private release(): void {
-    this.options.log(`character preview load_id=${this.loadID} released: off screen for ${(this.options.releaseAfter ?? 20_000) / 1000} s`);
+    this.options.log(`character preview load_id=${this.loadID} released: off screen for ${RELEASE_AFTER_MS / 1000} s`);
     this.endConnection();
-    if (this.timeout !== null) clearTimeout(this.timeout);
-    this.timeout = null;
+    clearTimeout(this.timeout);
     this.endProgress();
     this.endPosition();
     this.phase = { kind: 'idle' };
-    const ended = this.waiters;
-    this.waiters = [];
-    for (const w of ended) w.reject(new BridgeFailure('preview_disconnected', 'released off screen'));
+    this.reject('preview_disconnected', 'released off screen');
   }
 
   private endConnection(): void {
-    if (this.releaseTimer !== null) clearTimeout(this.releaseTimer);
-    this.releaseTimer = null;
-    this.clearAcks();
+    clearTimeout(this.releaseTimer);
+    this.releaseTimer = undefined;
+    clearTimeout(this.ackTimer);
+    this.ackTimer = undefined;
+    this.pendingAcks.clear();
     const connected = this.connected;
     this.connected = false;
     this.connectionID += 1;
@@ -320,7 +306,7 @@ export class PreviewSession<S> {
     switch (this.phase.kind) {
       case 'live': return Promise.resolve();
       case 'failed': return Promise.reject(new BridgeFailure(this.phase.failure.code, this.phase.failure.detail ?? ''));
-      default: return new Promise((resolve, reject) => this.waiters.push({ load: this.loadID, resolve, reject }));
+      default: return new Promise((resolve, reject) => this.waiters.push({ resolve, reject }));
     }
   }
 
@@ -328,16 +314,13 @@ export class PreviewSession<S> {
   private nextLoad(): number {
     this.loadID += 1;
     this.loadStarted = performance.now();
-    this.framesReported = 0;
+    this.statsLoggedAt = -Infinity;
     this.endProgress();
     this.endPosition();
-    const replaced = this.waiters;
-    this.waiters = [];
-    for (const w of replaced) w.reject(new BridgeFailure('superseded', 'replaced by a newer request'));
+    this.reject('superseded', 'replaced by a newer request');
     return this.loadID;
   }
 
-  /** True when it started a new connection. */
   private connect(): boolean {
     if (this.connected) return false;
     const id = ++this.connectionID;
@@ -352,31 +335,28 @@ export class PreviewSession<S> {
     if (this.options.reload === undefined || this.reloads >= MAX_RELOADS) return;
     this.reloads += 1;
     const load = this.loadID;
-    if (this.reloadTimer !== null) clearTimeout(this.reloadTimer);
+    clearTimeout(this.reloadTimer);
     this.reloadTimer = setTimeout(() => {
-      this.reloadTimer = null;
       // A newer load, or a preview off screen, is the page's to ask for.
       if (this.loadID === load && !this.connected && this.options.presenter.active) this.options.reload?.();
-    }, this.options.reconnectAfter ?? 1000);
+    }, RECONNECT_AFTER_MS);
   }
 
   private awaitFirstFrame(expected: number): void {
-    if (this.timeout !== null) clearTimeout(this.timeout);
+    clearTimeout(this.timeout);
     this.timeout = setTimeout(() => {
-      this.timeout = null;
       if (this.loadID !== expected || this.phase.kind !== 'loading') return;
       // Paused off screen, the service draws nothing to wait for; the wait starts again on `resume`.
       if (!this.options.presenter.active) {
         this.options.log(`character preview load_id=${expected} no first frame yet: off screen, waits again on resume`);
         return;
       }
-      this.fail({ code: 'preview_first_frame_timeout', detail: `no first frame within ${this.options.firstFrameTimeout ?? 15_000} ms` });
-    }, this.options.firstFrameTimeout ?? 15_000);
+      this.fail({ code: 'preview_first_frame_timeout', detail: `no first frame within ${FIRST_FRAME_MS} ms` });
+    }, FIRST_FRAME_MS);
   }
 
   private fail(failure: Failure): void {
-    if (this.timeout !== null) clearTimeout(this.timeout);
-    this.timeout = null;
+    clearTimeout(this.timeout);
     this.endProgress();
     this.endPosition();
     this.options.log(`character preview load_id=${this.loadID} failed: ${failure.code}${failure.detail !== undefined ? `: ${failure.detail}` : ''}`);
@@ -386,9 +366,11 @@ export class PreviewSession<S> {
     }
     this.selection = null;
     this.phase = { kind: 'failed', failure };
-    const ended = this.waiters;
-    this.waiters = [];
-    for (const w of ended) w.reject(new BridgeFailure(failure.code, failure.detail ?? ''));
+    this.reject(failure.code, failure.detail ?? '');
+  }
+
+  private reject(code: string, detail: string): void {
+    for (const w of this.waiters.splice(0)) w.reject(new BridgeFailure(code, detail));
   }
 
   private reportProgress(fraction: number): void {
@@ -420,14 +402,8 @@ export class PreviewSession<S> {
     this.ackTimer ??= setTimeout(() => this.retryAcks(), 100);
   }
 
-  private clearAcks(): void {
-    if (this.ackTimer !== null) clearTimeout(this.ackTimer);
-    this.ackTimer = null;
-    this.pendingAcks.clear();
-  }
-
   private retryAcks(): void {
-    this.ackTimer = null;
+    this.ackTimer = undefined;
     const sequences = [...this.pendingAcks];
     this.pendingAcks.clear();
     if (sequences.every((sequence) => this.send({ op: 'ack', sequence }))) return;
@@ -449,11 +425,9 @@ export class PreviewSession<S> {
 
   private receive(message: Record<string, unknown>, surface: S | null, sequence: number): void {
     switch (message.event) {
-      case 'error': {
-        if (message.load_id !== this.loadID) return;
-        this.fail(eventFailure(message, { code: 'preview_pack_load_failed' }));
+      case 'error':
+        if (message.load_id === this.loadID) this.fail(eventFailure(message, { code: 'preview_pack_load_failed' }));
         return;
-      }
       case 'disconnected':
         if (!this.connected) return;
         this.connected = false;
@@ -484,14 +458,9 @@ export class PreviewSession<S> {
       }
       case 'stats': {
         if (this.selection === null || message.load_id !== this.loadID || typeof message.fps !== 'number') return;
-        this.framesReported += 1;
-        // The load's first, then at most one a minute.
-        if (this.framesReported === 1 || performance.now() - this.statsLoggedAt >= 60_000) {
-          this.statsLoggedAt = performance.now();
-          const prepare = typeof message.prepare_ms === 'number' ? message.prepare_ms : 0;
-          const gpu = typeof message.gpu_ms === 'number' ? message.gpu_ms.toFixed(1) : 'unreported';
-          this.options.log(`character preview load_id=${this.loadID} fps=${message.fps.toFixed(1)} prepare_ms=${prepare.toFixed(1)} gpu_ms=${gpu}`);
-        }
+        if (performance.now() - this.statsLoggedAt < 60_000) return;
+        this.statsLoggedAt = performance.now();
+        this.options.log(`character preview load_id=${this.loadID} fps=${message.fps.toFixed(1)} prepare_ms=${String(message.prepare_ms)} gpu_ms=${String(message.gpu_ms)}`);
         return;
       }
       case 'frame':
@@ -513,13 +482,10 @@ export class PreviewSession<S> {
       this.phase = { kind: 'live' };
       this.reloads = 0;
       this.played = true;
-      if (this.timeout !== null) clearTimeout(this.timeout);
-      this.timeout = null;
+      clearTimeout(this.timeout);
       this.endProgress();
       this.options.log(`character preview load_id=${load} first_frame_ms=${Math.round(performance.now() - this.loadStarted)}`);
-      const ready = this.waiters;
-      this.waiters = [];
-      for (const w of ready) w.resolve();
+      for (const w of this.waiters.splice(0)) w.resolve();
     });
   }
 }

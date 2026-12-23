@@ -1,7 +1,4 @@
-// Compiles preview.cpp into a Node-API addon with MSVC, from the Visual Studio with the C++ x64 tools that vswhere finds (as
-// app/helpers/windows/build.bat does). The headers and node.exe's import library come from node-api-headers; node.exe is
-// delay-loaded and preview.cpp's hook binds it to the process that loads the addon, Electron's main process or Node.
-// NAPI_VERSION holds the addon to what Electron 45's Node 24 has.
+// Compiles preview.cpp into a Node-API addon with MSVC. NAPI_VERSION holds it to what Electron 45's Node 24 has.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

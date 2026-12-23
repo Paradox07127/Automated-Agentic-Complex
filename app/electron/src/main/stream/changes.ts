@@ -34,8 +34,6 @@ export class FrameChanges {
       return {};
     }
     const { width, height } = image;
-    if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0 ||
-        width > 2560 || height > 2560) return {};
     const after = this.decode(image), bytes = width * height * 4;
     if (after?.length !== bytes) return {};
     this.previous.pixels = after;

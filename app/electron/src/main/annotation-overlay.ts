@@ -1,7 +1,5 @@
-// Her annotations' window: `stack.html#/annotate` in a transparent overlay over the visible frame of the display of her first
-// annotation (the one under her foot until its window is read), there only while she has annotations up. Clicks pass through all of it but each annotation's close button, which the
-// page reports; a press inside a box still reaches the app under it and is told to agentd. An annotation on a window follows
-// it on a `windows.list` poll and goes with it. Frames are in the placement space (y up) unless named page.
+// Her annotations' window, over the display of her first annotation and there only while she has annotations up. A press inside
+// a box still reaches the app under it and is told to agentd. Frames are in the placement space (y up) unless named page.
 import { BridgeFailure, type Handler } from '../common/bridge.ts';
 import type { HelperY } from '../common/attention.ts';
 import {
@@ -13,20 +11,17 @@ import { type Point, type Rect, type ScreenInfo, screenFor, screenUnderFoot } fr
 import { PushSource } from '../common/push.ts';
 import { type RawWindow, readWindows } from '../common/surfaces.ts';
 import type { HelperAnswer, HelperPort } from '../common/push-to-talk.ts';
-import { InteractiveOverlay, type OverlayOptions } from './interactive-overlay.ts';
+import { InteractiveOverlay, type OverlayOptions, within } from './interactive-overlay.ts';
 import { watch } from './ops/events.ts';
 import { handleAnnotations } from './wiring.ts';
 import type { AnnotationStyle } from '../../../../protocol/ui-bridge/annotations.mts';
 
 export type GoneReason = 'user' | 'window_gone' | 'overlay_lost';
 
-export interface AnnotationOverlayOptions extends OverlayOptions {
-  /** `stack.html#/annotate`. */
-  url: string;
+interface AnnotationOverlayOptions extends OverlayOptions {
   /** Match new inline text to a shared surface once, never on the window poll. */
   matchPage?(list: Annotation[], previous: Annotation[]): Annotation[];
   mayPlace?(window: RawWindow): boolean;
-  /** The connected displays, the main one first. */
   screens(): ScreenInfo[];
   /** Her figure in C3 global points; null while she has none. It picks the screen and starts a pointer without `from`. */
   figure(): Box | null;
@@ -38,11 +33,9 @@ export interface AnnotationOverlayOptions extends OverlayOptions {
   /** The user's mouse presses (the helper's `input.watch`), at the pointer in C3 global points, until the returned
    *  function is called. */
   mouseDowns(listener: (at: Point) => void): () => void;
-  /** The user pressed inside the box `id`. */
   onPressed(id: string): void;
 }
 
-/** The `windows.list` poll while an annotation hangs on a window. */
 const WINDOW_POLL_MS = 250;
 
 export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverlayOptions> {
@@ -51,13 +44,11 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
   private list: Annotation[] = [];
   private hadText = false;
   private style: AnnotationStyle | null = null;
-  /** The last `windows.list`; null before one. */
   private windows: RawWindow[] | null = null;
-  private poll: ReturnType<typeof setInterval> | null = null;
+  private poll?: ReturnType<typeof setInterval>;
   private polling = false;
   /** Bumped by each `set`: a `windows.list` asked for before it is not applied. */
   private generation = 0;
-  /** The display the window covers. */
   private screenId: number | null = null;
   /** Ends the press listening, while the window is up. */
   private unlisten: (() => void) | null = null;
@@ -100,7 +91,6 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     else if (this.win) this.end();
   }
 
-  /** Replaces the annotations and the style they are drawn in; an empty list takes the window down. */
   set(list: Annotation[], style: AnnotationStyle | null = null): void {
     this.list = this.o.matchPage?.(list, this.list) ?? [...list];
     this.hadText ||= list.some(a => a.text !== undefined);
@@ -136,18 +126,14 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     };
   }
 
-  protected key(): boolean {
-    return false;
-  }
+  protected key(): boolean { return false; }
 
-  /** A page that is gone or hung. */
   protected cancel(): void {
     const lost = this.list;
     this.end();
     for (const a of lost) this.o.onGone(a.id, 'overlay_lost');
   }
 
-  /** Drops the annotations, stops the polls and destroys the window. */
   protected end(): void {
     this.list = [];
     this.states.send({ annotations: [] });
@@ -159,7 +145,8 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     this.textBoxes = [];
     this.windows = null;
     this.screenId = null;
-    this.stopPoll();
+    clearInterval(this.poll);
+    this.poll = undefined;
     this.unlisten?.();
     this.unlisten = null;
     this.release();
@@ -170,13 +157,12 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
   private pressedAt(at: Point): void {
     const p = { x: at.x, y: this.o.helperY(at.y, 0, this.o.mainHeight()) }, v = this.visible;
     const page = v && globalToPage({ ...p, w: 0, h: 0 }, this.space(v));
-    if (page && this.regions.some((r) => page.x >= r.x && page.y >= r.y && page.x < r.x + r.width && page.y < r.y + r.height)) return;
+    if (page && this.regions.some((r) => within(r, page.x, page.y))) return;
     const box = boxAt(placeAnnotations(this.visibleMarks(), this.windows).placed, p);
     if (box) this.o.onPressed(box.id);
   }
 
-  /** One `windows.list` poll step; tests drive it. */
-  async readWindows(): Promise<void> {
+  private async readWindows(): Promise<void> {
     const helper = this.o.helper;
     if (!helper || this.polling) return;
     this.polling = true;
@@ -203,26 +189,19 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     if (this.open) {
       this.push();
       this.syncPoll();
-    } else {
-      this.end();
-    }
+    } else this.end();
     for (const a of removed) this.o.onGone(a.id, reason);
   }
 
-  /** The `windows.list` poll runs while an annotation hangs on a window. */
   private syncPoll(): void {
     const onWindows = this.list.some((a) => a.window_id !== undefined);
     if (onWindows && !this.poll) {
       this.poll = setInterval(() => void this.readWindows(), WINDOW_POLL_MS);
       void this.readWindows();
     } else if (!onWindows) {
-      this.stopPoll();
+      clearInterval(this.poll);
+      this.poll = undefined;
     }
-  }
-
-  private stopPoll(): void {
-    if (this.poll) clearInterval(this.poll);
-    this.poll = null;
   }
 
   private visibleMarks(): Annotation[] {
@@ -236,12 +215,14 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
   /** The display of the first annotation placed, else the one under her foot. */
   private screen(): ScreenInfo | undefined {
     const screens = this.o.screens(), first = placeAnnotations(this.visibleMarks(), this.windows).placed[0];
-    const r = first?.rect;
-    const on = r && screenFor(this.o.fromC3({ ...r, y: this.o.helperY(r.y, r.h, this.o.mainHeight()) }), screens);
+    const on = first && screenFor(this.placement(first.rect), screens);
     if (on) return on;
     const figure = this.o.figure();
     return figure ? screenUnderFoot(this.o.fromC3(figure), screens) : screens[0];
   }
+
+  /** A global rect (top-left origin) in the placement space. */
+  private placement(r: Box): Rect { return this.o.fromC3({ ...r, y: this.o.helperY(r.y, r.h, this.o.mainHeight()) }); }
 
   private space(visible: Rect): PageSpace {
     return { helperY: this.o.helperY, mainHeight: this.o.mainHeight(), fromC3: this.o.fromC3, visible, scale: this.scale(visible) };
@@ -262,14 +243,9 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     const space = this.space(v);
     const figure = this.o.figure(), start = figure && pointerStart(figure, space.helperY, space.mainHeight);
     const placed = placeAnnotations(this.visibleMarks(), this.windows, start).placed;
-    this.targets = placed.flatMap(a => {
-      if (a.fading || !['box', 'sketch', 'pointer'].includes(a.kind)) return [];
-      const r = a.rect;
-      return [this.o.fromC3({ ...r, y: this.o.helperY(r.y, r.h, space.mainHeight) })];
-    });
+    this.targets = placed.filter(a => !a.fading && ['box', 'sketch', 'pointer'].includes(a.kind)).map(a => this.placement(a.rect));
     if (!placed.some(a => a.text)) this.textBoxes = [];
-    const annotations = placed.map((a) => pageAnnotation(a, space));
-    this.states.send({ annotations, ...(this.style && { style: this.style }) });
+    this.states.send({ annotations: placed.map((a) => pageAnnotation(a, space)), ...(this.style && { style: this.style }) });
   }
 }
 

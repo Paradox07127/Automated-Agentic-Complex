@@ -1,6 +1,4 @@
-// What a preview `load` needs of a character package: the package file and its overlay directory, which both preview services
-// open themselves, and the archive clip that plays an action. Each document is the package entry its reference names,
-// relative to the entry that holds the reference.
+// What a preview `load` needs of a character package. A reference is relative to the entry that holds it.
 import { statSync } from 'node:fs';
 import { posix } from 'node:path';
 import { BridgeFailure } from '../../common/bridge.ts';
@@ -70,8 +68,7 @@ export function loadMotionLibrary(catalog: string, characterID: string, platform
   const clips: MotionLibrary['clips'] = [];
   for (const row of Array.isArray(archive.clips) ? archive.clips : []) {
     if (!isObject(row) || typeof row.name !== 'string' || typeof row.length !== 'number') continue;
-    const name = row.name;
-    clips.push({ clip: name, actionID: firstAction.get(name) ?? null });
+    clips.push({ clip: row.name, actionID: firstAction.get(row.name) ?? null });
   }
   // efw previews only a character whose bundle entry names its frame table.
   if (rendererNeedsVulkanFrame(platform) && (!isObject(role.vulkan_frame) || typeof role.vulkan_frame.file !== 'string')) {

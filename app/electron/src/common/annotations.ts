@@ -1,5 +1,4 @@
-// The annotations she draws over other apps' windows (feed event `annotations`): the list read from agentd's body, each
-// annotation's global rect from the window it hangs on, and that rect in the annotation page's CSS px.
+// The annotations she draws over other apps' windows (feed event `annotations`).
 import {
   ANNOTATION_KINDS, type AnnotationKind, type AnnotationStyle, type InlineSpace, type PageAnnotation, type PageTypography,
 } from '../../../../protocol/ui-bridge/annotations.mts';
@@ -30,13 +29,12 @@ export interface Annotation {
 }
 
 const MAX_ANNOTATIONS = 8;
-export const MAX_ID = 64;
-export const MAX_TEXT = 80;
+const MAX_ID = 64;
+const MAX_TEXT = 80;
 const MAX_DRAW_MS = 2000;
 const DEFAULT_DRAW_MS = 300;
 
 const KINDS: readonly string[] = ANNOTATION_KINDS;
-const STROKES: readonly string[] = ['ink'];
 const HEX = /^#[0-9a-f]{6}$/i;
 const absent = (v: unknown) => v === undefined || v === null;
 
@@ -100,8 +98,7 @@ function readOne(v: unknown): Annotation | null {
 }
 
 function readStyle(v: unknown): AnnotationStyle | null {
-  if (!isObject(v) || typeof v.stroke !== 'string' || !STROKES.includes(v.stroke)) return null;
-  return typeof v.color === 'string' && HEX.test(v.color) ? { stroke: v.stroke as 'ink', color: v.color } : null;
+  return isObject(v) && v.stroke === 'ink' && typeof v.color === 'string' && HEX.test(v.color) ? { stroke: 'ink', color: v.color } : null;
 }
 
 /** The `annotations` of `body` in order: an invalid one or a repeated id is dropped (`invalid`), those past
@@ -120,11 +117,6 @@ export function parseAnnotations(body: unknown): { annotations: Annotation[]; st
   return { annotations, ...(style && { style }), invalid, extra };
 }
 
-/** `r` inside a window whose `windows.list` bounds are `bounds`, in global points. */
-function windowToGlobal(r: Box, bounds: Box): Box {
-  return { x: bounds.x + r.x, y: bounds.y + r.y, w: r.w, h: r.h };
-}
-
 /** Where a pointer without `from` starts, in global points: the center of the top half of her figure `figure` (C3). */
 export function pointerStart(figure: Box, helperY: HelperY, mainHeight: number): Point {
   return { x: figure.x + figure.w / 2, y: helperY(figure.y, figure.h, mainHeight) + figure.h / 4 };
@@ -137,7 +129,7 @@ export function placeAnnotations(list: readonly Annotation[], windows: readonly 
   { placed: Annotation[]; gone: string[] } {
   const placed: Annotation[] = [], gone: string[] = [];
   for (const a of list) {
-    const started = a.kind === 'pointer' && !a.from && start ? { from: { ...start } } : {};
+    const started = a.kind === 'pointer' && !a.from && start ? { from: start } : {};
     if (a.window_id === undefined) {
       placed.push({ ...a, ...started });
       continue;
@@ -148,19 +140,14 @@ export function placeAnnotations(list: readonly Annotation[], windows: readonly 
       gone.push(a.id);
       continue;
     }
-    const from = a.from && windowToGlobal({ ...a.from, w: 0, h: 0 }, w.bounds);
-    placed.push({ ...a, rect: windowToGlobal(a.rect, w.bounds), ...(from && { from: { x: from.x, y: from.y } }), ...started });
+    const { x, y } = w.bounds;
+    placed.push({ ...a, rect: { ...a.rect, x: x + a.rect.x, y: y + a.rect.y }, ...(a.from && { from: { x: x + a.from.x, y: y + a.from.y } }), ...started });
   }
   return { placed, gone };
 }
 
-/** The topmost (last) box of `placed` (placeAnnotations' global rects) whose rect holds global point `p`; null for none. */
 export function boxAt(placed: readonly Annotation[], p: Point): Annotation | null {
-  for (let i = placed.length - 1; i >= 0; i -= 1) {
-    const { kind, rect: r } = placed[i];
-    if (kind === 'box' && boxContains(r, p)) return placed[i];
-  }
-  return null;
+  return placed.findLast((a) => a.kind === 'box' && boxContains(a.rect, p)) ?? null;
 }
 
 /** How the page's window lies: `visible` is the frame it covers in the placement space, `scale` placement units per CSS px. */
@@ -180,7 +167,6 @@ export function globalToPage(r: Box, s: PageSpace): { x: number; y: number; widt
   return { x: f.x - vis.x, y: vis.y + vis.h - (f.y + f.h), width: f.w, height: f.h };
 }
 
-/** A placed annotation as the page draws it. */
 export function pageAnnotation(a: Annotation, s: PageSpace): PageAnnotation {
   const from = a.from && globalToPage({ ...a.from, w: 0, h: 0 }, s);
   const rect = globalToPage(a.rect, s);
@@ -190,7 +176,7 @@ export function pageAnnotation(a: Annotation, s: PageSpace): PageAnnotation {
     above: a.space.above * sy, size: a.space.size * sy, lineHeight: a.space.lineHeight * sy,
   };
   const points = a.points?.map(p => ({ x: rect.x + rect.width * p.x, y: rect.y + rect.height * p.y }));
-  return { id: a.id, kind: a.kind, rect, ...(a.fading && { fading: true }), ...(points && { points }), ...(a.breaks && { breaks: a.breaks }), ...(a.angles && { angles: a.angles }), ...(from && { from: { x: from.x, y: from.y } }),
-    ...(a.typography && { typography: a.typography }), ...(space && { space }),
-    ...(a.text !== undefined && { text: a.text }), drawMs: a.draw_ms };
+  const { id, kind, fading, breaks, angles, typography, text } = a;
+  // Sent to the page as JSON, which drops what is undefined.
+  return { id, kind, rect, fading, points, breaks, angles, from: from && { x: from.x, y: from.y }, typography, space, text, drawMs: a.draw_ms };
 }

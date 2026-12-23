@@ -18,8 +18,8 @@ const UNSELECTABLE = new Set(['AXButton', 'AXCheckBox', 'AXRadioButton', 'AXSwit
 
 async function identity(p: LiveStreamPorts, view: WindowImage) {
   const { pid, windowId, bounds } = view;
-  const screen = p.windowScreen?.(bounds);
-  if (!screen || p.paused() || p.panelFocused?.()) return null;
+  const screen = p.windowScreen(bounds);
+  if (!screen || p.paused() || p.panelFocused()) return null;
   const [app, list, active] = await Promise.all([
     p.helper.request('apps.running', { pid }), p.helper.request('windows.list', { include_titles: true }),
     p.helper.request('ax.focused'),

@@ -1,7 +1,5 @@
-// The transient overlays 调整镜头, 拍照 and 调整大小 share this window: `stack.html#<route>` in a transparent overlay over a
-// visible frame, shown without taking the front app and clicked through except over the regions its page reports, which also
-// key it on a press. A press outside them or a page that is gone or hung cancels. Frames are in the placement space (y up)
-// unless named DIP or page.
+// A transparent overlay window over a visible frame, shown without taking the front app and clicked through except over the
+// regions its page reports. Frames are in the placement space (y up) unless named DIP or page.
 import type { BrowserWindow, Rectangle, WebContents } from 'electron';
 import { BridgeFailure, type Handler } from '../common/bridge.ts';
 import type { Box } from '../common/c3.ts';
@@ -11,7 +9,6 @@ import type { Point, Rect } from '../common/placement.ts';
 import { placementScale } from './platform/screens.ts';
 
 export interface OverlayOptions {
-  /** `stack.html#<route>`. */
   url: string;
   /** A hidden, transparent overlay window over the status level that clicks pass through and that never activates the app. */
   makeWindow(): BrowserWindow;
@@ -31,9 +28,7 @@ export interface OverlayOptions {
 /** A rect the page reported, in its CSS px, top-left origin. */
 export interface Region { x: number; y: number; width: number; height: number }
 
-/** The most rects one `window.setInteractiveRegions` call may report. */
 export const MAX_REGIONS = 32;
-/** The pointer poll. */
 const POLL_MS = 1000 / 30;
 
 /** `x, y` is in `r` grown by `slop` on each side. */
@@ -54,7 +49,6 @@ export function parseRegions(list: unknown): Region[] {
 export abstract class InteractiveOverlay<O extends OverlayOptions> {
   protected readonly o: O;
   protected win: BrowserWindow | null = null;
-  /** The visible frame the window covers. */
   protected visible: Rect | null = null;
   protected regions: Region[] = [];
   private ignoring = true;
@@ -74,7 +68,6 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
   protected abstract key(name: string): boolean;
   /** A press outside the regions, or a page that is gone or hung. */
   protected abstract cancel(): void;
-  /** Leaves the mode and ends with `release()`. */
   protected abstract end(): void;
 
   /** Placement units per CSS px (`DIP`) for `visible` (defaulting to the covered frame). */
@@ -82,13 +75,9 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
     return visible ? placementScale(visible, this.o.toDip) : 1;
   }
 
-  stop(): void {
-    this.end();
-    this.win?.destroy();
-    this.win = null;
-  }
+  stop(): void { this.end(); }
 
-  /** Flips click-through over the regions; the poll's step, tests drive it. */
+  /** Flips click-through over the regions. */
   tick(): void {
     const win = this.win;
     if (!win || win.isDestroyed() || !this.open || this.dragging) return;
@@ -111,13 +100,7 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
       ['window.setInteractiveRegions', ([list, cards]) => {
         this.regions = parseRegions(list);
         if (this.cards && this.win === win) {
-          const boxes: Rect[] = [];
-          if (Array.isArray(cards) && cards.length <= MAX_REGIONS) {
-            for (const r of cards) {
-              if (finite(r?.x, r?.y, r?.w, r?.h) && r.w > 0 && r.h > 0) boxes.push({ x: r.x, y: r.y, w: r.w, h: r.h });
-            }
-          }
-          this.cards(boxes);
+          this.cards(Array.isArray(cards) && cards.length <= MAX_REGIONS ? cards.filter((r) => finite(r?.x, r?.y, r?.w, r?.h)) : []);
         }
         this.tick();
         return null;

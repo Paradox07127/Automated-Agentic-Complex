@@ -22,15 +22,15 @@ interface Ports {
   ended(): void;
 }
 
-export type Followed = { ok: true; picture: Picture; body: Record<string, unknown>; pose: LivePosePayload | null; delivered: boolean; latencyMs: number }
+type Followed = { ok: true; picture: Picture; body: Record<string, unknown>; pose: LivePosePayload | null; delivered: boolean; latencyMs: number }
   | { ok: false; reason: string };
 
 /** How long agentd may send nothing after each message: the agentd client's idle timeout for a request. */
-export const FOLLOW_IDLE_MS = 60_000;
+const FOLLOW_IDLE_MS = 60_000;
 /** How long agentd may take to its first message: it sends nothing until the mocap service has started (Server.READY_S in
  * agent/agentd/mocap/installed.py) and answered the first picture (ANALYZE_TIMEOUT in agent/agentd/mocap/service.py), plus a
  * margin; a first follow compiles the models and takes most of that. */
-export const FOLLOW_FIRST_MS = (60 + 120) * 1000 + 10_000;
+const FOLLOW_FIRST_MS = (60 + 120) * 1000 + 10_000;
 
 export class LiveFollow {
   private readonly p: Ports;
@@ -94,15 +94,13 @@ export class LiveFollow {
   }
 
   private async picture(part: Part): Promise<void> {
-    let picture: Picture;
-    for (;;) {
+    let picture: Picture | null = null;
+    while (!picture) {
       try {
         picture = await this.p.frame(part);
-        break;
       } catch (error) {
         // Our windows or her figure kept moving over the picture: the next one is read instead.
-        if (error instanceof Error && error.message === 'motion_unsettled' && !this.ended) continue;
-        return this.end('capture_unavailable');
+        if (this.ended || !(error instanceof Error && error.message === 'motion_unsettled')) return this.end('capture_unavailable');
       }
     }
     if (this.ended) return;

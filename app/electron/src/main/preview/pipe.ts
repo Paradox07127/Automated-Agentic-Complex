@@ -1,8 +1,6 @@
-// The preview's transport on Windows: NDJSON over the named pipe the addon
-// (native/win/preview.cpp) creates, each `ring`'s NT handles pulled out of the efw, and the hello's adapter checked against the
-// GPU process's before `connected`. To the session it is what the macOS addon is: hello kept from it, sends before a usable
-// hello kept and flushed after `connected`, the efw's end or a new hello delivered as one `disconnected`.
-import { isObject } from '../../common/json.ts';
+// The preview's transport on Windows: NDJSON over the named pipe the addon (native/win/preview.cpp) creates, the hello's adapter
+// checked against the GPU process's before `connected`. To the session it is what the macOS addon is.
+import { isObject, parseJson } from '../../common/json.ts';
 import type { PreviewSurface } from './session.ts';
 import type { PreviewAddon } from './window.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
@@ -39,10 +37,8 @@ export interface Adapter {
   software: boolean;
 }
 
-/** The GPU process's device. */
 export type GpuDevice = Pick<Adapter, 'vendorId' | 'deviceId' | 'subSysId' | 'revision'>;
 
-/** Bytes of a line without its newline. */
 export const MAX_LINE = 8192;
 /** Sends kept before a usable hello: the efw takes seconds to start, and the page sends `view` and `load` at once. */
 const MAX_PENDING = 16;
@@ -50,7 +46,6 @@ const SLOTS = 3;
 const DXGI_FORMAT_B8G8R8A8_UNORM = 87;
 const CONNECTED = JSON.stringify({ event: 'connected' });
 const DISCONNECTED = JSON.stringify({ event: 'disconnected' });
-const LUID = /^[0-9a-f]{8}:[0-9a-f]{8}$/;
 
 type Json = Record<string, unknown>;
 const isSize = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 240 && (v as number) <= 4096;
@@ -68,16 +63,15 @@ export function activeDevice(info: unknown): GpuDevice | null {
   return { vendorId, deviceId, subSysId, revision };
 }
 
+const cardIds = (d: GpuDevice): string => [d.vendorId, d.deviceId, d.subSysId, d.revision].join('/');
+
 /** True when the hardware adapter at `luid` shows `active`'s card. Chromium names its GPU by PCI ids alone, and DXGI lists one
  *  card once per virtual display driver on it (under one LUID each), so every LUID with those ids counts. */
-function sameAdapter(active: GpuDevice | null, adapters: Adapter[], luid: string): boolean {
-  if (active === null) return false;
-  return adapters.some((a) => !a.software && a.luid === luid && a.vendorId === active.vendorId && a.deviceId === active.deviceId
-    && a.subSysId === active.subSysId && a.revision === active.revision);
-}
+const sameAdapter = (active: GpuDevice, adapters: Adapter[], luid: unknown): boolean =>
+  adapters.some((a) => !a.software && a.luid === luid && cardIds(a) === cardIds(active));
 
 /** One connection's bytes as lines of 1–MAX_LINE bytes; a longer one is dropped up to its newline. */
-export class LineReader {
+class LineReader {
   private parts: Buffer[] = [];
   private length = 0;
   private dropping = false;
@@ -122,7 +116,6 @@ interface Peer {
 
 interface PipeTransportOptions {
   addon: PipeAddon;
-  /** previewPipePath's name. */
   name: string;
   /** The GPU process's device once it has reported one (`gpu-info-update`); null without one. */
   gpu(): Promise<GpuDevice | null>;
@@ -194,12 +187,7 @@ export class PipeTransport implements PreviewAddon {
   }
 
   private line(connection: number, text: string): void {
-    let message: unknown;
-    try {
-      message = JSON.parse(text);
-    } catch {
-      return;
-    }
+    const message = parseJson(text);
     if (!isObject(message)) return;
     if (message.event === 'hello') return this.hello(connection, message);
     const peer = this.peer;
@@ -217,28 +205,26 @@ export class PipeTransport implements PreviewAddon {
     }
     const peer: Peer = { connection, process: this.options.addon.openClient(connection), ring: null, adapter: 'checking' };
     this.peer = peer;
-    const luid = typeof message.luid === 'string' && LUID.test(message.luid) ? message.luid : null;
+    const mismatch = (gpu: string) => {
+      peer.adapter = 'other';
+      this.options.log(`AAC_PREVIEW_ADAPTER_MISMATCH hello_luid=${String(message.luid)} gpu=${gpu}`);
+      this.endStarted('preview_adapter_mismatch');
+    };
     void this.options.gpu().then((gpu) => {
       if (this.peer !== peer) return;
       const adapters = this.options.addon.adapters();
-      if (luid === null || !sameAdapter(gpu, adapters, luid)) {
-        peer.adapter = 'other';
-        const listed = adapters.map((a) => `${a.luid}=${[a.vendorId, a.deviceId, a.subSysId, a.revision].join('/')}${a.software ? '(software)' : ''}`);
-        this.options.log(`AAC_PREVIEW_ADAPTER_MISMATCH hello_luid=${String(message.luid)} gpu=${gpu ? [gpu.vendorId, gpu.deviceId, gpu.subSysId, gpu.revision].join('/') : 'none'} adapters=${listed.join(',')}`);
-        this.endStarted('preview_adapter_mismatch');
-        return;
+      if (gpu === null || !sameAdapter(gpu, adapters, message.luid)) {
+        const listed = adapters.map((a) => `${a.luid}=${cardIds(a)}${a.software ? '(software)' : ''}`);
+        return mismatch(`${gpu && cardIds(gpu)} adapters=${listed.join(',')}`);
       }
       peer.adapter = 'same';
-      this.options.log(`character preview adapter luid=${luid} gpu=${[gpu!.vendorId, gpu!.deviceId, gpu!.subSysId, gpu!.revision].join('/')} (the GPU process's and the efw's)`);
+      this.options.log(`character preview adapter luid=${String(message.luid)} gpu=${cardIds(gpu)} (the GPU process's and the efw's)`);
       if (!this.started) return;
       this.options.addon.write(connection, CONNECTED);
       for (const json of this.pending) this.options.addon.write(connection, json);
       this.pending = [];
     }, (e: unknown) => {
-      if (this.peer !== peer) return;
-      peer.adapter = 'other';
-      this.options.log(`AAC_PREVIEW_ADAPTER_MISMATCH hello_luid=${String(message.luid)} gpu unknown: ${errorText(e)}`);
-      this.endStarted('preview_adapter_mismatch');
+      if (this.peer === peer) mismatch(`unknown: ${errorText(e)}`);
     });
   }
 

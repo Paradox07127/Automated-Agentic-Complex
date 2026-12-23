@@ -1,4 +1,4 @@
-// Only these fields reach the desktop panels. No action token, request, audio, image, proposal or cost ledger.
+// Only these fields reach the desktop panels: no action token, request, audio, image or proposal.
 import { RESPONDING_PHASES } from '../../common/capture.ts';
 
 export interface CollaborationState {

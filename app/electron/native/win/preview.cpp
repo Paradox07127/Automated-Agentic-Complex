@@ -1,7 +1,5 @@
-// Node-API addon for the Windows shell: the named pipe of the character page's preview, the handle calls that pull a ring's shared textures out of the efw, and the DXGI adapters. Lines, hello,
-// ring and frame are src/main/preview/pipe.ts's. listen(name, onData), write(connection, line), openClient(connection),
-// duplicate(process, handle), close(handle), adapters(); and the foreground our windows give back: watchForeground(),
-// giveForeground(window).
+// Node-API addon for the Windows shell: the pipe, handle, adapter and foreground calls of src/main/preview/pipe.ts's PipeAddon, its
+// only caller, which has checked every argument.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <delayimp.h>
@@ -19,8 +17,6 @@ namespace {
 constexpr DWORD kPipeBuffer = 64 * 1024;
 constexpr size_t kMaxLine = 8192;
 constexpr DWORD kWriteTimeoutMs = 100;
-// Handles go to JS as numbers.
-constexpr int64_t kMaxHandle = (int64_t(1) << 53) - 1;
 
 HANDLE pipe = INVALID_HANDLE_VALUE;
 // Guards `current` and writes against the I/O thread's disconnect.
@@ -37,8 +33,6 @@ struct Delivery {
   bool end;
   std::vector<char> bytes;
 };
-
-void Throw(napi_env env, const char* message) { napi_throw_type_error(env, nullptr, message); }
 
 void CallJS(napi_env env, napi_value, void*, void* data) {
   Delivery* d = static_cast<Delivery*>(data);
@@ -119,20 +113,22 @@ PSECURITY_DESCRIPTOR OnlyUser() {
   return security;
 }
 
-bool HandleArg(napi_env env, napi_value value, HANDLE* out) {
-  int64_t v = 0;
-  napi_valuetype type;
-  if (napi_typeof(env, value, &type) != napi_ok || type != napi_number || napi_get_value_int64(env, value, &v) != napi_ok || v <= 0 ||
-      v > kMaxHandle) {
-    return false;
-  }
-  *out = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(v));
-  return true;
+template <size_t N>
+void Args(napi_env env, napi_callback_info info, napi_value (&argv)[N]) {
+  size_t argc = N;
+  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
 }
 
-bool ConnectionArg(napi_env env, napi_value value, uint32_t* out) {
-  napi_valuetype type;
-  return napi_typeof(env, value, &type) == napi_ok && type == napi_number && napi_get_value_uint32(env, value, out) == napi_ok;
+HANDLE HandleArg(napi_env env, napi_value value) {
+  int64_t v = 0;
+  napi_get_value_int64(env, value, &v);
+  return reinterpret_cast<HANDLE>(static_cast<uintptr_t>(v));
+}
+
+uint32_t ConnectionArg(napi_env env, napi_value value) {
+  uint32_t v = 0;
+  napi_get_value_uint32(env, value, &v);
+  return v;
 }
 
 napi_value HandleValue(napi_env env, HANDLE handle) {
@@ -148,26 +144,13 @@ napi_value Bool(napi_env env, bool value) {
   return result;
 }
 
-// listen(name: string, onData: (connection: number, data: Buffer | null) => void): boolean. Creates the pipe with
-// FILE_FLAG_FIRST_PIPE_INSTANCE, one instance, byte mode, PIPE_REJECT_REMOTE_CLIENTS and D:P(A;;GA;;;<this user>), and starts the
-// I/O thread; false when the pipe cannot be created. Once.
+// One instance, this user only, and the first of its name: no other process may own or join the pipe.
 napi_value Listen(napi_env env, napi_callback_info info) {
-  size_t argc = 2;
   napi_value argv[2];
-  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+  Args(env, info, argv);
   char name[512];
   size_t length = 0;
-  napi_valuetype types[2] = {napi_undefined, napi_undefined};
-  for (size_t i = 0; i < argc && i < 2; i++) napi_typeof(env, argv[i], &types[i]);
-  if (argc < 2 || types[0] != napi_string || types[1] != napi_function ||
-      napi_get_value_string_utf8(env, argv[0], name, sizeof name, &length) != napi_ok || length == 0 || length >= sizeof name - 1) {
-    Throw(env, "listen(name, onData)");
-    return nullptr;
-  }
-  if (tsfn != nullptr) {
-    Throw(env, "listen once");
-    return nullptr;
-  }
+  napi_get_value_string_utf8(env, argv[0], name, sizeof name, &length);
   wchar_t wide[512];
   const int chars = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name, int(length), wide, 511);
   if (chars <= 0) return Bool(env, false);
@@ -192,23 +175,13 @@ napi_value Listen(napi_env env, napi_callback_info info) {
   return Bool(env, thread != nullptr);
 }
 
-// write(connection: number, line: string): boolean. Writes the line and a newline; false when `connection` is not the current
-// one, the line is not 1-8192 bytes, or the write is not through within 100 ms.
 napi_value Write(napi_env env, napi_callback_info info) {
-  size_t argc = 2;
   napi_value argv[2];
-  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+  Args(env, info, argv);
+  const uint32_t connection = ConnectionArg(env, argv[0]);
   static char line[kMaxLine + 2];
   size_t length = 0;
-  uint32_t connection = 0;
-  napi_valuetype type = napi_undefined;
-  if (argc == 2) napi_typeof(env, argv[1], &type);
-  if (argc < 2 || !ConnectionArg(env, argv[0], &connection) || type != napi_string ||
-      napi_get_value_string_utf8(env, argv[1], line, sizeof line, &length) != napi_ok) {
-    Throw(env, "write(connection, line)");
-    return nullptr;
-  }
-  if (length == 0 || length > kMaxLine || memchr(line, '\n', length) != nullptr) return Bool(env, false);
+  napi_get_value_string_utf8(env, argv[1], line, sizeof line, &length);
   line[length] = '\n';
   const DWORD size = DWORD(length + 1);
   bool ok = false;
@@ -227,16 +200,10 @@ napi_value Write(napi_env env, napi_callback_info info) {
   return Bool(env, ok);
 }
 
-// openClient(connection: number): number | null. OpenProcess(PROCESS_DUP_HANDLE) of the current connection's client.
 napi_value OpenClient(napi_env env, napi_callback_info info) {
-  size_t argc = 1;
   napi_value argv[1];
-  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-  uint32_t connection = 0;
-  if (argc < 1 || !ConnectionArg(env, argv[0], &connection)) {
-    Throw(env, "openClient(connection)");
-    return nullptr;
-  }
+  Args(env, info, argv);
+  const uint32_t connection = ConnectionArg(env, argv[0]);
   ULONG pid = 0;
   AcquireSRWLockShared(&lock);
   const bool ok = connection != 0 && connection == current && GetNamedPipeClientProcessId(pipe, &pid);
@@ -244,32 +211,18 @@ napi_value OpenClient(napi_env env, napi_callback_info info) {
   return HandleValue(env, ok ? OpenProcess(PROCESS_DUP_HANDLE, FALSE, pid) : nullptr);
 }
 
-// duplicate(process: number, handle: number): number | null. `handle` of `process` duplicated into this process, same access.
 napi_value Duplicate(napi_env env, napi_callback_info info) {
-  size_t argc = 2;
   napi_value argv[2];
-  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-  HANDLE process = nullptr, source = nullptr;
-  if (argc < 2 || !HandleArg(env, argv[0], &process) || !HandleArg(env, argv[1], &source)) {
-    Throw(env, "duplicate(process, handle)");
-    return nullptr;
-  }
+  Args(env, info, argv);
   HANDLE out = nullptr;
-  if (!DuplicateHandle(process, source, GetCurrentProcess(), &out, 0, FALSE, DUPLICATE_SAME_ACCESS)) out = nullptr;
+  if (!DuplicateHandle(HandleArg(env, argv[0]), HandleArg(env, argv[1]), GetCurrentProcess(), &out, 0, FALSE, DUPLICATE_SAME_ACCESS)) out = nullptr;
   return HandleValue(env, out);
 }
 
-// close(handle: number): CloseHandle.
 napi_value Close(napi_env env, napi_callback_info info) {
-  size_t argc = 1;
   napi_value argv[1];
-  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-  HANDLE handle = nullptr;
-  if (argc < 1 || !HandleArg(env, argv[0], &handle)) {
-    Throw(env, "close(handle)");
-    return nullptr;
-  }
-  CloseHandle(handle);
+  Args(env, info, argv);
+  CloseHandle(HandleArg(env, argv[0]));
   return nullptr;
 }
 
@@ -279,7 +232,6 @@ void SetNumber(napi_env env, napi_value object, const char* name, double value) 
   napi_set_named_property(env, object, name, n);
 }
 
-// adapters(): {luid: "<HighPart>:<LowPart>", vendorId, deviceId, subSysId, revision, software}[] of CreateDXGIFactory1.
 napi_value Adapters(napi_env env, napi_callback_info) {
   napi_value result;
   napi_create_array(env, &result);
@@ -335,10 +287,7 @@ void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND hwnd, LONG object, LONG ch
   else if (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_NOACTIVATE) GiveFrom(hwnd);
 }
 
-// watchForeground(): boolean. From now on remembers the last window of another process that took the foreground, and gives
-// it back at once from an unfocusable (WS_EX_NOACTIVATE) window of this process that took it (EVENT_SYSTEM_FOREGROUND out
-// of context, delivered by the calling thread's message loop: Electron's main thread); false when the hook cannot be set.
-// Once.
+// The hook is delivered by the calling thread's message loop: Electron's main thread.
 napi_value WatchForeground(napi_env env, napi_callback_info) {
   if (frontHook == nullptr) {
     HWND front = GetForegroundWindow();
@@ -348,18 +297,10 @@ napi_value WatchForeground(napi_env env, napi_callback_info) {
   return Bool(env, frontHook != nullptr);
 }
 
-// giveForeground(window: number): boolean. While `window`, one of this process's, holds the foreground (a hidden window
-// keeps it: Chromium hides without activating another), hands it to the window watchForeground saw last (GiveFrom).
 napi_value GiveForeground(napi_env env, napi_callback_info info) {
-  size_t argc = 1;
   napi_value argv[1];
-  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-  HANDLE window = nullptr;
-  if (argc < 1 || !HandleArg(env, argv[0], &window)) {
-    Throw(env, "giveForeground(window)");
-    return nullptr;
-  }
-  return Bool(env, GiveFrom(static_cast<HWND>(window)));
+  Args(env, info, argv);
+  return Bool(env, GiveFrom(static_cast<HWND>(HandleArg(env, argv[0]))));
 }
 
 // node.exe is delay-loaded (build.mjs): the Node-API symbols resolve in the process that loads the addon, Electron or Node.

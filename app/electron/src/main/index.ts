@@ -1018,7 +1018,7 @@ const collaboration: CollaborationPanel | null = agentdClient && new Collaborati
   } : undefined,
   // The saved scope, not the ended session's.
   restart: async (_scope, options) => { await collaborate?.('start', options); },
-  withdraw: () => live?.panelEndFailed(),
+  withdraw: cause => live?.withdraw(cause),
 });
 
 function collaborationAreas(space: ReturnType<typeof c3Space>): KeepClearRect[] {
@@ -2239,7 +2239,7 @@ void app.whenReady().then(async () => {
     const screensChanged = (layout = true) => {
       void screenKeys?.read();
       if (layout) {
-        live?.layoutChanged();
+        live?.withdraw('display_layout_changed');
         endLiveFollows();
         frames?.stopMotion();
       }

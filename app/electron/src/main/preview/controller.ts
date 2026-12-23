@@ -1,5 +1,4 @@
-// `avatar.preview.*` over the main window's preview: the current character, playing the
-// first archive clip of the action, a generated clip or her idle, with the expression picked for her.
+// `avatar.preview.*` over the main window's preview.
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure, type Reply } from '../../common/bridge.ts';
 import { knownFailure } from '../../common/agentd.ts';
@@ -8,31 +7,14 @@ import type { EventSource } from '../../common/page.ts';
 import { sleep } from '../../common/sleep.ts';
 import type { PreviewHost, PreviewRect } from '../ops/preview.ts';
 import type { MotionLibrary } from './library.ts';
-import type { CameraView, PreviewSelection, StageControl } from './session.ts';
+import type { CameraView, StageControl } from './session.ts';
+import type { WindowPreview } from './window.ts';
 
 /** A generated clip's files, as `avatar.preview.playGenerated` wrote them. */
 export interface GeneratedFiles { meta: string; keys: string }
 
-/** The preview in the main window. */
-export interface PreviewView {
-  /** Shows the preview over `rect`, CSS px of the page's viewport; nothing without a window. */
-  place(rect: PreviewRect): void;
-  /** Plays `selection` in the placed preview; true once it is drawn, false without a preview. */
-  load(selection: PreviewSelection): Promise<boolean>;
-  /** Preview `sequence` in the drawn preview; `unavailable` without one. */
-  sequence(clips: string[], blendSeconds: number[]): Promise<void>;
-  /** Preview `view`; nothing without a preview. */
-  view(v: CameraView): void;
-  hide(): void;
-  /** `{fraction}` while a load builds anew, null once none does. */
-  readonly progress: EventSource;
-  /** The stage load's pause, resume or seek; nothing without one. */
-  control(c: StageControl): void;
-  /** `{t, duration, playing}` of the stage load on screen, null once there is none. */
-  readonly position: EventSource;
-  /** `f` is called when the view lost its service under a preview on screen; absent where the view has none to lose. */
-  onReload?(f: () => void): void;
-}
+export type PreviewView = Pick<WindowPreview, 'place' | 'load' | 'sequence' | 'view' | 'hide' | 'control' | 'onReload'>
+  & { readonly progress: EventSource; readonly position: EventSource };
 
 interface PreviewControllerOptions {
   view: PreviewView;
@@ -42,7 +24,6 @@ interface PreviewControllerOptions {
   library(character: string): Promise<MotionLibrary | null>;
   /** The character's remembered mod settings by appearance (`avatar.modSettings.*`). */
   modSettings(character: string): Record<string, Record<string, number>>;
-  /** The desktop renderer's lookArguments from the saved settings. */
   renderArgs(): string[];
 }
 
@@ -66,16 +47,16 @@ const SIZE_SETTLE_MS = 150;
 
 export class PreviewController implements PreviewHost {
   private readonly options: PreviewControllerOptions;
+  readonly progress: EventSource;
+  readonly position: EventSource;
   private readonly libraries = new Map<string, Promise<MotionLibrary | null>>();
   private request = 0;
-  /** The rect placed last, null after a hide. */
   private placed: PreviewRect | null = null;
   /** The page's last show, which a new expression or generated clip shows again; a hide keeps it, so the next show can tell a new
    *  selection from the same one. */
   private shown: Shown | null = null;
   /** The newest show's outcome, which a show it superseded answers with; null after a hide. */
   private latest: Promise<boolean> | null = null;
-  /** The expression she plays, for the character it was picked on. */
   private expression: { character: string; id: string } | null = null;
   /** The generated clip playing in place of the action, until the page shows another action or revision. */
   private generated: (GeneratedFiles & { character: string; take: number }) | null = null;
@@ -83,16 +64,10 @@ export class PreviewController implements PreviewHost {
 
   constructor(options: PreviewControllerOptions) {
     this.options = options;
+    this.progress = options.view.progress;
+    this.position = options.view.position;
     // The last show again reads the settings anew, as a settings save does.
-    options.view.onReload?.(() => { void this.again().catch(() => { /* the load reported the failure */ }); });
-  }
-
-  get progress(): EventSource {
-    return this.options.view.progress;
-  }
-
-  get position(): EventSource {
-    return this.options.view.position;
+    options.view.onReload(() => { void this.again().catch(() => { /* the load reported the failure */ }); });
   }
 
   /** A show a newer one superseded (the page's, or an expression's or generated clip's) answers with the newer one's outcome. */
@@ -154,7 +129,7 @@ export class PreviewController implements PreviewHost {
       loop: loop && clip !== null, renderArgs,
       ...(avatar.hiddenLayers?.length ? { hiddenLayers: avatar.hiddenLayers } : {}),
       ...(stage && action !== null && generated === null ? { stage: true, action } : {}),
-      ...(generated ? { generated: { meta: generated.meta, keys: generated.keys, take: generated.take } } : {}) });
+      ...(generated ? { generated } : {}) });
   }
 
   /** Holds emotion pose `id` (null: none) on her face over her last show; false before the page has shown her. */
@@ -179,7 +154,7 @@ export class PreviewController implements PreviewHost {
   }
 
   generatedFiles(): GeneratedFiles | null {
-    return this.generated && { meta: this.generated.meta, keys: this.generated.keys };
+    return this.generated;
   }
 
   private again(): Promise<boolean> {
@@ -199,15 +174,9 @@ export class PreviewController implements PreviewHost {
     this.libraries.clear();
   }
 
-  sequence(clips: string[], blendSeconds: number[]): Promise<void> {
-    return this.options.view.sequence(clips, blendSeconds);
-  }
+  sequence(clips: string[], blendSeconds: number[]): Promise<void> { return this.options.view.sequence(clips, blendSeconds); }
 
-  view(v: CameraView): void {
-    this.options.view.view(v);
-  }
+  view(v: CameraView): void { this.options.view.view(v); }
 
-  control(c: StageControl): void {
-    this.options.view.control(c);
-  }
+  control(c: StageControl): void { this.options.view.control(c); }
 }

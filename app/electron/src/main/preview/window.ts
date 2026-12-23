@@ -1,14 +1,12 @@
-// The preview in the main window: frames from the desktop renderer's preview go to the page with Electron's `sharedTexture`, and the preload
-// draws them into a canvas in the page's preview layer, or over the rect the page reported without one (src/preload/index.ts). A window gets one connection for its life;
-// closing it ends the connection.
+// The preview in the main window: frames from the desktop renderer go to the page with Electron's `sharedTexture`, and the
+// preload draws them (src/preload/index.ts). A window gets one connection for its life.
 import { type BrowserWindow, screen, sharedTexture } from 'electron';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { PREVIEW_CLEAR, PREVIEW_HIDE, PREVIEW_PLACE } from '../../common/channels.ts';
-import { isObject } from '../../common/json.ts';
+import { isObject, parseJson } from '../../common/json.ts';
 import { PushSource } from '../../common/push.ts';
 import type { PreviewRect } from '../ops/preview.ts';
 import { sharedTextureHandle } from '../platform/index.ts';
-import type { PreviewView } from './controller.ts';
 import { type CameraView, previewOutput, PreviewSession, type PreviewSelection, type PreviewSurface, type PreviewTransport,
   type StageControl } from './session.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
@@ -36,12 +34,7 @@ export function macTransport(addon: MacAddon): PreviewAddon {
   return {
     rendezvous: () => addon.rendezvous(),
     start: (service, onMessage) => addon.start(service, (json, surface, sequence) => {
-      let message: unknown;
-      try {
-        message = JSON.parse(json);
-      } catch {
-        return;
-      }
+      const message = parseJson(json);
       if (isObject(message)) onMessage(message, surface, sequence);
     }),
     send: (json) => addon.send(json),
@@ -51,18 +44,15 @@ export function macTransport(addon: MacAddon): PreviewAddon {
 
 interface WindowPreviewOptions {
   addon: PreviewTransport<PreviewSurface>;
-  /** The addon's rendezvous. */
   service: string;
   /** Which handle a surface holds: an IOSurfaceRef on macOS, an NT handle on Windows. */
   platform: ShellPlatform;
-  /** The main window, null when it is not open. */
   window(): BrowserWindow | null;
   log(line: string): void;
 }
 
-export class WindowPreview implements PreviewView {
+export class WindowPreview {
   private readonly options: WindowPreviewOptions;
-  private readonly service: string;
   private win: BrowserWindow | null = null;
   private session: PreviewSession<PreviewSurface> | null = null;
   private shown = false;
@@ -77,9 +67,9 @@ export class WindowPreview implements PreviewView {
 
   constructor(options: WindowPreviewOptions) {
     this.options = options;
-    this.service = options.service;
   }
 
+  /** Shows the preview over `rect`, CSS px of the page's viewport; nothing without a window. */
   place(rect: PreviewRect): void {
     const win = this.options.window();
     if (!win || win.isDestroyed()) return;
@@ -94,7 +84,7 @@ export class WindowPreview implements PreviewView {
     this.sync();
   }
 
-  /** Plays `selection` at the output the placed rect takes in device pixels, as the preload sizes its canvas. */
+  /** Plays `selection` at the output the placed rect takes in device pixels; true once it is drawn, false without a preview. */
   async load(selection: PreviewSelection): Promise<boolean> {
     if (!this.session) return false;
     // A session lives while its window does.
@@ -115,13 +105,10 @@ export class WindowPreview implements PreviewView {
     this.session?.view(v);
   }
 
-  control(c: StageControl): void {
-    this.session?.control(c);
-  }
+  control(c: StageControl): void { this.session?.control(c); }
 
-  onReload(f: () => void): void {
-    this.reload = f;
-  }
+  /** `f` is called when the view lost its service under a preview on screen. */
+  onReload(f: () => void): void { this.reload = f; }
 
   hide(): void {
     if (this.shown) this.options.log('character preview page hide');
@@ -138,7 +125,6 @@ export class WindowPreview implements PreviewView {
     return win.isMinimized() ? 'window minimized' : null;
   }
 
-  /** Logs a change of on screen, then has the session pause or resume to match. */
   private sync(): void {
     const win = this.win;
     if (!win || !this.session) return;
@@ -157,7 +143,7 @@ export class WindowPreview implements PreviewView {
     this.onScreen = false;
     const active = () => this.offScreen(win) === null;
     const session = this.session = new PreviewSession<PreviewSurface>({
-      transport: this.options.addon, service: this.service, log: this.options.log,
+      transport: this.options.addon, service: this.options.service, log: this.options.log,
       presenter: {
         get active() { return active(); },
         clear: () => { if (!win.isDestroyed()) win.webContents.send(PREVIEW_CLEAR); },
@@ -195,9 +181,7 @@ export class WindowPreview implements PreviewView {
     try {
       imported = sharedTexture.importSharedTexture({
         textureInfo: { pixelFormat: 'bgra', codedSize: { width: surface.width, height: surface.height }, handle },
-        allReferencesReleased: () => {
-          done(drawn);
-        },
+        allReferencesReleased: () => done(drawn),
       });
     } catch (e) {
       this.options.log(`character preview import failed: ${errorText(e)}`);

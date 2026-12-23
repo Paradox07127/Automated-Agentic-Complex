@@ -5,8 +5,7 @@ import type { Rect } from '../../common/attention.ts';
 interface Run { left: number; right: number; top: number; bottom: number }
 
 export function measureBars(pixels: Buffer | null, width: number, height: number): Rect[] {
-  if (!pixels || width < 32 || height < 20 || width > 2560 || height > 2560 ||
-      pixels.length !== width * height * 4) return [];
+  if (!pixels || width < 32 || height < 20) return [];
   const shapes: Run[] = [];
   let previous: Run[] = [];
   // Chroma ignores grey page backgrounds and text. Allow for JPEG boundaries but

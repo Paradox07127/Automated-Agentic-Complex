@@ -1,38 +1,25 @@
-// The character card reads pose slots from `actions[].pose`, one `set_pose` per
-// `set`, and the user's lock per character in config.json `pose_lock`, sent again when the character's list arrives; the
-// menu's pose items.
+// Her poses: the slots of her list's pose rows, one `set_pose` per `set`, and the user's lock per character in config.json
+// `pose_lock`, sent again when her list arrives.
 import { i18n } from '../../common/i18n.ts';
 import type { ActionRow } from '../../common/c3.ts';
 import { isObject } from '../../common/json.ts';
 import { afterSeconds } from '../../common/sleep.ts';
-import type { CommandResult, LinkEvent, PoseState } from '../renderer/link.ts';
+import type { CommandResult, HostLink, PoseState } from '../renderer/link.ts';
 import { configStore } from '../config-store.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
-export interface PoseSlot {
-  slot: string;
+/** `actions[].pose`, in menu order. */
+const POSE_SLOTS = ['stand', 'akimbo', 'sit', 'floor', 'lie'] as const;
+
+interface PoseSlot {
+  slot: (typeof POSE_SLOTS)[number];
   /** The pose row's action id; null when the character has no row for this slot. */
   id: string | null;
-  available: boolean;
   /** Why the slot cannot be chosen; null when it can. */
   reason: string | null;
 }
 
-export interface PosePorts {
-  /** Sends `set_pose` for the avatar's character; `answer` runs once with its `ack`. False when not sent. */
-  setPose(id: string | null, lock: boolean, answer: (r: CommandResult) => void): boolean;
-  /** `pose_lock[character]`; null when there is none. */
-  lock(character: string): string | null;
-  /** Writes `pose_lock[character]`; null removes it. */
-  setLock(character: string, id: string | null): void;
-  /** Runs `fire` after `seconds`; returns its cancel. */
-  schedule?(seconds: number, fire: () => void): () => void;
-}
-
-/** `actions[].pose`, in menu order. */
-export const POSE_SLOTS = ['stand', 'akimbo', 'sit', 'floor', 'lie'] as const;
-const poseTitle = (slot: string): string =>
-  ((POSE_SLOTS as readonly string[]).includes(slot) ? i18n.t(`appMain:pose.titles.${slot as (typeof POSE_SLOTS)[number]}`) : slot);
+/** Seconds to wait for the `ack`. */
 const REPLY_TIMEOUT = 2;
 const failureText = (reason: string): string => {
   switch (reason) {
@@ -45,30 +32,27 @@ const failureText = (reason: string): string => {
   }
 };
 
-/** AvatarPoses.Failure: `reason` is `unsupported`, `timeout` or the `ack.error`. */
-class PoseFailure extends Error {
-  readonly reason: string;
-  constructor(reason: string) {
-    super(failureText(reason));
-    this.reason = reason;
-  }
-}
+interface PoseOptions { link: Pick<HostLink, 'on' | 'sendSetPose'>; configPath: string; log(line: string): void }
 
 export class AvatarPoses {
-  private readonly ports: PosePorts;
+  private readonly o: PoseOptions;
   /** The character of the last list; `set` sends for it and writes its lock. */
-  character: string | null = null;
+  private character: string | null = null;
   slots: PoseSlot[] = [];
   /** From the last `pose_state`: the held row's id, null when she is automatic. */
   current: string | null = null;
   locked = false;
 
-  constructor(ports: PosePorts) {
-    this.ports = ports;
+  constructor(o: PoseOptions) {
+    this.o = o;
+    o.link.on((e) => {
+      if (e.kind !== 'message' || e.message.type !== 'actions' || e.message.error !== undefined) return;
+      const { character, actions } = e.message;
+      if (typeof character === 'string' && Array.isArray(actions)) this.listed(character, actions as ActionRow[]);
+    });
   }
 
-  /** One slot per name from the list's pose rows; a stored lock on an available row is sent again. */
-  listed(character: string, actions: ActionRow[]): PoseSlot[] {
+  private listed(character: string, actions: ActionRow[]): void {
     if (character !== this.character) {
       this.current = null;
       this.locked = false;
@@ -76,30 +60,35 @@ export class AvatarPoses {
     this.character = character;
     this.slots = POSE_SLOTS.map((slot) => {
       const row = actions.find((a) => a.pose === slot);
-      return row ? { slot, id: row.id, available: row.missing === null, reason: row.missing } : { slot, id: null, available: false, reason: i18n.t('appMain:pose.noRow') };
+      return row ? { slot, id: row.id, reason: row.missing } : { slot, id: null, reason: i18n.t('appMain:pose.noRow') };
     });
-    const id = this.ports.lock(character);
-    if (id !== null && this.slots.some((s) => s.id === id && s.available)) this.ports.setPose(id, true, () => {});
-    return this.slots;
+    let locks: unknown;
+    try {
+      locks = configStore.readStrict(this.o.configPath).pose_lock;
+    } catch (e) {
+      return this.o.log(`pose_lock: config.json unreadable: ${errorText(e)}`);
+    }
+    const id = isObject(locks) ? locks[character] : undefined;
+    if (typeof id === 'string' && this.slots.some((s) => s.id === id && s.reason === null)) this.o.link.sendSetPose(id, true);
   }
 
   /** Resolves once the avatar acks `ok`, then stores `id` as the character's lock when `lock` is true and clears it otherwise. */
   async set(id: string | null, lock: boolean): Promise<void> {
     const character = this.character;
-    if (character === null) throw new PoseFailure('unsupported');
-    await new Promise<void>((resolve, reject) => {
-      let open = true, cancel = () => {};
-      const answer = (r: CommandResult) => {
-        if (!open) return;
-        open = false;
-        cancel();
-        if (r.ok) resolve();
-        else reject(new PoseFailure(r.reason));
-      };
-      if (!this.ports.setPose(id, lock, answer)) return answer({ ok: false, reason: 'unsupported' });
-      if (open) cancel = (this.ports.schedule ?? afterSeconds)(REPLY_TIMEOUT, () => answer({ ok: false, reason: 'timeout' }));
+    const reply = await new Promise<CommandResult>((resolve) => {
+      const cancel = afterSeconds(REPLY_TIMEOUT, () => resolve({ ok: false, reason: 'timeout' }));
+      const answer = (r: CommandResult) => { cancel(); resolve(r); };
+      if (character === null || !this.o.link.sendSetPose(id, lock, answer)) answer({ ok: false, reason: 'unsupported' });
     });
-    this.ports.setLock(character, lock ? id : null);
+    if (!reply.ok) throw new Error(failureText(reply.reason));
+    try {
+      configStore.update(this.o.configPath, (config) => {
+        const { [character!]: _old, ...others } = isObject(config.pose_lock) ? config.pose_lock : {};
+        return { ...config, pose_lock: lock && id !== null ? { ...others, [character!]: id } : others };
+      });
+    } catch (e) {
+      this.o.log(`pose_lock: config.json not written: ${errorText(e)}`);
+    }
   }
 
   /** Drops a state of a character other than the last list's. */
@@ -110,56 +99,13 @@ export class AvatarPoses {
   }
 }
 
-/** `desktop.onState` `poses` for the desktop wheel: the slots by title, id and reason, and the held id; null when no slot
- *  has a row, as the avatar then did not list `poses`. */
+/** `desktop.onState` `poses` for the desktop wheel; null when no slot has a row, as the avatar then did not list `poses`. */
 export function desktopPoses(poses: AvatarPoses): { slots: { title: string; id: string | null; reason: string | null }[]; current: string | null } | null {
   if (!poses.slots.some((s) => s.id !== null)) return null;
-  return { slots: poses.slots.map((s) => ({ title: poseTitle(s.slot), id: s.id, reason: s.reason })), current: poses.current };
+  return { slots: poses.slots.map((s) => ({ title: i18n.t(`appMain:pose.titles.${s.slot}`), id: s.id, reason: s.reason })), current: poses.current };
 }
 
 /** The desktop wheel's pose; it rejects with why she did not take it. A held lock carries over to the next slot; 自动 releases it. */
 export function wheelPose(poses: AvatarPoses, id: string | null): Promise<void> {
   return poses.set(id, id !== null && poses.locked);
-}
-
-/** The poses over the host link with `pose_lock` in config.json;
- *  give the returned poses' `state` the link's onPoseState. */
-export function linkPoses(o: {
-  link: { on(listener: (e: LinkEvent) => void): () => void; sendSetPose(id: string | null, lock: boolean, onResult?: (r: CommandResult) => void): boolean };
-  configPath: string;
-  log(line: string): void;
-}): AvatarPoses {
-  const poses = new AvatarPoses({
-    setPose: (id, lock, answer) => o.link.sendSetPose(id, lock, answer),
-    lock: (character) => {
-      let object: Record<string, unknown>;
-      try {
-        object = configStore.readStrict(o.configPath);
-      } catch (e) {
-        o.log(`pose_lock: config.json unreadable: ${errorText(e)}`);
-        return null;
-      }
-      const id = (object.pose_lock as Record<string, unknown> | undefined)?.[character];
-      return typeof id === 'string' ? id : null;
-    },
-    setLock: (character, id) => {
-      try {
-        configStore.update(o.configPath, (object) => {
-          const all = isObject(object.pose_lock)
-            ? { ...object.pose_lock } : {};
-          if (id === null) delete all[character];
-          else all[character] = id;
-          return { ...object, pose_lock: all };
-        });
-      } catch (e) {
-        o.log(`pose_lock: config.json not written: ${errorText(e)}`);
-      }
-    },
-  });
-  o.link.on((e) => {
-    if (e.kind !== 'message' || e.message.type !== 'actions' || e.message.error !== undefined) return;
-    const { character, actions } = e.message;
-    if (typeof character === 'string' && Array.isArray(actions)) poses.listed(character, actions as ActionRow[]);
-  });
-  return poses;
 }

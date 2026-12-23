@@ -1,20 +1,27 @@
-// The conversation close-up's loop: the session panel's visibility and
-// `render_camera_auto_closeup` go to CameraCloseupPolicy, its `closeup` out over the host link.
-import { CameraCloseupPolicy, sessionsShown } from '../../common/camera-closeup.ts';
+// The conversation close-up: with `render_camera_auto_closeup` = `session` she comes near while the main window's sessions page
+// stays shown, and goes back once it stays hidden.
 import { afterSeconds } from '../../common/sleep.ts';
 
-export interface CloseupPorts {
-  /** config.json `render_camera_auto_closeup`, read at each step. */
+interface CloseupPorts {
+  /** config.json `render_camera_auto_closeup`. */
   setting(): unknown;
-  link: { readonly connected: boolean; readonly capabilities: string[]; sendCloseup(on: boolean): boolean } | null;
+  link: { readonly connected: boolean; readonly capabilities: string[]; sendCloseup(on: boolean): boolean };
   /** Tells one avatar process's connections from the next's. */
   avatarPid(): number | null | undefined;
 }
 
+/** Seconds the page has to stay shown or hidden. */
+const ENTER_DELAY = 0.8, EXIT_DELAY = 3;
+
 export class CameraCloseupDriver {
-  private readonly policy = new CameraCloseupPolicy();
   private visible = false;
-  private cancel: (() => void) | null = null;
+  private changedAt = -Infinity;
+  /** `visible` after the delays. */
+  private wanted = false;
+  /** The last value a link took; a new link to the same avatar process may still hold a `true`. */
+  private sentOn = false;
+  private sentPid: number | null = null;
+  private cancel = () => {};
   private readonly ports: CloseupPorts;
 
   constructor(ports: CloseupPorts) {
@@ -23,26 +30,28 @@ export class CameraCloseupDriver {
 
   panel(visible: boolean): void {
     this.visible = visible;
+    this.changedAt = performance.now() / 1000;
     this.refresh();
   }
 
-  stop(): void {
-    this.cancel?.();
-    this.cancel = null;
-  }
+  stop(): void { this.cancel(); }
 
-  /** After a link hello or loss, or a change of the setting: with the setting off nothing polls them. */
+  /** After a link hello or loss, or a change of the setting. */
   refresh(): void {
     this.stop();
-    const now = performance.now() / 1000, link = this.ports.link;
-    const id = link?.connected ? (this.ports.avatarPid() ?? 0) : null;
-    const capable = link?.capabilities.includes('camera_free') ?? false;
-    const on = this.policy.update(this.ports.setting(), this.visible, id, capable, now);
-    if (on !== null && id !== null && link!.sendCloseup(on)) this.policy.sent(on, id);
-    const next = this.policy.nextCheck(now);
-    // Without a link nothing can be sent; its hello refreshes.
-    if (next === null || id === null) return;
-    this.cancel = afterSeconds(Math.max(0, next - now), () => this.refresh());
+    const { link } = this.ports;
+    const wait = this.changedAt + (this.visible ? ENTER_DELAY : EXIT_DELAY) - performance.now() / 1000;
+    if (wait <= 0) this.wanted = this.visible;
+    // The next hello refreshes.
+    if (!link.connected) return;
+    const pid = this.ports.avatarPid() ?? 0, target = this.wanted && this.ports.setting() === 'session';
+    if ((target !== this.sentOn || (target && pid !== this.sentPid)) && link.capabilities.includes('camera_free') && link.sendCloseup(target)) {
+      this.sentOn = target;
+      this.sentPid = pid;
+    }
+    // agentd can turn the setting off without a refresh: a held close-up reads it every second.
+    const pending = this.visible !== this.wanted;
+    if (pending || this.sentOn) this.cancel = afterSeconds(pending ? Math.min(1, wait) : 1, () => this.refresh());
   }
 }
 
@@ -54,14 +63,13 @@ export interface SessionsWindow {
   webContents: { getURL(): string; on(event: 'did-navigate' | 'did-navigate-in-page', listener: () => void): unknown };
 }
 
-/** For one main window: `shown` gets whether
- *  the sessions page is shown each time that changes; a closed window is not shown. */
+/** `shown` gets each change of whether `win` shows the sessions page: 今天 on its running sessions or on a selected session or task. */
 export function watchSessionsShown(win: SessionsWindow, shown: (visible: boolean) => void): void {
   let last = false;
   const report = (closed: boolean) => {
-    const raw = closed || !win.isVisible() || win.isMinimized() ? '' : win.webContents.getURL();
-    const hash = raw === '' ? '' : new URL(raw).hash;
-    const now = sessionsShown(hash === '' ? null : hash.slice(1));
+    const route = closed || !win.isVisible() || win.isMinimized() ? '' : URL.parse(win.webContents.getURL())?.hash.slice(1) ?? '';
+    const { pathname, searchParams } = new URL(route, 'http://page');
+    const now = pathname === '/overview' && (searchParams.get('focus') === 'running' || !!searchParams.get('sel'));
     if (now === last) return;
     last = now;
     shown(now);

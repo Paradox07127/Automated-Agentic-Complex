@@ -1,6 +1,4 @@
-// 拍照's window: `stack.html#/photo` in a transparent overlay over the visible frame of the screen under her foot, shown
-// without taking the front app. Only the bar the page reports takes the pointer; Esc and a press outside it close it.
-// Only this page gets the `photo.*` ops. Frames are in the placement space (y up) unless named DIP or page.
+// 拍照's window over the screen under her foot; Esc and a press outside its bar close it.
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
 import type { Box } from '../../common/c3.ts';
@@ -12,12 +10,9 @@ import { InteractiveOverlay, type OverlayOptions, type Region } from '../interac
 import type { AvatarHost } from '../ops/avatar.ts';
 import { watch } from '../ops/events.ts';
 
-/** Where the shutter goes. */
 export type PhotoTarget = Pick<AvatarHost, 'hello' | 'companionCapabilities' | 'capture'> & { on: NonNullable<AvatarHost['on']> };
 
-export interface PhotoOverlayOptions extends OverlayOptions {
-  /** `stack.html#/photo`. */
-  url: string;
+interface PhotoOverlayOptions extends OverlayOptions {
   /** The connected displays, the main one first. */
   screens(): ScreenInfo[];
   /** Her figure in C3 global points; null while she has none. */
@@ -25,7 +20,6 @@ export interface PhotoOverlayOptions extends OverlayOptions {
   link: PhotoTarget;
   /** 拷贝: the capture `file`, a name in the capture folder, onto the clipboard as an image; false when it does not read. */
   copyCapture(file: string): Promise<boolean>;
-  /** The capture `file` in the file manager. */
   revealCapture(file: string): void;
 }
 
@@ -33,7 +27,6 @@ export interface PhotoOverlayOptions extends OverlayOptions {
 interface PhotoOverlayState { anchor: Region; capture: boolean }
 
 export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> {
-  /** `photo.onState`: the last one replayed to a new page. */
   readonly states = new PushSource('state');
   private state: PhotoOverlayState | null = null;
   /** This opening's last capture. */
@@ -54,10 +47,9 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
     const v = this.visible = screen.visibleFrame;
     const k = this.scale(v);
     const fig = placementToCss(figure, k), vis = placementToCss(v, k);
-    const listed = this.o.link.hello?.capabilities ?? [];
     // Her figure in the top-left space of the visible frame (CSS px).
     this.state = { anchor: { x: fig.x - vis.x, y: vis.y + vis.h - (fig.y + fig.h), width: fig.w, height: fig.h },
-      capture: listed.includes('capture') && this.o.link.companionCapabilities.includes('capture') };
+      capture: this.o.link.hello?.capabilities.includes('capture') === true && this.o.link.companionCapabilities.includes('capture') };
     this.shot = null;
     this.states.send(this.state);
     this.unlink = this.o.link.on((e) => { if (e.kind === 'lost') this.end(); });
@@ -78,9 +70,7 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
       'photo.onState': watch('photo.onState', this.states),
       'photo.capture': async () => {
         opened();
-        const link = this.o.link;
-        if (!link.capture) throw new BridgeFailure('not_implemented', 'photo.capture');
-        const { file } = await link.capture();
+        const { file } = await this.o.link.capture!();
         if (this.state) this.shot = file;
         return { file };
       },
@@ -105,11 +95,8 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
     return true;
   }
 
-  protected cancel(): void {
-    this.end();
-  }
+  protected cancel(): void { this.end(); }
 
-  /** Destroys the transient overlay window. */
   protected end(): void {
     this.unlink?.();
     this.unlink = null;

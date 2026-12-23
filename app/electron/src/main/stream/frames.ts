@@ -1,5 +1,4 @@
-// One resident track per selected source. Acquiring another consumer never broadens its
-// view: desktop composites, individual motion sources and one-window control crops are separate reads.
+// One resident track per selected source. Another consumer never broadens its view.
 import { browserState, mayBePrivate, sampleKnown, type AttentionSample, type BlacklistRules, type Rect } from '../../common/attention.ts';
 import { contains, extent, overlaps, type MediaReader, type MotionRequest, type Part, type Picture, type SourceTile, type VideoPicture } from '../../common/capture.ts';
 import { readGate } from '../../common/capture-rules.ts';
@@ -220,9 +219,7 @@ const WINDOW_SOURCE = /^window:(\d+)(?::|$)/;
 
 function motionWindowId(id: string): number | null {
   const m = WINDOW_SOURCE.exec(id);
-  if (!m) return null;
-  const n = Number(m[1]);
-  return Number.isSafeInteger(n) ? n : null;
+  return m && Number(m[1]);
 }
 
 /** The titles of her own windows on both systems: the main window and her figure, and the desktop panels' page. */
@@ -238,15 +235,11 @@ export function withoutOwnWindows<T extends { id: string; name: string }>(source
   });
 }
 
-/** The rects of `rects` that show on `tile`. */
-function on(rects: Rect[] | undefined, tile: Rect) {
-  return rects?.filter(r => overlaps(r, tile));
-}
-
 /** `tile`: only what shows on it counts. */
 function viewKey(id: string, s: Snapshot, tile?: Rect) {
+  const on = (rects?: Rect[]) => tile ? rects?.filter(r => overlaps(r, tile)) : rects;
   // The companion's bubbles are masked on each read. Moving one must never cancel her own reply.
-  return JSON.stringify([id, s.target, tile ? on(s.blocked, tile) : s.blocked, tile ? on(s.allowed, tile) : s.allowed, s.source, s.page]);
+  return JSON.stringify([id, s.target, on(s.blocked), on(s.allowed), s.source, s.page]);
 }
 
 export class FrameHub {
@@ -418,16 +411,21 @@ export class FrameHub {
 
   /** The live-mocap sources offered: all but our own windows, and none while observation is paused or the screen locked. */
   async filterMotionSources<T extends { id: string }>(sources: readonly T[]): Promise<T[]> {
-    const closed = () => this.p.paused() || !!this.p.front()?.locked || !!this.p.front()?.asleep;
-    if (closed()) return [];
+    if (this.closed()) return [];
     const list = await this.p.helper.request('windows.list', {});
-    if (!list.ok || closed()) return [];
+    if (!list.ok || this.closed()) return [];
     const pids = this.p.ownPids(), own = decodeWindows(list.result).filter(w => pids.includes(w.pid)).map(w => w.windowId);
     return sources.filter(s => !own.includes(motionWindowId(s.id) ?? -1));
   }
 
+  /** Observation is paused or the screen locked. */
+  private closed() {
+    const front = this.p.front();
+    return this.p.paused() || !!front?.locked || !!front?.asleep;
+  }
+
   async startMotion(stream: string, id: string) {
-    if (this.p.paused() || this.p.front()?.locked || this.p.front()?.asleep) throw new Error('paused');
+    if (this.closed()) throw new Error('paused');
     const ticket = { id, stream, at: 0, time: 0, tile: null as SourceTile | null };
     this.motion = ticket;
     try {
