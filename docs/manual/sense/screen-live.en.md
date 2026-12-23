@@ -43,7 +43,7 @@ You can keep talking while she works. “Not that one, the one on the left” ma
 > [!WARNING]
 > Clicks, typing, formatting, saving, drags and shortcuts **do not ask you first**. Typing replaces what was in a single-line field. In a multi-line text area that already has text, she stops and does not overwrite it.
 
-She shows a card first only for a step that cannot be taken back and that you did not ask for: send, submit, publish, pay, delete, authorize, and “OK” in a dialog about one of these. If you say “send it”, she sends it. If you only say “answer this email”, she writes the answer and then asks whether to send it. If you say “don’t send it yet”, she does not send it. Before she changes VS Code settings, she also lists the changes.
+She shows a card first only for a step that cannot be taken back and that you did not ask for: send, submit, publish, pay, delete, authorize, and “OK” in a dialog about one of these. If you say “send it”, she sends it. If you only say “answer this email”, she writes the answer and then asks whether to send it. If you say “don’t send it yet”, she does not send it. Before she presses the same payment button a second time, she always asks. Before she changes VS Code settings, she also lists the changes.
 
 The card says what she will do. She does it only if you click “Confirm”. Clicking “Cancel” stops it, and no click within 45 seconds also counts as Cancel.
 

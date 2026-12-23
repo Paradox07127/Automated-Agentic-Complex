@@ -12,7 +12,7 @@ from infra import plugins
 from infra.platform import SHORTCUT_MODIFIER
 from live import lookup
 from live.commands import Command
-from live.desktop import Desktop, Refused, edit_anchor
+from live.desktop import Desktop, Refused, asked, edit_anchor
 from live.form import Form, parse as form_of
 from live.guidance import localized, takeover_reply
 from live.geometry import changes, overlaps
@@ -31,6 +31,7 @@ IDLE_SECONDS = 60
 DESKTOP_SIDE = 2560
 FRAME_SIDE = 1280  # long side, in pixels, of the frames the shell sends at most
 FRAMES_KEPT = 64
+OPENING = 5  # seconds after a step of hers in which a window that comes to the front counts as opened by it
 PROMPT = ("The user started an explicit session to work together on {scope}. Only respond to their requests. "
           "Answer briefly in {language}. For a visible target use the latest picture's pixels. "
           "Black areas may be private windows or gaps between displays. Never infer their contents.")
@@ -58,7 +59,7 @@ def _local(text):
     if no_view(text):
         return Decision("ask", False, "local")
     if form := form_of(text):
-        return Decision("act", True, "local", form=form)
+        return Decision("act", True, "local", form=form, asks=asked(form.presses))
     target = destination(text)
     return Decision("act", False, "local", target=target) if target else None
 
@@ -105,6 +106,7 @@ class _Live:
         self.voice_anchor = None
         self.draft_id = self.draft_target = None
         self.moves = []  # (edit_anchor before, after) of each step of hers since the last draft began
+        self.stepped = float("-inf")  # monotonic time of her last input or launch
         self.session, self.reactor = session, reactor
         self.session_id = secrets.token_hex(12)
         self.high_water = -1
@@ -152,6 +154,9 @@ class _Live:
 
     def drop_draft(self):
         self.voice_anchor = self.draft_id = self.draft_target = None
+
+    def opening(self):
+        return time.monotonic() - self.stepped < OPENING
 
     def drop_queue(self):
         self.queued.clear()
@@ -374,9 +379,9 @@ class LiveSessions:
             return
         if live.turn or live.waiting:
             if now and acting:
-                # What the user told her not to do holds for the correction too, unless its words ask for it.
-                asks = answer.get("asks", [])
-                answer = {**answer, "bans": sorted((live.turn.bans - set(asks)) | set(answer.get("bans", [])))}
+                # What the user told her to do and not to do holds for the correction too, unless its words say otherwise.
+                asks, bans = set(answer.get("asks", [])), set(answer.get("bans", []))
+                answer = {**answer, "asks": sorted(live.turn.asks - bans | asks), "bans": sorted(live.turn.bans - asks | bans)}
             live.new_request()
             self._interrupt(live, keep_queue=True)
             live.takeover = []
@@ -523,7 +528,7 @@ class LiveSessions:
             recording = not error and live.draft_id is not None
             if recording:
                 turn = live.turn
-                hers = turn is not None and turn.aside is None and (turn.sent or bool(landing))
+                hers = turn.aside is None and (turn.sent or bool(landing) or live.opening()) if turn else live.opening()
                 live.voice_anchor = HERS if hers else None
                 if hers:
                     live.draft_target = None
@@ -533,6 +538,8 @@ class LiveSessions:
                 live.drop_draft()
             if interrupted:
                 self._interrupt(live, keep_notes=False, reason=error or "view_changed")
+                if live.voice_anchor == HERS:
+                    self._acquire_view(live)
                 self._notice(live, "ready" if recording else error or "interrupted")
             elif not landing:
                 live.reactor.close()
@@ -579,8 +586,21 @@ class LiveSessions:
             self._frames.notify_all()
             live.session.frame(seq, jpeg, width, height, 0 if screens else window_id, captured_at, views)
             if not previous:
+                if live.drafting and pid:
+                    self._follow_opened(live, seq)
                 self._announce()
         return 200, {"taken": True, "reason": None}
+
+    def _follow_opened(self, live, seq):
+        """Under _lock. seq: the first picture of a window under a recording."""
+        frame, anchor = live.frames[seq], live.voice_anchor
+        if anchor and anchor != HERS and not live.turn and live.opening():
+            target = anchor[0] if isinstance(anchor, tuple) else anchor
+            if any(target[k] != frame[k] for k in ("pid", "window_id")):
+                live.voice_anchor, live.draft_target = HERS, None
+        if live.voice_anchor == HERS:
+            threading.Thread(target=self._pin_edit, args=(live, live.draft_id, frame, live.view_epoch),
+                             name="live-voice-target", daemon=True).start()
 
     def review_offer(self, text):
         """Only the user's confirmation may acquire the current view."""
@@ -794,6 +814,8 @@ class LiveSessions:
                 if phase == "draft_discard":
                     live.reactor.rest()
                     live.drop_draft()
+                    if not live.turn and not live.waiting:
+                        self._release_view(live)
                 self._report_jobs(live)
                 return accepted()
             if phase == "text":
@@ -850,6 +872,8 @@ class LiveSessions:
                 live.voice_anchor, live.draft_id, live.draft_target = None, draft, data.get("target")
                 live.moves = []
                 live.drafting = True
+                if live.opening():
+                    self._acquire_view(live)
                 frame = live.frames.get(live.last[0]) if live.last else data.get("target")
                 if data.get("unbound"):
                     frame = None
@@ -865,10 +889,11 @@ class LiveSessions:
         self._end(live, "stopped", cause="user" if phase == "end" else "stop_phrase")
         return 200, {"ok": True}
 
-    def _pin_edit(self, live, draft, frame):
-        # Neither this snapshot nor its selection goes to the model.
+    def _pin_edit(self, live, draft, frame, epoch=None):
+        """Neither this snapshot nor its selection goes to the model. epoch: the view's, for a window a step of hers opened;
+        the anchor then follows what the app does while it opens, up to the user's first input."""
         def current():
-            return live is self._live and live.draft_id == draft and live.drafting and \
+            return live is self._live and live.draft_id == draft and live.drafting and epoch in (None, live.view_epoch) and \
                 plugins.on("computer_use") and not self._paused()
 
         if not current():
@@ -876,10 +901,15 @@ class LiveSessions:
         desktop = Desktop(self._controller(), frame, current, read_only=True)
         try:
             desktop.acquire()
-            anchor = edit_anchor(desktop.view)
-            with self._lock:
-                if current() and live.voice_anchor != HERS:
-                    live.voice_anchor = anchor
+            inputs, until = desktop.view.get("user_inputs"), time.monotonic() + OPENING
+            while desktop.view.get("user_inputs") == inputs:
+                with self._lock:
+                    if current() and (epoch is not None or live.voice_anchor is None):
+                        live.voice_anchor = edit_anchor(desktop.view)
+                if epoch is None or inputs is None or time.monotonic() > until:
+                    break
+                time.sleep(.4)
+                desktop.observe()
         except Refused:
             pass  # A late or unreadable selection cannot authorize a write.
         finally:

@@ -548,6 +548,26 @@ class QueuedRequestTest(unittest.TestCase):
         self.assertTrue(turn.cancelled.is_set())
         self.assertEqual((s.live._live.turn, s.live.state()["on"]), (None, True))
 
+    def test_a_correction_keeps_what_the_user_told_her_to_do_and_not_to_do(self):
+        for first, then, card in ((dict(asks=["send"]), {}, False), (dict(asks=["send"]), dict(bans=["send"]), None),
+                                  (dict(bans=["send"]), {}, None), (dict(bans=["send"]), dict(asks=["send"]), False), ({}, {}, True)):
+            with self.subTest(first=first, then=then):
+                s = self.stream()
+                s.after = lambda _: dict(verified=True)
+                s.router.always = dict(ACT, **first)
+                turn = self.acting(s)
+                s.router.always, results = dict(ACT, **then), s.results()
+                self.assertEqual(self.type(s, "称呼改成王总")[0], 200)
+                self.assertTrue(support.wait_for(lambda: s.live._live.turn not in (None, turn) and s.live._live.turn.yields))
+                s.provider.emit(Command("click", ("发送",), 1, s.live._live.revision))
+                if card:
+                    s.notice("review")
+                else:
+                    s.provider.emit(Say("", True, 1, s.live._live.revision))
+                    ended = "forbidden" if card is None else "verified"
+                    self.assertTrue(support.wait_for(lambda: results[-1:] == [ended]), results)
+                self.assertEqual(s.dispatches, ["2"] if card is False else [])
+
     def test_a_spoken_correction_follows_her_own_step_but_not_the_users_move(self):
         for text, op, value, sent in (("click Review instead", "click", "Review", "2"), ('Fill Name with "Bob"', "fill", "Bob", "1")):
             for user in (False, True):
@@ -602,6 +622,76 @@ class QueuedRequestTest(unittest.TestCase):
                 s.provider.emit(Command("click", ("审核",), 9, s.live._live.revision))
                 self.assertTrue(support.wait_for(lambda: s.dispatches == ["1", "3"]))
 
+    def test_a_recording_goes_into_the_window_she_opened_unless_the_user_moves_the_focus_there(self):
+        def clicked(s, show):
+            s.router.always = ACT
+            self.assertEqual(self.type(s, "点击保存草稿")[0], 200)
+            self.assertTrue(support.wait_for(lambda: s.live._live.turn and s.live._live.turn.yields))
+            yield
+            s.provider.emit(Command("click", ("Review",), 1, s.live._live.revision))
+            self.assertTrue(support.wait_for(lambda: s.dispatches))
+            s.live.invalidate(s.session)
+            show()
+
+        def launched(s, show):
+            s.router.always = opens("app", "Notes")
+            with patch("live.intent.applications", return_value=[("Notes", "/N.app", "n")]), patch("live.turn.launch") as launch:
+                release = threading.Event()
+                launch.side_effect = lambda *a, **k: release.wait(5)
+                self.assertEqual(self.type(s, "open Notes")[0], 200)
+                self.assertTrue(support.wait_for(lambda: launch.called))
+                yield
+                release.set()
+                self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
+            self.assertTrue(s.live.state().get("capture_id"))  # else the shell would not tell her of the window
+            show()
+        for work in (clicked, launched):
+            for mover in (None, "app", "user"):
+                with self.subTest(work=work.__name__, mover=mover):
+                    s = self.stream()
+                    s.form()
+                    plain, now = s.client.call, dict(window_id=123, focused="1", user_inputs=0)
+
+                    def call(method, args, **kw):
+                        view = plain(method, args, **kw)
+                        view["elements"][1]["role"], view["tree"] = "AXTextField", view["tree"].replace("2 button Review", "2 text field Review")
+                        return dict(view, target=dict(view["target"], window_id=now["window_id"]), focused=now["focused"],
+                                    user_inputs=now["user_inputs"])
+                    s.client.call = call
+                    seq = [1]
+
+                    def show():
+                        now["window_id"] = 456
+                        seq[0] += 1
+                        s.live.frame(seq[0], "dGVzdA==", 1600, 1040, 456, s_bounds, time.time(), .2, pid=88)
+                    s_bounds = dict(x=-800, y=45, width=800, height=520)
+                    steps = work(s, show)
+                    next(steps)
+                    self.assertEqual(self.draft(s, "draft_begin", target=dict(pid=88, window_id=123, bounds=s_bounds)), 200)
+                    self.assertTrue(support.wait_for(lambda: s.live._live.voice_anchor))
+                    next(steps, None)
+                    s.router.always = ACT
+                    anchor = lambda: s.live._live.voice_anchor
+                    self.assertTrue(support.wait_for(lambda: isinstance(anchor(), tuple) and anchor()[0]["window_id"] == 456), anchor())
+                    if mover:
+                        now["focused"] = "2"
+                        if mover == "user":
+                            now["user_inputs"] += 1
+                        else:
+                            self.assertTrue(support.wait_for(lambda: anchor()[2] == "2"))
+                    s.dispatches.clear()
+                    results = s.results()
+                    self.assertEqual(self.draft(s, "draft_ready"), 200)
+                    self.assertEqual(self.draft(s, "text", text="输入 hello", request_id="spoken",
+                                                target=dict(pid=88, window_id=456, bounds=s_bounds)), 200)
+                    show()
+                    self.assertTrue(support.wait_for(lambda: s.live._live.turn and s.live._live.turn.yields), s.events)
+                    s.provider.emit(Command("insert", ("hello",), seq[0], s.live._live.revision))
+                    s.provider.emit(Say("", True, seq[0], s.live._live.revision))
+                    self.assertTrue(support.wait_for(lambda: results))
+                    self.assertEqual((s.dispatches, results[-1] == "target_changed"),
+                                     ([], True) if mover == "user" else (["insert_text"], False))
+
     def test_a_spoken_correction_is_taken_after_her_own_step_moved_the_focus_and_she_finished(self):
         for hers in (True, False):
             with self.subTest(hers=hers):
@@ -619,6 +709,7 @@ class QueuedRequestTest(unittest.TestCase):
                 self.assertEqual(self.draft(s, "draft_ready"), 200)
                 s.events.clear()
                 self.assertEqual(self.draft(s, "text", text="不是这个，点击审核", request_id="spoken", target=dict(target, focus_id="b")), 200)
+                s.frame(2)
                 refused = lambda: any(d.get("code") == "stale_draft" for _, d in s.events)
                 self.assertTrue(support.wait_for(lambda: s.live._live.turn or refused()))
                 self.assertEqual(refused(), not hers)

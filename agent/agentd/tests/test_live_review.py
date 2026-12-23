@@ -78,15 +78,16 @@ def key(name):
 # (command, view, what of it cannot be taken back)
 KINDS = [
     *[(click(label), button(label), "send") for label in ("发送", "Submit", "Resend", "Ｓｅｎｄ", "送信", "发布", "Post")],
-    *[(click(label), button(label), "pay") for label in ("Place your order", "支払う", "立即购买", "确认付款", "Subscribe")],
+    *[(click(label), button(label), "pay") for label in ("Place your order", "支払う", "立即购买", "确认付款", "Subscribe", "Order", "立即订购",
+                                                     "Pay $1,249.00 to Northwind Traders International Holdings with Visa 4242")],
     *[(click(label), button(label), "delete") for label in (
         "Delete", "D&elete", "删除(&D)", "Uninstall", "Move to Recycle Bin", "ゴミ箱に入れる", "恢复出厂设置", "Don't Save", "不保存",
-        "Cancel Subscription", "取消订单", "解約", "Remove")],
+        "Cancel Subscription", "取消订单", "解約", "Remove", "Empty")],
     *[(click(label), button(label), "allow") for label in ("Authorise", "允许", "Allow")],
     *[(click(label), button(label), "") for label in (
         "Cancel", "取消", "キャンセル", "Next", "下一步", "Format", "Archive", "Sent Items", "已发送", "Payment Methods", "支付方式",
         "Recently Deleted", "还原", "Share", "Sign out", "Clear", "Don't Allow", "不允许", "Send to Back", "Remove bold",
-        "How to delete your account and everything that was ever stored in it")],
+        "Order history", "Empty state", "Checkout", "去结算")],
     # A button named only by its description or its caption.
     (click("→"), view((0, "AXWindow", "App", ""), (1, "AXButton", "→, Description: Send message", "")), "send"),
     (click("→"), view((0, "AXWindow", "App", ""), (1, "AXButton", "→", ""), (2, "AXStaticText", "", "Send", None)), "send"),
@@ -98,7 +99,9 @@ KINDS = [
     (click("Replace"), sheet("“a.pdf” already exists. Do you want to replace it?", "Replace"), "delete"),
     (click("确定"), sheet("确定要清空回收站吗？", "确定"), "delete"),
     (click("はい(Y)"), sheet("このファイルを削除しますか？", "はい(Y)"), "delete"),
-    (click("はい(Y)"), sheet("変更を保存しますか？", "はい(Y)"), ""),
+    (click("はい(Y)"), sheet("変更を保存しますか？", "はい(Y)"), "save"),
+    (click("OK"), sheet("変更を保存しました。", "OK"), ""),
+    (click("好"), sheet("已保存到文稿", "好"), ""),
     (click("OK"), view((0, "AXWindow", "App", ""), (1, "AXSheet", "Delete Account", ""), (2, "AXButton", "OK", "")), "delete"),
     (click("OK"), view((0, "AXWindow", "Mail", ""), (1, "AXStaticText", "", "Delete this message?"), (1, "AXButton", "OK", "")), "delete"),
     (click("Continue"), view((0, "AXWindow", "Blog", ""), (1, "AXStaticText", "", "Posted by Ann. Delete old posts in Settings."),
@@ -115,10 +118,16 @@ KINDS = [
     (RETURN, field(), "send"),
     (RETURN, view((0, "AXWindow", "Shop", ""), (1, "AXTextField", "Name", ""), (1, "AXButton", "Buy now", ""), focused="2"), "pay"),
     (RETURN, view((0, "AXWindow", "Shop", ""), (1, "AXSearchField", "", ""), (1, "AXButton", "Buy now", ""), focused="2"), ""),
+    *[(RETURN, view((0, "AXWindow", "Shop", ""), (1, "AXTextField", label, ""), (1, "AXButton", submit, ""), focused="2"), kind)
+      for label, submit, kind in (
+          ("Email address", "Place order", "pay"), ("收货地址", "立即支付", "pay"), ("How did you find us?", "Place order", "pay"),
+          ("Research topic", "Submit", "send"), ("Address and search bar", "Buy now", ""), ("搜索商品", "立即购买", ""),
+          ("Name", "Pay $1,249.00 to Northwind Traders International Holdings with Visa 4242", "pay"))],
     (RETURN, view((0, "AXWindow", "Notes", ""), (1, "AXTextArea", "Body", "x"), focused="2"), ""),
     (RETURN, sheet("Delete 3 files?", "OK"), "delete"),
     (RETURN, view((0, "AXWindow", "App", ""), (1, "AXSheet", "", ""), (2, "AXStaticText", "", "Save the changes?"),
-                  (2, "AXButton", "Save", ""), (2, "AXButton", "Don't Save", "")), ""),
+                  (2, "AXButton", "Save", ""), (2, "AXButton", "Don't Save", "")), "save"),
+    (RETURN, view((0, "AXWindow", "App", ""), (1, "AXSheet", "", ""), (2, "AXStaticText", "", "Name"), (2, "AXButton", "Save", "")), "save"),
     *[(key(name), field(), "") for name in ("tab", "down", "pagedown", "escape", "backspace", SHORTCUT_MODIFIER + "+z",
                                             SHORTCUT_MODIFIER + "+c")],
     (key("backspace"), FILES, "delete"),

@@ -142,15 +142,16 @@ _WORDS = {
     "send": (rf"{_NOT_YET}(?:发送|发出|发表|发布|提交|群发)|(?:送信|送る|投稿|提出|(?<!非)公開)(?!済|しない|履歴)",
              r"(?:re)?send(?!\s+(?:to\s+)?back)|(?:re)?submit|post|publish",
              r"sending|submitting|publishing|will be (?:sent|submitted|posted|published)"),
-    "pay": (rf"{_NOT_YET}(?:(?:付款|支付)(?!方式|记录|设置)|付费|充值|续费|转账|购买|下单|订阅(?!源)|扣款)|"
+    "pay": (rf"{_NOT_YET}(?:(?:付款|支付)(?!方式|记录|设置)|付费|充值|续费|转账|购买|下单|订购|订阅(?!源)|扣款)|"
             r"(?:支払う|支払い|購入|注文|決済|課金|購読|振込)(?!済|しない|履歴|方法)",
             r"pay|buy|purchase|subscribe|donate|transfer|(?:place|complete|confirm) (?:an |your |the |my )?order|order now|"
+            r"^\W*order\W*$|"
             r"(?:complete|confirm|make) (?:a |the |my |your )?payment",
             r"paying|purchasing|will be charged|charge your"),
     "delete": (rf"{_NOT_YET}(?:删除|删掉|清空|卸载|抹掉|抹除|销毁|格式化(?!单元格|文档|代码|文本|选)|恢复出厂|"
                r"清除(?:所有|全部|浏览)?(?:数据|历史|记录)|放弃(?:更改|修改)|退订|取消(?:订单|预订|预约|会员|套餐|订阅))|不保存|"
                r"移[到至入](?:废纸篓|回收站)|(?:削除|消去|空にする|アンインストール|初期化|破棄|解約)(?!済|しない)|保存しない|ゴミ箱に入れる|"
-               r"^\W*(?:移除|remove|覆盖|overwrite)\W*$",
+               r"^\W*(?:移除|remove|覆盖|overwrite|empty)\W*$",
                r"delete|erase|uninstall|wipe|destroy|purge|discard|don['’]?t save|factory reset|"
                r"(?:empty|move to) (?:the )?(?:trash|bin|recycle bin)|clear (?:all |browsing |search )?(?:history|data)|"
                rf"cancel (?:an? |the |my |your |this )?{_CANCELS}s?",
@@ -168,21 +169,26 @@ def _pattern(cjk, latin):
 
 
 _LABELS = {kind: _pattern(cjk, latin) for kind, (cjk, latin, _) in _WORDS.items()}
-_TEXTS = {kind: _pattern(cjk + ("|" + _FINAL_TEXT if kind == "delete" else ""), latin + "|" + more)
-          for kind, (cjk, latin, more) in _WORDS.items()}
 _ACK = re.compile(r"^\W*(?:是|好|はい|确认|确定|继续|確認|続行|完成|完了|同意|接受|替换|実行|执行|了解|承諾|置き換え)|"
                   r"(?<![a-z])(?:ok|okay|confirm|yes|continue|proceed|finish|done|accept|agree|replace)(?![a-z])", re.I)
-_SAVES = re.compile(r"(?<!不)(?<!自动)(?:保存|存储|存盘)(?!しない|済|[为到])|(?<![a-z])(?<!don't )(?<!don’t )(?<!auto)(?<!auto-)save(?![a-z]|\s+as)", re.I)
+_LABELS["save"] = re.compile(r"(?<!不)(?<!已)(?<!自动)(?:保存|存储|存盘)(?!しない|しました|した|済|[为到])|(?<![a-z])(?<!don't )(?<!don’t )(?<!auto)(?<!auto-)save(?![a-z]|\s+as)", re.I)
+_TEXTS = {**_LABELS, **{kind: _pattern(cjk + ("|" + _FINAL_TEXT if kind == "delete" else ""), latin + "|" + more)
+                        for kind, (cjk, latin, more) in _WORDS.items()}}
 _ASKS = re.compile(r"[?？]\s*$|[吗か][。.]?\s*$|" + _FINAL_TEXT + r"|permanently|can(?:not|['’]?t) be undone", re.I)
-_SEARCH = re.compile(r"搜索|查找|地址|検索|アドレス|search|find|address|url", re.I)
+_SEARCH = re.compile(r"搜索|查找|検索|(?<![a-z])search|^\W*find\W*$", re.I)  # a browser's address bar says search too
 _COMPOSE = re.compile(r"消息|信息|讯息|私信|聊天|回复|评论|弹幕|メッセージ|返信|コメント|チャット|message|chat|reply|comment|compose", re.I)
 _BIN = re.compile(r"废纸篓|回收站|ゴミ箱|trash|recycle bin", re.I)
 _DIALOGS = {"AXSheet", "AXDialog", "AXSystemDialog"}
-_LABEL_LENGTH = 60  # characters; a longer label is a title or a sentence, not a button's name
+_CAPTION_LENGTH = 60  # characters; a longer text in a row or a link is a title or a sentence, not a button's name
 
 
 def _said(table, texts):
     return {kind for kind, pattern in table.items() if any(heavy(pattern, t) for t in texts if t)}
+
+
+def asked(names):
+    """The kinds the names of buttons the user told her to press carry themselves."""
+    return tuple(_said(_LABELS, names))
 
 
 def _inside(rows, i):
@@ -202,11 +208,15 @@ def _texts(rows):
     return [t for r in rows for t in (r.label, r.description, r.value)]
 
 
+def _captions(role, texts):
+    return [t for t in texts if role == "AXButton" or len(t) <= _CAPTION_LENGTH]
+
+
 def _named(rows, i):
     own = [t for t in (rows[i].label, rows[i].description) if t.strip()]
     if not any(re.search(r"\w", t) for t in own):
-        own += _texts(_inside(rows, i))
-    return [t for t in own if len(t) <= _LABEL_LENGTH]
+        own += _captions(rows[i].role, _texts(_inside(rows, i)))
+    return own
 
 
 def _warned(rows, i):
@@ -228,7 +238,7 @@ def weighs(view, key, *names):
         pressable = {c.id for c in view.controls if c.pressable or c.role in _PRESS}
         around = next((j for j in _above(rows, i) if rows[j].id in pressable), None) if key not in pressable else None
         own += _named(rows, i) + (_named(rows, around) if around is not None else [])
-    found = _said({**_LABELS, "save": _SAVES}, own)
+    found = _said(_LABELS, own)
     if any(heavy(_ACK, t) for t in own):
         found |= _warned(rows, i)[1]
     return frozenset(found)
@@ -246,8 +256,8 @@ def _return_weighs(view, field=None):
         return frozenset(said) if focus is None else weighs(view, focus.id)
     if focus.role == "AXSearchField" or any(_SEARCH.search(t) for t in (focus.label, focus.description)):
         return frozenset()
-    found = _said(_LABELS, [t for c in view.controls if c.role in _PRESS and c.enabled for t in (c.label, c.description)
-                            if len(t) <= _LABEL_LENGTH]) & {"send", "pay"}
+    found = _said(_LABELS, [t for c in view.controls if c.role in _PRESS and c.enabled
+                            for t in _captions(c.role, (c.label, c.description))]) & {"send", "pay"}
     return frozenset(found | ({"send"} if any(_COMPOSE.search(t) for t in (focus.label, focus.description)) else set()))
 
 

@@ -153,14 +153,14 @@ def save_key(command):
 
 
 class Turn:
-    def __init__(self, owner, live, mode, frame, goal, *, journal, destination=None, spoken=False, granted=False,
+    def __init__(self, owner, live, mode, frame, goal, *, journal, destination=None, spoken=False,
                  handoff=False, many=False, asks=(), bans=(), form=None):
         self.owner, self.live = owner, live
         self.mode, self.goal = mode, goal
-        self.granted, self.handoff = granted, handoff
+        self.handoff = handoff
         self.many = many
         self.form = form
-        self.asks = frozenset(KINDS if form else asks)  # what cannot be taken back and the user told her to do
+        self.asks = frozenset(asks)  # what cannot be taken back and the user told her to do
         self.bans = frozenset(bans)
         self.journal = journal
         self.destination = destination
@@ -355,7 +355,8 @@ class Turn:
 
     def _resolve(self, command, frame, view):
         """The action of command on view. A card only for what cannot be taken back and the user did not say, for a second
-        send or payment on the same control, and for any step when the user wants to be asked first."""
+        payment on the same control, or a second send within a request of one step, and for any step when the user wants
+        to be asked first."""
         action = fill_action(view, form.field_of(self.form, view), command.args[0]) if self.form and command.op == "fill" else \
             resolve(command, frame, view)
         if action.already:
@@ -364,8 +365,9 @@ class Turn:
             raise Refused("forbidden")
         grave = action.kinds & set(KINDS)
         # Both helpers send a double click as two clicks without a look between them.
-        again = grave & {"send", "pay"} and (action.params["action"] == "double_click" or any(
-            w.task == self.task and w.state == VERIFIED and w.step == self._step(action) for w in self.live.writes))
+        again = grave & {"send", "pay"} if action.params["action"] == "double_click" else \
+            grave & ({"pay"} if self.many else {"send", "pay"}) and any(
+                w.task == self.task and w.state == VERIFIED and w.step == self._step(action) for w in self.live.writes)
         return replace(action, review=bool(grave - self.asks or again or wants_confirmation(self.goal)))
 
     def _review(self, action, command, frame):
@@ -715,7 +717,7 @@ class Turn:
         before = self.desktop.view
         try:
             with self.held():
-                self._last_action = (self.live.high_water, time.time())
+                self._last_action, self.live.stepped = (self.live.high_water, time.time()), time.monotonic()
             after = self.desktop.perform(action)
             self._moved(before)
             return after
@@ -970,6 +972,7 @@ class Turn:
             self.receipts.append(receipt)
             start = time.monotonic()
             launch(target, website=website)
+            self.live.stepped = time.monotonic()
             if self.landing:
                 with self.owner._lock:
                     self.landing.dispatched = True
@@ -1374,11 +1377,13 @@ class Turn:
                                      "unknown" if self.sent else "not done")
             if self.result:
                 text = message(self.result, self.owner._language(), self.expected)
-                if self._said and self._said.casefold().strip(" .!") != "done":
+                said = "" if self._said.casefold().strip(" .!") == "done" else self._said
+                if self.receipts and (self.many or said):
                     # Only the receipts tell whether what she says stands.
-                    if status == "ok" and self.receipts:
-                        text = message("checked", self.owner._language()).format(n=sum(bool(r["verified"]) for r in self.receipts))
-                    text = self._said + "\n" + text
+                    checked = message("checked", self.owner._language()).format(n=sum(bool(r["verified"]) for r in self.receipts))
+                    text = checked if self.result == "verified" and not self.expected else text + "\n" + checked
+                if said:
+                    text = said + "\n" + text
                 self.live.reactor.say(Say(text, True, self.live.high_water, self.revision))
             elif self._answer:
                 self.live.reactor.say(Say(self._answer, True, self.live.high_water, self.revision))
@@ -1390,7 +1395,10 @@ class Turn:
                               verified=sum(r.get("verified") is True for r in self.receipts))
             self.live.reactor.rest()
             self.live.turn = None
-            self.owner._release_view(self.live)
+            if self.live.drafting and self.live.opening():
+                self.owner._acquire_view(self.live)  # her step may still open a window under the recording
+            else:
+                self.owner._release_view(self.live)
             if self.live.request_id and not self.destination and not self.manual:
                 reply = text if self.result else self._answer or "".join(self._parts)
                 if reply:

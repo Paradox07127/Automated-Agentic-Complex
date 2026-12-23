@@ -213,6 +213,21 @@ class DesktopStream(unittest.TestCase):
                 self.assertFalse(any(d.get("code") == "review" for _, d in self.events))
         self.assertEqual((self.provider.texts, self.router.calls), ([], []))
 
+    def test_a_dictated_form_still_asks_before_what_only_its_dialog_warns_of(self):
+        self.form(buttons=("确定", "Public"))
+        plain = self.client.call
+
+        def warned(method, args, **kw):
+            view = plain(method, args, **kw)
+            view["elements"].append(dict(control("4", "AXStaticText", 200), actions=[]))
+            view["tree"] = "9 sheet\n" + "\n".join("\t" + row for row in view["tree"].split("\n")) + \
+                "\n\t4 static text, Value: 将永久删除 312 个文件，无法恢复"
+            return view
+        self.client.call = warned
+        self.request("在Name输入「abc」，点确定，显示「完成」", "auto")
+        self.assertIn("确定", self.notice("review")["label"])
+        self.assertEqual(self.dispatches, ["1"])
+
     def test_the_model_decides_the_steps_of_an_ordinary_request(self):
         for goal, steps in (("点右上角的齿轮", ("设置",)), ("click the gear icon", ("Settings",)), ("点取消", ("Cancel",)),
                             ("点击保存，如果弹出确认框就点确定", ("保存", "确定")), ("下一步", ("关闭提示", "下一步")),
@@ -264,14 +279,23 @@ class DesktopStream(unittest.TestCase):
                 self.assertEqual((self.dispatches, results), ([], ["forbidden"]))
                 self.assertFalse(any(d.get("code") == "review" for _, d in self.events))
 
-    def test_a_second_send_on_the_same_button_asks_though_the_first_was_told(self):
+    def test_a_second_send_asks_unless_the_request_is_of_many_steps_and_a_second_payment_always_does(self):
         self.after = lambda _: dict(verified=True)
-        self.router.always = dict(ACT, asks=["send"])
-        self.request("把这封邮件发出去", "auto")
-        self.emit("click", "发送")
-        self.emit("click", "发送")
-        self.assertIn("发送", self.notice("review")["label"])
-        self.assertEqual(self.dispatches, ["2"])
+        for goal, kind, title, steps, card in (("把这封邮件发出去", "send", "发送", "one", True),
+                                               ("给这三个人各发一句", "send", "发送", "many", False),
+                                               ("把这一单付了，再把设置改好", "pay", "付款", "many", True)):
+            with self.subTest(goal=goal):
+                self.events.clear()
+                self.dispatches.clear()
+                self.actions, self.router.always = {"1": title}, dict(ACT, asks=[kind], steps=steps)
+                self.request(goal, "auto")
+                self.emit("click", title)
+                self.emit("click", title)
+                if card:
+                    self.assertIn(title, self.notice("review")["label"])
+                else:
+                    self.assertTrue(support.wait_for(lambda: len(self.dispatches) == 2))
+                self.assertEqual(self.dispatches, ["1"] if card else ["1", "1"])
 
     def test_what_is_pointed_out_before_a_click_shows_before_the_click(self):
         shown = []
@@ -825,6 +849,25 @@ class StepLoop(unittest.TestCase):
                 self.assertTrue(self.resumed)
                 s.provider.emit(Command("say", ("需要你先登录。",), self.seq, s.revision))
                 self.assertTrue(s.done().endswith("需要你先登录。\n" + message("checked", "zh-Hans").format(n=1)))
+
+    def test_a_task_of_many_steps_ends_with_how_many_were_checked(self):
+        s = self.s
+        s.router.always = dict(ACT, steps="many")
+        for said, verified, spoken in (("done", True, "{checked}"), ("九步全部完成了", True, "九步全部完成了\n{checked}"),
+                                       ("done", False, "{sent}\n{checked}"), ("九步全部完成了", False, "九步全部完成了\n{sent}\n{checked}")):
+            with self.subTest(said=said, verified=verified):
+                self.wizard(9)
+                if not verified:
+                    s.after = lambda _: self.picture() or {}
+                self.resumed.clear()
+                s.events.clear()
+                s.request("把九步都做完", "auto")
+                s.provider.emit(Command("click", ("Next",), self.seq, s.revision))
+                self.end()
+                self.assertTrue(support.wait_for(lambda: self.resumed))
+                s.provider.emit(Command("say", (said,), self.seq, s.revision))
+                self.assertTrue(s.done().endswith(spoken.format(
+                    sent=message("sent", "zh-Hans"), checked=message("checked", "zh-Hans").format(n=int(verified)))), s.events)
 
     def test_a_step_that_only_cleared_the_way_is_followed_by_another_look(self):
         s = self.s
