@@ -37,6 +37,7 @@ from infra import paths  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
+from observation.summary import Summarizer
 from observation.timeline import Timeline  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
 from personal.history import History  # noqa: E402
@@ -468,10 +469,11 @@ def plan(rng):
 
 class ClearProperties(unittest.TestCase):
     def setUp(self):
-        # The day's report starts by the wall clock (09:00 local) and would write rows between two clears.
-        scheduled = mock.patch.object(WorkLogService, "tick", lambda service, now: None)
-        scheduled.start()
-        self.addCleanup(scheduled.stop)
+        # The day's report (from 09:00 local) and the ten-minute summary start by the wall clock and would write rows between two clears.
+        for service, tick in ((WorkLogService, lambda service, now: None), (Summarizer, lambda service: None)):
+            scheduled = mock.patch.object(service, "tick", tick)
+            scheduled.start()
+            self.addCleanup(scheduled.stop)
 
     def carry_out(self, steps):
         """The failures of steps on a fresh World, each a line."""
