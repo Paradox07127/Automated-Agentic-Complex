@@ -93,7 +93,7 @@ Coverage:
 
 ### Coverage and limits
 
-- Supported: VMD 0002 body, root motion, Bezier interpolation, fingers, twist and standard foot/toe IK. Retargeting reads the project's own standard MMD control skeleton as the source, so a motion made for a model of other proportions can look off. Coverage of unknown control bones is written to each import report.
+- Supported: VMD 0002 body, root motion, Bezier interpolation, fingers, twist and standard foot/toe IK. Retargeting reads the project's own standard MMD control skeleton as the source, so a motion made for a model of other proportions can look off.
 - Expressions: when the VMD has morphs and the character package has `original-face-controls.json` (`endfield-original-face-controls-v2`) and `emotion-lipsync.json`, `import_vmd.py` uses `mmd/morph.py` to write the mappable morphs to `animation/face/<clip>.json` and registers it in the expression library `facial-animations.json`; the host plays it with the motion. A `mmd-morph-map.json` in the package overrides the default mapping.
 - Camera: when `motion_tool.py`'s import recognizes a camera VMD among the input files, `import_vmd.py` writes `animation/camera/<clip>.json`; the host frames by it in the stage box only with `set_render.camera.track` set to `stage`.
 - Lights and PMX models are not imported, and there is no full MMD physics.

@@ -93,7 +93,7 @@ App 用 `agent/agentd/motion_tool.py import` 把 VMD、BVH、glTF/GLB、VRMA、F
 
 ### 覆盖与限制
 
-- 支持 VMD 0002 的身体、根位移、Bezier 插值、手指、扭转和标准足/趾 IK。重定向以项目自行编写的标准 MMD 控制骨架为源，动作原模型的比例不同会影响效果。未知控制骨骼的覆盖情况写进每次的导入报告。
+- 支持 VMD 0002 的身体、根位移、Bezier 插值、手指、扭转和标准足/趾 IK。重定向以项目自行编写的标准 MMD 控制骨架为源，动作原模型的比例不同会影响效果。
 - 表情：VMD 带 morph，且角色包有 `original-face-controls.json`（`endfield-original-face-controls-v2`）和 `emotion-lipsync.json` 时，`import_vmd.py` 用 `mmd/morph.py` 把能映射的 morph 写成 `animation/face/<clip>.json`，登记进表情库 `facial-animations.json`，宿主随动作播放。包里的 `mmd-morph-map.json` 覆盖默认映射。
 - 相机：`motion_tool.py` 的导入从输入文件里认出相机 VMD 时，`import_vmd.py` 写出 `animation/camera/<clip>.json`；宿主只在 `set_render.camera.track` 为 `stage` 时按它在舞台框里取景。
 - 不导入灯光和 PMX 模型，不做完整的 MMD 物理。
