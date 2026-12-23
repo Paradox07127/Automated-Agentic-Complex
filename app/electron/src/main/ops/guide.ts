@@ -35,9 +35,5 @@ export function guideOps(ctx: OpsContext): Ops {
       if (typeof id !== 'string' || id === '') throw new BridgeFailure('invalid_args', 'guide id');
       return { seen: markSeen(path, id) };
     },
-    'guide.reset': () => {
-      clearGuideSeen(path);
-      return { seen: [] };
-    },
   };
 }

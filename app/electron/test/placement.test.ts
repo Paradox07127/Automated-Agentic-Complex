@@ -359,11 +359,13 @@ const screensList = (keys: (string | undefined)[]) => (): Promise<FakeAnswer> =>
   [PRIMARY_C3, SECOND_C3].map((frame, i) => ({ display_id: 65537 + i, frame, visible: frame, scale: 1, primary: i === 0,
     ...(keys[i] !== undefined && { stable_key: keys[i] }) })) } });
 
+const NOT_SAVED = { read: () => [], write: () => {} };
+
 /** One Windows launch over `dir`: Electron's ids of the two displays this time, and the helper's keys as `request` answers. */
 async function windowsBoot(dir: string, ids: [number, number], request: () => Promise<FakeAnswer>) {
   const primary = display(ids[0], { x: 0, y: 0, width: 1920, height: 1080 }, { x: 0, y: 0, width: 1920, height: 1040 });
   const second = display(ids[1], { x: 1920, y: 0, width: 2560, height: 1440 }, { x: 1920, y: 0, width: 2560, height: 1400 });
-  const logs: string[] = [], keys = new DisplayKeys(request, (line) => logs.push(line));
+  const logs: string[] = [], keys = new DisplayKeys(request, (line) => logs.push(line), NOT_SAVED);
   await keys.read();
   const space = placementSpace({ getAllDisplays: () => [primary, second], getPrimaryDisplay: () => primary, dipToScreenRect: (_w, r) => r },
     'windows', keys);
@@ -436,7 +438,7 @@ test('display keys that come after the 3 s wait place her once, at her next hell
   const second = display(3546017221, { x: 1920, y: 0, width: 2560, height: 1440 }, { x: 1920, y: 0, width: 2560, height: 1400 });
   let answer: () => void = () => {};
   const list = screensList([MONITOR_A, MONITOR_B]), logs: string[] = [];
-  const keys = new DisplayKeys(() => new Promise((resolve) => { answer = () => void list().then(resolve); }), (l) => logs.push(l));
+  const keys = new DisplayKeys(() => new Promise((resolve) => { answer = () => void list().then(resolve); }), (l) => logs.push(l), NOT_SAVED);
   const space = placementSpace({ getAllDisplays: () => [primary, second], getPrimaryDisplay: () => primary, dipToScreenRect: (_w, r) => r },
     'windows', keys);
   const s = placer([], { space, seed: (dir) => {
@@ -445,7 +447,7 @@ test('display keys that come after the 3 s wait place her once, at her next hell
   } });
   try {
     const read = keys.read();
-    assert.equal(await keys.ready(10, () => s.p.placeAgain()), false);
+    assert.equal(await keys.ready(10, [], () => s.p.placeAgain()), false);
     assert.notEqual(s.p.launchPlacement('aster'), '2500.0,1400.0,1.250', 'without the keys the launch takes the main screen');
     answer();
     await read;
@@ -462,4 +464,27 @@ test('display keys that come after the 3 s wait place her once, at her next hell
   } finally {
     s.done();
   }
+});
+
+test('displays that stand as they were saved have their keys before the helper answers; an answer that names them otherwise places her again', async () => {
+  const frame = (r: { x: number; y: number; width: number; height: number }) => ({ x: r.x, y: r.y, w: r.width, h: r.height });
+  const saved = [{ frame: frame(PRIMARY_C3), key: MONITOR_A }, { frame: frame(SECOND_C3), key: MONITOR_B }], now = saved.map((k) => k.frame);
+  const boot = (answer: (string | undefined)[]) => {
+    const written: unknown[] = [];
+    let late = 0;
+    const keys = new DisplayKeys(screensList(answer), () => {}, { read: () => saved, write: (k) => written.push(k) });
+    return { keys, written, late: () => late, ready: (frames: Rect[]) => keys.ready(10, frames, () => { late += 1; }) };
+  };
+  const same = boot([MONITOR_A, MONITOR_B]);
+  assert.equal(await same.ready(now), true);
+  assert.equal(same.keys.at(now[1]!), MONITOR_B);
+  await same.keys.read();
+  assert.deepEqual([same.late(), same.written], [0, []]);
+  const swapped = boot([MONITOR_B, MONITOR_A]);
+  await swapped.ready(now);
+  await swapped.keys.read();
+  assert.deepEqual([swapped.late(), swapped.written.length, swapped.keys.at(now[1]!)], [1, 1, MONITOR_A]);
+  const moved = boot([MONITOR_A, MONITOR_B]);
+  assert.equal(await moved.ready([now[0]!, { ...now[1]!, y: -300 }]), false, 'waits for the helper');
+  assert.equal(moved.keys.at(now[1]!), null);
 });

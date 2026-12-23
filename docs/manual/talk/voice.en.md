@@ -75,7 +75,7 @@ Choose in [Features › Voice › Voice interface](app:features/voiceProvider). 
 | **OpenAI-Compatible API** | Using an online voice service, or one you already have | Depends on the service |
 | **Lip Sync Interface** | Hosting your own service for the most accurate lip sync | Depends on the voice style |
 
-The first two can use “Built In”, with nothing to host yourself. When you change the interface, the background service restarts by itself after about 2 seconds, and the new interface is ready.
+The first two can use “Built In”, with nothing to host yourself. When you change the interface, the background service restarts by itself after about a second, and the new interface is ready.
 
 ### Use an online voice service
 

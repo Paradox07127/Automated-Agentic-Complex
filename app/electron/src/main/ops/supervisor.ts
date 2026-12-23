@@ -12,7 +12,7 @@ import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 /** `restart` runs at once; `restartSoon` runs it once calls to `restartSoon` pause for `ms`. A `restart` drops a pending
  *  `restartSoon`, so a page's saves and its 立即重启后台 restart agentd once. One per app: every window's saves share it.
  *  `full` is false for a settings save's restart (`restartSoon`, `restart(false)`), which leaves unchanged services running. */
-export function coalescedRestart(run: (full: boolean) => void, ms = 2000): { restart(full?: boolean): void; restartSoon(): void } {
+export function coalescedRestart(run: (full: boolean) => void, ms = 800): { restart(full?: boolean): void; restartSoon(): void } {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const restart = (full = true) => { clearTimeout(timer); timer = undefined; run(full); };
   return { restart, restartSoon: () => { clearTimeout(timer); timer = setTimeout(() => restart(false), ms); } };

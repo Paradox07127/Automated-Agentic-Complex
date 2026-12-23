@@ -19,12 +19,5 @@
         "chat"
       ]
     }
-  },
-  {
-    "op": "guide.reset",
-    "surface": "main",
-    "value": {
-      "seen": []
-    }
   }
 ]

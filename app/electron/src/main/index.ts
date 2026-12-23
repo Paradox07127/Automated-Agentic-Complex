@@ -118,7 +118,7 @@ import {
 } from './packaged.ts';
 import { AvatarPlacer } from './placement/controller.ts';
 import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
-import { lastCharacter, nextTraceEpoch, saveLastCharacter } from './placement/store.ts';
+import { lastCharacter, nextTraceEpoch, savedDisplayKeys, saveLastCharacter } from './placement/store.ts';
 import {
   c3Dip, c3Space, c3Transport, captureBounds, displayKeys, grantPrompts, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, protectOverlays, pythonFlags, raiseOverlays,
   chromiumSwitches, fileFilter, filesOrFolderProperties, forgetLoginItem, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
@@ -338,6 +338,8 @@ const runtimeEvents = new PushSource('runtime');
 runtime.observe((s) => runtimeEvents.send(runtimeJson(s)));
 let config: Config | null = null;
 let blockedStartup: string | null = null;
+/** The start-up check of the role this app starts with, which runs beside the start (`blockedStartupRole`). */
+let startupCheck: Promise<string | null> = Promise.resolve(null);
 let activatingRendererRole: string | null = null;
 let activatingAgentdRole: string | null = null;
 
@@ -354,8 +356,8 @@ try {
   config = loadConfig(configPath);
   const support = config.supportDir;
   const selected = startupCharacter(config, lastCharacter(support));
-  blockedStartup = await blockedStartupRole(config, selected, startupTool(config), (line) => appendLog(support, 'companion', line));
-  if (blockedStartup !== null) appendLog(support, 'companion', `character ${selected} unavailable at startup`);
+  if (config.damagedCharacters?.includes(selected)) blockedStartup = selected;
+  startupCheck = blockedStartupRole(config, selected, startupTool(config), (line) => appendLog(support, 'companion', line));
 } catch (e) {
   config = null;
   appendLog(supportDir, 'companion', `ERROR config ${errorText(e)}`);
@@ -366,7 +368,7 @@ let agentdState: ChildState = { kind: 'stopped' };
 let voicePids: VoicePids | null = null;
 let helperState: ChildState = { kind: 'stopped' };
 let rendererState: ChildState = (config && rendererPreflight(config)) ?? { kind: 'stopped' };
-const launched = config ? childCharacter(config) : '';
+let launched = config ? childCharacter(config) : '';
 
 const transport = c3Transport();
 const runtimePath = config ? join(config.agentdStateDir, 'ui-runtime.json') : null;
@@ -850,7 +852,8 @@ const helper = config && new HelperSupervisor({
   },
 });
 /** Windows: the displays' keys in the placement files, from the helper (screens.ts DisplayKeys); null on macOS. */
-const screenKeys = config && helper && displayKeys((op) => helper.request(op), (line) => appendLog(config.supportDir, 'placement', line));
+const screenKeys = config && helper && displayKeys((op) => helper.request(op), (line) => appendLog(config.supportDir, 'placement', line),
+  savedDisplayKeys(config.supportDir));
 axWatch = helper && !process.argv.includes('--no-attention') ? new AxWatchMux(helper) : null;
 workspaceWatch = helper && !process.argv.includes('--no-attention') ? new WorkspaceWatch(helper) : null;
 /** The status monitor's CPU and memory readings, shared across surfaces via `ac-helper` when running. */
@@ -1485,7 +1488,7 @@ function opsContext(surface: Surface): OpsContext {
     turnMarks: surface === 'main' ? turnMarks : null,
     dockOpen: () => desktop?.holdsWalks ?? false, reducedMotion: () => systemPreferences.getAnimationSettings().prefersReducedMotion,
     library: config && {
-      catalog: config.characterCatalog, launched,
+      catalog: config.characterCatalog, get launched() { return launched; },
       characterName: config.characters.find((c) => c.id === config!.character)?.name ?? '',
       hookCommand: hookCommand(config.python, config.agentdDir, config.supportDir,
         { port: config.agentdPort, stateDir: config.agentdStateDir }, shellPlatform(), PYTHON_FLAGS),
@@ -2255,7 +2258,7 @@ void app.whenReady().then(async () => {
   }
   await hostLink?.start();
   // Her launch place per display needs the helper's display keys.
-  if (config && screenKeys && !(await screenKeys.ready(3000, () => placer?.placeAgain()))) {
+  if (config && screenKeys && !(await screenKeys.ready(3000, c3Space(screen).screens().map((s) => c3Space(screen).rectToC3(s.frame)), () => placer?.placeAgain()))) {
     appendLog(config.supportDir, 'placement', 'PLACEMENT no display keys from the helper in 3 s: the launch takes no place per display');
   }
   rendererStart.launch();
@@ -2372,6 +2375,18 @@ void app.whenReady().then(async () => {
   // A config error takes the front, an empty roster does not.
   if (start.open === 'main') openMainAt(start.route, config === null);
   else if (start.open === 'onboarding') guide.begin();
+  void startupCheck.then((damaged) => {
+    if (damaged === null) return;
+    appendLog(config!.supportDir, 'companion', `character ${damaged} unavailable at startup`);
+    // Another one was picked, or the start already went without it.
+    if (blockedStartup !== null || currentCharacterOf(switcher, hostLink, launched) !== damaged) return;
+    blockedStartup = damaged;
+    launched = '';
+    switcher?.emptied();
+    void renderer?.restart();
+    void supervisor?.restart();
+    if (start.open === 'none') openMainAt('/character');
+  });
   started();
   updater.start();
   // A test run records what came up, then quits as the tray's 退出 does.

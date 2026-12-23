@@ -243,6 +243,6 @@ Windows (`app/helpers/windows`):
 
 1. Write `Outcome my_op(const json::Value& params)` in `src/ops_win32.cpp` (or a new `src/*.cpp`; `build.bat` compiles them all). `params` has already passed the `ops.json` check. Return `success(result)` or `failure(code, message)`; the code is a common C12 code or one in the op's `errors`, and the message never holds what the op read.
 2. Add it to the table in `find_handler`. From then on `hello` lists it; before that it answers `unsupported`.
-3. Check its result in `check_answer` in `tests/replay.py` when the fixtures allow one; the replay takes the op list from the `platforms` of each op in `ops.json`.
+3. The replay takes the op list from the `platforms` of each op in `ops.json`.
 4. When `ops.json` changes, regenerate `src/ops_table.generated.h` with `python3 -I protocol/tools/gen_all.py --write`.
 5. Ops that touch UI Automation run on one MTA thread and set their own timeouts; ops that open listeners or devices stop before the `shutdown` answer.

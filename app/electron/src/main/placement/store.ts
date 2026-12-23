@@ -6,6 +6,7 @@ import { type AvatarPlacement, decodePlacements, type Placements } from '../../c
 import { isObject } from '../../common/json.ts';
 import { writeAtomic } from '../files.ts';
 import { appendLog } from '../log.ts';
+import type { DisplayKey } from '../platform/screens.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** `file` as `decode` takes its JSON; null when it is missing or does not read. One whose bytes do not decode moves to
@@ -85,6 +86,14 @@ export function nextTraceEpoch(supportDir: string, nowMs = Date.now()): number {
   const epoch = Math.max((Number.isInteger(state.trace_epoch) ? state.trace_epoch as number : 0) + 1, Math.floor(nowMs));
   writeJson(supportDir, 'state.json', { ...state, trace_epoch: epoch });
   return epoch;
+}
+
+/** state.json's `display_keys`: Windows's displays as the helper last named them (DisplayKeys). */
+export function savedDisplayKeys(supportDir: string): { read(): DisplayKey[]; write(keys: DisplayKey[]): void } {
+  return {
+    read: () => (readState(supportDir).display_keys as DisplayKey[] | undefined) ?? [],
+    write: (keys) => writeJson(supportDir, 'state.json', { ...readState(supportDir), display_keys: keys }),
+  };
 }
 
 /** state.json's `last_character`. */

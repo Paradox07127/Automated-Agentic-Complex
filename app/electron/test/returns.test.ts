@@ -42,7 +42,7 @@ const IMPLEMENTED = [
   'open.revealInFinder', 'clipboard.writeText', 'character.list', 'character.import', 'character.removePackage', 'character.listImportedMotions',
   'character.renameMotion', 'character.removeMotion', 'character.importState', 'character.getPlaylist', 'character.setPlaylist',
   'mmd.list', 'mmd.dropScan', 'mmd.syncState', 'onboarding.state', 'onboarding.advance', 'onboarding.goto', 'onboarding.skip',
-  'onboarding.complete', 'guide.state', 'guide.mark', 'guide.reset',
+  'onboarding.complete', 'guide.state', 'guide.mark',
   'avatar.state', 'avatar.details', 'avatar.setVisible', 'avatar.stopSpeech', 'avatar.actions', 'avatar.playAction', 'avatar.stopAction', 'avatar.controlAction',
   'avatar.setScale', 'avatar.keepClearOfMain', 'avatar.preview.show', 'avatar.preview.hide',
   'avatar.preview.sequence', 'avatar.preview.view', 'avatar.preview.control','avatar.setAppearance', 'avatar.setLayers', 'avatar.setActionSwitches', 'avatar.modSettings.get',

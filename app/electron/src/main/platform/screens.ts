@@ -33,19 +33,25 @@ export interface PlacementSpace {
   displayKey(id: number): number | string | null;
 }
 
-/** Windows: the helper's `screens.list` `stable_key` of each display, its monitor's device path, by its frame in C3. */
+export interface DisplayKey { frame: Rect; key: string }
+interface SavedKeys { read(): DisplayKey[]; write(keys: DisplayKey[]): void }
+
+/** Windows: the helper's `screens.list` `stable_key` of each display, its monitor's device path, by its frame in C3. `saved`
+ *  keeps the last answer over a restart. */
 export class DisplayKeys {
   private readonly request: HelperPort['request'];
   private readonly log: (line: string) => void;
-  private keys: { frame: Rect; key: string }[] = [];
+  private readonly saved: SavedKeys;
+  private keys: DisplayKey[] = [];
   private answered = false;
   private readonly waiting = new Set<() => void>();
-  /** ready's `late` after its wait gave up, until a read answers. */
+  /** ready's `late` while the launch has no answer to go by, until a read answers. */
   private late: (() => void) | null = null;
 
-  constructor(request: HelperPort['request'], log: (line: string) => void) {
+  constructor(request: HelperPort['request'], log: (line: string) => void, saved: SavedKeys) {
     this.request = request;
     this.log = log;
+    this.saved = saved;
   }
 
   /** The key of the display holding the middle of `frame` (C3) in the helper's last answer; null without one. */
@@ -61,27 +67,37 @@ export class DisplayKeys {
       this.log(`PLACEMENT screens.list failed code=${r.error.code}: the display keys stay as they were`);
       return;
     }
-    const list = r.result.screens;
+    const list = r.result.screens, before = JSON.stringify(this.keys);
     this.keys = list.flatMap((s) => {
       const f = s.frame;
       if (![f.x, f.y, f.width, f.height].every(Number.isFinite) || !s.stable_key) return [];
       return [{ frame: { x: f.x, y: f.y, w: f.width, h: f.height }, key: s.stable_key }];
     });
     if (this.keys.length < list.length) this.log(`PLACEMENT ${list.length - this.keys.length} of ${list.length} displays have no stable key`);
+    const changed = JSON.stringify(this.keys) !== before;
+    if (changed) this.saved.write(this.keys);
     this.answered = true;
     for (const done of this.waiting) done();
     this.waiting.clear();
     const late = this.late;
     this.late = null;
-    if (late === null) return;
+    if (late === null || !changed) return;
     late();
     this.log('PLACEMENT display keys arrived late; placed again');
   }
 
-  /** Whether the helper answered a read before `ms` passed; when it did not, `late` runs once, at the first read that
-   *  answers after. */
-  ready(ms: number, late?: () => void): Promise<boolean> {
+  /** Whether the displays, now at `frames` (C3), have their keys: the saved ones at once when the displays stand as they were
+   *  saved, else the helper's, unless `ms` pass first. `late` runs once, at the first read after that answers otherwise. */
+  ready(ms: number, frames: readonly Rect[], late: () => void): Promise<boolean> {
     if (this.answered) return Promise.resolve(true);
+    const saved = this.saved.read();
+    // Electron's DIPs round a scaled display's pixels.
+    const near = (a: Rect, b: Rect) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.w - b.w), Math.abs(a.h - b.h)) <= 2;
+    if (saved.length > 0 && saved.length === frames.length && frames.every((f) => saved.some((k) => near(k.frame, f)))) {
+      this.keys = saved;
+      this.late = late;
+      return Promise.resolve(true);
+    }
     return new Promise((resolve) => {
       const done = () => {
         clearTimeout(timer);
@@ -89,7 +105,7 @@ export class DisplayKeys {
       };
       const timer = setTimeout(() => {
         this.waiting.delete(done);
-        if (late) this.late = late;
+        this.late = late;
         resolve(false);
       }, ms);
       this.waiting.add(done);
