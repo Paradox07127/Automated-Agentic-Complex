@@ -152,7 +152,7 @@ The shell registers these hot keys with Electron's `globalShortcut` once the des
 | `hotkey_talk` | empty | Tap to talk: one press starts, another sends (registered only while push to talk is available) |
 | `voice_hotkey` | macOS `right_option`, Windows `right_control` | Push to talk (registered through the helper) |
 
-An empty value registers nothing. Names that fail to register (taken by another program, or not a hot key) are marked on the settings page. With `--no-attention` none is registered.
+An empty value registers nothing. Names that fail to register (taken by another program, or not a hot key) are marked on the settings page and told in one system notification at the start, not again in the same run; saving a key that fails notifies once more. With `--no-attention` none is registered.
 
 ## Push to talk
 

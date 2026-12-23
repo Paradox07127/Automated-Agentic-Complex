@@ -1,15 +1,18 @@
 // The desktop commands' global hot keys (src/main/hotkeys/shell.ts) over a fake globalShortcut: no real hot key is registered.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { pauseHotkeys } from '../src/common/desktop-hotkey.ts';
+import { itemLabel } from '../src/common/settings.ts';
 import { shellHotkeys, type ShellHotkeysOptions } from '../src/main/hotkeys/shell.ts';
 
-function setup(settings: Record<string, unknown>, over: Partial<ShellHotkeysOptions> = {}) {
-  const held = new Map<string, () => void>(), taken = new Set<string>();
+function setup(settings: Record<string, unknown>, over: Partial<ShellHotkeysOptions> = {}, taken = new Set<string>()) {
+  const held = new Map<string, () => void>(), notices: string[] = [];
   const hotkeys = shellHotkeys({
     shortcut: { register: (accel, fn) => !taken.has(accel) && !!held.set(accel, fn), unregister: (accel) => held.delete(accel) },
-    settings: () => settings, context: null, avatarHidden: () => false, setHidden: () => {}, quickInput: () => null, toggleClickThrough: () => {}, talk: () => {}, log: () => {}, ...over,
+    settings: () => settings, context: null, avatarHidden: () => false, setHidden: () => {}, quickInput: () => null, toggleClickThrough: () => {}, talk: () => {}, log: () => {},
+    notify: (_title, body) => notices.push(body), ...over,
   });
-  return { held, taken, hotkeys };
+  return { held, taken, hotkeys, notices };
 }
 
 test('按一下说话\'s key opens the microphone only while voice can record; a save takes, a refusal is reported', () => {
@@ -28,5 +31,42 @@ test('按一下说话\'s key opens the microphone only while voice can record; a
   s.hotkeys!.talk(true);
   assert.deepEqual(s.hotkeys!.failed(), { hotkey_talk: 'control+option+u' });
   s.hotkeys!.stop();
+  assert.equal(s.held.size, 0);
+});
+
+test('refused keys give one notification with every name, none again when the keys are registered anew, and one when the user saves a taken one', () => {
+  const taken = new Set(['Control+Alt+F7', 'Control+Alt+F8']);
+  const settings = { hotkey_quick_input: 'control+option+f7', hotkey_toggle_avatar: 'control+option+f8' };
+  const s = setup(settings, {}, taken);
+  assert.equal(s.notices.length, 1);
+  for (const key of Object.keys(settings)) assert.ok(s.notices[0]!.includes(itemLabel(key)), s.notices[0]);
+  s.hotkeys.stop();
+  const again = setup(settings, {}, taken);
+  assert.deepEqual([again.notices, again.hotkeys.failed()], [[], settings]);
+  again.hotkeys.saved('hotkey_quick_input', 'control+option+f8');
+  assert.equal(again.notices.length, 1);
+  assert.ok(!again.notices[0]!.includes(itemLabel('hotkey_toggle_avatar')), again.notices[0]);
+  again.hotkeys.saved('hotkey_quick_input', 'control+option+f9');
+  assert.deepEqual([again.notices.length, again.held.has('Control+Alt+F9')], [1, true]);
+  again.hotkeys.stop();
+});
+
+test('a recording releases every key and takes them back; a key saved meanwhile registers then, or is told as taken', () => {
+  let opened = 0;
+  const s = setup({ hotkey_quick_input: 'control+option+f5' }, { quickInput: () => () => { opened += 1; } });
+  s.held.get('Control+Alt+F5')!();
+  assert.equal(opened, 1);
+  const before = [...s.held.keys()].sort();
+  pauseHotkeys(true);
+  assert.equal(s.held.size, 0);
+  pauseHotkeys(false);
+  assert.deepEqual([...s.held.keys()].sort(), before);
+  pauseHotkeys(true);
+  s.taken.add('Control+Alt+F6');
+  s.hotkeys.saved('hotkey_quick_input', 'control+option+f6');
+  assert.deepEqual([s.held.size, s.notices.length], [0, 0]);
+  pauseHotkeys(false);
+  assert.deepEqual([s.notices.length, s.hotkeys.failed()], [1, { hotkey_quick_input: 'control+option+f6' }]);
+  s.hotkeys.stop();
   assert.equal(s.held.size, 0);
 });

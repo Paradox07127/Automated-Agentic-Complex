@@ -1,6 +1,6 @@
 import { i18n } from './i18n.ts';
 import type { SelectionDecision } from './screen-context.ts';
-import { canonicalHotkey, HOTKEY_KEYS, hotkeyCaps } from './settings.ts';
+import { canonicalHotkey, HOTKEY_KEYS, hotkeyCaps, itemLabel } from './settings.ts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 const PARTS: Record<string, string> = { control: 'Control', option: 'Alt', shift: 'Shift', command: 'Command', space: 'Space' };
@@ -17,79 +17,95 @@ export interface HotkeyPorts {
   register(accelerator: string, pressed: () => void): boolean;
   unregister(accelerator: string): void;
   log(line: string): void;
-  notify?(title: string, body: string): void;
+  notify(title: string, body: string): void;
   platform: ShellPlatform;
 }
 
-export const HOTKEY_IDS = { look: 3, toggleAvatar: 4, clickThrough: 5, radialMenu: 6, selection: 7, talk: 8, quickInput: 9 } as const;
-
-const live = new Set<GlobalHotkeys>();
+let live: GlobalHotkeys | null = null;
 let paused = false;
+/** The names this run has told the user of as not registered, by config.json key. */
+const told = new Map<string, string>();
 
 /** Our keys are released while one is recorded, so that a combination reaches the recording window. */
 export function pauseHotkeys(on: boolean): void {
   if (on === paused) return;
   paused = on;
-  for (const keys of live) keys.hold(!on);
+  live?.hold(!on);
 }
 
+/** The app's global hot keys by config.json key; one object at a time. */
 export class GlobalHotkeys {
-  readonly failed = new Map<number, string>();
-  private readonly actions = new Map<number, () => void>();
-  private readonly held = new Map<number, { accel: string; name: string }>();
+  /** The names that did not register: no hot key, or another program holds it. */
+  readonly failed = new Map<string, string>();
+  private readonly actions = new Map<string, () => void>();
+  private readonly held = new Map<string, { accel: string; name: string }>();
   private readonly ports: HotkeyPorts;
 
   constructor(ports: HotkeyPorts) {
     this.ports = ports;
+    live = this;
   }
 
-  register(name: string, id: number, action: () => void): void {
+  register(key: string, name: string, action: () => void): void {
     // Kept even when nothing registers, so `update` can register a new name for it.
-    this.actions.set(id, action);
-    this.failed.delete(id);
+    this.actions.set(key, action);
+    this.failed.delete(key);
     if (name === '') return;
     const accel = accelerator(name, this.ports.platform);
     if (accel === null) {
-      this.failed.set(id, name);
-      this.ports.log(`HOTKEY bad_hotkey ${name}`);
-      this.ports.notify?.(i18n.t('appCommon:hotkey.title'), i18n.t('appCommon:hotkey.invalid', { name: hotkeyCaps(name, this.ports.platform) }));
-      return;
+      this.failed.set(key, name);
+      return this.ports.log(`HOTKEY bad_hotkey ${key} ${name}`);
     }
-    this.held.set(id, { accel, name });
-    live.add(this);
-    if (!paused) this.claim(id);
-    if (this.held.has(id) && id === HOTKEY_IDS.radialMenu) this.ports.log(`HOTKEY registered id=${id} key=${name}`);
+    this.held.set(key, { accel, name });
+    if (!paused) this.claim(key);
   }
 
-  update(name: string, id: number): void {
-    const held = this.held.get(id);
+  has(key: string): boolean { return this.actions.has(key); }
+
+  update(key: string, name: string): void {
+    const held = this.held.get(key);
     if (held !== undefined && !paused) this.ports.unregister(held.accel);
-    this.held.delete(id);
-    const action = this.actions.get(id)!;
-    this.register(name, id, action);
-    if (this.held.has(id)) this.ports.log(`HOTKEY updated ${id} ${name}`);
+    this.held.delete(key);
+    this.register(key, name, this.actions.get(key)!);
+    if (this.held.has(key)) this.ports.log(`HOTKEY updated ${key} ${name}`);
+  }
+
+  /** The user saved `name`: a refusal is told again. */
+  saved(key: string, name: string): void {
+    told.delete(key);
+    this.update(key, name);
+    this.tell();
+  }
+
+  /** One notification for all failed keys the user was not told of. */
+  tell(): void {
+    const news = [...this.failed].filter(([key, name]) => told.get(key) !== name);
+    if (news.length === 0) return;
+    for (const [key, name] of news) told.set(key, name);
+    this.ports.notify(i18n.t('appCommon:hotkey.title'), i18n.t('appCommon:hotkey.taken', {
+      name: news.map(([key, name]) => `${itemLabel(key)} ${hotkeyCaps(name, this.ports.platform)}`).join(i18n.t('appCommon:listSeparator')) }));
   }
 
   stop(): void {
     if (!paused) for (const { accel } of this.held.values()) this.ports.unregister(accel);
     this.held.clear();
-    live.delete(this);
+    if (live === this) live = null;
   }
 
   hold(on: boolean): void {
-    for (const [id, { accel }] of [...this.held]) {
-      if (on) this.claim(id);
+    for (const [key, { accel }] of [...this.held]) {
+      if (on) this.claim(key);
       else this.ports.unregister(accel);
     }
+    if (on) this.tell();
   }
 
-  private claim(id: number): void {
-    const { accel, name } = this.held.get(id)!;
-    if (this.ports.register(accel, () => this.actions.get(id)?.())) return;
-    this.held.delete(id);
-    this.failed.set(id, name);
-    this.ports.log(`HOTKEY hotkey_failed id=${id} key=${name}`);
-    this.ports.notify?.(i18n.t('appCommon:hotkey.title'), i18n.t('appCommon:hotkey.taken', { name: hotkeyCaps(name, this.ports.platform) }));
+  private claim(key: string): void {
+    const { accel, name } = this.held.get(key)!;
+    if (this.ports.register(accel, () => this.actions.get(key)?.())) return;
+    this.held.delete(key);
+    this.failed.set(key, name);
+    this.ports.log(`HOTKEY hotkey_failed ${key} ${name}`);
   }
 }
 

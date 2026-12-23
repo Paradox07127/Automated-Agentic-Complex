@@ -1,9 +1,8 @@
 // The desktop commands' global hot keys as index.ts starts them:
-// 屏幕识读, 显示 / 隐藏角色, 临时全部点穿, 快捷轮盘, 读取选中文字 and 按一下说话.
-// 快速输入's is the desktop panels' (desktop/assembly.ts), 按住说话's the helper's (common/push-to-talk.ts).
+// 屏幕识读, 显示 / 隐藏角色, 临时全部点穿, 快捷轮盘, 读取选中文字, 快速输入 and 按一下说话. 按住说话's is the helper's (common/push-to-talk.ts).
 import { current } from '../../common/settings.ts';
 import { shellPlatform } from '../platform/index.ts';
-import { GlobalHotkeys, HOTKEY_IDS, type HotkeyPorts, type SelectionCommand, selectionCommand } from '../../common/desktop-hotkey.ts';
+import { GlobalHotkeys, type HotkeyPorts, type SelectionCommand, selectionCommand } from '../../common/desktop-hotkey.ts';
 import type { ContextCapturer } from '../context/capturer.ts';
 
 export interface ShellHotkeysOptions {
@@ -23,6 +22,8 @@ export interface ShellHotkeysOptions {
   /** 按一下说话's press. */
   talk(): void;
   log(line: string): void;
+  /** A system notification. */
+  notify(title: string, body: string): void;
 }
 
 export interface ShellHotkeys {
@@ -38,22 +39,18 @@ export interface ShellHotkeys {
 /** The hot keys a config.json without them gets: the settings table's defaults. */
 const DEFAULTS = current({}, null, shellPlatform()).values;
 
-/** Registers the hot keys at once. */
+/** Registers the hot keys at once, with one notification for those refused. */
 export function shellHotkeys(o: ShellHotkeysOptions): ShellHotkeys {
-  const keys = new GlobalHotkeys({ ...o.shortcut, log: o.log, platform: shellPlatform() });
+  const keys = new GlobalHotkeys({ ...o.shortcut, log: o.log, notify: o.notify, platform: shellPlatform() });
   const saved = o.settings();
-  const ids = new Map<string, number>();
-  const register = (key: string, id: number, action: () => void) => {
-    const name = saved[key];
-    keys.register(typeof name === 'string' ? name : DEFAULTS[key] as string, id, action);
-    ids.set(key, id);
-  };
+  const nameOf = (key: string) => (typeof saved[key] === 'string' ? saved[key] : DEFAULTS[key]) as string;
+  const register = (key: string, action: () => void) => keys.register(key, nameOf(key), action);
   const context = o.context;
-  if (context) register('hotkey_look', HOTKEY_IDS.look, () => { void context.look(); });
-  register('hotkey_toggle_avatar', HOTKEY_IDS.toggleAvatar, () => o.setHidden(!o.avatarHidden(), 'user'));
-  register('hotkey_click_through', HOTKEY_IDS.clickThrough, () => o.toggleClickThrough());
+  if (context) register('hotkey_look', () => { void context.look(); });
+  register('hotkey_toggle_avatar', () => o.setHidden(!o.avatarHidden(), 'user'));
+  register('hotkey_click_through', () => o.toggleClickThrough());
   // Without the panels there is no wheel to toggle.
-  register('hotkey_radial_menu', HOTKEY_IDS.radialMenu, () => {
+  register('hotkey_radial_menu', () => {
     const ring = o.commandRing?.();
     if (!ring) return;
     if (ring.wheelOpen) {
@@ -64,37 +61,33 @@ export function shellHotkeys(o: ShellHotkeysOptions): ShellHotkeys {
     ring.open();
   });
   if (context) {
-    register('hotkey_selection', HOTKEY_IDS.selection, () => {
+    register('hotkey_selection', () => {
       const open = o.quickInput();
       if (!open) return o.log('SELECTION no_web_desktop');
       void context.readSelection().then(({ decision, app }) => open(selectionCommand(decision, app)));
     });
   }
-  const talkSaved = saved.hotkey_talk;
-  let talkName = typeof talkSaved === 'string' ? talkSaved : DEFAULTS.hotkey_talk as string, talkOn = false;
-  keys.register('', HOTKEY_IDS.talk, () => o.talk());
-  ids.set('hotkey_talk', HOTKEY_IDS.talk);
+  register('hotkey_quick_input', () => o.quickInput()?.());
+  let talkName = nameOf('hotkey_talk'), talkOn = false;
+  keys.register('hotkey_talk', '', () => o.talk());
+  keys.tell();
   return {
     saved: (key, name) => {
       if (key === 'hotkey_talk') talkName = name;
-      const id = ids.get(key);
-      if (id !== undefined && (id !== HOTKEY_IDS.talk || talkOn)) keys.update(name, id);
+      if (keys.has(key) && (key !== 'hotkey_talk' || talkOn)) keys.saved(key, name);
     },
     talk: (on) => {
       if (on === talkOn) return;
       talkOn = on;
-      keys.update(on ? talkName : '', HOTKEY_IDS.talk);
+      keys.update('hotkey_talk', on ? talkName : '');
+      keys.tell();
     },
-    failed: () => Object.fromEntries([...ids].filter(([, id]) => keys.failed.has(id)).map(([key, id]) => [key, keys.failed.get(id)!])),
+    failed: () => Object.fromEntries(keys.failed),
     stop: () => keys.stop(),
   };
 }
 
-/** The names that did not register by config.json key, with 快速输入's and
- *  按住说话's refused names. */
-export function unregisteredHotkeys(hotkeys: ShellHotkeys | null, quickInput: string | null, voice: string | null): Record<string, string> {
-  const failed = hotkeys?.failed() ?? {};
-  if (quickInput !== null) failed.hotkey_quick_input = quickInput;
-  if (voice !== null) failed.voice_hotkey = voice;
-  return failed;
+/** The names that did not register by config.json key, with 按住说话's refused name. */
+export function unregisteredHotkeys(hotkeys: ShellHotkeys | null, voice: string | null): Record<string, string> {
+  return { ...hotkeys?.failed(), ...(voice !== null && { voice_hotkey: voice }) };
 }
