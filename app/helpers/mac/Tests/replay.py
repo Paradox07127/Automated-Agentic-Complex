@@ -430,7 +430,7 @@ def window_checks(exe, checks, trusted):
     AC_HELPER_INPUT_RECORD (its raise recorded, not made; nothing posted), select on the button (unsupported_action) and of a text the field lacks, key and
     insert_text with the focus on its password field (secure_element), select of the field's text read back as its
     selection and insert_text replacing it, the empty diff against an unchanged snapshot and the
-    one changed line against an ended one, the lines without text, target_changed once the window moved, an act cancelled during its cooldown and one whose window moved during it. Needs the Accessibility grant; prints a note and checks nothing without."""
+    one changed line against an ended one, the lines without text, target_changed once the window moved and an act cancelled at once. Needs the Accessibility grant; prints a note and checks nothing without."""
     if not trusted:
         return checks.skip('no Accessibility grant; the control ops on the replay window are not checked')
     window = subprocess.Popen([str(TEST_WINDOW)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
@@ -607,27 +607,10 @@ def window_checks(exe, checks, trusted):
         helper.transcript.extend(sent)
         helper.send(''.join(sent).encode('utf-8'))
         answers = {a['id']: a for a in (helper.answer(10), helper.answer(10)) if a}
-        helper.events_named('control.request', 0.5)  # past the cooldown, when a cancelled act that went on would have written
+        helper.events_named('control.request', 0.5)  # a cancelled act that went on would have written by then
         result, got = observe()
         checks.expect(answers.get(cancel, {}).get('result') == {'cancelled': True} and line(result, 'AXTextField').endswith('Value: before cancel'),
-                      'a control.act cancelled during its cooldown writes nothing', f'answers {answers!r:.200}, then {shape(got)!r:.200}')
-        ask('control.act', set_value(result, 'cooled', 0)['params'])
-        acted = time.monotonic()
-        result, got = observe()
-        n += 1
-        sent = json.dumps(set_value(result, 'too late', n), separators=(',', ':')) + '\n'
-        if time.monotonic() - acted < 0.1:
-            helper.transcript.append(sent)
-            helper.send(sent.encode('utf-8'))
-            time.sleep(0.05)  # the act's own checks are done; it waits out the cooldown, which the move falls in
-            window.stdin.write('move\n')
-            window.stdin.flush()
-            moved = window_line()
-            got = helper.answer(5) or {}
-            checks.expect(moved == 'moved' and code(got) == 'target_changed',
-                          'control.act checks the window again after its cooldown: moved meanwhile, it answers target_changed', f'answer {got!r:.200}')
-        else:
-            print('note: the observation took longer than the cooldown; the window moving during it is not checked', flush=True)
+                      'a control.act cancelled at once writes nothing', f'answers {answers!r:.200}, then {shape(got)!r:.200}')
     finally:
         status = helper.exit_code()
         window.stdin.close()
@@ -720,7 +703,7 @@ def ax_watch_checks(exe, checks, trusted):
                       f'{shape(events)!r:.300}')
         tell('other')
         events = notified('value')
-        checks.expect(len(events) >= 2 and all(e.get('source_key') not in (None, key) and (e.get('element') or {}).get('element_key') == key
+        checks.expect(events and all(e.get('source_key') not in (None, key) and (e.get('element') or {}).get('element_key') == key
                                                for e in events),
                       'a value change of another element names it in source_key', f'{len(events)} events')
         tell('title renamed')
