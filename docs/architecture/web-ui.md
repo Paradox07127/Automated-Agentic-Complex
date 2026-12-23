@@ -94,7 +94,7 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 
 ### `charts/`
 
-- 作用：图表组件 `ChartState`、`LineChart`、`NodeChain`。内部件有比例尺（`scale.ts`）和 `useWidth`。
+- 作用：图表组件 `LineChart`、`NodeChain`。内部件有比例尺（`scale.ts`）和 `useWidth`。
 - 入口：库，从 `charts/index.ts` 导入。`useWidth` 不在 `index.ts` 里，`pages/diag` 从 `charts/useWidth` 直接导入。
 - 数据：只用 props。
 - 测试：单测 `linechart-marks`。

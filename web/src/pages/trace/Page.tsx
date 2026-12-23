@@ -6,7 +6,6 @@ import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
 import { keyText, revealText } from '../../bridge/platformText';
-import type { ChartStatus } from '../../charts';
 import { isoToMs } from '../../domain';
 import type { VisualStateKey } from '../../domain/states';
 import type { WireTraceTurn } from '../../domain/wire';
@@ -22,7 +21,7 @@ import { useTurnFacts } from '../chat/useTurnData';
 import { useDiagStream } from '../diag/useDiag';
 import type { WireDiagItem } from '../diag/wire';
 import { useMaxWidth } from '../../shell/pageHooks';
-import { type ResFilter, shapeOf, type SrcGroup, useConvTitles, useTraceRow, useTraceRows, useTurnEvents, useTurnItems } from './data';
+import { type ReadStatus, type ResFilter, shapeOf, type SrcGroup, useConvTitles, useTraceRow, useTraceRows, useTurnEvents, useTurnItems } from './data';
 import { dayRange, DEFAULT_LEVELS, filledSources, type LogFilters, LogView, shownLines } from './LogView';
 import { buildTurn } from './steps';
 import { TurnDetail } from './TurnDetail';
@@ -215,8 +214,8 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
     return () => window.removeEventListener('keydown', on);
   }, []);
 
-  const listSt: ChartStatus = rows.isPending ? 'loading' : rows.isError ? 'error' : 'ok';
-  const detailSt: ChartStatus = listSt !== 'ok' ? listSt : !selRow ? (exact.isFetching ? 'loading' : exact.isError ? 'error' : 'empty') : ev.isError ? 'error' : ev.isPending ? 'loading' : 'ok';
+  const listSt: ReadStatus = rows.isPending ? 'loading' : rows.isError ? 'error' : 'ok';
+  const detailSt: ReadStatus = listSt !== 'ok' ? listSt : !selRow ? (exact.isFetching ? 'loading' : exact.isError ? 'error' : 'empty') : ev.isError ? 'error' : ev.isPending ? 'loading' : 'ok';
   const [dayStart, dayEnd] = dayRange(now);
   const { lines: logLines, sources: logSources } = logs;
   const today = useMemo(() => {

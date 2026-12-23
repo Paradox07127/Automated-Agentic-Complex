@@ -94,7 +94,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `charts/`
 
-- Does: chart components `ChartState`, `LineChart`, `NodeChain`. The internal parts are the scales (`scale.ts`) and `useWidth`.
+- Does: chart components `LineChart`, `NodeChain`. The internal parts are the scales (`scale.ts`) and `useWidth`.
 - Entry: library, imported from `charts/index.ts`. `useWidth` is not in `index.ts`; `pages/diag` imports it directly from `charts/useWidth`.
 - Data: props only.
 - Tests: unit `linechart-marks`.

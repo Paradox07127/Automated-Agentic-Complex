@@ -2,14 +2,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { useTranslation } from 'react-i18next';
 import { AgentdCallError } from '../../bridge/agentd';
 import { keyText } from '../../bridge/platformText';
-import type { ChartStatus } from '../../charts';
 import { formatMs, isoToMs } from '../../domain';
 import type { WireTraceTurn } from '../../domain/wire';
 import { errText } from '../../features/error/errText';
 import { Btn, Empty, Menu, type MenuItem, SearchField, Skel } from '../../ui';
 import { GameSeg, StatusLamp } from '../../ui/game';
 import { useAttended } from '../home/watchMotion';
-import { clockOf, groupOf, headTitle, hourOf, inFilter, LAMP, no4, type ResFilter, shapeOf, SRC_GROUPS, srcGroupLabel, srcLabel, type SrcGroup, turnLabel } from './data';
+import { clockOf, groupOf, headTitle, hourOf, inFilter, LAMP, no4, type ReadStatus, type ResFilter, shapeOf, SRC_GROUPS, srcGroupLabel, srcLabel, type SrcGroup, turnLabel } from './data';
 import s from './List.module.css';
 
 const PAGE = 40;
@@ -20,7 +19,7 @@ export interface TurnListProps {
   /** Ordinal of each turn by turn_id, oldest first. */
   noOf: ReadonlyMap<string, number>;
   sel: string | null;
-  st: ChartStatus;
+  st: ReadStatus;
   error?: unknown;
   q: string;
   group: SrcGroup;

@@ -9,6 +9,7 @@ import { UNSURE } from './push-to-talk.ts';
 import { contextPolicy, revokedKinds } from './screen-context.ts';
 import { i18n, tKey } from './i18n.ts';
 import type { OpAnswer } from './op-types.ts';
+import { hotkeyLabel } from '../../../../protocol/ui-bridge/hotkey.mts';
 import { KEYED_PAGES, PAGES, WINDOW_KEYS } from '../../../../protocol/ui-bridge/pages.mts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
@@ -82,7 +83,7 @@ export const allowsRightOption = (row: Setting) => row.id === 'hk_ptt';
 // MARK: hot keys
 
 export const HOTKEY_KEYS: ReadonlySet<string> = new Set(['space', ...'abcdefghijklmnopqrstuvwxyz', ...'0123456789', ...Array.from({ length: 12 }, (_, i) => `f${i + 1}`)]);
-const MODIFIER_CAPS: [string, string][] = [['⌃', 'control'], ['⌥', 'option'], ['⇧', 'shift'], ['⌘', 'command']];
+const CAP_NAMES: Readonly<Record<string, string>> = { '⌃': 'control', '⌥': 'option', '⇧': 'shift', '⌘': 'command' };
 
 /** Lower case, full modifier names in a fixed order, each once; null for a name it refuses. `right_control` is Windows's
  *  only: the macOS helper does not know it. */
@@ -111,14 +112,9 @@ export function webHotkey(name: string, platform: ShellPlatform): string | null 
   return caps.join('');
 }
 
-const WINDOWS_CAPS: Readonly<Record<string, string>> = { '⌃': 'Ctrl', '⌥': 'Alt', '⇧': 'Shift', '⌘': 'Win' };
-
-/** web/src/bridge/platformText.ts `hotkeyText`: `Ctrl+Alt+H`, `右Alt`, `带 Ctrl、Alt 或 Win 的`. */
-const windowsCaps = (caps: string) => caps.replace(/[⌃⌥⇧⌘]/g, (cap, at: number) => WINDOWS_CAPS[cap] + (/^[^\s、，。）)]/.test(caps.slice(at + 1)) ? '+' : ''));
-
-/** A config.json name as the page shows it: key caps, in words on Windows; the name itself when it is no hot key. */
+/** A config.json name as the page shows it; the name itself when it is no hot key. */
 export const hotkeyCaps = (name: string, platform: ShellPlatform): string =>
-  (platform === 'windows' ? windowsCaps(webHotkey(name, platform) ?? name) : webHotkey(name, platform) ?? name).replace('右', i18n.t('appCommon:hotkey.right'));
+  hotkeyLabel(webHotkey(name, platform) ?? name, platform, i18n.t('appCommon:hotkey.right'));
 
 /** `desktop.onState`'s `hotkeys`: these rows' key caps by web id, in words on Windows; a name that is no hot key is left out. */
 export function desktopHotkeys(saved: Record<string, unknown>, platform: ShellPlatform): Record<string, string> {
@@ -137,31 +133,20 @@ export function desktopBubble(saved: Record<string, unknown>, platform: ShellPla
     bubbleOpacity: current(settingValues(saved), null, platform).values.desktop_bubble_opacity as number };
 }
 
-/** The config.json name for the page's `combo`: modifiers (each once) and Space, a letter, a digit or F1–F12, with ⌃, ⌥ or
- *  ⌘ unless the key is a function key; `右⌥` alone, and on Windows `右⌃`, only with `rightOption`. */
-function hotkeyName(combo: string, rightOption: boolean, platform: ShellPlatform): string | null {
-  if (combo === '右⌥') return rightOption ? 'right_option' : null;
-  if (combo === '右⌃') return rightOption && platform === 'windows' ? 'right_control' : null;
-  const held = new Set<string>();
-  let rest = [...combo];
-  for (let m = MODIFIER_CAPS.find(([cap]) => cap === rest[0]); m; m = MODIFIER_CAPS.find(([cap]) => cap === rest[0])) {
-    if (held.has(m[1])) return null;
-    held.add(m[1]);
-    rest = rest.slice(1);
-  }
-  const key = rest.join('').toLowerCase();
-  const fn = /^f([1-9]|1[0-2])$/.test(key);
-  if (!HOTKEY_KEYS.has(key)) return null;
-  if (!fn && !['control', 'option', 'command'].some((m) => held.has(m))) return null;
+/** `name` in canonical form when it can be a hot key: with ⌃, ⌥ or ⌘ unless the key is a function key; `right_option` and
+ *  `right_control` only with `rightOption`. */
+function storedHotkey(name: string, rightOption: boolean, platform: ShellPlatform): string | null {
+  const canonical = canonicalHotkey(name, platform);
+  if (canonical === null || canonical.startsWith('right_')) return rightOption ? canonical : null;
+  const held = canonical.split('+'), key = held.pop()!;
   // The Windows helper refuses the Win key: the system keeps it.
-  if (platform === 'windows' && held.has('command')) return null;
-  return canonicalHotkey([...MODIFIER_CAPS.map(([, n]) => n).filter((n) => held.has(n)), key].join('+'), platform);
+  if (platform === 'windows' && held.includes('command')) return null;
+  return /^f\d/.test(key) || held.some((m) => m !== 'shift') ? canonical : null;
 }
 
-const storedHotkey = (name: string, rightOption: boolean, platform: ShellPlatform) => {
-  const web = webHotkey(name, platform);
-  return web === null ? null : hotkeyName(web, rightOption, platform);
-};
+/** The config.json name for the page's `combo` (`⌃⌥H`, `右⌥`). */
+const hotkeyName = (combo: string, rightOption: boolean, platform: ShellPlatform) =>
+  storedHotkey(combo.replace(/^右⌥$/, 'right_option').replace(/^右⌃$/, 'right_control').replace(/[⌃⌥⇧⌘]/g, (cap) => `${CAP_NAMES[cap]}+`), rightOption, platform);
 
 // MARK: rows
 
@@ -313,7 +298,7 @@ function parseValue(raw: unknown, row: Setting, platform: ShellPlatform): Settin
   else if (row.kind === 'slider') allowed = i18n.t('settingsItems:messages.range', { min: row.min.toFixed(1), max: row.max.toFixed(1) });
   else if (row.kind === 'text') allowed = i18n.t('appCommon:config.textRule');
   else allowed = i18n.t('settingsItems:messages.boolRule');
-  const shown = row.kind === 'hotkey' && platform === 'windows' ? windowsCaps : (s: string) => s;
+  const shown = (s: string) => (row.kind === 'hotkey' ? hotkeyLabel(s, platform, i18n.t('appCommon:hotkey.right')) : s);
   throw new Rejection(i18n.t('settingsItems:messages.cannotSet', { label: itemLabel(row.key), value: shown(describe(raw)), allowed: shown(allowed) }));
 }
 

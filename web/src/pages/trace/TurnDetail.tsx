@@ -1,12 +1,11 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ChartStatus } from '../../charts';
 import { formatMs, isoToMs } from '../../domain';
 import type { WireTraceTurn } from '../../domain/wire';
 import { errText } from '../../features/error/errText';
 import { Btn, Empty, Fold, SecHead, Skel } from '../../ui';
 import { GameFrame, StatusLamp } from '../../ui/game';
-import { clockOf, dayOf, fmtK, headTitle, isCue, LAMP, shapeOf, srcLabel, turnLabel } from './data';
+import { clockOf, dayOf, fmtK, headTitle, isCue, LAMP, type ReadStatus, shapeOf, srcLabel, turnLabel } from './data';
 import { StepRows } from './StepRows';
 import { longestOf, type Turn } from './steps';
 import type { Seq } from './useLogs';
@@ -73,7 +72,7 @@ export interface TurnDetailProps {
   /** Null for a turn outside the recent list. */
   no: number | null;
   turn: Turn | null;
-  st: ChartStatus;
+  st: ReadStatus;
   /** Why the turn could not be read; none when the list itself failed. */
   error?: unknown;
   emptyText: string;

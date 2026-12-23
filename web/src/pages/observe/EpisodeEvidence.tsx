@@ -10,7 +10,7 @@ import { RawFold } from '../../features/trace';
 import { ErrBar, KV, Pill, Sheet, Skel } from '../../ui';
 import { KERNEL_LABEL } from '../settings/fields';
 import { errorText } from './data';
-import s from './Panels.module.css';
+import s from './Timeline.module.css';
 
 const OUTCOME = {
   committed: 'observe:evidence.outcome.committed',
