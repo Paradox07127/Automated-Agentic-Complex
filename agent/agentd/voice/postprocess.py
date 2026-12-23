@@ -1,6 +1,5 @@
-"""The `fix` post-processing the TTS service and the MLX server run, for the local gsv.cpp engine's PCM: 5-12 kHz
-tonal-line suppression on every text segment and a tail trim on the last. A copy of voice/tts-service/postprocess.py
-(numpy only); test_voice_postprocess checks it against that file."""
+"""The TTS service's `fix` for the local gsv.cpp engine's PCM: a copy of voice/tts-service/postprocess.py (numpy only);
+test_voice_postprocess checks it against that file."""
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view as windows
 
@@ -58,13 +57,9 @@ def suppress_lines(y, sr):
     return istft(Z, len(y))
 
 
-def fix(y, sr):
-    return suppress_lines(trim_tail(y, sr), sr)
-
-
 def segment(pcm, sr, last):
     """pcm: one int16 text segment, whole. Lines are suppressed in every segment; only the clause's last segment loses
     its tail."""
     y = pcm.astype("float32") / 32768
-    y = fix(y, sr) if last else suppress_lines(y, sr)
+    y = suppress_lines(trim_tail(y, sr) if last else y, sr)
     return np.clip(np.round(y * 32768), -32768, 32767).astype(np.int16)

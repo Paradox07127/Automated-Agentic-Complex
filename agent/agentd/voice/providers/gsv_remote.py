@@ -5,18 +5,16 @@ import json
 from voice.packs import LANGUAGES as PACK_LANGUAGES
 from voice.providers.base import C2Line, EngineError
 from voice.providers.gsv_api import HttpStream
+from voice.providers.local_engine import HEALTH_S
 from voice.reasons_generated import BAD_STREAM
-from voice.speech import auth_headers, probe
-
-HEALTH_S = 3.0  # seconds for GET <tts_url>/health
+from voice.speech import CONNECT_S, connect, get, probe
 
 
 class GsvRemoteEngine:
     kind, provider, wire_provider = "remote", "gsv_remote", "remote-ws"
 
     def __init__(self, endpoint):
-        """endpoint: the SpeechRelay. Its scheme, host, port, base, token and ensurer are read at each use, as voice
-        packs, tuning and the speech routes change them; connections come from its _connection()."""
+        """endpoint: the SpeechRelay."""
         self.endpoint = endpoint
         self._registry = None  # (token, the voices the service lists as installed) until the next health()
 
@@ -24,22 +22,20 @@ class GsvRemoteEngine:
         return _Stream(self, request)
 
     def health(self):
-        """GET <tts_url>/health: (True, None) on 200, else (False, http_<status> | unreachable | bad_response). Any
-        check forgets the voices the service listed, which a voice pack install changes."""
+        """Any check forgets the voices the service listed, which a voice pack install changes."""
         self._registry = None
         return probe(self.endpoint, "/health", HEALTH_S)
 
-    def registry(self, token):
+    def registry(self):
         """The voices GET /health lists as installed, {} when it lists none; asked again only after health() or with
         another token."""
+        token = self.endpoint.token
         cached = self._registry
         if cached is not None and cached[0] == token:
             return cached[1]
-        endpoint = self.endpoint
-        conn = endpoint._connection(endpoint.scheme, endpoint.host, endpoint.port)
+        conn = connect(self.endpoint, CONNECT_S)
         try:
-            conn.request("GET", f"{endpoint.base}/health", headers=auth_headers(token))
-            response = conn.getresponse()
+            response = get(conn, self.endpoint, "/health")
             registry = json.loads(response.read()).get("registry") if response.status == 200 else None
         except (ValueError, AttributeError, http.client.HTTPException):
             return {}
@@ -64,26 +60,21 @@ class _Stream(HttpStream):
 
     def _exchange(self):
         # Over ssh -L a stopped ws TTS shows up as a dropped connection after connect() succeeded.
-        response = self._send("POST", "/speech_stream", self._body(self.endpoint.token))
-        if response is None:
-            return iter(())
-        if response.status != 200:
-            raise EngineError(f"http_{response.status}")
-        return _lines(response)
+        response = self._send("POST", "/speech_stream", self._body())
+        return response and _lines(response)
 
-    def _body(self, token):
+    def _body(self):
         """The speech_stream body: in the reply's language when the service has the voice and profile in it, without
         the reference clip chosen in her own language; else in her own."""
         fields = self.fields
         if self.other is not None:
             profile = fields.get("model_profile")
-            if f"{fields['character']}:{self.other}" + (f"@{profile}" if profile else "") in self.engine.registry(token):
+            if f"{fields['character']}:{self.other}" + (f"@{profile}" if profile else "") in self.engine.registry():
                 fields = {**{k: v for k, v in fields.items() if k != "reference_id"}, "language": self.other}
         return json.dumps(fields).encode()
 
 
 def _lines(response):
-    """The C2Lines of response's body, one JSON object a line; EngineError bad_stream for a line that is none."""
     for line in response:
         try:
             yield C2Line(json.loads(line))

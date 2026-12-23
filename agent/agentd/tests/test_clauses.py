@@ -65,7 +65,7 @@ class MarkdownIsNotSpokenTest(unittest.TestCase):
 
 class BreezePolicyTest(unittest.TestCase):
     def test_no_cut_falls_inside_an_inline_sound(self):
-        splitter = ClauseSplitter("zh", "breeze", sounds=True)
+        splitter = ClauseSplitter("zh", breeze=True, sounds=True)
         self.assertEqual(splitter.feed("好好笑(la"), [])
         self.assertEqual(splitter.feed("ugh)真的。", [(0, "happy")]), ["好好笑", "(laugh)真的。"])
 

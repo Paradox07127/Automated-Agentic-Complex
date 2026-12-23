@@ -145,7 +145,7 @@ class SpeechRelayTest(unittest.TestCase):
         self.assertFalse(relay.lines.since(0))
         relay.tuning = lambda: {"reference_id": "changed"}
         self.assertFalse(relay.prepared_for(prepared, text))
-        relay.tuning = None
+        relay.tuning = dict
         utterance = relay.begin_utterance("test")
         sid = relay.add_clause(utterance, text, prepared=prepared)
         relay.end_utterance(utterance)

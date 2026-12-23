@@ -78,8 +78,8 @@ class VoiceSettingsTest(unittest.TestCase):
             for url in ("http://tts.example/tts", "http://127.0.0.1:81/tts", "https://127.0.0.1/tts", "http://",
                         "http://127.0.0.1/other", "http://127.0.0.1:80/tts"):
                 self.request("/voice/test", {"url": url})
-        self.assertEqual([call.args[1] for call in check.call_args_list],
-                         [None, None, None, None, "old-token", "old-token"])
+        self.assertEqual([call.args[0].token for call in check.call_args_list],
+                         [None, None, None, "old-token", "old-token"])
 
     def test_voice_token_is_private_and_replaces_relay_token(self):
         relay = self.server.speech

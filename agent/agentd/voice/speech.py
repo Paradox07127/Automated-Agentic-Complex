@@ -1,10 +1,9 @@
-"""C2 speech relay:agentd is the only ws TTS client and forwards each stream to the avatar host.
-
-Only session_epoch, turn_id and speech_id are rewritten, and in a clause's begin turn_generation and trace_id.
-A stream that agentd cuts short (cancel, superseded, upstream drop) is closed with one synthesized
-`cancelled` line, so the avatar host always sees an end."""
-from collections import OrderedDict, deque
+"""C2 speech relay: agentd is the only TTS client and forwards each clause's lines to the avatar host under its own ids.
+A stream agentd cuts short ends with one synthesized `cancelled` line, so the avatar host always sees an end."""
+from collections import OrderedDict, deque, namedtuple
+from contextlib import contextmanager
 import http.client
+from itertools import accumulate
 import re
 import secrets
 import threading
@@ -15,34 +14,25 @@ from brain.markers import unsounded
 from character.feed import Feed
 from infra.platform import connect_tcp
 from traces.trace_store import new_trace_id
-from voice.providers.base import AudioChunk, ClauseRequest, EngineError
+from voice.providers.base import ENGINE_INFO, AudioChunk, ClauseRequest, EngineError
+from voice.providers.c2_writer import SAMPLE_RATE, C2Writer, c2_items
 from voice import pacing
 from voice.reasons_generated import BAD_STREAM, CONNECTION_LOST, EMPTY_STREAM, UNREACHABLE
-from voice.spoken import SHAPERS
+from voice.spoken import spoken_breeze, spoken_zh
 
-# How long the renderer may keep applying a speech's lines; covers synthesis plus playback of one line.
-EXPIRES_MS = 120_000
-# Seconds a TTS host gets to accept the connection: a host that is away answers nothing, and the line waits this long.
-CONNECT_S = 5
+EXPIRES_MS = 120_000  # how long the renderer may keep applying a speech's lines: synthesis plus playback of one line
+CONNECT_S = 5  # seconds a TTS host gets to accept the connection
 ENDS = ("complete", "cancelled")
 EVENTS = ("speech.begin", "segment", "audio", "cues") + ENDS
-# Recent speeches kept for cancel-by-id.
-HISTORY = 256
+HISTORY = 256  # recent speeches kept for cancel-by-id
 # The TTS text language of each reply language.
 TEXT_LANGUAGES = {"zh-Hans": "zh", "en": "en", "ja": "ja"}
 MAX_BODY = 1 << 20  # bytes of a JSON reply from the lip-sync service read at most
-# The C2 speech.begin line's schemas, clock rate and PCM layout.
-C2_SCHEMAS = ("endfield-speech-timeline-v1", "endfield-speech-timeline-v2")
-SAMPLE_RATE = 48000  # C2 clock
-C2_FORMAT = "pcm_s16le"
-C2_CHANNELS = 1
 PLAYING = ("started", "buffering", "resumed", "degraded")  # renderer receipts that leave the speech playing
 OVER = ("ended", "interrupted", "failed", "unknown")
-# Interrupted receipt reasons by which the renderer is gone, not the user's act: it is lost as by a stale receipt. Any
-# other reason, one not known here too, is the user's cut: the shell forwards a renderer's own stop as client_cancel.
+# Interrupted receipt reasons by which the renderer is gone; any other, one not known here too, is the user's cut.
 PLAYER_GONE = (CONNECTION_LOST,)
-# The renderer sends receipts only on a change, so a silent one may still play its rest: wait that plus this slack
-# (a buffering stall, the shell hop) before taking the renderer as lost.
+# Seconds past the rest of its audio a renderer may stay silent, as it sends receipts only on a change.
 RECEIPT_STALE = 10.0
 CUT_POLL = 0.25  # seconds; the longest a cut waits to end a wait on the ensure or on the utterance before
 
@@ -59,11 +49,10 @@ def _line(line, last_seq):
 
 
 class _Prepared:
-    """A short local clause in this relay's own voice. Never reuse a timeline, playback ID or volume."""
+    """A clause already synthesized: its request and chunks, and the engine's voicing(request) from before synthesis."""
 
     def __init__(self, request, chunks, voicing):
-        self.request = request
-        self.voicing = voicing  # the engine's voicing(request) before synthesis; None for an engine without one
+        self.request, self.voicing = request, voicing
         self.chunks = iter(chunks)
         self.stopped = False
 
@@ -79,13 +68,13 @@ class _Prepared:
 
 
 class _Speech:
-    def __init__(self, turn_id, speech_id, generation=None, text="", *, enqueued):
+    def __init__(self, turn_id, generation, text, enqueued):
         self.enqueued = enqueued
-        self.turn_id, self.speech_id = turn_id, speech_id
+        self.turn_id, self.speech_id = turn_id, secrets.token_hex(6)
         self.generation = generation  # turn_generation it was spoken for; None is never compared
         self.text = text  # what went to synthesis
         self.text_language = None  # the language it is written in, when not the reply's
-        self.emotion = None  # its emotion marker, None for none
+        self.emotion = None
         self.reason = None  # set when agentd cuts the stream: client_cancel | superseded
         self.interrupted = False  # cancel() or a user's interrupted receipt hit it, during or after synthesis
         self.playback_end = None  # clock time the renderer should finish: first audio + total_samples / SAMPLE_RATE
@@ -106,9 +95,9 @@ class _Speech:
 
 
 class _Utterance:
-    def __init__(self, utterance_id, turn_id, generation, trace_id, policy, voice_profile_id):
-        self.utterance_id, self.turn_id, self.generation = utterance_id, turn_id, generation
-        self.trace_id, self.policy, self.voice_profile_id = trace_id, policy, voice_profile_id
+    def __init__(self, turn_id, generation, trace_id, policy):
+        self.utterance_id = secrets.token_hex(6)
+        self.turn_id, self.generation, self.trace_id, self.policy = turn_id, generation, trace_id, policy
         self.clauses = []  # _Speech per clause, in clause_index order
         self.queue = deque()  # clauses not requested yet
         self.closed = False  # end_utterance: no more clauses come
@@ -126,47 +115,43 @@ class _Out:
         self.relay, self.speech, self.dispatched = relay, speech, dispatched
         self.ids = relay._ids(speech)
         self.provider_start = relay.clock()
-        self.last_seq, self.sent, self.ended, self.first_audio, self.done = None, 0, False, None, False
+        self.last_seq, self.ended, self.first_audio, self.done = None, False, None, False
 
     def put(self, line):
         """Publishes the engine's next line; True once it ended the clause. ValueError or KeyError for a bad line."""
         relay, speech = self.relay, self.speech
         line = {**_line(line, self.last_seq), **self.ids}
-        if line["event"] == "speech.begin":
-            # Every engine's begin passes here, read as it goes out: a volume change applies from the next line.
-            line["gain"] = relay.gain() if relay.gain else 1.0
+        event = line["event"]
+        if event == "speech.begin":
+            line["gain"] = relay.gain()  # read as it goes out: a volume change applies from the next line
             if speech.v2 is not None:
                 line.update(turn_generation=speech.v2["turn_generation"], trace_id=speech.v2["trace_id"])
         self.last_seq = line["seq"]
-        first = line["event"] == "audio" and self.first_audio is None
-        if line["event"] == "audio":
-            self.sent += line["samples"]
-            speech.sent_samples = self.sent
+        first = event == "audio" and self.first_audio is None
+        if event == "audio":
+            speech.sent_samples += line["samples"]
             if first:
                 self.first_audio = relay.clock()
-        elif line["event"] == "segment":
+        elif event == "segment":
             speech.segments.append((line["start_sample"], line["speech_samples"]))
         relay.lines.publish(None, line)
         if first:
-            # Measure inside the relay: a queued clause may wait behind the previous one.
-            # The provider interval includes transport and producing the first publishable audio.
-            relay._event("speech.first_audio", speech, {
-                "relay_wait_ms": max(0, round((self.dispatched - speech.enqueued) * 1000)),
-                "relay_prepare_ms": max(0, round((self.provider_start - self.dispatched) * 1000)),
-                "provider_first_audio_ms": max(0, round((self.first_audio - self.provider_start) * 1000)),
+            relay.on_event("speech.first_audio", speech.speech_id, {
+                "relay_wait_ms": round((self.dispatched - speech.enqueued) * 1000),
+                "relay_prepare_ms": round((self.provider_start - self.dispatched) * 1000),
+                "provider_first_audio_ms": round((self.first_audio - self.provider_start) * 1000),
             })
-        if line["event"] == "complete":
-            relay._event("speech.finished", speech, {"total_samples": line["total_samples"]})
-        elif line["event"] == "cancelled":  # the TTS ended it itself
-            relay._event("speech.finished", speech, {"total_samples": self.sent, "cancelled": True})
-        if line["event"] in ENDS:
-            if line["event"] == "complete":
-                speech.total_samples = line["total_samples"]
-                if self.first_audio is not None:
-                    before = speech.after.playback_end if speech.after is not None else None
-                    start = self.first_audio if before is None else max(self.first_audio, before)
-                    speech.playback_end = start + line["total_samples"] / SAMPLE_RATE
-            self.ended = True
+        if event == "complete":
+            relay.on_event("speech.finished", speech.speech_id, {"total_samples": line["total_samples"]})
+            speech.total_samples = line["total_samples"]
+            if self.first_audio is not None:
+                before = speech.after.playback_end if speech.after is not None else None
+                start = self.first_audio if before is None else max(self.first_audio, before)
+                speech.playback_end = start + line["total_samples"] / SAMPLE_RATE
+        elif event == "cancelled":  # the TTS ended it itself
+            relay.on_event("speech.finished", speech.speech_id,
+                           {"total_samples": speech.sent_samples, "cancelled": True})
+        self.ended = event in ENDS
         return self.ended
 
     def finish(self, failure):
@@ -178,12 +163,12 @@ class _Out:
         relay, speech = self.relay, self.speech
         if self.last_seq is None and not speech.reason:
             # nothing reached /speech, so the renderer never saw a begin; the end goes out as an event.
-            relay._event("speech.failed", speech, {"reason": failure})
+            relay.on_event("speech.failed", speech.speech_id, {"reason": failure})
         if self.last_seq is not None and not self.ended:
             relay.lines.publish(None, {"event": "cancelled", **self.ids, "seq": self.last_seq + 1,
-                                       "reason": speech.reason or "error", "last_sample_sent": self.sent})
+                                       "reason": speech.reason or "error", "last_sample_sent": speech.sent_samples})
             end = {"cancelled": True} if speech.reason else {"failed": True, "reason": failure}
-            relay._event("speech.finished", speech, {"total_samples": self.sent, **end})
+            relay.on_event("speech.finished", speech.speech_id, {"total_samples": speech.sent_samples, **end})
         speech.state = "ready" if speech.total_samples is not None else "cancelled" if speech.reason else "failed"
         speech.done.set()
 
@@ -195,50 +180,45 @@ def _remember(table, key, value):
         table.popitem(last=False)
 
 
-def endpoint(tts_url):
-    """urlsplit(tts_url) of a usable TTS address: http or https, without user information."""
-    parts = urlsplit(tts_url)
+Endpoint = namedtuple("Endpoint", "scheme host port base token")
+
+
+def endpoint(url, token=None):
+    """The Endpoint of a usable TTS address: http or https, without user information; ValueError for another."""
+    parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password \
             or re.search(r"[\x00-\x20\x7f]", parts.hostname):
         raise ValueError("TTS URL must be an http:// or https:// endpoint without user information")
-    return parts
+    return Endpoint(parts.scheme, parts.hostname, parts.port or (443 if parts.scheme == "https" else 80),
+                    parts.path.rstrip("/"), token)
 
 
-def port(parts):
-    """The port of endpoint()'s parts, the scheme's default when it names none; ValueError for an invalid one."""
-    return parts.port or (443 if parts.scheme == "https" else 80)
+# `at` below is an Endpoint or the SpeechRelay, whose address and token are read at each use.
 
-
-def connect(scheme, host, port, timeout):
+def connect(at, timeout):
     # HTTPSConnection's default context verifies the peer certificate and hostname.
-    connection = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
-    conn = connection(host, port, timeout=timeout)
+    connection = http.client.HTTPSConnection if at.scheme == "https" else http.client.HTTPConnection
+    conn = connection(at.host, at.port, timeout=timeout)
     conn._create_connection = connect_tcp  # a TTS that is down is reported at once on Windows too
     return conn
 
 
 def auth_headers(token):
-    """The TTS service's bearer header; none without a token."""
     return {"Authorization": f"Bearer {token}"} if token else {}
 
 
-def health(conn, base, token):
-    """GET <base>/health on conn: its status; a 200's body read so conn can carry the next request, an error's left
-    unread, as the caller closes conn on it."""
-    conn.request("GET", f"{base}/health", headers=auth_headers(token))
-    response = conn.getresponse()
-    if response.status == 200:
-        read_capped(response)
-    return response.status
+def get(conn, at, path):
+    """GET <base><path> on conn: the response, its body unread."""
+    conn.request("GET", f"{at.base}{path}", headers=auth_headers(at.token))
+    return conn.getresponse()
 
 
-def probe(endpoint, path, timeout):
-    """GET <base><path> at endpoint (the SpeechRelay or an object with its scheme, host, port, base and token) on a new
-    connection, its body left unread: (True, None) on 200, else (False, http_<status> | unreachable | bad_response)."""
-    conn = connect(endpoint.scheme, endpoint.host, endpoint.port, timeout)
+def probe(at, path, timeout):
+    """GET <base><path> on a new connection, its body left unread: (True, None) on 200, else (False, http_<status> |
+    unreachable | bad_response)."""
+    conn = connect(at, timeout)
     try:
-        conn.request("GET", f"{endpoint.base}{path}", headers=auth_headers(endpoint.token))
-        response = conn.getresponse()
+        response = get(conn, at, path)
         return (True, None) if response.status == 200 else (False, f"http_{response.status}")
     except OSError:
         return False, UNREACHABLE
@@ -248,7 +228,7 @@ def probe(endpoint, path, timeout):
         conn.close()
 
 
-def with_ensurer(ensurer, expires_at_ms, closed, attempt, failed=None):
+def with_ensurer(ensurer, expires_at_ms, closed, attempt, failed):
     """attempt()'s result. When it raises OSError, failed() runs, and unless ensurer is None or closed() the service
     is started through ensurer and attempt() runs once more once it is ready; None when closed() turns true while it
     waits for that."""
@@ -256,8 +236,7 @@ def with_ensurer(ensurer, expires_at_ms, closed, attempt, failed=None):
         try:
             return attempt()
         except OSError:
-            if failed is not None:
-                failed()
+            failed()
             if retried or ensurer is None or closed():
                 raise
             ensurer.request()
@@ -284,32 +263,17 @@ def read_capped(response):
     return body
 
 
-def request_stream(conn, base, token, body):
-    """POST <base>/speech_stream with the JSON body on conn: the response, its C2 lines unread."""
-    conn.request("POST", f"{base}/speech_stream", body, {"Content-Type": "application/json", **auth_headers(token)})
-    return conn.getresponse()
-
-
 class SpeechRelay:
     def __init__(self, tts_url, epoch, character, language, buffer=512, clock=time.monotonic, token=None,
                  ensurer=None, engine=None, package=None):
-        """tts_url: the remote TTS service's address; None for an engine that runs here, which has none.
-        character, language: the TTS voice of the character on screen (its card's tts block).
+        """tts_url: None for an engine that runs here. character, language: the TTS voice of the character on screen.
         package: the id of the package whose voice model speaks her; None for a user's voice.
-        token: the TTS service's bearer token; None sends no Authorization header.
-        ensurer: a ServiceEnsurer that starts the TTS when it is unreachable; None reports unreachable at once.
-        engine: callable(relay) -> the Engine that synthesizes each clause; GsvRemoteEngine when None."""
+        engine: callable(relay) -> the engine that synthesizes each clause; GsvRemoteEngine when None."""
         from voice.providers.gsv_remote import GsvRemoteEngine  # gsv_remote imports this module
-        if tts_url is None:
-            self.scheme = self.host = self.port = None
-            self.base = ""
-        else:
-            parts = endpoint(tts_url)
-            self.scheme = parts.scheme
-            self.host, self.port, self.base = parts.hostname, port(parts), parts.path.rstrip("/")
+        self.scheme, self.host, self.port, self.base, self.token = \
+            Endpoint(None, None, None, "", token) if tts_url is None else endpoint(tts_url, token)
         self.epoch = str(epoch)
         self.character, self.language, self.package = character, language, package
-        self.token = token
         self.ensurer = ensurer
         self.lines = Feed(buffer)  # C2 lines for /speech; its seq is their stream_seq
         self._current = None
@@ -320,59 +284,51 @@ class SpeechRelay:
         self._utterances = OrderedDict()
         self.clock = clock
         self.generation = None  # agentd's current turn_generation; None compares nothing
-        self.on_event = None  # T1 trace: callable(kind, speech_id, attrs)
-        self.tuning = None  # callable: the on-screen character's voice tuning request fields; None sends none
-        self.text_language = None  # callable: the language lines are written in (zh, en, ja), None the voice's
-        self.on_screen = None  # callable: the on-screen character's id, whose interface voice an engine reads
-        self.gain = None  # callable: the speaker gain each speech.begin carries; None sends 1.0
+        self.on_event = lambda kind, speech_id, attrs: None
+        self.tuning = dict  # callable: the on-screen character's voice tuning request fields
+        self.text_language = lambda: None  # the language lines are written in (zh, en, ja), None the voice's
+        self.on_screen = lambda: None  # the on-screen character's id, whose interface voice an engine reads
+        self.gain = lambda: 1.0  # the speaker gain each speech.begin carries
         self._paces = OrderedDict()  # a Breeze voice's samples per _estimated_samples sample by voicing and language
         self.engine = (engine or GsvRemoteEngine)(self)
 
     def speak(self, turn_id, text, generation=None):
         """Start a new speech for a finished line; a running one ends as superseded first."""
-        stopped = []
-        with self._lock:
+        with self._cutting() as stopped:
             self._stop(self._current, "superseded", stopped)
-            speech = self._current = _Speech(turn_id, secrets.token_hex(6), generation, text, enqueued=self.clock())
+            speech = self._current = _Speech(turn_id, generation, text, self.clock())
             _remember(self._speeches, speech.speech_id, speech)
-        self._settle(stopped)
-        threading.Thread(target=self._run, args=(speech, text), daemon=True).start()
+        threading.Thread(target=self._run, args=(speech,), daemon=True).start()
         return speech.speech_id
 
     def begin_utterance(self, turn_id, generation=None, trace_id=None, interrupt_policy="immediate"):
         """Open a line spoken clause by clause; the previous one ends by its own interrupt_policy."""
-        utterance = _Utterance(secrets.token_hex(6), turn_id, generation, trace_id or new_trace_id(),
-                               interrupt_policy, f"{self.character}.{self.language}.default")
-        stopped = []
-        with self._lock:
+        utterance = _Utterance(turn_id, generation, trace_id or new_trace_id(), interrupt_policy)
+        with self._cutting() as stopped:
             before = self._utterance
             if before is not None:
                 before.cut = before.cut or self._audible(before)
                 self._end(before, "superseded", stopped)
             self._utterance = utterance
             _remember(self._utterances, utterance.utterance_id, utterance)
-        self._settle(stopped)
         threading.Thread(target=self._work, args=(utterance, before), daemon=True).start()
         return utterance.utterance_id
 
     def add_clause(self, utterance_id, text, text_language=None, *, prepared=None, emotion=None):
         """Queue the utterance's next clause: its speech_id, None once the utterance was ended or stopped.
-        text_language: the language (zh, en, ja) the clause is written in when it is not the reply's.
-        emotion: the clause's emotion marker, None for none."""
+        text_language: the language (zh, en, ja) the clause is written in when it is not the reply's."""
         with self._lock:
             utterance = self._utterances[utterance_id]
             if utterance.closed or utterance.stopped:
                 return None
             index = len(utterance.clauses)
-            speech = _Speech(utterance.turn_id, secrets.token_hex(6), utterance.generation, text, enqueued=self.clock())
-            speech.text_language = text_language
-            speech.emotion = emotion
-            speech.prepared = prepared
+            speech = _Speech(utterance.turn_id, utterance.generation, text, self.clock())
+            speech.text_language, speech.emotion, speech.prepared = text_language, emotion, prepared
             speech.after = utterance.clauses[-1] if utterance.clauses else None
-            # clause_id is the utterance_id plus the index: unique within the utterance, apart from speech_id.
             speech.v2 = {"utterance_id": utterance_id, "clause_id": f"{utterance_id}.c{index}",
                          "clause_index": index, "spoken_text_revision": 1,
-                         "voice_profile_id": utterance.voice_profile_id, "interrupt_policy": utterance.policy,
+                         "voice_profile_id": f"{self.character}.{self.language}.default",
+                         "interrupt_policy": utterance.policy,
                          "turn_generation": utterance.generation if utterance.generation is not None else 0,
                          "trace_id": utterance.trace_id}
             utterance.clauses.append(speech)
@@ -389,32 +345,25 @@ class SpeechRelay:
 
     def cancel_utterance(self, utterance_id, reason="client_cancel", immediate=False):
         """Stop an utterance by its interrupt_policy, or as immediate whatever its policy; what _cut returns."""
-        stopped = []
-        try:
-            with self._lock:
-                return self._cut(self._utterances[utterance_id], reason, stopped, immediate)
-        finally:
-            self._settle(stopped)
+        with self._cutting() as stopped:
+            return self._cut(self._utterances[utterance_id], reason, stopped, immediate)
 
     def utterance(self, utterance_id):
-        """Snapshot of the clauses: clause_index, clause_id, speech_id, text, state (None until over),
-        played (the avatar host's latest receipt state, None before any)."""
+        """Snapshot of the clauses; state is None until over, played None before any receipt."""
         with self._lock:
             return tuple({"clause_index": c.v2["clause_index"], "clause_id": c.v2["clause_id"],
                           "speech_id": c.speech_id, "text": c.text, "state": c.state, "played": c.played}
                          for c in self._utterances[utterance_id].clauses)
 
     def was_cut(self, utterance_id):
-        """True when a cancel or a newer utterance ended the utterance while the renderer still played it or had more
-        of it to play (_audible); False once it left the history."""
+        """Whether a cancel or a newer utterance cut the utterance; False once it left the history."""
         with self._lock:
             utterance = self._utterances.get(utterance_id)
             return utterance is not None and utterance.cut
 
     def heard_utterance(self, utterance_id):
-        """What the user heard: the clauses the avatar host reported ended or played past, the played part of one whose
-        renderer was lost, the heard part of an interrupted one, nothing after it; their words, without inline
-        sounds."""
+        """The words the user heard: the clauses played whole, the played part of one whose renderer was lost, the heard
+        part of an interrupted one, nothing after it."""
         parts = []
         with self._lock:
             clauses = self._utterances[utterance_id].clauses
@@ -435,37 +384,35 @@ class SpeechRelay:
                     parts.append(unsounded(clause.text))
         return "".join(parts)
 
-    def utterance_of(self, speech_id):
+    def _v2(self, speech_id):
+        """A clause's request fields; {} for another speech_id."""
         speech = self._speeches.get(speech_id)
-        return speech.v2["utterance_id"] if speech is not None and speech.v2 is not None else None
+        return speech and speech.v2 or {}
+
+    def utterance_of(self, speech_id):
+        return self._v2(speech_id).get("utterance_id")
 
     def clause_of(self, speech_id):
-        speech = self._speeches.get(speech_id)
-        return speech.v2["clause_id"] if speech is not None and speech.v2 is not None else None
+        return self._v2(speech_id).get("clause_id")
 
     def clause_ref(self, speech_id):
         """{utterance_id, clause_id, spoken_text_revision} of a clause, None when it is no clause."""
-        speech = self._speeches.get(speech_id)
-        if speech is None or speech.v2 is None:
-            return None
-        return {key: speech.v2[key] for key in ("utterance_id", "clause_id", "spoken_text_revision")}
+        v2 = self._v2(speech_id)
+        return {key: v2[key] for key in ("utterance_id", "clause_id", "spoken_text_revision")} if v2 else None
 
     def _cut(self, utterance, reason, stopped, immediate=False):
         """The speech_id of the first clause it cut that streamed or played, True when it only stopped clauses
         still to come, False when it had nothing left to request or play."""
-        live = utterance.stopped is None and not utterance.finished.is_set() \
-            or any(self._playing(c) for c in utterance.clauses)
-        if not live:
+        cut = next((c.speech_id for c in utterance.clauses if self._playing(c)), None)
+        if cut is None and (utterance.stopped is not None or utterance.finished.is_set()):
             return False
-        cut = next((c.speech_id for c in utterance.clauses if self._playing(c)), True)
         utterance.cut = utterance.cut or self._audible(utterance)
         self._end(utterance, reason, stopped, interrupt=True, immediate=immediate)
-        return cut
+        return cut or True
 
     def _audible(self, utterance):
-        """Whether ending the utterance now cuts what the user hears: a clause plays by its receipts, or, while no
-        clause's renderer was lost (a gone or stale receipt) with no receipt for a later clause since, one is still
-        requested or estimated to play."""
+        """Whether ending the utterance now cuts what the user hears: a clause plays by its receipts, or, unless its
+        renderer is lost, one is still requested or estimated to play."""
         # The renderer plays clauses in order: one without a receipt before a clause that began playing no longer
         # plays, as its receipts were lost or the renderer that came back never got it.
         began = max((n for n, c in enumerate(utterance.clauses) if c.began), default=-1)
@@ -515,8 +462,7 @@ class SpeechRelay:
             elif utterance.stopped is not None:
                 utterance.waits_on = before
                 break
-        from voice.voice_provider import ENGINE_INFO  # voice_provider imports this module
-        grouped = ENGINE_INFO[self.engine.provider].clauses == "breeze"
+        grouped = ENGINE_INFO[self.engine.provider].breeze
         try:
             while True:
                 with self._wake:
@@ -531,34 +477,24 @@ class SpeechRelay:
                 if grouped:
                     self._run_group(utterance, group)
                 else:
-                    self._run(speech, speech.text)
+                    self._run(speech)
         finally:
             utterance.finished.set()
 
     def cancel(self, reason="client_cancel", immediate=False):
-        """Cancel the speech playing now: the speech_id cut (True when only clauses still to come were),
-        False when none plays.
-
-        Synthesis outruns playback: after `complete` the avatar host still plays its buffer until playback_end,
-        so a cancel then only marks the speech interrupted (the stream has already ended).
-        An utterance still being requested or played is stopped by its interrupt_policy instead,
-        or as immediate when immediate is set."""
-        stopped = []
-        try:
-            with self._lock:
-                if self._utterance is not None:
-                    cut = self._cut(self._utterance, reason, stopped, immediate)
-                    if cut:
-                        return cut
-                speech = self._current
-                if not self._playing(speech):
-                    return False
-                if not speech.done.is_set():
-                    self._stop(speech, reason, stopped)
-                speech.interrupted = True
-                return speech.speech_id
-        finally:
-            self._settle(stopped)
+        """Cancel the utterance or speech playing now, an utterance as cancel_utterance does: the speech_id cut (True
+        when only clauses still to come were), False when none plays."""
+        with self._cutting() as stopped:
+            if self._utterance is not None:
+                cut = self._cut(self._utterance, reason, stopped, immediate)
+                if cut:
+                    return cut
+            speech = self._current
+            if not self._playing(speech):
+                return False
+            self._stop(speech, reason, stopped)
+            speech.interrupted = True  # after `complete` the avatar host still plays its buffer
+            return speech.speech_id
 
     def wake_readers(self):
         """Wakes the /speech readers waiting on lines; once this relay is no longer server.speech they end."""
@@ -566,8 +502,7 @@ class SpeechRelay:
             self.lines.cv.notify_all()
 
     def busy(self):
-        """True while the latest speech plays by the avatar host's receipts, or, before any, streams or is estimated to play;
-        or any clause of the latest utterance is queued or does."""
+        """Whether the latest speech or a clause of the latest utterance streams, plays or waits to."""
         with self._lock:
             utterance = self._utterance
             return self._playing(self._current) \
@@ -593,8 +528,7 @@ class SpeechRelay:
             if speech is None:
                 return False, "unknown_speech"
             # An old speech's end still settles that speech (what was heard of it); its progress is moot.
-            if speech.generation is not None and self.generation is not None and not speech.keep \
-                    and speech.generation != self.generation and state not in ("ended", "interrupted", "failed"):
+            if self._stale(speech) and state not in ("ended", "interrupted", "failed"):
                 return False, "superseded"
             self._expire(speech)
             if speech.played in OVER:
@@ -611,8 +545,7 @@ class SpeechRelay:
             return True, None
 
     def heard(self, speech_id):
-        """(the part of the text the user heard, the whole text): the played share when interrupted, else all; words
-        only, without inline sounds."""
+        """(the part of the text the user heard, the whole text), without inline sounds."""
         with self._lock:
             return self._heard_locked(self._speeches[speech_id])
 
@@ -631,8 +564,7 @@ class SpeechRelay:
             if speech.played_samples <= 0 or not text:
                 return "", text
             total = max(speech.sent_samples, SpeechRelay._estimated_samples(text))
-            share = min(1.0, max(0.0, speech.played_samples / total)) if total > 0 else 0.0
-            return text[:round(len(text) * share)], text
+            return text[:round(len(text) * min(1.0, speech.played_samples / total))], text
         # The silence after each segment holds no words: only the samples played inside a segment's speech count.
         segments = speech.segments or [(0, speech.total_samples)]
         spoken = sum(samples for _, samples in segments)
@@ -672,31 +604,37 @@ class SpeechRelay:
         """Cancel one speech by id: "cancelled", "ended" (already over) or "unknown".
         A clause cuts its whole utterance as immediate while the utterance still takes clauses or any of its clauses
         is queued, synthesizing or playing, also when the avatar host's interrupted receipt for the clause came first."""
-        stopped = []
-        try:
-            with self._lock:
-                speech = self._speeches.get(speech_id)
-                if speech is None:
-                    return "unknown"
-                if speech.v2 is not None:
-                    utterance = self._utterances[speech.v2["utterance_id"]]
-                    live = not speech.done.is_set() or any(self._playing(c) for c in utterance.clauses) \
-                        or not utterance.closed and utterance.stopped is None
-                    if live and self._cut(utterance, reason, stopped, immediate=True):
-                        return "cancelled"
-                    return "ended"
-                if speech.done.is_set():
-                    if not self._playing(speech):
-                        return "ended"
-                    speech.interrupted = True  # stream over, the renderer still plays it: as cancel() does
+        with self._cutting() as stopped:
+            speech = self._speeches.get(speech_id)
+            if speech is None:
+                return "unknown"
+            if speech.v2 is not None:
+                utterance = self._utterances[speech.v2["utterance_id"]]
+                live = not speech.done.is_set() or any(self._playing(c) for c in utterance.clauses) \
+                    or not utterance.closed and utterance.stopped is None
+                if live and self._cut(utterance, reason, stopped, immediate=True):
                     return "cancelled"
-                self._stop(speech, reason, stopped)
+                return "ended"
+            if speech.done.is_set():
+                if not self._playing(speech):
+                    return "ended"
+                speech.interrupted = True  # stream over, the renderer still plays it: as cancel() does
                 return "cancelled"
-        finally:
-            self._settle(stopped)
+            self._stop(speech, reason, stopped)
+            return "cancelled"
+
+    @contextmanager
+    def _cutting(self):
+        """Holds the lock for a block that puts the streams it cuts (_stop) in the yielded list, then waits until they
+        ended: their end line must precede the next speech.begin."""
+        stopped = []
+        with self._lock:
+            yield stopped
+        for speech in stopped:
+            speech.done.wait(5)
 
     def _stop(self, speech, reason, stopped):
-        """Marks the speech cut; one that streams goes into stopped, for _settle once the lock is released."""
+        """Marks the speech cut; one that streams goes into stopped."""
         if speech is None or speech.done.is_set():
             return
         speech.reason = speech.reason or reason
@@ -704,28 +642,21 @@ class SpeechRelay:
             return  # still connecting or ensuring: the worker sees the close when that ends, before any line
         stopped.append(speech)
 
-    def _settle(self, stopped):
-        for speech in stopped:
-            speech.done.wait(5)  # its end line must precede the next speech.begin
-
-    def _connection(self, scheme, host, port):
-        return connect(scheme, host, port, CONNECT_S)
-
-    def _request(self, text, text_language, ids, v2, emotion=None):
-        from voice.voice_provider import ENGINE_INFO  # voice_provider imports this module
-        language = text_language or (self.text_language() if self.text_language else None)
-        shaper = SHAPERS[ENGINE_INFO[self.engine.provider].shaper]
+    def _request(self, text, text_language=None, ids={}, v2=None, emotion=None):
+        language = text_language or self.text_language()
+        shaper = spoken_breeze if ENGINE_INFO[self.engine.provider].breeze else spoken_zh
         spoken = shaper(text) if (language or self.language or "").startswith("zh") else text
         return ClauseRequest(spoken, self.character, self.language, ids, v2, int(time.time() * 1000) + EXPIRES_MS,
-                             self.tuning() if self.tuning else {}, language, self.on_screen() if self.on_screen else None,
-                             self.package, emotion)
+                             self.tuning(), language, self.on_screen(), self.package, emotion)
+
+    def _clause_request(self, speech, text):
+        return self._request(text, speech.text_language, self._ids(speech), speech.v2, speech.emotion)
 
     def prepare_local(self, text, current):
         """During push-to-talk only. A remote voice must never be requested to predict a future utterance."""
-        from voice.voice_provider import ENGINE_INFO  # voice_provider imports this module
-        if not ENGINE_INFO[self.engine.provider].prepare_local or self.busy() or not current():
+        if not ENGINE_INFO[self.engine.provider].local or self.busy() or not current():
             return None
-        request = self._request(text, None, {}, None)
+        request = self._request(text)
         voicing = self._voicing(request)
         chunks = []
         stream = self.engine.synthesize_clause(request)
@@ -738,48 +669,53 @@ class SpeechRelay:
             return None
         finally:
             stream.close()
-        if chunks and current():
-            return _Prepared(request, chunks, voicing)
-        return None
+        return _Prepared(request, chunks, voicing) if chunks and current() else None
 
     def _voicing(self, request):
         voicing = getattr(self.engine, "voicing", None)
         return None if voicing is None else voicing(request)
 
     def prepared_for(self, prepared, text):
+        """Whether prepared is what text would sound like now."""
         if prepared is None:
             return False
-        from voice.voice_provider import ENGINE_INFO  # voice_provider imports this module
-        before = prepared.request
-        now = self._request(text, None, {}, None)
-        return ENGINE_INFO[self.engine.provider].prepare_local and all(getattr(before, key) == getattr(now, key)
+        before, now = prepared.request, self._request(text)
+        return ENGINE_INFO[self.engine.provider].local and all(getattr(before, key) == getattr(now, key)
             for key in ("text", "voice", "language", "tuning", "text_language", "character", "package")) \
             and prepared.voicing == self._voicing(now)
 
     def _ids(self, speech):
         return {"session_epoch": self.epoch, "turn_id": speech.turn_id, "speech_id": speech.speech_id}
 
+    def _stale(self, speech):
+        """Whether agentd's turn moved past the generation speech was for."""
+        return speech.generation is not None and self.generation is not None and not speech.keep \
+            and speech.generation != self.generation
+
     def _superseded(self, speech):
-        """Whether speech is cut, marking it superseded once agentd's turn moved past the generation it was for."""
-        if speech.generation is not None and self.generation is not None and not speech.keep \
-                and speech.generation != self.generation:
+        """Whether speech is cut, marking it superseded once it is stale."""
+        if self._stale(speech):
             speech.reason = speech.reason or "superseded"
         return bool(speech.reason)
 
-    def _run(self, speech, text):
-        dispatched = self.clock()
-        from voice.providers.c2_writer import c2_items  # c2_writer imports this module
-        request = self._request(text, speech.text_language, self._ids(speech), speech.v2, speech.emotion)
-        out, failure = _Out(self, speech, dispatched), EMPTY_STREAM
+    def _stream(self, speech, request, text):
+        """speech's ClauseStream of text: its prepared audio when that still fits, else the engine's of request."""
         stream = speech.prepared if self.prepared_for(speech.prepared, text) else self.engine.synthesize_clause(request)
         speech.prepared = None
         with self._lock:
             speech.stream = stream
             if speech.reason:
                 stream.close()
+        return stream
+
+    def _run(self, speech):
+        dispatched = self.clock()
+        request = self._clause_request(speech, speech.text)
+        out, failure = _Out(self, speech, dispatched), EMPTY_STREAM
+        stream = self._stream(speech, request, speech.text)
         try:
-            for item in c2_items(stream, request, self.engine):
-                if self._superseded(speech) or out.put(item.line):
+            for line in c2_items(stream, request, self.engine):
+                if self._superseded(speech) or out.put(line):
                     break
         except EngineError as e:
             failure = e.code
@@ -790,9 +726,9 @@ class SpeechRelay:
             out.finish(failure)
 
     def _group(self, utterance):
-        """Holding the lock, for a Breeze voice: the clauses from the head of the queue to request together, [] once
-        the utterance was stopped meanwhile. A line's first clause goes alone and at once; later ones wait while more
-        than PACE_S of audio is still to play and the group could still grow."""
+        """Holding the lock, for a Breeze voice: the clauses from the head of the queue to request together, [] once the
+        utterance was stopped. The first goes alone; later ones wait while more than PACE_S of audio is still to
+        play."""
         queue = utterance.queue
         if queue[0] is utterance.clauses[0]:
             return [queue[0]]
@@ -820,31 +756,20 @@ class SpeechRelay:
 
     def _run_group(self, utterance, group):
         """Breeze: the group (_group) in one engine request, its first clause already taken as _current. Each clause
-        keeps its own C2 stream: Cuts gives each its share of the audio, a later one leaves the queue as its share
-        begins, and the request is dropped once the next one was cut. The last clause ends with its pause (pause_s)
-        unless the line is over."""
-        from voice.providers.c2_writer import C2Writer  # c2_writer imports this module
+        keeps its own C2 stream; a later one leaves the queue as its share of the audio begins."""
         first = group[0]
         dispatched = self.clock()
-        voice = self._request(first.text, first.text_language, {}, None)
+        voice = self._clause_request(first, first.text)
         pace_key = repr((self._voicing(voice), voice.text_language))
         pace = self._paces.get(pace_key, 1.0)
         while len(group) > 1 and pace * sum(self._estimated_samples(c.text) for c in group) \
                 > pacing.GROUP_S * SAMPLE_RATE:
             group = group[:-1]  # the rest stays queued for the next request
         text = "".join(clause.text for clause in group)
-        request = self._request(text, first.text_language, self._ids(first), first.v2, first.emotion)
-        stream = first.prepared if len(group) == 1 and self.prepared_for(first.prepared, text) \
-            else self.engine.synthesize_clause(request)
-        first.prepared = None
-        with self._lock:
-            first.stream = stream
-            if first.reason:
-                stream.close()
+        stream = self._stream(first, self._clause_request(first, text), text)
 
         def writer(speech):
-            clause = self._request(speech.text, speech.text_language, self._ids(speech), speech.v2, speech.emotion)
-            return C2Writer(clause, self.engine.kind, self.engine.provider)
+            return C2Writer(self._clause_request(speech, speech.text), self.engine)
 
         def take(index):
             """The group's clause index as it becomes current, None when it was cut first."""
@@ -890,7 +815,9 @@ class SpeechRelay:
                     raise ValueError("not audio at one rate")
                 if cuts is None:
                     rate = item.sample_rate
-                    cuts = pacing.Cuts(self._ends(group, rate, pace), rate)
+                    # Where each boundary between the clauses is expected, at the voice's pace.
+                    lengths = accumulate(self._estimated_samples(clause.text) for clause in group[:-1])
+                    cuts = pacing.Cuts([round(length * pace * rate / SAMPLE_RATE) for length in lengths], rate)
                 samples += len(item.pcm) // 2
                 going = deliver(cuts.feed(item.pcm))
                 if not going:
@@ -902,7 +829,7 @@ class SpeechRelay:
                     if not over and index == len(group) - 1 and write.rate is not None else []
                 if put(pause) and put(write.finish()):
                     if index == len(group) - 1:
-                        expected = sum(map(self._estimated_samples, (c.text for c in group))) * rate / SAMPLE_RATE
+                        expected = sum(self._estimated_samples(c.text) for c in group) * rate / SAMPLE_RATE
                         _remember(self._paces, pace_key, min(2.0, max(0.5, 0.7 * pace + 0.3 * samples / expected)))
                     for rest in range(index + 1, len(group)):  # the audio never reached them
                         if take(rest) is not None:
@@ -914,15 +841,3 @@ class SpeechRelay:
         finally:
             stream.close()
             out.finish(failure)
-
-    def _ends(self, group, rate, pace):
-        """Where each boundary between the group's clauses is expected, in samples at rate and the voice's pace."""
-        ends, total = [], 0
-        for clause in group[:-1]:
-            total += self._estimated_samples(clause.text)
-            ends.append(round(total * pace * rate / SAMPLE_RATE))
-        return ends
-
-    def _event(self, kind, speech, attrs):
-        if self.on_event is not None:
-            self.on_event(kind, speech.speech_id, attrs)

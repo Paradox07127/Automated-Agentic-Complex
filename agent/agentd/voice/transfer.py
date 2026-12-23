@@ -1,9 +1,9 @@
-"""One file downloaded over HTTP(S) into its <name>.partial: resumed with Range, retried with a growing wait, stopped at
-the next block by a stop Event with the partial kept, and reported block by block. The caller checks the free space
-before it starts and checks and renames the partial once it is whole. Also the Worker a download or copy runs on."""
+"""One file downloaded over HTTP(S) into its <name>.partial, resumed with Range; and the Worker a download or copy runs
+on. The caller checks the free space before and checks and renames the partial once it is whole."""
 import http.client
 import os
 import re
+import shutil
 import stat
 import threading
 import urllib.error
@@ -37,8 +37,8 @@ def linked(info):
     return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
 
 
-def enough_space(free_space, directory, needed):
-    """Whether free_space(directory) holds needed more bytes and SPACE_MARGIN besides."""
+def enough_space(directory, needed, free_space=lambda path: shutil.disk_usage(path).free):
+    """Whether directory's disk, with free_space(directory) bytes free, takes needed more and keeps SPACE_MARGIN."""
     return free_space(directory) >= needed + SPACE_MARGIN
 
 
@@ -48,27 +48,22 @@ def _range_start(content_range):
     return int(match[1]) if match else None
 
 
-def read(stream, count, stop):
-    """stream.read(count); Cancelled once stop is set."""
-    if stop.is_set():
-        raise Cancelled
-    return stream.read(count)
-
-
-def copy_blocks(source, out, total, stop, progress):
-    """Copies the open source to out a CHUNK at a time, at most total bytes (None: to its end); progress(done) after
-    each block. Cancelled once stop is set."""
-    done = 0
-    while (total is None or done < total) \
-            and (block := read(source, CHUNK if total is None else min(CHUNK, total - done), stop)):
+def copy_blocks(source, out, total, stop, progress, done=0):
+    """Copies the open source to out, which holds done bytes, a CHUNK at a time until it holds total (None: to the
+    source's end); progress(done) after each block. Cancelled once stop is set."""
+    while total is None or done < total:
+        if stop.is_set():
+            raise Cancelled
+        block = source.read(CHUNK if total is None else min(CHUNK, total - done))
+        if not block:
+            return
         out.write(block)
         done += len(block)
         progress(done)
 
 
 class Worker:
-    """Runs one download or copy at a time on a daemon thread; cancel() sets stop, which read() and fetch() check at
-    each block."""
+    """Runs one download or copy at a time on a daemon thread; cancel() sets stop, which copy_blocks() checks."""
 
     def __init__(self, name):
         self.name = name
@@ -100,10 +95,9 @@ class Worker:
         end(result, error)
 
 
-def fetch(opener, url, partial, total, stop, on_bytes, *, backoff_s, chunk):
-    """Brings the file at partial to total bytes from url, read chunk bytes at a time; True once it has exactly total,
-    False after RETRIES failed attempts. on_bytes(done): the partial's bytes after each block. Cancelled when stop is
-    set, during a block or a wait, with the partial kept."""
+def fetch(opener, url, partial, total, stop, on_bytes):
+    """Brings the file at partial to total bytes from url; True once it has exactly total, False after RETRIES failed
+    attempts. on_bytes(done): the partial's bytes after each block. Cancelled, the partial kept, once stop is set."""
     failures = 0
     while (have := size(partial)) != total:
         if have > total:
@@ -111,7 +105,7 @@ def fetch(opener, url, partial, total, stop, on_bytes, *, backoff_s, chunk):
             continue
         if failures == RETRIES:
             return False
-        if failures and stop.wait(backoff_s * 2 ** (failures - 1)):
+        if failures and stop.wait(BACKOFF_S * 2 ** (failures - 1)):
             raise Cancelled
         request = urllib.request.Request(url, headers={"Range": f"bytes={have}-"} if have else {})
         try:
@@ -126,11 +120,7 @@ def fetch(opener, url, partial, total, stop, on_bytes, *, backoff_s, chunk):
                         partial.unlink(missing_ok=True)
                     flags = os.O_WRONLY | os.O_CREAT | (os.O_APPEND if resumed else os.O_EXCL)
                     with os.fdopen(open_private_file(partial, flags), "ab" if resumed else "wb") as out:
-                        done = have if resumed else 0
-                        while done < total and (block := read(response, min(chunk, total - done), stop)):
-                            out.write(block)
-                            done += len(block)
-                            on_bytes(done)
+                        copy_blocks(response, out, total, stop, on_bytes, have if resumed else 0)
         except urllib.error.HTTPError as e:
             e.close()
             if e.code == 416:

@@ -1,20 +1,18 @@
 """What the engines over a local server share: counting the streams under way, the server they last spoke to with the
-connection kept to it, a health that asks a server that went silent again, and a stream's lifecycle: taking turns on the
-server, waiting for the processes to be ready, being closed from another thread, and how a failed read ends."""
-import http.client
+connection kept to it, a health that asks a server that went silent again, and a stream's lifecycle."""
 import logging
 import threading
 import time
 from urllib.parse import urlsplit
 
 from brain.egress import redact
-from infra.platform import interrupt_socket
-from voice.providers.base import ClauseStream, EngineError
+from voice.providers.base import EngineError, SocketStream
 from voice.providers.local_proc import FAILED, READY, health
-from voice.reasons_generated import BAD_STREAM, UNREACHABLE
-from voice.speech import CUT_POLL
+from voice.speech import CONNECT_S, CUT_POLL, connect
 
 HEALTH_S = 3.0  # seconds for the server's GET /health
+STREAM_S = 120  # seconds without a byte from the server before its stream counts as lost; a voice switch loads models
+CHUNK = 1 << 14
 REASON_CHARS = 200  # characters of a refusal's body logged
 
 
@@ -52,20 +50,13 @@ class LocalEngine:
         if kept is not None:
             kept.close()
 
-    def _stream_entered(self):
+    def _streams(self, change):
+        """change: 1 as a stream starts, -1 as it ends."""
         with self._lock:
-            self._active += 1
-            cb = self.on_activity
-        if cb is not None:
-            cb(True)
-
-    def _stream_exited(self):
-        with self._lock:
-            self._active -= 1
+            self._active += change
             active = self._active > 0
-            cb = self.on_activity
-        if cb is not None:
-            cb(active)
+        if self.on_activity is not None:
+            self.on_activity(active)
 
     def health(self):
         """(True, None) once the processes are ready; else engine_<their state>. After a request to the ready server
@@ -73,106 +64,49 @@ class LocalEngine:
         status = self.processes.status()
         if status.state != READY:
             return False, f"engine_{status.state}"
-        with self._lock:
-            silent = self._silent == status.url
-        if silent:
+        if self._silent == status.url:
             if not self._answers(health(status.url, status.token, HEALTH_S)):
                 return False, "engine_unresponsive"
-            with self._lock:
-                if self._silent == status.url:
-                    self._silent = None
+            self._silent = None
         return True, None
 
-    def _timed_out(self, url):
-        with self._lock:
-            self._silent = url
 
-
-class LocalStream(ClauseStream):
+class LocalStream(SocketStream):
     """A subclass gives _open(), the response it reads after its requests, None when closed first, and _read(), the
     next AudioChunk of it, StopIteration once it ended."""
 
     def __init__(self, engine, request):
+        super().__init__()
         self.engine, self.request = engine, request
-        self._lock = threading.Lock()
-        self._closed = False
-        self._busy = False  # a next() is under way
         self._opened = False
-        self._conn = None
-        self._sock = None  # the connected socket close() shuts down; None while starting or connecting
         self._response = None  # what _open() returned; None when closed before it
         self._url = None  # the ready server's URL once known
-        self._tracked = False
+        self._tracked = False  # it counts among the engine's streams
         self._serialized = False  # it holds the engine's _serial
 
-    def __next__(self):
-        with self._lock:
-            if self._closed:
-                raise StopIteration
-            self._busy = True
-        try:
-            if not self._opened:
-                self._response = self._open()
-                self._opened = True
-            return self._read()
-        except OSError as e:
-            self._end(failed=not self._closed)
-            if self._closed:  # close() interrupted the read
-                raise StopIteration from None
-            if isinstance(e, TimeoutError) and self._url is not None:
-                self.engine._timed_out(self._url)
-            raise EngineError(UNREACHABLE) from e
-        except http.client.HTTPException as e:
-            self._end(failed=not self._closed)
-            if self._closed:
-                raise StopIteration from None
-            raise EngineError(BAD_STREAM) from e
-        except BaseException as e:
-            self._end(failed=isinstance(e, EngineError))
-            raise
-        finally:
-            with self._lock:
-                self._busy = False
-                closed = self._closed
-            if closed:
-                self._release()
+    def _next(self):
+        if not self._opened:
+            self._response = self._open()
+            self._opened = True
+        return self._read()
 
-    def _end(self, failed):
-        """The stream is over, failed or not."""
-        self._unserialize(failed=failed)
+    def _end(self, error):
+        if isinstance(error, TimeoutError) and not self._closed:
+            self.engine._silent = self._url
+        self._unserialize(failed=isinstance(error, EngineError)
+                          or not (self._closed or isinstance(error, StopIteration)))
         self._exit_activity()
 
     def _enter_activity(self):
-        with self._lock:
-            enter, self._tracked = not self._tracked, True
-        if enter:
-            self.engine._stream_entered()
+        if not self._tracked:  # a stream asked once more after an ensure counts once
+            self._tracked = True
+            self.engine._streams(1)
 
     def _exit_activity(self):
         with self._lock:
-            tracked = self._tracked
-            self._tracked = False
+            tracked, self._tracked = self._tracked, False
         if tracked:
-            self.engine._stream_exited()
-
-    def close(self):
-        with self._lock:
-            self._closed = True
-            sock, busy = self._sock, self._busy
-        if not busy:
-            self._release()
-        elif sock is not None:
-            try:
-                interrupt_socket(sock)  # unblocks the reading next() at once
-            except OSError:
-                pass
-        return sock is not None
-
-    def _close_conn(self):
-        with self._lock:
-            conn, self._conn, self._sock = self._conn, None, None
-        if conn is not None:
-            conn.close()
+            self.engine._streams(-1)
 
     def _release(self):
         self._close_conn()
@@ -189,8 +123,7 @@ class LocalStream(ClauseStream):
         return not self._closed
 
     def _unserialize(self, failed=False):
-        """Gives the engine's _serial back, if this stream holds it, after _unserialized(failed); failed: the stream
-        failed."""
+        """Gives the engine's _serial back, if this stream holds it, after _unserialized(failed)."""
         with self._lock:
             held, self._serialized = self._serialized, False
         if held:
@@ -215,6 +148,14 @@ class LocalStream(ClauseStream):
                 return status
             if time.time() * 1000 >= self.request.expires_at_ms:
                 raise EngineError("engine_not_ready")
+
+    def _connect(self, server):
+        """A new connection to server as the stream's; False when closed first."""
+        conn = connect(server, CONNECT_S)
+        self._use(conn)
+        conn.connect()
+        conn.sock.settimeout(STREAM_S)
+        return self._attach(conn.sock)
 
 
 def refused(server, method, path, status, body):

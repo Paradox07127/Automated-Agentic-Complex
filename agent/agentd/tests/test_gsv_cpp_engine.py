@@ -39,7 +39,8 @@ from voice import postprocess, voice_provider  # noqa: E402
 from voice.base_model import State  # noqa: E402
 from voice.providers.base import ClauseRequest, EngineError  # noqa: E402
 from voice.providers.gsv_cpp import GsvCppEngine  # noqa: E402
-from voice.providers.gsv_cpp_proc import READY, STOPPED, GsvCppStatus  # noqa: E402
+from voice.providers.gsv_cpp_proc import GsvCppStatus  # noqa: E402
+from voice.providers.local_proc import READY, STOPPED  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from voice.tuning import VoiceTuning  # noqa: E402
 from voice.voice_provider import EngineVoice  # noqa: E402

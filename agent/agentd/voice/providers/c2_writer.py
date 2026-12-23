@@ -1,14 +1,17 @@
 """C2 lines for engines that give raw audio instead of speaking C2 themselves.
 
-Audio goes out as it comes. The clause's one segment and complete follow the last chunk, as speech_samples
-is known only then; renderers place audio by start_sample alone, so playback need not wait for the segment."""
+The clause's one segment and complete follow the last chunk, as speech_samples is known only then; renderers place audio
+by start_sample alone, so playback need not wait for the segment."""
 from array import array
 import base64
 from math import ceil, gcd
 
 from voice.providers.base import AudioChunk, C2Line
-from voice.speech import C2_CHANNELS, C2_FORMAT, C2_SCHEMAS, SAMPLE_RATE
 
+C2_SCHEMAS = ("endfield-speech-timeline-v1", "endfield-speech-timeline-v2")  # of a whole line, of a clause
+SAMPLE_RATE = 48000  # C2 clock
+C2_FORMAT = "pcm_s16le"
+C2_CHANNELS = 1
 TAPS = 32  # input samples on each side an output sample is made from, when the input rate is SAMPLE_RATE or below
 BLOCK = 4800  # resampled output samples computed, and sent as one audio line, at a time: bounds the work arrays
 CUTOFF = 0.94  # of the lower Nyquist frequency: the band left to the kernel's roll-off
@@ -16,24 +19,20 @@ BETA = 8.6  # Kaiser window shape: about 90 dB of stopband
 
 
 def c2_items(stream, request, engine):
-    """The stream's items as C2Lines: C2Line items as they are, the rest written by a C2Writer for the engine."""
-    writer = None
+    """The stream's C2 lines: a C2Line's as it is, the rest written by a C2Writer for the engine."""
+    writer = C2Writer(request, engine)
     for item in stream:
         if isinstance(item, C2Line):
-            yield item
-            continue
-        writer = writer or C2Writer(request, engine.kind, engine.provider)
-        for line in writer.feed(item):
-            yield C2Line(line)
-    if writer is not None:
-        for line in writer.finish():
-            yield C2Line(line)
+            yield item.line
+        else:
+            yield from writer.feed(item)
+    yield from writer.finish()
 
 
 class C2Writer:
-    def __init__(self, request, kind, provider):
+    def __init__(self, request, engine):
         self.request = request
-        self.engine = {"kind": kind, "provider": provider}
+        self.engine = {"kind": engine.kind, "provider": engine.provider}
         self.seq = 0
         self.rate = None  # of the first chunk
         self.pending = array("h")  # input samples from index `base` on still needed by the output
@@ -43,7 +42,6 @@ class C2Writer:
         self.speech_end = None  # 48 kHz sample where silence() began, None without it
 
     def feed(self, item):
-        """The lines for one AudioChunk."""
         lines = []
         if self.rate is None:
             self.rate = item.sample_rate
@@ -55,8 +53,6 @@ class C2Writer:
                                     expires_at_ms=request.expires_at_ms, **(request.v2 or {})))
         if item.sample_rate != self.rate:
             raise ValueError("sample rate changed within a clause")
-        # Local PCM already has the playback clock. Forward its exact bytes without interpolating
-        # every sample between itself and its neighbour. Other rates are resampled (_audio).
         if self.rate == SAMPLE_RATE:
             if len(item.pcm) % 2:
                 raise ValueError("incomplete PCM sample")
@@ -78,7 +74,7 @@ class C2Writer:
         return self.feed(AudioChunk(bytes(2 * samples), self.rate))
 
     def finish(self):
-        """The rest of the audio, the segment and complete."""
+        """The rest of the audio, the segment and complete; [] when no audio came."""
         if self.rate is None:
             return []
         lines = [] if self.rate == SAMPLE_RATE else self._audio(True)
@@ -95,11 +91,9 @@ class C2Writer:
         return line
 
     def _audio(self, last):
-        """Band-limited resampling: output sample k sits at input position k * rate / SAMPLE_RATE and is the kernel's
-        weighted sum of the `half` input samples on each side of it, silence past either end. Until the last chunk, a
-        sample whose right side has not come yet waits."""
-        # Not at module level: numpy slows agentd's start; main() imports it ahead once a voice is on.
-        import numpy as np
+        """Band-limited resampling: output sample k is the kernel's weighted sum of the `half` input samples on each
+        side of input position k * rate / SAMPLE_RATE."""
+        import numpy as np  # not at module level: it slows agentd's start
         weights, half = self.kernel
         rate, end = self.rate, self.base + len(self.pending)
         if last:
@@ -130,9 +124,8 @@ class C2Writer:
 
 
 def _kernel(rate):
-    """(weights, half) for resampling rate to SAMPLE_RATE: weights[p] are those of the input samples at offsets
-    -half+1 .. half from an output at fraction p / phases past an input sample; a windowed sinc cut at CUTOFF of the
-    lower Nyquist frequency, each row summing to 1."""
+    """(weights, half) for resampling rate to SAMPLE_RATE: a Kaiser-windowed sinc; weights[p] are those of the input
+    samples at offsets -half+1 .. half from an output at fraction p / phases past an input sample."""
     import numpy as np
     phases, down = SAMPLE_RATE // gcd(rate, SAMPLE_RATE), min(1.0, SAMPLE_RATE / rate)
     half = ceil(TAPS / down)

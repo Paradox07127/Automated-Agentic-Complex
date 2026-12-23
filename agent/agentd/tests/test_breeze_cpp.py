@@ -18,7 +18,8 @@ from character_library import Library  # noqa: E402
 from voice.references import References  # noqa: E402
 from voice.providers.base import AudioChunk, ClauseRequest, EngineError  # noqa: E402
 from voice.providers.breeze_cpp import BreezeApiEngine, BreezeCppEngine  # noqa: E402
-from voice.providers.breeze_cpp_proc import READY, BreezeCppStatus  # noqa: E402
+from voice.providers.gsv_cpp_proc import GsvCppStatus  # noqa: E402
+from voice.providers.local_proc import READY  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from voice.tuning import EMPTY_BREEZE, VoiceTuning  # noqa: E402
 
@@ -36,7 +37,7 @@ class Ready:
         pass
 
     def status(self):
-        return BreezeCppStatus(READY, None, self.url, TOKEN, None, 1, None)
+        return GsvCppStatus(READY, None, self.url, TOKEN, None, 1, None)
 
     def wait_for(self, predicate, timeout):
         return self.status() if predicate(self.status()) else None
@@ -115,7 +116,7 @@ class BreezeEngineTest(unittest.TestCase):
         library.install(support.pack(FIXTURE, self.dir / "voiced.acchar"))
         references = References(Repository(library.root / "current.json"), self.tuning)
         server = support.BreezeServer(self, TOKEN)
-        engine = self.engine(server, references.resolver())
+        engine = self.engine(server, references.current)
 
         def choose(reference_id):
             self.tuning.put_breeze("voiced", {**EMPTY_BREEZE, "reference_id": reference_id})

@@ -49,7 +49,7 @@ def upload(relay, path, voice_id, emit):
     """PUT the pack at path to <tts>/voices/<voice_id>, emitting progress lines: None once installed, else the
     failed result line."""
     size = os.path.getsize(path)
-    conn = connect(relay.scheme, relay.host, relay.port, CONNECT_S)
+    conn = connect(relay, CONNECT_S)
     try:
         conn.connect()
         conn.sock.settimeout(INSTALL_S)
@@ -90,13 +90,11 @@ def upload(relay, path, voice_id, emit):
     if not isinstance(reply, dict) or not isinstance(reply.get("error"), str):
         return failure(f"http_{response.status}")
     detail = reply.get("detail")
-    detail = detail if detail is None or isinstance(detail, str) else json.dumps(detail)
+    if not isinstance(detail, (str, type(None))):
+        detail = json.dumps(detail)
     return failure(reply["error"], detail and redact(detail, contacts=False)[0])
 
 
 def language(languages, current):
     """The language to bind a voice in: current when the pack has it, else zh when it has it, else its first."""
-    for choice in (current, "zh"):
-        if choice in languages:
-            return choice
-    return languages[0]
+    return next((choice for choice in (current, "zh") if choice in languages), languages[0])

@@ -114,12 +114,12 @@ class DisconnectTest(InstallerCase):
         link_file(self, self.settings, real)
         self.run_tool()
         self.assertTrue(install_hooks.owned(self.read_json(real), URL))
-        self.assertEqual(install_hooks.disconnect(self.settings, URL), {"installed": False})
+        install_hooks.disconnect(self.settings, URL)
         self.assertTrue(self.settings.is_symlink())
         self.assertEqual(self.read_json(real), USER_SETTINGS)
         self.assertEqual(sorted(self.root.iterdir()), sorted([real, self.settings.parent]))
         unchanged = real.read_bytes()
-        self.assertEqual(install_hooks.disconnect(self.settings, URL), {"installed": False})
+        install_hooks.disconnect(self.settings, URL)
         self.assertEqual(real.read_bytes(), unchanged)
 
 

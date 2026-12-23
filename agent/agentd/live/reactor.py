@@ -47,7 +47,7 @@ class Reactor:
             self._guide.glance(self, {"pid": frame["pid"], "window_id": frame["window_id"],
                                      "bounds": frame.get("focus") or frame["bounds"]})
         relay = self._voice()
-        if not isinstance(relay, SpeechRelay) or not ENGINE_INFO[relay.engine.provider].prepare_local:
+        if not isinstance(relay, SpeechRelay) or not ENGINE_INFO[relay.engine.provider].local:
             return
         ticket = self._listening = object()
         text = localized(self._language, "嗯，我在。", "I'm listening. ", "はい。")
@@ -86,7 +86,7 @@ class Reactor:
         self._line = f"live-{secrets.token_hex(6)}"
         self._relay = relay
         # Its model is told of no inline sound: one it writes anyway is neither voiced nor shown.
-        self._splitter = ClauseSplitter(self._language, ENGINE_INFO[relay.engine.provider].clauses if relay else "gsv")
+        self._splitter = ClauseSplitter(self._language, bool(relay) and ENGINE_INFO[relay.engine.provider].breeze)
         self._shown = Unsounded()
         if relay is not None:
             # A live reply belongs to no turn: generation None, so a newer turn's does not drop it.

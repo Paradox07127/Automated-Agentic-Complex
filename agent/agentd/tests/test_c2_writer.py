@@ -57,7 +57,7 @@ class FakeEngine:
 
 
 def write(items, request=REQUEST):
-    return [item.line for item in c2_items(FakeStream(items), request, FakeEngine(()))]
+    return list(c2_items(FakeStream(items), request, FakeEngine(())))
 
 
 def collect(relay, timeout=5.0):

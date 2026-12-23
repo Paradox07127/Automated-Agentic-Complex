@@ -1,6 +1,6 @@
-"""The TTS base model all characters share: the files of a manifest, downloaded on first use only by start() (or copied
-from a folder the user picked), resumed from <name>.partial, checked by sha256, kept under
-<support dir>/voice-base/<manifest version>/ and, for a tar.gz with "unpack", extracted beside it."""
+"""The TTS base model all characters share: the files of a manifest, downloaded (or copied from a folder the user
+picked) only by start(), checked by sha256, kept under <support dir>/voice-base/<manifest version>/ and, for a tar.gz
+with "unpack", extracted beside it."""
 from dataclasses import dataclass
 import errno
 import functools
@@ -18,7 +18,7 @@ from fsutil import atomic_write_json
 from infra.platform import lock_file, open_private_file
 from resource_store import digest
 from voice import transfer
-from voice.transfer import BACKOFF_S, CHUNK, PARTIAL, SPACE_MARGIN  # noqa: F401
+from voice.transfer import PARTIAL
 
 # {"files": [{"name", "bytes", "sha256", "unpacked"?}, ...]} of the files whose sha256 was checked; "unpacked" names
 # the directory the file's archive was extracted to.
@@ -62,9 +62,7 @@ def _relative(path):
 
 def load_manifest(doc, variant=None):
     """The Manifest of a decoded JSON document {"version", "files": [{"name", "url", "sha256", "bytes", "unpack"?,
-    "variant"?}]}, with the files that name no variant and those of variant; ValueError when the version is not a plain
-    name, a name or unpack not plain names joined by "/", an unpack not on a .tar.gz or overlapping another file or
-    unpack, a url not http(s), a sha256 not 64 hex or bytes not above 0."""
+    "variant"?}]}, with the files that name no variant and those of variant; ValueError for a bad one."""
     version = doc.get("version")
     if not isinstance(version, str) or not _NAME.fullmatch(version):
         raise ValueError(f"manifest version {version!r} is not a plain name")
@@ -161,19 +159,16 @@ def _plain_member(member):
 
 
 class BaseModel:
-    """The base model's files under root. opener: a urllib opener (the default one takes proxies from the
-    environment); on_progress(done, total): bytes on disk and bytes of all files, called from the download thread.
-    hf_source(): the voice_model_source setting, which picks the host of the files on Hugging Face; None keeps the
-    manifest's urls."""
+    """The base model's files under root. hf_source(): the voice_model_source setting, which picks the host of the files
+    on Hugging Face; None keeps the manifest's urls."""
     on_change = None  # callable(): state() may have changed, called as a download or copy starts, moves on and ends
 
-    def __init__(self, root, manifest, opener=None, on_progress=None, free_space=None, hf_source=None):
+    def __init__(self, root, manifest, opener=None, free_space=None, hf_source=None):
         self.root = Path(root)
         self.manifest = manifest
         self._hf_source = hf_source
         self._opener = opener or urllib.request.build_opener()
-        self._on_progress = on_progress
-        self._free_space = free_space or (lambda path: shutil.disk_usage(path).free)
+        self._space = {} if free_space is None else {"free_space": free_space}
         self._total = sum(f.bytes for f in manifest.files)
         self._lock = threading.Lock()
         self._worker = transfer.Worker("voice-base-model")
@@ -197,15 +192,13 @@ class BaseModel:
         self._changed()
 
     def cancel(self):
-        """Stops the running download or copy at its next block; it then ends "absent" with its partial kept for the
-        next start to resume. Does nothing while none runs."""
+        """Stops the running download or copy, which then ends "absent", its partial kept for the next start."""
         with self._lock:
             self._worker.cancel()
 
     def delete(self, release=None):
-        """Removes root with every file in it, after which the model reads absent; release() runs once it reads absent
-        and before the files go, for the processes that hold them to stop (Windows cannot delete an open file). False,
-        removing nothing, while a download or copy runs; OSError, the model reading absent, when a file stays."""
+        """Removes root; release() stops the processes that hold its files, once the model reads absent. False, removing
+        nothing, while a download or copy runs; OSError when a file stays."""
         with self._lock:
             if self._worker.running():
                 return False
@@ -270,7 +263,7 @@ class BaseModel:
                 os.replace(self.root / f.name, self._partial(f))
         found = None if source is None else _candidates(Path(source), fetch)
         short = sum(f.bytes - min(transfer.size(self._partial(f)), f.bytes) for f in fetch if found is None or f in found)
-        if not transfer.enough_space(self._free_space, self.root, short):
+        if not transfer.enough_space(self.root, short, **self._space):
             return State("failed", reason="disk_space")
         lost = 0
         host = None
@@ -285,7 +278,7 @@ class BaseModel:
                         host = host or transfer.pick_hf_host(self._opener, self._hf_source(), url.removeprefix(hub))
                         url = f"{transfer.HF_HOSTS[host]}/{url.removeprefix(hub)}"
                     if not transfer.fetch(self._opener, url, partial, f.bytes, self._worker.stop,
-                                          functools.partial(self._progress, f), backoff_s=BACKOFF_S, chunk=CHUNK):
+                                          functools.partial(self._progress, f)):
                         return State("failed", reason=f"download:{f.name}")
                     self._set(State("verifying"))
                     if digest(partial) != f.sha256:
@@ -352,8 +345,6 @@ class BaseModel:
     def _progress(self, current, current_bytes):
         done = current_bytes + sum(f.bytes for f in self.manifest.files if f is not current and self._done(f))
         self._set(State("downloading", fraction=done / self._total))
-        if self._on_progress:
-            self._on_progress(done, self._total)
 
     def _set(self, phase):
         with self._lock:

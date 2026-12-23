@@ -1,6 +1,5 @@
-"""How a Breeze line is grouped and paced: clauses after the first wait until the audio still to play runs short, then
-the queued ones go to the engine as one request, which keeps the intonation across them; Cuts gives each clause its
-share of that audio back, cut in a pause, and PAUSES is the silence a group's last clause ends with."""
+"""How a Breeze line is grouped and paced: clauses after the first go to the engine as one request, which keeps the
+intonation across them, and Cuts gives each clause its share of that audio back."""
 from array import array
 
 PACE_S = 3.0  # seconds of audio still to play below which the next group is requested
@@ -31,7 +30,6 @@ class Cuts:
     * ends[k] on is held until that boundary is placed."""
 
     def __init__(self, ends, rate):
-        """ends: expected sample of each boundary between clauses, ascending; rate: samples per second."""
         self.ends, self.frame = ends, max(1, round(rate * FRAME_S))
         self.held = array("h")  # samples from `base` on, not yet given out
         self.base = 0
@@ -74,9 +72,8 @@ class Cuts:
         return out
 
     def _scan(self, early, late):
-        """Where the current boundary falls, judged on the whole frames held from `scanned` on; None: not yet. After a
-        boundary placed in a pause, the frames before early only show where that pause ends, and the next boundary
-        falls after it."""
+        """Where the current boundary falls; None: not yet. After a boundary placed in a pause, the frames before early
+        only show where that pause ends."""
         end = self.base + len(self.held)
         while self.scanned + self.frame <= end:
             if self.voiced and self.scanned < early:

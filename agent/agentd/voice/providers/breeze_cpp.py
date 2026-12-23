@@ -1,37 +1,32 @@
-"""The local Breeze engine: the breeze-server BreezeCppProcesses runs, asked by a multipart POST /v1/audio/speech for
-each clause or group of clauses (SpeechRelay._group) in the voice of a reference clip that POST /v1/voices registered once per server run. The response streams
-24 kHz s16le PCM in HTTP chunks; breeze-server drops the connection without the last chunk when generation fails, so a
-stream that ends without it fails the clause.
-
-A clause with no emotion, or calm, is a plain clone: an empty instruction and cfg 1. Another emotion takes the
-character's instruction for it in the clause's text language, else the built-in one, at the character's emotion
-strength, else EMOTION_STRENGTH."""
+"""The Breeze engines: a breeze-server asked by a multipart POST /v1/audio/speech for each clause or group of clauses in
+the voice of a reference clip that POST /v1/voices registered once per server run. breeze-server drops the connection
+without the last HTTP chunk when generation fails, so a stream that ends without it fails the clause."""
 import http.client
 import json
 import os
 from pathlib import Path
 import secrets
 import time
-from urllib.parse import urlsplit
 
 from infra.platform import plain_path
 from voice.providers.base import AudioChunk, EngineError
-from voice.providers.breeze_cpp_proc import FAILED, READY, STOPPED, BreezeCppStatus, _loaded
-from voice.providers.local_engine import HEALTH_S, REASON_CHARS, LocalEngine, LocalStream, refused
+from voice.providers.breeze_cpp_proc import _loaded
+from voice.providers.gsv_cpp_proc import GsvCppStatus
+from voice.providers.local_engine import CHUNK, HEALTH_S, REASON_CHARS, LocalEngine, LocalStream, refused
+from voice.providers.local_proc import FAILED, READY, STOPPED
 from voice.reasons_generated import BAD_STREAM, UNREACHABLE, UNSUPPORTED_NO_REFERENCE
-from voice.speech import CONNECT_S, auth_headers, connect, read_capped, with_ensurer
+from voice.speech import auth_headers, connect, endpoint, get, read_capped, with_ensurer
 from voice.tuning import BREEZE_INSTRUCTIONS, breeze_clause_cfg
 
-STREAM_S = 120  # seconds without a byte from breeze-server before its stream counts as lost
 SAMPLE_RATE = 24000  # the stream's PCM is 24 kHz mono s16le
-CHUNK = 1 << 14
 CONFLICT_S = 1.5  # seconds a request breeze-server answers 409 is sent again
 CONFLICT_POLL = 0.1  # seconds between those
 
 
 def speech_fields(tuning, request):
-    """The /v1/audio/speech form fields of request for a character with Breeze tuning. instruction is always sent:
-    breeze-server adds one of its own when it is missing."""
+    """The /v1/audio/speech form fields of request for a character with Breeze tuning. A clause with no emotion, or
+    calm, is a plain clone: an empty instruction, always sent as breeze-server adds one of its own when it is
+    missing."""
     if request.emotion in (None, "calm"):
         instruction = ""
     else:
@@ -46,15 +41,15 @@ def speech_fields(tuning, request):
     return fields
 
 
-def form(fields, files=None):
-    """(body, content type) of a multipart/form-data request with fields {name: text} and files {name: (file name,
-    bytes)}."""
+def form(fields, clip=None):
+    """(body, content type) of a multipart/form-data request with fields {name: text} and the WAV bytes clip as its
+    ref_audio."""
     boundary = secrets.token_hex(16)
     parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n'.encode() + value.encode()
              + b"\r\n" for name, value in fields.items()]
-    parts += [f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; filename="{filename}"\r\n'
-              "Content-Type: application/octet-stream\r\n\r\n".encode() + data + b"\r\n"
-              for name, (filename, data) in (files or {}).items()]
+    if clip is not None:
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="ref_audio"; filename="reference.wav"\r\n'
+                     "Content-Type: application/octet-stream\r\n\r\n".encode() + clip + b"\r\n")
     return b"".join(parts) + f"--{boundary}--\r\n".encode(), f"multipart/form-data; boundary={boundary}"
 
 
@@ -62,13 +57,10 @@ class BreezeCppEngine(LocalEngine):
     provider, wire_provider = "breeze_cpp", "local-breeze"
 
     def __init__(self, processes, tuning, reference):
-        """processes: the BreezeCppProcesses of breeze-server, started ahead by the provider or by the first clause;
-        tuning: the VoiceTuning whose Breeze parameters each character speaks with; reference: reference(character,
-        package, language), the (wav path, text) of the clip to clone, None without one."""
+        """tuning: the VoiceTuning; reference: reference(character, package, language), the (wav path, text) of the
+        clip to clone, None without one."""
         super().__init__(processes)
         self.tuning, self.reference = tuning, reference
-        # _serial is held by a stream from its reference's registration, and by warm: breeze-server runs one request
-        # at a time (--parallel 1) and answers another 409. _kept serves /v1/voices and /v1/audio/speech alike.
         self._voices = {}  # (clip path, its mtime, text) -> the voice id the server gave it
 
     def _forget(self):
@@ -77,12 +69,6 @@ class BreezeCppEngine(LocalEngine):
     @staticmethod
     def _answers(body):
         return _loaded(body)
-
-    def _put_kept(self, conn):
-        with self._lock:
-            previous, self._kept = self._kept, conn
-        if previous is not None and previous is not conn:
-            previous.close()
 
     def synthesize_clause(self, request):
         return _Stream(self, request)
@@ -98,9 +84,8 @@ class BreezeCppEngine(LocalEngine):
         return self.tuning.breeze(request.character), clip
 
     def warm(self, voice, language, package):
-        """Once the processes started ahead of a line are ready, registers the active character's current reference
-        (including a custom uploaded reference or one bound without a package) so the first line need not; speaks
-        nothing, as breeze-server warms up by itself. Starts nothing; returns when the processes stop or fail first."""
+        """Once the processes started ahead of a line are ready, registers the active character's current reference so
+        the first line need not. Starts nothing; returns when the processes stop or fail first."""
         status = self.processes.wait_for(lambda s: s.state in (READY, FAILED, STOPPED), None)
         if status.state != READY:
             return
@@ -114,7 +99,7 @@ class BreezeCppEngine(LocalEngine):
         try:
             if stream._serialize():
                 self._attach(status)
-                stream._voice(urlsplit(status.url), status.token, *found)
+                stream._voice(endpoint(status.url, status.token), *found)
         except (EngineError, OSError, http.client.HTTPException):
             pass
         finally:
@@ -122,14 +107,11 @@ class BreezeCppEngine(LocalEngine):
 
 
 class BreezeApiEngine(BreezeCppEngine):
-    """A Breeze server the user runs (an official breeze-server release, or the one another product ships) at the
-    relay's address with its saved token: BreezeCppEngine's requests, with nothing started, loaded or unloaded here.
-    That server forgets the voices it registered when it restarts and answers their ids 404."""
+    """A Breeze server the user runs, at the relay's address with its saved token. It forgets the voices it registered
+    when it restarts and answers their ids 404."""
     kind, provider, wire_provider = "remote", "breeze_api", "breeze-api"
 
     def __init__(self, endpoint, tuning, reference):
-        """endpoint: the SpeechRelay, whose address, token and ensurer are read at each use; tuning, reference: as
-        BreezeCppEngine's."""
         super().__init__(_Service(endpoint), tuning, reference)
         self.endpoint = endpoint
 
@@ -139,12 +121,9 @@ class BreezeApiEngine(BreezeCppEngine):
     def health(self):
         """GET /health: ready on a 200, unless its body says "loaded": false (an official release's says nothing of
         it); engine_unresponsive when it times out."""
-        status = self.processes.status()
-        server = urlsplit(status.url)
-        conn = connect(server.scheme, server.hostname, server.port, HEALTH_S)
+        conn = connect(self.endpoint, HEALTH_S)
         try:
-            conn.request("GET", f"{server.path}/health", headers=auth_headers(status.token))
-            response = conn.getresponse()
+            response = get(conn, self.endpoint, "/health")
             raw = read_capped(response)
         except TimeoutError:
             return False, "engine_unresponsive"
@@ -175,8 +154,8 @@ class _Service:
     def status(self):
         endpoint = self.endpoint
         host = f"[{endpoint.host}]" if ":" in endpoint.host else endpoint.host
-        return BreezeCppStatus(READY, None, f"{endpoint.scheme}://{host}:{endpoint.port}{endpoint.base}", endpoint.token,
-                               None, None, None)
+        return GsvCppStatus(READY, None, f"{endpoint.scheme}://{host}:{endpoint.port}{endpoint.base}", endpoint.token,
+                            None, None, None)
 
     def wait_for(self, predicate, timeout):
         status = self.status()
@@ -186,7 +165,6 @@ class _Service:
 class _Stream(LocalStream):
     def __init__(self, engine, request):
         super().__init__(engine, request)
-        # _response is the speech response, None too once read whole.
         self._odd = b""  # a sample's first byte, read without its second
 
     def _read(self):
@@ -203,27 +181,24 @@ class _Stream(LocalStream):
                 data, self._odd = data[:-1], data[-1:]
             if data:
                 return AudioChunk(data, SAMPLE_RATE)
-        self._unserialize()
-        self._exit_activity()
         raise StopIteration
 
-    def _end(self, failed):
+    def _end(self, error):
         self._close_conn()
-        super()._end(failed)
+        super()._end(error)
 
     def _keep(self, response):
         """Returns the idle HTTP/1.1 connection to the engine for the next request when the server keeps it open."""
-        if response is None or response.will_close:
+        if response.will_close:
             return
         with self._lock:
             if self._closed or self._conn is None or self._conn.sock is None:
                 return
             conn, self._conn, self._sock = self._conn, None, None
-        self.engine._put_kept(conn)
+        with self.engine._lock:
+            self.engine._kept = conn  # taken by this stream's request, so none is there
 
     def _open(self):
-        """The speech response, after the processes are ready and the reference is registered; None when closed
-        first."""
         self._enter_activity()
         request, engine = self.request, self.engine
         found = engine.reference(request.character, request.package, request.language)
@@ -236,22 +211,21 @@ class _Stream(LocalStream):
         if not self._serialize():
             return None
         engine._attach(status)
-        return self._speak(urlsplit(status.url), status.token, found)
+        return self._speak(endpoint(status.url, status.token), found)
 
-    def _speak(self, server, token, found):
-        """The speech response in the voice of found, the reference's (wav path, text), registered first unless it is;
-        None when closed first. Called holding the engine's _serial."""
-        voice = self._voice(server, token, *found)
+    def _speak(self, server, found):
+        """The speech response in the voice of found, the reference's (wav path, text); None when closed first."""
+        voice = self._voice(server, *found)
         if voice is None:
             return None
         request = self.request
         body, content_type = form({**speech_fields(self.engine.tuning.breeze(request.character), request),
                                    "voice_id": voice})
-        return self._post(server, token, "/v1/audio/speech", body, content_type)
+        return self._post(server, "/v1/audio/speech", body, content_type)
 
-    def _voice(self, server, token, path, text):
-        """The voice id of the clip at path saying text, registered with the server unless it is already; None when
-        closed first. Called holding the engine's _serial."""
+    def _voice(self, server, path, text):
+        """The voice id of the clip at path saying text, registered with the server unless it is; None when closed
+        first."""
         try:
             key = (plain_path(Path(path)), os.stat(path).st_mtime_ns, text)
             if key in self.engine._voices:
@@ -259,8 +233,7 @@ class _Stream(LocalStream):
             clip = Path(path).read_bytes()
         except OSError as e:
             raise EngineError(UNSUPPORTED_NO_REFERENCE) from e
-        body, content_type = form({"ref_text": text}, {"ref_audio": ("reference.wav", clip)})
-        response = self._post(server, token, "/v1/voices", body, content_type)
+        response = self._post(server, "/v1/voices", *form({"ref_text": text}, clip))
         if response is None:
             return None
         raw = response.read()
@@ -274,33 +247,21 @@ class _Stream(LocalStream):
         self.engine._voices[key] = voice
         return voice
 
-    def _post(self, server, token, path, body, content_type):
-        """The 200 response to POST path on the engine's kept connection (reconnecting once if the idle connection was
-        dropped), None when closed first; EngineError http_<status> for any other status. A 409 is asked again for
-        CONFLICT_S: with --parallel 1 the server may still finish the clause a cut closed."""
+    def _post(self, server, path, body, content_type):
+        """The 200 response to POST path, None when closed first. A 409 is asked again for CONFLICT_S: with --parallel 1
+        the server may still finish the clause a cut closed."""
         conflicted = time.monotonic() + CONFLICT_S
-        headers = {**auth_headers(token), "Content-Type": content_type}
+        headers = {**auth_headers(server.token), "Content-Type": content_type}
         while True:
             conn = self.engine._take_kept()
-            reused = conn is not None and conn.sock is not None
-            if not reused:
-                if conn is not None:
-                    conn.close()
-                conn = connect(server.scheme, server.hostname, server.port, CONNECT_S)
-            with self._lock:
-                previous, self._conn = self._conn, conn
-            if previous is not None:
-                previous.close()
-            if not reused:
-                conn.connect()
-                conn.sock.settimeout(STREAM_S)
-            with self._lock:
-                self._sock = conn.sock
-                if self._closed:
-                    return None
+            reused = conn is not None
+            if reused:
+                self._use(conn)
+            if not (self._attach(conn.sock) if reused else self._connect(server)):
+                return None
             try:
-                conn.request("POST", f"{server.path.rstrip('/')}{path}", body, headers)
-                response = conn.getresponse()
+                self._conn.request("POST", f"{server.base}{path}", body, headers)
+                response = self._conn.getresponse()
             except (OSError, http.client.HTTPException) as e:
                 self._close_conn()
                 if self._closed or not reused or isinstance(e, TimeoutError):
@@ -322,13 +283,13 @@ class _ApiStream(_Stream):
         return with_ensurer(self.engine.endpoint.ensurer, self.request.expires_at_ms, lambda: self._closed,
                             super()._open, lambda: (self._close_conn(), self._unserialize()))
 
-    def _speak(self, server, token, found):
+    def _speak(self, server, found):
         """_Stream's, registering the reference again once when the server answers 404: it restarted and forgot the
         voice ids it gave."""
         try:
-            return super()._speak(server, token, found)
+            return super()._speak(server, found)
         except EngineError as e:
             if e.code != "http_404":
                 raise
         self.engine._voices = {}
-        return super()._speak(server, token, found)
+        return super()._speak(server, found)

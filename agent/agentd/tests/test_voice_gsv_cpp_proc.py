@@ -12,7 +12,8 @@ import unittest
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 
-from voice.providers.gsv_cpp_proc import FAILED, READY, STOPPED, GsvCppProcesses  # noqa: E402
+from voice.providers.gsv_cpp_proc import GsvCppProcesses  # noqa: E402
+from voice.providers.local_proc import FAILED, READY, STOPPED  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 FAKE_SERVER = FIXTURES / "fake_gsv_server.py"

@@ -63,7 +63,7 @@ class StoreTest(unittest.TestCase):
 
     def test_download_and_disk_failures(self):
         _, entry = archive()
-        with mock.patch("voice.base_model.BACKOFF_S", 0):
+        with mock.patch("voice.transfer.BACKOFF_S", 0):
             _, job = self.install(entry)  # the url answers 404 on every attempt
         self.assertEqual((job["state"], job["reason"]), ("failed", "download"))
         self.add(*archive())

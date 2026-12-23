@@ -1,4 +1,4 @@
-"""Cuts a streamed model reply into clauses, one TTS request each (a Breeze voice may group them, SpeechRelay._group)."""
+"""Cuts a streamed model reply into clauses, one TTS request each (a Breeze voice may group them)."""
 from bisect import bisect_right
 import re
 
@@ -18,10 +18,9 @@ _CLOSER = f"[{CLOSERS}]"
 _PAUSE = r"(?:[，、；：;]|(?<![0-9])[,:]|[,:](?![0-9]))"
 _SENTENCE_END = rf"[。！？!?][{CLOSERS}{QUOTES}]*|(?<![0-9]\.[0-9])\.[{CLOSERS}{QUOTES}]*\s+"
 _BOUNDARY = re.compile(_SENTENCE_END + rf"|(?:…|{_PAUSE})[…，、；：,;:{CLOSERS}\s]*(?=[^{PUNCT}\s])")
-# The breeze policy: clause 0 may fast-cut at its first pause once long enough (FIRST_CLAUSE_CJK /
-# FIRST_CLAUSE_NON_CJK) to cut time-to-first-audio; from clause 1 onward a clause ends at a sentence end, where the
-# emotion changes, and, once longer than LONGEST characters, at its last pause before LONGEST, else at its first pause
-# after it; a pause keeps the closers after it.
+# For Breeze: clause 0 may end at its first pause once long enough (FIRST_CLAUSE_CJK / FIRST_CLAUSE_NON_CJK), to cut
+# time-to-first-audio; any clause ends at a sentence end, where the emotion changes, and, once longer than LONGEST
+# characters, at its last pause before LONGEST, else at its first pause after it; a pause keeps the closers after it.
 _SENTENCE = re.compile(_SENTENCE_END)
 _PAUSE_END = re.compile(rf"{_PAUSE}{_CLOSER}*(?!{_CLOSER}|$)")
 _FIRST_PAUSE_END = re.compile(rf"(?:{_PAUSE}|—+){_CLOSER}*(?!—|{_CLOSER}|$)")
@@ -59,11 +58,10 @@ class Clause(str):
 
 
 class ClauseSplitter:
-    def __init__(self, language, policy="gsv", sounds=False):
-        """policy: where clauses end, an EngineInfo's clauses ("gsv" or "breeze"); sounds: inline sounds stay in the
-        clauses, else they go."""
+    def __init__(self, language, breeze=False, sounds=False):
+        """breeze: clauses for a Breeze voice; sounds: inline sounds stay in the clauses, else they go."""
         self.shortest = MIN_CLAUSE[language]
-        self._breeze = policy == "breeze"
+        self._breeze = breeze
         self._sounds = sounds
         self._emotion = None  # the latest emotion fed
         self._changes = []  # breeze: offsets in the fed text where the emotion changes, not yet cut at
@@ -79,7 +77,7 @@ class ClauseSplitter:
         # those counts before _text.
         self._counts = []
         self._counted = self._cut_at = (0, 0)
-        self._emitted = 0  # clauses already given out; clause 0 may fast-cut on a natural pause
+        self._first = True  # no clause was given out yet
 
     def feed(self, text, emotions=()):
         """Clauses this piece of the reply completes; emotions: (offset in text, emotion) of each emotion marker taken
@@ -247,7 +245,7 @@ class ClauseSplitter:
         return next((m.end() for m in boundary.finditer(self._text) if self._long_enough(m.end())), None)
 
     def _breeze_end(self):
-        ends = [end for end in (self._end(_SENTENCE),) if end is not None]
+        ends = [self._end(_SENTENCE)]
         # A change whose place is cleaned: the clause before it ends there, before an inline sound it falls in.
         while self._changes and self._changes[0] <= self._fed:
             at = bisect_right(self._ends, self._changes[0])
@@ -256,21 +254,19 @@ class ClauseSplitter:
                 ends.append(at)
                 break
             self._changes.pop(0)
-        if self._emitted == 0:
-            first_pause = next((m.end() for m in _FIRST_PAUSE_END.finditer(self._text)
-                                if self._long_enough(m.end(), first=True)), None)
-            if first_pause is not None:
-                ends.append(first_pause)
+        if self._first:
+            ends.append(next((m.end() for m in _FIRST_PAUSE_END.finditer(self._text)
+                              if self._long_enough(m.end(), first=True)), None))
         if len(self._text) > LONGEST:
             pauses = [m.end() for m in _PAUSE_END.finditer(self._text) if self._long_enough(m.end())]
             early = [end for end in pauses if end <= LONGEST]
             ends += early[-1:] or pauses[:1]
-        return min(ends, default=None)
+        return min((end for end in ends if end is not None), default=None)
 
     def _take(self, end):
         clause = Clause(self._text[:end])
         clause.end = self._ends[end - 1]
         self._cut_at = self._counts[end - 1]
         self._text, self._ends, self._counts = self._text[end:], self._ends[end:], self._counts[end:]
-        self._emitted += 1
+        self._first = False
         return clause

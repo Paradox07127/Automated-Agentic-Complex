@@ -78,16 +78,16 @@ class Case(unittest.TestCase):
     def slow_copy(self):
         """Imports copy block by block instead of cloning and wait for hub.gate after their first block."""
         self.hub.gate = threading.Event()
-        real, blocks = transfer.read, []
+        real = transfer.copy_blocks
 
-        def read(stream, count, stop):
-            if blocks:
+        def copy(source, out, total, stop, progress):
+            def waiting(done):
+                progress(done)
                 self.hub.gate.wait(10)
-            blocks.append(1)
-            return real(stream, count, stop)
+            real(source, out, total, stop, waiting)
 
         for patch in (mock.patch.object(breeze_models, "clone_file", return_value=False),
-                      mock.patch.object(transfer, "read", read)):
+                      mock.patch.object(transfer, "copy_blocks", copy)):
             patch.start()
             self.addCleanup(patch.stop)
 

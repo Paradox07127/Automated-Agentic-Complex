@@ -1,8 +1,33 @@
-"""The TTS engine interface: SpeechRelay asks an engine for each clause and relays what its stream yields.
+"""The TTS engine interface: SpeechRelay asks an engine for each clause and relays what its stream yields. An engine has
+synthesize_clause(ClauseRequest) -> ClauseStream and health() -> (ok, the failure code when not ok).
 
 Threads, not asyncio: the relay runs one worker thread per utterance and cuts a stream by closing it."""
 from dataclasses import dataclass
-from typing import Iterator, Protocol
+import http.client
+import threading
+from typing import Iterator
+
+from infra.platform import interrupt_socket
+from voice.reasons_generated import BAD_STREAM, UNREACHABLE
+
+
+@dataclass(frozen=True)
+class EngineInfo:
+    """What the code around a provider's engine asks of it."""
+    local: bool = False  # runs as a process on this machine, so it may synthesize ahead of the reply
+    model: str | None = None  # the model store it runs from: "gsv_base", "breeze_models" or None
+    languages: tuple[str, ...] | None = None  # the voice languages it speaks; None: any
+    breeze: bool = False  # Breeze: speaks from the user's reference clips, takes grouped clauses, reads English itself
+
+
+ENGINE_INFO = {
+    "gsv_cpp": EngineInfo(local=True, model="gsv_base", languages=("ja", "zh")),
+    "breeze_cpp": EngineInfo(local=True, model="breeze_models", languages=("zh", "en"), breeze=True),
+    "breeze_api": EngineInfo(languages=("zh", "en"), breeze=True),
+    "gsv_api": EngineInfo(),
+    "openai_speech": EngineInfo(),
+    "gsv_remote": EngineInfo(),
+}
 
 
 @dataclass(frozen=True)
@@ -48,9 +73,70 @@ class ClauseStream(Iterator[AudioChunk | C2Line]):
         raise NotImplementedError
 
 
-class Engine(Protocol):
-    def synthesize_clause(self, request: ClauseRequest) -> ClauseStream: ...
+class SocketStream(ClauseStream):
+    """A clause read from a socket, which close() shuts down from another thread. A subclass gives _next(), the next
+    item, and _end(error), called when it raised; both run on the reading thread."""
 
-    def health(self) -> tuple[bool, str | None]:
-        """(ok, the failure code when not ok)."""
-        ...
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._closed = False
+        self._busy = False  # a next() is under way
+        self._conn = None
+        self._sock = None  # the connected socket close() shuts down; None while starting or connecting
+
+    def __next__(self):
+        with self._lock:
+            if self._closed:
+                raise StopIteration
+            self._busy = True
+        try:
+            return self._next()
+        except (OSError, http.client.HTTPException) as e:
+            self._end(e)
+            if self._closed:  # close() interrupted the read
+                raise StopIteration from None
+            raise EngineError(UNREACHABLE if isinstance(e, OSError) else BAD_STREAM) from e
+        except BaseException as e:
+            self._end(e)
+            raise
+        finally:
+            with self._lock:
+                self._busy = False
+                closed = self._closed
+            if closed:
+                self._release()
+
+    def _end(self, error):
+        pass
+
+    def close(self):
+        with self._lock:
+            self._closed = True
+            sock, busy = self._sock, self._busy
+        if not busy:
+            self._release()
+        elif sock is not None:
+            try:
+                interrupt_socket(sock)  # unblocks the reading next() at once
+            except OSError:
+                pass
+        return sock is not None
+
+    def _attach(self, sock):
+        """The socket close() shuts down from now on; False once closed."""
+        with self._lock:
+            self._sock = sock
+            return not self._closed
+
+    def _use(self, conn):
+        """conn is the stream's connection from now on; the one before is closed."""
+        with self._lock:
+            previous, self._conn = self._conn, conn
+        if previous is not None:
+            previous.close()
+
+    def _close_conn(self):
+        self._attach(None)
+        self._use(None)
+
+    _release = _close_conn  # what the stream holds, once it is closed and nobody reads it

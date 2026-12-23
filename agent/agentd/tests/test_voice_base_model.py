@@ -13,7 +13,7 @@ import urllib.response
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from voice import base_model  # noqa: E402
+from voice import base_model, transfer  # noqa: E402
 from voice.base_model import BaseModel, load_manifest  # noqa: E402
 from support import link_dir, link_file, serve_in_thread, until  # noqa: E402
 
@@ -96,7 +96,7 @@ class BaseModelTest(unittest.TestCase):
         self.support = Path(tmp.name) / "support"
         self.server = FileServer(self.served)
         self.addCleanup(self.server.stop)
-        backoff = mock.patch.object(base_model, "BACKOFF_S", 0)
+        backoff = mock.patch.object(transfer, "BACKOFF_S", 0)
         backoff.start()
         self.addCleanup(backoff.stop)
         self.blobs = {"model.bin": bytes(range(256)) * 400, "config.json": b'{"sample_rate": 32000}'}
@@ -138,16 +138,17 @@ class BaseModelTest(unittest.TestCase):
         self.assertEqual([p.name for p in model.root.rglob("*.partial")], [])
 
     def test_cancel_mid_download_returns_to_absent_and_the_next_start_resumes(self):
-        chunk = mock.patch.object(base_model, "CHUNK", 1000)
+        chunk = mock.patch.object(transfer, "CHUNK", 1000)
         chunk.start()
         self.addCleanup(chunk.stop)
         cancelled = []
 
-        def progress(done, total):
-            if not cancelled:
-                cancelled.append(done)
+        def progress():
+            if not cancelled and (model.state().fraction or 0) > 0:
+                cancelled.append(True)
                 model.cancel()
-        model = self.model(on_progress=progress)
+        model = self.model()
+        model.on_change = progress
 
         model.start()
 
@@ -253,16 +254,14 @@ class BaseModelTest(unittest.TestCase):
         self.serve("frontend/g2pw/config.py", b"x = 1\n")
         manifest = self.manifest(unpack={"frontend/dic.tar.gz": "frontend/open_jtalk_dic"})
         folder = self.folder("source", {f"downloads/GSV.CPP/{name}": data for name, data in self.blobs.items()})
-        progress, opener = [], NoRequests()
-        model = self.model(manifest, opener=opener, on_progress=lambda done, total: progress.append((done, total)))
+        opener = NoRequests()
+        model = self.model(manifest, opener=opener)
 
         model.start(source=folder)
 
         self.assertEqual(self.finish(model).name, "ready")
         self.assert_files(model)
         self.assertEqual((model.root / "frontend/open_jtalk_dic/sys.dic").read_bytes(), b"dic")
-        total = sum(len(d) for d in self.blobs.values())
-        self.assertEqual(progress[-1], (total, total))
         self.assertEqual((opener.requests, self.server.requests), ([], []))
         self.assertEqual(self.model(manifest).state().name, "ready")
 

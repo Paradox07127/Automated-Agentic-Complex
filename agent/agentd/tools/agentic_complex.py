@@ -119,15 +119,14 @@ def _local(seconds):
 
 def invoke(client, name, args, source):
     """One tool call as (status, answer); times go in and come out as local ISO 8601 strings."""
-    if name == "character_notify":
-        return client.call("POST", "/integration/notify", {"text": args["text"], "source": source})
-    if name == "character_say":
-        return client.call("POST", "/integration/say", {"text": args["text"], "source": source})
+    if name in ("character_notify", "character_say"):
+        return client.call("POST", f"/integration/{name.removeprefix('character_')}",
+                           {"text": args["text"], "source": source})
     if name == "character_motions":
         return client.call("GET", "/integration/motions")
     if name == "character_motion":
         return client.call("POST", "/integration/motion",
-                           {"phrase": args["phrase"], **({"seconds": args["seconds"]} if "seconds" in args else {})})
+                           {key: args[key] for key in ("phrase", "seconds") if key in args})
     if name == "reminder_propose":
         return client.call("POST", "/integration/reminders",
                            {"text": args["text"], "due_at": _timestamp(args["due_at"]), "source": source})
@@ -143,7 +142,7 @@ def invoke(client, name, args, source):
         return status, body
     if name == "memory_propose":
         return client.call("POST", "/integration/memory",
-                           {"text": args["text"], "source": source, **({"kind": args["kind"]} if "kind" in args else {})})
+                           {"source": source, **{key: args[key] for key in ("text", "kind") if key in args}})
     query = {key: _timestamp(args[key]) for key in ("since", "until") if args.get(key)}
     status, body = client.call("GET", "/integration/timeline", query=query)
     if status == 200:
@@ -202,10 +201,7 @@ def serve(client, stream=sys.stdin.buffer, output=sys.stdout):
     serve_stdio(stream, output, handle, MAX_REQUEST)
 
 
-# `agentic-complex install-mcp`: the agentic-complex MCP server's entry in one agent client's user settings.
-#
-# Without --write it changes nothing: it prints the unified diff to stderr and a JSON summary to stdout.
-# Files and formats (checked 2026-11-21):
+# `agentic-complex install-mcp`: the MCP server's entry in one agent client's user settings. Files and formats:
 # - claude: `claude mcp add-json --scope user` writes ~/.claude.json, https://code.claude.com/docs/en/mcp
 # - codex: [mcp_servers.<name>] in ~/.codex/config.toml, https://developers.openai.com/codex/mcp
 # - gemini: mcpServers in ~/.gemini/settings.json, https://geminicli.com/docs/tools/mcp-server/
@@ -276,10 +272,7 @@ def codex_text(old, entry):
 
 
 def codex_removed(old):
-    """config.toml without our table and its subtables, None when it has none; ValueError when removing it would
-    change any other setting."""
-    if NAME not in tomllib.loads(old).get("mcp_servers", {}):
-        return None
+    """config.toml without our table and its subtables; ValueError when removing it would change any other setting."""
     span = _codex_span(old)
     if span is None:
         raise ValueError(f"[mcp_servers.{NAME}] is not a table of its own")
@@ -302,18 +295,6 @@ def json_text(old, entry):
     return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
 
 
-def json_removed(old):
-    """The settings JSON without our mcpServers entry, None when it has none."""
-    data = json.loads(old) if old.strip() else {}
-    if not isinstance(data, dict):
-        raise ValueError("the settings are not an object")
-    servers = data.get("mcpServers")
-    if not isinstance(servers, dict) or NAME not in servers:
-        return None
-    del servers[NAME]
-    return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
-
-
 CLAUDE_TIMEOUT = 30  # seconds `claude mcp remove` may take
 
 
@@ -329,8 +310,7 @@ def _entry(client, old):
 
 
 def ours(entry, bin_dir, state_dir):
-    """Whether a server entry is one `server()` writes for this installation: the shell's launcher in bin_dir (None:
-    no launcher is ours), or this script on this agentd's state dir."""
+    """Whether entry is one `server()` writes for this installation; bin_dir None: no launcher is ours."""
     command, args = entry.get("command"), entry.get("args")
     if not isinstance(command, str) or not isinstance(args, list) or not all(isinstance(a, str) for a in args):
         return False
@@ -345,9 +325,8 @@ def ours(entry, bin_dir, state_dir):
 
 
 def uninstall(client, bin_dir, state_dir):
-    """Remove this installation's MCP server (see `ours`) from one client's user settings; whether it was removed.
-    ValueError (the file is left as it was) when the settings cannot be read, hold another server under our name,
-    changed while being edited, or the claude CLI does not remove it."""
+    """Remove this installation's MCP server from one client's user settings; whether it was there. ValueError, the file
+    left as it was, when that cannot be done safely."""
     path = config_path(client).resolve()
     if not path.exists():
         return False
@@ -371,9 +350,12 @@ def uninstall(client, bin_dir, state_dir):
         if _entry(client, path.read_text(encoding="utf-8")) is not None:
             raise ValueError(f"claude mcp remove left {NAME} in place")
         return True
-    new = codex_removed(old) if client == "codex" else json_removed(old)
-    if new is None:
-        return False
+    if client == "codex":
+        new = codex_removed(old)
+    else:
+        data = json.loads(old)
+        del data["mcpServers"][NAME]
+        new = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
     if path.read_bytes() != original:
         raise ValueError("the settings changed while being edited")
     atomic_write_text(path, new, mode=path.stat().st_mode & 0o777)
@@ -390,16 +372,15 @@ def run(args):
             current = _entry("claude", old)
             wanted = {"type": "stdio", **entry, "env": {}}
             before, after = json.dumps(current, indent=2) + "\n", json.dumps(wanted, indent=2) + "\n"
-            commands = ([["claude", "mcp", "remove", "--scope", "user", NAME]] if current is not None else []) + \
-                [["claude", "mcp", "add-json", "--scope", "user", NAME, json.dumps(wanted)]]
+            commands = [["claude", "mcp", "add-json", "--scope", "user", NAME, json.dumps(wanted)]]
             summary["commands"] = commands
+            if current is not None:
+                commands.insert(0, ["claude", "mcp", "remove", "--scope", "user", NAME])
+        elif args.client == "codex":
+            before, after = old, codex_text(old, entry)
         else:
-            if args.client == "codex":
-                new = codex_text(old, entry)
-            else:
-                new = json_text(old, {"type": "stdio", **entry} if args.client == "cursor" else entry)
-            before, after = old, new
-    except (ValueError, tomllib.TOMLDecodeError) as error:
+            before, after = old, json_text(old, {"type": "stdio", **entry} if args.client == "cursor" else entry)
+    except ValueError as error:
         print(json.dumps({**summary, "error": "unreadable_settings", "detail": str(error)}, ensure_ascii=False))
         return 1
     diff = "".join(difflib.unified_diff(before.splitlines(True), after.splitlines(True), str(path), str(path)))

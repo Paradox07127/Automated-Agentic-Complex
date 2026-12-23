@@ -98,8 +98,4 @@ class Server(Supervisor):
                 raise _Ended(f"server_not_ready{_cause(_output(proc))}", final=True)
             if stop.wait(self.READY_POLL_S):
                 raise _Stopped
-        ready_at.append(time.monotonic())
-        self._set(state=READY, reason=None, url=url)
-        while not stop.wait(self.POLL_S):
-            self._check_exits(procs)
-        raise _Stopped
+        self._watch(stop, procs, ready_at, url)

@@ -14,16 +14,16 @@ from infra.secrets import ModelError
 from voice.providers.base import ClauseRequest
 from voice.providers.gsv_cpp import package_profile, voice_model
 from voice.providers.gsv_remote import GsvRemoteEngine
-from voice.providers.openai_speech import voices
+from voice.providers.openai_speech import OpenAiSpeechEngine, voices
 from voice.reasons_generated import UNREACHABLE, UNSUPPORTED_NO_OPENAI_VOICE
 from voice.references import USER_ID, References
-from voice.speech import EXPIRES_MS, SpeechRelay, endpoint, port
+from voice.speech import EXPIRES_MS, SpeechRelay, endpoint
 from api.views import _incomplete, _is_dir
 from voice import packs
 from voice.tuning import (BREEZE_INSTRUCTIONS, EMOTION_STRENGTH, PROFILE, profiles, reference_audio, request_fields,
                           valid, valid_breeze, wav_reply)
 from voice.voice_provider import ENGINE_INFO, SERVICES, EngineVoice, NoVoice, base_wire, unsupported
-from voice.voice_test import _header_token, check, engine_preview, preview, synthesized, unvoiced_openai
+from voice.voice_test import check, engine_preview, failed, header_token, hello, preview, synthesized
 
 ENSURE_S = 60.0  # seconds a voice tab read waits for an on-demand TTS start, as SpeechRelay._run does
 PREVIEW = ("ok", "reason", "first_audio_ms", "total_ms", "audio_ms", "rtf", "sample_rate", "pcm_base64")
@@ -38,12 +38,6 @@ def started(relay, call, down):
         if relay.ensurer.wait_ready(ENSURE_S):
             result = call()
     return result
-
-
-def relay_url(relay):
-    """The TTS address the relay speaks to."""
-    host = f"[{relay.host}]" if ":" in relay.host else relay.host
-    return f"{relay.scheme}://{host}:{relay.port}{relay.base}"
 
 
 def clause(relay, text, voice, language, tuning, character, package):
@@ -255,10 +249,8 @@ class SpeechMixin:
 
     def _voice_base_retry(self, body):
         """POST /voice/base/retry: download an absent or failed base model again; base_wire after."""
-        base, voice = self.server.gsv_base, self.server.voice
-        if voice.base is base:  # its engine follows the download
-            voice.retry_base()
-        elif base.state().name in ("absent", "failed"):
+        base = self.server.gsv_base
+        if base.state().name in ("absent", "failed"):
             base.start()
         self._base_reply(base)
 
@@ -273,10 +265,8 @@ class SpeechMixin:
         picked; base_wire after."""
         if not _is_dir(body["folder"]):
             return self.json(400, {"error": "invalid_payload"})
-        base, voice = self.server.gsv_base, self.server.voice
-        if voice.base is base:
-            voice.import_base(body["folder"])
-        elif base.state().name in ("absent", "failed"):
+        base = self.server.gsv_base
+        if base.state().name in ("absent", "failed"):
             base.start(source=body["folder"])
         self._base_reply(base)
 
@@ -322,34 +312,35 @@ class SpeechMixin:
                 try:
                     token = self.server.tts_credentials["tts_openai"].get()
                 except ModelError as error:
-                    return self.json(200, {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": str(error)})
-            return self.json(200, unvoiced_openai(url, token))
+                    return self.json(200, failed(str(error)))
+            if not header_token(token):
+                return self.json(200, failed("invalid_token"))
+            reached, reason = OpenAiSpeechEngine(endpoint(url, token), None).health()
+            return self.json(200, failed(UNSUPPORTED_NO_OPENAI_VOICE if reached else reason))
         if relay is None:
             return self.json(503, {"error": "no_tts"})
         if not self.server.character_voice_enabled:
-            return self.json(200, {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": "no_voice"})
+            return self.json(200, failed("no_voice"))
         if "url" not in body:
             engine = relay.engine
             if "token" in body and engine.kind == "remote":  # the token on screen, before it is saved
-                if not _header_token(body["token"]):  # http.client's refusal would quote the whole header
-                    return self.json(200, {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": "invalid_token"})
+                if not header_token(body["token"]):  # http.client's refusal would quote the whole header
+                    return self.json(200, failed("invalid_token"))
                 engine = copy.copy(engine)
                 engine.endpoint = WithToken(relay, body["token"])
             if engine.health()[1] == "base_not_ready":  # the processes start with the clause; only a missing base stops it
-                return self.json(200, {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": "base_not_ready"})
-            hello = {"en": "Hello.", "ja": "こんにちは。"}.get(relay.language, "你好。")
-            return self.json(200, synthesized(engine, clause(relay, hello, relay.character, relay.language,
-                                                             relay.tuning() if relay.tuning else {}, self.server.character,
-                                                             relay.package)))
-        url = body["url"]
+                return self.json(200, failed("base_not_ready"))
+            return self.json(200, synthesized(engine, clause(
+                relay, hello(relay.language), relay.character, relay.language, relay.tuning(), self.server.character,
+                relay.package)))
         try:
-            parts = endpoint(url)
-            own = (parts.scheme, parts.hostname, port(parts)) == \
-                (relay.scheme, relay.host, relay.port)
+            at = endpoint(body["url"])
         except ValueError:
-            own = False
+            return self.json(200, failed("invalid_url"))
         # The saved token goes only to the address it was saved for; another address gets the caller's token or none.
-        self.json(200, check(url, body.get("token", relay.token if own else None), relay.character, relay.language))
+        own = (at.scheme, at.host, at.port) == (relay.scheme, relay.host, relay.port)
+        token = body.get("token", relay.token if own else None)
+        self.json(200, check(at._replace(token=token), relay.character, relay.language))
 
     def _voice_token(self, body):
         """Saves the token of one remote interface: service tts_api, tts_openai or tts_breeze, the lip-sync service
@@ -422,7 +413,7 @@ class SpeechMixin:
         --tts_openai-url with the saved token; [] without either."""
         relay = self.server.speech
         if relay is not None:
-            return voices(relay_url(relay), relay.token)
+            return voices(relay)
         url = self.server.tts_urls.get("tts_openai")
         if url is None:
             return []
@@ -430,7 +421,7 @@ class SpeechMixin:
             token = self.server.tts_credentials["tts_openai"].get()
         except ModelError:  # the voices are listed when the token can be read again
             return []
-        return voices(url, token)
+        return voices(endpoint(url, token))
 
     def _character_voice_put(self, cid):
         """Saves cid's tuning and, when given, her interface voices (null clears one); a change to the on-screen
@@ -472,7 +463,7 @@ class SpeechMixin:
             return self.json(200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": "no_voice"})
         fields = request_fields(body["tuning"])
         if provider == "gsv_remote":  # the lip-sync service previews by its own address
-            return self.json(200, started(relay, lambda: preview(relay_url(relay), relay.token, *voice, text, fields),
+            return self.json(200, started(relay, lambda: preview(relay, *voice, text, fields),
                                            lambda r: r["reason"] in ("unreachable", "timeout")))
         reason = unsupported(bindings, cid)
         if reason is None and ENGINE_INFO[provider].model == "gsv_base" \

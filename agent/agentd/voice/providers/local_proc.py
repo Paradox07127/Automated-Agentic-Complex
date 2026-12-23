@@ -1,23 +1,25 @@
-"""What the supervisors of the local engines' processes share: their states, the Supervisor that starts, watches,
-restarts and stops them, how a run ends, a free loopback port, a process's output since it started, the cause it
-logged, a GET /health, and ending its process group."""
+"""What the supervisors of the local engines' processes share: the Supervisor that starts, watches, restarts and stops
+them, a server's device listing, and a GET /health."""
 import http.client
 import json
 import logging
 import os
+from pathlib import Path
 import socket
 import subprocess
 import threading
 import time
-from urllib.parse import urlsplit
 
-from infra.platform import make_private_dir, new_group_options, open_private_file, release_group, signal_group, \
-    track_group
-from voice.speech import auth_headers, connect
+from infra.platform import (make_private_dir, new_group_options, open_private_file, release_group, signal_group,
+                            track_group)
+from voice.speech import connect, endpoint, get
 
 STARTING, READY, FAILED, STOPPED = "starting", "ready", "failed", "stopped"
 HOST = "127.0.0.1"
 OUT_CAP = 1 << 20  # a process's stdout log is emptied at a start once it is larger
+LIST_S = 30.0  # seconds for a server's --list-devices
+_LISTINGS = {}  # (argv, root) -> its output
+_LISTINGS_LOCK = threading.Lock()
 
 
 class _Ended(Exception):
@@ -35,11 +37,10 @@ class _Stopped(Exception):
 
 def health(url, token, timeout):
     """The JSON object GET <url>/health answers with 200, else None."""
-    server = urlsplit(url)
-    conn = connect(server.scheme, server.hostname, server.port, timeout)
+    server = endpoint(url, token)
+    conn = connect(server, timeout)
     try:
-        conn.request("GET", f"{server.path.rstrip('/')}/health", headers=auth_headers(token))
-        response = conn.getresponse()
+        response = get(conn, server, "/health")
         body = json.loads(response.read()) if response.status == 200 else None
     except (OSError, http.client.HTTPException, ValueError):
         return None
@@ -48,10 +49,31 @@ def health(url, token, timeout):
     return body if isinstance(body, dict) else None
 
 
+def listing(argv, root, env):
+    """The output of argv, a server's --list-devices, run in root/work, None when it timed out or failed; for one argv
+    and root it runs until one listing succeeds. OSError when it cannot be started."""
+    key, name = (tuple(argv), root), Path(argv[0]).name
+    with _LISTINGS_LOCK:
+        if key not in _LISTINGS:
+            for directory in (root, root / "work", root / "tmp"):
+                make_private_dir(directory)
+            try:
+                done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=LIST_S, env=env,
+                                      cwd=root / "work", **new_group_options())
+            except subprocess.TimeoutExpired:
+                logging.getLogger(__name__).warning("%s --list-devices timed out", name)
+                return None
+            if done.returncode != 0:
+                logging.getLogger(__name__).warning("%s --list-devices exited %s", name, done.returncode)
+                return None
+            _LISTINGS[key] = done.stdout.decode("utf-8", "replace")
+        return _LISTINGS[key]
+
+
 class Supervisor:
-    """One supervisor thread that runs a local engine's processes under root, restarts them after a backoff when one
-    exits and fails for good after MAX_CRASHES in a row, until stop(). A subclass names them in logs (NAME) and runs
-    them once in _run; its status is a namedtuple with state, reason, url, token, server_pid and sidecar_pid."""
+    """One thread that runs a local engine's processes under root and restarts them when one exits, until stop(). A
+    subclass names them in logs (NAME) and runs them once in _run; its status is a namedtuple with state, reason, url,
+    token, server_pid and sidecar_pid."""
     NAME = ""
     POLL_S = 0.5
     READY_POLL_S = 0.05  # seconds between /health asks while a process starts
@@ -83,8 +105,7 @@ class Supervisor:
             return None
 
     def start(self):
-        """Starts the supervisor unless it runs, a stop is under way or _held() holds the processes off; returns at
-        once."""
+        """Starts the supervisor unless it runs, a stop is under way or _held(); returns at once."""
         if not self._life.acquire(blocking=False):
             return
         try:
@@ -105,7 +126,7 @@ class Supervisor:
             self._halt()
 
     def close(self):
-        """Stops the processes as stop() does, for good: no start() runs them again."""
+        """stop(), for good: no start() runs them again."""
         with self._life:
             self._closed = True
             self._halt()
@@ -169,6 +190,32 @@ class Supervisor:
         it starts, ready_at the monotonic time all were ready."""
         raise NotImplementedError
 
+    def _await(self, stop, procs, name, port, token, ready, limit):
+        """Returns once /health of the process name on port answers a body for which ready(body); _Ended after limit
+        seconds."""
+        deadline = time.monotonic() + limit
+        while True:
+            self._check_exits(procs)
+            body = health(f"http://{HOST}:{port}", token, self.HEALTH_S)
+            if body is not None and ready(body):
+                return
+            lines = _output(procs[name])
+            # The gsv sidecar listens before it warms up, so a warm-up that died leaves it up and never ready. Python
+            # logs a thread that ended in an exception as 'Exception in thread <name>:' and its traceback.
+            died = next((i for i, line in enumerate(lines) if line.startswith("Exception in thread ")), None)
+            if time.monotonic() >= deadline or died is not None and _exception(lines[died:]) is not None:
+                raise _Ended(f"{name}_not_ready{_cause(lines)}", final=True)
+            if stop.wait(self.READY_POLL_S):
+                raise _Stopped
+
+    def _watch(self, stop, procs, ready_at, url, token=None):
+        """The rest of a run whose processes are ready, serving at url."""
+        ready_at.append(time.monotonic())
+        self._set(state=READY, reason=None, url=url, token=token)
+        while not stop.wait(self.POLL_S):
+            self._check_exits(procs)
+        raise _Stopped
+
     def _spawn(self, name, argv, env):
         """The process of argv, run in root/work with env, its output appended to root/logs/<name>.out."""
         out = self.root / "logs" / f"{name}.out"
@@ -219,7 +266,7 @@ def _output(proc):
 
 def _exception(lines):
     """The exception line ('ModuleNotFoundError: No module named ...') of the last traceback in lines, None without
-    one: the first unindented line after its 'Traceback (most recent call last):'."""
+    one."""
     starts = [i for i, line in enumerate(lines) if line.startswith("Traceback (most recent call last):")]
     if not starts:
         return None

@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Add the agentd approval hook to the user-level Claude Code settings, or take it out.
 
-The one hook is a synchronous Claude Code PermissionRequest hook: Claude waits for the desktop approval card.
-Codex gets no hook; it asks for approvals in its own UI. Only the hook groups this tool owns are added, replaced or
-removed; everything else in the file stays.
+The one hook is a synchronous PermissionRequest hook: Claude waits for the desktop approval card. Everything else in the
+file stays.
 """
 import argparse
 import copy
@@ -36,18 +35,17 @@ def powershell_quote(s):
 
 
 def hook_entry(args):
-    """The approval hook in the shell Claude Code runs it with: sh -c on macOS. On Windows Claude Code runs Git Bash
-    or, without it, PowerShell, so the entry pins PowerShell, where no MSYS path conversion rewrites /hook/claude."""
+    """The approval hook in the shell Claude Code runs it with. On Windows that is Git Bash when it is there, so the
+    entry pins PowerShell, where no MSYS path conversion rewrites /hook/claude."""
     quote = powershell_quote if approval_hooks.WINDOWS else shlex.quote
     program = [args.hook_script] if args.hook_script else [args.python, args.forwarder]
     words = [*map(quote, program), "--endpoint", "/hook/claude", "--timeout", HTTP_TIMEOUT,
              "--url", quote(args.url), "--token-file", quote(args.token_file)]
     if approval_hooks.WINDOWS:
-        hook = {"type": "command", "command": " ".join(["&", *words]), "shell": "powershell"}
-    else:
-        hook = {"type": "command", "command": " ".join(words)}
-    # Claude waits for the card; when the hook fails it goes on to its own permission dialog.
-    return {**hook, "onFailure": "continue", "timeout": HOOK_TIMEOUT}
+        words.insert(0, "&")
+    return {"type": "command", "command": " ".join(words),
+            **({"shell": "powershell"} if approval_hooks.WINDOWS else {}),
+            "onFailure": "continue", "timeout": HOOK_TIMEOUT}  # a failed hook leaves Claude its own permission dialog
 
 
 def load(path):
@@ -65,23 +63,20 @@ def load(path):
 
 
 def install(data, hook, url, path):
-    """Our approval group on PermissionRequest, replacing ours there in place."""
     groups = data.setdefault("hooks", {}).setdefault(approval_hooks.APPROVAL_EVENT, [])
     if not isinstance(groups, list):
         raise Refused(f"{path}: hooks.{approval_hooks.APPROVAL_EVENT} is not a list")
     mine = [i for i, g in enumerate(groups) if approval_hooks.is_approval(approval_hooks.APPROVAL_EVENT, g, url)]
-    if not mine:
-        groups.append({"hooks": [hook]})
-        return
-    groups[mine[0]] = {"hooks": [hook]}
-    for i in reversed(mine[1:]):
+    for i in reversed(mine):
         del groups[i]
+    groups.insert(mine[0] if mine else len(groups), {"hooks": [hook]})
 
 
 def owned(data, url):
+    """{event: our groups} of the settings."""
     hooks = (data or {}).get("hooks") or {}
     return {event: mine for event, groups in hooks.items() if isinstance(groups, list)
-            for mine in [[g for g in groups if approval_hooks.is_approval(event, g, url)]] if mine}
+            and (mine := [g for g in groups if approval_hooks.is_approval(event, g, url)])}
 
 
 def report(path, before, after, url):
@@ -106,23 +101,18 @@ def write(path, data):
 
 
 def disconnect(path, url):
-    """Remove this service's approval hook.
-
-    The UI supplies only a tool name; the server owns this path. A symlink stays a symlink.
-    Return whether the approval hook is installed afterwards, never the file's other settings.
-    """
+    """Remove this service's approval hook; a symlink stays a symlink."""
     path = Path(path).expanduser().resolve()
     original = path.read_bytes() if path.exists() else None
     before = load(path)
     after = copy.deepcopy(before or {})
     approval_hooks.remove_groups(after, lambda event, group: approval_hooks.is_approval(event, group, url))
     if after == (before or {}):
-        return {"installed": False}
+        return
     # Refuse to overwrite settings another application edited during preparation.
     if path.read_bytes() != original:
         raise Refused("hook settings changed; retry after refreshing")
     write(path, after)
-    return {"installed": False}
 
 
 def main(argv=None):

@@ -1,6 +1,5 @@
-"""A character's Breeze reference clips: her package's clips in a language, read only, and the clips the user uploaded,
-each <library>/user/<id>/imports/voice-refs/<ref id>/ with audio.wav (24 kHz mono s16le), original.<ext> (the file as
-given) and ref.json. imports/ outlives a package version, and an exported package leaves it out."""
+"""A character's Breeze reference clips: her package's, read only, and the user's, each
+<library>/user/<id>/imports/voice-refs/<ref id>/ with audio.wav (24 kHz mono s16le), original.<ext> and ref.json."""
 import datetime
 import json
 import os
@@ -77,8 +76,7 @@ def _read_wav(path):
         if frames > LONGEST_S * rate:
             raise Refused("too_long")
         raw = stream.read(frames * align)
-    # Not at module level: numpy slows agentd's start.
-    import numpy as np
+    import numpy as np  # not at module level: it slows agentd's start
     kind = SAMPLES[tag, bits]
     if kind is None:
         b = np.frombuffer(raw, np.uint8).reshape(-1, 3).astype(np.int32)
@@ -130,16 +128,13 @@ class References:
 
     def _package_clips(self, package, language):
         """package's clips in language, each with its default_for and its entry; none for package None."""
-        clips = []
-        if package is not None and self.repository.available(package):
-            found = self.repository.package(package)
-            voice = found.components.get("voice") or {}
-            entry = voice.get("model", {}).get("languages", {}).get(language)
-            for reference in entry["references"] if entry else ():
-                clips.append({"id": reference_id(reference), "name": reference_id(reference), "text": reference["text"],
-                              "source": "package", "default_for": reference.get("default_for", []),
-                              "package": found, "reference": reference})
-        return clips
+        if package is None or not self.repository.available(package):
+            return []
+        found = self.repository.package(package)
+        entry = (found.components.get("voice") or {}).get("model", {}).get("languages", {}).get(language)
+        return [{"id": reference_id(reference), "name": reference_id(reference), "text": reference["text"],
+                 "source": "package", "default_for": reference.get("default_for", []),
+                 "package": found, "reference": reference} for reference in (entry["references"] if entry else ())]
 
     def _clips(self, cid, package, language):
         """Every clip of cid in language, package's first."""
@@ -180,12 +175,10 @@ class References:
         except PackageError:  # not_unpacked: a library kept without unpacked entries
             return None
 
-    def resolver(self):
-        """reference(character, package, language) -> (wav path, text) of her current clip, None without one."""
-        def reference(character, package, language):
-            _, current = self._current(character, self._clips(character, package, language))
-            return None if current is None else self._file(current)
-        return reference
+    def current(self, cid, package, language):
+        """(wav path, text) of cid's current clip, None without one."""
+        _, current = self._current(cid, self._clips(cid, package, language))
+        return None if current is None else self._file(current)
 
     def add(self, cid, path, text, language):
         """The entry of a new clip of cid from the WAV file at path, said as text in language; the file is only read."""
@@ -206,16 +199,7 @@ class References:
                 clip.setsampwidth(2)
                 clip.setframerate(RATE)
                 clip.writeframes(pcm.tobytes())
-            with open(path, "rb") as src, open(stage / ("original" + (Path(path).suffix.lower() or ".wav")), "wb") as dst:
-                copied = 0
-                while True:
-                    block = src.read(65536)
-                    if not block:
-                        break
-                    copied += len(block)
-                    if copied > MAX_FILE_BYTES:
-                        raise Refused("too_long")
-                    dst.write(block)
+            shutil.copyfile(path, stage / ("original" + (Path(path).suffix.lower() or ".wav")))
             ref = {"text": text, "language": language, "name": Path(path).stem,
                    "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="microseconds"),
                    "duration_s": round(len(pcm) / RATE, 3)}

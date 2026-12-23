@@ -651,13 +651,11 @@ class TurnsMixin:
             policy = "clause_end" if source == "proactive" else "immediate"
             language = (self.reply_language_now() if self.character_agent else self.reply_language_code()) \
                 or getattr(self.speech, "language", None)
-            provider = self.speech.engine.provider if self.speech is not None else None
+            breeze = self.speech is not None and ENGINE_INFO[self.speech.engine.provider].breeze
             # Inline sounds reach the voice only where it makes them and the user keeps them on (config.json, read
             # each line); the user reads none of them anywhere.
             splitter = ClauseSplitter(language if language in MIN_CLAUSE else "zh",
-                                      ENGINE_INFO[provider].clauses if provider else "gsv",
-                                      provider in ("breeze_cpp", "breeze_api")
-                                      and saved_switch(self.privacy_config, "voice_inline_sounds"))
+                                      breeze, breeze and saved_switch(self.privacy_config, "voice_inline_sounds"))
             shown_text = Unsounded()
 
             def memory_cut():

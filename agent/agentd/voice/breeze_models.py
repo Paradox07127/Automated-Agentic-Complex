@@ -1,6 +1,6 @@
-"""The Breeze speech models on this machine: the GGUF files breeze_models.json names, downloaded when a route asks from
-Hugging Face or its mirror hf-mirror.com and checked once by sha256, and .gguf files the user imports. Each one is
-<support dir>/voice-models/breeze/<id>/model.gguf; models.json beside them names each one and the current one."""
+"""The Breeze speech models on this machine: the GGUF files breeze_models.json names, downloaded when a route asks, and
+.gguf files the user imports. Each one is <support dir>/voice-models/breeze/<id>/model.gguf; models.json beside them
+names each one and the current one."""
 from dataclasses import dataclass, replace
 import json
 import os
@@ -63,18 +63,16 @@ def _read_index(path):
 
 
 class BreezeModels:
-    """support_dir: where large downloads live. source(): the voice_model_source setting, "huggingface", "hf_mirror"
-    or "auto". on_current(path): called with the current model's file each time it changes, None once there is none.
-    catalog: breeze_models.json's document. opener: a urllib opener. free_space(path): the bytes free there."""
+    """source(): the voice_model_source setting. on_current(path): called with the current model's file each time it
+    changes, None once there is none. catalog: breeze_models.json's document. opener: a urllib opener."""
 
-    def __init__(self, support_dir, source, on_current=None, catalog=None, opener=None, free_space=None):
+    def __init__(self, support_dir, source, on_current=lambda path: None, catalog=None, opener=None):
         self.root = Path(support_dir) / "voice-models" / "breeze"
         self.catalog = catalog or json.loads(CATALOG.read_bytes())
         self._entries = {entry["id"]: entry for entry in self.catalog["models"]}
         self._source = source
         self._on_current = on_current
         self._opener = opener or urllib.request.build_opener()
-        self._free_space = free_space or (lambda path: shutil.disk_usage(path).free)
         self._lock = threading.Lock()  # the job and models.json
         # Held from a change of models.json through its on_current call and a delete's removal, so the callbacks run
         # in the order of the writes and no file goes while a server the callback stops still has it open.
@@ -83,8 +81,7 @@ class BreezeModels:
         self._job = None  # the running download or import, or the last one when it failed
 
     def state(self):
-        """The catalog's models, then the other installed ones, each with its estimated memory cost on this machine;
-        the download job; the current model's id."""
+        """The catalog's models, then the other installed ones; the job; the current model's id."""
         with self._lock:
             index, job = _read_index(self.root / INDEX), self._job
         installed, current = index["models"], index["current"]
@@ -100,7 +97,7 @@ class BreezeModels:
 
     def download(self, model_id):
         """Downloads a catalog model on a background thread; nothing when it is installed. KeyError for an id the
-        catalog lacks, Busy while a download or import runs."""
+        catalog lacks, Busy while a job runs."""
         entry = self._entries[model_id]
         with self._lock:
             if self._worker.running():
@@ -110,15 +107,13 @@ class BreezeModels:
             self._start(Job(model_id, None, 0, entry["bytes"]), self._download, entry)
 
     def cancel(self):
-        """Stops the running download at its next block, its partial kept for the next download to resume (one stopped
-        after its check starts over), or the running import, its partial removed."""
+        """Stops the running download, its partial kept for the next one to resume, or import, its partial removed."""
         with self._lock:
             self._worker.cancel()
 
     def import_file(self, path):
-        """Copies the .gguf file at path into the library on a background thread, leaving the original as it is; the
-        started Job, its id the new model's. ValueError when path is no .gguf file or an empty one, Busy while a download or import
-        runs."""
+        """Copies the .gguf file at path into the library on a background thread; the started Job, its id the new
+        model's. ValueError when path is no .gguf file or an empty one, Busy while a job runs."""
         path = Path(path)
         if path.suffix.lower() != ".gguf" or not path.is_file() or path.stat().st_size == 0:
             raise ValueError(f"{path.name} is not a .gguf file")
@@ -138,12 +133,11 @@ class BreezeModels:
                     raise KeyError(model_id)
                 index["current"] = model_id
                 self._write(index)
-            self._current(self.root / model_id / MODEL_FILE)
+            self._on_current(self.root / model_id / MODEL_FILE)
 
     def delete(self, model_id):
-        """Removes an installed model's folder, then its entry; when it was current, none is from the start, and the
-        server that ran it has stopped before its file goes, as Windows cannot delete a file a process holds open.
-        KeyError when it is not installed; OSError, its entry kept, when a file stays."""
+        """Removes an installed model's folder, once on_current(None) stopped the server that held its file, then its
+        entry. KeyError when it is not installed; OSError, its entry kept, when a file stays."""
         with self._changes:
             with self._lock:
                 index = _read_index(self.root / INDEX)
@@ -154,7 +148,7 @@ class BreezeModels:
                     index["current"] = None
                     self._write(index)
             if was_current:
-                self._current(None)
+                self._on_current(None)
             if os.path.lexists(self.root / model_id):  # a folder removed by hand leaves nothing to remove
                 shutil.rmtree(self.root / model_id)
             with self._lock:
@@ -179,7 +173,7 @@ class BreezeModels:
         partial = folder / (MODEL_FILE + transfer.PARTIAL)
         have = min(transfer.size(partial), entry["bytes"])
         self._update(done=have)
-        if not transfer.enough_space(self._free_space, folder, entry["bytes"] - have):
+        if not transfer.enough_space(folder, entry["bytes"] - have):
             return "disk_space"
         repo, commit = self.catalog["repo"], self.catalog["commit"]
         path = f"{repo}/resolve/{commit}/{entry['file']}"
@@ -187,8 +181,7 @@ class BreezeModels:
         self._update(source=source)
         # True only once the partial holds exactly the catalog's byte count.
         if not transfer.fetch(self._opener, f"{transfer.HF_HOSTS[source]}/{path}", partial, entry["bytes"],
-                              self._worker.stop, lambda done: self._update(done=done), backoff_s=transfer.BACKOFF_S,
-                              chunk=transfer.CHUNK):
+                              self._worker.stop, lambda done: self._update(done=done)):
             return "download"
         self._update(state="verifying")
         if digest(partial) != entry["sha256"]:
@@ -207,7 +200,7 @@ class BreezeModels:
         """None once the .gguf file at path is installed as the job's model, else why it is not; its folder goes
         when the copy does not end."""
         self.root.mkdir(parents=True, exist_ok=True)
-        if not transfer.enough_space(self._free_space, self.root, self._job.total):
+        if not transfer.enough_space(self.root, self._job.total):
             return "disk_space"
         folder = self.root / self._job.id
         folder.mkdir()
@@ -242,15 +235,11 @@ class BreezeModels:
                     index["current"] = entry["id"]
                 self._write(index)
             if first:
-                self._current(self.root / entry["id"] / MODEL_FILE)
+                self._on_current(self.root / entry["id"] / MODEL_FILE)
 
     def _write(self, index):
         atomic_write_json(self.root / INDEX, {"current": index["current"], "models": list(index["models"].values())},
                           indent=1)
-
-    def _current(self, path):
-        if self._on_current is not None:
-            self._on_current(path)
 
     def _update(self, **changes):
         with self._lock:

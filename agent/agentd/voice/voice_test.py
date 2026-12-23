@@ -4,29 +4,29 @@ import http.client
 import json
 import secrets
 import time
-from types import SimpleNamespace
 
 from traces.trace_store import new_trace_id
 from voice.providers.base import EngineError
-from voice.providers.c2_writer import c2_items
-from voice.providers.openai_speech import OpenAiSpeechEngine
-from voice.reasons_generated import BAD_STREAM, EMPTY_STREAM, TIMEOUT, UNREACHABLE, UNSUPPORTED_NO_OPENAI_VOICE
-from voice.speech import (C2_CHANNELS, C2_FORMAT, C2_SCHEMAS, SAMPLE_RATE, connect, endpoint, health, port,
-                          request_stream)
+from voice.providers.c2_writer import C2_CHANNELS, C2_FORMAT, C2_SCHEMAS, SAMPLE_RATE, c2_items
+from voice.reasons_generated import BAD_STREAM, EMPTY_STREAM, TIMEOUT, UNREACHABLE
+from voice.speech import EXPIRES_MS, auth_headers, connect, get, read_capped
 
 MAX_LINE_BYTES = 16 * 1024 * 1024
 MAX_PCM_BYTES = 32 * 1024 * 1024
 
 
-def _result():
-    return {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": None}
+def failed(reason):
+    return {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": reason}
 
 
-def _consume(lines, result, started, chunks=None):
-    """Takes a test clause's C2 lines (decoded JSON, as they come) into result, timed from started: ok once a
-    speech.begin of the C2 format at its rate came first, its audio ran on from sample 0 and a complete counted that
-    audio's samples, at least one; else reason bad_stream, or empty_stream without a line. ValueError for a line out of
-    that order. chunks: a list each audio line's PCM bytes go into."""
+def hello(language):
+    """What a test says."""
+    return {"en": "Hello.", "ja": "こんにちは。"}.get(language, "你好。")
+
+
+def _consume(lines, result, started, chunks):
+    """Takes a test clause's C2 lines into result, timed from started, and each audio line's PCM bytes into the list
+    chunks: ok once a whole stream with audio came. ValueError for a line out of order."""
     first, samples = True, 0
     for line in lines:
         if not isinstance(line, dict):
@@ -51,8 +51,7 @@ def _consume(lines, result, started, chunks=None):
             pcm = base64.b64decode(pcm, validate=True)
             if len(pcm) != 2 * line["samples"]:
                 raise ValueError
-            if chunks is not None:
-                chunks.append(pcm)
+            chunks.append(pcm)
             if result["first_audio_ms"] is None:
                 result["first_audio_ms"] = int((time.monotonic() - started) * 1000)
             samples += line["samples"]
@@ -74,48 +73,38 @@ def _lines(response):
         yield json.loads(raw)
 
 
-def _header_token(token):
+def header_token(token):
     """Whether token can go in an Authorization header as it is: None or printable ASCII. http.client's refusal of
     anything else quotes the whole header."""
     return token is None or token.isascii() and token.isprintable()
 
 
-def check(url, token, character, language, timeout=30, text=None, fields=None, chunks=None):
-    """_consume()'s result for one test clause POST <url>/speech_stream answers after GET <url>/health, without an
-    engine: text: what to say, a short test sentence by default; fields: more speech_stream body fields; chunks: as
-    _consume's. Reason invalid_token, and nothing sent, for a token _header_token refuses."""
-    result = _result()
-    try:
-        parts = endpoint(url)
-        tts_port = port(parts)
-    except ValueError:
-        result["reason"] = "invalid_url"
-        return result
-    if not _header_token(token):
-        result["reason"] = "invalid_token"
-        return result
-    base = parts.path.rstrip("/")
+def check(at, character, language, timeout=30, text=None, fields=None, chunks=None):
+    """_consume()'s result for one test clause of the lip-sync service at the Endpoint or relay at; fields: more
+    speech_stream body fields. Nothing is sent for a token header_token refuses."""
+    if not header_token(at.token):
+        return failed("invalid_token")
+    result = failed(None)
     utterance_id = secrets.token_hex(6)
-    text = text or {"en": "Hello.", "ja": "こんにちは。"}.get(language, "你好。")
-    body = json.dumps({"character": character, "language": language, "text": text, **(fields or {}),
+    body = json.dumps({"character": character, "language": language, "text": text or hello(language), **(fields or {}),
                        "accelerated": True,
                        "session_epoch": str(int(time.time())), "turn_id": secrets.token_hex(6),
-                       "speech_id": secrets.token_hex(6), "expires_at_ms": int(time.time() * 1000) + 120_000,
+                       "speech_id": secrets.token_hex(6), "expires_at_ms": int(time.time() * 1000) + EXPIRES_MS,
                        "utterance_id": utterance_id, "clause_id": f"{utterance_id}.c0", "clause_index": 0,
                        "spoken_text_revision": 1, "voice_profile_id": f"{character}.{language}.default",
                        "interrupt_policy": "immediate", "turn_generation": 0, "trace_id": new_trace_id()}).encode()
-    conn = connect(parts.scheme, parts.hostname, tts_port, timeout)
+    conn = connect(at, timeout)
     try:
-        status = health(conn, base, token)
-        if status != 200:
-            result["reason"] = f"http_{status}"
-            return result
-        started = time.monotonic()
-        response = request_stream(conn, base, token, body)
+        response = get(conn, at, "/health")
+        if response.status == 200:
+            read_capped(response)  # so conn can carry the next request
+            started = time.monotonic()
+            conn.request("POST", f"{at.base}/speech_stream", body,
+                         {"Content-Type": "application/json", **auth_headers(at.token)})
+            response = conn.getresponse()
         if response.status != 200:
-            result["reason"] = f"http_{response.status}"
-            return result
-        _consume(_lines(response), result, started, chunks)
+            return failed(f"http_{response.status}")
+        _consume(_lines(response), result, started, [] if chunks is None else chunks)
     except TimeoutError:
         result["reason"] = TIMEOUT
     except OSError:
@@ -127,33 +116,13 @@ def check(url, token, character, language, timeout=30, text=None, fields=None, c
     return result
 
 
-def unvoiced_openai(url, token):
-    """_result() of the OpenAI-compatible service at url while no voice of hers is chosen there, by its GET /v1/models:
-    reason unsupported:no_openai_voice on 200, else the probe's (http_<status>, unreachable, bad_response);
-    invalid_url for an unusable address, invalid_token as check's."""
-    result = _result()
-    try:
-        parts = endpoint(url)
-        at = SimpleNamespace(scheme=parts.scheme, host=parts.hostname, port=port(parts), base=parts.path.rstrip("/"),
-                             token=token)
-    except ValueError:
-        result["reason"] = "invalid_url"
-        return result
-    if not _header_token(token):
-        result["reason"] = "invalid_token"
-        return result
-    reached, reason = OpenAiSpeechEngine(at, None).health()
-    result["reason"] = UNSUPPORTED_NO_OPENAI_VOICE if reached else reason
-    return result
-
-
 def synthesized(engine, request, chunks=None):
-    """_consume()'s result for request synthesized by engine, whose stream is closed after; chunks: as _consume's."""
-    result = _result()
+    """_consume()'s result for request synthesized by engine."""
+    result = failed(None)
     started = time.monotonic()
     stream = engine.synthesize_clause(request)
     try:
-        _consume((item.line for item in c2_items(stream, request, engine)), result, started, chunks)
+        _consume(c2_items(stream, request, engine), result, started, [] if chunks is None else chunks)
     except EngineError as e:
         result["reason"] = e.code
     except (ValueError, KeyError):
@@ -164,18 +133,17 @@ def synthesized(engine, request, chunks=None):
 
 
 def engine_preview(engine, request):
-    """synthesized() of request plus the whole PCM, its length, rate and real-time factor, as preview() answers."""
     chunks = []
     return _with_audio(synthesized(engine, request, chunks), chunks)
 
 
-def preview(url, token, character, language, text, fields):
-    """check() of text with the tuning's request fields, plus the whole PCM, its length, rate and real-time factor."""
+def preview(at, character, language, text, fields):
     chunks = []
-    return _with_audio(check(url, token, character, language, text=text, fields=fields, chunks=chunks), chunks)
+    return _with_audio(check(at, character, language, text=text, fields=fields, chunks=chunks), chunks)
 
 
 def _with_audio(result, chunks):
+    """result plus the whole PCM, its length, rate and real-time factor."""
     pcm = b"".join(chunks) if result["ok"] else None
     audio_ms = None if pcm is None else len(pcm) * 1000 // (2 * SAMPLE_RATE)
     return {**result, "audio_ms": audio_ms, "rtf": round(result["total_ms"] / audio_ms, 2) if audio_ms else None,

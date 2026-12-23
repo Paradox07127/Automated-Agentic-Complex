@@ -404,10 +404,9 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     knowledge = controller.knowledge(temporary=not trace.get("remember", True))
     knowledge.lore = mouth.lore
     profile = knowledge.call("personal_profile", {"limit": PROFILE_LIMIT, "max_chars": PROFILE_CHARS}).get("items", [])
-    sounds = server.speech is not None and server.speech.engine.provider in ("breeze_cpp", "breeze_api") \
-        and saved_switch(server.privacy_config, "voice_inline_sounds")
-    spoken_zh = server.speech is not None and not server.muted \
-        and ENGINE_INFO[server.speech.engine.provider].shaper == "spoken_zh"
+    breeze = server.speech is not None and ENGINE_INFO[server.speech.engine.provider].breeze
+    sounds = breeze and saved_switch(server.privacy_config, "voice_inline_sounds")
+    spoken_zh = server.speech is not None and not server.muted and not breeze
     system = render_persona(card, motion, phrases, embodied=embodied, own_model=own_model,
                             sounds=controller.reply_language.current(setting) if sounds else None, spoken_zh=spoken_zh) + \
         ("" if mode == "embodied_only" else "\n\n" + PERSONAL_INSTRUCTIONS) + \

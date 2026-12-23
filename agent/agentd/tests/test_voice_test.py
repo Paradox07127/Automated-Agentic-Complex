@@ -15,7 +15,7 @@ from support import serve_in_thread  # noqa: E402
 from api.handler import Handler  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from test_openai_speech_engine import FakeService  # noqa: E402
-from voice.speech import SpeechRelay  # noqa: E402
+from voice.speech import SpeechRelay, endpoint  # noqa: E402
 from voice.voice_provider import make_provider  # noqa: E402
 from voice.voice_test import check  # noqa: E402
 
@@ -104,7 +104,7 @@ class TypedTokenRouteTest(Case):
 
     def test_a_service_that_does_not_answer_ends_as_a_timeout(self):
         self.tts.blocked = True
-        self.assertEqual(check(self.tts.url, "token", "voice_a", "zh", timeout=.05),
+        self.assertEqual(check(endpoint(self.tts.url, "token"), "voice_a", "zh", timeout=.05),
                          {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": "timeout"})
 
 
@@ -139,7 +139,7 @@ class OpenAiRouteTest(Case):
                     self.assertEqual(reply, (200, {"ok": False, "first_audio_ms": None, "total_ms": None,
                                                    "reason": "invalid_token"}))
                     self.assertNotIn(secret, json.dumps(reply, ensure_ascii=False) + stderr.getvalue())
-        self.assertEqual(check(self.url, f"sk-abc\n{secret}", "voice_a", "zh")["reason"], "invalid_token")
+        self.assertEqual(check(endpoint(self.url, f"sk-abc\n{secret}"), "voice_a", "zh")["reason"], "invalid_token")
         self.assertEqual(self.service.requests, [])
 
     def test_the_saved_key_does_not_go_to_another_address(self):

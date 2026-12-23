@@ -555,14 +555,14 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             return self.json(503, {"error": "hook_file_unavailable", "detail": self._hook_detail("hook_file_unavailable")})
         try:
             with self.server._hook_edit_lock:
-                result = install_hooks.disconnect(hook_file, f"http://127.0.0.1:{self.server.server_port}")
+                install_hooks.disconnect(hook_file, f"http://127.0.0.1:{self.server.server_port}")
                 self.server._hook_installed.pop(hook_file, None)
         except install_hooks.Refused:
             return self.json(409, {"error": "hook_settings_unreadable_or_changed",
                                     "detail": self._hook_detail("hook_settings_unreadable_or_changed")})
         except OSError:
             return self.json(500, {"error": "hook_settings_write_failed", "detail": self._hook_detail("hook_settings_write_failed")})
-        return self.json(200, {"target": target, **result})
+        return self.json(200, {"target": target, "installed": False})
 
     def _hook_detail(self, error):
         return localized(HOOK_DETAILS, self.server.reply_language_code())[error]

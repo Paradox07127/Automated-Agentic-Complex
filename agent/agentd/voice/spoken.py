@@ -1,14 +1,8 @@
 """Rewrites a clause for a Chinese voice into text it reads better than the written one; each rule here read fewer words
-wrong than leaving the text to the TTS frontend. The frontend reads English words through English G2P, which this
-Chinese-trained voice reads badly, so words in WORDS become Chinese (unless the Chinese the entry ends with already follows
-the word, as in GitHub 仓库), all-caps words and single letters are spelled with Chinese letter names, digits beside
-letters are read one by one, - and . inside a word are read out and any other word stays as written. A number with a unit
-or a currency sign gets the Chinese unit, a file name loses its extension, °C becomes ℃, card suits and stars
-are read and other emoji go; a lone * between blanks or letters is 乘 and the # of C# is read. The TTS server
-cuts a clause at every : and . before the frontend sees it (gsv.cpp svc_core.h is_punct), digits on both sides too, so
-times and decimals are spelled out here. Other digits, dates, % and ℃ the frontend reads correctly, so they stay.
-spoken_breeze is the same without the English rewriting, for a voice that reads English words and spells letters itself:
-every letter stays as written, and only a word with a digit has its digits and separators read out."""
+wrong than leaving the text to the TTS frontend, which reads other digits, dates, % and ℃ correctly. The TTS server cuts
+a clause at every : and . before the frontend sees it (gsv.cpp svc_core.h is_punct), digits on both sides too, so times
+and decimals are spelled out here. spoken_breeze is the same without the English rewriting, for a voice that reads
+English words and spells letters itself."""
 import re
 
 WORDS = {  # lower case, separators removed
@@ -46,22 +40,20 @@ _DECADE = re.compile(r"(?<![A-Za-z0-9.])(['’]?)(\d{3}0|\d0)s(?![A-Za-z])")
 _TIMER_AFTER = re.compile(r"\s?(?:(?i:timeout|delay|wait|timer|interval|countdown)(?![a-z])|超时|延迟|等待|倒计时)")
 _MUSIC_AFTER = re.compile(r"\s?(?:(?i:music|songs?|(?:rock|pop(?![- ]?up)|jazz|style|fashion)(?![a-z]))"
                           r"|的?(?:歌|音乐|摇滚|流行|风格)|の(?:音楽|曲|歌))")
-_SECONDS_AFTER = re.compile(r"\s?(?:(?i:timeout|delay|wait|timer|interval|countdown|cooldown|later|ago|left|remaining"
-                            r"|long|each|per|max|tops)(?![a-z])|超时|延迟|等待|倒计时|后|之后|以后|过后|内|之内|以内|左右"
-                            r"|上下|就|才|再|一次|一下|以上|以下|後|待|の(?:動画|待ち|タイマー|遅延|間隔|CM)"
+_SECONDS_AFTER = re.compile(r"\s?(?:(?i:cooldown|later|ago|left|remaining|long|each|per|max|tops)(?![a-z])"
+                            r"|后|之后|以后|过后|内|之内|以内|左右|上下|就|才|再|一次|一下|以上|以下|後|待|の(?:動画|待ち|タイマー|遅延|間隔|CM)"
                             r"|的(?:视频|短视频|短片|片子|广告|片段|录音|语音|音频|延迟|间隔|倒计时|冷却|超时|等待|时长|时间|休息"
                             r"|停顿|空档|缓冲|曝光|长度|片头|开场|冲刺|热身|拉伸|训练|运动|憋气))")
 _SECONDS_BEFORE = re.compile(r"(?:等|等待|等了|等上|过|再|跑了|跑|跑步|用了|用|花了|花|耗时|只要|需要|要|大概|大约|约|最多|至少"
                              r"|超过|不到|每|每隔|隔|倒计时|超时|延迟|间隔|持续|时长|计时|停|休息|坚持|还剩|剩|快进|跳过|前|给我"
                              r"|冷却|开场|仅|只|才|就|(?i:\b(?:in|after|for|every|wait|within|takes?|took|about|around|under"
                              r"|over|than|only|just|another|next|last|of|at))|[~≈+]|\d\s?(?:h|m|min))\s?$")
-_DECADE_AFTER = re.compile(r"\s?(?:(?i:music|songs?|(?:rock|pop(?![- ]?up)|jazz|style|fashion|movies?|films?|cinema|kids"
-                           r"|nostalgia|anime|cartoons?|hip[- ]?hop|r&b|grunge|disco|punk|tv|television|sitcoms?|shows?"
-                           r"|bands?|hits|vibes?|aesthetics?|icons?|classics?|culture|trends?|clothes|clothing|outfits?|era"
-                           r"|generation|childhood)(?![a-z]))"
-                           r"|的?(?:歌|音乐|摇滚|流行|风格|电影|港片|老歌|金曲|动画|动漫|漫画|电视剧|日剧|韩剧|美剧|港剧|偶像|明星|文化|审美|时尚"
+_DECADE_AFTER = re.compile(r"\s?(?:(?i:(?:movies?|films?|cinema|kids|nostalgia|anime|cartoons?|hip[- ]?hop|r&b|grunge"
+                           r"|disco|punk|tv|television|sitcoms?|shows?|bands?|hits|vibes?|aesthetics?|icons?|classics?"
+                           r"|culture|trends?|clothes|clothing|outfits?|era|generation|childhood)(?![a-z]))"
+                           r"|的?(?:电影|港片|老歌|金曲|动画|动漫|漫画|电视剧|日剧|韩剧|美剧|港剧|偶像|明星|文化|审美|时尚"
                            r"|服装|穿搭|发型|复古|怀旧|经典|游戏|歌手|乐队|港风|爵士|迪斯科|朋克|嘻哈|那会儿|那时候|时期|出生)"
-                           r"|の(?:音楽|曲|歌|映画|アニメ|ドラマ|ファッション|アイドル|ゲーム)|っぽい)")
+                           r"|の(?:映画|アニメ|ドラマ|ファッション|アイドル|ゲーム)|っぽい)")
 _DECADE_BEFORE = re.compile(r"(?i:\b(?:the|late|early|mid))[\s-]$")
 _JOINED = re.compile(r"\s*(?:和|与|跟|或|及|到|至|、|/|,|，|-|–|&|(?i:and|or|to))\s*")
 _UNIT = re.compile(r"(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)\s?(" + "|".join(sorted(UNITS, key=len, reverse=True))
@@ -84,10 +76,6 @@ def spoken_zh(written):
 
 def spoken_breeze(written):
     return _shaped(written, _breeze_token, " sharp")
-
-
-# EngineInfo.shaper -> its function
-SHAPERS = {"spoken_zh": spoken_zh, "breeze": spoken_breeze}
 
 
 def _shaped(written, token, sharp):
@@ -133,9 +121,6 @@ def _decades(text):
                     0 <= j < len(found) and decade[j] and _JOINED.fullmatch(text[found[min(i, j)].end():found[max(i, j)].start()])
                     for j in (i - 1, i + 1)):
                 decade[i] = changed = True
-    for i, m in enumerate(found):
-        if decade[i] is None:
-            decade[i] = False  # nothing beside it names a decade: seconds
     for m, named in zip(reversed(found), reversed(decade)):
         if named:
             text = text[:m.start()] + m[2] + "年代" + text[m.end():]
