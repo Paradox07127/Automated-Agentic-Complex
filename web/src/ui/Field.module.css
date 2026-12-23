@@ -72,6 +72,10 @@
   line-height: 16px;
 }
 
+.field[data-size='inline'] .box {
+  height: var(--ef-h-key-sm);
+}
+
 /* Capsule look (the game's input capsule): no rim, a light face, the key shadow straight below; 30 high at md, 27 at sm. */
 .field[data-look='capsule'] .box {
   border-color: transparent;

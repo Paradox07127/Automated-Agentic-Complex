@@ -246,15 +246,27 @@ button.hit:focus-visible {
   width: 40px;
 }
 
-/* 语音: the name 72 wide, the line filling the row at 13 px, 已缓存 faint at the end. */
+/* 语音: the name 72 wide, the line filling the row at 13 px over up to two lines, 已缓存 faint at the end. */
 .row[data-kind='voice'] .title {
   width: 72px;
 }
 
 .row[data-kind='voice'] .sub {
+  display: -webkit-box;
   flex: 1;
+  padding-block: var(--ef-sp-6);
   color: var(--ef-k-w72);
   font-size: var(--ef-fs-body);
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* A two-line row keeps its lead the row's full height. */
+.row[data-kind='voice'] .lead {
+  align-self: stretch;
+  height: auto;
+  min-height: var(--dr-h);
 }
 
 .row[data-kind='voice'][data-selected] .sub {

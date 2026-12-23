@@ -76,7 +76,7 @@
   align-items: center;
   gap: 6px;
   min-width: 132px;
-  height: 34px;
+  height: var(--ef-h-key-sm);
   padding: 0 10px;
   border-radius: 4px;
   background: var(--ef-slab);

@@ -10,6 +10,8 @@ import { runtimeView, useSettings, type RuntimeView } from '../../src/pages/sett
 import type { Native } from '../../src/pages/settings/native';
 import { AboutGroup } from '../../src/pages/settings/groups/About';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
+import { HotkeyRow, KeysGroup, useHotkeyRecorder } from '../../src/pages/settings/groups/Keys';
+import { SRowCompactScope } from '../../src/ui';
 import { FeatureList } from '../../src/pages/features/List';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
 import { Band } from '../../src/pages/settings/Band';
@@ -259,6 +261,40 @@ describe('settings › 启动与关于', () => {
     } finally {
       await act(() => i18n.changeLanguage('zh-Hans'));
     }
+  });
+
+  it('keeps every key in a row of 关于 and 按键 at the 27 px inline height, so those rows are 44 high like their neighbours', () => {
+    const { container } = render(
+      <Harness>
+        <AboutGroup />
+        <KeysGroup />
+        <DataSections />
+      </Harness>,
+    );
+    const sizes = (row: string) => [...container.querySelectorAll<HTMLElement>(`[data-row="${row}"] [data-stub="Btn"]`)].map((b) => b.dataset.size);
+    for (const row of ['update', 'copydiag', 'logdir', 'onb', 'fonts', 'agentd', 'devparams', 'reset', 'hk_quick', 'feature-voice', 'datadir', 'delall']) {
+      expect(sizes(row).length, row).toBeGreaterThan(0);
+      expect(sizes(row), row).toEqual(sizes(row).map(() => 'sm'));
+    }
+    expect(sizes('hk_quick')).toHaveLength(2);
+  });
+
+  it('leaves a global key row in the feature details column at the column\'s xs keys', () => {
+    const CompactKeys = () => {
+      const rec = useHotkeyRecorder();
+      return (
+        <SRowCompactScope>
+          <HotkeyRow id="hk_quick" rec={rec} />
+        </SRowCompactScope>
+      );
+    };
+    const { container } = render(
+      <Harness>
+        <CompactKeys />
+      </Harness>,
+    );
+    const sizes = [...container.querySelectorAll<HTMLElement>('[data-row="hk_quick"] [data-stub="Btn"]')].map((b) => b.dataset.size);
+    expect(sizes).toEqual(['xs', 'xs']);
   });
 });
 

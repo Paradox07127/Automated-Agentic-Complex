@@ -5,7 +5,7 @@ import { getBridge, type BridgeError, type HotkeyCheck } from '../../../bridge';
 import { hotkeyInvalidText, hotkeyText, inputSwitchClashText, keyText, pttDescText, shellPlatform } from '../../../bridge/platformText';
 import { pluginKey } from '../../../shell/plugins';
 import { useSettings } from '../ctx';
-import { Btn, Kbd } from '../../../ui';
+import { Btn, Kbd, useCompact } from '../../../ui';
 import { FeatureJumpRow } from '../FeatureJumpRow';
 import { KeyCell } from '../kit';
 import { cardOf, labelOf, useRowShown } from '../registry';
@@ -137,6 +137,8 @@ export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
   // Only the shell's status names the refused key (a refused key reads as none); it marks one refused for want of Input Monitoring.
   const noListen = native?.statusActions?.[h.id]?.includes('open_permissions') === true;
   const why = noListen ? t('keys.noInputMonitoring') : null;
+  // 27 px like the settings row's other inline keys; the narrow column's own default (xs) where the row is compact.
+  const key = useCompact() ? undefined : 'sm';
   return (
     <SetRow
       id={h.id}
@@ -149,11 +151,12 @@ export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
         <>
           <KeyCell keys={unset ? undefined : capsOf(hotkeyText(combo))} none={unset} warn={clash} recording={recording === h.id} />
           {clash && (
-            <Btn disabled={ro || recording !== null} onClick={() => void use(h.id, label, INPUT_SWITCH_FIX)}>
+            <Btn size={key} disabled={ro || recording !== null} onClick={() => void use(h.id, label, INPUT_SWITCH_FIX)}>
               {t('keys.useFix', { combo: hotkeyText(INPUT_SWITCH_FIX) })}
             </Btn>
           )}
           <Btn
+            size={key}
             loading={recording === h.id}
             disabled={ro || noHotkeys || (recording !== null && recording !== h.id)}
             disabledReason={recording ? t('keys.recording') : noHotkeys ? t('keys.noHotkeysShort') : t('keys.readOnly')}
@@ -162,7 +165,7 @@ export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
             {t('keys.change')}
           </Btn>
           {!unset && (
-            <Btn disabled={ro || recording !== null} onClick={() => model.set(h.id, '')}>
+            <Btn size={key} disabled={ro || recording !== null} onClick={() => model.set(h.id, '')}>
               {t('common:actions.clear')}
             </Btn>
           )}

@@ -5640,7 +5640,7 @@ export interface Resources {
       },
       "frame_other": "动作链 · {{count}} 段",
       "frameTimed_other": "动作链 · {{count}} 段 · 约 {{time}}",
-      "chainItem_other": "{{name}} · {{count}} 段",
+      "segCount_other": "{{count}} 段",
       "libLength": "{{n}}s",
       "moreTrig_other": "还有 {{count}} 个",
       "tl": {

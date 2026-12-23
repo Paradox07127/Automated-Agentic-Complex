@@ -169,6 +169,11 @@ describe('Canvas', () => {
     fireEvent.wheel(root, { deltaY: -100, deltaMode: 0, ctrlKey: true, clientX: 400, clientY: 300 });
     expect(viewOf(world).zoom).toBeGreaterThan(1);
   });
+
+  it('keeps a legend set’s rule in the box of the entry it starts, so a wrapped legend never ends a line in a bare rule', () => {
+    const { el } = setup({ legend: [{ mark: 'lit', label: '亮' }, { mark: 'lock', label: '游戏片段', sep: true }] });
+    expect(el('[data-sep]').parentElement!.textContent).toBe('游戏片段');
+  });
 });
 
 describe('missing wires', () => {

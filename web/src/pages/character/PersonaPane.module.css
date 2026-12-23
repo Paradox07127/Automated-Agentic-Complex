@@ -3,6 +3,14 @@
   position: relative;
 }
 
+/* A text field on the card and its row take the card's columns, so every field's text starts at the same x. */
+.field[data-row],
+.field[data-row] > [data-stub='DocRow'] {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
 /* A field's text read whole: pressing it turns it into the box to type in. */
 /* The key reaches 12 px past the words each side and 1.5 / 0.5 px above and below (ink centred, 24 high); the margin takes it
    back, so the words stay in the column. */

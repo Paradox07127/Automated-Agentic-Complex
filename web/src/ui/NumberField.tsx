@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Btn } from './Btn';
-import { Field } from './Field';
+import { Field, type FieldProps } from './Field';
 import { tidy } from './fieldParts';
 import { useControlled } from './useControlled';
 import styles from './NumberField.module.css';
@@ -37,6 +37,8 @@ export interface NumberFieldProps {
   unread?: boolean;
   /** 打开时聚焦输入（「自定义」刚选中时） */
   autoFocus?: boolean;
+  /** 框高，同 Field 的 size */
+  size?: FieldProps['size'];
   /** 禁用 */
   disabled?: boolean;
   /** 禁用原因，框下写 */
@@ -53,7 +55,7 @@ function parse(text: string): number {
   return Number(t.replace(/,/g, ''));
 }
 
-export function NumberField({ label, value, min = -Infinity, max = Infinity, step = 1, int, nullable, prefix, unit, format, snap, freeInput, unread, autoFocus, disabled, disabledReason, onChange }: NumberFieldProps) {
+export function NumberField({ label, value, min = -Infinity, max = Infinity, step = 1, int, nullable, prefix, unit, format, snap, freeInput, unread, autoFocus, size, disabled, disabledReason, onChange }: NumberFieldProps) {
   const { t } = useTranslation('ui');
   const [shown, set] = useControlled(value == null && unread ? min : value, onChange);
   const [draft, setDraft] = useState<string | null>(null);
@@ -103,6 +105,7 @@ export function NumberField({ label, value, min = -Infinity, max = Infinity, ste
     <span className={styles.num} data-stub="NumberField">
       <Field
         label={label}
+        size={size}
         value={text}
         role="spinbutton"
         inputMode={int ? 'numeric' : 'decimal'}

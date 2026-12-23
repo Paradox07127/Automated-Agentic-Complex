@@ -63,7 +63,7 @@ export function GraphLibrary({ items, onPick }: GraphLibraryProps) {
                   icon={ICON[group]}
                   name={x.name}
                   poses={x.clip && group !== 'imported' && group !== 'generated' ? <Poses from={x.clip.stance?.start} to={x.clip.stance?.end} only={group === 'pose'} /> : undefined}
-                  {...(x.clip?.length_s != null && group !== 'pose' && !x.segs ? { length: t('graph.libLength', { n: Math.round(x.clip.length_s * 10) / 10 }) } : {})}
+                  {...(x.segs ? { length: t('graph.segCount', { count: x.segs }) } : x.clip?.length_s != null && group !== 'pose' ? { length: t('graph.libLength', { n: Math.round(x.clip.length_s * 10) / 10 }) } : {})}
                   {...(!x.pool && group !== 'pose' ? { onDragStart: (e: DragEvent<HTMLButtonElement>) => drag(e, x) } : {})}
                   onClick={() => onPick(x)}
                   data-lib-item={x.id}

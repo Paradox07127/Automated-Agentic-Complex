@@ -19,7 +19,7 @@ export function FeatureJumpRow({ plugin, title, id = `feature-${plugin}`, desc, 
       subtitle={subtitle}
       desc={desc ?? t('featureBoard.jump.desc', { name: labelOf(pluginKey(plugin)) })}
       control={
-        <Btn go onClick={() => goRow(pluginKey(plugin))}>
+        <Btn size="sm" go onClick={() => goRow(pluginKey(plugin))}>
           {t('featureBoard.jump.go')}
         </Btn>
       }

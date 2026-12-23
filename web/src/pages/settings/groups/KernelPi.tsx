@@ -49,7 +49,7 @@ export function WorkspaceRow({ off }: { off?: string }) {
       control={
         <>
           <code className={styles.path}>{workspace ? String(workspace) : defaultWorkspaceText()}</code>
-          <Btn disabled={ro || !caps.nativeFilePicker} disabledReason={!caps.nativeFilePicker ? t('shared.noFilePicker') : t('shared.cantOperate')} onClick={() => void pick()}>
+          <Btn size="sm" disabled={ro || !caps.nativeFilePicker} disabledReason={!caps.nativeFilePicker ? t('shared.noFilePicker') : t('shared.cantOperate')} onClick={() => void pick()}>
             {t('shared.choose')}
           </Btn>
         </>

@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, Fragment, useContext, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatTokens, type RuntimeInfo } from '../../../domain';
 import { kernelBreak, kernelFix, kernelNodes } from '../../../features/kernel';
@@ -150,6 +150,23 @@ export interface StepCell {
 
 const STATE_TAG = { done: 'ok', stop: 'broken', wait: 'idle' } as const;
 
+/** A step value in pieces that wrap whole: each part between │, or the bracketed name that ends a part (the words before it
+ *  wrap as words); each │ ends the piece before it, as a break may fall right after a piece. */
+function valueParts(value: string) {
+  const parts = value.split(' │ ');
+  return parts.map((part, i) => {
+    const bar = i < parts.length - 1 ? '\u00a0│' : '';
+    const [head, name] = part.split(/([（(][^（）()]*[）)])$/);
+    return (
+      <Fragment key={i}>
+        {i > 0 && ' '}
+        {name != null && head}
+        <span className={styles.part}>{(name ?? part) + bar}</span>
+      </Fragment>
+    );
+  });
+}
+
 /**
  * The steps bar: ① who answers, ② account, ③ model, then today's spending against its caps. Each cell says its applied value or why it
  * stops, carries the draft mark while its rows hold one, and opens its section; a stopped cell has its fix.
@@ -183,7 +200,7 @@ export function KernelSteps({ cells, onOpen, anchor }: { cells: StepCell[]; onOp
                 )}
                 <StatusTag state={STATE_TAG[c.state]} label={tr(`engineSteps.state.${c.state}`)} />
               </span>
-              <b className={styles.value}>{c.value}</b>
+              <b className={styles.value}>{valueParts(c.value)}</b>
             </button>
             {c.why != null && <span className={styles.why}>{c.why}</span>}
             {c.acts != null && <span className={styles.acts}>{c.acts}</span>}

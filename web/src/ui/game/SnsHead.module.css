@@ -186,6 +186,15 @@
   cursor: pointer;
 }
 
+/* A MoreKey of any size is this disc: its own size rules weigh more than the one above. */
+.key [data-stub='MoreKey'][data-size] > button {
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  line-height: 1;
+}
+
 :global(html[data-kit]) .key button {
   background: url('/game-ui/kit/btn_004_default_black.png') center / 100% 100% no-repeat;
 }

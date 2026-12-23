@@ -25,6 +25,9 @@ export interface CharCardProps {
   onClick: () => void;
 }
 
+/** What the pages put between the parts of `doing` (the app, then what she does). */
+const DOING_SEP = ' │ ';
+
 export function CharCard({ box, name, en, head, doing, meta, compact, onClick }: CharCardProps) {
   const rect = [[0, 0], [box.width, 0], [box.width, box.height], [0, box.height]] as const;
   const size = compact ? 44 : 56;
@@ -37,14 +40,23 @@ export function CharCard({ box, name, en, head, doing, meta, compact, onClick }:
       <Slab pts={rect} w={box.width} h={box.height} depth={8} tone="dark">
         <span className={styles.charIn}>
           <span className={styles.charHead} aria-hidden="true">
-            <CharacterArt src={head ?? undefined} kind="head" w={size} h={size} />
+            <CharacterArt src={head ?? undefined} name={name} kind="head" w={size} h={size} />
           </span>
           <span className={styles.charText}>
             <b className={styles.charName} title={name}>{name}</b>
             {en !== false && <span className={styles.charEn}>{en || 'Operator'}</span>}
             {doing && (
               <span id={`${id}-doing`} className={styles.charDoing} title={doing}>
-                {doing}
+                {doing.split(DOING_SEP).map((part, i) =>
+                  i === 0 ? (
+                    <span key={i} className={styles.charDoingPart}>{part}</span>
+                  ) : (
+                    <span key={i} className={styles.charDoingMore}>
+                      <span className={styles.charDoingSep}>{DOING_SEP}</span>
+                      <span className={styles.charDoingPart}>{part}</span>
+                    </span>
+                  ),
+                )}
               </span>
             )}
             {meta != null && (

@@ -192,6 +192,11 @@
   white-space: nowrap;
 }
 
+/* In a library row 1 px on top centres the marks on the row: a Chinese or Japanese mark's ink sits high in its box. */
+.lib .pz {
+  padding-top: 1px;
+}
+
 .pz i {
   font-style: normal;
   font-weight: var(--ef-fw-bold);

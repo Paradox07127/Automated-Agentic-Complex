@@ -12,8 +12,8 @@ export interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
   value?: string;
   /** 文字变化 */
   onChange?: (value: string) => void;
-  /** 高 32 / 24，默认 md（SRowCompactScope 里默认 sm） */
-  size?: 'md' | 'sm';
+  /** 高 32 / 24，默认 md（SRowCompactScope 里默认 sm）；inline：设置行里与 27 高的键同高，字同 md */
+  size?: 'md' | 'sm' | 'inline';
   /** 禁用时框下写的原因 */
   disabledReason?: string;
   /** 值不对：红框，aria-invalid */

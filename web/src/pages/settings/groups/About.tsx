@@ -70,7 +70,7 @@ export function AboutGroup() {
         control={
           <>
             {c.toggle('update')}
-            <Btn onClick={() => void bridge.app.action('check_updates').catch(() => model.notify({ message: t('about.update.unsupported'), severity: 'warning' }))}>
+            <Btn size="sm" onClick={() => void bridge.app.action('check_updates').catch(() => model.notify({ message: t('about.update.unsupported'), severity: 'warning' }))}>
               {t('about.update.check')}
             </Btn>
           </>
@@ -83,14 +83,15 @@ export function AboutGroup() {
       </RowSource>
 
       <SetSection title={t('about.troubleshooting')}>
-        <SetRow id="copydiag" title={labelOf('copydiag')} desc={t('about.copyDiag.desc')} control={<Btn onClick={act('copy_diagnostics', 'copydiag', i18next.t('features:fix.copied'), i18next.t('features:fix.copyUnsupported'))}>{t('common:actions.copy')}</Btn>} />
-        <SetRow id="logdir" title={labelOf('logdir')} desc={i18next.t('settings:rowDesc.logdir')} control={<Btn go onClick={act('reveal_logs', 'logdir', t('about.logDir.done'), t('about.logDir.unsupported'))}>{t('common:actions.open')}</Btn>} />
+        <SetRow id="copydiag" title={labelOf('copydiag')} desc={t('about.copyDiag.desc')} control={<Btn size="sm" onClick={act('copy_diagnostics', 'copydiag', i18next.t('features:fix.copied'), i18next.t('features:fix.copyUnsupported'))}>{t('common:actions.copy')}</Btn>} />
+        <SetRow id="logdir" title={labelOf('logdir')} desc={i18next.t('settings:rowDesc.logdir')} control={<Btn size="sm" go onClick={act('reveal_logs', 'logdir', t('about.logDir.done'), t('about.logDir.unsupported'))}>{t('common:actions.open')}</Btn>} />
         <SetRow
           id="onb"
           title={labelOf('onb')}
           desc={i18next.t('settings:rowDesc.onb')}
           control={
             <Btn
+              size="sm"
               go
               onClick={() =>
                 model.ask({
@@ -110,6 +111,7 @@ export function AboutGroup() {
           desc={t('about.fonts.desc')}
           control={
             <Btn
+              size="sm"
               onClick={() =>
                 model.ask({
                   title: t('about.fonts.title'),
@@ -138,17 +140,17 @@ export function AboutGroup() {
             <>
               <StatusTag state={running ? 'ok' : 'broken'} label={running ? (agentd?.pid ? t('about.agentd.runningPid', { pid: agentd.pid }) : t('common:status.running')) : t('common:status.notRunning')} />
               {running && devMode && (
-                <Btn go onClick={() => goPage({ page: 'diag' })}>
+                <Btn size="sm" go onClick={() => goPage({ page: 'diag' })}>
                   {t('about.agentd.goDiag')}
                 </Btn>
               )}
-              <Btn loading={model.restarting} onClick={() => void model.restartBackend()}>
+              <Btn size="sm" loading={model.restarting} onClick={() => void model.restartBackend()}>
                 {t('common:actions.restartBackgroundService')}
               </Btn>
             </>
           }
         />
-        <SetRow id="devparams" title={labelOf('devparams')} desc={t('about.config.desc')} control={<Btn go onClick={act('open_config', 'devparams', t('about.config.done'), t('about.config.unsupported'))}>{t('about.config.open')}</Btn>} />
+        <SetRow id="devparams" title={labelOf('devparams')} desc={t('about.config.desc')} control={<Btn size="sm" go onClick={act('open_config', 'devparams', t('about.config.done'), t('about.config.unsupported'))}>{t('about.config.open')}</Btn>} />
         <ResetRow />
       </SetSection>
     </>

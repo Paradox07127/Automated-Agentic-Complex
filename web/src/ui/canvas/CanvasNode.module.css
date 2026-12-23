@@ -170,9 +170,10 @@
   white-space: nowrap;
 }
 
-/* Ports: a ring on the edge; a toned port is a filled diamond (a pose colour). */
+/* Ports: a ring on the edge; a toned port is a filled diamond (a pose colour). Over the node's content, which an in port precedes. */
 .port {
   position: absolute;
+  z-index: 1;
   width: 9px;
   height: 9px;
   translate: 0 -50%;

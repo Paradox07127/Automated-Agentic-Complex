@@ -83,6 +83,11 @@
   writing-mode: vertical-rl;
 }
 
+/* A Latin word turned on its side reads sideways: it stays level (four letters fit the block with 8 px each side). */
+.row:not(:lang(zh), :lang(ja)) .tp {
+  writing-mode: horizontal-tb;
+}
+
 .row[data-on] .tp {
   background: var(--ef-kit-new);
   color: var(--ef-kit-tag-ink);

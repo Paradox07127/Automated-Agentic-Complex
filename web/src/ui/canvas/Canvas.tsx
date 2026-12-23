@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
 import { Icon } from '../Icon';
 import { useControlled } from '../useControlled';
 import { CanvasGroup, placeFrame, type CanvasGroupProps } from './CanvasGroup';
@@ -112,17 +112,15 @@ function Legend({ items, box }: { items: CanvasLegendItem[]; box: Ref<HTMLDivEle
       {items.map((it) => {
         const shape = SHAPE_MARKS.has(it.mark);
         return (
-          <Fragment key={it.label}>
+          <span key={it.label} className={styles.entry}>
             {it.sep && <i className={styles.sep} data-sep="" />}
-            <span className={styles.entry}>
-              {it.mark === 'lock' ? (
-                <Icon name="lock" size={12} />
-              ) : (
-                <i className={styles.mark} data-mark={shape ? it.mark : 'tone'} data-tone={shape ? it.tone : undefined} style={toneStyle(shape ? it.tone : (it.mark as CanvasTone))} />
-              )}
-              {it.label}
-            </span>
-          </Fragment>
+            {it.mark === 'lock' ? (
+              <Icon name="lock" size={12} />
+            ) : (
+              <i className={styles.mark} data-mark={shape ? it.mark : 'tone'} data-tone={shape ? it.tone : undefined} style={toneStyle(shape ? it.tone : (it.mark as CanvasTone))} />
+            )}
+            {it.label}
+          </span>
         );
       })}
     </div>

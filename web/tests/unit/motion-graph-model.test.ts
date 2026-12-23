@@ -1,12 +1,14 @@
 import { cleanup, render } from '@testing-library/react';
-import type { ReactElement } from 'react';
+import { createElement, type ReactElement } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ChainEdit, MotionOverrides } from '../../src/bridge';
 import i18n from '../../src/i18n';
 import { MOTION_GRAPH } from '../../src/mock/motionGraph';
 import { indexGraph } from '../../src/pages/character/graph/chainPath';
 import { clipName, type ChainRow, type MotionGraph } from '../../src/pages/character/graph/graph';
+import { GraphLibrary } from '../../src/pages/character/graph/GraphLibrary';
 import { canvasOf } from '../../src/pages/character/graph/GraphNodes';
+import { libraryItems } from '../../src/pages/character/graph/library';
 import { chainsOf, layoutView, viewsOf, type GraphLayout, type GraphNode } from '../../src/pages/character/graph/layout';
 import { candidates, packEntries, poolsOf, type Pool } from '../../src/pages/character/graph/pools';
 import { checkGraph } from '../../src/pages/character/graph/problems';
@@ -94,6 +96,16 @@ describe('画布节点', () => {
     cleanup();
     // Standing into a clip that starts seated: it asks for a sit-down.
     expect(at(1)).toContain('拖一段坐下过来');
+  });
+});
+
+describe('片段库', () => {
+  it('shows a chain’s segment count in the length place, so cutting a long name never cuts the count', () => {
+    const items = libraryItems(G0, IX0, POOLS, (x) => x);
+    const { container } = render(createElement(GraphLibrary, { items, onPick: () => {} }));
+    const row = container.querySelector(`[data-lib-item="${PONDER}"]`)!;
+    expect(row.querySelector('[class*="name"]')!.textContent).toBe(clipName(IX0, PONDER));
+    expect(row.querySelector('[class*="len"]')!.textContent).toBe('3 段');
   });
 });
 

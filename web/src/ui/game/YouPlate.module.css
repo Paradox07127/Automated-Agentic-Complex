@@ -59,7 +59,8 @@
   letter-spacing: 0.18em;
 }
 
-/* A long name keeps the line and ends in …; the note stays whole. 22 px: the board's name size (no token). */
+/* The name comes first and ends in … only past the whole line; the note takes what is left and ends in …. 22 px: the board's
+   name size (no token). */
 .who {
   display: flex;
   gap: var(--ef-sp-8);
@@ -69,8 +70,8 @@
 }
 
 .who b {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: none;
+  max-width: 100%;
   overflow: hidden;
   font: var(--ef-fw-medium) var(--ef-fs-22) / 1.1 var(--ef-font-sans);
   white-space: nowrap;
@@ -78,10 +79,13 @@
 }
 
 .who > span {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   color: var(--ef-k-w60);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.2 var(--ef-font-sans);
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .plate[data-none] .who b {

@@ -82,6 +82,7 @@ export function useControls() {
       <Field
         key={`${id}:${String(v(id) ?? '')}`}
         label={label}
+        size="inline"
         placeholder={placeholder}
         defaultValue={String(v(id) ?? '')}
         disabled={lock(id) || dis}
@@ -95,6 +96,7 @@ export function useControls() {
       return (
         <NumberField
           label={labelOf(id)}
+          size="inline"
           value={typeof x === 'number' ? x : null}
           min={o.min}
           max={o.max}

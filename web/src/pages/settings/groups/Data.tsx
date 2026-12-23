@@ -129,6 +129,7 @@ export function DataSections() {
           desc={t('data.datadirDesc')}
           control={
             <Btn
+              size="sm"
               go
               onClick={() =>
                 void bridge.app.action('open_data_folder').then(
@@ -159,7 +160,7 @@ export function DataSections() {
           title={labelOf('delall')}
           desc={i18next.t('settings:outbound.erase.all')}
           control={
-            <Btn variant="danger" tail="del" disabled={groupRo} disabledReason={t('shared.cantOperate')} onClick={wipe}>
+            <Btn variant="danger" size="sm" tail="del" disabled={groupRo} disabledReason={t('shared.cantOperate')} onClick={wipe}>
               {t('data.deleteAllButton')}
             </Btn>
           }
@@ -203,7 +204,7 @@ export function ResetRow() {
       title={labelOf('reset')}
       desc={t('data.reset.desc')}
       control={
-        <Btn disabled={groupRo || !native} disabledReason={t('data.reset.cantReadCurrent')} onClick={reset}>
+        <Btn size="sm" disabled={groupRo || !native} disabledReason={t('data.reset.cantReadCurrent')} onClick={reset}>
           {t('data.reset.button')}
         </Btn>
       }

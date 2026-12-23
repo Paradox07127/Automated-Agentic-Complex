@@ -379,7 +379,7 @@
     },
     "frame_other": "チェーン・{{count}} 段",
     "frameTimed_other": "チェーン・{{count}} 段・約 {{time}}",
-    "chainItem_other": "{{name}}・{{count}} 段",
+    "segCount_other": "{{count}} 段",
     "libLength": "{{n}}s",
     "moreTrig_other": "ほか {{count}} 件",
     "tl": {

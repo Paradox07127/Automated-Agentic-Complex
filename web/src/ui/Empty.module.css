@@ -31,6 +31,8 @@
 
 .title {
   color: var(--ef-text-1);
+  word-break: auto-phrase;
+  text-wrap: pretty;
 }
 
 .desc {

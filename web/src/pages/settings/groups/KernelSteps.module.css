@@ -73,7 +73,15 @@
 .value {
   color: var(--ef-text-1);
   font: var(--ef-fw-semibold) var(--ef-fs-body) / 1.4 var(--ef-font-sans);
-  overflow-wrap: anywhere;
+  /* A Chinese or Japanese word is not split across lines unless it is wider than the cell. */
+  overflow-wrap: break-word;
+  word-break: keep-all;
+}
+
+/* A part of a value, or the bracketed model name ending it: whole on a line, broken only when wider than the cell. */
+.part {
+  display: inline-block;
+  max-width: 100%;
 }
 
 .step[data-state='stop'] .value {

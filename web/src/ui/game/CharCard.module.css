@@ -109,12 +109,36 @@
   color: color-mix(in srgb, var(--ef-g-watch-ink) 70%, transparent);
 }
 
+/* One line high: a part that wraps goes onto a second line that is clipped. */
 .charDoing {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  height: 1.3em;
   overflow: hidden;
   font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.3 var(--ef-font-ui);
   opacity: 0.8;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* │ and the part after it stay on the line only with room for a few letters of it, else they wrap away whole. */
+.charDoingMore {
+  display: flex;
+  flex: 1 1 5em;
+  min-width: 0;
+}
+
+/* Each part is cut short in its own box, so the line never ends in a bare │ …. */
+.charDoingPart {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* pre keeps the spaces round │, which a flex item would drop at its edges. */
+.charDoingSep {
+  flex: none;
+  white-space: pre;
 }
 
 /* Holds the last line only to name it for the card's description; it takes no box. */

@@ -145,3 +145,14 @@ describe('AI 引擎 with the backend down', () => {
     expect(JSON.parse(screen.getByTestId('draft').textContent ?? '{}')).toHaveProperty('svc_llm');
   });
 });
+
+describe('AI 引擎 › one-line rows', () => {
+  it('keeps the limit boxes and 选择 at the 27 px inline height, so a one-line row is 44 high like its neighbours', () => {
+    render(<Harness runtime={pi()} o={{ saved: { runsrc: 'local' } }}><KernelGroup /></Harness>);
+    const boxes = screen.getAllByRole('spinbutton').map((b) => b.closest('[data-stub="Field"]')!.getAttribute('data-size'));
+    const keys = screen.getAllByRole('button', { name: '选择' }).map((b) => b.getAttribute('data-size'));
+    expect(boxes.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(boxes)).toEqual(new Set(['inline']));
+    expect(new Set(keys)).toEqual(new Set(['sm']));
+  });
+});

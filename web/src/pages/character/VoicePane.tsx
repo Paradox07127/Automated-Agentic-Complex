@@ -456,7 +456,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
             {g.lines.map((l) => {
               const on = player.at?.id === l.id;
               return (
-                // The row cuts a long line to one line; the whole line shows on hover.
+                // The row cuts a long line to two lines; the whole line shows on hover.
                 <div key={l.id} className={styles.line} role="listitem" data-line={l.id} data-playing={on || undefined} title={l.text}>
                   <DarkRow
                     kind="voice"

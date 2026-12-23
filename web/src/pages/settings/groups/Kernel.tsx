@@ -493,7 +493,7 @@ function RunSection() {
       control={
         <>
           <code className={styles.path}>{exe ? String(exe) : t('kernel.exe.auto')}</code>
-          <Btn disabled={ro || !caps.nativeFilePicker} disabledReason={!caps.nativeFilePicker ? t('shared.noFilePicker') : t('shared.cantOperate')} onClick={() => void pickExe()}>
+          <Btn size="sm" disabled={ro || !caps.nativeFilePicker} disabledReason={!caps.nativeFilePicker ? t('shared.noFilePicker') : t('shared.cantOperate')} onClick={() => void pickExe()}>
             {t('shared.choose')}
           </Btn>
         </>

@@ -215,6 +215,25 @@ describe('ChatLine', () => {
   });
 });
 
+describe('CharCard', () => {
+  it('each part of what she is doing is its own box, so each is cut short on its own and none is left as a bare │ …', () => {
+    render(<CharCard box={{ width: 300, height: 100 }} name="陈千语" doing="App: Terminal │ Writing code" onClick={() => {}} />);
+    expect(screen.getByText('App: Terminal')).toBeTruthy();
+    expect(screen.getByText('Writing code')).toBeTruthy();
+    expect(screen.getByRole('button', { description: /App: Terminal\s*│\s*Writing code/ })).toBeTruthy();
+  });
+
+  it('keeps each │ in one box with the part after it, so a part with no room goes as a whole and the first is never cut for it', () => {
+    render(<CharCard box={{ width: 300, height: 100 }} name="陈千语" doing="App: Terminal │ Writing code" onClick={() => {}} />);
+    expect(screen.getByText('│').parentElement?.textContent?.trim()).toBe('│ Writing code');
+  });
+
+  it('without head art the portrait shows her name’s first letter, not an empty grey square', () => {
+    const { container } = render(<CharCard box={{ width: 300, height: 100 }} name="陈千语" onClick={() => {}} />);
+    expect(container.querySelector('[data-initial]')?.getAttribute('data-initial')).toBe('陈');
+  });
+});
+
 describe('FitCell', () => {
   afterEach(() => {
     delete (Element.prototype as Partial<Element>).animate;

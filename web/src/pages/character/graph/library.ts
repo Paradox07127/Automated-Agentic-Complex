@@ -1,6 +1,5 @@
 // 片段库: the stances, the clips by where they came from, and the triggers, searched and filtered. MMD dances stay out:
 // they play on the dance page only.
-import i18next from '../../../i18n';
 import type { GraphIndex } from './chainPath';
 import { baseLabel } from './chainPath';
 import { clipName, type GraphClip, type MotionGraph } from './graph';
@@ -45,9 +44,7 @@ export function libraryItems(g: MotionGraph, ix: GraphIndex, pools: Pool[], grou
     ...clips.map((c): LibraryItem => {
       const segs = (g.chains[c.name] ?? []).filter((s) => !ix.bases.has(s.clip)).length;
       const group = c.origin === 'imported' ? 'imported' : c.origin === 'generated' ? 'generated' : 'game';
-      return segs > 1
-        ? { id: c.name, group, name: i18next.t('motions:graph.chainItem', { name: named(c), count: segs }), clip: c, segs }
-        : { id: c.name, group, name: named(c), clip: c };
+      return { id: c.name, group, name: named(c), clip: c, ...(segs > 1 ? { segs } : {}) };
     }),
     ...pools.map((p): LibraryItem => ({ id: `pool:${p.key}`, group: 'trigger', name: triggerName(p, groupTitle), pool: p })),
   ];

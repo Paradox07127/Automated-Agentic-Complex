@@ -9,6 +9,7 @@ import { ApplyBar } from '../../src/pages/settings/ApplyBar';
 import { runtimeView, type RuntimeView } from '../../src/pages/settings/ctx';
 import { runtimeBody } from '../../src/pages/settings/fields';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
+import { KernelSteps } from '../../src/pages/settings/groups/KernelSteps';
 import type { Native } from '../../src/pages/settings/native';
 import { pluginsOn, pluginsReset } from './plugins';
 import { openSteps, SettingsHost } from './settingsHarness';
@@ -241,5 +242,18 @@ describe('settings › 内核 › 模型列表', () => {
     // Goose lists no models: its row keeps the id field and every effort.
     expect((screen.getByRole('textbox', { name: '记忆与日志的模型' }) as HTMLInputElement).value).toBe('goose-model');
     expect(await openOptions('记忆与日志的强度')).toEqual(ALL_EFFORTS);
+  });
+});
+
+describe('settings › 内核 › 步骤栏', () => {
+  it('wraps a step value by whole parts, its bracketed model name in one piece with the │ after it, so no line splits the name or starts with │', () => {
+    render(
+      <SettingsHost>
+        <KernelSteps cells={[{ id: 'model', state: 'done', value: '引擎默认（GPT-6.2-Sol） │ 应用默认' }]} onOpen={() => {}} anchor={(s) => s} />
+      </SettingsHost>,
+    );
+    const value = document.querySelector('[role="listitem"] b')!;
+    expect(value.textContent).toBe('引擎默认（GPT-6.2-Sol）\u00a0│ 应用默认');
+    expect([...value.querySelectorAll('span')].map((s) => s.textContent)).toEqual(['（GPT-6.2-Sol）\u00a0│', '应用默认']);
   });
 });

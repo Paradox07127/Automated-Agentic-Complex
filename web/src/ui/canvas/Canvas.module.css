@@ -142,9 +142,13 @@
   box-shadow: inset 0 0 0 1.5px var(--ef-cv-white);
 }
 
+/* Inside the entry that starts a set, so a wrap never leaves it at a line's end; with the entry's gap it keeps the legend's
+   column gap. */
 .sep {
+  flex: none;
   width: var(--ef-lw-hair);
   height: 12px;
+  margin-right: var(--ef-sp-6);
   background: var(--ef-hud-ink-rail);
 }
 

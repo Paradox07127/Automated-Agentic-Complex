@@ -67,19 +67,23 @@
   white-space: nowrap;
 }
 
+/* The sub line and the reason wrap to a second line before they are cut. */
 .sub {
+  display: -webkit-box;
   overflow: hidden;
   color: color-mix(in srgb, var(--ef-g-watch-ink) 66%, transparent);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / 16px var(--ef-font-num);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  word-break: auto-phrase;
+  text-wrap: pretty;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
-/* The bar at the plate's right end: white, red when failed. */
+/* The bar at the plate's right end: white, red when failed; 8 px clear of the text, which ends at the plate's 16 px padding. */
 .bar {
   position: absolute;
   top: 12px;
-  right: 10px;
+  right: 6px;
   bottom: 12px;
   width: 2px;
   background: color-mix(in srgb, var(--ef-g-watch-ink) 35%, transparent);
@@ -100,11 +104,14 @@
 }
 
 .why {
+  display: -webkit-box;
   overflow: hidden;
   color: var(--ef-text-2);
-  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.4 var(--ef-font-sans);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 17px var(--ef-font-sans);
+  word-break: auto-phrase;
+  text-wrap: pretty;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .acts {
