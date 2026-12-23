@@ -93,8 +93,8 @@ If the network drops, she reconnects once by herself and goes on with unfinished
 | [Collaboration Scope](app:features/liveScope) | “Pointer display” (default); “Current window” sees only the front window; “All displays”. Takes effect the next time you start |
 | [Collaboration Model](app:features/liveModel) | “Realtime 2.1” (default); “Realtime 2.1 Mini” costs less |
 | [Desktop Annotation Style](app:features/liveAppearance) | “Game” (default); “Match page” makes the font and colors close to the content around them. Choose before you start |
-| [Local picture transfer](app:features/liveTransfer) | “Images” (default); “Video”. The model always receives pictures |
-| [Capture limit](app:features/liveRate) | “30 FPS” (default); “60 FPS” uses more of your computer |
+| [Local picture transfer](app:features/liveTransfer) | “Images” (default); “Video”. The model always receives pictures. End the collaboration to change it |
+| [Capture limit](app:features/liveRate) | “30 FPS” (default); “60 FPS” uses more of your computer. End the collaboration to change it |
 
 ## Privacy and cost
 

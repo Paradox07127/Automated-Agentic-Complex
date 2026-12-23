@@ -94,10 +94,11 @@ test('a page may not send the start itself: the route is the host\'s alone', () 
   assert.deepEqual(checked, { ok: false, reply: { status: 0, body: null, error: { code: 'route_class', detail: 'host_only' } } });
 });
 
-test('a restart from a timed-out panel keeps its quality and cannot revive a closed session', async () => {
-  const { entry, calls } = setup();
+test('a restart from a timed-out panel takes the saved quality and cannot revive a closed session', async () => {
+  const { entry, calls, s } = setup();
   let visible = false;
-  const resume = { current: () => visible, fps: 60 as const, video: true };
+  s.quality = { fps: 60, video: true };
+  const resume = { current: () => visible };
   await entry('start', resume);
   assert.deepEqual(calls, []);
   visible = true;

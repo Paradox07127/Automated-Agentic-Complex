@@ -100,7 +100,7 @@ interface PanelServices {
   draftTarget(): Promise<{ pid: number; window_id: number; bounds: Rectangle } | null> | null;
   log(message: string): void;
   withdraw(cause: string): void;
-  restart(scope: 'desktop' | 'window', options: { fps: 30 | 60; video: boolean; current(): boolean }): Promise<void>;
+  restart(scope: 'desktop' | 'window', options: { current(): boolean }): Promise<void>;
 }
 
 export class CollaborationPanel {
@@ -109,7 +109,6 @@ export class CollaborationPanel {
   private standby = false;
   private dictation?: PanelDictation;
   private readonly services: PanelServices;
-  private quality = { fps: 30 as 30 | 60, video: false };
   private sharedVoice = false;
   private receiving = false;
   private rest: 'dormant' | 'waking' | 'reconnecting' | 'awake' = 'awake';
@@ -165,7 +164,6 @@ export class CollaborationPanel {
   }
 
   state(s: CollaborationState) {
-    if (s.on) this.quality = { fps: s.fps, video: s.video };
     if (s.phase === 'paused' && !this.paused) this.pauses++;
     this.paused = s.phase === 'paused';
     if (this.paused) {
@@ -357,7 +355,7 @@ export class CollaborationPanel {
       if (this.standby) {
         if (data.phase === 'restart' && !restarting) {
           restarting = true;
-          void this.services.restart(desktop ? 'desktop' : 'window', { ...this.quality, current })
+          void this.services.restart(desktop ? 'desktop' : 'window', { current })
             .finally(() => {
               restarting = false;
               if (current() && this.standby) this.notice('standby');

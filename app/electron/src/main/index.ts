@@ -924,7 +924,7 @@ const collaboration: CollaborationPanel | null = agentdClient && new Collaborati
     device: () => settingsNow().mic_device as string,
     missing: (locale, model) => pushToTalk?.offerModel(locale, model),
   } : undefined,
-  // The saved scope, not the ended session's.
+  // The saved scope and quality, not the ended session's.
   restart: async (_scope, options) => { await collaborate?.('start', options); },
   withdraw: cause => live?.withdraw(cause),
 });

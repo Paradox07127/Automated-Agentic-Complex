@@ -93,8 +93,8 @@ related: screen-reading, computer-use
 | [协作范围](app:features/liveScope) | 「鼠标所在的屏幕」（默认）；「当前窗口」只看最前面的窗口；「所有屏幕」。下次开始时生效 |
 | [协作模型](app:features/liveModel) | 「Realtime 2.1」（默认）；「Realtime 2.1 Mini」费用较低 |
 | [桌面说明风格](app:features/liveAppearance) | 「游戏风格」（默认）；「融入页面」让字体和颜色接近旁边的内容。开始前选好 |
-| [本机画面传输](app:features/liveTransfer) | 「逐帧图片」（默认）；「视频」。发给模型的都是图片 |
-| [本地采集上限](app:features/liveRate) | 「30 FPS」（默认）；「60 FPS」更占电脑 |
+| [本机画面传输](app:features/liveTransfer) | 「逐帧图片」（默认）；「视频」。发给模型的都是图片。协作结束后才能改 |
+| [本地采集上限](app:features/liveRate) | 「30 FPS」（默认）；「60 FPS」更占电脑。协作结束后才能改 |
 
 ## 隐私与费用
 

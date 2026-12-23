@@ -41,8 +41,8 @@ function problem(code: unknown): SharingIssue {
 export function collaborationEntry(p: Ports) {
   let request: object | null = null;
   const granted = (value: unknown) => value === 'granted' || value === 'notApplicable';
-  /** `options`: a panel's restart keeps its quality and gives `current`, false once that panel is gone. */
-  return async (op: CollaborationAction, options?: { fps: 30 | 60; video: boolean; current(): boolean }): Promise<void> => {
+  /** `current`: a panel's restart is dropped once this says that panel is gone. */
+  return async (op: CollaborationAction, options?: { current(): boolean }): Promise<void> => {
     if (op === 'focus') {
       if (!p.focus()) p.inform('ended');
       return;
@@ -62,7 +62,7 @@ export function collaborationEntry(p: Ports) {
       return true;
     };
     try {
-      const scope = p.scope(), { fps, video } = options ?? p.quality();
+      const scope = p.scope(), { fps, video } = p.quality();
       if (!check()) return;
       const key = await p.client.json('GET', '/live/key');
       if (!check()) return;
