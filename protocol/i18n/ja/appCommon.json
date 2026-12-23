@@ -235,7 +235,8 @@
       "observing": "確認中",
       "executing": "操作中",
       "verifying": "結果を確認中",
-      "paused": "一時停止中"
+      "paused": "一時停止中",
+      "failed": "操作が完了しませんでした"
     },
     "speech": {
       "http_401": "ボイスサービスのトークンが無効です",

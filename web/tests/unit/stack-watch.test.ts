@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { AgenticComplexBridge, StackPayload, StreamEvent } from '../../src/bridge/protocol';
+import type { AgenticComplexBridge, DesktopStackCard, StackPayload, StreamEvent } from '../../src/bridge/protocol';
 import { collapseCard, settleCard, watchStack } from '../../src/bridge/stackCards';
+import i18next from '../../src/i18n';
 
 // The desktop stack a page shows: agentd's cards worded for the page and with its own receipts, then the shell's own; the
 // shell losing agentd drops agentd's; each card's steps go to whoever raised it.
@@ -86,6 +87,16 @@ describe('watchStack', () => {
     answer({ status: 200, body: view([]) });
     await new Promise((r) => setTimeout(r, 0));
     expect(h.ids()).toEqual(['q1']);
+    h.stop();
+  });
+
+  it('passes on the shell\'s computer card whose step was refused, titled 操作未完成', async () => {
+    const h = harness();
+    const refused: DesktopStackCard = { id: 'computer-use', kind: 'notice', variant: 'computer', at: 6, title: i18next.t('appCommon:stack.computerUse.failed'),
+      phase: 'failed', target_app: null, target_title: null, action: '', scopes: [] };
+    h.native({ cards: [refused] });
+    await vi.waitFor(() => expect(h.ids()).toEqual(['a1', 'computer-use']));
+    expect(h.pushes.at(-1)!.cards[1]).toMatchObject({ phase: 'failed', title: '操作未完成' });
     h.stop();
   });
 

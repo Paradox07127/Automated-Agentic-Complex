@@ -28,7 +28,8 @@ export type DropItem = { kind: 'file'; path: string; name: string; handle: strin
 export type DesktopStackCard =
   | (DesktopCardBase & {
       variant: 'computer';
-      phase: 'observing' | 'executing' | 'verifying' | 'paused';
+      /** `failed`: a step was refused while the task goes on. */
+      phase: 'observing' | 'executing' | 'verifying' | 'paused' | 'failed';
       target_app: string | null;
       target_title: string | null;
       action: string;

@@ -235,7 +235,8 @@
       "observing": "正在查看",
       "executing": "正在操作",
       "verifying": "正在检查结果",
-      "paused": "已暂停"
+      "paused": "已暂停",
+      "failed": "操作未完成"
     },
     "speech": {
       "http_401": "语音服务令牌无效",

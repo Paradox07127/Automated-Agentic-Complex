@@ -237,7 +237,8 @@
       "observing": "Viewing",
       "executing": "Operating",
       "verifying": "Checking Result",
-      "paused": "Paused"
+      "paused": "Paused",
+      "failed": "Action Not Completed"
     },
     "speech": {
       "http_401": "Invalid voice service token",
