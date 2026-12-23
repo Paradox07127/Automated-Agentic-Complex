@@ -14,8 +14,6 @@ import styles from '../groups.module.css';
 const acpKey = (a: AcpAgent) => `${a.source}:${a.id}`;
 const authNames = (a: AcpAgent | undefined) => (a?.probe?.auth_methods ?? []).map((m) => m.name ?? m.id ?? '').filter(Boolean).join(i18next.t('settingsGroups:shared.listSep'));
 
-/** `/character/acp/agents` for the ACP picker and the route table, read only while `enabled` (harness_bridge); `refresh` re-runs
- *  the local agents' initialize probe. */
 export function useAcpAgents(agentdOff: boolean, enabled: boolean) {
   const [list, setList] = useState<AcpAgents | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -43,13 +41,11 @@ export function useAcpAgents(agentdOff: boolean, enabled: boolean) {
     setProbing(true);
     return load(true).finally(() => setProbing(false));
   };
-  const reload = () => load();
-  return { list, error, probing, refresh, reload };
+  return { list, error, probing, refresh, reload: () => load() };
 }
 
 export type AcpState = ReturnType<typeof useAcpAgents>;
 
-/** ACP 智能体: the installed agents, then those npx or uvx would download in a fold; picking one is a draft. */
 export function AcpAgentSlab({ acp, onSwitch }: { acp: AcpState; onSwitch: (id: string) => void }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, ro, agentdOff, runtime } = useSettings();
@@ -60,7 +56,6 @@ export function AcpAgentSlab({ acp, onSwitch }: { acp: AcpState; onSwitch: (id: 
   const saved = `${String(runtime!.wire.acp_launcher)}:${String(runtime!.wire.acp_agent)}`;
   // A bridge of a harness with its own kernel stays pickable only while it is the saved agent.
   const pickable = (a: AcpAgent) => runnable(a) && (!a.native_backend || acpKey(a) === saved);
-  // Agents that only run through npx or uvx wait in a fold; the saved one stays in view.
   const installed = agents.filter((a) => a.source === 'local' || acpKey(a) === saved);
   const more = agents.filter((a) => !installed.includes(a));
   const pickAcp = (key: string) => {
@@ -100,7 +95,7 @@ export function AcpAgentSlab({ acp, onSwitch }: { acp: AcpState; onSwitch: (id: 
         const off = ro || !pickable(a);
         const names = authNames(a);
         const native = a.native_backend ? list.find((x) => x.id === a.native_backend) : undefined;
-        const nativeName = native?.name ?? a.native_backend;
+        const nativeName = native?.name ?? a.native_backend ?? '';
         return (
           <TableRow key={key} id={key}>
             <TableCell>
@@ -113,7 +108,7 @@ export function AcpAgentSlab({ acp, onSwitch }: { acp: AcpState; onSwitch: (id: 
               {a.native_backend ? (
                 <span className={styles.cellActs} onClick={(e) => e.stopPropagation()}>
                   <StatusTag state="idle" label={t('kernelAcp.direct')} />
-                  <Btn disabled={ro || !native || !usable(native)} disabledReason={!native || !usable(native) ? t('kernelAcp.nativeMissing', { name: String(nativeName) }) : t('shared.cantOperate')} onClick={() => onSwitch(a.native_backend!)}>{t('kernelAcp.switchTo', { name: String(nativeName) })}</Btn>
+                  <Btn disabled={ro || !native || !usable(native)} disabledReason={!native || !usable(native) ? t('kernelAcp.nativeMissing', { name: nativeName }) : t('shared.cantOperate')} onClick={() => onSwitch(a.native_backend!)}>{t('kernelAcp.switchTo', { name: nativeName })}</Btn>
                 </span>
               ) : a.source !== 'local' ? (
                 <span className={styles.cellActs} onClick={(e) => e.stopPropagation()}>

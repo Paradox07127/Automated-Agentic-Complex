@@ -23,7 +23,6 @@ export type StepState = 'done' | 'stop' | 'wait';
 const STEPS: readonly StepId[] = ['who', 'account', 'model'];
 const NO: Record<StepId, string> = { who: '①', account: '②', model: '③' };
 
-/** Where the applied setup stops: the step, why, and the row that fixes it. */
 export interface StepStop {
   step: StepId;
   reason: string;
@@ -39,7 +38,6 @@ const WHO_ROWS: ReadonlySet<string> = new Set(['aiState', 'kcur', 'kernel', 'acp
 const ACCOUNT_CODES: ReadonlySet<string> = new Set(['native_login_required', 'credentials_rejected', 'subscription_sharing_usage_limit_exceeded', 'subscription_sharing_usage_unavailable',
   'sign_in_required', 'plan_usage_not_enabled', 'product_login_checking', 'login_pending', 'login_rejected', 'browser_unavailable', 'deepseek_desktop_missing', 'unknown_auth_method']);
 
-/** Drafts each step's rows make. */
 const STEP_DRAFTS: Record<StepId, readonly string[]> = {
   who: ['kernel', 'acpAgent', 'acpLauncher', OTHERS],
   account: ['svc', 'piProvider', 'apiBase', 'acct', 'provider', 'svc_llm'],
@@ -54,13 +52,10 @@ export function stepOfRow(row: string): StepId | null {
   return null;
 }
 
-/** A usage cap's saved number; null when unset. */
 export const capOf = (vals: Vals, id: string) => (typeof vals[id] === 'number' ? (vals[id] as number) : null);
 
-/** The row a step's tab mark and its cell's jump land on. */
 export const stepRow = (step: StepId, pi: boolean): string => (step === 'who' ? 'kcur' : step === 'account' ? (pi ? 'svc' : 'acct') : pi ? 'chatModel' : 'mainModel');
 
-/** Pi's saved provider and whether its key or account is in place (`/model/settings`). */
 export function piAccount(models: WireModelSettings, vals: Vals): StepStop | null {
   const p = models.provider;
   const cfg = models.backends[p];
@@ -74,17 +69,13 @@ export function piAccount(models: WireModelSettings, vals: Vals): StepStop | nul
   return cfg?.has_key ? null : { step: 'account', reason: i18next.t('settingsGroups:engineSteps.noKey', { provider: providerName(models) }), fix: fillKey };
 }
 
-/** The saved provider's name as the provider cards write it. */
 export function providerName(models: WireModelSettings): string {
   const p = models.provider;
   const sub = models.backends[p]?.pi_provider;
   return p === 'pi_catalog' && sub ? i18next.t('settingsGroups:model.piCatalog', { name: sub }) : (SVC.find((o) => o.value === p)?.label ?? p);
 }
 
-/**
- * The first step the applied setup stops at: 「AI 对话」 off (①); for another kernel its chain (installed → entry → signed in) and for Pi
- * its provider's key or account (②); then agentd's own readiness code, in the step its fix row is in. Null while every step is done.
- */
+/** Null while every step is done; agentd's own readiness code is judged last, in the step its fix row is in. */
 export function engineStop(vals: Vals, runtime: RuntimeView, models: WireModelSettings | null): StepStop | null {
   const k = runtime.selected;
   const pi = k === 'pi';
@@ -107,13 +98,11 @@ export function engineStop(vals: Vals, runtime: RuntimeView, models: WireModelSe
   return { step, reason: p.label, ...(p.fix ? { fix: { row: p.fix.row, label: p.fix.action } } : {}) };
 }
 
-/** Each step's state: done before the stop, the stop, waiting after it. */
 export function stepStates(stop: StepStop | null): Record<StepId, StepState> {
   const at = stop ? STEPS.indexOf(stop.step) : STEPS.length;
   return Object.fromEntries(STEPS.map((s, i) => [s, i < at ? 'done' : i === at ? 'stop' : 'wait'])) as Record<StepId, StepState>;
 }
 
-/** What the step sections read: whether each is open, the line it folds to, and its toggle. */
 interface StepsCtxValue {
   open: (step: StepId) => boolean;
   summary: (step: StepId) => ReactNode;
@@ -122,7 +111,6 @@ interface StepsCtxValue {
 
 export const StepsCtx = createContext<StepsCtxValue | null>(null);
 
-/** One step's section: under the steps bar a fold that opens on the step that stops, a draft or a link into it; a plain section elsewhere. */
 export function StepFold({ step, children }: { step: StepId; children: ReactNode }) {
   const c = useContext(StepsCtx);
   const title = i18next.t(`settingsGroups:engineSteps.${step}`);
@@ -134,17 +122,13 @@ export function StepFold({ step, children }: { step: StepId; children: ReactNode
   );
 }
 
-/** Whether a step's rows hold a draft. */
 export const stepDrafted = (step: StepId, draft: Readonly<Record<string, unknown>>) => STEP_DRAFTS[step].some((id) => id in draft);
 
 export interface StepCell {
   id: StepId;
   state: StepState;
-  /** The applied value, or why it stops. */
   value: string;
-  /** A second line: the fix's how-to. */
   why?: ReactNode;
-  /** The stop's own fix buttons. */
   acts?: ReactNode;
 }
 
@@ -167,10 +151,6 @@ function valueParts(value: string) {
   });
 }
 
-/**
- * The steps bar: ① who answers, ② account, ③ model, then today's spending against its caps. Each cell says its applied value or why it
- * stops, carries the draft mark while its rows hold one, and opens its section; a stopped cell has its fix.
- */
 export function KernelSteps({ cells, onOpen, anchor }: { cells: StepCell[]; onOpen: (step: StepId) => void; anchor: (step: StepId) => string }) {
   const { t: tr } = useTranslation(['settingsGroups', 'settings']);
   const { model, diag, goRow } = useSettings();
@@ -229,8 +209,6 @@ export function KernelSteps({ cells, onOpen, anchor }: { cells: StepCell[]; onOp
   );
 }
 
-/** ②'s fix for another kernel stopped on its chain, as KernelChain gives it: the login command with 复制 and 在终端运行, or what to
- *  do; and 重新检测. Null while `cur` passes its chain. */
 export function useChainFix(cur: RuntimeInfo | undefined): Pick<StepCell, 'why' | 'acts'> | null {
   const { t: tr } = useTranslation(['features', 'settingsGroups', 'common']);
   const { agentdOff, runtimeChecking } = useSettings();

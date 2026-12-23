@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge } from '../../../bridge';
 import { formatTokens, type RuntimeInfo } from '../../../domain';
 import i18next from '../../../i18n';
 import { KernelChain, kernelBreak } from '../../../features/kernel';
@@ -8,7 +7,6 @@ import { usePlugins } from '../../../shell/plugins';
 import { kernelOff } from '../../../shell/switches';
 import { Btn, Fold, Missing, RadioDot, Select, Skel, StatusTag, Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
-import { failure } from '../api';
 import { useControls } from '../controls';
 import { SettingsCtx, useSettings } from '../ctx';
 import { unreadText } from '../diag';
@@ -23,7 +21,7 @@ import { ApiKeyControl, keyNote } from './ApiKey';
 import { AcpAgentSlab, useAcpAgents, type AcpState } from './KernelAcp';
 import { breakLabel, KernelCard, readyOf, usable } from './KernelCard';
 import { KernelLoginRow } from './KernelLogin';
-import { KernelPi, WorkspaceRow } from './KernelPi';
+import { KernelPi, PathRow, WorkspaceRow } from './KernelPi';
 import { KernelRoutes, useKernelModels, type KernelModels } from './KernelRoutes';
 import { capOf, engineStop, KernelSteps, OTHERS, piAccount, providerName, signInWord, stepDrafted, stepRow, StepFold, stepOfRow, StepsCtx, stepStates, useChainFix, type StepCell, type StepId } from './KernelSteps';
 import { PiSections } from './Model';
@@ -33,11 +31,6 @@ import { AgentActSection } from './WebAccess';
 import band from '../band.module.css';
 import styles from '../groups.module.css';
 
-/**
- * AI 引擎: the steps bar (① who answers, ② account, ③ model, today's spending), then a section per step holding only what the picked
- * kernel uses, folded but for the step that stops, then 花费上限 and 运行, and last 角色能做的 (提问卡, 联网). Rows of agentd's runtime settings are
- * drafts applied with the bottom bar. With the backend down the compatible API's service card, config.json's, leaves the steps for a section of its own.
- */
 export function KernelGroup() {
   const { t } = useTranslation(['settingsGroups', 'settings', 'common']);
   const { model, agentdOff, runtime } = useSettings();
@@ -54,7 +47,7 @@ export function KernelGroup() {
   // agentd lists with the saved kernel's settings, so applying them reads the lists again.
   const models = useKernelModels(on && runtime ? [mainKey, ...routeKeys] : [], [w?.backend, w?.acp_agent, w?.auth_source, w?.executable].join('\n'));
   const routes = shown('routes') && <KernelRoutes agents={acp.list?.agents ?? []} models={models} />;
-  // With the backend down the card leaves the 未接入 block for its own section below.
+  // With the backend down the card, config.json's, stays usable in its own section below.
   const llm = agentdOff ? null : <LlmCard />;
   const sections = runtime && (
     <EngineSteps acp={acp} models={models}>
@@ -71,39 +64,25 @@ export function KernelGroup() {
       </OffReadOnly>
     </EngineSteps>
   );
-  if (agentdOff)
-    return (
-      <>
-        {sections}
+  return (
+    <>
+      {sections}
+      {agentdOff ? (
         <SetSection title={t('engineSteps.llmSection')}>
           <p className={styles.note}>{t('engineSteps.agentdOff')}</p>
           <LlmCard />
         </SetSection>
-        <AgentActSection />
-      </>
-    );
-  if (sections)
-    return (
-      <>
-        {sections}
-        <AgentActSection />
-      </>
-    );
-  return (
-    <>
-      {on && <Skel rows={6} label={t('kernel.readingState')} />}
-      <SetSection title={t('engineSteps.account')}>
-        <LlmCard />
-      </SetSection>
+      ) : !sections && (
+        <>
+          {on && <Skel rows={6} label={t('kernel.readingState')} />}
+          <SetSection title={t('engineSteps.account')}>{llm}</SetSection>
+        </>
+      )}
       <AgentActSection />
     </>
   );
 }
 
-/**
- * The steps bar over the step sections: each step's applied state (engineStop), its section open while it stops, holds a draft or a
- * link lands in it, and otherwise folded to the cell's value.
- */
 function EngineSteps({ acp, models: kernelModels, children }: { acp: AcpState; models: KernelModels; children: ReactNode }) {
   const { t } = useTranslation(['settingsGroups', 'settings']);
   const { model, runtime, models, item, hl, goRow } = useSettings();
@@ -160,7 +139,7 @@ function EngineSteps({ acp, models: kernelModels, children }: { acp: AcpState; m
   }
   const selected = String(model.value('kernel'));
   const acpOwn = selected === 'acp' && model.value('acpAgent') !== 'deepseek-harness';
-  const anchor = (s: StepId) => (s === 'account' && selected !== 'pi' && acpOwn ? 'kernelLogin' : stepRow(s, selected === 'pi'));
+  const anchor = (s: StepId) => (s === 'account' && acpOwn ? 'kernelLogin' : stepRow(s, selected === 'pi'));
   const steps = {
     open: (s: StepId) => toggled[s] ?? (states[s] === 'stop' || stepDrafted(s, model.draft)),
     summary: (s: StepId) => cells.find((c) => c.id === s)!.value,
@@ -174,7 +153,6 @@ function EngineSteps({ acp, models: kernelModels, children }: { acp: AcpState; m
   );
 }
 
-/** The compatible API's service card: config.json's, so agentd down leaves it as it is. */
 function LlmCard() {
   const s = useServices();
   return (
@@ -184,7 +162,6 @@ function LlmCard() {
   );
 }
 
-/** While 「AI 对话」 is off its rows stay, read-only, under the line that says so. */
 function OffReadOnly({ off, children }: { off: boolean; children: ReactNode }) {
   const { t } = useTranslation('settingsGroups');
   const ctx = useSettings();
@@ -194,8 +171,6 @@ function OffReadOnly({ off, children }: { off: boolean; children: ReactNode }) {
 /** The vendors' npm packages; both need Node.js. */
 const INSTALL: Partial<Record<string, string>> = { codex: 'npm install -g @openai/codex', claude: 'npm install -g @anthropic-ai/claude-code' };
 
-/** The current kernel's card, the kernel table (a pick is a draft) folded under 更换内核 while the current one is ready, and, for ACP,
- *  the agent table. */
 function KernelPick({ acp }: { acp: AcpState }) {
   const { t } = useTranslation('settingsGroups');
   const { model, ro, runtime, item, agentdOff, runtimeChecking, models } = useSettings();
@@ -210,7 +185,6 @@ function KernelPick({ acp }: { acp: AcpState }) {
   const picked = list.find((r) => r.id === selected && r.id !== cur?.id && !readyOf(r)) ?? null;
   const switchTo = (id: string) => void k.onSwitch(id, list.find((x) => x.id === id)?.name ?? id);
   const scanning = i18next.t('settings:runtimeError.runtime_discovery_pending');
-  // As the card judges it: agentd's word for the saved kernel, its discovery row for one just picked.
   const curReady = cur ? (cur.id === runtime!.selected ? runtime!.ready : readyOf(cur)) : false;
   const othersOn = model.value(OTHERS) === true;
   // A kernel agentd turned away for its plug-in: picking it also drafts the plug-in on, applied with the kernel; it runs after
@@ -307,7 +281,6 @@ function KernelPick({ acp }: { acp: AcpState }) {
   );
 }
 
-/** Codex, Claude Code or ACP: 账号 (its account source, key or sign-in), then 模型, its main model. */
 function OtherSections({ acp, routes, mainKey, models: kernelModels, llm }: { acp: AcpState; routes: ReactNode; mainKey: string; models: KernelModels; llm: ReactNode }) {
   const { t } = useTranslation('settingsGroups');
   const { model, ro, agentdOff, runtime, models } = useSettings();
@@ -339,15 +312,10 @@ function OtherSections({ acp, routes, mainKey, models: kernelModels, llm }: { ac
             id="acct"
             title={labelOf('acct')}
             desc={
-              dsh
-                ? model.value('acct') === 'api_key'
-                  ? t('kernel.acct.dshKey')
-                  : t('kernel.acct.dshLogin')
-                : model.value('acct') === 'api_key'
-                  ? t('kernel.acct.api_key')
-                  : model.value('acct') === 'product_login'
-                    ? t('kernel.acct.product_login')
-                    : t('kernel.acct.own')
+              model.value('acct') === 'api_key' ? t(dsh ? 'kernel.acct.dshKey' : 'kernel.acct.api_key')
+                : dsh ? t('kernel.acct.dshLogin')
+                : model.value('acct') === 'product_login' ? t('kernel.acct.product_login')
+                : t('kernel.acct.own')
             }
             info={t('kernel.acct.info')}
             control={c.select('acct', acctOptions(dsh ? 'deepseek-harness' : selected, model.value('acct')))}
@@ -387,7 +355,6 @@ function OtherSections({ acp, routes, mainKey, models: kernelModels, llm }: { ac
   );
 }
 
-/** 服务提供方 of the picked kernel's runtime settings; a catalog profile names the account source it runs with. */
 function ProviderRow() {
   const { model, ro, agentdOff, runtime } = useSettings();
   const profiles = (runtime!.wire as { provider_profiles?: ProviderProfile[] }).provider_profiles ?? [];
@@ -410,7 +377,6 @@ function ProviderRow() {
   );
 }
 
-/** 「花费上限」: agentd's daily caps over every kernel's calls (models/usage.py), saved at once; the unpriced rate folded, in 开发者模式. */
 function CapsSection() {
   const { t } = useTranslation('settingsGroups');
   const c = useControls();
@@ -418,7 +384,6 @@ function CapsSection() {
   const { model, diag } = useSettings();
   const rate = t('kernel.perMillion');
   const used = diag.usage;
-  const cap = (id: string) => capOf(model.vals, id);
   // Caps whose last typed number was 0 or less, refused; their min is 0 so a negative arrives clamped to 0 instead of raised to a valid cap.
   const [bad, setBad] = useState<Record<string, boolean>>({});
   const put = (id: string) => (n: number | null) => {
@@ -437,32 +402,27 @@ function CapsSection() {
   };
   return (
     <SetSection title={t('engineSteps.costSection')}>
-      <SetRow
-        id="capUsd"
-        title={labelOf('capUsd')}
-        desc={(bad.capUsd && t('kernel.capBad')) || (!used && unreadText(diag, 'usage')) || i18next.t('settings:rowDesc.capUsd')}
-        descTone={bad.capUsd ? 'bad' : undefined}
-        keepDesc={bad.capUsd}
-        control={
-          <>
-            {used && <Used label={t('kernel.usedUsd')} used={used.usd} cap={cap('capUsd')} text={`$${used.usd.toFixed(2)}`} />}
-            {edit('capUsd', c.num('capUsd', { min: 0, max: 10000, nullable: true, prefix: '$', set: put('capUsd') }))}
-          </>
-        }
-      />
-      <SetRow
-        id="capTokens"
-        title={labelOf('capTokens')}
-        desc={(bad.capTokens && t('kernel.capBad')) || (!used && unreadText(diag, 'usage')) || i18next.t('settings:rowDesc.capTokens')}
-        descTone={bad.capTokens ? 'bad' : undefined}
-        keepDesc={bad.capTokens}
-        control={
-          <>
-            {used && <Used label={t('kernel.usedTokens')} used={used.tokens} cap={cap('capTokens')} text={formatTokens(used.tokens)} />}
-            {edit('capTokens', c.num('capTokens', { min: 0, max: 1e12, step: 100000, nullable: true, int: true, set: put('capTokens') }))}
-          </>
-        }
-      />
+      {(
+        [
+          ['capUsd', t('kernel.usedUsd'), used?.usd, (n: number) => `$${n.toFixed(2)}`, { max: 10000, prefix: '$' }],
+          ['capTokens', t('kernel.usedTokens'), used?.tokens, formatTokens, { max: 1e12, step: 100000, int: true }],
+        ] as const
+      ).map(([id, label, n, text, range]) => (
+        <SetRow
+          key={id}
+          id={id}
+          title={labelOf(id)}
+          desc={(bad[id] && t('kernel.capBad')) || (!used && unreadText(diag, 'usage')) || i18next.t(`settings:rowDesc.${id}`)}
+          descTone={bad[id] ? 'bad' : undefined}
+          keepDesc={bad[id]}
+          control={
+            <>
+              {n !== undefined && <Used label={label} used={n} cap={capOf(model.vals, id)} text={text(n)} />}
+              {edit(id, c.num(id, { min: 0, nullable: true, ...range, set: put(id) }))}
+            </>
+          }
+        />
+      ))}
       {shown('unpricedIn') && (
         <Fold label={t('kernel.unpriced')}>
           <SetRow id="unpricedIn" title={labelOf('unpricedIn')} desc={i18next.t('settings:rowDesc.unpricedIn')} control={c.num('unpricedIn', { min: 0, max: 1000, prefix: '$', unit: rate })} />
@@ -486,39 +446,15 @@ function Used({ label, used, cap, text }: { label: string; used: number; cap: nu
   );
 }
 
-/** 运行: Pi's run options, or another kernel's executable and workspace. */
 function RunSection() {
   const { t } = useTranslation('settingsGroups');
-  const { model, caps, ro } = useSettings();
-  const bridge = getBridge();
+  const { model, caps } = useSettings();
   const selected = String(model.value('kernel'));
   // Codex and Claude Code run only the installed CLI; the source choice is Pi's.
   const local = selected === 'codex' || selected === 'claude' || (selected === 'pi' && model.value('runsrc') === 'local');
   const exe = 'exe' in model.draft || selected === model.vals.kernel ? model.value('exe') : null;
-  const pickExe = async () => {
-    let h;
-    try {
-      h = await bridge.files.pickFile({ purpose: 'runtime_executable' });
-    } catch (e) {
-      return model.notify({ message: failure(e).text, severity: 'warning' });
-    }
-    if (h) model.setHandle('exe', h);
-    else model.notify({ message: t('kernel.exe.noFile') });
-  };
   const exeRow = local && (
-    <SetRow
-      id="exe"
-      title={labelOf('exe')}
-      desc={caps.nativeFilePicker ? t('kernel.exe.descAuto') : t('kernel.exe.descNoPicker')}
-      control={
-        <>
-          <code className={styles.path}>{exe ? String(exe) : t('kernel.exe.auto')}</code>
-          <Btn size="sm" disabled={ro || !caps.nativeFilePicker} disabledReason={!caps.nativeFilePicker ? t('shared.noFilePicker') : t('shared.cantOperate')} onClick={() => void pickExe()}>
-            {t('shared.choose')}
-          </Btn>
-        </>
-      }
-    />
+    <PathRow id="exe" desc={caps.nativeFilePicker ? t('kernel.exe.descAuto') : t('kernel.exe.descNoPicker')} value={String(exe || t('kernel.exe.auto'))} pick={(files) => files.pickFile({ purpose: 'runtime_executable' })} none={t('kernel.exe.noFile')} />
   );
   if (selected === 'pi') return <KernelPi>{exeRow}</KernelPi>;
   return (

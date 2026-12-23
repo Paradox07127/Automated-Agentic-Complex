@@ -13,7 +13,6 @@ import { runtimeProblem, useKernelActions } from '../useKernelActions';
 import styles from '../groups.module.css';
 
 const BREAK = ['noExecutable', 'noProtocol', 'notSignedIn'] as const;
-/** What stops a kernel at kernelBreak's step; undefined for a step without a name. */
 export const breakLabel = (i: number): string | undefined => {
   const step = BREAK[i];
   return step && i18next.t(`settingsGroups:kernelCard.break.${step}`);
@@ -40,8 +39,6 @@ type Feature = { implemented?: boolean; enabled?: boolean };
 export const usable = (r: RuntimeInfo) => r.available !== false;
 export const readyOf = (r: RuntimeInfo) => kernelBreak(r) < 0;
 
-/** The current kernel's card: name, ready or why not with its fix, 重新检测, and what she can do through it folded; version, source
- *  and sign-in are the kernel table's. */
 export function KernelCard({ cur, altOf, onSwitch }: { cur: RuntimeInfo; altOf: (r: RuntimeInfo) => RuntimeInfo | null; onSwitch: (id: string) => void }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, agentdOff, runtime, runtimeChecking, goRow } = useSettings();

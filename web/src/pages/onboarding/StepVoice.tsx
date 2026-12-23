@@ -15,7 +15,7 @@ import { capsOf, useHotkeyRecorder } from '../settings/groups/Keys';
 import { Btn } from '../../ui';
 import { GameSeg, LoadBar, StatusLamp } from '../../ui/game';
 import { Dis, KeyCell } from '../settings/kit';
-import { PERM_TIP, useNoMicrophone, type PermRow } from '../settings/perms';
+import { permTip, useNoMicrophone, type PermRow } from '../settings/perms';
 import { labelOf } from '../settings/registry';
 import { SetRow } from '../settings/SetRow';
 import { SetSection } from '../settings/SetSection';
@@ -225,7 +225,7 @@ function YourVoice() {
               id={p.kind}
               title={p.label}
               indent
-              info={[t('perm.usedFor', { features: p.features.join(t('listSep')) }), PERM_TIP[p.kind]].filter(Boolean).join(' │ ')}
+              info={[t('perm.usedFor', { features: p.features.join(t('listSep')) }), permTip(p.kind)].filter(Boolean).join(' │ ')}
               control={
                 <>
                   <StatusLamp size="sm" state={tone} label={text} />

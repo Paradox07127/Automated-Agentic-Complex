@@ -115,17 +115,11 @@ export function LiveScreen() {
     setTested(false);
     setPhase(active ? 'stopping' : 'starting');
     try {
-      if (active) {
-        // The host's stop also cancels a start still awaiting its notice or grant checks. It returns even when agentd did not stop, so the state is read.
-        await getBridge().desktop.action('collaborate', 'stop');
-        const s = await liveState();
-        if (at === generation.current) setPhase(phaseOf(s));
-      } else {
-        // The host's start, as her wheel's: its first-start notice and grant checks, on the saved scope; it tells why it did not start.
-        await getBridge().desktop.action('collaborate', JSON.stringify({ fps: Number(fps), video: format === 'video' }));
-        const s = await liveState();
-        if (at === generation.current) setPhase(phaseOf(s));
-      }
+      // Through the host: its start runs the first-start notice and grant checks, and its stop also cancels a start still awaiting
+      // them. It returns even when agentd did not stop, so the state is read.
+      await getBridge().desktop.action('collaborate', active ? 'stop' : JSON.stringify({ fps: Number(fps), video: format === 'video' }));
+      const s = await liveState();
+      if (at === generation.current) setPhase(phaseOf(s));
     } catch (e) {
       if (at !== generation.current) return;
       setError(e instanceof AgentdCallError ? e.code : 'connection_failed');
@@ -133,10 +127,13 @@ export function LiveScreen() {
     }
   };
 
-  const write = (id: string) => async (value: string) => {
-    setWriting(true);
-    try { await model.set(id, value); } finally { setWriting(false); }
-  };
+  const seg = (id: string, value: string, off = false) => (
+    <GameSeg label={labelOf(id)} value={value} options={native?.rows[id]?.options ?? []} disabled={off || ro || writing || !enabled || !native}
+      onChange={async (v) => {
+        setWriting(true);
+        try { await model.set(id, v); } finally { setWriting(false); }
+      }} />
+  );
 
   const needsKey = !saved || editing;
   const offReason = !enabled ? t('liveScreen.off') : needsKey ? t('liveScreen.needKey') : t('shared.cantOperate');
@@ -159,23 +156,17 @@ export function LiveScreen() {
           locked={!enabled || ro || writing || testing || credential.isPending || phase === 'starting' || phase === 'stopping'}
           offReason={phase === 'starting' || phase === 'stopping' ? status : offReason} removeNote={t('liveScreen.removeNote')} update={updateKey} />} />
       <SRow data-keep-description id="liveModel" indent title={labelOf('liveModel')} desc={t('liveScreen.modelDesc')} tip={t('liveScreen.modelTip')}
-        control={<GameSeg label={labelOf('liveModel')} value={selected}
-          options={native?.rows.liveModel?.options ?? []} disabled={active || ro || testing || writing || !enabled || !native}
-          onChange={write('liveModel')} />} />
+        control={seg('liveModel', selected, active || testing)} />
       <SRow data-keep-description id="liveAppearance" indent title={labelOf('liveAppearance')}
         desc={t('liveScreen.appearanceDesc')} tip={t('liveScreen.appearanceTip')}
-        control={<GameSeg label={labelOf('liveAppearance')} value={appearance}
-          options={native?.rows.liveAppearance?.options ?? []} disabled={active || ro || writing || !enabled || !native}
-          onChange={write('liveAppearance')} />} />
+        control={seg('liveAppearance', appearance, active)} />
       <SRow data-keep-description id="live-test" indent title={t('liveScreen.connection')}
         desc={testing ? t('liveScreen.testing') : tested && !needsKey ? t('liveScreen.tested') : t('liveScreen.testDesc')}
         descTone={tested && !needsKey ? 'ok' : undefined}
         control={<Btn loading={testing} disabled={ro || needsKey || testing || writing || active}
           disabledReason={active ? t('liveScreen.stopToTest') : offReason} onClick={() => void test()}>{t('shared.testConnection')}</Btn>} />
       <SRow data-keep-description id="liveScope" indent title={labelOf('liveScope')} desc={t('liveScreen.scopeDesc')}
-        control={<GameSeg label={labelOf('liveScope')} value={scope}
-          options={native?.rows.liveScope?.options ?? []} disabled={ro || writing || !enabled || !native}
-          onChange={write('liveScope')} />} />
+        control={seg('liveScope', scope)} />
       <SRow data-keep-description id="live-transfer" indent title={t('liveScreen.transfer')} desc={t('liveScreen.transferDesc')}
         control={<GameSeg label={t('liveScreen.transfer')} value={format}
           options={[{ value: 'image', label: t('liveScreen.images') }, { value: 'video', label: t('liveScreen.video') }]}

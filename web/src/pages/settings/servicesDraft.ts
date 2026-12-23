@@ -1,4 +1,3 @@
-// The 服务 cards' edits as drafts of the page: each service's fields as typed, saved whole by the bottom bar's 应用.
 import { SERVICE_IDS, type ServiceId, type ServiceRecord } from '../../../../protocol/ui-bridge/shell.mts';
 import { getBridge } from '../../bridge';
 import type { ServicesSaveResult } from '../../bridge/services';
@@ -44,11 +43,6 @@ function quoteArg(a: string): string {
     .join('');
 }
 
-/** argv back into the field, quoting what splitCommand would otherwise split or strip. */
-function joinCommand(argv: string[]): string {
-  return argv.map(quoteArg).join(' ');
-}
-
 export const SERVICE_NAME: Record<ServiceId, string> = {
   get tts() { return i18next.t('settingsItems:options.voice_provider.gsv_remote'); },
   get tts_api() { return i18next.t('settingsItems:options.voice_provider.gsv_api'); },
@@ -61,8 +55,7 @@ export const SERVICE_NAME: Record<ServiceId, string> = {
 
 /** The card's row id, which is also its draft key. */
 export const serviceRow = (id: ServiceId) => `svc_${id}`;
-const ROW_SERVICE: ReadonlyMap<string, ServiceId> = new Map(SERVICE_IDS.map((id) => [serviceRow(id), id]));
-export const serviceOf = (row: string): ServiceId | null => ROW_SERVICE.get(row) ?? null;
+export const serviceOf = (row: string): ServiceId | null => SERVICE_IDS.find((id) => serviceRow(id) === row) ?? null;
 
 /** Whether applying these drafts needs agentd: the service cards and the voice interface drafted with one save through the shell, which runs without it. */
 export const draftNeedsAgentd = (ids: readonly string[]): boolean => ids.some((id) => !serviceOf(id) && id !== 'voiceProvider');
@@ -70,14 +63,12 @@ export const draftNeedsAgentd = (ids: readonly string[]): boolean => ids.some((i
 /** A record as the card's fields hold it: the command as typed. */
 export type ServiceDraft = Omit<ServiceRecord, 'command'> & { command: string };
 
-export const draftOf = (r: ServiceRecord): ServiceDraft => ({ ...r, command: joinCommand(r.command) });
+export const draftOf = (r: ServiceRecord): ServiceDraft => ({ ...r, command: r.command.map(quoteArg).join(' ') });
 
 /** What a draft saves: the fields without the blanks around them, the command as argv, in one key order. */
 export function recordOf(d: ServiceDraft): ServiceRecord {
   return { mode: d.mode, url: d.url.trim(), ssh_host: d.ssh_host.trim(), start_script: d.start_script.trim(), command: splitCommand(d.command), cwd: d.cwd.trim() };
 }
-
-const VOICE_SERVICES: readonly ServiceId[] = ['tts', 'tts_api', 'tts_openai', 'tts_breeze'];
 
 /** The shell's localNetworkURL (config.ts): loopback, RFC1918, Tailscale's 100.64/10 and .local. */
 function localNetwork(u: URL): boolean {
@@ -100,11 +91,10 @@ export function problem(d: ServiceRecord, id: ServiceId): ['url' | 'ssh_host' | 
     // stays null
   }
   if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:')) return ['url', i18next.t('settings:services.problem.scheme')];
-  // The shell and agentd refuse these too.
   if (u.username || u.password || u.search || u.hash) return ['url', i18next.t('settings:services.problem.parts')];
   if (d.mode === 'url') {
-    // The shell's https rule: a key and the text would travel in the clear. The other modes' loopback address is local anyway.
-    if ((id === 'llm' || VOICE_SERVICES.includes(id)) && u.protocol === 'http:' && !localNetwork(u)) return ['url', i18next.t('settings:services.problem.https')];
+    // The shell's https rule: a key and the text would travel in the clear.
+    if (id !== 'motion' && id !== 'mocap' && u.protocol === 'http:' && !localNetwork(u)) return ['url', i18next.t('settings:services.problem.https')];
     return null;
   }
   if (!isLoopback(d.url) || !u.port) return ['url', i18next.t('settings:services.problem.loopback')];
@@ -112,8 +102,6 @@ export function problem(d: ServiceRecord, id: ServiceId): ['url' | 'ssh_host' | 
   if (d.mode === 'local' && d.command.length === 0) return ['command', i18next.t('settings:services.problem.command')];
   return null;
 }
-
-type SaveError = Exclude<Extract<ServicesSaveResult, { ok: false }>['error'], 'invalid_record' | 'declined' | 'disk_full'>;
 
 /** A field the check or the shell refused, with its reason. */
 export interface ServiceRejected { field: string; message: string }
@@ -123,7 +111,6 @@ type ServiceApplied =
   /** `message` null: the user declined the shell's confirm. */
   | { ok: false; message: string | null; rejected?: ServiceRejected };
 
-/** Saves one card's draft through `services.save`, which restarts the service and the backend. */
 export async function applyService(id: ServiceId, draft: ServiceDraft): Promise<ServiceApplied> {
   const record = recordOf(draft);
   // agentd appends /v1/audio/speech to this address, so the /v1 a provider's base URL ends in would come twice.
@@ -141,6 +128,5 @@ export async function applyService(id: ServiceId, draft: ServiceDraft): Promise<
   if (r.error === 'declined') return { ok: false, message: null };
   if (r.error === 'invalid_record') return fail(r.message, { field: r.field, message: r.message });
   if (r.error === 'disk_full') return fail(failureLine({ code: r.error }));
-  const reason: SaveError = r.error;
-  return fail(i18next.t(`settings:services.saveReason.${reason}`));
+  return fail(i18next.t(`settings:services.saveReason.${r.error}`));
 }

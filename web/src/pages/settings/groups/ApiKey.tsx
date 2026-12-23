@@ -12,15 +12,10 @@ import type { ModelProvider, WireModelSettings } from '../wire';
 export const keyCleared = (models: WireModelSettings | null, provider: ModelProvider) =>
   models?.key_cleared === true && models.provider === provider && !models.backends[provider]?.has_key;
 
-/** Whether a provider's key is saved, as the key row's description says it. */
 export const keyNote = (models: WireModelSettings | null, provider: ModelProvider) =>
   models?.backends[provider]?.has_key ? i18next.t('settingsGroups:apiKey.stored') : keyCleared(models, provider) ? i18next.t('settings:model.keyCleared') : i18next.t('settingsGroups:apiKey.notSaved');
 
-/**
- * One provider's API key: 已保存 with 替换 and 移除, or a field with 保存. The key goes straight to agentd's model settings for the
- * slot this row shows (for Pi's catalog, the saved catalog provider), never switches the provider in use, and is never read back.
- * `onSaved` runs after each key saved or removed: `has_key` stays true when one key replaces another.
- */
+/** `onSaved` runs after each key saved or removed: `has_key` stays true when one key replaces another. */
 export function ApiKeyControl({ provider, label = 'API Key', disabled, pending, onSaved }: { provider: ModelProvider; label?: string; disabled?: boolean; pending?: boolean; onSaved?: () => void }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, ro, agentdOff, models, reload } = useSettings();
@@ -37,7 +32,6 @@ export function ApiKeyControl({ provider, label = 'API Key', disabled, pending, 
   );
 }
 
-/** Only the masked field and confirmation UI are shared. Each caller owns its credential endpoint. */
 export function KeyEditor({ label, name, saved, locked, disabled, offReason, removeNote, update, onEdit }: {
   label: string;
   name: string;

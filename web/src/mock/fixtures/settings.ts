@@ -11,11 +11,11 @@ export const RUNTIMES: RuntimeInfo[] = fromRuntimePublic(WIRE_RUNTIME).runtimes;
  * automation is the one open issue that diag links to.
  */
 export const PERMISSIONS: PermissionRow[] = [
-  { kind: 'screenRecording', label: '屏幕录制', purpose: '用于屏幕识读', state: 'granted', features: ['屏幕识读', '附上截图', '今日截图额度'] },
-  { kind: 'accessibility', label: '辅助功能', purpose: '读窗口文字、操作电脑', state: 'granted', features: ['读窗口文字', '操作电脑'] },
-  { kind: 'microphone', label: '麦克风与语音识别', purpose: '按住说话', state: 'granted', features: ['按住说话'] },
-  { kind: 'automation', label: '自动化', purpose: '读浏览器网址、跳到终端', state: 'denied', features: ['读浏览器网址', '跳到终端'] },
-  { kind: 'notifications', label: '通知', purpose: '系统通知', state: 'granted', features: ['系统通知'] },
+  { kind: 'screenRecording', label: '屏幕录制', state: 'granted', features: ['屏幕识读', '附上截图', '今日截图额度'] },
+  { kind: 'accessibility', label: '辅助功能', state: 'granted', features: ['读窗口文字', '操作电脑'] },
+  { kind: 'microphone', label: '麦克风与语音识别', state: 'granted', features: ['按住说话'] },
+  { kind: 'automation', label: '自动化', state: 'denied', features: ['读浏览器网址', '跳到终端'] },
+  { kind: 'notifications', label: '通知', state: 'granted', features: ['系统通知'] },
 ];
 
 /** `GET /character/models` per kernel; ACP agents list none, so their rows keep the model id field. */

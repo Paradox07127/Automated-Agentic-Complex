@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge } from '../../../bridge';
+import { getBridge, type AgenticComplexBridge, type PickedHandle } from '../../../bridge';
 import { defaultWorkspaceText } from '../../../bridge/platformText';
 import i18next from '../../../i18n';
 import { usePlugins } from '../../../shell/plugins';
@@ -23,33 +23,26 @@ const PI_READ_TOOLS: ReadonlySet<string> = new Set(['read', 'grep', 'find', 'ls'
 const PI_TOOL_MISSING = ['bash_not_found', 'powershell_not_found', 'rg_not_found', 'fd_not_found'] as const;
 const toolMissing = (why: string): why is (typeof PI_TOOL_MISSING)[number] => (PI_TOOL_MISSING as readonly string[]).includes(why);
 
-/** 工作区: where her files go; a picked folder is a draft. `off`: why the row is unavailable. */
-export function WorkspaceRow({ off }: { off?: string }) {
+/** A path picked with the system's picker, held as a draft; `none`: what is said when nothing was picked. */
+export function PathRow({ id, desc, off, value, pick, none }: { id: 'workspace' | 'exe'; desc: string; off?: string; value: string; pick: (files: AgenticComplexBridge['files']) => Promise<PickedHandle | null>; none: string }) {
   const { t } = useTranslation('settingsGroups');
   const { model, ro, caps } = useSettings();
-  const bridge = getBridge();
-  const workspace = model.value('workspace');
-  const pick = async () => {
-    let h;
-    try {
-      h = await bridge.files.pickFolder({ purpose: 'session_cwd' });
-    } catch (e) {
-      return model.notify({ message: failure(e).text, severity: 'warning' });
-    }
-    if (h) model.setHandle('workspace', h);
-    else model.notify({ message: t('kernelPi.noFolder') });
-  };
+  const choose = () =>
+    pick(getBridge().files).then(
+      (h) => (h ? model.setHandle(id, h) : model.notify({ message: none })),
+      (e: unknown) => model.notify({ message: failure(e).text, severity: 'warning' }),
+    );
   return (
     <SetRow
-      id="workspace"
-      title={labelOf('workspace')}
-      desc={off ?? t('kernelPi.workspaceDesc')}
+      id={id}
+      title={labelOf(id)}
+      desc={desc}
       disabled={off != null}
       disabledReason={off}
       control={
         <>
-          <code className={styles.path}>{workspace ? String(workspace) : defaultWorkspaceText()}</code>
-          <Btn size="sm" disabled={ro || !caps.nativeFilePicker} disabledReason={!caps.nativeFilePicker ? t('shared.noFilePicker') : t('shared.cantOperate')} onClick={() => void pick()}>
+          <code className={styles.path}>{value}</code>
+          <Btn size="sm" disabled={ro || !caps.nativeFilePicker} disabledReason={!caps.nativeFilePicker ? t('shared.noFilePicker') : t('shared.cantOperate')} onClick={() => void choose()}>
             {t('shared.choose')}
           </Btn>
         </>
@@ -58,7 +51,13 @@ export function WorkspaceRow({ off }: { off?: string }) {
   );
 }
 
-/** 运行 for Pi: tool approval, the cost cap, the workspace; for a developer the run source, `children` (its executable) and the tools its last session found. */
+/** `off`: why the row is unavailable. */
+export function WorkspaceRow({ off }: { off?: string }) {
+  const { t } = useTranslation('settingsGroups');
+  const { model } = useSettings();
+  return <PathRow id="workspace" desc={off ?? t('kernelPi.workspaceDesc')} off={off} value={String(model.value('workspace') || defaultWorkspaceText())} pick={(files) => files.pickFolder({ purpose: 'session_cwd' })} none={t('kernelPi.noFolder')} />;
+}
+
 export function KernelPi({ children }: { children?: ReactNode }) {
   const { t } = useTranslation('settingsGroups');
   const { model, runtime } = useSettings();

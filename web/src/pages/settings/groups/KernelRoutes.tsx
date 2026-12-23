@@ -14,8 +14,6 @@ import styles from '../groups.module.css';
 /** Purposes that take the main effort on 跟随主内核; the others keep their own app default. */
 const MAIN_EFFORT: ReadonlySet<TableRoute> = new Set(['chat', 'background', 'computer']);
 
-/** Model lists by kernel, keyed as the route cells name kernels ('codex', `acp:<id>`); a kernel without one (reading or failed) has none, and
- *  `failed` says why the last read failed. */
 export interface KernelModels {
   lists: Readonly<Record<string, WireKernelModel[]>>;
   failed: Readonly<Record<string, string>>;
@@ -25,7 +23,7 @@ export interface KernelModels {
 
 const split = (key: string): [string, string | null] => (key.startsWith('acp:') ? ['acp', key.slice(4)] : [key, null]);
 
-/** Reads each kernel in `keys` once; a new `stamp` (the saved kernel, account source or executable) reads them all again. */
+/** Keys name kernels as the route cells do ('codex', `acp:<id>`); a new `stamp` (the saved kernel, account source or executable) reads them all again. */
 export function useKernelModels(keys: readonly string[], stamp: string): KernelModels {
   const { t } = useTranslation('settingsGroups');
   const { model } = useSettings();
@@ -74,7 +72,6 @@ export function useKernelModels(keys: readonly string[], stamp: string): KernelM
   return { lists, failed, refreshing, refresh };
 }
 
-/** 按用途指定: each purpose's kernel, model and effort; a row on 跟随主内核 runs on the kernel picked above with its model, and 对话, 后台任务 and 电脑操作 with its effort too. */
 export function KernelRoutes({ agents, models }: { agents: AcpAgent[]; models: KernelModels }) {
   const { t } = useTranslation('settingsGroups');
   const { model, runtime } = useSettings();

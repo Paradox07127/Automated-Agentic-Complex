@@ -6,7 +6,7 @@ import { knowsGsvMemory, memoryGibText } from '../../../bridge/platformText';
 import { MOCAP_SERVICE } from '../../../bridge/components';
 import { SHOWCASE_ITEMS } from '../../../features/codex/data';
 import { openHelp } from '../../../features/help';
-import type { RuntimeService } from '../../../bridge/runtimeSnapshot';
+import type { RuntimeChildState, RuntimeService } from '../../../bridge/runtimeSnapshot';
 import type { VisualStateKey } from '../../../domain/states';
 import { pluginKey, usePlugins } from '../../../shell/plugins';
 import { voiceInterface, voiceLamp, VOICE_INTERFACES, type VoiceInterface } from '../../../domain/voiceState';
@@ -25,35 +25,28 @@ import band from '../band.module.css';
 import rows from '../rows.module.css';
 import styles from './Services.module.css';
 
+export type ServiceAct = 'start' | 'stop' | 'restart';
+
 interface ServicesGroupProps {
-  /** The cards shown, each where the feature it serves is set. */
   ids: readonly ServiceCard[];
-  /** The saved records, as config.json holds them. */
   records: Record<ServiceId, ServiceRecord>;
-  runtimes: Record<ServiceId, RuntimeService | null>;
-  onStart: (id: ServiceId) => void;
-  onStop: (id: ServiceId) => void;
-  onRestart: (id: ServiceId) => void;
-  /** Opens the service log in 诊断; absent outside developer mode, where 诊断 does not open. */
+  runtimes: Readonly<Partial<Record<ServiceId, RuntimeService | null>>>;
+  onRun: (act: ServiceAct, id: ServiceId) => void;
   onLogs?: (id: ServiceId) => void;
   disabled: boolean;
-  /** 组件's read, for the rows of the built-in voice engine and mocap service. */
   components?: Components;
 }
 
-/** Each card and what uses it; the voice card holds the three voice interfaces' services. */
 const SERVICES = ['tts', 'motion', 'mocap', 'llm'] as const;
 
 export type ServiceCard = (typeof SERVICES)[number];
 
 const MODES: ServiceMode[] = ['off', 'url', 'ssh', 'local'];
-/** The app can install and run the mocap service itself. */
 const MOCAP_MODES: ServiceMode[] = ['off', 'app', 'url', 'ssh', 'local'];
 /** A voice interface's service has no 关闭: picking another interface stops using it. */
 const SERVICE_MODES = MODES.filter((m) => m !== 'off');
 const modeLabel = (mode: ServiceMode) => i18next.t(`settingsGroups:services.mode.${mode}`);
 const modeOptions = (modes: ServiceMode[]) => modes.map((value) => ({ value, label: modeLabel(value) }));
-/** Breeze and the GPT-SoVITS 接口 also run on the built-in engine. */
 const BUILTIN = 'builtin';
 const builtinModes = () => [{ value: BUILTIN, label: i18next.t('settingsGroups:services.builtin') }, ...modeOptions(SERVICE_MODES)];
 const gsvVariants = () => (['v5turbo', 'v5dev'] as const).map((value) => ({ value, label: i18next.t(`settingsGroups:services.variant.${value}`) }));
@@ -66,12 +59,10 @@ const STATE = {
   port_in_use: 'broken',
   failed: 'broken',
   external: 'ok',
-} as const satisfies Record<string, VisualStateKey>;
-const LIVE: ReadonlySet<string> = new Set(['running', 'starting', 'backoff']);
+} as const satisfies Record<RuntimeChildState, VisualStateKey>;
 /** The plug-in a service serves; with it off the shell neither runs nor checks the service. */
 const OWNER = new Map<string, PluginId>(PLUGINS.flatMap((p) => p.required_services.map((s) => [s, p.id] as const)));
 
-/** The manual entry with the deployment steps of a service, by the plug-in it serves. */
 const GUIDE = new Map<string, string>(SHOWCASE_ITEMS.flatMap((s) => (s.guideEntryId ? [[s.id, s.guideEntryId] as const] : [])));
 
 /** Rows inside a card other than its own `svc_<id>_…` fields. */
@@ -79,22 +70,18 @@ const CARD_OF: Readonly<Record<string, ServiceId>> = { motionBackend: 'motion', 
 const inCard = (row: string, id: ServiceId) => row === serviceRow(id) || row.startsWith(`${serviceRow(id)}_`) || CARD_OF[row] === id;
 
 type VoiceService = 'tts' | 'tts_api' | 'tts_openai' | 'tts_breeze';
-/** The service each voice interface connects to. */
-const INTERFACE_SERVICE: Record<VoiceInterface, VoiceService> = { breeze: 'tts_breeze', gsv: 'tts_api', openai: 'tts_openai', sync: 'tts' };
-/** The interfaces that also run built in: their provider built in and on their service. */
-const RUNS: Partial<Record<VoiceInterface, { builtin: string; service: string }>> = {
-  breeze: { builtin: 'breeze_cpp', service: 'breeze_api' },
-  gsv: { builtin: 'gsv_cpp', service: 'gsv_api' },
+/** Each voice interface's service, the provider that speaks through it, and the built-in engine's provider where it has one. */
+const VOICES: Record<VoiceInterface, { service: VoiceService; provider: string; builtin?: string }> = {
+  breeze: { service: 'tts_breeze', provider: 'breeze_api', builtin: 'breeze_cpp' },
+  gsv: { service: 'tts_api', provider: 'gsv_api', builtin: 'gsv_cpp' },
+  openai: { service: 'tts_openai', provider: 'openai_speech' },
+  sync: { service: 'tts', provider: 'gsv_remote' },
 };
-/** The service a provider that is not built in runs on. */
-const SERVICE_OF: Readonly<Record<string, VoiceService>> = { breeze_api: 'tts_breeze', gsv_api: 'tts_api', openai_speech: 'tts_openai', gsv_remote: 'tts' };
 const LAST_RUN = 'ef.settings.voiceRunMode';
 const lastRuns = (): Partial<Record<VoiceInterface, string>> => JSON.parse(localStorage.getItem(LAST_RUN) ?? '{}') as Partial<Record<VoiceInterface, string>>;
 /** Built-in GPT-SoVITS' graphics memory while it speaks on Windows (plan §3.6); not measured on macOS yet. */
 const GSV_SPEAKING_GIB = 2.7;
 
-/** One card per service; a change is a draft of the page, applied whole with the bottom bar. A card nothing uses now is one
- *  line saying when it is used, opened when search or a link lands on it. */
 export function ServicesGroup({ ids, records, runtimes, disabled, components, ...on }: ServicesGroupProps) {
   const { t } = useTranslation('settingsGroups');
   const { model, item } = useSettings();
@@ -121,22 +108,20 @@ export function ServicesGroup({ ids, records, runtimes, disabled, components, ..
             {fold}
           </div>
         ) : (
-          <Service key={id} id={id} use={t(`services.use.${id}`)} record={records[id]} runtime={runtimes[id]} disabled={disabled} components={components} {...on} />
+          <Service key={id} id={id} use={t(`services.use.${id}`)} record={records[id]} runtime={runtimes[id] ?? null} disabled={disabled} components={components} {...on} />
         );
       })}
     </>
   );
 }
 
-type RunProps = Pick<ServicesGroupProps, 'onStart' | 'onStop' | 'onRestart' | 'onLogs' | 'disabled'>;
+type RunProps = Pick<ServicesGroupProps, 'onRun' | 'onLogs' | 'disabled'>;
 type ServiceProps = RunProps & { id: ServiceId; use: string; record: ServiceRecord; runtime: RuntimeService | null; components?: Components };
 
-/** No 接法 and no fields: what 移除 drafts. */
 const REMOVED: ServiceDraft = { mode: 'off', url: '', ssh_host: '', start_script: '', command: '', cwd: '' };
 
-/** One service's draft in the page model, and its fields. `unreachable`: the saved address does not answer. `onRemove`: the
- *  address row has 移除, which drafts the record empty (the shell drops its token as it saves that), then calls it. */
-function useServiceDraft(id: ServiceId, record: ServiceRecord, disabled: boolean, unreachable = false, onRemove?: () => void) {
+/** `onRemove`: the address row has 移除, which drafts the record empty (the shell drops its token as it saves that), then calls it. */
+function useServiceDraft(id: ServiceId, record: ServiceRecord, disabled: boolean, unreachable = false, onRemove?: () => unknown) {
   const { t } = useTranslation('settingsGroups');
   const { model } = useSettings();
   const row = serviceRow(id);
@@ -155,7 +140,6 @@ function useServiceDraft(id: ServiceId, record: ServiceRecord, disabled: boolean
     const next = { ...draft, ...patch };
     model.setDraft(({ [row]: _old, ...rest }) => (JSON.stringify(next) === JSON.stringify(draftOf(record)) ? rest : { ...rest, [row]: JSON.stringify(next) }));
   };
-  // Under the address: why the saved one does not answer, and where the steps to deploy the service are when it has none.
   const guide = GUIDE.get(OWNER.get(id) ?? '');
   const silent = !dirty && unreachable;
   const urlNote = (silent || (guide && bad('url') != null && !draft.url.trim())) && (
@@ -203,7 +187,6 @@ function useServiceDraft(id: ServiceId, record: ServiceRecord, disabled: boolean
     );
     return key === 'url' ? <div className={styles.wideField}>{fieldRow}</div> : fieldRow;
   };
-  /** The fields of the 接法 picked: the address, then the ssh host and script or the command and its directory. */
   const fields = (
     <>
       {field('url', draft.mode === 'url' ? t('services.urlPlaceholder') : t('services.localUrlPlaceholder'), draft.mode === 'ssh' ? t('services.sshUrlHint') : undefined)}
@@ -224,8 +207,7 @@ function useServiceDraft(id: ServiceId, record: ServiceRecord, disabled: boolean
   return { row, name, dirty, draft, put, fields };
 }
 
-/** The saved record's run state: the lamp, the supervisor's note and start/stop/restart/logs, shown on a card's head. */
-function useRun(id: ServiceId, record: ServiceRecord, runtime: RuntimeService | null, { disabled, onStart, onStop, onRestart, onLogs }: RunProps, pluginOff = false) {
+function useRun(id: ServiceId, record: ServiceRecord, runtime: RuntimeService | null, { disabled, onRun, onLogs }: RunProps, pluginOff = false) {
   const { t } = useTranslation('settingsGroups');
   const name = SERVICE_NAME[id];
   const offReason = t('shared.cantOperate');
@@ -235,32 +217,25 @@ function useRun(id: ServiceId, record: ServiceRecord, runtime: RuntimeService | 
   // A reply about another mode describes what ran before the last save.
   const rt = runtime?.mode === record.mode ? runtime : null;
   const kind = rt?.state?.kind;
-  const live = kind != null && LIVE.has(kind);
-  let lamp: ReactNode = null;
-  if (managed) {
-    const known = kind != null && Object.hasOwn(STATE, kind) ? (kind as keyof typeof STATE) : null;
-    const [tone, text]: [VisualStateKey, string] = known ? [STATE[known], t(`services.state.${known}`)] : kind ? ['idle', kind] : ['idle', t('shared.unread')];
-    lamp = <StatusTag state={tone} label={text} />;
-  }
+  const live = kind === 'running' || kind === 'starting' || kind === 'backoff';
   const note = managed ? [rt?.state?.reason, rt?.detail].filter(Boolean).join(' │ ') : '';
   const controls = (
     <>
-      {lamp}
+      {managed && <StatusTag state={kind ? STATE[kind] : 'idle'} label={kind ? t(`services.state.${kind}`) : t('shared.unread')} />}
       {managed && rt?.pid != null && <span className={styles.pid}>PID {rt.pid}</span>}
       {managed && kind !== 'external' &&
         (live ? (
-          <IconBtn icon="stop" label={t('services.stop', { name })} disabled={disabled} disabledReason={offReason} onClick={() => onStop(id)} />
+          <IconBtn icon="stop" label={t('services.stop', { name })} disabled={disabled} disabledReason={offReason} onClick={() => onRun('stop', id)} />
         ) : (
-          <IconBtn icon="play" label={t('services.start', { name })} disabled={disabled || !rt} disabledReason={disabled ? offReason : t('services.notReadState')} onClick={() => onStart(id)} />
+          <IconBtn icon="play" label={t('services.start', { name })} disabled={disabled || !rt} disabledReason={disabled ? offReason : t('services.notReadState')} onClick={() => onRun('start', id)} />
         ))}
-      {managed && live && kind !== 'starting' && <IconBtn icon="refresh" label={t('services.restart', { name })} disabled={disabled} disabledReason={offReason} onClick={() => onRestart(id)} />}
+      {managed && live && kind !== 'starting' && <IconBtn icon="refresh" label={t('services.restart', { name })} disabled={disabled} disabledReason={offReason} onClick={() => onRun('restart', id)} />}
       {runs && onLogs && <IconBtn icon="file" label={t('services.logs', { name })} disabled={disabled} disabledReason={offReason} onClick={() => onLogs(id)} />}
     </>
   );
   return { managed, rt, controls, note };
 }
 
-/** A card's frame: its name, who uses it, the draft mark and the head's controls, then its rows. */
 function Card({ row, name, use, mark, ctl, note, children }: { row: string; name: string; use: string; mark: string | null; ctl: ReactNode; note: string; children?: ReactNode }) {
   const { hl } = useSettings();
   return (
@@ -289,8 +264,6 @@ function Card({ row, name, use, mark, ctl, note, children }: { row: string; name
   );
 }
 
-/** A card: name, who uses it, the lamp, start/stop and 接法 on its head; the fields of the 接法 picked, then its secret. In a narrow
- *  column (SRowCompactScope) the head is a row with its 接法, the lamp and run controls on a line under it. */
 function Service({ id, use, record, runtime, components, ...run }: ServiceProps) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const compact = useCompact();
@@ -298,7 +271,6 @@ function Service({ id, use, record, runtime, components, ...run }: ServiceProps)
   const savedOn = usePluginsOn().plugins;
   const owner = OWNER.get(id);
   const pluginOff = owner !== undefined && !plugins[owner];
-  // What the lamp below reads as 无法连接.
   const unreachable = !pluginOff && record.mode === 'url' && runtime?.mode === 'url' && runtime.reachable === false;
   const { row, name, dirty, draft, put, fields } = useServiceDraft(id, record, run.disabled, unreachable);
   const { managed, rt, controls, note } = useRun(id, record, runtime, run, pluginOff);
@@ -360,21 +332,12 @@ function Service({ id, use, record, runtime, components, ...run }: ServiceProps)
 
 type VoiceCardProps = RunProps & Pick<ServicesGroupProps, 'records' | 'runtimes' | 'components'> & { use: string };
 
-/**
- * 语音合成: the voice interfaces as one choice, the lamp of diag's voice on the one picked; under it, how that interface
- * runs. Breeze and the GPT-SoVITS 接口 run on the built-in engine (breeze_cpp, gsv_cpp) or a service of their own (breeze_api,
- * gsv_api); the other two on their service. On a page the choice is a table under the card's head; in a narrow column
- * (SRowCompactScope) it is one 语音接口 dropdown with the lamp and the run controls on a line under it, and no head.
- */
 function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProps) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, ro, hl, diag, goPage } = useSettings();
   const compact = useCompact();
   // An interface that also runs built in goes back to it when its service's address is removed, so 应用 keeps a voice that works.
-  const removed = () => {
-    const r = picked ? RUNS[picked] : undefined;
-    if (r) setProvider(r.builtin);
-  };
+  const removed = () => via?.builtin && setProvider(via.builtin);
   const cards: Record<VoiceService, ReturnType<typeof useServiceDraft>> = {
     tts: useServiceDraft('tts', records.tts, run.disabled, false, removed),
     tts_api: useServiceDraft('tts_api', records.tts_api, run.disabled, false, removed),
@@ -383,78 +346,67 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
   };
   const provider = model.value('voiceProvider');
   const picked = voiceInterface(provider);
-  const runs = picked ? RUNS[picked] : undefined;
-  const builtin = provider === 'gsv_cpp';
-  const breeze = picked === 'breeze';
-  const breezeBuiltin = provider === 'breeze_cpp';
+  const via = picked ? VOICES[picked] : null;
+  const builtIn = via != null && provider === via.builtin;
   const voiceOn = usePlugins().voice;
   const b = useBreezeModels(voiceOn);
   const base = useVoiceBase(voiceOn);
-  // The service the picked interface runs on; none for a built-in engine.
-  const id = picked && !builtin && !breezeBuiltin ? INTERFACE_SERVICE[picked] : null;
+  const id = via && !builtIn ? via.service : null;
   const card = id ? cards[id] : null;
   const record = id ? records[id] : null;
-  const runState = useRun(id ?? 'tts', record ?? records.tts, id ? runtimes[id] : null, run, !voiceOn);
+  const runState = useRun(id ?? 'tts', record ?? records.tts, (id && runtimes[id]) ?? null, run, !voiceOn);
 
   // diag.voice is the engine that runs, which a switch not applied, or saved but not restarted into, is not.
   const drafted = 'voiceProvider' in model.draft;
   const waiting = 'voiceProvider' in model.pending;
-  // An address typed for a service saved with none is not applied yet either.
   const typed = record?.mode === 'off' && card?.dirty === true && card.draft.url.trim() !== '';
   const [tone, text]: [VisualStateKey, string] = drafted || typed ? ['waiting', t('kernelCard.notApplied')] : record?.mode === 'off' ? ['broken', t('services.noUrl')] : waiting ? ['waiting', t('shared.restartToApply')]
     : !diag.voice ? ['idle', t('shared.unread')]
-    : breeze && diag.voice.reason === 'breeze_model_absent' ? ['waiting', t('breeze.noModel')]
+    : picked === 'breeze' && diag.voice.reason === 'breeze_model_absent' ? ['waiting', t('breeze.noModel')]
     : voiceLamp(diag.voice, null);
   // The provider is a draft of the page, applied after its service's record, so 撤销 or a refused 应用 keeps the engine that works.
   // Leaving it drops the draft of every other unsaved service, whose fields are no longer shown.
   const setProvider = (v: string) => {
-    const own = SERVICE_OF[v];
-    const left = new Set(Object.values(SERVICE_OF).filter((s) => s !== own && records[s].mode === 'off').map(serviceRow));
+    const others = Object.values(VOICES).filter((x) => x.provider !== v).map((x) => x.service);
+    const left = new Set(others.filter((s) => records[s].mode === 'off').map(serviceRow));
     model.setDraft(({ voiceProvider: _old, ...rest }) => {
       const kept = Object.fromEntries(Object.entries(rest).filter(([row]) => !left.has(row)));
       return v !== model.vals.voiceProvider ? { ...kept, voiceProvider: v } : kept;
     });
     // A service left with its address emptied, whose fields no longer show, is saved with no 接法 rather than refused unseen.
-    for (const s of Object.values(SERVICE_OF)) {
+    for (const s of others) {
       const c = cards[s];
-      if (s !== own && records[s].mode !== 'off' && c.dirty && c.draft.mode !== 'off' && !c.draft.url.trim()) c.put({ mode: 'off' });
+      if (records[s].mode !== 'off' && c.dirty && c.draft.mode !== 'off' && !c.draft.url.trim()) c.put({ mode: 'off' });
     }
   };
   const pick = (i: VoiceInterface) => {
-    if (picked && runs && (provider === runs.builtin || provider === runs.service)) localStorage.setItem(LAST_RUN, JSON.stringify({ ...lastRuns(), [picked]: provider }));
-    const r = RUNS[i];
-    const v = r ? (lastRuns()[i] === r.builtin || cards[INTERFACE_SERVICE[i]].draft.mode === 'off' ? r.builtin : r.service) : i === 'openai' ? 'openai_speech' : 'gsv_remote';
+    if (picked && via?.builtin) localStorage.setItem(LAST_RUN, JSON.stringify({ ...lastRuns(), [picked]: provider }));
+    const next = VOICES[i];
+    const own = cards[next.service];
+    const v = next.builtin && (lastRuns()[i] === next.builtin || own.draft.mode === 'off') ? next.builtin : next.provider;
     setProvider(v);
     // An interface with no built-in engine runs only on its service: its address shows, and 应用 checks it before the switch.
-    const own = cards[INTERFACE_SERVICE[i]];
-    if (!r && v !== model.vals.voiceProvider && own.draft.mode === 'off') own.put({ mode: 'url' });
+    if (!next.builtin && v !== model.vals.voiceProvider && own.draft.mode === 'off') own.put({ mode: 'url' });
   };
 
-  // 运行方式: 应用内置 is the built-in provider; a service's 接法 is its record's mode, and on an interface that also runs built in
-  // picks its service's provider.
-  const modeValue = builtin || breezeBuiltin ? BUILTIN : card && card.draft.mode !== 'off' ? card.draft.mode : '';
+  const modeValue = builtIn ? BUILTIN : card && card.draft.mode !== 'off' ? card.draft.mode : '';
   const setMode = (v: string) => {
-    if (!picked) return;
-    if (v === BUILTIN) {
-      if (runs) setProvider(runs.builtin);
-      return;
-    }
-    if (runs && (builtin || breezeBuiltin)) setProvider(runs.service);
-    cards[INTERFACE_SERVICE[picked]].put({ mode: v as ServiceMode });
+    if (!via) return;
+    if (v === BUILTIN) return setProvider(via.builtin!);
+    if (builtIn) setProvider(via.provider);
+    cards[via.service].put({ mode: v as ServiceMode });
   };
   const label = VOICE_INTERFACES.find((i) => i.value === picked)?.label ?? '';
   const engine = components?.rows.find((r) => r.id === VOICE_ENGINE);
-  // An interface that also runs built in does so when picked so (picking it goes there while its service has no 接法); its estimate
-  // is the built-in engine's.
-  const gsvBuiltin = picked === 'gsv' ? builtin : cards.tts_api.draft.mode === 'off';
-  const breezeEstimated = picked === 'breeze' ? breezeBuiltin : cards.tts_breeze.draft.mode === 'off';
+  // A built-in engine's memory; an interface not picked would run built in while its service has no 接法.
   const estimate = (i: VoiceInterface): string | null => {
-    const gib = i === 'breeze' ? (breezeEstimated ? breezeEstimate(b.models) : null) : i === 'gsv' && gsvBuiltin && knowsGsvMemory() ? GSV_SPEAKING_GIB : null;
+    const inEngine = i === picked ? builtIn : cards[VOICES[i].service].draft.mode === 'off';
+    const gib = !inEngine ? null : i === 'breeze' ? breezeEstimate(b.models) : i === 'gsv' && knowsGsvMemory() ? GSV_SPEAKING_GIB : null;
     return gib === null ? null : memoryGibText(gib);
   };
 
   const mark = card?.dirty && record ? t('services.draftMark', { mode: modeLabel(record.mode) }) : null;
-  const runMode = picked && (
+  const runMode = via && (
     <SetRow
       id="voiceMode"
       title={t('services.runMode')}
@@ -463,8 +415,8 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
         <GameSeg
           label={t('services.runModeOf', { name: label })}
           value={modeValue}
-          options={runs ? builtinModes() : modeOptions(SERVICE_MODES)}
-          disabled={run.disabled || ro || model.applying}
+          options={via.builtin ? builtinModes() : modeOptions(SERVICE_MODES)}
+          disabled={run.disabled || model.applying}
           onChange={setMode}
         />
       }
@@ -472,8 +424,8 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
   );
   const how = (
     <>
-      <BreezeRows b={b} v={base} breeze={breezeBuiltin} sounds={breeze} voiceOn={voiceOn} gsvEstimate={estimate('gsv')} disabled={run.disabled || ro} />
-      {builtin && (
+      <BreezeRows b={b} v={base} breeze={provider === 'breeze_cpp'} sounds={picked === 'breeze'} voiceOn={voiceOn} gsvEstimate={estimate('gsv')} disabled={run.disabled} />
+      {provider === 'gsv_cpp' && (
         <>
           {engine && components && <ComponentLine c={components} row={engine} info={t('services.engineInfo')} />}
           <SetRow
@@ -546,7 +498,6 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
   return (
     <Card row={serviceRow('tts')} name={t('services.voice')} use={use} mark={mark} note={id ? runState.note : ''} ctl={id ? runState.controls : null}>
       <div className={styles.body}>
-        {/* The same pick as 内核's table: the whole row picks, the dot on the left. */}
         <div id="set-voiceProvider" data-row="voiceProvider" data-nav-target="set-voiceProvider" className={hl === 'voiceProvider' ? rows.hl : undefined}>
           <Table
             label={t('services.interfaceLabel')}

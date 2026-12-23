@@ -14,7 +14,6 @@ import { SetSection } from '../SetSection';
 import { Slab } from '../Slab';
 import styles from '../groups.module.css';
 
-/** Rows in schema order; the combos themselves come from settings.read() and the schema defaults. */
 const HOTKEYS: Array<{ id: string; desc: () => string }> = [
   { id: 'hk_ptt', desc: () => pttDescText() },
   { id: 'hk_talk', desc: () => i18next.t('settings:rowDesc.hk_talk') },
@@ -54,7 +53,6 @@ export const FIXED_KEYS: Readonly<Record<string, string>> = {
   hk_esc: 'Esc',
 };
 
-/** The main window's fixed keys as [row id, what it does, key]. */
 function mainKeys(): Array<[id: string, title: string, key: string]> {
   return [
     ...PAGE_KEYS.map(([id, name]): [string, string, string] => [`hk_page_${id}`, i18next.t(`common:nav.${name}`), FIXED_KEYS[`hk_page_${id}`]!]),
@@ -73,7 +71,6 @@ export function capsOf(text: string): string[] {
   return [...Array.from(m?.[1] ?? ''), ...(m?.[2] ? [m[2]] : [])];
 }
 
-/** Records global keys through the native bridge, checks, then saves them; one key records at a time. */
 export function useHotkeyRecorder() {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model } = useSettings();
@@ -119,7 +116,6 @@ export function useHotkeyRecorder() {
 
 export type HotkeyRecorder = ReturnType<typeof useHotkeyRecorder>;
 
-/** One global key's row: its combo as caps, 更改, 清除, and the input-method fix for ⌃Space. */
 export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, ro, caps, native, goRow } = useSettings();
@@ -143,7 +139,6 @@ export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
     <SetRow
       id={h.id}
       title={label}
-      // The subtitle stays in view where the page moves descriptions to its foot line.
       subtitle={why ? <Btn variant="link" onClick={() => goRow('inputMonitoring')}>{why}</Btn> : status ? <span className={styles.st} data-tone="bad" title={hotkeyText(status)}>{hotkeyText(status)}</span> : undefined}
       desc={clash ? inputSwitchClashText() : hotkeyText(desc)}
       descTone={clash ? 'bad' : undefined}
@@ -175,21 +170,18 @@ export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
   );
 }
 
-/** 按键: the global keys a plug-in does not own, a jump to 功能 for each plug-in's own, then the fixed main-window keys. */
 export function KeysGroup() {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { caps, native, goRow } = useSettings();
   const shown = useRowShown();
   const rec = useHotkeyRecorder();
-  const noHotkeys = !caps.hotkeys;
-  const fixed = mainKeys();
   // A plug-in's key the shell refused for want of Input Monitoring, said on its jump as HotkeyRow says it.
   const noListen = (owner: string) => HOTKEYS.some((k) => cardOf(k.id) === owner && native?.statusActions?.[k.id]?.includes('open_permissions') === true);
 
   return (
     <>
       <SetSection title={t('keys.globalSection')} info={t('keys.globalInfo')}>
-        {noHotkeys && <p className={styles.note}>{t('keys.noHotkeys')}</p>}
+        {!caps.hotkeys && <p className={styles.note}>{t('keys.noHotkeys')}</p>}
         {HOTKEYS.map((h, i) => {
           const owner = cardOf(h.id);
           if (!owner) return <HotkeyRow key={h.id} id={h.id} rec={rec} />;
@@ -209,7 +201,7 @@ export function KeysGroup() {
       <SetSection title={t('keys.mainSection')} right={t('keys.fixed')}>
         <Slab id="hk_main" variant="plate" label={t('keys.mainLabel')}>
           <div className={styles.fixedKeys}>
-            {fixed
+            {mainKeys()
               .filter(([id]) => shown(id))
               .map(([id, title, key]) => (
                 <span key={id} id={`set-${id}`} data-row={id}>

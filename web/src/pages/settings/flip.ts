@@ -45,7 +45,7 @@ export function dailyOnAfter(saved: void | Promise<boolean>, model: { notify: (t
   });
 }
 
-/** How long a plug-in switch's backend restart reads as under way: it takes about a minute on Windows. */
+/** A backend restart takes about a minute on Windows. */
 export const SWITCH_RESTART_MS = 90_000;
 
 export interface Switching {
@@ -69,7 +69,6 @@ export function useSwitching(model: Pick<SettingsModel, 'pending' | 'vals'>): Sw
   return recent.map((p) => ({ id: p.id, on: model.vals[pluginKey(p.id)] === true }));
 }
 
-/** 正在重启后台服务以开启「…」, for the plug-ins of useSwitching. */
 export const switchingText = (switching: readonly Switching[]) =>
   i18next.t('settings:applyBar.switching', {
     what: switching.map((s) => i18next.t(s.on ? 'settings:applyBar.switchOn' : 'settings:applyBar.switchOff', { name: labelOf(pluginKey(s.id)) })).join(i18next.t('settings:listSep')),

@@ -22,31 +22,40 @@ import { useModelTest } from './useModelTest';
 
 const CONNECTION_DRAFTS = ['apiBase', 'chatModel', 'ctxWindow', 'maxOut', 'images', 'reasoning', 'think'];
 const MODEL_DRAFTS = ['svc', 'piProvider', ...CONNECTION_DRAFTS, 'acct', 'kernel', 'provider', 'mainModel'];
-/** The compatible API's model options, folded under 更多. */
 const MORE = ['ctxWindow', 'maxOut', 'images', 'reasoning'];
 
-/** A Pi catalog provider among the 模型提供方 cards. */
 const PI = 'pi:';
 
 /** Tokens below which the character notes and tool descriptions no longer fit, so a local server cuts them off unasked. */
 const ENOUGH_WINDOW = 16_384;
 
-/** The 测试连接 result's line on the window the local model's server holds the model with now, in the attention colour while it is too small. */
-export function ServedWindow({ n }: { n: number }) {
+type ModelTest = ReturnType<typeof useModelTest>;
+
+export function ModelTestTag({ testing, test }: Pick<ModelTest, 'testing' | 'test'>) {
   const { t } = useTranslation('settingsGroups');
+  return testing ? <StatusTag state="waiting" label={t('shared.testing')} /> : test && <StatusTag state={test.ok ? 'ok' : 'broken'} label={test.text} />;
+}
+
+/** The service's own text of a failed test, folded, and the window the local model's server holds the model with now. */
+export function ModelTestNote({ test }: Pick<ModelTest, 'test'>) {
+  const { t } = useTranslation(['settingsGroups', 'common']);
   return (
-    <p className={groups.note}>
-      {t('model.servedWindow', { n })}
-      {n < ENOUGH_WINDOW && <span className={groups.att}> {t('model.servedWindowSmall')}</span>}
-    </p>
+    <>
+      {test?.note && (
+        <Fold label={t('common:actions.details')}>
+          <p className={services.stateNote}>{test.note}</p>
+        </Fold>
+      )}
+      {test?.served != null && (
+        <p className={groups.note}>
+          {t('model.servedWindow', { n: test.served })}
+          {test.served < ENOUGH_WINDOW && <span className={groups.att}> {t('model.servedWindowSmall')}</span>}
+        </p>
+      )}
+    </>
   );
 }
 
-/**
- * 内核 with Pi as the kernel: 账号, a card per provider (Pi's catalog providers folded) with the 兼容 API's service card `llm` under
- * them, its key or ChatGPT account and the runtime's `provider` row; then 模型, Pi's default model and a connection test, the 兼容 API's
- * model options folded, with `routes` under it.
- */
 export function PiSections({ provider, routes, llm }: { provider?: ReactNode; routes?: ReactNode; llm?: ReactNode }) {
   const { t } = useTranslation('settingsGroups');
   const { model, ro, agentdOff, models, goRow, item } = useSettings();
@@ -73,7 +82,6 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
   const svc = String(model.value('svc') ?? models?.provider ?? 'chatgpt') as ModelProvider;
   const cfg = models?.backends[svc];
   const drafted = MODEL_DRAFTS.some((id) => id in model.draft) || (svc === 'compatible' && 'svc_llm' in model.draft);
-  // The list and the rows written at once belong to the saved service.
   const svcDraft = 'svc' in model.draft || 'piProvider' in model.draft;
   const catalog = svcDraft ? null : listed;
   const picked = catalog?.models.find((m) => m.id === String(model.value('chatModel') ?? ''));
@@ -84,13 +92,12 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
   const otherCatalog = svc === 'pi_catalog' && piProvider !== (models?.backends.pi_catalog?.pi_provider ?? '');
   const llmCard = model.value('svc_llm');
   const llmAt = typeof llmCard === 'string' ? (JSON.parse(llmCard) as { url: string }).url : llmUrl;
-  // Pi takes a compatible API on this machine without a key.
   const keyless = svc === 'compatible' && model.value('kernel') === 'pi' && llmAt !== null && isLoopback(llmAt);
   const noKey = keyless && model.value('acct') === 'local_no_auth';
 
   const took = (r: WireCatalog) => {
     setCatalog(r);
-    if (r.providers?.length) setProviders(r.providers.filter((p) => !SVC.some((o) => o.value === p.id)).map((p) => ({ value: p.id, label: p.name })));
+    if (r.providers.length) setProviders(r.providers.filter((p) => !SVC.some((o) => o.value === p.id)).map((p) => ({ value: p.id, label: p.name })));
   };
   // Bumped as the list is cleared for another service: a 刷新列表 still out then answers for the one before.
   const listFor = useRef(0);
@@ -103,8 +110,7 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
       model.notify({ message: t('shared.modelsFetched', { count: r.models.length }) });
     }, (e: unknown) => asked === listFor.current && model.notify({ message: t('shared.modelsFetchFailed', { error: failure(e).text }), severity: 'danger', persistent: true })).finally(() => setFetching(false));
   };
-  // Read as the page opens: Pi's offline catalog, or a signed-in ChatGPT account's own list. A compatible API's list would
-  // start its service, so it waits for 刷新列表.
+  // A compatible API's list would start its service, so it waits for 刷新列表.
   const gpt = models?.chatgpt;
   const gptSignedIn = !!gpt?.profiles.some((p) => p.id === gpt.active && p.connected);
   const signedIn = svc === 'chatgpt' && gptSignedIn;
@@ -124,7 +130,6 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
     };
   }, [auto, svc, cfg?.pi_provider, gpt?.active]);
 
-  // One list: the services, then Pi's catalog providers by name; the bare 其他（Pi 目录） stays while the catalog is unread.
   const known = providers.some((p) => p.value === piProvider);
   const svcOpts: Opt[] = [
     ...SVC.filter((o) => o.value !== 'pi_catalog' || providers.length === 0),
@@ -213,7 +218,7 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
           />
         )}
         {llm}
-        {svc !== 'chatgpt' && svc !== 'deepseek' && svc !== 'xai' && svc !== 'pi_catalog' && svc !== 'compatible' && <SetRow id="apiBase" title={labelOf('apiBase')} desc={i18next.t('settings:rowDesc.apiBase')} control={c.text('apiBase', labelOf('apiBase'), 'https://…')} />}
+        {(svc === 'anthropic' || svc === 'openai') && <SetRow id="apiBase" title={labelOf('apiBase')} desc={i18next.t('settings:rowDesc.apiBase')} control={c.text('apiBase', labelOf('apiBase'), 'https://…')} />}
         {svc === 'compatible' ? (
           <SetRow
             id="apikey"
@@ -267,19 +272,14 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
           desc={drafted ? t('model.applyAboveToTest') : i18next.t('settings:rowDesc.mtest')}
           control={
             <>
-              {testing ? <StatusTag state="waiting" label={t('shared.testing')} /> : test && <StatusTag state={test.ok ? 'ok' : 'broken'} label={test.text} />}
+              <ModelTestTag testing={testing} test={test} />
               <Btn loading={testing} disabled={ro || drafted} disabledReason={drafted ? t('model.applyAbove') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => void runTest()}>
                 {t('shared.test')}
               </Btn>
             </>
           }
         >
-          {!testing && test?.note && (
-            <Fold label={i18next.t('common:actions.details')}>
-              <p className={services.stateNote}>{test.note}</p>
-            </Fold>
-          )}
-          {!testing && test?.served != null && <ServedWindow n={test.served} />}
+          <ModelTestNote test={test} />
         </SetRow>
         {svc === 'compatible' && (
           <Fold label={t('engineSteps.more')} autoOpen={MORE.some((id) => id in model.draft || item === id)}>

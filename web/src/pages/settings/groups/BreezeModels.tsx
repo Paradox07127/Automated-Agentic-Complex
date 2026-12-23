@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import {
@@ -26,20 +26,15 @@ const POLL_MS = 1000;
 const LICENCE_URL = 'https://huggingface.co/BreezeBlue/Breeze-TTS-2/blob/main/LICENSE';
 const SOURCES = ['auto', 'huggingface', 'hf_mirror'] as const;
 
-/** What Breeze takes: the current model's estimate, else the default model's; null before the library is read. */
 export function breezeEstimate(m: WireVoiceModels | null): number | null {
-  const model = m && (m.models.find((x) => x.id === m.current) ?? defaultModel(m));
-  return model ? model.estimate_gib : null;
+  return (m && (m.models.find((x) => x.id === m.current) ?? defaultModel(m)))?.estimate_gib ?? null;
 }
 
-/** A model's plain name: the catalog's by its precision, an imported file's own. */
 const modelName = (m: WireVoiceModel): string =>
   m.precision ? i18next.t(`settingsGroups:breeze.plain.${m.precision}`, { defaultValue: m.name }) : m.name;
 
 export const MODELS_KEY = ['voice', 'models'] as const;
 
-/** GET /voice/models, one cache entry for the voice card and 说话's row: read while on, and every second while the last answer had
- *  a download or import running. A failed read keeps the last answer and sets failed. */
 export function useBreezeModels(on: boolean) {
   const { t } = useTranslation('settingsGroups');
   const { model } = useSettings();
@@ -52,9 +47,7 @@ export function useBreezeModels(on: boolean) {
   });
   const models = on ? (q.data ?? null) : null;
   const failed = on && q.isError;
-  const notify = useRef(model.notify);
-  notify.current = model.notify;
-  const read = useCallback(() => void qc.invalidateQueries({ queryKey: MODELS_KEY }), [qc]);
+  const read = () => void qc.invalidateQueries({ queryKey: MODELS_KEY });
   // 语音's card state comes from GET /plugins, which changes with the model in use and is not otherwise read again.
   const current = models?.current;
   const lastCurrent = useRef(current);
@@ -62,50 +55,32 @@ export function useBreezeModels(on: boolean) {
     if (lastCurrent.current !== undefined && lastCurrent.current !== current) void qc.invalidateQueries({ queryKey: PLUGIN_TABLE_KEY });
     lastCurrent.current = current;
   }, [current, qc]);
-  /** Runs a write and takes the library it answers, or reads it again after one that answers with something else. */
   const act = (call: () => Promise<unknown>, failText: string) =>
     call().then(
       (r) => (r && typeof r === 'object' && 'models' in r ? void qc.setQueryData(MODELS_KEY, r as WireVoiceModels) : read()),
-      (e) => notify.current({ message: t('breeze.actFailed', { what: failText, error: writeFailure(e) }), severity: 'danger', persistent: true }),
+      (e) => model.notify({ message: t('breeze.actFailed', { what: failText, error: writeFailure(e) }), severity: 'danger', persistent: true }),
     );
   return { models, failed, read, act };
 }
 
 export type BreezeModels = ReturnType<typeof useBreezeModels>;
 
+const BASE_KEY = ['voice', 'base'] as const;
 const BASE_RUNS: ReadonlySet<WireVoiceBase['state']> = new Set(['downloading', 'verifying']);
 
-/** GET /voice/base, read on mount and every second while its download or copy runs, until none does or the card closes; nothing while
- *  on is false. Each write takes the base model it answers and reads 诊断 again, whose voice state follows the base under GPT-SoVITS built in. */
 export function useVoiceBase(on: boolean) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, reload } = useSettings();
-  const [base, setBase] = useState<WireVoiceBaseModel | null>(null);
-  // A failed read keeps the last answer, so a running download keeps its row and its poll.
-  const [readFailed, setReadFailed] = useState(false);
-  const read = useCallback(
-    () =>
-      readVoiceBase().then(
-        (b) => {
-          setBase(b);
-          setReadFailed(false);
-        },
-        () => setReadFailed(true),
-      ),
-    [],
-  );
-  useEffect(() => {
-    if (on) void read();
-  }, [on, read]);
-  const running = base !== null && BASE_RUNS.has(base.state);
-  useEffect(() => {
-    if (!on || !running) return;
-    const timer = setInterval(() => void read(), POLL_MS);
-    return () => clearInterval(timer);
-  }, [on, running, read]);
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: BASE_KEY,
+    queryFn: readVoiceBase,
+    enabled: on,
+    gcTime: 0,
+    refetchInterval: (query) => (query.state.data && BASE_RUNS.has(query.state.data.state) ? POLL_MS : false),
+  });
   const took = (b: WireVoiceBaseModel) => {
-    setBase(b);
-    setReadFailed(false);
+    qc.setQueryData(BASE_KEY, b);
     reload('diag');
   };
   const failed = (key: 'services.baseDownloadFailed' | 'services.baseCancelFailed' | 'services.baseImportFailed' | 'services.baseModel.deleteFailed') => (e: unknown) =>
@@ -153,7 +128,7 @@ export function useVoiceBase(on: boolean) {
       confirmLabel: t('common:actions.delete'),
       onConfirm: () => del<WireVoiceBaseModel>(`/voice/base/old/${seg(o.version)}`).then(took, failed('services.baseModel.deleteFailed')),
     });
-  return { base, failed: readFailed, read, retry, cancel, importFolder, remove, replace, removeOld };
+  return { base: q.data ?? null, failed: q.isError, read: () => void q.refetch(), retry, cancel, importFolder, remove, replace, removeOld };
 }
 
 export type VoiceBase = ReturnType<typeof useVoiceBase>;
@@ -165,13 +140,12 @@ const oldTitle = (o: WireVoiceBaseModel['old'][number]): string =>
     date: new Intl.DateTimeFormat(intlLocale(), { month: 'short', day: 'numeric' }).format(o.modified * 1000),
   });
 
-/** 管理模型's GPT-SoVITS base model: the current version with its state and what can be done to it, then the versions an earlier app
- *  left, folded. estimate: its memory while it speaks, where one is known. */
 function BaseRows({ v, base: x, estimate, disabled }: { v: VoiceBase; base: WireVoiceBaseModel; estimate: string | null; disabled: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const off = t('shared.cantOperate');
   const meta = [x.version, x.variant && t(`services.variant.${x.variant}`), downloadSize(x.bytes_total), estimate].filter(Boolean).join(t('breeze.sep'));
-  const [tone, label]: [VisualStateKey, string] = x.state === 'ready' ? ['ok', t('breeze.installed')]
+  const [tone, label]: [VisualStateKey, string] = x.state === 'verifying' ? ['waiting', t('services.baseModel.verifying')]
+    : x.state === 'ready' ? ['ok', x.in_use ? t('breeze.inUse') : t('breeze.installed')]
     : x.state === 'absent' ? ['stopped', t('breeze.notInstalled')]
     : ['broken', t('services.baseModel.failed')];
   const missing = x.reason?.match(/^import_missing:(\d+)$/)?.[1];
@@ -186,28 +160,18 @@ function BaseRows({ v, base: x, estimate, disabled }: { v: VoiceBase; base: Wire
             {meta}
           </span>
         }
-        state={
-          x.state === 'verifying' ? (
-            <StatusTag state="waiting" label={t('services.baseModel.verifying')} />
-          ) : x.state === 'downloading' ? null : x.in_use && x.state === 'ready' ? (
-            <StatusTag state="ok" label={t('breeze.inUse')} />
-          ) : (
-            <StatusTag state={tone} label={label} />
-          )
-        }
+        state={x.state === 'downloading' ? null : <StatusTag state={tone} label={label} />}
         desc={x.state === 'failed' ? (missing ? t('services.baseMissing', { count: Number(missing) }) : t('services.baseFailed')) : undefined}
         descTone="bad"
         indent
         control={
-          x.state === 'downloading' || x.state === 'verifying' ? (
-            x.state === 'downloading' && (
-              <>
-                <Progress pct={Math.round((x.fraction ?? 0) * 100)} label={t('services.baseProgress')} />
-                <Btn size="sm" variant="secondary" disabled={disabled} disabledReason={off} onClick={v.cancel}>
-                  {t('common:actions.cancel')}
-                </Btn>
-              </>
-            )
+          x.state === 'verifying' ? null : x.state === 'downloading' ? (
+            <>
+              <Progress pct={Math.round((x.fraction ?? 0) * 100)} label={t('services.baseProgress')} />
+              <Btn size="sm" variant="secondary" disabled={disabled} disabledReason={off} onClick={v.cancel}>
+                {t('common:actions.cancel')}
+              </Btn>
+            </>
           ) : x.state === 'ready' ? (
             <>
               <Btn size="sm" disabled={disabled} disabledReason={off} onClick={() => v.remove(x)}>
@@ -258,10 +222,7 @@ function BaseRows({ v, base: x, estimate, disabled }: { v: VoiceBase; base: Wire
   );
 }
 
-/** On the voice card under every engine: the 语音模型 fold (closed, Breeze's current model or 还没有语音模型 under built-in Breeze; open,
- *  the Breeze models with their import and licence, the GPT-SoVITS base model, and the download source both use), Breeze's one job row,
- *  then 句中声音 under Breeze built in or on a Breeze 服务 (`sounds`). voiceOn: the voice feature runs; while it is off nothing is read and
- *  there is no fold, only a row saying so. */
+/** `voiceOn`: while the voice feature is off nothing is read and there is no fold; `sounds`: 句中声音 shows. */
 export function BreezeRows({ b, v, breeze, sounds, voiceOn, gsvEstimate, disabled }: { b: BreezeModels; v: VoiceBase; breeze: boolean; sounds: boolean; voiceOn: boolean; gsvEstimate: string | null; disabled: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, sel } = useSettings();
@@ -406,7 +367,7 @@ export function BreezeRows({ b, v, breeze, sounds, voiceOn, gsvEstimate, disable
             ) : (
               <>
                 <SecHead title={t('services.baseModel.group')} />
-                {unread('voiceBaseModel', t('services.baseModel.current'), () => void v.read())}
+                {unread('voiceBaseModel', t('services.baseModel.current'), v.read)}
               </>
             )}
             <SetRow
@@ -431,14 +392,12 @@ export function BreezeRows({ b, v, breeze, sounds, voiceOn, gsvEstimate, disable
           info={failedType ? t('breeze.failed.errorInfo', { type: failedType }) : undefined}
           indent
           control={
-            runs ? (
+            job.state === 'verifying' ? null : runs ? (
               <>
-                {job.state !== 'verifying' && <Progress pct={Math.round(job.fraction * 100)} label={t('breeze.progress', { name: jobName(job) })} />}
-                {job.state !== 'verifying' && (
-                  <Btn variant="secondary" disabled={disabled} disabledReason={off} onClick={cancel}>
-                    {t('common:actions.cancel')}
-                  </Btn>
-                )}
+                <Progress pct={Math.round(job.fraction * 100)} label={t('breeze.progress', { name: jobName(job) })} />
+                <Btn variant="secondary" disabled={disabled} disabledReason={off} onClick={cancel}>
+                  {t('common:actions.cancel')}
+                </Btn>
               </>
             ) : retryable ? (
               <Btn disabled={disabled} disabledReason={off} onClick={() => download(retryable)}>

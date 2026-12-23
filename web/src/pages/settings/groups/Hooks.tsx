@@ -23,18 +23,12 @@ const noInstaller = (): Step[] => [
 
 const stateText = (h: Hook) => i18next.t(h.installed == null ? 'settingsGroups:hooks.cantCheck' : h.installed ? 'settingsGroups:hooks.installed' : 'settingsGroups:hooks.notInstalled');
 
-function tag(h: Hook) {
-  return <StatusTag state={h.installed ? 'ok' : 'idle'} label={stateText(h)} />;
-}
-
-/** Claude Code's approval hook under 智能体会话: installed or not from `/diag/state`, the install steps while it is not, removal through agentd. */
 export function HookRows() {
   const { t } = useTranslation('settingsGroups');
   const { model, ro, agentdOff, diag, reload } = useSettings();
   const bridge = getBridge();
   const qc = useQueryClient();
   const [checking, setChecking] = useState(false);
-  // Reads /diag/state anew and says what it found, as an unchanged state shows nothing new on the row.
   const recheck = async () => {
     setChecking(true);
     try {
@@ -57,7 +51,6 @@ export function HookRows() {
       live = false;
     };
   }, [bridge]);
-  const missing = installer?.length === 0;
   const run = (s: Step) =>
     void runInTerminal(bridge, s.command).then(
       (how) => model.notify({ message: how === 'ran' ? t('hooks.ranInTerminal', { step: s.label }) : t('hooks.copied') }),
@@ -84,10 +77,11 @@ export function HookRows() {
     <SetRow
       id="hooks"
       title={t('hooks.title')}
-      desc={h == null ? (unreadText(diag, 'hooks') ?? '—') : t('hooks.desc')}      indent
+      desc={h == null ? (unreadText(diag, 'hooks') ?? '—') : t('hooks.desc')}
+      indent
       control={
         <>
-          {h && tag(h)}
+          {h && <StatusTag state={h.installed ? 'ok' : 'idle'} label={stateText(h)} />}
           {h?.installed && (
             <Btn disabled={ro || agentdOff} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={uninstall}>
               {t('hooks.uninstall')}
@@ -111,7 +105,7 @@ export function HookRows() {
               </Btn>
             </li>
           ))}
-          {missing && <li className={styles.t2}>{t('hooks.noInstaller')}</li>}
+          {installer?.length === 0 && <li className={styles.t2}>{t('hooks.noInstaller')}</li>}
         </ol>
       )}
     </SetRow>

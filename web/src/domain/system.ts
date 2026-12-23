@@ -108,7 +108,6 @@ export interface RuntimeInfo {
 export interface PermissionRow {
   kind: PermissionKind;
   label: string;
-  purpose: string;
   state: PermissionState;
   features: string[];
 }

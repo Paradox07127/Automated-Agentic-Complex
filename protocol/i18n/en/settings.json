@@ -162,39 +162,32 @@
     "neededGranted": "All needed permissions granted",
     "screenRecording": {
       "label": "Screen Recording",
-      "purpose": "For Read My Screen, Screen Awareness and Computer Control",
       "tip": "Lets the app capture the screen. Read My Screen, attached screenshots, Screen Awareness and Computer Control all need it; without it they can’t capture what’s on screen."
     },
     "accessibility": {
       "label": "Accessibility",
-      "purpose": "For reading window text and Computer Control",
       "tip": "Lets the app read the text in window controls and click and type in app windows not on the exclude list (not browsers); without it, window text can’t be read and Computer Control can’t act."
     },
     "microphone": {
       "label": "Microphone & Speech Recognition",
-      "purpose": "For Hold to Talk",
       "tip": "Records audio while you hold to talk and turns it into text; without it, only keyboard input works."
     },
     "inputMonitoring": {
       "label": "Input Monitoring",
-      "purpose": "For the Hold to Talk shortcut",
       "tip": "When Hold to Talk is set to the right Option key, this permission lets the app catch the key system-wide in the background; a regular key combination doesn’t need it."
     },
     "automation": {
       "label": "Automation (Terminal)",
-      "purpose": "For controlling Terminal to jump to agent sessions",
       "feature": "Jump to Terminal",
       "tip": "macOS grants Automation separately for each target app. This only checks whether Agentic Complex may control Terminal (checkable only while Terminal is running). Permissions for other apps in System Settings are separate."
     },
     "browserAutomation": {
       "label": "Automation (Browser)",
-      "purpose": "For reading the current tab’s URL in Safari and Chrome",
       "feature": "Reading browser URLs",
       "tip": "Lets the app read the URL of the front tab in Safari and Chrome and whether it’s a private window; page content is never read. With Screen Awareness on, it asks each running browser once; a browser that isn’t running asks the first time it comes to the front. Checkable only while the browser is running."
     },
     "notifications": {
       "label": "Notifications",
-      "purpose": "For sending system notifications",
       "feature": "System notifications",
       "tip": "Lets the app send system notifications. When system notifications are on in Settings › General and the Operator is hidden or an app is full screen, reminders arrive through the system’s Notification Center."
     },

@@ -9,7 +9,7 @@ import { useSettings } from '../ctx';
 import { FeatureJumpRow } from '../FeatureJumpRow';
 import { Btn, Fold, StatusTag } from '../../../ui';
 import { OutboundPlate } from '../Outbound';
-import { PERM_TIP, permUsers, unconfirmed, type PermRow } from '../perms';
+import { permTip, permUsers, unconfirmed, type PermRow } from '../perms';
 import { labelOf, usePluginsOn } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
@@ -170,7 +170,7 @@ function PermSection({ open: linked }: { open: boolean }) {
                 title={p.label}
                 desc={by.length ? t('act.perm.usedFor', { features: by.join(t('shared.listSep')) }) : <span className={styles.t3}>{i18next.t('settings:perms.noFeature')}</span>}
                 // The tips explain macOS's grants; a kind this system does not ask for has none.
-                info={p.state === 'unsupported' ? undefined : (PERM_TIP[p.kind] ?? p.purpose)}
+                info={p.state === 'unsupported' ? undefined : permTip(p.kind)}
                 control={
                   <>
                     <StatusTag state={tone} label={text} />

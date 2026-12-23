@@ -12,10 +12,7 @@ import { RowSource } from '../RowSource';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 
-/** capabilities.features.web_access (capabilities.py describe). */
 interface WebFeature { mode: string; search_via: 'kernel' | 'agentd' | null; fetch_via: 'kernel' | 'agentd' | null; backend_required: boolean }
-/** GET /agent/web-search (tool_gateway/web.py WebSearchSettings.public). */
-type SearchBackend = AgentWebSearchResponse;
 
 const LEVELS = ['off', 'search', 'search_and_fetch'] as const;
 const PROVIDERS = [
@@ -25,18 +22,17 @@ const PROVIDERS = [
   { value: 'searxng', label: 'SearXNG' },
 ];
 
-/** 联网's rows: how far she may go online; the search service only when the kernel has no search of its own. */
 function WebAccessSection() {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { runtime, ro, model, agentdOff } = useSettings();
   const c = useControls();
   const web = (runtime?.wire.capabilities as { features?: { web_access?: WebFeature } } | undefined)?.features?.web_access;
-  const [backend, setBackend] = useState<SearchBackend | null>(null);
+  const [backend, setBackend] = useState<AgentWebSearchResponse | null>(null);
   const [readFailed, setReadFailed] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const read = useCallback(
     () =>
-      void get<SearchBackend>('/agent/web-search').then(
+      void get<AgentWebSearchResponse>('/agent/web-search').then(
         (b) => {
           setBackend(b);
           setReadFailed(null);
@@ -50,11 +46,10 @@ function WebAccessSection() {
   useEffect(() => {
     if (!agentdOff && needsService) read();
   }, [agentdOff, needsService, read]);
-  /** Resolves whether it was saved. */
   const save = async (body: Partial<{ provider: string | null; url: string; key: string }>): Promise<boolean> => {
     setSaving(true);
     try {
-      setBackend(await put<SearchBackend>('/agent/web-search', body));
+      setBackend(await put<AgentWebSearchResponse>('/agent/web-search', body));
       if ('key' in body) {
         model.notify({ message: body.key ? t('apiKey.saved') : t('apiKey.removed'), severity: body.key ? 'success' : undefined });
       } else {
@@ -149,7 +144,6 @@ function WebAccessSection() {
   );
 }
 
-/** 角色能做的 in 设置 › AI 引擎: whether she may ask you, and how far she may go online; no plug-in holds them. */
 export function AgentActSection() {
   const { t } = useTranslation('settingsGroups');
   const { model } = useSettings();
