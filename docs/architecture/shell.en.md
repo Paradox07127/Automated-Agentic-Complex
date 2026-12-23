@@ -191,11 +191,11 @@ TTS (`tts` the lip sync interface, `tts_api` the GPT-SoVITS interface, `tts_open
 
 - One shell per support directory: `app.requestSingleInstanceLock` takes the lock after `userData` is set to `<support dir>/electron`, so runs with different `--config` do not block each other. Without the lock the shell logs `LOCKED …` and exits 0.
 - Page guard (`src/main/web-guard.ts`): navigation is allowed only to `agentic-complex-ui://app`, and http(s) links go to the system browser; pages cannot open new windows; the context menu appears only in editable fields and over selected text.
-- Error-level console messages of a page go to `ui.log` in the page log directory: at most 60 lines a minute, each cut to 4096 bytes, moved to `ui.log.1` at 1 MiB.
+- Error-level console messages of a page go to `ui.log` in the page log directory: at most 60 lines a minute, each cut to 4096 characters, moved to `ui.log.1` at 1 MiB.
 
 ## Logs and error records
 
-- A `.log` under `<support dir>/logs/` past 20 MiB moves to `.log.1` (one generation): at shell start; while running, a log the shell writes itself at each line it writes, the others (`avatar.log`, `agentd.log` and the rest that children hold open) at most once a minute, copied to `.1` and emptied in place, so the child writes on from the start.
+- A `.log` under `<support dir>/logs/` past 20 MiB moves to `.log.1` (one generation): at shell start, then at most once a minute while running; those that children hold open (`avatar.log`, `agentd.log` and the rest) are copied to `.1` and emptied in place, so the child writes on from the start.
 - Error records go to `logs/error.jsonl` (`src/common/error-record.ts`), one JSON object a line: `{t, component, code, message, detail?, turn_id?, trace_id?, req?, count}`. `t` is ISO time; `component` is one of `shell`, `renderer-link`, `bridge`, `page`, `agentd`, `host`, `helper`, `tts`; `message` is cut to 300 characters, `detail` to 500. No prompt text, tool input, op arguments or secrets.
 - The first occurrence of a (`component`, `code`, `message`) is written at once with `count` 1; its repeats within 60 s become one line when that minute is over, `count` being the repeats, and one line a minute while they go on. The total of an error is the sum of its lines' `count`. At quit the counts not yet written are written.
 - `code` is one of these only (`ERROR_CODES`):

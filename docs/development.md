@@ -204,7 +204,7 @@ python3 -I tools/release/dev_deploy.py all      # 两样都做
 ```
 
 - 每次部署写一个新目录 `.local/dev-runtime/<UTC 时间>-<提交>[-dirty]/`，没部署的那一半从上一份 APFS 克隆，`dev-receipt.json` 记提交、有没有未提交改动、部署部分（`part`）以及 ui 和 agentd 的哈希；随后通过一次原子 rename 把 `current` 软链指过去，正在跑的 agentd 不会读到半新半旧的文件。只留最近 5 份。
-- 运行中的 Electron 外壳通过 `app/electron/src/main/dev-reload.ts` 监听 `dev_resources` 所在父目录的变更；当 `current` 切到新部署并读到新的 `dev-receipt.json` 时，按 `part` 自动处理：`web` 重载网页面板，`agentd` 重启 `agentd`，`all` 两者都做，并在 `companion.log` 记一行 `dev reload <part> commit=...`。App 没在跑时只写好部署文件。脚本最后打印提交号和两个哈希。
+- 运行中的 Electron 外壳通过 `app/electron/src/main/dev-reload.ts` 每秒读一次 `dev_resources` 下的 `dev-receipt.json`；`current` 切到新部署、回执变了时，按 `part` 自动处理：`web` 重载网页面板，`agentd` 重启 `agentd`，`all` 两者都做，并在 `companion.log` 记一行 `dev reload <part> commit=...`。App 没在跑时只写好部署文件。脚本最后打印提交号和两个哈希。
 - 「诊断」页健康行右侧的「运行来源」会显示「开发目录 │ 提交号」（有未提交改动时注明「含未提交改动」），并用警示色提示；正式打包时显示「正式打包」。App 启动时会在 `companion.log` 记一行 `dev_resources <路径> commit=<提交>`。
 - 开发目录里缺的文件仍从 App 自己的 Resources 读；agentd 用开发目录的代码，Python 仍是 App 自带的。
 

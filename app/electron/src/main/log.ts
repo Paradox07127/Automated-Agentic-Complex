@@ -1,5 +1,5 @@
 // `<support_dir>/logs/`.
-import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, renameSync } from 'node:fs';
+import { appendFileSync, chmodSync, lstatSync, mkdirSync, readdirSync, renameSync } from 'node:fs';
 import { appendFile, copyFile, lstat, truncate } from 'node:fs/promises';
 import { join } from 'node:path';
 import { localIso } from '../../../../protocol/ui-bridge/time.mts';
@@ -104,9 +104,10 @@ export async function flushLogs(): Promise<void> {
 function rotateLogs(supportDir: string): void {
   rotationChecked.set(supportDir, Date.now());
   const logs = join(supportDir, 'logs');
-  // The user can delete the folder while the app runs.
-  if (!existsSync(logs)) return;
-  for (const name of readdirSync(logs)) {
+  let names: string[];
+  // The user can delete the folder, or close it to us, while the app runs.
+  try { names = readdirSync(logs); } catch { return; }
+  for (const name of names) {
     if (!name.endsWith('.log') && !Object.values<string>(ERROR_FILES).includes(name)) continue;
     // Through the path's queue, so no shell write lands between the copy and the truncate.
     const path = join(logs, name), file = logFile(path);

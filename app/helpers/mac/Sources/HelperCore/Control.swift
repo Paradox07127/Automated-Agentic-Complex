@@ -822,8 +822,10 @@ enum Control {
     static func postKeys(_ events: [CGEvent], to pid: pid_t, inFront: () -> Bool) throws(Outcome) {
         var posted = 0, secure = false
         func may() -> Bool {
+            // Last, as inFront waits for the app, which may have moved the focus to a password field for the key before.
+            let front = inFront()
             secure = secureInputOn()
-            return !secure && inFront()
+            return front && !secure
         }
         let all = may() && ControlInput.post(events, to: pid, stop: {
             posted += 1

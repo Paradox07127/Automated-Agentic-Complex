@@ -191,11 +191,11 @@ TTS（`tts` 口型同步接口、`tts_api` GPT-SoVITS 接口、`tts_openai` Open
 
 - 每个支持目录一个外壳：`app.requestSingleInstanceLock` 在 `userData` 设到 `<支持目录>/electron` 之后取锁，所以带不同 `--config` 的运行互不阻挡。取不到锁时记 `LOCKED …` 并以 0 退出。
 - 页面守卫（`src/main/web-guard.ts`）：导航只放行 `agentic-complex-ui://app`，http(s) 链接交给系统浏览器；页面不能开新窗口；右键菜单只在可编辑处和有选中文字时出现。
-- 页面的错误级控制台消息写进页面日志目录的 `ui.log`：每分钟最多 60 条，每条截到 4096 字节，满 1 MiB 时移到 `ui.log.1`。
+- 页面的错误级控制台消息写进页面日志目录的 `ui.log`：每分钟最多 60 条，每条截到 4096 个字符，满 1 MiB 时移到 `ui.log.1`。
 
 ## 日志与错误记录
 
-- `<支持目录>/logs/` 下的 `.log` 超过 20 MiB 时移到 `.log.1`（只留一代）：外壳启动时看一次，运行中外壳自己写的日志每写一行看一次，其余（子进程开着的 `avatar.log`、`agentd.log` 等）至多每分钟看一次，复制到 `.1` 后原地清空，子进程接着从头写。
+- `<支持目录>/logs/` 下的 `.log` 超过 20 MiB 时移到 `.log.1`（只留一代）：外壳启动时看一次，运行中至多每分钟看一次；子进程开着的（`avatar.log`、`agentd.log` 等）复制到 `.1` 后原地清空，子进程接着从头写。
 - 错误记录 `logs/error.jsonl`（`src/common/error-record.ts`），每行一个 JSON：`{t, component, code, message, detail?, turn_id?, trace_id?, req?, count}`。`t` 是 ISO 时间；`component` 是 `shell`、`renderer-link`、`bridge`、`page`、`agentd`、`host`、`helper`、`tts` 之一；`message` 截到 300 字符，`detail` 截到 500。不写提示词、工具输入、op 参数和密钥。
 - 同一 (`component`, `code`, `message`) 第一次出现时立即写一行，`count` 为 1；之后 60 s 内的重复在这一分钟结束时合成一行，`count` 是重复次数，持续重复时每分钟一行。一种错误的总次数是各行 `count` 之和。外壳退出时写出还没写的次数。
 - `code` 只用下表（`ERROR_CODES`）：

@@ -204,7 +204,7 @@ python3 -I tools/release/dev_deploy.py all      # Deploy both
 ```
 
 - Each deployment writes a directory named `.local/dev-runtime/<UTC-timestamp>-<commit>[-dirty]/`. APFS clones the unchanged half from the previous deployment (`cp -c`). `dev-receipt.json` records the commit, dirty status, deployed `part`, and UI/`agentd` hashes. An atomic rename updates the `current` symlink so a running `agentd` cannot read a mix of revisions. The tool keeps the five newest deployments.
-- When the app is running, `app/electron/src/main/dev-reload.ts` watches the parent directory of `dev_resources`. As soon as `current` switches to a new receipt, it reloads web panels for `web`, restarts `agentd` for `agentd`, and does both for `all`, logging `dev reload <part> commit=...` in `companion.log`. When the app is not running, the script simply stages the deployment files and prints the commit and both hashes.
+- When the app is running, `app/electron/src/main/dev-reload.ts` reads `dev-receipt.json` under `dev_resources` once a second. When `current` switches to a new receipt, it reloads web panels for `web`, restarts `agentd` for `agentd`, and does both for `all`, logging `dev reload <part> commit=...` in `companion.log`. When the app is not running, the script simply stages the deployment files and prints the commit and both hashes.
 - The runtime source label in Diagnostics shows `开发目录 │ <commit>` (with `含未提交改动` if dirty) in a warning color, whereas an ordinary packaged build shows `正式打包`. At startup, `companion.log` records `dev_resources <path> commit=<commit>`.
 - The app falls back to its bundled Resources for files missing from the development directory. `agentd` loads development code using the app's bundled Python runtime.
 
