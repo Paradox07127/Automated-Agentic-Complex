@@ -153,7 +153,7 @@ Breeze 也可以跑在用户自己运行的 Breeze 服务上（官方 Breeze-TTS
 - `breeze-server` 自己载入模型，`/health` 回 `loaded: true` 才算就绪，最多等 300 秒。进程退出后按 1 秒起、每次翻倍、最长 30 秒的间隔重启；连续崩 5 次（就绪满 60 秒后的崩溃不算连续）、300 秒内没就绪或程序起不来时停在失败，直到下次 `start()`。失败原因是 `crash_loop`、`server_not_ready` 或 `server_unavailable`，合成时以 `engine_failed:<原因>` 报出。
 - 静音时停进程，取消静音再起。角色被隐藏时：没有句子在合成就立即停，有就等它结束 30 秒后停；显示她不会起进程，隐藏后第一句要出声的话（包括一轮还在写回复时）才再起。其余时候闲置 120 秒后停，`gsv_cpp` 的进程是 600 秒。
 - 换当前模型时先停进程，原来在跑的再用新模型起（显卡装不下两个模型）。换模型后重新探测一次，状态先是启动中，再变为就绪或失败。没有当前模型时，这个角色的语音重建为只出文字（`breeze_model_absent`），有了当前模型再重建。跟随当前模型在声音重建用的同一把锁下进行。
-- 慢机判断：`GET /capabilities` 的 `voice_slow` 在 `breeze_cpp` 下也有值，由 `breeze-server --list-devices` 读一次得出，与 gsv.cpp 用同一规则（`gsv_cpp_proc.slow_card`）：跑在 CPU 上，或它用的卡不是 NVIDIA 独显也不是 Apple 芯片，就算慢。首次启动据此在慢机上关掉语音。
+- 慢机判断：`GET /capabilities` 的 `voice_slow` 在 `breeze_cpp` 下也有值，由 `breeze-server --list-devices` 读一次得出，与 gsv.cpp 用同一规则（`gsv_cpp_proc.slow_card`）：跑在 CPU 上，或它用的卡不是 NVIDIA 独显也不是 Apple 芯片，就算慢。首次启动据此在慢机上写 `mute: true`，「语音」照样打开；解除静音时设置页先提醒。
 
 ### 模型库
 

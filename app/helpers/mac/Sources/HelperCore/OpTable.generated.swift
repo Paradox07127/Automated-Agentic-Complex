@@ -980,6 +980,7 @@ enum C12Ops {
         Event(name: "input.action", platforms: .both, op: "input.actions"),
         Event(name: "ax.notification", platforms: .both, op: "ax.watch"),
         Event(name: "mic.level", platforms: .both, op: "mic.start"),
+        Event(name: "speech.started", platforms: .both, op: "mic.start"),
         Event(name: "speech.partial", platforms: .both, op: "mic.start"),
         Event(name: "mic.silence", platforms: .both, op: "mic.start"),
         Event(name: "mic.lost", platforms: .both, op: "mic.start"),

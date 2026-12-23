@@ -54,7 +54,7 @@ def spoken(checks, culture, sentence, path):
 def long_recording(checks, wav):
     checks.expect((got := replay.fill_models()).name == 'ready', 'MODELS holds the speech model', got)
     with replay.session(checks, 'long recording', AC_HELPER_MODELS_DIR=str(replay.MODELS), AC_HELPER_MIC_WAV=wav) as helper:
-        helper.ask('mic.start', session='long', locale='zh-CN', level_events=True, end_silence_ms=1500)
+        helper.ask('mic.start', session='long', locale='zh-CN', level_events=True, end_silence_ms=1500, live_preview=True)
         loud = [time.monotonic()]  # when a loud mic.level came
 
         def heard_last():
@@ -72,6 +72,21 @@ def long_recording(checks, wav):
         checks.expect(all(word in text for word in FIRST[2] + LAST[2]), 'mic.stop answers both sentences', ascii(text))
 
 
+def without_preview(checks, wav):
+    with replay.session(checks, 'no live_preview', AC_HELPER_MODELS_DIR=str(replay.MODELS), AC_HELPER_MIC_WAV=wav) as helper:
+        asked = time.time()
+        helper.ask('mic.start', session='chat', locale='zh-CN', end_silence_ms=1500)
+        answered = time.time()
+        ended = helper.event('mic.silence', 15)
+        text = helper.ask('mic.stop', session='chat').get('text', '')
+        partials = [e for e in helper.events if e['event'] == 'speech.partial']
+        checks.expect(ended == {'session': 'chat', 'heard': True} and all(word in text for word in FIRST[2]) and not partials,
+                      'without live_preview mic.stop answers the sentence and no speech.partial comes', f'{ascii(text)}, {len(partials)} partials')
+        started = [e['data'] for e in helper.events if e['event'] == 'speech.started']
+        checks.expect([e['session'] for e in started] == ['chat'] and asked <= started[0]['began_at'] <= answered + 1,
+                      'one speech.started tells the first speech, by when it began', f'{started}, asked {asked}, answered {answered}')
+
+
 def main():
     checks = replay.Checks()
     with tempfile.TemporaryDirectory() as scratch:
@@ -86,6 +101,7 @@ def main():
                 out.setframerate(RATE)
                 out.writeframes((b'\0' * RATE + first).ljust(before_last, b'\0') + last + b'\0' * 2 * RATE * 2)
             long_recording(checks, str(wav))
+            without_preview(checks, str(wav))
     print(f'VOICE-LONG: {checks.total} checks, {checks.skipped} skipped, {checks.failed} failed')
     return 1 if checks.failed else 0
 

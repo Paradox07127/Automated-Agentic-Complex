@@ -568,6 +568,9 @@ class FakeRelay:
     def cancel(self, reason="client_cancel", immediate=False):
         self.calls.append(("cancel", reason, immediate))
 
+    def release(self):
+        pass
+
     def utterance(self, utterance_id):
         return ()
 

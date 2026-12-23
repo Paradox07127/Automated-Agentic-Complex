@@ -60,9 +60,8 @@
     "cannotStop": "This Operator version can’t stop motions yet"
   },
   "hotkey": {
-    "title": "Quick Input Shortcut Not Registered",
+    "title": "Shortcut Not Registered",
     "voiceTitle": "Hold to Talk Shortcut Not Registered",
-    "invalid": "{{name}} isn’t a valid shortcut; change it in Settings › Shortcuts",
     "taken": "{{name}} may be in use by another app; pick another in Settings › Shortcuts",
     "pending": "No system reply, {{keys}} unconfirmed. Hold it to test; else restart app"
   },

@@ -77,6 +77,9 @@ class PlayedRelay(test_server.FakeRelay):
     def turn_of(self, speech_id):
         return self.turns[self.clauses[speech_id][0]]
 
+    def added_as(self, speech_id):
+        return speech_id
+
 
 class SeenLines(test_server.KernelLines):
     """KernelLines recording the trace and the look each line is prepared with."""

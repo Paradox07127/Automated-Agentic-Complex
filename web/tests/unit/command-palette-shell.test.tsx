@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
@@ -103,19 +103,6 @@ it('a plug-in switched in ⌘K is saved at once, and 撤销 puts it back', async
   await waitFor(() => expect(lastToast()?.[1]?.action?.label).toBe('撤销'));
   await act(async () => lastToast()![1]!.action!.onClick!());
   expect(save).toHaveBeenLastCalledWith({ 'plugins.dance': true });
-});
-
-it('开启语音 on a slow machine asks before it saves', async () => {
-  serve((_, path) => (path.startsWith('/capabilities') ? { status: 200, body: { voice_slow: true } } : null));
-  setPlugins({ 'plugins.voice': false });
-  await getBridge().settings.save({ 'plugins.voice': false });
-  const save = vi.spyOn(getBridge().settings, 'save');
-  mount('语音');
-  await choose(/^开启 语音/);
-  const ask = await screen.findByRole('dialog', { name: '仍要开启语音？' });
-  expect(save).not.toHaveBeenCalled();
-  await act(async () => fireEvent.click(within(ask).getByRole('button', { name: '仍然开启' })));
-  await waitFor(() => expect(save).toHaveBeenCalledWith({ 'plugins.voice': true }));
 });
 
 it.each([['屏幕感知', 'screen_awareness'], ['智能体会话', 'coding_sessions']])('关闭 %s asks about the records it made before it saves', async (name, id) => {

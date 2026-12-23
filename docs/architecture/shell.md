@@ -152,14 +152,15 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 | `hotkey_talk` | 空 | 点按语音输入：按一下开始，再按一下发送（按住说话可用时才注册） |
 | `voice_hotkey` | macOS `right_option`，Windows `right_control` | 按住说话（经 helper 注册） |
 
-空值不注册。注册失败（被别的程序占用或不是热键）的名字在设置页标出。带 `--no-attention` 时一个都不注册。
+空值不注册。注册失败（被别的程序占用或不是热键）的名字在设置页标出，启动时合成一条系统通知，同一次运行不重复；保存一个注册不了的键时再通知一次。带 `--no-attention` 时一个都不注册。
 
 ## 按住说话
 
 `src/common/push-to-talk.ts` 组合 helper 的 op：
 
 - agentd 在运行、helper 握过手时用 `voice_hotkey` 注册。单键（`right_option`，Windows 上还有 `right_control`）按满 0.15 s 才开始；组合键立即开始。
-- 开始时先打断她：发 C3 `stop_speech`，再 `POST /turn/cancel`（`reason: "barge_in"`）。麦克风已允许就开始录音，没决定时先弹系统框、这次不录。
+- 麦克风已允许就开始录音，没决定时先弹系统框、这次不录。权限、识别模型和输入设备都在时，`mic.start` 前先 `POST /speech/hold`（`on: true`，每 4 s 再发一次；agentd 过 10 s 没收到就自己放开），再发 C3 `stop_speech`：她不出声，这一回合照常进行。agentd 没有接受 hold 时，被切断的那一句不会再说，所以这次按下就和短按一样打断她。
+- helper 报 `speech.started`（`began_at` 不早于发出 `stop_speech` 的时刻；更早的可能是录进去的她自己的声音，只留在录音里）、松开后识别出文字、短按（不到 0.3 s）或按 Esc 时打断她：C3 `stop_speech` 加 `POST /turn/cancel`（`reason: "barge_in"`），每次按下最多一次。其他结束方式发 `on: false`，她从被打断的那一句重新说起。
 - 松开后按住不到 0.3 s 或没有识别出文字就不发，否则 `POST /say`（`source: "voice"`）。每次发送带一个新的 `Idempotency-Key`，连接断了用同一个键再发一次。
 - 按下那一刻（按一下说话是第一次按下）记下前台窗口，发送时作为 `look_window` 带上，她就读这个窗口的文字和控件来回答：观察开着时取最近一次注意力采样的前台窗口；观察暂停（免打扰、她被隐藏，或 agentd 还没回过）时当场向助手读一次，这一窗只给这一轮用。「屏幕识读」关着、前台是外壳自己的窗口、或读不到窗口号或 pid 时不带。黑名单、无痕窗口和安全输入由 agentd 和读屏路径拒绝，这一回合照常回答，只是没有屏幕内容。
 - 对话页和快速输入里的麦克风走桥 `desktop.dictate`：同一套录音，识别出的文字或失败原因只回给那个输入框，不发 `/say`、不记前台窗口、不进协作栏；她旁边只出带按钮的卡片（下载识别模型、没有麦克风权限）。

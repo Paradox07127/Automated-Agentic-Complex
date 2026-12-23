@@ -268,7 +268,7 @@
     "confirm": "Turn Off and Delete"
   },
   "voiceSlow": {
-    "title": "Turn on Voice anyway?",
+    "title": "Turn on Operator Voice Output anyway?",
     "note": "This computer has no suitable dedicated graphics card, so Voice will be slow: each line may take five or six seconds to start.",
     "confirm": "Turn On Anyway"
   },

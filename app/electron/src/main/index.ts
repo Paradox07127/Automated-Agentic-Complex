@@ -509,14 +509,13 @@ const supervisor = new AgentdSupervisor({
       void observation.load().then(() => menus.refreshIcon());
       reports.agentdReady();
       if (hotkeysReading !== null) syncHotkeys();
-      // A first launch: 语音 by whether her voice would be slow on this machine, asked once per app run; a change restarts agentd and its services.
+      // A first launch: her voice by whether it would be slow on this machine, asked once per app run.
       if (!voiceAsked) {
         voiceAsked = true;
         void firstVoiceLaunch({ agentd: agentdClient, read: readObject, save: (values) => saveSettings(configPath, values) }).then((on) => {
           if (on === null) return;
-          log(`first launch voice ${on ? 'on' : 'off: her voice would be slow on this machine'}`);
-          settingsChanges.changed(['plugins.voice']);
-          if (on !== supervisor.plugins.voice) agentdRestart.restart(false);
+          log(`first launch voice ${on ? 'on' : 'muted: it would be slow on this machine'}`);
+          settingsChanges.changed(['mute', 'plugins.voice']);
         }, (e) => log(`first launch voice not set: ${errorText(e)}`));
       }
     }
@@ -1241,7 +1240,7 @@ function opsContext(surface: Surface): OpsContext {
       hotkey: (key, name) => {
         if (key === 'voice_hotkey') pushToTalk?.hotkeySaved(name);
         hotkeys?.saved(key, name);
-        desktop?.hotkeySaved(key, name);
+        desktop?.pushState();
       },
       appearance: applyAppearanceNow,
       language: applyLanguageNow,
@@ -1262,7 +1261,7 @@ function opsContext(surface: Surface): OpsContext {
     openQuickInput: () => { desktop?.openQuickInput(); },
     greet: (destination) => void greetOnDesktop(hostLink, agentdClient, companionLog, destination),
     openMain: openMainAt,
-    unregisteredHotkeys: () => unregisteredHotkeys(hotkeys, desktop?.quickInputFailed ?? null, pushToTalk?.failedHotkey ?? null),
+    unregisteredHotkeys: () => unregisteredHotkeys(hotkeys, pushToTalk?.failedHotkey ?? null),
     hotkeyRefusalCodes: (): Record<string, string> => (pushToTalk?.failedCode ? { voice_hotkey: pushToTalk.failedCode } : {}),
     recordHotkey: surface !== 'stack' ? (rightOption, page) => {
       const sender = page && pageContents.get(page);
@@ -1620,7 +1619,7 @@ function syncHotkeys(): void {
     toggleClickThrough,
     commandRing: () => desktop,
     talk: () => (pushToTalk ? pushToTalk.tap() : companionLog('VOICE tap no_push_to_talk')),
-    log: companionLog,
+    log: companionLog, notify: (title, body) => new Notification({ title, body }).show(),
   });
   hotkeys?.talk(agentdState.kind === 'running' && plan().has('pushToTalk') && pushToTalk !== null);
 }

@@ -3541,6 +3541,7 @@ export interface AgentdResponses {
   'POST /chat/prewarm': ChatPrewarmResponse;
   'POST /say': SayResponse;
   'POST /speech/cancel': OkResponse;
+  'POST /speech/hold': OkResponse;
   'POST /speech/playback': SpeechPlaybackResponse;
   'POST /voice/reset': VoiceResetResponse;
   'POST /voice/base/retry': VoiceBaseResponse;
@@ -3809,6 +3810,9 @@ export interface SayRequestRequest {
 
 /** protocol/C6-agentd-api/schemas/speech-cancel-request.json */
 export interface SpeechCancelRequestRequest { speech_id?: string; reason?: 'client_cancel' | 'superseded' | 'error' | 'barge_in' }
+
+/** protocol/C6-agentd-api/schemas/speech-hold-request.json */
+export interface SpeechHoldRequestRequest { on: boolean }
 
 /** protocol/C6-agentd-api/schemas/speech-playback-request.json */
 export interface SpeechPlaybackRequestRequest {
@@ -4589,6 +4593,7 @@ export interface AgentdRequests {
   'POST /context/privacy/sync': PrivacySyncRequest;
   'POST /say': SayRequestRequest;
   'POST /speech/cancel': SpeechCancelRequestRequest;
+  'POST /speech/hold': SpeechHoldRequestRequest;
   'POST /speech/playback': SpeechPlaybackRequestRequest;
   'POST /voice/base/import': VoiceBaseImportRequestRequest;
   'POST /voice/models/download': VoiceModelRequestRequest;

@@ -56,7 +56,7 @@ final class MediaTests: XCTestCase {
             for _ in 0..<4 { stdout.signal() }
         }
         let buffer = try buffer(800, level: 0.25, Tone.format)
-        let feed = Mic.feeder(recording, converter: nil, input: nil, levels: true)
+        let feed = Mic.feeder(recording, levels: true)
         let fed = expectation(description: "fed")
         DispatchQueue.global().async {
             feed(buffer)
@@ -64,6 +64,32 @@ final class MediaTests: XCTestCase {
         }
         wait(for: [fed], timeout: 1)
         wait(for: [written], timeout: 1)
+    }
+
+    /// speech.started tells of speech once, also of speech from before mic.start's answer.
+    @available(macOS 26, *)
+    func testTheFirstSpeechIsToldOnce() throws {
+        let recording = try XCTUnwrap(Mic.reserve("v-speech"))
+        defer { Mic.release(recording) }
+        let got = Recorder(), sent = expectation(description: "speech.started")
+        Events.connect { name, data, live in
+            guard name == "speech.started", live() else { return }
+            got.add("\(data["session"]!)")
+            XCTAssertLessThan(data["began_at"] as? Double ?? .infinity, Date().timeIntervalSince1970)
+            sent.fulfill()
+        }
+        defer { Events.connect { _, _, _ in } }
+        let feed = Mic.feeder(recording, levels: false)
+        let loud = try buffer(1600, level: 0.25, Tone.format), quiet = try buffer(1600, level: 0, Tone.format)
+        for _ in 0..<4 { feed(loud) }
+        Thread.sleep(forTimeInterval: 0.1)
+        XCTAssertEqual(got.names, [], "nothing goes out before mic.start answers")
+        Mic.answered(["session": "v-speech"])
+        feed(quiet)
+        for _ in 0..<4 { feed(loud) }
+        wait(for: [sent], timeout: 1)
+        Thread.sleep(forTimeInterval: 0.1)
+        XCTAssertEqual(got.names, ["v-speech"])
     }
 
     /// end_silence_ms counts once speech lasted the shortest speech; no_speech_ms only while none did; one answer only.
@@ -115,10 +141,6 @@ final class MediaTests: XCTestCase {
         let format48 = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
         let format16 = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1))
         let analyzerFormat = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true))
-        let converter48 = try XCTUnwrap(AVAudioConverter(from: format48, to: analyzerFormat))
-        converter48.primeMethod = .none
-        let converter16 = try XCTUnwrap(AVAudioConverter(from: format16, to: analyzerFormat))
-        converter16.primeMethod = .none
         let (stream, continuation) = AsyncStream.makeStream(of: AnalyzerInput.self)
         let received = Recorder()
         let collected = expectation(description: "converted buffers before and after hot-swap")
@@ -129,14 +151,11 @@ final class MediaTests: XCTestCase {
             collected.fulfill()
         }
         defer { reader.cancel() }
-        let feed = Mic.feeder(recording, converter: converter48, input: continuation, levels: false,
-                              watch: SilenceWatch(endSilence: 0.8, noSpeech: 8))
+        let feed = Mic.feeder(recording, transcribe: true, levels: false, watch: SilenceWatch(endSilence: 0.8, noSpeech: 8))
+        recording.feed?.connect(analyzerFormat, continuation)
         let loud48 = try buffer(4800, level: 0.25, format48)
         for _ in 0..<4 { feed(loud48) }
-        Mic.reconfigure(recording, delays: [0]) {
-            recording.feed?.restart(converter16)
-            return Mic.Audio()
-        }
+        Mic.reconfigure(recording, delays: [0]) { Mic.Audio() }
         let quiet16 = try buffer(1600, level: 0, format16)
         for _ in 0..<9 { feed(quiet16) }
         continuation.finish()
@@ -144,6 +163,23 @@ final class MediaTests: XCTestCase {
         XCTAssertEqual(got.names, ["v-hotswap true"])
         XCTAssertEqual(received.names.count, 13)
         XCTAssertTrue(received.names.allSatisfy { $0 == "16000:1600" }, "\(received.names)")
+    }
+
+    /// What the input heard while the analyzer was prepared reaches it first, in order.
+    @available(macOS 26, *)
+    func testAudioFromBeforeTheAnalyzerIsAnalyzedFirst() async throws {
+        let recording = try XCTUnwrap(Mic.reserve("v-first"))
+        defer { Mic.release(recording) }
+        let format = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true))
+        let (stream, continuation) = AsyncStream.makeStream(of: AnalyzerInput.self)
+        let feed = Mic.feeder(recording, transcribe: true, levels: false)
+        for frames in [1600, 800] as [AVAudioFrameCount] { feed(try buffer(frames, level: 0.25, Tone.format)) }
+        recording.feed?.connect(format, continuation)
+        feed(try buffer(400, level: 0.25, Tone.format))
+        continuation.finish()
+        var frames: [AVAudioFrameCount] = []
+        for await item in stream { frames.append(item.buffer.frameLength) }
+        XCTAssertEqual(frames, [1600, 800, 400])
     }
 
     /// A lost input, asked for or the default, never ends the recording as ordinary silence, which would send half a sentence.
@@ -163,7 +199,7 @@ final class MediaTests: XCTestCase {
             if name == "mic.lost" { sent.fulfill() }
         }
         defer { Events.connect { _, _, _ in } }
-        let feed = Mic.feeder(recording, converter: nil, input: nil, levels: false,
+        let feed = Mic.feeder(recording, levels: false,
                               watch: timed ? SilenceWatch(endSilence: 0.8, noSpeech: 8) : nil)
         if !beforeAnswer {
             let loud = try buffer(1600, level: 0.25, Tone.format)
@@ -219,7 +255,7 @@ final class MediaTests: XCTestCase {
             sent.fulfill()
         }
         defer { Events.connect { _, _, _ in } }
-        let feed = Mic.feeder(recording, converter: nil, input: nil, levels: false,
+        let feed = Mic.feeder(recording, levels: false,
                               watch: SilenceWatch(endSilence: 0.8, noSpeech: 8))
         let loud = try buffer(1600, level: 0.25, Tone.format)
         for _ in 0..<4 { feed(loud) }
@@ -242,12 +278,13 @@ final class MediaTests: XCTestCase {
         XCTAssertFalse(recording.running)
     }
 
-    /// A mic.start whose commit finds it cancelled closes the input it opened and leaves the microphone free.
+    /// A mic.start cancelled while its audio still waits for the analyzer closes the input it opened and leaves the
+    /// microphone free.
     @available(macOS 26, *)
     func testACancelledStartLeavesNothingRecording() throws {
         let recording = try XCTUnwrap(Mic.reserve("v-cancel"))
         defer { Mic.release(recording) }
-        try Mic.open(recording) { Mic.Audio(tone: Tone.start(Mic.feeder(recording, converter: nil, input: nil, levels: false))) }
+        try Mic.open(recording) { Mic.Audio(tone: Tone.start(Mic.feeder(recording, transcribe: true, levels: false))) }
         XCTAssertTrue(recording.running)
         XCTAssertFalse(Mic.kept(recording, cancelledRequest))
         XCTAssertFalse(Mic.active, "the session still holds the microphone")

@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { mock, test } from 'node:test';
 import type { WebContents } from 'electron';
-import { GlobalHotkeys, HOTKEY_IDS } from '../src/common/desktop-hotkey.ts';
+import { GlobalHotkeys } from '../src/common/desktop-hotkey.ts';
 import { HotkeyRecorder } from '../src/main/hotkeys/record.ts';
 
 test('while a hot key is recorded our own hot keys reach the recording, and work again however it ends', { timeout: 10_000 }, async () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   const system = new Map<string, () => void>(), fired: string[] = [], talk: boolean[] = [];
   const keys = new GlobalHotkeys({ register: (accel, fn) => !!system.set(accel, fn), unregister: (accel) => { system.delete(accel); },
-    log: () => {}, platform: 'mac' });
-  keys.register('control+option+s', HOTKEY_IDS.selection, () => fired.push('selection'));
+    log: () => {}, notify: () => {}, platform: 'mac' });
+  keys.register('hotkey_selection', 'control+option+s', () => fired.push('selection'));
   const contents = Object.assign(new EventEmitter(), { destroyed: false, isDestroyed() { return this.destroyed; } });
   const recorder = new HotkeyRecorder({ helper: null, platform: 'mac', pause: (on) => talk.push(on) });
   const press = (code: string) => {

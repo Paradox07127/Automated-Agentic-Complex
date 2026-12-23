@@ -130,6 +130,7 @@
   {"method": "POST", "path": "/chat/prewarm", "surfaces": ["main"], "response": "chat-prewarm.json"},
   {"method": "POST", "path": "/say", "surfaces": ["main"], "plugins": ["light_ai", "harness_bridge"], "response": "say.json"},
   {"method": "POST", "path": "/speech/cancel", "surfaces": [], "plugin": "voice", "response": "ok.json"},
+  {"method": "POST", "path": "/speech/hold", "surfaces": [], "plugin": "voice", "response": "ok.json"},
   {"method": "POST", "path": "/speech/playback", "surfaces": [], "plugin": "voice", "response": "speech-playback.json"},
   {"method": "POST", "path": "/voice/reset", "surfaces": ["main", "onboarding"], "plugin": "voice", "response": "voice-reset.json"},
   {"method": "POST", "path": "/voice/base/retry", "surfaces": ["main", "stack", "onboarding"], "plugin": "voice", "response": "voice-base.json"},

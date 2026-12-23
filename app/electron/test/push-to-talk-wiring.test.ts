@@ -1,5 +1,5 @@
 // 按住说话 wired as index.ts wires it, end to end: a fake platform helper in Node under HelperSupervisor sends ptt.down,
-// a partial and ptt.up; the transcript reaches a local fake agentd's POST /say and the hints follow. No microphone,
+// and ptt.up; the transcript reaches a local fake agentd's POST /say and the hints follow. No microphone,
 // hot key or permission prompt is touched.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -29,7 +29,7 @@ process.stdin.on('data', (chunk) => {
     if (op === 'hello') {
       send({ id, ok: true, result: { protocol: 1, platform: 'macos', os_version: 'x', arch: 'arm64', pid: process.pid,
         ops: ${JSON.stringify([...opsOf('macos'), 'speech.model', 'speech.fetch', 'mic.start', 'mic.stop'])},
-        events: ['ptt.down', 'ptt.up', 'mic.level', 'speech.partial'] } });
+        events: ['ptt.down', 'ptt.up', 'mic.level', 'speech.started'] } });
     } else if (op === 'ptt.register') {
       send({ id, ok: true, result: { registered: true } });
       setTimeout(() => event('ptt.down', {}), 50);
@@ -38,10 +38,12 @@ process.stdin.on('data', (chunk) => {
         inputMonitoring: 'granted' } });
     } else if (op === 'speech.model') {
       send({ id, ok: true, result: { state: 'ready', bytes: null, source: 'apple' } });
+    } else if (op === 'mic.devices') {
+      send({ id, ok: true, result: { devices: [{ id: 'm1', name: 'Mic', default: true }] } });
     } else if (op === 'mic.start') {
       send({ id, ok: true, result: { session: params.session, locale: params.locale, device: null } });
       event('mic.level', { session: params.session, rms: 0.05 });
-      event('speech.partial', { session: params.session, text: '明天 下午' });
+      setTimeout(() => event('speech.started', { session: params.session, began_at: Date.now() / 1000 }), 200);
       setTimeout(() => event('ptt.up', {}), 400);
     } else if (op === 'mic.stop') {
       send({ id, ok: true, result: { session: params.session, text: '明天 下午三点', duration_ms: 400 } });
@@ -56,17 +58,17 @@ process.stdin.on('data', (chunk) => {
 process.stdin.on('end', () => process.exit(0));
 `;
 
-test('ptt.down → barge-in, mic.start, the partial hint, ptt.up → mic.stop → POST /say with the text', async () => {
+test('ptt.down → hold, mic.start, speech.started → barge-in, ptt.up → mic.stop → POST /say with the text', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ptt-'));
-  const said: unknown[] = [], cancels: unknown[] = [];
+  const said: unknown[] = [], stopped: unknown[] = [];
   const server = createServer((req, res) => {
     let body = '';
     req.on('data', (c: Buffer) => { body += c.toString('utf8'); });
     req.on('end', () => {
       assert.equal(req.headers.authorization, 'Bearer token');
-      if (req.url === '/turn/cancel') cancels.push(JSON.parse(body));
+      if (req.url === '/speech/hold' || req.url === '/turn/cancel') stopped.push([req.url, JSON.parse(body)]);
       if (req.url === '/say') said.push(JSON.parse(body));
-      res.writeHead(202, { 'Content-Type': 'application/json' }).end(JSON.stringify({ line_id: 'l1', generation: 3 }));
+      res.writeHead(req.url === '/speech/hold' ? 200 : 202, { 'Content-Type': 'application/json' }).end(JSON.stringify({ line_id: 'l1', generation: 3 }));
     });
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
@@ -99,7 +101,8 @@ test('ptt.down → barge-in, mic.start, the partial hint, ptt.up → mic.stop �
     ptt.agentd(true);
     helper.start();
     assert.ok(await until(10, () => said.length === 1), `${logs.join('\n')}\n${JSON.stringify(hints)}`);
-    assert.deepEqual([cancels, stops], [[{ reason: 'barge_in' }], [undefined, 3]], 'the press stops her');
+    assert.deepEqual([stopped, stops], [[['/speech/hold', { on: true }], ['/turn/cancel', { reason: 'barge_in' }]], [undefined, undefined, 3]],
+      'the press silences her, speech stops her');
     const sent = said[0] as { text: string; source: string; voice_timing: Record<string, number> };
     assert.deepEqual([sent.text, sent.source], ['明天下午三点', 'voice']);
     const { pressed_ms: pressed, released_ms: released, final_ms: final } = sent.voice_timing;

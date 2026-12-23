@@ -295,17 +295,19 @@ export function agentdEnv(config: Config, base: Record<string, string | undefine
 }
 
 /** A first launch's 语音 by the machine: while config.json never held it, asks agentd whether her voice would be slow here
- *  (`GET /capabilities?voice_speed=1`, which lists the GPUs once) and saves `firstVoice`'s value, read against config.json
- *  as it is after the answer. What it saved, or null: nothing to ask, no answer or still unknown. */
+ *  (`GET /capabilities?voice_speed=1`, which lists the GPUs once), saves `firstVoice`'s values, read against config.json as it
+ *  is after the answer, and has agentd mute her. Whether her voice stays on, or null: nothing to ask, no answer or still
+ *  unknown. */
 export async function firstVoiceLaunch(o: { agentd: AgentdApi; read: () => Record<string, unknown>;
   save: (values: Record<string, SettingValue>) => void }): Promise<boolean | null> {
   if (!voiceUnset(o.read())) return null;
   const reply = await o.agentd.json('GET', '/capabilities?voice_speed=1');
   const values = reply.status === 200 ? firstVoice(o.read(), reply.body?.voice_slow) : {};
-  const on = values['plugins.voice'];
-  if (typeof on !== 'boolean') return null;
+  if (Object.keys(values).length === 0) return null;
   o.save(values);
-  return on;
+  if (values.mute !== true) return true;
+  await o.agentd.json('POST', '/settings/changed', { ui_language: i18n.language });
+  return false;
 }
 
 /** The failure text the menu shows when the executable cannot be spawned; `code` is the errno name. */

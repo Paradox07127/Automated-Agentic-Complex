@@ -61,9 +61,8 @@ export interface Resources {
       "cannotStop": "当前版本角色暂不支持停止动作"
     },
     "hotkey": {
-      "title": "快速输入快捷键注册失败",
+      "title": "快捷键注册失败",
       "voiceTitle": "按住语音输入快捷键注册失败",
-      "invalid": "{{name}} 不是有效的快捷键格式，请前往「设置 › 快捷键」修改",
       "taken": "{{name}} 可能已被其他应用占用，请前往「设置 › 快捷键」更换",
       "pending": "系统组件无响应，未确认「{{keys}}」可用；按住试试，不行请重启应用"
     },
@@ -6473,7 +6472,7 @@ export interface Resources {
       "confirm": "关闭并删除"
     },
     "voiceSlow": {
-      "title": "仍要开启语音？",
+      "title": "仍要开启角色语音输出？",
       "note": "当前设备未检测到合适的独立显卡，语音合成速度可能较慢，每句话预计需等待 5–6 秒方可开始播放。",
       "confirm": "仍然开启"
     },

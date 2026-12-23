@@ -15,13 +15,13 @@ The top navigation bar switches between **Briefing** (`每日简报`, `⌘1`), *
 
 ## Modular Plug-ins & Settings Layout
 
-Each capability is a plug-in with its own switch, managed on the separate **Features** page (`⌘6` / `Ctrl+6`, with a skill-tree canvas, a list view and import of local custom plug-ins). Only **AI Chat**, **Voice** (turned off at first launch on slower machines; you can turn it on any time) and **Dance** are on by default; everything else starts off. A disabled plug-in does no background polling or model calls, keeps only its switch in the feature detail, and its settings stay greyed out until it is on; their keys on the home page, page tabs and the menu bar console are drawn with a padlock, and a click goes to the switch. After you change a plug-in switch, the background service restarts by itself and applies it.
+Each capability is a plug-in with its own switch, managed on the separate **Features** page (`⌘6` / `Ctrl+6`, with a skill-tree canvas, a list view and import of local custom plug-ins). Only **AI Chat**, **Voice** (on slower machines the first launch mutes her voice; you can still talk to her) and **Dance** are on by default; everything else starts off. A disabled plug-in does no background polling or model calls, keeps only its switch in the feature detail, and its settings stay greyed out until it is on; their keys on the home page, page tabs and the menu bar console are drawn with a padlock, and a click goes to the switch. After you change a plug-in switch, the background service restarts by itself and applies it.
 
 ### 15 Built-in Plug-ins (+ Custom Plug-ins)
 
 - **Enabled by default**:
   - **AI Chat** (`Features`): character conversations, memory, and proactive interaction.
-  - **Voice** (`Features`): spoken replies and push-to-talk or tap-to-talk voice input (turned off at first launch on slower machines).
+  - **Voice** (`Features`): spoken replies and push-to-talk or tap-to-talk voice input (on slower machines the first launch mutes her voice; voice input stays).
   - **Dance** (`Features`): drop .vmd or MMD dance files onto the desktop Operator, or import them in Operator › Dance, to dance with music; read on this computer only, no model calls.
 - **Opt-in (off by default)**:
   - **Screen Awareness** (`Features`): local foreground window and activity summaries for proactive companionship and briefings.
