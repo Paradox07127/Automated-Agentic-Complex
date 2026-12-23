@@ -119,6 +119,11 @@ export function VoiceRows({ children }: { children?: ReactNode }) {
           (e) => model.notify({ message: t('speak.redownloadFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
         )
       : reconnect();
+  const downloadBase = () =>
+    void retryVoiceBase().then(
+      () => reload('diag'),
+      (e) => model.notify({ message: t('services.baseDownloadFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
+    );
   const noModel = model.value('voiceProvider') === 'breeze_cpp' && voice?.reason === 'breeze_model_absent';
   const library = useBreezeModels(noModel);
   const models = library.models;
@@ -171,7 +176,11 @@ export function VoiceRows({ children }: { children?: ReactNode }) {
                   {t('breeze.downloadSize', { size: downloadSize(offer.bytes) })}
                 </Btn>
               ))}
-            {local && down ? (
+            {voice?.reason === 'base_absent' ? (
+              <Btn disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={downloadBase}>
+                {t('services.download')}
+              </Btn>
+            ) : local && down ? (
               <Btn disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={retryLocal}>
                 {t('common:actions.retry')}
               </Btn>

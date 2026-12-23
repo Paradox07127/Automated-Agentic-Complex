@@ -7,7 +7,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { WireBlacklist, WireDiagConnections, WireRuntimePublic } from '../../src/domain/wire';
 import i18n from '../../src/i18n';
-import { PERMISSIONS, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_DIAG_HOOKS, WIRE_TTS } from '../../src/mock/fixtures';
+import { PERMISSIONS, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_DIAG_HOOKS, WIRE_TTS, WIRE_TTS_LOCAL } from '../../src/mock/fixtures';
 import { DIAG_STATE } from '../../src/mock/diag';
 import { demoNative } from '../../src/mock/settings';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
@@ -535,6 +535,14 @@ describe('语音状态', () => {
     await click(within(row() as HTMLElement).getByRole('button', { name: '重新连接' }));
     expect(screen.getByTestId('toast').textContent).toBe('重新连接语音合成失败：后台服务未运行');
     expect(row()?.textContent).toContain('冷启动（首次语音合成较慢）');
+  });
+
+  it('beside a base model not downloaded yet, the key downloads it instead of reconnecting', async () => {
+    render(<Harness d={withTts(WIRE_TTS_LOCAL.base_absent)}><SpeakGroup /></Harness>);
+    expect(within(row() as HTMLElement).queryByRole('button', { name: '重新连接' })).toBeNull();
+    await click(within(row() as HTMLElement).getByRole('button', { name: '下载' }));
+    expect(request).toHaveBeenCalledWith('POST', '/voice/base/retry', undefined, undefined);
+    expect(request).not.toHaveBeenCalledWith('POST', '/voice/reset', undefined, undefined);
   });
 });
 
