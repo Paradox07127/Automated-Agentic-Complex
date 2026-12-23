@@ -278,6 +278,22 @@ inline bool cached_flag(IUIAutomationElement* element, PROPERTYID property) {
     return on;
 }
 
+// element's TextPattern takes typing: its document range is not read-only; true when that does not come back. False
+// without a TextPattern. Asks the app.
+inline bool typed_text(IUIAutomationElement* element) {
+    ComPtr<IUIAutomationTextPattern> pattern;
+    ComPtr<IUIAutomationTextRange> document;
+    if (FAILED(element->GetCurrentPatternAs(UIA_TextPatternId, IID_PPV_ARGS(&pattern)))) return true;
+    if (!pattern) return false;
+    VARIANT fixed;
+    VariantInit(&fixed);
+    bool typed = FAILED(pattern->get_DocumentRange(&document)) || !document ||
+                 FAILED(document->GetAttributeValue(UIA_IsReadOnlyAttributeId, &fixed)) || fixed.vt != VT_BOOL ||
+                 fixed.boolVal == VARIANT_FALSE;
+    VariantClear(&fixed);
+    return typed;
+}
+
 inline Info info(IUIAutomationElement* element) {
     Info i;
     if (!element) return i;
@@ -316,6 +332,13 @@ inline Info info(IUIAutomationElement* element) {
     i.modal = cached_flag(element, UIA_WindowIsModalPropertyId);
     // A property secure() reads that did not come back counts as sensitive.
     i.secure = !all_read || secure(i.password, typed_in(i.type, chromium && fixed), i.class_name, i.name, i.help);
+    // Of any other type, a control one types in is one too when a secure name makes it secure: a contenteditable
+    // without a role is a Chromium Group whose text, not a value, takes the typing.
+    if (!i.secure && secure(false, true, L"", i.name, i.help)) {
+        BOOL focusable = TRUE;
+        i.secure = i.editable_value ||
+                   ((FAILED(element->get_CurrentIsKeyboardFocusable(&focusable)) || focusable) && typed_text(element));
+    }
     return i;
 }
 

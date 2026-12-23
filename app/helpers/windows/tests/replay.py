@@ -4017,7 +4017,8 @@ class InnerWindow(OwnWindow):
 def desktop_inner(exe, checks):
     """A plain edit and a static text inside password edits (InnerWindow) are read as the password edit is: with the
     edit focused and all selected, ax.focused has no caret and check_selection nothing, ax.selected_text, ax.window_text
-    at the focused level and ax.watch's element and focus ax.notification give none of its text, label or length; a
+    at the focused level and ax.watch's element and focus ax.notification give none of its text, label or length,
+    attention.sample with guard_focus answers secure_input and no focus_clear; a
     click on the static text gives an input.action whose target has no label; no line of either session holds
     INNER_TEXT."""
     shown = InnerWindow()
@@ -4053,6 +4054,10 @@ def desktop_inner(exe, checks):
         checks.expect(got.get('ok') is True and INNER_TEXT not in json.dumps(got),
                       'desktop ax.window_text at the focused level gives nothing of an edit inside a password edit',
                       f'answer {got!a:.300}')
+        got = (ask('attention.sample', guard_focus=True, include_media=False).get('result') or {})
+        checks.expect(got.get('secure_input') is True and got.get('focus_clear') is False,
+                      'desktop attention.sample guard_focus with an edit inside a password edit focused is secure_input '
+                      'and no focus_clear', f'answer {got!a:.300}')
         got = ask('ax.watch', pid=me, notifications=['focus'], read_selected_text=True, read_value=True,
                   watch_id='inner')
         element = (got.get('result') or {}).get('element') or {}

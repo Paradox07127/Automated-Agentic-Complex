@@ -883,7 +883,14 @@ std::optional<bool> focus_blocked(DWORD front, bool guard) {
             FAILED(element->get_CachedIsPassword(&on))) {
             return;
         }
-        *password = guard ? info.secure : info.password;
+        if (!guard) {
+            *password = info.password;
+            return;
+        }
+        // A picture shows what an inner text field of a password control holds.
+        reads.pid = info.pid;
+        const bool secure = uia::secure_or_under(automation, element.Get(), info, reads);
+        if (!reads.timed_out) *password = secure;
     };
     if (!uia::available() || (front && uia::skipped(front)) || !uia::call(uia::kSampleMs, 0, work)) return std::nullopt;
     return *password;

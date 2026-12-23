@@ -442,6 +442,19 @@ ComPtr<IUIAutomationCacheRequest> cache_request(IUIAutomation* automation, bool 
     ComPtr<IUIAutomationCacheRequest> cache;
     if (FAILED(automation->CreateCacheRequest(&cache)) || !cache) return nullptr;
     cache->put_TreeScope(scope);
+    // The control view, and a password control that is no control element: it comes in to be left out with what is
+    // under it, which the control view would bring up in its place.
+    ComPtr<IUIAutomationCondition> control_view, password, either;
+    VARIANT yes;
+    VariantInit(&yes);
+    yes.vt = VT_BOOL;
+    yes.boolVal = VARIANT_TRUE;
+    if (FAILED(automation->get_ControlViewCondition(&control_view)) || !control_view ||
+        !(password = uia::condition(automation, UIA_IsPasswordPropertyId, yes)) ||
+        FAILED(automation->CreateOrCondition(control_view.Get(), password.Get(), &either)) || !either ||
+        FAILED(cache->put_TreeFilter(either.Get()))) {
+        return nullptr;
+    }
     for (PROPERTYID id : {UIA_ControlTypePropertyId, UIA_NamePropertyId, UIA_HelpTextPropertyId,
                           UIA_ClassNamePropertyId, UIA_IsPasswordPropertyId, UIA_IsEnabledPropertyId,
                           UIA_IsOffscreenPropertyId, UIA_RuntimeIdPropertyId, UIA_ToggleToggleStatePropertyId,
