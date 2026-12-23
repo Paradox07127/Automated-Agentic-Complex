@@ -82,8 +82,9 @@ class Source:
 
     def holds(self, name):
         """Whether file(name) finds one; a name that leads outside names none."""
-        try:return self.find(name) is not None
+        try:folded(posixpath.normpath(name.replace('\\', '/')))
         except ValueError:return False
+        return self.find(name) is not None
 
     def file(self, name):
         """The bytes of the file `name`, whatever its case, separators and Unicode form."""
@@ -140,28 +141,28 @@ def archive(path):
         except UnicodeError:continue
         except ValueError as e:refused = refused or e
     if not found:z.close(); raise refused or bad_model('archive_names', path.name)
-    held = {}; return found[0] if len(found) == 1 else max(found, key=lambda source: matched(source, held))
+    if len(found) == 1:return found[0]
+    # Each model file is read once, by its ZIP entry, and scored in every encoding: one at a time is held.
+    models = [{opened.args[0]: own for own, opened in s.files.values() if own.lower().endswith(MODELS)} for s in found]; counts = [0]*len(found)
+    for item, own in models[0].items():
+        try:data = found[0].read(own, functools.partial(z.open, item))
+        except ValueError:continue
+        # The import has taken none of them yet.
+        found[0].sizes.clear()
+        for k, s in enumerate(found):counts[k] += matched(s, models[k][item], data)
+        del data
+    return found[counts.index(max(counts))]
 
 
-def matched(source, held):
-    """How many of the files its model files name it holds; held: the bytes of each model file read so far by its ZIP entry, which every encoding shares,
-    None for one that cannot be read."""
-    count, names = 0, {own.rsplit('/', 1)[-1] for own, _ in source.files.values() if not own.lower().endswith(MODELS)}
-    for name in source.models:
-        own, opened = source.find(name)
-        if (item := opened.args[0]) not in held:
-            try:held[item] = source.read(own, opened)
-            except ValueError:held[item] = None
-            # The import has taken none of them yet.
-            source.sizes.clear()
-        if (data := held[item]) is None:continue
-        if name.lower().endswith('.pmx'):
-            try:textures = pmx.textures(data)
-            except ValueError:continue
-            count += sum(source.holds(pmx.beside(name, t)) for t in textures)
-        # glTF and FBX write their files' names in UTF-8, glTF some as a URI; an ASCII name is the same in every encoding.
-        else:count += sum(n.encode() in data or quote(n).encode() in data for n in names if not n.isascii())
-    return count
+def matched(source, name, data):
+    """How many of the files the model file `name`, of the bytes `data`, names `source` holds."""
+    if name.lower().endswith('.pmx'):
+        try:textures = pmx.textures(data)
+        except ValueError:return 0
+        return sum(source.holds(pmx.beside(name, t)) for t in textures)
+    # glTF and FBX write their files' names in UTF-8, glTF some as a URI; an ASCII name is the same in every encoding.
+    names = {own.rsplit('/', 1)[-1] for own, _ in source.files.values() if not own.lower().endswith(MODELS)}
+    return sum(n.encode() in data or quote(n).encode() in data for n in names if not n.isascii())
 
 
 def open(path):

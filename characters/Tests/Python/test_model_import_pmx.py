@@ -174,6 +174,13 @@ class PmxImport(unittest.TestCase):
             for name in found.models:found.file(name)
         self.assertEqual((opened.call_count, read.call_count), (1, 4))
 
+    def test_telling_an_archive_s_encoding_holds_one_model_at_a_time(self):
+        size = 4*1024**2; held = Figure().bytes(); names = [f'モデル/{k}.pmx'.encode('cp932') for k in range(3)]
+        path = self.folder/'a.zip'; path.write_bytes(packed([(n, held.ljust(size, b'\0')) for n in names])); tracemalloc.start()
+        try:found = source.open(path); peak = tracemalloc.get_traced_memory()[1]
+        finally:tracemalloc.stop()
+        self.assertEqual(found.models, ['モデル/0.pmx', 'モデル/1.pmx', 'モデル/2.pmx']); self.assertLess(peak, 3*size)
+
     def test_what_a_source_refuses(self):
         model = Figure().bytes()
         def archive(*files, attributes=0):
@@ -200,10 +207,13 @@ class PmxImport(unittest.TestCase):
         alone = self.opened('box.pmx', model)
         with mock.patch.object(Path, 'iterdir', autospec=True, return_value=[self.folder/'Skin.png', self.folder/'skin.png', self.folder/'b.png']) as listed:
             self.assertTrue(alone.holds('b.png')); self.assertFalse(alone.holds('c.png'))
-            with self.assertRaisesRegex(ValueError, 'duplicate_name:skin.png'):alone.file('skin.png')
+            for find in (alone.file, alone.holds):
+                with self.assertRaisesRegex(ValueError, 'duplicate_name:skin.png'):find('skin.png')
         self.assertEqual(listed.call_count, 1)
-        alone = self.opened('box.pmx', model)
-        with mock.patch.object(Path, 'iterdir', side_effect=PermissionError(13, 'denied')), self.assertRaisesRegex(ValueError, 'unreadable'):alone.file('tex/b.png')
+        for name in ('../b.png', '/b.png', 'C:\\b.png'):self.assertFalse(alone.holds(name))
+        for find in ('file', 'holds'):
+            alone = self.opened('box.pmx', model)
+            with mock.patch.object(Path, 'iterdir', side_effect=PermissionError(13, 'denied')), self.assertRaisesRegex(ValueError, 'unreadable'):getattr(alone, find)('tex/b.png')
         (self.folder/'tex').mkdir(); scandir = source.os.scandir
         def denied(top):
             if Path(top).name == 'tex':raise PermissionError(13, 'denied', top)

@@ -26,6 +26,14 @@ def frames(header):
     return max(header[2], int(np.ceil(header[4]*header[3]-1e-3))+1)
 
 
+def moments(header):
+    """The times of frames(): float32, as the player compares them with its keys, and one that runs on past the frames the header counts
+    at the clip's length, where the player stops."""
+    n = frames(header); out = (np.arange(n)/header[3]).astype('<f4')
+    if n > header[2]:out[-1] = min(out[-1], header[4])
+    return out.astype(float)
+
+
 def wrapped(times, first, last, wrap):
     """The player's wrap_time: `times` before the keys first..last by the pre wrap of the pair `wrap`, after them by the post; 2 loops,
     4 goes back and forth, and every other mode leaves them, which holds the end keys."""
@@ -108,7 +116,7 @@ def reached(hip, knee, ankle, target, hinge):
 def grounded(raw, moved, fit, base_soles, soles, wrap):
     """node -> (n, 4) local rotations of the leg bones that move the soles of the clip `moved` as those of `raw`, the base's own, move times
     the scale, and keep them as high; {} for a clip that does not pose both legs. Soles: four (node, node-local point), left heel and toe tip, then right."""
-    header = curves(raw)[0]; times = np.arange(frames(header))/header[3]; chain = set()
+    header = curves(raw)[0]; times = moments(header); chain = set()
     for i, _ in base_soles+soles:
         while i > 0:chain.add(i); i = fit.nodes[i]['parent']
     before, turned = sampled(raw, times, fit.nodes, chain, wrap); local, _ = sampled(moved, times, fit.rest, chain, wrap); legs = [[fit.slots[s+b] for b in LEG] for s in SIDES]
@@ -166,7 +174,7 @@ def moved(raw, fit, keep, base_soles, soles, wrap=(0, 0)):
     other = [k for k, row in enumerate(rows) if row['attribute'] != 1 or int(row['node']) not in legs]; n = frames(header)
     keys_v2._need(all(np.isfinite(q).all() for q in legs.values()), 'clip_not_finite')
     # Past the frames the header counts, which its other curves of a key a frame keep, the keys go by their times.
-    kind = keys_v2.CONST if n == 1 else keys_v2.UNIFORM if header[2] in (0, n) else keys_v2.EXPLICIT; at = (np.arange(n)/header[3]).astype('<f4').tobytes() if kind == keys_v2.EXPLICIT else b''
+    times = moments(header); kind = keys_v2.CONST if n == 1 else keys_v2.UNIFORM if header[2] in (0, n) and times[-1] == np.float32((n-1)/header[3]) else keys_v2.EXPLICIT; at = times.astype('<f4').tobytes() if kind == keys_v2.EXPLICIT else b''
     added = np.array([(i, 1, c, kind, b'', len(q), 0) for i, q in legs.items() for c in range(4)], keys_v2.ENTRY_DTYPE)
     rows, pieces = np.concatenate([rows[other], added]), [pieces[k] for k in other]+[at+q[:, c].astype('<f4').tobytes() for q in legs.values() for c in range(4)]
     if kind == keys_v2.UNIFORM:header = (*header[:2], n, *header[3:])

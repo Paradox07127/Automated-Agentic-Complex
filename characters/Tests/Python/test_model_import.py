@@ -243,6 +243,15 @@ class ModelImport(unittest.TestCase):
         np.testing.assert_array_equal(self.model(edit=normal(1)).materials[1].normal[..., :3], np.tile(SKIN, (2, 2, 1)))
         self.assertEqual(tuple(self.model(edit=normal(0)).materials[0].color[0, 0]), (*SKIN, 255))
 
+    def test_a_strengthened_normal_map_counts_against_the_pictures(self):
+        """Both materials' normal map is the skin's picture: one strength makes one copy of it, two make two."""
+        def normals(*scales):return lambda doc: [doc['materials'][k].update(normalTexture=dict(index=0, scale=s)) for k, s in enumerate(scales)]
+        with mock.patch.object(images, 'HELD', []):model = self.model(edit=normals(1, 1)); pixels = sum(a.size//4 for r in images.HELD if (a := r()) is not None)
+        copy = model.materials[0].normal.size//4
+        with mock.patch.object(images, 'HELD', []), mock.patch.object(images, 'MAX_PIXELS', pixels+copy):
+            same = self.model(edit=normals(.5, .5)); self.assertIs(same.materials[0].normal, same.materials[1].normal)
+        with mock.patch.object(images, 'HELD', []), mock.patch.object(images, 'MAX_PIXELS', pixels+copy), self.assertRaisesRegex(ValueError, '^unsupported_model:images_too_large'):self.model(edit=normals(.5, .25))
+
     def test_a_bright_glow_keeps_its_hue(self):
         def glow(factor, strength):
             return lambda doc: doc['materials'][1].update(emissiveFactor=factor, extensions=dict(KHR_materials_emissive_strength=dict(emissiveStrength=strength)))
@@ -270,6 +279,14 @@ class ModelImport(unittest.TestCase):
         held = []; self.model(edit=held.append); doc = held[0]
         whole = sum(a['count']*gltf.WIDTHS[a['type']]*8 for a in doc['accessors'])
         with mock.patch.object(gltf_scene, 'MAX_DECODED', whole):self.assertEqual(len(self.model().meshes), 2)
+
+    def test_each_node_that_shows_a_mesh_counts_it_again(self):
+        held = []; self.model(edit=held.append); doc = held[0]; q, = doc['meshes'][1]['primitives']
+        def cost(*accessors):return sum(doc['accessors'][k]['count']*gltf.WIDTHS[doc['accessors'][k]['type']]*8 for k in accessors)
+        whole, body = cost(*range(len(doc['accessors']))), cost(q['indices'], *q['attributes'].values())
+        def copies(doc):doc['nodes'] += [dict(name=f'copy{k}', mesh=1, skin=0) for k in range(3)]
+        with mock.patch.object(gltf_scene, 'MAX_DECODED', whole+3*body):self.assertEqual(len(self.model(edit=copies).meshes), 5)
+        with mock.patch.object(gltf_scene, 'MAX_DECODED', whole+3*body-1), self.assertRaisesRegex(ValueError, '^unsupported_model:accessor'):self.model(edit=copies)
 
     def test_a_joint_past_the_skin_is_refused_where_it_holds_nothing(self):
         def extra(doc):

@@ -151,6 +151,17 @@ class ModelImportCloth(unittest.TestCase):
             self.assertEqual(np.allclose(turn[1, :3, :3], np.eye(3)), slope > 0)
             moved, _ = clips.moved(raw, fit, fit.kept(), self.soles(slots), self.soles(slots)); self.assertTrue(np.isfinite(np.frombuffer(keys_v2.decode(moved), keys_v2.KEY, offset=8)['v']).all())
 
+    def test_a_baked_leg_turns_as_its_curve_at_the_players_frame_times(self):
+        """The player takes key and frame times as float32 and plays a clip up to its length: a step whose last key is at 2/30, a loop whose
+        last key is at 17/30, and a loop .99 s long, whose last frame falls past it."""
+        nodes, slots = box.base_rig(); fit = skeleton.Fit(nodes, slots, self.model); foot = slots['leftFoot']; half = np.radians(60)/2; chain = range(1, len(nodes))
+        for end, slope, wrap in ((2/30, [np.inf], (0, 0)), (17/30, None, (2, 2)), (.99, None, (2, 2))):
+            with self.subTest(end=end, wrap=wrap):
+                raw = keys([*still_legs(slots, ['leftFoot']), *[(foot, 'rotation', c, (0, end), v, slope) for c, v in ((0, (0, np.sin(half))), (1, (0, 0)), (2, (0, 0)), (3, (1, np.cos(half))))]], end)
+                moved, _ = clips.moved(raw, fit, fit.kept(), self.soles(slots), self.soles(slots), wrap); times = np.append(np.arange(int(np.ceil(end*30-1e-3)))/30, end).astype(np.float32).astype(float)
+                new, old = (clips.posed(clips.sampled(k, times, fit.rest, chain, wrap)[0], fit.rest)[foot][:, :3, :3] for k in (moved, raw))
+                np.testing.assert_allclose(new, old, atol=1e-4)
+
     def test_a_leg_with_a_bone_between_thigh_and_calf_still_stands_on_the_ground(self):
         """The base rig with a bone turned 20 degrees at the left thigh that carries the calf; the clip as in test_a_longer_foot_keeps_the_clips_height_above_the_ground."""
         nodes, slots = box.base_rig(); at = slots['leftUpperLeg']+1; turn = np.array([np.sin(np.radians(10)), 0, 0, np.cos(np.radians(10))])

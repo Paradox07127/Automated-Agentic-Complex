@@ -1,4 +1,6 @@
 """A glTF document's geometry, materials and bones as a Model's."""
+import weakref
+
 import numpy as np
 
 from ..motion_import import gltf
@@ -119,7 +121,7 @@ def left_out(source):
 
 
 def materials(source):
-    doc = source['json']; decoded = {}; lost = left_out(source)
+    doc = source['json']; decoded, scaled = {}, {}; lost = left_out(source)
     def pixels(reference):
         """The pixels of a glTF texture reference, None without one."""
         if not reference:return None
@@ -140,8 +142,14 @@ def materials(source):
         if len({(n, *place.ravel(), *offset) for n, place, offset in map(placed, used)}) > 1:lost.append('texture_coordinates:'+name)
         if any(doc['samplers'][k].get(w, REPEAT) != REPEAT for t in used if (k := doc['textures'][t['index']].get('sampler')) is not None for w in ('wrapS', 'wrapT')):lost.append('texture_wrap:'+name)
         if normal is not None and m['normalTexture'].get('scale', 1) != 1:
-            way = normal[..., :3]/127.5-1; way[..., :2] *= m['normalTexture']['scale']; way /= np.maximum(np.linalg.norm(way, axis=-1, keepdims=True), 1e-12)
-            normal = normal.copy(); normal[..., :3] = np.rint((way+1)*127.5)
+            image = doc['textures'][m['normalTexture']['index']]['source']; key = image, m['normalTexture']['scale']
+            if key not in scaled:
+                # The copy counts against the pictures a model may hold, as images.decode counts its own.
+                images.HELD[:] = [r for r in images.HELD if r() is not None]
+                if normal.size//4+sum(a.size//4 for r in images.HELD if (a := r()) is not None) > images.MAX_PIXELS:raise bad_model('images_too_large', doc['images'][image].get('name', image))
+                way = normal[..., :3]/127.5-1; way[..., :2] *= key[1]; way /= np.maximum(np.linalg.norm(way, axis=-1, keepdims=True), 1e-12)
+                scaled[key] = normal.copy(); scaled[key][..., :3] = np.rint((way+1)*127.5); images.HELD.append(weakref.ref(scaled[key]))
+            normal = scaled[key]
         # Light past what a texture holds keeps its hue.
         shine = np.maximum(np.multiply(m.get('emissiveFactor', (0, 0, 0)), m.get('extensions', {}).get('KHR_materials_emissive_strength', {}).get('emissiveStrength', 1)), 0)
         out.append(Material(name, color, np.array(pbr.get('baseColorFactor', (1, 1, 1, 1)), float),
@@ -213,14 +221,20 @@ class Scene:
     order: node -> bone index.  drawn: node -> the indices of its meshes.  world: each node's rest matrix in the file's axes."""
 
     def __init__(self, source, turn):
-        doc = self.doc = source['json']; self.turn = turn; read = Accessors(source).read; parent = gltf.parents(doc); self.world = gltf.world(doc, {}, 1)[0]; self.left_out = left_out(source)
+        doc = self.doc = source['json']; self.turn = turn; accessors = Accessors(source); read = accessors.read; parent = gltf.parents(doc); self.world = gltf.world(doc, {}, 1)[0]; self.left_out = left_out(source)
         # Parents first.
         sequence = gltf._order(doc['nodes'], parent); self.order = np.empty(len(parent), int); self.order[sequence] = np.arange(len(parent))
         self.bones = [Bone(title(doc['nodes'][i], str(i)), int(self.order[parent[i]]) if parent[i] >= 0 else -1, turn@self.world[i][:3, 3]) for i in sequence]
-        self.meshes, self.drawn = [], {}
+        self.meshes, self.drawn, shown = [], {}, set()
         for i, node in enumerate(doc['nodes']):
             if 'mesh' not in node:continue
-            new = [primitive(read, doc, i, q, self.world, self.order, turn, self.left_out) for q in doc['meshes'][node['mesh']]['primitives']]
+            primitives = doc['meshes'][node['mesh']]['primitives']
+            if node['mesh'] in shown:
+                # Each node that shows a mesh holds its own copy of it, which the next read refuses past the budget; it holds the accessors once.
+                held = {k for q in primitives for k in (q.get('indices'), *q['attributes'].values(), *(k for t in q.get('targets', []) for k in t.values())) if k is not None}
+                accessors.left -= sum(doc['accessors'][k]['count']*gltf.WIDTHS[doc['accessors'][k]['type']]*8 for k in held)
+            shown.add(node['mesh'])
+            new = [primitive(read, doc, i, q, self.world, self.order, turn, self.left_out) for q in primitives]
             self.drawn[i] = range(len(self.meshes), len(self.meshes)+len(new)); self.meshes += new
 
     def bone(self, node):
