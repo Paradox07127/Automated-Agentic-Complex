@@ -90,20 +90,15 @@ def destination(text):
             return Destination("website", url)
     if read_only(text):
         return None
-    if opened:
-        name = _OFFICIAL.sub("", value).strip()
-        if name and name != value:
-            return Destination("site", value)
-        if name == value:
-            if re.search(r"\b(?:of|in|and|then|feature|option|button|menu|setting|tab|window|current|file)\b", value, re.I):
-                return None
-            if re.search(r"[/\\:@?#]|^[.-]|[。；，,;]|然后|并且|再点|当前|页面|这个|那个|按钮|链接|菜单|文件|窗口|选项|标签页", value):
-                return None
-            if editor.eligible(text):
-                return None
-            name = re.sub(r"^the\s+|\s+please$", "", value, flags=re.I)
-            return Destination("app", re.sub(r"\s+app(?:lication)?$", "", name, flags=re.I))
-    return search_for(value)
+    name = _OFFICIAL.sub("", value).strip()
+    if name != value:
+        return Destination("site", value) if name else search_for(value)
+    if re.search(r"\b(?:of|in|and|then|feature|option|button|menu|setting|tab|window|current|file)\b", value, re.I) or \
+            re.search(r"[/\\:@?#]|^[.-]|[。；，,;]|然后|并且|再点|当前|页面|这个|那个|按钮|链接|菜单|文件|窗口|选项|标签页", value) or \
+            editor.eligible(text):
+        return None
+    name = re.sub(r"^the\s+|\s+please$", "", value, flags=re.I)
+    return Destination("app", re.sub(r"\s+app(?:lication)?$", "", name, flags=re.I))
 
 
 def search_for(value):
@@ -111,7 +106,6 @@ def search_for(value):
 
 
 def proposed_homepage(value):
-    """A suggestion can only name a host. Never accept a URL path, parameters or a login."""
     if not _HOST.fullmatch(value) or any(label.startswith("xn--") for label in value.lower().split(".")):
         return None
     return web_url(value.lower() + "/")
@@ -133,14 +127,12 @@ def classify(text):
     return "ask"
 
 
-# Unquoted user words determine the initial evidence. A screen sentence, a generated answer or a
-# recent picture must never acquire another view. Ambiguous conversation stays text-only.
+# Screen text, a generated answer or a recent picture must never acquire another view.
 _SEE = (r"(?:look(?:ing)? at|read(?:ing)?|us(?:e|ing)|view(?:ing)?|captur(?:e|ing)|shar(?:e|ing)|access(?:ing)?|see(?:ing)?|"
         r"check(?:ing)?|tak(?:e|ing)|send(?:ing)?|upload(?:ing)?|record(?:ing)?)")
 # A negation covers a list ending in or/and/nor: "don't look at, read or capture"; a bare comma ends it.
 _SEES = _SEE + r"(?:(?:\s*,\s*" + _SEE + r")*(?:(?:\s*,\s*|\s+)(?:or|and|nor)\s+" + _SEE + r")+)?"
 _OF = r"(?:(?:a|an|any|anything|of|on|my|the|this|current|visible|computer|shared)\s+){0,6}"
-# What the screen shows, as the object of a negated verb: "don't read what's on my screen", "画面の内容を読まないで".
 _SHOWN = (r"(?:(?:what(?:ever)?(?:['’]s|\s+is|\s+you\s+see)|everything|(?:the\s+)?contents?)\s+"
           r"(?:(?:shown|showing|displayed)\s+)?)?")
 _SHOWN_JA = r"(?:の(?:内容|中身)|に(?:映って|表示されて)いる(?:もの|内容|こと))?"
@@ -156,8 +148,6 @@ _NO_VIEW = re.compile(
     r"(?:画面|画面共有|ウィンドウ|スクリーン(?:ショット)?)" + _SHOWN_JA + r"(?:を|は)?"
     r"(?:見ない|見ず|使わず|使わない|読まない|読み取らず|読み取らない|共有しない|撮らず|撮らない|とらない|キャプチャしない|"
     r"(?:(?:見|使っ|読ん|読み取っ|共有し|撮っ|とっ|キャプチャし)たり、?)+(?:は|も)?(?:しない|せず))|テキスト(?:のみ|だけ)", re.I)
-# Generating an example or explaining a UI term needs no picture. Explicit references to
-# the user's own content still count, unless they also gave a no-view instruction.
 _SELF_CONTAINED = re.compile(
     r"^(?:请|帮我|给我|能否|麻烦|你能|可以|请你|please\s+|can you\s+)*"
     r"(?:(?:写|编|创作|起草|生成)(?:一?[首篇封段份个])[^，。！？\n]{0,32}(?:诗|信|邮件|文案|故事|文章|笑话|总结|脚本|代码)|"
@@ -199,7 +189,6 @@ _STOP = re.compile(
 
 
 def stops(text):
-    """The whole utterance asks her to stop: phrases only, repeated or joined, after at most a short vocative."""
     if parse_command(text, names=()) == {"action": "stop"}:
         return True
     return bool(_STOP.fullmatch(text.strip().lower().replace("’", "'")))

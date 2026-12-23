@@ -14,7 +14,7 @@ from infra import plugins  # noqa: E402
 
 from character.guide import Guide  # noqa: E402
 from live import provider  # noqa: E402
-from live.commands import Lines  # noqa: E402
+from live.commands import Command, Lines  # noqa: E402
 from live.provider import Ended, Say  # noqa: E402
 from live.session import IDLE_SECONDS, LiveSessions  # noqa: E402
 
@@ -60,7 +60,7 @@ class ScriptedSession:
         if not self.closed.is_set():
             self.texts.append(text)
 
-    def dismissed(self, mark_id):
+    def dismissed(self):
         pass
 
     def events(self):
@@ -249,7 +249,7 @@ class LiveSessionTest(unittest.TestCase):
         self.ask("点击保存", "guide")
         self.assertEqual(self.session.mode, "guide")
         self.frame(3, window_id=9)
-        self.session.emit(provider.Command("say", ("late",), 2, 2))
+        self.session.emit(Command("say", ("late",), 2, 2))
         self.assertFalse(self.lines())
 
     def test_desktop_marks_map_back_to_the_correct_window_or_negative_global_display(self):
@@ -493,7 +493,6 @@ class ReconnectTest(unittest.TestCase):
 
     @staticmethod
     def click(session, s):
-        from live.commands import Command
         session.emit(Command("click", ("保存草稿",), 1, s.live._live.revision))
 
     @staticmethod

@@ -14,6 +14,9 @@ from live.guidance import localized
 from brain.request_bounds import forbids_save, outside
 
 
+_KINDS = ("boolean", "number", "object", "string")
+
+
 def eligible(text):
     goal = outside(text)
     return bool(re.search(r"settings\.json\b|(?:vs\s*code|visual studio code|vscodium|コード).{0,90}"
@@ -35,7 +38,6 @@ def supported(view):
 
 
 def _terms(text):
-    # Retain both compound names and the words in camelCase setting identifiers.
     result = set()
     for word in re.findall(r"[A-Za-z]{2,}|[\u3040-\u30ff\u3400-\u9fff]+", text):
         if not word.isascii():
@@ -52,16 +54,14 @@ def _terms(text):
 
 
 def candidates(entries, goal):
-    """Rank identifiers and descriptions separately. Keep related keys close without flooding the context."""
     query = _terms(goal) - _terms(
         "please help need want set modify settings change user current json VS Code configure using only "
         "the from for this are and with have me in on an to of by my file make open edit")
-    docs, counts = [], {}
+    docs, counts, total = [], {}, len(entries)
+    entries = [(key, kind, description, options) for key, kind, description, options in entries
+               if isinstance(key, str) and re.fullmatch(r"[\w.-]{1,128}", key) and isinstance(description, str)
+               and kind in _KINDS and isinstance(options, list)]
     for key, kind, description, options in entries:
-        if not isinstance(key, str) or not re.fullmatch(r"[\w.-]{1,128}", key) or not isinstance(description, str):
-            continue
-        if kind not in ("number", "boolean", "string", "object") or not isinstance(options, list):
-            continue
         words = query & _terms(description)
         names = query & _terms(key)
         values = query & _terms(str(options))
@@ -74,8 +74,7 @@ def candidates(entries, goal):
     def rank(doc):
         names, words, values = doc[4:]
         hit = names | words | values
-        # A setting matching several independent concepts outranks a shared category prefix.
-        return sum(math.log((1 + len(entries)) / counts[t]) *
+        return sum(math.log((1 + total) / counts[t]) *
                    (1 + .6 * (t in names) + .1 * (t in values)) for t in sorted(hit)) * math.sqrt(len(hit))
 
     ranked = sorted(docs, key=rank, reverse=True)
@@ -84,7 +83,7 @@ def candidates(entries, goal):
     related = [row for row in entries if row[0] in references]
     result = {}
     for key, kind, desc, opts, *_ in [*detailed, *related, *ranked[len(detailed):]]:
-        if key in result or kind not in ("boolean", "string", "object", "number"):
+        if key in result:
             continue
         if len(result) >= 22:
             break
@@ -98,7 +97,7 @@ def candidates(entries, goal):
 
 
 async def _rpc(pid, payload, current):
-    # No public HTTP listener or document on disk. Only a one-use ticket to a same-user IPC endpoint.
+    # No document on disk: only a one-use ticket to a same-user IPC endpoint.
     directory = Path.home() / ".agentic-complex-live"
     if not directory.is_dir() or type(pid) is not int or pid < 1:
         raise Refused("editor_required")
@@ -162,7 +161,7 @@ class Settings:
         info = request(self.pid, {"method": "describe"}, current)
         try:
             self.id = info["id"]
-            self.names = {k for k, kind, *_ in info["entries"] if kind in ("boolean", "number", "object", "string")}
+            self.names = {k for k, kind, *_ in info["entries"] if kind in _KINDS}
             self.entries = candidates(info["entries"], goal)
             self.selected = info["all"] is True
         except (KeyError, ValueError, TypeError, AttributeError):

@@ -129,7 +129,7 @@ def bench(name, runs=50):
                     live.input({"phase": "interrupt", "mode": scenario["mode"],
                                 "session_id": live.state()["session_id"]}, None)
                 current = live._live
-                for sample in current.timings.samples() if current else []:
+                for sample in list(current.timings._samples) if current else []:
                     if id(sample) not in seen:
                         seen[id(sample)] = sample
                         record["samples"].append((sample["name"], sample["ms"]))

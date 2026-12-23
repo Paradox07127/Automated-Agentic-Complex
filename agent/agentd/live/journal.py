@@ -40,8 +40,7 @@ class Journal:
         self.playback = True
         if started:
             self.elapsed("submit_to_playback")
-        # Physical playback can begin after completion. Record the receipt against its original trace,
-        # without delaying completion or attributing it to a subsequent request.
+        # Playback can begin after completion: record it against its original trace.
         if self.trace is not None and (self.ended or not started):
             self.trace("live.step", self.id, status="ok" if started else "failed",
                        attrs={"stage": "playback", "elapsed_ms": int((time.monotonic() - self.started) * 1000)})

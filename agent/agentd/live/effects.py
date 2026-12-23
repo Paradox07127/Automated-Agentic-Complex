@@ -16,7 +16,6 @@ def _saves(command):
 
 
 def _formats_after(command):
-    """A format by op, by its shortcut or by a click on its label."""
     return command.op == "format" or command.op == "key" and command.args in (
         (SHORTCUT_MODIFIER + "+b",), (SHORTCUT_MODIFIER + "+i",), (SHORTCUT_MODIFIER + "+u",)) or \
         command.op == "click" and bool(formatting(command.args[-1]))
@@ -28,26 +27,22 @@ _TARGET = re.compile(r"\b((?:click|press|tap|open)\s+(?:on\s+)?(?:the\s+)?)(\w[\
                      r"(?=\s*(?:$|[,.;:!?，。；！？]|\b(?:and|then|or|to|in|on)\b))", re.I)
 
 
-# A request that switches something on or off, or presses Enter, writes no text.
 _SWITCH = re.compile(r"\b(?:set|change|update)\b[^.!?。！？]*\b(?:on|off|enabled|disabled)\s*[.!。！]?\s*$|"
                      r"\b(?:press|hit|tap)\s+(?:the\s+)?enter\b", re.I)
 
 
 def _edits(text):
-    """An edit verb with text to write. A setting verb that only switches or presses a key is none; spoken requests
-    carry no quotes, so "Change the title to Hello" stays an edit."""
+    """Spoken requests carry no quotes, so "Change the title to Hello" stays an edit."""
     plain = outside(text)
     return needs_edit(text) and (bool(quoted_values(text)) or not _SWITCH.search(plain.strip()) or
                                  needs_edit(_SETTING.sub(" ", plain)) or needs_edit(_SWITCH.sub(" ", plain.strip())))
 
 
 def _unnamed(text):
-    """Text without clicked or opened names that only contain a style word, such as "Bold Fonts folder"."""
     def name(match):
         label = re.sub(r"\s+(?:button|icon|control)$", "", match[2], flags=re.I)
         if formatting(label):
             return match[0]
-        # A style button named before "for", "with" or "at" (Click Bold for the selection) is still that style.
         head = re.match(r"(.+?)\s+(?:for|with|at)\b", match[2], re.I)
         return match[1] + head[1] + " … " if head and formatting(head[1]) else match[1] + " … "
     return _TARGET.sub(name, text)
@@ -114,8 +109,6 @@ class Effects:
             self.edited += 1
 
     def final_save(self, frame_seq, revision):
-        # Only an explicit save after verified changes. The caller re-observes the active document,
-        # checks the user-input counter and obtains a fresh snapshot before dispatch.
         if self.save and not self.saved and not self.missing() and (self.edited or self.completed):
             return Command("key", (SHORTCUT_MODIFIER + "+s",), frame_seq, revision)
         return None

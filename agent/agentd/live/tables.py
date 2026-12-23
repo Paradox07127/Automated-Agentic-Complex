@@ -1,7 +1,6 @@
 """Read a visible, aligned grid on explicit request. A model may select columns, never supply operands."""
 from dataclasses import dataclass
-from decimal import Decimal, localcontext
-from fractions import Fraction
+from decimal import Decimal, Inexact, localcontext
 import json
 import math
 import re
@@ -60,7 +59,6 @@ def _words(lines, frame):
         text = line["text"]
         if not text or redact(text)[0] != text:
             continue
-        # Recognizers may return a whole line, one cell, or a gutter and a cell together.
         unit = w / len(text)
         for word in re.finditer(r"[^\s|]+", text):
             if len(word[0]) <= 64:
@@ -83,8 +81,7 @@ def _match(head, row):
 
 
 def grid(lines, frame, *, anchors=None):
-    """Select one contiguous region by alignment and density. Reject competing or broken rows. lines: as valid_lines
-    accepts them."""
+    """None for competing or broken rows. anchors: a list that gets the cells. lines: as valid_lines accepts."""
     words = list(_words(lines, frame))
     if not 6 <= len(words) <= 1200:
         return None
@@ -93,8 +90,7 @@ def grid(lines, frame, *, anchors=None):
     for i, headers in ((i, part) for i, row in enumerate(rows[:-2]) for part in _sections(row)):
         if not 2 <= len(headers) <= 18:
             continue
-        # Sidebars and chart ticks may form bands at unrelated vertical positions.
-        # Ignore only bands completely outside the header span. Holes inside stay significant.
+        # Ignore only bands completely outside the header span: holes inside stay significant.
         start, stop = headers[0].x, headers[-1].x + headers[-1].w
         area = [(j, band) for j, band in enumerate(rows[i+1:], i+1)
                 if any(c.x < stop and c.x + c.w > start for c in band)]
@@ -153,7 +149,6 @@ def grid(lines, frame, *, anchors=None):
 
 
 def _sections(row):
-    """Header runs split at a gap much wider than the others: tables side by side are separate candidates."""
     headers = [h for h in row if any(c.isalpha() for c in h.text)]
     gaps = [b.x - a.x - a.w for a, b in zip(headers, headers[1:])]
     if not gaps:
@@ -171,9 +166,7 @@ def _numeric(text):
 
 
 def corroborate(data, positions, controls, frame):
-    """A visible OCR word must land inside exactly one cell of the same native table.
-    Check header, shape and row alignment. A different spelling length needs independent support in the column.
-    Never use an editable value, an unseen cell or a text node behind another table."""
+    """The native table's text for each OCR cell, None when they disagree. Never an editable or unseen value."""
     boxes = [c.rect for c in controls if c.role == "AXCell" and c.rect]
     if not boxes:
         return data
@@ -219,8 +212,7 @@ def corroborate(data, positions, controls, frame):
 
 
 def reconcile(data, text):
-    """A focused field can corroborate visible OCR cells, never add off-screen rows.
-    Require one contiguous alignment, the same shape and a majority of exact cells in every row."""
+    """A focused field can corroborate visible OCR cells, never add off-screen rows."""
     if len(data[0]) < 3 or not text or len(text) > 24000:
         return data
     lines = [row.split() for row in text.replace("\\n", "\n").replace("\\t", " ").splitlines()]
@@ -240,18 +232,15 @@ def reconcile(data, text):
 
 
 def focus_rows(data, goal):
-    """Resolve one literal equality only when it identifies exactly one column and value.
-    No assumed first column or column vocabulary. Ambiguous predicates cannot authorize a total."""
+    """(rows, column) of one literal equality; None when ambiguous, so that it cannot authorize a total."""
     headers, *body = data
     if re.search(r"!=|[<>≠≤≥]|大于|小于|不等于|不含|排除|除了|以外|不是|以上|以下|"
                  r"\b(?:except|exclude|without|excluding|over|under|between|at least|at most|not|greater than|less than)\b|"
                  r"除く|以外|より[大小]", goal, re.I):
         return None
-    # A count of rows is not a value of any column.
     if re.search(r"\b(?:first|last|top|bottom)\s+\d+|\d+\s*(?:rows?\b|行)", goal, re.I):
         return None
     names = {h.casefold() for h in headers}
-    # "Header = value" binds the value to that column alone, and to the whole value.
     bound, rest = set(), goal
     for col, header in enumerate(headers):
         named = _name(header) + r"\s*(?:==?|等于|为|是)\s*[\"'「“]?"
@@ -263,7 +252,6 @@ def focus_rows(data, goal):
             return None
         value = values.pop()
         bound.add((col, value))
-        # The words that bound it filter nothing else; the same value said again elsewhere still does.
         rest = re.sub(named + re.escape(value) + r"(?![A-Za-z0-9_]|\.\d)", " ", rest, flags=re.I)
     if len(bound) > 1:
         return None
@@ -279,7 +267,6 @@ def focus_rows(data, goal):
                 sign = r"(?<![\-−.])" if _numeric(value) else ""
                 literal = re.search(r"(?<![A-Za-z0-9_])" + sign + re.escape(value) + r"(?![A-Za-z0-9_]|\.\d)", rest, re.I)
             else:
-                # One character names a row only in a column of distinct values.
                 literal = (len(value) > 1 or len({r[col] for r in body}) == len(body)) and value in rest
             if literal:
                 matches.add((col, value.casefold()))
@@ -336,7 +323,6 @@ _AGGREGATE = {
 
 
 def literal_aggregate(data, goal):
-    """Only a whole, unqualified request with one real, unique numeric header can skip inference."""
     query = goal.strip().rstrip("。？！.?!").strip()
     headers = data[0]
     if len(set(h.casefold() for h in headers)) != len(headers):
@@ -357,19 +343,13 @@ def literal_aggregate(data, goal):
 
 
 def resolve(data, args, goal):
-    """Bind column names to one header each. A list alone cannot satisfy an explicit aggregation."""
-    if not isinstance(args, (tuple, list)) or not 2 <= len(args) <= 17 or not all(isinstance(x, str) for x in args):
-        return None
     by_name = {h.casefold(): h for h in data[0]}
     if len(by_name) != len(data[0]):
         return None
     op, *fields = args
-    if op not in ("select", "sum", "average", "max", "min"):
-        return None
     columns = [by_name.get(x.casefold()) for x in fields]
     if None in columns or len(set(columns)) != len(columns):
         return None
-    # A header called "Average" names a column, not an operation.
     unnamed = goal
     for header in data[0]:
         unnamed = re.sub(_name(header), " ", unnamed, flags=re.I)
@@ -380,16 +360,14 @@ def resolve(data, args, goal):
     if explicit and columns != [explicit[1]]:
         return None
     if expected and op != expected[0]:
-        # Complete the user's explicit summary of one selected column. Never switch one
-        # computation to another or guess which of several columns contains the measure.
+        # Complete an explicit summary of one column. Never switch one computation to another.
         if op != "select" or len(columns) != 1 or expected[0] not in ("sum", "average"):
             return None
         op = expected[0]
     named = [h for h in data[0] if re.search(_name(h), outside(goal), re.I)]
     if op in ("sum", "average") and len(named) == 1 and columns != named:
         return None
-    # Respect an explicit projection order even when a model copies the display order.
-    # Never reorder arithmetic operands or infer an alias for a column.
+    # Never reorder arithmetic operands.
     if op == "select" and len(columns) > 1:
         offsets = {}
         for column in columns:
@@ -402,8 +380,6 @@ def resolve(data, args, goal):
 
 
 def compute(data, args, language):
-    """One declarative, side-effect-free read. Only use operands found in the selected grid. args: as resolve() or
-    literal_aggregate() returns them."""
     operation, *columns = args
     headers, *body = data
     if not body:
@@ -431,13 +407,9 @@ def compute(data, args, language):
             context.prec = 80
             values = [number(r[columns[0]]) - (number(r[columns[1]]) if len(columns) == 2 else 0) for r in rows]
             total = sum(values)
+            context.clear_flags()
             mean = total / len(values)
-            # The mean terminates only when the reduced denominator has no prime factor but 2 and 5.
-            denominator = (Fraction(total) / len(values)).denominator
-            for p in (2, 5):
-                while denominator % p == 0:
-                    denominator //= p
-            exact = denominator == 1
+            exact = not context.flags[Inexact]
         if operation in ("sum", "average"):
             terms = " + ".join(map(str, values))
             if operation == "sum":

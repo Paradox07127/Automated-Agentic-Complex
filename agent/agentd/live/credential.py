@@ -2,7 +2,7 @@
 from pathlib import Path
 import threading
 
-from infra.secrets import ModelError, setting_secret
+from infra.secrets import setting_secret
 from infra.tokens import read_token, write_secret
 
 

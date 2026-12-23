@@ -1,19 +1,16 @@
 """Read-only information requests. A model may choose a source, never a URL, program path or new query."""
 import datetime
 import json
-import queue
 import re
 import secrets
 import time
 
 from brain.egress import redact
 from infra import plugins
-from live.commands import Command
 from live.desktop import Refused
 from live.guidance import localized
 from live.intent import no_view, search_for
 from brain.request_bounds import outside
-from live.provider import Say
 from live.sites import result_row, search_backend
 from tool_gateway.web import WebError, search
 
@@ -48,42 +45,21 @@ def _sources(turn, backend):
     return sources
 
 
-def _single(turn):
-    try:
-        command = turn.queue.get(timeout=35)
-        if not isinstance(command, Command) or command.op == "invalid":
-            raise Refused("invalid")
-        end = turn.queue.get(timeout=35)
-        if not isinstance(end, Say) or not end.final or end.revision != turn.revision:
-            raise Refused("invalid")
-    except queue.Empty:
-        raise Refused("response_timeout") from None
-    if not turn.current():
-        raise Refused("interrupted")
-    return command
-
-
 def _ask(turn, mode, policy, **data):
-    with turn.owner._lock:
-        if not turn.current():
-            raise Refused("interrupted")
+    with turn.held():
         today = datetime.date.today().isoformat()
         prompt = policy + "\n" + json.dumps(dict(request=turn.goal, local_date=today, **data), ensure_ascii=False)
         turn.live.session.text(prompt, mode)
-    return _single(turn)
+    return turn.only("invalid", timeout=35)
 
 
 def _notice(turn, code):
-    with turn.owner._lock:
-        if not turn.current():
-            raise Refused("interrupted")
+    with turn.held():
         turn.owner._notice(turn.live, code)
 
 
 def _search(turn, backend):
     _notice(turn, "lookingUp")
-    if not turn.current():
-        return []
     try:
         results = search(backend, turn.goal, count=5)
     except (WebError, OSError, ValueError) as error:
@@ -107,9 +83,6 @@ def _open(turn, tool, name):
                       ("今回だけブラウザーで Google 検索して共有結果を読みますか？", "アプリを開いて共有画面を読みますか？"))
     turn.mode = "act"
     turn._approve(label[0 if browser else 1] + "\n" + (turn.goal if browser else name))
-    if not turn.current():
-        raise Refused("interrupted")
-    # A launch may replace the foreground window. Keep only a readback, never a new write lease.
     with turn.owner._lock:
         turn.reading_launch = True
         if turn.live.capture_id:
@@ -119,24 +92,19 @@ def _open(turn, tool, name):
     try:
         turn._launch("search" if browser else "app", search_for(turn.goal).value if browser else name)
         turn.result = None
-        with turn.owner._frames:
-            if not turn.current():
-                raise Refused("interrupted")
+        with turn.held():
             hint = localized(turn.owner._language(), "正在核对查询结果…", "Checking results…", "検索結果を確認中…")
             if not turn.readback_source:
                 raise Refused("lookup_empty")
             turn.owner._acquire_view(turn.live, source=turn.readback_source)
             turn.owner._notice(turn.live, "acting", token=turn.input_id, hint=hint)
             deadline = time.monotonic() + 6
-            # Accept only a fresh, privacy-filtered picture, after the new view has settled.
             while turn.current():
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     return None
                 if turn.live.last and turn.live.last[0] > after:
-                    # Wait for the last redraw of the approved app. A browser launch can show a
-                    # previous search before navigation, so allow the full paint interval there.
-                    # Cap the wait even on a page with a clock or a continuous animation.
+                    # A browser can show a previous search before navigation: allow the full paint interval there.
                     settled = min(deadline, time.monotonic() + .65)
                     while turn.current() and turn.live.last:
                         latest = turn.live.last[0]
@@ -172,10 +140,8 @@ _UNIT = {"℃": "°C", "摄氏度": "°C", "℉": "°F", "華氏": "°F"}
 
 
 def _readback(turn, seq):
-    # Request OCR on the same protected frame in parallel with interpretation. Never send the OCR to the model.
-    with turn.owner._lock:
-        if not turn.current():
-            raise Refused("interrupted")
+    # Never send the OCR to the model.
+    with turn.held():
         frame = turn.live.frames.get(seq)
         check = frame is not None and turn._can_read()
         if check:
@@ -187,8 +153,7 @@ def _readback(turn, seq):
             turn.owner._publish("live.read", dict(session_id=turn.live.session_id, seq=seq, token=turn.read_id))
     response = _ask(turn, "readback", _ANSWER)
     if check and response.op == "say" and (_CLOCK.search(response.args[0]) or _TEMPERATURE.search(response.args[0])):
-        # A cold OCR can finish after a fast answer. Bound the whole parallel check, never add a
-        # fixed sleep after a slow response and never wait on OCR for a qualitative answer.
+        # A cold OCR can finish after a fast answer: .55 s bounds the whole parallel check.
         turn.read_done.wait(max(0, turn.read_started + .55 - time.monotonic()))
     with turn.owner._lock:
         turn.read_started = None
@@ -219,7 +184,6 @@ def checked_answer(answer, evidence):
         return answer
     sentences = re.split(r"(?<=[。！？!?])|(?<=\.)(?=\s)", answer)
     kept = "".join(s for s in sentences if clocks(s).issubset(times)).strip()
-    # What is left of the answer must still give a reading, not only its source.
     return kept if re.search(r"\d", kept) else ""
 
 
@@ -267,8 +231,6 @@ def run(turn):
                     if turn.current():
                         turn.owner._release_view(turn.live)
                         turn.owner._announce()
-        if not turn.current():
-            raise Refused("interrupted")
         if response.op == "say" and response.args[0].strip():
             turn._answer = checked_answer(response.args[0], evidence)
             if turn._answer != response.args[0]:

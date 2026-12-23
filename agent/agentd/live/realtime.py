@@ -13,7 +13,7 @@ from live.steps import form_route, pointing_route
 from live.intent import wants_marks
 from brain.request_bounds import click_words
 from live.commands import ACTION_INSTRUCTIONS, DRAW_EXAMPLE, GAME_TEXT, INSTRUCTIONS, PAGE_EXAMPLE, PAGE_TEXT, Lines
-from live.provider import REALTIME, Ended, Interrupted, ProviderError, Say, Transcript
+from live.provider import Ended, Interrupted, ProviderError, Say, Transcript
 
 URL = "wss://api.openai.com/v1/realtime?model={model}"
 _WIRE_LOG = logging.Logger("live.socket", level=logging.WARNING)
@@ -45,7 +45,6 @@ def send(ws, kind, **payload):
 
 
 def receive(ws, deadline):
-    """The next event; TimeoutError once deadline passed."""
     left = deadline - time.monotonic()
     if left <= 0:
         raise TimeoutError
@@ -53,18 +52,12 @@ def receive(ws, deadline):
 
 
 def expect(ws, kind, deadline):
-    """Read until an event of kind; ProviderError on an error event or at deadline."""
-    while time.monotonic() < deadline:
-        event = json.loads(ws.recv(timeout=max(.01, deadline - time.monotonic())))
+    while (event := receive(ws, deadline))["type"] != kind:
         if event["type"] == "error":
             raise ProviderError(_error(event))
-        if event["type"] == kind:
-            return
-    raise ProviderError("connection_timeout")
 
 
 def handshake(ws, session):
-    """session.created, then session.update with session, then session.updated, all within ACK_LIMIT."""
     deadline = time.monotonic() + ACK_LIMIT
     expect(ws, "session.created", deadline)
     send(ws, "session.update", session=session)
@@ -99,9 +92,9 @@ class Reply:
 
 
 class Realtime:
-    """Only the reader thread receives and only the event loop sends. A new turn retires its predecessor before cancellation."""
+    """Only the reader thread receives and only the event loop sends."""
 
-    def __init__(self, config, model=REALTIME, connect=_connect):
+    def __init__(self, config, model):
         if not config.api_key:
             raise ProviderError("missing_api_key")
         self._closed = threading.Event()
@@ -111,8 +104,7 @@ class Realtime:
         self._next = self._question = self._window = None
         self._audio = []
         self._audio_epoch = 0
-        # A commit acknowledgement has a server item ID, but no client request ID.
-        # Only one unacknowledged audio commit may exist on a connection.
+        # A commit acknowledgement names no request: only one may be outstanding on a connection.
         self._awaiting_commit = False
         self._mic_stalled = False
         self._revision = self._epoch = 0
@@ -124,12 +116,11 @@ class Realtime:
         self._submitted = None
         self._heard = None  # what the user took in of the reply the last interrupt cut, None when it cut none
         self._timings = config.timings
-        self._normalized = config.normalized
         self._system = config.system_prompt
         self._drawing = PAGE_EXAMPLE if config.page_text else DRAW_EXAMPLE
         self._visual = INSTRUCTIONS.format(drawing=PAGE_TEXT if config.page_text else GAME_TEXT)
         started = time.monotonic()
-        self._ws = connect(config.api_key, model)
+        self._ws = _connect(config.api_key, model)
         try:
             handshake(self._ws, {"type": "realtime", "output_modalities": ["text"],
                                  "instructions": self._system + "\n" + self._visual,
@@ -147,8 +138,7 @@ class Realtime:
         if active.id:
             send(self._ws, "response.cancel", response_id=active.id)
         else:
-            # A barge-in can overtake response.created. Cancel that request by its actual ID
-            # when it arrives. An unqualified cancel could kill the user's next question.
+            # Cancel by its own ID once it has one: an unqualified cancel could kill the user's next question.
             retired.add(active.request)
 
     def frame(self, seq, jpeg, width, height, window_id, captured_at, views):
@@ -230,13 +220,12 @@ class Realtime:
         self._inbox.put(None)
 
     def cut(self, revision):
-        """Cancel the reply in progress and keep the request, to be asked again on a new picture."""
         with self._lock:
             if revision == self._revision:
                 self._cut = True
         self._inbox.put(None)
 
-    def dismissed(self, mark_id):
+    def dismissed(self):
         with self._lock:
             self._dismissed = True
         self._inbox.put(None)
@@ -266,14 +255,13 @@ class Realtime:
                 yield Ended("connection_lost")
 
     def _header(self, frame, receipts, dismissed):
-        coordinates = "0..1000 normalized separately on each axis" if self._normalized else "image pixels"
         layout = ""
         if frame.views and len(frame.views) > 1:
             active = frame.views[0]
             layout = f"Input only in upper left {active['width']}x{active['height']}. Other views are read-only. "
             layout += "Thumbnail positions do not indicate physical order. "
         history = f" Dispatch receipts (check verified flags): {json.dumps(receipts, separators=(',', ':'))}. " if receipts else ""
-        return (f"Frame {frame.seq}, {frame.width}x{frame.height}. Coordinates in {coordinates}. {layout}{history}"
+        return (f"Frame {frame.seq}, {frame.width}x{frame.height}. Coordinates in image pixels. {layout}{history}"
                 + ("User cleared annotations. " if dismissed else ""))
 
     def _events(self):
@@ -290,8 +278,7 @@ class Realtime:
         transcribing = {}
         audio_id = None
         buffering = transcribe = False
-        # The server answers in order. Once every clear sent after a lost commit is acknowledged,
-        # that commit can no longer be attributed to a new recording.
+        # The server answers in order: once every clear after a lost commit is acknowledged, recording is safe.
         clears = cleared = 0
         resync = None
 
@@ -358,8 +345,7 @@ class Realtime:
                                    "request asked for once. Otherwise send only the next steps this picture needs, as command "
                                    "lines and nothing else.")
             for phase, pcm, source, queued in chunks:
-                # send() can block with an entire batch already detached from the shared queue. A discard,
-                # change of target or takeover must reach the rest of that batch before its next chunk.
+                # send() can block with a batch already taken: a discard or takeover must reach the rest of it.
                 with self._lock:
                     if self._closed.is_set() or (epoch, revision, audio_epoch) != (self._epoch, self._revision, self._audio_epoch):
                         break
@@ -386,8 +372,7 @@ class Realtime:
                     send(self._ws, "input_audio_buffer.clear")
                     clears += 1
                     buffering = False
-            # Only abandon the outstanding operation. A missing audio commit cannot be attributed
-            # to a future sentence. Keep text usable; the mic waits until the clear below is acknowledged.
+            # A lost commit cannot be told from a later sentence's: the mic waits until this clear is acknowledged.
             if committing and committing[-1] <= now:
                 with self._lock:
                     self._mic_stalled = True
@@ -410,8 +395,7 @@ class Realtime:
                 yield Interrupted("response_timeout", revision)
                 continue
             if question and not active:
-                # Keep a single newest picture locally. Attach it only to the inference that needs it,
-                # never as a separate conversation item or while waiting for another response.
+                # Attach only the newest picture, and only to the inference that needs it.
                 with self._lock:
                     if self._closed.is_set() or self._finished == revision or (self._epoch, self._revision) != (epoch, revision):
                         continue
@@ -430,13 +414,11 @@ class Realtime:
                 form = form_route(question) if mode == "act" and not route and not receipts else ()
                 focused = mode in ("explain", "settings", "table", "selection", "choose", "sources", "readback")
                 if form:
-                    # Only the user instruction and button labels leave the device. The local
-                    # writer and result verifier already have the quoted value and end state.
+                    # Only the user instruction and button labels leave the device.
                     prompt = "User: " + click_words(question)
                 elif mode in ("plain", "describe"):
                     prompt = "User: " + question
                 elif focused:
-                    # The submitted facts are tied to one document or picture. No prior images, notes or receipts.
                     compare = False
                     prompt = question
                 elif mode == "site":
@@ -447,8 +429,6 @@ class Realtime:
                               'an exact listed host with no path. If uncertain use ["site",""]. No other commands. '
                               + question)
                 elif route:
-                    # Navigation is bound to the user's own names. Do not show the general drawing
-                    # and editing grammar for the one visual cue which precedes it.
                     prompt += "\nWrite one visual pointer command, then the requested named navigation clicks."
                 elif ready and mode != "act":
                     prompt += "\n" + self._drawing
@@ -456,7 +436,7 @@ class Realtime:
                         prompt += '\nOnly if teaching a control, give a tight ["point",x,y,width,height,"exact title"] then ["say","explanation"].'
                 question = ""
                 parser = Lines(ready.seq if ready else -1, revision, ready.width if ready else 0, ready.height if ready else 0,
-                               self._normalized, read_only=mode not in ("settings", "selection") and (mode != "act" or not ready),
+                               read_only=mode not in ("settings", "selection") and (mode != "act" or not ready),
                                field_value=form[0][1] if form and ready else None)
                 received.clear()
                 active = Reply(secrets.token_hex(10), ready, parser, time.monotonic())
@@ -480,8 +460,6 @@ class Realtime:
                         " End after the last click. Never repeat the sequence."
                         " If uncertain, return only [\"say\",\"question\"].")
                 elif mode == "act" and not route:
-                    # Keep the drawing vocabulary for mixed requests only. Local gestures, ink
-                    # and readback still accompany every native operation.
                     mixed = wants_marks(goal)
                     instructions["instructions"] = self._system + "\n" + (self._visual if mixed else "") + ACTION_INSTRUCTIONS
                 if route:
@@ -495,8 +473,7 @@ class Realtime:
                         "\nDo not wrap lines in a list. No prose, markup or extra commands. If uncertain use only [\"say\",\"uncertain\"].")
                 if mode == "table":
                     instructions["instructions"] += "\n" + tables.POLICY
-                # A fully specified form uses the frame locally for focus, guide geometry and
-                # input validation. The model gets neither window pixels nor native content.
+                # The model gets neither window pixels nor native content for a form.
                 pictures = [] if form else ([before] if compare else []) + ([ready] if ready else [])
                 items = [picture.message() for picture in pictures]
                 if audio_id and not form and mode in ("ask", "guide", "act"):
@@ -559,11 +536,8 @@ class Realtime:
                     send(self._ws, "conversation.item.delete", item_id=key)
                 else:
                     audio_id = key
-                    # Transcription is an independent safety check. The model can already see and hear the request.
                     question = goal = "Follow my voice recording in the current mode."
                     if owner[2] == "auto":
-                        # Route the final transcript just like a typed request. Keep the original audio
-                        # as context for the one reply, unless a local action consumes the turn.
                         question = goal = ""
                     if owner[2] in ("act", "auto"):
                         transcribing[key] = (*owner[:3], time.monotonic() + ACK_LIMIT)
@@ -609,8 +583,7 @@ class Realtime:
                     if active.form_lines and active.parser.count >= active.form_lines:
                         break
                 if active.parser.failed or active.form_lines and active.parser.count >= active.form_lines:
-                    # A complete final line closes a bounded form. Do not parse a repeated plan, or allow
-                    # an invalid line to authorize a partial command. The native readback remains mandatory.
+                    # A complete final line closes a form: never parse a repeated plan.
                     awaiting_usage.add(active.id)
                     send(self._ws, "response.cancel", response_id=active.id)
                     if not active.parser.failed:

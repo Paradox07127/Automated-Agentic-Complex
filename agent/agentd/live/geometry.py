@@ -11,7 +11,7 @@ def overlaps(a, b):
 
 
 def projection(frame, x, y, width=0, height=0, *, input_point=False):
-    """(origin x, y, scale x, y) for the entire shape. Thumbnails are for reading and guidance only."""
+    """(origin x, y, scale x, y) for the whole shape; None outside every view."""
     if not frame.get("screens"):
         b = frame["bounds"]
         return b["x"], b["y"], b["width"] / frame["width"], b["height"] / frame["height"]
@@ -24,8 +24,7 @@ def projection(frame, x, y, width=0, height=0, *, input_point=False):
     return None
 
 
-# Each byte is a binary change flag from the host's already masked 64-pixel tiles.
-# No image, tile contents or color values are sampled again for this check.
+# Pixels. Each change flag is of one of the host's already masked tiles.
 TILE = 64
 
 

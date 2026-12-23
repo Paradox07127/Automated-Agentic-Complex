@@ -3,9 +3,10 @@ from collections import deque
 import math
 import threading
 import time
+from types import SimpleNamespace
 
 
-# Only measurements named here may leave the in-memory ring. Counters never carry action arguments.
+# Only measurements named here may leave the in-memory ring.
 _FIRST = frozenset(("submit_to_transcript", "submit_to_acknowledgement", "submit_to_first_frame",
                     "request_to_view", "send_to_first_token", "context_prepare", "submit_to_first_action",
                     "submit_to_point", "submit_to_verified", "submit_to_playback", "video_queue_to_send",
@@ -14,12 +15,10 @@ _TOTAL = frozenset(("review_wait", "action_to_readback", "action_wait_for_transc
 
 
 class Timings:
-    """Bounded monotonic intervals in milliseconds. Never compare timestamps from separate processes."""
+    """Milliseconds. Never compare timestamps from separate processes."""
 
-    def __init__(self, clock=time.monotonic, meter=None, provider=None, model=None):
-        """meter: the UsageMeter each provider bill is recorded in as a "live_voice" call, on provider's model."""
-        self.clock = clock
-        self.meter, self.provider, self.model = meter, provider, model
+    def __init__(self, meter=None, model=None):
+        self.meter, self.model = meter, model
         self._samples = deque(maxlen=512)
         self._lock = threading.Lock()
         self._turn = self._frame = self._begun = None
@@ -32,10 +31,9 @@ class Timings:
                        "transcriptions": 0, "transcription_tokens": 0, "transcription_seconds": 0}
 
     def begin(self, turn, frame):
-        """One active foreground request. Preserve pre-acknowledged media timing of its own picture only."""
         with self._lock:
             self._turn, self._frame = turn, frame
-            self._submitted = self.clock()
+            self._submitted = time.monotonic()
             self._durations = {}
             self._counts = dict.fromkeys(self._usage, 0)
             self._counts.update(retries=0, stale=0)
@@ -78,10 +76,8 @@ class Timings:
                     self._early[1][key] = self._early[1].get(key, 0) + value
 
     def charge(self, usage, transcription=False, turn=None, status="completed"):
-        """status: the provider's status of the response, as models.usage records it."""
         with self._lock:
-            # Provider totals include image and cached tokens. Keep the breakdown without adding
-            # it twice, and never attribute an old response to a new foreground request.
+            # Provider totals include image and cached tokens: never add the breakdown to them.
             values = {"missing_usage": int(not usage)}
             if transcription:
                 values.update(transcriptions=1, transcription_tokens=usage.get("total_tokens", 0))
@@ -97,29 +93,21 @@ class Timings:
                 if turn is not None and turn == self._turn:
                     self._counts[key] += value
         if self.meter is not None:
-            from types import SimpleNamespace
-            if transcription:
-                # realtime.py's transcription model; a duration bill has no tokens and records as usage missing
-                model = "gpt-transcribe"
-                bill = {} if usage.get("type") == "duration" or not usage else {
-                    "input_tokens": usage.get("input_tokens", 0), "output_tokens": usage.get("output_tokens", 0),
-                    "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
-            else:
-                # The provider's input_tokens include the cached ones.
-                model, cached = self.model, values.get("cached_tokens", 0)
-                bill = {} if not usage else {
-                    "input_tokens": values["input_tokens"] - cached, "output_tokens": values["output_tokens"],
-                    "cache_read_input_tokens": cached, "cache_creation_input_tokens": 0}
-            self.meter.record(model, "live_voice", SimpleNamespace(**bill), status, provider=self.provider)
+            # A duration bill has no tokens and records as usage missing. input_tokens include the cached ones.
+            cached = values.get("cached_tokens", 0)
+            bill = {} if not usage or transcription and usage.get("type") == "duration" else {
+                "input_tokens": usage.get("input_tokens", 0) - cached, "output_tokens": usage.get("output_tokens", 0),
+                "cache_read_input_tokens": cached, "cache_creation_input_tokens": 0}
+            self.meter.record("gpt-transcribe" if transcription else self.model, "live_voice", SimpleNamespace(**bill),
+                              status, provider="openai")
 
     def usage(self):
         with self._lock:
             return self._usage.copy()
 
-    def final_usage_reader(self, model):
-        """A successful socket write may return after the user ends sharing. Keep only the
-        numeric counters and their lock, never the session, its frames or the sample ring."""
-        totals, lock = self._usage, self._lock
+    def final_usage_reader(self):
+        """Keeps only the counters and their lock: a socket write may still count after the session ends."""
+        model, totals, lock = self.model, self._usage, self._lock
 
         def snapshot():
             with lock:
@@ -128,8 +116,7 @@ class Timings:
         return snapshot
 
     def uploaded(self, queued, seq, turn):
-        # Sum local work for this exact frame only. Transport between processes is unmeasured.
-        elapsed = self.clock() - queued
+        elapsed = time.monotonic() - queued
         self.record("video_queue_to_send", elapsed, seq=seq, turn=turn)
         with self._lock:
             capture = next((s["ms"] for s in reversed(self._samples) if s["seq"] == seq and s["name"] == "capture"), None)
@@ -137,7 +124,7 @@ class Timings:
             self.record("capture_to_upload", elapsed + capture / 1000, seq=seq, turn=turn)
 
     def elapsed(self, name, since, *, seq=None, turn=None):
-        self.record(name, self.clock() - since, seq=seq, turn=turn)
+        self.record(name, time.monotonic() - since, seq=seq, turn=turn)
 
     def record(self, name, seconds, *, seq=None, turn=None):
         if not math.isfinite(seconds) or seconds < 0:
@@ -148,13 +135,9 @@ class Timings:
             if self._turn is None or not (turn == self._turn or turn is None and seq is not None and seq == self._frame):
                 return
             if name == "send_to_first_token":
-                # Includes cold capture, any local evidence preparation and queuing, unlike the socket interval.
-                self._durations.setdefault("request_to_first_token", round((self.clock() - self._submitted) * 1000, 2))
+                self._durations.setdefault("request_to_first_token",
+                                           round((time.monotonic() - self._submitted) * 1000, 2))
             if name in _FIRST:
                 self._durations.setdefault(name, ms)
             elif name in _TOTAL:
                 self._durations[name] = round(self._durations.get(name, 0) + ms, 2)
-
-    def samples(self):
-        with self._lock:
-            return list(self._samples)

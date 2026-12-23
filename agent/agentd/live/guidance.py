@@ -23,7 +23,7 @@ def _name(kind, language):
 _KINDS = {"press": "press", "click": "press", "double_click": "double", "right_click": "right",
           "set_value": "fill", "insert_text": "fill", "key": "key", "drag": "drag"}
 # Every line ends in one full stop; the bar drops it.
-_ANNOUNCE = {
+ANNOUNCE = {
     "press": ("我来点「{}」。", "I'll click “{}”.", "「{}」を押します。"),
     "double": ("我来双击「{}」。", "I'll double-click “{}”.", "「{}」をダブルクリックします。"),
     "right": ("我来右键点「{}」。", "I'll right-click “{}”.", "「{}」を右クリックします。"),
@@ -32,7 +32,7 @@ _ANNOUNCE = {
     "drag": ("我来拖动一下。", "I'll drag it.", "ドラッグします。"),
     None: ("我来操作这一步。", "I'll do this step.", "この操作をします。"),
 }
-_DONE = {
+DONE = {
     "press": ("点了「{}」。", "Clicked “{}”.", "「{}」を押しました。"),
     "double": ("双击了「{}」。", "Double-clicked “{}”.", "「{}」をダブルクリックしました。"),
     "right": ("右键点了「{}」。", "Right-clicked “{}”.", "「{}」を右クリックしました。"),
@@ -44,7 +44,7 @@ _DONE = {
 
 
 def narrated(action, title):
-    """A desktop step as she names it: (kind, short one-line title), or None for a step she does not name."""
+    """(kind, short one-line title); None for a step she does not name."""
     kind = _KINDS.get(action)
     if kind is None:
         return None
@@ -54,22 +54,14 @@ def narrated(action, title):
     return kind, title if len(title) <= 24 else title[:23] + "…"
 
 
-def _line(table, step, language):
+def line(table, step, language):
     kind, title = step
     return localized(language, *table[kind if title or kind == "drag" else None]).format(title)
 
 
-def announcement(step, language):
-    return _line(_ANNOUNCE, step, language)
-
-
-def done(step, language):
-    return _line(_DONE, step, language)
-
-
 def progress(receipts, language, steps=()):
     labels = [_name(r["format"], language) for r in receipts if r.get("verified") and r.get("format") in _LABELS]
-    parts = [*dict.fromkeys(labels), *(done(step, language)[:-1] for step in steps[-3:])]
+    parts = [*dict.fromkeys(labels), *(line(DONE, step, language)[:-1] for step in steps[-3:])]
     if parts:
         return "✓ " + " · ".join(parts)
     return ""
@@ -101,8 +93,6 @@ def _states(view):
 
 
 class Practice:
-    """One formatting demonstration, checked only when the shell reports a user step."""
-
     def __init__(self, control, view, goal):
         self.kind = formatting(control.label)
         self.desired = desired_state(self.kind, goal)

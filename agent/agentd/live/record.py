@@ -1,196 +1,43 @@
-"""The live session's own record of desktop writes. It outlives any one reply or turn, so a regenerated
-plan can never send a write again whose result is unknown or already confirmed."""
-from dataclasses import dataclass, field
-import itertools
-import threading
+"""The live session's record of desktop writes: one whose result is unknown or confirmed is never sent again."""
+from dataclasses import dataclass
 
-from live.desktop import canonical
+from live.desktop import Refused, canonical
 
-PLANNED, REFUSED, DISPATCHING, ACCEPTED, VERIFIED, UNKNOWN, CANCELLED = (
-    "planned", "refused", "dispatching", "accepted", "verified", "unknown", "cancelled")
-
-# The only legal moves: event -> {from state: to state}. Anything else raises.
-MOVES = {
-    "begin": {PLANNED: DISPATCHING},
-    "accept": {DISPATCHING: ACCEPTED},
-    "verify": {DISPATCHING: VERIFIED, ACCEPTED: VERIFIED},
-    "fail_before_dispatch": {PLANNED: REFUSED, DISPATCHING: REFUSED},
-    "lose": {DISPATCHING: UNKNOWN, ACCEPTED: UNKNOWN},
-    "cancel": {PLANNED: CANCELLED},
-    "settle_late": {UNKNOWN: VERIFIED, ACCEPTED: VERIFIED},
-    "resolve_done": {UNKNOWN: VERIFIED},
-    "resolve_absent": {UNKNOWN: REFUSED},
-}
-
-# A step with the same identity in one of these states may have changed, or did change, the desktop.
-_SENT = (DISPATCHING, ACCEPTED, UNKNOWN, VERIFIED)
-# A native press and an element click on the same control are one write; a click at coordinates keys on its point.
-_KINDS = {"press": "click"}
-_REASONS = {"lose": "lost", "cancel": "cancelled", "resolve_done": "resolved", "resolve_absent": "resolved"}
-
-
-class IllegalTransition(Exception):
-    pass
-
-
-@dataclass(frozen=True)
-class Step:
-    """One authorized desktop write. The identity is (kind, window, element, role, payload, occurrence),
-    together with the task it is planned under:
-    - kind: the native action, with a press and a click on the same control counted as one;
-    - window: (pid, window id), so the same label in another window is another write;
-    - element: the window-local point of a click or drag at coordinates, whose title is only the model's
-      word for it; else the canonical control title, else the native element id. The title comes first
-      for a native element action because a regenerated reply resolves the same control again by its name;
-    - role: the control role, when the caller knows it;
-    - payload: the text for a fill or an insertion, the key chord for a key press, the end point of a drag;
-      a different text into the same field is a different write;
-    - occurrence: 1 unless the user asked for the same operation again ("press Next twice" is 1 and 2).
-    The response id and line number are not part of it: a regenerated reply proposing the same
-    operation must be recognised as the same step. target and authorization are kept, not compared."""
-    kind: str
-    window: tuple
-    element: str = ""
-    role: str = ""
-    payload: str = ""
-    occurrence: int = 1
-    target: object = field(default=None, compare=False)
-    authorization: object = field(default=None, compare=False)
-
-    @classmethod
-    def of(cls, action, window, *, role="", occurrence=1, authorization=None):
-        params = action.params
-        kind = params["action"]
-        if "x" in params and not params.get("element_id"):
-            element = f"{round(params['x'])},{round(params['y'])}"
-        elif action.title:
-            element = canonical(action.title)
-        elif params.get("element_id"):
-            element = str(params["element_id"])
-        else:
-            element = ""
-        if kind == "key":
-            payload = "+".join((*params.get("modifiers", ()), params["key"]))
-        elif kind == "drag":
-            payload = f"{round(params['to_x'])},{round(params['to_y'])}"
-        else:
-            payload = params.get("text", "")
-        return cls(kind, tuple(window), element, role, payload, occurrence,
-                   target={"title": action.title, "rect": action.rect, "params": dict(params)},
-                   authorization=authorization)
-
-    @property
-    def identity(self):
-        return _KINDS.get(self.kind, self.kind), self.window, self.element, self.role, self.payload, self.occurrence
-
-    @property
-    def place(self):
-        return self.window, self.element
+REFUSED, DISPATCHING, ACCEPTED, VERIFIED, UNKNOWN = "refused", "dispatching", "accepted", "verified", "unknown"
 
 
 @dataclass
-class _Entry:
-    key: int
-    task: object
-    step: Step
-    state: str = PLANNED
-    reason: str = ""
-    evidence: list = field(default_factory=list)
+class Write:
+    task: int
+    step: tuple
+    state: str = DISPATCHING
 
 
-@dataclass(frozen=True)
-class Entry:
-    """A read-only copy of one step for agentd's own use. Never send it to the model."""
-    key: int
-    task: object
-    step: Step
-    state: str
-    reason: str
-    evidence: tuple
+def _step(action, window):
+    """(kind, window, element, payload): the same for a regenerated reply that proposes the same operation."""
+    params = action.params
+    kind = params["action"]
+    # The title of a click at a point is only the model's word for it.
+    element = f"{round(params['x'])},{round(params['y'])}" if "x" in params else \
+        canonical(action.title) if action.title else params.get("element_id", "")
+    if kind == "key":
+        payload = "+".join((*params["modifiers"], params["key"]))
+    elif kind == "drag":
+        payload = f"{round(params['to_x'])},{round(params['to_y'])}"
+    else:
+        payload = params.get("text", "")
+    return "click" if kind == "press" else kind, window, element, payload
 
 
-def _copy(entry):
-    return Entry(entry.key, entry.task, entry.step, entry.state, entry.reason, tuple(entry.evidence))
-
-
-class ExecutionRecord:
-    """One per live session. Turn worker and session thread may call it at once."""
-
-    def __init__(self):
-        self._lock = threading.Lock()
-        self._keys = itertools.count(1)
-        self._entries = {}  # key -> _Entry, in plan order
-
-    def plan(self, task, step):
-        with self._lock:
-            key = next(self._keys)
-            self._entries[key] = _Entry(key, task, step)
-            return key
-
-    def occurrence(self, task, step):
-        """Which occurrence a new write like `step` is in `task`. Only a press verified before comes again as the next
-        one, as Next does on each page; text, keys and drags already verified stay the same step, which begin refuses."""
-        if _KINDS.get(step.kind, step.kind) != "click":
-            return 1
-        with self._lock:
-            return 1 + sum(e.task == task and e.state == VERIFIED and e.step.identity[:-1] == step.identity[:-1]
-                           for e in self._entries.values())
-
-    def begin(self, key):
-        """Return None when the step may be dispatched now, else why not. A refused step is final."""
-        with self._lock:
-            entry = self._entries[key]
-            if entry.state != PLANNED:
-                raise IllegalTransition(f"begin from {entry.state}")
-            same = next((e for e in self._entries.values() if e is not entry and
-                         e.step.identity == entry.step.identity and e.task == entry.task and e.state in _SENT), None)
-            reason = same.state if same else ("blocked" if self._blocked(entry.task, entry.step, key) else None)
-            if reason:
-                self._move(entry, "fail_before_dispatch", reason)
-                return reason
-            self._move(entry, "begin")
-            return None
-
-    def settle(self, key, event, reason=None, evidence=None):
-        """Move one step by event; fail_before_dispatch only for a refusal that proves no native call began."""
-        with self._lock:
-            self._move(self._entries[key], event, reason or _REASONS.get(event), evidence)
-
-    def settle_late(self, key, evidence):
-        """A late native receipt may confirm its own step. It never creates, dispatches or reopens one."""
-        with self._lock:
-            entry = self._entries.get(key)
-            if entry is None or entry.state not in MOVES["settle_late"]:
-                return False
-            self._move(entry, "settle_late", "late", evidence)
-            return True
-
-    def resolve_unknowns(self, evidence):
-        """The user asks anew after seeing the outcome: no write of unknown result took effect."""
-        with self._lock:
-            for entry in self._entries.values():
-                if entry.state == UNKNOWN:
-                    self._move(entry, "resolve_absent", "resolved", evidence)
-
-    def entries(self):
-        with self._lock:
-            return tuple(_copy(e) for e in self._entries.values())
-
-    def steps(self, task):
-        with self._lock:
-            return tuple(_copy(e) for e in self._entries.values() if e.task == task)
-
-    def _blocked(self, task, step, key):
-        """True while an unknown write exists on the same control, or earlier in the same task."""
-        return any(e.state == UNKNOWN and (e.step.place == step.place or e.task == task and e.key < key)
-                   for e in self._entries.values() if e.key != key)
-
-    def _move(self, entry, event, reason=None, evidence=None):
-        target = MOVES[event].get(entry.state)
-        if target is None:
-            raise IllegalTransition(f"{event} from {entry.state}")
-        entry.state = target
-        if reason is not None:
-            entry.reason = reason
-        if evidence is not None:
-            entry.evidence.append(evidence)
+def begin(writes, task, action, window):
+    """Under the session's lock: adds the write about to be sent to writes and returns it, or raises Refused."""
+    step = _step(action, window)
+    # A verified press may come again, as Next does on each page; text, keys and drags may not.
+    sent = (DISPATCHING, ACCEPTED) if step[0] == "click" else (DISPATCHING, ACCEPTED, VERIFIED)
+    if any(w.task == task and w.step == step and w.state in sent for w in writes):
+        raise Refused("duplicate")
+    # An unknown write holds back its own control, and everything later in its task.
+    if any(w.state == UNKNOWN and (w.task == task or w.step[1:3] == step[1:3]) for w in writes):
+        raise Refused("unknown_result")
+    writes.append(Write(task, step))
+    return writes[-1]

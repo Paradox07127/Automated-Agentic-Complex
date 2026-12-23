@@ -66,7 +66,6 @@ If the user specifies a final visible result append ["check","exact expected tex
 When nothing is left reply only that check or ["say","done"]. No extra speak lines when acting. Local checks report outcomes.
 """
 
-# Unambiguous examples matter for the compact model. Keep the drawing grammar away from write turns.
 DRAW_EXAMPLE = """For a drawing request, use this format. Adapt all labels and pixels to this screen.
 Use quoted ASCII IDs. Keep note lines in one JSON string with escaped newlines. Never wrap commands in an outer list.
 ["line","a",90,72,207,72]
@@ -202,23 +201,6 @@ def _valid(op, a, size):
     return False
 
 
-def _pixels(op, args, width, height):
-    """The normalized adapter uses the same pixel contract after this boundary."""
-    def point(x, y):
-        return x * width / 1000, y * height / 1000
-    if op in ("path", "ink", "highlight"):
-        args[2] = [point(*p) for p in args[2]]
-    elif op == "sketch":
-        args[2] = [[point(*p) for p in line] for line in args[2]]
-    elif op == "pen" or op in PAGE_LAYOUTS:
-        args[1:3] = point(*args[1:3])
-    elif op in SHAPES or op in ("point", "drag"):
-        i = int(op in SHAPES)
-        args[i:i + 4] = [*point(*args[i:i + 2]), *point(*args[i + 2:i + 4])]
-    elif len(args) >= 2 and op in ("stroke", "down", "move", "look", "walk", "unit", "click", "double", "right", "fill", "scroll"):
-        args[:2] = point(*args[:2])
-
-
 def _members(pairs):
     result = dict(pairs)
     if len(result) != len(pairs):
@@ -234,12 +216,11 @@ _DECODER = json.JSONDecoder(object_pairs_hook=_members, parse_constant=_nonfinit
 
 
 class Lines:
-    """Each response has its own parser and immutable source. A broken line poisons the rest of this response."""
+    """A broken line poisons the rest of this response."""
 
-    def __init__(self, seq, revision, width, height, normalized=False, *, read_only=False, field_value=None):
+    def __init__(self, seq, revision, width, height, *, read_only=False, field_value=None):
         self.seq, self.revision = seq, revision
         self.size = width, height
-        self.normalized = normalized
         self.read_only = read_only
         self.field_value = field_value
         self.pending = ""
@@ -260,8 +241,7 @@ class Lines:
             try:
                 if len(raw) > MAX_LINE:
                     raise ValueError
-                # Read-only replies can include an introductory sentence or omit the newline
-                # between drawings. Validate the entire line before releasing any of it.
+                # Read-only replies can include an introductory sentence or omit the newline between drawings.
                 cause = "preamble"
                 first = raw.strip()
                 prefixed = self.read_only and not self.count and not first.startswith("[")
@@ -275,8 +255,7 @@ class Lines:
                     cause = "syntax"
                     value, end = _DECODER.raw_decode(first)
                     first = first[end:].strip()
-                    # A read-only reply can wrap an entire group in a list. Preserve atomic
-                    # validation and never reinterpret nested data as an executable action.
+                    # A read-only reply can wrap its group in a list: never read nested data as an executable action.
                     if self.read_only and not commands and not prefixed and not first and isinstance(value, list) and \
                             value and isinstance(value[0], list):
                         if len(value) > MAX_LINES or not all(
@@ -306,7 +285,7 @@ class Lines:
                     if self.count > MAX_LINES:
                         raise ValueError
                     if self.read_only and op == "say" and len(args) == 1 and _text(args[0], 2000) and len(args[0]) > 600:
-                        # Preserve a bounded explanation without raising the per-utterance limit.
+                        # Split a long explanation: one say holds at most 600 characters.
                         chunks = [args[0][i:i + 500] for i in range(0, len(args[0]), 500)]
                         self.count += len(chunks) - 1
                         if self.count > MAX_LINES:
@@ -314,12 +293,11 @@ class Lines:
                         commands.extend(Command(op, (chunk,), self.seq, self.revision, line=self.line) for chunk in chunks)
                         continue
                     if op == "fill" and self.field_value is not None:
-                        # The literal was withheld from this model. Only accept a request to use
-                        # the bound value. A model-supplied alternative is never a replacement.
+                        # The literal was withheld from this model: its own value is never a replacement.
                         if args or self.count != 1 or self.read_only:
                             raise ValueError
                         args = [self.field_value]
-                    if not _valid(op, args, (1000, 1000) if self.normalized else self.size):
+                    if not _valid(op, args, self.size):
                         if self.read_only and op == "point" and not first and not commands and not prefixed and \
                                 3 <= len(args) <= 5 and all(_number(v) for v in args[:-1]) and _text(args[-1]):
                             # Drop an invalid rectangle. Look up a unique native title, never reuse its pixels.
@@ -335,8 +313,6 @@ class Lines:
                             commands.append(Command("skipped", (), self.seq, self.revision, cause, self.line))
                             break
                         raise ValueError
-                    if self.normalized:
-                        _pixels(op, args, *self.size)
                     commands.append(Command(op, tuple(args), self.seq, self.revision, line=self.line))
             except (ValueError, RecursionError, OverflowError):
                 self.failed = True

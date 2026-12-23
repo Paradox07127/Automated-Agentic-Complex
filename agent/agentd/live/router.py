@@ -1,6 +1,4 @@
-"""Where a typed or spoken collaboration request goes, said by the realtime model through one forced function call.
-
-Only the request's words and one line of session state leave the device: no picture and no screen text."""
+"""Where a collaboration request goes: only its words and one line of session state leave the device."""
 import json
 import threading
 import time
@@ -11,7 +9,6 @@ from live.realtime import receive, send
 ROUTES = ("ask", "guide", "act", "handoff", "stop")
 WHEN = ("now", "after")
 BUDGET = 1.2  # seconds a request waits for the router before the local rules decide
-MAX_OUTPUT = 200
 
 # A forced function call: the realtime models do not keep to "the first line is one JSON object" in plain text.
 TOOL = {"type": "function", "name": "route", "description": "Say where this request goes. Call it exactly once.",
@@ -53,14 +50,13 @@ State: operating: 点击保存草稿 | User: 这个按钮是干什么的 -> ask,
 State: operating: fill in the signup form | User: When you're done, open my calendar -> act, view false, steps one, when after"""
 
 SESSION = {"type": "realtime", "output_modalities": ["text"], "instructions": INSTRUCTIONS,
-           "reasoning": {"effort": "minimal"}, "max_output_tokens": MAX_OUTPUT,
+           "reasoning": {"effort": "minimal"}, "max_output_tokens": 200,
            "tools": [TOOL], "tool_choice": {"type": "function", "name": "route"},
            "audio": {"input": {"format": {"type": "audio/pcm", "rate": 24000}, "turn_detection": None}}}
 
 
 def parse(arguments):
-    """The call's arguments, strictly: one JSON object with the keys route and view, and steps and when when the model
-    gave them (a missing when is "now"); None otherwise."""
+    """The call's arguments, strictly; None when anything is missing or wrong."""
     try:
         value = json.loads(arguments)
     except ValueError:
@@ -72,15 +68,7 @@ def parse(arguments):
     return value
 
 
-def message(text, state):
-    """state: "idle", or "operating: " and the start of the request she is carrying out."""
-    return f"State: {state}\nUser: {text}"
-
-
 class Router:
-    """One text-only connection to the Mini model, opened in the background. Each route() is one out-of-band response
-    with no conversation history; usage() counts its tokens."""
-
     def __init__(self, key, model=provider.MINI, connect=realtime._connect):
         self._key, self._model, self._connect = key, model, connect
         self._calls = threading.Lock()  # one response at a time on the connection
@@ -109,15 +97,14 @@ class Router:
             ws = None
         with self._state:
             self._opening = False
-            stale = ws if self._closed else None
             if not self._closed:
-                self._ws = ws
+                self._ws, ws = ws, None
             self._state.notify_all()
-        if stale is not None:
-            stale.close()
+        if ws is not None:
+            ws.close()
 
     def route(self, text, state, timeout=BUDGET):
-        """{"route", "view"}, or None on timeout, a connection error or anything but exactly one valid call."""
+        """The parsed call; None on timeout, a connection error or anything but exactly one valid call."""
         deadline = time.monotonic() + timeout
         if not self._calls.acquire(timeout=timeout):
             return None
@@ -143,7 +130,8 @@ class Router:
 
     def _ask(self, ws, text, state, deadline):
         send(ws, "response.create", response={"conversation": "none", "output_modalities": ["text"], "input": [
-            {"type": "message", "role": "user", "content": [{"type": "input_text", "text": message(text, state)}]}]})
+            {"type": "message", "role": "user", "content": [
+                {"type": "input_text", "text": f"State: {state}\nUser: {text}"}]}]})
         self._count(router_requests=1)
         while True:
             event = receive(ws, deadline)

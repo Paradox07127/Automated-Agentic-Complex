@@ -1,5 +1,5 @@
 """Dispatch one foreground reply in order, off the WebSocket reader. A new user turn revokes this lease."""
-import dataclasses
+from contextlib import contextmanager
 import json
 import logging
 import queue
@@ -21,22 +21,21 @@ from live.desktop import (Action, Desktop, Refused, FORMATS, background_request,
                           window_title)
 from live.effects import Effects, save_key
 from live.geometry import projection, unchanged
-from live.guidance import Practice, announcement, done, narrated, progress
-from live.journal import Journal
+from live.guidance import ANNOUNCE, DONE, Practice, line, localized, narrated, progress
 from live.intent import app_names, proposed_homepage, search_for
 from brain.request_bounds import NAVIGATION, forbids_save, outside
-from live.record import DISPATCHING, PLANNED, UNKNOWN, Step
+from live.record import ACCEPTED, DISPATCHING, REFUSED, UNKNOWN, VERIFIED, begin
 from live.steps import ClickSteps, page_advanced, page_changed
 from live.provider import Say
 
 LOG = logging.getLogger(__name__)
-CONTINUATIONS = 40  # new views one request may ask the model about
-STILL = {"move": 1.0, "key": 1.5, "click": 1.5, "drag": 1.5, "wheel": 1.5}  # s the user is still after each input before she looks again
+CONTINUATIONS = 40
+STILL = {"move": 1.0, "key": 1.5, "click": 1.5, "drag": 1.5, "wheel": 1.5}  # s she waits after each kind of input
 HANDOVER = 20  # s of the user's own input in a row after which the request is theirs
 AFTER_INPUT = ("Earlier commands may already have taken effect. Use this picture to decide what to do next. "
                "Do not repeat those actions blindly.")
 _ASIDE = object()  # queued when the user's own input makes her step aside
-# Speak only a local observation. The model may predict the desired outcome before the app receives any input.
+# Speak only a local observation: the model may predict the outcome before the app gets any input.
 _MESSAGES = {
     "lookup_disabled": ("没有可用的查询方式。请在设置里开启电脑操作或配置网页搜索。", "Enable computer control or configure web search in Settings.", "設定でパソコン操作かウェブ検索を有効にしてください。"),
     "need_location": ("想查哪个城市？请把城市和问题一起发给我。", "Please include the city in your question.", "都市名を添えてもう一度質問してください。"),
@@ -44,7 +43,6 @@ _MESSAGES = {
     "search_disabled": ("搜索已关闭。你可以直接提供网页地址。", "Search is off. You can give me the web address.", "検索がオフです。ウェブのアドレスを教えてください。"),
     "response_timeout": ("这次回复超时了，我已停下。你可以继续提问。", "I stopped after the reply timed out. You can ask again.", "応答が遅れたため停止しました。もう一度質問できます。"),
     "response_incomplete": ("这次回复没说完就被截断了。请换个更简短的说法再问一次。", "This reply was cut off before it finished. Please ask again more briefly.", "返答が途中で切れました。もっと短く言い直してください。"),
-    "frame_timeout": ("画面传送超时了，请重新显示目标窗口。", "The picture timed out. Bring the target window forward again.", "画面の送信がタイムアウトしました。対象のウィンドウを再表示してください。"),
     "audio_reconnect": ("这句语音没有收到，请再说一遍或改用文字。", "That audio didn't arrive. Say it again or use text.", "今の音声を受け取れませんでした。もう一度話すか文字で入力してください。"),
     "audio_timeout": ("语音识别超时了，请重新说一遍。", "Transcription timed out. Please say that again.", "音声認識がタイムアウトしました。もう一度話してください。"),
     "transcription_failed": ("我没听清，请重新说一遍。", "I couldn't hear that clearly. Please try again.", "聞き取れませんでした。もう一度話してください。"),
@@ -129,27 +127,22 @@ _MESSAGES = {
 }
 
 
-def _pick(texts, language):
-    """The Chinese, English or Japanese one of texts, in that order, for language."""
-    return texts[{"en": 1, "ja": 2}.get(language, 0)]
-
-
 def message(code, language, expected=""):
     if code == "verified" and expected:
-        return _pick((f"我核对过了，窗口显示「{expected}」。", f'The window now shows “{expected}”.',
-                      f"「{expected}」と表示されています。"), language)
-    return _pick(_MESSAGES.get(code, _MESSAGES["unavailable"]), language)
+        return localized(language, f"我核对过了，窗口显示「{expected}」。", f'The window now shows “{expected}”.',
+                         f"「{expected}」と表示されています。")
+    return localized(language, *_MESSAGES.get(code, _MESSAGES["unavailable"]))
 
 
 class Turn:
-    def __init__(self, owner, live, mode, frame, goal, *, destination=None, spoken=False, journal=None, granted=False,
+    def __init__(self, owner, live, mode, frame, goal, *, journal, destination=None, spoken=False, granted=False,
                  handoff=False, many=False):
         self.owner, self.live = owner, live
         self.mode, self.goal = mode, goal
         # The router said act (granted) or handoff: these stand in for the verbs and the background phrase in goal.
         self.granted, self.handoff = granted, handoff
-        self.many = many  # the router called it a task of several steps: it goes on until the model says it is done
-        self.journal = journal or Journal(owner.trace)
+        self.many = many
+        self.journal = journal
         self.effects = Effects(goal) if goal and mode == "act" and not destination else None
         self.destination = destination
         self.context = "editor" if goal and not destination and not handoff and not background_request(goal) and \
@@ -190,13 +183,13 @@ class Turn:
         self.cancelled = threading.Event()
         self.monitored = threading.Event()
         self.quiet_until = 0
-        self.yields = False  # in the model's command loop, where the user's own input makes her step aside, not stop
-        self.asked = False  # its goal went to the model as a request for commands
+        self.yields = False
+        self.asked = False
         self.aside = None  # monotonic time the user's current run of input began
         self._still = 0  # monotonic time she may look again
         self._input = (-1, 0.0)  # newest frame sequence and wall time at the user's last input
-        self._fresh = -1  # a line made on a picture before this sequence is from before she stepped aside
-        self._paused = None  # the write the user's input cut before its read-back, to read on the picture she resumes on
+        self._fresh = -1  # a line made on a picture before this sequence is dropped
+        self._paused = None
         self._edited = None  # (edit anchor, view) of the last verified fill or insert, the document a save goes to
         self.monitor_ready = False
         self.transcribed = threading.Event()
@@ -213,7 +206,7 @@ class Turn:
         self.receipts = []
         self.sent = set()
         self.task = live.task
-        self._steps = {}  # id(receipt) -> key of its write in live.record
+        self._writes = {}  # id(receipt) -> its write in live.writes, None for a scroll
         self.clicks = ClickSteps(goal) if goal and mode == "act" else None
         self.delivered = set()
         self.expected = ""
@@ -226,17 +219,16 @@ class Turn:
         self._spoken = self._marked = self._missed_mark = False
         self._progress = 0
         self._continued = 0
-        self._unread = 0  # replies in a row that held a line the parser could not read and verified no step
+        self._unread = 0  # unreadable replies in a row
         self._done = []  # (kind, title) of each verified step, for the bar
-        self._told = None  # a verified step's line, spoken only once another step follows
+        self._told = None
         self._told_at = None
 
     def start(self):
         threading.Thread(target=self._run, name="live-commands", daemon=True).start()
 
     def carry(self, turn):
-        """Before start: take up turn, cut on the same request by a lost connection. Its receipts go to the model with
-        the request, and what it sent and did counts as this turn's."""
+        """Before start: take up turn, cut on the same request by a lost connection."""
         self.receipts = [dict(r) for r in turn.receipts]
         self.sent, self.clicks, self.effects, self._done = set(turn.sent), turn.clicks, turn.effects, list(turn._done)
         self.voice, self._anchor, self._edited, self._continued = turn.voice, turn._anchor, turn._edited, turn._continued
@@ -268,7 +260,6 @@ class Turn:
             pass
 
     def submit(self, event):
-        # A reply in a picture-free context carries no picture's sequence.
         if self.aside is not None or event.seq < self._fresh and not (event.seq == -1 and self.context in ("selection", "editor")):
             return
         if isinstance(event, Command):
@@ -282,14 +273,13 @@ class Turn:
         try:
             self.queue.put_nowait(event)
         except queue.Full:
-            # The event reader holds the session lock. Release the active turn as well as the worker.
+            # The event reader holds the session lock: release the active turn as well as the worker.
             if self.live.turn is self:
                 self.owner._interrupt(self.live, reason="queue_full")
                 self.owner._notice(self.live, "interrupted")
 
     def step_aside(self, kind):
-        """Under the owner's lock: the user's own input of kind ("move", "key", "click", "drag", "wheel"). The rest of the
-        reply is dropped and she waits until they are still. False once their input has gone on for HANDOVER s."""
+        """Under the owner's lock. False once the user's input has gone on for HANDOVER s."""
         now = time.monotonic()
         if self.aside is None:
             self.aside = now
@@ -308,10 +298,26 @@ class Turn:
         self._input = (self.live.high_water, time.time())
         return True
 
-    def _show(self, callback):
+    @contextmanager
+    def held(self):
+        """Under the owner's lock, while this is still the current turn."""
         with self.owner._lock:
             if not self.current():
                 raise Refused("interrupted")
+            yield
+
+    def only(self, code, *ops, timeout=40):
+        """The one command, of ops when given, that a whole reply holds; Refused(code) for any other reply."""
+        command = self.queue.get(timeout=timeout)
+        if not isinstance(command, Command) or command.op == "invalid" or ops and command.op not in ops:
+            raise Refused(code)
+        end = self.queue.get(timeout=timeout)
+        if not isinstance(end, Say) or not end.final or not self.current():
+            raise Refused(code)
+        return command
+
+    def _show(self, callback):
+        with self.held():
             return callback(self.live.reactor)
 
     def _speak(self, text, final=False):
@@ -320,7 +326,6 @@ class Turn:
         self._show(lambda r: r.say(Say(text, final, self.live.high_water, self.revision)))
 
     def _narrate(self, kind, text, step):
-        # A local line, never part of what the model receives.
         with self.owner._lock:
             if not self.current():
                 return
@@ -328,7 +333,6 @@ class Turn:
         self.journal.step("narrate", kind=kind, step=step)
 
     def _tell(self):
-        """Another step follows: say what the last verified step did, at most one such line per 2.5 s."""
         told, self._told = self._told, None
         now = self.owner._clock()
         if told and (self._told_at is None or now - self._told_at >= 2.5):
@@ -336,7 +340,7 @@ class Turn:
             self._narrate("progress", *told)
 
     def _named(self, action, view):
-        """The step's kind and its control's own title in the native view, never the text it types."""
+        """The step's kind and its control's own title, never the text it types."""
         kind = action.params["action"]
         if kind == "key":
             return narrated(kind, action.title)
@@ -354,13 +358,13 @@ class Turn:
         self.live.session.feedback(self.revision, [dict(e) for e in self.receipts])
 
     def _review(self, action, command, frame):
-        # Authorize only the proposed operation. Never re-resolve it on a different control after a panel click.
-        name = _pick({
+        # Never re-resolve the proposal on another control after a panel click.
+        name = localized(self.owner._language(), *{
             "insert_text": ("替换选区或在光标处输入", "Replace selection or insert", "選択範囲を置換または入力"),
             "set_value": ("填写并替换原内容", "Replace field contents", "入力欄の内容を置換"),
             "key": ("按键", "Press keys", "キーを押す"), "drag": ("拖动", "Drag", "ドラッグ"),
             "right_click": ("右键点击", "Right-click", "右クリック"), "double_click": ("双击", "Double-click", "ダブルクリック"),
-        }.get(action.params["action"], ("点击", "Click", "クリック")), self.owner._language())
+        }.get(action.params["action"], ("点击", "Click", "クリック")))
         editable = action.params.get("text")
         value = action.title if editable is None else ""
         before = self.desktop.view
@@ -386,7 +390,6 @@ class Turn:
             raise Refused("target_changed")
 
         if editable is not None and self.review_text != editable:
-            # The user changed just this value. Rebind only that argument, with no authority over later steps.
             self.corrected = True
             corrected = Command(command.op, (*command.args[:-1], self.review_text), command.seq, command.revision)
             try:
@@ -398,9 +401,7 @@ class Turn:
         return action
 
     def _approve(self, label, editable=None):
-        with self.owner._lock:
-            if not self.current():
-                raise Refused("interrupted")
+        with self.held():
             self.review_id = secrets.token_hex(12)
             self.review_text = editable
             self.approved = False
@@ -437,18 +438,16 @@ class Turn:
     def _handoff(self):
         if self.mode != "act" or self.receipts:
             raise Refused("read_only")
-        if self.goal is None:
-            self.transcribed.wait(10)
         if not (self.handoff or background_request(self.goal)):
             raise Refused("read_only")
         controller = self.owner._controller()
         if not controller or not plugins.on("personal_agent") or controller.jobs is None:
             raise Refused("background_off")
-        label = _pick(("将这段请求交给后台任务模型", "Send this request to your background model", "バックグラウンド用のモデルに依頼"),
-                      self.owner._language())
+        label = localized(self.owner._language(), "将这段请求交给后台任务模型", "Send this request to your background model",
+                          "バックグラウンド用のモデルに依頼")
         self._approve(f"{label}\n{self.goal}")
         try:
-            # No model-authored assignment, screenshots, folder grant, conversation history or desktop lease.
+            # Only the user's own words: no model text, screenshots, folder grant or conversation history.
             job = controller.submit_job(self.goal[:200], self.goal, self.goal, conversation_id=None,
                                         valid=self.current)
         except ValueError:
@@ -457,7 +456,6 @@ class Turn:
         self.result = "background"
 
     def _practice(self):
-        # Keep the read-only lease alive. A real click or keystroke wakes this check once, never a moving clock.
         with self.owner._lock:
             if not self.current():
                 return
@@ -474,8 +472,7 @@ class Turn:
             self._speak(text, final=True)
 
     def _copy_title(self, frame, receipt):
-        # The right editor stays in front. The source lease is read-only and does not share a snapshot
-        # or text with the model. Neither a title from OCR nor any model-supplied string is trusted.
+        # Read-only, and its text never goes to the model. No title from OCR or the model is trusted.
         source = frame.get("left")
         if not source or not frame.get("focus") or self.sent:
             raise Refused("source")
@@ -538,8 +535,6 @@ class Turn:
         # A masked secret from the goal is a placeholder, never the user's literal.
         if op in ("fill", "insert") and "[已遮蔽:" in str(command.args[-1] if command.args else ""):
             raise Refused("blocked")
-        if not self.current():
-            raise Refused("interrupted")
         if self.voice and not self.sent:
             if self._anchor is None:
                 raise Refused("voice_target")
@@ -548,8 +543,6 @@ class Turn:
         final_save = save_key(command) and self.effects and self.effects.save and not self.effects.saved
         if self.result == "verified" and not final_save or len(self.receipts) > MAX_LINES:
             raise Refused("invalid")
-        if self.clicks is None:
-            self.clicks = ClickSteps(self.goal)
         if op == "click" and forbids_save(self.goal) and canonical(command.args[-1]) not in self.clicks.requested:
             raise Refused("read_only")
         if self.clicks.point_first:
@@ -570,8 +563,7 @@ class Turn:
             try:
                 action = resolve(command, frame, old, self.goal)
             except Refused as exc:
-                # After a verified expansion, a named control may mount on the next paint. Only
-                # resolve an explicitly requested, not-yet-sent step. Never retry an input.
+                # After a verified press a control may mount on the next paint: resolve again, never resend.
                 prior = self.receipts[-2] if len(self.receipts) > 1 else None
                 if exc.code in ("not_found", "disabled") and prior and prior["sent"] and prior["verified"] and \
                         op == "click" and len(command.args) == 1 and (op, canonical(command.args[0])) not in self.sent and \
@@ -584,7 +576,7 @@ class Turn:
                         raise Refused("target_changed") from None
                     old = latest
                 elif exc.code == "manual":
-                    # No synthesis or automatic paste. A copyable preview may only contain the user's literal.
+                    # A copyable preview may only contain the user's literal.
                     if command.args[-1] not in self.goal:
                         raise Refused("read_only") from None
                     self.manual = command.args[-1]
@@ -614,21 +606,19 @@ class Turn:
                 if refreshed != action:
                     raise Refused("target_changed")
                 old = latest
-        # A save goes to the document of the verified edit, never to one the user switched to while she waited.
+        # A save goes to the document of the verified edit, never to one the user switched to meanwhile.
         if save_key(command) and self._edited and edit_anchor(old)[:3] != self._edited[0] and \
                 not same_document_after_edit(self._edited[1], old):
             raise Refused("target_changed")
         button = op == "click" and bool(action.title)
         if button and self.clicks.until and shows(old, self.clicks.until) and not (
                 self.clicks.past_until() and canonical(action.title) == self.clicks.requested[self.clicks.repeated + 1]):
-            # The text the user's "until" names already shows: another press would go past it. The press the user
-            # asked for after it is the one it lets start.
             self.clicks.applied(action, True)
             self._record(receipt, verified=True, reason="already")
             self.result = "already"
             return
         if button:
-            # A press the fresh picture showed had no effect, or one that never went out, is not the step before this one.
+            # A press without effect, or one that never went out, is not the step before this one.
             prior = next((r for r in reversed(self.receipts[:-1])
                           if r.get("reason") != "no_effect" and r.get("sent") is not False), None)
             self.clicks.check(action, old, prior)
@@ -637,8 +627,6 @@ class Turn:
         if action.toggle and not same_selection(self._initial, old):
             raise Refused("focus")
         if action.rect:
-            # For an immediate action the pointer leads, her unit flies only after dispatch.
-            # A guide or review can point for as long as the user needs it.
             self._show(lambda r: r.target(frame, action.rect, action.title, pointing=action.review or action.already))
         if action.already:
             self._record(receipt, verified=True, reason="already")
@@ -661,40 +649,36 @@ class Turn:
                 self.result = "already"
                 return
             old = self.desktop.view
-        if not self.current():
-            raise Refused("interrupted")
         first = not self.sent
 
         def still_shown():
-            # The picture a click at a point was placed on, and the chart a first write relies on, are still shown.
             if "x" in action.params and not self._same_picture(frame, action.params):
                 raise Refused("stale_snapshot") from None
             if first and self.bar_guard and (not self._can_read() or not self._same_picture(self.frame, self.bar_guard)):
                 raise Refused("chart_uncertain") from None
 
         still_shown()
-        key = self._steps[id(receipt)] = self._begin(action)
+        write = self._writes[id(receipt)] = self._begin(action)
         if not scroll:
             self.sent.add(identity)
         step = self._named(action, old)
         if first and not reviewed and step:
-            self._narrate("announce", announcement(step, self.owner._language()), len(self.receipts))
+            self._narrate("announce", line(ANNOUNCE, step, self.owner._language()), len(self.receipts))
         start = time.monotonic()
         if first:
-            self.live.timings.elapsed("submit_to_first_action", self.started, seq=command.seq, turn=self.revision)
+            self.journal.elapsed("submit_to_first_action")
         self._record(receipt, sent=None, reason="pending")
         self._before_dispatch = old
         self._last_rect = action.rect
         try:
-            after = self._send(action, key)
+            after = self._send(action, write)
         except Refused as exc:
             if exc.code != "pointer_moved":
                 # Nothing was typed: the same write may go once it is asked for again.
                 if exc.dispatched is False:
                     self.sent.discard(identity)
                 raise
-            # Only this explicit host refusal proves that no native call began. A timeout, a drag,
-            # a post-dispatch pause or a lost reply must never reach this branch.
+            # Only this host refusal proves that no native call began: a timeout or a lost reply must never get here.
             self._record(receipt, sent=False, reason=exc.code)
             if self.corrected or copying:
                 raise
@@ -706,32 +690,32 @@ class Turn:
                 still_shown()
                 self.live.timings.note(self.revision, "retries")
                 self._before_dispatch = old = latest
-                key = self._steps[id(receipt)] = self._begin(action)
+                write = self._writes[id(receipt)] = self._begin(action)
             except Refused:
-                # Nothing went out: the same write may go once it is asked for again.
                 self.sent.discard(identity)
                 raise
             self._record(receipt, sent=None, reason="pending")
             try:
-                after = self._send(action, key)
+                after = self._send(action, write)
             except Refused as exc:
                 if exc.dispatched is False:
                     self.sent.discard(identity)
                 raise
         if self.cancelled.is_set():
             # The helper answered after the cancel: its answer may only confirm this write.
-            if key and after.get("action_id") and after.get("verified") is True:
-                self.live.record.settle_late(key, {"action_id": after["action_id"]})
+            with self.owner._lock:
+                if write and write.state in (UNKNOWN, ACCEPTED) and after.get("action_id") and \
+                        after.get("verified") is True:
+                    write.state = VERIFIED
             raise Refused("interrupted")
-        self.live.timings.elapsed("action_to_readback", start, seq=command.seq, turn=self.revision)
+        self.journal.elapsed("action_to_readback", start)
         if not after.get("action_id"):
-            self._settle(key, "lose")
+            self._settle(write, UNKNOWN)
             raise Refused("unverified")
-        self._settle(key, "accept", evidence={"action_id": after["action_id"]})
-        # Preserve a native acceptance even if the target disappears during a second read.
+        self._settle(write, ACCEPTED)
         receipt.update(sent=True, actor="assistant", reason="dispatched")
         navigation = button and canonical(action.title) in NAVIGATION
-        # A press reads back nothing of its own: in a task of many steps, the window moving on shows it took effect.
+        # A press reads back nothing: in a task of many steps, the window moving on shows it took effect.
         moves_on = self.many and button and not navigation and not action.toggle and action.switch is None
         def matches(view):
             if navigation:
@@ -755,18 +739,14 @@ class Turn:
         required = copying or navigation or action.toggle or action.switch is not None or op in ("fill", "insert")
         if after.get("user_acted"):
             self._record(receipt, sent=True, actor="assistant", reason="user_paused")
-            # Read once more on the picture she resumes on, when the user's input made her step aside.
-            self._paused = (receipt, key, action, old, button, navigation, required, matches, step, command, identity)
+            self._paused = (receipt, write, action, old, button, navigation, required, matches, step, command, identity)
             raise Refused("user_paused")
-        # A native dispatch can be acknowledged well before the effect is readable.
         if action.rect:
-            # Consecutive requested controls can settle faster than one flight. Retain her gaze
-            # and the press strokes at each step, and send the unit for the last named button.
             more = (button or op in ("fill", "insert")) and self.clicks.another_button_follows(action.title if button else None)
             self._show(lambda r: r.pressed(frame, action.rect, action.params, dispatch=not more))
         if after.get("readback_pending"):
             if after.get("verified") is True:
-                self._settle(key, "verify", evidence={"reason": "readback_pending"})
+                self._settle(write, VERIFIED)
             self._record(receipt, sent=True, actor="assistant", verified=after.get("verified") is True, reason="readback_pending")
             self.result = self._reported_action(command)
             raise Refused("readback_pending")
@@ -778,14 +758,14 @@ class Turn:
         if verified and op in ("fill", "insert"):
             self._edited = (edit_anchor(self.desktop.view)[:3], self.desktop.view)
         if verified:
-            self._settle(key, "verify", evidence={"reason": "readback"})
+            self._settle(write, VERIFIED)
         self._record(receipt, sent=True, actor="assistant", verified=verified,
                      reason="readback" if verified else "dispatched")
         if verified and action.rect:
             self._show(lambda r: r.confirmed(frame, action.rect))
         self._show(lambda r: r.fade_actions())
         if verified and step:
-            self._told = (done(step, self.owner._language()), len(self.receipts))
+            self._told = (line(DONE, step, self.owner._language()), len(self.receipts))
             if not action.toggle:
                 self._done.append(step)
         if verified and (action.toggle or step):
@@ -799,58 +779,37 @@ class Turn:
             raise Refused("unverified")
 
     def _begin(self, action):
-        """Plan and begin this write in the session's record. Returns its key; None for a scroll, which writes nothing."""
+        """The write as begun in the session's record; None for a scroll, which writes nothing."""
         if action.params["action"] == "scroll":
             return None
         target = self.desktop.target
-        step = Step.of(action, (target["pid"], target["window_id"]))
-        with self.owner._lock:
-            if not self.current():
-                raise Refused("interrupted")
-            record = self.live.record
-            key = record.plan(self.task, dataclasses.replace(step, occurrence=record.occurrence(self.task, step)))
-            reason = record.begin(key)
-        if reason:
-            raise Refused("unknown_result" if reason in (UNKNOWN, "blocked") else "duplicate")
-        return key
+        with self.held():
+            return begin(self.live.writes, self.task, action, (target["pid"], target["window_id"]))
 
-    def _settle(self, key, event, reason=None, evidence=None):
+    def _settle(self, write, state):
         # Once the turn is cancelled, the cancel has settled its writes.
-        if key is None:
-            return
         with self.owner._lock:
-            if not self.cancelled.is_set():
-                self.live.record.settle(key, event, reason, evidence)
+            if write and not self.cancelled.is_set():
+                write.state = state
 
     def _release(self):
-        """Under the owner's lock: a write of this turn still being sent ends unknown; one not begun is cancelled. One the
-        native side accepted stays accepted: it was sent, so it is not sent again and holds nothing else back."""
-        keys = set(self._steps.values())
-        for entry in self.live.record.steps(self.task):
-            if entry.key in keys and entry.state == PLANNED:
-                self.live.record.settle(entry.key, "cancel")
-            elif entry.key in keys and entry.state == DISPATCHING:
-                self.live.record.settle(entry.key, "lose")
+        """Under the owner's lock: a write still being sent ends unknown; an accepted one stays accepted."""
+        for write in self._writes.values():
+            if write and write.state == DISPATCHING:
+                write.state = UNKNOWN
 
-    def _send(self, action, key):
+    def _send(self, action, write):
         try:
-            with self.owner._lock:
-                if not self.current():
-                    raise Refused("interrupted")
+            with self.held():
                 self._last_action = (self.live.high_water, time.time())
             return self.desktop.perform(action)
         except Refused as exc:
             # Only the shell's own refusal before its native call proves that no input began.
-            if exc.dispatched is False:
-                self._settle(key, "fail_before_dispatch", exc.code)
-            else:
-                self._settle(key, "lose")
+            self._settle(write, REFUSED if exc.dispatched is False else UNKNOWN)
             raise
 
     def _read_effect(self, matches, timeout):
-        """A step number or single character can change below the capture threshold.
-        Verify once after a paint even without a picture. A genuinely later picture may
-        justify one more read within the original deadline. Never repeat the input."""
+        """Read again after a paint, within timeout s. Never repeat the input."""
         started = time.monotonic()
         try:
             fresh = self.owner._new_picture(self, self._last_action, min(timeout, 2 / self.live.fps))
@@ -869,7 +828,6 @@ class Turn:
             self.journal.elapsed("verification_wait", started)
 
     def _verified_result(self, command, copying):
-        """The result of a verified write: a copied draft, the user's corrected value, else what the action reports."""
         if copying:
             return "draft"
         if self.corrected:
@@ -887,8 +845,6 @@ class Turn:
         return "sent"
 
     def _reached(self):
-        """The text the user's "until" names shows after a verified write: the request is complete, whatever the model
-        still sends. With a press asked for after it, the request ends with that press instead."""
         until = self.clicks.until if self.clicks and not self.clicks.past_until() else None
         if not until or self.result == "verified" or not self.desktop or not self.receipts or \
                 not self.receipts[-1].get("verified") or not shows(self.desktop.view, until):
@@ -913,7 +869,7 @@ class Turn:
         if visible(self._initial, expected) or visible(self._before_dispatch, expected):
             raise Refused("unverified")
         if not self.receipts[-1]["verified"]:
-            self._settle(self._steps.get(id(self.receipts[-1])), "verify", evidence={"reason": "target_readback"})
+            self._settle(self._writes.get(id(self.receipts[-1])), VERIFIED)
         self._record(self.receipts[-1], verified=True, reason="target_readback")
         self.result = "verified"
         self.expected = expected
@@ -928,8 +884,7 @@ class Turn:
         frame = self.live.frames.get(command.seq)
         if command.seq == -1 and self.context in ("selection", "editor"):
             frame = self.frame
-        # A busy 60 Hz view can evict a reply's source before its last line. Geometry changes invalidate
-        # the whole turn. Only non-coordinate operations with an independent native check can outlive it.
+        # A 60 Hz view can evict a reply's source: only steps with a native check of their own outlive it.
         if frame is None and self.first_seq is not None and self.first_seq <= command.seq <= self.live.high_water and (
                 op in ("say", "format", "insert", "key", "check", "handoff") or
                 op in ("click", "fill") and len(args) == 1):
@@ -950,7 +905,6 @@ class Turn:
             self.journal.step("ignored", reason="read_only_check")
             return
         if op == "say":
-            # A speculative completion statement cannot outrun the native readback.
             if not self.receipts and self.mode != "act":
                 self._speak(args[0])
             elif not self.receipts and self.mode == "act":
@@ -962,8 +916,7 @@ class Turn:
                     self._answer = args[0]
         elif op == "check":
             if self.many or self.clicks and self.clicks.until and not self.clicks.done():
-                # _reached() ends an "until" by the text the user named, and a task of many steps ends when the model
-                # has no step left; the model's check, early or of a page on the way, is not the end.
+                # An "until" ends by its text and a task of many steps by its last step, never by the model's check.
                 return
             if explicit_result(self.goal) and explicit_result(self.goal) != args[0]:
                 raise Refused("unverified")
@@ -989,7 +942,7 @@ class Turn:
                 self._pen = None
                 self._handle(Command("ink", (key, speed, points), seq, command.revision))
         elif op == "down":
-            # Never leave an OS button held over a network round trip. Commit the bounded drag at up.
+            # Never leave an OS button held over a network round trip: the whole drag goes at up.
             if self.mode != "act" or self._mouse:
                 raise Refused("invalid")
             self._mouse = [*args[:2], *args[:2]]
@@ -1066,8 +1019,7 @@ class Turn:
             self.desktop.acquire()
             self._initial = self.desktop.view
             if self.voice and isinstance(self._anchor, dict):
-                # Focus and caret geometry were compared locally at dictation start and confirmation.
-                # Pin the first actual read, then revalidate as usual immediately before the write.
+                # The dictation compared focus and caret geometry only: pin the first actual read.
                 target = self._initial["target"]
                 if any(target.get(k) != self._anchor[k] for k in ("pid", "window_id", "bounds")) or \
                         self._initial.get("selected_text") or self._initial.get("selection_length") or \
@@ -1085,8 +1037,7 @@ class Turn:
         choices = sites.lookup(self.owner._controller(), query, self.owner.blacklist)
         opened = choices is None
         if opened:
-            # Use the user's browser when no search service is configured. Only a consented,
-            # matching search document can supply titles and HTTPS origins. Never invent a host.
+            # Without a search service the user's browser searches. Never invent a host.
             page = self._launch("search", search_for(query).value, inspect=self.owner.allow_page())
             choices = sites.candidates(page.rows, self.owner.blacklist) if page and self.owner.allow_page() else {}
         self.journal.step("search", count=len(choices), source="browser" if opened else "service")
@@ -1094,20 +1045,11 @@ class Turn:
             if opened:
                 return None
             raise Refused("search_unavailable")
-        with self.owner._lock:
-            if not self.current():
-                raise Refused("interrupted")
-            self.live.session.text(sites.choice(query, choices), "site")
-        # Wait for the whole response. Never pass an unverified model suggestion straight to the OS.
+        with self.held():
+            self.live.session.text(json.dumps({"name": query, "search_results": choices}, ensure_ascii=False), "site")
+        # Never pass an unverified model suggestion straight to the OS.
         try:
-            event = self.queue.get(timeout=35)
-            if not self.current():
-                raise Refused("interrupted")
-            if not isinstance(event, Command) or event.op != "site":
-                raise Refused("invalid")
-            end = self.queue.get(timeout=35)
-            if not isinstance(end, Say) or not end.final or not self.current():
-                raise Refused("invalid")
+            event = self.only("invalid", "site", timeout=35)
         except queue.Empty:
             raise Refused("invalid") from None
         if not event.args[0]:
@@ -1161,7 +1103,7 @@ class Turn:
                 window = {"app": name, "bundle_id": bundle}
                 aliases = {other for other, path, _ in installed if path == target} - {name}
             if self.reading_launch:
-                # Use the OS-resolved application or the locally constructed search host, never a model URL.
+                # From the OS-resolved application or the local search host, never from a model URL.
                 source = window.get("url_host") if website else window.get("bundle_id")
                 if not source:
                     raise Refused("app_missing")
@@ -1172,19 +1114,16 @@ class Turn:
                 # A Windows window's bundle_id is the lower-case name of its exe, not the Start menu's AppID.
                 raise Refused("blocked")
             if self.owner.blacklist and not website and aliases:
-                # An app excluded by any of its names (Calculator) stays excluded under another (计算器); the allow
-                # list still goes by the name it was opened by.
+                # An app excluded by any of its names (Calculator) stays excluded under another (计算器).
                 deny = {**self.owner.blacklist.rules(), "mode": "deny"}
                 if any(self.owner.blacklist.hides({**window, "app": other}, deny) for other in aliases):
                     raise Refused("blocked")
             if self.destination and self.destination.kind == "site" and kind == "website":
-                title = _pick(("搜索结果，尚未核实官网身份。要打开吗？", "Search result. Official status unverified. Open?",
-                               "検索結果です。公式かは未確認です。開きますか？"), self.owner._language())
+                title = localized(self.owner._language(), "搜索结果，尚未核实官网身份。要打开吗？",
+                                  "Search result. Official status unverified. Open?", "検索結果です。公式かは未確認です。開きますか？")
                 self._approve(title + "\n" + target + "\n" + self.candidate_title)
                 if self.owner.blacklist and self.owner.blacklist.hides({**window, "title": self.candidate_title}):
                     raise Refused("blocked")
-            if not self.current():
-                raise Refused("interrupted")
             self._quiet()
             if website and self.owner.allow_browser() and (inspect or kind == "website"):
                 self.landing = sites.Landing(target, self.live.browser, inspect=inspect)
@@ -1226,11 +1165,11 @@ class Turn:
             if not self.current() or kind == "table" and not self._can_read():
                 raise Refused("interrupted")
             prompt = rules + "\nCurrent user: " + json.dumps(self.goal, ensure_ascii=False)
-            self.live.timings.elapsed("context_prepare", self.started, turn=self.revision)
+            self.journal.elapsed("context_prepare")
             self.live.session.text(prompt, kind)
 
     def _selection(self):
-        # Native proof exists before a response. Only share affordances, not the user's text.
+        # Only share affordances, not the user's text.
         if not self._initial.get("selected_text"):
             raise Refused("focus")
         styles = [kind for kind in FORMATS if len(format_controls(self._initial, kind)) == 1]
@@ -1256,8 +1195,6 @@ class Turn:
             self.owner._publish("live.read", dict(session_id=self.live.session_id, seq=self.first_seq, token=self.read_id))
             self._prepare(optional=True)
             self.read_done.wait(4)
-        if not self.current():
-            raise Refused("interrupted")
         anchors = []
         data = tables.grid(self.lines, self.frame, anchors=anchors) if self._can_read() else None
         self.lines = []
@@ -1269,8 +1206,6 @@ class Turn:
                 if self.current():
                     self.live.session.text(self.goal, self.mode)
             return False
-        if not self._can_read():
-            raise Refused("interrupted")
         if self.desktop and not self.desktop.view.get("truncated"):
             view = self.desktop.view
             visible_controls = list(controls(view))
@@ -1302,11 +1237,8 @@ class Turn:
             self._answer = answer
             return True
         self._submit_context("table", tables.instructions(data, column))
-        command = self.queue.get(timeout=40)
-        if not isinstance(command, Command) or command.op != "table":
-            raise Refused("table_uncertain")
-        end = self.queue.get(timeout=40)
-        if not isinstance(end, Say) or not end.final or not self._can_read():
+        command = self.only("table_uncertain", "table")
+        if not self._can_read():
             raise Refused("table_uncertain")
         bound = tables.resolve(data, command.args, self.goal)
         if bound is None:
@@ -1348,13 +1280,7 @@ class Turn:
         self._submit_context("settings" if writing else "explain", rules)
         if not writing:
             return
-        # The whole response, including its final marker, must describe a single proposal.
-        command = self.queue.get(timeout=40)
-        if not isinstance(command, Command) or command.op not in ("settings", "say"):
-            raise Refused("editor_invalid")
-        final = self.queue.get(timeout=40)
-        if not isinstance(final, Say) or not final.final or not self.current():
-            raise Refused("editor_invalid")
+        command = self.only("editor_invalid", "settings", "say")
         if command.op == "say":
             self._handle(command)
             return
@@ -1367,29 +1293,26 @@ class Turn:
             return
         self.journal.step("review", op="settings")
         self._approve(label)
-        if not self.current():
-            raise Refused("interrupted")
         self._quiet()
         now = self.desktop.observe()
         if not same_edit(self._initial, now):
             self.journal.step("preflight", "blocked", changed=edit_changes(self._initial, now))
             raise Refused("editor_changed")
         self._record(receipt, sent=None, reason="pending")
-        self.live.timings.elapsed("submit_to_first_action", self.started, seq=command.seq, turn=self.revision)
+        self.journal.elapsed("submit_to_first_action")
         start = time.monotonic()
         try:
             reply = link.apply()
         except Refused:
             raise Refused("editor_uncertain") from None
-        self.live.timings.elapsed("action_to_readback", start, seq=command.seq, turn=self.revision)
+        self.journal.elapsed("action_to_readback", start)
         verified = reply.get("saved") is True and reply.get("edited") is True
         self._record(receipt, sent=reply.get("edited") is True, actor="assistant", verified=verified,
                      reason="disk_readback" if verified else "editor_uncertain")
         self.result = "editor_saved" if verified else "editor_uncertain"
 
     def _bind_voice_goal(self, event):
-        # Early lines may prepare a read. Build the effect plan before consuming even the first
-        # command, so a late transcript cannot lose a completed style or allow an early save.
+        # The effect plan precedes even the first command, so a late transcript cannot allow an early save.
         if self.goal is None:
             waiting = time.monotonic()
             if isinstance(event, Command) and event.op in ("click", "format", "insert", "key", "fill") and \
@@ -1400,10 +1323,10 @@ class Turn:
                     raise Refused("target_changed")
                 if self.transcribed.is_set():
                     self._prepared_for = event
-            self.live.timings.elapsed("action_preflight", waiting, turn=self.revision)
+            self.journal.elapsed("action_preflight", waiting)
             waiting = time.monotonic()
             self.transcribed.wait(10)
-            self.live.timings.elapsed("action_wait_for_transcript", waiting, turn=self.revision)
+            self.journal.elapsed("action_wait_for_transcript", waiting)
         if not self.current() or not self.goal:
             raise Refused("interrupted")
         self.effects = Effects(self.goal)
@@ -1411,8 +1334,7 @@ class Turn:
         self._measure_bars()
 
     def _fill_form(self):
-        """Only the user's literal and ordered button names. No generated wait may reopen
-        the private request with a screenshot, and a Save button needs no extra shortcut."""
+        """No generated wait may reopen the private request with a screenshot."""
         for index, (op, value) in enumerate(self.clicks.form):
             event = self.queue.get(timeout=40)
             if not self.current() or event is None:
@@ -1434,15 +1356,12 @@ class Turn:
         self._check(explicit_result(self.goal))
 
     def _unfinished(self, lines, start, last):
-        """A reply that verified a write leaves the request open, unless it had no line, ended with a say and wrote
-        nothing, or the user's counted steps are all done. A passed check or a refusal has already ended the turn."""
         return self.mode == "act" and self.clicks is not None and lines > 0 and (self.many or not self.clicks.done()) and \
             not (last == "say" and len(self.receipts) == start) and \
             any(r.get("sent") is True and r.get("verified") for r in self.receipts[start:])
 
     def _resume(self):
-        """Ask the model again on a picture newer than the last dispatch. True when asked; False when an open request
-        without a ["wait"] ends as before. A model cannot bill another response for a wait, a clock tick, or a repeated write."""
+        """True when the model was asked again, on a picture newer than the last dispatch and only after progress."""
         waited = self._waiting is not None
         progress = sum(r.get("sent") is True and r.get("verified") for r in self.receipts)
         if progress <= self._progress:
@@ -1460,13 +1379,11 @@ class Turn:
         return True
 
     def _continue(self):
-        """One more response on this request; past CONTINUATIONS the request ends."""
         self._continued += 1
         if self._continued > CONTINUATIONS:
             raise Refused("step_limit")
 
     def _ask_again(self):
-        """Ask the model again on the current view, with the receipts so far."""
         self._tell()
         if self.desktop:
             self.desktop.observe()
@@ -1489,9 +1406,7 @@ class Turn:
                 return
             self._measure_bars()
             if self.goal is not None and not self.context and not copies_title(self.goal) and not self.voice_input:
-                with self.owner._lock:
-                    if not self.current():
-                        raise Refused("interrupted")
+                with self.held():
                     self.asked = True
                     if self.receipts:
                         self.live.session.feedback(self.revision, [dict(r) for r in self.receipts], resume=True)
@@ -1522,7 +1437,6 @@ class Turn:
                 return
 
     def _yielded(self, exc):
-        """Whether exc comes of the user's own input, so that she steps aside rather than ending the request."""
         with self.owner._lock:
             # The native side saw the input before the shell's report of it arrived.
             if exc.code == "user_paused" and self.aside is None and self.yields and self.current():
@@ -1534,9 +1448,7 @@ class Turn:
         return True
 
     def _step_aside(self):
-        """Wait until the user has been still, then ask the model again, as one more view, on a picture taken after their
-        last input, or the newest when none came within 2 s. Writes of the dropped reply settle as a cancel would settle them.
-        True when the turn ends there instead, after a corrected write."""
+        """Wait until the user is still, then ask again on a new picture. True when the turn ends here instead."""
         self._mouse = self._pen = None
         with self.owner._lock:
             self._release()
@@ -1569,7 +1481,7 @@ class Turn:
             self.desktop.close()
             self.desktop = Desktop(self.owner._controller(), picture, self.current, journal=self.journal)
             self.desktop.acquire()
-            # Dictation names the editor and selection she spoke into, not what the user's input moved them to.
+            # Dictation names the selection she spoke into, not what the user's input moved it to.
             if self.voice and not self.sent and self._anchor and edit_anchor(self.desktop.view) != self._anchor:
                 raise Refused("target_changed")
             self._read_paused(self.desktop.view)
@@ -1580,16 +1492,14 @@ class Turn:
                                    [{"skipped": "user_input", "note": AFTER_INPUT}], resume=True)
 
     def _read_paused(self, view):
-        """Settle the write the user's input cut before its read-back, on the picture she resumes on: its own check
-        verifies it; a required effect with the controls unchanged refuses it; anything else stays unknown to the record."""
         paused, self._paused = self._paused, None
         if paused is None:
             return
-        receipt, key, action, old, button, navigation, required, matches, step, command, identity = paused
+        receipt, write, action, old, button, navigation, required, matches, step, command, identity = paused
         if matches(view):
             if button:
                 self.clicks.applied(action, True, bool(navigation), old)
-            self._settle(key, "verify", evidence={"reason": "readback"})
+            self._settle(write, VERIFIED)
             self._record(receipt, sent=True, actor="assistant", verified=True, reason="readback")
             if self.effects:
                 self.effects.applied(command, receipt)
@@ -1599,8 +1509,7 @@ class Turn:
             if step and not action.toggle:
                 self._done.append(step)
         elif required and same_review(old, view, action):
-            self._settle(key, "lose")
-            self._settle(key, "resolve_absent", evidence={"by": "readback"})
+            self._settle(write, REFUSED)
             self._record(receipt, sent=True, actor="assistant", verified=False, reason="no_effect")
             self.sent.discard(identity)
         elif required:
@@ -1608,8 +1517,6 @@ class Turn:
             raise Refused("unverified")
 
     def _replies(self):
-        """The model's replies, carried out in order until the request ends; Refused("user_input") once the user's own
-        input made her step aside."""
         lines, start, last = 0, len(self.receipts), None  # this reply's lines, receipts before it, its last op
         while self.current():
             event = self.queue.get(timeout=40)
@@ -1620,9 +1527,7 @@ class Turn:
             if self.mode == "act" and self.effects is None and self.voice_input:
                 self._bind_voice_goal(event)
             if isinstance(event, Command) and event.op == "invalid" and self.mode == "act":
-                # The model sometimes adds words or a stray bracket. The session has cancelled that reply and sends no
-                # end for it, and a drag or stroke it began is dropped. A reply that verified a step ends here as at its
-                # end; one that did not is asked again on the current view, and three in a row end the turn.
+                # The session sends no end for an unreadable reply. Ask again; three in a row end the turn.
                 self._mouse = self._pen = None
                 if self._reached():
                     return
@@ -1687,10 +1592,8 @@ class Turn:
             expected = explicit_result(self.goal)
             if self.result == "sent" and expected:
                 self._check(expected)
-            # Here _reached() never saw the text the user's "until" names.
             if self.clicks and self.clicks.until and not self.clicks.past_until() and self.result != "verified":
                 raise Refused("missing_steps")
-            # A step that never went out is no write to verify.
             out = [r for r in self.receipts if r.get("sent") is not False]
             if self.result == "sent" and out and all(r["verified"] for r in out):
                 self.result = "verified"
@@ -1728,7 +1631,7 @@ class Turn:
         with self.owner._lock:
             if not self.current():
                 return
-            # A refusal or a complete draft can precede response.done. Do not pay for extra lines.
+            # A refusal or a complete draft can precede response.done: do not pay for extra lines.
             self.live.session.finish(self.revision)
             if self.mode == "act":
                 self.live.reactor.fade_actions()

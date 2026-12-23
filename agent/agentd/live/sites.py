@@ -1,5 +1,4 @@
 """Only public destinations from a search result can become a reviewable homepage suggestion."""
-import json
 import logging
 import re
 import secrets
@@ -20,14 +19,12 @@ def clean_title(value):
     if not isinstance(value, str):
         return ""
     title = redact(re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip())[0][:110]
-    # Cut before a placeholder the limit would split.
     start = title.rfind("[已遮蔽:")
     return title[:start] if start >= 0 and "]" not in title[start:] else title
 
 
 def result_row(row, blacklist):
-    """(the parts of its URL, its clean title) for a search result row on https with a title the blacklist does not hide;
-    None otherwise."""
+    """(URL parts, clean title); None for a row without https or a title, or hidden by the blacklist."""
     try:
         parts = urlsplit(row["url"])
         host = parts.hostname
@@ -50,15 +47,13 @@ def candidates(rows, blacklist):
             continue
         parts, title = found
         host = parts.hostname
-        if host != parts.netloc.lower() or not proposed_homepage(host) or \
-                blacklist and blacklist.hides({"url_host": host, "title": row["title"]}):
-            continue
-        result.setdefault(host, title)
+        if host == parts.netloc.lower() and proposed_homepage(host):
+            result.setdefault(host, title)
     return result
 
 
 def search_backend(controller):
-    """The configured web search backend; None without a controller, with search off or with none configured."""
+    """None without a controller, with search off or with none configured."""
     if controller is None or controller.settings.snapshot().get("web_access") not in SEARCHING:
         return None
     try:
@@ -81,10 +76,6 @@ def lookup(controller, query, blacklist):
         return candidates(search(backend, query, count=6), blacklist)
     except (WebError, OSError, ValueError, ModelError):
         raise Refused("search_unavailable") from None
-
-
-def choice(query, results):
-    return json.dumps({"name": query, "search_results": results}, ensure_ascii=False)
 
 
 class Landing:
