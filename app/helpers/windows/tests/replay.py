@@ -4895,6 +4895,10 @@ def browser_windows(ask, checks, apps, exe, args, profile=None):
         yield None
         return
     profile = profile or Path(tempfile.mkdtemp(prefix='c12-browser-'))
+    # A new profile tests the account for an empty password (LogonUser), a failed logon that counts towards Windows'
+    # account lockout, unless its state says a password this new or newer was tested.
+    (profile / 'Local State').write_text(json.dumps({'password_manager': {
+        'os_password_blank': False, 'os_password_last_changed': str(2 ** 62)}}), encoding='utf-8')
     browser = subprocess.Popen([path, f'--user-data-dir={profile}', '--no-first-run', '--no-default-browser-check',
                                 *args])
     windows = []
