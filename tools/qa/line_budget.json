@@ -7,7 +7,7 @@
  "app/electron": {
   "generated": 1036,
   "product": 42204,
-  "test": 18526
+  "test": 18545
  },
  "app/helpers/mac": {
   "generated": 1088,
@@ -308,6 +308,13 @@
    "from": 18521,
    "to": 18526,
    "why": "A test that the app reads its own release's component list."
+  },
+  {
+   "area": "app/electron",
+   "kind": "test",
+   "from": 18526,
+   "to": 18545,
+   "why": "The desktop panels take the reduced motion setting; one test covers it"
   }
  ]
 }
