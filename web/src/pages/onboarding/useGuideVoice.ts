@@ -81,7 +81,7 @@ export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean, 
       }, (e: unknown) => {
         wanted.current = false;
         const reason = breeze ? writeFailure(e) : failure(e).text;
-        notify({ message: breeze ? i18next.t('onboarding:voice.breezeDownloadFailed', { reason }) : i18next.t('onboarding:voice.downloadFailed', { reason }), severity: 'danger', persistent: true });
+        notify({ message: breeze ? i18next.t('onboarding:voice.breezeDownloadFailed', { reason }) : i18next.t('onboarding:voice.downloadFailed', { reason }), severity: 'danger' });
       })
       .finally(() => {
         inFlight.current = false;
@@ -97,7 +97,7 @@ export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean, 
           setBase(next);
           notify({ message: i18next.t('onboarding:voice.downloadCanceled') });
         },
-        (e: unknown) => notify({ message: i18next.t('onboarding:voice.cancelFailed', { reason: failure(e).text }), severity: 'danger', persistent: true }),
+        (e: unknown) => notify({ message: i18next.t('onboarding:voice.cancelFailed', { reason: failure(e).text }), severity: 'danger' }),
       )
       .finally(() => setBusy((b) => (b === 'cancel' ? null : b)));
   }, [breeze, notify]);

@@ -214,7 +214,7 @@ function LlmUrlRow({ url, hasKey, onUrl, onSaved }: { url: string | null; hasKey
         onUrl(to);
         model.notify({ message: t('model.changed', { label: labelOf('apiBase') }), severity: 'success' });
         onSaved();
-      } else if (r.message) model.notify({ message: r.message, severity: 'danger', persistent: true });
+      } else if (r.message) model.notify({ message: r.message, severity: 'danger' });
     } finally {
       setSaving(false);
     }
@@ -283,7 +283,7 @@ function AccountRows({ g, onKey, onService }: { g: GuideSettings; onKey: () => v
           onKey();
           model.notify({ message: t('chat.keySaved'), severity: 'success' });
         },
-        (e: unknown) => model.notify({ message: t('chat.keyFailed', { reason: failure(e).text }), severity: 'danger', persistent: true }),
+        (e: unknown) => model.notify({ message: t('chat.keyFailed', { reason: failure(e).text }), severity: 'danger' }),
       )
       .finally(() => setSaving(false));
   };

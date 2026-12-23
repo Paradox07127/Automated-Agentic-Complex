@@ -143,7 +143,7 @@ export function OverviewPage({ path, search }: { path: string; search: string })
     void (async () => {
       const result = await q.refetch();
       if (!result.isSuccess || result.data.connection !== 'connected') {
-        toast(t('page.stillOffline', { lost: lostOf(result.data?.connection) }), { severity: 'warning' });
+        toast(t('page.stillOffline', { lost: lostOf(result.data?.connection) }), { severity: 'danger' });
         return;
       }
       const parts: Promise<boolean>[] = [(view === 'd' ? dayQ.refetch() : rangeQ.refetch()).then((r) => r.isSuccess)];

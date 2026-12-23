@@ -27,7 +27,7 @@ export function useMessageMenu(text: string, turn: string | undefined, p: Messag
           .clipboard.writeText(text)
           .then(
             () => toast(t('actions.copiedMessage')),
-            (e: unknown) => toast(t('actions.failed', { what: t('actions.copyMessageFailed'), reason: reasonOf(e) }), { severity: 'warning' }),
+            (e: unknown) => toast(t('actions.failed', { what: t('actions.copyMessageFailed'), reason: reasonOf(e) }), { severity: 'danger' }),
           ),
     }] : []),
     ...(p.onQuote && text !== '' ? [{ kind: 'item' as const, label: t('menu.quote'), onSelect: () => p.onQuote?.(text) }] : []),

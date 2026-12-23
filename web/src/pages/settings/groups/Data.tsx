@@ -56,7 +56,7 @@ export function ForgetRows() {
             reload('purged');
             model.notify({ message: done, severity: 'success' });
           },
-          (e) => model.notify({ message: failed(e instanceof AgentdCallError && e.code === 'delete_incomplete' ? t('data.incomplete') : failure(e).text), severity: 'danger', persistent: true }),
+          (e) => model.notify({ message: failed(e instanceof AgentdCallError && e.code === 'delete_incomplete' ? t('data.incomplete') : failure(e).text), severity: 'danger' }),
         ),
     });
   return (
@@ -108,7 +108,7 @@ export function DataSections() {
       onConfirm: () =>
         bridge.settings.wipeLocalData().then(
           () => model.notify({ message: t('data.wipe.done'), severity: 'success' }),
-          (e) => model.notify({ message: t('data.wipe.failed', { reason: bridgeReason(e) }), severity: 'danger', persistent: true }),
+          (e) => model.notify({ message: t('data.wipe.failed', { reason: bridgeReason(e) }), severity: 'danger' }),
         ),
     });
 

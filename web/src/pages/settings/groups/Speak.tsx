@@ -116,7 +116,7 @@ export function VoiceRows({ children }: { children?: ReactNode }) {
       (r) => setReset({ from, voice: voiceState(r.tts), source: r.tts }),
       (e) => {
         setReset(null);
-        model.notify({ message: t('speak.reconnectFailed', { error: failure(e).text }), severity: 'danger', persistent: true });
+        model.notify({ message: t('speak.reconnectFailed', { error: failure(e).text }), severity: 'danger' });
       },
     );
   };
@@ -130,7 +130,7 @@ export function VoiceRows({ children }: { children?: ReactNode }) {
   const fetchBase = (failed: (error: string) => string) =>
     void retryVoiceBase().then(
       () => reload('diag'),
-      (e) => model.notify({ message: failed(failure(e).text), severity: 'danger', persistent: true }),
+      (e) => model.notify({ message: failed(failure(e).text), severity: 'danger' }),
     );
   // A failed base model download retries the download; any other engine failure restarts the engine.
   const fix: { label: string; run: () => void } | null =

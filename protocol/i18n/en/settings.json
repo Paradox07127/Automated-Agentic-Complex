@@ -246,7 +246,6 @@
     "turnOnAbove": "Turn on {{plugin}} in Features"
   },
   "overlays": {
-    "gotIt": "Got It",
     "failed": "Couldn’t finish “{{action}}”: {{reason}}. Try again; if it keeps happening, copy the diagnostics",
     "busy": "Working…"
   },

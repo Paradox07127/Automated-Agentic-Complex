@@ -41,7 +41,7 @@ export function useKernelModels(keys: readonly string[], stamp: string): KernelM
           qc.setQueryData(keyOf(k), r.models);
           notify({ message: t('shared.modelsFetched', { count: r.models.length }) });
         },
-        (e) => notify({ message: t('shared.modelsFetchFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
+        (e) => notify({ message: t('shared.modelsFetchFailed', { error: failure(e).text }), severity: 'danger' }),
       )
       .finally(() => setRefreshing((cur) => (cur === k ? null : cur)));
   };

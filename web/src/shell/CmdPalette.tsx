@@ -148,7 +148,7 @@ export async function stopTask(task: Task) {
     if (kind === 'job') {
       const { cancelled } = await post<{ cancelled: boolean }>(`/agent/jobs/${seg(raw)}/cancel`, {});
       if (!cancelled) {
-        toast(notStopped(task), { severity: 'warning' });
+        toast(notStopped(task), { severity: 'danger' });
         return;
       }
     } else if (task.target === 'character') await post(`/tasks/${seg(raw)}/cancel`, {});

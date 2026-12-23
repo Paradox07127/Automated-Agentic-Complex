@@ -54,7 +54,7 @@ function reportUninstallCleanup(cleanup: PackageCleanup, label: string, toast: T
   const { id, intent } = cleanup;
   const unconfirmed = () => toast(i18next.t('character:page.cleanup.unconfirmed', { label }), { severity: 'danger' });
   toast(line(status), {
-    severity: 'danger', persistent: true,
+    severity: 'danger',
     action: { label: i18next.t('character:page.cleanup.retry'), onClick: () => void getBridge().character.removePackage({ id, intent }).then(
       (r) => r.cleanup ? reportUninstallCleanup(r.cleanup, label, toast) : unconfirmed(),
       unconfirmed,
@@ -290,14 +290,14 @@ export function CharacterPage() {
   const removePackage = (c: CharacterProfile) => {
     const remove = (forget = false) =>
       void removeOne(c, forget).then((o) => {
-        if (o.changed) return void reread().then((ok) => ok && fb.toast(t('page.catalogChanged'), { severity: 'warning', persistent: true }));
+        if (o.changed) return void reread().then((ok) => ok && fb.toast(t('page.catalogChanged'), { severity: 'warning' }));
         if (o.sync) {
           void qc.invalidateQueries({ queryKey: ['character'] });
-          return fb.toast(o.reason!, { severity: 'warning', persistent: true });
+          return fb.toast(o.reason!, { severity: 'warning' });
         }
-        if (o.reason !== undefined) return fb.toast(t('page.removeFailed', { reason: o.reason }), o.thrown ? { severity: 'danger' } : { severity: 'danger', persistent: true });
+        if (o.reason !== undefined) return fb.toast(t('page.removeFailed', { reason: o.reason }), { severity: 'danger' });
         if (!o.removed) return;
-        if (o.unclean) fb.toast(t('page.removedUnclean', { name: c.name }), { severity: 'danger', persistent: true });
+        if (o.unclean) fb.toast(t('page.removedUnclean', { name: c.name }), { severity: 'danger' });
         else if (!o.reported) fb.toast(t('page.removed', { name: c.name }));
         void qc.invalidateQueries({ queryKey: ['character'] });
       });
@@ -334,8 +334,8 @@ export function CharacterPage() {
         return line ? [t('page.batch.sep', { line })] : [];
       });
       const sum = t('page.batch.sum', { done: outcomes.filter((o) => o.removed).length, count: order.length, lines: lines.join('') });
-      if (outcomes.some((o) => o.danger)) fb.toast(sum, { severity: 'danger', persistent: true });
-      else if (lines.length > 0) fb.toast(sum, { severity: 'warning', persistent: true });
+      if (outcomes.some((o) => o.danger)) fb.toast(sum, { severity: 'danger' });
+      else if (lines.length > 0) fb.toast(sum, { severity: 'warning' });
       else fb.toast(sum);
     };
     fb.ask({
@@ -356,7 +356,7 @@ export function CharacterPage() {
       .character.exportPackage(c.id)
       .then(
         (r) => {
-          if (!r.ok) return r.reason === 'cancelled' ? undefined : fb.toast(t('page.exportFailed', { reason: failureLine({ code: r.reason, detail: r.detail }) }), { severity: 'danger', persistent: true });
+          if (!r.ok) return r.reason === 'cancelled' ? undefined : fb.toast(t('page.exportFailed', { reason: failureLine({ code: r.reason, detail: r.detail }) }), { severity: 'danger' });
           fb.toast(t('page.exported', { file: r.file, stripped: r.stripped > 0 ? t('page.stripped', { count: r.stripped }) : '' }));
         },
         (e: unknown) => fb.toast(t('page.exportFailed', { reason: opFailure(e) }), { severity: 'danger' }),

@@ -22,11 +22,11 @@ export function ScopeList() {
   const now = appNow();
   const live = (scopes ?? []).filter((s) => scopeLive(s, now));
   const current = model.vals.scope;
-  const fail = (what: string) => (e: unknown) => model.notify({ message: t('lists.failed', { what, reason: failure(e).text }), severity: 'danger', persistent: true });
+  const fail = (what: string) => (e: unknown) => model.notify({ message: t('lists.failed', { what, reason: failure(e).text }), severity: 'danger' });
 
   const add = async () => {
     setAdding(true);
-    if (await addFolder((message, opts) => model.notify({ message, ...opts, persistent: opts?.severity === 'danger' }))) reload('scopes');
+    if (await addFolder((message, opts) => model.notify({ message, ...opts }))) reload('scopes');
     setAdding(false);
   };
   const revoke = (s: WireScope) =>

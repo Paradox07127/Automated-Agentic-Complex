@@ -30,7 +30,7 @@ export function PathRow({ id, desc, off, value, pick, none }: { id: 'workspace' 
   const choose = () =>
     pick(getBridge().files).then(
       (h) => (h ? void model.setHandle(id, h) : model.notify({ message: none })),
-      (e: unknown) => model.notify({ message: failure(e).text, severity: 'warning' }),
+      (e: unknown) => model.notify({ message: failure(e).text, severity: 'danger' }),
     );
   return (
     <SetRow

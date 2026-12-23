@@ -461,7 +461,7 @@ export function ChatPage() {
                   setAim(null);
                   return actions.send(text, o);
                 }
-                toast(t('send.listUnread'), { severity: 'warning' });
+                toast(t('send.listUnread'), { severity: 'danger' });
                 return Promise.resolve('kept' as const);
               }}
               onResend={() => failed && void actions.resend(failed.text, failed.options, { conv: failed.conv, character: failed.character, failed: failed.id })}

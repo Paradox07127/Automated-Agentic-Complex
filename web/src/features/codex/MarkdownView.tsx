@@ -114,7 +114,7 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
   const copy = () =>
     void navigator.clipboard.writeText(code).then(
       () => setCopied(true),
-      () => toast(t('features:help.codeCopyFailed'), { severity: 'warning' }),
+      () => toast(t('features:help.codeCopyFailed'), { severity: 'danger' }),
     );
   return (
     <div className={styles.block}>

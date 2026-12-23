@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
-import i18next from '../../i18n';
 import { toast as pushToast } from '../../shell/toast';
 import { Btn, OverlayPortal, pickTracks, useGameClip, useOverlayFocus } from '../../ui';
 import { failure } from './api';
@@ -18,11 +17,8 @@ export function SettingsOverlays() {
 
   useEffect(() => {
     if (!toast) return;
-    pushToast(toast.message, {
-      severity: toast.severity,
-      persistent: toast.persistent,
-      action: toast.action ?? (toast.persistent ? { label: i18next.t('settings:overlays.gotIt') } : undefined),
-    });
+    const { message, ...opts } = toast;
+    pushToast(message, opts);
     notify(null);
   }, [toast, notify]);
 
@@ -55,7 +51,7 @@ function Paper({ spec, onClose }: { spec: ConfirmSpec; onClose: () => void }) {
     try {
       await spec.onConfirm();
     } catch (e) {
-      model.notify({ message: t('overlays.failed', { action: spec.confirmLabel, reason: failure(e).reason }), severity: 'danger', persistent: true });
+      model.notify({ message: t('overlays.failed', { action: spec.confirmLabel, reason: failure(e).reason }), severity: 'danger' });
     } finally {
       setBusy(false);
       onClose();

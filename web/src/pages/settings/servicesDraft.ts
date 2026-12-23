@@ -131,8 +131,8 @@ export function useSaveService(): (id: ServiceId, draft: ServiceDraft) => Promis
     const r = await applyService(id, draft);
     if (r.ok) {
       await reread(qc, { queryKey: ['settings', 'services'] });
-      if (r.tokenCleared) model.notify({ message: r.record.mode === 'off' ? i18next.t('settings:services.tokenRemoved', { name: serviceName(id) }) : i18next.t('settings:services.tokenCleared'), severity: 'warning', persistent: true });
-    } else if (r.message) model.notify({ message: r.message, severity: 'danger', persistent: true });
+      if (r.tokenCleared) model.notify({ message: r.record.mode === 'off' ? i18next.t('settings:services.tokenRemoved', { name: serviceName(id) }) : i18next.t('settings:services.tokenCleared'), severity: 'warning' });
+    } else if (r.message) model.notify({ message: r.message, severity: 'danger' });
     return r;
   };
 }

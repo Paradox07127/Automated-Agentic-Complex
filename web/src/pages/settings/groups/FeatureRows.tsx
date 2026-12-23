@@ -89,7 +89,7 @@ function BriefRows() {
   }, [agentdOff, briefsOn, reads, turning]);
 
   const notSaved = (id: string) => (e: unknown) =>
-    model.notify({ message: t('see.notSaved', { label: labelOf(id), error: failure(e).text }), severity: 'danger', persistent: true });
+    model.notify({ message: t('see.notSaved', { label: labelOf(id), error: failure(e).text }), severity: 'danger' });
   const saveBrief = (body: Partial<BriefSettings>, id: string) =>
     void saveBriefSettings(body).then(
       (r) => {

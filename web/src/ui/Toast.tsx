@@ -12,13 +12,12 @@ export interface ToastProps {
   message: string;
   severity?: Severity;
   action?: { label: string; onClick?: () => void };
-  persistent?: boolean;
   onClose?: () => void;
 }
 
 const HOLD = 2500;
 const HOLD_ACTION = 4000;
-const HOLD_LONG = 5000;
+const HOLD_WARNING = 5000;
 /** ms of toastOut: the toast stays mounted while its exit plays. */
 const OUT = 167;
 export const GLYPH: Partial<Record<Severity, string>> = {
@@ -28,7 +27,10 @@ export const GLYPH: Partial<Record<Severity, string>> = {
   info: 'M5 2.4a2.6 2.6 0 1 1 0 5.2 2.6 2.6 0 0 1 0-5.2z',
 };
 
-export function Toast({ message, severity = 'neutral', action, persistent, onClose }: ToastProps) {
+/** A failure, or a message whose second line is a service's own error text, shows until the user closes it. */
+export const staysOpen = ({ message, severity }: Pick<ToastProps, 'message' | 'severity'>) => severity === 'danger' || message.includes('\n');
+
+export function Toast({ message, severity = 'neutral', action, onClose }: ToastProps) {
   const { t } = useTranslation();
   const [hover, setHover] = useState(false);
   const [gone, setGone] = useState(false);
@@ -36,10 +38,8 @@ export function Toast({ message, severity = 'neutral', action, persistent, onClo
   const root = useRef<HTMLDivElement>(null);
   useGameClip(gameClips.toastIn, root, { autoplay: true });
   const out = useGameClip(gameClips.toastOut, root);
-  // A message with a second line carries a service's own error text: it stays until read and shows whole.
-  const cause = message.includes('\n');
-  const long = persistent || cause || (severity === 'danger' && action != null);
-  const hold = long ? HOLD_LONG : action ? HOLD_ACTION : HOLD;
+  const stays = staysOpen({ message, severity });
+  const hold = severity === 'warning' ? HOLD_WARNING : action ? HOLD_ACTION : HOLD;
   const latest = useRef(onClose);
   latest.current = onClose;
   const left = useRef(false);
@@ -66,12 +66,11 @@ export function Toast({ message, severity = 'neutral', action, persistent, onClo
     };
   }, [hover]);
 
-  // Hover pauses the timer; still screenshots and a service's error text never time out.
   useEffect(() => {
-    if (cause || hover || leaving || isStill()) return;
+    if (stays || hover || leaving || isStill()) return;
     const t = setTimeout(close, hold);
     return () => clearTimeout(t);
-  }, [cause, hover, leaving, close, hold]);
+  }, [stays, hover, leaving, close, hold]);
 
   if (gone) return null;
 
@@ -85,7 +84,7 @@ export function Toast({ message, severity = 'neutral', action, persistent, onClo
       className={styles.toast}
       data-stub="Toast"
       data-severity={severity}
-      data-cause={cause || undefined}
+      data-cause={message.includes('\n') || undefined}
       data-leaving={leaving || undefined}
       inert={leaving}
       data-g="toast"
@@ -116,7 +115,7 @@ export function Toast({ message, severity = 'neutral', action, persistent, onClo
           </Btn>
         </span>
       )}
-      {long && <IconBtn icon="close" label={t('actions.close')} size="sm" onClick={close} />}
+      {(stays || severity === 'warning') && <IconBtn icon="close" label={t('actions.close')} size="sm" onClick={close} />}
     </div>
   );
 }

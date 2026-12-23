@@ -18,7 +18,7 @@ export function useCopy(text: string, onCopy?: (text: string) => void) {
     if (onCopy) return onCopy(text);
     getBridge().clipboard.writeText(text).then(
       () => setCopied(true),
-      (e: unknown) => toast(reasonOf(e), { severity: 'warning' }),
+      (e: unknown) => toast(reasonOf(e), { severity: 'danger' }),
     );
   };
   return { copied, copy };

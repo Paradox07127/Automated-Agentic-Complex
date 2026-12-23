@@ -149,9 +149,9 @@ describe('approvals and questions', () => {
       if (i === 1) fireEvent.click(screen.getByRole('checkbox'));
       fireEvent.click(button);
       await waitFor(() => expect(writes()).toMatchObject([{ path: `/agent/interactions/${ask.request_id}/answer`, body: { answers: { decision: [label] } } }]));
+      await waitFor(() => expect([...document.querySelectorAll('[data-stub="Toast"]')].at(-1)?.textContent).toBe(i === 2 ? '已拒绝 │ 角色' : '已批准 │ 角色'));
       if (i < 2) cleanup();
     }
-    await waitFor(() => expect([...document.querySelectorAll('[data-stub="Toast"]')].map((el) => el.textContent)).toEqual(['已批准 │ 角色', '已批准 │ 角色', '已拒绝 │ 角色']));
   });
 
   it('a pick on her question sends that answer', async () => {

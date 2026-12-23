@@ -31,7 +31,6 @@ export interface ToastSpec {
   message: string;
   severity?: Severity;
   action?: { label: string; onClick: () => void };
-  persistent?: boolean;
 }
 
 export interface ModelInit {
@@ -131,16 +130,16 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
       try {
         res = await bridge.settings.save(changes);
       } catch {
-        setToast({ message: i18next.t('settings:model.notSaved', { what, reason: i18next.t('settings:api.noNative') }), severity: 'danger', persistent: true });
+        setToast({ message: i18next.t('settings:model.notSaved', { what, reason: i18next.t('settings:api.noNative') }), severity: 'danger' });
         return failed;
       }
       if (res.error) {
-        setToast({ message: i18next.t('settings:model.notSaved', { what, reason: saveRefused(res.error) }), severity: 'danger', persistent: true });
+        setToast({ message: i18next.t('settings:model.notSaved', { what, reason: saveRefused(res.error) }), severity: 'danger' });
         return failed;
       }
       setVals((v) => ({ ...v, ...changes }));
       if (restart.length) setPending((p) => ({ ...p, ...Object.fromEntries(restart.map((id) => [id, appNow()])) }));
-      if (res.notApplied.length) setToast({ message: i18next.t('settings:model.savedNeedsRestart', { list: res.notApplied.map(labelOf).join(i18next.t('settings:listSep')) }), severity: 'warning', persistent: true });
+      if (res.notApplied.length) setToast({ message: i18next.t('settings:model.savedNeedsRestart', { list: res.notApplied.map(labelOf).join(i18next.t('settings:listSep')) }), severity: 'warning' });
       return { saved: true, notApplied: res.notApplied.length > 0 };
     },
     [bridge],
@@ -156,7 +155,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
       if (t) by[t] = { ...by[t], [id]: v };
     }
     const refuse = (reason: string) => {
-      setToast({ message: i18next.t('settings:model.notSaved', { what, reason }), severity: 'danger', persistent: true });
+      setToast({ message: i18next.t('settings:model.notSaved', { what, reason }), severity: 'danger' });
       return false;
     };
     const send = async () => {
@@ -279,7 +278,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     try {
       await bridge.supervisor.restart('agentd');
     } catch {
-      setToast({ message: i18next.t('settings:model.restartFailed'), severity: 'danger', persistent: true });
+      setToast({ message: i18next.t('settings:model.restartFailed'), severity: 'danger' });
       return false;
     } finally {
       setRestarting(false);

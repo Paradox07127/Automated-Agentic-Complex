@@ -124,14 +124,14 @@ it('imports an appearance for the character it was confirmed for, and does not d
   await press(key('导入'));
   expect(calls).toHaveBeenLastCalledWith({ step: 'start', task: 't1', index: 0, as: 'outfit', character: 'si' });
   await waitFor(() => expect(toast.mock.calls.map(([text]) => text)).toContain('已导入「雨衣」'));
-  expect(toast).toHaveBeenCalledWith('切换外观未完成：当前角色已切换', { severity: 'warning', persistent: true });
+  expect(toast).toHaveBeenCalledWith('切换外观未完成：当前角色已切换', { severity: 'warning' });
   expect(wear).not.toHaveBeenCalled();
 });
 
 it("reads the roster again and offers no second try when the installed model's sync is unconfirmed", async () => {
   const { toast, onChanged } = await open(held(), () => ({ ok: false, reason: 'catalog_sync_unconfirmed', detail: '' }));
   await press(key('导入'));
-  await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 0、跳过 0、失败 0、同步待确认 1；方块：角色库已更新，但没能确认写入磁盘。重启应用后若这次变更不见了，请再导入或删除一次', { severity: 'warning', persistent: true }));
+  await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 0、跳过 0、失败 0、同步待确认 1；方块：角色库已更新，但没能确认写入磁盘。重启应用后若这次变更不见了，请再导入或删除一次', { severity: 'warning' }));
   expect(onChanged).toHaveBeenCalledWith([]);
   expect(screen.queryByRole('dialog')).toBeNull();
 });

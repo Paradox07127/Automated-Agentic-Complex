@@ -16,7 +16,7 @@ export function useKernelActions() {
   const { model, recheckRuntime } = useSettings();
   const bridge = getBridge();
   const failed = (action: string) => (e: unknown) =>
-    model.notify({ message: i18next.t('settings:overlays.failed', { action, reason: bridgeReason(e) }), severity: 'danger', persistent: true });
+    model.notify({ message: i18next.t('settings:overlays.failed', { action, reason: bridgeReason(e) }), severity: 'danger' });
   return {
     onCopy: (cmd: string) =>
       void bridge.clipboard.writeText(cmd).then(() => model.notify({ message: i18next.t('settings:kernelActions.copied', { cmd }) }), failed(i18next.t('common:actions.copy'))),
@@ -26,7 +26,7 @@ export function useKernelActions() {
           model.notify(
             how === 'ran'
               ? { message: i18next.t('settings:kernelActions.ran', { cmd }) }
-              : { message: i18next.t('settings:kernelActions.pasteToRun', { cmd }), persistent: true },
+              : { message: i18next.t('settings:kernelActions.pasteToRun', { cmd }), severity: 'warning' },
           ),
         failed(i18next.t('features:kernel.runInTerminal')),
       ),
@@ -45,16 +45,15 @@ export function useKernelActions() {
     recheck: async (name: string, id: string) => {
       const snap = await recheckRuntime();
       const r: RuntimeInfo | undefined = snap?.runtimes.find((x) => x.id === id);
-      if (!snap || !r) return model.notify({ message: i18next.t('settings:kernelActions.recheckFailed'), severity: 'danger', persistent: true });
+      if (!snap || !r) return model.notify({ message: i18next.t('settings:kernelActions.recheckFailed'), severity: 'danger' });
       const bi = kernelBreak(r);
       const node = NODE[bi];
-      if (node) return model.notify({ message: i18next.t(`settings:kernelActions.stuck.${node}`, { name }), severity: 'warning', persistent: true });
+      if (node) return model.notify({ message: i18next.t(`settings:kernelActions.stuck.${node}`, { name }), severity: 'warning' });
       if (snap.selected === id && !snap.ready) {
         const problem = snap.error ? runtimeProblem(snap.error, id, model.vals).label : null;
         return model.notify({
           message: problem ? i18next.t('settings:kernelActions.notReadyWhy', { name, problem }) : i18next.t('settings:kernelActions.notReady', { name }),
           severity: 'warning',
-          persistent: true,
         });
       }
       model.notify({ message: i18next.t('settings:kernelActions.ready', { name }), severity: 'success' });

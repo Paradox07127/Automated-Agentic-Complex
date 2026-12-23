@@ -35,7 +35,7 @@ export function QuietHoursRow({ saved, save, disabled }: { saved: ProactiveSetti
   const put = (body: Partial<ProactiveSettings>) => {
     setSaving(true);
     void save(body)
-      .catch((e) => model.notify({ message: t('quiet.saveFailed', { error: failure(e).text }), severity: 'danger', persistent: true }))
+      .catch((e) => model.notify({ message: t('quiet.saveFailed', { error: failure(e).text }), severity: 'danger' }))
       .finally(() => setSaving(false));
   };
   const setRange = (i: number, next: QuietRange) => put({ quiet_ranges: ranges.map((r, j) => (j === i ? next : r)) });

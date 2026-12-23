@@ -53,12 +53,18 @@ it('an emptied number keeps the saved one', () => {
   expect(change).not.toHaveBeenCalled();
 });
 
-it('a message with a service\'s own error text stays until it is closed', () => {
+it.each([
+  { severity: 'danger', message: '没保存' },
+  { severity: 'warning', message: '没保存\nconfig_unreadable' },
+] as const)('a $severity notice of a failure stays until its close key is pressed', (notice) => {
   vi.useFakeTimers();
   try {
-    render(<Toast severity="danger" message={'没保存\nconfig_unreadable'} />);
-    act(() => void vi.advanceTimersByTime(60_000));
-    expect(screen.getByText(/config_unreadable/)).toBeTruthy();
+    render(<Toast {...notice} />);
+    act(() => void vi.advanceTimersByTime(10_000));
+    expect(screen.getByText(/没保存/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    act(() => void vi.advanceTimersByTime(1_000));
+    expect(screen.queryByText(/没保存/)).toBeNull();
   } finally {
     vi.useRealTimers();
   }

@@ -137,7 +137,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
       (snap) => {
         if (live) setNative({ rows: {}, saved: snap.saved, statuses: snap.statuses });
       },
-      () => live && notify({ message: i18next.t('settings:page.nativeRo'), severity: 'danger', persistent: true }),
+      () => live && notify({ message: i18next.t('settings:page.nativeRo'), severity: 'danger' }),
     );
     return () => {
       live = false;
@@ -159,7 +159,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
       return bridge.settings.save({ [id]: v }).then(
         (res) => {
           if (res.error) {
-            notify({ message: i18next.t('onboarding:save.failed', { label: labelOf(id), reason: saveRefused(res.error) }), severity: 'danger', persistent: true });
+            notify({ message: i18next.t('onboarding:save.failed', { label: labelOf(id), reason: saveRefused(res.error) }), severity: 'danger' });
             return false;
           }
           setVals((vals) => ({ ...vals, [id]: v }));
@@ -167,11 +167,11 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
             invalidateAccount();
             waitForRestart(startedAt.current);
           }
-          if (res.notApplied.length) notify({ message: i18next.t('onboarding:save.restartApp', { list: res.notApplied.map(labelOf).join(i18next.t('onboarding:listSep')) }), severity: 'warning', persistent: true });
+          if (res.notApplied.length) notify({ message: i18next.t('onboarding:save.restartApp', { list: res.notApplied.map(labelOf).join(i18next.t('onboarding:listSep')) }), severity: 'warning' });
           return true;
         },
         () => {
-          notify({ message: i18next.t('onboarding:save.noResponse', { label: labelOf(id) }), severity: 'danger', persistent: true });
+          notify({ message: i18next.t('onboarding:save.noResponse', { label: labelOf(id) }), severity: 'danger' });
           return false;
         },
       );
@@ -274,7 +274,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
             ...(k.acp_agent ? { acp_agent: k.acp_agent, acp_launcher: 'local' as const } : {}),
           }
         : pi;
-      const failed = (e: unknown) => notify({ message: i18next.t('onboarding:save.kernelFailed', { reason: failure(e).text }), severity: 'danger', persistent: true });
+      const failed = (e: unknown) => notify({ message: i18next.t('onboarding:save.kernelFailed', { reason: failure(e).text }), severity: 'danger' });
       setPicking(true);
       void saveRuntime(body)
         .then(
@@ -348,7 +348,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
       touched();
     } else if (asked.current && !local) {
       asked.current = false;
-      notify({ message: signInEnded(signInError), severity: 'warning', persistent: true });
+      notify({ message: signInEnded(signInError), severity: 'warning' });
     }
   }, [signingIn, connected, touched, local, signInError, notify]);
 

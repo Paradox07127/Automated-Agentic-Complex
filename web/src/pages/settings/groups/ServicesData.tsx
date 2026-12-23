@@ -26,16 +26,15 @@ export function useServices() {
     setBusy(true);
     const name = serviceName(id);
     const failed = t(`servicesData.failed.${act}`, { name });
-    // A start can take longer than ten seconds; the line stays until the result replaces it.
-    model.notify({ message: t(`servicesData.pending.${act}`, { name }), persistent: true });
+    model.notify({ message: t(`servicesData.pending.${act}`, { name }) });
     try {
       const r = await getBridge().services[act](id);
       const reason = r.ok ? null : r.error !== 'ensure_failed' && r.error !== 'stop_failed' ? r.error : r.line ? null : 'unknown';
       const head = r.ok ? t(`servicesData.done.${act}`, { name }) : reason ? t('shared.withDetail', { text: failed, detail: t(`servicesData.reason.${reason}`) }) : failed;
-      model.notify({ message: [head, r.line].filter(Boolean).join(' │ '), ...(r.ok ? { severity: 'success' as const } : { severity: 'danger' as const, persistent: true }) });
+      model.notify({ message: [head, r.line].filter(Boolean).join(' │ '), severity: r.ok ? 'success' : 'danger' });
       rereadRuntimes();
     } catch {
-      model.notify({ message: t('shared.withDetail', { text: failed, detail: t('servicesData.noReply') }), severity: 'danger', persistent: true });
+      model.notify({ message: t('shared.withDetail', { text: failed, detail: t('servicesData.noReply') }), severity: 'danger' });
     }
     setBusy(false);
   };

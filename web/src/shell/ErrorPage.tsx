@@ -89,7 +89,7 @@ export function ErrorPage({ error, reset }: ErrorComponentProps) {
         void router.invalidate();
       }}
       extra={<FixActions code="page_exception" />}
-      onCopyFailed={(why) => toast(why, { severity: 'warning' })}
+      onCopyFailed={(why) => toast(why, { severity: 'danger' })}
     />
   );
 }

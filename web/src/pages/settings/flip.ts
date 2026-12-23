@@ -42,7 +42,7 @@ export function dailyOnAfter(saved: void | Promise<boolean>, model: { notify: (t
       await saveBriefSettings({ daily: true });
     } catch (e: unknown) {
       const label = labelOf(pluginKey('daily_brief'));
-      model.notify({ message: i18next.t('settingsGroups:see.notSaved', { label, error: failure(e).text }), severity: 'danger', persistent: true });
+      model.notify({ message: i18next.t('settingsGroups:see.notSaved', { label, error: failure(e).text }), severity: 'danger' });
     }
   });
 }

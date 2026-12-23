@@ -66,8 +66,8 @@ export function AcpAgentSlab({ acp, busy, onSwitch }: { acp: AcpState; busy: boo
   const acpSel = `${String(model.value('acpLauncher'))}:${String(model.value('acpAgent'))}`;
   const installAcp = (a: AcpAgent) => {
     setInstalling(a.id);
-    model.notify({ message: t('kernelAcp.installStarted', { name: a.name }), persistent: true });
-    const fail = (why: string) => model.notify({ message: t('kernelAcp.installFailed', { name: a.name, error: why }), severity: 'danger', persistent: true });
+    model.notify({ message: t('kernelAcp.installStarted', { name: a.name }) });
+    const fail = (why: string) => model.notify({ message: t('kernelAcp.installFailed', { name: a.name, error: why }), severity: 'danger' });
     const exitWhy = (r: AcpInstall) => [r.exit == null ? t('common:status.timedOut') : t('kernelAcp.exitCode', { code: r.exit }), r.output_tail.trim().split('\n').pop()].filter(Boolean).join(' │ ');
     return installAcpAgent(a.id)
       .then((r) => (r.ok ? model.notify({ message: t('kernelAcp.installed', { name: a.name }), severity: 'success' }) : fail(exitWhy(r))), (e) => fail(failure(e).text))

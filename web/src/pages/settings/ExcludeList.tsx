@@ -33,7 +33,7 @@ export function ExcludeList() {
   const [{ field, value, purge }, setDraft] = drafts[text];
   const set = (d: Partial<typeof NEW>) => setDraft((was) => ({ ...was, ...d }));
   const [adding, setAdding] = useState(false);
-  const fail = (what: string) => (e: unknown) => model.notify({ message: t('lists.failed', { what, reason: failure(e).text }), severity: 'danger', persistent: true });
+  const fail = (what: string) => (e: unknown) => model.notify({ message: t('lists.failed', { what, reason: failure(e).text }), severity: 'danger' });
 
   const fields: BlacklistField[] = allow ? ALLOW_FIELD : [...ALLOW_FIELD, 'title_patterns'];
   const entries = blacklist ? fields.flatMap((f) => ((allow ? blacklist.allow[f as AllowField] : blacklist[f]) ?? []).map((v) => ({ field: f, value: v }))) : [];

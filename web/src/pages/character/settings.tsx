@@ -36,17 +36,17 @@ export async function saveSettings(
   try {
     res = await getBridge().settings.save(changes);
   } catch {
-    toast(i18next.t('character:settings.failed', { fail: text.fail, reason: i18next.t('character:settings.noResponse') }), { severity: 'danger', persistent: true });
+    toast(i18next.t('character:settings.failed', { fail: text.fail, reason: i18next.t('character:settings.noResponse') }), { severity: 'danger' });
     return false;
   }
   if (res.error) {
-    toast(i18next.t('character:settings.failed', { fail: text.fail, reason: saveRefused(res.error) }), { severity: 'danger', persistent: true });
+    toast(i18next.t('character:settings.failed', { fail: text.fail, reason: saveRefused(res.error) }), { severity: 'danger' });
     return false;
   }
   toast(i18next.t('character:settings.saved', { ok: text.ok, restart: i18next.t(`character:settings.restart.${res.restart}`) }));
   if (res.notApplied.length) {
     const names = i18next.t('features:character.quoted', { names: res.notApplied.map((id) => rows[id]?.label ?? id).join(i18next.t('features:character.quoteJoin')) });
-    toast(i18next.t('character:settings.notApplied', { names, count: res.notApplied.length }), { severity: 'warning', persistent: true });
+    toast(i18next.t('character:settings.notApplied', { names, count: res.notApplied.length }), { severity: 'warning' });
   }
   return true;
 }

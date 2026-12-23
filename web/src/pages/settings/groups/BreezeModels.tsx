@@ -59,7 +59,7 @@ export function useBreezeModels(on: boolean) {
   const act = (call: () => Promise<unknown>, failText: string) =>
     call().then(
       (r) => (r && typeof r === 'object' && 'models' in r ? void qc.setQueryData(MODELS_KEY, r as WireVoiceModels) : read()),
-      (e) => model.notify({ message: t('breeze.actFailed', { what: failText, error: writeFailure(e) }), severity: 'danger', persistent: true }),
+      (e) => model.notify({ message: t('breeze.actFailed', { what: failText, error: writeFailure(e) }), severity: 'danger' }),
     );
   return { models, failed, read, act };
 }
@@ -85,7 +85,7 @@ export function useVoiceBase(on: boolean) {
     reload('diag');
   };
   const failed = (key: 'services.baseDownloadFailed' | 'services.baseCancelFailed' | 'services.baseImportFailed' | 'services.baseModel.deleteFailed') => (e: unknown) =>
-    model.notify({ message: t(key, { error: failure(e).text }), severity: 'danger', persistent: true });
+    model.notify({ message: t(key, { error: failure(e).text }), severity: 'danger' });
   const retry = () => void retryVoiceBase().then(took, failed('services.baseDownloadFailed'));
   const cancel = () => void cancelVoiceBase().then(took, failed('services.baseCancelFailed'));
   const importFolder = async () => {
@@ -93,7 +93,7 @@ export function useVoiceBase(on: boolean) {
     try {
       folder = await getBridge().files.pickFolder({ purpose: 'voice_base' });
     } catch (e) {
-      return model.notify({ message: t('services.baseImportFailed', { error: failure(e).text }), severity: 'warning' });
+      return model.notify({ message: t('services.baseImportFailed', { error: failure(e).text }), severity: 'danger' });
     }
     if (!folder) return;
     await importVoiceBase(folder).then(took, failed('services.baseImportFailed'));
@@ -253,7 +253,7 @@ export function BreezeRows({ b, v, breeze, sounds, voiceOn, gsvEstimate, disable
     try {
       file = await getBridge().files.pickFile({ purpose: 'voice_model' });
     } catch (e) {
-      return model.notify({ message: t('breeze.actFailed', { what: t('breeze.import'), error: failure(e).text }), severity: 'warning' });
+      return model.notify({ message: t('breeze.actFailed', { what: t('breeze.import'), error: failure(e).text }), severity: 'danger' });
     }
     if (file) await b.act(() => post<{ job: WireVoiceModelJob }>('/voice/models/import', { path: file }), t('breeze.import'));
   };

@@ -33,7 +33,7 @@ export function ApiKeyControl({ provider, label = 'API Key', disabled, pending, 
         const r = await saveModels({ ...slot, ...(address !== undefined && { base_url: address }), ...body });
         onSaved?.(r);
         reload('models');
-        return r.key_cleared ? { message: t('settings:model.keyCleared'), severity: 'warning', persistent: true } : undefined;
+        return r.key_cleared ? { message: t('settings:model.keyCleared'), severity: 'warning' } : undefined;
       }} />
   );
 }
@@ -56,7 +56,7 @@ export function KeyEditor({ label, name, saved, locked, disabled, offReason, rem
   const [key, setKey] = useState('');
   const [replacing, setReplacing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const fail = (message: (error: string) => string) => (e: unknown) => model.notify({ message: message(failure(e).text), severity: 'danger', persistent: true });
+  const fail = (message: (error: string) => string) => (e: unknown) => model.notify({ message: message(failure(e).text), severity: 'danger' });
 
   const save = () => {
     const typed = key.trim();

@@ -83,7 +83,7 @@ export function createChatActions(d: ChatDeps) {
     try {
       await fn();
     } catch (e) {
-      toast(i18next.t('chat:actions.failed', { what, reason: why(e) }), { severity: 'warning' });
+      toast(i18next.t('chat:actions.failed', { what, reason: why(e) }), { severity: isConflict(e) ? 'warning' : 'danger' });
       if (isConflict(e)) {
         d.reload.list();
         d.reload.tasks();

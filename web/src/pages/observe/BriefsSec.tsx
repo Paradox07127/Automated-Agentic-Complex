@@ -108,7 +108,7 @@ function BriefSheet({ id, onClose, onDismiss }: { id: string | null; onClose: ()
       toast(t('briefs.hidden'));
       onClose();
     } catch (e) {
-      toast(t('briefs.actionFailed', { reason: briefError(e) }));
+      toast(t('briefs.actionFailed', { reason: briefError(e) }), { severity: 'danger' });
     } finally {
       setBusy(false);
     }
@@ -154,9 +154,9 @@ export function BriefsSec({ no }: { no: string }) {
       if (state === 'scheduled') {
         setAsked(id);
         toast(t('briefs.started'));
-      } else toast(state === 'completed' ? t('briefs.written') : stateName(state));
+      } else toast(state === 'completed' ? t('briefs.written') : stateName(state), NOT_WRITTEN.includes(state) ? { severity: 'danger' } : {});
     } catch (e) {
-      toast(t('briefs.generateFailed', { reason: briefError(e) }));
+      toast(t('briefs.generateFailed', { reason: briefError(e) }), { severity: 'danger' });
     } finally {
       setBusy(false);
     }

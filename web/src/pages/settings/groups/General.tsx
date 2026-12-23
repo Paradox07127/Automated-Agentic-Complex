@@ -53,7 +53,7 @@ export function GeneralGroup() {
     try {
       setDesktopShortcut(await bridge.settings.desktopShortcut(on));
     } catch {
-      model.notify({ message: t('general.shortcutFailed'), severity: 'warning' });
+      model.notify({ message: t('general.shortcutFailed'), severity: 'danger' });
     } finally {
       setChangingShortcut(false);
     }

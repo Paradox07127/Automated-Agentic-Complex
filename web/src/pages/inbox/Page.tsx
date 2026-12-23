@@ -51,22 +51,22 @@ export function InboxPage() {
   // The updater's own dialog says what it found, asks and downloads.
   const update = () =>
     void getBridge().app.action('check_updates').catch((e: unknown) =>
-      toast(bridgeFailure(e).code === 'not_implemented' ? t('settingsGroups:about.update.unsupported') : t('updaterFailed'), { severity: 'warning' }));
+      bridgeFailure(e).code === 'not_implemented' ? toast(t('settingsGroups:about.update.unsupported'), { severity: 'warning' }) : toast(t('updaterFailed'), { severity: 'danger' }));
   const check = () => {
     update();
     setChecking(true);
     void look(true).then((why) => {
       setChecking(false);
       // With no mail the page itself says why.
-      if (why && mails.length > 0) toast(t(`checkFailed.${why}`), { severity: 'warning' });
+      if (why && mails.length > 0) toast(t(`checkFailed.${why}`), { severity: 'danger' });
     });
   };
   const open = (url: string) =>
     void getBridge().open.url(url).catch(() =>
-      toast(t('openFailed'), { severity: 'warning', action: { label: t('copyLink'), onClick: () => void getBridge().clipboard.writeText(url) } }));
+      toast(t('openFailed'), { severity: 'danger', action: { label: t('copyLink'), onClick: () => void getBridge().clipboard.writeText(url) } }));
   const markAsRead = (ids: string[]): void =>
     void markRead(ids, (e) =>
-      toast(t('readFailed', { reason: callErrorText(e) }), { severity: 'warning', action: { label: t('common:actions.retry'), onClick: () => markAsRead(ids) } }));
+      toast(t('readFailed', { reason: callErrorText(e) }), { severity: 'danger', action: { label: t('common:actions.retry'), onClick: () => markAsRead(ids) } }));
 
   const foot = (
     <span className={styles.keys} data-g="listBtns">

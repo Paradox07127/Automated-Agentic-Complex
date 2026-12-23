@@ -22,7 +22,7 @@ export function BriefHealth({ attempts, onRetry }: { attempts: ObservationBriefs
   const retry = async (a: (typeof latest)[number]) => {
     setBusy(a.id);
     try { await onRetry(a.period,a.date); toast(t('health.retryRequested')); }
-    catch (e) { toast(t('health.retryFailed', { reason: briefError(e) })); }
+    catch (e) { toast(t('health.retryFailed', { reason: briefError(e) }), { severity: 'danger' }); }
     finally { setBusy(null); }
   };
   const stateText = (state: string) => (Object.hasOwn(STATE, state) ? t(STATE[state as keyof typeof STATE]) : state);

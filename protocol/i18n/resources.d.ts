@@ -7299,7 +7299,6 @@ export interface Resources {
       "turnOnAbove": "请先在「功能」里开启「{{plugin}}」"
     },
     "overlays": {
-      "gotIt": "知道了",
       "failed": "未能完成「{{action}}」：{{reason}}。请再试一次；反复出现时复制诊断信息",
       "busy": "正在处理…"
     },

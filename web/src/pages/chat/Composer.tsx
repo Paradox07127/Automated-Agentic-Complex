@@ -176,7 +176,7 @@ function MicKey({ dictate }: { dictate: () => Promise<void> }) {
       } else if (code === 'declined' && detail) toast(detail, { severity: 'warning' });
       else {
         toast(t('chat:actions.voiceFailed'), {
-          severity: 'warning',
+          severity: 'danger',
           action: { label: t('features:fix.actions.copy_diagnostics'), onClick: () => void OPS['app.action copy_diagnostics']!().then(({ message, ...opts }) => toast(message, opts)) },
         });
       }

@@ -44,7 +44,7 @@ function WebAccessSection() {
       }
       return true;
     } catch (e) {
-      model.notify({ message: t('webAccess.saveFailed', { error: failure(e).text }), severity: 'danger', persistent: true });
+      model.notify({ message: t('webAccess.saveFailed', { error: failure(e).text }), severity: 'danger' });
       return false;
     } finally {
       setSaving(false);

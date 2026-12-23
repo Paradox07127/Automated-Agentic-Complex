@@ -129,7 +129,7 @@ export function PiSections({ provider, routes, llm: llmCard }: { provider?: Reac
       if (asked !== listFor.current) return;
       took(r);
       model.notify({ message: t('shared.modelsFetched', { count: r.models.length }) });
-    }, (e: unknown) => asked === listFor.current && model.notify({ message: t('shared.modelsFetchFailed', { error: failure(e).text }), severity: 'danger', persistent: true })).finally(() => setFetching(false));
+    }, (e: unknown) => asked === listFor.current && model.notify({ message: t('shared.modelsFetchFailed', { error: failure(e).text }), severity: 'danger' })).finally(() => setFetching(false));
   };
   // A compatible API's list would start its service, so it waits for 刷新列表.
   const gpt = models?.chatgpt;

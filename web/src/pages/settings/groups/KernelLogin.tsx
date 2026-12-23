@@ -21,7 +21,7 @@ export function useSignInAct(reloadKey: Reloadable) {
           reload(reloadKey);
           model.notify({ message: done });
         },
-        (e: unknown) => model.notify({ message: failed(failure(e).text), severity: 'danger', persistent: true }),
+        (e: unknown) => model.notify({ message: failed(failure(e).text), severity: 'danger' }),
       )
       .finally(() => setActing((cur) => (cur === key ? null : cur)));
   };

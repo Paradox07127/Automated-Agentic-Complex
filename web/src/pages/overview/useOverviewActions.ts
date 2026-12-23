@@ -21,7 +21,7 @@ export function useOverviewActions(refetch: () => void) {
         refetch();
         return;
       }
-      toast(i18next.t('overview:act.failed', { what, reason: errText(e) }), { severity: 'danger', persistent: true });
+      toast(i18next.t('overview:act.failed', { what, reason: errText(e) }), { severity: 'danger' });
     },
     [refetch],
   );
@@ -34,7 +34,7 @@ export function useOverviewActions(refetch: () => void) {
           refetch();
         })
         .catch((e: unknown) => {
-          toast(i18next.t('chat:actions.failed', { what: i18next.t('chat:actions.resumeFailed'), reason: errText(e) }), { severity: 'danger', persistent: true });
+          toast(i18next.t('chat:actions.failed', { what: i18next.t('chat:actions.resumeFailed'), reason: errText(e) }), { severity: 'danger' });
           if (isConflict(e)) refetch();
         }),
     [refetch],

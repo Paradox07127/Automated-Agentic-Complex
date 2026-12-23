@@ -85,17 +85,17 @@ export function useHotkeyRecorder() {
       const message = code !== 'invalid_hotkey' ? t('keys.cantCheck')
         : shellPlatform() === 'windows' && combo.includes('⌘') ? t('keys.invalidWinKey', { combo: hotkeyText(combo) })
         : hotkeyInvalidText(combo);
-      model.notify({ message, severity: 'warning', persistent: true });
+      model.notify({ message, severity: 'warning' });
       return null;
     }
   };
   const use = async (id: string, label: string, combo: string) => {
     // A global key would take the combo from the main window too; the shell checks only the global keys.
     const page = mainKeys().find(([, , key]) => keyText(key) === hotkeyText(combo));
-    if (page) return model.notify({ message: t('keys.taken', { combo: hotkeyText(combo), other: page[1], label }), severity: 'warning', persistent: true });
+    if (page) return model.notify({ message: t('keys.taken', { combo: hotkeyText(combo), other: page[1], label }), severity: 'warning' });
     const r = await check(id, combo);
     if (!r) return;
-    if (!r.ok) return model.notify({ message: t('keys.taken', { combo: hotkeyText(combo), other: r.conflictWith, label }), severity: 'warning', persistent: true });
+    if (!r.ok) return model.notify({ message: t('keys.taken', { combo: hotkeyText(combo), other: r.conflictWith, label }), severity: 'warning' });
     model.set(id, combo);
   };
   const record = async (id: string, label: string) => {
@@ -105,7 +105,7 @@ export function useHotkeyRecorder() {
       if (!combo) return model.notify({ message: t('keys.noKey', { label }) });
       await use(id, label, combo);
     } catch {
-      model.notify({ message: t('keys.cantRecord', { label }), severity: 'warning', persistent: true });
+      model.notify({ message: t('keys.cantRecord', { label }), severity: 'danger' });
     } finally {
       setRecording(null);
     }

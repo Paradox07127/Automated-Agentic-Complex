@@ -35,7 +35,7 @@ export function HookRows() {
       const fresh = diagView(await qc.fetchQuery({ queryKey: DIAG_STATE_KEY, queryFn: readDiagState, staleTime: 0 })).hooks?.claude;
       model.notify({ message: t('hooks.rechecked', { state: fresh ? stateText(fresh) : t('hooks.cantCheck') }) });
     } catch (e) {
-      model.notify({ message: t('hooks.recheckFailed', { error: failure(e).text }), severity: 'warning' });
+      model.notify({ message: t('hooks.recheckFailed', { error: failure(e).text }), severity: 'danger' });
     } finally {
       setChecking(false);
     }
@@ -55,7 +55,7 @@ export function HookRows() {
     void runInTerminal(bridge, s.command).then(
       (how) => model.notify({ message: how === 'ran' ? t('hooks.ranInTerminal', { step: s.label }) : t('hooks.copied') }),
       // `declined`: the user cancelled the shell's confirm, which needs no word.
-      (e: unknown) => bridgeFailure(e).code !== 'declined' && model.notify({ message: t('hooks.cantRun'), severity: 'warning' }),
+      (e: unknown) => bridgeFailure(e).code !== 'declined' && model.notify({ message: t('hooks.cantRun'), severity: 'danger' }),
     );
   const uninstall = () =>
     model.ask({
@@ -68,7 +68,7 @@ export function HookRows() {
             reload('diag');
             model.notify({ message: t('hooks.uninstalled') });
           },
-          (e) => model.notify({ message: t('hooks.uninstallFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
+          (e) => model.notify({ message: t('hooks.uninstallFailed', { error: failure(e).text }), severity: 'danger' }),
         ),
     });
 

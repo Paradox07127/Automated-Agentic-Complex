@@ -87,7 +87,6 @@ export function useDiagActions(now: number, sup: RuntimeSnapshot['processes'] | 
       else
         toast(ok.length ? i18next.t('diag:actions.restartedSome', { ok: names(ok), bad: names(bad) }) : i18next.t('diag:actions.notBack', { names: names(bad) }), {
           severity: 'danger',
-          persistent: true,
         });
     },
     [mark],
@@ -131,7 +130,7 @@ export function useDiagActions(now: number, sup: RuntimeSnapshot['processes'] | 
         .catch((e: unknown) => {
           for (const k of keys) if (inFlight.current.get(k) === r) inFlight.current.delete(k);
           mark(keys, { kind: 'restart', phase: 'done', at: now, text: i18next.t('diag:actions.restartFailedMark') });
-          toast(i18next.t('diag:actions.restartFailed', { why: why(e) }), { severity: 'danger', persistent: true });
+          toast(i18next.t('diag:actions.restartFailed', { why: why(e) }), { severity: 'danger' });
         });
     },
     [mark, now, settle],

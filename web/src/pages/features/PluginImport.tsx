@@ -41,7 +41,7 @@ export function PluginImport({ on, onInstalled }: { on: (id: string) => boolean;
       setChecking(true);
       setStaged(await post<Staged>('/plugins/install', { path: handle }));
     } catch (e) {
-      toast(importFailed(e), { severity: 'danger', persistent: true });
+      toast(importFailed(e), { severity: 'danger' });
     } finally {
       setChecking(false);
     }

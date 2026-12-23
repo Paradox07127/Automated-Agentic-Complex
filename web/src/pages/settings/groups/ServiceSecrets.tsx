@@ -85,7 +85,7 @@ function useServiceSecret<S extends { token_set: boolean }>(on: boolean, read: (
           setSaves((n) => n + 1);
           model.notify({ message: done, severity: 'success' });
         },
-        (e) => model.notify({ message: failed(failure(e).text), severity: 'danger', persistent: true }),
+        (e) => model.notify({ message: failed(failure(e).text), severity: 'danger' }),
       )
       .finally(() => setSavingToken(false));
   };
@@ -155,7 +155,7 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
     const timer = setInterval(() => void readMotion().then(({ ranges }) => Object.keys(ranges).length > 0 && setSrc((s) => s && { ...s, ranges }), (e) => console.error('reading motion ranges failed', e)), 3000);
     return () => clearInterval(timer);
   }, [awaiting, setSrc]);
-  const saveFailed = (e: unknown) => model.notify({ message: t('secrets.motionSaveFailed', { error: failure(e).text }), severity: 'danger', persistent: true });
+  const saveFailed = (e: unknown) => model.notify({ message: t('secrets.motionSaveFailed', { error: failure(e).text }), severity: 'danger' });
   const flip = (which: 'backend' | 'ambient', body: Parameters<typeof saveMotion>[0], done: string) => {
     setSaving(which);
     void saveMotion(body)

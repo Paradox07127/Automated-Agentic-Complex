@@ -57,10 +57,11 @@ it('ends on the language asked for last when it changes again before the first o
   expect(document.documentElement.lang).toBe('zh-CN');
 });
 
-it('closes the toasts written in the language before', async () => {
+it('closes the toasts written in the language before, but not a failure', async () => {
   render(<ToastHost />);
-  act(() => toast('已修改'));
+  act(() => (toast('已修改'), toast('没保存', { severity: 'danger' })));
   expect(screen.getByText('已修改')).toBeTruthy();
   await act(() => i18n.changeLanguage('en'));
   expect(screen.queryByText('已修改')).toBeNull();
+  screen.getByText('没保存');
 });

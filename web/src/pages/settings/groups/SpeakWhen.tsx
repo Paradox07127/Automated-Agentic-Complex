@@ -56,7 +56,7 @@ export function ProactiveRows() {
           await ps.save({ companion_mode: on });
         } catch (e) {
           const message = on ? t('speakWhen.companionOnFailed', { error: failure(e).text }) : t('speakWhen.companionOffFailed', { error: failure(e).text });
-          model.notify({ message: nativeOk ? message : t('speakWhen.withSaveFailed', { names, message }), severity: 'danger', persistent: true });
+          model.notify({ message: nativeOk ? message : t('speakWhen.withSaveFailed', { names, message }), severity: 'danger' });
         }
       }
     } finally {

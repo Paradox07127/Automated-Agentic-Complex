@@ -154,11 +154,11 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
         if (tone === 'ok') {
           toast(t('now.voiceReconnected'), { severity: 'success' });
         } else if (r.tts.state === 'unreachable') {
-          toast(t('now.voiceReconnectFailed', { why: r.tts.reason ? ttsText(r.tts.reason) : t('common:status.cantConnect') }), { severity: 'danger', persistent: true });
+          toast(t('now.voiceReconnectFailed', { why: r.tts.reason ? ttsText(r.tts.reason) : t('common:status.cantConnect') }), { severity: 'danger' });
         } else if (r.tts.state === 'off') {
           toast(t('now.voiceReconnectOff'), toSettings);
         } else if (tone === 'broken') {
-          toast(t('now.voiceReconnectFailed', { why: text }), { severity: 'danger', persistent: true });
+          toast(t('now.voiceReconnectFailed', { why: text }), { severity: 'danger' });
         } else if (r.tts.state === 'probing' || r.tts.state === 'unknown') {
           toast(t('now.voiceReconnectProbing'));
         } else {
@@ -167,7 +167,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
       },
       (e: unknown) => {
         void qc.invalidateQueries({ queryKey: DIAG_STATE_KEY });
-        toast(t('now.voiceReconnectFailed', { why: reasonOf(e) }), { severity: 'danger', persistent: true });
+        toast(t('now.voiceReconnectFailed', { why: reasonOf(e) }), { severity: 'danger' });
       },
     );
   }, [qc, t]);

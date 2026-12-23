@@ -60,7 +60,7 @@ export function useGuideBackend(onReachable: (refreshAccount: boolean) => void) 
           if (Date.now() < ends) timer.current = window.setTimeout(poll, POLL_MS);
           else {
             publish('restartPending');
-            toast(i18next.t('onboarding:backend.notRestarted'), { severity: 'warning', persistent: true });
+            toast(i18next.t('onboarding:backend.notRestarted'), { severity: 'warning' });
           }
           return;
         }

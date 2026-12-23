@@ -25,7 +25,7 @@ export const OPS: Readonly<Record<string, () => Promise<Outcome>>> = {
   'supervisor.restart agentd': () =>
     getBridge().supervisor.restart('agentd').then(
       () => ({ message: tKey('features:fix.restarting'), severity: 'success' }),
-      () => ({ message: tKey('features:fix.restartFailed'), severity: 'danger', persistent: true }),
+      () => ({ message: tKey('features:fix.restartFailed'), severity: 'danger' }),
     ),
   'POST /voice/test': () =>
     testVoice({}).then(

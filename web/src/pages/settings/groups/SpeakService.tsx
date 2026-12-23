@@ -127,7 +127,7 @@ export function TtsSecretRows({ pending, waiting, service }: { pending: boolean;
           reload('diag');
           model.notify({ message: t(`ttsSecret.${kind}.saved`), severity: 'success' });
         },
-        (e) => model.notify({ message: t(`ttsSecret.${kind}.saveFailed`, { error: failure(e).text }), severity: 'danger', persistent: true }),
+        (e) => model.notify({ message: t(`ttsSecret.${kind}.saveFailed`, { error: failure(e).text }), severity: 'danger' }),
       )
       .finally(() => setSaving(false));
   };

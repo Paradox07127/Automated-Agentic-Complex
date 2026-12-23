@@ -42,15 +42,15 @@ export function PermissionRow({ p, guide = false }: { p: PermRow; guide?: boolea
         await recheckPerms(p.kind);
       } else await bridge.permissions.openSettings(p.kind);
       const names = { name: p.label, settings: systemSettingsText() };
-      model.notify({ message: guide ? t('onboarding:perm.opened', names) : t('act.perm.openedSettings', names), persistent: true });
+      model.notify({ message: guide ? t('onboarding:perm.opened', names) : t('act.perm.openedSettings', names) });
     } catch {
-      model.notify({ message: t('act.perm.openFailed', { name: p.label, settings: systemSettingsText() }), severity: 'danger', persistent: true });
+      model.notify({ message: t('act.perm.openFailed', { name: p.label, settings: systemSettingsText() }), severity: 'danger' });
     }
   };
   const recheck = async () => {
     const s = await recheckPerms(p.kind);
     if (s === 'granted') model.notify({ message: t('act.perm.granted', { name: p.label, features }), severity: 'success' });
-    else model.notify({ message: s ? t('act.perm.stateNow', { name: p.label, state: stateText(s) }) : t('act.perm.stateUnread', { name: p.label }), severity: 'warning', persistent: true });
+    else model.notify({ message: s ? t('act.perm.stateNow', { name: p.label, state: stateText(s) }) : t('act.perm.stateUnread', { name: p.label }), severity: 'warning' });
   };
   const ask = async () => {
     setAsked(true);
@@ -59,15 +59,15 @@ export function PermissionRow({ p, guide = false }: { p: PermRow; guide?: boolea
     try {
       s = await bridge.permissions.request(p.kind);
     } catch {
-      return model.notify({ message: t('act.perm.cantAsk', { name: p.label, settings: systemSettingsText() }), severity: 'warning', persistent: true });
+      return model.notify({ message: t('act.perm.cantAsk', { name: p.label, settings: systemSettingsText() }), severity: 'warning' });
     } finally {
       setAsking(false);
     }
     await recheckPerms(p.kind);
     if (s === 'granted') model.notify({ message: t('act.perm.granted', { name: p.label, features }), severity: 'success' });
     // Terminal answers only while it runs, and the system lists it under the app only after that.
-    else if (s === 'notDetermined' && p.kind === 'automation') model.notify({ message: t('act.perm.terminalMissing'), severity: 'warning', persistent: true });
-    else if (s === 'notDetermined' && p.kind === 'browserAutomation') model.notify({ message: t('act.perm.browserMissing'), severity: 'warning', persistent: true });
+    else if (s === 'notDetermined' && p.kind === 'automation') model.notify({ message: t('act.perm.terminalMissing'), severity: 'warning' });
+    else if (s === 'notDetermined' && p.kind === 'browserAutomation') model.notify({ message: t('act.perm.browserMissing'), severity: 'warning' });
     // No prompt came up, or it was refused: the switch is in system settings.
     else await openSettings();
   };

@@ -38,7 +38,7 @@ export function useActions(): ObserveActions {
       const back = undo?.(r);
       toast(done, back ? { action: { label: t('common:actions.undo'), onClick: back } } : {});
     } catch (e) {
-      toast(t(`actions.failed.${what}`, { reason: errorText(e) }));
+      toast(t(`actions.failed.${what}`, { reason: errorText(e) }), { severity: 'danger' });
     }
     refresh(key);
   };
@@ -64,7 +64,7 @@ export function useActions(): ObserveActions {
               toast(r.facts > 0 ? t('actions.deletedFacts', { count: r.facts }) : t('actions.deleted'));
               done();
             } catch (err) {
-              toast(t('actions.deleteFailed', { reason: errorText(err) }));
+              toast(t('actions.deleteFailed', { reason: errorText(err) }), { severity: 'danger' });
             }
             dropRecordReads(qc);
           })(),
@@ -103,7 +103,7 @@ export function useActions(): ObserveActions {
         const failed = results.flatMap((r, i) => (r.status === 'rejected' ? [{ type: types[i]!, reason: r.reason as unknown }] : []));
         const names = (list: string[]) => new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(list.map(itemLabel));
         if (failed.length === 0) toast(t('actions.itemsCleared'));
-        else if (failed.length === types.length) toast(t('actions.failed.clear', { reason: errorText(failed[0]!.reason) }));
+        else if (failed.length === types.length) toast(t('actions.failed.clear', { reason: errorText(failed[0]!.reason) }), { severity: 'danger' });
         else
           toast(
             t('actions.clearedSome', {
@@ -111,6 +111,7 @@ export function useActions(): ObserveActions {
               failed: names(failed.map((f) => f.type)),
               reason: errorText(failed[0]!.reason),
             }),
+            { severity: 'danger' },
           );
         refresh(DIAG_STATE_KEY);
       })(),

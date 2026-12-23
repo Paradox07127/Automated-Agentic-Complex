@@ -98,7 +98,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
   const [picking, setPicking] = useState<'files' | 'folder' | null>(null);
   const picker = useRef(0);
 
-  const say = (reason: string) => toast(i18next.t('character:shared.importFailed', { reason }), { severity: 'danger', persistent: true });
+  const say = (reason: string) => toast(i18next.t('character:shared.importFailed', { reason }), { severity: 'danger' });
   const close = () => {
     reads.current++;
     setPhase(null);
@@ -213,7 +213,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
     const done = (desk ? i18next.t('character:importer.madeOnDesk', { made: madeText(made), ta: pronounOf(made.gender) }) : madeText(made)) + lostText(made.lost, made.chains);
     const text = engine ? i18next.t('character:importer.withNext', { made: done, next: i18next.t('character:importer.noEngine', { ta: pronounOf(made.gender) }) }) : done;
     const action = desk ? { label: i18next.t('character:name.show'), onClick: () => showHer(toast) } : to ? { label: switchText(made), onClick: press } : engine ? { label: i18next.t('character:importer.openEngine'), onClick: toEngine } : undefined;
-    toast(text, { severity: made.lost.length + made.chains > 0 ? 'warning' : 'success', persistent: true, action });
+    toast(text, { severity: made.lost.length + made.chains > 0 ? 'warning' : 'success', action });
   };
 
   const run = async (confirm: Confirm, plan: ImportPlan) => {
@@ -317,7 +317,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         if (only) {
           setPhase(null);
           toast(said, n > 0 ? { severity: 'warning' } : undefined);
-          return off ? toast(off, { severity: 'warning', persistent: true }) : undefined;
+          return off ? toast(off, { severity: 'warning' }) : undefined;
         }
         if (n > 0) t.notes.push(detail(name, said));
         if (off) t.notes.push(detail(name, off));
@@ -339,8 +339,8 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         details: [...t.failed, ...t.pending, ...t.notes].join(''),
         lost: lostText(t.lost, t.chains),
       });
-      if (t.failed.length > 0) toast(sum, { severity: 'danger', persistent: true });
-      else if (t.pending.length + t.notes.length + t.lost.length + t.chains > 0) toast(sum, { severity: 'warning', persistent: true });
+      if (t.failed.length > 0) toast(sum, { severity: 'danger' });
+      else if (t.pending.length + t.notes.length + t.lost.length + t.chains > 0) toast(sum, { severity: 'warning' });
       else toast(sum);
     }
     if (dances.length > 0) openDance(held.task, dances);

@@ -327,8 +327,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     void bridge.app.action('open_config').then(
       () => model.notify({ message: t('page.configOpened') }),
       (e: unknown) => {
-        const message = bridgeFailure(e).code === 'not_implemented' ? t('page.configCannotOpen') : t('page.configOpenFailed');
-        model.notify({ message, severity: 'warning' });
+        model.notify(bridgeFailure(e).code === 'not_implemented' ? { message: t('page.configCannotOpen'), severity: 'warning' } : { message: t('page.configOpenFailed'), severity: 'danger' });
       },
     );
 

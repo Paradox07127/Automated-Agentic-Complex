@@ -157,7 +157,7 @@ export async function addFolder(say: (message: string, opts?: Pick<ToastOptions,
       if (!h) say(none);
       return h;
     } catch (e) {
-      say(i18next.t('settings:scope.pickFailed', { reason: bridgeReason(e) }), { severity: 'warning' });
+      say(i18next.t('settings:scope.pickFailed', { reason: bridgeReason(e) }), { severity: 'danger' });
       return null;
     }
   };
@@ -183,7 +183,7 @@ export const appAction = (notify: SettingsModel['notify'], name: AppActionName, 
   getBridge().app.action(name).then(
     () => true,
     (e: unknown) => {
-      notify(bridgeFailure(e).code === 'not_implemented' ? { message: unsupported, severity: 'warning' } : { message: failed(bridgeReason(e)), severity: 'danger', persistent: true });
+      notify(bridgeFailure(e).code === 'not_implemented' ? { message: unsupported, severity: 'warning' } : { message: failed(bridgeReason(e)), severity: 'danger' });
       return false;
     },
   );

@@ -141,7 +141,7 @@ describe('usePackageImport', () => {
     await click(screen.getByRole('button', { name: '开始' }));
     const dialog = await screen.findByRole('dialog', { name: '导入 6 个文件' });
     await click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 0、跳过 4、失败 2；新角色：角色包内容损坏或格式不对，重新导入这个角色包；较新：角色包校验未通过', { severity: 'danger', persistent: true }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 0、跳过 4、失败 2；新角色：角色包内容损坏或格式不对，重新导入这个角色包；较新：角色包校验未通过', { severity: 'danger' }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
@@ -153,7 +153,7 @@ describe('usePackageImport', () => {
     await click(screen.getByRole('button', { name: '开始' }));
     await click(within(await screen.findByRole('dialog', { name: '导入「新角色」' })).getByRole('button', { name: '导入' }));
     await waitFor(() => expect(changed).toHaveBeenCalledWith([]));
-    expect(toast).toHaveBeenCalledWith('成功 0、跳过 0、失败 0、同步待确认 1；新角色：角色库已更新，但没能确认写入磁盘。重启应用后若这次变更不见了，请再导入或删除一次', { severity: 'warning', persistent: true });
+    expect(toast).toHaveBeenCalledWith('成功 0、跳过 0、失败 0、同步待确认 1；新角色：角色库已更新，但没能确认写入磁盘。重启应用后若这次变更不见了，请再导入或删除一次', { severity: 'warning' });
   });
 
   it('names each import the new package could not take in the result', async () => {

@@ -32,7 +32,7 @@ const failedInstall = (reason: string): FirstUse => ({ job: null, note: i18next.
 
 function end(id: string, at: FirstUse): void {
   setFirstUse(id, at);
-  if (!shown.has(id)) toast(`${nameOf(id)!} │ ${at.note}`, { severity: 'danger', persistent: true });
+  if (!shown.has(id)) toast(`${nameOf(id)!} │ ${at.note}`, { severity: 'danger' });
 }
 const installedNotice = (ids: string[]) =>
   toast(i18next.t('settingsGroups:components.firstUse.installed', { title: ids.map(nameOf).join(i18next.t('settings:listSep')) }), { severity: 'success' });
@@ -85,7 +85,7 @@ async function install(id: FirstUseId, save: () => Promise<unknown>): Promise<vo
   for (const [, saved] of ready) await saved();
   await getBridge().supervisor.restart('agentd').then(
     () => installedNotice(ready.map(([x]) => x)),
-    () => toast(i18next.t('settings:model.restartFailed'), { severity: 'danger', persistent: true }),
+    () => toast(i18next.t('settings:model.restartFailed'), { severity: 'danger' }),
   );
   await readInUse();
   for (const [x] of ready) setFirstUse(x, null);
@@ -154,7 +154,7 @@ export async function firstUse<T>(id: FirstUseId, ask: (spec: ConfirmSpec) => vo
 /** Saves config.json rows from any page, and says why when it could not. */
 export async function saveChoice(changes: Vals, what: string): Promise<void> {
   const why = await getBridge().settings.save(changes).then((r) => r.error && saveRefused(r.error), () => i18next.t('settings:api.noNative'));
-  if (why) toast(i18next.t('settings:model.notSaved', { what, reason: why }), { severity: 'danger', persistent: true });
+  if (why) toast(i18next.t('settings:model.notSaved', { what, reason: why }), { severity: 'danger' });
 }
 
 /** Where a first use of `id` is: its line and its control, null with nothing to show. `missing`: the choice is on and the app has no copy. */

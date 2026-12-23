@@ -56,5 +56,5 @@ it('a change the shell refuses keeps the old value and says it was not saved', a
   await waitFor(() => expect(result.current.value('glassAlpha')).toBe(55));
   await act(async () => void result.current.set('glassAlpha', 70));
   expect(result.current.value('glassAlpha')).toBe(55);
-  expect(result.current.toast).toMatchObject({ severity: 'danger', persistent: true });
+  expect(result.current.toast).toMatchObject({ severity: 'danger' });
 });

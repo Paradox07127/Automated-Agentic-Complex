@@ -190,7 +190,7 @@ export function useComponents({ enabled = true }: { enabled?: boolean } = {}) {
     try {
       take(await call());
     } catch (e) {
-      model.notify({ message: t('components.actFailed', { what, error: failure(e).text }), severity: 'danger', persistent: true });
+      model.notify({ message: t('components.actFailed', { what, error: failure(e).text }), severity: 'danger' });
     }
     setBusy(null);
   };
