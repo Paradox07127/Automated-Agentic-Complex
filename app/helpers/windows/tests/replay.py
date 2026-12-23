@@ -590,7 +590,8 @@ def microphone(checks, scratch, desktop):
         heard = helper.event('mic.silence', 10)
         took = time.monotonic() - started
         got = helper.ask('mic.stop', session='q-1')
-        checks.expect(heard == {'session': 'q-1', 'heard': False} and took >= 1.9 and got.get('text') == '',
+        checks.expect(heard == {'session': 'q-1', 'heard': False} and took >= 1.9 and got.get('text') == ''
+                      and not any(e['event'] == 'speech.started' for e in helper.events),
                       'a recording nobody speaks into ends after no_speech_ms', f'event {heard} at {took:.1f} s, stop {got}')
     with session(checks, 'cancelled microphone', **quiet) as helper:
         request = helper.start('mic.start', session='c-1', locale='zh-CN')

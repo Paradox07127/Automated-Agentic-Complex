@@ -333,6 +333,7 @@ REGISTRY = (
           needs_character=True),
     Route("POST", "/speech/cancel", UI, (), action="_speech_cancel", request="speech-cancel-request.json",
           response="ok.json"),
+    Route("POST", "/speech/hold", UI, (), action="_speech_hold", request="speech-hold-request.json", response="ok.json"),
     Route("POST", "/speech/playback", UI, (), action="_speech_playback",
           request="speech-playback-request.json", response="speech-playback.json", neutral=True),
     Route("POST", "/voice/reset", UI, ("main", "onboarding"), action="_voice_reset",

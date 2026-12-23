@@ -92,6 +92,7 @@ class _Speech:
         self.after = None  # the clause before it, which the renderer plays first
         self.state = None  # ready | failed | cancelled once over; cancelled also when a clause_end cut drops it
         self.keep = False  # a clause_end cut lets this stream run to its end whatever the generation
+        self.replaces = self.replaced_by = None  # hold() has the clause spoken again as another speech
 
 
 class _Utterance:
@@ -100,6 +101,7 @@ class _Utterance:
         self.turn_id, self.generation, self.trace_id, self.policy = turn_id, generation, trace_id, policy
         self.clauses = []  # _Speech per clause, in clause_index order
         self.queue = deque()  # clauses not requested yet
+        self.revision, self.base = 1, 0  # spoken_text_revision, and the clauses before its first one
         self.closed = False  # end_utterance: no more clauses come
         self.stopped = None  # why its clauses are no longer requested
         self.cut = False  # a cancel or a newer utterance ended it while the user still heard it or had more to hear
@@ -282,6 +284,7 @@ class SpeechRelay:
         self._wake = threading.Condition(self._lock)  # an utterance got a clause, was ended or stopped
         self._utterance = None  # the latest begin_utterance
         self._utterances = OrderedDict()
+        self._held_until = 0.0  # clock time until which hold() keeps every clause back
         self.clock = clock
         self.generation = None  # agentd's current turn_generation; None compares nothing
         self.on_event = lambda kind, speech_id, attrs: None
@@ -326,7 +329,7 @@ class SpeechRelay:
             speech.text_language, speech.emotion, speech.prepared = text_language, emotion, prepared
             speech.after = utterance.clauses[-1] if utterance.clauses else None
             speech.v2 = {"utterance_id": utterance_id, "clause_id": f"{utterance_id}.c{index}",
-                         "clause_index": index, "spoken_text_revision": 1,
+                         "clause_index": index - utterance.base, "spoken_text_revision": utterance.revision,
                          "voice_profile_id": f"{self.character}.{self.language}.default",
                          "interrupt_policy": utterance.policy,
                          "turn_generation": utterance.generation if utterance.generation is not None else 0,
@@ -343,6 +346,49 @@ class SpeechRelay:
             self._utterances[utterance_id].closed = True
             self._wake.notify_all()
 
+    def hold(self, seconds):
+        """Sends no clause for the next seconds or until release(). What the latest utterance has left, from the clause
+        playing on, is queued to be spoken once more in a new revision: those clauses' clause_ref()s. A later call only
+        holds for longer."""
+        with self._lock:
+            held, self._held_until = self._held() > 0, self.clock() + seconds
+            utterance = self._utterance
+            if held or utterance is None or utterance.stopped is not None:
+                return []
+            clauses, queue = utterance.clauses, utterance.queue
+            # As in _audible: the renderer plays them in order.
+            began = max((n for n, c in enumerate(clauses) if c.began), default=0)
+            first = next((n for n, c in enumerate(clauses) if n >= began and self._playing(c)), len(clauses))
+            if first == len(clauses) and utterance.closed:
+                return []
+            utterance.revision, utterance.base = utterance.revision + 1, first
+            queue.clear()
+            for n, old in enumerate(clauses[first:], first):
+                new = _Speech(old.turn_id, old.generation, old.text, self.clock())
+                new.text_language, new.emotion, new.prepared = old.text_language, old.emotion, old.prepared
+                new.after = clauses[n - 1] if n else None
+                new.v2 = {**old.v2, "clause_index": n - first, "spoken_text_revision": utterance.revision}
+                new.replaces, old.replaced_by = old, new
+                old.interrupted = True
+                self._stop(old, "superseded", [])
+                clauses[n] = new
+                queue.append(new)
+                _remember(self._speeches, new.speech_id, new)
+            if utterance.finished.is_set():
+                utterance.finished = threading.Event()
+                threading.Thread(target=self._work, args=(utterance, None), daemon=True).start()
+            return [self.clause_ref(c.speech_id) for c in clauses[first:]]
+
+    def release(self):
+        """Ends hold()."""
+        with self._lock:
+            self._held_until = 0.0
+            self._wake.notify_all()
+
+    def _held(self):
+        """Seconds hold() still keeps every clause back."""
+        return max(0.0, self._held_until - self.clock())
+
     def cancel_utterance(self, utterance_id, reason="client_cancel", immediate=False):
         """Stop an utterance by its interrupt_policy, or as immediate whatever its policy; what _cut returns."""
         with self._cutting() as stopped:
@@ -352,7 +398,8 @@ class SpeechRelay:
         """Snapshot of the clauses; state is None until over, played None before any receipt."""
         with self._lock:
             return tuple({"clause_index": c.v2["clause_index"], "clause_id": c.v2["clause_id"],
-                          "speech_id": c.speech_id, "text": c.text, "state": c.state, "played": c.played}
+                          "speech_id": c.speech_id, "text": c.text, "state": c.state,
+                          "played": self._played_as(c).played}
                          for c in self._utterances[utterance_id].clauses)
 
     def was_cut(self, utterance_id):
@@ -366,7 +413,7 @@ class SpeechRelay:
         part of an interrupted one, nothing after it."""
         parts = []
         with self._lock:
-            clauses = self._utterances[utterance_id].clauses
+            clauses = [self._played_as(c) for c in self._utterances[utterance_id].clauses]
             for n, clause in enumerate(clauses):
                 # The host plays them in order: one it was playing when a later one began playing was played whole,
                 # though its own end receipt was lost or is still on its way. A later one with no playback proves nothing.
@@ -384,6 +431,20 @@ class SpeechRelay:
                     parts.append(unsounded(clause.text))
         return "".join(parts)
 
+    @staticmethod
+    def _played_as(speech):
+        """The speech whose receipts tell what was heard of the clause: the held one until the repeat has its own."""
+        while speech.played is None and speech.replaces is not None:
+            speech = speech.replaces
+        return speech
+
+    def added_as(self, speech_id):
+        """The speech_id add_clause gave a clause that hold() has spoken again; any other speech_id itself."""
+        speech = self._speeches.get(speech_id)
+        while speech is not None and speech.replaces is not None:
+            speech = speech.replaces
+        return speech_id if speech is None else speech.speech_id
+
     def _v2(self, speech_id):
         """A clause's request fields; {} for another speech_id."""
         speech = self._speeches.get(speech_id)
@@ -396,8 +457,11 @@ class SpeechRelay:
         return self._v2(speech_id).get("clause_id")
 
     def clause_ref(self, speech_id):
-        """{utterance_id, clause_id, spoken_text_revision} of a clause, None when it is no clause."""
-        v2 = self._v2(speech_id)
+        """{utterance_id, clause_id, spoken_text_revision} of a clause as it is spoken last, None when it is no clause."""
+        speech = self._speeches.get(speech_id)
+        while speech is not None and speech.replaced_by is not None:
+            speech = speech.replaced_by
+        v2 = speech and speech.v2
         return {key: v2[key] for key in ("utterance_id", "clause_id", "spoken_text_revision")} if v2 else None
 
     def _cut(self, utterance, reason, stopped, immediate=False):
@@ -462,24 +526,25 @@ class SpeechRelay:
             elif utterance.stopped is not None:
                 utterance.waits_on = before
                 break
-        grouped = ENGINE_INFO[self.engine.provider].breeze
+        grouped, finished = ENGINE_INFO[self.engine.provider].breeze, utterance.finished
         try:
             while True:
                 with self._wake:
-                    while not utterance.queue and not utterance.closed and utterance.stopped is None:
-                        self._wake.wait()
+                    while utterance.stopped is None and (self._held() if utterance.queue else not utterance.closed):
+                        self._wake.wait(self._held() if utterance.queue else None)
                     if utterance.stopped is not None or not utterance.queue:
+                        finished.set()  # under the lock: hold() starts another worker once it is set
                         break
                     group = self._group(utterance) if grouped else [utterance.queue[0]]
                     if not group:
-                        break
+                        continue
                     speech = self._current = utterance.queue.popleft()
                 if grouped:
                     self._run_group(utterance, group)
                 else:
                     self._run(speech)
         finally:
-            utterance.finished.set()
+            finished.set()
 
     def cancel(self, reason="client_cancel", immediate=False):
         """Cancel the utterance or speech playing now, an utterance as cancel_utterance does: the speech_id cut (True
@@ -542,6 +607,8 @@ class SpeechRelay:
             speech.played, speech.receipt_at = state, self.clock()
             speech.played_samples = round(sample * SAMPLE_RATE / rate)
             speech.began = speech.began or state in PLAYING or speech.played_samples > 0
+            if speech.replaced_by is not None and not self._utterances[speech.v2["utterance_id"]].cut:
+                return False, "superseded"
             return True, None
 
     def heard(self, speech_id):
@@ -608,6 +675,8 @@ class SpeechRelay:
             speech = self._speeches.get(speech_id)
             if speech is None:
                 return "unknown"
+            if speech.replaced_by is not None:  # the renderer stopped it for the hold, not for good
+                return "ended"
             if speech.v2 is not None:
                 utterance = self._utterances[speech.v2["utterance_id"]]
                 live = not speech.done.is_set() or any(self._playing(c) for c in utterance.clauses) \
@@ -730,19 +799,19 @@ class SpeechRelay:
 
     def _group(self, utterance):
         """Holding the lock, for a Breeze voice: the clauses from the head of the queue to request together, [] once the
-        utterance was stopped. The first goes alone; later ones wait while more than PACE_S of audio is still to
-        play."""
+        utterance was stopped or hold() keeps them back. The first goes alone; later ones wait while more than PACE_S of
+        audio is still to play."""
         queue = utterance.queue
         if queue[0] is utterance.clauses[0]:
             return [queue[0]]
-        while utterance.stopped is None and not utterance.closed and queue \
+        while utterance.stopped is None and not utterance.closed and queue and not self._held() \
                 and len(self._run_of(queue)) == len(queue):
             ahead = max((c.playback_end for c in utterance.clauses if c.playback_end is not None),
                         default=0) - self.clock()
             if ahead <= pacing.PACE_S:
                 break
             self._wake.wait(ahead - pacing.PACE_S)
-        return self._run_of(queue) if utterance.stopped is None and queue else []
+        return self._run_of(queue) if utterance.stopped is None and queue and not self._held() else []
 
     def _run_of(self, queue):
         """The queued clauses from the head on that can share one request: the same emotion and text language, no

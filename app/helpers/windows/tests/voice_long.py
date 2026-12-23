@@ -80,6 +80,8 @@ def without_preview(checks, wav):
         partials = [e for e in helper.events if e['event'] == 'speech.partial']
         checks.expect(ended == {'session': 'chat', 'heard': True} and all(word in text for word in FIRST[2]) and not partials,
                       'without live_preview mic.stop answers the sentence and no speech.partial comes', f'{ascii(text)}, {len(partials)} partials')
+        started = [e['data'] for e in helper.events if e['event'] == 'speech.started']
+        checks.expect(started == [{'session': 'chat'}], 'one speech.started tells the first speech', started)
 
 
 def main():

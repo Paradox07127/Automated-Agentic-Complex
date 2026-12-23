@@ -127,6 +127,10 @@ class SpeechMixin:
         self.server._dropped(voiced)
         self.json(202, {"ok": True})
 
+    def _speech_hold(self, body):
+        self.server.hold_speech(body["on"])
+        self.json(200, {"ok": True})
+
     def _speech_playback(self, body):
         if self.server.speech is None:
             return self.json(503, {"error": "no_speech"})

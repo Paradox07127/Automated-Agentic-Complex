@@ -518,10 +518,15 @@ HRESULT open_capture(IMMDeviceEnumerator* devices, const std::string& asked, HAN
     return hr;
 }
 
+std::wstring test_wav() {
+    std::wstring path(32768, L'\0');
+    path.resize(GetEnvironmentVariableW(L"AC_HELPER_MIC_WAV", path.data(), static_cast<DWORD>(path.size())));
+    return path;
+}
+
 // Reopens the input after a change or a loss. All WASAPI calls stay on this thread.
 void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
-    std::wstring wav(32768, L'\0');
-    wav.resize(GetEnvironmentVariableW(L"AC_HELPER_MIC_WAV", wav.data(), static_cast<DWORD>(wav.size())));
+    std::wstring wav = test_wav();
     if (!wav.empty()) return play_wav(std::move(s), std::move(opened), wav);
     Com com;
     ComPtr<IMMDeviceEnumerator> devices;
@@ -670,6 +675,7 @@ void send_silence(Session& s, const Segments& segments) {
 void hear(std::shared_ptr<Session> s) {
     Segments& segments = *s->segments;
     std::string said;
+    bool started = false;  // speech.started went out
     ULONGLONG decoded = 0, sampled = GetTickCount64();  // sampled: when samples last came
     std::vector<float> audio;  // swapped with the session's, so both keep their capacity
     while (WaitForSingleObject(s->done.Get(), kVadMs) == WAIT_TIMEOUT) {
@@ -690,6 +696,10 @@ void hear(std::shared_ptr<Session> s) {
         }
         if (!audio.empty()) {
             segments.feed(audio.data(), audio.size());
+            if (segments.heard() && !started) {
+                started = true;
+                send_event("speech.started", json::object({{"session", json::str(s->id)}}), s->live);
+            }
             send_silence(*s, segments);
         }
         if (audio.empty() || !s->preview) continue;
@@ -1004,7 +1014,13 @@ static Outcome audio_devices(EDataFlow flow) {
     return success(std::move(result));
 }
 
-Outcome mic_devices(const json::Value&) { return audio_devices(eCapture); }
+Outcome mic_devices(const json::Value&) {
+    if (test_wav().empty()) return audio_devices(eCapture);
+    json::Value wav = json::object({{"id", json::str("wav")}, {"name", json::str("AC_HELPER_MIC_WAV")}, {"default", json::boolean(true)}});
+    json::Value list = json::array();
+    list.push(std::move(wav));
+    return success(json::object({{"devices", std::move(list)}}));
+}
 
 Outcome audio_outputs(const json::Value&) { return audio_devices(eRender); }
 

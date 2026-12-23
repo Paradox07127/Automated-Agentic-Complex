@@ -289,6 +289,26 @@ class UtteranceTest(unittest.TestCase):
         self.assertEqual(self.states(relay, utterance_id, 3), ["ready"] * 3)
         self.assertEqual([c["text"] for c in relay.utterance(utterance_id)], texts)
 
+    def test_a_hold_nobody_ends_is_over_by_itself_and_a_line_still_written_goes_on_in_its_new_revision(self):
+        tts, relay, release = self.held(1)
+        utterance_id = relay.begin_utterance("line-1", generation=7, trace_id=TRACE)
+        ids = [relay.add_clause(utterance_id, text) for text in ("第一句。", "第二句。")]
+        self.assertTrue(wait_for(lambda: len(tts.bodies) == 2))
+        relay.receipt(ids[0], "started", 0, 48000)
+        relay.receipt(ids[0], "ended", 89600, 48000)
+        refs = relay.hold(0.4)
+        self.assertEqual([(r["clause_id"], r["spoken_text_revision"]) for r in refs], [(f"{utterance_id}.c1", 2)])
+        self.assertEqual(relay.hold(0.4), [])  # asked again: only longer
+        relay.add_clause(utterance_id, "第三句。")
+        relay.end_utterance(utterance_id)
+        release.set()
+        self.assertFalse(wait_for(lambda: len(tts.bodies) > 2, 0.2))
+        self.assertEqual(self.states(relay, utterance_id, 3), ["ready"] * 3)
+        self.assertEqual([(b["clause_id"], b["clause_index"], b["spoken_text_revision"]) for _, b in tts.bodies[2:]],
+                         [(f"{utterance_id}.c1", 0, 2), (f"{utterance_id}.c2", 1, 2)])
+        for stream in self.streams(self.collect(relay, 4)).values():
+            self.assertIsNone(c2.check([json.dumps(line) for line in stream]))
+
     def test_a_chinese_voice_is_sent_the_spoken_text_and_keeps_the_written_one(self):
         tts, relay = self.relay()
         utterance_id, _ = self.spoken(relay, ["打开了Chrome，", "有3个新的PR。"])

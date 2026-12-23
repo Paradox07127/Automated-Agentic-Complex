@@ -358,6 +358,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.stage_times = StageTimes()
         self._turn_trace = None
         self._speech_traces = OrderedDict()
+        self._clause_intents = OrderedDict()  # by clause_id: the event told of it
         self._early_speech = OrderedDict()
         self._speech_trace_lock = threading.Lock()
         self.muted = False
