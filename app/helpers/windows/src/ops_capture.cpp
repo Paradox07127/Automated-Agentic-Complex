@@ -679,11 +679,10 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
             Closing older{newest};
             newest = next;
         }
-        bool resized = false;
+        bool grew = false;
         if (newest) {
             Closing frame_closing{newest};
             ABI::Windows::Graphics::SizeInt32 content{};
-            bool grew = false;
             HRESULT hr = S_OK;
             if (!stage(*d3d, newest.Get(), staging, content, grew, hr, &scaler).empty() && !grew) return failed(hr);
             fresh = !grew;
@@ -693,13 +692,15 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
                 captured_at = win32::unix_seconds(now);
                 captured = std::chrono::steady_clock::now();
             }
-            resized = grew || content.Width != size.Width || content.Height != size.Height;
             size = content;
         }
-        // The pool's buffers keep the size they were made with; a resized window gets buffers of its new size.
-        if (resized) {
-            HRESULT hr = capture->pool->Recreate(d3d->direct3d.Get(), kFrameFormat, 2, size);
-            if (FAILED(hr)) return failed(hr);
+        // A window that stays still gives no frame after the pool's Recreate; a new capture always starts with one.
+        if (grew) {
+            HRESULT hr = S_OK;
+            if (!open_capture(*d3d, item.Get(), size, 2, [s] { wake(*s); }, capture.emplace(), hr).empty() ||
+                FAILED(hr = capture->session->StartCapture())) {
+                return IsWindow(s->hwnd) ? failed(hr) : stream_ended(s, "window_gone");
+            }
         }
         const auto now = std::chrono::steady_clock::now();
         if (fresh && s->live && (!sent_any || now >= due)) {
