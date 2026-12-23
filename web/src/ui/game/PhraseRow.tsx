@@ -1,17 +1,12 @@
 import { MoreKey } from './MoreKey';
 import styles from './PhraseRow.module.css';
 
-/** 口头禅胶囊（角色 › 设定 .cr-pp）：38 高白胶囊，台词、竖线后的触发时机、行尾「···」；add 款是描边的「＋ 添加」整行键。 */
+/** 口头禅胶囊（角色 › 设定 .cr-pp） */
 export interface PhraseRowProps {
-  /** 台词；add 款是键上的字 */
   text: string;
-  /** 触发时机 */
   when?: string;
-  /** 行尾「···」 */
   onMore?: () => void;
-  /** 「＋ 添加口头禅」那一行 */
   add?: boolean;
-  /** add 款按下 */
   onAdd?: () => void;
 }
 

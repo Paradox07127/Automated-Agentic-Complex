@@ -2,11 +2,9 @@ import { useRef, useState } from 'react';
 import { ContextMenu, type MenuItem } from '../Menu';
 import { MoreKey } from './MoreKey';
 
-/** 行尾「···」（.g-more）：没有底板的粗体三点（MoreKey 的 bar 款），按下在它下面开菜单；放在深色条（面板头 bar）的右端，跟随所在条的字色和字号。 */
+/** 行尾「···」（.g-more） */
 export interface MoreMenuProps {
-  /** 读屏名称和菜单名 */
   label: string;
-  /** 菜单项 */
   items: MenuItem[];
 }
 

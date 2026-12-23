@@ -2,48 +2,38 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, ty
 import { useTranslation } from 'react-i18next';
 import '../../i18n';
 import { placePopup, usePopupLayer } from '../popup';
-import { useControlled } from '../useControlled';
 import styles from './Stepper.module.css';
 
 /** More values than this: the value between the arrows opens a list of them all. */
 const MENU_OVER = 6;
 const LIST_MAX = 260;
+/** How far Shift and an arrow go on a number. */
+const BIG = 10;
 
-/** 步进器 ◀ 值 ▶：下面一排位置刻度（当前黄、默认值上方白刻痕）；值超过 6 个时中间的值点开下拉列表。←→ 换值。给 min / max / step 是数字款：中间的数可以直接输入。 */
+/** 步进器 ◀ 值 ▶ */
 export type StepperProps = StepperListProps | StepperNumberProps;
 
 export interface StepperListProps {
-  /** 读屏名称 */
   label: string;
-  /** 取值，按顺序 */
   options: Array<{ value: string; label: string }>;
-  /** 当前值 */
   value: string;
-  /** 默认值：刻度上标出，列表里写「默认」 */
   defaultValue?: string;
   disabled?: boolean;
-  /** 紧凑款：矮一号、窄一号 */
   compact?: boolean;
-  onChange?: (value: string) => void;
+  onChange: (value: string) => void;
 }
 
-/** 数字款 ◀ 数 ▶：箭头 ±step（Shift ±big），中间的数可以直接输入（回车或离开时提交），↑↓ 同箭头；超出的值收到 min–max。 */
+/** 数字款 ◀ 数 ▶ */
 export interface StepperNumberProps {
-  /** 读屏名称；两个箭头是「减少」「增加」 */
   label: string;
   value: number;
   min: number;
   max: number;
-  step: number;
-  /** Shift 加箭头一次走多少，默认 step */
-  big?: number;
-  /** 和包里的不一样：黄框黄字 */
   changed?: boolean;
   disabled?: boolean;
-  /** 禁用时悬停说的原因 */
   disabledReason?: string;
   compact?: boolean;
-  onChange?: (value: number) => void;
+  onChange: (value: number) => void;
 }
 
 function Chev({ left }: { left?: boolean }) {
@@ -60,26 +50,23 @@ export function Stepper(p: StepperProps): ReactElement {
   return 'min' in p ? <NumberStepper {...p} /> : <ListStepper {...p} />;
 }
 
-function NumberStepper({ label, value, min, max, step, big = step, changed, disabled, disabledReason, compact, onChange }: StepperNumberProps) {
+function NumberStepper({ label, value, min, max, changed, disabled, disabledReason, compact, onChange }: StepperNumberProps) {
   const { t } = useTranslation('game');
   const [text, setText] = useState<string | null>(null);
   const put = (v: number) => {
-    const next = Math.min(max, Math.max(min, Number((Math.round(v / step) * step).toFixed(0))));
-    if (next !== value) onChange?.(next);
+    const next = Math.min(max, Math.max(min, Math.round(v)));
+    if (next !== value) onChange(next);
   };
   const commit = () => {
     if (text === null) return;
     setText(null);
-    // Typed back as it was, the value changes nothing, not even onto the grid.
-    if (text === String(value)) return;
-    const n = Number(text);
-    if (text.trim() !== '' && Number.isFinite(n)) put(n);
+    // Typed back as it was, the value changes nothing.
+    if (text && text !== String(value)) put(Number(text));
   };
-  // A typed value can sit off the grid: round toward `dir` so the first step lands on the next grid point that way.
+  // A typed value can have a fraction: the first step lands on the next whole number that way.
   const by = (dir: number) => (e: PressEvent | KeyboardEvent) => {
-    const from = text !== null && text.trim() !== '' && Number.isFinite(Number(text)) ? Number(text) : value;
-    const k = Number(((from + dir * (e.shiftKey ? big : step)) / step).toFixed(6));
-    put((dir > 0 ? Math.floor(k) : Math.ceil(k)) * step);
+    const to = (text ? Number(text) : value) + dir * (e.shiftKey ? BIG : 1);
+    put(dir > 0 ? Math.floor(to) : Math.ceil(to));
   };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') commit();
@@ -101,7 +88,6 @@ function NumberStepper({ label, value, min, max, step, big = step, changed, disa
           inputMode="decimal"
           min={min}
           max={max}
-          step={step}
           aria-label={label}
           value={text ?? String(value)}
           disabled={disabled}
@@ -117,13 +103,12 @@ function NumberStepper({ label, value, min, max, step, big = step, changed, disa
   );
 }
 
-function ListStepper({ label, options, value, defaultValue, disabled, compact, onChange }: StepperListProps) {
+function ListStepper({ label, options, value: current, defaultValue, disabled, compact, onChange }: StepperListProps) {
   const { t } = useTranslation('game');
-  const [current, setCurrent] = useControlled(value, onChange);
   const i = options.findIndex((o) => o.value === current);
   const menu = options.length > MENU_OVER;
-  const [openState, setOpen] = useState(false);
-  const open = menu && openState;
+  const [open, setOpen] = useState(false);
+  if (open && (disabled || !menu)) setOpen(false);
   const [active, setActive] = useState(Math.max(0, i));
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -140,22 +125,15 @@ function ListStepper({ label, options, value, defaultValue, disabled, compact, o
   const { inline, layer, ready, portal } = usePopupLayer(open, root, place);
 
   useEffect(() => {
-    if (!openState) return;
+    if (!open) return;
+    list.current?.focus();
     const away = (e: MouseEvent) => {
       const t = e.target as Node;
       if (!root.current?.contains(t) && !list.current?.contains(t)) setOpen(false);
     };
     document.addEventListener('mousedown', away);
     return () => document.removeEventListener('mousedown', away);
-  }, [openState]);
-
-  useEffect(() => {
-    if (openState) list.current?.focus();
-  }, [openState]);
-
-  useEffect(() => {
-    if (disabled) setOpen(false);
-  }, [disabled]);
+  }, [open]);
 
   useEffect(() => {
     // Only once placed: before that the list sits at the page's foot, and revealing it would scroll the page.
@@ -165,14 +143,13 @@ function ListStepper({ label, options, value, defaultValue, disabled, compact, o
   const go = (k: number) => {
     const o = options[k];
     if (!o || disabled) return;
-    if (o.value !== current) setCurrent(o.value);
+    if (o.value !== current) onChange(o.value);
   };
-  const close = (focus: boolean) => {
+  const close = () => {
     setOpen(false);
-    if (focus) trigger.current?.focus();
+    trigger.current?.focus();
   };
   const show = () => {
-    if (disabled) return;
     setActive(Math.max(0, i));
     setOpen(true);
   };
@@ -194,15 +171,15 @@ function ListStepper({ label, options, value, defaultValue, disabled, compact, o
     const move: Record<string, number> = { ArrowDown: Math.min(last, active + 1), ArrowUp: Math.max(0, active - 1), Home: 0, End: last };
     if (e.key in move) {
       e.preventDefault();
-      setActive(move[e.key] ?? active);
+      setActive(move[e.key]!);
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       go(active);
-      close(true);
+      close();
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      close(true);
+      close();
     } else if (e.key === 'Tab') {
       trigger.current?.focus();
       if (e.shiftKey) e.preventDefault();
@@ -227,7 +204,7 @@ function ListStepper({ label, options, value, defaultValue, disabled, compact, o
               aria-controls={open ? `${id}-list` : undefined}
               aria-label={t('stepper.value', { label, value: text(options[i]) })}
               disabled={disabled}
-              onClick={() => (openState ? close(false) : show())}
+              onClick={() => (open ? setOpen(false) : show())}
               onKeyDown={onTriggerKey}
             >
               <span className={styles.text}>{text(options[i])}</span>
@@ -274,7 +251,7 @@ function ListStepper({ label, options, value, defaultValue, disabled, compact, o
                 onMouseEnter={() => setActive(k)}
                 onClick={() => {
                   go(k);
-                  close(true);
+                  close();
                 }}
               >
                 <span className={styles.ix} aria-hidden="true">

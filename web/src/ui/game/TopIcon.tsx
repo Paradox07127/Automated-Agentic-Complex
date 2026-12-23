@@ -4,15 +4,12 @@ import { placeAt, useClipHover, type Box } from './WatchKey';
 import keyStyles from './WatchKey.module.css';
 import styles from './TopIcon.module.css';
 
-/** 表盘左上的平放图标：图标在上，底下一道灰条；悬停时图标微微放大、灰条亮起、影子往右下拉长。 */
+/** 表盘左上的平放图标 */
 export interface TopIconProps {
-  /** 在舞台上的位置和大小 */
   box: Box;
   icon: IconName;
   label: string;
-  /** 右上角的红点；它的意思写进 label */
   dot?: boolean;
-  /** 手表进场动画驱动的 data-g */
   g?: string;
   onClick: () => void;
 }

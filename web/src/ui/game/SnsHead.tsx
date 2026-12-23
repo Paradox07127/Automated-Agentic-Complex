@@ -1,13 +1,10 @@
 import type { ReactNode } from 'react';
 import styles from './SnsHead.module.css';
 
-/** 好友沟通的标题带（.c-hd）：深灰板加浅色细边、上两角圆，左端斜纹，名字和一行灰字，右侧灰块（斜切引头、点阵、人形图标）和浅色端板，端板上是黑色圆钮（放菜单）；带下挂品红、黄、青三段线。没有游戏贴图时只有板、字和三段线。 */
+/** 好友沟通的标题带（.c-hd） */
 export interface SnsHeadProps {
-  /** 名字（话题名） */
   title: string;
-  /** 名字后的一行灰字 */
   meta: string;
-  /** 端板上的圆钮，一般是 MoreMenu */
   menu: ReactNode;
 }
 

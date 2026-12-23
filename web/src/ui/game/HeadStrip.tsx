@@ -10,39 +10,27 @@ import styles from './HeadStrip.module.css';
 export interface HeadStripHead {
   id: string;
   name: string;
-  /** 头像图地址 */
   head?: string | undefined;
-  /** 在用（在桌面上）：右上角挂编队标 */
   inUse?: boolean;
-  /** 角色包损坏：灰头像加橙色「!」，不能选 */
   damaged?: boolean;
-  /** 读屏名称，默认名字 */
   ariaLabel?: string;
 }
 
-/** 一排圆头像（顶栏中间，46 px 头像）：不写名字；当前那位全亮、2 px 白圈、底下黄线，其余压暗、细白圈；在用的那位右上角挂编队标；切换目标转圈，切换中谁都不能点；角色未运行、导入中只能看不能换；放不下时左右滑动、被截的一端渐隐；可在末尾加一个虚线圈添加位。 */
+/** 一排圆头像（顶栏中间，46 px 头像） */
 export interface HeadStripProps {
-  /** 整排的读屏名称 */
   label: string;
   heads: HeadStripHead[];
   /** 当前那位；空串或 null 是还没选人（这时未运行也能选） */
   current: string | null;
-  /** 正在切换到的那位 */
   pending?: string | null;
-  /** 角色没在运行：不能换人 */
   offline?: boolean;
-  /** 正在导入角色包：不能换人 */
   importing?: boolean;
-  /** 页签式：当前那位是选中的页签，← → Home End 换人；否则是一组按钮，当前那位 aria-current */
   tabs?: boolean;
   /** Q / E 前后换人，跳过不能选的；输入框里、弹层开着时不响应 */
   keys?: boolean;
   onPick: (id: string) => void;
-  /** 右键某个头像 */
   onMenu?: (id: string, at: { x: number; y: number }) => void;
-  /** 末尾的添加位；disabled 时悬停提示是 reason */
   add?: { label: string; onClick: () => void; disabled?: boolean; reason?: string | undefined };
-  /** 整排的元素，给在它上面播的动效 */
   listRef?: RefObject<HTMLDivElement | null>;
 }
 
@@ -84,20 +72,15 @@ function useSideScroll(row: RefObject<HTMLDivElement | null>) {
       e.stopPropagation();
       e.preventDefault();
     };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    el.addEventListener('pointerdown', down);
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
-    el.addEventListener('click', click, true);
-    return () => {
-      el.removeEventListener('wheel', onWheel);
-      el.removeEventListener('pointerdown', down);
-      el.removeEventListener('pointermove', move);
-      el.removeEventListener('pointerup', up);
-      el.removeEventListener('pointercancel', up);
-      el.removeEventListener('click', click, true);
-    };
+    const off = new AbortController();
+    const { signal } = off;
+    el.addEventListener('wheel', onWheel, { passive: false, signal });
+    el.addEventListener('pointerdown', down, { signal });
+    el.addEventListener('pointermove', move, { signal });
+    el.addEventListener('pointerup', up, { signal });
+    el.addEventListener('pointercancel', up, { signal });
+    el.addEventListener('click', click, { capture: true, signal });
+    return () => off.abort();
   }, [row]);
 }
 
@@ -122,17 +105,14 @@ function useFadeEnds(row: RefObject<HTMLDivElement | null>, count: number) {
       setEnds(start && end ? 'both' : start ? 'start' : end ? 'end' : undefined);
     };
     read();
-    const ro =
-      typeof ResizeObserver === 'undefined'
-        ? null
-        : new ResizeObserver(() => {
-            revealCurrent(el);
-            read();
-          });
-    ro?.observe(el);
+    const ro = new ResizeObserver(() => {
+      revealCurrent(el);
+      read();
+    });
+    ro.observe(el);
     el.addEventListener('scroll', read, { passive: true });
     return () => {
-      ro?.disconnect();
+      ro.disconnect();
       el.removeEventListener('scroll', read);
     };
   }, [row, count]);
@@ -144,11 +124,11 @@ function useFadeEnds(row: RefObject<HTMLDivElement | null>, count: number) {
 export function headState(h: Pick<HeadStripHead, 'id' | 'name' | 'damaged'>, p: Pick<HeadStripProps, 'current' | 'pending' | 'offline' | 'importing'>, t: TFunction<'game'>) {
   const on = h.id === p.current;
   const choosing = !p.current;
-  const pending = p.pending ?? null;
+  const pending = p.pending != null;
   return {
     on,
-    disabled: h.damaged === true || pending != null || (((p.offline === true && !choosing) || p.importing === true) && !on),
-    title: h.damaged ? t('headStrip.damaged') : pending != null ? t('headStrip.switching') : on ? t('headStrip.current', { name: h.name })
+    disabled: h.damaged === true || pending || (((p.offline === true && !choosing) || p.importing === true) && !on),
+    title: h.damaged ? t('headStrip.damaged') : pending ? t('headStrip.switching') : on ? t('headStrip.current', { name: h.name })
       : p.offline && !choosing ? t('headStrip.notRunning') : p.importing ? t('headStrip.importing') : t('headStrip.switchTo', { name: h.name }),
   };
 }
@@ -159,7 +139,6 @@ export function HeadStrip(p: HeadStripProps) {
   const rowRef = p.listRef ?? ownRow;
   useSideScroll(rowRef);
   const ends = useFadeEnds(rowRef, p.heads.length + (p.add ? 1 : 0));
-  const pending = p.pending ?? null;
   const states = p.heads.map((h) => headState(h, p, t));
 
   // The current head stays in view when the row scrolls.
@@ -168,8 +147,9 @@ export function HeadStrip(p: HeadStripProps) {
     if (rowRef.current) revealCurrent(rowRef.current);
   }, [p.current, ids]);
 
-  const latest = useRef({ heads: p.heads, states, current: p.current, onPick: p.onPick });
-  latest.current = { heads: p.heads, states, current: p.current, onPick: p.onPick };
+  const now = { heads: p.heads, states, current: p.current, onPick: p.onPick };
+  const latest = useRef(now);
+  latest.current = now;
   useEffect(() => {
     if (!p.keys) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -196,14 +176,13 @@ export function HeadStrip(p: HeadStripProps) {
   const at = p.heads.findIndex((h) => h.id === p.current);
   const enabled = states.flatMap((s, i) => (s.disabled ? [] : [i]));
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (!(e.target as Element).closest('[data-head]')) return;
+    if (!p.tabs || !(e.target as Element).closest('[data-head]')) return;
     const after = enabled.find((i) => i > at) ?? enabled[0];
     const before = enabled.findLast((i) => i < at) ?? enabled.at(-1);
-    const step: Record<string, number | undefined> = { ArrowRight: after, ArrowLeft: before, Home: enabled[0], End: enabled.at(-1) };
-    if (!p.tabs || !Object.hasOwn(step, e.key)) return;
+    const j = { ArrowRight: after, ArrowLeft: before, Home: enabled[0], End: enabled.at(-1) }[e.key];
+    if (j === undefined) return;
     e.preventDefault();
-    const j = step[e.key];
-    if (j === undefined || j === at) return;
+    if (j === at) return;
     p.onPick(p.heads[j]!.id);
     rowRef.current?.querySelectorAll<HTMLElement>('[data-head]')[j]?.focus();
   };
@@ -227,7 +206,7 @@ export function HeadStrip(p: HeadStripProps) {
             title={s.title}
             data-current={s.on || undefined}
             data-in-use={h.inUse || undefined}
-            data-pending={pending === h.id || undefined}
+            data-pending={p.pending === h.id || undefined}
             data-damaged={h.damaged || undefined}
             disabled={s.disabled}
             onClick={() => !s.on && p.onPick(h.id)}
@@ -242,7 +221,7 @@ export function HeadStrip(p: HeadStripProps) {
             <span className={styles.face}>
               <CharacterArt src={h.head} name={h.name} kind="head" w={46} h={46} />
             </span>
-            {pending === h.id && <span className={styles.spin} aria-hidden="true" />}
+            {p.pending === h.id && <span className={styles.spin} aria-hidden="true" />}
             {h.inUse && (
               <span className={styles.mark} data-mark="in-use" aria-hidden="true">
                 <FormationMark />

@@ -1,11 +1,9 @@
 import type { ReactNode } from 'react';
 import styles from './PickBar.module.css';
 
-/** 多选时列表上方的深色条（.cr-multi）：左边「已选 N 个」（数字黄、粗），右边一组键（全选、取消选择、删除所选）。 */
+/** 多选时列表上方的深色条（.cr-multi） */
 export interface PickBarProps {
-  /** 读屏名称 */
   label: string;
-  /** 「已选 N 个」；数字包在 <b> 里 */
   count: ReactNode;
   actions: ReactNode;
 }
@@ -20,7 +18,7 @@ export function PickBar({ label, count, actions }: PickBarProps) {
   );
 }
 
-/** 多选行左格里的勾选框（.cr-ck）：14 px 白框；选上是游戏的勾（icon_common_select），配 DarkRow 的选中态；locked 是勾不上的行，框转淡。 */
+/** 多选行左格里的勾选框（.cr-ck） */
 export interface PickBoxProps {
   picked: boolean;
   locked?: boolean;

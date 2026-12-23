@@ -8,32 +8,22 @@ import { MicroLabel } from './Marks';
 import { StateStrip } from './StateStrip';
 import styles from './StationCard.module.css';
 
-/** 工位卡（游戏设备面板缩小版）：顶上编号 + 微型英文 + 细线；左边深色斜纹图标块（两个主题都深）；名字、大数和单位；副行；底边 StateStrip。可点，选中是黄外框加顶边黄条从左长出；往右下投影。 */
+/** 工位卡（游戏设备面板缩小版） */
 export interface StationCardProps {
-  /** 编号：01 */
   no: string;
-  /** 编号后的微型英文：OBSERVE */
   micro: string;
   icon: IconName;
   name: string;
   /** 大数；没有时写「—」 */
   value: ReactNode;
-  /** 大数后的小号单位（「/40」） */
   unit?: string;
-  /** 大数后的一句小字（「今天理解」）或计量条 */
   note?: ReactNode;
-  /** 副行：最近几次结果、她认为你在… */
   sub?: ReactNode;
-  /** 底边状态（domain/status.ts 的键） */
   state: VisualStateKey;
-  /** 改写底边的状态词 */
   stateLabel?: string;
-  /** 底边的一句原因 */
   why?: string;
   selected?: boolean;
-  /** 在一排工位卡（role=tablist）里：写 role=tab、aria-selected；否则是按钮、aria-pressed */
   tab?: boolean;
-  /** 紧凑款：矮一档，小图标块、小一号的大数 */
   compact?: boolean;
   onSelect: () => void;
 }

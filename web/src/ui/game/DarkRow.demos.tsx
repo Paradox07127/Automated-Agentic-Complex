@@ -35,6 +35,6 @@ export const DarkRowDemos: Array<{ name: string; props: DarkRowProps }> = [
   { name: 'motion-on', props: { kind: 'motion', title: '伸懒腰', tag: <Pill>自带</Pill>, meta: '待机', len: '4.0 s', selected: true, onPress: () => undefined } },
   { name: 'motion', props: { kind: 'motion', title: '元气招手', tag: <Pill tone="info">导入</Pill>, meta: '反应', chips: [{ label: '表情' }, { label: '相机' }], len: '2.8 s', onPress: () => undefined } },
   { name: 'dance-queued', props: { kind: 'dance', title: '晴天小调', chips: [{ label: '镜头' }, { label: '音乐' }, { label: '口型' }], len: '2:58', queue: 1, selected: true, onPress: () => undefined } },
-  { name: 'dance-add-off', props: { kind: 'dance', title: '回旋木马', chips: [{ label: '音乐' }], len: '4:10', onAdd: () => undefined, addLabel: '加进演出列表', addDisabled: true, addDisabledReason: '角色没在桌面上，回到桌面后才能排演出列表', onPress: () => undefined } },
+  { name: 'dance-add-off', props: { kind: 'dance', title: '回旋木马', chips: [{ label: '音乐' }], len: '4:10', onAdd: () => undefined, addLabel: '加进演出列表', addOff: '角色没在桌面上，回到桌面后才能排演出列表', onPress: () => undefined } },
   { name: 'dance', props: { kind: 'dance', title: '夏日祭', chips: [{ label: '镜头' }, { label: '缺少音乐', off: true }], len: '1:55', onAdd: () => undefined, addLabel: '加进演出列表', onPress: () => undefined } },
 ];

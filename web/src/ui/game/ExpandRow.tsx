@@ -1,42 +1,29 @@
-import { createContext, useContext, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { createContext, useContext, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { useExitFade } from '../overlay';
 import styles from './ExpandRow.module.css';
 
-/**
- * 可展开行：整行是开合键，左端旋转箭头；Enter / 空格切换，→ 展开，← 收起，Esc 不管。出错红底红左条、在跑蓝左条、选中黄左条。
- * 开合不记。行尾的操作不跟着开合。
- */
+/** 可展开行 */
 export interface ExpandRowProps {
-  /** 行内容；在 GameTable 里是按列排好的格子 */
   children: ReactNode;
   /** 展开体；没有就是一行普通行，不能点开 */
   body?: ReactNode;
-  /** 行尾操作（「生成记录 ›」、⋯），不跟着开合 */
   end?: ReactNode;
-  /** 受控的开合 */
   open?: boolean;
   onToggle?: (open: boolean) => void;
-  /** 点了这一行（有没有展开体都算），开合之前 */
   onActivate?: () => void;
-  /** fail：红底红左条；run：蓝左条 */
   tone?: 'fail' | 'run';
-  /** 选中：黄左条 */
   selected?: boolean;
 }
 
 /** Set by GameTable: its rows lay their cells on the table's columns. */
 export const InTable = createContext(false);
 
-export function ExpandRow({ children, body, end, open: openProp, onToggle, onActivate, tone, selected }: ExpandRowProps) {
-  const [inner, setInner] = useState(false);
-  const open = openProp ?? inner;
+export function ExpandRow({ children, body, end, open = false, onToggle, onActivate, tone, selected }: ExpandRowProps) {
   const bodyId = useId();
   const table = useContext(InTable);
   const expandable = body != null;
   const set = (next: boolean) => {
-    if (next === open) return;
-    if (openProp === undefined) setInner(next);
-    onToggle?.(next);
+    if (next !== open) onToggle?.(next);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;

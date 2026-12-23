@@ -4,17 +4,14 @@ import '../../i18n';
 import { fxCalm, tokenMs } from '../fx/motion';
 import styles from './LoadBar.module.css';
 
-/** 载入条：一条细长的灰色进度线，上方左端写角色名，右端「正在载入」和百分比；两端各一道细竖刻度。port 款是额度计量条：4 px 底线、两端 6 px 端口圆点、斜纹填充，满额变缺电橙，不写字；有游戏贴图时是游戏的计量底板、黄色实心填充（正常范围绿）。只是读数，不接点击。 */
+/** 载入条 */
 export interface LoadBarProps {
   /** 已完成的份额 0–1 */
   fraction: number;
   /** 角色名，写在进度线左上；没有时不写 */
   name?: string | undefined;
-  /** port：额度计量条 */
   variant?: 'load' | 'port';
-  /** port 款的读屏名称（「截图额度」） */
   label?: string;
-  /** port 款的读数在正常范围：有游戏贴图时填充是绿的（默认黄） */
   ok?: boolean;
   /** 阈值（0–1）：条上各画一道细刻度 */
   thresholds?: readonly number[];
@@ -24,13 +21,11 @@ export interface LoadBarProps {
   tone?: 'light' | 'dark';
   /** load 款到 100% 后（带 `data-done`），黄色扫过一次（`--ef-dur-g-complete`，减少动效时不等）后调用一次；父组件在这之后卸载载入条。份额在扫完前回落则不调用。 */
   onDone?: () => void;
-  /** load 款只画线：不写角色名、「正在载入」和百分比（卡片里已有自己的标题和读数时用） */
   bare?: boolean;
 }
 
 export function LoadBar({ fraction, name, variant = 'load', label, ok, thresholds = [], indeterminate, tone, onDone, bare }: LoadBarProps) {
   const { t } = useTranslation('game');
-  const dark = tone === 'dark' || undefined;
   const pct = Math.round(Math.min(1, Math.max(0, fraction)) * 100);
   const done = variant === 'load' && !indeterminate && pct >= 100;
   const barRef = useRef<HTMLDivElement>(null);
@@ -47,7 +42,7 @@ export function LoadBar({ fraction, name, variant = 'load', label, ok, threshold
   ));
   if (variant === 'port')
     return (
-      <span className={styles.port} data-stub="LoadBar" data-tone={dark && 'dark'} data-full={pct >= 100 || undefined} data-ok={ok || undefined} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+      <span className={styles.port} data-stub="LoadBar" data-tone={tone} data-full={pct >= 100 || undefined} data-ok={ok || undefined} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
         <i className={styles.portFill} style={{ width: `${pct}%` }} />
         {ticks}
       </span>

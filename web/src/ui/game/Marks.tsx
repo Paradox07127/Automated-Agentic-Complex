@@ -1,9 +1,8 @@
 import type { CSSProperties } from 'react';
 import styles from './Marks.module.css';
 
-/** 微型拉丁标注：游戏界面角落里的小号英文，只是装饰，读屏跳过。 */
+/** 微型拉丁标注 */
 export interface MicroLabelProps {
-  /** 英文，按大写画 */
   children: string;
 }
 
@@ -15,9 +14,8 @@ export function MicroLabel({ children }: MicroLabelProps) {
   );
 }
 
-/** 菱形标：橙（新 / 有改动 / 断点，游戏 red-dot）、黄（已改）。 */
+/** 菱形标 */
 export interface DiamondProps {
-  /** 默认 orange */
   tone?: 'orange' | 'yellow';
   /** 边长 px，默认 9 */
   size?: number;
@@ -30,7 +28,7 @@ export function Diamond({ tone = 'orange', size = 9 }: DiamondProps) {
 /** Bar widths in px, bar then gap, repeating; a fixed pattern so every barcode reads the same. */
 const BARS = [1, 2, 2, 1, 1, 1, 3, 2, 1, 1, 2, 1, 1, 3, 1, 1, 3, 1, 1, 2, 1, 1, 2, 1, 3, 2];
 
-/** 竖条码装饰：1–3 px 的竖条；颜色随文字色。 */
+/** 竖条码装饰 */
 export interface BarcodeProps {
   /** 宽 px，默认 34 */
   width?: number;

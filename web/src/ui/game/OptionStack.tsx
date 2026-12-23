@@ -19,35 +19,27 @@ const isSprite = (name: string): name is OptionSprite => Object.hasOwn(ROW_SPRIT
 const OUT_MS = 167;
 const STAGGER_MS = 40;
 
-/** 选项列的一行。 */
+/** 选项列的一行 */
 export interface OptionStackItem {
   id: string;
   label: string;
-  /** 线框图标，或游戏贴图名（有贴图时画贴图） */
   icon: IconName | OptionSprite;
-  /** 做不了的原因：整行变暗，原因进悬停提示，点了不触发 */
   off?: string;
-  /** 正在进行（在录音）：图标落在红色圆底上、闪 */
   live?: boolean;
 }
 
-/** 交互选项列（游戏对话选项）：竖排的行，每行一块深色底板，朝她的一端是半圆、图标在半圆里，另一端渐隐；有游戏贴图时是对话选项原件（描边条加 80% 深底），指到的一行整条变白、字变深，左边一枚黄三角来回轻推；没有贴图时悬停加白描边、按下变暗下沉。收起时各行向外滑 30 px 淡出。side=left 时镜像。紧凑款是只留图标的圆键，名字进悬停提示。 */
+/** 交互选项列（游戏对话选项） */
 export interface OptionStackProps {
   items: readonly OptionStackItem[];
-  /** 列在她哪一侧：right（默认）半圆在左、往右渐隐，left 镜像 */
   side?: 'left' | 'right';
-  /** 紧凑款：只留图标的圆键 */
   compact?: boolean;
-  /** 列尾的一行状态（「免打扰到 15:30」） */
   note?: ReactNode;
   onPick: (id: string) => void;
   /** 点做不了的行（例如跳到设置里打开它）；不给时这种行点了没反应 */
   onPickOff?: (id: string) => void;
-  /** 指针按下一行（按住说话）；做不了的行不报 */
   onPressStart?: (id: string) => void;
   /** 按下的那行在行上松开（up），或被打断、在行外松开（cancel：之后没有 click） */
   onPressEnd?: (id: string, end: 'up' | 'cancel') => void;
-  /** 收起中：各行自下而上退场，播完调一次 onLeft，父组件据此卸载；减少动效和 `.still` 下立即调 */
   leaving?: boolean;
   onLeft?: () => void;
 }
@@ -56,7 +48,6 @@ export function OptionStack({ items, side = 'right', compact, note, onPick, onPi
   const pressed = useRef<string | null>(null);
   /** The last press ended off its row: the click it still gets (the row holds the pointer) picks nothing. */
   const releasedOff = useRef(false);
-  /** The pressed row's rect at the press: the column re-renders under a still pointer (说话 leaves only itself). */
   const pressedRect = useRef<DOMRect | null>(null);
   const leftRef = useRef(onLeft);
   leftRef.current = onLeft;

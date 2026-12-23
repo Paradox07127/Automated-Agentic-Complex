@@ -28,8 +28,7 @@
  "src/ui/Field.tsx src/ui/TextArea.tsx dfed31adeb9d7f8e",
  "src/ui/Fold.module.css src/ui/game/ExpandRow.module.css 9b39ac618a025dcd",
  "src/ui/SecHead.module.css src/ui/game/MissionHead.module.css 909b743a7539f9a9",
- "src/ui/Select.tsx src/ui/game/Stepper.tsx 9ce2b30613ac144b",
- "src/ui/Select.tsx src/ui/game/Stepper.tsx de18eee0e3f3cf7d",
+ "src/ui/Select.tsx src/ui/game/Stepper.tsx 99f81fad520aae99",
  "src/ui/TimeField.tsx src/ui/game/Stepper.tsx bac8a2e9bc4796de",
  "src/ui/game/CloseKey.module.css src/ui/game/RoundKey.module.css f3bc59cb3a8af5e0",
  "src/ui/game/CloseKey.module.css src/ui/game/RoundKey.module.css f41c63b871d030c3"

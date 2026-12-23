@@ -5,21 +5,14 @@ import { useExitFade } from '../overlay';
 import { RoundKey } from './RoundKey';
 import styles from './Pop.module.css';
 
-/** 标题带弹窗：黄标题带，看几行内容再决定（导入、版本确认、细项）。浅灰正文，按钮骑在下沿、一半在窗外；关闭键骑在右上外缘。焦点圈在窗内，Esc、关闭键、点窗外都关，关闭后焦点回到打开它的控件。 */
+/** 标题带弹窗 */
 export interface PopProps {
-  /** 是否打开 */
   open: boolean;
-  /** 标题 */
   title: string;
-  /** 正文，过长时在正文区滚动 */
   children?: ReactNode;
-  /** 骑在下沿的按钮，次要在前、主操作在后 */
   actions?: ReactNode;
-  /** Esc、关闭键或点窗外 */
   onClose?: () => void;
-  /** 点窗外不关闭，只留 Esc 和关闭键 */
   keepOnScrim?: boolean;
-  /** 宽，默认 380；窄窗口里不超过窗口 */
   width?: 380 | 400 | 540;
 }
 

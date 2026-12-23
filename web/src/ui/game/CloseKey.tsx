@@ -4,17 +4,12 @@ import { Icon, type IconName } from '../Icon';
 import { placeAt, type Box } from './WatchKey';
 import styles from './CloseKey.module.css';
 
-/** 圆形关闭键：深底白圈里一枚白圆、深色 ✕，带按钮阴影；按下沉到影子上。 */
+/** 圆形关闭键 */
 export interface CloseKeyProps {
-  /** 在舞台上的位置和大小 */
   box: Box;
-  /** 读屏名称和悬停提示，默认「关闭窗口」 */
   label?: string;
-  /** 默认关掉当前窗口 */
   onClick?: () => void;
-  /** 默认 ✕ */
   icon?: IconName;
-  /** 红色斜纹方板、白色图标，用于退出 */
   danger?: boolean;
 }
 

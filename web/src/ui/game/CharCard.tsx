@@ -7,20 +7,15 @@ import { Slab } from './Slab';
 import { placeAt, type Box } from './WatchKey';
 import styles from './CharCard.module.css';
 
-/** 角色卡：深色圆角卡，左缘黄竖条，带框的头像，大号名字、英文名、她在做什么，再一行外观和帧率；点了去她的页面。紧凑款头像 44、名字小一号（菜单栏弹窗）。 */
+/** 角色卡 */
 export interface CharCardProps {
-  /** 在舞台上的位置和大小 */
   box: Box;
   name: string;
   /** 英文名；没有时写 Operator；false 不画这一行 */
   en?: string | false;
-  /** 头像图 */
   head?: string | null;
-  /** 她在做什么 */
   doing?: string;
-  /** 最后一行（外观、帧率）：`CharMeta` */
   meta?: ReactNode;
-  /** 紧凑款 */
   compact?: boolean;
   onClick: () => void;
 }
@@ -74,7 +69,7 @@ export function CharCard({ box, name, en, head, doing, meta, compact, onClick }:
   );
 }
 
-/** 角色卡最后一行：她穿的外观和渲染帧率；不给帧率时只写外观，两样都没有时不画。 */
+/** 角色卡最后一行 */
 export function CharMeta({ outfit, fps }: { outfit: string | null; fps?: string }) {
   if (!outfit && fps == null) return null;
   return (

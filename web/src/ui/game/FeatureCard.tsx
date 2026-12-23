@@ -11,28 +11,16 @@ export interface FeatureFact {
   onClick?: () => void;
 }
 
-/**
- * 功能列表的卡片（.f-card）：设置行的灰板和等高线，左缘色条开着黄、关着灰；名字、ⓘ 和右上的开关一行，下面一句说明，
- * 再下面一行事实小签（✓ 已满足、橙色缺的那项，点了去补），右下一枚操作键。关着的卡名字和说明压暗。
- */
+/** 功能列表的卡片（.f-card） */
 export interface FeatureCardProps {
-  /** 功能名 */
   title: string;
-  /** 名字元素的 id（卡片的 aria-labelledby 指向它） */
   titleId: string;
-  /** ⓘ 里的说明 */
   info: string;
-  /** 右上的开关 */
   control: ReactNode;
-  /** 一句说明 */
   desc: string;
-  /** 事实小签，只占一行：放不下的整枚不显示，要紧的排前面 */
   facts: FeatureFact[];
-  /** 右下的操作键（Btn size="sm"） */
   action?: ReactNode;
-  /** 开着 */
   on: boolean;
-  /** data-* 属性写到根元素上（跳转定位用） */
   [data: `data-${string}`]: string | undefined;
   id?: string;
 }

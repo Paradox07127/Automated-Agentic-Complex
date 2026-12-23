@@ -51,30 +51,24 @@ export const isKitGlyph = (name: string): name is KitGlyphName => Object.hasOwn(
 /** The four first names' sprite files. */
 const FILE: Partial<Record<KitGlyphName, string>> = { mission: 'mission_icon', narrate: 'narrate_icon', hubdata: 'btn_hubdata', location: 'deco_mission_location' };
 
-/** 游戏小图标（贴图当遮罩，取当前字色）：mission 任务格的任务图标、narrate 文档、hubdata 表格数据、location 任务的位置标，其余按游戏贴图名（角色页入口格、页签、设置页签的图标）。没有游戏贴图时画同义的线框图标。deco_assembly07 是页名「// 任务」上方的刻线（32×8，灰），贴在所在行的顶上、不占宽，没有游戏贴图时不画。 */
+/** 游戏小图标（贴图当遮罩，取当前字色） */
 export interface KitGlyphProps {
-  /** 哪一个图标 */
   name: KitGlyphName;
   /** 边长 px，默认 25 */
   size?: number;
   /** 高 px，不给时等于 size（瘦长的图标，如 location 13×18） */
   height?: number;
-  /** 读屏名称；不给时读屏跳过 */
-  label?: string;
-  /** 没有游戏贴图时画的 svg，取代上表的线框图标（部件自己原来的图形） */
   plain?: ReactElement;
 }
 
-export function KitGlyph({ name, size = 25, height = size, label, plain }: KitGlyphProps) {
+export function KitGlyph({ name, size = 25, height = size, plain }: KitGlyphProps) {
   return (
     <span
       className={styles.glyph}
       data-stub="KitGlyph"
       data-name={name}
       style={{ width: size, height, '--kg-img': `url('/game-ui/kit/${FILE[name] ?? name}.png')` } as CSSProperties}
-      role={label ? 'img' : undefined}
-      aria-label={label}
-      aria-hidden={label ? undefined : true}
+      aria-hidden="true"
     >
       {plain ?? (PLAIN[name] && <Icon name={PLAIN[name]} size={size >= 28 ? 32 : size >= 20 ? 20 : size >= 16 ? 16 : 12} />)}
     </span>

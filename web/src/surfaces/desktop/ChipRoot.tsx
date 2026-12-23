@@ -7,7 +7,7 @@ import type { AvatarStats } from '../../bridge/avatar';
 import { bridgeFailure, failureText } from '../../domain/errorText';
 import { navRoute } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { MOOD_WORD, MoodMark } from '../../ui/game/MoodMark';
+import { MoodMark, moodWord } from '../../ui/game/MoodMark';
 import { StatusMark, type MarkShape } from '../../ui/game/StatusMark';
 import { isStackApproval } from '../stack/model';
 import { bubbleAlpha } from './bubble/alpha';
@@ -256,7 +256,7 @@ export function ChipRoot() {
   // A mark clicked away under the mouse gets no mouseleave: a key no longer drawn is no hover.
   const drawn = [...(mood ? ['mood'] : []), ...primaries.map((i) => i.key), ...ambients.map((i) => i.key)];
   const hovered = (mouse != null && drawn.includes(mouse) ? mouse : null) ?? pointer;
-  const moodTip = mood ? (mood === 'busy' ? t('chip.moodDoing', { mood: MOOD_WORD.busy, doing }) : MOOD_WORD[mood]) : '';
+  const moodTip = mood ? (mood === 'busy' ? t('chip.moodDoing', { mood: moodWord(mood), doing }) : moodWord(mood)) : '';
 
   return (
     <div

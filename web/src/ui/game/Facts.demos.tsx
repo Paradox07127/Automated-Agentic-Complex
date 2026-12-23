@@ -1,13 +1,9 @@
-import type { FactCellsProps, FactNameProps, FactPairsProps, FactTagsProps } from './Facts';
+import type { FactCellsProps, FactNameProps, FactPairsProps } from './Facts';
 
 // The board's 总览 name card (祀) and a long name and value that have to give way.
 export const FactNameDemos: Array<{ name: string; props: FactNameProps }> = [
   { name: 'kit', props: { name: '祀', code: 'JSSPSI' } },
   { name: 'long', props: { name: 'Endministrator', code: 'ENDMINISTRATOR' } },
-];
-
-export const FactTagsDemos: Array<{ name: string; props: FactTagsProps }> = [
-  { name: 'kit', props: { items: [{ label: '在桌面上', on: true }, { label: '坐着待机' }] } },
 ];
 
 export const FactPairsDemos: Array<{ name: string; props: FactPairsProps }> = [

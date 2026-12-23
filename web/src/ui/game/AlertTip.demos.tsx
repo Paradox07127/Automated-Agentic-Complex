@@ -13,5 +13,5 @@ export const AlertTipDemos: Array<{ name: string; props: AlertTipProps }> = [
       onClick: () => undefined,
     },
   },
-  { name: 'pointed', props: { children: '截图额度已满，只读窗口文字', pointAt: '24px', onClick: () => undefined } },
+  { name: 'pointed', props: { children: '截图额度已满，只读窗口文字', label: '出事的工位：1', pointAt: '24px', onClick: () => undefined } },
 ];

@@ -2,23 +2,12 @@ import type { ReactNode } from 'react';
 import { Barcode, MicroLabel } from './Marks';
 import styles from './GameFrame.module.css';
 
-/**
- * 游戏外框，三种：
- * - monitor（默认，监视框）：深底（浅色主题白@.55）+ 1.5 px 亮框，左上黑底斜切小牌标题（中文 + 英文微标），右下微型英文和条码；
- * - media（引导外框，GuideMediaPanel）：半透明底、两侧 4 px 竖条和刻度、左上微型字、右上条码、两角细十字；
- * - chart（图表板，电力统计）：深顶条（标题 + 微型英文）+ 浅格面。
- * 都不加阴影。
- */
+/** 游戏外框 */
 export interface GameFrameProps {
-  /** monitor 和 chart 的标题 */
   title?: ReactNode;
-  /** 英文微标：monitor 跟在标题后，media 在左上，chart 在顶条右端 */
   micro?: string;
-  /** monitor 右下的微型英文（条码前） */
   foot?: string;
-  /** 默认 monitor */
   variant?: 'monitor' | 'media' | 'chart';
-  /** 读屏名称（有了就是一个 region） */
   label?: string;
   /** 紧凑内边距：只对 chart，给内容留一圈窄边 */
   compact?: boolean;

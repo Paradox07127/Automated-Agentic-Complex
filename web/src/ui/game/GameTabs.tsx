@@ -3,29 +3,23 @@ import { useTranslation } from 'react-i18next';
 import '../../i18n';
 import { animate, fxCalm, playOnce } from '../fx/motion';
 import { Icon, type IconName } from '../Icon';
-import { useControlled } from '../useControlled';
 import { GlyphOrIcon, type KitGlyphName } from './KitGlyph';
+import { stepMenu } from './RowMenu';
 import styles from './GameTabs.module.css';
 
 export interface GameTab {
   id: string;
   label: string;
-  /** 线框图标名，或游戏图标的贴图名（角色页面板用游戏图标） */
   icon: IconName | KitGlyphName;
-  /** 功能关着：图标换成小挂锁、名字转灰，照样能选；字是悬停提示和读屏说明 */
   dormant?: string | undefined;
 }
 
-/** 面板内的文字页签（游戏 CharInfo 档案页）：每格「图标 标签」，各格等宽铺满整条、字不压缩、任何宽度都是本档字号；未选浅灰斜纹，右上一枚条码角标；选中深灰实底带影，标签前一道黄竖条；条下一根白线，最右 4 px 是黄的。放不下的页签收进右端「+N」菜单。←→ Home End 切换。 */
+/** 面板内的文字页签（游戏 CharInfo 档案页） */
 export interface GameTabsProps {
   tabs: GameTab[];
-  /** 当前页签 id */
   value: string;
-  /** 读屏名称 */
   label: string;
-  /** 切换 */
-  onChange?: (id: string) => void;
-  /** 点了已选中的页签 */
+  onChange: (id: string) => void;
   onReselect?: ((id: string) => void) | undefined;
 }
 
@@ -64,10 +58,10 @@ function fitTabs(widths: number[], avail: number, gap: number, headGap: number, 
   if (all <= avail) return widths.map(() => true);
   const room = avail - more - headGap;
   const keep = widths.map((_, i) => i === sel);
-  let used = sel >= 0 ? (widths[sel] ?? 0) : -gap;
+  let used = sel >= 0 ? widths[sel]! : -gap;
   for (let i = 0; i < widths.length; i += 1) {
     if (i === sel) continue;
-    const w = widths[i] ?? 0;
+    const w = widths[i]!;
     if (used + gap + w > room) break;
     keep[i] = true;
     used += gap + w;
@@ -75,9 +69,8 @@ function fitTabs(widths: number[], avail: number, gap: number, headGap: number, 
   return keep;
 }
 
-export function GameTabs({ tabs, value, label, onChange, onReselect }: GameTabsProps) {
+export function GameTabs({ tabs, value: current, label, onChange, onReselect }: GameTabsProps) {
   const { t: tr } = useTranslation('game');
-  const [current, setCurrent] = useControlled(value, onChange);
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const head = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -110,7 +103,7 @@ export function GameTabs({ tabs, value, label, onChange, onReselect }: GameTabsP
     ro.observe(row);
     return () => ro.disconnect();
   }, [shape, sel]);
-  const shown = (i: number) => keep == null || keep[i] === true;
+  const shown = (i: number) => !keep || keep[i];
   const away = tabs.filter((_, i) => !shown(i));
   const vis = tabs.map((_, i) => i).filter(shown);
   const index = sel >= 0 && shown(sel) ? sel : (vis[0] ?? 0);
@@ -167,21 +160,12 @@ export function GameTabs({ tabs, value, label, onChange, onReselect }: GameTabsP
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = STEP[e.key];
     const n = vis.length;
-    if (!step || n === 0) return;
+    if (!step) return;
     e.preventDefault();
     const j = vis[(step(Math.max(0, vis.indexOf(index)), n) + n) % n]!;
     const t = tabs[j]!;
-    if (t.id !== current) setCurrent(t.id);
+    if (t.id !== current) onChange(t.id);
     refs.current[j]?.focus();
-  };
-
-  const onMenuKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const keys = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-    const i = keys.indexOf(document.activeElement as HTMLButtonElement);
-    const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: keys.length - 1 }[e.key];
-    if (to == null) return;
-    e.preventDefault();
-    keys[(to + keys.length) % keys.length]?.focus();
   };
 
   return (
@@ -206,7 +190,7 @@ export function GameTabs({ tabs, value, label, onChange, onReselect }: GameTabsP
                 hidden={!shown(i)}
                 data-tab={t.id}
                 data-dormant={t.dormant ? '' : undefined}
-                onClick={() => (t.id !== current ? setCurrent(t.id) : onReselect?.(t.id))}
+                onClick={() => (t.id !== current ? onChange(t.id) : onReselect?.(t.id))}
               >
                 <i className={styles.hatch} aria-hidden="true" />
                 {(on || t.id === leaving) && (
@@ -228,8 +212,8 @@ export function GameTabs({ tabs, value, label, onChange, onReselect }: GameTabsP
             +{Math.max(1, away.length)}
             <Icon name="chevd" size={14} />
           </button>
-          {menu && away.length > 0 && (
-            <div className={styles.menu} role="menu" aria-label={label} onKeyDown={onMenuKeyDown}>
+          {menu && (
+            <div className={styles.menu} role="menu" aria-label={label} onKeyDown={stepMenu}>
               {away.map((t) => (
                 <button
                   key={t.id}
@@ -240,7 +224,7 @@ export function GameTabs({ tabs, value, label, onChange, onReselect }: GameTabsP
                   title={t.dormant}
                   onClick={() => {
                     setMenu(false);
-                    setCurrent(t.id);
+                    onChange(t.id);
                     // The picked tab is hidden until the bar is refitted around it.
                     const j = tabs.indexOf(t);
                     requestAnimationFrame(() => refs.current[j]?.focus());

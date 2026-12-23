@@ -1,4 +1,4 @@
-/* The overview's name card pieces (board char.css .cr-name): name, state tags, two-column pairs, profile cells. Ink on the
+/* The overview's name card pieces (board char.css .cr-name): name, two-column pairs, profile cells. Ink on the
    light training room in both themes. */
 .nameBox {
   container-type: inline-size;
@@ -35,30 +35,6 @@
   color: var(--ef-kit-ttab-ink);
   font: var(--ef-fw-bold) var(--ef-fs-caption) / 1 var(--ef-font-num);
   letter-spacing: 0.16em;
-}
-
-.tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ef-sp-6);
-}
-
-.tags > span {
-  max-width: 100%;
-  height: 22px;
-  padding: 0 var(--ef-sp-10);
-  overflow: hidden;
-  background: var(--ef-k-w62);
-  color: var(--ef-kit-cap-ink);
-  font: var(--ef-fw-regular) var(--ef-fs-body) / 1 var(--ef-font-sans);
-  line-height: 22px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tags > span[data-on] {
-  background: var(--ef-kit-cnt);
-  color: var(--ef-accent);
 }
 
 /* FactPairs' and FactCells' width, which their layout follows. */

@@ -6,24 +6,18 @@ import { useControlled } from '../useControlled';
 import { MicroLabel } from './Marks';
 import styles from './GameSeg.module.css';
 
-/** 分段开关（游戏的白分段）：半透明灰圆角槽，选中的一段是白块，200 ms 滑过去。role=radiogroup，←→ Home End 切换。 */
+/** 分段开关（游戏的白分段） */
 export interface GameSegProps {
-  /** 选项，等宽；`title` 是悬停提示（禁用原因），`icon` 画在字前 */
   options: Array<{ value: string; label: string; disabled?: boolean; title?: string; icon?: IconName }>;
-  /** 当前值 */
   value: string;
   /** md 高 25（默认；SRowCompactScope 里默认 xs）；sm 高 24、12.5 px 字（面板里的控件行）；xs 高 22、12 px 字（表头和窄行） */
   size?: 'md' | 'sm' | 'xs';
   /** 宽 px；默认两段 120、三段以上 220（SRowCompactScope 里默认 auto）；auto 按字宽 */
   width?: number | 'auto';
-  /** bar：页面顶栏上的槽（记忆页「自动记录」），28 % 黑 */
   tone?: 'bar';
-  /** 读屏名称 */
   label: string;
-  /** 槽上方的说明（中文）和它的微型英文 */
   caption?: string;
   micro?: string;
-  /** 整组禁用（锁定） */
   disabled?: boolean;
   onChange?: (value: string) => void;
 }

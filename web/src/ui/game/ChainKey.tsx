@@ -1,7 +1,7 @@
 import { Icon } from '../Icon';
 import styles from './ChainKey.module.css';
 
-/** 页签条右端的深色方键（.cr-graph）：黄色编队图标、名字、右上斜出箭头，打开占满整页的编辑器（动作编排）。不可用时变灰，悬停写原因。 */
+/** 页签条右端的深色方键（.cr-graph） */
 export interface ChainKeyProps {
   label: string;
   onClick: () => void;

@@ -4,7 +4,7 @@ import { KitGlyph, type KitGlyphName } from './KitGlyph';
 import { capCount } from '../CountBadge';
 import styles from './StatusMark.module.css';
 
-/** 圆标里的形状：主图标（要你处理或没看的）和次图标（她在做什么）。 */
+/** 圆标里的形状 */
 export type MarkShape =
   | 'waiting' | 'error' | 'reminder' | 'unread' | 'report' | 'morning' | 'birthday' | 'plug'
   | 'quiet' | 'muted' | 'listening' | 'working' | 'watching' | 'focus' | 'background' | 'load' | 'done';
@@ -99,20 +99,15 @@ const SHAPE: Record<MarkShape, ReactNode> = {
 /** The status column's game sprites (board .d-ico) and their edge in px; the shape stays drawn without the sprites. */
 const SPRITE: Partial<Record<MarkShape, readonly [KitGlyphName, number]>> = { waiting: ['mission', 18], quiet: ['icon_hide', 20], muted: ['icon_profile_voice', 18] };
 
-/** 状态圆标（游戏主界面右上图标列 bg_blackbtn + StateNode 胶囊）：34 px 深底白 .7 描边的圆钮，影在正下方，两种主题都是深色；里面是 18 px 形状——待批准黄环黄菱形带 !、出错红三角带 !、提醒蓝铃、未读消息、仪式（日报、太阳、礼物）、未接入灰插头；次图标有月亮、划掉的说话人（静音）、录音、转圈、眼睛、计时、叠层、指针偏到高位的仪表（显卡负载高）、黄勾。有游戏贴图时待批准、免打扰、静音画游戏图标（mission_icon 18、icon_hide 20、icon_profile_voice 18）。她头旁的状态列用；页面行里用 StatusLamp。 */
+/** 状态圆标（游戏主界面右上图标列 bg_blackbtn + StateNode 胶囊） */
 export interface StatusMarkProps {
   shape: MarkShape;
-  /** 读屏名称（带计数） */
   label: string;
-  /** 次图标（她在做什么）：计数是右下角小字；默认主图标，计数是右上角红色数字块 */
   state?: boolean;
   /** 胶囊里的字；不给不画胶囊 */
   cap?: string;
-  /** 主图标：右上角红色数字块；次图标：右下角小字 */
   count?: number;
-  /** 水平镜像：胶囊和次图标的计数朝左（红色数字块仍在右上）。标在她头左侧时用，胶囊朝外伸、不压到她 */
   mirror?: boolean;
-  /** 闪亮一下（刚收到的识读） */
   flash?: boolean;
   /** 不给时只是状态，不是按钮 */
   onClick?: () => void;

@@ -9,28 +9,22 @@ import { Slab, unit, type Pt } from './Slab';
 import { placeAt, type Box } from './WatchKey';
 import styles from './NewsBanner.module.css';
 
-/** 横幅里的一条。 */
+/** 横幅里的一条 */
 export interface NewsItem {
   /** 来源里的 id；给了就按它认出翻到的那一条，文字和时间相同也不认错 */
   id?: string;
-  /** 种类：提醒、交付、消息 */
   kind: string;
   title: string;
-  /** 时间，照来源页的写法 */
   at: string;
   go: () => void;
 }
 
-/** 消息横幅（游戏 BannerNode）：深色卡、左缘黄光（有游戏贴图时是主菜单横幅的黄框底），种类黄块和时间在上、标题在下，一次一条，6 秒自动翻，两侧箭头和页点手动翻。给了 `count` 是未读消息：写「第几 / 共几 未读」，右上「全部已读」。 */
+/** 消息横幅（游戏 BannerNode） */
 export interface NewsBannerProps {
-  /** 在舞台上的位置和大小 */
   box: Box;
   items: readonly NewsItem[];
-  /** 不自动翻（截图）；减少动效时也不自动翻 */
   still?: boolean;
-  /** 未读总数 */
   count?: number;
-  /** 全部标为已读 */
   onReadAll?: () => void;
 }
 
@@ -158,8 +152,8 @@ export function NewsBanner({ box, items, still = false, count, onReadAll }: News
             <span className={styles.dots}>
               {items.map((_, k) => (
                 <span key={k} data-page={k} data-off={k !== at0 || undefined}>
-                  {items.map((x, j) => (
-                    <i key={`${x.kind}-${j}`} data-on={j === k || undefined} />
+                  {items.map((_, j) => (
+                    <i key={j} data-on={j === k || undefined} />
                   ))}
                 </span>
               ))}

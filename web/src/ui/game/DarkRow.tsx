@@ -4,57 +4,36 @@ import '../../i18n';
 import { Diamond } from './Marks';
 import styles from './DarkRow.module.css';
 
-/** 左格状态：可播 ▶、缺资源 ⊘、出错 ⚠（橙色左边，状态行和失败行）、完成 ✓（黄）、新的待处理（红点橙菱形，橙色左边）。 */
+/** 左格状态 */
 type DarkRowMark = 'play' | 'missing' | 'warn' | 'ok' | 'new';
 
-/** 行内的小标签（动作的「表情」「相机」、舞蹈的「镜头」「音乐」）；off 是缺的那一项，只画描边。 */
+/** 行内的小标签（动作的「表情」「相机」、舞蹈的「镜头」「音乐」） */
 interface DarkRowChip {
   label: string;
   off?: boolean;
 }
 
-/** ▶ 深色行（.g-lrow）：34 高，左格放状态，名字和一句小字同一行，右端条码纹；选中是黄框加黄左格。
- *  kind 给角色面板的列表行（36 高、按样机分列）：voice 语音（名字 72 · 台词 · 「已缓存」）、motion 动作库（名字 160 · 来源标签 70 · 分区 72 · 小标签 · 时长 46）、
- *  dance 舞蹈库（名字 · 小标签 · 时长 34 · 行尾，不画条码纹）。 */
+/** ▶ 深色行（.g-lrow） */
 export interface DarkRowProps {
-  /** 名字 */
   title: ReactNode;
-  /** 名字后的一句小字（语音的台词） */
   sub?: ReactNode;
-  /** 左格，默认 play */
   mark?: DarkRowMark;
-  /** 左格里放这个代替 mark 的图形（序号、CHG 菱形）；mark 仍定左格的底色 */
   lead?: ReactNode;
-  /** 不画左格（表情格） */
   noLead?: boolean;
-  /** busy：应用中，一道黄光扫过、左格下一小段进度；fail：没改成，左缘红 */
   state?: 'busy' | 'fail';
-  /** 紧凑款（舞蹈曲目行 .cr-trk）：30 高、左格 30、13.5 字 */
   compact?: boolean;
-  /** 角色面板的列表行 */
   kind?: 'voice' | 'motion' | 'dance';
-  /** 来源标签列（动作库的「自带」「导入」） */
   tag?: ReactNode;
-  /** 分区列（动作库的「待机」） */
   meta?: ReactNode;
-  /** 小标签（动作的「表情」，舞蹈的「镜头」） */
   chips?: DarkRowChip[];
-  /** 时长列 */
   len?: ReactNode;
-  /** 行尾的淡字标（语音的「已缓存」） */
   label?: ReactNode;
-  /** 在演出列表里的序号：行尾黄方块（舞蹈库 .in） */
   queue?: number;
-  /** 行尾白圆「+」：加进演出列表（舞蹈库 .add）；addLabel 是它的读屏名 */
   onAdd?: () => void;
   addLabel?: string;
-  /** 「+」现在不能用：灰掉，不响应点击 */
-  addDisabled?: boolean;
-  /** 「+」不能用的原因，悬停时显示（addDisabled 时必给） */
-  addDisabledReason?: string;
-  /** 选中（正在预览、正在穿） */
+  /** 「+」不能用的原因：给了就灰掉、不响应点击 */
+  addOff?: string | null | undefined;
   selected?: boolean;
-  /** 右侧槽：开关、步进器等控件，不在按下区域里 */
   end?: ReactNode;
   /** 给了就是按钮（左格加主体），选中写 aria-pressed；不给是静态行 */
   onPress?: () => void;
@@ -84,7 +63,7 @@ function Glyph({ mark }: { mark: DarkRowMark }) {
   );
 }
 
-export function DarkRow({ title, sub, mark = 'play', lead, noLead, state, compact, kind, tag, meta, chips, len, label, queue, onAdd, addLabel, addDisabled, addDisabledReason, selected = false, end, onPress }: DarkRowProps) {
+export function DarkRow({ title, sub, mark = 'play', lead, noLead, state, compact, kind, tag, meta, chips, len, label, queue, onAdd, addLabel, addOff, selected = false, end, onPress }: DarkRowProps) {
   const { t } = useTranslation(['game', 'common']);
   const say = !noLead && mark in SAY ? t(SAY[mark as keyof typeof SAY]) : '';
   const inner = (
@@ -147,11 +126,9 @@ export function DarkRow({ title, sub, mark = 'play', lead, noLead, state, compac
           <button
             type="button"
             aria-label={addLabel}
-            aria-disabled={addDisabled || undefined}
-            title={addDisabled ? addDisabledReason : undefined}
-            onClick={() => {
-              if (!addDisabled) onAdd();
-            }}
+            aria-disabled={addOff != null || undefined}
+            title={addOff ?? undefined}
+            onClick={() => addOff == null && onAdd()}
           >
             +
           </button>

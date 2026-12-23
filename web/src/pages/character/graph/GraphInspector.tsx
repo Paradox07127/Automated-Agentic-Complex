@@ -116,8 +116,6 @@ function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
               value={e.weight}
               min={1}
               max={100000}
-              step={1}
-              big={10}
               compact
               changed={pack.get(e.clip) !== e.weight}
               disabled={off}

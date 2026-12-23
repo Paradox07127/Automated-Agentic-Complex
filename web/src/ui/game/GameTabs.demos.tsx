@@ -1,10 +1,13 @@
 import type { GameTabsProps } from './GameTabs';
 
+const onChange = () => undefined;
+
 export const GameTabsDemos: Array<{ name: string; props: GameTabsProps }> = [
   {
     name: 'kit',
     props: {
       label: '资料页签',
+      onChange,
       value: 'file',
       tabs: [
         { id: 'set', label: '设定', icon: 'user' },
@@ -17,6 +20,7 @@ export const GameTabsDemos: Array<{ name: string; props: GameTabsProps }> = [
     name: 'char',
     props: {
       label: '外观页签',
+      onChange,
       value: 'fit',
       tabs: [
         { id: 'fit', label: '服装', icon: 'backpack_icon' },
@@ -29,6 +33,7 @@ export const GameTabsDemos: Array<{ name: string; props: GameTabsProps }> = [
     name: 'motion',
     props: {
       label: '动作页签',
+      onChange,
       value: 'motions',
       tabs: [
         { id: 'motions', label: '动作库', icon: 'icon_profile_barbell' },

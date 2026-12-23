@@ -53,7 +53,6 @@ export function CommandRing({ items, center, level, at, press, onRun, onBack, on
         center={center}
         origin={at}
         press={press}
-        bounds={{ width: WHEEL_BOX, height: WHEEL_BOX }}
         label={t('ring.label')}
         level={level}
         onRun={(_, i) => onRun(items[i]!)}

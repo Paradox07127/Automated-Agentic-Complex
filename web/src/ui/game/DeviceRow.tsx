@@ -6,39 +6,28 @@ import { MicroLabel } from './Marks';
 import { StatusLamp } from './StatusLamp';
 import styles from './DeviceRow.module.css';
 
-/** 行右端的去处：› 同页切换，↗ 离开本页。 */
+/** 行右端的去处 */
 interface DeviceRowGo {
-  /** 读屏名称和悬停提示（「去进程」「设置 › 内核」） */
   label: string;
-  /** ↗：去别的页面 */
   external?: boolean;
   onClick: () => void;
 }
 
-/** 设备行（游戏生产统计行）：深名牌块（图标 + 名字 + 副行 + 竖条）│ 浅格中区（StatusLamp + 一行原因）│ 行内修复按钮 │ 读数块（ReadTick ×1–2）│ › 或 ↗。child 画依赖树线；dim 读数变淡；出错时中区浅红底、名牌竖条变红。整行自己不接点击；其余属性（data-*、aria-*、onClick）落在根元素上。 */
+/** 设备行（游戏生产统计行） */
 export interface DeviceRowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'className'> {
   icon: IconName;
   name: string;
-  /** 名字下一行（版本、地址、pid） */
   sub?: ReactNode;
-  /** 状态（domain/status.ts 的键） */
   state: VisualStateKey;
-  /** 改写状态词 */
   stateLabel?: string;
-  /** 状态后一行原因 */
   why?: ReactNode;
-  /** 行内修复按钮（Btn sm） */
   actions?: ReactNode;
   /** 读数块：ReadTick ×1–2；没有时写 `micro` */
   reads?: ReactNode;
-  /** 读数块空着时的微型英文 */
   micro?: string;
   go?: DeviceRowGo;
-  /** 子行：挂在上一行下面，画依赖树线；mid 表示下面还有兄弟行 */
   child?: 'mid' | 'last';
-  /** 读数读不到（上游断开）：读数块变淡 */
   dim?: boolean;
-  /** 从别处跳来：黄框闪 1.6 秒 */
   highlight?: boolean;
 }
 

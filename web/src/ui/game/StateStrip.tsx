@@ -3,13 +3,11 @@ import { stateVisual } from '../../domain/status';
 import { StateGlyph } from './StateGlyph';
 import styles from './StateStrip.module.css';
 
-/** 设备状态条（游戏 BuildingState*）：24 高，贴在面板底边。在跑、空闲、待处理、完成是细条（底线淡色 + 中段实心）；失败（红）、注意 / 堵住（橙）、已停 / 暂停（灰）是整条斜纹带。形状、字和一句原因；状态词和形状取 domain/status.ts。 */
+/** 设备状态条（游戏 BuildingState*） */
 export interface StateStripProps {
-  /** 状态（domain/status.ts 的键） */
   state: VisualStateKey;
   /** 改写状态词（「出错了」「堵住」「已暂停」）；不给用 status.ts 的词 */
   label?: string;
-  /** 一句原因，写在词后面 */
   why?: string;
 }
 

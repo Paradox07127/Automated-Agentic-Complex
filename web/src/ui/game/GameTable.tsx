@@ -2,20 +2,15 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import { ExpandRow, InTable } from './ExpandRow';
 import styles from './GameTable.module.css';
 
-/** 统计表（游戏 fachub 数据面板）：26 高浅底表头 + 12 px 列名；行用 ExpandRow（38 高、选中黄左条、出错红底），可展开；窄窗收起 opt 列。 */
+/** 统计表（游戏 fachub 数据面板） */
 export interface GameTableProps {
-  /** 读屏名称 */
   label: string;
   /** 列：名称和 CSS 宽度（`56px`、`minmax(0,1fr)`）；opt 的列在窗口窄于 1100 时收起 */
   columns: GameTableColumn[];
   rows: GameTableRow[];
-  /** 选中的行 id */
   selected?: string | null;
-  /** 点一行（开合之外顺带选中） */
   onSelect?: (id: string) => void;
-  /** 受控：展开的行 id */
   expanded?: readonly string[];
-  /** 开合一行后要展开的行 id */
   onExpandedChange?: (ids: string[]) => void;
 }
 
@@ -28,16 +23,13 @@ export interface GameTableColumn {
 
 export interface GameTableRow {
   id: string;
-  /** 按列给的格子，键同列的 key */
   cells: Record<string, ReactNode>;
-  /** 展开体 */
   body?: ReactNode;
-  /** 行尾操作 */
   end?: ReactNode;
   tone?: 'fail' | 'run';
 }
 
-export function GameTable({ label, columns, rows, selected = null, onSelect, expanded, onExpandedChange }: GameTableProps) {
+export function GameTable({ label, columns, rows, selected, onSelect, expanded, onExpandedChange }: GameTableProps) {
   const [inner, setInner] = useState(() => new Set<string>());
   const open = expanded ? new Set(expanded) : inner;
   const grid = {

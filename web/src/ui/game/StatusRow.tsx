@@ -6,19 +6,16 @@ import { StatusLamp, type StatusLampProps } from './StatusLamp';
 import { placeAt, type Box } from './WatchKey';
 import styles from './StatusRow.module.css';
 
-/** 组件状态行的一格：名字在前、状态在后。 */
-export interface StatusRowItem {
-  /** 组件名：后台、角色、语音 */
+/** 组件状态行的一格 */
+interface StatusRowItem {
   name: string;
-  /** 状态（状态标和词）；正常的 StatusLamp 只显示灯，词进悬停提示 */
   state: ReactNode;
-  /** 出错：左竖线变黄 */
   failed?: boolean;
   /** 给了这一格就是按钮，点了去它的页面 */
   onClick?: () => void;
 }
 
-/** 组件状态行：每个组件一块深色小牌，左边一道白竖线（出错时黄）。 */
+/** 组件状态行 */
 export interface StatusRowProps {
   items: readonly StatusRowItem[];
   /** 在舞台上的位置和大小；不给时随排版铺开 */

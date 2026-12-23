@@ -5,7 +5,7 @@ import styles from './MoodMark.module.css';
 /** Her face at the top of the status column (MoodMark): her state first, else her body's activity and mood. */
 export type MoodKey = 'troubled' | 'asking' | 'thinking' | 'busy' | 'asleep' | 'normal' | 'happy' | 'sad' | 'surprised' | 'sleepy' | 'low';
 
-/** 每种表情的一个词：悬停提示和读屏名称 */
+/** 每种表情的一个词 */
 const MOOD_KEY = {
   troubled: 'game:mood.troubled',
   asking: 'game:mood.asking',
@@ -19,11 +19,8 @@ const MOOD_KEY = {
   sleepy: 'game:mood.sleepy',
   low: 'game:mood.low',
 } as const satisfies Record<MoodKey, string>;
-// Getters: each read gives the word in the current display language.
-export const MOOD_WORD: Readonly<Record<MoodKey, string>> = Object.defineProperties(
-  {} as Record<MoodKey, string>,
-  Object.fromEntries((Object.keys(MOOD_KEY) as MoodKey[]).map((k) => [k, { get: () => i18next.t(MOOD_KEY[k]), enumerable: true }])),
-);
+/** The mood's word in the current display language. */
+export const moodWord = (mood: MoodKey) => i18next.t(MOOD_KEY[mood]);
 
 // Features on a 32 grid: eyes at x 11 and 21, mouth around y 21; the accent marks sit top right.
 const dots = (
@@ -119,10 +116,9 @@ const FACE: Record<MoodKey, ReactNode> = {
   ),
 };
 
-/** 状态表情：34 圆底（同状态圆标的底、白描边和影），里面自画线描小脸，白线 2 px，重点色只用游戏色。她头旁状态列最上面一格。换表情时脸淡入，外圈不动。 */
+/** 状态表情 */
 export interface MoodMarkProps {
   mood: MoodKey;
-  /** 读屏名称 */
   label: string;
 }
 

@@ -67,40 +67,30 @@ export function useClipHover<T extends HTMLElement>(hoverClip: GameClip) {
   };
 }
 
-/** 手表方键：表盘上立起的浅色键，图标在上、名字在下；悬停抬起变白，按下回位。 */
+/** 手表方键 */
 export interface WatchKeyProps {
-  /** 在舞台上的位置和大小 */
   box: Box;
   /** 键的外形（键自己的 px）；不给是方键 button_bg01 */
   pts?: ReadonlyArray<readonly [number, number]>;
   /** 图标和名字的中心（键自己的 px）；不给是正中 */
   mid?: readonly [number, number];
-  /** 左侧大键：图标和名字大一号、面上有等高线 */
   big?: boolean;
   /** 底板从键面下露出的方向和距离（键自己的 px，x 右 y 下）；悬停、聚焦时收近一半 */
   shift: readonly [number, number];
-  /** 键面上的等高线；默认大键有、方键没有 */
   contour?: boolean;
   /** 有游戏贴图时左侧第几号大键的底图（1–4，自上而下）；不给是方键 */
   plate?: 1 | 2 | 3 | 4;
-  /** 有游戏贴图时换成的游戏图标：干员、通讯、百科、任务 */
   glyph?: 'charinfo' | 'sns' | 'wiki' | 'mission';
   icon: IconName;
-  /** 页面名或动作名 */
   title: string;
-  /** 快捷键，按住 ⌘ / Ctrl 时出现在右上角 */
   hotkey?: string | undefined;
   /** 这台机器上做不了的原因；给了键就禁用 */
   off?: string | undefined;
-  /** 能力关着：图标换成小挂锁、名字转灰，照样能点（去开关那一行）；字是悬停提示和读屏说明 */
   dormant?: string | undefined;
-  /** 右上角的红点；字是它的读屏说明（如「3 条待确认」） */
   dot?: string | undefined;
   /** 滚动列表里看得见的竖向范围（键自己的 px）：`top` 到 `bottom` 之外看不见，两端往里 `fade` px 渐隐 */
   clip?: { top: number; bottom: number; fade: number } | undefined;
-  /** 滚出了列表窗口：不接指针，仍可用键盘聚焦 */
   out?: boolean;
-  /** 手表进场动画驱动的 data-g */
   g?: string;
   onClick: () => void;
 }

@@ -1,10 +1,8 @@
 import styles from './MissionHead.module.css';
 
-/** 任务列表的分组头（.g-sec.w）：黄竖条、白字标题、深色计数块，其后一条细线，右端一段刻线收尾。 */
+/** 任务列表的分组头（.g-sec.w） */
 export interface MissionHeadProps {
-  /** 标题 */
   title: string;
-  /** 这一组的条数 */
   count: number;
 }
 

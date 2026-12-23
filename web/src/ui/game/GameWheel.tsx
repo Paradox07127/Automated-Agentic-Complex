@@ -8,47 +8,35 @@ import { useGameClip } from '../fx/useGameClip';
 import { Icon, type IconName } from '../Icon';
 import styles from './GameWheel.module.css';
 
-/** 轮盘的一格。 */
+/** 轮盘的一格 */
 export interface GameWheelItem {
   id: string;
   label: string;
   icon: IconName;
-  /** 指着这一格时中心写的一行作用 */
   desc?: string;
-  /** 图标右上的橙色数 */
   count?: number;
-  /** 做不了的原因：图标变禁用红，中心写原因，点了不关轮盘 */
   off?: string;
-  /** 带 `off` 时点了仍执行（去打开让它能用的开关），不只显示原因 */
   offRuns?: boolean;
-  /** 开着的开关：名字下一道黄线 */
   on?: boolean;
-  /** 原地换成下一层的格：按住拖时在上面停 300 ms 也换 */
   deeper?: boolean;
 }
 
-/** 中心空闲时的三行。 */
+/** 中心空闲时的三行 */
 export interface GameWheelCenter {
-  /** 英文微标 */
   en: string;
   name: string;
   desc: string;
 }
 
-/** 桌面轮盘：从中心往外渐淡的暗晕（浅色桌面上外圈的白字也读得清）上，中间一块 170 px 黑盘写英文微标、名字、细线和状态，外面两道环（有游戏贴图时是快捷轮盘的环贴图），八项图标带名字和编号直接浮在环外；打开时各格从中心依次弹出；指着的格放大、名字下长出黄线、编号变黄，环上一枚黄箭头指过去，中心写名字和作用；指针在中心 30 px 里是取消、亮红环。一层 8 格以内，可以留空格（`null`，不画）；点了就执行，`deeper` 的格由外面原地换成下一层（`level` 变了，盘和中心留着，外圈的格转出、新的一圈转入），下一层的中心、Esc、Backspace 回上一层（`onBack`）。外壳转来的右键按住（`press`）拖选：松开在格上就执行那格，松开在中心回上一层（第一层时关），不到 250 ms、没离开过中心就留着、再点一格执行，其余关；停在 `deeper` 的格上 300 ms 就换层，换层后还停在同一格不再往下；停着的格换成了别的项（`id` 或名字变了），到时、松开都不执行；层不是这次停留换的（外面换掉的），这次按住作废、松开什么都不做；1–8 直接执行，←↑ / Shift+Tab 逆时针、→↓ / Tab 顺时针，Enter 执行，Esc、点中心、点轮盘外面、再按右键关。靠边时圆心平移让整盘留在屏内，平移后指针动过 4 px 才开始选格。深浅主题都画成深色。快捷轮盘和热键轮盘是这同一个。 */
+/** 桌面轮盘 */
 export interface GameWheelProps {
   items: readonly (GameWheelItem | null)[];
-  /** 中心空闲时：AGENTIC COMPLEX / 她的名字 / 待命 */
   center: GameWheelCenter;
-  /** 圆心，相对外层定位框（铺满桌面的那一层）；不给时轮盘随排版放在原地 */
+  /** 圆心，相对外层 WHEEL_BOX 见方的定位框；不给时轮盘随排版放在原地 */
   origin?: { x: number; y: number };
-  /** 外层定位框的大小，靠边平移用；默认窗口大小 */
-  bounds?: { width: number; height: number };
   /** 外壳转来的、打开这个轮盘的那次右键按住：坐标同 clientX/Y，`up` 带按下到松开的毫秒数 */
   press?: WheelPress;
-  /** 读屏名称 */
   label: string;
-  /** 这一层的名字；变了外圈的格就换一圈 */
   level?: string;
   /** `index` 是格的位置，从 0 起 */
   onRun: (id: string, index: number) => void;
@@ -96,12 +84,7 @@ function wheelPick(dx: number, dy: number, count: number): Sel {
 /** What tells two items apart: the dance and pose levels give all their items one id. */
 const itemKey = (it: GameWheelItem | null | undefined) => (it ? `${it.id}\n${it.label}` : null);
 
-/** The centre moved inward so the whole wheel and its help line stay inside `bounds`. */
-function wheelCentre(o: { x: number; y: number }, bounds: { width: number; height: number }): { x: number; y: number } {
-  return { x: clamp(o.x, EXTENT, bounds.width - EXTENT), y: clamp(o.y, EXTENT, bounds.height - EXTENT - HELP) };
-}
-
-export function GameWheel({ items, center, origin, bounds, press, label, level, onRun, onBack, onClose }: GameWheelProps) {
+export function GameWheel({ items, center, origin, press, label, level, onRun, onBack, onClose }: GameWheelProps) {
   const { t } = useTranslation(['game', 'common']);
   const root = useRef<HTMLDivElement>(null);
   const uid = useId().replace(/[^\w-]/g, '');
@@ -122,8 +105,8 @@ export function GameWheel({ items, center, origin, bounds, press, label, level, 
   // Only a level that replaced another turns in by itself: the first one comes in with the whole wheel.
   const swapped = useRef(false);
   if (leaving) swapped.current = true;
-  const box = bounds ?? (typeof window === 'undefined' ? { width: 0, height: 0 } : { width: window.innerWidth, height: window.innerHeight });
-  const c = origin ? wheelCentre(origin, box) : null;
+  // The centre moved inward so the whole wheel and its help line stay inside the box.
+  const c = origin ? { x: clamp(origin.x, EXTENT, WHEEL_BOX - EXTENT), y: clamp(origin.y, EXTENT, WHEEL_BOX - EXTENT - HELP) } : null;
   const moved = !!(origin && c && (c.x !== origin.x || c.y !== origin.y));
   // Live values the window listeners read.
   // `left`: the forwarded press has been outside the centre; `released`: its release was taken, or the press was spent;
@@ -148,8 +131,6 @@ export function GameWheel({ items, center, origin, bounds, press, label, level, 
     if (it.off && !it.offRuns) setSel(i);
     else live.current.onRun(it.id, i);
   };
-  const runRef = useRef(run);
-  runRef.current = run;
 
   useLayoutEffect(() => {
     root.current?.focus({ preventScroll: true });
@@ -214,7 +195,7 @@ export function GameWheel({ items, center, origin, bounds, press, label, level, 
           if (turned(s)) return;
           live.current.opener = s;
           live.current.opening = true;
-          runRef.current(s as number);
+          run(s as number);
         }, REST_MS);
       return;
     }
@@ -222,7 +203,7 @@ export function GameWheel({ items, center, origin, bounds, press, label, level, 
     l.released = true;
     if ((s !== null && s === l.opener) || turned(s)) return;
     // The slot under the release runs; a short press that never left the centre keeps the wheel; anything else closes.
-    if (typeof s === 'number') runRef.current(s);
+    if (typeof s === 'number') run(s);
     else if (press.ms >= TAP_MS || l.left) (s === 'cancel' ? back() : l.onClose());
     // Each forwarded press is new; the rest is read through `live`.
   }, [press]);
@@ -253,7 +234,7 @@ export function GameWheel({ items, center, origin, bounds, press, label, level, 
       const s = pick(e);
       if (s === 'outside') live.current.onClose();
       else if (s === 'cancel') back();
-      else if (typeof s === 'number') runRef.current(s);
+      else if (typeof s === 'number') run(s);
     };
     const noMenu = (e: Event) => e.preventDefault();
     window.addEventListener('pointermove', onMove);

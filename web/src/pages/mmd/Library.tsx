@@ -169,7 +169,7 @@ export function Library(p: LibraryProps) {
                 }
                 len={length(e.durationS)}
                 {...(end?.queue != null ? { queue: end.queue } : {})}
-                {...(end?.onAdd ? { onAdd: end.onAdd, addLabel: t('library.add'), ...(end.addOff != null ? { addDisabled: true, addDisabledReason: end.addOff } : {}) } : {})}
+                {...(end?.onAdd ? { onAdd: end.onAdd, addLabel: t('library.add'), addOff: end.addOff } : {})}
               />
               {on && p.open(e)}
             </li>

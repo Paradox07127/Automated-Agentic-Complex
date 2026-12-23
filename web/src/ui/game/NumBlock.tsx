@@ -1,15 +1,12 @@
 import type { ReactNode } from 'react';
 import styles from './NumBlock.module.css';
 
-/** 数字块：深色斜向渐变板，小标签、大数字、一行补充；警示时橙框橙数字。两种主题下都是深色。 */
+/** 数字块 */
 export interface NumBlockProps {
-  /** 小标签 */
   label: string;
   /** 大数字；没有时写「—」 */
   value: ReactNode;
-  /** 数字下的一行补充，过长省略 */
   note?: ReactNode;
-  /** 警示：橙框、橙数字 */
   warn?: boolean;
 }
 

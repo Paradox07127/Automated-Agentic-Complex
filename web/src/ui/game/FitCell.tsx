@@ -7,22 +7,15 @@ import { delayClip, useGameClip } from '../fx/useGameClip';
 import { Pill } from '../Pill';
 import styles from './FitCell.module.css';
 
-/** 衣柜格（游戏道具格 .cr-fit）：166 高深色格，上面 128 高的缩略图（没有图时是立绘的空缩略图），图下 3 px 来源色条（自带黄、导入蓝），
- *  左下白字名字，导入的在缩略图右下一枚蓝色「MOD」Pill；穿着的那格黄框加右上黄角勾；有待处理时右上红点。撑满所在的网格列。 */
+/** 衣柜格（游戏道具格 .cr-fit） */
 export interface FitCellProps {
-  /** 名字 */
   label: string;
   /** 缩略图地址；不给或读不出来时画空缩略图 */
   thumb?: string | undefined;
-  /** 来源色条：own 黄、imported 蓝 */
   source: 'own' | 'imported';
-  /** 缩略图右下的来源标（「MOD」） */
   mark?: string;
-  /** 穿着的那一格 */
   pressed?: boolean;
-  /** 有待处理：右上红点 */
   pending?: boolean;
-  /** 在格子里的序号：进场每格晚 40 ms */
   i?: number;
   onClick?: () => void;
 }
@@ -51,16 +44,13 @@ export function FitCell({ label, thumb, source, mark, pressed = false, pending, 
   );
 }
 
-/** 衣柜最后一格（.cr-fit.add）：浅色半透明格、细描边，居中一个加号和一行字；正在导入时加号换成百分比。 */
+/** 衣柜最后一格（.cr-fit.add） */
 export interface FitAddProps {
-  /** 一行字（「导入外观模组」） */
   label: string;
   /** 0–1：正在导入的进度；不给是空闲 */
   progress?: number | undefined;
-  /** 灰掉时说明原因（读屏和悬停） */
   disabledReason?: string | undefined;
   onClick: () => void;
-  /** 额外的内容（进度行下的阶段名） */
   children?: ReactNode;
 }
 
