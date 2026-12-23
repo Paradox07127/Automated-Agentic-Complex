@@ -17,7 +17,7 @@ export type JumpPlan =
 export function jumpPlan({ session_id, origin: o }: SessionInfo): JumpPlan | null {
   if (!o) return null;
   if (o.entrypoint === 'claude-desktop' || o.kind === 'desktop') return { kind: 'desktop', cliSessionId: session_id.replace(/^claude:/, '') };
-  // Before the pid: a tmux session's parents end at launchd, but its environment names the terminal.
+  // macOS only. Before the pid: a tmux session's parents end at launchd, but its environment names the terminal.
   if (o.bundle_id) return { kind: 'activateBundle', bundleId: o.bundle_id };
   return o.pid ? { kind: 'activatePid', pid: o.pid } : null;
 }
