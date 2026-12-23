@@ -173,7 +173,7 @@ function MicKey({ dictate }: { dictate: () => Promise<void> }) {
           severity: 'warning',
           action: { label: t('chat:actions.chooseMic'), onClick: () => navigate({ page: 'features', item: 'micDevice' }) },
         });
-      } else if (code === 'declined' && detail) toast(detail, { severity: 'warning' });
+      } else if (code === 'declined' && detail) toast(detail, { severity: 'danger' });
       else {
         toast(t('chat:actions.voiceFailed'), {
           severity: 'danger',

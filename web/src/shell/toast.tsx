@@ -24,13 +24,14 @@ i18next.on('languageChanged', () => useQueue.setState((s) => ({ items: s.items.f
 const isUndo = (x: ToastOptions) => x.action?.label === i18next.t('common:actions.undo');
 
 /** A new 撤销 toast replaces the one still showing: only the latest change can be undone from here. The same failure again
- *  replaces its first notice, and a full queue drops what times out before a failure the user has not closed. */
+ *  replaces its first notice. The newest failures stay until closed, and the newest other notice shows beside them. */
 export const toast: PushToast = (message, opts = {}) => {
   seq += 1;
   const item = { id: seq, message, ...opts };
   useQueue.setState((s) => {
     const items = [...s.items.filter((x) => !(isUndo(item) && isUndo(x)) && !(staysOpen(x) && x.message === message)), item];
-    return { items: items.length > MAX ? items.toSpliced(Math.max(0, items.findIndex((x) => !staysOpen(x))), 1) : items };
+    const open = items.filter(staysOpen).slice(-MAX), brief = items.filter((x) => !staysOpen(x)).slice(-Math.max(1, MAX - open.length));
+    return { items: items.filter((x) => open.includes(x) || brief.includes(x)) };
   });
 };
 

@@ -45,6 +45,14 @@ describe('a changed draft is not dropped without asking', () => {
     expect(title().value).toBe('迁移桌面层');
   });
 
+  it('a changed day alone counts as unsaved, so the closed window keeps the page', async () => {
+    await editor();
+    fireEvent.change(title(), { target: { value: '' } });
+    expect(document.querySelector('[data-unsaved]')).toBeNull();
+    fireEvent.click(within(form()!).getByRole('button', { name: /周六/ }));
+    expect(document.querySelector('[data-unsaved]')).not.toBeNull();
+  });
+
   it('leaving the page asks first: 继续编辑 stays with what was typed, 放弃更改 leaves', async () => {
     const router = await editor();
     act(() => void router.navigate({ to: '/chat' }));

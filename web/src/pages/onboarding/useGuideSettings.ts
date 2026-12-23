@@ -348,7 +348,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
       touched();
     } else if (asked.current && !local) {
       asked.current = false;
-      notify({ message: signInEnded(signInError), severity: 'warning' });
+      notify({ message: signInEnded(signInError), severity: signInError ? 'danger' : 'warning' });
     }
   }, [signingIn, connected, touched, local, signInError, notify]);
 

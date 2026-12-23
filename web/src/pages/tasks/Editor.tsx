@@ -12,6 +12,7 @@ import styles from './Editor.module.css';
 
 interface EditorProps {
   draft: EditDraft;
+  dirty: boolean;
   onChange: (d: EditDraft) => void;
   /** Undefined while still reading; null when the read failed. */
   scopes: Choice[] | null | undefined;
@@ -64,7 +65,7 @@ function Pick({ label, value, options, onChange, missing, onRetry }: { label: st
   );
 }
 
-export function Editor({ draft: d, onChange, scopes, conversations, onRetry, canPick, onAddScope, problem, now }: EditorProps) {
+export function Editor({ draft: d, dirty, onChange, scopes, conversations, onRetry, canPick, onAddScope, problem, now }: EditorProps) {
   const { t } = useTranslation(['tasks', 'settings']);
   const set = (patch: Partial<EditDraft>) => onChange({ ...d, ...patch });
   const title = d.scheduleId ? t('editor.title.edit') : t('editor.title.new');
@@ -93,7 +94,7 @@ export function Editor({ draft: d, onChange, scopes, conversations, onRetry, can
         <div className={styles.sep} />
       </div>
       <div className={detail.scroll}>
-        <div className={styles.form} role="form" aria-label={title}>
+        <div className={styles.form} role="form" aria-label={title} data-unsaved={dirty || undefined}>
           <Row label={t('form.title')}>
             <Field label={t('form.title')} autoFocus={!d.scheduleId} value={d.title} placeholder={t('editor.titleExample')} onChange={(v) => set({ title: v })} />
           </Row>

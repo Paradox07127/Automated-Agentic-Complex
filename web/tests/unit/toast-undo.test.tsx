@@ -14,7 +14,7 @@ it('an action runs once, however often it is pressed while the toast leaves', ()
   expect(onClick).toHaveBeenCalledTimes(1);
 });
 
-it('later notices, and the same failure again, push no unread failure out of the queue', () => {
+it('later notices, and the same failure again, push no unread failure out, and still show', () => {
   render(<ToastHost />);
   const shown = () => screen.queryAllByText(/./, { selector: '[data-g="text"]' }).map((x) => x.textContent);
   act(() => ['没保存', '没发出', '没发出'].forEach((m) => toast(m, { severity: 'danger' })));
@@ -22,5 +22,5 @@ it('later notices, and the same failure again, push no unread failure out of the
   expect(shown()).toEqual(['没保存', '没发出', '已刷新']);
   act(() => toast('没删除', { severity: 'danger' }));
   act(() => toast('已复制'));
-  expect(shown()).toEqual(['没保存', '没发出', '没删除']);
+  expect(shown()).toEqual(['没保存', '没发出', '没删除', '已复制']);
 });
