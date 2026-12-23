@@ -2,15 +2,15 @@ import { fnv1a64 } from './agentd.ts';
 import { boxContains, boxGrow, boxIntersection } from './c3.ts';
 import type { Rect } from './placement.ts';
 
-type KeepClearKind = 'text_input' | 'caret' | 'control' | 'dialog' | 'banner' | 'ime' | 'near_clicks' | 'video' | 'game';
-const PRIORITY: KeepClearKind[] = ['dialog', 'banner', 'caret', 'text_input', 'ime', 'control', 'near_clicks', 'video', 'game'];
+type KeepClearKind = 'text_input' | 'caret' | 'control' | 'dialog' | 'banner' | 'ime' | 'video' | 'game';
+const PRIORITY: KeepClearKind[] = ['dialog', 'banner', 'caret', 'text_input', 'ime', 'control', 'video', 'game'];
 
 export interface KeepClearRect { kind: KeepClearKind; frame: Rect }
 type KeepClearOutput = { send: { id: string; kind: KeepClearKind; rects: Rect[] } } | 'drop';
 
 /** Seconds and points (times `unit`, the placement units per point). */
 export const KEEP_CLEAR = { settle: 1.2, typingPause: 1.5, cooldown: 8, margin: 8, maxRects: 8, idGrid: 32, rememberedIds: 32,
-  controlHover: 1, controlKeep: 10, near: 120 } as const;
+  controlKeep: 10, near: 120 } as const;
 
 /** A half goes away from zero. */
 const round = (v: number) => Math.sign(v) * Math.round(Math.abs(v));
@@ -65,43 +65,18 @@ export class KeepClearState {
   }
 }
 
+/** The controls the user pressed in the last `controlKeep` seconds. */
 export class ControlTargets {
-  private hover: { frame: Rect; since: number } | null = null;
   private controls: { frame: Rect; at: number }[] = [];
 
-  get rects(): Rect[] { return this.controls.map((c) => c.frame); }
-
-  update(g: { x: number; y: number }, passThrough: readonly Rect[], pressStarted: boolean, now: number): void {
-    const under = passThrough.findLast((r) => boxContains(r, g));
-    const same = (r: Rect) => JSON.stringify(r) === JSON.stringify(under);
-    if (under) {
-      const since = this.hover && same(this.hover.frame) ? this.hover.since : now;
-      this.hover = { frame: under, since };
-      if (pressStarted || now - since >= KEEP_CLEAR.controlHover) this.controls = [...this.controls.filter((c) => !same(c.frame)), { frame: under, at: now }];
-    } else {
-      this.hover = null;
-    }
-    this.controls = this.controls.filter((c) => now - c.at < KEEP_CLEAR.controlKeep);
-  }
-}
-
-/** Seconds and points. */
-const NEAR_CLICKS = { cell: 50, window: 600, minPresses: 3, maxCells: 64 } as const;
-
-export class NearClickCells {
-  private cells: { x: number; y: number; size: number; presses: number[] }[] = [];
-
-  record(p: { x: number; y: number }, now: number, unit: number): void {
-    const size = NEAR_CLICKS.cell * unit, x = Math.floor(p.x / size), y = Math.floor(p.y / size);
-    const same = (c: { x: number; y: number; size: number }) => c.x === x && c.y === y && c.size === size;
-    const presses = (this.cells.find(same)?.presses ?? []).filter((t) => now - t < NEAR_CLICKS.window);
-    this.cells = [...this.cells.filter((c) => !same(c)), { x, y, size, presses: [...presses, now] }];
-    if (this.cells.length > NEAR_CLICKS.maxCells) this.cells.splice(0, this.cells.length - NEAR_CLICKS.maxCells);
-  }
-
   rects(now: number): Rect[] {
-    return this.cells.filter((c) => c.presses.filter((t) => now - t < NEAR_CLICKS.window).length >= NEAR_CLICKS.minPresses)
-      .map((c) => ({ x: c.x * c.size, y: c.y * c.size, w: c.size, h: c.size }));
+    this.controls = this.controls.filter((c) => now - c.at < KEEP_CLEAR.controlKeep);
+    return this.controls.map((c) => c.frame);
+  }
+
+  press(at: { x: number; y: number }, passThrough: readonly Rect[], now: number): void {
+    const frame = passThrough.findLast((r) => boxContains(r, at));
+    if (frame) this.controls = [...this.controls.filter((c) => JSON.stringify(c.frame) !== JSON.stringify(frame)), { frame, at: now }];
   }
 }
 

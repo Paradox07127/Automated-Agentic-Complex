@@ -1,7 +1,7 @@
 import { type ActivityPolicy, DEFAULT_POLICY } from '../../common/activity.ts';
 import type { AttentionSample, ReflexState } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
-import { ControlTargets, gap, KEEP_CLEAR, type KeepClearRect, NearClickCells, NearClickCount } from '../../common/keepclear.ts';
+import { ControlTargets, type KeepClearRect, NearClickCount } from '../../common/keepclear.ts';
 import type { Rect } from '../../common/placement.ts';
 import type { Subsystem } from '../../common/plugins.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
@@ -19,7 +19,7 @@ import { TimelineRecorder } from '../timeline/recorder.ts';
 import type { BlacklistFile } from './blacklist.ts';
 import { MouseDowns } from './mouse-downs.ts';
 
-/** The link's tick, which runs the `control` hover. */
+/** SurfaceSource's tick. */
 const TICK_MS = 1000 / 60;
 
 interface WatcherOptions {
@@ -72,11 +72,8 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
   const link = o.link;
   // The renderer link connection's: new at each hello.
   let controls = new ControlTargets();
-  let cells = new NearClickCells();
-  let controlHoverActive = false;
   const kinematics = new NearClickCount();
   const surfaceTicks = new Set<() => void>();
-  let wantsWatcherTick = false;
   let clockCancel: (() => void) | null = null;
   let pausedFlushed = false;
   let ticking = false;
@@ -120,16 +117,11 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     if (e.kind === 'hello') {
       avatar = new AvatarBody();
       controls = new ControlTargets();
-      cells = new NearClickCells();
-      controlHoverActive = false;
       pausedFlushed = false;
-      wantsWatcherTick = true;
       syncClock();
       syncMouseDemand();
     } else if (e.kind === 'lost') {
-      wantsWatcherTick = false;
       avatar = null;
-      controlHoverActive = false;
       pausedFlushed = false;
       syncClock();
       syncMouseDemand();
@@ -139,8 +131,6 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     }
   });
   const unwatchWorkspace = o.workspace.subscribe(() => syncClock());
-  /** A press since the last tick. */
-  let pressed = false;
   /** Where the latest press began. */
   let pressAt: { x: number; y: number } | null = null;
   const mouse = new MouseDowns({ helper: o.helper, cursor: readCursor, now: seconds, log: o.log });
@@ -151,28 +141,15 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
   syncMouseDemand();
   // A press is also a near click.
   mouse.on((at, ts) => {
-    pressed = true;
     pressAt = at;
     const box = avatar?.box ?? null, unit = o.unitAt(at);
     kinematics.click(ts, at, box, avatar?.hit(at) ?? false, unit);
-    if (avatar?.frame && link.capabilities.includes('keep_clear') && !link.lastCursorHit && box !== null
-      && gap({ ...at, w: 0, h: 0 }, box) <= KEEP_CLEAR.near * unit) cells.record(at, ts, unit);
-    syncClock();
+    if (avatar?.frame && !link.hidden && link.capabilities.includes('keep_clear')) controls.press(at, link.passThrough, ts);
   });
-  function tick(): void {
-    const a = avatar, press = pressed;
-    pressed = false;
-    if (!a || (o.attention()?.systemPaused ?? false)) return;
-    if (!link.hidden && a.frame && link.capabilities.includes('keep_clear')
-      && (link.passThrough.length > 0 || controls.rects.length > 0 || controlHoverActive)) {
-      controls.update(readCursor(), link.passThrough, press, seconds());
-      controlHoverActive = link.passThrough.length > 0;
-    }
-  }
   function runSharedTick(): void {
     if (ticking) return;
     const paused = isPaused();
-    if (paused && pausedFlushed && !pressed) {
+    if (paused && pausedFlushed) {
       stopClock();
       return;
     }
@@ -181,21 +158,19 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     readCachedCursor = () => (cached ??= o.cursor());
     try {
       for (const fn of [...surfaceTicks]) fn();
-      if (wantsWatcherTick) tick();
     } finally {
       readCachedCursor = null;
       ticking = false;
     }
     if (paused) {
       pausedFlushed = true;
-      if (!pressed) stopClock();
+      stopClock();
     } else {
       pausedFlushed = false;
     }
   }
   function syncClock(): void {
-    const active = surfaceTicks.size > 0 || wantsWatcherTick;
-    if (!active) {
+    if (surfaceTicks.size === 0) {
       stopClock();
       return;
     }
@@ -206,8 +181,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
       return;
     }
     if (!pausedFlushed) runSharedTick();
-    if (pressed) clockCancel ??= every(TICK_MS, runSharedTick);
-    else stopClock();
+    stopClock();
   }
   return {
     helper(running) {
@@ -232,9 +206,8 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
       surfaces.point(ids);
       syncClock();
     },
-    // The screen targets, then the controls, then the near click cells.
-    keepClear: (fromC3) => [...rects, ...controls.rects.map((frame) => ({ kind: 'control' as const, frame })),
-      ...cells.rects(seconds()).map((frame) => ({ kind: 'near_clicks' as const, frame }))].map((k) => ({ kind: k.kind, frame: fromC3(k.frame) })),
+    // The screen targets, then the controls.
+    keepClear: (fromC3) => [...rects, ...controls.rects(seconds()).map((frame) => ({ kind: 'control' as const, frame }))].map((k) => ({ kind: k.kind, frame: fromC3(k.frame) })),
     get captureHidden() { return giveWay.captureHidden; },
     userSetHidden: () => {
       giveWay.userSetHidden();
@@ -253,7 +226,6 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     nearClicks10s: () => kinematics.count(seconds()),
     get buttonsDown() { return mouse.buttonsDown; },
     stop() {
-      wantsWatcherTick = false;
       surfaceTicks.clear();
       stopClock();
       mouse.setWanted(false);
