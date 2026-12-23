@@ -1,7 +1,6 @@
 """Per-character TTS voice tuning, Breeze's own per-character parameters, and the TTS reads the character page's voice
 tab lists them from."""
 import base64
-from copy import deepcopy
 import http.client
 import io
 import json
@@ -28,9 +27,8 @@ LOUDNESS_DB = 12  # 响度补偿 reaches this many dB either way, in 0.5 dB step
 EMPTY = {"profile": None, "postprocess": None, "reference_id": None, **dict.fromkeys(INFERENCE), "loudness_db": None}
 BREEZE_INFERENCE = {"emotion_strength": (False, 1, 3), "temperature": (False, 0.1, 2), "top_k": (True, 1, 100),
                     "seed": (True, 0, 2**31 - 1)}  # name: (integer only, lowest, highest); a null seed is random per line
-EMPTY_BREEZE = {"reference_id": None, **dict.fromkeys(BREEZE_INFERENCE), "instructions": None}
-BREEZE_LANGUAGES = ("zh", "en")  # the languages of the emotion instruction tables
-MAX_INSTRUCTION = 200  # characters in one emotion's instruction
+EMPTY_BREEZE = {"reference_id": None, **dict.fromkeys(BREEZE_INFERENCE)}
+BREEZE_LANGUAGES = ("zh", "en")  # the languages Breeze speaks
 EMOTION_STRENGTH = 1.5  # the emotion strength of a character with none set
 _EXPRESSIVE = re.compile(SOUND.pattern + r"|\[laugh\]|\[sigh\]", re.IGNORECASE)
 _UNSPOKEN = re.compile(_EXPRESSIVE.pattern + r"|[\s，。！？、；：,.!?;:~～…—\-]+", re.IGNORECASE)
@@ -64,18 +62,12 @@ def valid(tuning):
 
 def valid_breeze(tuning):
     """True for a Breeze tuning object: every key, no other, each value null or of its type and range, emotion_strength
-    in 0.1 steps; instructions holds only the entries the user changed, by language and an emotion that takes one."""
+    in 0.1 steps."""
     if not isinstance(tuning, dict) or set(tuning) != set(EMPTY_BREEZE) \
             or not isinstance(tuning["reference_id"], (str, type(None))) or not _in_ranges(tuning, BREEZE_INFERENCE):
         return False
     strength = tuning["emotion_strength"]
-    if strength is not None and not math.isclose(strength * 10, round(strength * 10)):
-        return False
-    instructions = tuning["instructions"]
-    return instructions is None or isinstance(instructions, dict) and set(instructions) <= set(BREEZE_LANGUAGES) \
-        and all(isinstance(table, dict) and set(table) <= set(BREEZE_INSTRUCTIONS[language])
-                and all(isinstance(text, str) and len(text) <= MAX_INSTRUCTION for text in table.values())
-                for language, table in instructions.items())
+    return strength is None or math.isclose(strength * 10, round(strength * 10))
 
 
 def speech_gain(volume, loudness_db):
@@ -108,8 +100,8 @@ def request_fields(tuning):
 
 
 def _held(saved, empty, valid):
-    """Each character's saved tuning; a value that does not hold reads as unset."""
-    return {cid: {key: tuning.get(key) if valid({**empty, key: tuning.get(key)}) else None for key in empty}
+    """Each character's saved tuning; a value that does not hold reads as unset, a field no longer read stays as it is."""
+    return {cid: {**tuning, **{key: tuning.get(key) if valid({**empty, key: tuning.get(key)}) else None for key in empty}}
             for cid, tuning in saved.items() if isinstance(tuning, dict)}
 
 
@@ -128,16 +120,20 @@ class VoiceTuning:
                        "breeze": _held(breeze if isinstance(breeze, dict) else {}, EMPTY_BREEZE, valid_breeze)}
 
     def get(self, cid):
-        return dict(self._saved["characters"].get(cid, EMPTY))
+        return self._get("characters", cid, EMPTY)
 
     def put(self, cid, tuning):
         self._put("characters", cid, tuning)
 
     def breeze(self, cid):
-        return deepcopy(self._saved["breeze"].get(cid, EMPTY_BREEZE))
+        return self._get("breeze", cid, EMPTY_BREEZE)
 
     def put_breeze(self, cid, tuning):
         self._put("breeze", cid, tuning)
+
+    def _get(self, engine, cid, empty):
+        saved = self._saved[engine].get(cid, empty)
+        return {key: saved[key] for key in empty}
 
     def _put(self, engine, cid, tuning):
         with self._lock:
@@ -145,7 +141,8 @@ class VoiceTuning:
                 self._load()
                 if self._refused:
                     raise PermissionError("voice_tuning_unreadable")
-            saved = {**self._saved, engine: {**self._saved[engine], cid: deepcopy(tuning)}}
+            of_engine = self._saved[engine]
+            saved = {**self._saved, engine: {**of_engine, cid: {**of_engine.get(cid, {}), **tuning}}}
             atomic_write_json(self.path, saved)
             self._saved = saved
 

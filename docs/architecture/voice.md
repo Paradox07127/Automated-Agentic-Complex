@@ -187,9 +187,9 @@ Breeze 按一段参考音（24 kHz 单声道 WAV 加它说的原话）克隆声�
 
 每个请求（一个分句，或一组分句，见下文“分句和行内声音”）一次 `POST /v1/audio/speech`，表单带 `text`、`instruction`、`cfg_scale`、`seed`、`voice_id`，可选 `temperature`、`top_k`。
 
-- 分句没有情绪或是 `calm` 时是纯克隆：`instruction` 为空，`cfg_scale` 为 1。其他情绪取指令：文本语言以 `zh` 开头的用中文表，否则用英文表；先取角色自己改过的那一条（每条最多 200 字），没有则取内置的 `breeze_instructions.json`。`cfg_scale` 是角色的情绪强度，没设置时 1.5，范围 1 到 3、步长 0.1。
+- 分句没有情绪或是 `calm` 时是纯克隆：`instruction` 为空，`cfg_scale` 为 1。其他情绪取指令：文本语言以 `zh` 开头的用中文表，否则用英文表，都在 `breeze_instructions.json`。`cfg_scale` 是角色的情绪强度，没设置时 1.5，范围 1 到 3、步长 0.1。
 - `seed` 用角色设的，没设则每个请求随机取一个，免得 `breeze-server` 默认的固定种子让每句都说得一样。
-- 角色的 Breeze 参数存在状态目录的 `voice-tuning.json` 的 `breeze` 下，路由是 `GET`/`PUT /characters/<id>/voice/breeze`：`reference_id`、`emotion_strength`、`temperature`（0.1 到 2）、`top_k`（1 到 100）、`seed`（0 到 2^31−1）、`instructions`；`GET` 同时回引擎的默认值。
+- 角色的 Breeze 参数存在状态目录的 `voice-tuning.json` 的 `breeze` 下，路由是 `GET`/`PUT /characters/<id>/voice/breeze`：`reference_id`、`emotion_strength`、`temperature`（0.1 到 2）、`top_k`（1 到 100）、`seed`（0 到 2^31−1）；`GET` 同时回引擎的默认值。以前存的 `instructions` 不读，也不删。
 
 ### 分句和行内声音
 

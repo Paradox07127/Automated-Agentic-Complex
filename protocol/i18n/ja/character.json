@@ -856,12 +856,6 @@
     "seed": "乱数シード",
     "seedDesc": "数値を固定すると同じセリフを毎回同じ読み方で生成します。ランダムにすると毎回変化します",
     "seedRandom": "毎回ランダム",
-    "instructions": "感情の指示",
-    "instructionLang": {
-      "zh": "中国語",
-      "en": "英語"
-    },
-    "noInstruction": "追加指示なし",
     "toServices": "機能 › ボイス",
     "emotion": {
       "happy": "うれしい",

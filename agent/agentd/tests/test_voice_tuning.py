@@ -28,8 +28,7 @@ import test_speech as speech_helpers  # noqa: E402
 
 FULL = {"profile": "turbo", "postprocess": "fix", "reference_id": "ref-2", "temperature": 0.7, "top_k": 30,
         "sample_steps": 16, "cfg_rate": 1.5, "loudness_db": 2.5}
-BREEZE = {"reference_id": "mine-1", "emotion_strength": 2.3, "temperature": 0.7, "top_k": 40, "seed": 2**31 - 1,
-          "instructions": {"zh": {"happy": "用开心的语气说"}, "en": {}}}
+BREEZE = {"reference_id": "mine-1", "emotion_strength": 2.3, "temperature": 0.7, "top_k": 40, "seed": 2**31 - 1}
 REGISTRY = {
     "voice_a:zh": {"inference_parameters": {"temperature": 0.8, "top_k": 50}},
     "voice_a:zh@turbo": {"variant": "v5turbo", "postprocess": "fix", "version": "20261130.1",
@@ -125,6 +124,18 @@ class BreezeTuningTest(unittest.TestCase):
                              {"characters": {"aster": FULL}, "breeze": {"aster": BREEZE}})
             again = VoiceTuning(tmp)
             self.assertEqual((again.get("aster"), again.breeze("aster"), again.breeze("birch")), (FULL, BREEZE, EMPTY_BREEZE))
+
+    def test_emotion_instructions_saved_by_an_earlier_version_are_neither_read_nor_lost(self):
+        old = {**BREEZE, "instructions": {"zh": {"happy": "笑着说"}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "voice-tuning.json"
+            path.write_text(json.dumps({"characters": {}, "breeze": {"aster": old}}), encoding="utf-8")
+            store = VoiceTuning(tmp)
+            self.assertEqual(store.breeze("aster"), BREEZE)
+            request = mock.Mock(emotion="happy", text="你好。", text_language="zh")
+            self.assertEqual(speech_fields(store.breeze("aster"), request)["instruction"], BREEZE_INSTRUCTIONS["zh"]["happy"])
+            store.put_breeze("aster", {**BREEZE, "top_k": 7})
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["breeze"]["aster"], {**old, "top_k": 7})
 
 
 class RouteCase(unittest.TestCase):

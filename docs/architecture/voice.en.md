@@ -187,9 +187,9 @@ Breeze clones a voice from a reference clip (24 kHz mono WAV plus the exact word
 
 Each request (one clause, or a group of them; see Clauses and inline sounds below) is one `POST /v1/audio/speech` whose form carries `text`, `instruction`, `cfg_scale`, `seed` and `voice_id`, and `temperature` and `top_k` when set.
 
-- A clause with no emotion, or `calm`, is a plain clone: an empty `instruction` and `cfg_scale` 1. Any other emotion takes an instruction: the Chinese table when the clause's text language starts with `zh`, else the English one; the character's own entry for it comes first (at most 200 characters each), else the built-in one in `breeze_instructions.json`. `cfg_scale` is the character's emotion strength, 1.5 when unset, from 1 to 3 in steps of 0.1.
+- A clause with no emotion, or `calm`, is a plain clone: an empty `instruction` and `cfg_scale` 1. Any other emotion takes an instruction: the Chinese table when the clause's text language starts with `zh`, else the English one, both in `breeze_instructions.json`. `cfg_scale` is the character's emotion strength, 1.5 when unset, from 1 to 3 in steps of 0.1.
 - `seed` is the character's when set, else a new random one for each request, so that `breeze-server`'s own fixed seed does not make every line sound alike.
-- A character's Breeze parameters are saved under `breeze` in `voice-tuning.json` in the state directory, by `GET`/`PUT /characters/<id>/voice/breeze`: `reference_id`, `emotion_strength`, `temperature` (0.1 to 2), `top_k` (1 to 100), `seed` (0 to 2^31−1) and `instructions`; `GET` also answers the engine's defaults.
+- A character's Breeze parameters are saved under `breeze` in `voice-tuning.json` in the state directory, by `GET`/`PUT /characters/<id>/voice/breeze`: `reference_id`, `emotion_strength`, `temperature` (0.1 to 2), `top_k` (1 to 100), and `seed` (0 to 2^31−1); `GET` also answers the engine's defaults. `instructions` saved by an earlier version are neither read nor deleted.
 
 ### Clauses and inline sounds
 

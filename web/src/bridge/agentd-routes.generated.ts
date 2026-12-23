@@ -108,78 +108,8 @@ export interface CharacterVoiceBreezeResponse {
     temperature: number | null;
     top_k: number | null;
     seed: number | null;
-    instructions: {
-      zh?: {
-        afraid?: string;
-        angry?: string;
-        confident?: string;
-        disdain?: string;
-        happy?: string;
-        hurt?: string;
-        puzzled?: string;
-        sad?: string;
-        serious?: string;
-        shy?: string;
-        sleepy?: string;
-        sulky?: string;
-        surprised?: string;
-        worried?: string;
-      };
-      en?: {
-        afraid?: string;
-        angry?: string;
-        confident?: string;
-        disdain?: string;
-        happy?: string;
-        hurt?: string;
-        puzzled?: string;
-        sad?: string;
-        serious?: string;
-        shy?: string;
-        sleepy?: string;
-        sulky?: string;
-        surprised?: string;
-        worried?: string;
-      };
-    } | null;
   };
-  defaults: {
-    emotion_strength: number;
-    instructions: {
-      zh: {
-        afraid?: string;
-        angry?: string;
-        confident?: string;
-        disdain?: string;
-        happy?: string;
-        hurt?: string;
-        puzzled?: string;
-        sad?: string;
-        serious?: string;
-        shy?: string;
-        sleepy?: string;
-        sulky?: string;
-        surprised?: string;
-        worried?: string;
-      };
-      en: {
-        afraid?: string;
-        angry?: string;
-        confident?: string;
-        disdain?: string;
-        happy?: string;
-        hurt?: string;
-        puzzled?: string;
-        sad?: string;
-        serious?: string;
-        shy?: string;
-        sleepy?: string;
-        sulky?: string;
-        surprised?: string;
-        worried?: string;
-      };
-    };
-  };
+  defaults: { emotion_strength: number };
 }
 
 /** protocol/C6-agentd-api/schemas/voice-references.json */
@@ -3372,40 +3302,6 @@ export interface CharacterVoiceBreezeSavedResponse {
     temperature: number | null;
     top_k: number | null;
     seed: number | null;
-    instructions: {
-      zh?: {
-        afraid?: string;
-        angry?: string;
-        confident?: string;
-        disdain?: string;
-        happy?: string;
-        hurt?: string;
-        puzzled?: string;
-        sad?: string;
-        serious?: string;
-        shy?: string;
-        sleepy?: string;
-        sulky?: string;
-        surprised?: string;
-        worried?: string;
-      };
-      en?: {
-        afraid?: string;
-        angry?: string;
-        confident?: string;
-        disdain?: string;
-        happy?: string;
-        hurt?: string;
-        puzzled?: string;
-        sad?: string;
-        serious?: string;
-        shy?: string;
-        sleepy?: string;
-        sulky?: string;
-        surprised?: string;
-        worried?: string;
-      };
-    } | null;
   };
 }
 
@@ -4514,40 +4410,6 @@ export interface CharacterVoiceBreezeRequestRequest {
     temperature: number | null;
     top_k: number | null;
     seed: number | null;
-    instructions: {
-      zh?: {
-        afraid?: string;
-        angry?: string;
-        confident?: string;
-        disdain?: string;
-        happy?: string;
-        hurt?: string;
-        puzzled?: string;
-        sad?: string;
-        serious?: string;
-        shy?: string;
-        sleepy?: string;
-        sulky?: string;
-        surprised?: string;
-        worried?: string;
-      };
-      en?: {
-        afraid?: string;
-        angry?: string;
-        confident?: string;
-        disdain?: string;
-        happy?: string;
-        hurt?: string;
-        puzzled?: string;
-        sad?: string;
-        serious?: string;
-        shy?: string;
-        sleepy?: string;
-        sulky?: string;
-        surprised?: string;
-        worried?: string;
-      };
-    } | null;
   };
 }
 

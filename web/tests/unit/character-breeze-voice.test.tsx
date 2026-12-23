@@ -11,7 +11,7 @@ import { VoicePane } from '../../src/pages/character/VoicePane';
 
 configure({ asyncUtilTimeout: 3000 });
 
-const EMPTY: WireBreezeTuning = { reference_id: null, emotion_strength: null, temperature: null, top_k: null, seed: null, instructions: null };
+const EMPTY: WireBreezeTuning = { reference_id: null, emotion_strength: null, temperature: null, top_k: null, seed: null };
 type Clip = Omit<WireBreezeReference, 'default' | 'current'>;
 const PACKAGE: Clip[] = [
   { id: 'reference-1', name: 'reference-1', text: '嗯，可你沉睡的这十年', source: 'package' },
@@ -265,7 +265,7 @@ it('keeps the clip chosen last as current when an earlier 使用 answers after i
 
 describe('BreezeVoice parameters', () => {
   it('the one 恢复默认 of 高级参数 sends null for all its parameters in one save, the emotion strength kept', async () => {
-    tuning = { ...EMPTY, emotion_strength: 2.2, temperature: 0.8, top_k: 20, seed: 7, instructions: { zh: { happy: '笑着说' } } };
+    tuning = { ...EMPTY, emotion_strength: 2.2, temperature: 0.8, top_k: 20, seed: 7 };
     draw();
     await screen.findByRole('slider', { name: '情绪强度' });
     expect(screen.getAllByRole('button', { name: '恢复默认' })).toHaveLength(1);

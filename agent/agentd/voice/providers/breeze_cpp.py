@@ -31,8 +31,7 @@ def speech_fields(tuning, request):
         instruction = ""
     else:
         language = "zh" if (request.text_language or request.language or "").startswith("zh") else "en"
-        instruction = ((tuning["instructions"] or {}).get(language) or {}).get(
-            request.emotion, BREEZE_INSTRUCTIONS[language][request.emotion])
+        instruction = BREEZE_INSTRUCTIONS[language][request.emotion]
     cfg = breeze_clause_cfg(tuning, request.text, request.emotion)
     # breeze-server's own seed is a fixed 42, which would say each line alike.
     seed = secrets.randbelow(2**31) if tuning["seed"] is None else tuning["seed"]

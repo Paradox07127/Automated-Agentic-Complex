@@ -856,12 +856,6 @@
     "seed": "随机种子",
     "seedDesc": "固定数值可让相同台词每次生成一致的朗读效果，设为随机则每次不同",
     "seedRandom": "每句随机",
-    "instructions": "情绪指令",
-    "instructionLang": {
-      "zh": "中文",
-      "en": "英文"
-    },
-    "noInstruction": "无额外指令",
     "toServices": "功能 › 语音",
     "emotion": {
       "happy": "开心",

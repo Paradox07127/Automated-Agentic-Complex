@@ -18,7 +18,7 @@ import { usePlugins } from '../../shell/plugins';
 import { Btn, Empty, ErrBar, Field, Fold, IconBtn, PresetField, SecHead, Select, Skel, Slider, SRow, SRowFoot, SRowFootScope } from '../../ui';
 import { DarkRow, FootBar, GameSeg, LoadBar, PowerState, StatusLamp } from '../../ui/game';
 import { MODELS_KEY } from '../settings/groups/BreezeModels';
-import { BreezeVoice, EMOTIONS, failText, refsKey, voiceKey } from './BreezeVoice';
+import { BreezeVoice, failText, refsKey, voiceKey } from './BreezeVoice';
 import { useAppTheme } from './useAppTheme';
 import { SETTLE_MS, useAutosave } from './useAutosave';
 import { Panel } from './Panel';
@@ -47,6 +47,7 @@ const PARAMS: Array<{ key: Param; min: number; max: number; step: number }> = [
   { key: 'sample_steps', min: 1, max: 64, step: 1 },
   { key: 'cfg_rate', min: 0, max: 3, step: 0.05 },
 ];
+const EMOTIONS = ['happy', 'sad', 'angry', 'surprised', 'afraid', 'shy', 'worried', 'puzzled', 'serious', 'confident', 'sulky', 'disdain', 'hurt', 'sleepy'] as const;
 /** Steps and guidance of the built-in engine stay its model's own. */
 const paramsOf = (provider: string | undefined) => (provider === 'gsv_cpp' ? PARAMS.slice(0, 2) : PARAMS);
 /** What a GPT-SoVITS /tts server uses when the request leaves a parameter out; steps and guidance differ by service, so they read 服务默认. */

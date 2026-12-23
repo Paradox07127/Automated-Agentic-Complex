@@ -15,7 +15,7 @@ from voice.references import USER_ID, References
 from voice.speech import SpeechRelay, endpoint
 from api.views import _incomplete
 from voice import packs
-from voice.tuning import (BREEZE_INSTRUCTIONS, EMOTION_STRENGTH, PROFILE, profiles, reference_audio, request_fields,
+from voice.tuning import (EMOTION_STRENGTH, PROFILE, profiles, reference_audio, request_fields,
                           valid, valid_breeze, wav_reply)
 from voice.voice_provider import ENGINE_INFO, SERVICES, EngineVoice, NoVoice, base_wire, unsupported
 from voice.voice_test import engine_preview, failed, header_token, hello, preview, synthesized
@@ -334,7 +334,7 @@ class SpeechMixin:
         if not self.server.bindings.repository.available(cid):
             return self.json(404, {"error": "unknown_character"})
         self.json(200, {"tuning": self.server.voice_tuning.breeze(cid),
-                         "defaults": {"emotion_strength": EMOTION_STRENGTH, "instructions": BREEZE_INSTRUCTIONS}})
+                         "defaults": {"emotion_strength": EMOTION_STRENGTH}})
 
     def _character_voice_breeze_put(self, cid):
         body = self.body()
