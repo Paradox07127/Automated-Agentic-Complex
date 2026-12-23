@@ -13,7 +13,7 @@ export const routes: MockRoute[] = [
   { method: 'GET', path: '/health', handler: () => ({ status: 200, body: { status: 'ok', degraded: [], c6_contract: 'v1' } }) },
   { method: 'GET', path: '/approvals', handler: () => ({ status: 200, body: { approvals: WIRE_APPROVALS } }) },
   { method: 'GET', path: '/sessions', handler: () => ({ status: 200, body: { sessions: WIRE_SESSIONS } }) },
-  { method: 'POST', path: '/voice/reset', handler: () => ({ status: 200, body: { tts: { provider: 'gsv-api', state: 'ready', reason: null, retry_after_s: null } } }) },
+  { method: 'POST', path: '/voice/reset', handler: () => ({ status: 200, body: { tts: { provider: 'gsv-api', state: 'ready', reason: null } } }) },
   { method: 'POST', path: '/voice/test', handler: () => ({ status: 200, body: { ok: true, first_audio_ms: 320, total_ms: 1180, reason: null } }) },
   { method: 'POST', path: '/voice/token', handler: () => ({ status: 200, body: { ok: true } }) },
   {

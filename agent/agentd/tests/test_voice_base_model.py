@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import sys
 import tarfile
 import tempfile
@@ -142,7 +143,8 @@ class BaseModelTest(unittest.TestCase):
     def model(self, manifest=None, opener=None, **kwargs):
         manifest = manifest or self.manifest()
         opener = opener or urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        return BaseModel(base_model.root_for(self.support, manifest), manifest, opener=opener, **kwargs)
+        return BaseModel(base_model.root_for(self.support, manifest), manifest, opener=opener,
+                         **{"drops_old": True, **kwargs})
 
     def folder(self, name, files):
         """A folder under the test's temp directory holding files {relative path: data}."""
@@ -349,14 +351,50 @@ class BaseModelTest(unittest.TestCase):
         (model.root / "config.json").unlink()
         self.assertEqual((self.model().state().name, self.model().missing_bytes()), ("absent", len(self.blobs["config.json"])))
 
-    def test_another_spelling_of_the_current_version_is_not_deleted_as_old(self):
+    def test_an_earlier_version_goes_once_the_current_one_is_ready_and_nothing_else(self):
         model = self.model()
-        model.root.mkdir(parents=True)
-        (model.root / "model.bin").write_bytes(b"x")
-        if not (model.root.parent / model.root.name.upper()).exists():
-            self.skipTest("the temporary directory's filesystem is case-sensitive")
-        self.assertRaises(ValueError, model.delete_old, model.root.name.upper())
-        self.assertTrue((model.root / "model.bin").exists())
+        old, own = model.root.parent / "v0", model.root.parent / "my-files"
+        for folder, name in ((old, base_model.MARKER), (old, "voices/a.bin"), (own, "note.txt")):
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_bytes(b"x")
+        model.resume()
+        self.assertTrue((old / "voices/a.bin").exists(), "the current version is not whole yet")
+        model.start()
+        self.assertEqual(self.finish(model).name, "ready")
+        until(self, lambda: not old.exists())
+        self.assert_files(model)
+        self.assertTrue((own / "note.txt").exists())
+
+    def test_an_earlier_version_with_a_file_in_use_goes_at_the_next_start_and_reads_as_absent_until_then(self):
+        model = self.model()
+        model.start()
+        self.assertEqual(self.finish(model).name, "ready")
+        old = model.root.parent / "v0"
+        shutil.copytree(model.root, old)
+        name, unlink = model.manifest.files[-1].name.rsplit("/", 1)[-1], os.unlink
+
+        def in_use(path, **options):
+            if os.path.basename(path) == name:
+                raise PermissionError(13, "in use", str(path))
+            unlink(path, **options)
+        with mock.patch("os.unlink", in_use):
+            model.resume()
+        self.assertTrue((old / model.manifest.files[-1].name).exists())
+        self.assertEqual(base_model.BaseModel(old, model.manifest).state().name, "absent")
+        self.model().resume()
+        self.assertFalse(old.exists())
+        self.assert_files(model)
+
+    def test_a_download_whose_neighbours_are_other_things_leaves_them(self):
+        """The components install side by side in one folder, each through a BaseModel."""
+        model = self.model(drops_old=False)
+        other = model.root.parent / "voice.gsv-0.1.3"
+        other.mkdir(parents=True)
+        (other / base_model.MARKER).write_bytes(b"x")
+        model.start()
+        self.assertEqual(self.finish(model).name, "ready")
+        model.resume()
+        self.assertTrue((other / base_model.MARKER).exists())
 
 
 if __name__ == "__main__":

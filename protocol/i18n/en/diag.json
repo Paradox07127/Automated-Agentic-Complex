@@ -135,7 +135,6 @@
     "reasonPrefix": {
       "notConfigured": "Voice synthesis service not fully set up",
       "unsupported": "The current Operator doesn’t support voice",
-      "ensure": "The voice service didn’t start",
       "baseNotReady": "Voice base model not ready",
       "engineFailed": "Voice engine error",
       "engineUnresponsive": "Voice engine not responding",
@@ -217,14 +216,12 @@
     "voice": {
       "go": "Features › Voice status",
       "gone": "Background service not running; can’t read the voice state",
-      "retryIn_one": "Retrying on its own in {{count}} second; text replies only until then",
-      "retryIn_other": "Retrying on its own in {{count}} seconds; text replies only until then",
       "textOnly": "Showing text replies only for now",
       "reconnect": "Reconnect",
       "lastLine": "Last line {{time}}"
     },
     "service": {
-      "why": "A tunnel or local process the app manages"
+      "why": "A local process the app manages"
     },
     "flow": {
       "turns": "Turns",

@@ -19,7 +19,7 @@ it.each([['en', 'The motion could not be saved'], ['ja', 'モーションを保�
   }
 });
 
-it('a reply that failed because the self-hosted model did not start says so, with the raw cause apart', () => {
-  const f = failedOf({ failure: { code: 'llm_ensure_failed', detail: 'ensure on mac: exit 1' }, error: null });
-  expect(f).toEqual({ reason: expect.stringContaining('未能启动自建模型接口'), code: 'llm_ensure_failed', detail: 'ensure on mac: exit 1' });
+it('a reply that failed because the model on this computer is not running says so, with the raw cause apart', () => {
+  const f = failedOf({ failure: { code: 'local_model_offline', detail: 'connect ECONNREFUSED' }, error: null });
+  expect(f).toEqual({ reason: expect.stringContaining('本机的模型服务没有运行'), code: 'local_model_offline', detail: 'connect ECONNREFUSED' });
 });

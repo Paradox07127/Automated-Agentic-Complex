@@ -30,12 +30,6 @@
             "null"
           ]
         },
-        "retry_after_s": {
-          "type": [
-            "number",
-            "null"
-          ]
-        },
         "fraction": {
           "type": [
             "number",
@@ -58,8 +52,7 @@
       "required": [
         "provider",
         "state",
-        "reason",
-        "retry_after_s"
+        "reason"
       ],
       "additionalProperties": false
     }
@@ -73,8 +66,7 @@
       "tts": {
         "provider": "none",
         "state": "off",
-        "reason": "not_configured",
-        "retry_after_s": null
+        "reason": "not_configured"
       }
     }
   ]

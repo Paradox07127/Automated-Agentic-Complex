@@ -212,7 +212,13 @@ class MocapRoutesTests(unittest.TestCase):
     def test_a_picture_taken_before_the_stream_stopped_is_not_sent_once_the_service_is_up(self):
         up, ended, sent = threading.Event(), threading.Event(), []
         mocap = self.server.mocap
-        mocap.ensurer = SimpleNamespace(request=lambda owner=None: None, wait_ready=up.wait)  # a cold start
+        url = mocap.service_url
+
+        @contextlib.contextmanager
+        def running():  # a cold start of the installed service
+            up.wait()
+            yield url
+        mocap.installed = SimpleNamespace(payload=lambda: True, running=running, close=lambda: None)
         live = mocap.live_stream
 
         def watched(ws):

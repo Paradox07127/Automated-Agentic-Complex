@@ -182,7 +182,7 @@ class SpeechMixin:
         voice.reset()
         if isinstance(voice, EngineVoice):
             voice.probe()
-        self.json(200, {"tts": voice.state().wire(voice.clock())})
+        self.json(200, {"tts": voice.state().wire()})
 
     def _base_reply(self, base):
         self.json(200, base_wire(base, in_use=self.server.voice.base is base))
@@ -218,20 +218,6 @@ class SpeechMixin:
             return self.json(500, _incomplete(error))
         self._base_reply(base)
 
-    def _voice_base_delete_old(self, version):
-        base = self.server.gsv_base
-        if version == base.manifest.version:
-            return self.json(409, {"error": "current"})
-        try:
-            base.delete_old(version)
-        except ValueError:
-            return self.json(400, {"error": "invalid_payload"})
-        except FileNotFoundError:
-            return self.json(404, {"error": "unknown_version"})
-        except OSError as error:
-            return self.json(500, _incomplete(error))
-        self._base_reply(base)
-
     def _voice_test(self, body):
         relay, voice = self.server.speech, self.server.voice
         url = self.server.tts_urls.get("tts_openai")
@@ -260,9 +246,11 @@ class SpeechMixin:
             engine.endpoint = WithToken(relay, body["token"])
         if engine.health()[1] == "base_not_ready":
             return self.json(200, failed("base_not_ready"))
-        self.json(200, synthesized(engine, clause(
-            relay, hello(relay.language), relay.character, relay.language, relay.tuning(), self.server.character,
-            relay.package)))
+        request = clause(relay, hello(relay.language), relay.character, relay.language, relay.tuning(),
+                         self.server.character, relay.package)
+        with self.server.voice_trial():
+            result = synthesized(engine, request)
+        self.json(200, result)
 
     def _voice_token(self, body):
         token, service = body["token"].strip() or None, body["service"]
@@ -363,7 +351,9 @@ class SpeechMixin:
             return self.json(200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": reason})
         request = clause(relay, text, *voice, request_fields(body["tuning"]), cid, bindings.package(cid),
                          emotion=body.get("emotion"))
-        self.json(200, engine_preview(relay.engine, request))
+        with self.server.voice_trial():
+            result = engine_preview(relay.engine, request)
+        self.json(200, result)
 
     def _voice_reference(self):
         query = {name: values[0] for name, values in parse_qs(urlparse(self.path).query).items()}

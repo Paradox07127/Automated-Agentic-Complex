@@ -5,7 +5,6 @@ import importlib.util
 import json
 import math
 from pathlib import Path
-import socket
 import sys
 import threading
 import time
@@ -21,7 +20,6 @@ from voice.providers.base import AudioChunk, EngineError  # noqa: E402
 from voice.providers.gsv_api import HttpStream  # noqa: E402
 from voice.reasons_generated import BAD_STREAM  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
-from infra.service_ensure import ServiceEnsurer  # noqa: E402
 from support import serve_in_thread  # noqa: E402
 from support import wait_for  # noqa: E402
 
@@ -47,7 +45,7 @@ class ServiceEngine:
 
 class _ServiceStream(HttpStream):
     def __init__(self, endpoint, request):
-        super().__init__(endpoint, request.expires_at_ms)
+        super().__init__(endpoint)
         self.request = request
 
     def _exchange(self):
@@ -381,49 +379,6 @@ class UtteranceTest(unittest.TestCase):
                 self.assertEqual(self.states(relay, utterance_id, 3), ["ready", "cancelled", "cancelled"])
                 time.sleep(0.2)
                 self.assertEqual(len(tts.bodies), 1)
-
-
-class _PortTTS(FakeTTS):
-    """A FakeTTS on a given port."""
-    def __init__(self, port, **fake):
-        self.port = port
-        super().__init__(**fake)
-
-    def server_bind(self):
-        self.server_address = ("127.0.0.1", self.port)
-        super().server_bind()
-
-
-class EnsureTest(unittest.TestCase):
-    """A TTS that is down at the first connect is started by the ensurer and tried once more."""
-    collect = SpeechRelayTest.collect
-
-    def setUp(self):
-        probe = socket.socket()
-        probe.bind(("127.0.0.1", 0))
-        self.port = probe.getsockname()[1]
-        probe.close()  # nothing listens there until the ensurer starts the fake TTS
-        self.tts = None
-
-    def tearDown(self):
-        if self.tts is not None:
-            self.tts.shutdown()
-            self.tts.server_close()
-
-    def start_tts(self):
-        self.tts = _PortTTS(self.port)
-        serve_in_thread(self.tts)
-
-    def test_unreachable_tts_is_started_and_the_speech_is_voiced(self):
-        def run(command, **_kwargs):
-            self.start_tts()
-            return SimpleNamespace(returncode=0, stdout="ready 3\n", stderr="")
-        relay = SpeechRelay(f"http://127.0.0.1:{self.port}", epoch=1, character="voice_a", language="zh",
-                            ensurer=ServiceEnsurer("tts_api", "ws", "ensure.sh", run=run), engine=ServiceEngine)
-        relay.speak("line-1", "你好")
-        lines = self.collect(relay, 1)
-        self.assertEqual(lines[-1]["event"], "complete")
-        self.assertTrue(any(l["event"] == "audio" for l in lines))
 
 
 RATE = 24000  # Breeze PCM

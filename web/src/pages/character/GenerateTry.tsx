@@ -34,7 +34,7 @@ const REASONS = {
   offline: ['offline'],
   retarget_failed: ['retarget_failed'],
   timeout: ['timeout'],
-  setup: ['no_service', 'ensure_failed', 'unreachable'],
+  setup: ['no_service', 'unreachable'],
   access: ['http_401', 'http_403'],
   address: ['http_404'],
   format: ['unsupported_motion_format', 'invalid_motion_capabilities', 'invalid_motion_skeleton'],

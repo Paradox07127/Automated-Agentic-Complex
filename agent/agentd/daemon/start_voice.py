@@ -28,12 +28,12 @@ def use_voice(server, args, cid):
             server.degraded.append("speech")
             return
         server.voice = make_provider(args, server.bindings, cid, server.registry.epoch, token,
-                                     models=server.breeze_models, tuning=server.voice_tuning,
-                                     handoff=server.vram_handoff)
+                                     models=server.breeze_models, tuning=server.voice_tuning)
         server.voice_kind = kind
         if isinstance(server.voice, EngineVoice) and server.voice.processes is not None:
-            server.voice.speaks = speaks = lambda: server.character_voice_enabled and not server.muted
-            server.voice.processes.awaited = lambda: bool(server._live_lines) and speaks()
+            server.voice.speaks = lambda: server.character_voice_enabled and not server.muted
+            server.voice.processes.awaited = server.voice_awaited
+            server.voice.processes.held = server.voice_unloaded
         relay = server.voice.relay()
         if relay is not None:
             relay.on_event = server.on_speech_event
@@ -44,7 +44,7 @@ def use_voice(server, args, cid):
                                              server.voice_tuning.get(server.character)["loudness_db"])
     if not start_optional(server, "speech", build):
         server.voice = NoVoice(START_FAILED)
-    server.speech, server.tts_ensurer = server.voice.relay(), server.voice.ensurer
+    server.speech = server.voice.relay()
     if isinstance(server.voice, EngineVoice):
         threading.Thread(target=__import__, args=("voice.postprocess",), name="voice-import", daemon=True).start()
         server.voice.probe()

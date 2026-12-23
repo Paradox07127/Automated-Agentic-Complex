@@ -167,7 +167,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         if hasattr(self, '_voice'):
             self._voice.on_change = None
         self._voice = provider
-        provider.on_change = lambda state: self.feed.publish('voice_state', state.wire(provider.clock()))
+        provider.on_change = lambda state: self.feed.publish('voice_state', state.wire())
 
     def __init__(self, address, hook_token, ui_token, broker=None,
                  tick_interval=0.5, gate=None, mouth=None,
@@ -344,7 +344,6 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.voice_volume = 1.0  # 0 to 1
         self.ui_language = "zh-Hans"
         self.voice = NoVoice()
-        self.tts_ensurer = None
         self.tts_credentials = {}
         self.tts_urls = {}
         self.voice_speed = None
@@ -356,6 +355,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.spatial_thread = None
         self._line_cancel = threading.Event()
         self._live_lines = set()
+        self._voice_trials = set()
         self._side_lines = set()
         self._line_context = {}
         self._line_consent = {}

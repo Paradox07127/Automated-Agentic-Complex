@@ -49,7 +49,7 @@ class OpenAiSpeechEngine:
 
 class _Stream(HttpStream):
     def __init__(self, engine, request):
-        super().__init__(engine.endpoint, request.expires_at_ms)
+        super().__init__(engine.endpoint)
         self.engine, self.request = engine, request
 
     def _exchange(self):

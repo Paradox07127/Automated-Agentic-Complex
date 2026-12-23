@@ -132,7 +132,6 @@ export interface VoiceBaseResponse {
   reason: string | null;
   version: string;
   in_use: boolean;
-  old: Array<{ version: string; bytes: number; modified: number }>;
 }
 
 /** protocol/C6-agentd-api/schemas/voice-models.json */
@@ -905,7 +904,6 @@ export interface DiagStateResponse {
       provider: 'local-gsv' | 'local-breeze' | 'breeze-api' | 'gsv-api' | 'openai-speech' | 'none';
       state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off';
       reason: string | null;
-      retry_after_s: number | null;
       token_set: boolean;
       processes: { server: number | null; sidecar: number | null };
       breeze_model: string | null;
@@ -2434,7 +2432,6 @@ export interface VoiceResetResponse {
     provider: 'local-gsv' | 'local-breeze' | 'breeze-api' | 'gsv-api' | 'openai-speech' | 'none';
     state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off';
     reason: string | null;
-    retry_after_s: number | null;
     fraction?: number | null;
     bytes_total?: number | null;
     sources?: string[];
@@ -3320,7 +3317,6 @@ export interface AgentdResponses {
   'DELETE /sessions/:session_id': DeletedResponse;
   'DELETE /voice/models/:model_id': VoiceModelsResponse;
   'DELETE /voice/base': VoiceBaseResponse;
-  'DELETE /voice/base/old/:version': VoiceBaseResponse;
   'DELETE /characters/:character_id/voice/references/:clip_id': CharacterVoiceBreezeSavedResponse;
 }
 

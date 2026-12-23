@@ -20,7 +20,7 @@ from daemon.agentd_server import AgentdServer
 from daemon.arguments import carried_silence, carry_over_silence, parse_args
 from daemon.error_record import FILE as ERROR_FILE, ErrorLog, appender
 from daemon.optional import start_optional
-from daemon.remote_services import clear_moved_credentials, ensurer, record_endpoint, service_endpoint
+from daemon.remote_services import clear_moved_credentials, record_endpoint, service_endpoint
 from traces.trace_store import TURN_TRACE
 from character.gate import Gate
 from character.interactions import preset
@@ -137,8 +137,7 @@ def main(secret_store=None):
     memory = Memory(store_db, lock=store_lock)
     from models.model_backends import ModelSettings
     from brain.provider import Mouth
-    models = ModelSettings(state_dir, secret_store, llm_url=args.llm_url,
-                           llm_ensurer=ensurer(args, "llm")) if needs_runtime else None
+    models = ModelSettings(state_dir, secret_store, llm_url=args.llm_url) if needs_runtime else None
     from motion.edits import MotionEdits
     from motion.settings import MotionSettings
     from mocap.settings import MocapSettings

@@ -122,7 +122,6 @@
     {"code": "request_rejected", "component": "provider", "severity": "error", "retry": true, "actions": ["open_kernel"]},
     {"code": "model_tools_unsupported", "component": "provider", "severity": "error", "actions": ["open_kernel"]},
     {"code": "local_model_offline", "component": "provider", "severity": "error", "actions": ["retest_model"]},
-    {"code": "llm_ensure_failed", "component": "provider", "severity": "error", "retry": true, "actions": ["open_kernel"]},
     {"code": "context_window_too_small", "component": "provider", "severity": "warning", "actions": ["retest_model"]},
     {"code": "no_llm", "component": "agentd", "severity": "error", "actions": ["open_kernel", "retest_model"]},
     {"code": "select_model", "component": "agentd", "severity": "error", "actions": ["open_kernel"]},

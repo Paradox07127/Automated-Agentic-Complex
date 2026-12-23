@@ -30,11 +30,10 @@ const TTS_PHASES: readonly string[] = ['unknown', 'probing', 'ready', 'cold', 'u
 interface TtsView {
   phase: TtsPhase;
   reason: string | null;
-  retryAfterS: number | null;
 }
 
 /** Until agentd's current run reports its voice. */
-const NO_TTS: TtsView = { phase: 'unknown', reason: null, retryAfterS: null };
+const NO_TTS: TtsView = { phase: 'unknown', reason: null };
 
 /** One of `services` as the shell runs it. */
 export interface ServiceView {
@@ -97,13 +96,11 @@ function initialRuntime(): Runtime {
   };
 }
 
-/** agentd's voice state wire (`state`, `reason`, `retry_after_s`); null when `v` is not one. An unknown `state`
+/** agentd's voice state wire (`state`, `reason`); null when `v` is not one. An unknown `state`
  *  reads `unknown`. */
 function ttsView(v: unknown): TtsView | null {
-  if (!isObject(v) || typeof v.state !== 'string' || (v.reason != null && typeof v.reason !== 'string')
-    || (v.retry_after_s != null && typeof v.retry_after_s !== 'number')) return null;
-  return { phase: TTS_PHASES.includes(v.state) ? v.state as TtsPhase : 'unknown',
-    reason: (v.reason as string | undefined) ?? null, retryAfterS: (v.retry_after_s as number | undefined) ?? null };
+  if (!isObject(v) || typeof v.state !== 'string' || (v.reason != null && typeof v.reason !== 'string')) return null;
+  return { phase: TTS_PHASES.includes(v.state) ? v.state as TtsPhase : 'unknown', reason: (v.reason as string | undefined) ?? null };
 }
 
 /** agentd's `voice_state` event; null when `data` is not a voice state agentd reports. */
@@ -155,7 +152,7 @@ function runtimeJson(s: Runtime) {
     // In whole percent, as the pages show it: a resize drag moves it at every step.
     avatar: { character: s.avatar.character, appearance: s.avatar.appearance, scale: Math.round(s.avatar.scale * 100) / 100,
       speaking: s.avatar.speaking, gpu_load: s.avatar.gpuLoad },
-    tts: { state: t.phase, reason: t.reason, retry_after_s: t.retryAfterS },
+    tts: { state: t.phase, reason: t.reason },
     services: Object.fromEntries(SERVICE_IDS.map((id) => [id, { ...s.services[id], state: s.services[id].state && wireState(s.services[id].state) }])) as
       Record<ServiceId, Omit<ServiceView, 'state'> & { state: ReturnType<typeof wireState> | null }>,
     installs: s.installs,

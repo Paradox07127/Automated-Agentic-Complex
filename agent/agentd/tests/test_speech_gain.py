@@ -46,7 +46,7 @@ class SpeechGainTest(unittest.TestCase):
 
         def provider(args, bindings, cid, epoch, token, **kwargs):
             relay = SpeechRelay(url, epoch, "voice_a", "zh", token=token, engine=speech_helpers.ServiceEngine)
-            return SimpleNamespace(relay=lambda: relay, ensurer=None, close=lambda: None,
+            return SimpleNamespace(relay=lambda: relay, close=lambda: None,
                                    on_speech=lambda kind, attrs: None)
         with mock.patch.object(start_voice, "make_provider", provider):
             start_voice.use_voice(self.server, SimpleNamespace(tts_api_url=url), "aster")

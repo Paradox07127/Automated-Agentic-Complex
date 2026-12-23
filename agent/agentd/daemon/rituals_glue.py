@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 import datetime
 import secrets
 
@@ -232,6 +233,27 @@ class RitualsGlueMixin:
         return not self.character_voice_enabled or self.muted or not self.avatar["visible"] and source not in ("text", "voice", "gift") \
             or source in ("ritual", "tap") and not self.gate.moment().touched \
             or language and self.speech is not None and not self._speaks(TEXT_LANGUAGES.get(self.reply_language_now()))
+
+    def voice_awaited(self):
+        """Whether a line she will speak is on its way."""
+        return bool(self._live_lines) and not self._text_only("text")
+
+    @contextmanager
+    def voice_trial(self):
+        trial = object()
+        self._voice_trials.add(trial)
+        try:
+            yield
+        finally:
+            self._voice_trials.discard(trial)
+
+    def speaking(self):
+        """Whether her voice is in use: by a line, or by the user who tries it."""
+        return self.voice_awaited() or bool(self._voice_trials) or self.speech is not None and self.speech.busy()
+
+    def voice_unloaded(self):
+        """Whether local motion generation has the graphics card."""
+        return self.vram_handoff is not None and self.vram_handoff.holds > 0
 
     def _tell_unspoken(self, source):
         """Tells the app once a run that she stays silent only because her voice does not speak the language."""

@@ -773,7 +773,6 @@
     "motionFail": {
       "busy": "The service is busy",
       "no_service": "No motion generation service set up",
-      "ensure_failed": "Couldn’t start the motion generation service",
       "unsupported_motion_format": "The service doesn’t declare a compatible motion format",
       "invalid_motion_skeleton": "Invalid skeleton format",
       "invalid_motion_format": "The reply isn’t valid motion data",
@@ -892,14 +891,10 @@
       "verifying": "Checking",
       "replace": "Replace",
       "more": "More",
-      "old": "Old versions",
       "deleteTitle": "Delete the GPT-SoVITS base model {{version}}?",
       "deleteInUse": "This is the base model in use. Once it is deleted, replies are text only until it is downloaded or imported again.",
       "replaceTitle": "Replace the GPT-SoVITS base model {{version}}?",
       "replaceNote": "Its files are deleted first, then imported from the folder you pick.",
-      "deleteOldTitle": "Delete the old version {{version}}?",
-      "deleteOldNote": "Frees about {{size}} of disk space. An old version cannot be downloaded again; the current version stays.",
-      "oldTitle": "{{family}} │ {{date}}",
       "deleteFailed": "Couldn’t delete the base model: {{error}}"
     },
     "unsaved": "Not saved"

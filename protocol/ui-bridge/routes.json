@@ -276,6 +276,5 @@
   {"method": "DELETE", "path": "^/motions/library/(gm-[0-9a-f]{16})$", "surfaces": ["main"], "plugin": "motion_generation", "templates": ["/motions/library/:motion_id"]},
   {"method": "DELETE", "path": "^/voice/models/([a-z0-9_-]{1,64})$", "surfaces": ["main", "stack", "onboarding"], "plugin": "voice", "templates": ["/voice/models/:model_id"], "response": "voice-models.json"},
   {"method": "DELETE", "path": "/voice/base", "surfaces": ["main", "stack"], "plugin": "voice", "response": "voice-base.json"},
-  {"method": "DELETE", "path": "^/voice/base/old/([^/]{1,64})$", "surfaces": ["main", "stack"], "plugin": "voice", "templates": ["/voice/base/old/:version"], "response": "voice-base.json"},
   {"method": "DELETE", "path": "^/characters/([a-z0-9_-]{1,64})/voice/references/([^/]{1,64})$", "surfaces": ["main"], "templates": ["/characters/:character_id/voice/references/:clip_id"], "response": "character-voice-breeze-saved.json"}
 ]
