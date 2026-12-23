@@ -1,4 +1,4 @@
-import { del, isConflict, post, put, seg } from '../../bridge/agentd';
+import { del, isConflict, post, postJob, put, seg } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import {
   conversationCancel,
@@ -118,7 +118,7 @@ export function createChatActions(d: ChatDeps) {
         // /agent/jobs names no conversation: it works for the character on the desktop.
         if (d.character != null && d.present != null && d.character !== d.present) throw { code: 'character_not_present' };
         const title = ellipsize(text, 16);
-        await post('/agent/jobs', { title, text });
+        await postJob({ title, text });
         d.push(i18next.t('chat:actions.queued', { title }), { action: { label: i18next.t('chat:taskCard.view'), onClick: () => navigate(resolveWorkRoute(getPlugins(), { kind: 'jobs' })) } });
         d.reload.tasks();
       }, kernelReasonOf),

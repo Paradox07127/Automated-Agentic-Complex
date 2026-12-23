@@ -11,7 +11,7 @@ import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { PiSections } from '../../src/pages/settings/groups/Model';
 import { useSettingsModel, type ModelInit, type SettingsModel } from '../../src/pages/settings/model';
 import type { Native } from '../../src/pages/settings/native';
-import type { WireModelSettings } from '../../src/pages/settings/wire';
+import type { ModelProvider, WireModelSettings } from '../../src/pages/settings/wire';
 import { pluginsOn, pluginsReset } from './plugins';
 import { InFeatures, openSteps, SettingsHost } from './settingsHarness';
 import { FeatureBoard } from '../../src/pages/features/Board';
@@ -247,6 +247,38 @@ describe('settings › 内核 › API Key', () => {
       </Harness>,
     );
     for (const name of ['替换', '移除']) expect(within(key()).getByRole('button', { name }).getAttribute('aria-disabled'), name).toBe('true');
+  });
+});
+
+describe('settings › 内核 › a key dropped with its old address', () => {
+  const CLEARED = '模型服务地址已更改，原来的 API Key 已清除，请在「API Key」一行重新填写';
+  const read = (provider: ModelProvider, key_cleared: boolean | undefined, has_key = false) => {
+    models = { ...models, provider, key_cleared, backends: { ...models.backends, [provider]: { ...models.backends[provider], has_key } } };
+  };
+
+  for (const provider of ['anthropic', 'compatible'] as const) {
+    it(`${provider}: the API Key row says so while GET /model/settings carries key_cleared, not without it or once a key is saved`, () => {
+      const text = () => {
+        render(<Harness runtime={piRuntime()}><PiSections /></Harness>);
+        const said = row('apikey')!.textContent;
+        cleanup();
+        return said;
+      };
+      read(provider, true);
+      expect(text()).toContain(CLEARED);
+      read(provider, undefined);
+      expect(text()).not.toContain(CLEARED);
+      read(provider, true, true);
+      expect(text()).not.toContain(CLEARED);
+    });
+  }
+
+  it('another provider picked in its place does not say its key was cleared', () => {
+    read('anthropic', true);
+    models.backends.openai = { ...models.backends.openai, has_key: false };
+    render(<Harness runtime={piRuntime()} init={{ draft: { svc: 'openai' } }}><PiSections /></Harness>);
+    expect(row('apikey')!.textContent).toContain('尚未保存');
+    expect(row('apikey')!.textContent).not.toContain(CLEARED);
   });
 });
 

@@ -350,6 +350,18 @@ describe('chat actions', () => {
     return { b, a: createChatActions(deps), pushes };
   }
 
+  it('放进后台 pressed again after a lost answer sends the same Idempotency-Key, and a new one once agentd took it', async () => {
+    const { a } = await actionsWith();
+    const answers = [{ status: 0, body: null, error: { code: 'timeout', detail: 'agentd did not answer in time' } }];
+    const spy = vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation(async () => (answers.shift() ?? { status: 202, body: { job_id: 'a'.repeat(32) } }) as never);
+    for (let i = 0; i < 3; i++) await a.queueSide('顺便查下');
+    const keys = spy.mock.calls.filter(([m, p]) => m === 'POST' && p === '/agent/jobs').map((c) => c[3]?.['Idempotency-Key']);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).toBeTruthy();
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+
   it('a job start refused with 503 and the runtime says why the kernel is not ready and where to fix it', async () => {
     const { a, pushes } = await actionsWith({}, [
       { method: 'POST', path: '/agent/jobs', handler: () => ({ status: 503, body: { error: 'native_login_required', runtime: 'codex' } }) },

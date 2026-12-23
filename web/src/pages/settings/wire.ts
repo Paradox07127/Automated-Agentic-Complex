@@ -37,7 +37,7 @@ export interface WireModelSettings {
   chatgpt: WireChatgpt;
   error: string | null;
   mouth_ready?: boolean;
-  /** POST only: a new address dropped the key saved for the old one. */
+  /** `provider`'s new address dropped the key saved for the old one; an older agentd sends it on POST only. */
   key_cleared?: boolean;
 }
 

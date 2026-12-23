@@ -357,7 +357,7 @@ function OtherSections({ acp, routes, mainKey, models: kernelModels, llm }: { ac
           <SetRow
             id="apikey"
             title={labelOf('apikey')}
-            desc={keyNote(models?.backends[keyProvider]?.has_key === true)}
+            desc={keyNote(models, keyProvider)}
             control={<ApiKeyControl key={keyProvider} provider={keyProvider} />}
           />
         )}

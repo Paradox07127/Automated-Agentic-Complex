@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { seg } from '../../src/bridge/agentd';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse, StreamEvent } from '../../src/bridge/protocol';
@@ -355,6 +355,48 @@ describe('tasks: create', () => {
       { method: 'POST', path: '/sessions', body: { target: 'codex', cwd, prompt: '补测试', mode: 'workspace_write' } },
       { method: 'POST', path: '/agent/jobs', body: { title: '汇总纪要', text: '合成一份', scope_id: 'scope-1' } },
     ]);
+  });
+
+  it('a role task sent again keeps its Idempotency-Key until agentd answers; a changed one and the next after an answer get their own', async () => {
+    const lost: AgentdResponse<unknown> = { status: 0, body: null, error: { code: 'offline', detail: 'connection reset by host' } };
+    const refused: AgentdResponse<unknown> = { status: 409, body: { error: 'plugin_off' }, error: { code: 'plugin_off', detail: 'plugin_off' } };
+    let answer: AgentdResponse<unknown> | null = lost;
+    const { bridge } = install((_, path) => (path === '/agent/jobs' ? answer : null));
+    const draft: EditDraft = { ...newDraft('role'), title: '汇总纪要', brief: '合成一份' };
+    const send = async (d: EditDraft) => {
+      await submitDraft(d).catch(() => {});
+      return vi.mocked(bridge.agentd.request).mock.calls.at(-1)![3]?.['Idempotency-Key'];
+    };
+    const first = await send(draft);
+    expect(first).toBeTruthy();
+    const changed = await send({ ...draft, brief: '合成两份' });
+    expect(changed).toBeTruthy();
+    expect(changed).not.toBe(first);
+    answer = null;
+    expect(await send({ ...draft })).toBe(first);
+    answer = refused;
+    const next = await send(draft);
+    expect(next).not.toBe(first);
+    // agentd replays a refusal under its key.
+    answer = null;
+    expect(await send(draft)).not.toBe(next);
+  });
+
+  it('a role task sent again long after a lost answer is a new task', async () => {
+    let answer: AgentdResponse<unknown> | null = { status: 0, body: null, error: { code: 'timeout', detail: 'agentd did not answer in time' } };
+    const { bridge } = install((_, path) => (path === '/agent/jobs' ? answer : null));
+    const now = vi.spyOn(Date, 'now');
+    onTestFinished(() => now.mockRestore());
+    const start = Date.now();
+    const send = async (at: number) => {
+      now.mockReturnValue(start + at);
+      await submitDraft({ ...newDraft('role'), title: '今天的周报', brief: '写今天的周报' }).catch(() => {});
+      return vi.mocked(bridge.agentd.request).mock.calls.at(-1)![3]?.['Idempotency-Key'];
+    };
+    const first = await send(0);
+    expect(await send(9 * 60_000)).toBe(first);
+    answer = null;
+    expect(await send(20 * 60_000)).not.toBe(first);
   });
 
   it('a code task needs a picked folder; an artifact must be a relative md/txt/csv/json path', () => {

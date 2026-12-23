@@ -12,7 +12,7 @@ import { COMPATIBLE_THINKING, isLoopback, keyOptions, listsOwnModels, modelCaps,
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import type { ModelProvider, WireCatalog } from '../wire';
-import { ApiKeyControl, keyNote } from './ApiKey';
+import { ApiKeyControl, keyCleared, keyNote } from './ApiKey';
 import { StepFold } from './KernelSteps';
 import steps from './KernelSteps.module.css';
 import groups from '../groups.module.css';
@@ -218,7 +218,7 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
           <SetRow
             id="apikey"
             title={labelOf('apikey')}
-            desc={noKey ? t('model.noKeyNeeded') : cfg?.has_key ? t('model.keySavedIn') : t('model.fillIn')}
+            desc={noKey ? t('model.noKeyNeeded') : cfg?.has_key ? t('model.keySavedIn') : keyCleared(models, svc) ? i18next.t('settings:model.keyCleared') : t('model.fillIn')}
             descTone={!noKey && !cfg?.has_key ? 'attention' : undefined}
             control={
               <>
@@ -234,7 +234,7 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
             <SetRow
               id="apikey"
               title={labelOf('apikey')}
-              desc={otherCatalog ? t('model.applyProviderFirst') : keyNote(cfg?.has_key === true)}
+              desc={otherCatalog ? t('model.applyProviderFirst') : keyNote(models, svc)}
               descTone={!otherCatalog && !cfg?.has_key ? 'attention' : undefined}
               control={<ApiKeyControl key={svcValue} provider={svc} disabled={!keySlot} onSaved={() => setKeySaves((n) => n + 1)} />}
             />

@@ -4,8 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type SettingValue } from '../bridge';
 import { saveRefused } from '../bridge/settings';
 import { openHelp } from '../features/help';
-import { AgentdCallError, get, post, put, seg } from '../bridge/agentd';
-import type { AgentJobResponse } from '../bridge/agentd-routes.generated';
+import { AgentdCallError, get, post, postJob, put, seg } from '../bridge/agentd';
 import { appNow } from '../bridge/clock';
 import { keyText } from '../bridge/platformText';
 import { refreshRuntime, RUNTIME_KEY, useRuntimePublic } from '../data/runtime';
@@ -140,7 +139,7 @@ export async function stopTask(task: Task) {
   }
 }
 
-/** agentd took the request but did not answer in time; /agent/jobs keeps no duplicate guard, so a retry would send it twice. */
+/** agentd took the request but did not answer in time. */
 const timedOut = (e: unknown) => e instanceof AgentdCallError && e.status === 0 && e.code === 'timeout';
 /** The bridge says offline also when the connection dropped after agentd took the request. */
 const offline = (e: unknown) => e instanceof AgentdCallError && e.status === 0 && e.code === 'offline';
@@ -161,7 +160,7 @@ async function ask(text: string, key: string = crypto.randomUUID()) {
 async function dispatch(qc: QueryClient, text: string) {
   const title = ellipsize(text, 16);
   try {
-    const { job_id } = await post<AgentJobResponse>('/agent/jobs', { title, text });
+    const { job_id } = await postJob({ title, text });
     void qc.invalidateQueries({ queryKey: ['cmd-palette'] });
     toast(i18next.t('shell:palette.dispatch.done', { title }), { action: { label: i18next.t('common:actions.view'), onClick: () => navigate({ page: 'tasks', sel: `job:${job_id}` }) } });
   } catch (e) {

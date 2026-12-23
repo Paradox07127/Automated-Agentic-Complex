@@ -6,10 +6,15 @@ import { failure, saveModels } from '../api';
 import { useSettings } from '../ctx';
 import { SVC } from '../fields';
 import { Masked } from '../kit';
-import type { ModelProvider } from '../wire';
+import type { ModelProvider, WireModelSettings } from '../wire';
+
+/** agentd dropped this provider's key with its old address, and none is saved since. */
+export const keyCleared = (models: WireModelSettings | null, provider: ModelProvider) =>
+  models?.key_cleared === true && models.provider === provider && !models.backends[provider]?.has_key;
 
 /** Whether a provider's key is saved, as the key row's description says it. */
-export const keyNote = (saved: boolean) => (saved ? i18next.t('settingsGroups:apiKey.stored') : i18next.t('settingsGroups:apiKey.notSaved'));
+export const keyNote = (models: WireModelSettings | null, provider: ModelProvider) =>
+  models?.backends[provider]?.has_key ? i18next.t('settingsGroups:apiKey.stored') : keyCleared(models, provider) ? i18next.t('settings:model.keyCleared') : i18next.t('settingsGroups:apiKey.notSaved');
 
 /**
  * One provider's API key: 已保存 with 替换 and 移除, or a field with 保存. The key goes straight to agentd's model settings for the

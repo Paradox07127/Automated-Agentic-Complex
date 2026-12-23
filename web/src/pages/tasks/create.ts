@@ -1,7 +1,7 @@
 // 新建 requests: a role task is a background job, a coding task an own session.
 import { getBridge } from '../../bridge';
-import { post } from '../../bridge/agentd';
-import type { AgentJobResponse, SessionStartedResponse } from '../../bridge/agentd-routes.generated';
+import { post, postJob } from '../../bridge/agentd';
+import type { SessionStartedResponse } from '../../bridge/agentd-routes.generated';
 import type { PickedHandle } from '../../bridge/protocol';
 import { ellipsize } from '../../domain';
 import i18next from '../../i18n';
@@ -59,7 +59,7 @@ export async function submitDraft(d: EditDraft): Promise<{ select: string; label
   const title = d.title.trim();
   const artifact = d.artifact.trim();
   const sections = sectionsOf(d.sections);
-  const job = await post<AgentJobResponse>('/agent/jobs', {
+  const job = await postJob({
     title,
     text: d.brief.trim(),
     scope_id: d.scopeId,

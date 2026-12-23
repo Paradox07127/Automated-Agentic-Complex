@@ -479,7 +479,7 @@ export function LlmSecretRows({ pending, record }: { pending: boolean; record: S
       <SetRow
         id="svc_llm_key"
         title="API Key"
-        desc={model.llmKeyCleared ? t('secrets.llmKeyCleared') : keyNote(models?.backends.compatible?.has_key === true)}
+        desc={model.llmKeyCleared ? t('secrets.llmKeyCleared') : keyNote(models, 'compatible')}
         control={<ApiKeyControl provider="compatible" label={t('secrets.llmKeyLabel')} pending={pending} onSaved={() => setKeySaves((n) => n + 1)} />}
       />
       <SetRow

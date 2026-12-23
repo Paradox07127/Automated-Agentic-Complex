@@ -467,6 +467,21 @@ describe('⌘K with a query: what it found, then 直接做', () => {
     expect(spy.mock.calls.filter(([m, p]) => m === 'POST' && p === '/agent/jobs')).toHaveLength(1);
   });
 
+  it('派一个任务 done again after its connection was lost sends the same Idempotency-Key, and a new one once agentd took it', async () => {
+    const spy = firstSendOffline();
+    mount();
+    search('周报');
+    const keys = () => spy.mock.calls.filter(([m, p]) => m === 'POST' && p === '/agent/jobs').map((c) => c[3]?.['Idempotency-Key']);
+    for (let sent = 1; sent <= 3; sent++) {
+      await act(async () => fireEvent.click(await option(/^派一个任务：周报/)));
+      await waitFor(() => expect(keys()).toHaveLength(sent));
+    }
+    expect(keys()[0]).toBeTruthy();
+    expect(keys()[1]).toBe(keys()[0]);
+    expect(keys()[2]).toBeTruthy();
+    expect(keys()[2]).not.toBe(keys()[0]);
+  });
+
   it('派一个任务 that agentd answered with a failure offers 重试, which sends it again', async () => {
     const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
     let failed = false;

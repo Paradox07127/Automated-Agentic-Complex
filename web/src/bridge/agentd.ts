@@ -1,5 +1,5 @@
 // Shared agentd request helper: body defaults and the thrown error shape every page uses.
-import { AGENTD_ROUTES, type CharacterBindingResponse, type ObservationMeetingStateResponse, type ObservationQuietResponse } from './agentd-routes.generated';
+import { AGENTD_ROUTES, type AgentJobRequestRequest, type AgentJobResponse, type CharacterBindingResponse, type ObservationMeetingStateResponse, type ObservationQuietResponse } from './agentd-routes.generated';
 import { getBridge } from './index';
 import type { AgentdHeaders, AgentdResponse, HttpMethod, PickedHandle } from './protocol';
 import { meeting, quiet } from '../domain/bodies';
@@ -172,3 +172,26 @@ export const previewVoice = (body: { character: string; text: string; tuning: Wi
 /** A reference clip of one of her profiles (main surface only). */
 export const readVoiceReference = (character: string, profile: string, id: string) =>
   get<WireVoiceReference>(`/voice/reference?${new URLSearchParams({ character, profile, id }).toString()}`);
+
+/** Idempotency-Keys of the jobs agentd may have taken without the page hearing back, by sent body; `at` ms of the first send. */
+const unanswered = new Map<string, { key: string; at: number }>();
+/** The same text sent later than this is a new job: under the old key agentd would answer with the old one and run nothing. */
+const RESEND_MS = 10 * 60_000;
+
+/** POST /agent/jobs. The same job sent again after a lost answer keeps its key, so agentd does not make it twice. */
+export async function postJob(body: AgentJobRequestRequest): Promise<AgentJobResponse> {
+  const text = JSON.stringify(body);
+  const now = Date.now();
+  for (const [sent, { at }] of unanswered) if (now - at > RESEND_MS) unanswered.delete(sent);
+  const key = unanswered.get(text)?.key ?? crypto.randomUUID();
+  if (!unanswered.has(text)) unanswered.set(text, { key, at: now });
+  try {
+    const job = await post<AgentJobResponse>('/agent/jobs', body, { 'Idempotency-Key': key });
+    unanswered.delete(text);
+    return job;
+  } catch (e) {
+    // agentd replays a refusal (below 500) under its key; it runs a failed one again.
+    if (e instanceof AgentdCallError && e.status > 0 && e.status < 500) unanswered.delete(text);
+    throw e;
+  }
+}
