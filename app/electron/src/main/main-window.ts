@@ -170,3 +170,17 @@ export function mainWindowOpener<W extends OpenedWindow>(current: () => W | null
     },
   };
 }
+
+interface WindowSize { width: number; height: number; minWidth: number; minHeight: number }
+
+/** `size` with no width wider and no height taller than `area`, so a window and its least size fit a small or highly
+ *  scaled screen's work area. */
+export function fitArea(size: WindowSize, area: { width: number; height: number }): WindowSize {
+  return { width: Math.min(size.width, area.width), height: Math.min(size.height, area.height),
+    minWidth: Math.min(size.minWidth, area.width), minHeight: Math.min(size.minHeight, area.height) };
+}
+
+/** The main window's size and least size, its frame included, on a display whose work area is `area`. */
+export function mainWindowSize(area: { width: number; height: number }): WindowSize {
+  return fitArea({ width: 1385, height: 770, minWidth: 900, minHeight: 600 }, area);
+}

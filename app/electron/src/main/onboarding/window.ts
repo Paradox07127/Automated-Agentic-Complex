@@ -10,6 +10,7 @@ import { PageSession, pageSessionFor } from '../../common/page.ts';
 import { segment } from '../../common/stack-source.ts';
 import { ORIGIN } from '../../common/ui.ts';
 import { closeShortcut } from '../menus/app.ts';
+import { fitArea } from '../main-window.ts';
 import { configStore } from '../config-store.ts';
 import { type CommandResult, LINK_TIMING, type LinkEvent } from '../renderer/link.ts';
 import { insertPageChrome, pageWindowOptions, shellPlatform } from '../platform/index.ts';
@@ -100,8 +101,10 @@ const FRAME = 48;
 function windowOptions(area: { width: number; height: number }, platform: ShellPlatform): BrowserWindowConstructorOptions {
   const minWidth = 900, minHeight = 560;
   return {
-    width: Math.max(minWidth, Math.min(1080, area.width - FRAME)), height: Math.max(minHeight, Math.min(760, area.height - FRAME)),
-    useContentSize: true, title: i18n.t('appMain:onboarding.title'), resizable: true, minWidth, minHeight, maximizable: false, fullscreenable: false,
+    // The sizes are the page's (`useContentSize`), and so are the least sizes.
+    ...fitArea({ width: Math.max(minWidth, Math.min(1080, area.width - FRAME)), height: Math.max(minHeight, Math.min(760, area.height - FRAME)),
+      minWidth, minHeight }, { width: area.width - FRAME, height: area.height - FRAME }),
+    useContentSize: true, title: i18n.t('appMain:onboarding.title'), resizable: true, maximizable: false, fullscreenable: false,
     minimizable: true, closable: true, show: false,
     ...pageWindowOptions(platform),
   };

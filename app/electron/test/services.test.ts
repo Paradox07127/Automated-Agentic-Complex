@@ -14,15 +14,23 @@ import { until } from './wait.ts';
 import { SERVICE_TIMING, type ServiceOptions, ServiceSupervisor, tunnelArguments } from '../src/main/services/supervisor.ts';
 
 /** Appends its arguments and working directory as one JSON line to ARGS, then stays until SIGTERM; exits 255 at once with
- *  `crash`; with `listen` and a `--port P` among its arguments, listens on 127.0.0.1:P after LISTEN_DELAY ms; like a
+ *  `crash`, 127 with `exit127`; as parent_watch.py when its command cannot start, says so on stderr and exits 127 with
+ *  `missing`, 126 with `unrunnable`; with `listen` and a `--port P` among its arguments, listens on 127.0.0.1:P after LISTEN_DELAY ms; like a
  *  connected ssh, listens on the port of an `-L` among its arguments after LISTEN_DELAY ms unless `handshake`. */
 const WATCHER = String.raw`
 const { appendFileSync } = require('node:fs');
 const args = process.argv.slice(2);
 appendFileSync(process.env.TUNNEL_ARGS, JSON.stringify({ args, cwd: process.cwd() }) + '\n');
+const cannot = { missing: 127, unrunnable: 126 }[process.env.TUNNEL_MODE];
+if (cannot !== undefined) {
+  process.stderr.write('parent_watch: cannot run: ' + args[args.indexOf('--') + 1] + '\n');
+  process.exitCode = cannot;
+  return;
+}
 console.log('watcher up');
 console.error('watcher err');
 if (process.env.TUNNEL_MODE === 'crash') process.exit(255);
+if (process.env.TUNNEL_MODE === 'exit127') process.exit(127);
 const listen = (p) => setTimeout(() => require('node:net').createServer().listen(p, '127.0.0.1'), Number(process.env.LISTEN_DELAY ?? 0));
 const port = args.indexOf('--port');
 if (process.env.TUNNEL_MODE === 'listen' && port >= 0) listen(Number(args[port + 1]));
@@ -109,7 +117,7 @@ test('a launch spawn refuses at once (a NUL in python) leaves the service failed
     tunnel.start();
     assert.ok(await until(5, () => s.seen.length === 2), s.seen.join('\n'));
     assert.deepEqual(s.seen, ['starting', `failed(无法启动程序：${process.execPath}\u0000)`]);
-    assert.equal(tunnel.view.detail, `无法启动程序：${process.execPath}\u0000`);
+    assert.equal(tunnel.view.detail, null, 'the reason is not repeated as the detail');
   } finally {
     await tunnel.stop();
     await s.cleanup();
@@ -215,6 +223,32 @@ test('a crashing service restarts after 1, 2, 4, 8 s and fails at the 5th crash 
   } finally {
     await tunnel.stop();
     await s.cleanup();
+  }
+});
+
+test('a local command that cannot start fails at once with the reason and is not restarted; its own exit 127 is a crash', async () => {
+  for (const [mode, seen] of [['missing', 'failed(未找到可执行程序：/opt/tts/serve)'], ['unrunnable', 'failed(缺少运行权限：/opt/tts/serve)'],
+    ['exit127', 'backoff(1)']] as const) {
+    const s = setup({ mode });
+    const port = await freePort();
+    const config = s.write({ mode: 'local', url: `http://127.0.0.1:${port}`, ssh_host: '', command: ['/opt/tts/serve', '--port', String(port)] });
+    // A restart would follow 10 ms after a crash.
+    const service = supervisor({ config, watcherScript: s.watcher, timeScale: 0.01, onStatus: s.onStatus });
+    try {
+      service.start();
+      assert.ok(await until(5, () => s.seen.length === 2), s.seen.join('\n'));
+      await new Promise((r) => setTimeout(r, 300));
+      if (mode === 'exit127') {
+        assert.deepEqual(s.seen.slice(0, 2), ['starting', seen]);
+        assert.ok(s.launches().length > 1, 'restarted');
+        continue;
+      }
+      assert.deepEqual([s.seen, s.launches().length], [['starting', seen], 1]);
+      assert.equal(service.view.detail, null, 'the reason is not repeated as the detail');
+    } finally {
+      await service.stop();
+      await s.cleanup();
+    }
   }
 });
 

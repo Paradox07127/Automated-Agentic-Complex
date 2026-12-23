@@ -52,6 +52,9 @@ function remoteArguments(host: string, script: string, action: RemoteAction, pla
   return [sshPath(platform, env), '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '--', host, script, action];
 }
 
+/** parent_watch.py's first stderr line when it could not start its command (its CANNOT_RUN). */
+const CANNOT_RUN = 'parent_watch: cannot run';
+
 /** `python`'s arguments running `script` around `command`, after `pythonFlags` (platform/index.ts `pythonFlags`, as agentd's). */
 function watcherArguments(script: string, command: string[], pythonFlags: string[] = []): string[] {
   return [...pythonFlags, script, '--parent-pid', String(process.pid), '--', ...command];
@@ -185,7 +188,9 @@ export class ServiceSupervisor {
   }
 
   get view(): ServiceView {
-    return { mode: this.record.mode, state: this.supervised ? this.slot : null, pid: this.pid ?? null, detail: this.lastFailure,
+    // The page shows the state's reason and the detail side by side: the failure that is the reason is not said twice.
+    const detail = this.slot.kind === 'failed' && this.slot.reason === this.lastFailure ? null : this.lastFailure;
+    return { mode: this.record.mode, state: this.supervised ? this.slot : null, pid: this.pid ?? null, detail,
       reachable: this.record.mode === 'url' ? this.reachable : null };
   }
 
@@ -350,7 +355,7 @@ export class ServiceSupervisor {
       if (gen !== this.generation) return;
       const command = tunnelArguments(r.ssh_host, [port], this.platform);
       // ExitOnForwardFailure ends ssh when it cannot listen, so a listening port is a forward that works.
-      if (await this.launch(watcherArguments(this.options.watcherScript, command, this.options.pythonFlags), undefined)) this.runningOnceListening(r.url, port);
+      if (await this.launch(watcherArguments(this.options.watcherScript, command, this.options.pythonFlags), undefined, command[0]!)) this.runningOnceListening(r.url, port);
       return;
     }
     if (!(await portAvailable(port))) {
@@ -360,7 +365,7 @@ export class ServiceSupervisor {
     if (r.cwd !== '' && !existsSync(r.cwd)) return this.setState({ kind: 'failed', reason: i18n.t('appMain:services.cwdMissing', { cwd: r.cwd }) });
     if (gen !== this.generation) return;
     // argv as it is, no shell, on either platform.
-    if (!(await this.launch(watcherArguments(this.options.watcherScript, r.command, this.options.pythonFlags), r.cwd === '' ? undefined : r.cwd))) return;
+    if (!(await this.launch(watcherArguments(this.options.watcherScript, r.command, this.options.pythonFlags), r.cwd === '' ? undefined : r.cwd, r.command[0]!))) return;
     this.runningOnceListening(r.url, port);
   }
 
@@ -385,8 +390,8 @@ export class ServiceSupervisor {
   }
 
   /** Spawns `config.python` with `args`, each output line appended to `<support>/logs/services.log`; false (and failed)
-   *  when it cannot. */
-  private async launch(args: string[], cwd: string | undefined): Promise<boolean> {
+   *  when it cannot. Failed, not restarted, when parent_watch.py could not start `program`. */
+  private async launch(args: string[], cwd: string | undefined, program: string): Promise<boolean> {
     this.setState({ kind: 'starting' });
     this.generation += 1;
     const gen = this.generation;
@@ -401,15 +406,25 @@ export class ServiceSupervisor {
       return false;
     }
     this.child = child;
+    // Whether parent_watch.py's stderr starts with CANNOT_RUN; known once that much of it or its end is read.
+    let head = '', settle: (cannot: boolean) => void = () => {};
+    const cannotRun = new Promise<boolean>((resolve) => { settle = resolve; });
     for (const stream of [child.stdout!, child.stderr!]) {
       let rest = '';
       stream.setEncoding('utf8');
       stream.on('data', (chunk: string) => {
+        if (stream === child.stderr && head.length < CANNOT_RUN.length) {
+          head += chunk;
+          if (head.length >= CANNOT_RUN.length) settle(head.startsWith(CANNOT_RUN));
+        }
         const lines = (rest + chunk).split(/\r?\n/);
         rest = lines.pop()!;
         if (lines.length > 0) appendLog(this.current.supportDir, this.id, lines.join('\n'), 'services');
       });
-      stream.on('end', () => { if (rest !== '') appendLog(this.current.supportDir, this.id, rest, 'services'); });
+      stream.on('end', () => {
+        if (rest !== '') appendLog(this.current.supportDir, this.id, rest, 'services');
+        if (stream === child.stderr) settle(head.startsWith(CANNOT_RUN));
+      });
     }
     const spawned = await new Promise<NodeJS.ErrnoException | null>((resolve) => {
       child.once('spawn', () => resolve(null));
@@ -430,7 +445,14 @@ export class ServiceSupervisor {
       if (gen !== this.generation) return;
       this.generation += 1;
       this.child = null;
-      this.handleCrash();
+      if (code !== 126 && code !== 127) return this.handleCrash();
+      // The command's own 126 or 127 is a crash; parent_watch.py's, after its CANNOT_RUN line, a path to fix: no retry helps.
+      const ended = this.generation;
+      void cannotRun.then((cannot) => {
+        if (ended !== this.generation) return;
+        if (cannot) this.setState({ kind: 'failed', reason: launchFailure(code === 127 ? 'ENOENT' : 'EACCES', program) });
+        else this.handleCrash();
+      });
     });
     this.backoff.recordStart();
     return gen === this.generation;

@@ -85,6 +85,12 @@ class ParentWatchWindowsTests(unittest.TestCase):
         self.assertEqual(parent.wait(10), 0)
         self.assertTrue(self.gone(child))
 
+    def test_a_command_not_found_exits_127_after_the_cannot_run_line(self):
+        parent = subprocess.run([sys.executable, "-I", "-B", "-c", PARENT, str(WATCH), str(self.dir / "missing.exe")],
+                                input="wait\n", capture_output=True, encoding="utf-8", timeout=20)
+        self.assertEqual(parent.stdout.splitlines()[1:], ["127"], parent.stderr)
+        self.assertTrue(parent.stderr.startswith("parent_watch: cannot run: "), parent.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

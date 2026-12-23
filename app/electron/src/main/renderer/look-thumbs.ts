@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { Backoff } from '../../common/agentd.ts';
 import type { ModValues } from '../../common/looks.ts';
 import { PushSource } from '../../common/push.ts';
 import { HOST, SCHEME } from '../../common/ui.ts';
@@ -50,8 +51,12 @@ export class LookThumbs {
   /** The directory of each character's pictures at the looks it was last listed with. */
   private readonly current = new Map<string, string>();
   private running = false;
-  /** Directories whose drawing failed: not asked again while the app runs. */
+  /** Directories the renderer refused to draw, or whose drawing failed for a passing cause Backoff.crashLimit times in a
+   *  row: not asked again while the app runs. */
   private readonly failed = new Set<string>();
+  /** Directories whose last drawing timed out, found the renderer busy or lost the link: those failures in a row, and the
+   *  time (ms) before which they are not asked again, Backoff.delay after the last. */
+  private readonly retries = new Map<string, { count: number; at: number }>();
 
   private readonly o: LookThumbsOptions;
 
@@ -111,7 +116,7 @@ export class LookThumbs {
   /** One request at a time, only while the renderer shows her, is linked, lists capture_looks and she is not hidden. */
   private draw(s: LookSource, dir: string, looks: { id: string; file: string }[]): void {
     const link = this.o.link;
-    if (this.running || this.failed.has(dir) || !link.connected || link.hidden || link.currentCharacter !== s.character
+    if (this.running || this.failed.has(dir) || Date.now() < (this.retries.get(dir)?.at ?? 0) || !link.connected || link.hidden || link.currentCharacter !== s.character
       || link.hello?.capabilities.includes('capture_looks') !== true) return;
     this.running = true;
     mkdirSync(dir, { recursive: true });
@@ -119,11 +124,17 @@ export class LookThumbs {
     link.captureLooks({ package: s.package, overlay: s.overlay, character: s.character, ...LOOK_THUMB_SIZE, looks,
       ...(s.hiddenLayers?.length ? { hidden_layers: s.hiddenLayers } : {}), ...(Object.keys(mods).length > 0 ? { mod_settings: mods } : {}) }).then((written) => {
       this.o.log(`look thumbs ${s.character}: ${written.length} of ${looks.length} drawn`);
+      this.retries.delete(dir);
       if (written.length > 0) this.events.send({ character: s.character });
     }, (e: unknown) => {
-      const code = (e as { code?: unknown }).code;
-      this.o.log(`look thumbs ${s.character}: not drawn (${String(code)})`);
-      if (code === 'failed') this.failed.add(dir);
+      const { code, message } = e as { code?: unknown; message?: unknown };
+      this.o.log(`look thumbs ${s.character}: not drawn (${String(code)}${message !== code ? ` ${String(message)}` : ''})`);
+      // `failed` is the renderer's ack refusing this package and looks, or the link lost (link.ts `disconnected`), which passes.
+      if (code === 'failed' && message !== 'disconnected') return void this.failed.add(dir);
+      const count = (this.retries.get(dir)?.count ?? 0) + 1;
+      if (count < Backoff.crashLimit) return void this.retries.set(dir, { count, at: Date.now() + Backoff.delay(count) * 1000 });
+      this.retries.delete(dir);
+      this.failed.add(dir);
     }).finally(() => { this.running = false; });
   }
 }

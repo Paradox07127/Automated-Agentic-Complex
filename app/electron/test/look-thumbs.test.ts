@@ -15,8 +15,8 @@ after(() => rmSync(tmp, { recursive: true, force: true }));
 
 interface FakeLink extends Writable<ThumbsLink> {
   asked: LooksRequest[];
-  /** What the next requests end with: the ids written, or a failure code. */
-  answer: string[] | string;
+  /** What the next requests end with: the ids written, a failure code, or the failure itself. */
+  answer: string[] | string | Error;
 }
 
 function fakeLink(): FakeLink {
@@ -24,6 +24,7 @@ function fakeLink(): FakeLink {
     connected: true, hidden: false, currentCharacter: 'si', hello: { capabilities: ['capture_looks'] }, asked: [], answer: [],
     captureLooks: async (r) => {
       link.asked.push(r);
+      if (link.answer instanceof Error) throw link.answer;
       if (typeof link.answer === 'string') throw Object.assign(new Error(link.answer), { code: link.answer });
       for (const l of r.looks) if ((link.answer as string[]).includes(l.id)) writeFileSync(l.file, `png ${l.id}`);
       return r.looks.map((l) => l.id).filter((id) => (link.answer as string[]).includes(id));
@@ -98,4 +99,45 @@ test('the desktop\'s hidden layers and the drawn looks\' mod settings go with th
   thumbs.urls(set([], { summer: { sleeves: 3 } }));
   assert.ok(await until(1, () => changed.length === 3));
   assert.deepEqual(link.asked[2]!.mod_settings, { summer: { sleeves: 3 } });
+});
+
+/** link.ts's failure: `failed` with the renderer's ack error, or with `disconnected` when the link was lost. */
+const failure = (code: string, message: string) => Object.assign(new Error(message), { code });
+
+test('after a timeout or a lost link the pictures are asked again only once the backoff passed, and drawn once the renderer answers', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'] });
+  for (const [name, error] of [['timeout', failure('timeout', 'timeout')], ['link lost', failure('failed', 'disconnected')]] as const) {
+    const link = fakeLink(), thumbs = new LookThumbs({ dir: join(tmp, `retry-${name}`), link, log: () => {} }), changed = drawn(thumbs);
+    link.answer = error;
+    thumbs.urls(source('si.acchar'));
+    assert.ok(await until(1, () => link.asked.length === 1), name);
+    await new Promise((r) => setTimeout(r, 20));
+    thumbs.urls(source('si.acchar'));
+    assert.equal(link.asked.length, 1, `${name}: not asked again within the backoff`);
+    t.mock.timers.tick(1000);
+    link.answer = ['default', 'summer'];
+    thumbs.urls(source('si.acchar'));
+    assert.ok(await until(1, () => changed.length === 1), name);
+    assert.deepEqual(Object.keys(thumbs.urls(source('si.acchar'))), ['default', 'summer'], name);
+    assert.equal(link.asked.length, 2, name);
+  }
+});
+
+test('passing failures stop asking after the crash limit; a refusal by the renderer is asked once', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'] });
+  const link = fakeLink(), thumbs = new LookThumbs({ dir: join(tmp, 'limit'), link, log: () => {} });
+  link.answer = failure('timeout', 'timeout');
+  for (let n = 1; n <= 6; n += 1) {
+    thumbs.urls(source('si.acchar'));
+    await new Promise((r) => setTimeout(r, 20));
+    t.mock.timers.tick(60_000);
+  }
+  assert.equal(link.asked.length, 5, 'five timeouts in a row, then no more');
+  link.answer = failure('failed', 'package unreadable');
+  for (let n = 1; n <= 2; n += 1) {
+    thumbs.urls(source('other.acchar'));
+    await new Promise((r) => setTimeout(r, 20));
+    t.mock.timers.tick(60_000);
+  }
+  assert.equal(link.asked.length, 6, 'the refused package once');
 });

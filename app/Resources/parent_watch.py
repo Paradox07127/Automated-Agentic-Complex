@@ -13,6 +13,17 @@ import time
 
 # Seconds from TERM to KILL of the command's group; under the 4 s the supervisor gives this watcher before its SIGKILL.
 GRACE = 2.0
+# The first stderr line of a command that cannot start: the command's own exit 126 or 127 comes without it.
+CANNOT_RUN = "parent_watch: cannot run"
+
+
+def start(command, **options):
+    """Popen; a command not found exits 127 and one not runnable 126, as a shell does, after a CANNOT_RUN line."""
+    try:
+        return subprocess.Popen(command, stdin=subprocess.DEVNULL, **options)
+    except (FileNotFoundError, PermissionError) as error:
+        print(f"{CANNOT_RUN}: {error}", file=sys.stderr, flush=True)
+        os._exit(127 if isinstance(error, FileNotFoundError) else 126)
 
 
 def watch_windows(parent, command):
@@ -94,7 +105,7 @@ def watch_windows(parent, command):
     if not job or not kernel32.SetInformationJobObject(job, extended_limit_information, ctypes.byref(info), ctypes.sizeof(info)):
         raise ctypes.WinError(ctypes.get_last_error())
     # Suspended until it is in the job, so nothing it starts can fall outside it.
-    child = subprocess.Popen(command, stdin=subprocess.DEVNULL, creationflags=create_suspended)
+    child = start(command, creationflags=create_suspended)
     handle = kernel32.OpenProcess(terminate | set_quota, False, child.pid)
     if not handle:
         error = ctypes.WinError(ctypes.get_last_error())
@@ -185,7 +196,7 @@ def main():
     with launch:
         if ending:
             os._exit(0)
-        child = subprocess.Popen(command, stdin=subprocess.DEVNULL, start_new_session=True)
+        child = start(command, start_new_session=True)
     if ending:
         end()
     status = child.wait()

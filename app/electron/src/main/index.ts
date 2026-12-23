@@ -86,7 +86,7 @@ import { HotkeyRecorder } from './hotkeys/record.ts';
 import { type ShellHotkeys, shellHotkeys, unregisteredHotkeys } from './hotkeys/shell.ts';
 import { interactionShell } from './interaction/shell.ts';
 import { appendLog, flushErrors, flushLogs, logPath, recordError } from './log.ts';
-import { closesOnceGone, hideOnClose, mainWindowOpener, reloadOnceGone } from './main-window.ts';
+import { closesOnceGone, hideOnClose, mainWindowOpener, mainWindowSize, reloadOnceGone } from './main-window.ts';
 import { appMenu, closeShortcut, pageShortcut } from './menus/app.ts';
 import { SettingsChanges } from './menus/items.ts';
 import { type IconBitmap, iconBitmap, squareIcon } from './menus/icon.ts';
@@ -1293,7 +1293,7 @@ const applyLanguageNow = () => {
 /** The main window, hidden; `prepared`: made ahead of an open, painting nothing until shown. */
 function makeMainWindow(prepared: boolean): BrowserWindow {
   const win = new BrowserWindow({
-    width: 1385, height: 770, minWidth: 900, minHeight: 600, show: false, title: 'Agentic Complex',
+    ...mainWindowSize(screen.getPrimaryDisplay().workAreaSize), show: false, title: 'Agentic Complex',
     ...(prepared && { paintWhenInitiallyHidden: false }),
     ...pageWindowOptions(),
     // A glass ground while 外观 › 窗口背景 says 磨砂; the page then lays its own ground over it only in part.

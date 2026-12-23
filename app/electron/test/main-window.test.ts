@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import type { BrowserWindow } from 'electron';
-import { closesOnceGone, hideOnClose, mainWindowOpener, reloadOnceGone } from '../src/main/main-window.ts';
+import { closesOnceGone, hideOnClose, mainWindowOpener, mainWindowSize, reloadOnceGone } from '../src/main/main-window.ts';
 import { settle } from './wait.ts';
 
 /** `close()` asks to close as the window's button does; the window is gone once `closed` was emitted. `crash()` ends its
@@ -286,4 +286,12 @@ test('a main window shown clear is unthrottled until its page has drawn, then th
   win.frame!();
   await settle();
   assert.deepEqual(throttled, [false, true]);
+});
+
+test('the main window keeps its size on a roomy work area and fits, its least size too, one smaller than that least size', () => {
+  assert.deepEqual(mainWindowSize({ width: 1920, height: 1055 }), { width: 1385, height: 770, minWidth: 900, minHeight: 600 });
+  assert.deepEqual(mainWindowSize({ width: 1280, height: 720 }), { width: 1280, height: 720, minWidth: 900, minHeight: 600 });
+  // A 1366×768 laptop at 150 %: 1366/1.5 × (768/1.5 less a 32 px taskbar).
+  assert.deepEqual(mainWindowSize({ width: 911, height: 480 }), { width: 911, height: 480, minWidth: 900, minHeight: 480 });
+  assert.deepEqual(mainWindowSize({ width: 800, height: 450 }), { width: 800, height: 450, minWidth: 800, minHeight: 450 });
 });

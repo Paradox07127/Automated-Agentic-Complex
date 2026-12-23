@@ -93,6 +93,14 @@ test('on a 1280×800 screen the whole window, frame and title bar included, fits
   }
 });
 
+test('on a work area smaller than the guide\'s least size the window and its least size still fit with the frame', () => {
+  const s = guideSetup({ workArea: { width: 911, height: 480 } });
+  s.guide.begin();
+  const { width, height, minWidth, minHeight } = s.made[0]!.options;
+  assert.deepEqual([width, height, minWidth, minHeight], [863, 432, 863, 432]);
+  rmSync(s.dir, { recursive: true, force: true });
+});
+
 test('the guide\'s page has the main window\'s guards: links to the system browser, no new window, edit menu, ui.log', () => {
   const opened: string[] = [], menus: unknown[] = [];
   const s0 = guideSetup();
