@@ -13,12 +13,13 @@ from types import SimpleNamespace as NS
 import unittest
 from unittest import mock
 from unittest.mock import patch
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support
 from character_agent.integration import turn_mode
 from daemon.agentd_server import AgentdServer
-from plugins.manifest import PluginError, load
+from plugins.manifest import MAX_BYTES, MAX_FILES, PluginError, load
 from plugins.store import STATE, UserPlugins
 from test_plugin_routes import request
 from test_plugin_state import LIMITS, TODAY, running
@@ -493,9 +494,46 @@ class RoutesTest(Scratch):
         status, body = request(self.server, "PUT", f"/plugins/{ID}", {"on": False, "settings": {"target": "en"}})
         self.assertEqual((status, body["on"], body["settings"][0]["value"]), (200, False, "en"))
         self.assertEqual(request(self.server, "PUT", f"/plugins/{ID}", {"settings": {"target": "fr"}}),
-                         (400, {"error": "invalid_setting: target"}))
+                         (400, {"error": "plugin_invalid_setting", "detail": "target"}))
         self.assertEqual(request(self.server, "PUT", f"/plugins/{ID}", {"on": "no"}),
                          (400, {"error": "invalid_payload", "path": "on"}))
+
+    def test_each_refused_package_answers_its_own_code_of_the_error_table(self):
+        def link(folder):
+            package(folder)
+            (self.tmp / "elsewhere").mkdir(exist_ok=True)
+            if sys.platform == "win32":  # a symlink needs a privilege there; a junction does not
+                import _winapi
+                _winapi.CreateJunction(str(self.tmp / "elsewhere"), str(folder / "linked"))
+            else:
+                (folder / "linked").symlink_to(self.tmp / "elsewhere", target_is_directory=True)
+            return folder
+
+        def zipped(path, size):
+            with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("plugin.json", json.dumps(EXAMPLE))
+                archive.writestr("big.bin", bytes(size))
+            return path
+        packages = {  # code: (make the package at a path, its name, the detail)
+            "plugin_not_archive": (lambda p: (p.write_bytes(b"not a zip"), p)[1], "bad.zip", None),
+            "plugin_unsupported_kind": (lambda p: (p.write_bytes(b"x"), p)[1], "notes.txt", None),
+            "plugin_too_large": (lambda p: zipped(p, MAX_BYTES + 1), "big.acplugin", None),
+            "plugin_too_many_files": (lambda p: package(p, files={f"f{n}": b"" for n in range(MAX_FILES)}), "many", None),
+            "plugin_has_link": (link, "linked", None),
+            "plugin_manifest_missing": (lambda p: (package(p) / "plugin.json").unlink() or p, "bare", None),
+            "plugin_invalid_id": (lambda p: package(p, changed(id="Not An Id")), "id", None),
+            "plugin_invalid_manifest": (lambda p: package(p, changed(actions=[])), "actions", "actions"),
+        }
+        table = {e["code"] for e in json.loads(
+            (Path(__file__).resolve().parents[3] / "protocol" / "errors" / "errors.json").read_text(encoding="utf-8"))["errors"]}
+        for code, (make, name, detail) in packages.items():
+            with self.subTest(code=code):
+                status, body = request(self.server, "POST", "/plugins/install", {"path": str(make(self.tmp / name))})
+                self.assertEqual((status, body), (400, {"error": code, **({"detail": detail} if detail else {})}))
+                self.assertRegex(code, r"^[a-z0-9_]+$")
+                self.assertIn(code, table)
+        self.assertIn("plugin_invalid_setting", table)  # test_put_changes_only_user_plug_ins checks the route
+        self.assertEqual(self.install()["id"], ID)  # a whole package still installs
 
     def test_confirm_and_delete_while_the_state_file_cannot_be_opened_answer_why(self):
         self.install()

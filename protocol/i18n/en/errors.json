@@ -131,6 +131,38 @@
     "reason": "The model’s textures can’t be used: one can’t be read, one is outside the model file, or together they are too large",
     "next": "Convert the textures to PNG and embed them in the model file; if they are too large, shrink or merge them first, then import again"
   },
+  "plugin_not_archive": {
+    "reason": "This file isn’t a plug-in package, or it’s damaged",
+    "next": "Select an .acplugin or .zip file, or a folder that contains plugin.json"
+  },
+  "plugin_unsupported_kind": {
+    "reason": "Only .acplugin and .zip files or folders can be imported",
+    "next": "Select again"
+  },
+  "plugin_too_large": {
+    "reason": "The plug-in package is larger than 16 MB",
+    "next": "Use a smaller plug-in package, or contact the plug-in’s author"
+  },
+  "plugin_too_many_files": {
+    "reason": "The plug-in package has more than 64 files",
+    "next": "Ask the plug-in’s author to trim it, then import again"
+  },
+  "plugin_has_link": {
+    "reason": "The plug-in package contains shortcuts or links",
+    "next": "Remove the links, then import again"
+  },
+  "plugin_manifest_missing": {
+    "reason": "The plug-in package has no plugin.json, or plugin.json can’t be read",
+    "next": "Make sure plugin.json sits directly in the folder"
+  },
+  "plugin_invalid_id": {
+    "reason": "The plug-in’s identifier isn’t written correctly",
+    "next": "Ask the plug-in’s author to fix the id in plugin.json"
+  },
+  "plugin_invalid_manifest": {
+    "reason": "An entry in plugin.json isn’t written correctly",
+    "next": "Ask the plug-in’s author to fix it"
+  },
   "preview_adapter_mismatch": {
     "reason": "The live preview isn’t on the same graphics card as this window, so the image can’t be shared",
     "next": "Check the log; set the app to one graphics card in the system graphics settings, then try again"
@@ -410,6 +442,10 @@
   "frame_too_large": {
     "reason": "What would go to the model this time is too large to send",
     "next": "Shorten it or attach fewer files, then try again"
+  },
+  "plugin_invalid_setting": {
+    "reason": "The plug-in doesn’t accept this setting value",
+    "next": "Choose or enter it again"
   },
   "helper_exit": {
     "reason": "The system helper quit unexpectedly",

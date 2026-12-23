@@ -151,6 +151,14 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `missing_base` | import | 给模型提供动作和光照的角色不在角色库里 | 先导入那个角色包，或换一个角色 | 导入角色包 |
 | `unsupported_archive` | import | 只支持 ZIP 压缩包，或这个 ZIP 已损坏 | 请先解压，再选整个文件夹；压缩包可能已损坏，请重新下载或重新打包 | 导入角色包 |
 | `unsupported_texture` | import | 模型的贴图用不了：有一张读不出来、放在模型文件之外，或者贴图加起来太大 | 把贴图转成 PNG 并嵌进模型文件；太大时先缩小或合并贴图，再导入 | 导入角色包 |
+| `plugin_not_archive` | import | 这个文件不是插件包，或已经损坏 | 选择 .acplugin 或 .zip 文件，或含 plugin.json 的文件夹 | — |
+| `plugin_unsupported_kind` | import | 只能导入 .acplugin、.zip 文件或文件夹 | 重新选择 | — |
+| `plugin_too_large` | import | 插件包超过 16 MB | 换一个更小的插件包，或联系插件作者 | — |
+| `plugin_too_many_files` | import | 插件包里的文件超过 64 个 | 联系插件作者精简后再导入 | — |
+| `plugin_has_link` | import | 插件包里有快捷方式或链接文件 | 去掉其中的链接后再导入 | — |
+| `plugin_manifest_missing` | import | 插件包里没有 plugin.json，或 plugin.json 读不出 | 确认文件夹里直接放着 plugin.json | — |
+| `plugin_invalid_id` | import | 插件的标识写法不对 | 联系插件作者修正 plugin.json 里的 id | — |
+| `plugin_invalid_manifest` | import | plugin.json 里有一项写法不对 | 联系插件作者修正 | — |
 | `preview_adapter_mismatch` | preview | 实时预览与本窗口不在同一块显卡上，画面无法共享 | 查看日志；在系统图形设置里给 app 指定同一块显卡后重试 | 打开日志目录 |
 | `preview_first_frame_timeout` | preview | 实时预览没有按时送来第一帧画面 | 点击重试 | — |
 | `preview_pack_load_failed` | preview | 实时预览没能载入这个角色包 | 重新导入这个角色包 | 导入角色包 |
@@ -221,6 +229,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `tool_unavailable` | agentd | 角色想用的工具现在用不了 | 再发一次；反复出现时复制诊断信息 | 复制诊断信息 |
 | `unknown_tool` | agentd | 角色想用一个不存在的工具 | 再发一次；反复出现时复制诊断信息 | 复制诊断信息 |
 | `frame_too_large` | agentd | 这次要传给模型的内容太大，没能送出 | 缩短内容或少带几个文件后再试 | — |
+| `plugin_invalid_setting` | agentd | 这个设置值插件不接受 | 重新选择或输入 | — |
 | `helper_exit` | helper | 系统助手进程意外退出 | 查看日志；app 会自动重启它，一直不好时重新打开 app | 打开日志目录 |
 | `helper_protocol_mismatch` | helper | 系统助手与当前 app 的版本不一致 | 重新安装 app | — |
 | `permission_denied` | helper | 系统没有授予 app 这项操作所需的权限 | 在系统设置里授权后重试；在 Windows 上，如果目标窗口是以管理员身份运行的也会这样，请以管理员身份运行本应用，或换一个窗口 | 打开系统权限 |

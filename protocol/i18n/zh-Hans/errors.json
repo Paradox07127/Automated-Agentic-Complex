@@ -131,6 +131,38 @@
     "reason": "模型的贴图用不了：有一张读不出来、放在模型文件之外，或者贴图加起来太大",
     "next": "把贴图转成 PNG 并嵌进模型文件；太大时先缩小或合并贴图，再导入"
   },
+  "plugin_not_archive": {
+    "reason": "这个文件不是插件包，或已经损坏",
+    "next": "选择 .acplugin 或 .zip 文件，或含 plugin.json 的文件夹"
+  },
+  "plugin_unsupported_kind": {
+    "reason": "只能导入 .acplugin、.zip 文件或文件夹",
+    "next": "重新选择"
+  },
+  "plugin_too_large": {
+    "reason": "插件包超过 16 MB",
+    "next": "换一个更小的插件包，或联系插件作者"
+  },
+  "plugin_too_many_files": {
+    "reason": "插件包里的文件超过 64 个",
+    "next": "联系插件作者精简后再导入"
+  },
+  "plugin_has_link": {
+    "reason": "插件包里有快捷方式或链接文件",
+    "next": "去掉其中的链接后再导入"
+  },
+  "plugin_manifest_missing": {
+    "reason": "插件包里没有 plugin.json，或 plugin.json 读不出",
+    "next": "确认文件夹里直接放着 plugin.json"
+  },
+  "plugin_invalid_id": {
+    "reason": "插件的标识写法不对",
+    "next": "联系插件作者修正 plugin.json 里的 id"
+  },
+  "plugin_invalid_manifest": {
+    "reason": "plugin.json 里有一项写法不对",
+    "next": "联系插件作者修正"
+  },
   "preview_adapter_mismatch": {
     "reason": "实时预览与本窗口不在同一块显卡上，画面无法共享",
     "next": "查看日志；在系统图形设置里给 app 指定同一块显卡后重试"
@@ -410,6 +442,10 @@
   "frame_too_large": {
     "reason": "这次要传给模型的内容太大，没能送出",
     "next": "缩短内容或少带几个文件后再试"
+  },
+  "plugin_invalid_setting": {
+    "reason": "这个设置值插件不接受",
+    "next": "重新选择或输入"
   },
   "helper_exit": {
     "reason": "系统助手进程意外退出",
