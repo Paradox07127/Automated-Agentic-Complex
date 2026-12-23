@@ -1,53 +1,53 @@
 {
  "agent/agentd": {
-  "generated": 3713,
-  "product": 94580,
-  "test": 89713
+  "generated": 2989,
+  "product": 84735,
+  "test": 47200
  },
  "app/electron": {
-  "generated": 1038,
-  "product": 48969,
-  "test": 36452
+  "generated": 1036,
+  "product": 42211,
+  "test": 18471
  },
  "app/helpers/mac": {
   "generated": 1088,
-  "product": 7873,
-  "test": 5513
+  "product": 6677,
+  "test": 2956
  },
  "app/helpers/windows": {
   "generated": 1113,
-  "product": 12381,
-  "test": 6235
+  "product": 10866,
+  "test": 1472
  },
  "characters": {
-  "generated": 705,
-  "product": 74694,
-  "test": 5249
+  "generated": 519,
+  "product": 72564,
+  "test": 2567
  },
  "docs": {
   "product": 367,
   "style": 74
  },
  "mocap": {
-  "product": 2127,
-  "test": 1248
+  "product": 1675,
+  "test": 542
  },
  "motion": {
-  "product": 2838,
-  "test": 1257
+  "product": 2378,
+  "test": 280
  },
  "protocol": {
-  "generated": 1766,
-  "product": 3404,
-  "test": 624
+  "generated": 2164,
+  "product": 2603,
+  "test": 228
  },
  "tools": {
-  "product": 12750,
-  "test": 6949
+  "product": 11774,
+  "test": 4344
  },
  "voice": {
-  "product": 5155,
-  "test": 2265
+  "product": 3947,
+  "test": 1036
  },
  "raised": [
   {
@@ -105,6 +105,13 @@
    "from": 1107,
    "to": 1113,
    "why": "The setting for where her sound plays lists the output devices, which the platform helper reads."
+  },
+  {
+   "area": "protocol",
+   "kind": "generated",
+   "from": 1766,
+   "to": 2164,
+   "why": "The settings rows of the pages and the shell are generated from one table instead of written by hand in both."
   }
  ]
 }
