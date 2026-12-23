@@ -189,7 +189,7 @@
   inset: -1px 0;
 }
 
-@media (prefers-reduced-motion: reduce) {
+:where([data-reduce-motion]) {
   .opt {
     transition: none;
   }
@@ -199,10 +199,4 @@
     transition: none;
     animation: none;
   }
-}
-
-:global(.still) .opt::before,
-:global(.still) .track::after {
-  transition: none;
-  animation: none;
 }

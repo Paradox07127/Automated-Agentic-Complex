@@ -1,26 +1,26 @@
 {
   "areas": {
-    "demos and fakes": 12637,
-    "scripts and config": 2657,
-    "src": 275,
-    "src/bridge": 2756,
-    "src/charts": 804,
-    "src/data": 785,
-    "src/design": 86,
-    "src/domain": 3149,
-    "src/features": 5759,
-    "src/guide": 977,
+    "demos and fakes": 7873,
+    "scripts and config": 2615,
+    "src": 273,
+    "src/bridge": 2687,
+    "src/charts": 550,
+    "src/data": 781,
+    "src/design": 92,
+    "src/domain": 2883,
+    "src/features": 4951,
+    "src/guide": 913,
     "src/i18n": 14,
     "src/locales": 7,
-    "src/pages": 55701,
-    "src/shell": 2818,
-    "src/surfaces": 12173,
-    "src/ui": 13252,
-    "styles": 49014,
-    "tests": 58600,
-    "texts": 35365
+    "src/pages": 51288,
+    "src/shell": 2750,
+    "src/surfaces": 11112,
+    "src/ui": 11737,
+    "styles": 47906,
+    "tests": 18308,
+    "texts": 35261
   },
   "reasons": [
-    "tests: +379 lines over the first budget from the tests of the fixes merged with it (settings foot bar, chat approvals, reminders, import notes); each covers a behaviour no test had."
+    "src/design: +8 lines, reduceMotion.ts sets the one attribute that replaced the media blocks of 78 style sheets."
   ]
 }

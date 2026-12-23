@@ -51,6 +51,5 @@
  "src/pages/trace/steps.ts: StepSt",
  "src/shell/ErrorPage.tsx: errorText",
  "src/shell/headerSlot.tsx: UpLevel",
- "src/shell/hotkeys.ts: HotkeyId",
- "tests/fixtures/catalog/catalog.ts: CatalogDemo"
+ "src/shell/hotkeys.ts: HotkeyId"
 ]

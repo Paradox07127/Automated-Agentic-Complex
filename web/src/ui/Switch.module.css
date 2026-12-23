@@ -104,14 +104,9 @@
   opacity: 0.5;
 }
 
-@media (prefers-reduced-motion: reduce) {
+[data-reduce-motion] {
   .light,
   .side {
     transition: none;
   }
-}
-
-:global([data-reduce-motion]) .light,
-:global([data-reduce-motion]) .side {
-  transition: none;
 }

@@ -40,16 +40,11 @@
   transition: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
+[data-reduce-motion] {
   .box,
   .letter {
     transition: none;
   }
-}
-
-:global([data-reduce-motion]) :is(.box, .letter),
-:global(.still) :is(.box, .letter) {
-  transition: none;
 }
 
 .face {

@@ -1,7 +1,7 @@
 import { useRef, type KeyboardEvent } from 'react';
 import styles from './FilterChips.module.css';
 
-export interface FilterChip {
+interface FilterChip {
   value: string;
   label: string;
   count?: number;

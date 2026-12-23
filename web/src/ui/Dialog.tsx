@@ -79,15 +79,13 @@ export function useOverlayFocus(panel: RefObject<HTMLElement | null>, onClose: (
   };
 }
 
-/** Portals into the shell's modal mount point; the catalog ([data-modal-inline]) and windows without one render in place. */
+/** Portals into the shell's modal mount point; windows without one render in place. */
 export function OverlayPortal({ children }: { children: ReactNode }) {
-  const anchor = useRef<HTMLSpanElement>(null);
   const [host, setHost] = useState<HTMLElement | null | undefined>(undefined);
   useLayoutEffect(() => {
-    const a = anchor.current;
-    setHost(a && !a.closest('[data-modal-inline]') ? document.getElementById(MODAL_ROOT_ID) : null);
+    setHost(document.getElementById(MODAL_ROOT_ID));
   }, []);
-  if (host === undefined) return <span ref={anchor} hidden />;
+  if (host === undefined) return null;
   return host ? createPortal(children, host) : <>{children}</>;
 }
 

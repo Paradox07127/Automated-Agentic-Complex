@@ -128,7 +128,7 @@ npm --prefix web run dev               # 开发服务器，打开 /main.html#/ov
 npm --prefix web run gen:tokens        # tokens.json -> tokens.css
 npm --prefix web run check             # i18n + tsc --noEmit + 下面的 check:parts、check:unused、check:dup、check:budget（门禁的 web-types）
 npm --prefix web run i18n:types        # 生成 protocol/i18n/resources.d.ts
-npm --prefix web run build             # 产出 dist/main.html、dist/stack.html 和组件目录 tests/fixtures/catalog/index.html（加 -- --mode app 时没有组件目录）
+npm --prefix web run build             # 产出 dist/main.html 和 dist/stack.html
 npm --prefix web test                  # vitest 单测
 npm --prefix web run check:boundary    # 演示边界检查（门禁里由 web-unit 的 tests/unit/check-boundary.test.ts 跑）
 npm --prefix web run check:routes      # 路由契约检查

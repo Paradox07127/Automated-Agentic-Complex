@@ -5,6 +5,7 @@ import './design/base.css';
 import { followCharacterGender } from './i18n';
 import { getBridge, loadFakeBridge } from './bridge';
 import { trackKeyboardFocus } from './design/keyboardFocus';
+import { followReducedMotion } from './design/reduceMotion';
 import { LanguageRoot } from './shell/LanguageRoot';
 import { StackErrorBoundary } from './surfaces/stack/StackErrorBoundary';
 import { applyInitialTheme } from './shell/useSystemTheme';
@@ -20,6 +21,7 @@ if (path !== '/title' && getBridge().capabilities.avatar) {
   followCharacterGender(() => getBridge().character.list(), (cb) => getBridge().app.onRuntime(cb));
 }
 applyInitialTheme();
+followReducedMotion();
 void loadKit();
 trackKeyboardFocus();
 

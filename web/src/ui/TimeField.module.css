@@ -118,18 +118,8 @@
   color: var(--ef-dropdown-sel-text);
 }
 
-:global([data-demo]) .pop {
-  position: relative;
-  inset: auto;
-}
-
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .pop[data-closing] {
     animation: none;
   }
-}
-
-:global([data-reduce-motion]) .pop[data-closing],
-:global(.still) .pop[data-closing] {
-  animation: none;
 }

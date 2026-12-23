@@ -278,18 +278,12 @@
   height: var(--ef-sp-46);
   padding: 0 var(--ef-sp-60) 0 var(--ef-sp-26);
   color: var(--os-hot);
-  animation: none;
+  animation: os-kit-in 583ms var(--ef-ease-g-enter) both;
+  animation-delay: calc(var(--i) * 60ms);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  :global(html[data-kit]:not(.still)) .stack:not([data-compact]) .opt {
-    animation: os-kit-in 583ms var(--ef-ease-g-enter) both;
-    animation-delay: calc(var(--i) * 60ms);
-  }
-
-  :global(html[data-kit]:not(.still)) .stack:not([data-compact]) .opt:is(:hover, :focus-visible):not([data-off=''])::after {
-    animation: os-nudge 667ms linear infinite;
-  }
+:global(html[data-kit]) .stack:not([data-compact]) .opt:is(:hover, :focus-visible):not([data-off=''])::after {
+  animation: os-nudge 667ms linear infinite;
 }
 
 :global(html[data-kit]) .stack[data-side='left']:not([data-compact]) .opt {
@@ -479,16 +473,11 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .stack :is(.opt, .plate, .ico, .name, .note),
+  .stack .opt::after,
   .opt[data-live] .ico svg,
   .opt[data-live] .ico[data-sprite] > span {
-    animation: none;
+    animation: none !important;
   }
-}
-
-:global(.still) .stack :is(.opt, .plate, .ico, .name, .note),
-:global(.still) .opt[data-live] .ico svg,
-:global(.still) .opt[data-live] .ico[data-sprite] > span {
-  animation: none;
 }

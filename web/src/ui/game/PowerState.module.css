@@ -241,15 +241,10 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   [data-state='unlinked'] :is(.halo, .link) {
     animation: none;
   }
-}
-
-:global(.still) [data-state='unlinked'] :is(.halo, .link),
-:global([data-reduce-motion]) [data-state='unlinked'] :is(.halo, .link) {
-  animation: none;
 }
 
 @media (max-width: 640px) {

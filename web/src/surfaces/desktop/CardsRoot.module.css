@@ -1394,7 +1394,7 @@
   transform: translate(-50%, 100%);
 }
 
-@media (prefers-reduced-motion: reduce) {
+:where([data-reduce-motion]) {
   .slot[data-fresh] .flip,
   .bubble,
   .goldDelta,

@@ -126,11 +126,7 @@
   display: grid;
 }
 
-:global(.still) .radio {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .radio[data-speaking] {
     animation: none;
   }

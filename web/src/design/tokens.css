@@ -988,23 +988,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --ef-dur-hud-in: 120ms;
-    --ef-dur-panel-in: 120ms;
-    --ef-dur-retrigger: 0ms;
-    --ef-dur-g-panel-in: 120ms;
-    --ef-dur-g-toast-in: 120ms;
-    --ef-dur-g-cell-in: 120ms;
-    --ef-dur-g-select: 120ms;
-    --ef-dur-g-flicker-step: 0ms;
-    --ef-dur-g-progress: 0ms;
-    --ef-dur-g-complete: 0ms;
-    --ef-dur-g-panel-out: 0ms;
-    --ef-dur-g-sns-out: 0ms;
-  }
-}
-
 [data-reduce-motion] {
   --ef-dur-hud-in: 120ms;
   --ef-dur-panel-in: 120ms;

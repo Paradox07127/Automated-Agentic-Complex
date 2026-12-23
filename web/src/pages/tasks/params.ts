@@ -4,7 +4,7 @@ export type TasksTab = 'run' | 'sched' | 'done';
 /** What the editor opens on: a role task or coding session to dispatch now, or a new schedule. */
 export type CreateKind = 'role' | 'code' | 'sched';
 
-/** Page URL state (demo list in demos.ts). */
+/** Page URL state. */
 export interface TasksParams {
   tab: TasksTab | null;
   /** Task id (`job:` / `task:` …) or schedule id; picks its tab when `tab` is absent. */

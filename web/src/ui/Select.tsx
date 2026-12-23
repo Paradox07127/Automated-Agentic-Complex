@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useCompact } from './compact';
 import { Icon } from './Icon';
@@ -48,8 +49,8 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
     const minWidth = plate.right - plate.left;
     return { ...placePopup(plate, Math.max(minWidth, l.offsetWidth), l.scrollHeight, 'left', LIST_MAX), minWidth };
   }, []);
-  const { inline, layer, portal } = usePopupLayer(open, root, place);
-  const up = !inline && layer?.place.bottom !== undefined;
+  const layer = usePopupLayer(open, root, place);
+  const up = layer?.place.bottom !== undefined;
 
   useEffect(() => {
     if (!openState || forced) return;
@@ -72,7 +73,7 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
   // The list mounts on open with `active` unchanged, so opening scrolls too.
   useEffect(() => {
     list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
-  }, [active, open, inline]);
+  }, [active, open]);
 
   const show = () => {
     setActive(selIndex);
@@ -140,16 +141,16 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
         <span className={styles.value}>{text(value)}</span>
         <span className={styles.tri} aria-hidden="true" />
       </button>
-      {open && inline !== undefined && portal(
+      {open && createPortal(
         <ul
           ref={list}
           id={`${id}-list`}
           role="listbox"
           data-overlay=""
           className={styles.list}
-          data-theme={inline ? undefined : layer?.theme}
+          data-theme={layer?.theme}
           data-up={up || undefined}
-          style={inline ? undefined : layer?.place}
+          style={layer?.place}
           aria-label={label}
           tabIndex={-1}
           aria-activedescendant={`${id}-o${active}`}
@@ -179,8 +180,9 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
             </li>
           ))}
         </ul>,
+        document.body,
       )}
-      {open && inline !== undefined && <ExitFade of={list} />}
+      {open && <ExitFade of={list} />}
     </div>
   );
 }

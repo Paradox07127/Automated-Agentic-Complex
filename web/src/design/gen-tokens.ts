@@ -59,7 +59,6 @@ function renderTokensCss(t: Tokens): string {
     block('[data-theme="light"]', light, ['color-scheme: light;']),
     block(':root', rest),
     media('(prefers-reduced-transparency: reduce)', block(':root', t.hud.reduceTransparency)),
-    media('(prefers-reduced-motion: reduce)', block(':root', t.motion.reduceMotion)),
     block('[data-reduce-motion]', t.motion.reduceMotion),
     media('(max-height: 699px)', block(':root', t.compactHeight)),
   ].join('\n\n') + '\n';

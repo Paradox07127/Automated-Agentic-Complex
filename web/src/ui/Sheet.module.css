@@ -154,32 +154,10 @@
   }
 }
 
-/* The catalog shows the sheet in place instead of over the whole page. */
-:global([data-demo]) .scrim {
-  position: relative;
-  inset: auto;
-  z-index: auto;
-  animation: none;
-  height: 360px;
-}
-
-:global([data-demo]) .panel {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .scrim,
   .panel,
   .dock {
     animation: none;
   }
-}
-
-:global([data-reduce-motion]) .scrim,
-:global([data-reduce-motion]) .panel,
-:global([data-reduce-motion]) .dock,
-:global(.still) .scrim,
-:global(.still) .panel,
-:global(.still) .dock {
-  animation: none;
 }

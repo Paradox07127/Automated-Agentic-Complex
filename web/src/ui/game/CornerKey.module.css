@@ -130,13 +130,8 @@
   mask: url('/game-ui/kit/tab_secmenu_icon_01.png') center / contain no-repeat;
 }
 
-@media (prefers-reduced-motion: reduce) {
+[data-reduce-motion] {
   .light {
     transition: none;
   }
-}
-
-:global(.still) .light,
-:global([data-reduce-motion]) .light {
-  transition: none;
 }

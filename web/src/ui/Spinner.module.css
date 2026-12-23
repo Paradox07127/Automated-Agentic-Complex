@@ -47,14 +47,9 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+[data-reduce-motion] {
   .spin {
     background-position: 0 0, 0 0;
     animation: none;
   }
-}
-
-:global([data-reduce-motion]) .spin {
-  background-position: 0 0, 0 0;
-  animation: none;
 }

@@ -21,7 +21,7 @@ export function kindOf(p) {
   if (p.startsWith('protocol/i18n/')) return 'texts';
   if (p.startsWith('web/tests/') || p.includes('.test.') || p.includes('.spec.')) return 'tests';
   if (p.endsWith('.css')) return 'styles';
-  if (/\.demos?\.tsx$/.test(p) || /\/(demos|fake|mock)\//.test(p)) return 'demos and fakes';
+  if (/\/(demos|fake|mock)\//.test(p)) return 'demos and fakes';
   if (p.startsWith('web/src/') && /\.tsx?$/.test(p)) return 'product';
   if (p.startsWith('web/scripts/') || /\.(mjs|ts|json|html)$/.test(p)) return 'scripts and config';
   return null;

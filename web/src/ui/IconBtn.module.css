@@ -166,18 +166,12 @@
   color: var(--ef-text-disabled);
 }
 
-@media (prefers-reduced-motion: reduce) {
+[data-reduce-motion] {
   .btn,
   .btn::before,
   .btn::after {
     transition: none;
   }
-}
-
-:global([data-reduce-motion]) .btn,
-:global([data-reduce-motion]) .btn::before,
-:global([data-reduce-motion]) .btn::after {
-  transition: none;
 }
 
 /* Square (the brief's date keys, .y-date button): 22 px, a #2f2f2f face, a white 12 px glyph; disabled at 35 %. The pointer

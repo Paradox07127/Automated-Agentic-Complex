@@ -292,12 +292,8 @@
   z-index: 1;
 }
 
-@media (prefers-reduced-motion: reduce) {
+:where([data-reduce-motion]) {
   .tab::before {
     transition: none;
   }
-}
-
-:global(.still) .tab::before {
-  transition: none;
 }

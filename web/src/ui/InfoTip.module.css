@@ -98,13 +98,8 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .tip {
     animation: none;
   }
-}
-
-:global([data-reduce-motion]) .tip,
-:global(.still) .tip {
-  animation: none;
 }

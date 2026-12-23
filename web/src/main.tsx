@@ -11,6 +11,7 @@ import { rereadOnCharacterSwitch } from './data/characterSwitch';
 import { createQueryClient } from './data/queryClient';
 import { readRoster, ROSTER_KEY } from './data/roster';
 import { trackKeyboardFocus } from './design/keyboardFocus';
+import { followReducedMotion } from './design/reduceMotion';
 import { resetOnAccessChange } from './data/accessReset';
 import { RootErrorBoundary } from './shell/ErrorPage';
 import { LanguageRoot } from './shell/LanguageRoot';
@@ -28,6 +29,7 @@ resetOnAccessChange(queryClient, (cb) => getBridge().settings.onChange(cb));
 // Text the shell and agentd send (settings rows, errors) comes in the display language.
 i18n.on('languageChanged', () => void queryClient.invalidateQueries());
 applyInitialTheme();
+followReducedMotion();
 void loadKit();
 trackKeyboardFocus();
 

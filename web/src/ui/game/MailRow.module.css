@@ -60,14 +60,10 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .spin [data-spin] {
     animation: none;
   }
-}
-
-:global(.still) .spin [data-spin] {
-  animation: none;
 }
 
 /* Four characters top to bottom (手掛かり) keep 8 px from both ends of the block. */

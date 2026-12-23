@@ -158,12 +158,8 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .belt[data-flow] .arrows {
     animation: none;
   }
-}
-
-:global(.still) .belt[data-flow] .arrows {
-  animation: none;
 }

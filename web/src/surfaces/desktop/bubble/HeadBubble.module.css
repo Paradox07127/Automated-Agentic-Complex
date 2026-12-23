@@ -235,14 +235,7 @@
   }
 }
 
-:global(.still) .bubble,
-:global(.still) .body,
-:global(.still) .timer,
-:global(.still) .wave > i {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .bubble,
   .body,
   .wave > i {
@@ -252,4 +245,8 @@
   .bubble {
     transition: none;
   }
+}
+
+:global(.still) .timer {
+  animation: none;
 }

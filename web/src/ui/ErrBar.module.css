@@ -105,14 +105,9 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+[data-reduce-motion] {
   .plate,
   .bar > :is(.msg, .stale, .text) {
     animation: none;
   }
-}
-
-:global([data-reduce-motion]) .plate,
-:global([data-reduce-motion]) .bar > :is(.msg, .stale, .text) {
-  animation: none;
 }

@@ -222,7 +222,7 @@
   margin: 0 -10px;
 }
 
-@media (prefers-reduced-motion: reduce) {
+:where([data-reduce-motion]) {
   .card {
     transition: none;
   }
@@ -230,8 +230,4 @@
   .card::before {
     animation: none;
   }
-}
-
-:global(.still) .card::before {
-  animation: none;
 }

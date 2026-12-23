@@ -386,7 +386,7 @@ export function ChatPage() {
     );
 
   return (
-    <div ref={motion.ref} className={styles.root} data-page="chat" data-state={state ?? 'ok'} data-demo={demo ?? undefined}>
+    <div ref={motion.ref} className={styles.root} data-page="chat" data-state={state ?? 'ok'}>
       <PageHeaderSlot tabs={<CharTabs chars={charList} selected={character} present={present} onPick={pickChar} menuFor={tabMenuFor} />} />
       <aside className={styles.list} data-g="list" data-guide="chat-topics">
         {/* A failed list read shows once, in the message area. */}

@@ -106,12 +106,8 @@
   white-space: nowrap;
 }
 
-@media (prefers-reduced-motion: reduce) {
+[data-reduce-motion] {
   .opt {
     transition: none;
   }
-}
-
-:global([data-reduce-motion]) .opt {
-  transition: none;
 }

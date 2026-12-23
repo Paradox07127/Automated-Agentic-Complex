@@ -229,11 +229,7 @@
   }
 }
 
-:global(.still) .dots > i {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .fade,
   .dots > i {
     animation: none;

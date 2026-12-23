@@ -85,15 +85,11 @@
   color: var(--ef-text-2);
 }
 
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .ask,
   .ask[data-leaving] {
     animation: none;
   }
-}
-
-:global(.still) .ask {
-  animation: none;
 }
 
 @media (max-width: 1199px) {

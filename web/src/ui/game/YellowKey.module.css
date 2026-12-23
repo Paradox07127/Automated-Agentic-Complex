@@ -135,14 +135,9 @@
   outline-offset: 2px;
 }
 
-@media (prefers-reduced-motion: reduce) {
+:where([data-reduce-motion]) {
   .key {
     transition: none;
     animation: none;
   }
-}
-
-:global(.still) .key {
-  transition: none;
-  animation: none;
 }

@@ -65,11 +65,7 @@
   animation-play-state: paused;
 }
 
-:global([data-reduce-motion]) .srcs > :global([data-stub='Row'][aria-pressed='true'])::after {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
+[data-reduce-motion] {
   .srcs > :global([data-stub='Row'][aria-pressed='true'])::after {
     animation: none;
   }

@@ -16,10 +16,10 @@
 主窗口是 hash 路由：`main.html#/<页面 id>?state=loading|empty|error&still=1&demo=<名>&theme=light|dark`。
 
 - `useDemo()`（`src/shell/demo.ts`）读这 4 个参数，各页用它切演示状态。
+- 减少动效：`src/design/reduceMotion.ts` 在系统要求时给 `<body>` 加 `data-reduce-motion`，外壳在设置打开时给主窗口的 `<html>` 加；样式和脚本只看这个属性，不写 `prefers-reduced-motion`。
 - `still=1`：页面布局（`src/shell/Layout.tsx`）给 `<html>` 加 `still` 类冻结动画；假桥的 feed 不推事件。
 - 主题默认跟随系统：`src/shell/useSystemTheme.ts` 读 `prefers-color-scheme`（设置里的应用主题经 Electron `nativeTheme` 改变它），主窗口和桌面浮层都写 `<html data-theme>`。`theme=light|dark` 只给截图和调试用，优先于系统。
 - `demo=palette` 打开 ⌘K 搜索。
-- 各页在 `src/pages/<id>/demos.ts` 中声明可供预览的状态名称和 URL 参数。
 
 ## 界面规则
 
@@ -73,13 +73,13 @@ src/
   features/ 跨页复合件：approval character codex delivery error fix help kernel message task trace usage
   domain/   状态联合类型、实体类型和时间格式等
   mock/fixtures/  共享的 mock 数据
-tests/      unit/（vitest）  e2e/（Playwright）  fixtures/catalog/（只给测试的组件目录挂载页）
+tests/      unit/（vitest）  e2e/（Playwright）
 scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract.ts
 ```
 
 ## 模块速查
 
-按目录顺序，每个模块四行：作用、入口、数据、测试。代码路径相对 `web/src/`，`scripts/` 相对 `web/`。单测名指 `web/tests/unit/<名>.test.ts(x)`，e2e 名指 `web/tests/e2e/<名>.spec.ts`。「组件目录」指 `tests/fixtures/catalog/index.html`。`e2e:smoke` 指 `npm run e2e:smoke`，它打开每个带 `route.ts` 的页面。
+按目录顺序，每个模块四行：作用、入口、数据、测试。代码路径相对 `web/src/`，`scripts/` 相对 `web/`。单测名指 `web/tests/unit/<名>.test.ts(x)`，e2e 名指 `web/tests/e2e/<名>.spec.ts`。`e2e:smoke` 指 `npm run e2e:smoke`，它打开每个带 `route.ts` 的页面。
 
 ### `scripts/`
 
@@ -100,7 +100,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 - 作用：图表组件 `BracketMeter`、`ChartState`、`LineChart`、`NodeChain`。内部件有比例尺（`scale.ts`）和 `useWidth`。
 - 入口：库，从 `charts/index.ts` 导入。`useWidth` 不在 `index.ts` 里，`pages/diag` 从 `charts/useWidth` 直接导入。
 - 数据：只用 props。
-- 测试：单测 `linechart-marks`；组件目录里的 `*.demos.tsx`。
+- 测试：单测 `linechart-marks`。
 
 ### `data/`
 
@@ -128,7 +128,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 - 作用：审批卡和提问卡：`ApprovalCard`、`DiffPreview`、`QuestionBox` 和危险规则的文字。
 - 入口：库，从 `features/approval/index.ts` 导入。发请求的 `decide.ts` 不在 `index.ts` 里，要单独导入；`pages/tasks/actions.ts` 和 `pages/overview/useOverviewActions.ts` 导入它。桌面卡片栈、气泡、任务页、每日简报和主页的 `Disc.tsx` 使用这个模块。
 - 数据：`decide.ts` 发 `POST /approvals/:id/decision` 和 `POST /agent/interactions/:id/answer`。回答需要继续时，它读 `GET /agent/interactions`，再发 `POST /agent/interactions/:id/continue`。
-- 测试：单测 `approval-view`、`approval-session`、`dangerous-approve`、`question-one-tap`、`features-decision`；e2e （组件目录里的 `ApprovalCard`）、`today`、`task-detail`。
+- 测试：单测 `approval-view`、`approval-session`、`dangerous-approve`、`question-one-tap`、`features-decision`；e2e `today`、`task-detail`。
 
 ### `features/character/`
 
@@ -156,7 +156,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 - 作用：共享的错误提示 `ErrorNotice` 和 `errText`。
 - 入口：库，从 `features/error/index.ts` 导入。
 - 数据：不调 agentd，也不调桥。
-- 测试：单测 `error-notice`；组件目录里的 `ErrorNotice.demos.tsx`。
+- 测试：单测 `error-notice`。
 
 ### `features/fix/`
 
@@ -177,7 +177,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 - 作用：`KernelChain`，显示内核链；另有 `kernelNodes`、`kernelBreak`、`kernelFix`，算出链上的节点、断点和修复命令。
 - 入口：库，从 `features/kernel/index.ts` 导入。设置页的 `groups/Kernel.tsx`、`groups/KernelCard.tsx`、`groups/KernelSteps.tsx`、`useKernelActions.ts` 和对话页的 `useChatData.ts` 使用它。
 - 数据：不调 agentd，也不调桥。
-- 测试：单测 `settings-model`；组件目录里的 `KernelChain.demos.tsx`。
+- 测试：单测 `settings-model`。
 
 ### `features/labelTable.ts`
 
@@ -198,14 +198,14 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 - 作用：任务复合件：`RejectBox` 和 `StopConfirm`。
 - 入口：库，从 `features/task/index.ts` 导入。
 - 数据：不调 agentd，也不调桥。
-- 测试：组件目录里的 `RejectBox`、`StopConfirm`。
+- 测试：没有单独的。
 
 ### `features/trace/`
 
 - 作用：`CodeBlock` 和 `RawFold`，即原始报告三段式：摘要、图或表、折叠的原文。
 - 入口：库，从 `features/trace/index.ts` 导入。
 - 数据：桥 `clipboard.writeText`。
-- 测试：组件目录里的 `CodeBlock`、`RawFold`。
+- 测试：没有单独的。
 
 ### `features/usage/`
 
@@ -451,18 +451,14 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 ### `ui/`
 
-- 作用：基础组件（`ui/index.ts`，如 `Btn`、`Dialog`、`Field`、`Menu`、`Select`、`Table`、`Tabs`、`Toast`）。子目录 `ui/game` 是游戏式部件，`ui/canvas` 是画布、节点、连线、小地图和缩放条，`ui/fx` 是 `GlowLayer`、`MaskSweep`、`RadialFill`、`Stage3D` 和动效，`ui/kit` 是游戏件贴图。另有钩子 `useRegion`、`useControlled`、`useCountdown` 和折叠块 `Fold`。
-- 入口：库，从 `ui/index.ts`、`ui/game/index.ts`、`ui/canvas/index.ts`、`ui/fx/index.ts` 导入。多数部件有 `<Name>.demos.tsx`，在组件目录里查看（非 `app` 构建）；`PageIssues`、`GridHatch`、`Slab`、`StateGlyph` 没有。
+- 作用：基础组件（`ui/index.ts`，如 `Btn`、`Dialog`、`Field`、`Menu`、`Select`、`Table`、`Tabs`、`Toast`）。子目录 `ui/game` 是游戏式部件，`ui/canvas` 是画布、节点、连线、小地图和缩放条，`ui/fx` 是 `GlowLayer`、`MaskSweep`、`RadialFill`、`Stage3D` 和动效，`ui/kit` 是游戏件贴图。另有钩子 `useRegion`、`useCountdown` 和折叠块 `Fold`。
+- 入口：库，从 `ui/index.ts`、`ui/game/index.ts`、`ui/canvas/index.ts`、`ui/fx/index.ts` 导入。
 - 数据：不调 agentd，也不调桥。`Fold` 把展开状态存在 sessionStorage `ef.fold:<页面><id>`。`CharacterArt.tsx` 设 `html[data-art]`，`ui/kit/sprites.ts` 设 `html[data-kit]`。
-- 测试：单测 `ui-controls`、`ui-overlays`、`region`、`orbit-pad`、`canvas-interaction`、`game-kit`、`kit-load`、`shared-frame`、`toast-undo`、`settings-controls`、`catalog`（组件目录列出 `ui/game` 的示例）；e2e `light-text`；`npm run check:parts`。
+- 测试：单测 `ui-controls`、`ui-overlays`、`region`、`orbit-pad`、`canvas-interaction`、`game-kit`、`kit-load`、`shared-frame`、`toast-undo`、`settings-controls`；e2e `light-text`；`npm run check:parts`。
 
 ## 加页面
 
-`src/shell/registry.ts` 用 `import.meta.glob` 收集 `src/pages/*/route.ts`。新页面只要建目录并导出 `route`（类型 `PageRoute`，见 `src/shell/types.ts`）：`id` 等于目录名，`path` 为 `/<id>`，另有 `title`（标题；`src/shell/nav.ts` 的 `PAGE_NAME` 列出的页改用 `common:nav` 里显示语言的名字，见 `pageTitle`）、`en`（只给 ⌘K 搜索用，不上屏）、`order`、`component`，可选的 `icon`、`hotkey`、`nav: false`（只能经 URL 打开，不进侧栏和 ⌘K）、`devOnly: true`（只在开发者模式下进侧栏、⌘K 和快捷键）、`plugin` 或 `pluginsAny`（所属插件关闭时菜单和 ⌘K 标「已关闭」）；页面 demo 写在 `src/pages/<id>/demos.ts`，非 `app` 构建才收。不用改任何共享文件。
-
-## 组件目录
-
-非发行构建的 `tests/fixtures/catalog/index.html#?c=<Name>&d=<demo>` 可单独查看组件。省略 `d` 展示该组件全部示例。`window.__EF_CATALOG__` 列出组件和示例名称。
+`src/shell/registry.ts` 用 `import.meta.glob` 收集 `src/pages/*/route.ts`。新页面只要建目录并导出 `route`（类型 `PageRoute`，见 `src/shell/types.ts`）：`id` 等于目录名，`path` 为 `/<id>`，另有 `title`（标题；`src/shell/nav.ts` 的 `PAGE_NAME` 列出的页改用 `common:nav` 里显示语言的名字，见 `pageTitle`）、`en`（只给 ⌘K 搜索用，不上屏）、`order`、`component`，可选的 `icon`、`hotkey`、`nav: false`（只能经 URL 打开，不进侧栏和 ⌘K）、`devOnly: true`（只在开发者模式下进侧栏、⌘K 和快捷键）、`plugin` 或 `pluginsAny`（所属插件关闭时菜单和 ⌘K 标「已关闭」）。不用改任何共享文件。
 
 ## mock
 
@@ -490,7 +486,7 @@ export const routes: MockRoute[] = [
 
 ## 演示边界
 
-演示代码是 `src/mock/**`、`src/bridge/fake/**`、`*.demos.ts(x)` 和 `src/` 下任何名为 `demos.ts` 的文件（如 `src/pages/*/demos.ts`、`src/surfaces/stack/demos.ts`）。边界外的模块不许 import 边界内的模块（静态 import、`import type`、`import()` 和 `import.meta.glob` 都算），这样 `vite build --mode app` 打出的包里没有演示数据。页面时钟用 `src/bridge/clock.ts` 的 `appNow()`，假桥加载时把它钉在 fixtures 的 `NOW`。
+演示代码是 `src/mock/**`、`src/bridge/fake/**` 和 `src/` 下任何名为 `demos.ts` 的文件（如 `src/surfaces/desktop/cmd/console/demos.ts`）。边界外的模块不许 import 边界内的模块（静态 import、`import type`、`import()` 和 `import.meta.glob` 都算），这样 `vite build --mode app` 打出的包里没有演示数据。页面时钟用 `src/bridge/clock.ts` 的 `appNow()`，假桥加载时把它钉在 fixtures 的 `NOW`。
 
 `npm run check:boundary` 检查这条规则。固定的例外写在 `scripts/check-boundary.mjs` 的 `EXCEPTIONS` 里并注明理由；其余越界的 import 都按 `文件:行` 列出并以 1 退出。
 

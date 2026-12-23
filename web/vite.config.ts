@@ -54,8 +54,7 @@ export default defineConfig(({ mode }) => ({
     // The CSP allows fonts only from agentic-complex-ui:, so no asset may be inlined as data:.
     assetsInlineLimit: 0,
     rolldownOptions: {
-      // The e2e build also carries the component demo mount the specs open; the shipped app does not.
-      input: { main: 'main.html', stack: 'stack.html', ...(mode !== 'app' ? { catalog: 'tests/fixtures/catalog/index.html' } : {}) },
+      input: { main: 'main.html', stack: 'stack.html' },
       ...(mode === 'app' ? { treeshake: { moduleSideEffects: (id: string) => !demo(id) } } : {}),
     },
   },

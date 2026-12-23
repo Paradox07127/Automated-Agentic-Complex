@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent as PressEvent, type ReactElement } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import '../../i18n';
 import { placePopup, usePopupLayer } from '../popup';
@@ -122,7 +123,7 @@ function ListStepper({ label, options, value: current, defaultValue, disabled, c
     if (!r || !l) return null;
     return { ...placePopup(r, r.width, l.scrollHeight, 'left', LIST_MAX), width: r.width };
   }, []);
-  const { inline, layer, ready, portal } = usePopupLayer(open, root, place);
+  const layer = usePopupLayer(open, root, place);
 
   useEffect(() => {
     if (!open) return;
@@ -137,8 +138,8 @@ function ListStepper({ label, options, value: current, defaultValue, disabled, c
 
   useEffect(() => {
     // Only once placed: before that the list sits at the page's foot, and revealing it would scroll the page.
-    if (open && ready) list.current?.children[active]?.scrollIntoView({ block: 'nearest' });
-  }, [open, ready, active]);
+    if (layer) list.current?.children[active]?.scrollIntoView({ block: 'nearest' });
+  }, [layer !== undefined, active]);
 
   const go = (k: number) => {
     const o = options[k];
@@ -226,15 +227,14 @@ function ListStepper({ label, options, value: current, defaultValue, disabled, c
         </button>
       </div>
       {open &&
-        inline !== undefined &&
-        portal(
+        createPortal(
           <ul
             ref={list}
             id={`${id}-list`}
             role="listbox"
             data-overlay=""
             className={styles.list}
-            style={inline ? undefined : layer?.place}
+            style={layer?.place}
             aria-label={label}
             tabIndex={-1}
             aria-activedescendant={`${id}-o${active}`}
@@ -262,6 +262,7 @@ function ListStepper({ label, options, value: current, defaultValue, disabled, c
               </li>
             ))}
           </ul>,
+          document.body,
         )}
     </div>
   );

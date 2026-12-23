@@ -129,12 +129,8 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .scroll {
     animation: none;
   }
-}
-
-:global(.still) .scroll {
-  animation: none;
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type ClipboardEvent, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Btn } from './Btn';
 import { ExitFade } from './overlay';
@@ -67,7 +68,7 @@ export function TimeField({ label, value, exclude, disabled, onChange, onInput }
     const p = pop.current;
     return b && p ? placePopup(b.getBoundingClientRect(), p.offsetWidth, p.scrollHeight, 'left') : null;
   }, []);
-  const { inline, layer, portal } = usePopupLayer(open, root, place);
+  const layer = usePopupLayer(open, root, place);
 
   /** Saves `next` when it is a whole time and differs; either way the field shows the saved value again. */
   const commit = (next: Parts = parts) => {
@@ -275,21 +276,22 @@ export function TimeField({ label, value, exclude, disabled, onChange, onInput }
           <span className={styles.tri} data-open={open || undefined} aria-hidden="true" />
         </Btn>
       </span>
-      {open && inline !== undefined && portal(
+      {open && createPortal(
         <div
           ref={pop}
           role="dialog"
           aria-label={t('timeField.pick', { label })}
           data-overlay=""
           className={styles.pop}
-          data-theme={inline ? undefined : layer?.theme}
-          style={inline ? undefined : layer?.place}
+          data-theme={layer?.theme}
+          style={layer?.place}
         >
           {column('h', hours, hourList)}
           {column('m', minutes)}
         </div>,
+        document.body,
       )}
-      {open && inline !== undefined && <ExitFade of={pop} />}
+      {open && <ExitFade of={pop} />}
     </span>
   );
 }

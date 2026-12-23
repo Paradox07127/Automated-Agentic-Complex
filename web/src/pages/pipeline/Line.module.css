@@ -119,12 +119,8 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+:where([data-reduce-motion]) {
   .cell[data-sel]::after {
     animation: none;
   }
-}
-
-:global(.still) .cell[data-sel]::after {
-  animation: none;
 }

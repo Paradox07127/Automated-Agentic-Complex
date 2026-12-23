@@ -135,7 +135,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+:where([data-reduce-motion]) {
   .paper {
     animation: none;
   }

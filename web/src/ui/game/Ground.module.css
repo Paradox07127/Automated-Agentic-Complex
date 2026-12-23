@@ -52,10 +52,3 @@
 .ground[data-tone='stage'] {
   background: var(--ef-k-gs);
 }
-
-/* The catalog shows the ground as a screen-sized stage. */
-:global([data-demo]) .ground {
-  position: relative;
-  z-index: 0;
-  height: 800px;
-}

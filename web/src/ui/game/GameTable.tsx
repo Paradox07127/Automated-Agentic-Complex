@@ -14,7 +14,7 @@ export interface GameTableProps {
   onExpandedChange?: (ids: string[]) => void;
 }
 
-export interface GameTableColumn {
+interface GameTableColumn {
   key: string;
   label: string;
   width: string;

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
+import { fxCalm } from '../../ui/fx/motion';
 import { CloseAct } from './bubble/Acts';
 import panel from './DeskPanel.module.css';
 import { useOwnSize } from './hooks/useOwnSize';
@@ -62,7 +63,7 @@ export function GrantRoot() {
   useLayoutEffect(() => {
     const el = card.current;
     if (!el || !state || !place) return;
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const still = fxCalm();
     const box = { ...place, w: size.w, h: size.h };
     if (state.phase !== 'leave' && flown.current === 'none') {
       flown.current = 'in';

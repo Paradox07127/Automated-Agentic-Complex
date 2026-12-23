@@ -339,7 +339,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .row::before,
   .inner {
     transition: none;
@@ -350,18 +350,4 @@
   .row[aria-pressed='true'] .lit {
     animation: none;
   }
-}
-
-:global([data-reduce-motion]) .row::before,
-:global([data-reduce-motion]) .inner {
-  transition: none;
-}
-
-:global([data-reduce-motion]) .row[aria-pressed='true']::before,
-:global([data-reduce-motion]) .row[aria-pressed='true']::after,
-:global(.still) .row[aria-pressed='true']::before,
-:global(.still) .row[aria-pressed='true']::after,
-:global([data-reduce-motion]) .row[aria-pressed='true'] .lit,
-:global(.still) .row[aria-pressed='true'] .lit {
-  animation: none;
 }

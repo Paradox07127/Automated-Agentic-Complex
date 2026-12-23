@@ -128,7 +128,7 @@ npm --prefix web run dev               # dev server; open /main.html#/overview
 npm --prefix web run gen:tokens        # tokens.json -> tokens.css
 npm --prefix web run check             # i18n + tsc --noEmit + check:parts, check:unused, check:dup, check:budget below (the gate's web-types)
 npm --prefix web run i18n:types        # writes protocol/i18n/resources.d.ts
-npm --prefix web run build             # writes dist/main.html, dist/stack.html and the component catalog tests/fixtures/catalog/index.html (no catalog with -- --mode app)
+npm --prefix web run build             # writes dist/main.html and dist/stack.html
 npm --prefix web test                  # vitest unit tests
 npm --prefix web run check:boundary    # demo boundary check (the gate runs it in web-unit, through tests/unit/check-boundary.test.ts)
 npm --prefix web run check:routes      # route contract check

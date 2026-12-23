@@ -128,7 +128,7 @@
   transition: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
+:where([data-reduce-motion]) {
   .dot {
     transition: none;
   }

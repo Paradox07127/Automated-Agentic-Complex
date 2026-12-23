@@ -160,12 +160,8 @@
   color: var(--ef-text-1);
 }
 
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .chev i {
     animation: none;
   }
-}
-
-:global(.still) .chev i {
-  animation: none;
 }

@@ -2,12 +2,6 @@ import type { RouteComponent } from '@tanstack/react-router';
 import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import type { IconName } from '../ui/Icon';
 
-/** A screenshot-able state of a page: name plus the hash query that opens it. */
-export interface Demo {
-  name: string;
-  params: Record<string, string>;
-}
-
 /** What every `src/pages/<id>/route.ts` exports as `route`. */
 export interface PageRoute {
   /** Equals the directory name. */

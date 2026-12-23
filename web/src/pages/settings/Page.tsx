@@ -394,7 +394,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
 
   return (
     <SettingsCtx.Provider value={ctx}>
-      <div ref={page} className={styles.page} data-group={group} data-view={features ? 'features' : undefined} data-demo={demo ?? undefined}>
+      <div ref={page} className={styles.page} data-group={group} data-view={features ? 'features' : undefined}>
         <div className={styles.frost} aria-hidden="true">
           <Ground tone="frost" />
         </div>

@@ -77,7 +77,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+:where([data-reduce-motion]) {
   .leaving {
     animation: none;
   }

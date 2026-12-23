@@ -162,14 +162,11 @@ export function useGameClip(clip: GameClip, rootRef: RefObject<Element | null>, 
       }
     };
     document.addEventListener('visibilitychange', sync);
-    const media = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    media?.addEventListener('change', sync);
-    const app = new MutationObserver(sync);
-    app.observe(document.documentElement, { attributes: true, attributeFilter: ['data-reduce-motion'] });
+    const calm = new MutationObserver(sync);
+    for (const el of [document.documentElement, document.body]) calm.observe(el, { attributes: true, attributeFilter: ['data-reduce-motion'] });
     return () => {
       document.removeEventListener('visibilitychange', sync);
-      media?.removeEventListener('change', sync);
-      app.disconnect();
+      calm.disconnect();
     };
   }, [clip.loop]);
 

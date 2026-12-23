@@ -195,7 +195,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+:where([data-reduce-motion]) {
   .card {
     transition: none;
   }

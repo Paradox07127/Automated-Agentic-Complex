@@ -186,7 +186,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .chev {
     transition: none;
   }
@@ -195,16 +195,4 @@
   .reveal[data-closing] {
     animation: none;
   }
-}
-
-:global([data-reduce-motion]) .chev,
-:global(.still) .chev {
-  transition: none;
-}
-
-:global([data-reduce-motion]) .reveal,
-:global([data-reduce-motion]) .reveal[data-closing],
-:global(.still) .reveal,
-:global(.still) .reveal[data-closing] {
-  animation: none;
 }

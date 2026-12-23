@@ -84,7 +84,7 @@
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 16));
 }
 
-@media (prefers-reduced-motion: reduce) {
+:where([data-reduce-motion]) {
   .report {
     animation: none;
   }

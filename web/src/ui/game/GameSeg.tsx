@@ -2,7 +2,6 @@ import { useRef, type CSSProperties, type KeyboardEvent } from 'react';
 import { useCompact } from '../compact';
 import { Icon, type IconName } from '../Icon';
 import { useToggleClip } from '../ToggleClip';
-import { useControlled } from '../useControlled';
 import { MicroLabel } from './Marks';
 import styles from './GameSeg.module.css';
 
@@ -19,7 +18,7 @@ export interface GameSegProps {
   caption?: string;
   micro?: string;
   disabled?: boolean;
-  onChange?: (value: string) => void;
+  onChange: (value: string) => void;
 }
 
 const NEXT: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
@@ -28,11 +27,10 @@ export function GameSeg({ options, value, size: asked, width: askedWidth, tone, 
   const compact = useCompact();
   const size = asked ?? (compact ? 'xs' : 'md');
   const width = askedWidth ?? (compact ? 'auto' : undefined);
-  const [current, setCurrent] = useControlled(value, onChange);
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const track = useRef<HTMLDivElement>(null);
   const enabled = disabled ? [] : options.map((o, i) => (o.disabled ? -1 : i)).filter((i) => i >= 0);
-  const sel = options.findIndex((o) => o.value === current);
+  const sel = options.findIndex((o) => o.value === value);
   // How many columns the white block slides in from: the last pick's column minus this one.
   const last = useRef(sel);
   const from = useRef(0);
@@ -47,7 +45,7 @@ export function GameSeg({ options, value, size: asked, width: askedWidth, tone, 
   const pick = (i: number) => {
     const o = options[i];
     if (!o || !enabled.includes(i)) return;
-    if (o.value !== current) setCurrent(o.value);
+    if (o.value !== value) onChange(o.value);
     refs.current[i]?.focus();
   };
 

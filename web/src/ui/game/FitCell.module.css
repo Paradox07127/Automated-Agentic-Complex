@@ -199,15 +199,9 @@
   font-size: var(--ef-fs-caption);
 }
 
-@media (prefers-reduced-motion: reduce) {
+[data-reduce-motion] {
   .cell {
     transition: none;
     animation: none;
   }
-}
-
-:global([data-reduce-motion]) .cell,
-:global(.still) .cell {
-  transition: none;
-  animation: none;
 }

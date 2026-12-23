@@ -1,5 +1,4 @@
-import { useLayoutEffect, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
-import { createPortal } from 'react-dom';
+import { useLayoutEffect, useState, type CSSProperties, type RefObject } from 'react';
 
 const EDGE = 8;
 const GAP = 4;
@@ -24,20 +23,14 @@ const samePlace = (a: CSSProperties, b: CSSProperties) =>
   Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => b[k as keyof CSSProperties] === v);
 
 /**
- * Where an open popup renders: the catalog's [data-modal-inline] figures show it in place; elsewhere it is portalled to
- * document.body, where no ancestor's overflow, isolation or z-index clips or covers it. There it keeps the trigger's theme
- * and `place` re-runs through scrolling and resizing.
+ * Theme and place of an open popup portalled to document.body, where no ancestor's overflow, isolation or z-index clips or
+ * covers it; undefined until placed. It keeps the trigger's theme, and `place` re-runs through scrolling and resizing.
  */
 export function usePopupLayer(open: boolean, root: RefObject<HTMLElement | null>, place: () => CSSProperties | null) {
-  const [inline, setInline] = useState<boolean>();
   const [layer, setLayer] = useState<{ theme?: string; place: CSSProperties }>();
 
   useLayoutEffect(() => {
-    setInline(!!root.current?.closest('[data-modal-inline]'));
-  }, [root]);
-
-  useLayoutEffect(() => {
-    if (!open || inline !== false) {
+    if (!open) {
       setLayer(undefined);
       return;
     }
@@ -53,12 +46,7 @@ export function usePopupLayer(open: boolean, root: RefObject<HTMLElement | null>
       window.removeEventListener('resize', update);
       window.removeEventListener('scroll', update, true);
     };
-  }, [open, inline, root, place]);
+  }, [open, root, place]);
 
-  return {
-    inline,
-    layer,
-    ready: inline === true || layer !== undefined,
-    portal: (node: ReactNode) => (inline ? node : createPortal(node, document.body)),
-  };
+  return layer;
 }

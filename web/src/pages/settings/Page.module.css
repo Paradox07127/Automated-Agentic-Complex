@@ -27,12 +27,6 @@
   display: none;
 }
 
-/* The page's data-demo would turn it into the catalog's 800 px ground stage. */
-.page > .frost > [data-stub='Ground'] {
-  position: absolute;
-  height: auto;
-}
-
 /* 功能's canvas: the strip under the top is the canvas's own ground, with no frost or dark band. */
 .page:has([data-stub='Canvas']) .frost {
   background: var(--ef-canvas);

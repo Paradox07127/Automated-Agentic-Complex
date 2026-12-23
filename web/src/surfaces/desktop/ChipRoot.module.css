@@ -111,12 +111,7 @@
   }
 }
 
-:global(.still) :is(.col, .tip),
-:global(.still) :is(.hit, .face) > * {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .col,
   .tip,
   .hit > *,

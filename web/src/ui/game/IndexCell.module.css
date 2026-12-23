@@ -117,7 +117,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+[data-reduce-motion] {
   .cell,
   .ic,
   .ct,
@@ -125,12 +125,6 @@
     transition: none;
     animation: none;
   }
-}
-
-:global([data-reduce-motion]) :is(.cell, .ic, .ct, .yb),
-:global(.still) :is(.cell, .ic, .ct, .yb) {
-  transition: none;
-  animation: none;
 }
 
 /* English and Japanese names one size smaller, clear of the cell's hatch. */

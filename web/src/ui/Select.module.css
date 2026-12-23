@@ -229,14 +229,7 @@
   clip-path: inset(50%);
 }
 
-:global([data-demo]) .drop[data-open] .list {
-  position: relative;
-  inset: auto;
-  width: auto;
-  margin: var(--ef-sp-4) calc(-1 * var(--ef-sp-4)) 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .head {
     transition: none;
   }
@@ -244,15 +237,6 @@
   .list[data-closing] {
     animation: none;
   }
-}
-
-:global([data-reduce-motion]) .head {
-  transition: none;
-}
-
-:global([data-reduce-motion]) .list[data-closing],
-:global(.still) .list[data-closing] {
-  animation: none;
 }
 
 .drop[data-size='xs'] {

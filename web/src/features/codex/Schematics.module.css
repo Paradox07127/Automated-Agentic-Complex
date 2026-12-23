@@ -1,5 +1,5 @@
 /* Subtle tactical telemetry micro-animations for Endfield blueprint SVG illustrations.
-   Automatically pauses under prefers-reduced-motion and .still test/screenshot mode. */
+   Automatically pauses under reduced motion and in still mode. */
 
 .svg {
   display: block;
@@ -86,16 +86,7 @@
   animation-play-state: paused;
 }
 
-:global(.still) .pulse,
-:global(.still) .flow,
-:global(.still) .scan,
-:global(.still) .bar1,
-:global(.still) .bar2,
-:global(.still) .bar3 {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .pulse,
   .flow,
   .scan,

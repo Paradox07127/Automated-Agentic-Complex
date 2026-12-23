@@ -1,9 +1,5 @@
-import type { PermissionRow, RuntimeInfo } from '../../domain';
-import { fromRuntimePublic } from '../../domain/adapt';
+import type { PermissionRow } from '../../domain';
 import type { WireKernelModels } from '../../domain/wire';
-import { WIRE_RUNTIME } from './wire/system';
-
-export const RUNTIMES: RuntimeInfo[] = fromRuntimePublic(WIRE_RUNTIME).runtimes;
 
 /**
  * System permissions. Screen recording is granted because today's screenshot budget is in use;

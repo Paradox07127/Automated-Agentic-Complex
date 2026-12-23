@@ -91,16 +91,8 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .alert {
     animation: none;
   }
-}
-
-:global(.still) .alert {
-  animation: none;
-}
-
-:global([data-reduce-motion]) .alert {
-  animation: none;
 }

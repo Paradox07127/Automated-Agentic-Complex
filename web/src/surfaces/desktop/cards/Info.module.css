@@ -491,7 +491,7 @@
   height: calc(var(--u) * 16);
 }
 
-@media (prefers-reduced-motion: reduce) {
+:where([data-reduce-motion]) {
   .scrim {
     animation: none;
   }

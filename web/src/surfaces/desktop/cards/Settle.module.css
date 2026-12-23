@@ -546,7 +546,7 @@
   font-size: max(var(--ef-fs-caption), calc(var(--u) * 24));
 }
 
-@media (prefers-reduced-motion: reduce) {
+:where([data-reduce-motion]) {
   .summary,
   .phase,
   .row,

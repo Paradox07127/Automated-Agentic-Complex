@@ -120,14 +120,10 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .lamp .light {
     animation: none;
   }
-}
-
-:global(.still) .lamp .light {
-  animation: none;
 }
 
 /* sm: an 8 px StateGlyph in the word's colour beside 12 px words. */

@@ -35,17 +35,11 @@
 }
 
 /* Reduced motion: no flicker and no lifting dots. */
-@media (prefers-reduced-motion: reduce) {
+[data-reduce-motion] {
   .endline::before,
   .endDeco,
   .typing > i {
     animation: none;
     transition: none;
   }
-}
-
-:global([data-reduce-motion]) .endline::before,
-:global([data-reduce-motion]) :is(.endDeco, .typing > i) {
-  animation: none;
-  transition: none;
 }

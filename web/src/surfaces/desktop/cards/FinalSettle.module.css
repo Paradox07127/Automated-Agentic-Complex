@@ -267,7 +267,7 @@
   outline-offset: calc(var(--u) * 3);
 }
 
-@media (prefers-reduced-motion: reduce) {
+:where([data-reduce-motion]) {
   .scrim,
   .final {
     animation: none;

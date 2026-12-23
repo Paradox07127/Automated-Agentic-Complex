@@ -1,4 +1,4 @@
-// Game-style pieces shared by the pages, the watch and the desktop layer. Each file exports <Name> and <Name>Props; <Name>Demos sit in <Name>.demos.tsx, outside the barrel; tests/fixtures/catalog lists them as ui/game.
+// Game-style pieces shared by the pages, the watch and the desktop layer. Each file exports <Name> and <Name>Props.
 export * from './AlertTip';
 export * from './Bubble';
 export * from './CharCard';

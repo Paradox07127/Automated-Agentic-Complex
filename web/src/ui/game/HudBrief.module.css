@@ -62,6 +62,8 @@
   inset: calc(-1 * var(--ef-sp-2));
   border: 1px solid currentColor;
   opacity: 0;
+  /* The size travels continuously while the alpha peaks at 750 ms. */
+  animation: ripple 1500ms cubic-bezier(.333, 0, .667, 1) 2;
 }
 
 .count {
@@ -77,11 +79,8 @@
   padding-top: var(--ef-sp-8);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  :global(html:not(.still):not([data-reduce-motion])) .target::after {
-    /* The size travels continuously while the alpha peaks at 750 ms. */
-    animation: ripple 1500ms cubic-bezier(.333, 0, .667, 1) 2;
-  }
+[data-reduce-motion] .target::after {
+  animation: none;
 }
 
 @keyframes ripple {

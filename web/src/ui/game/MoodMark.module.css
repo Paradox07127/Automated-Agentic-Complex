@@ -47,11 +47,7 @@
   color: var(--ef-mission-accent);
 }
 
-:global(.still) .face {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .face {
     animation: none;
   }

@@ -354,22 +354,11 @@
 }
 
 /* Unmoving, the faint theme hatch vanishes on a light capsule; drawn in the key's own ink (full on a disabled key's grey) it still reads as busy. */
-@media (prefers-reduced-motion: reduce) {
-  .btn {
-    transition: none;
-  }
-
-  .btn[aria-busy='true'] .face {
-    background-image: repeating-linear-gradient(-45deg, transparent 0 5px, color-mix(in srgb, var(--btn-fg) var(--btn-still-hatch, 40%), transparent) 5px 6.5px);
-    animation: none;
-  }
-}
-
-:global([data-reduce-motion]) .btn {
+[data-reduce-motion] .btn {
   transition: none;
 }
 
-:global([data-reduce-motion]) .btn[aria-busy='true'] .face {
+[data-reduce-motion] .btn[aria-busy='true'] .face {
   background-image: repeating-linear-gradient(-45deg, transparent 0 5px, color-mix(in srgb, var(--btn-fg) var(--btn-still-hatch, 40%), transparent) 5px 6.5px);
   animation: none;
 }
@@ -409,13 +398,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .hint {
-    animation: none;
-  }
-}
-
-:global([data-reduce-motion]) .hint {
+[data-reduce-motion] .hint {
   animation: none;
 }
 

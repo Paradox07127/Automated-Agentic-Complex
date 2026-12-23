@@ -19,3 +19,19 @@ for (const [entry, ready] of [
     await expect.poll(() => theme(page)).toBe('dark');
   });
 }
+
+for (const [asked, entry, part] of [
+  ['switch', 'main.html#/overview?plugins=all', '[data-stub="GameSeg"] button'],
+  ['system', 'main.html#/overview?plugins=all', '[data-stub="GameSeg"] button'],
+  ['system', 'stack.html#/bubble?demo=thought', '[data-bubble]'],
+] as const) {
+  test(`less motion asked by the ${asked} stops ${entry}, also while it is open`, async ({ page }) => {
+    const moves = () => page.locator(part).first().evaluate((el) => getComputedStyle(el).transitionDuration !== '0s');
+    await page.goto(entry);
+    await expect.poll(moves).toBe(true);
+    // The shell's preload sets the attribute for the switch 减少动效.
+    if (asked === 'switch') await page.evaluate(() => document.documentElement.setAttribute('data-reduce-motion', ''));
+    else await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect.poll(moves).toBe(false);
+  });
+}

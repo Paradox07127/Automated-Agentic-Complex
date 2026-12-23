@@ -211,14 +211,9 @@
   font: var(--ef-t-meta);
 }
 
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .ring::after,
   .hand {
     animation: none;
   }
-}
-
-:global(html.still) .ring::after,
-:global(html.still) .hand {
-  animation: none;
 }

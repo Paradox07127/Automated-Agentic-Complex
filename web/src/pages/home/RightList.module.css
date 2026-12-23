@@ -134,11 +134,7 @@
   height: 22px;
 }
 
-:global([data-reduce-motion]) .list [data-tone] > * {
-  transition: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
+[data-reduce-motion] {
   .list [data-tone] > * {
     transition: none;
   }

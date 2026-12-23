@@ -35,14 +35,10 @@
   outline-offset: -2px;
 }
 
-@media (prefers-reduced-motion: reduce) {
+[data-reduce-motion] {
   .tab {
     transition: none;
   }
-}
-
-:global([data-reduce-motion]) .tab {
-  transition: none;
 }
 
 .tab:not([data-gap], [aria-selected='true']) + .tab:not([data-gap], [aria-selected='true']) {

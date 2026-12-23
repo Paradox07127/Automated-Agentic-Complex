@@ -171,14 +171,9 @@ button.mark {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .mark [data-spin],
   .mark[data-flash] .disc {
     animation: none;
   }
-}
-
-:global(.still) .mark [data-spin],
-:global(.still) .mark[data-flash] .disc {
-  animation: none;
 }

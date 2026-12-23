@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient } from '../../src/data/queryClient';
 import { HomePage } from '../../src/pages/home/Page';
 import { setDevMode } from '../../src/shell/devMode';
-import { stubMatchMedia } from './mediaStub';
 import { pluginsOn, pluginsReset } from './plugins';
 
 beforeEach(() => {
@@ -41,7 +40,8 @@ const query = () => new URLSearchParams(window.location.hash.split('?')[1]);
 
 describe('home right list', () => {
   // Reduced motion: no fling or spring, so each step lands at once.
-  beforeEach(() => stubMatchMedia(new Set(['(prefers-reduced-motion: reduce)'])));
+  beforeEach(() => document.body.setAttribute('data-reduce-motion', ''));
+  afterEach(() => document.body.removeAttribute('data-reduce-motion'));
 
   it('scrolls by a drag and lets the click it ends in through to nothing', async () => {
     const list = await mount();

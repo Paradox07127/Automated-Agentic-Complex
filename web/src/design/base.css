@@ -251,14 +251,6 @@ html.still *::after {
 }
 
 /* Reduced motion: looping animations play once and hold, so a spinner or sweep stays visible but still. */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-iteration-count: 1 !important;
-  }
-}
-
 [data-reduce-motion] *,
 [data-reduce-motion] *::before,
 [data-reduce-motion] *::after {

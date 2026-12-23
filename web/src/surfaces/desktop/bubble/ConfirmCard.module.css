@@ -89,11 +89,7 @@
   left: calc(50% - 6px);
 }
 
-:global(.still) :is(.card, .confirm) {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   :is(.card, .confirm) {
     animation: none;
   }

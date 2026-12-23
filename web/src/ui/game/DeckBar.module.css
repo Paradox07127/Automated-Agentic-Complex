@@ -78,7 +78,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+:where([data-reduce-motion]) {
   .prog[data-looping]::before {
     animation: none;
   }

@@ -169,7 +169,7 @@ export function Menu({ label, items, icon, align = 'left', narrowed, look }: Men
     // A list with descriptions is a page list: it takes the window's height rather than scroll.
     return t && m ? placePopup(t.getBoundingClientRect(), m.offsetWidth, m.scrollHeight, align, m.hasAttribute('data-desc') ? Infinity : undefined) : null;
   }, [align]);
-  const { inline, layer, ready, portal } = usePopupLayer(open, root, place);
+  const layer = usePopupLayer(open, root, place);
 
   const close = () => {
     setOpen(false);
@@ -251,7 +251,7 @@ export function Menu({ label, items, icon, align = 'left', narrowed, look }: Men
           {narrowed && <span className={styles.vh}>{t('menu.narrowed')}</span>}
         </Btn>
       )}
-      {open && inline !== undefined && portal(
+      {open && createPortal(
         <MenuList
           ref={pop}
           id={`${id}-menu`}
@@ -259,14 +259,15 @@ export function Menu({ label, items, icon, align = 'left', narrowed, look }: Men
           items={items}
           focusOn={focusOn}
           setFocusOn={setFocusOn}
-          ready={ready}
+          ready={layer !== undefined}
           onPicked={picked}
           onKey={onMenuKey}
-          data-theme={inline ? undefined : layer?.theme}
-          style={inline ? undefined : layer?.place}
+          data-theme={layer?.theme}
+          style={layer?.place}
         />,
+        document.body,
       )}
-      {open && inline !== undefined && <ExitFade of={pop} />}
+      {open && <ExitFade of={pop} />}
     </div>
   );
 }

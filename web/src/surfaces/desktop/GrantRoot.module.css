@@ -246,7 +246,7 @@
   transition-delay: 0s;
 }
 
-@media (prefers-reduced-motion: reduce) {
+:where([data-reduce-motion]) {
   .hint svg {
     animation: none;
     opacity: 1;

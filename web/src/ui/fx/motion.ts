@@ -2,12 +2,7 @@ import { isStill } from '../still';
 
 /** Jump to end states instead of animating: still screenshots, the reduce-motion switch, or the system setting. */
 export function fxCalm(): boolean {
-  const root = document.documentElement;
-  return (
-    isStill() ||
-    root.hasAttribute('data-reduce-motion') ||
-    (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)
-  );
+  return isStill() || document.body.closest('[data-reduce-motion]') !== null;
 }
 
 /** A duration token (`--ef-<name>`) read on an element, in ms; fallback where tokens.css is not loaded. */

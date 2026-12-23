@@ -2,7 +2,7 @@ import { WIPE } from './groups/Data';
 import type { ModelInit } from './model';
 import type { WireDiagSlice } from './wire';
 
-/** Initial model state per `?demo=` so every state opens by URL (route.ts demos). Confirm demos are opened by the page. */
+/** Initial model state per `?demo=` so every state opens by URL. Confirm demos are opened by the page. */
 export function demoInit(demo: string | null): ModelInit {
   // A demo starts from its own restart notice and never stores one.
   const init: ModelInit = demo ? { pending: [] } : {};

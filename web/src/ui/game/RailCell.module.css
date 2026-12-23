@@ -211,14 +211,9 @@
   opacity: 1;
 }
 
-@media (prefers-reduced-motion: reduce) {
+:where([data-reduce-motion]) {
   .cell :is(.plate, .light) {
     transition: none;
     animation: none;
   }
-}
-
-:global(.still) .cell :is(.plate, .light) {
-  transition: none;
-  animation: none;
 }

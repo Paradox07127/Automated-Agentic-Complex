@@ -319,23 +319,8 @@
   margin-top: calc(-1 * var(--ef-sp-4));
 }
 
-:global([data-demo]) .wrap[data-open] {
-  flex-direction: column;
-  align-items: flex-start;
-}
-
-:global([data-demo]) .wrap[data-open] .menu {
-  position: relative;
-  top: 4px;
-}
-
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .menu {
     animation: none;
   }
-}
-
-:global([data-reduce-motion]) .menu,
-:global(.still) .menu {
-  animation: none;
 }

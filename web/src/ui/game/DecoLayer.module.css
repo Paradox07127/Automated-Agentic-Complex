@@ -107,16 +107,3 @@
 .layer[data-panel] :is(.prts, .lattice, .markR, .ruleR) {
   display: none;
 }
-
-/* The catalog shows the layer over a screen-sized stage of its tone. */
-:global([data-demo^='DecoLayer-']) .layer:not([hidden]) {
-  position: relative;
-  z-index: 0;
-  display: block;
-  height: 800px;
-  background: var(--ef-canvas);
-}
-
-:global([data-demo^='DecoLayer-']) .layer[data-tone='paper']:not([hidden]) {
-  background: var(--ef-paper);
-}

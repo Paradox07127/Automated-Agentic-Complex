@@ -63,14 +63,10 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .wait > svg {
     animation: none;
   }
-}
-
-:global(.still) .wait > svg {
-  animation: none;
 }
 
 .err {

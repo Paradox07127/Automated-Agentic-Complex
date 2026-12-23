@@ -199,11 +199,6 @@ button.val {
   outline: none;
 }
 
-:global([data-modal-inline]) .list {
-  position: relative;
-  z-index: auto;
-}
-
 .opt {
   position: relative;
   display: flex;
@@ -340,12 +335,8 @@ button.val {
   font-size: 12px;
 }
 
-@media (prefers-reduced-motion: reduce) {
+:where([data-reduce-motion]) {
   .ar::before {
     transition: none;
   }
-}
-
-:global(.still) .ar::before {
-  transition: none;
 }

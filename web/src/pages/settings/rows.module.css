@@ -204,7 +204,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+:where([data-reduce-motion]) {
   .hl {
     animation-duration: 0.01s;
   }

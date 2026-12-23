@@ -191,13 +191,12 @@
   }
 }
 
-:global(.still) .timer,
-:global(.still) .wave > i {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .wave > i {
     animation: none;
   }
+}
+
+:global(.still) .timer {
+  animation: none;
 }

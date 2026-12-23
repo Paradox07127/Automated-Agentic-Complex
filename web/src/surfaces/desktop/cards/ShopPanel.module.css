@@ -827,7 +827,7 @@
   filter: brightness(0);
 }
 
-@media (prefers-reduced-motion: reduce) {
+:where([data-reduce-motion]) {
   .shop,
   .arrow {
     animation: none;

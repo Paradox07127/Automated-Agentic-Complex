@@ -164,13 +164,6 @@
   color: var(--ef-text-1);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .wire[data-state='missing']:is([data-hot], [data-picked]) {
-    animation: none;
-  }
-}
-
-:global(.still) .wire[data-state='missing'],
-:global([data-reduce-motion]) .wire[data-state='missing'] {
+:is(:global(.still), [data-reduce-motion]) .wire[data-state='missing'] {
   animation: none;
 }

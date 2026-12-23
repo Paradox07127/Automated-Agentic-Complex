@@ -10,6 +10,6 @@
   }
 }
 
-:global(html[data-reduce-motion]) .frame {
+[data-reduce-motion] .frame {
   animation: none;
 }

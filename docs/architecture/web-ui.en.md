@@ -16,10 +16,10 @@
 The main window uses hash routes: `main.html#/<page id>?state=loading|empty|error&still=1&demo=<name>&theme=light|dark`.
 
 - `useDemo()` (`src/shell/demo.ts`) reads these four parameters; each page uses it to switch demo states.
+- Reduced motion: `src/design/reduceMotion.ts` sets `data-reduce-motion` on `<body>` while the system asks for it, and the shell sets it on the main window's `<html>` while the setting is on; styles and scripts read only this attribute, never `prefers-reduced-motion`.
 - `still=1`: the page layout (`src/shell/Layout.tsx`) adds the `still` class to `<html>` to freeze animation; the fake bridge's feed sends no events.
 - The theme follows the system by default: `src/shell/useSystemTheme.ts` reads `prefers-color-scheme` (the app theme in Settings changes it through Electron's `nativeTheme`), and both the main window and the desktop panels write `<html data-theme>`. `theme=light|dark` is for screenshots and debugging only and wins over the system.
 - `demo=palette` opens ⌘K Search.
-- Each page lists the names and URL parameters of its preview states in `src/pages/<id>/demos.ts`.
 
 ## Interface rules
 
@@ -73,13 +73,13 @@ src/
   features/ composites shared across pages: approval character codex delivery error fix help kernel message task trace usage
   domain/   state unions, entity types, time formats and the like
   mock/fixtures/  shared mock data
-tests/      unit/ (vitest)  e2e/ (Playwright)  fixtures/catalog/ (component catalog mount, for tests only)
+tests/      unit/ (vitest)  e2e/ (Playwright)
 scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract.ts
 ```
 
 ## Block reference
 
-The blocks are in directory order. Each block has four lines: what it does, its entry, where its data lives, how to test it. Code paths are relative to `web/src/`; `scripts/` is relative to `web/`. A unit test name means `web/tests/unit/<name>.test.ts(x)`, and an e2e name means `web/tests/e2e/<name>.spec.ts`. "The catalog" is `tests/fixtures/catalog/index.html`. `e2e:smoke` is `npm run e2e:smoke`, which opens each page that has a `route.ts`.
+The blocks are in directory order. Each block has four lines: what it does, its entry, where its data lives, how to test it. Code paths are relative to `web/src/`; `scripts/` is relative to `web/`. A unit test name means `web/tests/unit/<name>.test.ts(x)`, and an e2e name means `web/tests/e2e/<name>.spec.ts`. `e2e:smoke` is `npm run e2e:smoke`, which opens each page that has a `route.ts`.
 
 ### `scripts/`
 
@@ -100,7 +100,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: chart components `BracketMeter`, `ChartState`, `LineChart`, `NodeChain`. The internal parts are the scales (`scale.ts`) and `useWidth`.
 - Entry: library, imported from `charts/index.ts`. `useWidth` is not in `index.ts`; `pages/diag` imports it directly from `charts/useWidth`.
 - Data: props only.
-- Tests: unit `linechart-marks`; the `*.demos.tsx` files in the catalog.
+- Tests: unit `linechart-marks`.
 
 ### `data/`
 
@@ -128,7 +128,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: approval and question cards: `ApprovalCard`, `DiffPreview`, `QuestionBox` and the text of the danger rules.
 - Entry: library, imported from `features/approval/index.ts`. `decide.ts` sends the requests; it is not in `index.ts`, so import it on its own; `pages/tasks/actions.ts` and `pages/overview/useOverviewActions.ts` import it. The desktop card stack, the bubble, the Tasks page, the Daily brief and `Disc.tsx` of Home use this block.
 - Data: `decide.ts` sends `POST /approvals/:id/decision` and `POST /agent/interactions/:id/answer`. When an answer must continue, it reads `GET /agent/interactions` and then sends `POST /agent/interactions/:id/continue`.
-- Tests: unit `approval-view`, `approval-session`, `dangerous-approve`, `question-one-tap`, `features-decision`; e2e  (`ApprovalCard` in the catalog), `today`, `task-detail`.
+- Tests: unit `approval-view`, `approval-session`, `dangerous-approve`, `question-one-tap`, `features-decision`; e2e `today`, `task-detail`.
 
 ### `features/character/`
 
@@ -156,7 +156,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: the shared error notice `ErrorNotice` and `errText`.
 - Entry: library, imported from `features/error/index.ts`.
 - Data: calls neither agentd nor the bridge.
-- Tests: unit `error-notice`; `ErrorNotice.demos.tsx` in the catalog.
+- Tests: unit `error-notice`.
 
 ### `features/fix/`
 
@@ -177,7 +177,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: `KernelChain`, which shows the kernel chain; also `kernelNodes`, `kernelBreak` and `kernelFix`, which find the nodes of the chain, its break and the fix command.
 - Entry: library, imported from `features/kernel/index.ts`. The settings page uses it in `groups/Kernel.tsx`, `groups/KernelCard.tsx`, `groups/KernelSteps.tsx` and `useKernelActions.ts`, the chat page in `useChatData.ts`.
 - Data: calls neither agentd nor the bridge.
-- Tests: unit `settings-model`; `KernelChain.demos.tsx` in the catalog.
+- Tests: unit `settings-model`.
 
 ### `features/labelTable.ts`
 
@@ -198,14 +198,14 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: task composites `RejectBox` and `StopConfirm`.
 - Entry: library, imported from `features/task/index.ts`.
 - Data: calls neither agentd nor the bridge.
-- Tests: `RejectBox` and `StopConfirm` in the catalog.
+- Tests: none of its own.
 
 ### `features/trace/`
 
 - Does: `CodeBlock` and `RawFold`, the three-part raw report: summary, chart or table, folded original text.
 - Entry: library, imported from `features/trace/index.ts`.
 - Data: bridge `clipboard.writeText`.
-- Tests: `CodeBlock` and `RawFold` in the catalog.
+- Tests: none of its own.
 
 ### `features/usage/`
 
@@ -451,18 +451,14 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 ### `ui/`
 
-- Does: base components (`ui/index.ts`, such as `Btn`, `Dialog`, `Field`, `Menu`, `Select`, `Table`, `Tabs`, `Toast`). `ui/game` holds game-style parts; `ui/canvas` holds the canvas, nodes, wires, minimap and zoom bar; `ui/fx` holds `GlowLayer`, `MaskSweep`, `RadialFill`, `Stage3D` and motion; `ui/kit` holds the game sprites. It also has the hooks `useRegion`, `useControlled`, `useCountdown` and the fold block `Fold`.
-- Entry: library, imported from `ui/index.ts`, `ui/game/index.ts`, `ui/canvas/index.ts` and `ui/fx/index.ts`. Most parts have a `<Name>.demos.tsx` that the catalog shows (builds other than `app`); `PageIssues`, `GridHatch`, `Slab` and `StateGlyph` have none.
+- Does: base components (`ui/index.ts`, such as `Btn`, `Dialog`, `Field`, `Menu`, `Select`, `Table`, `Tabs`, `Toast`). `ui/game` holds game-style parts; `ui/canvas` holds the canvas, nodes, wires, minimap and zoom bar; `ui/fx` holds `GlowLayer`, `MaskSweep`, `RadialFill`, `Stage3D` and motion; `ui/kit` holds the game sprites. It also has the hooks `useRegion`, `useCountdown` and the fold block `Fold`.
+- Entry: library, imported from `ui/index.ts`, `ui/game/index.ts`, `ui/canvas/index.ts` and `ui/fx/index.ts`.
 - Data: calls neither agentd nor the bridge. `Fold` keeps its open state in sessionStorage `ef.fold:<page><id>`. `CharacterArt.tsx` sets `html[data-art]`, and `ui/kit/sprites.ts` sets `html[data-kit]`.
-- Tests: unit `ui-controls`, `ui-overlays`, `region`, `orbit-pad`, `canvas-interaction`, `game-kit`, `kit-load`, `shared-frame`, `toast-undo`, `settings-controls`, `catalog` (the catalog lists the `ui/game` demos); e2e `light-text`; `npm run check:parts`.
+- Tests: unit `ui-controls`, `ui-overlays`, `region`, `orbit-pad`, `canvas-interaction`, `game-kit`, `kit-load`, `shared-frame`, `toast-undo`, `settings-controls`; e2e `light-text`; `npm run check:parts`.
 
 ## Adding a page
 
-`src/shell/registry.ts` collects `src/pages/*/route.ts` with `import.meta.glob`. A new page needs only its directory and an exported `route` (type `PageRoute`, see `src/shell/types.ts`): `id` equals the directory name, `path` is `/<id>`, plus `title` (the title; a page listed in `PAGE_NAME` in `src/shell/nav.ts` shows its `common:nav` name in the display language instead, see `pageTitle`), `en` (for ⌘K search only, never on screen), `order` and `component`, and optionally `icon`, `hotkey`, `nav: false` (URL only, kept out of the sidebar and ⌘K), `devOnly: true` (in the sidebar, ⌘K and the hotkeys only in developer mode), and `plugin` or `pluginsAny` (while its plug-in is off, the menus and ⌘K mark the page 已关闭 (off)); the page's demos go in `src/pages/<id>/demos.ts`, collected outside the `app` build only. No shared file changes.
-
-## Component catalog
-
-Development builds include `tests/fixtures/catalog/index.html#?c=<Name>&d=<demo>`. Omit `d` for all examples of the component. `window.__EF_CATALOG__` lists component and example names.
+`src/shell/registry.ts` collects `src/pages/*/route.ts` with `import.meta.glob`. A new page needs only its directory and an exported `route` (type `PageRoute`, see `src/shell/types.ts`): `id` equals the directory name, `path` is `/<id>`, plus `title` (the title; a page listed in `PAGE_NAME` in `src/shell/nav.ts` shows its `common:nav` name in the display language instead, see `pageTitle`), `en` (for ⌘K search only, never on screen), `order` and `component`, and optionally `icon`, `hotkey`, `nav: false` (URL only, kept out of the sidebar and ⌘K), `devOnly: true` (in the sidebar, ⌘K and the hotkeys only in developer mode), and `plugin` or `pluginsAny` (while its plug-in is off, the menus and ⌘K mark the page 已关闭 (off)). No shared file changes.
 
 ## Mock
 
@@ -490,7 +486,7 @@ Shared mock data (`src/mock/fixtures/`):
 
 ## Demo boundary
 
-Demo code is `src/mock/**`, `src/bridge/fake/**`, `*.demos.ts(x)` and every file named `demos.ts` under `src/` (such as `src/pages/*/demos.ts` and `src/surfaces/stack/demos.ts`). Modules outside the boundary may not import modules inside it (static imports, `import type`, `import()` and `import.meta.glob` all count), so the bundle from `vite build --mode app` holds no demo data. Page clocks use `appNow()` from `src/bridge/clock.ts`; the fake bridge pins it to the fixtures' `NOW` when it loads.
+Demo code is `src/mock/**`, `src/bridge/fake/**` and every file named `demos.ts` under `src/` (such as `src/surfaces/desktop/cmd/console/demos.ts`). Modules outside the boundary may not import modules inside it (static imports, `import type`, `import()` and `import.meta.glob` all count), so the bundle from `vite build --mode app` holds no demo data. Page clocks use `appNow()` from `src/bridge/clock.ts`; the fake bridge pins it to the fixtures' `NOW` when it loads.
 
 `npm run check:boundary` checks this rule. Fixed exceptions live in `EXCEPTIONS` in `scripts/check-boundary.mjs` with their reasons; every other import across the boundary is listed as `file:line` and the script exits 1.
 

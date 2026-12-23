@@ -185,13 +185,8 @@
   outline-offset: var(--ef-sp-2);
 }
 
-@media (prefers-reduced-motion: reduce) {
+:is(:global(.still), [data-reduce-motion]) {
   .spin {
     animation: none;
   }
-}
-
-:global([data-reduce-motion]) .spin,
-:global(.still) .spin {
-  animation: none;
 }

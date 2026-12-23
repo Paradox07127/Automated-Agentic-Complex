@@ -97,7 +97,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+:where([data-reduce-motion]) {
   .page *,
   .page *::before,
   .page *::after {

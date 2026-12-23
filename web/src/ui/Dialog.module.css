@@ -312,37 +312,6 @@
   }
 }
 
-/* The catalog shows the popup in place instead of over the whole page. */
-:global([data-demo]) .scrim {
-  position: relative;
-  inset: auto;
-  z-index: auto;
-  min-height: 380px;
-}
-
-:global([data-demo]) :is(.scrim, .band, .tri, .alarm, .foot),
-:global([data-demo]) .band::after,
-:global(.still) :is(.scrim, .band, .tri, .alarm, .foot),
-:global(.still) .band::after {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .scrim,
-  .band,
-  .band::after,
-  .tri,
-  .alarm,
-  .foot {
-    animation: none;
-  }
-}
-
-:global([data-reduce-motion]) :is(.scrim, .band, .tri, .alarm, .foot),
-:global([data-reduce-motion]) .band::after {
-  animation: none;
-}
-
 @media (prefers-reduced-transparency: reduce) {
   .scrim {
     backdrop-filter: none;
@@ -415,22 +384,7 @@
   }
 }
 
-:global([data-demo]) .scrim {
-  height: 440px;
-}
-
-:global([data-demo]) :is(.head, .body),
-:global(.still) :is(.head, .body) {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .head,
-  .body {
-    animation: none;
-  }
-}
-
-:global([data-reduce-motion]) :is(.head, .body) {
+:is(:global(.still), [data-reduce-motion]) :is(.scrim, .band, .tri, .alarm, .foot, .head, .body),
+:is(:global(.still), [data-reduce-motion]) .band::after {
   animation: none;
 }
