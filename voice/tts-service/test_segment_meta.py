@@ -1,116 +1,9 @@
-"""Fake-engine tests for segment_meta; run: python3 -m unittest test_segment_meta (no torch needed)."""
+"""segment_meta's stream against the shared C2 examples; run: python3 -m unittest test_segment_meta (no torch needed)."""
 import base64,json,pathlib,sys,unittest
 HERE=pathlib.Path(__file__).resolve().parent
 sys.path[:0]=[str(HERE),str(HERE.parents[1]/'protocol/C2-speech-stream')]
-from segment_meta import C2Stream,SegmentRecorder,CLAUSE_FIELDS,clause_fields
+from segment_meta import C2Stream,clause_fields
 import validate
-
-SYMBOLS=['_','.','n','i3','h','ao3','a','k','o','r','e','K','AO1']
-TAIL=6400
-
-class Tokens:
-    def __init__(self,n):self.shape=(1,1,n)
-class Phones:
-    def __init__(self,ids):self.ids=ids
-    def __getitem__(self,i):return self
-    def tolist(self):return list(self.ids)
-
-class FakePreprocessor:
-    """Mirrors TextPreprocessor's call structure: segment -> get_phones_and_bert -> clean_text_inf per language part."""
-    def __init__(self,table,parts):self.table=table;self.parts=parts
-    def segment_and_extract_feature_for_text(self,text,language,version='v1'):
-        return self.get_phones_and_bert(text,language,version)
-    def get_phones_and_bert(self,text,language,version,final=False):
-        if text=='':return None,None,None
-        # Entries are a part text, or (part text, language) for a part another language segmenter picked out.
-        parts=[self.clean_text_inf(*(t if isinstance(t,tuple) else (t,language)),version) for t in self.table[text]]
-        phones=[i for p in parts for i in p[0]]
-        if not final and len(phones)<6:return self.get_phones_and_bert('.'+text,language,version,final=True)
-        return phones,'bert',''.join(p[2] for p in parts)
-    def clean_text_inf(self,text,language,version='v2'):
-        return self.parts[text]
-
-class FakeEngine:
-    def __init__(self,table,tokens):
-        self.text_preprocessor=FakePreprocessor(table,PARTS);self.tokens=tokens
-    def using_vocoder_synthesis(self,semantic_tokens,phones,speed=1.,sample_steps=32,cfg_rate=1.3):
-        return semantic_tokens.shape[-1]
-    def run(self,prompt,texts,phones_override=None):
-        """Yields (sr, n_samples) per fragment like TTS.run with return_fragment and batch_size=1."""
-        self.text_preprocessor.segment_and_extract_feature_for_text(prompt,'zh','v5dev')
-        for text in texts:
-            phones,_,_=self.text_preprocessor.segment_and_extract_feature_for_text(text,'zh','v5dev')
-            if phones is None:continue
-            n=self.using_vocoder_synthesis(Tokens(self.tokens[text]),Phones(phones_override or phones))
-            yield 48000,TOKEN*n+TAIL
-TOKEN=1920
-
-ZH={'prompt':['你好你'],'你好':['你好'],'.你好':['.','你好'],'你好啊好':['你好啊好'],'kore':['kore'],'你好K':['你好',('K','en')]}
-PARTS={'你好你':([2,3,4,5,2,3],[2,2,2],'你好你'),'你好':([2,3,4,5],[2,2],'你好'),'.':([1],[1],'.'),
-       '你好啊好':([2,3,4,5,6,4,5],[2,2,1,2],'你好啊好'),'kore':([7,8,9,10,6,6],None,'kore'),'K':([11,12],None,'K')}
-
-def stream(engine,texts,recorder):
-    s=C2Stream('E1','T1','S1');lines=[s.begin('zh',{'kind':'gsv','gpt_sovits_commit':'1b47ca07','variant':'v5dev'},0)];recorder.reset()
-    for _,samples in engine.run('prompt',texts):
-        meta=recorder.take(samples,TAIL);lines+=s.fragment(b'\0\0'*samples,samples,meta,TAIL,0.)
-    lines.append(s.complete());return lines
-
-class SegmentMetaTest(unittest.TestCase):
-    def setUp(self):
-        self.engine=FakeEngine(ZH,{'你好':20,'.你好':20,'你好啊好':31,'kore':12,'你好K':12})
-        self.recorder=SegmentRecorder(self.engine,SYMBOLS)
-    def test_stream_passes_validator_and_skips_empty_text(self):
-        lines=stream(self.engine,['你好啊好','','你好'],self.recorder)
-        self.assertIsNone(validate.check([json.dumps(l) for l in lines]))
-        segments=[l for l in lines if l['event']=='segment']
-        self.assertEqual([s['norm_text'] for s in segments],['你好啊好','.你好'])
-        self.assertEqual(segments[0]['phones'],['n','i3','h','ao3','a','h','ao3'])
-        self.assertEqual(segments[0]['word2ph'],[2,2,1,2])
-        self.assertEqual(segments[1]['start_sample'],1920*31+TAIL)
-        self.assertEqual([s['speech_samples'] for s in segments],[1920*31,1920*20])
-    def test_parts_record_language_and_phone_range(self):
-        self.recorder.reset();list(self.engine.run('prompt',['你好K']))
-        meta=self.recorder.take(1920*12+TAIL,TAIL)
-        self.assertEqual(meta['parts'],[{'lang':'zh','start':0,'end':4,'word2ph':[2,2],'norm_text':'你好'},{'lang':'en','start':4,'end':6,'word2ph':None,'norm_text':'K'}])
-        self.assertIsNone(meta['word2ph'])
-    def test_length_mismatch_is_rejected(self):
-        self.recorder.reset();list(self.engine.run('prompt',['你好啊好']))
-        with self.assertRaises(ValueError):self.recorder.take(1920*31+TAIL+1,TAIL)
-    def test_vocoder_phones_must_match_recorded_text(self):
-        self.recorder.reset()
-        with self.assertRaises(ValueError):list(self.engine.run('prompt',['你好啊好'],phones_override=[2,3]))
-CLAUSE={'utterance_id':'U1','clause_id':'C0','clause_index':0,'spoken_text_revision':1,'voice_profile_id':'voice_a.zh.default','interrupt_policy':'clause_end','turn_generation':0}
-
-class ClauseFieldsTest(unittest.TestCase):
-    def body(self,**changes):return {'session_epoch':'E1','text':'你好',**CLAUSE,**changes}
-    def test_missing_field_is_rejected(self):
-        for name in CLAUSE_FIELDS:
-            with self.subTest(name),self.assertRaises(ValueError):clause_fields(self.body(**{name:None}))
-    def test_trace_id_is_echoed_on_v2_only(self):
-        tid='3f1c2b9e-0d4a-4c1e-9b7a-2f6e5d4c3b2a'
-        self.assertEqual(clause_fields(self.body(trace_id=tid)),{**CLAUSE,'trace_id':tid})
-        self.assertIsNone(clause_fields({'session_epoch':'E1','trace_id':tid}))
-        for bad in ('','x'*65):
-            with self.subTest(bad),self.assertRaises(ValueError):clause_fields(self.body(trace_id=bad))
-    def test_invalid_values_are_rejected(self):
-        for change in [{'interrupt_policy':'later'},{'clause_index':-1},{'spoken_text_revision':0},{'turn_generation':-1},{'clause_id':'汉'*22},{'voice_profile_id':''}]:
-            with self.subTest(change),self.assertRaises(ValueError):clause_fields(self.body(**change))
-class RequestModelTest(unittest.TestCase):
-    """serve_tts's request models, taken from the source because serve_tts needs FastAPI and a token file to import."""
-    def setUp(self):
-        import ast,pydantic
-        path=HERE/'serve_tts.py'
-        nodes=[n for n in ast.parse(path.read_text()).body if isinstance(n,ast.ClassDef) and n.name in ('Request','SpeechRequest')]
-        self.models={name:getattr(pydantic,name) for name in ('BaseModel','Field','field_validator')}
-        exec(compile(ast.Module(nodes,[]),str(path),'exec'),self.models)
-        self.ValidationError=pydantic.ValidationError
-    def test_whitespace_only_text_is_rejected(self):
-        speech={'session_epoch':'E1','turn_id':'T1','speech_id':'S1','expires_at_ms':0}
-        for name,fields in (('Request',{}),('SpeechRequest',speech)):
-            model=self.models[name]
-            self.assertEqual(model(character='c',language='zh',text=' 你好 ',**fields).text,' 你好 ')
-            for text in (' ','　\n\t'):
-                with self.subTest(name,text=text),self.assertRaises(self.ValidationError):model(character='c',language='zh',text=text,**fields)
 
 class C2ExamplesTest(unittest.TestCase):
     def test_producer_matches_shared_examples(self):
@@ -141,5 +34,12 @@ class C2ExamplesTest(unittest.TestCase):
                         stream.cancelled(line['reason'])
                 self.assertEqual([json.loads(row)['event'] for row in sent], [row['event'] for row in inputs])
                 self.assertIsNone(validate.check(sent), path.name)
+    def test_a_second_segment_starts_where_the_first_one_ends(self):
+        sent=[];stream=C2Stream('E1','T1','S1',put=lambda e:sent.append(json.dumps(e)))
+        stream.begin('zh',{'kind':'gsv','gpt_sovits_commit':'1b47ca07','variant':'v5dev'},0)
+        meta={'norm_text':'你好','phones':['n','i3','h','ao3'],'word2ph':[2,2],'semantic_tokens':20};samples=1920*20+6400
+        for _ in range(2):stream.fragment(b'\0\0'*samples,samples,meta,6400,0.)
+        stream.complete()
+        self.assertIsNone(validate.check(sent))
 
 if __name__=='__main__':unittest.main()

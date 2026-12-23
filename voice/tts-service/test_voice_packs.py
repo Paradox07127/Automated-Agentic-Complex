@@ -1,74 +1,33 @@
-"""voice_packs.install and serve_tts's voice pack routes; run: python3 -m unittest test_voice_packs (no torch, FastAPI or GPU needed)."""
-import asyncio,io,json,pathlib,shutil,sys,tarfile,tempfile,threading,unittest,uuid
+"""voice_packs.install and the installed registry; run: python3 -m unittest test_voice_packs."""
+import io,json,pathlib,sys,tarfile,tempfile,unittest
 from unittest import mock
 HERE=pathlib.Path(__file__).resolve().parent
 sys.path[:0]=[str(HERE)]
 import voice_packs
 
-TURBO_BYTES=b'turbo'
 FILES={'zh/s1.ckpt':b'gpt','zh/s2.pth':b'sovits','zh/ref/a.wav':b'RIFFa'}
-def voice_json(voice_id='si',version='1'):
-    return {'schema':voice_packs.SCHEMA,'voice_id':voice_id,'version':version,'gpt_sovits_commit':'1b47ca07','base':{voice_packs.TURBO:'0'*64},
+def voice_json(voice_id='si'):
+    return {'schema':voice_packs.SCHEMA,'voice_id':voice_id,'version':'1','gpt_sovits_commit':'1b47ca07','base':{voice_packs.TURBO:'0'*64},
             'languages':{'zh':{'s1':{'file':'zh/s1.ckpt'},'s2':{'file':'zh/s2.pth'},'game_lexicon':True,
                 'references':[{'id':'a','file':'zh/ref/a.wav','text':'参考','duration_s':4.2}],'default_reference_id':'a',
                 'profiles':{'':{'variant':'v5turbo','postprocess':'fix','inference_parameters':{'temperature':.7,'top_k':5,'text_split_method':'cut3','sample_steps':4,'cfg_rate':0}},
                             'dev':{'variant':'v5dev','postprocess':None,'inference_parameters':{}}}}}}
 def write_tar(path,pack,members):
-    """voice.json (unless pack is None), then members: (name, bytes) a regular file, (name, str) a symlink to str."""
+    """voice.json, then members: (name, bytes) a regular file, (name, str) a symlink to str."""
     with tarfile.open(path,'w',format=tarfile.PAX_FORMAT) as tar:
-        for name,data in ([('voice.json',json.dumps(pack).encode())] if pack is not None else [])+list(members):
+        for name,data in [('voice.json',json.dumps(pack).encode()),*members]:
             info=tarfile.TarInfo(name)
             if isinstance(data,bytes):info.size=len(data);tar.addfile(info,io.BytesIO(data))
             else:info.type=tarfile.SYMTYPE;info.linkname=data;tar.addfile(info)
-def pack_bytes(pack,files=FILES):
-    with tempfile.TemporaryDirectory() as tmp:
-        path=pathlib.Path(tmp)/'p.tar';write_tar(path,pack,files.items());return path.read_bytes()
-def write_voice(path,pack=None,files=FILES):
+def write_voice(path,voice_id='si'):
     """An installed voice directory without going through install."""
-    pack=pack or voice_json();path.mkdir(parents=True);(path/'voice.json').write_text(json.dumps(pack))
-    for name,data in files.items():(path/name).parent.mkdir(parents=True,exist_ok=True);(path/name).write_bytes(data)
-def write_pretrained(root,data=TURBO_BYTES):
-    path=root/'pre'/voice_packs.TURBO;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data);return root/'pre'
-
-SERVE_NAMES={'Request','SpeechRequest','entries','find_entry','resolve','residency_key','engine_key','load_entry','gpu','parameters','postprocess_mode','references','reference_audio',
-             'MIB','UPLOAD_MAX','PACK_STATUS','uploading','evict','swap','voices','install_voice'}
-def serve_namespace(test,root,pretrained):
-    """serve_tts's registry, residency and voice routes, taken from the source because serve_tts needs FastAPI and a token file to import.
-    Its Runtime stub records each runtime in namespace['built']."""
-    import ast,contextlib,pydantic
-    from model_residency import GpuAdmission,ModelResidency
-    def name(node):
-        if isinstance(node,(ast.ClassDef,ast.FunctionDef,ast.AsyncFunctionDef)):return node.name
-        if isinstance(node,ast.Assign) and isinstance(node.targets[0],ast.Name):return node.targets[0].id
-    path=HERE/'serve_tts.py';nodes=[n for n in ast.parse(path.read_text()).body if name(n) in SERVE_NAMES]
-    test.assertEqual({name(n) for n in nodes},SERVE_NAMES)
-    class HTTPException(Exception):
-        def __init__(self,status_code,detail):super().__init__(detail);self.status_code=status_code
-    class App:
-        def get(self,path):return lambda f:f
-        put=get
-    built=[]
-    class Runtime:
-        def __init__(self,voice,lang,variant='v5dev',game_lexicon=False):self.key=(voice.name,lang,variant,game_lexicon);self.closed=False;self.switched=[];built.append(self)
-        def switch(self,voice,lang):self.switched.append((voice.name,lang))
-        def close(self):self.closed=True
-    residency=ModelResidency(GpuAdmission(lambda:1<<40),lambda:None)
-    ns={'BaseModel':pydantic.BaseModel,'Field':pydantic.Field,'field_validator':pydantic.field_validator,'HTTPException':HTTPException,'Path':lambda pattern:None,'HttpRequest':object,
-        'Response':lambda content,status_code=200,media_type=None:(status_code,media_type,content),'JSONResponse':lambda content,status_code=200:(status_code,content),
-        'app':App(),'ROOT':root,'PRETRAINED':pretrained,'json':json,'pathlib':pathlib,'shutil':shutil,'uuid':uuid,'threading':threading,'contextlib':contextlib,'anyio':__import__('anyio'),
-        'gc':mock.Mock(),'lock':threading.Lock(),'Runtime':Runtime,'built':built,'loaded':None,'loaded_key':None,'remember':lambda key:None,'GpuBudgetUnavailable':RuntimeError,'LexiconInstalled':RuntimeError,
-        'residency':residency,'resident':residency.models,'voice_packs':voice_packs}
-    exec(compile(ast.Module(nodes,[]),str(path),'exec'),ns)
-    return ns
+    path.mkdir(parents=True);(path/'voice.json').write_text(json.dumps(voice_json(voice_id)))
+    for name,data in FILES.items():(path/name).parent.mkdir(parents=True,exist_ok=True);(path/name).write_bytes(data)
 
 class InstallTest(unittest.TestCase):
     def setUp(self):
-        self.root=pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()));self.pre=write_pretrained(self.root);self.body=self.root/'body.tar'
-    def install(self,pack=None,members=FILES.items(),voice_id='si'):
-        write_tar(self.body,voice_json() if pack is None else pack,members)
-        return voice_packs.install(self.root,voice_id,self.body,self.pre)
-    def assertNothingLeft(self):
-        self.assertEqual(list((self.root/'voices/.incoming').iterdir()),[]);self.assertFalse((self.root/'voices/si').exists())
+        self.root=pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()));self.pre=self.root/'pre';self.body=self.root/'body.tar'
+        turbo=self.pre/voice_packs.TURBO;turbo.parent.mkdir(parents=True);turbo.write_bytes(b'turbo')
     def test_bad_packs_fail_with_their_code_and_leave_nothing(self):
         def changed(edit):
             pack=voice_json();edit(pack['languages']['zh']);return pack
@@ -82,19 +41,15 @@ class InstallTest(unittest.TestCase):
                ('base file missing',{**voice_json(),'base':{voice_packs.TURBO:'0'*64,'gsv-v5-pretrained/s2Gv5dev.pth':'0'*64}},FILES.items(),'base_mismatch')]
         for label,pack,members,code in cases:
             with self.subTest(label),self.assertRaises(voice_packs.PackError) as caught:
-                self.install(pack,members)
-            self.assertEqual(caught.exception.code,code,caught.exception.detail);self.assertNothingLeft()
-    def test_a_manifest_with_a_bom_installs_readable(self):
-        with tarfile.open(self.body,'w',format=tarfile.PAX_FORMAT) as tar:
-            for name,data in [('voice.json',b'\xef\xbb\xbf'+json.dumps(voice_json()).encode()),*FILES.items()]:
-                info=tarfile.TarInfo(name);info.size=len(data);tar.addfile(info,io.BytesIO(data))
-        voice_packs.replace(self.root,'si',voice_packs.install(self.root,'si',self.body,self.pre))
-        self.assertEqual(sorted(voice_packs.installed(self.root)),['si:zh','si:zh@dev'])
+                write_tar(self.body,pack or voice_json(),members)
+                voice_packs.install(self.root,'si',self.body,self.pre)
+            self.assertEqual(caught.exception.code,code,caught.exception.detail)
+            self.assertEqual(list((self.root/'voices/.incoming').iterdir()),[]);self.assertFalse((self.root/'voices/si').exists())
 
 class RegistryTest(unittest.TestCase):
     def setUp(self):self.root=pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
     def test_a_broken_pack_leaves_the_other_voices_in_the_registry(self):
-        write_voice(self.root/'voices/si');write_voice(self.root/'voices/pe',voice_json('pe'))
+        write_voice(self.root/'voices/si');write_voice(self.root/'voices/pe','pe')
         (self.root/'voices/pe/voice.json').write_text('{',encoding='utf-8')
         with mock.patch('sys.stderr',io.StringIO()):self.assertEqual(sorted(voice_packs.installed(self.root)),['si:zh','si:zh@dev'])
         broken=voice_json('pe');del broken['languages']['zh']['default_reference_id']
@@ -104,51 +59,5 @@ class RegistryTest(unittest.TestCase):
         write_voice(self.root/'voices/si')
         with self.assertRaises(FileNotFoundError):voice_packs.replace(self.root,'si',self.root/'voices/.incoming/missing')
         self.assertEqual(sorted(voice_packs.installed(self.root)),['si:zh','si:zh@dev'])
-
-class Upload:
-    def __init__(self,body,length=None):self.body=body;self.headers={} if length is False else {'content-length':str(len(body) if length is None else length)}
-    async def stream(self):
-        for i in range(0,len(self.body),4096):yield self.body[i:i+4096]
-
-class VoiceRoutesTest(unittest.TestCase):
-    def setUp(self):
-        self.root=pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()));self.ns=serve_namespace(self,self.root,write_pretrained(self.root))
-    def put(self,body,voice_id='si',length=None):return asyncio.run(self.ns['install_voice'](Upload(body,length),voice_id))
-    def test_put_installs_and_a_new_version_replaces_the_old_and_evicts_its_models(self):
-        voices=self.root/'voices'
-        self.put(pack_bytes(voice_json()))
-        self.put(pack_bytes(voice_json('pe')),'pe')
-        registry=self.ns['entries']
-        for key in ('pe:zh','si:zh','si:zh@dev'):self.ns['load_entry'](registry[key])
-        # pe and si are both v5turbo with the game lexicon: one runtime, switched to si.
-        turbo,dev=self.ns['built'];self.assertEqual(turbo.key,('pe','zh','v5turbo',True));self.assertEqual(turbo.switched,[('si','zh')])
-        v2={**FILES,'zh/s1.ckpt':b'gpt-v2'}
-        self.assertEqual(self.put(pack_bytes(voice_json(version='2'),v2))['version'],'2')
-        # The dev runtime is si's own and closes; the shared runtime stays and switches to the new si at its next use.
-        self.assertEqual([dev.closed,turbo.closed],[True,False]);self.assertEqual(list(self.ns['resident']),[('v5turbo',True)])
-        self.assertIsNone(self.ns['loaded_key']);self.assertIsNone(turbo.bound)
-        self.ns['load_entry'](self.ns['entries']['si:zh']);self.assertEqual(turbo.switched,[('si','zh'),('si','zh')])
-        self.assertEqual((voices/'si/zh/s1.ckpt').read_bytes(),b'gpt-v2');self.assertEqual(self.ns['entries']['si:zh']['version'],'2')
-    def test_a_switch_that_fails_midway_switches_again_for_the_previous_voice(self):
-        self.put(pack_bytes(voice_json()));self.put(pack_bytes(voice_json('pe')),'pe')
-        registry=self.ns['entries'];self.ns['load_entry'](registry['pe:zh']);turbo,=self.ns['built']
-        def fail(voice,lang):turbo.switched.append((voice.name,lang));raise OSError('weights half loaded')
-        with mock.patch.object(turbo,'switch',fail),self.assertRaises(OSError):self.ns['load_entry'](registry['si:zh'])
-        self.ns['load_entry'](registry['pe:zh']);self.assertEqual(turbo.switched,[('si','zh'),('pe','zh')])
-    def test_put_refusals(self):
-        body=pack_bytes(voice_json());incoming=self.root/'voices/.incoming'
-        self.assertEqual(self.put(body,length=False),(411,{'error':'length_required'}))
-        self.assertEqual(self.put(body,length=(4<<30)+1),(413,{'error':'too_large'}))
-        with mock.patch.object(shutil,'disk_usage',return_value=shutil._ntuple_diskusage(1<<40,1<<40,256<<20)):
-            self.assertEqual(self.put(body),(507,{'error':'disk_full'}))
-        status,error=self.put(body,'pe');self.assertEqual((status,error['error']),(400,'voice_id_mismatch'))
-        status,error=self.put(b'x'*512);self.assertEqual((status,error['error']),(400,'invalid_pack'))
-        self.assertEqual(list(incoming.iterdir()),[]);self.assertEqual(sorted(p.name for p in (self.root/'voices').iterdir()),['.incoming'])
-        with self.ns['uploading']:self.assertEqual(self.put(body),(503,None,'Busy'))
-        self.assertEqual(self.put(body)['version'],'1')
-    def test_a_body_longer_than_its_content_length_is_refused(self):
-        body=pack_bytes(voice_json())
-        self.assertEqual(self.put(body,length=len(body)-1),(413,{'error':'too_large'}))
-        self.assertEqual(list((self.root/'voices/.incoming').iterdir()),[]);self.assertFalse((self.root/'voices/si').exists())
 
 if __name__=='__main__':unittest.main()

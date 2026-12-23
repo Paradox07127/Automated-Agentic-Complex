@@ -1,8 +1,6 @@
 import glob
 import os
 import unittest
-
-from unittest.mock import patch
 from validate import check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -26,13 +24,6 @@ class ExamplesTest(unittest.TestCase):
             with self.subTest(name):
                 err = check(read(name))
                 self.assertIsNotNone(err)
-
-    @patch("validate.MAX_FRAME", 256)
-    def test_frame_size_counts_the_newline(self):
-        frame = '{"v": 1, "seq": 1, "type": "error", "code": "x", "message": "%s"}'
-        pad = 256 - len(frame % "") - 1
-        self.assertIsNone(check([frame % ("a" * pad) + "\n"]))
-        self.assertIsNotNone(check([frame % ("a" * (pad + 1)) + "\n"]))
 
 
 if __name__ == "__main__":

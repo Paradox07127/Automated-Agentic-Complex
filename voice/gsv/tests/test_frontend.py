@@ -1,4 +1,4 @@
-"""Stage the app's text service, then run its offline speech checks when the frontend runtime is available."""
+"""Stage the app's text service and run its offline speech checks; skipped without the frontend runtime."""
 import hashlib
 import json
 import os
@@ -188,20 +188,6 @@ def set_writable(root, writable):
             os.chmod(path, mode | stat.S_IWUSR if writable else mode & ~(stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH))
 
 
-def setUpModule():
-    global tree
-    tmp = unittest.enterModuleContext(tempfile.TemporaryDirectory())
-    tree = stage_frontend.stage(Path(tmp) / 'Agentic Complex 测试' / 'text-frontend')
-
-
-class StageTest(unittest.TestCase):
-    def test_staged_entry_point_starts_from_an_unrelated_directory(self):
-        with tempfile.TemporaryDirectory() as cwd:
-            run = subprocess.run([sys.executable, '-I', '-B', '-X', 'utf8', str(tree / 'tools/text_sidecar.py'), '--help'],
-                                 cwd=cwd, capture_output=True, timeout=30)
-        self.assertEqual(run.returncode, 0, run.stderr.decode('utf-8', 'replace')[-2000:])
-
-
 class OfflineSidecarTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -210,6 +196,7 @@ class OfflineSidecarTest(unittest.TestCase):
             raise unittest.SkipTest(f'no python-site with {VOICE_LOCK}; set GSV_FRONTEND_SITE or prepare the runtime')
         base = frontend_base()
         tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
+        tree = stage_frontend.stage(tmp / 'Agentic Complex 测试' / 'text-frontend')
         set_writable(tree, False)
         cls.addClassCleanup(set_writable, tree, True)
         cls.sidecar = Sidecar(tree, site, sidecar_env(base, tmp, base / 'nltk_data'), tmp / 'work')

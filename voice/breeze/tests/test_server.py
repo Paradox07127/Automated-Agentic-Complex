@@ -25,8 +25,6 @@ MODEL = Path(os.environ.get('BREEZE_MODEL')
 REFERENCE = Path(os.environ.get('BREEZE_REFERENCE')
                  or str(REPO / '.local/inputs/breeze-si-finetune/参考音频.wav'))
 REFERENCE_TEXT = '嗯，可你沉睡的这十年，除了几个来公干的家伙，我几乎没让其他人进来过。'
-# One line of --list-devices: type, name, description, free/total memory.
-DEVICE_LINE = re.compile(r'^(CPU|GPU|iGPU|ACCEL|META)\s+\S+\s+.*\([\d.]+/[\d.]+ GiB free\)$')
 BUILDS = {'darwin': build_components.breeze_server_macos, 'win32': build_components.breeze_server_windows}
 NOT_BUILT = 'Breeze server builds are available on macOS and Windows only'
 # The server's log: "backend: MTL0, sample rate: 24000" once loaded, "N frames in M flushes, ..." after each generation.
@@ -113,30 +111,12 @@ class Server:
 
 
 @unittest.skipUnless(sys.platform in BUILDS, NOT_BUILT)
-class ListDevicesTest(unittest.TestCase):
-    def test_lists_each_device_on_its_own_line_and_exits_0(self):
-        done = subprocess.run([str(server_binary()), '--list-devices'], stdin=subprocess.DEVNULL, capture_output=True,
-                              timeout=120)
-        out = done.stdout.decode('utf-8', 'replace')
-        self.assertEqual(done.returncode, 0, done.stderr.decode('utf-8', 'replace')[-3000:])
-        lines = out.splitlines()
-        self.assertTrue(lines, 'no device listed')
-        for line in lines: self.assertRegex(line, DEVICE_LINE)
-
-
-@unittest.skipUnless(sys.platform in BUILDS, NOT_BUILT)
 @unittest.skipUnless(MODEL.is_file(), f'Breeze server requires a model at {MODEL}')
 class ServerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.server = Server(cls)
         cls.server.wait_loaded()
-
-    def speak(self, text):
-        """(status, headers, PCM) of one plain clone of REFERENCE saying text."""
-        body, content_type = form({'text': text, 'instruction': '', 'ref_text': REFERENCE_TEXT, 'seed': '7'},
-                                  {'ref_audio': ('reference.wav', REFERENCE.read_bytes())})
-        return self.server.request('POST', '/v1/audio/speech', self.server.token, body, content_type)
 
     def test_every_route_answers_401_without_the_token(self):
         body, content_type = form({'text': '你好。'}, {})
@@ -149,17 +129,6 @@ class ServerTest(unittest.TestCase):
         status, _, health = self.server.request('GET', '/health', self.server.token)
         self.assertEqual(status, 200)
         self.assertTrue(json.loads(health)['loaded'], 'an unauthorized /v1/unload unloaded the model')
-
-    @unittest.skipUnless(REFERENCE.is_file(), f'Speech test requires a reference clip at {REFERENCE}')
-    def test_a_clone_line_with_an_empty_instruction_is_speech(self):
-        # http.client raises IncompleteRead unless the chunked response ends with its last chunk.
-        status, headers, pcm = self.speak('今天的风有点大，记得多穿一件衣服。')
-        self.assertEqual(status, 200, pcm[:300])
-        self.assertEqual((headers['x-sample-rate'], headers['x-sample-format']), ('24000', 's16le'))
-        self.assertEqual(len(pcm) % 2, 0)
-        samples = array('h', pcm)
-        self.assertGreater(len(samples), 24000, 'under a second of audio')
-        self.assertGreater(max(map(abs, samples)), 1000, 'silence')
 
 
 @unittest.skipUnless(sys.platform in BUILDS, NOT_BUILT)

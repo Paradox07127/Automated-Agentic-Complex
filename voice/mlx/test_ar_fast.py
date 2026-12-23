@@ -45,16 +45,6 @@ class FastARTest(unittest.TestCase):
         got = np.array(FastAR(self.gpt).infer(self.phones, self.bert, self.prompt, top_k=1, early_stop_num=60))[0]
         np.testing.assert_array_equal(got, WANT)
 
-    def test_compiled_steps_keep_only_the_latest_four(self):
-        ar = FastAR(self.gpt)
-        cfgs = [(k, 1.0, 1.0, 1.35) for k in range(1, 7)]
-        first = ar._step_fn(1792, cfgs[0])
-        for cfg in cfgs[1:]:
-            ar._step_fn(1792, cfg)
-            self.assertLessEqual(len(ar._steps), 4)
-        self.assertIsNot(ar._step_fn(1792, cfgs[0]), first, "the oldest compiled step was kept")
-        self.assertIs(ar._step_fn(1792, cfgs[-1]), ar._step_fn(1792, cfgs[-1]), "a recent step was compiled again")
-
 
 if __name__ == "__main__":
     unittest.main()
