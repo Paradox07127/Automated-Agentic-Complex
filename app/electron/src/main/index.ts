@@ -1353,7 +1353,7 @@ function makeMainWindow(prepared: boolean): BrowserWindow {
 const mainOpener = mainWindowOpener(() => mainWindow, makeMainWindow, supportDir === DEFAULT_SUPPORT_DIR);
 
 function trayIcon(icon: IconBitmap): NativeImage {
-  const b = themedTrayIcon() ? squareIcon(icon, nativeTheme.shouldUseDarkColors) : icon;
+  const b = themedTrayIcon() ? squareIcon(icon, nativeTheme.shouldUseDarkColorsForSystemIntegratedUI) : icon;
   return trayImage(nativeImage.createFromBitmap(Buffer.from(b.pixels), { width: b.width, height: b.height, scaleFactor: 2 }));
 }
 
