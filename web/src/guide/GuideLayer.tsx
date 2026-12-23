@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, startTransition, useEffect, useRef, useState } from 'react';
 import { getBridge } from '../bridge';
 import { useRoster } from '../data/roster';
 import i18next from '../i18n';
@@ -144,10 +144,15 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
     if (!asked || run) return;
     const began = Date.now();
     return afterSettle(() => {
-      if (current.current === asked.page && !overlayOpen() && canOpen(asked)) setRun(asked);
-      else if (Date.now() - began >= START_TIMEOUT_MS) unavailable();
-      else return;
-      setAsked(null);
+      if (current.current === asked.page && !overlayOpen() && canOpen(asked))
+        startTransition(() => {
+          setRun(asked);
+          setAsked(null);
+        });
+      else if (Date.now() - began >= START_TIMEOUT_MS) {
+        unavailable();
+        setAsked(null);
+      }
     });
   }, [asked, run]);
 
@@ -161,7 +166,7 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
     const stop = afterSettle(() => {
       if (!changed) return;
       changed = false;
-      if (!overlayOpen() && canOpen(tour)) setRun(tour);
+      if (!overlayOpen() && canOpen(tour)) startTransition(() => setRun(tour));
     });
     return () => {
       stop();
@@ -172,7 +177,7 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
   useEffect(() => {
     const onReplay = () => {
       if (run) return;
-      if (tour && canOpen(tour)) setRun(tour);
+      if (tour && canOpen(tour)) startTransition(() => setRun(tour));
       else unavailable();
     };
     window.addEventListener(REPLAY_GUIDE, onReplay);
@@ -180,9 +185,5 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
   }, [tour, run]);
 
   if (!run || unread || !onTourPage(run, page)) return null;
-  return (
-    <Suspense fallback={null}>
-      <GuideRun key={run.id} tour={run} saved={saved} her={{ name: me?.name ?? '', head: me?.head }} voice={voice} onEnd={end} />
-    </Suspense>
-  );
+  return <GuideRun key={run.id} tour={run} saved={saved} her={{ name: me?.name ?? '', head: me?.head }} voice={voice} onEnd={end} />;
 }

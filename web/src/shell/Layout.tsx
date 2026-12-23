@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Outlet, useRouterState } from '@tanstack/react-router';
 import { MODAL_ROOT_ID, overlayOpen } from '../ui';
@@ -169,7 +169,7 @@ export function Layout() {
   // The 公告 window listens itself once it is mounted.
   useEffect(() => {
     if (help) return;
-    const onHelp = (ev: Event) => setHelp((ev as CustomEvent<CodexOpenDetail | undefined>).detail ?? {});
+    const onHelp = (ev: Event) => startTransition(() => setHelp((ev as CustomEvent<CodexOpenDetail | undefined>).detail ?? {}));
     window.addEventListener(OPEN_HELP, onHelp);
     return () => window.removeEventListener(OPEN_HELP, onHelp);
   }, [help]);
@@ -231,21 +231,13 @@ export function Layout() {
             </div>
             <div ref={setBottom} className={styles.bottomBar} data-shell="bottom-bar" data-slot="bottom" />
           </main>
-          {palette && <CmdPalette routes={routes} onClose={() => setPalette(false)} onFlip={setFlip} />}
-          {flip && (
-            <Suspense fallback={null}>
-              <FlipHost request={flip} />
-            </Suspense>
-          )}
+          {palette && <CmdPalette routes={routes} onClose={() => setPalette(false)} onFlip={(f) => startTransition(() => setFlip(f))} />}
+          {flip && <FlipHost request={flip} />}
         </div>
         {!bare && <CommandBar routes={routes} activeId={route?.id} title={route ? pageTitle(route.id) : ''} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} onSearch={() => setPalette(true)} />}
       </div>
       {!guide && <GuideLayer page={route?.id} still={still} demo={demo} />}
-      {help && (
-        <Suspense fallback={null}>
-          <HelpPanel page={route?.id} initialDetail={help} />
-        </Suspense>
-      )}
+      {help && <HelpPanel page={route?.id} initialDetail={help} />}
       <div id={MODAL_ROOT_ID} className={styles.modalRoot} />
       <ToastHost />
     </HeaderSlotContext.Provider>
