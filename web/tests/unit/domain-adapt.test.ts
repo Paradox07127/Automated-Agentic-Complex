@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fromCodingReview, fromInteraction, fromLedgerTask, fromRun, fromRuntimePublic, fromSession, fromTaskRow, fromToolItem, indexActiveRuns, isCodingReview, mergeTasks, turnsToMessages } from '../../src/domain/adapt';
 import type { WireRunItem, WireSession, WireTaskRow } from '../../src/domain/wire';
+import i18n from '../../src/i18n';
 import { at, NOW, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTIONS, WIRE_ITEMS, WIRE_LEDGER, WIRE_RUNTIME, WIRE_SESSIONS, WIRE_TASK_ROWS, WIRE_TASK_RUNS } from '../../src/mock/fixtures';
 import { C1, Q1, S_5E10, S_C07A, T1, T2, T3, T5, T7 } from '../../src/mock/fixtures/ids';
 import { WIRE_TURNS } from './chatTurns';
@@ -120,5 +121,18 @@ describe('character, diagnostics, kernel', () => {
   it('fromRuntimePublic: a configured kernel program whose probe is still pending keeps its installed row', () => {
     const w = { ...WIRE_RUNTIME, backend: 'codex' as const, runtime_source: 'local' as const, executable: '/opt/homebrew/bin/codex', selected_runtime: null, error: 'runtime_probe_pending' };
     expect(fromRuntimePublic(w).runtimes.find((x) => x.id === 'codex')).toMatchObject({ path: '/opt/homebrew/bin/codex', version: '0.51.0', entry_supported: true });
+  });
+
+  it('fromRuntimePublic: names the ACP engine in the interface language, other engines by their backend title', async () => {
+    const w = { ...WIRE_RUNTIME, available_backends: [...WIRE_RUNTIME.available_backends, { id: 'acp' as const, title: 'ACP', available: true, reason: null }] };
+    const name = (id: string) => fromRuntimePublic(w).runtimes.find((x) => x.id === id)?.name;
+    expect(name('acp')).toBe('ACP 智能体');
+    await i18n.changeLanguage('en');
+    try {
+      expect(name('acp')).toBe('ACP Agent');
+      expect(name('pi')).toBe(WIRE_RUNTIME.available_backends.find((b) => b.id === 'pi')!.title);
+    } finally {
+      await i18n.changeLanguage('zh-Hans');
+    }
   });
 });

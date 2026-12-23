@@ -68,7 +68,8 @@ export function fromRuntimePublic(w: WireRuntimePublic): {
       null;
     return {
       id: b.id,
-      name: b.title,
+      // agentd titles ACP the same in every language.
+      name: b.id === 'acp' ? i18next.t('settings:rows.acpAgent') : b.title,
       path: found?.path ?? null,
       // Pi is no discovered CLI: its version is the SDK its last session ran.
       version: b.id === 'pi' ? (w.pi_session?.sdk_version ?? null) : (found?.version ?? null),

@@ -334,7 +334,7 @@
     "obsDots_other": "最近 {{count}} 次：{{list}}",
     "card": {
       "shotQuota": "24 小时内截图额度",
-      "shotsRecent_other": "今日截图 │ 最近 {{count}} 次",
+      "shotsRecent_other": "24 小时内截图 │ 最近 {{count}} 次",
       "noRequests": "尚无请求",
       "interpToday": "今日理解",
       "activity": "当前活动：<v>{{activity}}</v>",

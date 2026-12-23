@@ -1035,7 +1035,7 @@
     "invalid_url": "Invalid address: it must start with http:// or https://",
     "bad_stream": "The reply isn’t a valid voice stream",
     "no_voice": "The current Operator has no voice style",
-    "passed": "Passed │ First audio in {{ms}} ms",
+    "passed": "Passed │ First audio in {{ms}} ms │ No sound played",
     "ttsOff": "Voice synthesis isn’t enabled",
     "noOpenaiVoice": "No voice chosen",
     "noOpenaiVoiceNote": "The service at this address answered with its model list. Nothing was read aloud, so the API Key is only checked once a voice is chosen. Click Choose a Voice to enter a model and a voice",

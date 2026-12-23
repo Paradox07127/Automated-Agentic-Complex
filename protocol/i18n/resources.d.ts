@@ -6782,7 +6782,7 @@ export interface Resources {
       "obsDots_other": "最近 {{count}} 次：{{list}}",
       "card": {
         "shotQuota": "24 小时内截图额度",
-        "shotsRecent_other": "今日截图 │ 最近 {{count}} 次",
+        "shotsRecent_other": "24 小时内截图 │ 最近 {{count}} 次",
         "noRequests": "尚无请求",
         "interpToday": "今日理解",
         "activity": "当前活动：<v>{{activity}}</v>",
@@ -9402,7 +9402,7 @@ export interface Resources {
       "invalid_url": "地址格式无效：须以 http:// 或 https:// 开头",
       "bad_stream": "返回值非有效语音流",
       "no_voice": "当前角色没有声线",
-      "passed": "通过 │ 首包延迟 {{ms}} ms",
+      "passed": "通过 │ 首包延迟 {{ms}} ms │ 只测了连接和合成，不会出声",
       "ttsOff": "语音合成未启用",
       "noOpenaiVoice": "尚未选择音色",
       "noOpenaiVoiceNote": "这个地址的服务回应了模型列表；还没试读，所以 API Key 要等选好音色再测才算验证。点「选择音色」填写模型和音色",

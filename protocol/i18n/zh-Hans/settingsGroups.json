@@ -1030,7 +1030,7 @@
     "invalid_url": "地址格式无效：须以 http:// 或 https:// 开头",
     "bad_stream": "返回值非有效语音流",
     "no_voice": "当前角色没有声线",
-    "passed": "通过 │ 首包延迟 {{ms}} ms",
+    "passed": "通过 │ 首包延迟 {{ms}} ms │ 只测了连接和合成，不会出声",
     "ttsOff": "语音合成未启用",
     "noOpenaiVoice": "尚未选择音色",
     "noOpenaiVoiceNote": "这个地址的服务回应了模型列表；还没试读，所以 API Key 要等选好音色再测才算验证。点「选择音色」填写模型和音色",

@@ -204,7 +204,7 @@ Check with `curl http://127.0.0.1:8880/v1/models`. Do not remove the `127.0.0.1:
 | SSH | The service runs on another computer | SSH host, a `127.0.0.1` address; start script optional |
 
 3. If the service has a token, enter it in “Token” (for the OpenAI-Compatible API it is called “API Key”) and click “Save”. If there is no token, leave it empty.
-4. Click “Test” next to “Test Connection”. When you see “Passed” and the time to first audio, it is connected.
+4. Click “Test” next to “Test Connection”. When you see “Passed” and the time to first audio, it is connected. This step only tests the connection and synthesis and plays no sound; to hear the voice, use “Preview” as in step 3.
 
 `http://` works only for this computer, the local network, `.local` and Tailscale addresses. Every other address must use `https://`. With SSH, you must be able to sign in to that computer without a password, and both sides use the same port.
 

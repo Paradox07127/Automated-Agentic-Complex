@@ -70,7 +70,7 @@ describe('settings › 内核 › 选择内核', () => {
       </Harness>,
     );
     openSteps();
-    expect(status('ACP')).toContain('请先选择 ACP 智能体');
+    expect(status('ACP 智能体')).toContain('请先选择 ACP 智能体');
   });
 
   it('picks Codex or Claude Code that the running backend turned away for harness_bridge, and turns the plug-in on with it', async () => {
