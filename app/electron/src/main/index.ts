@@ -1702,7 +1702,6 @@ void app.whenReady().then(async () => {
   powerMonitor.on('resume', () => {
     attention?.setSystemSleep(false);
     void observation.load();
-    void supervisor.followProxy();
   });
   setAppMenu();
   runtimeChanged();

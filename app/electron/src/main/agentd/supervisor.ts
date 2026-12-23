@@ -305,7 +305,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
   }
 
   /** Gives the running agentd the system's proxy when it is not the one it has. */
-  async followProxy(): Promise<void> {
+  private async followProxy(): Promise<void> {
     const gen = this.generation;
     if (this.state.kind !== 'running') return;
     const proxies = proxyVariables(await this.env()), key = JSON.stringify(proxies);

@@ -166,7 +166,7 @@ python3 -I tools/release/electron_runtime.py
 
 - 把 `MacOS/Electron` 改名为 `MacOS/AgenticComplex`，删掉 `Resources/default_app.asar` 和 `Resources/electron.icns`。
 - Electron 各 helper app 的 bundle id 换成发行 id 开头。
-- 加上 `Resources/app/`（`package.json`、`dist/main.mjs`、`dist/preload.cjs`、`dist/native/preview.node`）和 `MacOS/ac-helper`。
+- 加上 `Resources/app/`（`package.json`、`dist/main.mjs`、`dist/preload.cjs`、`dist/native/preview.node`、`tray/`）和 `MacOS/ac-helper`。
 - `Info.plist` 保留 Electron 的键，去掉 `ElectronAsarIntegrity`、图标和所有 `*UsageDescription`，再写入发行身份、app 自己的权限用途说明和构建键。
 
 ### 熔丝

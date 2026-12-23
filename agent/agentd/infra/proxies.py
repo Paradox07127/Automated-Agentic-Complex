@@ -9,6 +9,8 @@ def current():
 
 
 def replace(proxies):
-    for key in current():
-        del os.environ[key]
+    # Written before the old ones go: a request on another thread always finds a proxy.
+    stale = current().keys() - proxies.keys()
     os.environ.update(proxies)
+    for key in stale:
+        os.environ.pop(key, None)
