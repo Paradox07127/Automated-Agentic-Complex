@@ -262,7 +262,6 @@
     "invalid_approval": "Approvals can only be allowed or denied",
     "approval_expired": "The approval has expired and the action didn’t run; start it again if you still need it",
     "not_implemented": "Not supported on this platform yet",
-    "switching": "Switching Operators; try again shortly",
     "no_pending_approval": "No approvals are waiting",
     "ambiguous_approval": "Several approval cards are waiting; deny on the card itself",
     "scope_changed": "The work folder changed or is unavailable",

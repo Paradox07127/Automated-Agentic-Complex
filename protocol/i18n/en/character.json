@@ -49,7 +49,7 @@
     "confirm": "Switch",
     "cancel": "Not Now",
     "first": "{{name}} starts once its files finish loading.",
-    "swap": "{{current}} leaves the desktop first, and {{name}} appears once its files finish loading. Input pauses until {{name}} appears.",
+    "swap": "{{name}} takes over from {{current}} once the files finish loading. Until then {{current}} stays and keeps talking.",
     "tasks_one": "{{swap}} {{count}} task is running ({{titles}}); it won’t be interrupted.",
     "tasks_other": "{{swap}} {{count}} tasks are running ({{titles}}); they won’t be interrupted.",
     "titleJoin": ", ",
@@ -296,7 +296,7 @@
   },
   "shared": {
     "notRunning": "The Operator isn’t running",
-    "switchLock": "Switching │ Input paused",
+    "switchLock": "Switching",
     "importFailed": "Import didn’t finish: {{reason}}"
   },
   "importPane": {
@@ -515,7 +515,7 @@
     "switchAway": "Switch to Another Operator",
     "reimportHint": "Pick a new Operator pack file: the same file counts as already installed and is skipped, so it still won’t load",
     "switching": "Switching to {{name}}",
-    "inputPaused": "Input paused",
+    "inputPaused": "Loading resources",
     "still": "Still {{name}}",
     "switchFailed": "Couldn’t switch to {{name}}",
     "stoppedHere": "Stopped here",

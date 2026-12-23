@@ -54,7 +54,6 @@ export interface Resources {
       "ritual": {
         "working": "{{ta}}正在处理上一轮对话，请稍候",
         "speaking": "{{ta}}正在说话，请稍后再试",
-        "switching": "正在切换角色，请稍后再试",
         "nothingToPlay": "本次没有可播放的回应",
         "noResponse": "未能收到{{ta}}回应，请稍后再试"
       },
@@ -742,7 +741,7 @@ export interface Resources {
       "confirm": "切换",
       "cancel": "暂不切换",
       "first": "资源加载完成后启用 {{name}}。",
-      "swap": "{{current}} 将先退出桌面显示，资源加载完成后显示 {{name}}。{{name}} 显示前暂不接收输入。",
+      "swap": "{{name}} 的资源加载完成后接替 {{current}}。在此之前 {{current}} 照常显示和说话。",
       "tasks_other": "{{swap}}当前有 {{count}} 个任务正在运行（{{titles}}），任务不会中断。",
       "titleJoin": "、",
       "tasksUnread": "{{swap}}未能读取任务列表。"
@@ -987,7 +986,7 @@ export interface Resources {
     },
     "shared": {
       "notRunning": "角色未运行",
-      "switchLock": "切换中 │ 输入暂停",
+      "switchLock": "切换中",
       "importFailed": "导入未完成：{{reason}}"
     },
     "importPane": {
@@ -1194,7 +1193,7 @@ export interface Resources {
       "switchAway": "换回别的角色",
       "reimportHint": "请选一个新的角色包文件：选原来那个文件会被当作已装好而跳过，角色仍然载不进去",
       "switching": "正在切换至 {{name}}",
-      "inputPaused": "输入暂停",
+      "inputPaused": "加载资源",
       "still": "当前仍为 {{name}}",
       "switchFailed": "未能切换至 {{name}}",
       "stoppedHere": "中止于此步骤",
@@ -1950,7 +1949,6 @@ export interface Resources {
       "invalid_approval": "审批仅支持允许或拒绝",
       "approval_expired": "审批已过期，操作未执行；如仍需要，请重新发起",
       "not_implemented": "当前平台暂不支持",
-      "switching": "正在切换角色，请稍后重试",
       "no_pending_approval": "当前无待处理的审批",
       "ambiguous_approval": "当前存在多张待处理审批卡片，请在对应卡片上拒绝",
       "scope_changed": "工作目录已变动或不可用",
@@ -3678,7 +3676,6 @@ export interface Resources {
         "last_in_section": "分区内至少保留一项"
       },
       "switchStage": {
-        "prepare": "卸载",
         "avatar": "加载资源",
         "commit": "就绪"
       },

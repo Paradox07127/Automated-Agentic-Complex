@@ -77,15 +77,15 @@ class LooksAvatar extends FakeAvatar {
   sent(type: string): C3Message[] { return this.got.filter((m) => m.type === type); }
 }
 
-/** agentd's switch routes as a fake: `prepare` gives `s1`, `commit` and `abort` succeed. */
+/** agentd's routes a switch asks, as a fake that takes every character. */
 function fakeAgentd() {
   const calls: string[] = [];
   const reply = (status: number, body: Record<string, unknown>) => ({ status, body });
   const respond = async (method: string, path: string, json?: unknown) => {
-    const id = (json as Record<string, string> | undefined)?.id ?? (json as Record<string, string> | undefined)?.switch_id;
+    const id = (json as Record<string, string> | undefined)?.id;
     calls.push(`${method} ${path}${id ? ` ${id}` : ''}`);
     if (path === '/state') return reply(200, { character: 'aster' });
-    return reply(200, path === '/character/prepare' ? { switch_id: `s-${id}` } : { ok: true, changed: true });
+    return reply(200, { ok: true, changed: true });
   };
   return { calls, json: respond };
 }
@@ -133,14 +133,14 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
     config: () => JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown> };
 }
 
-test("a switch the renderer refuses, or does not answer, aborts agentd's prepared switch and keeps the character", async () => {
+test("a switch the renderer refuses, or does not answer, keeps the character and never reaches agentd", async () => {
   const s = await stack({ state: { last_character: 'aster' }, waitsOut: 'set_character' });
   try {
     const a = await s.avatar();
     assert.deepEqual(await s.call('character.switchTo', 'cedar'), { ok: true, value: { ok: false, stage: 'avatar', reason: 'load_failed', detail: 'missing clip idle' } });
     a.ignore.add('set_character');
     assert.deepEqual(await s.call('character.switchTo', 'birch'), { ok: true, value: { ok: false, stage: 'avatar', reason: 'switch_timeout' } });
-    assert.deepEqual(s.agentd.calls, ['POST /character/prepare cedar', 'POST /character/abort s-cedar', 'POST /character/prepare birch', 'POST /character/abort s-birch']);
+    assert.deepEqual(s.agentd.calls, []);
     assert.deepEqual([s.switcher.current, readState(s.support).last_character], ['aster', 'aster']);
     // An answer after the timeout: she is put back on the current character.
     a.send({ type: 'character_changed', id: 'birch', ms: 9000 });
@@ -185,7 +185,7 @@ test('her start neither sends nor drops stored mod settings, also of an outfit h
 
 test('one switch runs at a time; of the choices made meanwhile only the last follows', async () => {
   const sent: string[] = [];
-  const sw = new CharacterSwitch({ agentdRunning: () => true, prepare: async (id: string) => ({ kind: 'prepared', switchId: id }), commit: async () => ({ kind: 'committed' }),
+  const sw = new CharacterSwitch({ agentdRunning: () => true, setAgentdCharacter: async () => ({ kind: 'changed', changed: true }),
     readAgentd: async () => ({ character: 'a' }), setCharacter: (id: string) => (sent.push(id), true), persist: () => {}, renderable: () => true, known: () => true,
     log: () => {} } as unknown as SwitchPorts);
   sw.avatar({ kind: 'current', id: 'a' });

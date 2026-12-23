@@ -1,16 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { agentdSwitchPorts, CharacterSwitch, type SwitchPorts } from '../src/common/switch.ts';
-import { settle } from './wait.ts';
+import { CharacterSwitch, type SwitchPorts } from '../src/common/switch.ts';
+import { settle, until } from './wait.ts';
 
 /** agentd and the renderer as the switch drives them; `saved` is the character the next launch starts as. */
 function setup(over: Partial<SwitchPorts> = {}) {
   const now = { agentd: null as string | null, renderer: null as string | null, saved: null as string | null };
   const sw = new CharacterSwitch({
     agentdRunning: () => true,
-    prepare: async (id) => ({ kind: 'prepared', switchId: id }),
-    commit: async (id) => { now.agentd = id; return { kind: 'committed' }; },
-    abort: async () => ({ kind: 'aborted' }),
     setAgentdCharacter: async (id) => { now.agentd = id; return { kind: 'changed', changed: true }; },
     readAgentd: async () => null, setCharacter: () => false, restartAvatar: (id) => { now.renderer = id; }, persist: (id) => { now.saved = id; },
     renderable: () => true, known: () => true, log: () => {}, record: () => {}, ...over,
@@ -46,13 +43,13 @@ test('with no renderer linked a choice is saved and started, and agentd follows 
   assert.equal(text.sw.current, 't');
 });
 
-test('a package operation keeps every other choice out until it ends, and a refused commit goes back to the character before', async () => {
-  const { sw, now } = setup({ renderable: () => false, commit: async () => ({ kind: 'rejected', status: 409, reason: 'switching' }) });
+test('a package operation keeps every other choice out until it ends, and a character agentd does not load goes back to the one before', async () => {
+  const { sw, now } = setup({ renderable: () => false, setAgentdCharacter: async (id) => id === 'b' ? { kind: 'rejected', status: 400, reason: 'invalid_persona_or_lore' } : { kind: 'changed', changed: false } });
   sw.agentdReported('a');
   const hold = sw.hold()!;
   assert.equal(sw.hold(), null);
   assert.equal((await sw.switchOutcome('c')).kind, 'failed');
-  assert.deepEqual(await hold.switchOutcome('b'), { kind: 'failed', stage: 'commit', reason: 'switching' });
+  assert.deepEqual(await hold.switchOutcome('b'), { kind: 'failed', stage: 'commit', reason: 'invalid_persona_or_lore' });
   assert.deepEqual([sw.current, now.saved], ['a', 'a']);
   hold.release();
   const next = sw.hold()!;
@@ -63,14 +60,26 @@ test('a package operation keeps every other choice out until it ends, and a refu
   assert.equal(sw.held, false);
 });
 
-test('a commit whose answer was lost but that agentd took leaves both on the new character', async () => {
-  const { prepare, commit, abort } = agentdSwitchPorts({ json: async (_method, path) => {
-    if (path === '/character/prepare') return { status: 200, body: { switch_id: 's1' } };
-    if (path === '/character/commit') throw new Error('socket hang up');
-    return { status: 409, body: { error: 'committed' } };
-  } });
-  const { sw, now } = setup({ renderable: () => false, prepare, commit, abort });
+test('agentd keeps speaking as the old character until the new one stands, and one it refuses for the moment is asked again', async () => {
+  const asked: string[] = [];
+  let up = true;
+  const { sw } = setup({ setCharacter: () => true, agentdRunning: () => up,
+    setAgentdCharacter: async (id) => { asked.push(id); return asked.length === 1 ? { kind: 'failed', reason: 'socket hang up' } : { kind: 'changed', changed: true }; } });
+  sw.avatar({ kind: 'current', id: 'a' });
   sw.agentdReported('a');
-  assert.deepEqual(await sw.switchOutcome('b'), { kind: 'switched' });
-  assert.deepEqual([sw.current, now.saved], ['b', 'b']);
+  const failing = sw.switchOutcome('b');
+  await settle(20);
+  sw.avatar({ kind: 'failed', id: 'b', reason: 'load_failed' });
+  assert.deepEqual(await failing, { kind: 'failed', stage: 'avatar', reason: 'load_failed' });
+  const outcome = sw.switchOutcome('b');
+  await settle(20);
+  assert.deepEqual(asked, []);
+  sw.avatar({ kind: 'changed', id: 'b' });
+  assert.deepEqual([await outcome, sw.current, sw.view.agentd], [{ kind: 'switched' }, 'b', null]);
+  assert.ok(await until(3, () => sw.view.agentd === 'b'));
+  up = false;
+  const down = sw.switchOutcome('c');
+  await settle(20);
+  sw.avatar({ kind: 'changed', id: 'c' });
+  assert.deepEqual([await down, asked], [{ kind: 'switched' }, ['b', 'b']]);
 });

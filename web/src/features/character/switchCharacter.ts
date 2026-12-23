@@ -5,10 +5,10 @@ import i18next from '../../i18n';
 
 type SwitchStage = Extract<CharacterSwitchResult, { ok: false }>['stage'];
 
-/** Why a switch stopped. `stage` is null when the shell did not get as far as one; `reason` is `failure` in one line;
+/** Why a switch stopped. `stage` is null when it did not begin; `reason` is `failure` in one line;
  *  `component` is the part a code the table lacks is put down to. */
 export interface SwitchFailure {
-  stage: SwitchStage | null;
+  stage: SwitchStage;
   reason: string;
   failure: Failure;
   component: FailureComponent;
@@ -18,8 +18,8 @@ const REFUSED = ['not_implemented', 'unavailable'] as const;
 const refused = (code: string) =>
   (REFUSED as readonly string[]).includes(code) ? i18next.t(`character:switch.refused.${code as (typeof REFUSED)[number]}`) : undefined;
 
-/** prepare and commit are agentd's steps, avatar the renderer's. */
-const STAGE_PART: Record<SwitchStage, FailureComponent> = { prepare: 'agentd', avatar: 'renderer', commit: 'agentd' };
+/** The part each stage runs in. */
+const STAGE_PART: Record<NonNullable<SwitchStage>, FailureComponent> = { avatar: 'renderer', commit: 'agentd' };
 
 /** Brings `id` out on the desktop; null once she is there and agentd answers as her. */
 export const switchCharacter = (id: string): Promise<SwitchFailure | null> =>
@@ -29,7 +29,7 @@ export const switchCharacter = (id: string): Promise<SwitchFailure | null> =>
       (r) => {
         if (r.ok) return null;
         const failure = { ...parseFailure(r.reason), ...(r.detail ? { detail: r.detail } : {}) };
-        const component = STAGE_PART[r.stage];
+        const component = r.stage ? STAGE_PART[r.stage] : 'shell';
         return { stage: r.stage, reason: failureLine(failure, component), failure, component };
       },
       (e: unknown) => {

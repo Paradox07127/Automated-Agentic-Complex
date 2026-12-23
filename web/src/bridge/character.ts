@@ -65,7 +65,7 @@ export interface ModelOrigin {
 
 /** Switch result; a rejection names the CharacterSwitch stage it stopped at, why (a code of protocol/errors/errors.json) and
  *  the raw `detail` when the layer gave one. */
-export type CharacterSwitchResult = { ok: true } | { ok: false; stage: 'prepare' | 'avatar' | 'commit'; reason: string; detail?: string };
+export type CharacterSwitchResult = { ok: true } | { ok: false; /** null: the switch did not begin. */ stage: 'avatar' | 'commit' | null; reason: string; detail?: string };
 
 /** A package's relation to the installed package of its id (character_tool `check`). */
 export type PackageRelation = 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content' | 'damaged';

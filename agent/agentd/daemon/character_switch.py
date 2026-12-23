@@ -2,18 +2,14 @@ import logging
 import math
 import secrets
 import threading
-import uuid
 
 from brain import persona
-from character_library import PackageError, package_failure
 from daemon.error_record import exception_detail
 from character.binding import effective, motion_service_available
 from motion.chooser import MotionChooser, SEEDS
 from infra.localtime import wall
 from voice.voice_provider import NoVoice, unsupported
 
-SWITCH_LEASE = 25.0  # seconds an open switch waits for commit or abort before it is aborted
-SWITCH_KEPT = 60.0  # seconds a committed switch_id still gets its commit answer
 LOG = logging.getLogger(__name__)
 
 
@@ -49,17 +45,13 @@ class CharacterSwitchMixin:
                 state = CharacterState(self.trace.db, None)
             if state is None:
                 return 503, {"error": "no_state"}
-            if self.switch is not None:
-                return 409, {"error": "switching"}
             return 200, {"deleted": state.forget(cid)}
 
     def reset_character_state(self, expected):
-        """Identity check, clear and reply share the lock of both character switch paths."""
+        """Identity check, clear and reply share the lock of the character switch."""
         with self._switch_lock:
             if self.state is None:
                 return 503, {"error": "no_state"}
-            if self.switch is not None:
-                return 409, {"error": "switching"}
             current = self.state.snapshot()["character_id"]
             if expected != current:
                 return 409, {"error": "character_changed", "character_id": current}
@@ -67,21 +59,17 @@ class CharacterSwitchMixin:
             return 200, self.character_state()
 
     def set_character(self, cid):
-        """ValueError for an unknown id before anything is cancelled; None while a character switch is open."""
+        """ValueError or FileNotFoundError for a character that does not load, before anything is cancelled; whether she changed."""
         self.characters.load_card(cid)
         with self._switch_lock:
-            if self.switch is not None:
-                return None
             if cid == self.character:
                 return False
             mouth = self._new_mouth(cid)
             self._switch_cut()
         with self._mouth_cv:
             self._mouth_cv.wait_for(lambda: self._streaming_lines == 0)
-        with self._mouth_lock:  # the lock order of commit_switch
+        with self._mouth_lock:
             with self._switch_lock:
-                if self.switch is not None:
-                    return None
                 for line in tuple(self._live_lines):
                     line.set()
                 self._swap_held(cid, mouth)
@@ -102,7 +90,8 @@ class CharacterSwitchMixin:
     def _switch_cut(self):
         self.live.stop("character_switch")
         self._leave_table("leave")
-        return self._cut("switch")[1]
+        self._cut("switch")
+        self.spatial.cancel_all("character_switch")
 
     def motion_chooser(self, cid):
         """None for no character or a package without motion tables."""
@@ -120,7 +109,7 @@ class CharacterSwitchMixin:
     def _motion_package_due(self):
         with self._switch_lock:
             cid = self.character
-            if self.switch is not None or cid is None:
+            if cid is None:
                 return
             try:
                 key = self.characters.package(cid).key
@@ -136,7 +125,7 @@ class CharacterSwitchMixin:
         if motion_service_available(self):
             self.motion.prewarm(effective(self, cid)["motion"]["driver"])
 
-    def _swap_held(self, cid, mouth, *, switch_id=None):
+    def _swap_held(self, cid, mouth):
         chooser = self.motion_chooser(cid)
         reactions = self.spatial.prepare_motion(chooser)
         bindings = getattr(self, "bindings", None)
@@ -144,12 +133,6 @@ class CharacterSwitchMixin:
         if voice is not None:
             speaker, language = voice
             package = cid if bindings is None else bindings.package(cid)
-        done = None
-        if switch_id is not None:
-            now = self.clock()
-            done = {"id": cid, "character_generation": self.character_generation + 1}
-            committed = {key: kept for key, kept in self._committed.items() if now - kept[0] < SWITCH_KEPT}
-            committed[switch_id] = (now, done)
         with self._write_lock:
             state = self.state
             if self.history is not None:
@@ -172,11 +155,7 @@ class CharacterSwitchMixin:
             if voice is not None and self.speech is not None:
                 self.speech.character, self.speech.language, self.speech.package = speaker, language, package
             self.character = cid
-            if done is not None:
-                self.character_generation = done["character_generation"]
-                self._committed = committed
-                self.switch = None
-        # The switch is committed: a step failing from here is logged and the commit still answers 200.
+        # She has changed: a step failing from here is logged and the switch still answers 200.
         steps = (("leaving the card table", lambda: self._leave_table("leave")),
                  ("retiring foreground", self.retire_foreground),
                  ("character agent switch", lambda: self.character_agent and self.character_agent.restart_lines()),
@@ -189,7 +168,6 @@ class CharacterSwitchMixin:
                 step()
             except Exception as error:
                 LOG.error("character switch to %s: %s failed: %s", cid, name, exception_detail(error))
-        return done
 
     def _follow_voice(self):
         """Outside the switch and mouth locks. Whether the voice stayed."""
@@ -220,75 +198,6 @@ class CharacterSwitchMixin:
         elif self.speech is not None:
             with self.registry.cv:
                 self.registry.cv.notify_all()
-
-    def prepare_switch(self, cid):
-        try:
-            known = self.characters.registered(cid)
-            if known:
-                self.characters.load_card(cid)
-        except (ValueError, FileNotFoundError) as error:
-            code, detail = package_failure(error)
-            if not isinstance(error, PackageError):
-                code = "missing_or_escaping_file" if isinstance(error, FileNotFoundError) else "invalid_persona_or_lore"
-            LOG.warning("character prepare %s: %s: %s", cid, code, detail)
-            return 400, {"error": code, **({"detail": detail} if detail else {})}
-        if not known:
-            return 400, {"error": "unknown_character"}
-        with self._switch_lock:
-            if self.switch is not None:
-                return 409, {"error": "switching"}
-            if cid == self.character:
-                return 409, {"error": "same_character"}
-            mouth = self._new_mouth(cid)
-            switch_id = f"k2-{uuid.uuid4().hex[:12]}"
-            self.switch = {"switch_id": switch_id, "to": cid, "expires_at": self.clock() + SWITCH_LEASE, "mouth": mouth}
-            generation = self._switch_cut()
-            self.spatial.cancel_all("character_switch")
-        return 200, {"switch_id": switch_id, "turn_generation": generation}
-
-    def commit_switch(self, switch_id):
-        with self._switch_lock:
-            switch = self.switch
-            if switch is None or switch["switch_id"] != switch_id:
-                done = self._commit_of(switch_id)
-                return (404, {"error": "unknown_switch"}) if done is None else (200, dict(done))
-        # wait before _mouth_lock -> _switch_lock, so abort and reset stay unblocked
-        with self._mouth_cv:
-            self._mouth_cv.wait_for(lambda: self._streaming_lines == 0)
-        with self._mouth_lock:
-            with self._switch_lock:
-                if self.switch is not switch:
-                    done = self._commit_of(switch_id)
-                    return (404, {"error": "unknown_switch"}) if done is None else (200, dict(done))
-                try:
-                    done = self._swap_held(switch["to"], switch["mouth"], switch_id=switch_id)
-                except Exception as error:
-                    detail = exception_detail(error)
-                    LOG.error("character commit to %s failed: %s", switch["to"], detail)
-                    return 500, {"error": "commit_failed", "detail": detail}
-        if self.thoughts is not None:
-            self.thoughts.forget()
-        if self._follow_voice():
-            self.voice.warm()
-        return 200, dict(done)
-
-    def abort_switch(self, switch_id):
-        with self._switch_lock:
-            if self.switch is not None and self.switch["switch_id"] == switch_id:
-                self.switch = None
-                return 200, {}
-            done = self._commit_of(switch_id)
-        return (404, {"error": "unknown_switch"}) if done is None else (409, {"error": "committed", "id": done["id"]})
-
-    def _commit_of(self, switch_id):
-        """The 200 body of switch_id's commit within SWITCH_KEPT, else None."""
-        done = self._committed.get(switch_id)
-        return done[1] if done is not None and self.clock() - done[0] < SWITCH_KEPT else None
-
-    def _switch_due(self):
-        with self._switch_lock:
-            if self.switch is not None and self.clock() >= self.switch["expires_at"]:
-                self.switch = None
 
     def set_avatar(self, visible, reason):
         since = self.avatar["since"] if visible == self.avatar["visible"] else wall(self.clock())

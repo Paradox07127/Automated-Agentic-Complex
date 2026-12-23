@@ -49,8 +49,6 @@ class RitualsGlueMixin:
     def tap(self, count=1, region=None):
         lane = self._line_lane()
         with self._slot_lock, self._switch_lock:
-            if self.switch is not None:
-                return 409, {"error": "switching"}
             if self.spatial.dancing():
                 self.gate.report("tap", "P1", "dancing")
                 return 200, {"kind": None}
@@ -101,8 +99,6 @@ class RitualsGlueMixin:
     def greet(self):
         lane = self._line_lane()
         with self._slot_lock, self._switch_lock:
-            if self.switch is not None:
-                return 409, {"error": "switching"}
             scripted = self._scripted_line("greeting_morning")
             if scripted is None and (self.mouth is None or not lane):
                 return (503, {"error": "no_llm"}) if self.mouth is None else (200, {"line_id": None})
@@ -248,7 +244,7 @@ class RitualsGlueMixin:
 
     def polls_paused(self):
         self._quiet_due()
-        return self.resetting or self.switch is not None
+        return self.resetting
 
     def _text_only(self, source):
         self._quiet_due()

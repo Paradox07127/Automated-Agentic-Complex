@@ -52,9 +52,9 @@ export function rendererReports(o: ReportPorts) {
   /** One more each time agentd starts, and each lost link: what an earlier one took is put again. */
   let run = 0, link = 0;
   /** A function that puts `table()` (null: nothing to put) once per agentd run and link while it stays the same, each put
-   *  after the one before it. agentd refuses with `switching` until its character switch commits: tried again after 250 ms
+   *  after the one before it. agentd refuses her tables until it speaks as her: tried again after 250 ms
    *  doubling to 5 s until it takes the table or the table, run or link is another. */
-  const putter = <T extends object>(path: string, table: () => T | null, switching: (a: { status: number; reply: Record<string, unknown> }) => boolean,
+  const putter = <T extends object>(path: string, table: () => T | null, early: (a: { status: number; reply: Record<string, unknown> }) => boolean,
     taken: (sent: T, reply: Record<string, unknown>) => void) => {
     let tail: Promise<void> = Promise.resolve(), delivered = '';
     const key = () => JSON.stringify([run, link, table()]);
@@ -64,8 +64,8 @@ export function rendererReports(o: ReportPorts) {
         if (sent === null || sentKey === delivered) return;
         for (let pause = 250; ; pause = Math.min(pause * 2, 5000)) {
           const answer = await request('PUT', path, sent);
-          if (switching(answer)) {
-            if (pause === 250) o.log(`${path}: agentd is switching character, trying again until it takes them`);
+          if (early(answer)) {
+            if (pause === 250) o.log(`${path}: agentd does not speak as her yet, trying again until it takes them`);
             await sleep(pause);
             if (key() !== sentKey) return;
             continue;

@@ -13,7 +13,7 @@ One Operator is on the desktop at a time. You can switch at any time.
 
 **Without opening a window**: right-click the app icon in the menu bar (on Windows, at the bottom right of the taskbar) and choose one under "Switch Operator". This switches at once, without asking.
 
-While switching, you can't do anything for about 2 seconds.
+Until the new Operator has loaded, the current one stays on the desktop, keeps talking and still answers you.
 
 ## After switching
 

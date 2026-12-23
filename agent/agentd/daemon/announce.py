@@ -114,8 +114,6 @@ class AnnounceMixin:
             self.registry.tick()
             if summaries is not None and self.capture is not None and not self.screen_paused() and not self.resetting:
                 self.capture.tick()
-            if self.switch is not None:
-                self._switch_due()
             if self._gift_pending is not None:
                 self._gift_due()
             if self._announce_slots or self._ended:
@@ -325,7 +323,7 @@ class AnnounceMixin:
                     self._reported_tasks.discard(key)
 
     def _occupied(self):
-        return self.resetting or self.switch is not None or self.live.active() or self.busy() or bool(self._live_lines)
+        return self.resetting or self.live.active() or self.busy() or bool(self._live_lines)
 
     def _announce_due(self):
         with self._announce_lock:
@@ -335,7 +333,7 @@ class AnnounceMixin:
             for key in [key for key, at in self._ended.items() if now - at >= ANNOUNCE_TTL]:
                 del self._ended[key]
             if not self._announce_slots or self.speech is None or self._text_only("announce") or self.closing \
-                    or self.resetting or self.switch is not None or self.speech.busy() \
+                    or self.resetting or self.speech.busy() \
                     or self.spatial.dancing() or self.live.active():
                 return
             _, seq, headline, kind, level, danced = self._announce_slots.pop(next(iter(self._announce_slots)))
@@ -408,7 +406,7 @@ class AnnounceMixin:
             if terminal:
                 self._ended[key] = now
             self._announce_slots.pop(key, None)
-            if danced or self.spatial.dancing() or self.switch is not None \
+            if danced or self.spatial.dancing() \
                     or announcement["level"] != "P0" and (self.speech.busy() or self.live.active()):
                 self._announce_slots[key] = (now, item["seq"], announcement["headline"], announcement["kind"],
                                              announcement["level"], danced)

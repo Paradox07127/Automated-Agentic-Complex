@@ -408,10 +408,8 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(200, self.server.character_state())
 
     def _state(self):
-        switch = self.server.switch
         return self.json(200, {"epoch": self.server.registry.epoch,
                                 "character": self.server.character,
-                                "switching": switch and {"to": switch["to"]},
                                 "turn_generation": self.server.turn_generation,
                                 "reply_language": self.server.reply_language_now(),
                                 "observation": self.server.observation_state(),

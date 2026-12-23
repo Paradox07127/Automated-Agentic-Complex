@@ -27,7 +27,7 @@ test('after a damaged start a good role is remembered before both children start
     const started: unknown[] = [];
     const choose = (id: string, found: string | null) => activateRole(id, { characterCatalog: '/library/current.json', supportDir },
       async () => ({ last: JSON.stringify({ character: found }), status: 0, stderr: '' }), () => started.push(lastCharacter(supportDir)));
-    assert.deepEqual(await choose('birch', null), { ok: false, stage: 'prepare', reason: 'invalid_package' });
+    assert.deepEqual(await choose('birch', null), { ok: false, stage: null, reason: 'invalid_package' });
     assert.deepEqual([lastCharacter(supportDir), started], ['si', []]);
     assert.deepEqual(await choose('birch', 'birch'), { ok: true });
     assert.deepEqual(started, ['birch']);

@@ -253,7 +253,6 @@
     "invalid_approval": "审批仅支持允许或拒绝",
     "approval_expired": "审批已过期，操作未执行；如仍需要，请重新发起",
     "not_implemented": "当前平台暂不支持",
-    "switching": "正在切换角色，请稍后重试",
     "no_pending_approval": "当前无待处理的审批",
     "ambiguous_approval": "当前存在多张待处理审批卡片，请在对应卡片上拒绝",
     "scope_changed": "工作目录已变动或不可用",

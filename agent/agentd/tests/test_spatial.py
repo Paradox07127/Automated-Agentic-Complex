@@ -441,9 +441,7 @@ class MotionPrefsServerTest(ServerCase):
         self.assertEqual(self.request("PUT", self.PATH, {**self.body, "character_id": "aster"}),
                          (409, {"error": "character_changed"}))
         self.server.motion_chooser = lambda cid: MotionChooser(self.pack)
-        status, body = self.request("POST", "/character/prepare", {"id": "aster"})
-        self.assertEqual(status, 200)
-        self.assertEqual(self.request("POST", "/character/commit", {"switch_id": body["switch_id"]})[0], 200)
+        self.assertEqual(self.request("POST", "/character", {"id": "aster"})[0], 200)
         chooser = self.server.spatial.chooser
         self.assertEqual((chooser.switches["touch_tap"], chooser.disabled_chains), (True, set()))
         self.assertEqual(self.snapshot()["reactions"]["click"], whole_body("tap", "nod"))

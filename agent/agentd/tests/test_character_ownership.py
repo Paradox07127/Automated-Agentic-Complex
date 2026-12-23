@@ -62,9 +62,7 @@ class OwnershipTest(unittest.TestCase):
         server.memory.add('independent fact', 'asserted_by_user', manual=True)
         target, retained = topics['aster'], topics['birch']
         path, body = '/conversations/' + target['id'], {'expected_version': target['revision']}
-        status, prepared = server.prepare_switch('birch')
-        self.assertEqual(status, 200)
-        self.assertEqual(server.commit_switch(prepared['switch_id'])[0], 200)
+        self.assertTrue(server.set_character('birch'))
         self.assertEqual(request(server, 'DELETE', path, body), (200, {'deleted': True}))
         self.assertIsNone(self.c.store.get('aster'))
         self.assertIsNone(self.c.memory_journal.get('aster'))

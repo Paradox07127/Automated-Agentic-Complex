@@ -1,4 +1,4 @@
-// The character switch: agentd's prepare, one `set_character`, agentd's commit; one at a time, only the user's last choice kept.
+// The character switch: the renderer shows her, then agentd speaks as her; one at a time, only the user's last choice kept.
 import { detailOf, type Failure } from './c3.ts';
 import type { AgentdApi } from './c6.ts';
 import type { ErrorInput } from './error-record.ts';
@@ -16,16 +16,10 @@ export type CharacterEvent =
   | { kind: 'failed'; id: string; reason: string; detail?: string };
 
 type Refused = { kind: 'rejected'; status: number; reason: string; detail?: string } | { kind: 'failed'; reason: string };
-type PrepareResult = { kind: 'prepared'; switchId: string } | Refused;
-type CommitResult = { kind: 'committed' } | Refused;
-type AbortResult = { kind: 'aborted' } | { kind: 'alreadyCommitted' } | Refused;
 type SetResult = { kind: 'changed'; changed: boolean } | Refused;
 
 export interface SwitchPorts {
   agentdRunning(): boolean;
-  prepare(id: string): Promise<PrepareResult>;
-  commit(switchId: string): Promise<CommitResult>;
-  abort(switchId: string): Promise<AbortResult>;
   /** `POST /character`: brings agentd onto `current`. */
   setAgentdCharacter(id: string): Promise<SetResult>;
   /** agentd's `GET /state`: its `character`, null without one (an empty library); null itself when the read fails. */
@@ -45,8 +39,9 @@ export interface SwitchPorts {
 }
 
 /** `reason` the failure's code (protocol/errors/errors.json), `detail` its original text. */
-export interface SwitchFailure { target: string; stage: 'prepare' | 'avatar' | 'commit'; reason: string; detail?: string }
-export type SwitchOutcome = { kind: 'switched' } | { kind: 'failed'; stage: string; reason: string; detail?: string } | { kind: 'superseded' }
+export interface SwitchFailure { target: string; stage: 'avatar' | 'commit'; reason: string; detail?: string }
+/** `stage` null: the switch did not begin. */
+export type SwitchOutcome = { kind: 'switched' } | { kind: 'failed'; stage: SwitchFailure['stage'] | null; reason: string; detail?: string } | { kind: 'superseded' }
   | { kind: 'noAvatar' };
 
 export interface CharacterHold {
@@ -54,7 +49,7 @@ export interface CharacterHold {
   release(): void;
 }
 
-const heldFailure = (): SwitchOutcome => ({ kind: 'failed', stage: 'prepare', reason: 'failed', detail: i18n.t('appCommon:switchHeld') });
+const heldFailure = (): SwitchOutcome => ({ kind: 'failed', stage: null, reason: 'failed', detail: i18n.t('appCommon:switchHeld') });
 
 type Reply = { kind: 'changed' } | { kind: 'failed'; reason: string; detail?: string };
 /** What a relaunch heard: the hello's character and fallback, or the renderer's failure before one (id null, also on timeout). */
@@ -62,26 +57,18 @@ type Hello = { id: string | null; fallback?: Failure & { requested: string }; fa
 
 /** The ports that go to agentd. */
 export function agentdSwitchPorts(agentd: Pick<AgentdApi, 'json'>):
-  Pick<SwitchPorts, 'prepare' | 'commit' | 'abort' | 'setAgentdCharacter' | 'readAgentd'> {
-  /** What `done` makes of a 200's body; without it the answer is a refusal. */
-  const post = async <T>(path: string, json: unknown, done: (body: Record<string, unknown>) => T | false): Promise<T | Refused> => {
-    try {
-      const { status, body } = await agentd.json('POST', path, json);
-      const detail = detailOf(body?.detail);
-      return status === 200 && done(body ?? {}) || { kind: 'rejected', status, reason: typeof body?.error === 'string' ? body.error : '',
-        ...(detail !== undefined && { detail }) };
-    } catch (e) {
-      return { kind: 'failed', reason: errorText(e) };
-    }
-  };
+  Pick<SwitchPorts, 'setAgentdCharacter' | 'readAgentd'> {
   return {
-    prepare: (id) => post('/character/prepare', { id }, (b) => typeof b.switch_id === 'string' && { kind: 'prepared', switchId: b.switch_id }),
-    commit: (switchId) => post('/character/commit', { switch_id: switchId }, () => ({ kind: 'committed' })),
-    abort: async (switchId) => {
-      const r = await post('/character/abort', { switch_id: switchId }, () => ({ kind: 'aborted' as const }));
-      return r.kind === 'rejected' && r.status === 409 && r.reason === 'committed' ? { kind: 'alreadyCommitted' } : r;
+    setAgentdCharacter: async (id) => {
+      try {
+        const { status, body } = await agentd.json('POST', '/character', { id });
+        if (status === 200 && typeof body?.changed === 'boolean') return { kind: 'changed', changed: body.changed };
+        const detail = detailOf(body?.detail);
+        return { kind: 'rejected', status, reason: typeof body?.error === 'string' ? body.error : '', ...(detail !== undefined && { detail }) };
+      } catch (e) {
+        return { kind: 'failed', reason: errorText(e) };
+      }
     },
-    setAgentdCharacter: (id) => post('/character', { id }, (b) => typeof b.changed === 'boolean' && { kind: 'changed', changed: b.changed }),
     readAgentd: async () => {
       try {
         const { status, body } = await agentd.json('GET', '/state');
@@ -258,7 +245,7 @@ export class CharacterSwitch {
     }
     if (shown !== null && shown !== current && this.ports.renderable(current)) return this.begin(() => this.restore(current));
     if (!this.ports.agentdRunning()) return;
-    if (this.reconcile !== null ? this.reconcile.timer === null : agentd !== null && agentd !== current) this.begin(() => this.bringAgentd(current));
+    if (this.reconcile !== null ? this.reconcile.timer === null : agentd !== null && agentd !== current) this.begin(async () => { await this.bringAgentd(current); });
   }
 
   private begin(body: () => Promise<void>): void {
@@ -274,19 +261,9 @@ export class CharacterSwitch {
     })();
   }
 
-  /** Prepare, avatar switch, commit; abort or restore on failure. */
+  /** The renderer shows `x` first: until she stands, and when she does not, agentd speaks as `o`. */
   private async run(o: string, x: string): Promise<void> {
-    let switchId: string | null = null;
     this.change({ failure: null });
-    if (this.ports.agentdRunning()) {
-      const prepared = await this.ports.prepare(x);
-      if (prepared.kind === 'prepared') switchId = prepared.switchId;
-      else if (prepared.kind === 'rejected' && prepared.status === 409 && prepared.reason === 'same_character') this.setAgentd(x);
-      else {
-        this.ports.log(`character prepare ${x}: ${text(prepared)}`);
-        return this.failed(o, x, 'prepare', failureFrom(prepared));
-      }
-    }
     // A text-only character has no renderer to answer.
     let relaunched = !this.ports.renderable(o) || !this.ports.renderable(x), failure: Failure | null = null;
     if (!relaunched) {
@@ -300,27 +277,19 @@ export class CharacterSwitch {
     if (failure !== null) {
       this.ports.log(`character switch ${o} -> ${x} failed on the avatar: ${failureText(failure)}`);
       this.failed(o, x, 'avatar', failure);
-      if (switchId !== null) await this.abort(switchId);
       if (relaunched) this.goBack(o);
       return;
     }
-    if (switchId !== null) {
-      const refused = await this.commit(switchId);
-      // Abort before the picture goes back: 409 `committed` means agentd already speaks as X, so X stays.
-      if (refused !== null && (await this.abort(switchId)).kind !== 'alreadyCommitted') {
-        this.failed(o, x, 'commit', refused);
+    if (this.ports.agentdRunning()) {
+      const result = await this.bringAgentd(x);
+      // agentd does not load her package: no later try will either.
+      if (result.kind === 'rejected' && result.status === 400) {
+        this.failed(o, x, 'commit', failureFrom(result));
         return relaunched ? this.goBack(o) : this.restore(o);
       }
-      this.setAgentd(x);
     }
     this.change({ current: x });
     this.ports.persist(x);
-  }
-
-  private async abort(switchId: string): Promise<AbortResult> {
-    const aborted = await this.ports.abort(switchId);
-    this.ports.log(`character abort ${switchId}: ${text(aborted)}`);
-    return aborted;
   }
 
   /** The renderer restarts as X, and its hello stands for the reply; null once X shows. */
@@ -370,10 +339,13 @@ export class CharacterSwitch {
   }
 
   /** A refusal leaves agentd's character unknown until a later POST, or agentd's report, settles it. */
-  private async bringAgentd(id: string): Promise<void> {
+  private async bringAgentd(id: string): Promise<SetResult> {
     const result = await this.ports.setAgentdCharacter(id);
     this.ports.log(`agentd character=${id} ${text(result)}`);
-    if (result.kind === 'changed') return this.setAgentd(id);
+    if (result.kind === 'changed') {
+      this.setAgentd(id);
+      return result;
+    }
     const refusals = (this.reconcile?.refusals ?? 0) + 1;
     this.setAgentd(null);
     const reconcile: NonNullable<typeof this.reconcile> = { refusals, timer: setTimeout(() => {
@@ -381,18 +353,7 @@ export class CharacterSwitch {
       this.next();
     }, Math.min(AGENTD_RETRY.first * 2 ** (refusals - 1), AGENTD_RETRY.max)) };
     this.reconcile = reconcile;
-  }
-
-  /** Tried once more with the same switch id; null when committed, else the last refusal. */
-  private async commit(switchId: string): Promise<Failure | null> {
-    let refused: Failure = { code: '' };
-    for (let i = 0; i < 2; i++) {
-      const result = await this.ports.commit(switchId);
-      if (result.kind === 'committed') return null;
-      refused = failureFrom(result);
-      this.ports.log(`character commit ${switchId}: ${text(result)}`);
-    }
-    return refused;
+    return result;
   }
 
   /** Puts the picture on `o`; restarts the renderer as `o` when that fails too. */

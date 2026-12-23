@@ -282,8 +282,6 @@ class LifecycleMixin:
                 self.resetting = True
             if self.trace is not None:
                 self.trace.paused = True  # a model run that ends late traces its usage after the rows are gone
-            with self._switch_lock:
-                self.switch = None
             with self._feedback_lock:
                 self._proactive_lines.clear()
                 self._feedback_seen.clear()

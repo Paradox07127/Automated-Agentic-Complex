@@ -146,7 +146,6 @@ export function ritualFailure(status: number, body: unknown, count: number | nul
   const o = asObject(body) ?? {};
   if (status === 409 && o.while === 'working') return i18n.t('appCommon:desktopAction.ritual.working');
   if (status === 409 && o.while === 'speaking') return count === null ? i18n.t('appCommon:desktopAction.ritual.speaking') : null;
-  if (status === 409 && o.error === 'switching') return i18n.t('appCommon:desktopAction.ritual.switching');
   if (status === 200) return count === null ? i18n.t('appCommon:desktopAction.ritual.nothingToPlay') : null;
   return i18n.t('appCommon:desktopAction.ritual.noResponse');
 }

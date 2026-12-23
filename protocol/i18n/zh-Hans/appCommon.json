@@ -52,7 +52,6 @@
     "ritual": {
       "working": "{{ta}}正在处理上一轮对话，请稍候",
       "speaking": "{{ta}}正在说话，请稍后再试",
-      "switching": "正在切换角色，请稍后再试",
       "nothingToPlay": "本次没有可播放的回应",
       "noResponse": "未能收到{{ta}}回应，请稍后再试"
     },

@@ -226,9 +226,6 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.character = self.characters.startup() if character is _DEFAULT_CHARACTER else character
         self.no_character = self.character is None
         self.character_voice_enabled = True
-        self.character_generation = 0
-        self.switch = None  # {switch_id, to, expires_at, mouth}, or None
-        self._committed = {}  # switch_id -> (clock time of its commit, the commit's 200 body)
         self._switch_lock = threading.RLock()
         self.mouth_factory = None  # character id -> Mouth; None while the mouth is off
         self.speech = None  # SpeechRelay to the ws TTS; None keeps lines text-only

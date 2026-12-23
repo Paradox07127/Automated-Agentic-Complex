@@ -1,6 +1,7 @@
 from urllib.parse import parse_qs, urlparse
 
 import c1
+from character_library import PackageError, package_failure
 
 
 def _pools_ok(pools):
@@ -16,18 +17,14 @@ class CharacterMixin:
         cid = body["id"]
         try:
             changed = self.server.set_character(cid)
-        except ValueError:
-            return self.json(400, {"error": "unknown_character"})
-        if changed is None:
-            return self.json(409, {"error": "switching"})
+        except (ValueError, FileNotFoundError) as error:
+            if not self.server.characters.registered(cid):
+                return self.json(400, {"error": "unknown_character"})
+            code, detail = package_failure(error)
+            if not isinstance(error, PackageError):
+                code = "missing_or_escaping_file" if isinstance(error, FileNotFoundError) else "invalid_persona_or_lore"
+            return self.json(400, {"error": code, **({"detail": detail} if detail else {})})
         return self.json(200, {"id": cid, "changed": changed})
-
-    def _switch(self, body):
-        path = urlparse(self.path).path
-        if path == "/character/prepare":
-            return self.json(*self.server.prepare_switch(body["id"]))
-        step = self.server.commit_switch if path == "/character/commit" else self.server.abort_switch
-        return self.json(*step(body["switch_id"]))
 
     def _character_state_history(self):
         query = parse_qs(urlparse(self.path).query)
@@ -154,7 +151,7 @@ class CharacterMixin:
         body = self.body()
         if not _pools_ok(body["motion_overrides"]["pools"]):
             return self.json(400, {"error": "invalid_motion_prefs"})
-        with self.server._switch_lock:  # a commit swaps her chooser under it
+        with self.server._switch_lock:  # a switch swaps her chooser under it
             if body["character_id"] != self.server.character:
                 return self.json(409, {"error": "character_changed"})
             reply = self.server.spatial.set_motion_prefs(body["action_switches"], body["motion_overrides"])

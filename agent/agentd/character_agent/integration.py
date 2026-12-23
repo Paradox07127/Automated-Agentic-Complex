@@ -755,7 +755,7 @@ class CharacterAgentController:
         phase, outcome = event.get('phase'), event.get('outcome')
         kind = 'task_failed' if phase == 'failed' or phase == 'completed' and outcome == 'failed' else \
             'task_verified' if phase == 'completed' and outcome == 'succeeded' else None
-        if kind is None or self.server.state is None or self.server.resetting or self.server.closing or self.server.switch:
+        if kind is None or self.server.state is None or self.server.resetting or self.server.closing:
             return
         with self._presentation_lock:
             if event['run_id'] in self._role_outcomes:
@@ -805,7 +805,7 @@ class CharacterAgentController:
             try:
                 def identity():
                     return (self.server.character, self.server.turn_generation, bool(self.server.resetting),
-                            bool(self.server.closing), bool(self.server.switch))
+                            bool(self.server.closing))
                 before = identity()
                 focus = None if any(before[2:]) else project(self.store, before[0])
                 if before != identity():

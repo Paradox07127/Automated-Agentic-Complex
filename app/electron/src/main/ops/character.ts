@@ -1081,7 +1081,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     },
     'character.switchTo': async ([id]) => {
       if (typeof id !== 'string' || id === '') throw new BridgeFailure('invalid_args', 'character id');
-      if (damaged.has(id)) return { ok: false, stage: 'prepare', reason: 'invalid_package' };
+      if (damaged.has(id)) return { ok: false, stage: null, reason: 'invalid_package' };
       const recovery = await ctx.library?.recoverRole?.(id);
       if (recovery != null) return recovery;
       if (!ctx.switcher) throw new BridgeFailure('unavailable', NOT_LINKED());
@@ -1089,7 +1089,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       switch (outcome.kind) {
         case 'switched': return { ok: true };
         case 'failed': return { ok: false, stage: outcome.stage, reason: outcome.reason, ...(outcome.detail !== undefined && { detail: outcome.detail }) };
-        case 'superseded': return { ok: false, stage: 'prepare', reason: 'superseded' };
+        case 'superseded': return { ok: false, stage: null, reason: 'superseded' };
         case 'noAvatar': throw new BridgeFailure('unavailable', NOT_LINKED());
       }
     },

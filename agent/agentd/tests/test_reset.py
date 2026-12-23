@@ -326,7 +326,7 @@ class ResetTest(unittest.TestCase):
             self.assertEqual(self.request("PUT", "/memory/paused", {"paused": True}), refused)
             switches = {"stay_in_place": True, "sit_window_top": True, "hold_window_edge": True}
             self.assertEqual(self.request("PUT", "/behavior/switches", switches), refused)
-            self.assertEqual(self.request("POST", "/character/prepare", {"id": "birch"}), refused)
+            self.assertEqual(self.request("POST", "/character", {"id": "birch"}), refused)
             self.assertEqual(self.request("GET", "/state")[0], 200)
             self.assertEqual(self.request("POST", "/reset", CONFIRM), (409, {"error": "resetting"}))
         finally:

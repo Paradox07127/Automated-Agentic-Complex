@@ -842,7 +842,7 @@ class ClauseIntentTest(FeedServerCase):
 
 
 class CharacterSwitchTest(FeedServerCase):
-    """Commit swaps persona and voice; an abort, a failure or the lease leave the old character."""
+    """A switch swaps persona and voice at once; one that fails leaves the old character."""
     say, request, lines_until_final = SayTest.say, SayTest.request, SayTest.lines_until_final
 
     def setUp(self):
@@ -851,68 +851,34 @@ class CharacterSwitchTest(FeedServerCase):
         self.server.speech = FakeRelay()
         self.server.speech.character, self.server.speech.language = "voice_a", "zh"
         self.server.mouth_factory = lambda cid: FakeMouth(["[intent:greet]哼。"])
-        self.now = [1760900000.0]
-        self.server.clock = lambda: self.now[0]
 
-    def prepare(self, body=None):
-        return self.request("POST", "/character/prepare", {"id": "birch"} if body is None else body)
+    def switch(self, cid="birch"):
+        return self.request("POST", "/character", {"id": cid})
 
-    def commit(self, switch_id):
-        return self.request("POST", "/character/commit", {"switch_id": switch_id})
-
-    def abort(self, switch_id):
-        return self.request("POST", "/character/abort", {"switch_id": switch_id})
-
-    def state(self):
-        return self.request("GET", "/state")[1]
-
-    def test_commit_swaps_persona_and_voice_once(self):
-        switch_id = self.prepare()[1]["switch_id"]
-        done = (200, {"id": "birch", "character_generation": 1})
-        self.assertEqual(self.commit(switch_id), done)
-        state = self.state()
-        self.assertEqual((state["character"], self.server.character_generation, state["switching"]),
-                         ("birch", 1, None))
+    def test_a_switch_swaps_persona_and_voice_and_a_repeat_changes_nothing(self):
+        self.assertEqual(self.switch(), (200, {"id": "birch", "changed": True}))
+        self.assertEqual(self.request("GET", "/state")[1]["character"], "birch")
         self.assertEqual((self.server.speech.character, self.server.speech.language), ("voice_b", "zh"))
-        self.assertEqual(self.say("静音"), (200, {"command": "mute"}))
         conn, response = self.open_feed()
         self.start_line("你好")
         events = self.lines_until_final(response)
         conn.close()
         self.assertEqual("".join(e["text_delta"] for e in events), "哼。")
-        self.assertEqual(self.commit(switch_id), done)  # a repeat changes nothing
-        self.assertEqual(self.server.character_generation, 1)
-        self.assertEqual(self.abort(switch_id), (409, {"error": "committed", "id": "birch"}))
-        self.now[0] += 61
-        self.assertEqual(self.commit(switch_id), (404, {"error": "unknown_switch"}))
-        self.assertEqual(self.abort(switch_id), (404, {"error": "unknown_switch"}))
+        self.assertEqual(self.switch(), (200, {"id": "birch", "changed": False}))
 
-    def test_the_lease_ends_a_forgotten_switch(self):
-        switch_id = self.prepare()[1]["switch_id"]
-        self.now[0] += 24.9
-        time.sleep(0.3)  # ticks run; the lease still holds
-        self.assertEqual(self.state()["switching"], {"to": "birch"})
-        self.now[0] += 0.2
-        self.assertTrue(support.wait_for(lambda: self.state()["switching"] is None, timeout=2.0))
-        self.assertEqual(self.say("静音"), (200, {"command": "mute"}))
-        self.assertEqual(self.commit(switch_id), (404, {"error": "unknown_switch"}))
-        self.assertEqual((self.state()["character"], self.server.character_generation), ("aster", 0))
-
-    def test_a_failed_commit_keeps_the_old_character_and_the_switch(self):
+    def test_a_failed_switch_keeps_the_old_character_and_the_next_one_goes_through(self):
         old = self.server.mouth
-        switch_id = self.prepare()[1]["switch_id"]
+        cut = self.server.turn_generation
+        self.assertEqual(self.switch("nobody"), (400, {"error": "unknown_character"}))
+        with unittest.mock.patch.object(characters.Repository, "load_card", side_effect=ValueError("card")):
+            self.assertEqual(self.switch(), (400, {"error": "invalid_persona_or_lore", "detail": "ValueError: card"}))
+        self.assertEqual(self.server.turn_generation, cut, "a character that does not load cuts nothing")
         with unittest.mock.patch.object(characters.Repository, "voice", side_effect=RuntimeError("voice")):
-            status, body = self.commit(switch_id)
-        self.assertEqual((status, body["error"]), (500, "commit_failed"))
-        state = self.state()
-        self.assertEqual((state["character"], self.server.character_generation, state["switching"]),
-                         ("aster", 0, {"to": "birch"}))
+            self.assertEqual(self.switch()[0], 500)
+        self.assertEqual((self.server.character, self.server.speech.character), ("aster", "voice_a"))
         self.assertIs(self.server.mouth, old)
-        self.assertEqual(self.server.speech.character, "voice_a")
-        self.assertEqual(self.abort(switch_id), (200, {}))
-        self.assertIsNone(self.state()["switching"])
         self.assertEqual(self.say("静音"), (200, {"command": "mute"}))
-        self.assertEqual(self.prepare()[0], 200)  # the next switch can open
+        self.assertEqual(self.switch()[0], 200)
 
 
 class SpeechStreamTest(FeedServerCase):

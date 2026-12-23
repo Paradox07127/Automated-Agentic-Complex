@@ -10,21 +10,6 @@
         "null"
       ]
     },
-    "switching": {
-      "type": [
-        "object",
-        "null"
-      ],
-      "properties": {
-        "to": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "to"
-      ],
-      "additionalProperties": false
-    },
     "turn_generation": {
       "type": "number"
     },
@@ -91,7 +76,6 @@
   "required": [
     "epoch",
     "character",
-    "switching",
     "turn_generation",
     "reply_language",
     "observation",
@@ -102,9 +86,6 @@
     {
       "epoch": 1793500000,
       "character": "voice_a",
-      "switching": {
-        "to": "si"
-      },
       "turn_generation": 0,
       "reply_language": "zh-Hans",
       "observation": {

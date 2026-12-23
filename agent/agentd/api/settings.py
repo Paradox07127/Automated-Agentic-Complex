@@ -122,7 +122,7 @@ class SettingsMixin:
     def _capabilities_put(self):
         body = self.body()
         character, caps = body["character_id"], body["capabilities"]
-        with self.server._switch_lock:  # a commit clears the capabilities under it
+        with self.server._switch_lock:  # a switch clears the capabilities under it
             if character != self.server.character:
                 return self.json(409, {"error": "character_changed"})
             self.server.spatial.set_capabilities(character, caps)

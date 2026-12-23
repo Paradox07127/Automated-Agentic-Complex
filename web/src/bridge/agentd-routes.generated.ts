@@ -10,7 +10,6 @@ export interface ContextBrowserPolicyResponse { enabled: boolean; text_enabled: 
 export interface StateResponse {
   epoch: number;
   character: string | null;
-  switching: { to: string } | null;
   turn_generation: number;
   reply_language: string | null;
   observation: { paused_until: string | null; quiet_until: string | null; meeting: boolean; off: boolean };
@@ -2961,15 +2960,6 @@ export interface ChatgptAuthResponse {
 /** protocol/C6-agentd-api/schemas/chatgpt-logout.json */
 export interface ChatgptLogoutResponse { revoked: boolean }
 
-/** protocol/C6-agentd-api/schemas/character-prepare.json */
-export interface CharacterPrepareResponse { switch_id: string; turn_generation: number }
-
-/** protocol/C6-agentd-api/schemas/character-commit.json */
-export interface CharacterCommitResponse { id: string; character_generation: number }
-
-/** protocol/C6-agentd-api/schemas/character-abort.json */
-export interface CharacterAbortResponse {  }
-
 /** protocol/C6-agentd-api/schemas/approval-decision.json */
 export interface ApprovalDecisionResponse { ok: true }
 
@@ -3616,9 +3606,6 @@ export interface AgentdResponses {
   'POST /model/chatgpt/cancel': ChatgptAuthResponse;
   'POST /model/chatgpt/select': ChatgptAuthResponse;
   'POST /model/chatgpt/logout': ChatgptLogoutResponse;
-  'POST /character/prepare': CharacterPrepareResponse;
-  'POST /character/commit': CharacterCommitResponse;
-  'POST /character/abort': CharacterAbortResponse;
   'POST /approvals/:request_id/decision': ApprovalDecisionResponse;
   'POST /sessions/:session_id/messages': SessionCommandResponse;
   'POST /sessions/:session_id/interrupt': SessionCommandResponse;
@@ -4223,9 +4210,6 @@ export type ModelRequestRequest = Record<string, unknown>;
 /** protocol/C6-agentd-api/schemas/model-chatgpt-request.json */
 export interface ModelChatgptRequestRequest { profile_id?: string | null }
 
-/** protocol/C6-agentd-api/schemas/character-switch-request.json */
-export interface CharacterSwitchRequestRequest { switch_id: string }
-
 /** protocol/C6-agentd-api/schemas/approval-decision-request.json */
 export interface ApprovalDecisionRequestRequest {
   decision: 'allow' | 'allow_session' | 'deny';
@@ -4667,9 +4651,6 @@ export interface AgentdRequests {
   'POST /model/chatgpt/cancel': ModelRequestRequest;
   'POST /model/chatgpt/select': ModelChatgptRequestRequest;
   'POST /model/chatgpt/logout': ModelChatgptRequestRequest;
-  'POST /character/prepare': CharacterRequestRequest;
-  'POST /character/commit': CharacterSwitchRequestRequest;
-  'POST /character/abort': CharacterSwitchRequestRequest;
   'POST /approvals/:request_id/decision': ApprovalDecisionRequestRequest;
   'POST /sessions/:session_id/messages': SessionMessageRequestRequest;
   'POST /memory/facts/:fact_id/confirm': MemoryFactVersionRequestRequest;

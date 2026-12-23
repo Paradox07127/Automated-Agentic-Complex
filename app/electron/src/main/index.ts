@@ -522,7 +522,10 @@ const supervisor = new AgentdSupervisor({
     }
     desktop?.agentd(state.kind === 'running');
     if (state.kind !== 'running') annotations.clear();
-    syncTalk(switcher.busy === true);
+    const talks = state.kind === 'running' && plan().has('pushToTalk');
+    pushToTalk?.agentd(talks);
+    hotkeys?.talk(talks && pushToTalk !== null);
+    desktop?.pushState();
     syncAttentionDemand();
     context?.agentd(state.kind === 'running' && plan().has('context'));
     live?.agentd(state.kind === 'running');
@@ -589,9 +592,9 @@ if (unloadable) hostLink.on((e) => { if (e.kind === 'character') unloadable.foll
 
 async function recoverRole(id: string, repaired = false, owner?: CharacterHold): Promise<RoleRecovery | null> {
   if (blockedStartup === null || (repaired && blockedStartup !== id)) return null;
-  if (!config.characters.some((c) => c.id === id)) return { ok: false, stage: 'prepare', reason: 'unknown_character' };
+  if (!config.characters.some((c) => c.id === id)) return { ok: false, stage: null, reason: 'unknown_character' };
   const hold = owner ?? switcher.hold();
-  if (!hold || !switcher.ownsHold(hold)) return { ok: false, stage: 'prepare', reason: 'busy' };
+  if (!hold || !switcher.ownsHold(hold)) return { ok: false, stage: null, reason: 'busy' };
   try {
     return await activateRole(id, config, startupTool(config), () => {
       blockedStartup = null;
@@ -600,7 +603,7 @@ async function recoverRole(id: string, repaired = false, owner?: CharacterHold):
     });
   } catch (error) {
     companionLog(`character recovery ${id}: ${errorText(error)}`);
-    return { ok: false, stage: 'prepare', reason: 'load_failed' };
+    return { ok: false, stage: null, reason: 'load_failed' };
   } finally {
     if (!owner) hold.release();
   }
@@ -641,16 +644,9 @@ switcher.onChange = (view) => {
   runtime.set({ character: view, ...(!view.switching && genderOf(view.current)) });
   titleOverlay.view(view);
   if (danceOn({ config: { path: configPath } })) void mmdSync?.sync.follow(view.current);
-  syncTalk(view.switching);
+  desktop?.pushState();
   menus.refreshIcon();
 };
-/** No 按住说话 while the character switches. The panels' voice mark follows it. */
-function syncTalk(switching: boolean): void {
-  const on = agentdState.kind === 'running' && !switching && plan().has('pushToTalk');
-  pushToTalk?.agentd(on);
-  hotkeys?.talk(on && pushToTalk !== null);
-  desktop?.pushState();
-}
 const store = new AgentStore(runtimePath, undefined, companionLog, (connection) => runtime.set({ connection }));
 store.subscribe((e) => {
   if (e.event === 'speech_failed') return desktop?.source.speechFailed(e.data);

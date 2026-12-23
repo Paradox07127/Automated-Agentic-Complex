@@ -20,7 +20,6 @@ const REASONS = [
   'invalid_approval',
   'approval_expired',
   'not_implemented',
-  'switching',
   // The say route's command refusals (turns.py _run_command): nothing changed elsewhere.
   'no_pending_approval',
   'ambiguous_approval',

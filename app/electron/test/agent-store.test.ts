@@ -149,14 +149,12 @@ test('the feed reconnects after the stream ends and resumes from the last event 
   });
 });
 
-test('a request agentd never answers fails after the idle timeout, so a switch commit or abort ends as failed', { timeout: 10_000 }, async () => {
+test('a request agentd never answers fails after the idle timeout, so a switch ends as failed', { timeout: 10_000 }, async () => {
   await agentd(() => {}, async (runtime) => {
     const client = new AgentdClient(runtime, 0.3);
     const started = Date.now();
     await assert.rejects(client.request('POST', '/speech/cancel', {}), /timed out/);
     assert.ok(Date.now() - started < 2000, `${Date.now() - started} ms`);
-    const ports = agentdSwitchPorts(client);
-    assert.equal((await ports.commit('sw-1')).kind, 'failed');
-    assert.equal((await ports.abort('sw-1')).kind, 'failed');
+    assert.equal((await agentdSwitchPorts(client).setAgentdCharacter('b')).kind, 'failed');
   });
 });

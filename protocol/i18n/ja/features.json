@@ -425,7 +425,6 @@
       "last_in_section": "区分ごとに少なくとも 1 つ残す必要があります"
     },
     "switchStage": {
-      "prepare": "アンロード",
       "avatar": "リソース読み込み",
       "commit": "準備完了"
     },

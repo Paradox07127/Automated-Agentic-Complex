@@ -34,14 +34,14 @@ export async function blockedStartupRole(c: StartupConfig, selected: string, run
   }
 }
 
-export type RoleRecovery = { ok: true } | { ok: false; stage: 'prepare'; reason: string };
+export type RoleRecovery = { ok: true } | { ok: false; stage: null; reason: string };
 
 /** Remembers `id` and has `restart` start agentd and the renderer again, which launch as the last character. */
 export async function activateRole(id: string, c: StartupConfig & Pick<Config, 'supportDir'>, run: RunCharacterTool,
   restart: () => void): Promise<RoleRecovery> {
-  if (!await verifyStartupRole(c, id, run)) return { ok: false, stage: 'prepare', reason: 'invalid_package' };
+  if (!await verifyStartupRole(c, id, run)) return { ok: false, stage: null, reason: 'invalid_package' };
   saveLastCharacter(c.supportDir, id);
-  if (lastCharacter(c.supportDir) !== id) return { ok: false, stage: 'prepare', reason: 'load_failed' };
+  if (lastCharacter(c.supportDir) !== id) return { ok: false, stage: null, reason: 'load_failed' };
   restart();
   return { ok: true };
 }

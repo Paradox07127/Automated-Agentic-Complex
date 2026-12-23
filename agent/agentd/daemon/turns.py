@@ -75,8 +75,6 @@ class TurnsMixin:
         """voice_timing is in Unix ms. read_url: the page whose site this turn's web_fetch reads without asking."""
         if self.closing:
             return 503, {"error": "shutting_down"}
-        if self.switch is not None:
-            return 409, {"error": "switching"}
         command = None if resume_run_id or reply_to and reply_to["kind"] == "turn" else parse_command(text, names=self.characters.names())
         if command is not None:
             if command["action"] == "deny" and not self.broker.pending():
@@ -115,8 +113,6 @@ class TurnsMixin:
             with self._switch_lock:
                 if self.closing:
                     return 503, {"error": "shutting_down"}
-                if self.switch is not None:
-                    return 409, {"error": "switching"}
                 if conversation_id and conversation_id != self.history.conversations.active:
                     return 409, {"error": "conversation_not_active"}
                 side = resume_run_id is None and expected_outputs is None and self.character_agent.busy()
@@ -192,8 +188,6 @@ class TurnsMixin:
             self.user_now.user_turn(lambda: cancel in self._live_lines)
             return 202, {"line_id": line_id, "generation": generation, "trace_id": trace["trace_id"], **body}
         with self._switch_lock:
-            if self.switch is not None:
-                return 409, {"error": "switching"}
             if conversation_id and conversation_id != self.history.conversations.active:
                 return 409, {"error": "conversation_not_active"}
             return self._run_command(command)

@@ -11,9 +11,6 @@ import test_server as helpers
 
 class CatalogSwitchTest(helpers.FeedServerCase):
     request = helpers.SayTest.request
-    prepare = helpers.CharacterSwitchTest.prepare
-    commit = helpers.CharacterSwitchTest.commit
-    abort = helpers.CharacterSwitchTest.abort
     def setUp(self):
         super().setUp()
         self.server.mouth = helpers.FakeMouth(["[intent:greet]嗯。"])
@@ -27,9 +24,7 @@ class CatalogSwitchTest(helpers.FeedServerCase):
         self.server.characters = Repository(library.root / "current.json")
 
     def test_catalog_silent_switch_keeps_text_and_never_uses_previous_voice(self):
-        status, prepared = self.prepare({"id": "third"})
-        self.assertEqual(status, 200)
-        self.assertEqual(self.commit(prepared["switch_id"])[0], 200)
+        self.server.set_character("third")
         self.assertEqual(self.server.character, "third")
         self.assertTrue(self.server._text_only("text"))
         self.assertFalse(self.server.character_voice_enabled)

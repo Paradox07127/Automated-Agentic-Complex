@@ -48,7 +48,7 @@
     "confirm": "切换",
     "cancel": "暂不切换",
     "first": "资源加载完成后启用 {{name}}。",
-    "swap": "{{current}} 将先退出桌面显示，资源加载完成后显示 {{name}}。{{name}} 显示前暂不接收输入。",
+    "swap": "{{name}} 的资源加载完成后接替 {{current}}。在此之前 {{current}} 照常显示和说话。",
     "tasks_other": "{{swap}}当前有 {{count}} 个任务正在运行（{{titles}}），任务不会中断。",
     "titleJoin": "、",
     "tasksUnread": "{{swap}}未能读取任务列表。"
@@ -293,7 +293,7 @@
   },
   "shared": {
     "notRunning": "角色未运行",
-    "switchLock": "切换中 │ 输入暂停",
+    "switchLock": "切换中",
     "importFailed": "导入未完成：{{reason}}"
   },
   "importPane": {
@@ -500,7 +500,7 @@
     "switchAway": "换回别的角色",
     "reimportHint": "请选一个新的角色包文件：选原来那个文件会被当作已装好而跳过，角色仍然载不进去",
     "switching": "正在切换至 {{name}}",
-    "inputPaused": "输入暂停",
+    "inputPaused": "加载资源",
     "still": "当前仍为 {{name}}",
     "switchFailed": "未能切换至 {{name}}",
     "stoppedHere": "中止于此步骤",
