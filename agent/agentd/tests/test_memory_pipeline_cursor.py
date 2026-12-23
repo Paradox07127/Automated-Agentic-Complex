@@ -106,7 +106,8 @@ class MemoryCursorTests(unittest.TestCase):
         read_day=self.pipeline.day_sources
         def cleared_day(day):
             selected=read_day(day);self.server.history_generation+=1;return selected
-        self.pipeline.clock=lambda:time.time()+86400
+        # The source is 660 s old and a day is due 4 h into the next: this clock makes the source's own day the one read.
+        self.pipeline.clock=lambda:time.time()-660+28*3600
         with patch.object(self.pipeline,'sources',lambda:[]),patch.object(self.pipeline,'day_sources',cleared_day):
             with self.assertRaisesRegex(ValueError,'semantic_cancelled'):self.pipeline.run_day()
         self.assertEqual(len(self.sessions),0)
