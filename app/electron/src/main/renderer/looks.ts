@@ -54,6 +54,7 @@ export function linkSwitchPorts(o: {
       saveLastCharacter(o.supportDir, id);
       return lastCharacter(o.supportDir) === id;
     },
+    remembered: () => lastCharacter(o.supportDir) ?? null,
     log: (line) => o.log(`AVATAR ${line}`),
     record: (e) => recordError(o.supportDir, e),
   };

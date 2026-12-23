@@ -35,6 +35,8 @@ export interface SwitchPorts {
   passOver(id: string, failure: Failure, byAgentd: boolean): string;
   /** The next renderer and agentd launch as `id`. */
   persist(id: string): boolean;
+  /** The one persisted last, null before the first. */
+  remembered(): string | null;
   /** False for a text-only character: no renderer runs for it. */
   renderable(id: string): boolean;
   known(id: string): boolean;
@@ -228,9 +230,9 @@ export class CharacterSwitch {
     const known = this.failure?.target === id;
     if (known && !byAgentd) return;
     const next = this.ports.passOver(id, failure, byAgentd);
-    if (next === id || (next === '' && !byAgentd)) return;
+    if (next === id) return;
     if (next !== '' && byAgentd) this.ports.restartAgentd();
-    if (!known && !this.busy && (this.current === null || this.current === id)) {
+    if ((next !== '' || byAgentd) && !known && !this.busy && (this.current === null || this.current === id)) {
       this.emptied();
       this.ports.restartAvatar(next);
     }
@@ -297,6 +299,7 @@ export class CharacterSwitch {
   /** The renderer shows `x` first: until she stands, and when she does not, agentd speaks as `o`. */
   private async run(o: string, x: string): Promise<void> {
     this.change({ failure: null });
+    const kept = this.ports.remembered() ?? o; // another than `o` while `o` stands in for her
     // A text-only character has no renderer to answer.
     let relaunched = !this.ports.renderable(o) || !this.ports.renderable(x), failure: Failure | null = null;
     if (!relaunched) {
@@ -310,7 +313,7 @@ export class CharacterSwitch {
     if (failure !== null) {
       this.ports.log(`character switch ${o} -> ${x} failed on the avatar: ${failureText(failure)}`);
       this.failed(o, x, 'avatar', failure);
-      if (relaunched && failure.code !== 'role_not_saved') this.goBack(o);
+      if (relaunched && failure.code !== 'role_not_saved') this.goBack(o, kept);
       return;
     }
     if (this.ports.agentdRunning()) {
@@ -318,7 +321,7 @@ export class CharacterSwitch {
       // agentd does not load her package: no later try will either.
       if (result.kind === 'rejected' && result.status === 400) {
         this.failed(o, x, 'commit', failureFrom(result));
-        return relaunched ? this.goBack(o) : this.restore(o);
+        return relaunched ? this.goBack(o, kept) : this.restore(o);
       }
     }
     this.change({ current: x });
@@ -340,9 +343,9 @@ export class CharacterSwitch {
     return failure;
   }
 
-  /** The renderer restarts as `o`. */
-  private goBack(o: string): void {
-    this.ports.persist(o);
+  /** The renderer restarts as `o`, and `kept` is remembered again. */
+  private goBack(o: string, kept: string): void {
+    this.ports.persist(kept);
     this.change({ shown: o });
     this.ports.restartAvatar(o);
   }
@@ -394,7 +397,7 @@ export class CharacterSwitch {
     const reply = await this.show(o);
     if (reply.kind === 'changed') return;
     this.ports.log(`character restore to ${o} failed: ${reply.reason}; restarting the avatar`);
-    this.goBack(o);
+    this.goBack(o, this.ports.remembered() ?? o);
   }
 
   /** Sends `set_character` and waits for the link's answer (reply, timeout or a lost connection). */

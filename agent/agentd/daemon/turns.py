@@ -111,6 +111,9 @@ class TurnsMixin:
             explicit_scope = scope_id is not None or resume_run_id is not None
             scope_id = (scope_id or self.character_agent.settings.snapshot().get("scope_id")) if remember and plugins.on("personal_agent") else None
             with self._switch_lock:
+                if self._switching:  # the new character answers, in her own conversation
+                    self._switched.wait_for(lambda: not self._switching)
+                    conversation_id = None
                 if self.closing:
                     return 503, {"error": "shutting_down"}
                 if conversation_id and conversation_id != self.history.conversations.active:
@@ -269,7 +272,7 @@ class TurnsMixin:
                    conversation_id=None, resume_run_id=None, scripted=None, on_voiced=None):
         """Callers check busy() first. material: observed text for this line's live context only; history never keeps it."""
         with self._switch_lock:
-            if self.closing or self.resetting or self.spatial.dancing():
+            if self.closing or self.resetting or self._switching or self.spatial.dancing():
                 return False
             with self._feedback_lock:
                 if source == "proactive":

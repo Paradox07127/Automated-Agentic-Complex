@@ -9,7 +9,7 @@ function setup(over: Partial<SwitchPorts> = {}) {
   const sw = new CharacterSwitch({
     agentdRunning: () => true,
     setAgentdCharacter: async (id) => { now.agentd = id; return { kind: 'changed', changed: true }; },
-    readAgentd: async () => null, setCharacter: () => false, restartAvatar: (id) => { now.renderer = id; }, persist: (id) => { now.saved = id; return true; },
+    readAgentd: async () => null, setCharacter: () => false, restartAvatar: (id) => { now.renderer = id; }, persist: (id) => { now.saved = id; return true; }, remembered: () => now.saved,
     restartAgentd: () => {}, passOver: (id) => id, renderable: () => true, known: () => true, log: () => {}, record: () => {}, ...over,
   });
   return { sw, now };
@@ -50,6 +50,19 @@ test('a choice that cannot be remembered starts nothing and says so', async () =
   sw.avatar({ kind: 'current', id: 'a' });
   assert.deepEqual(await sw.switchOutcome('b'), { kind: 'failed', stage: 'avatar', reason: 'role_not_saved' });
   assert.deepEqual([sw.current, started], ['a', 0]);
+});
+
+test('a choice that fails while a stand-in shows leaves the remembered one', async () => {
+  const { sw, now } = setup({ passOver: () => 's' });
+  now.saved = 'd';
+  sw.avatar({ kind: 'current', id: 's', fallback: { requested: 'd', code: 'pack_rejected' } });
+  sw.agentdReported('s');
+  await settle(20);
+  const outcome = sw.switchOutcome('x');
+  await settle(20);
+  sw.avatar({ kind: 'failed', id: 'x', reason: 'load_failed' });
+  assert.equal((await outcome).kind, 'failed');
+  assert.deepEqual([now.saved, now.renderer], ['d', 's']);
 });
 
 test('a package operation keeps every other choice out until it ends, and a character agentd does not load goes back to the one before', async () => {
@@ -106,6 +119,7 @@ test('a start character that does not load gives way to one that does, whoever f
     // Without another one she is taken off the screen when agentd has no one to speak as; a renderer that failed shows nothing already.
     assert.deepEqual(started, byAgentd ? (others === '' ? ['renderer '] : ['agentd', 'renderer b']) : others === '' ? [] : ['renderer b']);
     assert.equal(now.saved, null);
+    assert.equal(sw.view.failure?.target, 'a');
     if (others === '') continue;
     await sw.agentdReady();
     sw.avatar({ kind: 'current', id: 'b' });

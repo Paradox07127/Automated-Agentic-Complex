@@ -61,18 +61,25 @@ class CharacterSwitchMixin:
     def set_character(self, cid):
         """ValueError or FileNotFoundError for a character that does not load, before anything is cancelled; whether she changed."""
         self.characters.load_card(cid)
-        with self._switch_lock:
+        with self._switched:
+            self._switched.wait_for(lambda: not self._switching)
             if cid == self.character:
                 return False
             mouth = self._new_mouth(cid)
             self._switch_cut()
-        with self._mouth_cv:
-            self._mouth_cv.wait_for(lambda: self._streaming_lines == 0)
-        with self._mouth_lock:
-            with self._switch_lock:
-                for line in tuple(self._live_lines):
-                    line.set()
-                self._swap_held(cid, mouth)
+            self._switching = True  # no line starts until she stands
+        try:
+            with self._mouth_cv:
+                self._mouth_cv.wait_for(lambda: self._streaming_lines == 0)
+            with self._mouth_lock:
+                with self._switch_lock:
+                    for line in tuple(self._live_lines):
+                        line.set()
+                    self._swap_held(cid, mouth)
+        finally:
+            with self._switched:
+                self._switching = False
+                self._switched.notify_all()
         if self.thoughts is not None:
             self.thoughts.forget()
         self._follow_voice()

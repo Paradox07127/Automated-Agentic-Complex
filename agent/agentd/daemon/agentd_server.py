@@ -208,6 +208,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.not_loaded = None  # Repository.refusal of the character to start with
         self.character_voice_enabled = True
         self._switch_lock = threading.RLock()  # a switch, the claim of a line, the pending gift
+        self._switched, self._switching = threading.Condition(self._switch_lock), False
         self.mouth_factory = None  # character id -> Mouth; None while the mouth is off
         self.speech = None  # SpeechRelay to the ws TTS; None keeps lines text-only
         self.attention = attention

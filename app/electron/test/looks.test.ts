@@ -186,7 +186,7 @@ test('her start neither sends nor drops stored mod settings, also of an outfit h
 test('one switch runs at a time; of the choices made meanwhile only the last follows', async () => {
   const sent: string[] = [];
   const sw = new CharacterSwitch({ agentdRunning: () => true, setAgentdCharacter: async () => ({ kind: 'changed', changed: true }),
-    readAgentd: async () => ({ character: 'a' }), setCharacter: (id: string) => (sent.push(id), true), persist: () => true, renderable: () => true, known: () => true,
+    readAgentd: async () => ({ character: 'a' }), setCharacter: (id: string) => (sent.push(id), true), persist: () => true, remembered: () => null, renderable: () => true, known: () => true,
     log: () => {} } as unknown as SwitchPorts);
   sw.avatar({ kind: 'current', id: 'a' });
   for (const id of ['b', 'c', 'd']) sw.select(id);

@@ -925,6 +925,22 @@ class CharacterSwitchTest(FeedServerCase):
         self.assertEqual("".join(e["text_delta"] for e in events), "哼。")
         self.assertEqual(self.switch(), (200, {"id": "birch", "changed": False}))
 
+    def test_a_message_sent_while_she_switches_waits_for_the_new_character(self):
+        cut, cut_done, said = self.server._switch_cut, threading.Event(), []
+        def cutting():
+            cut()
+            with self.server._mouth_cv: self.server._streaming_lines += 1  # the line cut, which ends in a moment
+            cut_done.set()
+        conn, response = self.open_feed()
+        with unittest.mock.patch.object(self.server, "_switch_cut", cutting):
+            switching = threading.Thread(target=self.switch); switching.start(); cut_done.wait(5)
+            saying = threading.Thread(target=lambda: said.append(self.say("你好")[0])); saying.start()
+            time.sleep(0.2)
+            with self.server._mouth_cv: self.server._streaming_lines -= 1; self.server._mouth_cv.notify_all()
+            switching.join(5); saying.join(5)
+        events = self.lines_until_final(response); conn.close()
+        self.assertEqual((said, "".join(e["text_delta"] for e in events)), ([202], "哼。"))
+
     def test_a_failed_switch_keeps_the_old_character_and_the_next_one_goes_through(self):
         old = self.server.mouth
         cut = self.server.turn_generation
