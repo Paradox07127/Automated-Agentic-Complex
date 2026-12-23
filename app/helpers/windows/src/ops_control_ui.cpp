@@ -1456,7 +1456,7 @@ Outcome control_act(const json::Value& params) {
         }
         // Refused with nothing sent: the user goes on where they were.
         if (!out->ok && !request->committed && was != snapshot->target.hwnd && in_front(snapshot->target) &&
-            IsWindowVisible(was)) {
+            IsWindowVisible(was) && !win32::is_cloaked(was)) {
             give_back(was, focus);
         }
     }
