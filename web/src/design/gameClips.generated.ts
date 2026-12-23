@@ -22,7 +22,7 @@ export interface GameClip {
   tracks: readonly GameTrack[];
 }
 
-export type GameClipId = "watchIn" | "watchOut" | "watchLoop" | "keyboardBtnHover" | "quickmenuIn" | "missionIn" | "missionOut" | "missionCellIn" | "missionTrackLoop" | "missionInfoIn" | "snsBasicIn" | "snsFriendIn" | "snsFriendOut" | "snsCellIn" | "snsCellSelectIn" | "snsDialogChange" | "snsEmptyIn" | "prtsOut" | "prtsCardHover" | "wikiGroupIn" | "wikiCellIn" | "wikiItemIn" | "settingIn" | "settingOut" | "settingChange" | "toggleToLeft" | "toggleToRight" | "charInfoIn" | "charInfoOut" | "charBasicIn" | "charBasicSwitch" | "charListIn" | "charMenuSelectIn" | "charMenuSelectOut" | "charRightIn" | "charRightOut" | "charGyroOut" | "charListNewIn" | "charListNewOut" | "charRowIn" | "guideMediaIn" | "guideMediaOut" | "popupIn" | "popupOut" | "toastIn" | "toastOut" | "tabSelectIn" | "tabSelectOut" | "mailIn" | "mailOut" | "mailContentIn" | "mailCellIn";
+export type GameClipId = "watchIn" | "watchOut" | "watchLoop" | "keyboardBtnHover" | "quickmenuIn" | "missionIn" | "missionOut" | "missionCellIn" | "missionTrackLoop" | "missionInfoIn" | "snsBasicIn" | "snsFriendIn" | "snsFriendOut" | "snsCellIn" | "snsCellSelectIn" | "snsDialogChange" | "snsSideIn" | "snsEmptyIn" | "prtsOut" | "prtsCardHover" | "wikiGroupIn" | "wikiCellIn" | "wikiItemIn" | "settingIn" | "settingOut" | "settingChange" | "toggleToLeft" | "toggleToRight" | "charInfoIn" | "charInfoOut" | "charBasicIn" | "charBasicSwitch" | "charListIn" | "charMenuSelectIn" | "charMenuSelectOut" | "charRightIn" | "charRightOut" | "charGyroOut" | "charListNewIn" | "charListNewOut" | "charRowIn" | "guideMediaIn" | "guideMediaOut" | "popupIn" | "popupOut" | "toastIn" | "toastOut" | "tabSelectIn" | "tabSelectOut" | "mailIn" | "mailOut" | "mailContentIn" | "mailCellIn";
 
 export const gameClips: Record<GameClipId, GameClip> = {
   watchIn: {
@@ -1650,6 +1650,76 @@ export const gameClips: Record<GameClipId, GameClip> = {
       ] },
       { key: "messages", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 1, value: 1, easing: "linear" },
+      ] },
+    ],
+  },
+  snsSideIn: {
+    duration: 583.3, loop: false,
+    tracks: [
+      { key: "sideArrow", property: "opacity", keyframes: [
+        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.37145, value: 1, easing: "linear" },
+        { offset: 1, value: 1, easing: "linear" },
+      ] },
+      { key: "sideArrow", property: "translate", keyframes: [
+        { offset: 0, value: "5px 6.5px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
+        { offset: 0.37145, value: "0px 0px", easing: "linear" },
+        { offset: 1, value: "0px 0px", easing: "linear" },
+      ] },
+      { key: "sideBlock", property: "opacity", keyframes: [
+        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.05715, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.11429, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.17144, value: 1, easing: "linear" },
+        { offset: 1, value: 1, easing: "linear" },
+      ] },
+      { key: "sideCheck1", property: "opacity", keyframes: [
+        { offset: 0, value: 0, easing: "linear" },
+        { offset: 0.05715, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.11429, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.17144, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.22858, value: 1, easing: "linear" },
+        { offset: 1, value: 1, easing: "linear" },
+      ] },
+      { key: "sideCheck2", property: "opacity", keyframes: [
+        { offset: 0, value: 0, easing: "linear" },
+        { offset: 0.14286, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.20001, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.25716, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.3143, value: 1, easing: "linear" },
+        { offset: 1, value: 1, easing: "linear" },
+      ] },
+      { key: "sideCheck3", property: "opacity", keyframes: [
+        { offset: 0, value: 0, easing: "linear" },
+        { offset: 0.22858, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.28573, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.34288, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.40002, value: 1, easing: "linear" },
+        { offset: 1, value: 1, easing: "linear" },
+      ] },
+      { key: "sideFigures", property: "opacity", keyframes: [
+        { offset: 0, value: 0, easing: "linear" },
+        { offset: 0.08572, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.65718, value: 1, easing: "linear" },
+        { offset: 1, value: 1, easing: "linear" },
+      ] },
+      { key: "sideFigures", property: "translate", keyframes: [
+        { offset: 0, value: "14px 0px", easing: "linear" },
+        { offset: 0.08572, value: "14px 0px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
+        { offset: 0.65718, value: "0px 0px", easing: "linear" },
+        { offset: 1, value: "0px 0px", easing: "linear" },
+      ] },
+      { key: "sideName", property: "opacity", keyframes: [
+        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.34288, value: 1, easing: "linear" },
+        { offset: 1, value: 1, easing: "linear" },
+      ] },
+      { key: "sideTab", property: "opacity", keyframes: [
+        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.05715, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.11429, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.17144, value: 1, easing: "linear" },
         { offset: 1, value: 1, easing: "linear" },
       ] },
     ],

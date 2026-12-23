@@ -61,7 +61,7 @@ interface CommState {
   closed: readonly string[];
   /** Her main lines with words a newer main bar took the place of, oldest first: several can go within one render. */
   before: readonly Bar[];
-  /** Conversations the user deleted, last last: the talk and the 通讯窗 log drop their lines too. */
+  /** Conversations the user deleted, last last: the talk drops their lines too. */
   deleted: readonly string[];
 }
 

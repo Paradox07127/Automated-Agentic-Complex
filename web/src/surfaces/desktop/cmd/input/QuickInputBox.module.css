@@ -1,4 +1,4 @@
-/* The capsule or the comm row, then what failed under it; the error bars carry `data-theme="dark"`. */
+/* The capsule or the talk window's row, then what failed under it; the error bars carry `data-theme="dark"`. */
 .box {
   position: relative;
   display: flex;
@@ -7,7 +7,7 @@
   animation: hud-in var(--ef-dur-g-panel-in) var(--ef-ease-g-enter);
 }
 
-.box[data-kind='comm'] {
+.box[data-kind='row'] {
   width: 100%;
   animation: none;
 }
@@ -17,7 +17,7 @@
   margin-bottom: var(--ef-sp-16);
 }
 
-/* The input, and 结束 beside it in the 通讯窗. */
+/* The input, and 结束 beside it in the talk window. */
 .row {
   display: flex;
   gap: var(--ef-sp-8);

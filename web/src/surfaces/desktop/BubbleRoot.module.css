@@ -34,10 +34,10 @@
   justify-content: flex-end;
 }
 
-/* The talk float, the long reply and the 通讯窗 drag by their title bar and have no tail: the same inset all round. */
-.root:is([data-mode='comm'], [data-mode='talk'], [data-mode='long']) {
+/* The talk window has no tail; the short lines under its plate reach 24 px down. */
+.root:is([data-mode='talk'], [data-mode='long']) {
   --pad-top: var(--pad-x);
-  --pad-bottom: var(--pad-x);
+  --pad-bottom: 26px;
 }
 
 /* Light: the faint ink turns the light theme's. */
@@ -54,7 +54,7 @@
   padding-bottom: var(--ef-sp-24);
 }
 
-/* 快速输入 in the 通讯窗's input row. */
+/* 快速输入 in the talk window's input row. */
 .root [data-slot='input'] {
   text-shadow: none;
 }

@@ -360,7 +360,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### `bubble`
 
-- Does: the bubble beside her head: the approval paper card, her line or thought, and the notice strip (reminder, failure, result, usage, voice hint). It shows one notice at a time, by rank. Quick input opens as the 通讯窗 (comm window). The bubble also draws the stack cards `AvatarLoading` and `VoiceHint`.
+- Does: the bubble beside her head: the approval paper card, her line or thought, and the notice strip (reminder, failure, result, usage, voice hint). It shows one thing at a time, by rank. One component, `bubble/Talk.tsx`, draws what she says: a short line is the small bubble, and a passage, a second line or a reply opens the same element out into the chat panel; the talk's record is `bubble/useTalkLog.ts`, and the panel's parts are `ui/game/CommFloat`. Quick input opens in the same place. The bubble also draws the stack cards `AvatarLoading` and `VoiceHint`.
 - Entry: `stack.html#/bubble`, `BubbleRoot.tsx`; subdirectory `bubble/`.
 - Data: agentd `/desktop/inbox/unread`, `/feed`, `/turn/cancel`, `/feedback`, `/say`, `/agent/scopes`, `/character/runtime`, `POST /commitments/:id/seen` (when a reminder card closes); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`); bridge `desktop.onCommand`, `desktop.say`, `desktop.action`, `feed.subscribe`, `stack.collapse`, `window.releaseKey`, `window.openMain`, `avatar.stopSpeech`, `character.list`; localStorage `ef.bubble.shownThoughts` (`bubble/shownThoughts.ts`); `data/reminders`.
 - Tests: unit `comm-reducer`, `quick-input-voice`, `selection-actions`; e2e `bubble`, `command-ring`, `shell-appearance`, `desktop-panels`.
@@ -437,7 +437,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### Shared code
 
-- Does: code that the desktop panels share: `hooks/` (such as `useAnchor`, `useDesktopState`, `usePresence`, `useRegions`, `useContentSize`), `tags/`, `comm/` (`commReducer`, `useComm` and `Subtitle` of the comm window), `DeskPanel`, `TaskTrack`, `inkBrush.ts`, `resizeLayout.ts`, `reason.ts`.
+- Does: code that the desktop panels share: `hooks/` (such as `useAnchor`, `useDesktopState`, `usePresence`, `useRegions`, `useContentSize`), `tags/`, `comm/` (`commReducer`, `useComm` and `Subtitle` of what she says), `DeskPanel`, `TaskTrack`, `inkBrush.ts`, `resizeLayout.ts`, `reason.ts`.
 - Entry: none; each `*Root.tsx` imports it.
 - Data: it does not call agentd directly. `hooks/usePresence.ts` takes the `/desktop/presence` that native forwards (bridge `desktop.onPresence`), and `TaskTrack.tsx` and `comm/useComm.ts` take `/feed` (bridge `feed.subscribe`); bridge `window.onAnchor`, `window.setInteractiveRegions`, `window.setContentSize`, `window.openMain`, `desktop.onState`, `desktop.onPresence`, `desktop.onCommand`, `feed.subscribe`; `data/runtimeSnapshot`.
 - Tests: unit `use-regions`, `ink-brush`; e2e `desktop-panels` checks the interactive regions and the content size.

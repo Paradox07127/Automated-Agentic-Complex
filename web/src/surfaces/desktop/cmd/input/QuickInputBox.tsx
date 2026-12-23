@@ -14,8 +14,8 @@ export type SayFailure = Extract<SayResult, { ok: false }>;
 interface QuickInputBoxProps {
   /** Character name, in the placeholder and the field's name. */
   role: string;
-  /** capsule: nothing said yet; comm: the 通讯窗's input row. */
-  kind: 'capsule' | 'comm';
+  /** capsule: nothing said yet; row: the talk window's input row. */
+  kind: 'capsule' | 'row';
   text: string;
   field: RefObject<HTMLTextAreaElement | null>;
   onText: (t: string) => void;
@@ -41,7 +41,7 @@ interface QuickInputBoxProps {
   autoFocus?: boolean;
   onSend: (r: SayRequest) => void;
   onClose: () => void;
-  /** 结束 in the 通讯窗's input row: the talk ends, and the next open is the capsule. */
+  /** 结束 in the talk window's input row: the talk ends, and the next open is the capsule. */
   onEnd?: () => void;
   /** 重启后台服务 runs: its key waits and says so. */
   restarting?: boolean;
@@ -103,28 +103,28 @@ export function QuickInputBox(p: QuickInputBoxProps) {
   };
 
   const err = p.error;
-  const comm = p.kind === 'comm';
+  const inRow = p.kind === 'row';
   const field = (
     <InputCapsule
-      size={comm ? 'sm' : 'lg'}
+      size={inRow ? 'sm' : 'lg'}
       textareaRef={p.field}
       rows={rows}
       value={p.text}
       readOnly={p.sending}
-      placeholder={comm ? t('quickInput.replyPlaceholder') : t('quickInput.placeholder')}
+      placeholder={inRow ? t('quickInput.replyPlaceholder') : t('quickInput.placeholder')}
       label={t('quickInput.fieldLabel', { name: p.role })}
       failed={err != null}
       onChange={p.onText}
       onKeyDown={onKey}
       keys={
-        comm ? null : (
+        inRow ? null : (
           <>
             {p.voice && <IconBtn icon="mic" shape="disc" label={p.voice.live ? t('dock.talkTapDraft') : t('shared.voiceInput')} pressed={p.voice.live} onClick={p.voice.onToggle} />}
             {onAttach && <IconBtn icon="g-window" shape="disc" label={t('quickInput.attachWindow')} pressed={p.attach} onClick={() => onAttach(!p.attach)} />}
           </>
         )
       }
-      send={comm ? undefined : { label: t('quickInput.sendMessage'), disabled: !said || p.sending, onSend: press }}
+      send={inRow ? undefined : { label: t('quickInput.sendMessage'), disabled: !said || p.sending, onSend: press }}
     />
   );
   return (
@@ -139,7 +139,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
         ) : (
           field
         )}
-        {comm && (
+        {inRow && (
           <Btn size="sm" tail="close" onClick={p.onEnd}>
             {t('quickInput.end')}
           </Btn>

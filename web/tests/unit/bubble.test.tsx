@@ -34,7 +34,9 @@ function mount(answers?: Parameters<typeof desktopHarness>[1]) {
 const said = (text: string) => screen.queryByText(text, { ignore: '[inert] *, script, style' });
 const click = (name: string | RegExp, within_: HTMLElement = document.body) => act(async () => void fireEvent.click(within(within_).getByRole('button', { name })));
 const run = (ms: number) => act(async () => vi.advanceTimersByTime(ms));
-const comm = () => document.querySelector<HTMLElement>('[data-comm]:not([inert] *)');
+/** Her bubble, the window it grows into, or the input alone: one element. */
+const talk = (...sizes: ('bubble' | 'window' | 'capsule')[]) => document.querySelector<HTMLElement>(sizes.map((s) => `[data-talk="${s}"]:not([inert] *)`).join());
+const win = () => talk('window');
 const box = () => within(screen.getByRole('dialog', { name: '快速输入' })).getByRole('textbox');
 const send = (text: string) => act(async () => {
   fireEvent.change(box(), { target: { value: text } });
@@ -258,8 +260,8 @@ describe('what the user writes', () => {
     await send('看一下');
     await h.push.accepted('u1');
     await fail('u1');
-    await click('重试', comm()!);
-    expect(within(comm()!).queryByRole('button', { name: '重试' })).toBeNull();
+    await click('重试', win()!);
+    expect(within(win()!).queryByRole('button', { name: '重试' })).toBeNull();
     fireEvent.keyDown(box(), { key: 'Escape' });
     await h.push.accepted('u2');
     await fail('u2');
@@ -271,7 +273,7 @@ describe('what the user writes', () => {
     await send('提醒我关灯');
     await h.push.accepted('u4');
     await h.push.event('gap');
-    expect(comm()!.querySelector('[data-phase="error"]')).not.toBeNull();
+    expect(win()!.querySelector('[data-phase="error"]')).not.toBeNull();
     expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
     // A line sent elsewhere has no words here to send again.
     await h.push.accepted('v1');
@@ -289,7 +291,7 @@ describe('what the user writes', () => {
     await h.push.accepted('u1');
     await h.push.line('u1', '', { final: true, error: 'timeout' });
     expect(say.mock.lastCall![0]).toMatchObject({ attachWindow: true });
-    expect(comm()!.querySelector('[data-phase="error"]')).not.toBeNull();
+    expect(win()!.querySelector('[data-phase="error"]')).not.toBeNull();
     expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
   });
 
@@ -303,15 +305,15 @@ describe('what the user writes', () => {
     // A draft outlives its window.
     fireEvent.change(box(), { target: { value: '' } });
     await run(31_000);
-    expect(comm()).toBeNull();
+    expect(talk('capsule')).toBeNull();
     await open();
     fireEvent.change(box(), { target: { value: '等一下' } });
     await run(31_000);
-    expect(comm()).not.toBeNull();
+    expect(talk('capsule')).not.toBeNull();
     fireEvent.change(box(), { target: { value: '' } });
     await click('语音输入');
     await run(31_000);
-    expect(comm()).not.toBeNull();
+    expect(talk('capsule')).not.toBeNull();
   });
 });
 
@@ -369,7 +371,7 @@ describe('停止', () => {
     await h.push.command({ kind: 'open', mode: 'input' });
     await h.push.line('u1', '我先想想，');
     await click('结束');
-    expect(comm()).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
     expect(h.posted('/turn/cancel')).toHaveLength(1);
   });
 });
@@ -388,17 +390,64 @@ describe('what she says', () => {
     for (const text of ['全绿了。', '又超时了。', '要看吗？']) expect(said(text), text).not.toBeNull();
   });
 
-  it('leaves the bubble, the talk and the 通讯窗 with a conversation the user deletes', async () => {
+  const passage = '这一段比较长，'.repeat(30);
+
+  it.each([
+    ['a passage', (h: ReturnType<typeof mount>) => h.push.line('u1', passage)],
+    ['a second line', (h: ReturnType<typeof mount>) => h.push.line('u2', '第二句。')],
+    ['回复', () => click('回复')],
+  ])('grows from the bubble into the window with %s, and its words stay the same element', async (_, more) => {
+    const h = mount();
+    await h.push.line('u1', '第一句。');
+    const before = [talk('bubble'), said('第一句。')!.closest('[data-say]')];
+    await more(h);
+    expect([win(), win()!.querySelector('[data-say]')]).toEqual(before);
+    expect(win()!.textContent).toContain('第一句。');
+  });
+
+  it('is the small bubble again once the line before it went away', async () => {
+    vi.useFakeTimers();
+    const h = mount();
+    await h.push.line('u1', '第一句。', { final: true });
+    await run(4000);
+    await run(500);
+    await h.push.line('u2', '第二句。', { final: true });
+    expect(talk('bubble')!.textContent).toContain('第二句。');
+    // What she said a moment ago comes back with the input.
+    await click('回复');
+    expect(win()!.textContent).toContain('第一句。');
+  });
+
+  it.each(['Escape', '结束', '关闭'])('leaves by itself after the input closed with %s, at once with ✕', async (how) => {
+    vi.useFakeTimers();
+    const h = mount();
+    await h.push.line('u1', '第一句。', { final: true });
+    await click('回复');
+    if (how === 'Escape') fireEvent.keyDown(box(), { key: 'Escape' });
+    else await click(how);
+    if (how !== '关闭') {
+      expect(win()!.textContent).toContain('第一句。');
+      within(win()!).getByRole('button', { name: '回复' });
+      await run(4000);
+    }
+    expect(win()).toBeNull();
+    await run(500);
+    // 结束 ended that talk.
+    await h.push.command({ kind: 'open', mode: 'input' });
+    expect(win() === null).toBe(how === '结束');
+  });
+
+  it('leaves the talk with a conversation the user deletes', async () => {
     const h = mount();
     const say = (id: string, text: string, conversation_id: string) => h.push.line(id, text, { final: true, conversation_id });
     await say('l1', '旧话题一。', 'c1');
     await say('l2', '别的话题。', 'c2');
     await say('l3', '旧话题二。', 'c1');
     await h.push.command({ kind: 'open', mode: 'input' });
-    within(comm()!).getByText('旧话题二。');
+    within(win()!).getByText('旧话题二。');
     await h.push.event('conversation', { action: 'deleted', conversation_id: 'c1' });
     expect(screen.queryByText(/旧话题/)).toBeNull();
-    within(comm()!).getByText('别的话题。');
+    within(win()!).getByText('别的话题。');
     fireEvent.keyDown(box(), { key: 'Escape' });
     await h.push.line('l4', '新的一句。', { final: true });
     expect(screen.queryByText(/旧话题/)).toBeNull();
@@ -456,7 +505,7 @@ describe('what she says', () => {
     await h.push.presence({ thought: THOUGHT });
     await h.push.line('d1', '要不要我整理一下？', { final: true, reason: OWN });
     await h.push.line('c1', '我先去看看日志。', { final: true });
-    expect(document.querySelector('[data-bubble]:not([inert] *)')).toBeNull();
+    expect(talk('bubble', 'window')).toBeNull();
     expect(h.posted(UNREAD)).toEqual([{ kind: 'thought', id: 't1', text: THOUGHT.text }, { kind: 'line', id: 'd1', text: '要不要我整理一下？' }]);
     await h.push.cards({ id: 'rem-1', kind: 'notice', variant: 'reminder', at: 1, title: '关台灯' });
     expect(said('关台灯')).not.toBeNull();

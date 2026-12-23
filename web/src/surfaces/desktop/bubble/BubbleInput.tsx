@@ -10,14 +10,14 @@ import styles from './Bubble.module.css';
 
 interface BubbleInputProps {
   open: OpenInput;
-  /** Something was said: the 通讯窗's input row, not the capsule. */
-  inComm: boolean;
+  /** Something was said: the talk window's input row, not the capsule. */
+  inWindow: boolean;
   state: (Pick<ShownDesktopState, 'plugins' | 'character'> & { pips: Pick<ShownDesktopState['pips'], 'voice'> }) | null;
   attachment: Attachment | null;
   onDrop: () => void;
   /** Esc or the box's own ✕. */
   onClose: () => void;
-  /** 结束 beside the 通讯窗's input. */
+  /** 结束 beside the talk window's input. */
   onEnd: () => void;
   /** A line went out at `since`: the box starts afresh for the next one. */
   onSent: (text: string, since: number, line?: SentLine) => void;
@@ -25,9 +25,9 @@ interface BubbleInputProps {
   onNote: (text: string) => void;
 }
 
-/** 快速输入 in the 通讯窗's input row; each open starts from its prefill or the draft esc kept, and only its first line
+/** 快速输入, alone or in the talk window's input row; each open starts from its prefill or the draft esc kept, and only its first line
  *  answers what 回复 quoted. */
-export function BubbleInput({ open, inComm, state, attachment, onDrop, onClose, onEnd, onSent, onNote }: BubbleInputProps) {
+export function BubbleInput({ open, inWindow, state, attachment, onDrop, onClose, onEnd, onSent, onNote }: BubbleInputProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins', 'chat']);
   // Files come in only with 任务与定时 on; off, a drop says so as the chat's does.
   const refuses = state != null && !state.plugins.includes('personal_agent');
@@ -49,7 +49,7 @@ export function BubbleInput({ open, inComm, state, attachment, onDrop, onClose, 
       <QuickInput
         key={`${open.n}.${rounds}`}
         role={state?.character?.name ?? t('common:nav.operator')}
-        kind={inComm ? 'comm' : 'capsule'}
+        kind={inWindow ? 'row' : 'capsule'}
         prefill={first ? open.prefill : undefined}
         voice={state?.pips.voice === 'on'}
         autoFocus={!still}

@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react';
 import type { SayReplyTo } from '../../../bridge/desktop';
 import type { Bar } from '../comm/commReducer';
+import type { SentLine } from './useQuickInput';
 
 /** A row of the talk: one of her lines or thoughts as it last showed, or a line the user sent; `at` is when it first came. */
-export type TalkRow =
-  | { kind: 'her'; of: SayReplyTo['kind']; bar: Bar; at: number }
-  | { kind: 'you'; id: string; text: string; at: number };
+export type TalkRow = HerRow | { kind: 'you'; id: string; text: string; at: number; sent?: SentLine | undefined };
+export type HerRow = Heard & { kind: 'her'; at: number };
 
 /** One of hers heard now. */
 export interface Heard {
@@ -13,32 +13,35 @@ export interface Heard {
   bar: Bar;
 }
 
-export interface TalkLog {
+interface TalkLog {
   rows: readonly TalkRow[];
-  /** A row that comes after this time finds the others gone; Infinity until what she said stops showing. */
+  /** From this time the rows are gone; Infinity until what she said stops showing. */
   until: number;
+  /** When what shows now began: the rows before it were put away and came back with it. */
+  from: number;
 }
 
-/** Rows kept; the float shows about five and scrolls to the rest. */
+/** Rows kept; the window shows about five and scrolls to the rest. */
 const TALK_KEEP = 12;
 /** How long the rows stay once nothing of hers shows. */
 const TALK_TTL_MS = 90_000;
 
-const EMPTY_TALK: TalkLog = { rows: [], until: Infinity };
+const EMPTY_TALK: TalkLog = { rows: [], until: Infinity, from: 0 };
 
 export const rowId = (r: TalkRow) => (r.kind === 'her' ? r.bar.id : r.id);
 
+/** Her finished line or thought where no reducer bar carries it. */
+export const saidBar = (id: string, text: string): Bar => ({
+  id, kind: 'main', text, phase: 'linger', reason: null, error: null, held: false, left: 0, total: 0,
+});
+
 const same = (a: Bar, b: Bar) => a === b || (a.text === b.text && a.phase === b.phase && a.error === b.error);
 
-function add(log: TalkLog, row: TalkRow, now: number, since = now): TalkLog {
-  const kept = now > log.until ? [] : log.rows;
-  const at = row.kind === 'you' ? sentAt(kept, since) : kept.length;
-  return { rows: [...kept.slice(0, at), row, ...kept.slice(at)].slice(-TALK_KEEP), until: Infinity };
-}
+const put = (rows: readonly TalkRow[], row: TalkRow, at: number) => [...rows.slice(0, at), row, ...rows.slice(at)].slice(-TALK_KEEP);
 
 /** Where a line the user sent at `since` goes: her answer can be accepted before the send returns, so above her lines that
  *  came since and still think; one that already thought then answers an earlier line. */
-export function sentAt(rows: readonly ({ kind: 'you' } | { kind: 'her'; bar: Bar; at: number })[], since: number): number {
+function sentAt(rows: readonly TalkRow[], since: number): number {
   let at = rows.length;
   while (at > 0) {
     const r = rows[at - 1]!;
@@ -49,45 +52,56 @@ export function sentAt(rows: readonly ({ kind: 'you' } | { kind: 'her'; bar: Bar
 }
 
 /** Her lines and thoughts heard now, by id: a known one takes its newer words in place, a new one goes last at `now`. */
-function talkHear(log: TalkLog, heard: readonly Heard[], now: number): TalkLog {
-  let next = log;
-  for (const h of heard) {
-    const at = next.rows.findIndex((r) => r.kind === 'her' && r.bar.id === h.bar.id);
-    const old = next.rows[at];
-    if (old?.kind === 'her') {
-      if (!same(old.bar, h.bar)) next = { ...next, rows: next.rows.map((r, i) => (i === at ? { ...old, bar: h.bar } : r)) };
-    } else {
-      next = add(next, { kind: 'her', of: h.of, bar: h.bar, at: now }, now);
-    }
+function talkHear(rows: readonly TalkRow[], heard: readonly Heard[], now: number): readonly TalkRow[] {
+  let next = rows;
+  for (const { of, bar } of heard) {
+    const at = next.findIndex((r) => r.kind === 'her' && r.bar.id === bar.id);
+    const old = next[at];
+    if (old?.kind !== 'her') next = put(next, { kind: 'her', of, bar, at: now }, next.length);
+    else if (!same(old.bar, bar)) next = next.map((r, i) => (i === at ? { ...old, bar } : r));
   }
   return next;
 }
 
-/** The talk, oldest first. `hear` runs during render; `hide` when what she said goes, `clear` when the user puts it away. */
+/** The talk, oldest first: what the bubble and the window it grows into show. `hear` and `forget` run during render; `hide`
+ *  when what she said goes, `clear` when the user puts it away. */
 export function useTalkLog() {
   const log = useRef(EMPTY_TALK);
   const sent = useRef(0);
   const [, bump] = useState(0);
-  const [api] = useState(() => ({
-    hear: (heard: readonly Heard[], now = Date.now()) => (log.current = talkHear(log.current, heard, now)).rows,
-    /** `since`: when the line went out. */
-    said: (text: string, since: number) => {
-      const now = Date.now();
-      log.current = add(log.current, { kind: 'you', id: `you:${(sent.current += 1)}`, text, at: now }, now, since);
-      bump((n) => n + 1);
-    },
-    /** Nothing of hers shows from now: the rows stay TALK_TTL_MS for her next line to come back with. */
-    hide: () => {
-      log.current = { ...log.current, until: Date.now() + TALK_TTL_MS };
-    },
-    clear: () => {
-      log.current = EMPTY_TALK;
-      bump((n) => n + 1);
-    },
-    /** The user deleted the conversation: her rows of it go. Runs during render, before `hear`. */
-    forget: (conversation: string) => {
-      log.current = { ...log.current, rows: log.current.rows.filter((r) => r.kind === 'you' || r.bar.conversation !== conversation) };
-    },
-  }));
+  const [api] = useState(() => {
+    const live = (now: number) => (now > log.current.until ? EMPTY_TALK : log.current);
+    /** The log as it shows again. */
+    const showing = ({ rows, until, from }: TalkLog, now: number): TalkLog => ({ rows, until: Infinity, from: until === Infinity ? from : now });
+    return {
+      rows: () => log.current.rows,
+      /** `open`: the input is open, which keeps the rows. */
+      hear: (heard: readonly Heard[], open: boolean, now = Date.now()) => {
+        const was = live(now);
+        const next = open || heard.length > 0 ? showing(was, now) : was;
+        return (log.current = { ...next, rows: talkHear(was.rows, heard, now) });
+      },
+      /** `since`: when the line went out. */
+      said: (text: string, since: number, line?: SentLine) => {
+        const now = Date.now();
+        const next = showing(live(now), now);
+        const you = { kind: 'you', id: `you:${(sent.current += 1)}`, text, at: now, sent: line } as const;
+        log.current = { ...next, rows: put(next.rows, you, sentAt(next.rows, since)) };
+        bump((n) => n + 1);
+      },
+      /** Nothing of hers shows from now: the rows stay TALK_TTL_MS for her next line to come back with. */
+      hide: () => {
+        log.current = { ...log.current, until: Date.now() + TALK_TTL_MS };
+      },
+      clear: () => {
+        log.current = EMPTY_TALK;
+        bump((n) => n + 1);
+      },
+      /** The user deleted the conversation: her rows of it go. Before `hear`. */
+      forget: (conversation: string) => {
+        log.current = { ...log.current, rows: log.current.rows.filter((r) => r.kind === 'you' || r.bar.conversation !== conversation) };
+      },
+    };
+  });
   return api;
 }

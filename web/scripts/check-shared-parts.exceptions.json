@@ -46,7 +46,6 @@
  { "file": "src/surfaces/desktop/DeskPanel.module.css", "selector": ".panel", "reason": "Missing form: a desk HUD card beside the character (a see-through hud-band gradient, the card shadow, a text shadow) over any desktop; Card and Paper are opaque." },
  { "file": "src/surfaces/desktop/GrantRoot.module.css", "selector": ".root .card", "reason": "Missing form: the desk HUD card as one solid row that follows System Settings' window; Card and Paper have another ground." },
  { "file": "src/surfaces/desktop/bubble/NoticeStrip.module.css", "selector": ".tag", "reason": "Missing form: a 14 px accent capsule pinned to a notice plate's corner; Pill is 17 px in the kit yellow." },
- { "file": "src/surfaces/desktop/bubble/TalkFloat.module.css", "selector": ".tag", "reason": "Missing form: a tag tinted from the bubble's own ink (currentcolor at 16 %); Pill's hues are fixed." },
  { "file": "src/surfaces/desktop/cards/Info.module.css", "selector": ".card", "reason": "Missing form: a game panel card in the panel unit with a cyan top edge and one rounded corner; Card and Paper do not scale with the panel." },
  { "file": "src/surfaces/desktop/cards/Info.module.css", "selector": ".tag", "reason": "Missing form: a +N count on the game's dark tag sprite in the panel unit." },
  { "file": "src/surfaces/desktop/cards/Info.module.css", "selector": ".suitHead", "reason": "Missing form: a grey block with a big suit figure and its count in the panel unit; it is a tile's lead, not a heading." },

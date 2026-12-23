@@ -9890,9 +9890,6 @@ export interface Resources {
       "adjustLimit": "调整上限",
       "snooze15": "15 分钟后再提醒",
       "voicePreparing": "语音准备中",
-      "think": "想",
-      "talkMeta": "{{time}} │ {{count}} 句",
-      "expandPast": "展开全文：{{text}}",
       "reply": "回复",
       "feedbackFailed": "反馈没有发出去（{{reason}}），可以再点一次。",
       "vote": {

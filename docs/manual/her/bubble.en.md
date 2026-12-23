@@ -17,11 +17,10 @@ Move the mouse over a bubble to show its buttons:
 
 | Button | What it does |
 | --- | --- |
-| Reply | Opens the chat panel to go on from this line |
+| Reply | The bubble opens out into the chat panel, to go on from this line |
 | Stop | Appears while she is thinking or speaking. Stops the answer and the voice |
 | Helpful, Show fewer like this | Appear only on things she says on her own. Tell her whether you want to hear this kind of thing |
 | ✕ | Closes it at once |
-| Show All | Appears after she finishes, when the text is longer than five lines. Shows all of it in the chat panel |
 
 Sometimes her thought comes with a suggestion below it. Clicking it is the same as sending her that line.
 
@@ -50,9 +49,11 @@ For approving tasks and their results, see [Dispatching tasks](../tasks/dispatch
 
 ## The chat panel
 
-The chat panel is a small chat window beside her that keeps your last few lines. Press {key:hk_quick}, or click **Reply** or **Show All** on a bubble, to open it.
+One short line shows in the small bubble. When her text does not fit there, or she says another line while the last one still shows, the bubble opens out in place into the chat panel. It keeps your last few lines, 12 at most; scroll up for the earlier ones. Drag it by its title bar.
 
-Click ✕ to close it. When you are not typing, the mouse is not over it and she has finished answering, it closes by itself after 30 seconds. Closing it loses nothing: the whole conversation is on the [Chat](app:chat) page.
+To go on, click **Reply** or press {key:hk_quick}: an input box takes the button's place. Click **End** or press Esc and the button comes back; the panel closes by itself a few seconds later. **End** also stops what she is saying, and the next chat panel starts empty.
+
+Click ✕ to close it at once. While the input box is open and you are not typing or speaking, the mouse is not over it and she has finished answering, it closes by itself after 30 seconds. Closing it loses nothing: the whole conversation is on the [Chat](app:chat) page.
 
 ## The icons beside her
 
@@ -101,7 +102,7 @@ These buttons do not appear while she is walking, while the Quick Wheel is open,
 
 ## When she is not on the desktop
 
-When you hid her, or a full-screen app is in front, the icons hide too. Her answers to you become a line of captions at the top of the screen, and approval cards appear below the captions.
+When you hid her, or a full-screen app is in front, the icons hide too. Her answers to you become a line of captions at the top of the screen; when one is longer than five lines, click **Show All** to read all of it. Approval cards appear below the captions.
 
 Completed tasks, errors and reminders then use system notifications. See [Notification delivery and Do Not Disturb](../basics/notifications.md).
 

@@ -12,23 +12,21 @@
 
 .slot {
   flex: none;
-  width: calc(var(--ef-h-xl) - var(--ef-sp-2));
-  height: calc(var(--ef-h-xl) - var(--ef-sp-2));
+  width: 42px;
+  height: 42px;
 }
 
-/* Head (.g-av): a 38 px round head, #888 under the art, a 2 px 85 % white ring and its shadow straight down. */
+/* The chat page (.c-body .g-msg): a 42 px square head with a 1 px rim, the user's the friend icon at 60 %. */
 .face {
   display: grid;
   place-items: center;
   width: 100%;
   height: 100%;
   overflow: hidden;
-  border-radius: 50%;
+  border-radius: var(--ef-r-2);
   background: var(--ef-k-grey88);
-  box-shadow:
-    0 0 0 var(--ef-lw-focus) var(--ef-k-w85),
-    0 2px 4px var(--ef-k-b50);
-  color: var(--ef-text-1);
+  box-shadow: 0 0 0 var(--ef-lw-hair) var(--ef-k-w85);
+  color: var(--ef-hud-ink);
 }
 
 .face > [data-stub='CharacterArt'] {
@@ -36,23 +34,11 @@
   height: 100%;
 }
 
-/* The chat page (.c-body .g-msg): a 42 px square head with a 1 px rim, the user's the friend icon at 60 %. */
-.msg[data-head-look='square'] .slot {
-  width: 42px;
-  height: 42px;
-}
-
-.msg[data-head-look='square'] .face {
-  border-radius: var(--ef-r-2);
-  color: var(--ef-hud-ink);
-  box-shadow: 0 0 0 var(--ef-lw-hair) var(--ef-k-w85);
-}
-
-:global(html[data-kit]) .msg[data-head-look='square'][data-kind='me'] .face > svg {
+:global(html[data-kit]) .msg[data-kind='me'] .face > svg {
   display: none;
 }
 
-:global(html[data-kit]) .msg[data-head-look='square'][data-kind='me'] .face::before {
+:global(html[data-kit]) .msg[data-kind='me'] .face::before {
   content: '';
   width: 100%;
   height: 100%;

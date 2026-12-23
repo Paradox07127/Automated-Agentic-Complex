@@ -13,8 +13,8 @@ interface SubtitleProps {
   /** Her line before this one, while the talk still keeps it. */
   prev: string | null;
   name: string;
-  /** 展开全文: the line whole in the 通讯窗. */
-  onOpen: (bar: Bar) => void;
+  /** 展开全文: the line whole in the talk window. */
+  onOpen: () => void;
   go: (to: NavTarget) => void;
   /** 重试 of a failed line of hers; undefined hides it. */
   retryOf: (bar: Bar) => (() => void) | undefined;
@@ -54,7 +54,7 @@ export function Subtitle({ bar, side, prev, name, onOpen, go, retryOf, acts, clo
           (b) =>
             b && (
               <div key={b.id} data-subtitle="">
-                <Speech bar={b} onOpen={() => onOpen(b)} go={go} retry={retryOf(b)} />
+                <Speech bar={b} onOpen={onOpen} go={go} retry={retryOf(b)} />
               </div>
             ),
         )}

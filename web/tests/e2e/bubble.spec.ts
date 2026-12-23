@@ -7,19 +7,32 @@ async function open(page: Page, params: Record<string, string>) {
   await page.goto(`stack.html#/bubble?${new URLSearchParams({ ...params, still: '1' }).toString()}`);
 }
 
-test('hovering and replying opens the 通讯窗 with the thought', async ({ page }) => {
+test('hovering and replying grows the bubble into the talk window with the thought', async ({ page }) => {
   const errors = collectErrors(page);
   await open(page, { demo: 'thought' });
-  const card = page.locator('[data-bubble]');
+  const card = page.locator('[data-talk="bubble"]');
   await card.hover();
   await expect(card.getByRole('button', { name: '回复', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '回复', exact: true }).click();
-  const comm = page.locator('[data-comm]');
-  await expect(comm.getByRole('dialog', { name: '快速输入' })).toBeVisible();
-  await expect(comm.locator('[data-comm-log]')).toContainText('测试又红了');
-  await comm.getByRole('textbox').press('Escape');
+  const talk = page.locator('[data-talk="window"]');
+  await expect(talk.getByRole('dialog', { name: '快速输入' })).toBeVisible();
+  await expect(talk.getByRole('log')).toContainText('测试又红了');
+  await talk.getByRole('textbox').press('Escape');
   await expect(page.getByRole('dialog', { name: '快速输入' })).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('a line longer than the bubble holds opens the window and fills it between the two avatar columns', async ({ page }) => {
+  await open(page, { demo: 'passage' });
+  const talk = page.locator('[data-talk="window"]');
+  await expect(talk).toBeVisible();
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
+  const [win, face, say] = await Promise.all([talk, talk.locator('[data-stub="CommFace"]'), talk.locator('[data-say]')].map(async (l) => (await l.boundingBox())!));
+  const gutter = say!.x - win!.x;
+  expect(gutter).toBeGreaterThanOrEqual(face!.x + face!.width - win!.x);
+  // The user's column at the right is as wide as hers at the left, within the bubble's tail.
+  expect(win!.x + win!.width - (say!.x + say!.width)).toBeLessThanOrEqual(gutter + 8);
+  expect(await talk.getByRole('log').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
 for (const lang of ['zh-Hans', 'en', 'ja'])

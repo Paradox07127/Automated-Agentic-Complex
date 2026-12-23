@@ -66,8 +66,8 @@ function slashed(actions: readonly PluginAction[], text: string): Array<{ action
 export interface QuickInputProps {
   /** Character name. */
   role: string;
-  /** capsule: nothing said yet; comm: the 通讯窗's input row. */
-  kind: 'capsule' | 'comm';
+  /** capsule: nothing said yet; row: the talk window's input row. */
+  kind: 'capsule' | 'row';
   prefill?: string;
   /** Push-to-talk is on: 语音输入 shows. */
   voice?: boolean;
@@ -84,7 +84,7 @@ export interface QuickInputProps {
   onDrop?: () => void;
   /** Esc or ⌘J: native hides the panel. */
   onClose: () => void;
-  /** 结束 in the 通讯窗's input row. */
+  /** 结束 in the talk window's input row. */
   onEnd?: () => void;
   /** A sent line goes here at once, with when it went out. */
   onSent: (text: string, since: number, line?: SentLine) => void;

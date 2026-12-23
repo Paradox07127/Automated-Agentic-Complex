@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopAnchor, type DockReason, type SayReplyTo, type UnreadItem } from '../../bridge';
 import { AgentdCallError, post, seg } from '../../bridge/agentd';
@@ -17,27 +17,23 @@ import { AvatarLoadingStackCard } from '../stack/cards/AvatarLoadingStackCard';
 import { VoiceHintStackCard } from '../stack/cards/VoiceHintStackCard';
 import { useHover } from '../stack/useHover';
 import { useStackActions } from '../stack/useStackActions';
-import { Acts, type ActsProps, CloseAct, StopAct, type Vote } from './bubble/Acts';
+import { Acts, type ActsProps, CloseAct, type Vote } from './bubble/Acts';
 import { bubbleAlpha } from './bubble/alpha';
 import { BubbleInput } from './bubble/BubbleInput';
-import { CommWindow } from './bubble/CommWindow';
 import { ConfirmCard } from './bubble/ConfirmCard';
 import { DropCard } from './bubble/DropCard';
-import { HeadBubble, type BubbleKind } from './bubble/HeadBubble';
 import { NoticeStrip, StripOut, type NoticeTone } from './bubble/NoticeStrip';
 import { pickShown, type Shown } from './bubble/rank';
 import { keepShownThought, shownThoughts } from './bubble/shownThoughts';
-import { Speech } from './bubble/Speech';
-import { isLong, TalkFloat } from './bubble/TalkFloat';
-import { Thought } from './bubble/Thought';
+import { isLong, Talk } from './bubble/Talk';
 import { sayOrWhy } from './bubble/why';
 import { useBubbleCards } from './bubble/useBubbleCards';
 import { CARD_W, useCardWidth } from './bubble/useCardWidth';
 import { useCollapse } from './bubble/useCollapse';
-import { saidBar, useQuickInput, type SentLine } from './bubble/useQuickInput';
+import { useQuickInput, type SentLine } from './bubble/useQuickInput';
 import { useHold, useSpeech } from './bubble/useSpeech';
-import { rowId, useTalkLog, type Heard, type TalkRow } from './bubble/useTalkLog';
-import { asksFeedback, ERROR_MS, failedThere, failOf, isLive, lingerMs, type Bar } from './comm/commReducer';
+import { saidBar, useTalkLog, type Heard, type HerRow } from './bubble/useTalkLog';
+import { asksFeedback, ERROR_MS, failedThere, isLive, lingerMs, type Bar } from './comm/commReducer';
 import { Subtitle } from './comm/Subtitle';
 import { useActiveCharacter } from './hooks/useActiveCharacter';
 import { useAnchor } from './hooks/useAnchor';
@@ -65,30 +61,33 @@ const LEAVE_MS = 500;
 const PAD_X = 16;
 const PAD_TOP = 22;
 const PAD_BOTTOM = 16;
-/** The panel's px per mode, for its tallest card; the talk float and the 通讯窗 share one size, so 回复 does not resize the panel. */
-const CARD_MAX_H = { text: 202, talk: 420, long: 640, confirm: 300, comm: 420 };
+/** The talk window's: the short lines under its plate reach 24 px down, and its ✕ 8 px out of the corner. */
+const WINDOW_PAD_BOTTOM = 26;
+/** The panel's px per mode, for its tallest card; the input alone and the window share one size, so 回复 does not resize the panel. */
+const CARD_MAX_H = { text: 202, talk: 460, long: 640, confirm: 300 };
 type Mode = keyof typeof CARD_MAX_H;
 /** The hover actions' room under the text card, or over it while the tail is at its bottom; ✕ reaches 6 px into it. */
 const ACTS_H = 40;
 const PANEL_W = CARD_W + 2 * PAD_X;
-/** The talk float's and the 通讯窗's width; their panel has PAD_X all round. */
-const COMM_W = 420;
-/** The talk float's width for a long reply (`isLong`). */
+/** The talk panel's inner width, which the input alone fills, and a passage's. */
+const TALK_W = 420;
 const LONG_W = 560;
-/** The float stays its newest line's time and this much for each line above it, MAX_TALK_MS at most. */
+/** The window stays its newest line's time and this much for each line above it, MAX_TALK_MS at most. */
 const TALK_ROW_MS = 1500;
 const MAX_TALK_MS = 20_000;
+/** How long the window stays once the input closed and she says nothing. */
+const REST_MS = 4000;
 
 const logError = (e: unknown) => console.error('bubble', e);
 
 /** The panel's fixed size in `mode`. */
 function panelSize(mode: Mode): CSSProperties {
-  const framed = mode === 'comm' || mode === 'talk' || mode === 'long';
-  // A long reply's float takes at most 60% of the screen's height.
-  const max = mode === 'long' ? Math.min(CARD_MAX_H.long, Math.round(window.screen.availHeight * 0.6)) : CARD_MAX_H[mode];
+  const framed = mode === 'talk' || mode === 'long';
+  // The window takes at most 60% of the screen's height.
+  const max = framed ? Math.min(CARD_MAX_H[mode], Math.round(window.screen.availHeight * 0.6)) : CARD_MAX_H[mode];
   return {
-    width: mode === 'long' ? LONG_W + 2 * PAD_X : framed ? COMM_W + 2 * PAD_X : PANEL_W,
-    height: (framed ? 2 * PAD_X : PAD_TOP + PAD_BOTTOM) + max + (mode === 'text' ? ACTS_H : 0),
+    width: mode === 'long' ? LONG_W + 2 * PAD_X : framed ? TALK_W + 2 * PAD_X : PANEL_W,
+    height: (framed ? PAD_X + WINDOW_PAD_BOTTOM : PAD_TOP + PAD_BOTTOM) + max + (mode === 'text' ? ACTS_H : 0),
     '--card-max': `${max}px`,
   } as CSSProperties;
 }
@@ -108,15 +107,13 @@ const placeOf = (a: DesktopAnchor | null) => ({ docked: a?.docked ?? null, side:
 
 /** What the bubble says now, and what goes with it. */
 interface Say {
-  /** Its words as they are drawn; without it a strip draws `text` as its bold line. */
-  main?: ReactNode;
   text: string;
   /** A system event shows in the notice strip, with its kind's colour, icon and word. */
   strip?: { tone: NoticeTone; icon: IconName | KitGlyphName; word: string; time?: string; sub?: string | undefined; tag?: string };
-  kind?: BubbleKind;
-  /** The next step it always shows. */
+  /** The strip's words as they are drawn; without it the strip draws `text` as its bold line. */
+  main?: ReactNode;
+  /** The next step the strip always shows. */
   one?: ReactNode;
-  stop?: (() => void) | null;
   /** How long it stays; absent, until it is closed or replaced. */
   ms?: number | undefined;
   replyTo?: SayReplyTo;
@@ -130,7 +127,7 @@ interface Say {
   wide?: boolean;
 }
 
-/** `stack.html#/bubble`, beside her head: one approval, line, thought or system event at a time by rank; the open 通讯窗 holds the rest back. */
+/** `stack.html#/bubble`, beside her head: one approval, line, thought or system event at a time by rank; the open input holds the rest back. */
 export function BubbleRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const still = useDeskPage();
@@ -166,11 +163,11 @@ export function BubbleRoot() {
   const { bar, side, before, deleted, dispatch, preparing, heldForVoice } = useSpeech(still, hovered || subHover.hovered, state?.playback ?? {}, voiceOn);
   // After useSpeech: the shell replays the events that woke the bubble to the first `/feed` subscriber alone.
   const cards = useBubbleCards(plugins.personal_agent);
-  const commOpen = input.open != null;
+  const typing = input.open != null;
   // 对话气泡 off: her lines and thoughts draw nothing here, and her own go unread once finished.
   const quiet = state?.showBubble === false;
   // A decision that did not go out (busy, offline) shows on the approval card, else under the
-  // card that asked, the drop card, the 通讯窗 or the subtitle bar, whichever shows, for NOTICE_MS.
+  // card that asked, the drop card, the talk or the subtitle bar, whichever shows, for NOTICE_MS.
   const [decideNote, setDecideNote] = useBrief<{ text: string; danger: boolean }>(NOTICE_MS);
   const { act } = useStackActions({ toast: setDecideNote });
 
@@ -229,14 +226,13 @@ export function BubbleRoot() {
     };
   };
   const sent = (text: string, since: number, line?: SentLine) => {
-    input.said(text, since, line);
-    talk.said(text, since);
+    talk.said(text, since, line);
   };
   // Failed lines whose 重试 is going or went: each is sent again once, and once more only if that did not go out.
   const [retried, setRetried] = useState<ReadonlySet<string>>(() => new Set());
-  /** 重试 on her failed answer to a 快速输入 line still in the log: the same request again. */
+  /** 重试 on her failed answer to a 快速输入 line still in the talk: the same request again. */
   const retryOf = (b: Bar) => {
-    const request = input.log.flatMap((e) => (e.kind === 'you' && e.sent?.line === b.id ? [e.sent.request] : []))[0];
+    const request = talk.rows().flatMap((r) => (r.kind === 'you' && r.sent?.line === b.id ? [r.sent.request] : []))[0];
     // Another window may be in front by now, so a line that took the one in front is not sent again.
     if (!failedThere(b) || !request || request.attachWindow || retried.has(b.id)) return undefined;
     return () => {
@@ -323,8 +319,7 @@ export function BubbleRoot() {
   // Her voice still saying a line is not its words stopping.
   useHold(bar, lineShown || heldForVoice, hovered || subHover.hovered || playing, dispatch);
 
-  // Her lines and thoughts go into the talk as they come, each replaced line too; once she has said two or more lately
-  // the talk float shows them together.
+  // Her lines and thoughts go into the talk as they come, each replaced line too.
   const talk = useTalkLog();
   // Her line that ran out by the reducer's clock while something else showed goes as one put away does: a finished one of
   // her own the user did not see goes unread.
@@ -333,77 +328,68 @@ export function BubbleRoot() {
   const ranOut = bar?.phase === 'fading' && !lineShown ? bar : null;
   useEffect(() => {
     if (!ranOut) return;
-    talk.hide();
     const { id, text, reason } = ranOut;
     if (id === lingered.current && asksFeedback(reason) && unseen(id)) void putUnread({ kind: 'line', id, text }).catch(logError);
-  }, [ranOut?.id, talk]);
+  }, [ranOut?.id]);
   const forgotten = useRef<readonly string[]>([]);
   for (const c of deleted) if (!forgotten.current.includes(c)) talk.forget(c);
   forgotten.current = deleted;
-  const forget = input.forget;
-  useEffect(() => {
-    for (const c of deleted) forget(c);
-  }, [deleted, forget]);
   const head = useActiveCharacter()?.head ?? null;
   const beforeSeen = useRef<readonly Bar[]>([]);
   const fresh = before.filter((b) => !beforeSeen.current.includes(b));
   beforeSeen.current = before;
-  const current = lineShown ? bar.id : thought && pick === `thought:${thought.id}` ? thought.id : null;
-  const heard: Heard[] = quiet
-    ? []
-    : [
-        ...fresh.map((b) => ({ of: 'line' as const, bar: b })),
-        ...(bar && bar.phase !== 'fading' ? [{ of: 'line' as const, bar }] : []),
-        ...(thought && current === thought.id ? [{ of: 'thought' as const, bar: saidBar(thought.id, thought.text) }] : []),
-      ];
+  const reopened = again && pick === `again:${again.kind}:${again.id}` ? again : null;
+  const thinks = thought && pick === `thought:${thought.id}` ? thought : null;
+  const current = lineShown ? bar.id : (reopened ?? thinks)?.id ?? null;
+  // With 对话气泡 off she is heard while the user writes to her, and a failed line always.
+  const hearing = !quiet || typing;
+  const lines = [...(hearing ? fresh : []), ...(hearing || lineShown ? [bar] : []), ...(hearing ? [side] : [])].filter((b): b is Bar => b != null && b.phase !== 'fading');
+  // A line 停止 cut before its first word leaves no bar to end it.
+  const ends = typing ? talk.rows().flatMap((r) => (r.kind === 'her' && isLive(r.bar) && cut.has(r.bar.id) && !lines.some((b) => b.id === r.bar.id) ? [{ ...r.bar, phase: 'interrupted' as const }] : [])) : [];
+  const heard: Heard[] = [
+    ...[...ends, ...lines].map((b) => ({ of: 'line' as const, bar: b })),
+    ...(reopened ? [{ of: reopened.kind, bar: saidBar(reopened.id, reopened.text) }] : []),
+    ...(thinks ? [{ of: 'thought' as const, bar: saidBar(thinks.id, thinks.text) }] : []),
+  ];
+  const log = talk.hear(heard, typing);
   // A thinking line that never said a word has no row once something else is said.
-  const rows = talk.hear(heard).filter((r) => r.kind === 'you' || r.bar.text.trim() || rowId(r) === current);
-  const herRows = rows.filter((r): r is Extract<TalkRow, { kind: 'her' }> => r.kind === 'her');
-  const floated = current != null && !commOpen && !confirm && !docked && !cards.drop && herRows.length >= 2;
-  // The float's rows go into the 通讯窗's log first, in their order, when it opens from them.
-  const floatRows = useRef<typeof herRows>([]);
-  if (floated) floatRows.current = herRows;
-  else if (!commOpen) floatRows.current = [];
-  const hear = input.hear;
-  const toComm = () => {
-    for (const r of floatRows.current) hear(r.bar, r.of);
+  const rows = log.rows.filter((r) => r.kind === 'you' || r.bar.phase !== 'thinking' || r.bar.id === bar?.id || r.bar.id === side?.id);
+  const herRows = rows.filter((r): r is HerRow => r.kind === 'her');
+  const lately = herRows.filter((r) => r.at >= log.from || r.bar.id === current).length;
+  // The input closed: the window stays REST_MS with nothing being said.
+  const [rest, setRest] = useState(false);
+  const resting = rest && !typing && pick == null && !docked && !confirm && !cards.drop;
+  useEffect(() => {
+    if (rest && !resting) setRest(false);
+  }, [rest, resting]);
+  // The bubble grows into the window with a passage, a second line or the input, and stays one until all of it goes.
+  const [over, setOver] = useState<string | null>(null);
+  const held = useRef(false);
+  const leavingTalk = useRef(false);
+  const talking = typing || resting || current != null || heard.length > 0 || leavingTalk.current;
+  const windowed = typing
+    ? rows.length > 0 || input.error != null
+    : resting || (current != null && (held.current || lately >= 2 || over === current || herRows.some((r) => r.bar.id === current && isLong(r.bar.text))));
+  held.current = windowed || (held.current && talking);
+  // After 结束 the next talk starts empty.
+  const ended = useRef(false);
+  useEffect(() => {
+    if (talking) return;
+    if (ended.current) talk.clear();
+    else talk.hide();
+    ended.current = false;
+  }, [talking, talk]);
+  const reply = (o?: Parameters<typeof input.unfold>[0]) => {
+    ended.current = false;
+    input.unfold(o);
   };
-  useEffect(() => {
-    if (commOpen) toComm();
-  }, [commOpen]);
-  // While the 通讯窗 is open her lines go into its log, one replaced within the same render first; a line in the log goes on
-  // taking its words while the 通讯窗 is closed.
-  const logged = useRef<readonly Bar[]>(before);
-  const inLog = input.log;
-  useEffect(() => {
-    const replaced = before.filter((b) => !logged.current.includes(b));
-    logged.current = before;
-    // A line 停止 cut before its first word leaves no bar, so the log ends it; one of a deleted conversation leaves the log.
-    for (const e of inLog) {
-      if (e.kind !== 'her' || !isLive(e.bar) || !cut.has(e.bar.id) || (e.bar.conversation != null && deleted.includes(e.bar.conversation))) continue;
-      if (![...before, bar, side].some((n) => n?.id === e.bar.id)) hear({ ...e.bar, phase: 'interrupted' });
-    }
-    for (const b of [...replaced, bar, side]) {
-      if (b && b.phase !== 'fading' && (commOpen || inLog.some((e) => e.kind === 'her' && e.bar.id === b.id))) hear(b);
-    }
-  }, [commOpen, bar, side, before, inLog, hear, cut, deleted]);
 
   /** A result, failure or notice of the stack in the strip, until ✕ or its time puts it away. */
   const event = (id: string, text: string, ms: number, strip: Say['strip'], one?: ReactNode): Say => ({ text, ms, strip, one, onClose: () => putCard(id) });
   const link = (label: string, onClick: () => void) => <Btn variant="link" size="sm" onClick={onClick}>{label}</Btn>;
   const say = ((): Say | null => {
-    if (again && pick?.startsWith('again:')) {
-      const reopened = saidBar(again.id, again.text);
-      return {
-        main: again.kind === 'thought'
-          ? <Thought thought={{ id: again.id, text: again.text, offer: null, reply: null }} />
-          : <Speech bar={reopened} onOpen={() => input.expand(reopened)} />,
-        text: again.text,
-        replyTo: { kind: again.kind, id: again.id },
-        onClose: () => setAgain(null),
-        ms: lingerMs(again.text),
-      };
-    }
+    if (reopened)
+      return { text: reopened.text, replyTo: { kind: reopened.kind, id: reopened.id }, onClose: () => setAgain(null), ms: lingerMs(reopened.text) };
     if (due && pick === `card:${due.id}`) {
       // A `reminder_due` announce card may merge several commitments.
       const revisions = Object.entries(due.commitment_revisions ?? {});
@@ -443,54 +429,25 @@ export function BubbleRoot() {
       return event(brief.id, brief.title, lingerMs(brief.title + (brief.body ?? '')), { tone: 'done', icon: 'narrate', word: t('bubble.kind.brief'), sub: brief.body, time: formatClock(brief.at) });
     if (hint && pick === `card:${hint.id}`)
       return { main: <VoiceHintStackCard card={hint} act={act} />, text: hint.title, strip: { tone: 'warn', icon: hint.phase === 'mic_denied' ? 'mic' : 'voice', word: t('plugins:voice') } };
-    if (lineShown && bar.phase === 'error') {
-      const { reason, next } = failOf(bar);
-      const retry = retryOf(bar);
-      return {
-        // In the float it says why in the error colour, without the kind row.
-        kind: floated ? 'speech' : 'error',
-        main: <p className={floated ? bubble.err : bubble.text}>{reason}</p>,
-        text: bar.text,
-        one: (
-          <span className={bubble.acts}>
-            {next && <Btn variant="ghost" size="sm" onClick={() => go(next.to)}>{next.label}</Btn>}
-            {retry && <Btn variant="ghost" size="sm" onClick={retry}>{t('common:actions.retry')}</Btn>}
-            <Btn variant="text" size="sm" onClick={() => openChat(bar.id)}>{t('common:actions.viewDetails')}</Btn>
-          </span>
-        ),
-        // Clauses already spoken go on after the line failed.
-        stop: docked ? stopOf(bar) : null,
-        onClose: () => closeLine(bar),
-        line: true,
-        wide: true,
-      };
-    }
-    if (lineShown && bar.phase === 'thinking') return { main: <Speech bar={bar} onOpen={() => input.expand(bar)} />, text: '', stop: stopOf(bar), line: true, wide: true };
     if (lineShown) {
-      const ended = bar.phase === 'linger';
+      if (bar.phase === 'thinking') return { text: '', line: true, wide: true };
+      if (bar.phase === 'error') return { text: bar.text, onClose: () => closeLine(bar), line: true, wide: true };
+      const spoken = bar.phase === 'linger';
       const item = { kind: 'line' as const, id: bar.id };
       return {
-        main: (
-          <>
-            <Speech bar={bar} onOpen={() => input.expand(bar)} />
-            {preparing && <p className={bubble.note} role="status">{t('bubble.voicePreparing')}</p>}
-          </>
-        ),
         text: bar.text,
-        stop: stopOf(bar),
         replyTo: item,
         vote: asksFeedback(bar.reason) ? voteOn(bar.id) : null,
         onClose: () => closeLine(bar),
-        ms: ended ? lingerMs(bar.text) : undefined,
-        own: ended && asksFeedback(bar.reason) ? { ...item, text: bar.text } : undefined,
+        ms: spoken ? lingerMs(bar.text) : undefined,
+        own: spoken && asksFeedback(bar.reason) ? { ...item, text: bar.text } : undefined,
         line: true,
-        wide: !ended,
+        wide: !spoken,
       };
     }
-    if (thought && pick === `thought:${thought.id}`) {
-      const { id, text } = thought;
+    if (thinks) {
+      const { id, text } = thinks;
       return {
-        main: <Thought thought={thought} />,
         text,
         replyTo: { kind: 'thought', id },
         vote: voteOn(id),
@@ -500,35 +457,39 @@ export function BubbleRoot() {
         },
         ms: lingerMs(text),
         own: { kind: 'thought', id, text },
-        wide: Boolean(thought.offer && thought.reply),
+        wide: Boolean(thinks.offer && thinks.reply),
       };
     }
     return null;
   })();
-  const { text = '', strip, one, stop = null, replyTo, vote = null, line = false } = say ?? {};
-  // A side session's answer shows under her line.
-  const main = line && side ? (
-    <div className={bubble.main}>
-      {say?.main}
-      <Speech bar={side} onOpen={() => input.expand(side)} go={go} retry={retryOf(side)} />
-    </div>
-  ) : say?.main;
-  // The float stays longer for each line above the newest.
-  const stay = say?.ms != null && floated ? Math.min(MAX_TALK_MS, say.ms + TALK_ROW_MS * (herRows.length - 1)) : say?.ms;
-  // ✕ on what she says puts the whole talk away, so her next line starts alone; the subtitle keeps its line before.
-  const onClose = say?.onClose && (() => {
-    if (current != null && !docked) talk.clear();
-    say.onClose?.();
-  });
+  const { text = '', strip, one, main, replyTo, vote = null, line = false } = say ?? {};
+  const stop = line || typing ? (bar && stopOf(bar)) ?? (side && stopOf(side)) : null;
+  // The window stays longer for each line above the newest.
+  const stay = resting ? REST_MS : say?.ms != null && windowed && !strip ? Math.min(MAX_TALK_MS, say.ms + TALK_ROW_MS * (lately - 1)) : say?.ms;
+  /** ✕, or nothing typed for a while: all of the talk goes at once, and her next line starts alone. */
+  const closeTalk = () => {
+    if (typing) input.close();
+    else {
+      say?.onClose?.();
+      talk.clear();
+    }
+    setRest(false);
+    setAgain(null);
+    held.current = false;
+    for (const r of herRows) {
+      if (r.of === 'thought') dropThought(r.bar.id);
+      else dispatch({ type: 'close', id: r.bar.id });
+    }
+  };
   // Her own lines and thoughts shown now: unread once their time puts them away unseen.
-  const owns: UnreadItem[] = floated
+  const owns: UnreadItem[] = windowed && current != null
     ? herRows.filter((r) => r.of === 'thought' || asksFeedback(r.bar.reason)).map((r) => ({ kind: r.of, id: r.bar.id, text: r.bar.text }))
     : say?.own ? [say.own] : [];
 
   // Her voice says her line in its own utterance; a thought's utterance is not named, and no line plays while it shows.
   for (const b of [...before, bar]) if (b?.utterance) voiceOf.current.set(b.id, b.utterance);
-  const saying = pick === `thought:${thought?.id}` ? Object.entries(state?.playback ?? {}).find(([, p]) => p === 'playing')?.[0] : undefined;
-  if (thought && saying) voiceOf.current.set(thought.id, saying);
+  const saying = thinks ? Object.entries(state?.playback ?? {}).find(([, p]) => p === 'playing')?.[0] : undefined;
+  if (thinks && saying) voiceOf.current.set(thinks.id, saying);
   const voicing = line ? heldForVoice : saying != null;
   // Shown for its whole time, she is seen by a user at the computer. For one who is away her own lines and thoughts go
   // unread first; one agentd did not keep stays until its next time.
@@ -538,26 +499,26 @@ export function BubbleRoot() {
     return pending.length > 0 ? Promise.all(pending.map(putUnread)) : undefined;
   };
   // Docked, only her line shows (in the subtitle bar), so only it runs out.
-  const awayKey = stay != null ? pick : null;
+  const awayKey = resting ? 'rest' : stay != null ? pick : null;
   const away = awayKey == null || stay == null || cards.drop || confirm || (docked && !line) ? null : { key: awayKey, ms: stay };
-  const { collapsed, timer } = useCollapse(away, still, hovered || subHover.hovered || commOpen, voicing, keepUnread);
+  const { collapsed, timer } = useCollapse(away, still, hovered || subHover.hovered || typing, voicing, keepUnread);
   // What went away stays away: a thought by its id, her line out of the reducer, a stack card in native's history.
   useEffect(() => {
     if (!collapsed || awayKey == null) return;
-    if (!awayKey.startsWith('card:')) talk.hide();
+    if (awayKey === 'rest') setRest(false);
     if (awayKey.startsWith('line:')) dispatch({ type: 'close', id: awayKey.slice('line:'.length) });
     if (awayKey.startsWith('again:')) setAgain(null);
     if (awayKey.startsWith('card:')) putCard(awayKey.slice('card:'.length));
   }, [collapsed, awayKey]);
 
   // With 对话气泡 off, a finished line of hers and a new thought leave at once; one of her own goes unread.
-  const quietLine = quiet && !commOpen && bar?.phase === 'linger' ? bar : null;
+  const quietLine = quiet && !typing && bar?.phase === 'linger' ? bar : null;
   useEffect(() => {
     if (!quietLine) return;
     if (asksFeedback(quietLine.reason)) void putUnread({ kind: 'line', id: quietLine.id, text: quietLine.text }).catch(logError);
     dispatch({ type: 'close', id: quietLine.id });
   }, [quietLine?.id, dispatch]);
-  const quietThought = quiet && !commOpen ? thought : null;
+  const quietThought = quiet && !typing ? thought : null;
   useEffect(() => {
     if (!quietThought) return;
     void putUnread({ kind: 'thought', id: quietThought.id, text: quietThought.text }).catch(logError);
@@ -568,10 +529,10 @@ export function BubbleRoot() {
   const said = say != null && !collapsed;
   const ownIds = owns.map((o) => o.id).join('\n');
   // Hovering a drop card or an approval in its place is not seeing her line.
-  const covered = Boolean(cards.drop || confirm || docked);
+  const covered = !typing && Boolean(cards.drop || confirm || docked);
   useEffect(() => {
-    if (said && ownIds && hovered && !commOpen && !covered) for (const id of ownIds.split('\n')) seen.current.add(id);
-  }, [said, ownIds, hovered, commOpen, covered]);
+    if (said && ownIds && (hovered || typing) && !covered) for (const id of ownIds.split('\n')) seen.current.add(id);
+  }, [said, ownIds, hovered, typing, covered]);
   // A thought shown once, then replaced or put away, does not come back.
   const showingThought = said && !covered && pick?.startsWith('thought:') ? pick.slice('thought:'.length) : null;
   const lastThought = useRef<string | null>(null);
@@ -585,60 +546,31 @@ export function BubbleRoot() {
   const stopNote = stopped && <p className={bubble.note} role="status">{t('common:status.stopped')}</p>;
   const decideLine = decideNote && (decideNote.danger ? alert(decideNote.text) : <p className={bubble.note} role="status">{decideNote.text}</p>);
   const voteFailed = (id: string) => feedbackError != null && feedbackError.id === id && <p className={bubble.err} role="status">{t('bubble.feedbackFailed', { reason: feedbackError.reason })}</p>;
-  const extra = notice || input.error || actionError || decideNote || stopped || (replyTo && voteFailed(replyTo.id));
+  const extra = notice || actionError || decideNote || stopped || (replyTo && voteFailed(replyTo.id));
   const tail = docked ? null : anchor.tail;
-  const acts = replyTo || onClose ? (
-    <Acts key={replyTo?.id ?? 'idle'} onReply={() => input.reply(text, replyTo)} vote={vote} onStop={stop} />
-  ) : stop ? <StopAct onStop={stop} /> : null;
-  const close = onClose && <CloseAct onClose={onClose} />;
+  const answer = () => reply({ quote: text, replyTo });
   // Her line keeps one key from thinking to its end, so the card stays as it grows.
   const textKey = pick ?? 'none';
-  const cardWidth = useCardWidth(said, textKey, text, Boolean(say?.wide || (line && side)));
+  const cardWidth = useCardWidth(said, textKey, text, Boolean(say?.wide));
 
-  let body: ReactNode = null;
+  let body: ReactElement | null = null;
   let mode: Mode = 'text';
-  if (input.open) {
-    mode = 'comm';
-    const closeComm = () => {
-      input.close();
-      talk.hide();
-      // What she said in it does not pop up again over her head.
-      for (const e of input.log) {
-        if (e.kind !== 'her') continue;
-        if (e.of === 'thought') dropThought(e.bar.id);
-        // A line still coming would lose the rest of its words: it goes on over her head.
-        else if (!isLive(e.bar)) dispatch({ type: 'close', id: e.bar.id });
-        if (again?.id === e.bar.id) setAgain(null);
-      }
-    };
-    // 停止 for her line still coming into it; 结束 stops it too.
-    const stopComm = [bar, side].map((b) => (b && input.log.some((e) => e.kind === 'her' && e.bar.id === b.id) ? stopOf(b) : null)).find((s) => s != null) ?? null;
-    body = (
-      <CommWindow
-        name={state?.character?.name ?? t('common:nav.operator')}
-        head={head}
-        log={input.log}
-        error={input.error}
-        note={
-          <>
-            {stopNote}
-            {decideLine}
-          </>
-        }
-        go={go}
-        retryOf={retryOf}
-        onStop={stopComm}
-        onClose={closeComm}
-      >
-        <BubbleInput open={input.open} inComm={input.log.length > 0 || input.error != null} state={state} attachment={input.attachment} onDrop={input.drop} onClose={closeComm} onNote={(text) => setDecideNote({ text, danger: false })} onEnd={() => {
-          stopComm?.();
-          closeComm();
-          talk.clear();
-          input.end();
-        }} onSent={sent} />
-      </CommWindow>
-    );
-  } else if (cards.drop) {
+  const notes = (
+    <>
+      {notice && (
+        <p key={notice.n} className={`${bubble.note} ${bubble.fade}`} role="status">
+          {notice.text}
+        </p>
+      )}
+      {preparing && lineShown && <p className={bubble.note} role="status">{t('bubble.voicePreparing')}</p>}
+      {replyTo && voteFailed(replyTo.id)}
+      {alert(actionError)}
+      {stopNote}
+      {decideLine}
+      {alert(input.error)}
+    </>
+  );
+  if (!typing && cards.drop) {
     // The user's own drop of a moment ago comes before an approval waiting on them; it has the approval's room.
     mode = 'confirm';
     const { offer, act: dropAct, close: closeDrop } = cards.drop;
@@ -646,7 +578,7 @@ export function BubbleRoot() {
       <DropCard key={offer.card.id} kind={offer.kind} items={offer.card.items} truncated={offer.card.truncated} acts={offer.acts} tail={tail === 'top' ? null : tail}
         busy={offer.busy} waiting={offer.waiting} note={offer.note ?? decideNote?.text ?? null} onAct={dropAct} onClose={closeDrop} />
     );
-  } else if (confirm) {
+  } else if (!typing && confirm) {
     mode = 'confirm';
     // Docked, it shows under the subtitle bar.
     body = (
@@ -655,76 +587,61 @@ export function BubbleRoot() {
         act(a);
       }} />
     );
-  } else if (!docked && (said || extra)) {
-    const notes = (
-      <>
-        {notice && (
-          <p key={notice.n} className={`${bubble.note} ${bubble.fade}`} role="status">
-            {notice.text}
-          </p>
-        )}
-        {replyTo && voteFailed(replyTo.id)}
-        {alert(actionError)}
-        {stopNote}
-        {decideLine}
-        {alert(input.error)}
-      </>
+  } else if (!typing && !docked && said && strip) {
+    body = (
+      <NoticeStrip key={textKey} {...strip} title={main ? undefined : text} one={one} close={say.onClose && <CloseAct onClose={say.onClose} />} timer={timer}>
+        {main}
+        {notes}
+      </NoticeStrip>
     );
-    if (said && floated) mode = rows.some((r) => r.kind === 'her' && rowId(r) === current && isLong(r.bar.text)) ? 'long' : 'talk';
-    body = said && floated ? (
-      <TalkFloat
+  } else if (typing || (!docked && (said || (resting && !collapsed) || extra))) {
+    const size = windowed ? 'window' : typing ? 'capsule' : 'bubble';
+    const wide = windowed && herRows.some((r) => isLong(r.bar.text));
+    if (size !== 'bubble') mode = wide ? 'long' : 'talk';
+    const saysNow = windowed || said;
+    /** Closed by Esc or 结束, the window goes back to 回复 and leaves by its time. */
+    const closeInput = () => {
+      input.close();
+      setRest(rows.length > 0);
+    };
+    body = (
+      <Talk
         key="talk"
+        size={size}
+        wide={wide}
+        side={anchor.side}
+        tail={tail}
+        width={said ? cardWidth : CARD_W}
         name={state?.character?.name ?? t('common:nav.operator')}
         head={head}
         rows={rows}
         current={current}
-        live={main}
+        thought={thought}
+        onOverflow={() => setOver(current)}
+        go={go}
+        retryOf={retryOf}
         onRead={openChat}
-        onOpen={(r) => {
-          toComm();
-          input.expand(r.bar);
-        }}
-        onReply={() => {
-          toComm();
-          input.reply(text, replyTo);
-        }}
+        onReply={windowed || (said && (replyTo || say.onClose)) ? answer : null}
         vote={vote}
-        onStop={stop}
-        close={close}
-        speaking={line && playing}
-        notes={
-          <>
-            {one && <div className={bubble.btns}>{one}</div>}
-            {notes}
-          </>
-        }
-      />
-    ) : said && strip ? (
-      <NoticeStrip key={textKey} {...strip} title={main ? undefined : text} one={one} close={close} timer={timer}>
-        {main}
-        {notes}
-      </NoticeStrip>
-    ) : (
-      <HeadBubble
-        kind={said ? say.kind ?? 'speech' : 'notice'}
-        tail={tail}
-        width={said ? cardWidth : CARD_W}
-        textKey={textKey}
-        acts={said ? acts : null}
-        close={said ? close : null}
-        one={said ? one : null}
+        onStop={saysNow ? stop : null}
+        onClose={windowed || typing || (said && say.onClose) ? closeTalk : null}
+        input={input.open && (
+          <BubbleInput open={input.open} inWindow={windowed} state={state} attachment={input.attachment} onDrop={input.drop} onClose={closeInput} onNote={(text) => setDecideNote({ text, danger: false })} onEnd={() => {
+            stop?.();
+            closeInput();
+            ended.current = true;
+          }} onSent={sent} />
+        )}
         timer={said ? timer : null}
         speaking={said && line && playing}
         hovered={hovered}
-      >
-        {said && main}
-        {notes}
-      </HeadBubble>
+        notes={notes}
+      />
     );
   }
 
   // A gap between two things to say (a line closed, the next not yet in) keeps the last card instead of unmounting it.
-  const last = useRef<ReactNode>(null);
+  const last = useRef<ReactElement | null>(null);
   const lastMode = useRef<Mode>('text');
   const [, setLeft] = useState(0);
   if (body) {
@@ -732,17 +649,19 @@ export function BubbleRoot() {
     lastMode.current = mode;
   }
   const leaving = !body && last.current != null;
+  leavingTalk.current = leaving && last.current?.key === 'talk';
   useEffect(() => {
     if (!leaving) return;
     const t = setTimeout(() => {
       last.current = null;
+      leavingTalk.current = false;
       setLeft((n) => n + 1);
     }, LEAVE_MS);
     return () => clearTimeout(t);
   }, [leaving]);
   const shown = body ?? last.current;
   // A fixed size per mode, the card at its top (at its bottom above her): native resizes the panel only when the mode changes.
-  const subtitled = docked && bar && !commOpen && !quiet;
+  const subtitled = docked && bar && !typing && !quiet;
   // Only her line alone runs free in the subtitle; an approval under it keeps its size.
   const sized = shown && !(subtitled && lastMode.current === 'text') ? lastMode.current : null;
   const sizing = sized ? panelSize(sized) : undefined;
@@ -756,11 +675,11 @@ export function BubbleRoot() {
             side={side}
             prev={herRows.filter((r) => r.bar.id !== bar.id && r.bar.text.trim()).at(-1)?.bar.text ?? null}
             name={state?.character?.name ?? ''}
-            onOpen={input.expand}
+            onOpen={() => reply()}
             go={go}
             retryOf={retryOf}
-            acts={acts}
-            close={close}
+            acts={<Acts key={bar.id} onReply={answer} vote={vote} onStop={stop} />}
+            close={say?.onClose && <CloseAct onClose={say.onClose} />}
             timer={line ? timer : null}
             speaking={playing}
             hovered={subHover.hovered}

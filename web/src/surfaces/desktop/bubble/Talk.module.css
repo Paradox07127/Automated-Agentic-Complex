@@ -1,0 +1,345 @@
+/* What she says beside her head: the bubble, and the window it grows into (its plates and keys are ui/game CommFloat). */
+.talk {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-height: var(--card-max, none);
+}
+
+/* The game's headlabel bubble at about two thirds; one path draws the card and its tail. */
+.talk[data-talk='bubble'] {
+  /* The fill's alpha is 气泡透明度 (BubbleRoot's --bubble-a). */
+  --hb-fill: rgb(from var(--ef-hud-bubble) r g b / var(--bubble-a, 0.9));
+  --hb-rim: var(--ef-hud-bubble-rim);
+  width: 320px;
+  min-width: 120px;
+  min-height: 52px;
+  padding: 13px 16px 15px;
+  color: var(--ef-hud-bubble-text);
+  font: var(--ef-fw-regular) 15px / 24px var(--ef-font-sans);
+  transition: width 160ms var(--ef-ease-g-fade);
+  animation: hb-in 220ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
+
+  /* The inner parts' ink. */
+  --bubble-t1: var(--ef-hud-bubble-text);
+  --bubble-t2: var(--ef-hud-bubble-text-2);
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .talk[data-talk='bubble'] {
+    --hb-fill: var(--ef-hud-solid);
+  }
+}
+
+/* A spring: it grows from 0.96 a little past its size and settles. */
+@keyframes hb-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+/* A soft light along the top, gone by 40 % of the height; the tail has none. */
+.talk[data-talk='bubble']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 16px;
+  background: linear-gradient(color-mix(in srgb, #fff 6%, transparent), transparent 40%);
+  pointer-events: none;
+}
+
+/* Covers the card and draws the tail past its edge. */
+.shape {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  fill: var(--hb-fill);
+  stroke: var(--hb-rim);
+  stroke-width: 1px;
+}
+
+.kind {
+  display: flex;
+  flex: none;
+  gap: var(--ef-sp-6);
+  align-items: center;
+  margin: 0 0 4px;
+  color: var(--ef-danger-vivid);
+  font: var(--ef-fw-semibold) 13px / 18px var(--ef-font-sans);
+}
+
+:global(html[data-theme='light']) .kind {
+  color: var(--ef-danger-text);
+}
+
+.body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* A new text fades in; the card it sits in does not move. */
+[data-talk='bubble'] .row {
+  animation: hb-text 120ms var(--ef-ease-g-fade) both;
+}
+
+@keyframes hb-text {
+  from {
+    opacity: 0;
+  }
+}
+
+/* In the bubble a failure's words are her line's own size, without the mark. */
+[data-talk='bubble'] .row p[data-why] {
+  font: inherit;
+}
+
+[data-talk='bubble'] .row p[data-why]::before {
+  content: none;
+}
+
+.notes {
+  display: contents;
+}
+
+/* ✕ on the top right corner (Talk places it), over the time line; it shows with the actions. */
+.close {
+  composes: reveal from './TimerLine.module.css';
+}
+
+.close,
+.closeKey {
+  position: absolute;
+  z-index: 4;
+}
+
+/* Under the card, so hovering does not change its size; keyboard focus inside shows them too. Over everything else. */
+.acts {
+  composes: reveal from './TimerLine.module.css';
+  position: absolute;
+  z-index: 5;
+  top: 100%;
+  left: 0;
+  width: max-content;
+  padding-top: 8px;
+  white-space: nowrap;
+}
+
+/* On one row wider than a narrow card, the row keeps to the card's edge at the panel's edge (BubbleRoot's data-side). */
+.talk[data-tail='right'] .acts,
+:global([data-side='left']) .talk:not([data-tail]) .acts {
+  right: 0;
+  left: auto;
+}
+
+.talk:is([data-tail='top'], [data-tail='bottom']) .acts {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/* Above her, the tail takes the bottom edge: the actions go over the card. */
+.talk[data-tail='bottom'] .acts {
+  top: auto;
+  bottom: 100%;
+  padding: 0 0 8px;
+}
+
+/* On the bottom edge between the corners' arcs, in the bottom padding under the text. */
+.timer {
+  composes: timer from './TimerLine.module.css';
+  z-index: 3;
+  right: 16px;
+  bottom: 0;
+  left: 16px;
+  border-radius: 1px;
+  background: currentcolor;
+  opacity: 0.22;
+}
+
+/* Her voice in the time line's place: four 2 px bars up to 12 px, out of step, inside the bottom padding. */
+.wave {
+  composes: wave from './TimerLine.module.css';
+  z-index: 3;
+  bottom: 2px;
+  left: 16px;
+  height: 12px;
+}
+
+.wave > i {
+  border-radius: 1px;
+}
+
+/* The input alone, before anything is said. */
+.talk[data-talk='capsule'] {
+  width: fit-content;
+}
+
+[data-talk='capsule'] .notes > * {
+  order: 1;
+}
+
+/* The window: the title plate, 3.5 px of gap, the body plate. Game px at half, its text 13 / 18.5. */
+.talk[data-talk='window'] {
+  width: 384px;
+  color: var(--ef-bubble-her-text);
+  font: var(--ef-fw-medium) var(--ef-fs-body) / 18.5px var(--ef-font-sans);
+}
+
+.talk[data-wide] {
+  width: 560px;
+}
+
+[data-talk='window'] > .body {
+  isolation: isolate;
+  margin-top: 3.5px;
+}
+
+/* Between the two avatar columns, 70 px at her side and 76 at the user's, a message may take the whole width. */
+[data-talk='window'] .log {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  margin: 10px 8px 0;
+  padding: 14px 5px 32px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.35) transparent;
+}
+
+/* Scrolled up, the top 26 px fade out. */
+.log[data-fade] {
+  mask: linear-gradient(transparent, #000 26px);
+}
+
+[data-talk='window'] .row {
+  position: relative;
+  flex: none;
+  min-width: 0;
+  margin-top: 7.5px;
+  padding: 0 63px 0 57px;
+}
+
+[data-talk='window'] .row[data-first] {
+  min-height: 42px;
+  margin-top: 20px;
+}
+
+[data-talk='window'] .row:first-child {
+  margin-top: 0;
+}
+
+.row > [data-stub='CommFace'] {
+  position: absolute;
+  top: -4.5px;
+  left: -2px;
+}
+
+.row[data-who='you'] > [data-stub='CommFace'] {
+  right: 5px;
+  left: auto;
+}
+
+[data-talk='window'] .say {
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 9px 10px 5px;
+  border-radius: 2px 13px 13px;
+  background: #444;
+  overflow-wrap: anywhere;
+  --bubble-t1: currentcolor;
+  --bubble-t2: currentcolor;
+}
+
+.row[data-who='you'] > .say {
+  margin-left: auto;
+  padding-left: 11px;
+  border-radius: 13px 2px 13px 13px;
+  background: #efeded;
+  color: var(--ef-bubble-me-text);
+  white-space: pre-wrap;
+}
+
+/* The game's bubbles, their dot texture tiled as in the game. */
+:global(html[data-kit]) [data-talk='window'] .say {
+  border: 0 solid transparent;
+  border-radius: 0;
+  background: none;
+  border-image: url('/game-ui/kit/bg_snscontenttextorpic_chat.png') 36 38 28 42 fill / 18px 19px 14px 21px / 5px 4.5px 6px 8px round;
+}
+
+:global(html[data-kit]) .row[data-who='you'] > .say {
+  border-image: url('/game-ui/kit/bg_snscontenttextorpic_chat_04.png') 35 42 32 42 fill / 17.5px 21px 16px 21px / 5px 8.5px 6.5px 5px round;
+}
+
+/* Her words in the window take its size and show whole: the bubble's five-line cap does not hold. */
+[data-talk='window'] .say [data-kind],
+[data-talk='window'] .say [data-kind] > * {
+  max-height: none;
+  mask: none;
+  overflow: visible;
+  color: inherit;
+  font: inherit;
+}
+
+/* A reason that wraps keeps its mark beside its first line. */
+[data-talk='window'] p:is([data-why], [role='alert']) {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  font: inherit;
+}
+
+[data-talk='window'] p:is([data-why], [role='alert'])::before {
+  margin-top: 3px;
+}
+
+/* The plug-in and what it read, in line with her bubble past the head. */
+.plugin {
+  margin: 12px 0 -14px 57px;
+  color: var(--ef-k-w55);
+}
+
+[data-talk='window'] .notes > * {
+  margin: 0 20px 12px;
+}
+
+.foot {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+}
+
+/* The game brings its end key in over 417 ms. */
+[data-talk='window'] .foot {
+  padding: 36px 20px 20px;
+  animation: hb-text 417ms cubic-bezier(0.333, 0, 0.667, 1) both;
+}
+
+:is(:global(.still), [data-reduce-motion]) {
+  .talk[data-talk='bubble'],
+  .foot,
+  .row {
+    animation: none;
+  }
+
+  .talk {
+    transition: none;
+  }
+}

@@ -1,12 +1,12 @@
 import { useTranslation } from 'react-i18next';
 import { Btn, Icon, type IconName } from '../../../ui';
-import { CloseKey } from '../../../ui/game';
+import { CloseKey, CommKey } from '../../../ui/game';
 import styles from './Bubble.module.css';
 
 /** The votes 有用 and 少说点 post as POST /feedback `value`. */
 export type Vote = 'useful' | 'less';
 
-export const VOTES: { value: Vote; icon: IconName }[] = [
+const VOTES: { value: Vote; icon: IconName }[] = [
   { value: 'useful', icon: 'thumbup' },
   { value: 'less', icon: 'thumbdown' },
 ];
@@ -39,13 +39,12 @@ export function CloseAct({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function Acts({ onReply, vote, onStop }: ActsProps) {
+/** `win`: 回复 is the window's white key, and all stand in its foot. */
+export function Acts({ onReply, vote, onStop, win }: ActsProps & { win?: boolean }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
-  return (
-    <div className={styles.acts}>
-      <Btn variant="ghost" size="sm" onClick={onReply}>
-        {t('bubble.reply')}
-      </Btn>
+  const keys = (
+    <>
+      {win ? <CommKey icon="send" onClick={onReply}>{t('bubble.reply')}</CommKey> : <Btn variant="ghost" size="sm" onClick={onReply}>{t('bubble.reply')}</Btn>}
       {onStop && <StopAct onStop={onStop} />}
       {vote &&
         VOTES.map(({ value, icon }) => {
@@ -66,6 +65,7 @@ export function Acts({ onReply, vote, onStop }: ActsProps) {
             </button>
           );
         })}
-    </div>
+    </>
   );
+  return win ? keys : <div className={styles.acts}>{keys}</div>;
 }

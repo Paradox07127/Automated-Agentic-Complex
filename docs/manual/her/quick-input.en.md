@@ -12,7 +12,7 @@ You can type to the Operator without opening the main window.
 1. Press {key:hk_quick}. You can also rest the mouse on her and click **Say something to the Operator** when it appears.
 2. When you are done, press Return.
 
-The input box becomes the [chat panel](bubble.md) beside her. What you say and her answers are all in it, and you can keep talking. Click **End** or ✕, or press Esc, to close it. When she has finished answering, you are not typing and the mouse is not over it, it closes by itself after 30 seconds. At most 2,000 characters at a time; send longer text on the Chat page.
+The input box becomes the [chat panel](bubble.md) beside her. What you say and her answers are all in it, and you can keep talking. Click **End** or press Esc and it closes by itself a few seconds later; ✕ closes it at once. When she has finished answering, you are not typing and the mouse is not over it, it closes by itself after 30 seconds. At most 2,000 characters at a time; send longer text on the Chat page.
 
 ## Keys in the input box
 

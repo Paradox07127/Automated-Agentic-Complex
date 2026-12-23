@@ -62,7 +62,7 @@ describe('a line that returns after its box closed', () => {
     let land: (r: SayResult) => void = () => {};
     vi.spyOn(withBridge().desktop, 'say').mockImplementation(() => new Promise((resolve) => (land = resolve)));
     const sent = vi.fn();
-    render(box(1, { kind: 'comm', onSent: sent, onEnd: () => {} }));
+    render(box(1, { kind: 'row', onSent: sent, onEnd: () => {} }));
     type('算了');
     await enter();
     await flush(async () => fireEvent.click(screen.getByRole('button', { name: '结束' })));
