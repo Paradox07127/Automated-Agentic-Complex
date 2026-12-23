@@ -26,6 +26,8 @@ from tool_gateway.gateway import ToolGateway
 
 
 class FakeSession:
+    running = True
+
     def __init__(self, script):
         self.script = script
         self.calls = []

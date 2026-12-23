@@ -302,7 +302,7 @@ class PersonalAgentRuntime:
                 if self._closed:
                     raise ValueError("runtime_changed")
                 if self._session is not None:
-                    if self._session_key is not None or self._warm is not None:
+                    if self._warm is not None or self._session_key is not None and self._session.running:
                         return self._session
                     self._session.close()  # no run would reuse it
             session = self.session_factory([], harness_tools)
@@ -533,6 +533,7 @@ class PersonalAgentRuntime:
             previous_valid = self._previous_knowledge is None or self._previous_knowledge.valid(self._previous_dependencies, strict=False)
             # Every tool call checks this run's scope, but the session still holds what it read in an earlier one.
             session_reused = self._session is not None and self._session_key == session_key and previous_valid and \
+                self._session.running and \
                 resume_run_id is None and added is not None and self._session_scope in (None, scope_id) and \
                 (self._last_projection is None or self._last_projection == projection)
             segments["session_reused"] = session_reused

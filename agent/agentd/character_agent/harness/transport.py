@@ -576,6 +576,12 @@ class ManagedRunnerSession:
             self.close()
             raise
 
+    @property
+    def running(self):
+        """Whether its runner still holds the conversation: one that ended (idle, or its CLI did) starts anew."""
+        with self._state_lock:
+            return self._ready is not None and self._proc is not None and self._proc.poll() is None
+
     def prewarm(self):
         """Start the runner and, with PREWARM_FRAME, its CLI; the first query's init does the rest."""
         if not self._stream_lock.acquire(blocking=False):

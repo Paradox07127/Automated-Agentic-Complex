@@ -70,6 +70,14 @@ class TurnContextTests(unittest.TestCase):
         self.assertNotIn('先给结论', json.dumps(turn(4), default=str, ensure_ascii=False))
         self.assertEqual([len(session.calls) for session in self.sessions], [3, 1])
 
+    def test_a_preference_added_on_the_way_outlives_the_kernel_process_that_heard_it(self):
+        self.prepare('你好')
+        self.server.memory.add('先给结论', 'asserted_by_user', kind='preference')
+        self.prepare('第二句')
+        self.sessions[-1].running = False
+        self.prepare('第三句')
+        self.assertIn('- 先给结论', self.sessions[-1].calls[-1]['system_prompt'])
+
     def test_a_plug_in_action_line_is_offered_no_tool_and_names_its_action(self):
         offered, factory = [], self.c.session_factory_override
         self.c.session_factory_override = lambda definitions: offered.append(definitions) or factory(definitions)
