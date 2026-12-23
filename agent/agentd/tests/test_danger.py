@@ -180,6 +180,16 @@ class DangerTest(unittest.TestCase):
             with self.subTest(path):
                 self.assertFalse(classify("fileChange", path)["dangerous"])
 
+    def test_a_windows_device_prefix_names_the_same_file(self):
+        for path in ("\\\\?\\C:\\Windows\\System32\\drivers\\etc\\hosts", "\\\\.\\C:\\Program Files\\x", "//?/c:/windows/x.dll",
+                     "\\\\?\\C:\\Users\\me\\.ssh\\id_rsa"):
+            with self.subTest(path):
+                self.assertEqual(classify("fileChange", path), {"dangerous": True, "rule": "sensitive_path"})
+        for path in ("\\\\?\\C:\\work\\notes.md", "\\\\.\\C:\\work\\notes.md", "\\\\?\\UNC\\server\\share\\notes.md",
+                     "\\\\server\\share\\notes.md"):
+            with self.subTest(path):
+                self.assertFalse(classify("fileChange", path)["dangerous"])
+
     def test_powershell_rm_alias_with_recurse_is_a_recursive_delete(self):
         for command in ("rm -Recurse -Force C:\\work\\proj", "rm -r -Force C:\\work", "rm -Rec C:\\work",
                         "rm C:\\work -recurse", "rm -r build"):

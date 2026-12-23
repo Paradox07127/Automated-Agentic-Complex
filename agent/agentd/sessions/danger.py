@@ -388,6 +388,8 @@ def _path(path, cwd):
     if alias is None:
         return "sensitive_path"
     path = os.path.expanduser(alias).replace("\\", "/")
+    # \\?\C:\x and \\.\C:\x are C:\x, and \\?\UNC\server\share is \\server\share
+    path = re.sub(r"^//[?.]/(unc/)?", lambda m: "//" if m[1] else "", path, flags=re.I)
     if cwd and not path.startswith("/") and not re.match(r"[A-Za-z]:/", path):
         path = cwd.replace("\\", "/") + "/" + path
     # both separators, no repeated slashes or dot segments, casefolded as on the default macOS and Windows volumes
