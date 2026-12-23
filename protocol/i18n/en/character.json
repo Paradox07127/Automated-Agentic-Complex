@@ -637,9 +637,15 @@
       "confirm_other": "Uninstall {{count}}"
     },
     "exportFailed": "Export didn’t finish: {{reason}}",
-    "exported": "Exported to {{file}}{{stripped}}",
-    "stripped_one": "; {{count}} appearance imported on this computer wasn’t exported",
-    "stripped_other": "; {{count}} appearances imported on this computer weren’t exported",
+    "exported": "Exported to {{file}}",
+    "exportedNoVoice": "Exported to {{file}}, without the voice",
+    "export": {
+      "note": "This is what you added. Clear anything you don’t want to export. The Operator’s own appearances and motions are always exported.",
+      "outfit": "Appearances",
+      "motion": "Motions",
+      "dance": "Dances",
+      "music": "Music"
+    },
     "listFailed": "Couldn’t read the Operator list: the Operator catalog is unavailable",
     "listStale": "Couldn’t read the Operator list: the Operator catalog is unavailable. Showing the last cached data.",
     "empty": "No Operators available",

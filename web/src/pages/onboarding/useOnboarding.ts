@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry, type DesktopState, type OnboardingStep } from '../../bridge';
 import { bridgeFailure, failureText } from '../../domain/errorText';
+import { ROSTER_KEY, useRoster } from '../../data/roster';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { switchCharacter } from '../../features/character/switchCharacter';
 import i18next from '../../i18n';
@@ -28,32 +30,17 @@ export function useOnboarding() {
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [finishError, setFinishError] = useState<string | null>(null);
-  /** The roster; null until read or when the read fails. */
-  const [characters, setCharacters] = useState<CharacterEntry[] | null>(null);
-  const [rosterError, setRosterError] = useState<string | null>(null);
-  const [reads, setReads] = useState(0);
+  const roster = useRoster();
+  const { refetch } = roster;
+  const readCharacters = useCallback(() => void refetch(), [refetch]);
+  /** null until read. */
+  const characters = roster.data ?? null;
+  const rosterError = roster.error && i18next.t('ui:pageIssues.readFailed', { what: i18next.t('onboarding:char.roster'), reason: errorText(roster.error) });
+  const client = useQueryClient();
   const [state, setState] = useState<DesktopState | null>(null);
   const [switching, setSwitching] = useState(false);
   /** This page is not on the guide window's surface, where alone the shell ends the guide. */
   const elsewhere = getBridge().surface !== 'onboarding';
-
-  useEffect(() => {
-    let live = true;
-    getBridge()
-      .character.list()
-      .then(
-        (list) => {
-          if (!live) return;
-          setRosterError(null);
-          setCharacters(list);
-        },
-        (e: unknown) => live && setRosterError(i18next.t('ui:pageIssues.readFailed', { what: i18next.t('onboarding:char.roster'), reason: errorText(e) })),
-      );
-    return () => {
-      live = false;
-    };
-  }, [reads]);
-  const readCharacters = useCallback(() => setReads((n) => n + 1), []);
 
   // A character imported or switched elsewhere (the main window) changes the desktop's: read the roster again.
   const shown = useRef<string | null>(null);
@@ -77,7 +64,7 @@ export function useOnboarding() {
     (id: string) => {
       if (switching) return;
       setSwitching(true);
-      setCharacters((list) => list?.map((c) => ({ ...c, active: c.id === id })) ?? list);
+      client.setQueryData<CharacterEntry[]>(ROSTER_KEY, (list) => list?.map((c) => ({ ...c, active: c.id === id })));
       void switchCharacter(id)
         .then((f) => f && toast(i18next.t('onboarding:op.switchFailed', { reason: f.reason }), { severity: 'danger' }))
         .finally(() => {
@@ -85,7 +72,7 @@ export function useOnboarding() {
           readCharacters();
         });
     },
-    [switching, readCharacters],
+    [client, switching, readCharacters],
   );
 
   // The character an import adds becomes the picked one; a package installed over hers leaves her so.

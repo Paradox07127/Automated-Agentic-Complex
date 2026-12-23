@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { hashQuery } from '../ui/pageQuery';
+import { pageQuery } from '../ui/pageQuery';
 
 type ThemeName = 'dark' | 'light';
 
@@ -7,7 +7,7 @@ const SYSTEM_LIGHT = '(prefers-color-scheme: light)';
 
 /** Sets data-theme before the first render; without it a light system paints one frame of the dark :root tokens. */
 export function applyInitialTheme() {
-  const param = hashQuery().get('theme') ?? new URLSearchParams(location.search).get('theme');
+  const param = pageQuery().get('theme');
   document.documentElement.dataset.theme = param === 'light' || param === 'dark' ? param : window.matchMedia(SYSTEM_LIGHT).matches ? 'light' : 'dark';
 }
 

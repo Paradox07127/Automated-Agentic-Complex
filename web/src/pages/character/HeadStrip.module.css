@@ -91,3 +91,116 @@
     left: calc(var(--strip) + 14px);
   }
 }
+
+/* The two corner keys, as the game's: a translucent white face, the
+   glyph in translucent black; the white light layer is there on hover only, a dark one while pressed (ColorTint, 100 ms). */
+.corner {
+  --ck-white: var(--ef-g-btn-hover);
+  --ck-black: var(--ef-popup-text);
+
+  position: relative;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: color-mix(in srgb, var(--ck-black) 45%, transparent);
+  cursor: pointer;
+}
+
+/* It lies on the stage's grey in both themes. */
+.corner:focus-visible {
+  --ef-focus: var(--ef-accent);
+}
+
+.face,
+.light,
+.ic {
+  position: absolute;
+}
+
+.face {
+  inset: 0;
+  background: color-mix(in srgb, var(--ck-white) 25%, transparent);
+}
+
+.light {
+  inset: 0;
+  background: var(--ck-white);
+  opacity: 0;
+  transition:
+    opacity var(--ef-dur-g-btn) var(--ef-ease-g-fade),
+    background-color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
+}
+
+.corner:hover .light {
+  opacity: 0.5;
+}
+
+.corner:active .light {
+  background: var(--ef-g-icon);
+  opacity: 0.5;
+}
+
+.ic {
+  display: grid;
+  place-items: center;
+}
+
+/* ExpandListButton: a right triangle standing on its bottom-left corner, the grid low on its left. The clip-path traces the
+   sprite's opaque outline, so its transparent margin lets a click through. */
+.corner[data-kind='list'] {
+  width: 60px;
+  height: 58px;
+  pointer-events: none;
+}
+
+.corner[data-kind='list'] :is(.face, .light) {
+  clip-path: polygon(11% 5%, 15% 2%, 19% 2%, 87% 70%, 87% 78%, 84% 84%, 76% 87%, 24% 87%, 15% 82%, 11% 77%);
+}
+
+/* The clipped face is the key's hit shape; the box's empty upper-right half lets a click through. */
+.corner[data-kind='list'] .face {
+  pointer-events: auto;
+}
+
+.corner[data-kind='list'] .ic {
+  top: 25px;
+  left: 15px;
+  width: 15px;
+  height: 15px;
+}
+
+/* The preview key: no face of its own, a soft white 25 % glow behind the glyph; the light layer a 3 px rounded square
+   1 px past the key. */
+.corner[data-kind='preview'] {
+  width: 34px;
+  height: 34px;
+}
+
+.corner[data-kind='preview']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--ef-r-g3);
+  background: var(--ef-k-w25);
+}
+
+.corner[data-kind='preview'] .light {
+  inset: calc(-1 * var(--ef-sp-1));
+  border-radius: var(--ef-r-g3);
+}
+
+.corner[data-kind='preview'] .ic {
+  inset: 0;
+}
+
+/* The preview key's soft glow reaches 6 px past its sides. */
+:global(html[data-kit]) .corner[data-kind='list'] :is(.face, .light) {
+  mask: url('/game-ui/kit/btn_charlist_img.png') center / 100% 100% no-repeat;
+}
+
+:global(html[data-kit]) .corner[data-kind='preview']::before {
+  inset: 0 -6px -12px;
+  border-radius: 0;
+  mask: url('/game-ui/kit/deco_bg01.png') center / 100% 100% no-repeat;
+}

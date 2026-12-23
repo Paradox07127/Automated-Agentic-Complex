@@ -24,13 +24,7 @@
 
 /* The arrow at the pointed slot fades in at the game's button hover. */
 .selIn {
-  animation: gw-sel var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade) both;
-}
-
-@keyframes gw-sel {
-  from {
-    opacity: 0;
-  }
+  animation: var(--fade-in) var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade) both;
 }
 
 /* The arrow, 16 x 14, its centre 122 px out towards the pointed slot. */

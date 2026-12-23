@@ -5,18 +5,18 @@ import { useGameClip } from '../../ui';
 import styles from './Page.module.css';
 
 const IN = gameClips.guideMediaIn;
-/** Tracks on the layers that stay across page turns: the blur, the hint and the primary button. */
-const STAY = ['blur', 'hint', 'close'];
+/** Tracks on the layers that stay across page turns: the hint and the primary button. */
+const STAY = ['hint', 'close'];
 const part = (keys: (k: string) => boolean, duration = IN.duration): GameClip => ({ ...IN, duration, tracks: IN.tracks.filter((t) => keys(t.key)) });
-const BACK_IN = part((k) => k !== 'close' && STAY.includes(k));
+const HINT_IN = part((k) => k === 'hint');
 const CLOSE_IN = part((k) => k === 'close');
 const MEDIA_IN = part((k) => !STAY.includes(k));
 /** The game has no page-turn clip; a turn replays the media entrance in 417 ms. */
 const TURN_IN = part((k) => !STAY.includes(k), 417);
 
-/** guideMediaIn on the backing layers once, and the exit clip to play before the guide closes. */
+/** guideMediaIn on the hint once, and the exit clip to play before the guide closes. */
 export function useGuideMotion(root: RefObject<HTMLElement | null>) {
-  useGameClip(BACK_IN, root, { autoplay: true });
+  useGameClip(HINT_IN, root, { autoplay: true });
   return useGameClip(gameClips.guideMediaOut, root);
 }
 

@@ -88,23 +88,12 @@
 }
 
 .write {
-  animation: write var(--draw-ms) linear both;
-}
-
-@keyframes write {
-  from { clip-path: inset(0 100% 0 0); }
-  to { clip-path: inset(0); }
+  animation: var(--wipe-in) var(--draw-ms) linear both;
 }
 
 /* After the line is drawn. */
 .fade {
-  animation: fade var(--ef-dur-base) var(--ef-ease-standard) var(--draw-ms) both;
-}
-
-@keyframes fade {
-  from {
-    opacity: 0;
-  }
+  animation: var(--fade-in) var(--ef-dur-base) var(--ef-ease-standard) var(--draw-ms) both;
 }
 
 /* Centred on the annotation's top right corner. */
@@ -190,7 +179,7 @@
   /* The strip travels ahead of the opacity ramp. */
   animation:
     trackIn 416.7ms cubic-bezier(.333, 0, 0, 1) both,
-    fade 416.7ms cubic-bezier(.333, 0, .667, 1) both;
+    var(--fade-in) 416.7ms cubic-bezier(.333, 0, .667, 1) both;
 }
 
 @keyframes trackIn {
@@ -206,9 +195,5 @@
 /* Agentd retires this exact instance after the brush has lifted. */
 .vanish,
 .label[data-fading] {
-  animation: evaporate 300ms ease-in 760ms forwards;
-}
-
-@keyframes evaporate {
-  to { opacity: 0; }
+  animation: var(--fade-out) 300ms ease-in 760ms forwards;
 }

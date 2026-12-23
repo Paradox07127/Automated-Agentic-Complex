@@ -1,7 +1,7 @@
 import { Component, type ReactNode, type RefObject } from 'react';
 import { gameClips } from '../design/gameClips.generated';
 import { fxCalm, playOnce } from '../ui/fx';
-import { runsEnd, startClip } from '../ui/ToggleClip';
+import { runsEnd, startClip } from '../ui/fx/ToggleClip';
 import { findRoute } from './registry';
 
 /** Pages without a clip, or whose clip finds none of its nodes, fade with missionOut's timing. */

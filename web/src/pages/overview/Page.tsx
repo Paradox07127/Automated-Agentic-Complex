@@ -26,7 +26,7 @@ import { dayEvents } from './events';
 import { useKernelRead } from '../../data/runtime';
 import { navigate as go } from '../../shell/nav';
 import type { SideTab } from './Parts';
-import { isExpired } from '../../features/approval/pending';
+import { isExpired } from '../../features/approval';
 import { RangeView } from './RangeView';
 import { dayStart, hourAvg, MAX_BACK, md, rangeOf, shift, VIEWS, type View } from './stats';
 import { useOverview } from '../../data/overview';

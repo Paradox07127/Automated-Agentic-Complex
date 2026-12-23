@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
-import type { PhotoOverlayState } from '../../bridge/photo';
+import type { PhotoOverlayState } from '../../bridge/overlays';
 import { revealText } from '../../bridge/platformText';
 import { bridgeFailure } from '../../domain/errorText';
 import { Btn } from '../../ui';

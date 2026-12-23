@@ -1,7 +1,7 @@
 // What the 状态签 and 任务轨 show of agentd's `/desktop/presence` (desktop_presence.py `snapshot`): epoch seconds, ≤3 rows per list.
 import type { DesktopPresenceResponse } from '../../../bridge/agentd-routes.generated';
 import i18next from '../../../i18n';
-import type { MoodKey } from '../../../ui/game/MoodMark';
+import type { MoodKey } from './MoodMark';
 import type { NavTarget } from '../../../shell/nav';
 import { failOf, type Bar } from '../comm/commReducer';
 import type { Ritual } from './useRitual';

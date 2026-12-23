@@ -9,12 +9,12 @@
   padding: var(--ef-sp-48) var(--ef-space-page);
   background: var(--ef-scrim-popup);
   backdrop-filter: blur(6px);
-  animation: fade calc(var(--ef-dur-g-panel-in) * 0.4) var(--ef-ease-g-fade) both;
+  animation: var(--fade-in) calc(var(--ef-dur-g-panel-in) * 0.4) var(--ef-ease-g-fade) both;
 }
 
 .scrim[data-closing] {
   pointer-events: none;
-  animation: fade-out var(--ef-dur-g-panel-out) var(--ef-ease-g-fade) forwards;
+  animation: var(--fade-out) var(--ef-dur-g-panel-out) var(--ef-ease-g-fade) forwards;
 }
 
 .scrim[data-closing] .pop {
@@ -106,18 +106,6 @@
   z-index: 1;
   display: inline-flex;
   translate: 50% -50%;
-}
-
-@keyframes fade {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes fade-out {
-  to {
-    opacity: 0;
-  }
 }
 
 @keyframes rise {

@@ -20,7 +20,7 @@
   --row-cat: var(--ef-on-accent);
   border-color: var(--ef-accent-press);
   background: var(--ef-accent);
-  animation: band 0.5s var(--ef-ease-g-enter) both;
+  animation: var(--wipe-in) 0.5s var(--ef-ease-g-enter) both;
 }
 
 .srcs > :global([data-stub='Row'][aria-pressed='true'])::before {
@@ -33,7 +33,7 @@
   background: repeating-linear-gradient(115deg, color-mix(in srgb, var(--ef-on-accent) 9%, transparent) 0 3px, transparent 3px 9px);
   opacity: 1;
   mask: linear-gradient(90deg, #000 10%, transparent);
-  animation: stripe var(--ef-dur-g-hatch) linear infinite;
+  animation: var(--stripe) var(--ef-dur-g-hatch) linear infinite;
 }
 
 .srcs > :global([data-stub='Row'][aria-pressed='true']) :is(.miss, .ec[data-z]) {
@@ -42,22 +42,6 @@
 
 .srcs > :global([data-stub='Row'][aria-pressed='true']) .ec {
   color: var(--ef-danger-strong);
-}
-
-@keyframes band {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-
-  to {
-    clip-path: inset(0);
-  }
-}
-
-@keyframes stripe {
-  to {
-    background-position: 22px 0;
-  }
 }
 
 .rail[data-hidden] .srcs > :global([data-stub='Row'][aria-pressed='true'])::after {

@@ -43,7 +43,7 @@ interface LibraryProps {
   filter: MmdFilter;
   onFilter: (f: MmdFilter) => void;
   /** A row's right end: its place in her list (yellow, 1-based), its +, or nothing. */
-  place: (e: MmdEntry) => { queue?: number; onAdd?: () => void; addOff?: string | null } | null;
+  place: (e: MmdEntry) => { queue: number } | { onAdd: () => void; off: string | null } | null;
   onKey: (e: MmdEntry, key: string) => boolean;
   open: (e: MmdEntry) => ReactNode;
   action: ReactNode;
@@ -167,8 +167,20 @@ export function Library(p: LibraryProps) {
                   ) : undefined
                 }
                 len={length(e.durationS)}
-                {...(end?.queue != null ? { queue: end.queue } : {})}
-                {...(end?.onAdd ? { onAdd: end.onAdd, addLabel: t('library.add'), addOff: end.addOff } : {})}
+                end={
+                  end && ('queue' in end ? (
+                    <>
+                      <span className={styles.queued}>{i18next.t('game:darkRow.queued', { n: end.queue })}</span>
+                      <span className={`${styles.queue} num`} aria-hidden="true">
+                        {end.queue}
+                      </span>
+                    </>
+                  ) : (
+                    <button type="button" className={styles.add} aria-label={t('library.add')} aria-disabled={end.off != null || undefined} title={end.off ?? undefined} onClick={() => end.off == null && end.onAdd()}>
+                      +
+                    </button>
+                  ))
+                }
               />
               {on && p.open(e)}
             </li>

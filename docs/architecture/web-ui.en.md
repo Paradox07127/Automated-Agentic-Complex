@@ -15,7 +15,7 @@
 
 The main window uses hash routes: `main.html#/<page id>?state=loading|empty|error&still=1&demo=<name>&theme=light|dark`.
 
-- `useDemo()` (`src/shell/demo.ts`) reads `state`, `still` and `theme`; only the fake bridge and the mock data read `demo`. The app build reads none of them.
+- `useDemo()` (`src/shell/demo.ts`) reads `still` and `theme`; only the fake bridge and the mock data read `state` and `demo`: `PAGE_READS` in `src/bridge/fake/agentd.ts` lists the requests `state=loading` and `empty` hold back on each page. The app build reads none of them.
 - Reduced motion: `src/design/reduceMotion.ts` sets `data-reduce-motion` on `<body>` while the system asks for it, and the shell sets it on the main window's `<html>` while the setting is on; styles and scripts read only this attribute, never `prefers-reduced-motion`.
 - `still=1`: the page layout (`src/shell/Layout.tsx`) adds the `still` class to `<html>` to freeze animation; the fake bridge's feed sends no events.
 - The theme follows the system by default: `src/shell/useSystemTheme.ts` reads `prefers-color-scheme` (the app theme in Settings changes it through Electron's `nativeTheme`), and both the main window and the desktop panels write `<html data-theme>`. `theme=light|dark` is for screenshots and debugging only and wins over the system.
@@ -27,7 +27,7 @@ The main window uses hash routes: `main.html#/<page id>?state=loading|empty|erro
 - English labels use Title Case.
 - The keyboard focus ring is the one double line in `base.css` (`--ef-focus`: yellow on dark, ink on light); a part whose ground is the same in both themes sets only that variable.
 - Art: a part has one look, the game sprites'. Shape, size and colour go in the base rule; a declaration that names `url('/game-ui/kit/<name>.png')` goes under `:global(html[data-kit])`, an attribute of `<html>` in a build that carries the sprites. In a build without them (the public one included) a part is a flat box, and `KitGlyph` draws a line icon in the sprite's place. Single-colour images that need tinting use `mask` with a colour token.
-- Game sprites: white templates sit under `game-ui/kit/` of the page's origin. The shell adds `data-kit` to `<html>` as it serves a page whose origin has `game-ui/`; `vite.config.ts` does for a preview in a browser. Only `src/ui/**` may name `html[data-kit]` and `/game-ui/kit/`; pages reach the sprites only through ui pieces, and without sprites a piece is a flat box.
+- Game sprites: white templates sit under `game-ui/kit/` of the page's origin. The shell adds `data-kit` to `<html>` as it serves a page whose origin has `game-ui/`; `vite.config.ts` does for a preview in a browser. Without sprites a piece is a flat box.
 
 ## Copy
 
@@ -111,7 +111,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: design tokens and global CSS. `tokens.json` is the source, and `gen-tokens.ts` writes `tokens.css` (committed, never edited by hand). `base.css` loads HarmonyOS Sans with `@font-face`. It also holds `keyboardFocus.ts` and `gameClips.generated.ts`.
 - Entry: `main.tsx` and `stack.tsx` import `tokens.css` and `base.css` first. `npm run gen:tokens` writes `tokens.css` again.
 - Data: static files only.
-- Tests: `game-kit` and `fx-idle` import `gameClips.generated.ts`.
+- Tests: `fx-idle` imports `gameClips.generated.ts`.
 
 ### `domain/`
 
@@ -250,7 +250,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: the conversation list, the message stream, the composer and side replies.
 - Entry: `main.html#/chat`; `order` 20, hotkey `⌘2`. `pluginsAny` is `light_ai`, `harness_bridge`; `ChatGate` in `Gate.tsx` opens it.
-- Data: agentd `/state`, `/chat/prewarm`, `/agent/jobs`, `/conversations`, `/agent/scopes`, `/agent/tasks`, `/agent/runs`, `/agent/interactions`, `/tasks`, `/trace/turns` (`useTurnData.ts`, for the turn tags and 轮次详情 (turn detail)), `/feed`, and `/model/settings` through `readModels` in `pages/settings/api.ts`; bridge `feed.subscribe`, `files.pickFile`, `files.release`, `character.switchTo`, `desktop.dictate`, `desktop.onState`, `app.onRuntime`, `logs.errors`; localStorage `ef.chat.seenTurns.<id>` (`useChatData.ts`).
+- Data: agentd `/state`, `/chat/prewarm`, `/agent/jobs`, `/conversations`, `/agent/scopes`, `/agent/tasks`, `/agent/runs`, `/agent/interactions`, `/tasks`, `/trace/turns?turn_id=…` (`useTurnData.ts`, only to tell whether a reply with no words really ended), `/feed`, and `/model/settings` through `readModels` in `pages/settings/api.ts`; bridge `feed.subscribe`, `files.pickFile`, `files.release`, `character.switchTo`, `desktop.dictate`, `desktop.onState`, `app.onRuntime`, `logs.errors`; localStorage `ef.chat.seenTurns.<id>` (`useChatData.ts`).
 - Tests: unit `chat-*` (except `chat-messages-rich`, which tests `features/message`); e2e `chat`, `fix-card`, `guide`; `e2e:smoke`.
 
 ### `pages/diag/` (Diagnostics)
@@ -265,7 +265,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: all plug-ins on one canvas, in sections, with wires for prerequisites and the details beside it. Moved blocks keep their places in localStorage `ef.features.places`.
 - Entry: `main.html#/features`; `order` 75, hotkey `⌘6`.
 - Data: agentd `POST /plugins`, `POST /plugins/install`, `POST /plugins/install/:token`, `PUT /plugins/:id`, `DELETE /plugins/:id`; `/character/runtime` through `pages/settings` (`SettingsBody`, `useSettings`); the plug-in table reads `/plugins` through `shell/pluginTable.ts`; bridge `desktop.onState`, `logs.sources`, `files.pickFile`, `files.pickFolder`.
-- Tests: unit `features-canvas`, `features-detail`, `features-user-plugins`, `plugins-gating`, `power-pages`; e2e `keyboard`; `e2e:smoke`.
+- Tests: unit `features-detail`, `features-user-plugins`, `power-pages`; e2e `keyboard`; `e2e:smoke`.
 
 ### `pages/home/` (Home)
 
@@ -286,7 +286,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: the tabs 档案 (Profile, the default), 项目 (Projects) and 回顾 (Review).
 - Entry: `main.html#/memory`; `order` 30, hotkey `⌘3`. `pluginsAny` is `light_ai`, `daily_brief`, `screen_awareness`.
 - Data: agentd `/memory`, `/memory/tasks`, `/memory/paused`, `/memory/export`, `/memory/runs`, `/memory/facts`, `/episodes`, `/observation/sources`; bridge `feed.subscribe`, `files.saveAgentdExport`, `settings.onChange`; `data/accessReset`, `data/episodes`, `data/memory`, `data/roster`.
-- Tests: unit `memory-page`, `plugins-gating`, `power-shell-pages`, `home-list`; e2e `light-text`, `guide`; `e2e:smoke`.
+- Tests: unit `memory-page`, `power-shell-pages`, `home-list`; e2e `light-text`, `guide`; `e2e:smoke`.
 
 ### `pages/mmd/`
 
@@ -327,7 +327,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: the Diagnostics tabs 对话轮次 (turns) and 日志 (logs).
 - Entry: no `route.ts`. `pages/diag/Page.tsx` mounts `TraceView`.
-- Data: agentd `/trace/turns`, `/trace/turns/:id?with_text=1`, `/agent/runs/:id/items` (`trace/data.ts`); the rows of the turn list come from `useTraceRows` in `pages/chat/useTurnData.ts` (`/trace/turns?since=…`); it also uses `useDiagStream` from `pages/diag`; bridge `logs.sources`, `logs.read`, `app.info`, `app.action`, `clipboard.writeText`; `data/conversations`.
+- Data: agentd `/trace/turns`, `/trace/turns/:id?with_text=1`, `/agent/runs/:id/items` (`trace/data.ts`); it also uses `useDiagStream` from `pages/diag`; bridge `logs.sources`, `logs.read`, `app.info`, `app.action`, `clipboard.writeText`; `data/conversations`.
 - Tests: unit `log-poll`, `log-report`, `trace-page`; e2e that open it with `diag?tab=turns|logs`: `light-text`, `overflow-guard`.
 
 ### `shell/`
@@ -335,7 +335,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: the main-window frame: layout, command bar, bottom bar, ⌘K palette, hash router (TanStack Router), page registry, navigation and page titles, the demo flags `useDemo`, toasts, hotkeys, plug-in gating, developer mode, system theme, `LanguageRoot`, `ErrorPage` and `ComputerUseBanner`.
 - Entry: `main.html` loads `main.tsx`, which calls `createAppRouter()` from `shell/router.ts`. `shell/registry.ts` collects `pages/*/route.ts` with `import.meta.glob`.
 - Data: agentd `/agent/tasks`, `/tasks`, `/sessions`, `/memory`, `/conversations` (⌘K search), `/observation/quiet`, `/character/runtime`, `/capabilities`, `/say`, `/agent/jobs`, `/agent/jobs/:id/cancel`, `/agent/runs/:id/cancel`, `/tasks/:id/cancel`, `POST /plugins/:id/actions/:action` (⌘K actions), `/capabilities` (`Layout.tsx`, which gives the result to `plugins.ts`; when mute or Do Not Disturb changes, it makes the home page read `/diag/state` again), `/plugins` (`pluginTable.ts`); bridge `window.onRoute`, `desktop.onState`, `app.look`, `app.lookTarget`, `app.openQuickInput`, `app.setDevMode`, `app.onRuntime`, `computerUse.stop`, `avatar.stopSpeech`, `clipboard.writeText`; localStorage `ef.devMode` (`shell/devMode.ts`); for the URL flags see "URL state".
-- Tests: unit `shell-chrome`, `shell-live-state`, `command-palette-shell`, `cmdpalette-keys`, `layout-capabilities`, `layout-lazy`, `layout-observation`, `error-page`, `toast-undo`, `native-route`, `computer-use-banner`, `plugins-gating`; e2e `nav`, `command-palette`, `shell-appearance`, `computer-use-banner`.
+- Tests: unit `shell-chrome`, `shell-live-state`, `command-palette-shell`, `layout`, `error-page`, `native-route`, `computer-use-banner`; e2e `nav`, `command-palette`, `shell-appearance`, `computer-use-banner`.
 
 ### `surfaces/desktop/`: the panels
 
@@ -434,10 +434,10 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 ### `ui/`
 
-- Does: base components (`ui/index.ts`, such as `Btn`, `Dialog`, `Field`, `Menu`, `Select`, `Table`, `Tabs`, `Toast`). `ui/game` holds game-style parts; `ui/canvas` holds the canvas, nodes, wires, minimap and zoom bar; `ui/fx` holds motion; `ui/kit` holds the game sprites. It also has the hooks `useRegion`, `useCountdown` and the fold block `Fold`.
+- Does: base components (`ui/index.ts`, such as `Btn`, `Dialog`, `Field`, `Menu`, `Select`, `Table`, `Tabs`, `Toast`). `ui/game` holds game-style parts; `ui/canvas` holds the canvas, nodes, wires, minimap and zoom bar; `ui/fx` holds motion; `ui/kit` holds the game sprites. It also has the hooks `useRegion`, `useCountdown` and the fold block `Fold`. A part only one page uses lives in that page's folder.
 - Entry: library, imported from `ui/index.ts`, `ui/game/index.ts`, `ui/canvas/index.ts` and `ui/fx/index.ts`.
 - Data: calls neither agentd nor the bridge. `Fold` keeps its open state in sessionStorage `ef.fold:<page><id>`.
-- Tests: unit `ui-controls`, `ui-overlays`, `region`, `orbit-pad`, `canvas-interaction`, `game-kit`, `kit-load`, `shared-frame`, `toast-undo`, `settings-controls`; e2e `light-text`; `npm run check`.
+- Tests: unit `ui-controls`, `ui-overlays`, `region`, `orbit-pad`, `canvas-interaction`, `game-kit`, `kit-load`, `shared-frame`, `settings-controls`; e2e `light-text`; `npm run check`.
 
 ## Adding a page
 

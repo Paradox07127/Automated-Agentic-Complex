@@ -56,6 +56,12 @@ export function useRuntimePublic<T = WireRuntimePublic>({ select, enabled = true
   return useQuery({ ...RUNTIME_QUERY, select, enabled });
 }
 
+/** One part of it, read only while a kernel plug-in that owns it runs. */
+export function useKernelRead<T>(select: (r: WireRuntimePublic) => T) {
+  const plugins = usePlugins();
+  return useRuntimePublic({ select, enabled: plugins.light_ai || plugins.harness_bridge });
+}
+
 /** 重新检测: agentd rescans the installed runtimes (`refresh=1`); the reply replaces the shared entry. */
 export async function refreshRuntime(qc: QueryClient): Promise<WireRuntimePublic> {
   // A read sent before the rescan would otherwise land after it and write the older snapshot back.
@@ -64,10 +70,4 @@ export async function refreshRuntime(qc: QueryClient): Promise<WireRuntimePublic
   await qc.cancelQueries({ queryKey: RUNTIME_KEY });
   qc.setQueryData(RUNTIME_KEY, r);
   return r;
-}
-
-/** `GET /character/runtime` under the shared runtime entry, read only while a kernel plug-in that owns it runs. */
-export function useKernelRead<T>(select: (r: WireRuntimePublic) => T) {
-  const plugins = usePlugins();
-  return useRuntimePublic({ select, enabled: plugins.light_ai || plugins.harness_bridge });
 }

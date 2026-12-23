@@ -21,7 +21,7 @@ import { pluginKey, usePlugins } from '../../shell/plugins';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { Banner, Btn, ErrBar, Region, SRowFootScope, useKeepFocus } from '../../ui';
 import { Ground, PageMark } from '../../ui/game';
-import { startClip } from '../../ui/ToggleClip';
+import { startClip } from '../../ui/fx/ToggleClip';
 import { ApplyBar } from './ApplyBar';
 import { runtimeView, SettingsCtx, type PageReset, type Reloadable, type SettingsCtxValue } from './ctx';
 import type { Target } from './fields';
@@ -116,7 +116,6 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   const bridge = getBridge();
   const qc = useQueryClient();
   const data = useSettingsData();
-  const nativeQ = data.native;
   const runtime = useMemo(() => (data.runtime.data ? runtimeView(data.runtime.data) : null), [data.runtime.data]);
   const reload = useCallback(
     (what: Reloadable) => (what === 'purged' ? dropRecordReads(qc) : void qc.invalidateQueries({ queryKey: what === 'runtime' ? RUNTIME_QUERY.queryKey : QUERY[what] })),
@@ -130,7 +129,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     [qc],
   );
   const model = useSettingsModel({
-    native: nativeQ.data ?? null,
+    native: data.native.data ?? null,
     runtime: data.runtime.data ?? null,
     models: data.models.data ?? null,
     merge,
@@ -146,8 +145,8 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   const page = useRef<HTMLDivElement>(null);
   useKeepFocus(page);
   const agentdOff = data.connection === 'offline';
-  const nativeErr = nativeQ.status === 'error';
-  const nativeRead = nativeQ.data != null;
+  const nativeErr = data.native.status === 'error';
+  const nativeRead = data.native.data != null;
   const nativeRo = nativeErr && NATIVE_GROUPS.includes(group);
   const ro = (agentdOff && NEEDS_AGENTD.includes(group)) || nativeRo;
 
@@ -254,7 +253,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     sel,
     item,
     caps: bridge.capabilities,
-    native: nativeQ.data ?? null,
+    native: data.native.data ?? null,
     schema: data.schema.data ?? null,
     runtime,
     runtimeChecking,
@@ -311,7 +310,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   );
 
   // Only the groups holding config.json rows wait for it; a failed read leaves them read-only under the error bar.
-  const nativePending = NATIVE_GROUPS.includes(group) && nativeQ.status === 'pending';
+  const nativePending = NATIVE_GROUPS.includes(group) && data.native.status === 'pending';
   const onBoard = board != null && !away && !nativePending;
   // data-more while rows lie below the list's bottom edge: the edge fades, so a row cut there reads as more to scroll to.
   useEffect(() => {
@@ -333,7 +332,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   else if (results) body = <SearchResults q={q} results={results} onPick={pickResult} />;
   else if (nativePending)
     body = (
-      <Region q={nativeQ} what={t(features ? 'common:nav.features' : 'common:nav.settings')} reserve={{ rows: 8 }} onRetry={() => void nativeQ.refetch()}>
+      <Region q={data.native} what={t(features ? 'common:nav.features' : 'common:nav.settings')} reserve={{ rows: 8 }} onRetry={() => void data.native.refetch()}>
         {() => null}
       </Region>
     );

@@ -47,8 +47,6 @@ export function startInstalls(o: {
   let needed: string[] = [], under: StartInstalls = {}, live = () => false;
   /** Installed, shown until agentd runs with it. */
   let placed: StartInstalls = {};
-  /** Installed or removed since agentd started. */
-  const due = new Set<string>();
   /** Not begun again in this launch: why, null once canceled, removed or told. One that still has a wish waits for the index. */
   const ended = new Map<string, StartInstalls[string] | null>();
   /** Installs this agentd took. */
@@ -73,7 +71,7 @@ export function startInstalls(o: {
   };
   const place = (id: string, version: string) => { placed[id] = { id, version, op: 'install', state: 'installing', fraction: null, reason: null }; };
 
-  /** Saves what waited for `ids` and restarts agentd, once for all of them. */
+  /** Saves what waited for `ids` and asks for agentd's restart. */
   const finish = (ids: string[]) => {
     const asked = ids.filter((id) => id in wishes);
     const values: Record<string, SettingValue> = Object.assign({}, ...asked.map((id) => wishes[id]));
@@ -170,7 +168,6 @@ export function startInstalls(o: {
       begun.clear();
       under = {};
       placed = {};
-      due.clear();
       const used = o.used(), saved = o.saved();
       for (const id of [...(used ?? []).map((c) => c.id), ...Object.keys(wishes)]) ended.delete(id);
       needed = used === null ? [] : [...(saved['plugins.voice'] === true && saved.voice_provider === 'gsv_cpp' ? [VOICE_ENGINE] : []),
@@ -210,20 +207,12 @@ export function startInstalls(o: {
     },
     ended(data) {
       const e = parseJson(data);
-      if (!isObject(e)) return;
       // The mocap service is started when used.
-      if (e.changed === true && e.id !== MOCAP_SERVICE) {
-        const id = String(e.id);
-        due.add(id);
-        const at = under[id];
-        if (at && 'version' in at) place(id, at.version);
-        delete under[id];
-      }
-      // A restart ends every download, so it waits for the last.
-      if (due.size === 0 || e.running === true) return;
-      const ids = [...due];
-      due.clear();
-      finish(ids);
+      if (!isObject(e) || e.changed !== true || e.id === MOCAP_SERVICE) return;
+      const id = String(e.id), at = under[id];
+      if (at && 'version' in at) place(id, at.version);
+      delete under[id];
+      finish([id]);
     },
     told() {
       for (const id of ended.keys()) ended.set(id, null);

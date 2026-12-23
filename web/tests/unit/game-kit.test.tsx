@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { GameSeg, GameTabs, GameWheel, LoadBar, MailNote, OptionStack, PkgRow, Stepper, type GameWheelItem, type GameWheelProps, type WheelPress } from '../../src/ui/game';
+import { GameSeg, GameTabs, GameWheel, LoadBar, MailNote, OptionStack, Stepper, type GameWheelItem, type GameWheelProps, type WheelPress } from '../../src/ui/game';
+import { PkgRow } from '../../src/pages/character/PkgRow';
 
 afterEach(() => {
   cleanup();

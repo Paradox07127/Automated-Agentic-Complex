@@ -3,14 +3,13 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { PLUGINS, type PluginId } from '../../../protocol/plugins/plugins.generated.mts';
-import { PERMISSIONS } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import type { Vals } from '../../src/pages/settings/fields';
 import type { Native } from '../../src/pages/settings/native';
 import { OutboundPlate } from '../../src/pages/settings/Outbound';
 import { pluginKey } from '../../src/shell/plugins';
 import { pluginsReset, setPlugins } from './plugins';
-import { SettingsHost, type SettingsHostProps } from './settingsHarness';
+import { PERMISSIONS, SettingsHost, type SettingsHostProps } from './settingsHarness';
 
 let native: Native;
 beforeEach(async () => {

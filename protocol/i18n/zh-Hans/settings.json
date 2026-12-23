@@ -269,6 +269,15 @@
   "applyBar": {
     "readOnly": "AI 设置暂时只读",
     "switching": "正在重启后台服务以{{what}}，通常需要几十秒",
+    "waiting": "等{{waits}}结束后重启后台服务以{{what}}",
+    "waits": {
+      "reply": "对话",
+      "live": "实时桌面协作",
+      "task": "任务",
+      "coding": "编程会话",
+      "download": "下载"
+    },
+    "restartNow": "现在就重启",
     "switchOn": "开启「{{name}}」",
     "switchOff": "关闭「{{name}}」",
     "switchRow": "更改「{{name}}」",

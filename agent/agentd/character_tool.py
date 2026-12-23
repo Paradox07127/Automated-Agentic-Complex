@@ -10,7 +10,7 @@ import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script's folder off the path
 from character import pack_rows
-from character_library import SUFFIX, Library, Package, export_package, need, package_failure, read_json, version_key
+from character_library import MOTION_MAP, SUFFIX, Library, Package, export_package, need, package_failure, read_json, version_key
 
 BAD_PACKAGE = (OSError, ValueError, zipfile.BadZipFile, zlib.error, KeyError, TypeError, AttributeError)
 WORK = "character-import-"
@@ -70,6 +70,47 @@ def compose(sources, default, output):
         if stage.exists(): shutil.rmtree(stage)
 
 
+def additions(library, package):
+    """What the user added to the installed package, as export-list tells it: [{kind, id, name}], a motion's music by the motion's id."""
+    from motion_tool import list_motions
+    if not package.render_enabled: return []
+    presentation, media = package.native_entry["presentation"], package.root / "animation/motion-media.json"
+    own = {row["id"] for row in package.shipped(presentation["file"])["appearances"] + package.shipped("animation/actions.json")["actions"]}
+    items = [dict(kind="outfit", id=a["id"], name=a["name"]) for a in read_json(package.resolve(presentation))["appearances"]
+             if a.get("kind") == "imported" and a["id"] not in own]
+    motions = list_motions(argparse.Namespace(library=library.root, character=package.id))["motions"]
+    items += [dict(kind="dance" if m["format"] == "vmd" else "motion", id=m["id"], name=m["title"]) for m in motions if m["id"] not in own]
+    given = {t["action"] for t in read_json(media)["tracks"] if "audio" in t and package.added(t["audio"]["file"])} if media.is_file() else ()
+    return items + [dict(kind="music", id=m["id"], name=m["title"]) for m in motions if m["id"] in given]
+
+
+def without(package, stage, left_out):
+    """package read with an overlay under the directory stage that holds none of the additions left_out, each KIND:ID."""
+    from motion_tool import motion_import, on_stage
+    from outfit_tool import strip
+    edit, chain_edit = motion_import(".edit"), motion_import(".chain_edit")
+    left_out = [item.partition(":")[::2] for item in left_out]
+    outfits = [ident for kind, ident in left_out if kind == "outfit"]
+    if outfits: package = strip(package, stage / "outfits", outfits)
+    gone = [ident for kind, ident in left_out if kind in ("motion", "dance")]
+    clips = {report["action"]["clip"] for _, report in (edit.imported_report(package, ident) for ident in gone) if report}
+    # A clip the user led on to one that goes leads on as before that.
+    links = [(clip, field) for clip, field, value in package.chain_edits() if value in clips]
+    if links:
+        package, shipped = on_stage(package, stage / "chains"), package.shipped(MOTION_MAP)["clips"]
+        names = {field: key for key, field in chain_edit.SET_FIELDS.items()}
+        proposal = dict(schema=chain_edit.SCHEMA, character=package.id, package_key=package.key_text)
+        edits = [{"op": "set", "clip": clip, names[field]: shipped.get(clip, {}).get(field)} for clip, field in links]
+        try: chain_edit.chain_package(package, package.overlay, dict(proposal, edits=edits))
+        except chain_edit.Refused: chain_edit.chain_package(package, package.overlay, dict(proposal, edits=[dict(op="restore")]))
+    for n, (kind, ident) in enumerate(left_out):
+        if kind == "outfit" or kind == "music" and ident in gone: continue
+        package = on_stage(package, stage / str(n))
+        change = dict(music=dict(source=None, start=None)) if kind == "music" else dict(remove=True)
+        edit.edit_package(package, package.overlay, action=ident, **change)
+    return package
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -84,6 +125,9 @@ def main():
     sub = commands.add_parser("export", help="write the installed character's package, with the user's changes, to a new file")
     sub.add_argument("character"); sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--output", type=Path, required=True)
+    sub.add_argument("--without", action="append", default=[], metavar="KIND:ID", help="leave out this addition of export-list")
+    sub = commands.add_parser("export-list", help="what the user added to the installed character, each of which export can leave out")
+    sub.add_argument("character"); sub.add_argument("--library", type=Path, required=True)
     sub = commands.add_parser('damage'); sub.add_argument('--library', type=Path, required=True)
     sub = commands.add_parser('prune'); sub.add_argument('--catalog', type=Path, required=True)
     sub = commands.add_parser('startup'); sub.add_argument('--catalog', type=Path, required=True)
@@ -134,17 +178,15 @@ def main():
                     highest[row["id"]] = row
             result = [row if "id" not in row or highest[row["id"]] is row else
                       dict(source=row["source"], error="duplicate_character_in_selection: " + row["id"] + " " + row["incoming_version"]) for row in result]
-        elif args.command == "export":
-            from outfit_tool import imported, strip
-            package = Library(args.library).package(args.character)
+        elif args.command in ("export", "export-list"):
+            library = Library(args.library); package = library.package(args.character)
             need(package is not None, "unknown_character: " + args.character)
-            # A mod's appearance stays on this machine.
-            stripped = imported(package)
-            if stripped:
+            if args.command == "export-list":
+                result = dict(items=additions(library, package), recordings=bool(package.voice_references))
+            else:
                 with tempfile.TemporaryDirectory(prefix="endfield-export-") as temporary:
-                    export_package(strip(package, Path(temporary) / "overlay", stripped), args.output)
-            else: export_package(package, args.output)
-            result = dict(file=str(args.output), stripped_appearances=stripped)
+                    export_package(without(package, Path(temporary), args.without), args.output)
+                result = dict(file=str(args.output))
         else:
             package = Package(args.source); result = dict(id=package.id, version=package.version, capabilities=package.capabilities)
         print(json.dumps(result, ensure_ascii=False))

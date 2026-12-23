@@ -1,0 +1,216 @@
+/* Friend-chat title strip (.c-hd). */
+.band {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ef-sp-12);
+  height: 43px;
+  margin-bottom: var(--ef-sp-6);
+  padding-left: calc(var(--ef-sp-24) + var(--ef-sp-16));
+  /* Clear of the grey block (.obj: 37 + 160 from the right), so a long name ends in an ellipsis and its line stays in view. */
+  padding-right: calc(197px + var(--ef-sp-12));
+  border-radius: calc(var(--ef-r-10) + var(--ef-sp-4)) calc(var(--ef-r-10) + var(--ef-sp-4)) 0 0;
+  background: var(--ef-k-bar);
+  box-shadow:
+    inset 0 0 0 var(--ef-lw-hair) var(--ef-ink-s1),
+    inset 0 -3px 0 var(--ef-kit-round-disc);
+  color: var(--ef-k-ink-gs);
+}
+
+:global(html[data-kit]) .band::before {
+  content: '';
+  position: absolute;
+  top: calc(50% - 15px);
+  right: 150px;
+  width: 220px;
+  height: 30px;
+  background: var(--ef-k-w10);
+  mask: url('/game-ui/kit/deco_sns_tweet_decorate_04.png') right center / auto 100% no-repeat;
+  pointer-events: none;
+}
+
+.name {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  font: var(--ef-fw-medium) var(--ef-fs-17) / 1.45 var(--ef-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  position: relative;
+  flex: none;
+  color: var(--ef-k-w55);
+  font: var(--ef-fw-regular) var(--ef-fs-12h) / 1.45 var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+/* Light theme: the grey line a step brighter, clear of 4.5:1 on the strip. */
+:global([data-theme='light']) .meta {
+  color: var(--ef-k-w60);
+}
+
+.hatch,
+.lead,
+.ppl,
+.mk {
+  position: absolute;
+  display: none;
+}
+
+:global(html[data-kit]) :is(.hatch, .lead, .ppl, .mk) {
+  display: block;
+}
+
+.hatch {
+  top: 7px;
+  left: 3px;
+  width: 29px;
+  height: 30px;
+  background: var(--ef-k-grey5b);
+  mask: url('/game-ui/kit/deco_sns_tweet_decorate_33.png') center / contain no-repeat;
+}
+
+.obj {
+  position: absolute;
+  top: 2px;
+  right: 37px;
+  width: 160px;
+  height: 38px;
+}
+
+.lead {
+  top: -2px;
+  left: 0;
+  width: 52px;
+  height: 43px;
+  background: var(--ef-k-doc-head);
+  mask: url('/game-ui/kit/deco_sns_tweet_decorate_35.png') center / 100% 100% no-repeat;
+}
+
+.bar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 48px;
+  background: var(--ef-k-doc-head);
+}
+
+.dot {
+  position: absolute;
+  top: 10px;
+  right: 0;
+  left: 50px;
+  height: 26px;
+  background: radial-gradient(circle, var(--ef-k-b50) 1.2px, transparent 1.6px) 0 0 / 12px 12px;
+}
+
+.ppl {
+  top: 2px;
+  left: 76px;
+  width: 61px;
+  height: 35px;
+  background: var(--ef-k-ink-555);
+  mask: url('/game-ui/kit/icon_sns_chat_11.png') center / contain no-repeat;
+}
+
+.tex {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  width: 46px;
+  height: 40px;
+}
+
+.tex::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--ef-ink-s1);
+}
+
+:global(html[data-kit]) .tex::before {
+  mask: url('/game-ui/kit/bg_sns_tweet_decorate_03.png') center / 100% 100% no-repeat;
+}
+
+.mk {
+  left: 4px;
+  width: 9px;
+  height: 9px;
+  background: var(--ef-surface-2);
+  mask: url('/game-ui/kit/deco_sns_tweet_decorate_05.png') center / contain no-repeat;
+}
+
+.mk[data-at='t'] {
+  top: -4px;
+}
+
+.mk[data-at='b'] {
+  bottom: -4px;
+}
+
+/* The end cap's round black key, 32 px, its white dots. */
+.key {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  width: 32px;
+  height: 32px;
+}
+
+.key button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ef-kit-round-disc);
+  color: var(--ef-hud-ink);
+  cursor: pointer;
+}
+
+/* A MoreKey of any size is this disc: its own size rules weigh more than the one above. */
+.key [data-stub='MoreKey'][data-size] > button {
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  line-height: 1;
+}
+
+:global(html[data-kit]) .key button {
+  background: url('/game-ui/kit/btn_004_default_black.png') center / 100% 100% no-repeat;
+}
+
+.key button:hover {
+  filter: brightness(1.35);
+}
+
+.rgb {
+  position: absolute;
+  right: 29px;
+  bottom: -5px;
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-3);
+}
+
+.rgb > i {
+  width: 45px;
+  height: 3px;
+  background: var(--ef-tri-a);
+}
+
+.rgb > i:nth-child(2) {
+  height: 2px;
+  background: var(--ef-accent);
+}
+
+.rgb > i:nth-child(3) {
+  background: var(--ef-g-prts-blue);
+}

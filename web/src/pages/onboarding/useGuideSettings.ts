@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type SettingValue } from '../../bridge';
-import { get } from '../../bridge/agentd';
-import { writeSettings } from '../../data/settings';
-import { saveRefused } from '../../domain/errorText';
-import type { WireRuntimePublic, WireRuntimeSettings } from '../../domain';
-import { codeText } from '../../domain/errorText';
+import { useKeptError } from '../../data/keptError';
+import { RUNTIME_QUERY } from '../../data/runtime';
+import { SAVED_QUERY, writeSettings } from '../../data/settings';
+import { codeText, saveRefused } from '../../domain/errorText';
+import type { WireRuntimeSettings } from '../../domain';
 import { runtimeErrorOr } from '../../domain/runtimeError';
 import { pluginKey } from '../../shell/plugins';
 import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
-import { failure, readAcpAgents, readLocalKernels, readModels, readProviders, saveRuntime, testModels, type LocalKernel } from '../settings/api';
+import { failure, MODELS_QUERY, readAcpAgents, readLocalKernels, readProviders, saveRuntime, testModels, type LocalKernel } from '../settings/api';
 import { runtimeView, type SettingsCtxValue } from '../settings/ctx';
 import { diagView } from '../settings/diag';
 import { KERNEL_LABEL, SVC, targetOf, type Target } from '../settings/fields';
@@ -18,7 +18,7 @@ import { useSettingsModel } from '../settings/model';
 import type { Native } from '../settings/native';
 import { usePerms } from '../settings/perms';
 import { labelOf } from '../settings/registry';
-import type { WireCatalog, WireModelSettings } from '../settings/wire';
+import type { WireModelSettings } from '../settings/wire';
 import { backendReachable, useGuideBackend } from './useGuideBackend';
 import type { PermissionKind } from '../../../../protocol/ui-bridge/shell.mts';
 
@@ -56,99 +56,99 @@ const signInEnded = (error: string | null) =>
 /** The kinds the guide asks for (按住说话), and what a grant unlocks. */
 export const GUIDE_PERMS: readonly PermissionKind[] = ['microphone', 'inputMonitoring'];
 
+const NO_KERNELS: LocalKernel[] = [];
+
 export const IDLE: ModelTest = { state: 'idle', text: '' };
 const PENDING_POLL_MS = 2000;
+/** Read once per guide, and again after a failure once agentd is back: neither changes while the app runs, and the kernels' CLIs run for seconds. */
+const ONCE = { staleTime: Number.POSITIVE_INFINITY, refetchOnWindowFocus: false } as const;
 const VOICE_CHECK_LIMIT_MS = 300_000;
 /** Picks made within this time share one test. */
 const AUTO_TEST_MS = 800;
+
+/** Says once why a read of the row's values failed. */
+function useReadNotice(row: string, error: Error | null, notify: SettingsCtxValue['model']['notify']) {
+  // By its words: a poll that keeps failing gives a new error each time.
+  const reason = error && failure(error).text;
+  useEffect(() => {
+    if (reason) notify({ message: i18next.t('ui:pageIssues.readFailed', { what: labelOf(row), reason }), severity: 'danger' });
+  }, [row, reason, notify]);
+}
 
 /** The rows of the guide over the same values the settings page writes: config.json through the shell, the account through agentd. `goRow` is the
  *  guide's own jump for the settings rows it reuses. */
 export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   const bridge = getBridge();
   const client = useQueryClient();
-  const [native, setNative] = useState<Native | null>(null);
-  const [models, setModels] = useState<WireModelSettings | null>(null);
-  const [accountError, setAccountError] = useState(false);
-  const accountMissing = useRef(true);
-  const accountGeneration = useRef(0);
   // Counts the user's changes to kernel, account, model and effort: a result holds for the count it ran on.
   const [change, setChange] = useState(0);
   /** What the next test tries changed: it runs by itself as soon as the kernel can. */
   const touched = useCallback(() => setChange((n) => n + 1), []);
   const [tested, setTested] = useState<{ change: number; kernel: string; test: ModelTest } | null>(null);
-  /** This machine's kernels; null until agentd answers, empty when that failed. */
-  const [kernels, setKernels] = useState<LocalKernel[] | null>(null);
-  const [runtime, setRuntime] = useState<WireRuntimePublic | null>(null);
-  /** The saved ACP agent's name, when it is none of this machine's kernels. */
-  const [agentName, setAgentName] = useState<string | null>(null);
-  const [providers, setProviders] = useState<WireCatalog['providers']>([]);
-  const [piFileError, setPiFileError] = useState<string | null>(null);
   /** A pick is saving, its bridge switch too: the next waits, as each decides the bridge from the switch it read. */
   const [picking, setPicking] = useState(false);
   /** Why the service's model list could not be read, the last time 模型 asked. */
   const [modelsFailed, listFailed] = useState<string | null>(null);
 
-  const loadModels = useCallback(() => {
-    const current = ++accountGeneration.current;
-    accountMissing.current = false;
-    void readModels().then(
-      (value) => {
-        if (current !== accountGeneration.current) return;
-        setAccountError(false);
-        setModels(value);
-      },
-      () => {
-        if (current !== accountGeneration.current) return;
-        accountMissing.current = true;
-        setAccountError(true);
-      },
-    );
-  }, []);
-  const invalidateAccount = useCallback(() => {
-    accountGeneration.current += 1;
-    accountMissing.current = true;
-  }, []);
-  useEffect(() => invalidateAccount, [loadModels, invalidateAccount]);
-  const reloadAccount = useCallback((force: boolean) => {
-    if (force || accountMissing.current) loadModels();
-  }, [loadModels]);
-  const { status: backendStatus, diag, refresh, retry: retryAgentd, waitForRestart } = useGuideBackend(reloadAccount);
+  const { status: backendStatus, diag, refresh, retry, waitForRestart } = useGuideBackend();
   const reachable = backendReachable(backendStatus);
   const agentdOff = backendStatus === 'offline';
+
+  const savedQ = useQuery(SAVED_QUERY);
+  const native = useMemo<Native | null>(() => savedQ.data ? { rows: {}, ...savedQ.data } : null, [savedQ.data]);
+  const talks = native?.saved[pluginKey('light_ai')] === true;
+  const bridgeOn = native?.saved[BRIDGE] === true;
+  // Off while agentd is away, so each comes again from the one that starts.
+  const enabled = talks && reachable;
+  const modelsQ = useKeptError(useQuery({
+    ...MODELS_QUERY, enabled, refetchOnWindowFocus: (q) => q.state.status === 'error',
+    // The browser sign-in covers this window.
+    refetchInterval: (q) => (q.state.data?.chatgpt.pending ? PENDING_POLL_MS : false), refetchIntervalInBackground: true,
+  }));
+  const models = modelsQ.data ?? null;
+  const accountError = modelsQ.error !== null;
+  // Discovery and a sign-in settle on their own: read again until they do.
+  const runtimeQ = useQuery({
+    ...RUNTIME_QUERY, enabled, staleTime: 0, refetchOnWindowFocus: false,
+    refetchInterval: ({ state: { data } }) => (bridgeOn && data && data.backend !== 'pi' && (SETTLING.has(data.error) || data.product_login.pending) ? PENDING_POLL_MS : false), refetchIntervalInBackground: true,
+  });
+  const runtime = runtimeQ.data ?? null;
+  const kernelsQ = useQuery({ queryKey: ['settings', 'local-kernels'], queryFn: readLocalKernels, enabled, ...ONCE });
+  /** This machine's kernels; null until agentd answers, empty when that failed. */
+  const kernels = kernelsQ.data?.kernels ?? (kernelsQ.isError ? NO_KERNELS : null);
+  const providersQ = useQuery({ queryKey: ['settings', 'providers'], queryFn: readProviders, enabled, ...ONCE });
+  const providers = useMemo(() => (providersQ.data?.providers ?? []).filter((p) => !SVC.some((o) => o.value === p.id)), [providersQ.data]);
+  const fileError = providersQ.data?.user_models_error;
+  const piFileError = fileError ? runtimeErrorOr(fileError).label : null;
 
   const { perms, recheckPerms } = usePerms(bridge);
 
   const merge = useCallback((target: Target, reply: unknown) => {
-    if (target === 'runtime') return setRuntime(reply as WireRuntimePublic);
-    accountGeneration.current += 1;
-    accountMissing.current = false;
-    setAccountError(false);
-    setModels(reply as WireModelSettings);
-  }, []);
-  const reloadTarget = useCallback((target: Target) => {
-    if (target === 'models') loadModels();
-  }, [loadModels]);
+    const { queryKey } = target === 'runtime' ? RUNTIME_QUERY : MODELS_QUERY;
+    // A read still on its way may be older than this save.
+    void client.cancelQueries({ queryKey });
+    client.setQueryData(queryKey as readonly string[], reply);
+  }, [client]);
+  const reread = useCallback((target: Target) => void client.invalidateQueries({ queryKey: (target === 'runtime' ? RUNTIME_QUERY : MODELS_QUERY).queryKey }), [client]);
   const view = useMemo(() => diagView(diag), [diag]);
-  const model = useSettingsModel({ native, models, runtime, merge, reload: reloadTarget });
+  const model = useSettingsModel({ native, models, runtime, merge, reload: reread });
 
-  const { setVals, notify, save } = model;
+  const { notify, save } = model;
 
   useEffect(() => {
-    let live = true;
-    bridge.settings.read().then(
-      (snap) => {
-        if (live) setNative({ rows: {}, saved: snap.saved, statuses: snap.statuses });
-      },
-      () => live && notify({ message: i18next.t('settings:page.nativeRo'), severity: 'danger' }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [bridge, notify]);
+    if (savedQ.isError) notify({ message: i18next.t('settings:page.nativeRo'), severity: 'danger' });
+  }, [savedQ.isError, notify]);
+  useReadNotice('kernel', runtimeQ.error, notify);
+  useReadNotice('kernel', kernelsQ.error, notify);
+  useReadNotice('svc', providersQ.error, notify);
 
   const startedAt = useRef(view.agentdStartedAt);
   startedAt.current = view.agentdStartedAt;
+  const restarts = useCallback(() => {
+    // What the old agentd still answers is not the new one's.
+    void client.cancelQueries({ queryKey: MODELS_QUERY.queryKey });
+    waitForRestart(startedAt.current);
+  }, [client, waitForRestart]);
   // Every guide row saves at once: config.json rows through the shell (which allows only the guide's settings), the account through agentd.
   // Resolves whether it was saved.
   const set = useCallback(
@@ -165,11 +165,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
             notify({ message: i18next.t('onboarding:save.failed', { label: labelOf(id), reason: saveRefused(res) }), severity: 'danger' });
             return false;
           }
-          setVals((vals) => ({ ...vals, [id]: v }));
-          if (res.restart === 'backend') {
-            invalidateAccount();
-            waitForRestart(startedAt.current);
-          }
+          if (res.restart === 'backend') restarts();
           if (res.notApplied.length) notify({ message: i18next.t('onboarding:save.restartApp', { list: res.notApplied.map(labelOf).join(i18next.t('onboarding:listSep')) }), severity: 'warning' });
           return true;
         },
@@ -179,15 +175,14 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
         },
       );
     },
-    [bridge, save, setVals, notify, invalidateAccount, waitForRestart, touched],
+    [client, save, notify, restarts, touched],
   );
   const guideModel = useMemo(() => ({ ...model, set: (id: string, v: SettingValue) => void set(id, v) }), [model, set]);
 
-  const talks = model.value(pluginKey('light_ai')) === true;
   const svc = String(model.value('svc') ?? models?.provider ?? '');
   const gpt = models?.chatgpt;
   /** The kernel that runs (`kernelId`): the saved one with harness_bridge on, else Pi. */
-  const kernel = model.value(BRIDGE) === true && runtime ? kernelId(runtime) : 'pi';
+  const kernel = bridgeOn && runtime ? kernelId(runtime) : 'pi';
   const local = kernel !== 'pi';
   // 无需密钥 of the compatible API, left for another kernel: Pi gets it back.
   const piAuth = useRef<'existing_login' | 'local_no_auth'>('existing_login');
@@ -204,64 +199,10 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   const usable = reachable && !(!local && accountError);
   const test = usable && tested && tested.change === change && tested.kernel === kernel ? tested.test : IDLE;
 
-  const kernelReadFailed = useCallback(
-    (e: unknown) => notify({ message: i18next.t('ui:pageIssues.readFailed', { what: labelOf('kernel'), reason: failure(e).text }), severity: 'danger' }),
-    [notify],
-  );
-  const loadRuntime = useCallback(
-    () => get<WireRuntimePublic>('/character/runtime').then(setRuntime, kernelReadFailed),
-    [kernelReadFailed],
-  );
-  useEffect(() => {
-    if (talks && reachable) void loadRuntime();
-  }, [talks, reachable, loadRuntime]);
-  // Discovery and a sign-in settle on their own: read again until they do.
-  useEffect(() => {
-    if (!local || !reachable || !(SETTLING.has(runtime!.error) || runtime!.product_login.pending)) return;
-    const t = window.setTimeout(() => void loadRuntime(), PENDING_POLL_MS);
-    return () => window.clearTimeout(t);
-  }, [local, reachable, runtime, loadRuntime]);
-  // Probing the local kernels runs their CLIs for seconds: once per guide, its answer kept whatever changed meanwhile.
-  const probed = useRef(false);
-  useEffect(() => {
-    if (!talks || !reachable || probed.current) return;
-    probed.current = true;
-    readLocalKernels().then(
-      (r) => setKernels(r.kernels),
-      (e: unknown) => {
-        probed.current = false;
-        setKernels([]);
-        kernelReadFailed(e);
-      },
-    );
-  }, [talks, reachable, kernelReadFailed]);
-
   const localName = kernels?.find((k) => kernelId(k) === kernel)?.name;
   const unlisted = reachable && kernels && !localName && kernel.startsWith('acp:') ? runtime!.acp_agent : null;
-  useEffect(() => {
-    if (!unlisted) return;
-    readAcpAgents().then(
-      (r) => setAgentName(r.agents.find((a) => a.id === unlisted)?.name ?? null),
-      () => setAgentName(null),
-    );
-  }, [unlisted]);
-
-  // Pi's other providers do not change while the app runs: read once, again after a failure once agentd is back.
-  const listed = useRef(false);
-  useEffect(() => {
-    if (!talks || !reachable || listed.current) return;
-    listed.current = true;
-    readProviders().then(
-      (r) => {
-        setProviders(r.providers.filter((p) => !SVC.some((o) => o.value === p.id)));
-        setPiFileError(r.user_models_error ? runtimeErrorOr(r.user_models_error).label : null);
-      },
-      (e: unknown) => {
-        listed.current = false;
-        notify({ message: i18next.t('ui:pageIssues.readFailed', { what: labelOf('svc'), reason: failure(e).text }), severity: 'danger' });
-      },
-    );
-  }, [talks, reachable, notify]);
+  /** The saved ACP agent's name, when it is none of this machine's kernels. */
+  const agentName = useQuery({ queryKey: ['settings', 'acp-agents'], queryFn: () => readAcpAgents(), enabled: !!unlisted, ...ONCE }).data?.agents.find((a) => a.id === unlisted)?.name;
 
   const pickAgain = useRef<(id: string) => void>(() => {});
   const pickKernel = useCallback(
@@ -281,10 +222,10 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
       void saveRuntime(body)
         .then(
           async (r) => {
-            setRuntime(r);
-            if ((model.value(BRIDGE) === true) !== !!k && !(await set(BRIDGE, !!k))) {
+            merge('runtime', r);
+            if (bridgeOn !== !!k && !(await set(BRIDGE, !!k))) {
               // The bridge stays off, so the guide shows Pi: agentd goes back to Pi too.
-              if (k) await saveRuntime(pi).then(setRuntime, failed);
+              if (k) await saveRuntime(pi).then((r) => merge('runtime', r), failed);
               return;
             }
             touched();
@@ -297,7 +238,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
         )
         .finally(() => setPicking(false));
     },
-    [kernel, kernels, model, set, touched, notify],
+    [kernel, kernels, bridgeOn, merge, set, touched, notify],
   );
   pickAgain.current = pickKernel;
 
@@ -354,13 +295,6 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
     }
   }, [signingIn, connected, touched, local, signInError, notify]);
 
-  // While the browser sign-in is open, read the account until it comes back.
-  useEffect(() => {
-    if (!gpt?.pending || !reachable) return;
-    const t = window.setInterval(loadModels, PENDING_POLL_MS);
-    return () => window.clearInterval(t);
-  }, [gpt?.pending, reachable, loadModels]);
-
   // Back from the system settings: read the permissions again and say which one now works.
   const permsNow = useRef(perms);
   permsNow.current = perms;
@@ -379,18 +313,20 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   }, [recheckPerms, refresh]);
 
   const reload = useCallback<SettingsCtxValue['reload']>((what) => {
-    if (what === 'models') loadModels();
+    if (what === 'models' || what === 'runtime') reread(what);
     if (what === 'diag') refresh();
-    if (what === 'runtime') void loadRuntime();
-  }, [loadModels, refresh, loadRuntime]);
+  }, [reread, refresh]);
   /** Moves the kernel on screen from this machine's own login, found signed out, to one kept by the app. */
-  const useAppLogin = runtime?.error === 'native_login_required' ? () => saveRuntime({ auth_source: 'product_login' }).then(setRuntime) : undefined;
+  const useAppLogin = runtime?.error === 'native_login_required' ? () => saveRuntime({ auth_source: 'product_login' }).then((r) => merge('runtime', r)) : undefined;
   /** The model service's address was saved: the shell restarts the backend with it. */
   const serviceSaved = useCallback(() => {
-    invalidateAccount();
-    waitForRestart(startedAt.current);
+    restarts();
     touched();
-  }, [invalidateAccount, waitForRestart, touched]);
+  }, [restarts, touched]);
+  const retryAgentd = () => {
+    retry();
+    if (reachable) reread('models');
+  };
 
   const ctx = useMemo<SettingsCtxValue>(
     () => ({

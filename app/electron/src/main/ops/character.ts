@@ -64,6 +64,7 @@ const CLEANUP_STAGES: readonly unknown[] = ['facts', 'state', 'complete', 'super
 const fail = (reason: string, detail = '') => new MotionFailureError({ reason, detail });
 /** A `{ok: false}` reply whose reason is a finished sentence (BridgeFailure's `failed`). */
 const refusal = (detail: string) => ({ ok: false as const, reason: 'failed', detail });
+const EXPORT_KINDS = ['outfit', 'motion', 'dance', 'music'];
 const CANCELLED = { ok: false, reason: 'cancelled' } as const;
 const scanGone = () => fail('scan_gone', STALE_CHECK());
 
@@ -521,7 +522,7 @@ interface ShellMmdSyncOptions {
   /** config.json `character_catalog`. */
   catalog: string;
   runTool(script: string, args: string[], progress: (p: ImportProgress) => void, signal: AbortSignal): Promise<ToolResult>;
-  reload(): Promise<void>;
+  reload(signal: AbortSignal): Promise<void>;
   current(): string | null;
   log(line: string): void;
 }
@@ -1109,10 +1110,19 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         throw e;
       }
     },
-    /** Writes `id`'s package where the user chooses, without the appearances imported on this machine (`stripped` counts them). */
-    'character.exportPackage': async ([of]) => {
+    'character.exportContents': ([of]) => {
       const id = motionID(of);
-      if (id === null) throw new BridgeFailure('bad_args', 'character.exportPackage');
+      if (id === null) throw new BridgeFailure('bad_args', 'character.exportContents');
+      return replying(async () => {
+        const line = await run(ctx, 'character_tool', ['export-list', id, '--library', libraryDir(ctx)]);
+        return { ok: true as const, items: line.items as Extract<OpAnswer<'character.exportContents'>, { ok: true }>['items'], voice: line.recordings as boolean };
+      });
+    },
+    /** Writes `id`'s package where the user chooses, without the additions `leftOut`. */
+    'character.exportPackage': async ([of, leftOut]) => {
+      const id = motionID(of);
+      const without = Array.isArray(leftOut) ? leftOut.map((x) => (EXPORT_KINDS.includes(x?.kind) && motionID(x.id) !== null ? `--without=${x.kind}:${x.id}` : null)) : [null];
+      if (id === null || without.includes(null)) throw new BridgeFailure('bad_args', 'character.exportPackage');
       const catalog = ctx.library?.catalog;
       if (!catalog) return refusal(NO_LIBRARY_DIR());
       const found = loadCatalogCharacter(catalog, id);
@@ -1127,9 +1137,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       // character_tool refuses an existing output, and a failed export must not cost the file already there.
       const partial = join(dirname(file), `.${randomUUID()}.acchar`);
       try {
-        const line = await run(ctx, 'character_tool', ['export', id, '--library', dirname(catalog), '--output', partial], undefined, quitting.signal);
+        await run(ctx, 'character_tool', ['export', id, '--library', dirname(catalog), '--output', partial, ...without as string[]], undefined, quitting.signal);
         renameSync(partial, file);
-        return { ok: true, file, stripped: (line.stripped_appearances as string[]).length };
+        return { ok: true, file };
       } catch (e) {
         if (e instanceof MotionFailureError) return { ok: false, ...said(e.failure) };
         throw e;

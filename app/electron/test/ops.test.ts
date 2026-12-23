@@ -409,6 +409,6 @@ test('open.artifact opens a document, never a program, an alias or, on Windows, 
   assert.equal(await call('open.url', 'file:///Applications/Calculator.app'), 'invalid_args');
   assert.equal(await call('open.revealInFinder', 'doc.md'), 'invalid_args');
   assert.equal(opened.length, 1);
-  assert.ok(localPath('/Users/a/out.md', 'darwin') && localPath('C:\\Users\\a\\out.md', 'win32'));
-  for (const bad of ['\\\\server\\share\\a.md', '//server/share/a.md', '\\\\?\\UNC\\server\\share\\a.md', 'C:a.md', 'C:\\a\\..\\b.md']) assert.ok(!localPath(bad, 'win32'), bad);
+  assert.ok(localPath('/Users/a/out.md', 'mac') && localPath('C:\\Users\\a\\out.md', 'windows'));
+  for (const bad of ['\\\\server\\share\\a.md', '//server/share/a.md', '\\\\?\\UNC\\server\\share\\a.md', 'C:a.md', 'C:\\a\\..\\b.md']) assert.ok(!localPath(bad, 'windows'), bad);
 });

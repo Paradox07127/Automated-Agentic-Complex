@@ -50,7 +50,7 @@
   white-space: normal;
   /* commontips_in: the plate fades in 83-283 ms, the text flickers 0-1-0-1 at 183-283 ms. */
   animation:
-    tip-in 200ms var(--ef-ease-g-fade) 83ms both,
+    var(--fade-in) 200ms var(--ef-ease-g-fade) 83ms both,
     tip-text 100ms steps(1, end) 183ms both;
 }
 
@@ -60,19 +60,7 @@
 
 .tip[data-closing] {
   pointer-events: none;
-  animation: tip-out var(--ef-dur-g-sns-out) var(--ef-ease-g-exit) forwards;
-}
-
-@keyframes tip-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes tip-out {
-  to {
-    opacity: 0;
-  }
+  animation: var(--fade-out) var(--ef-dur-g-sns-out) var(--ef-ease-g-exit) forwards;
 }
 
 @keyframes tip-text {

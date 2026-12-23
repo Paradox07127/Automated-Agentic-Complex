@@ -74,6 +74,7 @@
     "character.switchTo": {"on": ["main", "onboarding"]},
     "character.import": {"on": ["main", "onboarding"]},
     "character.removePackage": {"on": ["main"]},
+    "character.exportContents": {"on": ["main"]},
     "character.exportPackage": {"on": ["main"]},
     "character.importMotion": {"on": ["main"]},
     "character.addHerMotion": {"on": ["main"]},

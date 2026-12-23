@@ -30,6 +30,21 @@ test('one tool at a time writes the library: a switch cancels it and starts the 
   assert.equal(reloads, 1);
 });
 
+test('an edit of hers while a bake waits for her to be idle does not lose the bake: she is reloaded after it', async () => {
+  let baked = ['mmd_a'], waits = true, reloads = 0;
+  const sync = new MmdSync({ run: async () => { const r = { ...RESULT, baked }; baked = []; return r; },
+    reload: (signal) => new Promise((end) => {
+      if (waits) return signal.addEventListener('abort', () => end());
+      reloads += 1;
+      end();
+    }), current: () => 'si', send: () => {}, log: () => {} });
+  void sync.follow('si');
+  await settle();
+  await sync.without(async () => { waits = false; });
+  await settle();
+  assert.deepEqual([reloads, sync.state.running], [1, false]);
+});
+
 test('舞蹈 turned off stops the bake under way, and an edit of hers does not start it again', async () => {
   let ended = false, runs = 0;
   const sync = new MmdSync({ run: (_character, _progress, signal) => new Promise((end) => {

@@ -1,14 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { CharacterEntry, AgenticComplexBridge } from '../../src/bridge/protocol';
-import { CHARACTER_LAYERS, CHARACTER_LOOKS } from '../../src/mock/fixtures';
-import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
-import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
-import { pageProps } from './operatorPage';
+import type { AgenticComplexBridge } from '../../src/bridge/protocol';
+import { CHARACTER_LAYERS } from '../../src/mock/fixtures';
+import type { OperatorProps } from '../../src/pages/character/Operator';
+import { OperatorPage, SI } from './operatorPage';
 import { WithQuery } from './withQuery';
 
-const noop = () => {};
 let bridge: AgenticComplexBridge;
 
 beforeEach(() => {
@@ -29,30 +27,7 @@ const hide = (name: string) => {
   if (s.getAttribute('aria-checked') === 'true') fireEvent.click(s);
 };
 
-const si: CharacterEntry = {
-  id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: CHARACTER_LOOKS.si ?? [], layers: CHARACTER_LAYERS.map((l) => ({ ...l, visible: true })),
-};
-
-function Op(over: Partial<OperatorProps> = {}) {
-  return (
-    <Operator
-      {...pageProps}
-      roster={[si]}
-      current="si"
-      sw={{ state: { phase: 'idle' }, request: noop, retry: noop, dismiss: noop }}
-      offline={false}
-      backoff={null}
-      onRestart={noop}
-      actions={MOTIONS}
-      motionsError={null}
-      onRetryMotions={noop}
-      charState={STATE_WITH_CAUSES}
-      toast={noop}
-      pane="look"
-      {...over}
-    />
-  );
-}
+const Op = (over: Partial<OperatorProps>) => <OperatorPage pane="look" roster={[{ ...SI, layers: CHARACTER_LAYERS.map((l) => ({ ...l, visible: true })) }]} {...over} />;
 
 describe('角色页 · 服装分层', () => {
   it('keeps the first switch when a second click comes before the first request settles', async () => {

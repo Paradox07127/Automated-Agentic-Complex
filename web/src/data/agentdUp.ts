@@ -1,11 +1,12 @@
-import type { QueryClient } from '@tanstack/react-query';
+import { hashKey, type QueryClient } from '@tanstack/react-query';
 import type { Unsubscribe } from '../bridge/protocol';
 import type { RuntimeSnapshot } from '../bridge/runtimeSnapshot';
+import { CAPABILITIES_QUERY } from './capabilities';
 
 export const agentdUp = (s: Pick<RuntimeSnapshot, 'agentd_connection'>) => s.agentd_connection === 'connected';
 
 /**
- * Each time the shell connects to agentd, re-reads every query that failed. Pages open while agentd starts or restarts, and
+ * Each time the shell connects to agentd, re-reads every query that failed, and which features it runs. Pages open while agentd starts or restarts, and
  * their reads (retry off) would keep 「agentd is unreachable」 until a manual 重试.
  */
 export function refetchFailedWhenAgentdUp(client: QueryClient, onRuntime: (cb: (s: RuntimeSnapshot) => void) => Unsubscribe): Unsubscribe {
@@ -16,7 +17,7 @@ export function refetchFailedWhenAgentdUp(client: QueryClient, onRuntime: (cb: (
       // A read still on its way went to the agentd that stopped and may yet fail; a refetch alone would join it.
       const onTheirWay = client.getQueryCache().findAll({ fetchStatus: 'fetching' });
       void client.cancelQueries({ fetchStatus: 'fetching' }).then(() =>
-        client.refetchQueries({ predicate: (q) => q.state.status === 'error' || onTheirWay.includes(q) }));
+        client.refetchQueries({ predicate: (q) => q.state.status === 'error' || onTheirWay.includes(q) || q.queryHash === hashKey(CAPABILITIES_QUERY.queryKey) }));
       // A model settings read that succeeded may differ in the agentd that started, `has_key` among them.
       void client.invalidateQueries({ queryKey: ['settings', 'models'] });
     }

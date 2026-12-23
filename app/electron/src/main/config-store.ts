@@ -1,6 +1,5 @@
 // In-memory cache for JSON object files (config.json, state.json), invalidated on writes and when stat metadata changes.
-import { randomUUID } from 'node:crypto';
-import { closeSync, linkSync, openSync, readFileSync, renameSync, rmSync, statSync, writeSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
 import { isObject } from '../common/json.ts';
 import { writeAtomic } from './files.ts';
@@ -30,92 +29,6 @@ const frozen = (v: unknown): unknown => {
   return Object.freeze(v);
 };
 
-/** A holder writes in milliseconds, so a lock this old was left by a process that died; agentd uses the same age. */
-export const LOCK_STALE_MS = 10_000;
-const LOCK_POLL_MS = 5;
-/** A creation refused this long is a real permission error, not a lock being deleted. */
-const LOCK_REFUSED_MS = 1000;
-
-const lockAgeMs = (lock: string): number | null => {
-  try {
-    return Date.now() - statSync(lock).mtimeMs;
-  } catch {
-    return null;
-  }
-};
-
-/** Removes the stale `lock` by moving it to `aside` first: of two processes removing it at once, the later one moves the
- *  earlier one's new lock, finds it fresh and puts it back. */
-function dropStale(lock: string, aside: string): void {
-  try {
-    renameSync(lock, aside);
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return;
-    throw e;
-  }
-  const age = lockAgeMs(aside);
-  if (age === null || age <= LOCK_STALE_MS) {
-    try {
-      linkSync(aside, lock);
-    } catch {
-      // A lock taken meanwhile stands.
-    }
-  }
-  rmSync(aside, { force: true });
-}
-
-/** Takes `<path>.lock`, created exclusively with this hold's id in it, the lock agentd's infra/config_file.py takes; a lock
- *  older than LOCK_STALE_MS is removed first. The release returned deletes the lock only while it still holds that id. */
-export function takeLock(path: string): () => void {
-  const lock = `${path}.lock`, id = randomUUID();
-  let refusedSince: number | null = null;
-  for (;;) {
-    try {
-      const fd = openSync(lock, 'wx');
-      try {
-        writeSync(fd, id);
-      } finally {
-        closeSync(fd);
-      }
-      break;
-    } catch (e) {
-      const code = (e as NodeJS.ErrnoException).code;
-      if (code === 'EEXIST') {
-        refusedSince = null;
-      } else if (code === 'EPERM' || code === 'EACCES') {
-        // Windows refuses, for a moment, to create a file whose deletion is still pending.
-        refusedSince ??= Date.now();
-        if (Date.now() - refusedSince > LOCK_REFUSED_MS) throw e;
-      } else {
-        throw e;
-      }
-    }
-    const age = lockAgeMs(lock);
-    if (age !== null && age > LOCK_STALE_MS) {
-      dropStale(lock, `${lock}.${id}`);
-      continue;
-    }
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_POLL_MS);
-  }
-  return () => {
-    if (readFileSync(lock, 'utf8') === id) rmSync(lock, { force: true });
-  };
-}
-
-/** Runs `fn` holding `<path>.lock` (`takeLock`). */
-function withLock(path: string, fn: () => void): void {
-  const release = takeLock(path);
-  try {
-    fn();
-  } finally {
-    try {
-      release();
-    } catch {
-      // fn's result stands: the next writer removes the lock once it is stale.
-    }
-  }
-}
-
 /** config.json's text: keys sorted at every level, two-space indent, no final newline. */
 export function configText(object: Record<string, unknown>): string {
   return JSON.stringify(sortedKeys(object), null, 2);
@@ -139,7 +52,7 @@ export class ConfigStore {
   }
 
   /** `read` without the copy, for a caller that only looks: the cached object itself, frozen. The file is still checked
-   *  each time, so an edit by hand or by agentd shows at once. */
+   *  each time, so an edit by hand shows at once. */
   peek(path: string): Readonly<Record<string, unknown>> | null {
     try {
       const entry = this.load(path);
@@ -150,16 +63,14 @@ export class ConfigStore {
     }
   }
 
-  /** Under `<path>.lock`: reads `path` as readStrict does (throwing, with nothing written, when it is unreadable), hands
-   *  that copy to `change`, and atomically writes what it returns (owner-only); a null
-   *  leaves the file as it is. `change` must not touch `path` itself. */
+  /** Reads `path` as readStrict does (throwing, with nothing written, when it is unreadable), hands that copy to `change`,
+   *  and atomically writes what it returns (owner-only); a null leaves the file as it is. This process is the file's only
+   *  writer, and nothing here waits, so no change comes in between. `change` must not touch `path` itself. */
   update(path: string, change: (current: Record<string, unknown>) => Record<string, unknown> | null): void {
-    withLock(path, () => {
-      const object = change(this.readStrict(path));
-      if (object === null) return;
-      this.cache.delete(path);
-      writeAtomic(path, configText(object), 0o600);
-    });
+    const object = change(this.readStrict(path));
+    if (object === null) return;
+    this.cache.delete(path);
+    writeAtomic(path, configText(object), 0o600);
   }
 
   private load(path: string): CacheEntry | null {

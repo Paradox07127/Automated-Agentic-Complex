@@ -20,7 +20,7 @@
 
 /* The name plate: dark in both themes, like DeviceRow's. */
 .plate {
-  composes: plate from '../../ui/game/DevicePlate.module.css';
+  composes: plate from './DevicePlate.module.css';
   grid-template-rows: auto auto auto;
   gap: 4px 10px;
   align-content: center;
@@ -28,12 +28,12 @@
 }
 
 .glyph {
-  composes: glyph from '../../ui/game/DevicePlate.module.css';
+  composes: glyph from './DevicePlate.module.css';
   grid-row: 1 / 4;
 }
 
 .name {
-  composes: name from '../../ui/game/DevicePlate.module.css';
+  composes: name from './DevicePlate.module.css';
 }
 
 .sub,

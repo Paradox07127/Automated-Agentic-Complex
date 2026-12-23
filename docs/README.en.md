@@ -28,5 +28,5 @@ This directory holds public, current-state documentation organized into end-user
 ## Development
 
 - [Development guide for coding agents](agent-guide.en.md): a map for coding agents and new contributors: process map, build and test commands per component, the Dev Console, hard rules, and where troubleshooting starts.
-- [Development](development.en.md): public source setup, local Dev Console, component build and test commands, Windows builds, macOS hot-deploy (`dev_deploy.py`), and verification gates.
+- [Development](development.en.md): public source setup, local Dev Console, component build and test commands, Windows builds, and verification gates.
 - [Harness runtime packaging](../tools/release/README.en.md#harness-runtime): bundled Pi runtime and lockfiles (Codex, Claude Code, and ACP use local installations).

@@ -8,7 +8,8 @@ import { formatMs } from '../../domain';
 import { useDevMode } from '../../shell/devMode';
 import { RawFold } from '../../features/trace';
 import { ErrBar, KV, Pill, Sheet, Skel } from '../../ui';
-import { BACKEND, errorText } from '../../features/observe/data';
+import { KERNEL_LABEL } from '../settings/fields';
+import { errorText } from '../../features/observe/data';
 import s from './Panels.module.css';
 
 const OUTCOME = {
@@ -91,7 +92,7 @@ export function EpisodeEvidence({ id, onClose }: { id: string | null; onClose: (
                 },
                 ...(dev
                   ? [
-                      { key: t('evidence.engine'), value: <span title={d.run.backend}>{BACKEND[d.run.backend] ?? t('evidence.engineOther')}</span> },
+                      { key: t('evidence.engine'), value: <span title={d.run.backend}>{KERNEL_LABEL[d.run.backend] ?? t('evidence.engineOther')}</span> },
                       { key: t('evidence.model'), value: d.run.model, mono: true },
                       { key: t('evidence.duration'), value: <span className="num">{formatMs(d.run.duration_ms)}</span> },
                     ]

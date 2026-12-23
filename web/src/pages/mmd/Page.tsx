@@ -388,7 +388,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                           ? null
                           : setlist.items.includes(e.id)
                             ? { queue: setlist.items.indexOf(e.id) + 1 }
-                            : { onAdd: () => add(e.id), addOff: listOff }
+                            : { onAdd: () => add(e.id), off: listOff }
                       }
                       onKey={onKey}
                       under={

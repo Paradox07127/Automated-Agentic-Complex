@@ -269,6 +269,15 @@
   "applyBar": {
     "readOnly": "AI 設定は一時的に読み取り専用です",
     "switching": "{{what}}ため、バックグラウンドサービスを再起動しています。通常は数十秒で終わります",
+    "waiting": "{{waits}}が終わりしだい、{{what}}ためにバックグラウンドサービスを再起動します",
+    "waits": {
+      "reply": "会話",
+      "live": "リアルタイム共同作業",
+      "task": "タスク",
+      "coding": "コーディングセッション",
+      "download": "ダウンロード"
+    },
+    "restartNow": "今すぐ再起動",
     "switchOn": "「{{name}}」をオンにする",
     "switchOff": "「{{name}}」をオフにする",
     "switchRow": "「{{name}}」を変更する",

@@ -26,8 +26,6 @@ function redactLogText(text: string): string {
     .replace(WIN_HOME_FS, '$1<user>');
 }
 
-const buildOf = (i: AppInfo) => (i.source === 'dev' ? `dev ${i.devCommit.slice(0, 9)}${i.devDirty ? ' dirty' : ''}` : i.buildGit);
-
 const sameDay = (a: number | null, b: number | null) => (a == null || b == null ? a === b : localMidnight(a) === localMidnight(b));
 
 export function foldRun(lines: readonly LogLine[], i: number): number {
@@ -41,7 +39,7 @@ export function foldRun(lines: readonly LogLine[], i: number): number {
 /** One block per line; lines that fold into one block with ×N carry the last one's time, as the list shows them. */
 export function logReport(lines: readonly LogLine[], info: AppInfo | null): string {
   const out: string[] = [];
-  if (info) out.push(`Agentic Complex ${info.version} │ ${buildOf(info)} │ ${info.os}`);
+  if (info) out.push(`Agentic Complex ${info.version} │ ${info.buildGit} │ ${info.os}`);
   out.push(i18next.t('trace:logs.reportHead', { count: lines.length }));
   let no = 0;
   for (let i = 0; i < lines.length; i += 1) {

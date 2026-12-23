@@ -138,15 +138,7 @@ export interface HelperResults {
   'ax.overlays': { banners: C12Rect[]; ime: C12Rect[] };
   'ax.hit_chain': { pid: number | null; chain: C12AxHit[] };
   'ax.window_text': { matched: boolean; text: string; text_rects?: C12Rect[] };
-  'ax.window_tree': {
-    matched: boolean;
-    tree_id: string;
-    mode: 'full' | 'diff' | 'no_change';
-    text: string;
-    lines: number;
-    truncated: boolean;
-    secure: boolean;
-  };
+  'ax.window_tree': { matched: boolean; text: string; truncated: boolean; secure: boolean };
   'ax.selected_text': { text: string | null; refused?: boolean };
   'ax.video_rect': { rect: C12Rect | null };
   'ax.watch': {
@@ -268,7 +260,7 @@ const RESULTS: { readonly [K in HelperOp]: (v: Record<string, unknown>) => boole
   'ax.overlays': (v) => Array.isArray(v.banners) && v.banners.every((i1: unknown) => isC12Rect(i1)) && Array.isArray(v.ime) && v.ime.every((i1: unknown) => isC12Rect(i1)),
   'ax.hit_chain': (v) => (Number.isInteger(v.pid) || v.pid === null) && Array.isArray(v.chain) && v.chain.every((i1: unknown) => isC12AxHit(i1)),
   'ax.window_text': (v) => typeof v.matched === 'boolean' && typeof v.text === 'string' && (v.text_rects === undefined || Array.isArray(v.text_rects) && v.text_rects.every((i1: unknown) => isC12Rect(i1))),
-  'ax.window_tree': (v) => typeof v.matched === 'boolean' && typeof v.tree_id === 'string' && (['full', 'diff', 'no_change'] as unknown[]).includes(v.mode) && typeof v.text === 'string' && Number.isInteger(v.lines) && typeof v.truncated === 'boolean' && typeof v.secure === 'boolean',
+  'ax.window_tree': (v) => typeof v.matched === 'boolean' && typeof v.text === 'string' && typeof v.truncated === 'boolean' && typeof v.secure === 'boolean',
   'ax.selected_text': (v) => (typeof v.text === 'string' || v.text === null) && (v.refused === undefined || typeof v.refused === 'boolean'),
   'ax.video_rect': (v) => (v.rect === null || isC12Rect(v.rect)),
   'ax.watch': (v) => typeof v.watching === 'boolean' && (Number.isInteger(v.pid) || v.pid === null) && (v.element === undefined || (v.element === null || isC12AxElement(v.element))) && (v.window === undefined || (v.window === null || isC12AxWindow(v.window))) && (v.subscribed === undefined || Array.isArray(v.subscribed) && v.subscribed.every((i1: unknown) => typeof i1 === 'string')),

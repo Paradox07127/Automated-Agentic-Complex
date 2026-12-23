@@ -272,6 +272,15 @@
   "applyBar": {
     "readOnly": "AI settings are read-only for now",
     "switching": "Restarting the background service to {{what}}; this usually takes under a minute",
+    "waiting": "Waiting for {{waits}} to finish, then restarting the background service to {{what}}",
+    "waits": {
+      "reply": "the conversation",
+      "live": "the live collaboration",
+      "task": "a task",
+      "coding": "a coding session",
+      "download": "a download"
+    },
+    "restartNow": "Restart Now",
     "switchOn": "turn on “{{name}}”",
     "switchOff": "turn off “{{name}}”",
     "switchRow": "change “{{name}}”",

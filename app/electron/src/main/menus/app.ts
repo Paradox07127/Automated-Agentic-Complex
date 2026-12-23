@@ -1,6 +1,6 @@
 import type { Input } from 'electron';
 import { i18n } from '../../common/i18n.ts';
-import { isOverlay, menuBarKeys } from '../platform/index.ts';
+import { isOverlay, traits } from '../platform/index.ts';
 import { item, type MenuItem, type MenuPorts, SEPARATOR } from './items.ts';
 import type { TrayPorts } from './tray.ts';
 import { KEYED_PAGES, PAGES } from '../../../../../protocol/ui-bridge/pages.mts';
@@ -33,7 +33,7 @@ export function appMenu(ports: Pick<MenuPorts, 'openMain' | 'quit'> & Pick<TrayP
 type KeyInput = Pick<Input, 'type' | 'key' | 'control' | 'alt' | 'shift' | 'meta'>;
 
 function ctrlKey(platform: ShellPlatform, input: KeyInput): string | null {
-  if (menuBarKeys(platform) || input.type !== 'keyDown' || !input.control || input.alt || input.shift || input.meta) return null;
+  if (traits(platform).menuBarKeys || input.type !== 'keyDown' || !input.control || input.alt || input.shift || input.meta) return null;
   return input.key;
 }
 

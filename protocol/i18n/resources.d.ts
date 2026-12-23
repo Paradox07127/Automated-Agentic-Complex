@@ -1278,8 +1278,15 @@ export interface Resources {
         "confirm_other": "卸载 {{count}} 个"
       },
       "exportFailed": "导出未完成：{{reason}}",
-      "exported": "已导出到 {{file}}{{stripped}}",
-      "stripped_other": "，本机导入的 {{count}} 套外观未包含在导出文件中",
+      "exported": "已导出到 {{file}}",
+      "exportedNoVoice": "已导出到 {{file}}，不含声线",
+      "export": {
+        "note": "以下是你添加的内容，不想导出的可以取消勾选。角色自带的外观和动作都会导出。",
+        "outfit": "外观",
+        "motion": "动作",
+        "dance": "舞蹈",
+        "music": "音乐"
+      },
       "listFailed": "读取角色列表失败：角色目录不可用",
       "listStale": "读取角色列表失败：角色目录不可用，以下为上次缓存的数据",
       "empty": "当前无可用角色",
@@ -2242,9 +2249,6 @@ export interface Resources {
       },
       "source": {
         "label": "运行来源",
-        "dev": "开发目录",
-        "noReceipt": "无构建凭证",
-        "dirty": "含未提交改动",
         "packaged": "正式打包"
       }
     },
@@ -6456,6 +6460,15 @@ export interface Resources {
     "applyBar": {
       "readOnly": "AI 设置暂时只读",
       "switching": "正在重启后台服务以{{what}}，通常需要几十秒",
+      "waiting": "等{{waits}}结束后重启后台服务以{{what}}",
+      "waits": {
+        "reply": "对话",
+        "live": "实时桌面协作",
+        "task": "任务",
+        "coding": "编程会话",
+        "download": "下载"
+      },
+      "restartNow": "现在就重启",
       "switchOn": "开启「{{name}}」",
       "switchOff": "关闭「{{name}}」",
       "switchRow": "更改「{{name}}」",

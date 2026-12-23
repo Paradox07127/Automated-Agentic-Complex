@@ -4,13 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PreviewPlacement } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
-import { CHARACTER_LOOKS } from '../../src/mock/fixtures';
-import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
-import { Operator } from '../../src/pages/character/Operator';
-import { pageProps } from './operatorPage';
+import { OperatorPage } from './operatorPage';
 import { WithQuery } from './withQuery';
 
-const noop = () => {};
 const RECT = { x: 40, y: 120, width: 300, height: 360, top: 120, left: 40, right: 340, bottom: 480, toJSON: () => ({}) } as DOMRect;
 const EMPTY = { x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON: () => ({}) } as DOMRect;
 
@@ -27,25 +23,6 @@ function install(over: Partial<Parameters<typeof createFakeBridge>[0]> = {}) {
   };
 }
 
-function Op() {
-  return (
-    <Operator
-      {...pageProps}
-      roster={[{ id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: CHARACTER_LOOKS.si ?? [] }]}
-      current="si"
-      sw={{ state: { phase: 'idle' }, request: noop, retry: noop, dismiss: noop }}
-      offline={false}
-      backoff={null}
-      onRestart={noop}
-      actions={MOTIONS}
-      motionsError={null}
-      onRetryMotions={noop}
-      charState={STATE_WITH_CAUSES}
-      toast={noop}
-    />
-  );
-}
-
 const mode = (name: string) => within(screen.getByRole('radiogroup', { name: '播放方式' })).getByRole('radio', { name }) as HTMLButtonElement;
 const pickNod = () => act(async () => void fireEvent.click(screen.getByRole('grid', { name: '全部动作' }).querySelector('[data-motion="nod"] button')!));
 
@@ -59,7 +36,7 @@ afterEach(() => {
 describe('播放方式', () => {
   it('loops on the desktop until 停止, and loops the stage preview', async () => {
     const { play, stop, show } = install();
-    render(<><div data-preview-layer="" /><Op /></>, { wrapper: WithQuery });
+    render(<><div data-preview-layer="" /><OperatorPage /></>, { wrapper: WithQuery });
     await pickNod();
     await act(async () => void fireEvent.click(mode('循环')));
     await waitFor(() => expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'nod', loop: true })));

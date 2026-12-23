@@ -13,7 +13,6 @@ from unittest import mock
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'tools/release'))
 import gate
-import gate_receipt
 import source_fingerprint
 
 RUNNER_FILES = ['tools/qa/gate.py', 'tools/release/gate_receipt.py', 'tools/release/source_fingerprint.py',
@@ -109,31 +108,23 @@ class StubTree(unittest.TestCase):
         self.assertEqual(self.gate('--profile', 'dev').returncode, 0)
         self.assertEqual(self.receipt()['suites'][0]['tests'], 4)
 
-    def test_release_tools_bind_both_receipt_digests(self):
+    def test_release_tools_are_in_the_source_fingerprint(self):
         inputs = ['tools/release/package_app.py', 'tools/platform/sign_bundle.sh', 'app/build_app.sh']
         write(self.root / 'app/packaging/release.json', '{}')
         for name in inputs:
             write(self.root / name, 'original')
-        result = self.gate('--profile', 'p')
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        receipt = dict(self.receipt(), profile='commit')
-        path = gate_receipt.write(receipt, store=gate_receipt.store_dir(self.root))
-        fingerprint = receipt['source']['fingerprint']
-        self.assertEqual(gate_receipt.require(self.root, fingerprint)[0], path)
+        fingerprint = source_fingerprint.compute(self.root)[1]
         for name in inputs:
             (self.root / name).write_text('changed', encoding='utf-8')
             with self.subTest(source=name):
                 self.assertNotEqual(source_fingerprint.compute(self.root)[1], fingerprint)
-            with self.subTest(runner=name), self.assertRaisesRegex(ValueError, 'runner'):
-                gate_receipt.require(self.root, fingerprint)
             (self.root / name).write_text('original', encoding='utf-8')
 
-    def test_only_also_runs_the_suites_its_suites_require_and_writes_a_partial_receipt_that_validate_rejects(self):
+    def test_only_also_runs_the_suites_its_suites_require_and_writes_a_partial_receipt(self):
         result = self.gate('--profile', 'requires', '--only', 'consumer')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual([s['id'] for s in self.receipt()['suites']], ['build', 'consumer'])
-        self.assertTrue(any('partial' in problem for problem in gate_receipt.validate(self.receipt())))
-        self.assertIsNone(gate_receipt.find(gate_receipt.store_dir(self.root), 'requires'))
+        self.assertTrue(self.receipt()['partial'])
 
     def test_a_profile_with_no_suite_for_this_system_is_refused(self):
         result = self.gate('--profile', 'win')
@@ -269,8 +260,8 @@ class CheckoutLock(unittest.TestCase):
 
 class Select(unittest.TestCase):
     DOC = {'suites': {'a': {'paths': ['agent/']}, 'w': {'paths': ['web/'], 'requires': ['ci']},
-                      'ci': {'paths': ['web/package.json']}, 'any': {}},
-           'no_suite': ['docs/'], 'full_on': ['tools/qa/gate.py']}
+                      'ci': {'paths': ['web/package.json', 'protocol/i18n/']}, 'any': {}, 'text': {'paths': ['docs/']}},
+           'text': ['docs/'], 'no_suite': [], 'full_on': ['tools/qa/gate.py']}
 
     def test_falls_back_to_the_full_profile(self):
         self.assertEqual(gate.select(self.DOC, ['agent/x.py', 'other/x']), (None, 'other/x is in no suite\'s paths'))
@@ -279,6 +270,25 @@ class Select(unittest.TestCase):
         self.assertEqual(gate.select(self.DOC, ['agent/x.py', 'wheel-shots/a.png']), ({'a', 'any'}, None))
         self.assertEqual(gate.select(self.DOC, ['web/src/a.PNG']), ({'w', 'ci', 'any'}, None))
         self.assertEqual(gate.select(self.DOC, []), (None, 'no changed files'))
+
+    def test_text_alone_reaches_only_the_text_suite_and_a_changed_key_or_code_the_suites_that_read_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, table = Path(tmp), 'protocol/i18n/en/chat.json'
+            write(root / table, '{"send": {"now": "Send"}}')
+            write(root / 'docs/manual/a.md', 'a')
+            for args in (['init', '-q', '-b', 'main'], ['add', '-A'],
+                         ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'base']):
+                subprocess.run(['git', '-C', str(root), *args], check=True, capture_output=True)
+
+            def picked(*changed):
+                return gate.select(self.DOC, changed, None, gate.reworded(root, 'main', changed))[0]
+            types = 'protocol/i18n/resources.d.ts'
+            self.assertEqual(picked('docs/manual/a.md', 'web/README.md'), {'text', 'any'})
+            write(root / table, '{"send": {"now": "Send it"}}')
+            self.assertEqual(picked(table, types), {'text', 'any'})
+            self.assertEqual(picked(table, 'agent/x.py'), {'text', 'a', 'any'})
+            write(root / table, '{"send": {"now": "Send", "later": "Send later"}}')
+            self.assertEqual(picked(table, types), {'ci', 'any'})
 
 
 class XctestSum(unittest.TestCase):

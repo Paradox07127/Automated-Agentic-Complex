@@ -36,13 +36,15 @@ afterEach(() => {
 
 describe('states and navigation', () => {
   it('error: a config.json group says the read failed and stays read-only; agentd groups are unaffected', async () => {
-    await mount('&state=error&group=privacy');
+    const bridge = createFakeBridge({ surface: 'main' });
+    window.agenticComplex = { ...bridge, settings: { ...bridge.settings, read: () => Promise.reject(new Error('config_unreadable')) } };
+    await mount('&group=privacy');
     // Shown once above the group; disabled switches keep it as their hidden description.
     expect((await screen.findAllByText('读取设置失败，这一组暂不能修改')).filter((el) => !el.closest('[hidden]'))).toHaveLength(1);
     expect(screen.getByRole('region', { name: '外发总览' })).toBeTruthy();
     expect(screen.getByRole('switch', { name: '发送前脱敏敏感信息' }).getAttribute('aria-disabled')).toBe('true');
     cleanup();
-    await mount('&state=error&group=kernel');
+    await mount('&group=kernel');
     expect(await screen.findByRole('region', { name: '当前 AI 引擎' })).toBeTruthy();
     expect(screen.queryByText(/读取设置失败/)).toBeNull();
   });

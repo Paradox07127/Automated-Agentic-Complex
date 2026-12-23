@@ -52,7 +52,7 @@
   z-index: -1;
   height: 74px;
   background: linear-gradient(var(--popup-shadow), transparent);
-  animation: fade calc(var(--ef-dur-g-panel-in) * 0.2) var(--ef-ease-g-fade) calc(var(--ef-dur-g-panel-in) * 0.4) both;
+  animation: var(--fade-in) calc(var(--ef-dur-g-panel-in) * 0.2) var(--ef-ease-g-fade) calc(var(--ef-dur-g-panel-in) * 0.4) both;
 }
 
 /* Tri-colour strip 14 px from the left edge at the top of the band, with a down arrow under the yellow part. */
@@ -223,12 +223,6 @@
 @container (max-width: 480px) {
   .foot {
     gap: var(--ef-sp-20);
-  }
-}
-
-@keyframes fade {
-  from {
-    opacity: 0;
   }
 }
 

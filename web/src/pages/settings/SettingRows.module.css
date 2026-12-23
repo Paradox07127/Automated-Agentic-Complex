@@ -45,3 +45,23 @@
 .look > section:first-of-type {
   margin-top: 0;
 }
+
+/* Square state label: at rest an idle chip; saved but not applied needs a look, so a yellow block. */
+.waits {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ef-sp-2);
+  height: 20px;
+  padding: 0 var(--ef-sp-6);
+  background: var(--ef-accent);
+  color: var(--ef-on-accent);
+  font-size: var(--ef-fs-caption);
+  font-weight: var(--ef-fw-semibold);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.waitsNote {
+  margin-left: var(--ef-sp-2);
+}

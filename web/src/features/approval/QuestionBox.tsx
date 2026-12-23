@@ -1,9 +1,11 @@
-import { useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { gameClips } from '../../design/gameClips.generated';
 import { formatDuration, type Question } from '../../domain';
 import { MINUTE } from '../../domain/units';
-import { Btn, OptionRow, TextArea } from '../../ui';
+import { Btn, Icon, TextArea } from '../../ui';
 import { RadioPill } from '../../ui/game';
+import { useToggleClip } from '../../ui/fx/ToggleClip';
 import styles from './QuestionBox.module.css';
 import wait from './WaitMeter.module.css';
 
@@ -138,5 +140,18 @@ export function QuestionBox({ question, now, onAnswer, onCancel, compact }: Ques
         </>
       )}
     </form>
+  );
+}
+
+function OptionRow({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  useToggleClip(ref, selected, gameClips.snsCellSelectIn, null);
+  return (
+    <button ref={ref} type="button" role="option" aria-selected={selected} className={styles.opt} data-stub="OptionRow" onClick={onClick}>
+      <span className={styles.face} data-g="sel" aria-hidden="true" />
+      <span className={styles.frame} data-g="selFrame" aria-hidden="true" />
+      <span className={styles.dot}>{selected && <Icon name="check" size={14} />}</span>
+      <span className={styles.optName}>{label}</span>
+    </button>
   );
 }

@@ -186,7 +186,7 @@
   }
 }
 
-/* While the panel lies over the stage as a drawer (OperatorPart1.css), the timeline and the play bar stop at its left edge:
+/* While the panel lies over the stage as a drawer (Operator.module.css), the timeline and the play bar stop at its left edge:
    the drawer's row gaps would show their keys under it. */
 @container op (max-width: 1040px) {
   .page:not([data-drawer='closed']) :is(.tlAt, .deskAt) {

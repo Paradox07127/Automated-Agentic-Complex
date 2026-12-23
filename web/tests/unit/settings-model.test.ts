@@ -4,13 +4,19 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
+import { SAVED_QUERY, useNative } from '../../src/data/settings';
 import { WIRE_RUNTIME } from '../../src/mock/fixtures';
-import { demoNative } from '../../src/mock/settings';
 import { runtimeBody } from '../../src/pages/settings/fields';
 import { useSettingsModel } from '../../src/pages/settings/model';
 import { labelOf } from '../../src/pages/settings/registry';
 
-const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: createQueryClient() }, children);
+/** The model over the bridge's saved settings, read. */
+async function savedModel(client = createQueryClient()) {
+  const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+  const { result } = renderHook(() => useSettingsModel({ native: useNative().data ?? null }), { wrapper });
+  await waitFor(() => expect(result.current.value('glassAlpha')).toBe(55));
+  return result;
+}
 
 afterEach(() => {
   cleanup();
@@ -37,9 +43,7 @@ it('saves a move back to the saved value made while the move before it is still 
   window.agenticComplex = bridge;
   const held: Array<() => void> = [];
   const save = vi.spyOn(bridge.settings, 'save').mockImplementation(() => new Promise((done) => held.push(() => done({ restart: 'none', values: {}, notApplied: [] }))));
-  const native = await demoNative();
-  const { result } = renderHook(() => useSettingsModel({ native, runtime: null, models: null }), { wrapper });
-  await waitFor(() => expect(result.current.value('glassAlpha')).toBe(55));
+  const result = await savedModel();
   act(() => void result.current.set('glassAlpha', 70));
   act(() => void result.current.set('glassAlpha', 55));
   await act(async () => held.splice(0).forEach((go) => go()));
@@ -51,8 +55,7 @@ it('saves a move back to the saved value made while the move before it is still 
 it('one value saved shows on its row alone; several offer 撤销, which puts all of them back', async () => {
   const bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
-  const native = await demoNative();
-  const { result } = renderHook(() => useSettingsModel({ native, runtime: null, models: null }), { wrapper });
+  const result = await savedModel();
   await act(async () => void (await result.current.set('capHide', false)));
   expect(result.current.ok).toBe('capHide');
   expect(result.current.toast).toBeNull();
@@ -65,8 +68,8 @@ it('one value saved shows on its row alone; several offer 撤销, which puts all
 it('撤销 puts nothing back and says so once a row it would write has changed again, here or elsewhere', async () => {
   const bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
-  let native = { ...await demoNative(), ...await bridge.settings.read() };
-  const { result, rerender } = renderHook(() => useSettingsModel({ native, runtime: null, models: null }), { wrapper });
+  const client = createQueryClient();
+  const result = await savedModel(client);
   const undo = async () => {
     const save = vi.spyOn(bridge.settings, 'save');
     await act(async () => result.current.toast!.action!.onClick());
@@ -76,8 +79,7 @@ it('撤销 puts nothing back and says so once a row it would write has changed a
   };
   await act(async () => void (await result.current.set('n_done', 'silent', { n_err: 'silent' })));
   await bridge.settings.save({ n_err: 'card' });
-  native = { ...native, ...await bridge.settings.read() };
-  rerender();
+  await act(() => client.invalidateQueries(SAVED_QUERY));
   expect(await undo()).toEqual([0, `「${labelOf('n_done')}」已被再次修改，未执行撤销`]);
   expect((await bridge.settings.read()).saved).toMatchObject({ n_done: 'silent', n_err: 'card' });
 
@@ -97,9 +99,8 @@ it('her voice output going on asks first where it would be slow, 语音 itself d
     path === '/capabilities?voice_speed=1' ? Promise.resolve({ status: 200, body: { voice_slow: true } }) : request(method, path, body)) as typeof request);
   await bridge.settings.save({ mute: true, 'plugins.voice': false });
   const save = vi.spyOn(bridge.settings, 'save');
-  const native = { ...await demoNative(), ...await bridge.settings.read() };
-  const { result } = renderHook(() => useSettingsModel({ native, runtime: null, models: null }), { wrapper });
-  await waitFor(() => expect(result.current.value('mute')).toBe(true));
+  const result = await savedModel();
+  expect(result.current.value('mute')).toBe(true);
   await act(async () => void result.current.set('plugins.voice', true));
   await waitFor(() => expect(save).toHaveBeenCalledWith({ 'plugins.voice': true }));
   await act(async () => void result.current.set('mute', false));
@@ -113,9 +114,7 @@ it('a change the shell refuses keeps the old value and says it was not saved', a
   const bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
   vi.spyOn(bridge.settings, 'save').mockResolvedValue({ restart: 'none', values: {}, notApplied: [], error: 'config_unreadable' });
-  const native = await demoNative();
-  const { result } = renderHook(() => useSettingsModel({ native, runtime: null, models: null }), { wrapper });
-  await waitFor(() => expect(result.current.value('glassAlpha')).toBe(55));
+  const result = await savedModel();
   await act(async () => void result.current.set('glassAlpha', 70));
   expect(result.current.value('glassAlpha')).toBe(55);
   expect(result.current.toast).toMatchObject({ severity: 'danger' });

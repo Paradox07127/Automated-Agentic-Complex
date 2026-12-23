@@ -11,7 +11,7 @@ import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { ErrBar, Skel } from '../../ui';
-import { ChainKey, FilePlate, PowerState, type GameTab } from '../../ui/game';
+import { KitGlyph, PowerState, type GameTab } from '../../ui/game';
 import { useCharEntrance, useDrawer, useSwitchFade } from './charMotion';
 import { Commit } from './Commit';
 import type { ConfirmSpec, Toast } from '../../shell/feedback';
@@ -203,6 +203,7 @@ export function Operator(p: OperatorProps) {
   const plate = pane === 'persona' || pane === 'voice';
   // The binding key is the 声线 pane's: its import and save read it again.
   const voice = useQuery({ queryKey: ['character', 'voice', p.current, 'binding'], queryFn: () => readVoiceBinding(p.current), enabled: (overview || plate) && p.current !== '' }).data ?? null;
+  const plateVoice = t('name.plateVoice', { label: t('name.voice'), voice: voice?.voiceId ?? t('voice.defaultProfile') });
   const profile = useQuery({ queryKey: ['character', 'profile', p.current], queryFn: () => get<PackageProfile>(`/characters/${seg(p.current)}/profile`), enabled: overview && p.current !== '' }).data ?? null;
   const mods = Object.hasOwn(modTable.looks, lookId) ? modTable.looks[lookId] : undefined;
   const modTab = mods != null || modTable.failed != null;
@@ -485,13 +486,24 @@ export function Operator(p: OperatorProps) {
       </div>
       {plate && ch && (
         <div className={plateStyles.plate} data-nameplate-low="">
-          <FilePlate name={ch.name} line={t('name.plateVoice', { label: t('name.voice'), voice: voice?.voiceId ?? t('voice.defaultProfile') })} />
+          <div className={plateStyles.file} data-stub="FilePlate">
+            <h2 className={plateStyles.name} title={ch.name}>
+              {ch.name}
+            </h2>
+            <span className={plateStyles.voice} title={plateVoice}>
+              {plateVoice}
+            </span>
+          </div>
         </div>
       )}
       {right}
       {chain && (
         <div ref={chainRef} className={styles.chain}>
-          <ChainKey label={t('operator.tab.chain')} onClick={() => go({ pane: 'chain' })} />
+          <button type="button" className={styles.graph} data-stub="ChainKey" onClick={() => go({ pane: 'chain' })}>
+            <KitGlyph name="charfomation_icon" size={20} />
+            <span className={styles.graphName}>{t('operator.tab.chain')}</span>
+            <i className={styles.ex} aria-hidden="true" />
+          </button>
         </div>
       )}
       <Rail

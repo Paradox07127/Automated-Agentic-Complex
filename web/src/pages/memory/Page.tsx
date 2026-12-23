@@ -109,13 +109,6 @@ export function MemoryPage() {
     }, rereadAll);
   }, [qc, anyPlugin]);
 
-  // A fact the list no longer holds keeps no 新 mark; the read an add starts cancels any older one, so it lists the new fact.
-  useEffect(() => {
-    if (!facts) return;
-    const listed = new Set(facts.map((f) => f.id));
-    setFresh((s) => ([...s].every((id) => listed.has(id)) ? s : new Set([...s].filter((id) => listed.has(id)))));
-  }, [facts]);
-
   // The daily caps reset at agentd's local midnight (usage.py `_day`), with no event; read 上次整理 again then.
   useEffect(() => {
     if (!runs.capped) return;

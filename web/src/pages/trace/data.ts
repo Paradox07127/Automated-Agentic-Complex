@@ -1,14 +1,31 @@
 import { useQuery } from '@tanstack/react-query';
 import { get, seg } from '../../bridge/agentd';
 import type { TraceTurnResponse } from '../../bridge/agentd-routes.generated';
+import { appNow } from '../../bridge/clock';
 import { useDeskConversations } from '../../data/conversations';
-import type { VisualStateKey, WireConversation } from '../../domain';
+import { isoWithOffset, type VisualStateKey, type WireConversation } from '../../domain';
+import { DAY } from '../../domain/units';
 import { formatClock, pad2 } from '../../../../protocol/ui-bridge/time.mts';
 import type { WireRunItem, WireTraceTurn } from '../../domain/wire';
 import i18next, { intlLocale } from '../../i18n';
 
 /** `/trace/turns/{id}?with_text=1` event: `text` holds the full text of the fields the store keeps (TEXT_MAX). */
 export type TextEvent = TraceTurnResponse['events'][number];
+
+/** trace_store.py PAGE_MAX. */
+const ROW_LIMIT = 200;
+
+/** `/trace/turns` of the last 24 h by turn_id. */
+export function useTraceRows() {
+  return useQuery({
+    queryKey: ['chat-trace-rows'],
+    queryFn: async (): Promise<Map<string, WireTraceTurn>> => {
+      const { turns } = await get<{ turns: WireTraceTurn[] }>(`/trace/turns?since=${encodeURIComponent(isoWithOffset(appNow() - DAY))}&limit=${ROW_LIMIT}`);
+      return new Map(turns.map((r) => [r.turn_id, r]));
+    },
+    staleTime: 30_000,
+  });
+}
 
 export function useTraceRow(id: string | null, by: 'turn_id' | 'trace_id', enabled = true) {
   return useQuery({
