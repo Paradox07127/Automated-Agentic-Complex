@@ -201,7 +201,8 @@ export class DesktopFollow {
   private movedAt: Partial<Record<PanelKind, number>> = {};
   private anchors: Partial<Record<PanelKind, AnchorPayload>> = {};
   private loggedPhase: string | null = null;
-  private loggedColumn: string | null = null;
+  /** The column the last `desk: column anchor` line wrote; another goes out once hers moves past the dead zone. */
+  private loggedColumn: { anchor: Point; rect: Rect; source: string; posture: string } | null = null;
   private loggedFrames: Partial<Record<PanelKind, string>> = {};
   /** When each panel's frame line went out; a changed frame waits FRAME_LOG_EVERY after it. */
   private loggedFramesAt: Partial<Record<PanelKind, number>> = {};
@@ -370,11 +371,12 @@ export class DesktopFollow {
     }
     const c = snapshot.column, b = snapshot.settledBody;
     if (snapshot.phase === 'settled' && c && b) {
-      const n = Math.round;
-      const line = `desk: column anchor ${n(c.anchor.x)},${n(c.anchor.y)} rect ${n(b.x)},${n(b.y)} ${n(b.w)}x${n(b.h)} source ${c.source} posture ${c.posture}`;
-      if (line !== this.loggedColumn) {
-        this.loggedColumn = line;
-        this.log(line);
+      const last = this.loggedColumn, far = followRadius(Math.abs(b.h), this.unit);
+      if (!last || last.source !== c.source || last.posture !== c.posture || shift(last.rect, b) > far
+        || Math.hypot(last.anchor.x - c.anchor.x, last.anchor.y - c.anchor.y) > far) {
+        this.loggedColumn = { anchor: c.anchor, rect: b, source: c.source, posture: c.posture };
+        const n = Math.round;
+        this.log(`desk: column anchor ${n(c.anchor.x)},${n(c.anchor.y)} rect ${n(b.x)},${n(b.y)} ${n(b.w)}x${n(b.h)} source ${c.source} posture ${c.posture}`);
       }
     }
     const frozen = KINDS.some((k) => this.panels[k]?.isShown && (this.panels[k]!.isFrozen || this.panels[k]!.isKey));

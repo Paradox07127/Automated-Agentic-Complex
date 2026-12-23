@@ -30,7 +30,8 @@ export interface ErrorInput {
   req?: string;
 }
 
-/** One line of error.jsonl: `t` ISO time, `count` how many of these the line stands for. */
+/** One line of error.jsonl: `t` ISO time, `count` how many of these the line stands for. A count line's `t` is its last
+ *  repeat's, up to a minute before it is written, so the file is not in time order; its readers sort by `t`. */
 interface ErrorRecord extends ErrorInput {
   t: string;
   count: number;

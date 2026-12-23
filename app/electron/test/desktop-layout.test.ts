@@ -196,6 +196,25 @@ test('Idle at 30 Hz, her head moving with her placement and the layout unchanged
   assert.deepEqual(b.anchors.at(-1)?.toHead, { dx: toHead.dx - 30, dy: toHead.dy }, 'its tail points 30 pt further left');
 });
 
+test('her column line is written once while she sways in place, and again once she moves past the dead zone', () => {
+  const lines: string[] = [];
+  const f = new DesktopFollow({ bubble: new Panel({ w: 380, h: 200 }) }, (line) => lines.push(line), () => {}, () => {}, memoryStore(), () => 1);
+  let now = 0, x = 560;
+  const tick = (sway: number) => {
+    now += 1 / 30;
+    f.tick(sample(r(x + 40 + sway, 100, 200, 400 + sway), now, { placement: r(x + sway, 100, 280, 500) }), { x: 0, y: 0 });
+  };
+  for (let second = 0; second < 30; second += 1) {
+    for (let i = 0; i < 30; i += 1) tick(second % 2 === 0 ? 0 : 3);
+  }
+  const column = () => lines.filter((l) => l.startsWith('desk: column anchor'));
+  assert.equal(column().length, 1, column().join('\n'));
+  x = 900;
+  for (let i = 0; i < 30; i += 1) tick(0);
+  assert.equal(column().length, 2, column().join('\n'));
+  assert.match(column()[1]!, /^desk: column anchor 1040,100 /);
+});
+
 // DesktopLayoutTests' command layer cases (rules 5, 6): the wheel and input in the cmd panel.
 
 // DesktopCoordinatorTests' command layer cases: open and close, the page closing it, 快速输入 in the bubble.
