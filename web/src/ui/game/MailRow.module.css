@@ -147,6 +147,5 @@
 }
 
 :global(html[data-kit]) .nw::before {
-  -webkit-mask: url('/game-ui/kit/new_bg.png') center / 34px 18px no-repeat;
   mask: url('/game-ui/kit/new_bg.png') center / 34px 18px no-repeat;
 }

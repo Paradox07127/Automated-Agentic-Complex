@@ -50,7 +50,6 @@
   overflow: auto hidden;
   scrollbar-width: none;
   /* The fade stays in the padding, off the end cells. */
-  -webkit-mask: linear-gradient(90deg, transparent, #000 11px, #000 calc(100% - 11px), transparent);
   mask: linear-gradient(90deg, transparent, #000 11px, #000 calc(100% - 11px), transparent);
 }
 

@@ -11,7 +11,7 @@ export interface DocCardProps {
 
 export function DocCard({ title, children }: DocCardProps) {
   return (
-    <section className={styles.card} data-stub="DocCard" data-depth="" aria-label={title}>
+    <section className={styles.card} data-stub="DocCard" aria-label={title}>
       <PanelHead
         title={title}
         icon={

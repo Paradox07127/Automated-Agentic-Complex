@@ -147,7 +147,6 @@
 :global(html[data-kit]) .plate::before,
 :global(html[data-kit]) .band {
   background: var(--rc-tick);
-  -webkit-mask: url('/game-ui/kit/deco_num03.png') right / 24px 4px no-repeat;
   mask: url('/game-ui/kit/deco_num03.png') right / 24px 4px no-repeat;
 }
 

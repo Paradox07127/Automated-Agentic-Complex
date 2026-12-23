@@ -50,7 +50,6 @@
     repeating-linear-gradient(0deg, color-mix(in srgb, var(--ef-g-watch-ink) 6%, transparent) 0 1px, transparent 1px 40px),
     repeating-linear-gradient(90deg, color-mix(in srgb, var(--ef-g-watch-ink) 6%, transparent) 0 1px, transparent 1px 40px);
   background-position: 100px 0;
-  -webkit-mask: radial-gradient(ellipse 1200px 800px at 50% 50%, #000 30%, transparent 75%);
   mask: radial-gradient(ellipse 1200px 800px at 50% 50%, #000 30%, transparent 75%);
   pointer-events: none;
   transform: translateZ(-260px);

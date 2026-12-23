@@ -31,7 +31,6 @@
   box-shadow: none;
   color: var(--ef-text-1);
   font: var(--ef-t-text);
-  -webkit-mask: linear-gradient(135deg, transparent calc(var(--ef-cut-panel) - 0.5px), #000 var(--ef-cut-panel));
   mask: linear-gradient(135deg, transparent calc(var(--ef-cut-panel) - 0.5px), #000 var(--ef-cut-panel));
   animation: slide-in 360ms var(--ef-ease-mech);
 }

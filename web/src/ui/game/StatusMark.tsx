@@ -123,7 +123,7 @@ export function StatusMark({ shape, label, state, cap, count, mirror, flash, onC
   const sprite = SPRITE[shape];
   const body = (
     <>
-      <span className={styles.disc} data-depth="">
+      <span className={styles.disc}>
         {sprite ? <KitGlyph name={sprite[0]} size={sprite[1]} plain={drawn} /> : drawn}
         {count != null && count > 0 && (
           <span className={state ? styles.note : styles.badge} aria-hidden="true">

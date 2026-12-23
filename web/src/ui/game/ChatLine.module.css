@@ -53,6 +53,5 @@
   width: 100%;
   height: 100%;
   background: var(--ef-hud-ink);
-  -webkit-mask: url('/game-ui/kit/sns_icon_friend.png') center / 60% no-repeat;
   mask: url('/game-ui/kit/sns_icon_friend.png') center / 60% no-repeat;
 }

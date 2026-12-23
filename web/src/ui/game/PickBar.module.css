@@ -39,13 +39,11 @@
   height: 11px;
   border: 0;
   background: var(--ef-kit-tag-ink);
-  -webkit-mask: url('/game-ui/kit/icon_common_select.png') center / contain no-repeat;
   mask: url('/game-ui/kit/icon_common_select.png') center / contain no-repeat;
 }
 
 /* Without the game's sprites: a drawn tick. */
 :global(html:not([data-kit])) .box[data-picked] {
-  -webkit-mask: none;
   mask: none;
   background: none;
   width: 12px;

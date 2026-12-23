@@ -307,14 +307,12 @@
   inset: 2px;
   display: block;
   background: var(--os-kit-fill);
-  -webkit-mask: url('/game-ui/kit/dialog_option_bg2.png') 0 0 / 100% 100% no-repeat;
   mask: url('/game-ui/kit/dialog_option_bg2.png') 0 0 / 100% 100% no-repeat;
 }
 
 :global(html[data-kit]) .stack:not([data-compact]) .plate {
   inset: 0;
   background: var(--os-kit-rim);
-  -webkit-mask: url('/game-ui/kit/dialog_option_line2.png') 0 0 / 100% 100% no-repeat;
   mask: url('/game-ui/kit/dialog_option_line2.png') 0 0 / 100% 100% no-repeat;
 }
 
@@ -329,7 +327,6 @@
   border-radius: 0;
   background: var(--ef-accent);
   opacity: 0;
-  -webkit-mask: url('/game-ui/kit/bg_assembly_triangle.png') center / contain no-repeat;
   mask: url('/game-ui/kit/bg_assembly_triangle.png') center / contain no-repeat;
 }
 

@@ -54,7 +54,6 @@
   width: 15px;
   height: 15px;
   background: currentColor;
-  -webkit-mask: url('/game-ui/kit/wiki_magnifying_glass.png') center / contain no-repeat;
   mask: url('/game-ui/kit/wiki_magnifying_glass.png') center / contain no-repeat;
 }
 

@@ -25,6 +25,5 @@
   position: absolute;
   inset: var(--ef-sp-2);
   background: var(--ef-k-formation-ink);
-  -webkit-mask: url('/game-ui/kit/icon_charformationmark.png') center / contain no-repeat;
   mask: url('/game-ui/kit/icon_charformationmark.png') center / contain no-repeat;
 }

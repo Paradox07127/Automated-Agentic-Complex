@@ -81,7 +81,6 @@
 
 :global(html[data-kit]) .kv[data-look='row'] .key::after {
   background: var(--ef-k-w22);
-  -webkit-mask: url('/game-ui/kit/deco_num03.png') left / 24px 4px no-repeat;
   mask: url('/game-ui/kit/deco_num03.png') left / 24px 4px no-repeat;
 }
 

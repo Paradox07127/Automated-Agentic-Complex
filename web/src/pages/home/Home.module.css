@@ -94,7 +94,6 @@
     repeating-linear-gradient(0deg, color-mix(in srgb, var(--ef-g-watch-ink) 5%, transparent) 0 1px, transparent 1px 24px),
     repeating-linear-gradient(90deg, color-mix(in srgb, var(--ef-g-watch-ink) 5%, transparent) 0 1px, transparent 1px 24px),
     radial-gradient(circle, color-mix(in srgb, var(--ef-g-watch-map) 70%, transparent) 0 55%, var(--ef-g-watch-map) 100%);
-  -webkit-mask: radial-gradient(closest-side, #000 92.3%, transparent);
   mask: radial-gradient(closest-side, #000 92.3%, transparent);
 }
 

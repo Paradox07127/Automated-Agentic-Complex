@@ -62,7 +62,6 @@
   height: 14px;
   margin: calc(-1 * var(--ef-sp-7)) 0 0 calc(-1 * var(--ef-sp-8));
   background: var(--ef-accent);
-  -webkit-mask: url('/game-ui/kit/icon_quickmenu_arrow.png') center / contain no-repeat;
   mask: url('/game-ui/kit/icon_quickmenu_arrow.png') center / contain no-repeat;
   transform: rotate(var(--a)) translateY(-122px);
 }

@@ -37,7 +37,7 @@ export function SearchField({ value, label, placeholder, inputRef, onChange, onS
   }, [shortcut]);
 
   return (
-    <span className={styles.field} data-stub="SearchField" data-look={look} data-depth={look === 'capsule' ? '' : undefined}>
+    <span className={styles.field} data-stub="SearchField" data-look={look}>
       <span className={styles.mag}>
         <Icon name="search" size={14} />
       </span>

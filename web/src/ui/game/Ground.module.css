@@ -25,13 +25,11 @@
 
 :global(html[data-kit]) .ground[data-tone='dark']::before {
   background: var(--ef-k-w07);
-  -webkit-mask: url('/game-ui/kit/common_pop_up_logo.png') 14px 36px / 198px 172px no-repeat;
   mask: url('/game-ui/kit/common_pop_up_logo.png') 14px 36px / 198px 172px no-repeat;
 }
 
 :global(html[data-kit]) .ground[data-tone='dark']::after {
   background: var(--ef-k-w20);
-  -webkit-mask: url('/game-ui/kit/deco_mission_botton_twill.png') left bottom / 230px 200px no-repeat;
   mask: url('/game-ui/kit/deco_mission_botton_twill.png') left bottom / 230px 200px no-repeat;
 }
 

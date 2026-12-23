@@ -16,11 +16,10 @@ export interface KVProps {
 }
 
 export function KV({ items, look = 'list' }: KVProps) {
-  const row = look !== 'list';
   return (
     <dl className={styles.kv} data-stub="KV" data-look={look}>
       {items.map((it) => (
-        <div key={it.key} className={styles.row} data-depth={row ? '' : undefined}>
+        <div key={it.key} className={styles.row}>
           <dt className={styles.key}>{it.key}</dt>
           {it.value == null ? (
             <dd className={styles.value}>

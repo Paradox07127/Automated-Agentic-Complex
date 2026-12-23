@@ -33,7 +33,7 @@
   box-shadow: var(--ef-shadow-card);
 }
 
-/* Lifted off the map (data-depth), the card is drawn nearer the count under it than the disc's gap: this gives the room
+/* The card is drawn nearer the count under it than the disc's gap: this gives the room
    back, so the seen gap stays on the spacing scale at the usual and the smallest window. */
 .focus + * {
   margin-top: 3.25px;

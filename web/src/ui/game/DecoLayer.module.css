@@ -39,7 +39,6 @@
 
 .sprite {
   background: color-mix(in srgb, var(--ink) var(--a), transparent);
-  -webkit-mask: var(--s) var(--at, center) / contain no-repeat;
   mask: var(--s) var(--at, center) / contain no-repeat;
 }
 
@@ -56,11 +55,8 @@
 .ruleR {
   --s: url('/game-ui/kit/deco_bg_line01.png');
   width: 6px;
-  -webkit-mask-size: 6px 48px;
   mask-size: 6px 48px;
-  -webkit-mask-position: top center;
   mask-position: top center;
-  -webkit-mask-repeat: repeat-y;
   mask-repeat: repeat-y;
 }
 

@@ -33,7 +33,6 @@
   width: 150px;
   background: repeating-linear-gradient(115deg, color-mix(in srgb, var(--ef-on-accent) 9%, transparent) 0 3px, transparent 3px 9px);
   opacity: 1;
-  -webkit-mask: linear-gradient(90deg, #000 10%, transparent);
   mask: linear-gradient(90deg, #000 10%, transparent);
   animation: stripe var(--ef-dur-g-hatch) linear infinite;
 }

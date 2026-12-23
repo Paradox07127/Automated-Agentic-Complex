@@ -10,7 +10,7 @@ export interface PickBarProps {
 
 export function PickBar({ label, count, actions }: PickBarProps) {
   return (
-    <div role="toolbar" aria-label={label} className={styles.bar} data-stub="PickBar" data-depth="" data-theme="dark">
+    <div role="toolbar" aria-label={label} className={styles.bar} data-stub="PickBar" data-theme="dark">
       <span className={styles.count}>{count}</span>
       <span className={styles.sp} />
       {actions}

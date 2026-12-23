@@ -440,7 +440,7 @@ function Status({ v, failure, missing }: { v: TableView; failure: string | null;
     <div className={styles.status} role="status" data-settled={settled || undefined} data-status={v.status}>
       {v.phase !== 'none' && <span className={styles.round}>{t('round', { round: v.round })}</span>}
       {(v.phase === 'turn' || v.phase === 'wait') && (
-        <span className={styles.stake} data-depth="">
+        <span className={styles.stake}>
           <span className={styles.warn}>
             {missing ? <Icon name="warn" size={16} /> : <img src={hud('deco_card_game_hud_type_2')} alt="" draggable={false} />}
           </span>
@@ -472,7 +472,7 @@ function Hp({ side, view }: { side: SideView; view: TableView }) {
 function Countdown({ left }: { left: number }) {
   const { t } = useTranslation('play');
   return (
-    <span className={styles.clock} data-depth="" data-warn={left < 5 || undefined} role="timer" aria-label={t('countdown', { n: left })}>
+    <span className={styles.clock} data-warn={left < 5 || undefined} role="timer" aria-label={t('countdown', { n: left })}>
       <img src={hud('deco_card_game_hud_33_1')} alt="" draggable={false} />
       <b aria-hidden="true">{left}</b>
     </span>

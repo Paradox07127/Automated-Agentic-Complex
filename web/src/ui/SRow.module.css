@@ -43,7 +43,6 @@
   z-index: -1;
   inset: 0;
   background: var(--sr-deco);
-  -webkit-mask: url('/game-ui/kit/deco_settings_bg_contour.png') left 131px center / 235px 46px no-repeat;
   mask: url('/game-ui/kit/deco_settings_bg_contour.png') left 131px center / 235px 46px no-repeat;
   opacity: 0.15;
   pointer-events: none;
@@ -58,7 +57,6 @@
   left: 1px;
   width: 56px;
   background: var(--sr-deco);
-  -webkit-mask: url('/game-ui/kit/deco_settings_texture.png') left center / 66px 100% no-repeat;
   mask: url('/game-ui/kit/deco_settings_texture.png') left center / 66px 100% no-repeat;
   opacity: 0.1;
   pointer-events: none;

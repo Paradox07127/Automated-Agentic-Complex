@@ -18,7 +18,7 @@ export interface CommFloatProps extends Pick<HTMLAttributes<HTMLElement>, 'onMou
 
 export function CommFloat({ name, speaking = false, close, children, foot, wide, g, ref, ...rest }: CommFloatProps) {
   return (
-    <section ref={ref} className={styles.win} data-stub="CommFloat" data-wide={wide || undefined} data-theme="dark" data-depth="" {...rest}>
+    <section ref={ref} className={styles.win} data-stub="CommFloat" data-wide={wide || undefined} data-theme="dark" {...rest}>
       <div className={styles.hd} data-g={g?.head} data-drag="">
         <span className={styles.name} title={name}>
           {name}

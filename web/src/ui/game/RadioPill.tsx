@@ -11,7 +11,7 @@ export interface RadioPillProps {
 
 export function RadioPill({ label, checked, onSelect, disabled }: RadioPillProps) {
   return (
-    <label className={styles.pill} data-stub="RadioPill" data-depth="" data-on={checked ? '' : undefined} data-off={disabled ? '' : undefined}>
+    <label className={styles.pill} data-stub="RadioPill" data-on={checked ? '' : undefined} data-off={disabled ? '' : undefined}>
       <RadioDot size="sm" tone="paper" checked={checked} label={label} disabled={disabled} onSelect={onSelect} />
       {label}
     </label>

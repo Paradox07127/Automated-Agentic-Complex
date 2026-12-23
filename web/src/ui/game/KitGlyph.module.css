@@ -7,7 +7,6 @@
 
 :global(html[data-kit]) .glyph {
   background: currentColor;
-  -webkit-mask: var(--kg-img) center / contain no-repeat;
   mask: var(--kg-img) center / contain no-repeat;
 }
 

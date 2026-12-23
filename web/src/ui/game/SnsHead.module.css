@@ -29,7 +29,6 @@
   width: 220px;
   height: 30px;
   background: var(--ef-k-w10);
-  -webkit-mask: url('/game-ui/kit/deco_sns_tweet_decorate_04.png') right center / auto 100% no-repeat;
   mask: url('/game-ui/kit/deco_sns_tweet_decorate_04.png') right center / auto 100% no-repeat;
   pointer-events: none;
 }
@@ -74,7 +73,6 @@
   width: 29px;
   height: 30px;
   background: var(--ef-k-grey5b);
-  -webkit-mask: url('/game-ui/kit/deco_sns_tweet_decorate_33.png') center / contain no-repeat;
   mask: url('/game-ui/kit/deco_sns_tweet_decorate_33.png') center / contain no-repeat;
 }
 
@@ -92,7 +90,6 @@
   width: 52px;
   height: 43px;
   background: var(--ef-k-doc-head);
-  -webkit-mask: url('/game-ui/kit/deco_sns_tweet_decorate_35.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/deco_sns_tweet_decorate_35.png') center / 100% 100% no-repeat;
 }
 
@@ -120,7 +117,6 @@
   width: 61px;
   height: 35px;
   background: var(--ef-k-ink-555);
-  -webkit-mask: url('/game-ui/kit/icon_sns_chat_11.png') center / contain no-repeat;
   mask: url('/game-ui/kit/icon_sns_chat_11.png') center / contain no-repeat;
 }
 
@@ -143,7 +139,6 @@
 }
 
 :global(html[data-kit]) .tex::before {
-  -webkit-mask: url('/game-ui/kit/bg_sns_tweet_decorate_03.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/bg_sns_tweet_decorate_03.png') center / 100% 100% no-repeat;
 }
 
@@ -152,7 +147,6 @@
   width: 9px;
   height: 9px;
   background: var(--ef-surface-2);
-  -webkit-mask: url('/game-ui/kit/deco_sns_tweet_decorate_05.png') center / contain no-repeat;
   mask: url('/game-ui/kit/deco_sns_tweet_decorate_05.png') center / contain no-repeat;
 }
 

@@ -25,7 +25,6 @@
   width: 46px;
   height: 46px;
   background: var(--ef-k-ink-dark);
-  -webkit-mask: url('/game-ui/kit/charinfo_icon.png') center / contain no-repeat;
   mask: url('/game-ui/kit/charinfo_icon.png') center / contain no-repeat;
 }
 

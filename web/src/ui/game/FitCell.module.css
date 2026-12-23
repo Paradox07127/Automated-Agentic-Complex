@@ -117,7 +117,6 @@
 
 :global(html[data-kit]) .tick::after {
   clip-path: none;
-  -webkit-mask: url('/game-ui/kit/icon_common_select.png') center / contain no-repeat;
   mask: url('/game-ui/kit/icon_common_select.png') center / contain no-repeat;
 }
 
@@ -189,7 +188,6 @@
 
 :global(html[data-kit]) .plus {
   clip-path: none;
-  -webkit-mask: url('/game-ui/kit/icon_btn_common_add.png') center / contain no-repeat;
   mask: url('/game-ui/kit/icon_btn_common_add.png') center / contain no-repeat;
 }
 

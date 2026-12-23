@@ -129,7 +129,6 @@
 /* With the game's sprites the twill is quit_icon_bg and the sign quit_icon, which carries its own soft shadow. */
 :global(html[data-kit]) .close[data-danger]::before {
   background: var(--quit-red);
-  -webkit-mask: url('/game-ui/kit/quit_icon_bg.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/quit_icon_bg.png') center / 100% 100% no-repeat;
 }
 

@@ -31,7 +31,6 @@
   position: absolute;
   inset: 0;
   background: var(--ink);
-  -webkit-mask: var(--glyph) center / 100% 100% no-repeat;
   mask: var(--glyph) center / 100% 100% no-repeat;
 }
 

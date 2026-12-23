@@ -58,7 +58,6 @@
   bottom: 0;
   width: 130px;
   background: rgba(0, 0, 0, 0.035);
-  -webkit-mask: url('/game-ui/kit/deco_sns_tweet_decorate_33.png') center / 130px 130px no-repeat;
   mask: url('/game-ui/kit/deco_sns_tweet_decorate_33.png') center / 130px 130px no-repeat;
 }
 
@@ -103,9 +102,6 @@
   position: absolute;
   inset: 0;
   background: var(--ef-k-w22);
-  -webkit-mask:
-    url('/game-ui/kit/deco_mail_texture14.png') 5px 45px / 32px 7px no-repeat,
-    url('/game-ui/kit/deco_mail_texture08.png') 5px 54px / 54px 4px no-repeat;
   mask:
     url('/game-ui/kit/deco_mail_texture14.png') 5px 45px / 32px 7px no-repeat,
     url('/game-ui/kit/deco_mail_texture08.png') 5px 54px / 54px 4px no-repeat;
@@ -215,10 +211,6 @@
 
 :global(html[data-kit]) .cube {
   background: currentColor;
-  -webkit-mask:
-    url('/game-ui/kit/icon_img_mail_cache01.png') 9px 0 / 16px 16px no-repeat,
-    url('/game-ui/kit/icon_img_mail_cache02.png') 0 9px / 34px 15px no-repeat,
-    url('/game-ui/kit/icon_img_mail_cache03.png') 0 17px / 34px 14px no-repeat;
   mask:
     url('/game-ui/kit/icon_img_mail_cache01.png') 9px 0 / 16px 16px no-repeat,
     url('/game-ui/kit/icon_img_mail_cache02.png') 0 9px / 34px 15px no-repeat,
@@ -260,7 +252,6 @@
 }
 
 :global(html[data-kit]) .nw::before {
-  -webkit-mask: url('/game-ui/kit/new_bg.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/new_bg.png') center / 100% 100% no-repeat;
 }
 

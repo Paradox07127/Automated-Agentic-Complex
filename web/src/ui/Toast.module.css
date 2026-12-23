@@ -58,7 +58,6 @@
   height: 12px;
   border-image: none;
   background: var(--ef-toast-text);
-  -webkit-mask: url('/game-ui/kit/deco_toast_frame.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/deco_toast_frame.png') center / 100% 100% no-repeat;
   pointer-events: none;
 }

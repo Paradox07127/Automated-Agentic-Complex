@@ -237,7 +237,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
           )
         )}
         {note && (
-          <div className={paper.paper} data-depth="" data-theme="light" data-task-note="">
+          <div className={paper.paper} data-theme="light" data-task-note="">
             <h4>{ended ? t('detail.note.endedTitle') : t('detail.note.title')}</h4>
             <p>{ended ? t('detail.note.endedBody') : t('detail.note.body')}</p>
             <RejectBox

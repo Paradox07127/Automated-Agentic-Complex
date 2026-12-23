@@ -11,8 +11,6 @@
   flex: none;
   border-radius: 50%;
   background: var(--fill-c);
-  -webkit-mask: var(--fill-arc), var(--fill-shape);
-  -webkit-mask-composite: source-in;
   mask: var(--fill-arc), var(--fill-shape);
   mask-composite: intersect;
 }

@@ -9,7 +9,6 @@
     linear-gradient(var(--ef-accent), var(--ef-accent)) -12px 0 / 12px 100% no-repeat,
     var(--ef-chip);
   vertical-align: middle;
-  -webkit-mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px);
   mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px);
   transform-origin: left;
   animation:

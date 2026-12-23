@@ -117,7 +117,6 @@
 
 :global(html[data-kit]) .tab::after {
   background: var(--ef-kit-ttab-tick);
-  -webkit-mask: url('/game-ui/kit/deco_num03.png') right center / 24px 6px no-repeat;
   mask: url('/game-ui/kit/deco_num03.png') right center / 24px 6px no-repeat;
 }
 
@@ -138,7 +137,6 @@
 
 :global(html[data-kit]) .hatch {
   background: var(--ef-kit-ttab-hatch);
-  -webkit-mask: url('/game-ui/kit/tab_bg_1.png') 0 0 / 64px 64px;
   mask: url('/game-ui/kit/tab_bg_1.png') 0 0 / 64px 64px;
 }
 

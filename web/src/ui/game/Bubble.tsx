@@ -16,7 +16,7 @@ function Face({ src, name }: { src: string | undefined; name: string | undefined
   const [failed, setFailed] = useState<string | null>(null);
   const initial = name ? [...name][0] : undefined;
   return (
-    <span className={styles.face} data-head="" data-depth="">
+    <span className={styles.face} data-head="">
       {src && failed !== src ? <img src={src} alt="" onError={() => setFailed(src)} /> : initial ? initial : <Icon name="user" size={20} />}
     </span>
   );

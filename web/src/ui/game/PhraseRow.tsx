@@ -13,14 +13,14 @@ export interface PhraseRowProps {
 export function PhraseRow({ text, when, onMore, add, onAdd }: PhraseRowProps) {
   if (add)
     return (
-      <div className={styles.pp} data-stub="PhraseRow" data-add="" data-depth="">
+      <div className={styles.pp} data-stub="PhraseRow" data-add="">
         <button type="button" onClick={onAdd}>
           ＋ {text}
         </button>
       </div>
     );
   return (
-    <div className={styles.pp} data-stub="PhraseRow" data-depth="">
+    <div className={styles.pp} data-stub="PhraseRow">
       <b title={text}>{text}</b>
       {when != null && <small>{when}</small>}
       {onMore && (

@@ -9,7 +9,7 @@ export interface TechTagProps {
 
 export function TechTag({ state, children }: TechTagProps) {
   return (
-    <span className={styles.tag} data-stub="TechTag" data-depth="" data-state={state}>
+    <span className={styles.tag} data-stub="TechTag" data-state={state}>
       {children}
     </span>
   );

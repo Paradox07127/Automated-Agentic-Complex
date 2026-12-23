@@ -23,7 +23,6 @@
   inset: 0;
   border-radius: inherit;
   background: var(--ef-k-w08);
-  -webkit-mask: url('/game-ui/kit/deco_sns_tweet_decorate_22.png') right center / auto 100% no-repeat;
   mask: url('/game-ui/kit/deco_sns_tweet_decorate_22.png') right center / auto 100% no-repeat;
   pointer-events: none;
 }

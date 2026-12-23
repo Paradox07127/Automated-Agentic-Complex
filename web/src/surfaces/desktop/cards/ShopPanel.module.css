@@ -30,7 +30,6 @@
     repeating-linear-gradient(0deg, color-mix(in srgb, var(--ef-hud-ink) 3%, transparent) 0 1px, transparent 1px calc(var(--u) * 40)),
     repeating-linear-gradient(90deg, color-mix(in srgb, var(--ef-hud-ink) 3%, transparent) 0 1px, transparent 1px calc(var(--u) * 40)),
     radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--ef-hud-shade) 62%, transparent), color-mix(in srgb, var(--ef-hud-shade) 86%, transparent));
-  -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
   animation: open var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
 }

@@ -29,7 +29,6 @@
 
 :global(html[data-kit]) .row::after {
   background: var(--ef-kit-wrow-hatch);
-  -webkit-mask: url('/game-ui/kit/deco_wiki_group_22.png') right 14px center / 8px 100% no-repeat;
   mask: url('/game-ui/kit/deco_wiki_group_22.png') right 14px center / 8px 100% no-repeat;
 }
 

@@ -61,7 +61,6 @@
   position: absolute;
   inset: calc((var(--d) - 3.342 * var(--d)) / 2);
   background: var(--ef-new-mark);
-  -webkit-mask: url('/game-ui/kit/red_dot.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/red_dot.png') center / 100% 100% no-repeat;
   pointer-events: none;
 }

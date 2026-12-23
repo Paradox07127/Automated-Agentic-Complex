@@ -59,7 +59,6 @@
   left: 0;
   width: 93px;
   background: repeating-linear-gradient(-45deg, var(--row-cat) 0 1.5px, transparent 1.5px 5px);
-  -webkit-mask: linear-gradient(90deg, #000, transparent);
   mask: linear-gradient(90deg, #000, transparent);
   visibility: hidden;
   pointer-events: none;
@@ -69,7 +68,6 @@
 :global(html[data-art]) .row::after {
   width: 94px;
   background: var(--row-cat);
-  -webkit-mask: url('/art/common/mission-twill.png') left center / 94px 100% no-repeat;
   mask: url('/art/common/mission-twill.png') left center / 94px 100% no-repeat;
 }
 
@@ -166,7 +164,6 @@
 
 :global(html[data-kit]) .row:is([data-category='timed'], [data-attention]) .lit {
   background: var(--row-cat);
-  -webkit-mask: url('/game-ui/kit/bg_mission_select_yellow.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/bg_mission_select_yellow.png') center / 100% 100% no-repeat;
 }
 
@@ -174,7 +171,6 @@
 :global(html[data-kit]) .row::after {
   width: 94px;
   background: var(--row-cat);
-  -webkit-mask: url('/game-ui/kit/bg_mission_select_twill_cell.png') left center / 94px 100% no-repeat;
   mask: url('/game-ui/kit/bg_mission_select_twill_cell.png') left center / 94px 100% no-repeat;
 }
 
@@ -188,7 +184,6 @@
   background: url('/game-ui/kit/icon_mission_blue.png') center / 36px 36px no-repeat, var(--ef-hud-ink);
   background-blend-mode: multiply;
   opacity: 0.4;
-  -webkit-mask: url('/game-ui/kit/icon_mission_blue.png') center / 36px 36px no-repeat;
   mask: url('/game-ui/kit/icon_mission_blue.png') center / 36px 36px no-repeat;
 }
 

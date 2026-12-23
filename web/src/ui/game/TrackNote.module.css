@@ -26,7 +26,6 @@
 
 :global(html[data-kit]) .h::before {
   background: var(--ef-g-card-yellow);
-  -webkit-mask: url('/game-ui/kit/icon_mission_blue.png') center / 30px 30px no-repeat;
   mask: url('/game-ui/kit/icon_mission_blue.png') center / 30px 30px no-repeat;
 }
 

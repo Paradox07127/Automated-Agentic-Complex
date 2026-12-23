@@ -212,9 +212,6 @@ button.hit:focus-visible {
   width: 58px;
   height: 14px;
   background: var(--ef-k-w22);
-  -webkit-mask:
-    url('/game-ui/kit/deco_num03.png') right top / 40px 7px no-repeat,
-    url('/game-ui/kit/pup_up_bg_deco08.png') left bottom / 92px 4px no-repeat;
   mask:
     url('/game-ui/kit/deco_num03.png') right top / 40px 7px no-repeat,
     url('/game-ui/kit/pup_up_bg_deco08.png') left bottom / 92px 4px no-repeat;

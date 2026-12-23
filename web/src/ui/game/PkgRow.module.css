@@ -135,7 +135,6 @@ button.who:not([aria-disabled='true']):hover .nm b {
 
 :global(html[data-kit]) .warn {
   background: currentcolor;
-  -webkit-mask: url('/game-ui/kit/icon_settings_warning.png') center / contain no-repeat;
   mask: url('/game-ui/kit/icon_settings_warning.png') center / contain no-repeat;
 }
 

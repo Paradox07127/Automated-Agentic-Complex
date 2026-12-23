@@ -107,7 +107,6 @@ export function DarkRow({ title, sub, mark = 'play', lead, noLead, state, compac
       data-state={state}
       data-no-lead={noLead || undefined}
       data-end={end != null || queue != null || onAdd != null || undefined}
-      data-depth=""
     >
       {onPress ? (
         <button type="button" className={styles.hit} aria-pressed={selected} onClick={onPress}>

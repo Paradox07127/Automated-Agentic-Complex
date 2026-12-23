@@ -13,6 +13,5 @@
 :global(html[data-kit]) .mark {
   display: block;
   background: color-mix(in srgb, var(--ef-text-1) 7%, transparent);
-  -webkit-mask: url('/game-ui/kit/common_pop_up_logo.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/common_pop_up_logo.png') center / 100% 100% no-repeat;
 }

@@ -9,6 +9,5 @@
   --sweep-size: 300% 100%;
   --sweep-pos: calc((1 - var(--mask-y)) * 100%) 0;
   --sweep-img: linear-gradient(to right, #000 0 44%, transparent 56%);
-  -webkit-mask: var(--sweep-img) var(--sweep-pos) / var(--sweep-size) no-repeat;
   mask: var(--sweep-img) var(--sweep-pos) / var(--sweep-size) no-repeat;
 }

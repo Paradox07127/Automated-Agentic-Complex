@@ -141,7 +141,6 @@
   width: 34px;
   height: 34px;
   background: currentColor;
-  -webkit-mask: var(--glyph) center / contain no-repeat;
   mask: var(--glyph) center / contain no-repeat;
 }
 

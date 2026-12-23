@@ -27,7 +27,6 @@
 
 :global(html[data-kit]) .folder {
   background: currentColor;
-  -webkit-mask: url('/game-ui/kit/icon_profile_record_2.png') center / contain no-repeat;
   mask: url('/game-ui/kit/icon_profile_record_2.png') center / contain no-repeat;
 }
 

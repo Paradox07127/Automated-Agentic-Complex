@@ -124,7 +124,7 @@ export interface MoodMarkProps {
 
 export function MoodMark({ mood, label }: MoodMarkProps) {
   return (
-    <span className={styles.mood} data-stub="MoodMark" data-depth="" role="img" aria-label={label}>
+    <span className={styles.mood} data-stub="MoodMark" role="img" aria-label={label}>
       <svg key={mood} className={styles.face} width="30" height="30" viewBox="0 0 32 32" aria-hidden="true" focusable="false" data-mood={mood}
         fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
         {FACE[mood]}

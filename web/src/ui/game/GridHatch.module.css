@@ -6,6 +6,5 @@
 
 :global(html[data-kit]) .hatch {
   background: currentColor;
-  -webkit-mask: url('/game-ui/kit/bg_common_grid_1.png') 0 0 / 12px 12px repeat;
   mask: url('/game-ui/kit/bg_common_grid_1.png') 0 0 / 12px 12px repeat;
 }

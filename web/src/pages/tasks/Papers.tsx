@@ -48,7 +48,7 @@ export function AskPaper({ item, position, onDecide, onOpenSession, sessionReaso
   };
   const links = { onOpenSession, sessionReason, onOpenTimeline };
   return (
-    <div className={styles.paper} data-depth="" data-theme="light" data-warn={item.dangerous || undefined}>
+    <div className={styles.paper} data-theme="light" data-warn={item.dangerous || undefined}>
       {item.kind === 'approval' ? (
         <ApprovalCard approval={item} position={position} busy={busy} onDecide={send} {...links} />
       ) : (
@@ -72,7 +72,7 @@ interface RejectPaperProps {
 export function RejectPaper({ review, kernelName, kernelSwitch, busy, onSubmit, onClose }: RejectPaperProps) {
   const { t } = useTranslation(['tasks', 'common']);
   return (
-    <div className={styles.paper} data-depth="" data-theme="light">
+    <div className={styles.paper} data-theme="light">
       <h4>{t('papers.review.rejectTitle', { version: review.version })}</h4>
       <RejectBox kernelName={kernelName} kernelSwitch={kernelSwitch} busy={busy} onCancel={onClose} onSubmit={onSubmit} />
     </div>
@@ -116,7 +116,7 @@ function stepOptions(e: KeyboardEvent<HTMLDivElement>) {
 /** Her question: QuestionBox on paper; without `onCancel`, no 取消请求. */
 export function QuestionPaper({ question, now, onAnswer, onCancel }: { question: Question; now: number; onAnswer: (a: Record<string, string[]>, unmounted?: boolean) => Promise<unknown>; onCancel?: (() => void) | undefined }) {
   return (
-    <div className={styles.paper} data-depth="" data-theme="light" data-focus-card tabIndex={-1}>
+    <div className={styles.paper} data-theme="light" data-focus-card tabIndex={-1}>
       <QuestionBox question={question} now={now} onAnswer={onAnswer} onCancel={onCancel} />
     </div>
   );
@@ -136,7 +136,7 @@ export function StepQuestion({ question, now, onAnswer }: { question: Question; 
     void onAnswer({ [item.id]: [label] }).finally(() => setPicked(null));
   };
   return (
-    <div className={styles.paper} data-depth="" data-theme="light" data-focus-card data-ask="" tabIndex={-1}>
+    <div className={styles.paper} data-theme="light" data-focus-card data-ask="" tabIndex={-1}>
       <h4 className={styles.ask}>
         {question.title}
         <small>{t('papers.waited', { time: formatDuration(Math.max(0, now - question.since)) })}</small>

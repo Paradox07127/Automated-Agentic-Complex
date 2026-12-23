@@ -61,7 +61,6 @@
 
 :global(html[data-kit]) .head[data-look='doc']::after {
   background: var(--ef-k-w22);
-  -webkit-mask: url('/game-ui/kit/deco_num03.png') right / 40px 7px repeat-x;
   mask: url('/game-ui/kit/deco_num03.png') right / 40px 7px repeat-x;
 }
 

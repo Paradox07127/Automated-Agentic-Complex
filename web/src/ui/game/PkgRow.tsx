@@ -78,7 +78,7 @@ export function PkgRow({ head, mark, name, en, version, sub, own, tags, size, ac
     </>
   );
   return (
-    <li className={styles.row} data-stub="PkgRow" data-depth="" data-bad={bad || undefined} data-picked={pick?.checked || undefined}>
+    <li className={styles.row} data-stub="PkgRow" data-bad={bad || undefined} data-picked={pick?.checked || undefined}>
       {pick ? (
         <label className={styles.all}>
           <input type="checkbox" className={styles.box} checked={pick.checked} aria-label={pick.label} onChange={pick.onChange} />

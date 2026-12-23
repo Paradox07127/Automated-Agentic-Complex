@@ -15,7 +15,7 @@ export interface TopicCellProps extends Omit<HTMLAttributes<HTMLDivElement>, 'ti
 
 export function TopicCell({ title, sub, tag, time, mark, lead, selected, ...rest }: TopicCellProps) {
   return (
-    <div className={styles.card} data-stub="TopicCell" data-selected={selected || undefined} data-lead={lead || undefined} data-theme={selected ? undefined : 'dark'} data-depth="" {...rest}>
+    <div className={styles.card} data-stub="TopicCell" data-selected={selected || undefined} data-lead={lead || undefined} data-theme={selected ? undefined : 'dark'} {...rest}>
       {selected && (
         <>
           <span className={styles.rim} data-g="sel" aria-hidden="true" />

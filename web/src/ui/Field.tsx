@@ -27,7 +27,7 @@ export function Field({ label, value, onChange, size: asked, disabled, disabledR
   const note = err ?? ((disabled && disabledReason) || undefined);
   return (
     <span className={styles.field} data-stub="Field" data-size={size} data-look={look} data-invalid={invalid || undefined} data-disabled={disabled || undefined} data-mono={mono || undefined}>
-      <span className={styles.box} data-depth={look && ''}>
+      <span className={styles.box}>
         <Slot>{prefix}</Slot>
         <input
           {...rest}

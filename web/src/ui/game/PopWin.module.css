@@ -43,7 +43,6 @@
   z-index: -1;
   border-radius: inherit;
   background: var(--ef-k-ink-12-33);
-  -webkit-mask: url('/game-ui/kit/deco_btn_contour_lines.png') right center / auto 100% no-repeat;
   mask: url('/game-ui/kit/deco_btn_contour_lines.png') right center / auto 100% no-repeat;
   pointer-events: none;
 }

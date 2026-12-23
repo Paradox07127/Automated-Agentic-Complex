@@ -64,7 +64,7 @@ function Focus({ item, act, go }: { item: PendingItem; act: DiscProps['act']; go
     if (!busy) decide(false);
   };
   return (
-    <div className={styles.focus} data-depth="" role="group" aria-label={t('disc.itemLabel', { kind: KIND_LABEL[item.kind], title: item.title })}>
+    <div className={styles.focus} role="group" aria-label={t('disc.itemLabel', { kind: KIND_LABEL[item.kind], title: item.title })}>
       <div className={styles.focusT}>
         <b>{item.title}</b>
         <span>{item.source}</span>

@@ -24,7 +24,6 @@
   z-index: -1;
   inset: 0;
   background: var(--ef-hud-ink);
-  -webkit-mask: url('/game-ui/kit/deco_settings_bg_contour.png') right -20px top / 235px 46px no-repeat;
   mask: url('/game-ui/kit/deco_settings_bg_contour.png') right -20px top / 235px 46px no-repeat;
   opacity: 0.12;
   pointer-events: none;

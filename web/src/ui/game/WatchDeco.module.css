@@ -16,7 +16,6 @@
   border: 0;
   border-radius: 0;
   background: var(--tint);
-  -webkit-mask: var(--sprite) center / 100% 100% no-repeat;
   mask: var(--sprite) center / 100% 100% no-repeat;
 }
 
@@ -37,7 +36,6 @@
 /* deco_04 fades at its own edge. */
 :global(html[data-kit]) .deco[data-part='dotGrid'] {
   --sprite: url('/game-ui/kit/deco_04.png');
-  -webkit-mask: none;
   mask: none;
 }
 

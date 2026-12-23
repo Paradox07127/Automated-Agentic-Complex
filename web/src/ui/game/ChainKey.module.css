@@ -63,7 +63,6 @@
 
 :global(html[data-kit]) .ic {
   background: currentColor;
-  -webkit-mask: url('/game-ui/kit/charfomation_icon.png') center / contain no-repeat;
   mask: url('/game-ui/kit/charfomation_icon.png') center / contain no-repeat;
 }
 

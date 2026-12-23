@@ -40,7 +40,6 @@ export function StationCard({ no, micro, icon, name, value, unit, note, sub, sta
       type="button"
       className={styles.card}
       data-stub="StationCard"
-      data-depth=""
       data-compact={compact || undefined}
       role={tab ? 'tab' : undefined}
       aria-selected={tab ? selected : undefined}

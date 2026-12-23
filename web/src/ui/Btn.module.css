@@ -69,13 +69,11 @@
 
 :global(html[data-art]) .contour {
   background-color: var(--btn-contour);
-  -webkit-mask: url('/art/common/btn-contour.png') right center / auto 100% no-repeat;
   mask: url('/art/common/btn-contour.png') right center / auto 100% no-repeat;
 }
 
 :global(html[data-kit]) .contour {
   background-color: var(--btn-contour);
-  -webkit-mask: url('/game-ui/kit/deco_btn_contour_lines.png') right center / 172px 36px no-repeat;
   mask: url('/game-ui/kit/deco_btn_contour_lines.png') right center / 172px 36px no-repeat;
 }
 
@@ -92,7 +90,6 @@
 
 :global(html[data-kit]) .line {
   background: var(--btn-line);
-  -webkit-mask: url('/game-ui/kit/deco_btnline.png') left center / 100% 6px no-repeat;
   mask: url('/game-ui/kit/deco_btnline.png') left center / 100% 6px no-repeat;
 }
 
@@ -133,17 +130,14 @@
 }
 
 :global(html[data-kit]) .btn[data-tail='check'] .sfx {
-  -webkit-mask: url('/game-ui/kit/icon_suffix_confirm.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/icon_suffix_confirm.png') center / 100% 100% no-repeat;
 }
 
 :global(html[data-kit]) .btn[data-tail='close'] .sfx {
-  -webkit-mask: url('/game-ui/kit/icon_suffix_cancel.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/icon_suffix_cancel.png') center / 100% 100% no-repeat;
 }
 
 :global(html[data-kit]) .btn[data-tail='chev'] .sfx {
-  -webkit-mask: url('/game-ui/kit/icon_suffix_interactive.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/icon_suffix_interactive.png') center / 100% 100% no-repeat;
 }
 

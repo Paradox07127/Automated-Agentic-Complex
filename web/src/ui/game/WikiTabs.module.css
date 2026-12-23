@@ -59,7 +59,6 @@
 
 :global(html[data-kit]) .ic[data-sprite] {
   background: currentColor;
-  -webkit-mask: center / contain no-repeat;
   mask: center / contain no-repeat;
 }
 
@@ -68,24 +67,20 @@
 }
 
 :global(html[data-kit]) .ic[data-sprite='narrate'] {
-  -webkit-mask-image: url('/game-ui/kit/narrate_icon.png');
   mask-image: url('/game-ui/kit/narrate_icon.png');
 }
 
 :global(html[data-kit]) .ic[data-sprite='backpack'] {
-  -webkit-mask-image: url('/game-ui/kit/backpack_icon.png');
   mask-image: url('/game-ui/kit/backpack_icon.png');
 }
 
 :global(html[data-kit]) .ic[data-sprite='date'] {
-  -webkit-mask-image: url('/game-ui/kit/ui_main_menu_date_btn.png');
   mask-image: url('/game-ui/kit/ui_main_menu_date_btn.png');
 }
 
 /* No hub sprite in the game set: the line icon stays. */
 :global(html[data-kit]) .ic[data-sprite='hub'] {
   background: none;
-  -webkit-mask: none;
   mask: none;
 }
 

@@ -88,7 +88,7 @@ export function PowerState({ state, mode, title, reason, action, more, children,
         {children}
       </div>
       <div className={styles.veil} data-bare={children == null || undefined}>
-        <div className={styles.board} role="status" aria-labelledby={id} data-depth="">
+        <div className={styles.board} role="status" aria-labelledby={id}>
           <span className={styles.plate}>
             <i className={styles.halo} aria-hidden="true" />
             <i className={styles.halo} aria-hidden="true" />

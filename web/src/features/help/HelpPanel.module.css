@@ -12,14 +12,12 @@
   position: absolute;
   inset: 0;
   background: rgb(0 0 0 / 0.28);
-  -webkit-backdrop-filter: blur(9px);
   backdrop-filter: blur(9px);
 }
 
 @media (prefers-reduced-transparency: reduce) {
   .veil {
     background: rgb(0 0 0 / 0.6);
-    -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 }
@@ -194,7 +192,6 @@
   width: min(430px, 60%);
   height: 88px;
   background: #ffffff2e;
-  -webkit-mask: url('/game-ui/kit/deco_settings_bg_contour.png') right center / 430px 100% no-repeat;
   mask: url('/game-ui/kit/deco_settings_bg_contour.png') right center / 430px 100% no-repeat;
 }
 
@@ -204,7 +201,6 @@
   width: 20px;
   height: 20px;
   background: currentColor;
-  -webkit-mask: var(--icon) center / 100% 100% no-repeat;
   mask: var(--icon) center / 100% 100% no-repeat;
 }
 
@@ -256,7 +252,6 @@
   overflow: hidden auto;
   scrollbar-width: none;
   scroll-padding: 10px 0 40px;
-  -webkit-mask: linear-gradient(#000 calc(100% - 30px), transparent);
   mask: linear-gradient(#000 calc(100% - 30px), transparent);
 }
 
@@ -451,7 +446,6 @@
 
 :global(html[data-kit]) .fresh::before {
   inset: -2px;
-  -webkit-mask: url('/game-ui/kit/new_bg.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/new_bg.png') center / 100% 100% no-repeat;
 }
 
@@ -582,7 +576,6 @@
   inset: 0 0 0 auto;
   width: 260px;
   background: radial-gradient(#ffffff26 1px, transparent 1.2px) 0 0 / 4px 4px;
-  -webkit-mask: linear-gradient(90deg, transparent, #000);
   mask: linear-gradient(90deg, transparent, #000);
 }
 
@@ -594,7 +587,6 @@
   width: 300px;
   height: 80px;
   background: #c9b9a033;
-  -webkit-mask: url('/game-ui/kit/deco_settings_bg_contour.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/deco_settings_bg_contour.png') center / 100% 100% no-repeat;
 }
 
@@ -644,7 +636,6 @@
   scrollbar-color: auto;
   scrollbar-gutter: stable;
   outline: none;
-  -webkit-mask: linear-gradient(#000 calc(100% - 40px), transparent);
   mask: linear-gradient(#000 calc(100% - 40px), transparent);
 }
 
@@ -755,7 +746,6 @@
   width: 360px;
   height: 117px;
   background: #0000001c;
-  -webkit-mask: url('/game-ui/kit/deco_settings_bg_contour.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/deco_settings_bg_contour.png') center / 100% 100% no-repeat;
 }
 

@@ -24,7 +24,7 @@ export function CanvasMinimap({ look = 'tree', items, view, size, selected }: Ca
   const k = fitBox([...items, seen], map, map.pad);
   const place = (r: CanvasRect) => ({ left: r.x * k.zoom + k.x, top: r.y * k.zoom + k.y, width: r.w * k.zoom, height: r.h * k.zoom });
   return (
-    <div className={styles.map} data-stub="CanvasMinimap" data-look={look} data-depth="" aria-hidden="true" style={{ width: map.w, height: map.h }}>
+    <div className={styles.map} data-stub="CanvasMinimap" data-look={look} aria-hidden="true" style={{ width: map.w, height: map.h }}>
       {items.map((r, i) => (
         <i key={r.id ?? i} className={styles.item} data-state={r.state} data-gap={r.shape === 'gap' || undefined} data-sel={(r.id != null && r.id === selected) || undefined} style={place(r)} />
       ))}

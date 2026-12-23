@@ -23,7 +23,6 @@
   width: 62px;
   height: 5px;
   background: currentColor;
-  -webkit-mask: url('/game-ui/kit/deco_mail_texture12.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/deco_mail_texture12.png') center / 100% 100% no-repeat;
 }
 
@@ -87,7 +86,6 @@
   width: 176px;
   height: 150px;
   background: rgba(255, 255, 255, 0.11);
-  -webkit-mask: url('/game-ui/kit/deco_common_logo_bg.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/deco_common_logo_bg.png') center / 100% 100% no-repeat;
 }
 
@@ -97,7 +95,6 @@
   width: 52px;
   height: 11px;
   background: rgba(255, 255, 255, 0.24);
-  -webkit-mask: url('/game-ui/kit/deco_mail_text.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/deco_mail_text.png') center / 100% 100% no-repeat;
 }
 
@@ -120,7 +117,6 @@
   background: currentColor;
   opacity: 0.13;
   rotate: 180deg;
-  -webkit-mask: url('/game-ui/kit/mail_icon14.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/mail_icon14.png') center / 100% 100% no-repeat;
   pointer-events: none;
 }
@@ -134,7 +130,6 @@
   min-height: 0;
   padding: var(--ef-sp-12) var(--ef-sp-20) var(--ef-sp-34) var(--ef-sp-24);
   overflow: hidden auto;
-  -webkit-mask: var(--fade);
   mask: var(--fade);
   overflow-wrap: anywhere;
 }
@@ -267,7 +262,6 @@
   height: 46px;
   background: currentColor;
   opacity: 0.14;
-  -webkit-mask: url('/game-ui/kit/mission_reward_bg_deco.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/mission_reward_bg_deco.png') center / 100% 100% no-repeat;
 }
 

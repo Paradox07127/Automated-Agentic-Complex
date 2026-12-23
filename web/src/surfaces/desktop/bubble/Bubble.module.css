@@ -37,7 +37,6 @@
 
 /* Streaming past five lines, the view keeps to the newest words and the top line fades out. */
 .say[data-fade] {
-  -webkit-mask: linear-gradient(transparent, currentcolor 24px);
   mask: linear-gradient(transparent, currentcolor 24px);
 }
 

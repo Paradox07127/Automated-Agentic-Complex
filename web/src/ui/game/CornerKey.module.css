@@ -104,14 +104,12 @@
    The list key's clip-path traces the sprite's opaque outline, so its transparent margin lets a click through. */
 :global(html[data-kit]) .key[data-kind='list'] :is(.face, .light) {
   clip-path: polygon(11% 5%, 15% 2%, 19% 2%, 87% 70%, 87% 78%, 84% 84%, 76% 87%, 24% 87%, 15% 82%, 11% 77%);
-  -webkit-mask: url('/game-ui/kit/btn_charlist_img.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/btn_charlist_img.png') center / 100% 100% no-repeat;
 }
 
 :global(html[data-kit]) .key[data-kind='preview']::before {
   inset: 0 -6px -12px;
   border-radius: 0;
-  -webkit-mask: url('/game-ui/kit/deco_bg01.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/deco_bg01.png') center / 100% 100% no-repeat;
 }
 
@@ -124,13 +122,11 @@
 }
 
 :global(html[data-kit]) .key[data-kind='list'] .ic {
-  -webkit-mask: url('/game-ui/kit/icon_fulllist.png') center / contain no-repeat;
   mask: url('/game-ui/kit/icon_fulllist.png') center / contain no-repeat;
 }
 
 :global(html[data-kit]) .key[data-kind='preview'] .ic {
   inset: 4px;
-  -webkit-mask: url('/game-ui/kit/tab_secmenu_icon_01.png') center / contain no-repeat;
   mask: url('/game-ui/kit/tab_secmenu_icon_01.png') center / contain no-repeat;
 }
 

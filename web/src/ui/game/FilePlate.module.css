@@ -38,6 +38,5 @@
   width: 15px;
   height: 15px;
   background: currentcolor;
-  -webkit-mask: url('/game-ui/kit/icon_settings_audio.png') center / contain no-repeat;
   mask: url('/game-ui/kit/icon_settings_audio.png') center / contain no-repeat;
 }

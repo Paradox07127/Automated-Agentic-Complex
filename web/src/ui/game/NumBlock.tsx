@@ -12,7 +12,7 @@ export interface NumBlockProps {
 
 export function NumBlock({ label, value, note, warn }: NumBlockProps) {
   return (
-    <div className={styles.block} data-stub="NumBlock" data-warn={warn || undefined} data-depth="">
+    <div className={styles.block} data-stub="NumBlock" data-warn={warn || undefined}>
       <span className={styles.label}>{label}</span>
       <b className={`${styles.value} num`}>{value}</b>
       {note != null && (

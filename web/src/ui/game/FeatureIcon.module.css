@@ -36,7 +36,6 @@
   z-index: -1;
   inset: 0;
   background: var(--ef-k-w10);
-  -webkit-mask: url('/game-ui/kit/deco_factechtree_line_bg.png') center / 38px 38px no-repeat;
   mask: url('/game-ui/kit/deco_factechtree_line_bg.png') center / 38px 38px no-repeat;
 }
 
@@ -48,7 +47,6 @@
 
 :global(html[data-kit]) .icon {
   background: currentColor;
-  -webkit-mask: var(--fi-img) center / contain no-repeat;
   mask: var(--fi-img) center / contain no-repeat;
 }
 
@@ -59,7 +57,6 @@
 /* A plug-in's own icon is no game sprite: a mask with or without the sprites. */
 .icon[data-src] {
   background: currentColor;
-  -webkit-mask: var(--fi-img) center / contain no-repeat;
   mask: var(--fi-img) center / contain no-repeat;
 }
 

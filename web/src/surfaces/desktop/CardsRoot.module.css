@@ -267,7 +267,6 @@
   width: calc(18 * var(--t));
   height: calc(74 * var(--t));
   background: var(--kc);
-  -webkit-mask: var(--cap) center / 100% 100% no-repeat;
   mask: var(--cap) center / 100% 100% no-repeat;
   transform: translateY(-50%);
 }
@@ -295,7 +294,6 @@
   left: calc(138 * var(--t));
   border-radius: 0 calc(9 * var(--t)) calc(9 * var(--t)) 0;
   background: var(--ef-hud-shade);
-  -webkit-mask: var(--deco_card_game_hud_04) left center / calc(389 * var(--t)) 100% no-repeat;
   mask: var(--deco_card_game_hud_04) left center / calc(389 * var(--t)) 100% no-repeat;
 }
 
@@ -463,7 +461,6 @@
   height: calc(9 * var(--t));
   background: currentColor;
   opacity: 0.4;
-  -webkit-mask: var(--deco_card_game_hud_03) center / 100% 100% no-repeat;
   mask: var(--deco_card_game_hud_03) center / 100% 100% no-repeat;
 }
 

@@ -20,17 +20,14 @@
 }
 
 .heads[data-fade='start'] {
-  -webkit-mask: linear-gradient(90deg, transparent, var(--ef-hud-shade) 24px);
   mask: linear-gradient(90deg, transparent, var(--ef-hud-shade) 24px);
 }
 
 .heads[data-fade='end'] {
-  -webkit-mask: linear-gradient(90deg, var(--ef-hud-shade) calc(100% - 24px), transparent);
   mask: linear-gradient(90deg, var(--ef-hud-shade) calc(100% - 24px), transparent);
 }
 
 .heads[data-fade='both'] {
-  -webkit-mask: linear-gradient(90deg, transparent, var(--ef-hud-shade) 24px calc(100% - 24px), transparent);
   mask: linear-gradient(90deg, transparent, var(--ef-hud-shade) 24px calc(100% - 24px), transparent);
 }
 

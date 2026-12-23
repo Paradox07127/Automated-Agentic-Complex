@@ -118,7 +118,6 @@
 
 :global(html[data-art]) .emptyMask {
   background: var(--ef-g-sns-empty);
-  -webkit-mask: url('/art/pages/chat/sns-empty-mask.png') 0 0 / 100% 100% no-repeat;
   mask: url('/art/pages/chat/sns-empty-mask.png') 0 0 / 100% 100% no-repeat;
 }
 

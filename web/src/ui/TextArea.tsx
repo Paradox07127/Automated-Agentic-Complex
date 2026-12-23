@@ -15,7 +15,7 @@ export interface TextAreaProps extends Omit<TextareaHTMLAttributes<HTMLTextAreaE
 export function TextArea({ label, onChange, rows = 3, autoGrow, suffix, look, ...rest }: TextAreaProps) {
   return (
     <span className={styles.field} data-stub="TextArea" data-multi="" data-size="md" data-autogrow={autoGrow || undefined} data-disabled={rest.disabled || undefined} data-look={look}>
-      <span className={styles.box} data-depth={look && ''}>
+      <span className={styles.box}>
         <textarea {...rest} className={styles.input} rows={autoGrow ? 1 : rows} aria-label={label} onChange={(e) => onChange?.(e.currentTarget.value)} />
         <Slot>{suffix}</Slot>
       </span>

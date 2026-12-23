@@ -86,7 +86,7 @@ export function ScheduleDetail({ s, now, scopes, onRetry, convTitle, onToggle, o
       </div>
       <div className={styles.scroll}>
         {proposal && (
-          <div className={paper.paper} data-depth="" data-theme="light">
+          <div className={paper.paper} data-theme="light">
             <p>{scope ? t('schedule.proposal.bodyScope', { scope: scope.label }) : t('schedule.proposal.body')}</p>
             <div className={paper.btns}>
               <Btn size="sm" variant="primary" loading={enabling} onClick={() => void enable()}>

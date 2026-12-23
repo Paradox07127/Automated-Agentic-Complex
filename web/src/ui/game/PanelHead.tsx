@@ -11,7 +11,7 @@ export interface PanelHeadProps {
 
 export function PanelHead({ title, icon, right, look = 'doc' }: PanelHeadProps) {
   return (
-    <div className={styles.head} data-stub="PanelHead" data-look={look} data-depth={look === 'bar' ? '' : undefined}>
+    <div className={styles.head} data-stub="PanelHead" data-look={look}>
       {icon != null && (
         <span className={styles.icon} aria-hidden="true">
           {icon}

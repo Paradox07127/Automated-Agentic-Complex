@@ -22,7 +22,7 @@ export interface InputCapsuleProps {
 
 export function InputCapsule({ size, value, onChange, placeholder, label, rows = 1, readOnly, onKeyDown, onCompositionStart, onCompositionEnd, textareaRef, keys, send, failed }: InputCapsuleProps) {
   return (
-    <div className={styles.cap} data-stub="InputCapsule" data-depth="" data-size={size} data-failed={failed || undefined} data-theme="light">
+    <div className={styles.cap} data-stub="InputCapsule" data-size={size} data-failed={failed || undefined} data-theme="light">
       <span className={styles.field}>
         <textarea
           ref={textareaRef}

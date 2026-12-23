@@ -14,7 +14,7 @@ export interface PopWinProps {
 export function PopWin({ title, aside, children, actions, close }: PopWinProps) {
   return (
     <div className={styles.card} data-stub="PopWin" data-actions={actions ? '' : undefined}>
-      <section className={styles.win} data-theme="light" data-depth="">
+      <section className={styles.win} data-theme="light">
         <p className={styles.band} data-drag="">
           {title}
           {aside != null && <span className={styles.aside}>{aside}</span>}

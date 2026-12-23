@@ -118,7 +118,6 @@
   inset: 0;
   z-index: -2;
   background: var(--ef-kit-tab-strip);
-  -webkit-mask: var(--strip-fade);
   mask: var(--strip-fade);
   pointer-events: none;
 }
@@ -129,8 +128,6 @@
   inset: 0;
   z-index: -1;
   background: var(--ef-kit-tab-hatch);
-  -webkit-mask: url('/game-ui/kit/tab_bg_1.png') 0 0 / 64px 64px, var(--strip-fade);
-  -webkit-mask-composite: source-in;
   mask: url('/game-ui/kit/tab_bg_1.png') 0 0 / 64px 64px, var(--strip-fade);
   mask-composite: intersect;
   pointer-events: none;
@@ -178,7 +175,6 @@
 
 :global(html[data-kit]) .mark {
   background: var(--ef-kit-dot);
-  -webkit-mask: url('/game-ui/kit/red_dot.png') center / 26px 26px no-repeat;
   mask: url('/game-ui/kit/red_dot.png') center / 26px 26px no-repeat;
 }
 

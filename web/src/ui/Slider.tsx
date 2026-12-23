@@ -107,7 +107,7 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
           onChange={(e) => onChange?.(Number(e.currentTarget.value))}
         />
         <i className={styles.bar} aria-hidden="true" />
-        <i className={styles.knob} data-depth="" aria-hidden="true" />
+        <i className={styles.knob} aria-hidden="true" />
         {defaultValue != null && <i className={styles.tick} aria-hidden="true" />}
       </span>
       <TypeIn

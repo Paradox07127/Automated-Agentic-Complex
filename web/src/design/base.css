@@ -101,7 +101,6 @@ body {
 /* Native feel: no text selection, dragging or hand cursor outside fields and raw-output blocks. */
 html {
   user-select: none;
-  -webkit-user-select: none;
   -webkit-user-drag: none;
   cursor: default;
   overscroll-behavior: none;
@@ -127,12 +126,10 @@ textarea,
 [data-selectable],
 [data-selectable] * {
   user-select: text;
-  -webkit-user-select: text;
 }
 
 [data-selectable] :is(button, [role='button']) {
   user-select: none;
-  -webkit-user-select: none;
 }
 
 input,

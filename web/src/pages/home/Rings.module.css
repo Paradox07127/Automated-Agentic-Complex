@@ -38,7 +38,6 @@
   border: 0;
   background: radial-gradient(circle, var(--c) 0 1.2px, transparent 1.7px) center / 28px 28px;
   opacity: 0.2;
-  -webkit-mask: radial-gradient(closest-side, #000 92%, transparent);
   mask: radial-gradient(closest-side, #000 92%, transparent);
 }
 
@@ -62,7 +61,6 @@
   opacity: 0.22;
   border: 0;
   background: repeating-conic-gradient(var(--c) 0 1.5deg, transparent 1.5deg 5deg);
-  -webkit-mask: radial-gradient(closest-side, transparent 95%, #000 96% 100%);
   mask: radial-gradient(closest-side, transparent 95%, #000 96% 100%);
 }
 
@@ -135,12 +133,10 @@
 }
 
 .tickLine[data-fill='top'] {
-  -webkit-mask: linear-gradient(to bottom, #000 var(--amount), transparent 0);
   mask: linear-gradient(to bottom, #000 var(--amount), transparent 0);
 }
 
 .tickLine[data-fill='bottom'] {
-  -webkit-mask: linear-gradient(to top, #000 var(--amount), transparent 0);
   mask: linear-gradient(to top, #000 var(--amount), transparent 0);
 }
 

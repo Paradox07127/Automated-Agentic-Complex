@@ -14,7 +14,6 @@
 
 /* Scrolled up, the top 26 px fade out. */
 .log[data-fade] {
-  -webkit-mask: linear-gradient(transparent, currentcolor 26px);
   mask: linear-gradient(transparent, currentcolor 26px);
 }
 
@@ -102,7 +101,6 @@
 /* A long reply: her current line drops the bubble's five-line cap. */
 [data-wide] [data-live] [data-kind='speech'] > :first-child {
   max-height: none;
-  -webkit-mask: none;
   mask: none;
 }
 
