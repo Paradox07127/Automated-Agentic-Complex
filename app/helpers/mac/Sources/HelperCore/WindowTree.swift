@@ -483,12 +483,14 @@ enum WindowTree {
         -> (got: (node: TreeNode, children: [AXUIElement])?, failed: Bool, lost: Bool) {
         node(read: { names in
             let failures = reader.failures
-            return (reader.attributes(element, names), reader.failures > failures)
+            // Past the deadline a read gets no value and notes no error.
+            return (reader.attributes(element, names), reader.failures > failures || reader.expired)
         }, values: values, value: { reader.value(element, $0) }, ranged: { reader.parameterized(element, $0, $1) })
     }
 
     /// `node` over `read`, a batched read of attributes and whether an item of it failed, and `value` and `ranged`, the
-    /// element's reads of an attribute and a parameterized one.
+    /// element's reads of an attribute and a parameterized one. A role-less element with items is `failed` too: what is
+    /// under it is left out unjudged.
     static func node(read: ([String]) -> (values: [CFTypeRef?], failed: Bool), values: TreeValues, value: (String) -> CFTypeRef?,
                      ranged: (String, CFTypeRef) -> CFTypeRef?) -> (got: (node: TreeNode, children: [AXUIElement])?, failed: Bool, lost: Bool) {
         var (v, failed) = read(attributes)
@@ -496,11 +498,16 @@ enum WindowTree {
         if failed {
             // Only an error in the roles and names may hide a password control, and only one in the items what is under it.
             let names = read(Array(attributes[0..<4])), items = read(Array(attributes[8..<12]))
-            v.replaceSubrange(0..<4, with: names.values)
+            let named = AXRules.isSecure(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String)
+            // A first read that named a password control keeps its names; only a role the error kept out is read again.
+            if !named { v.replaceSubrange(0..<4, with: names.values) } else if v[0] == nil { v[0] = names.values[0] }
             v.replaceSubrange(8..<12, with: items.values)
             (failed, lost) = (names.failed, items.failed)
         }
-        guard (v[4] as? Bool) != true, let role = v[0] as? String else { return (nil, failed, lost) }
+        guard (v[4] as? Bool) != true else { return (nil, failed, lost) }
+        guard let role = v[0] as? String else {
+            return (nil, failed || lost || v[8..<12].contains { ($0 as? [AXUIElement])?.isEmpty == false }, lost)
+        }
         var node = TreeNode(role: role, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
                             selected: (v[5] as? Bool) == true, disabled: (v[6] as? Bool) == false, expanded: v[7] as? Bool,
                             frame: AXReader.rect(v[12], v[13]))

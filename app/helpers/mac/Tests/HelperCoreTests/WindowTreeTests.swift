@@ -156,6 +156,73 @@ final class WindowTreeTests: XCTestCase {
         XCTAssertEqual(asked, [kAXValueAttribute])
     }
 
+    /// `WindowTree.node` over scripted batched reads, one answer per read in turn (a missing attribute is nil), each with
+    /// whether an item of it failed; and the attributes whose values it asked for.
+    private func node(_ reads: [([String: CFTypeRef], failed: Bool)])
+        -> (got: (node: TreeNode, children: [AXUIElement])?, failed: Bool, asked: [String]) {
+        var left = reads, asked: [String] = []
+        let read = WindowTree.node(read: { names in
+            let (answer, failed) = left.removeFirst()
+            return (names.map { answer[$0] }, failed)
+        }, values: .whole, value: { name in
+            asked.append(name)
+            return "hunter2" as CFString
+        }, ranged: { _, _ in nil })
+        return (read.got, read.failed, asked)
+    }
+
+    /// A first read that named a password control, with an error elsewhere, keeps it so when the read again of the roles and
+    /// names comes back without the subrole; a plain field read again without an error is read.
+    func testAPasswordControlTheFirstReadNamedStaysOneWhenTheReadAgainLosesItsSubrole() {
+        let field: [String: CFTypeRef] = [kAXRoleAttribute: "AXTextField" as CFString, kAXTitleAttribute: "Name" as CFString]
+        var secret = field
+        secret[kAXSubroleAttribute] = "AXSecureTextField" as CFString
+        let lost = node([(secret, true), (field, false), ([:], false)])
+        XCTAssertEqual(lost.asked, [], "the value of a field the first read named a password control was read")
+        XCTAssertNotEqual(lost.got?.node.secure, false, "a field the first read named a password control was kept as a plain one")
+        let plain = node([(field, true), (field, false), ([:], false)])
+        XCTAssertEqual(plain.got?.node.value, "hunter2", "a plain field read again without an error was not read")
+        XCTAssertFalse(plain.failed)
+    }
+
+    /// An element with children whose role does not come back may hide a password control below it: its read is one an AX
+    /// error may have cut. A role-less element with no children is only left out, and a container with a role is kept.
+    func testAContainerWhoseRoleDoesNotComeBackMayHideAPasswordControl() {
+        let children = [AXUIElementCreateApplication(1)] as CFArray
+        let roleless = node([([kAXChildrenAttribute: children], false)])
+        XCTAssertNil(roleless.got)
+        XCTAssertTrue(roleless.failed, "a role-less container was left out as if nothing could be under it")
+        XCTAssertTrue(Control.vouched((roleless.got, roleless.failed, false)).uncertain)
+        let leaf = node([([:], false)])
+        XCTAssertNil(leaf.got)
+        XCTAssertFalse(leaf.failed, "a role-less element with nothing under it made the walk uncertain")
+        let group = node([([kAXRoleAttribute: "AXGroup" as CFString, kAXChildrenAttribute: children], false)])
+        XCTAssertEqual(group.got?.children.count, 1)
+        XCTAssertFalse(group.failed)
+    }
+
+    /// A read of an element after the walk's deadline gets no attribute and no AX error: it may have hidden a password control.
+    func testAnElementReadAfterTheDeadlineMayHideAPasswordControl() {
+        let reader = AXReader(pid: 999_999, limit: AX.text, deadline: Date(timeIntervalSinceNow: -1))
+        let read = WindowTree.checked(AXUIElementCreateApplication(999_999), reader, values: .whole)
+        XCTAssertNil(read.got)
+        XCTAssertTrue(Control.vouched(read).uncertain, "an element read after the deadline was left out as if nothing could be under it")
+    }
+
+    /// Scratch regression: a first read whose role failed but whose subrole named a password control, read again without an
+    /// error and without the subrole; a role-less element whose items failed; and a plain role-less leaf.
+    func testZRoleLessReadsThatMayHideAPasswordControlAreUncertain() {
+        let secret: [String: CFTypeRef] = [kAXSubroleAttribute: "AXSecureTextField" as CFString, kAXTitleAttribute: "Name" as CFString]
+        let field: [String: CFTypeRef] = [kAXRoleAttribute: "AXTextField" as CFString, kAXTitleAttribute: "Name" as CFString]
+        let a = node([(secret, true), (field, false), ([:], false)])
+        XCTAssertEqual(a.asked, [])
+        XCTAssertEqual(a.got?.node.secure, true, "role failed, subrole secure: dropped silently, not as a password control")
+        let b = node([([:], true), ([:], false), ([:], true)])
+        XCTAssertTrue(Control.vouched((b.got, b.failed, true)).uncertain, "role-less, items failed: dropped silently")
+        let leaf = node([([kAXTitleAttribute: "Name" as CFString], false)])
+        XCTAssertFalse(leaf.failed, "a plain role-less leaf made the walk uncertain")
+    }
+
     /// The lines an AX error kept out of a walk were not removed from the window.
     func testAWalkThatLeftOutASubtreeAfterAnAXErrorIsAFullTreeWithoutMinusLines() {
         let window = TreeLine(depth: 0, id: 0, head: "window notes.txt", tail: "")
