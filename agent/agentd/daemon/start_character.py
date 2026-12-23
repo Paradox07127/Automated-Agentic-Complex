@@ -7,9 +7,20 @@ from infra.platform import COMPONENT_PLATFORM
 from voice.tuning import VoiceTuning
 
 
+def move_user_title(server):
+    """The name she calls the user by is a memory; one that an older build kept in a persona becomes it when there is none."""
+    titles = server.bindings.user_titles()
+    if not titles or server.memory is None:
+        return
+    if server.memory.title() is None:
+        server.memory.add(titles.get(server.character) or next(iter(titles.values())), "confirmed_by_user", kind="name", manual=True)
+    server.bindings.drop_user_titles()
+
+
 def start(server, args, store_db, mouth):
     state_dir, repository = server.state_dir, args.repository
     server.bindings = Bindings(state_dir, repository, lambda: server.motion.settings.backend, args.voice_provider)
+    start_optional(server, "user_title", lambda: move_user_title(server))
     server.voice_tuning = VoiceTuning(state_dir)
     server.component_index = ComponentIndex(args.component_index, COMPONENT_PLATFORM)
     start_optional(server, "components", server.component_store.clean)

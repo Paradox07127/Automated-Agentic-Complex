@@ -730,7 +730,6 @@
   "persona": {
     "title": "設定",
     "fields": {
-      "user_title": "呼び方",
       "identity": "人物紹介",
       "personality": "性格",
       "relationship": "関係",

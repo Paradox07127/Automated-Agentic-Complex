@@ -17,7 +17,6 @@ interface Catchphrase {
 
 /** The card fields agentd lets a character's binding override (binding_routes.py), in the order the pane draws them. */
 interface Persona {
-  user_title: string;
   identity: string;
   personality: string;
   relationship: string;
@@ -25,14 +24,14 @@ interface Persona {
   catchphrases: Catchphrase[];
 }
 type Key = keyof Persona;
-const TEXT_KEYS = ['user_title', 'identity', 'personality', 'relationship', 'tone_rules'] as const;
+const TEXT_KEYS = ['identity', 'personality', 'relationship', 'tone_rules'] as const;
 type TextKey = (typeof TEXT_KEYS)[number];
 
 interface WirePersona {
   overrides: Partial<Persona>;
   defaults: Partial<Persona>;
 }
-const BLANK: Persona = { user_title: '', identity: '', personality: '', relationship: '', tone_rules: [], catchphrases: [] };
+const BLANK: Persona = { identity: '', personality: '', relationship: '', tone_rules: [], catchphrases: [] };
 
 const textKey = (v: string | null | undefined): TextKey | null => ((TEXT_KEYS as readonly string[]).includes(v ?? '') ? (v as TextKey) : null);
 
@@ -123,7 +122,6 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
                   <TextEdit
                     label={title}
                     value={value}
-                    single={k === 'user_title'}
                     onSave={(v) => (rules ? set('tone_rules', v.split('\n').map((l) => l.trim()).filter(Boolean)) : set(k, v))}
                     onDone={() => setOpen((o) => (o === k ? null : o))}
                   />
@@ -142,7 +140,7 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
   );
 }
 
-function TextEdit({ label, value, single, onSave, onDone }: { label: string; value: string; single?: boolean; onSave: (v: string) => Promise<boolean>; onDone: () => void }) {
+function TextEdit({ label, value, onSave, onDone }: { label: string; value: string; onSave: (v: string) => Promise<boolean>; onDone: () => void }) {
   const { t } = useTranslation('character');
   const [draft, setDraft] = useState(value);
   const [saving, setSaving] = useState(false);
@@ -166,11 +164,7 @@ function TextEdit({ label, value, single, onSave, onDone }: { label: string; val
   const common = { 'aria-label': label, 'aria-invalid': empty || undefined, 'aria-busy': saving || undefined, disabled: saving, value: draft, autoFocus: true, onBlur: leave, onKeyDown };
   return (
     <>
-      {single ? (
-        <input {...common} className={styles.input} spellCheck={false} onChange={(e) => setDraft(e.target.value)} />
-      ) : (
-        <textarea {...common} className={styles.input} rows={1} onChange={(e) => setDraft(e.target.value)} />
-      )}
+      <textarea {...common} className={styles.input} rows={1} onChange={(e) => setDraft(e.target.value)} />
       {empty && <span className={styles.err}>{t('persona.empty')}</span>}
     </>
   );

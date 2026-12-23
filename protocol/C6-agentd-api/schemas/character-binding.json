@@ -67,9 +67,6 @@
         "overrides": {
           "type": "object",
           "properties": {
-            "user_title": {
-              "type": "string"
-            },
             "identity": {
               "type": "string"
             },
@@ -115,9 +112,6 @@
         "defaults": {
           "type": "object",
           "properties": {
-            "user_title": {
-              "type": "string"
-            },
             "identity": {
               "type": "string"
             },
@@ -153,12 +147,19 @@
             }
           },
           "additionalProperties": false
+        },
+        "user_title": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
         "overrides",
         "source",
-        "defaults"
+        "defaults",
+        "user_title"
       ],
       "additionalProperties": false
     }
@@ -190,7 +191,6 @@
         "overrides": {},
         "source": "package",
         "defaults": {
-          "user_title": "管理员",
           "identity": "你是示例甲，agentd 测试用的占位角色，只在这台 Mac 上用文字和用户交谈。",
           "personality": "平实、简洁。先听清要求再回答，拿不准就直说。",
           "relationship": "你和用户是合作关系。称呼用户为「你」，自称「我」。",
@@ -204,7 +204,8 @@
               "when": "接下任务时。"
             }
           ]
-        }
+        },
+        "user_title": "管理员"
       }
     }
   ]

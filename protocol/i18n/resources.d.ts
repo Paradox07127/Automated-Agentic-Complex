@@ -1390,7 +1390,6 @@ export interface Resources {
     "persona": {
       "title": "设定",
       "fields": {
-        "user_title": "对你的称呼",
         "identity": "身份",
         "personality": "性格",
         "relationship": "与你的关系",

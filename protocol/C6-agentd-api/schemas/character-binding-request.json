@@ -31,9 +31,6 @@
             "overrides": {
               "type": "object",
               "properties": {
-                "user_title": {
-                  "type": "string"
-                },
                 "identity": {
                   "type": "string"
                 },
@@ -87,7 +84,7 @@
     {
       "persona": {
         "overrides": {
-          "user_title": "队长"
+          "relationship": "你把他当作新来的同事。"
         }
       }
     }

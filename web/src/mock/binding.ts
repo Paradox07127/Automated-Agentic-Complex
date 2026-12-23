@@ -7,9 +7,8 @@ const VOICES: Record<string, { voice_id: string; language: string; source: 'pack
   si: { voice_id: 'si', language: 'zh', source: 'package' },
 };
 
-/** Her package's six editable persona fields (binding.py `defaults`), the same synthetic text for every character. */
+/** Her package's five editable persona fields (binding.py `defaults`), the same synthetic text for every character. */
 const DEFAULTS = {
-  user_title: '你',
   identity: '宏山科学院的研究员，现在借调来做你的助手。',
   personality: '温和、认真，对没见过的东西很好奇',
   relationship: '把你当作新来的同事，客气但有点拘谨。',
@@ -20,13 +19,13 @@ const DEFAULTS = {
     { phrase: '这么晚还没睡？', when: '深夜' },
   ],
 };
-/** `si` opens with two fields the user changed (称呼你, 和你), as the mockup draws her 设定. */
+/** `si` opens with one field the user changed (和你), in her 设定. */
 const OVERRIDES: Record<string, Record<string, unknown>> = {
-  si: { user_title: '管理员', relationship: '把你当作可靠的同事，有事先和你商量。' },
+  si: { relationship: '把你当作可靠的同事，有事先和你商量。' },
 };
 const persona = (id: string) => {
   const overrides = OVERRIDES[id] ?? {};
-  return { overrides, defaults: DEFAULTS, source: Object.keys(overrides).length ? 'user' : 'package' };
+  return { overrides, defaults: DEFAULTS, user_title: '管理员', source: Object.keys(overrides).length ? 'user' : 'package' };
 };
 
 const binding = (id: string, revision: number) => ({ character_id: id, revision, voice: VOICES[id] ?? null, motion: { driver: 'game', source: 'global' }, persona: persona(id) });

@@ -12,6 +12,9 @@ from brain import persona
 from api.handler import Handler
 from character.binding import Bindings, bound, effective
 from daemon.agentd_server import AgentdServer
+from daemon.start_character import move_user_title
+from infra.store import open_store
+from personal.memory import Memory
 import test_server as helpers
 
 
@@ -110,6 +113,28 @@ class BindingsTest(BindingCase):
                          {"motion": {"driver": 5}, "persona": self.PERSONA})
 
 
+    def test_a_name_an_older_build_kept_in_her_persona_moves_to_memory_once(self):
+        saved = {"aster": {"persona": {"overrides": {"user_title": "队长"}}},
+                 "birch": {"motion": {"driver": "generated"}, "persona": {"overrides": {"user_title": "老师", "identity": "测试员"}}}}
+        for known, name in ((None, "队长"), ("小林", "小林")):
+            with self.subTest(known=known):
+                self.path.write_text(json.dumps({"revision": 3, "characters": saved}), encoding="utf-8")
+                memory = Memory(open_store(self.state_dir / f"{known}.sqlite"))
+                if known:
+                    memory.add(known, "confirmed_by_user", kind="name", manual=True)
+                self.server.bindings, self.server.memory = self.load(), memory
+                self.assertEqual(effective(self.server)["persona"], {"overrides": {}, "source": "package"})
+                move_user_title(self.server)
+                self.assertEqual((memory.title(), self.server.user_title()), (name, name))
+                self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["characters"],
+                                 {"aster": {}, "birch": {"motion": {"driver": "generated"},
+                                                         "persona": {"overrides": {"identity": "测试员"}}}})
+                memory.delete(memory.visible(None)[0]["fact_id"])
+                self.server.bindings = self.load()
+                move_user_title(self.server)
+                self.assertIsNone(memory.title())
+
+
 class BindingRoutesTest(BindingCase):
     def setUp(self):
         super().setUp()
@@ -123,9 +148,15 @@ class BindingRoutesTest(BindingCase):
         overrides = {"identity": "你是阿斯特，测试用的画师。", "tone_rules": ["短句"]}
         status, reply = self.request("PUT", path,
                                      {"motion": {"driver": "generated"}, "persona": {"overrides": overrides}})
-        self.assertEqual((reply["revision"], reply["motion"], {k: v for k, v in reply["persona"].items() if k != "defaults"}),
+        self.assertEqual((reply["revision"], reply["motion"], {k: v for k, v in reply["persona"].items() if k in ("overrides", "source")}),
                          (1, {"driver": "generated", "source": "user"}, {"overrides": overrides, "source": "user"}))
         self.assertIn("你是阿斯特，测试用的画师。", bound_prompt(self.server))
+        default = self.server.characters.load_card("aster")["user_title"]
+        self.assertEqual(reply["persona"]["user_title"], default)
+        self.server.memory = Memory(open_store(self.state_dir / "memory.sqlite"))
+        self.server.memory.add("小林", "confirmed_by_user", kind="name", manual=True)
+        self.assertEqual(self.request("GET", path)[1]["persona"]["user_title"], "小林")
+        self.assertEqual(self.request("PUT", path, {"persona": {"overrides": {"user_title": "队长"}}})[0], 400)
         loaded = self.load()
         self.assertEqual(loaded.effective("aster")["persona"]["overrides"], overrides)
         status, reply = self.request("PUT", path, {"persona": None})

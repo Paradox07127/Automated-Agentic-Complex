@@ -8,7 +8,6 @@ import { PersonaPane } from '../../src/pages/character/PersonaPane';
 import type { Toast } from '../../src/shell/feedback';
 
 const DEFAULTS = {
-  user_title: '管理员',
   identity: '示例工业公司的外勤人员。',
   personality: '温和、认真。',
   relationship: '把你当作可靠的同事。',
@@ -24,7 +23,7 @@ function binding(overrides: Record<string, unknown>, defaults: object = DEFAULTS
     revision: 1,
     voice: null,
     motion: { driver: 'game', source: 'global' },
-    persona: { overrides: saved, defaults, source: Object.keys(saved).length ? 'user' : 'package' },
+    persona: { overrides: saved, defaults, user_title: '管理员', source: Object.keys(saved).length ? 'user' : 'package' },
   });
   return [
     { method: 'GET', path: '/characters/:character_id/binding', handler: () => ({ status: 200, body: body() }) },
@@ -47,7 +46,7 @@ async function show(routes: MockRoute[], toast: Toast = () => {}) {
       <PersonaPane character="si" toast={toast} />
     </QueryClientProvider>,
   );
-  await waitFor(() => expect(row('user_title')).toBeTruthy());
+  await waitFor(() => expect(row('identity')).toBeTruthy());
 }
 const open = (overrides: Record<string, unknown> = {}, defaults?: object) => show(binding(overrides, defaults));
 /** The pane whose saves fail, once `held` lets them answer. */
@@ -92,8 +91,8 @@ afterEach(() => {
 describe('角色 › 设定', () => {
   it('saves a changed row on leaving it, with the overrides already saved', async () => {
     await open({ identity: '自设的身份。' });
-    await edit(await opened('对你的称呼'), '前辈');
-    await waitFor(() => expect(puts()).toEqual([{ persona: { overrides: { identity: '自设的身份。', user_title: '前辈' } } }]));
+    await edit(await opened('性格'), '急躁。');
+    await waitFor(() => expect(puts()).toEqual([{ persona: { overrides: { identity: '自设的身份。', personality: '急躁。' } } }]));
   });
 
   it('marks an overridden field 已改, and 恢复角色包原文 in its ··· sends the overrides without it', async () => {
@@ -145,7 +144,7 @@ describe('角色 › 设定', () => {
             revision: 1,
             voice: null,
             motion: { driver: 'game', source: 'global' },
-            persona: { overrides: {}, defaults: { ...DEFAULTS, catchphrases: [{ phrase: said[params.character_id!], when: '' }] }, source: 'package' },
+            persona: { overrides: {}, defaults: { ...DEFAULTS, catchphrases: [{ phrase: said[params.character_id!], when: '' }] }, user_title: null, source: 'package' },
           },
         }),
       },
@@ -179,9 +178,9 @@ describe('角色 › 设定', () => {
     let n = 0;
     await show([get!, { ...put!, handler: async (req) => (n++ === 0 ? (await held, put!.handler(req)) : put!.handler(req)) }]);
     await edit(await opened('身份'), '新的身份。');
-    await edit(await opened('对你的称呼'), '前辈');
+    await edit(await opened('性格'), '急躁。');
     await act(async () => release());
-    await waitFor(() => expect(puts().at(-1)).toEqual({ persona: { overrides: { identity: '新的身份。', user_title: '前辈' } } }));
+    await waitFor(() => expect(puts().at(-1)).toEqual({ persona: { overrides: { identity: '新的身份。', personality: '急躁。' } } }));
     await waitFor(() => expect(row('identity').querySelector('[data-value]')?.textContent).toBe('新的身份。'));
   });
 
@@ -210,9 +209,9 @@ describe('角色 › 设定', () => {
   });
 });
 
-it('edits the card of a character made from a model, which names no 对你的称呼', async () => {
+it('edits the card of a character made from a model, whose fields are empty', async () => {
   // model_tool.py CARD's editable fields.
   await open({}, { identity: '', personality: '', relationship: '', tone_rules: [], catchphrases: [] });
-  await edit(await opened('对你的称呼'), '老师');
-  expect(puts()).toEqual([{ persona: { overrides: { user_title: '老师' } } }]);
+  await edit(await opened('身份'), '画师。');
+  expect(puts()).toEqual([{ persona: { overrides: { identity: '画师。' } } }]);
 });
