@@ -50,7 +50,7 @@ function useDevices(id: 'micDevice' | 'soundOutput', read: () => Promise<AudioDe
     { value: '', label: system ? t('micDevice.system', { name: system.name }) : t('micDevice.systemUnnamed') },
     ...(devices ?? []).map((d) => ({ value: d.id, label: d.name || d.id })),
     ...(saved && !devices?.some((d) => d.id === saved)
-      ? [{ value: saved, label: gone ? t('micDevice.missing', { name: names[saved] ?? saved }) : (names[saved] ?? saved) }]
+      ? [{ value: saved, label: gone ? (names[saved] ? t('micDevice.missing', { name: names[saved] }) : t('micDevice.missingUnnamed')) : (names[saved] ?? t('micDevice.previous')) }]
       : []),
   ];
   return { options, reread, readFailed };
@@ -68,7 +68,7 @@ function SoundOutputRow() {
       subtitle={readFailed ? t('soundOutput.readFailed') : undefined}
       desc={t('soundOutput.desc')}
       indent
-      control={<span onFocus={reread}>{c.select('soundOutput', options)}</span>}
+      control={<span style={{ display: 'contents' }} onFocus={reread}>{c.select('soundOutput', options)}</span>}
     />
   );
 }
@@ -93,7 +93,7 @@ function MicDeviceRow() {
       indent
       disabled={denied}
       disabledReason={t('micDevice.noPermission')}
-      control={<span onFocus={reread}>{c.select('micDevice', options, denied)}</span>}
+      control={<span style={{ display: 'contents' }} onFocus={reread}>{c.select('micDevice', options, denied)}</span>}
     />
   );
 }

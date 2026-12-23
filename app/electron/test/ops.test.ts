@@ -295,6 +295,18 @@ test('each saved switch reaches the running agentd and renderer, or the save say
   }
 });
 
+test('the renderer hears a saved sound output at once', async (t) => {
+  let told = 0;
+  const call = caller(opsContext(scratch(t), { saved: { fps: () => {}, hotkey: () => {}, soundOutput: () => { told += 1; } } }));
+  await call('settings.save', { soundOutput: 'pods' });
+  assert.equal(told, 1);
+});
+
+test('a helper that does not answer leaves the devices and grants unknown, not empty', async (t) => {
+  const call = caller(opsContext(scratch(t), { helper: { request: async () => ({ ok: false, error: { code: 'internal', message: 'down' } }) } }));
+  for (const op of ['settings.speakers', 'settings.microphones', 'permissions.status']) assert.equal(await call(op), 'unavailable', op);
+});
+
 const RUNS = { mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'gpu-box', start_script: '/opt/ensure.sh' };
 const LOCAL = { mode: 'local', url: 'http://127.0.0.1:9880', command: ['/bin/sh', '-c', 'x'], cwd: '/srv' };
 

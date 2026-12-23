@@ -1098,7 +1098,7 @@
   },
   "soundOutput": {
     "desc": "Her voice, footsteps and dance music play on this device",
-    "readFailed": "Couldn’t read the list of sound devices, so only System default is offered. Open this list again to retry"
+    "readFailed": "Couldn’t read the list of sound devices. Open this list again to retry"
   },
   "micDevice": {
     "desc": "Which microphone hold-to-talk listens through",
@@ -1106,8 +1106,10 @@
     "system": "System default ({{name}})",
     "systemUnnamed": "System default",
     "missing": "{{name}} (not connected, using system default)",
+    "missingUnnamed": "Not connected, using system default",
+    "previous": "The device chosen before",
     "noPermission": "No microphone permission; turn it on first",
-    "readFailed": "Couldn’t read the list of microphones, so only System default is offered. Check that a microphone is connected, then open this list again to retry",
+    "readFailed": "Couldn’t read the list of microphones. Check that a microphone is connected, then open this list again to retry",
     "none": "No microphone found, so hold-to-talk can’t record. Connect a microphone; this updates by itself once it’s connected"
   }
 }
