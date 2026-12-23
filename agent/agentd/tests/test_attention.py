@@ -487,6 +487,36 @@ class SecureDeleteTest(unittest.TestCase):
         self.store.clear_tables()
         self.assertNotIn(self.MARKER.encode(), self.on_disk())
 
+    def test_what_a_delete_a_reader_blocked_removes_leaves_the_disk_once_the_reader_goes(self):
+        def context(store):
+            store.db.execute("INSERT INTO context (ts, kind, url_host, title, text) VALUES (?, 'page', 'a.example', '页',"
+                             " ?)", (T0, self.MARKER))
+            store.db.commit()
+        deletes = {"delete_since": (self.fill, lambda s: s.delete_since(T0)),
+                   "delete_hidden": (self.fill, lambda s: s.delete_hidden(lambda data: True)),
+                   "clear_tables": (self.fill, lambda s: s.clear_tables()),
+                   "clear_browser_text": (lambda: context(self.store), lambda s: s.clear_browser_text()),
+                   "clear_typed_text": (self.fill, lambda s: s.clear_typed_text()),
+                   "clear_agent_sessions": (lambda: self.store.ingest_events(
+                       [raw(T0 + i, kind="agent", value=self.MARKER) for i in range(20)]),
+                       lambda s: s.clear_agent_sessions())}
+        for name, (fill, delete) in deletes.items():
+            with self.subTest(name):
+                self.path = Path(self.tmp.name) / f"{name}.sqlite"
+                self.store = AttentionStore(self.path, self.blacklist, clock=lambda: T0)
+                self.addCleanup(self.store.close)
+                self.store.db.execute("PRAGMA busy_timeout=50")
+                fill()
+                reader = sqlite3.connect(self.path)
+                reader.execute("BEGIN")
+                reader.execute("SELECT COUNT(*) FROM events_raw").fetchone()  # its snapshot holds the marker
+                delete(self.store)
+                self.assertTrue(self.MARKER.encode() in Path(f"{self.path}-wal").read_bytes(),
+                                "the reader did not block the checkpoint")
+                reader.close()
+                self.store.db._idle_checkpoint()  # what the checkpoint thread runs once the retry falls due
+                self.assertFalse(self.MARKER.encode() in self.on_disk(), "left in the -wal or the main file")
+
 
 class RollupTest(unittest.TestCase):
     """The daily brief's day x hour rollup: active seconds by app category, her stances, and the clips she played."""

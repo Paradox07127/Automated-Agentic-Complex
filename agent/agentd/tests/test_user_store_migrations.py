@@ -4,7 +4,9 @@ from pathlib import Path
 import sqlite3
 import sys
 import tempfile
+import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -134,6 +136,58 @@ class UserStoreMigrationsTest(unittest.TestCase):
                     mock.patch.object(db, "_schedule_checkpoint") as sched:
                 db._idle_checkpoint()
                 sched.assert_called_once_with(300)
+
+    def test_a_checkpoint_a_reader_blocks_is_retried_until_the_deleted_text_is_off_disk(self):
+        marker = "wal-marker-" + "5e17c0" * 8
+        wal = Path(f"{self.path}-wal")
+        for retry in ("idle", "close"):
+            with self.subTest(retry=retry):
+                db = open_store(self.path)
+                db.execute("PRAGMA busy_timeout=50")
+                db.execute("INSERT INTO memory_settings VALUES ('note', ?)", (marker,))
+                db.commit()
+                reader = sqlite3.connect(self.path)
+                reader.execute("BEGIN")
+                reader.execute("SELECT COUNT(*) FROM memory_settings").fetchone()  # its snapshot holds the marker
+                db.execute("DELETE FROM memory_settings")
+                db.commit()
+                self.assertFalse(store.checkpoint(types.SimpleNamespace(db=db, lock=db._idle_lock)))
+                self.assertTrue(marker.encode() in wal.read_bytes(), "the reader did not block the checkpoint")
+                reader.close()
+                if retry == "idle":
+                    db._idle_checkpoint()  # what the checkpoint thread runs once the retry falls due
+                    other = None
+                else:
+                    other = sqlite3.connect(self.path)  # db is not the last connection, so SQLite keeps the -wal
+                    other.execute("SELECT 1").fetchone()
+                    db.close()
+                self.assertFalse(marker.encode() in (wal.read_bytes() if wal.exists() else b""), "left in the -wal")
+                self.assertFalse(marker.encode() in self.path.read_bytes(), "left in the main file")
+                for connection in (db, other):
+                    if connection is not None:
+                        connection.close()
+
+    def test_open_derived_leaves_a_locked_or_unreadable_file_as_it_is(self):
+        path = Path(self.tmp.name) / "derived.sqlite"
+        with closing(store.open_derived(path, 1)) as db:
+            db.execute("CREATE TABLE kept (x TEXT)")
+            db.execute("INSERT INTO kept VALUES ('昨天的记录')")
+            db.commit()
+        connect = sqlite3.connect
+        locker = connect(path)
+        locker.execute("PRAGMA locking_mode=EXCLUSIVE")
+        locker.execute("BEGIN EXCLUSIVE")
+        with mock.patch.object(store.sqlite3, "connect", lambda *a, **k: connect(*a, **{**k, "timeout": 0.05})):
+            with self.assertRaises(sqlite3.OperationalError):
+                store.open_derived(path, 1)
+        locker.close()
+        io_error = sqlite3.OperationalError("disk I/O error")
+        io_error.sqlite_errorcode = sqlite3.SQLITE_IOERR_READ
+        with mock.patch.object(store.sqlite3, "connect", side_effect=io_error):
+            with self.assertRaises(sqlite3.OperationalError):
+                store.open_derived(path, 1)
+        with closing(store.open_derived(path, 1)) as db:
+            self.assertEqual(db.execute("SELECT x FROM kept").fetchall(), [("昨天的记录",)])
 
 
 if __name__ == "__main__":

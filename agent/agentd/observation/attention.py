@@ -740,7 +740,7 @@ class AttentionStore:
             context = self.db.execute("DELETE FROM context WHERE ts >= ?", (cutoff,)).rowcount
             self.db.execute("DELETE FROM events_raw WHERE ts >= ?", (cutoff,))
             self.db.commit()
-            self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            self.db.truncate_wal()
             self._open.clear()
             self._open_flush_ts = float("-inf")
             self._ring = collections.deque(e for e in self._ring if e["ts"] < cutoff)
@@ -768,7 +768,7 @@ class AttentionStore:
             self.db.executemany("DELETE FROM context WHERE id = ?", context)
             self.db.executemany("DELETE FROM events_raw WHERE id = ?", raw)
             self.db.commit()
-            self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            self.db.truncate_wal()
             self._open.clear()
             self._open_flush_ts = float("-inf")
         return len(events), len(context)
@@ -789,7 +789,7 @@ class AttentionStore:
             self._played.clear()
             self._her = None
             self.db.commit()
-            self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            self.db.truncate_wal()
             self._open.clear()
             self._open_flush_ts = float("-inf")
             self._has_pending_raw_near = False
@@ -808,7 +808,7 @@ class AttentionStore:
             self.context_generation += 1
             self.db.execute("DELETE FROM context")
             self.db.commit()
-            self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            self.db.truncate_wal()
 
     def clear_typed_text(self, dry=False):
         """typed_text revoked or not allowed: every kept value goes; the rows stay.
@@ -819,7 +819,7 @@ class AttentionStore:
             self.typed_generation += 1
             self.db.execute("UPDATE events_raw SET value = NULL")
             self.db.commit()
-            self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            self.db.truncate_wal()
 
     def clear_agent_sessions(self):
         """agent_sessions revoked: every agent and prompt row goes."""
@@ -827,7 +827,7 @@ class AttentionStore:
             self.agent_generation += 1
             self.db.execute(f"DELETE FROM events_raw WHERE kind IN ({', '.join('?' * len(AGENT_KINDS))})", AGENT_KINDS)
             self.db.commit()
-            self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            self.db.truncate_wal()
 
 
 def _union(spans):

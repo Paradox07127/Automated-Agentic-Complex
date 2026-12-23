@@ -183,6 +183,32 @@ class TimelineTest(unittest.TestCase):
             self.assertNotIn(b"SECRET-TYPED-42", data)
             self.assertNotIn(b"SECRET-VALUE-42", data)
 
+    def test_what_a_clear_a_reader_blocked_removes_leaves_the_disk_once_the_reader_goes(self):
+        marker = "TIMELINE-MARKER-" + "93b4e1" * 6
+        target = {**row(0)["target"], "value": marker}
+        clears = {"clear": lambda t: t.clear(), "delete_hidden": lambda t: t.delete_hidden(lambda window: True),
+                  "clear_typed_text": lambda t: t.clear_typed_text(), "clear_trees": lambda t: t.clear_trees()}
+        records = {"clear": {"window_title": marker}, "delete_hidden": {"window_title": marker},
+                   "clear_typed_text": {"kind": "type", "text": marker, "target": target},
+                   "clear_trees": {"tree": {"mode": "full", "text": marker}}}
+        for name, clear in clears.items():
+            with self.subTest(name):
+                path = self.root / f"{name}.sqlite"
+                timeline = Timeline(path, self.timeline.blacklist, clock=lambda: self.now)
+                self.addCleanup(timeline.close)
+                timeline.db.execute("PRAGMA busy_timeout=50")
+                timeline.ingest([row(self.now - 5, **records[name])])
+                reader = sqlite3.connect(path)
+                reader.execute("BEGIN")
+                reader.execute("SELECT COUNT(*) FROM timeline").fetchone()  # its snapshot holds the marker
+                clear(timeline)
+                wal = Path(f"{path}-wal")
+                self.assertTrue(marker.encode() in wal.read_bytes(), "the reader did not block the checkpoint")
+                reader.close()
+                timeline.db._idle_checkpoint()  # what the checkpoint thread runs once the retry falls due
+                self.assertFalse(marker.encode() in (wal.read_bytes() if wal.exists() else b""), "left in the -wal")
+                self.assertFalse(marker.encode() in path.read_bytes(), "left in the main file")
+
     def test_a_failed_batch_leaves_no_row(self):
         with self.assertRaises(OverflowError):
             self.timeline.ingest([row(T0 + 1), row(T0 + 2, pid=2 ** 63)])

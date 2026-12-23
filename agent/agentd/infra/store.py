@@ -287,6 +287,7 @@ class IdleConnection(sqlite3.Connection):
         self._checkpoint_at = None
         self._changes = self.total_changes
         self._closed = False
+        self._wal_owed = False  # a truncate after a delete did not empty the WAL; the idle checkpoint and close retry it
 
     def execute(self, *args, **kwargs):
         with self._idle_lock:
@@ -342,8 +343,30 @@ class IdleConnection(sqlite3.Connection):
         self._idle_scheduled = True
         checkpoints.schedule(self, delay)
 
+    def truncate_wal(self):
+        """After a delete: the WAL goes into the file and is truncated, so no copy of the deleted rows is left. False
+        when a reader's snapshot kept it from being emptied; the idle checkpoint then retries until it is."""
+        with self._idle_lock:
+            self._wal_owed = True
+            try:
+                self._wal_owed = super().execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0] != 0
+            finally:
+                if self._wal_owed:
+                    self._schedule_checkpoint(30)
+            return not self._wal_owed
+
+    def owe_truncate(self):
+        """At open: a -wal a run left behind (it crashed or quit before a blocked truncate was retried; the flag lived
+        only in memory) may still hold deleted rows, so the first idle checkpoint truncates it."""
+        with self._idle_lock:
+            self._wal_owed = True
+            self._schedule_checkpoint(30)
+
     def _checkpoint_wal(self):
-        super().execute("PRAGMA wal_checkpoint(PASSIVE)")
+        if self._wal_owed:
+            self._wal_owed = super().execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0] != 0
+        else:
+            super().execute("PRAGMA wal_checkpoint(PASSIVE)")
 
     def _idle_checkpoint(self):
         with self._idle_lock:
@@ -351,8 +374,8 @@ class IdleConnection(sqlite3.Connection):
                 return
             self._idle_scheduled = False
             now = time.monotonic()
-            delay = max(0, self._written_at + 30 - now,
-                        0 if self._checkpoint_at is None else self._checkpoint_at + 300 - now)
+            delay = 0 if self._wal_owed or self._written_at is None else max(0, self._written_at + 30 - now,
+                                                 0 if self._checkpoint_at is None else self._checkpoint_at + 300 - now)
             if self.in_transaction:
                 delay = max(delay, 30)
             if delay:
@@ -365,6 +388,9 @@ class IdleConnection(sqlite3.Connection):
                 if error.sqlite_errorcode not in (sqlite3.SQLITE_LOCKED, sqlite3.SQLITE_BUSY):
                     LOG.warning("sqlite idle checkpoint failed: %s", type(error).__name__)
                 self._schedule_checkpoint(300)
+            else:
+                if self._wal_owed:  # a reader still holds a snapshot from before the delete
+                    self._schedule_checkpoint(300)
 
     def close(self):
         with self._idle_lock:
@@ -372,7 +398,13 @@ class IdleConnection(sqlite3.Connection):
             if self._idle_scheduled:
                 checkpoints.cancel(self)
                 self._idle_scheduled = False
-            super().close()
+            try:
+                if self._wal_owed and not self.in_transaction:
+                    self._checkpoint_wal()
+            except sqlite3.Error as error:  # a close never fails; what is left is truncated at the next open
+                LOG.warning("sqlite close checkpoint failed: %s", type(error).__name__)
+            finally:
+                super().close()
 
 
 # secure_delete zeroes deleted rows, so a checkpoint leaves no copy of them.
@@ -382,6 +414,14 @@ USER_VERSION = 2
 # What moves a store from the version before each key to it; SCHEMA already has every table as it is now.
 MIGRATIONS = {2: ("ALTER TABLE commitments ADD COLUMN handled_at REAL",
                   *(f"ALTER TABLE model_usage DROP COLUMN {name}" for name in ("incomplete", "failed", "cancelled", "local")))}
+
+
+def _wal_left(path):
+    """A -wal with frames in it before this run opens the file: a run that ended without its last truncate."""
+    try:
+        return os.path.getsize(f"{path}-wal") > 0
+    except (OSError, ValueError):
+        return False
 
 
 class NewerStoreError(Exception):
@@ -395,6 +435,7 @@ class NewerStoreError(Exception):
 def open_store(path):
     """The user store at path, at USER_VERSION; NewerStoreError, the file untouched, when a newer agentd wrote it."""
     os.close(os.open(path, os.O_CREAT, 0o600))  # created private before SQLite opens it
+    left = _wal_left(path)
     db = sqlite3.connect(str(path), check_same_thread=False, factory=IdleConnection)
     version = db.execute("PRAGMA user_version").fetchone()[0]
     if version > USER_VERSION:
@@ -417,15 +458,18 @@ def open_store(path):
         for index in sorted(FTS):  # a deleted row's words leave the index pages too, not only the row
             db.execute(f"INSERT INTO {index}({index}, rank) VALUES('secure-delete', 1)")
         db.execute(f"PRAGMA user_version = {USER_VERSION}")
+    if left:
+        db.owe_truncate()
     return db
 
 
 def open_derived(path, version):
     """A file agentd rebuilds from what it observes: one at another schema version (PRAGMA user_version) is emptied in
-    place and starts over at version, and a corrupt file is removed and recreated cleanly. Bump version with every
-    schema or stored-shape change; there is no migration."""
+    place and starts over at version, and a corrupt file is removed and recreated cleanly; a lock or a disk error
+    raises with the file left as it is. Bump version with every schema or stored-shape change; there is no migration."""
     def _open():
-        db = sqlite3.connect(str(path), check_same_thread=False)
+        left = _wal_left(path)
+        db = sqlite3.connect(str(path), check_same_thread=False, factory=IdleConnection)
         try:
             if db.execute("PRAGMA user_version").fetchone()[0] != version:
                 db.setconfig(sqlite3.SQLITE_DBCONFIG_RESET_DATABASE, True)
@@ -433,11 +477,15 @@ def open_derived(path, version):
                 db.setconfig(sqlite3.SQLITE_DBCONFIG_RESET_DATABASE, False)
                 db.execute(f"PRAGMA user_version = {int(version)}")
             elif db.execute("PRAGMA quick_check").fetchone()[0] != "ok":  # a header that reads can sit on lost pages
-                raise sqlite3.DatabaseError("database disk image is malformed")
+                error = sqlite3.DatabaseError("database disk image is malformed")
+                error.sqlite_errorcode = sqlite3.SQLITE_CORRUPT
+                raise error
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("PRAGMA synchronous=NORMAL")
             db.execute("PRAGMA busy_timeout=5000")
             db.execute("PRAGMA journal_size_limit=67108864")
+            if left:
+                db.owe_truncate()
             return db
         except BaseException:
             db.close()
@@ -445,9 +493,10 @@ def open_derived(path, version):
 
     try:
         return _open()
-    except sqlite3.DatabaseError:
+    except sqlite3.DatabaseError as error:
         target = str(path)
-        if target != ":memory:" and not target.startswith("file:"):
+        corrupt = error.sqlite_errorcode & 0xff in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
+        if corrupt and target != ":memory:" and not target.startswith("file:"):
             for suffix in ("", "-wal", "-shm"):
                 try:
                     os.unlink(target + suffix)
@@ -478,6 +527,7 @@ def open_private_db(path, schema, *, row_factory=None):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     path.touch(mode=0o600, exist_ok=True)
+    left = _wal_left(path)
     db = sqlite3.connect(path, check_same_thread=False, factory=IdleConnection)
     if row_factory is not None:
         db.row_factory = row_factory
@@ -486,14 +536,16 @@ def open_private_db(path, schema, *, row_factory=None):
     db.execute("PRAGMA synchronous=NORMAL")
     db.executescript(schema)
     db.commit()
+    if left:
+        db.owe_truncate()
     return db
 
 
 def checkpoint(owner):
     """After a partial delete: the WAL goes into the file and is truncated, so no copy of the zeroed rows is left.
-    owner: a store with db and lock. False when a reader's snapshot kept the WAL from being emptied."""
+    owner: a store with db and lock. False when a reader's snapshot kept the WAL from being emptied; it is retried."""
     with owner.lock:
-        return owner.db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0] == 0
+        return owner.db.truncate_wal()
 
 
 def count_rows(path, table):
