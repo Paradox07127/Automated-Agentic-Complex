@@ -277,13 +277,21 @@ test('the page of a showing bubble hears when the user goes away and comes back'
   h.done();
 });
 
-test('a saved voice interface that is gone becomes the built-in Breeze, told on one card', () => {
-  const h = setup({ config: { voice_provider: 'gsv_remote', services: { tts: { url: 'http://gpu-box:9888' } } } });
+test('a saved voice interface that is gone is told on a card and becomes the built-in Breeze once the user had it before them', () => {
+  let away = false;
+  const h = setup({ config: { voice_provider: 'gsv_remote', services: { tts: { url: 'http://gpu-box:9888' } } }, systemPaused: () => away });
+  const saved = () => JSON.parse(readFileSync(h.configPath, 'utf8')) as Record<string, unknown>;
   h.desktop.start();
   const pushes = h.watch('/bubble', 'stack.onCards') as { cards: { title: string }[] }[];  // her bubble opened for it
   assert.deepEqual(pushes.at(-1)!.cards.map((c) => c.title), ['口型同步接口已移除，语音已改用应用内置的 Breeze']);
-  assert.deepEqual(JSON.parse(readFileSync(h.configPath, 'utf8')),
-    { voice_provider: 'breeze_cpp', services: { tts: { url: 'http://gpu-box:9888' } } }, 'nothing else she saved is touched');
+  assert.equal(saved().voice_provider, 'gsv_remote', 'a quit now shows the card again');
+  away = true;
+  h.call('/bubble', 'stack.collapse', ['voice-changed']);
+  assert.equal(saved().voice_provider, 'gsv_remote', 'its time ran out on a locked screen');
+  h.desktop.start();
+  away = false;
+  h.call('/bubble', 'stack.collapse', ['voice-changed']);
+  assert.deepEqual(saved(), { voice_provider: 'breeze_cpp', services: { tts: { url: 'http://gpu-box:9888' } } }, 'nothing else she saved is touched');
 });
 
 test('a cold bubble page that subscribes late still hears the command that woke it, and a later page does not', (t) => {

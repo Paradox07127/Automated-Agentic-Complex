@@ -87,6 +87,7 @@ const PRESENCE_OFFLINE_MS = 3000;
 const TEST_COMMAND = /^--open-desktop-command=(ring|input|console)(?:@(\d+))?$/;
 const OFFSETS_FILE = 'desktop-offsets.json';
 const VOICE_CHANGED_ID = 'voice-changed';
+const REMOVED_VOICE = 'gsv_remote';
 /** Points. */
 const COMPACT_HEIGHT = 200;
 const SHARED = new Set<PanelKind>(['bubble', 'chip', 'dock']);
@@ -218,12 +219,18 @@ export class DesktopAssembly {
 
   get wheelOpen(): boolean { return this.follow.wheelOpen; }
 
-  /** A saved 口型同步接口, which is gone, is written as the built-in Breeze, so its card shows once. */
+  /** A saved 口型同步接口, which is gone, is told on a card at each start until the user had it before them. */
   private tellRemovedVoice(): void {
-    if (configStore.peek(this.o.configPath)?.voice_provider !== 'gsv_remote') return;
-    this.source.addNotice(VOICE_CHANGED_ID, 'brief', i18n.t('appCommon:stack.voiceChanged'));
+    if (configStore.peek(this.o.configPath)?.voice_provider === REMOVED_VOICE) {
+      this.source.addNotice(VOICE_CHANGED_ID, 'brief', i18n.t('appCommon:stack.voiceChanged'));
+    }
+  }
+
+  /** Her bubble puts a card away once its time is over or the user closed it. */
+  private told(id: string): void {
+    if (id !== VOICE_CHANGED_ID || this.userAway()) return;
     try {
-      configStore.update(this.o.configPath, (saved) => ({ ...saved, voice_provider: 'breeze_cpp' }));
+      configStore.update(this.o.configPath, (saved) => (saved.voice_provider === REMOVED_VOICE ? { ...saved, voice_provider: 'breeze_cpp' } : null));
     } catch (e) {
       this.o.log(`desk: removed voice_provider not rewritten: ${errorText(e)}`);
     }
@@ -747,7 +754,11 @@ export class DesktopAssembly {
         return result;
       }],
       ['stack.decide', ([id, decision]) => { this.source.decide(cardId(id), decision); return null; }],
-      ['stack.collapse', ([id]) => { this.source.collapse(cardId(id)); return null; }],
+      ['stack.collapse', ([id]) => {
+        this.source.collapse(cardId(id));
+        this.told(cardId(id));
+        return null;
+      }],
     ];
     return new Map([...this.o.baseOps, ...own]);
   }
