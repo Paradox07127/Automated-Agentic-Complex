@@ -89,7 +89,8 @@
 }
 
 /* 全部已读: a text link in the top right. */
-.readAll {
+.readAll,
+.all {
   position: absolute;
   top: 7px;
   right: 10px;
@@ -105,7 +106,15 @@
   pointer-events: auto;
 }
 
-.readAll:hover {
+.all {
+  top: auto;
+  right: auto;
+  bottom: var(--ef-sp-6);
+  left: var(--ef-sp-20);
+}
+
+.readAll:hover,
+.all:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }

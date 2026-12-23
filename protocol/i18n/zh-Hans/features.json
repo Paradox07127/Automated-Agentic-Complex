@@ -575,19 +575,8 @@
       "open_data_settings": "打开数据设置",
       "open_tasks": "打开任务页"
     },
-    "look": {
-      "ask": "让{{ta}}看看",
-      "send": "发送",
-      "off": "「AI 对话」已关闭",
-      "sending": "正在请{{ta}}看这条错误…",
-      "items": {
-        "error": "错误",
-        "records": "最近记录",
-        "app": "版本与进程",
-        "status": "后台状态",
-        "manual": "手册条目"
-      }
-    }
+    "ask": "问{{ta}}",
+    "askDraft": "刚才出了个错：{{reason}}（{{code}}）。这是怎么回事，怎么修？"
   },
   "guides": {
     "localModels": {

@@ -516,6 +516,12 @@
     "auto_selected": {
       "type": "boolean"
     },
+    "mended_at": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
     "available_backends": {
       "type": "array",
       "items": {
@@ -1167,6 +1173,7 @@
     "ready",
     "error",
     "auto_selected",
+    "mended_at",
     "available_backends",
     "installed_runtimes",
     "installed_runtimes_pending",
@@ -1264,6 +1271,7 @@
       "ready": true,
       "error": null,
       "auto_selected": true,
+      "mended_at": null,
       "available_backends": [
         {
           "id": "pi",

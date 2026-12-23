@@ -577,19 +577,8 @@
       "open_data_settings": "Open data settings",
       "open_tasks": "Open tasks"
     },
-    "look": {
-      "ask": "Let the Operator look",
-      "send": "Send",
-      "off": "AI Chat is off",
-      "sending": "Asking the Operator to look at this error…",
-      "items": {
-        "error": "Error",
-        "records": "Recent records",
-        "app": "Version and processes",
-        "status": "Background service status",
-        "manual": "Manual entry"
-      }
-    }
+    "ask": "Ask the Operator",
+    "askDraft": "An error just came up: {{reason}} ({{code}}). What happened, and how do I fix it?"
   },
   "guides": {
     "localModels": {

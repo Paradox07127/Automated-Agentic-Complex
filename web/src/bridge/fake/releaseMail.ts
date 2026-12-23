@@ -16,7 +16,7 @@ const release = (version: string, r: Pick<Release, 'name' | 'published_at' | 'pr
 const RELEASES: readonly Release[] = [
   release(`${FAKE_RUNNING.version}-${FAKE_RUNNING.build}`, {
     name: '0.2.0 beta 2', published_at: '2026-10-28T11:40:00Z', prerelease: true,
-    body: '## 更新内容\n\n- 主页状态标签可以直接打开对应设置。\n- 修复 Breeze 语音开头的爆音。\n\n## What\'s new\n\n- The home status tabs open the setting behind each state.\n- Fixed the click at the start of Breeze speech.\n',
+    body: '<!-- lang:zh -->\n## 更新内容\n\n- 主页状态标签可以直接打开对应设置。\n- 修复 Breeze 语音开头的爆音。\n\n<!-- lang:en -->\n## What\'s new\n\n- The home status tabs open the setting behind each state.\n- Fixed the click at the start of Breeze speech.\n',
   }),
   release('0.2.0-20261019.38610', {
     name: '0.2.0 beta 1', published_at: '2026-10-19T10:55:00Z', prerelease: true, body: '- 新增 Breeze 语音引擎。\n- 修复若干问题。\n',

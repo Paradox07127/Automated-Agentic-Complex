@@ -8,7 +8,7 @@ import { appNow } from '../../bridge/clock';
 import { CONVERSATIONS_KEY } from '../../data/conversations';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { bridgeFailure, codeText } from '../../domain/errorText';
-import { failedOf, modelTrouble, storedFailure } from '../../domain/replyFailure';
+import { canRetry, failedOf, storedFailure } from '../../domain/replyFailure';
 import { pronounOf } from '../../i18n';
 import { stopSpeech } from '../../shell/desktopOps';
 import { toast } from '../../shell/toast';
@@ -28,7 +28,7 @@ import { ChatReadBanner } from './ChatReadBanner';
 import { Composer } from './Composer';
 import { DeleteCard, SwapCard, type SwapAsk } from './ConvDialogs';
 import { ConvList } from './ConvList';
-import { LiveTail, nextOf } from './LiveTail';
+import { LiveTail } from './LiveTail';
 import { Examples, MessageList, timeLine, useOneTabStop, walkLines } from './MessageList';
 import { ChatEmpty, useChatMotion } from './motion';
 import { RosterEnd } from './RosterEnd';
@@ -190,8 +190,9 @@ export function ChatPage() {
     const said = turn && (turn.source === 'text' || turn.source === 'voice') ? turn.user_text : undefined;
     // A line already sent again and answered is not offered again.
     const answered = wire.slice(at + 1).some((w) => w.user_text === said && w.state !== 'failed');
-    const retry = said && !answered ? { retry: () => void resend.current(said) } : {};
-    return f ? { reason: f.reason, detail: dev ? f.detail : null, next: nextOf(f.code, dev) ?? null, trouble: modelTrouble(f.code), ...retry } : { reason: t('turn.failedUnknown'), detail: null, next: null, ...retry };
+    // A reply that came after it shows the engine answers again.
+    const helps = canRetry(f?.code, (turn?.started_at ?? 0) * 1000, turn && runtime.data?.wire.mended_at) || (turn != null && wire.slice(at + 1).some((w) => w.state === 'completed'));
+    return { reason: f?.reason ?? t('turn.failedUnknown'), code: f?.code ?? null, detail: dev ? (f?.detail ?? null) : null, helps, ...(said && !answered ? { retry: () => void resend.current(said) } : {}) };
   };
   const memsOf = (turnId: string | undefined) => ({ mems: facts.data?.get(turnId ?? ''), learned: src && turnId ? learnedOf(src, turnId) : undefined });
 
@@ -344,7 +345,7 @@ export function ChatPage() {
   const onOpenTrace = dev ? openTrace : undefined;
   const tail = (
     <>
-      <LiveTail replies={replies} roleName={roleName} headUrl={who?.head} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} incomplete={feed.incomplete && replies.some((r) => !r.final)} runEnd={runEnd} onFront={openTask} onQueue={(t) => void actions.queueSide(t)} queueOff={queueOff} onRetry={(r) => actions.resend(r.said, r.options)} sending={sending} textOnly={textOnly} onQuote={history ? undefined : quoteLive} onOpenTrace={onOpenTrace} />
+      <LiveTail replies={replies} roleName={roleName} headUrl={who?.head} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} incomplete={feed.incomplete && replies.some((r) => !r.final)} runEnd={runEnd} onFront={openTask} onQueue={(t) => void actions.queueSide(t)} queueOff={queueOff} onRetry={(r) => actions.resend(r.said, r.options)} sending={sending} mendedAt={runtime.data?.wire.mended_at} textOnly={textOnly} onQuote={history ? undefined : quoteLive} onOpenTrace={onOpenTrace} />
       {asks.map((q) => <ChatApproval key={q.id} item={q} onDone={refetchTasks} />)}
     </>
   );

@@ -5,6 +5,7 @@ A release goes public in three runs:
   1. macOS:   --version V --releases <release.py output>/releases --dmg <the DMG>          (creates the draft)
   2. Windows: --version V --releases <package_windows.py output>/releases --vpk <vpk>     (joins the same draft)
   3. --version V --notes <notes.md> --title <title> --publish                             (makes it public)
+The notes are the mail of this version in the app: README.md has their template, and --publish refuses notes without its marks.
 Updaters do not see a draft. A beta channel's release is a prerelease, which only beta builds read; a stable release also
 carries its feed as the beta channel's. The token is VPK_TOKEN, so it is not on the command line. A run also uploads the
 archives of components/ beside each --releases directory and adds them to the draft's components-index.json.
@@ -13,6 +14,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -65,9 +67,21 @@ def download_previous(vpk, name, releases, env=None):
         print(f'vpk download of the previous {name} release failed, packing without a delta: {e}', file=sys.stderr)
 
 
+# The app cuts a mail at these (web/src/pages/inbox/notes.ts).
+MARKS = ('mail:', 'lang:zh', 'lang:en')
+
+
+def check_notes(notes):
+    if notes is None: raise ValueError('--publish needs --notes')
+    text = Path(notes).read_text(encoding='utf-8')
+    missing = [mark for mark in MARKS if not re.search(rf'<!--\s*{mark}', text)]
+    if missing: raise ValueError(f"{notes} lacks {', '.join(f'<!-- {mark} -->' for mark in missing)}; nothing was uploaded")
+
+
 def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, dmg=None, notes=None, title=None, publish=False, components=()):
     """Uploads everything into the draft v<version>; with publish, makes it public."""
     if not os.environ.get('VPK_TOKEN'): raise ValueError('VPK_TOKEN is not set')
+    if publish: check_notes(notes)
     env = {}
     if vpk is None:
         import release

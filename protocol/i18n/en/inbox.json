@@ -1,7 +1,13 @@
 {
-  "list": "Release notes",
+  "tabs": {
+    "label": "Mailbox tabs",
+    "messages": "Messages",
+    "updates": "Updates"
+  },
   "unread_one": "{{count}} unread",
   "unread_other": "{{count}} unread",
+  "unreadMessage_one": "{{count}} unread",
+  "unreadMessage_other": "{{count}} unread",
   "allRead": "All read",
   "caughtUp": "All caught up",
   "new": "New",
@@ -13,18 +19,13 @@
   },
   "changes_one": "{{count}} item",
   "changes_other": "{{count}} items",
-  "section": {
-    "new": "New",
-    "changes": "Changes",
-    "fixes": "Fixes",
-    "known": "Known issues"
-  },
   "attachment": "Attachment",
   "releasePage": "Release",
   "goGithub": "Open on GitHub",
   "download": "Download Update",
   "check": "Check for Updates",
   "noUnread": "No unread mail",
+  "noUnreadMessage": "No unread messages",
   "openFailed": "Could not open it in the browser: your system didn’t open a browser for this link. Copy the link and paste it into your browser.",
   "copyLink": "Copy link",
   "readFailed": "Couldn’t mark as read: {{reason}}. It will still show as unread next time; click Retry to try again.",
@@ -38,6 +39,8 @@
     "down": "The Background Service is not answering. Showing what was saved at {{time}}. Click “Check for Updates” to try again; if that doesn’t help, choose “Restart Background Service and Operator” from the tray menu"
   },
   "none": {
+    "noMessages": "No messages yet. Finished tasks and due reminders show up here",
+    "messagesDown": "The Background Service is not answering, so messages cannot be read",
     "offline": "GitHub cannot be reached, so there are no release notes yet",
     "down": "The Background Service is not answering, so release notes cannot be read",
     "empty": "No updates yet. New versions will arrive here"

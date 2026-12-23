@@ -266,7 +266,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const imports = fakeImports(() => character);
   const outfit = fakeOutfit(() => character, avatar);
   const importing = fakeCharacterImport(imports.progressed, still, hashQuery);
-  const request = createDispatcher([...mockRoutes, ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes, ...importing.routes, ...(opts.routes ?? [])], () => character);
+  const request = createDispatcher([...mockRoutes, ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes((inbox) => listeners.forEach((l) => l({ event: 'inbox', id: null, data: JSON.stringify(inbox) }))), ...importing.routes, ...(opts.routes ?? [])], () => character);
   // One list for every character, as native's `motion_playlist`.
   let playlist: MotionPlaylist = { items: [], loop: 'off', speed: 1 };
   let playing: number | null = null;

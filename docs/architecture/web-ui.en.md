@@ -160,17 +160,17 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `features/fix/`
 
-- Does: fix buttons and their operations: the button row `FixActions` and the operation table `OPS` in `FixCard.tsx`, the screen-reading test panel `LookPanel`, and `appOps`.
-- Entry: library. `features/fix/index.ts` exports only `FixCard.tsx`. Import `LookPanel` and `appOps` by path: `features/help/TroubleTab.tsx` uses `LookPanel`, and `features/error/ErrorNotice.tsx` uses `appOps`.
-- Data: agentd `/capabilities`, `/say/look/preview`, `/say/look`, `POST /voice/test`, `POST /model/test`; the error table `protocol/errors/errors.json`; bridge `app.action`, `app.info`, `app.runtime`, `logs.errors`, `character.list`, `supervisor.restart`; `data/runtime`.
-- Tests: unit `fix-card`, `fix-look`; e2e `fix-card`.
+- Does: fix buttons and their operations: the button row `FixActions` and the operation table `OPS` in `FixCard.tsx`, and `appOps`.
+- Entry: library. `features/fix/index.ts` exports only `FixCard.tsx`. Import `appOps` by path: `features/error/ErrorNotice.tsx` uses it.
+- Data: agentd `POST /voice/test`, `POST /model/test`; the error table `protocol/errors/errors.json`; bridge `app.action`, `supervisor.restart`.
+- Tests: unit `fix-card`; e2e `fix-card`.
 
 ### `features/help/`
 
 - Does: the 公告 (notices) window. It shows notices, the manual and what to do about errors, over the current page.
 - Entry: the shell's `CmdPalette.tsx`, the settings groups `Services.tsx` and `Model.tsx`, `pages/home/Page.tsx`, `pages/features/Detail.tsx` and `features/message/GuideActions.tsx` open it with `openHelp` from `help/open.ts`. The shell's `Layout.tsx` listens for the `OPEN_HELP` event and mounts the lazily loaded `HelpPanel`. The chat page and the Operator's voice pane open a failure's troubleshooting article with `TroubleLink`.
 - Data: agentd `/say` (`ManualTab.tsx`); bridge `logs.errors`, `open.url`; `data/releaseMail`.
-- Tests: unit `help-panel`, `fix-look`; e2e `help-panel`.
+- Tests: unit `help-panel`; e2e `help-panel`.
 
 ### `features/kernel/`
 
@@ -272,9 +272,9 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `pages/inbox/` (Inbox)
 
-- Does: the game-style mailbox. Each app version has one mail; the text comes from the GitHub release notes.
+- Does: the game-style mailbox, in two tabs. 消息 holds agentd's last 20 announcements; 更新 has one mail per app version, whose text comes from the GitHub release notes: `notes.ts` takes the part for the display language at the `<!-- lang:… -->` marks.
 - Entry: `main.html#/inbox`; `order` 78, no hotkey.
-- Data: agentd `/release-mail`, `/release-mail/sync`, `/release-mail/read` through `useReleaseMail` in `data/releaseMail.ts`, which takes the running version from bridge `app.info`; bridge `app.action`, `clipboard.writeText`, `open.url`.
+- Data: agentd `/desktop/inbox`, `/desktop/inbox/read` and `feed.subscribe` through `data/messages.ts`, which the home page's envelope and the console use too; agentd `/release-mail`, `/release-mail/sync`, `/release-mail/read` through `useReleaseMail` in `data/releaseMail.ts`, which takes the running version from bridge `app.info`; bridge `app.action`, `clipboard.writeText`, `open.url`.
 - Tests: unit `inbox-page`, `inbox-notes`, `home`, `release-mail-data`; e2e `inbox`; `e2e:smoke`.
 
 ### `pages/memory/` (Memory)
@@ -395,7 +395,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### `console`
 
-- Does: the 控制台 (console) under the menu bar item, in its own panel. Native commands open and close it. Its body is in `cmd/console` (`ConsoleSlot`, `Tiles`, `Parts`, `model`).
+- Does: the 控制台 (console) under the menu bar item, in its own panel. Native commands open and close it. Its body is in `cmd/console` (`ConsoleSlot`, `Tiles`, `Parts`, `model`); its recent messages come from `data/messages.ts`.
 - Entry: `stack.html#/console`, `ConsoleRoot.tsx`.
 - Data: agentd `/desktop/inbox/read`, `/desktop/inbox`; native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`); bridge `feed.subscribe`, `character.list`, `desktop.action`, `window.close`, `window.onVisibility`, `window.openMain`; `data/runtimeSnapshot`.
 - Tests: unit `console-nav`.

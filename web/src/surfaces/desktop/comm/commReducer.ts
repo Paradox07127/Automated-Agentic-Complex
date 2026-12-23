@@ -1,7 +1,7 @@
 // Her line's state machine: (THINKING →) STREAMING → LINGER → FADING; INTERRUPTED and ERROR stay their own time; `held` stops the clock.
 import { codeText } from '../../../domain/errorText';
 import i18next from '../../../i18n';
-import { NEXT } from '../../../domain/replyFailure';
+import { canRetry, nextOf } from '../../../domain/replyFailure';
 import type { NavTarget } from '../../../shell/nav';
 
 /** `reason` of a proactive, ritual or tap `line` (proactive.py `line_reason`, rituals_glue.py `tap`). */
@@ -107,11 +107,11 @@ const BEFORE_KEEP = 12;
 /** agentd ended her line with an error; it may still be at work on one the panel gave up on. */
 export const failedThere = (b: Bar) => b.phase === 'error' && !(b.error! in ENDED);
 
-/** What an error bar says, and the one next step its code offers. */
+/** What an error bar says, and the one next step its code offers where sending again does not help. */
 export function failOf(bar: Bar): { reason: string; next: { label: string; to: NavTarget } | null } {
   const code = bar.error ?? '';
   const ended = ENDED[code];
-  return { reason: (ended ? i18next.t(ended) : codeText(code)) ?? i18next.t('surfaces:comm.failed'), next: NEXT[code] ?? null };
+  return { reason: (ended ? i18next.t(ended) : codeText(code)) ?? i18next.t('surfaces:comm.failed'), next: canRetry(code, 0, 0) ? null : nextOf(code) ?? null };
 }
 
 /** How long a finished line stays: clamp(3.5 s + 70 ms × characters, 4 s, 15 s). */

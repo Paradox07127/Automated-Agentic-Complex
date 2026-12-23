@@ -41,6 +41,7 @@ class SettingsMixin:
                     if before["provider"] != after["provider"] or any(
                             before["backends"][name] != after["backends"][name] for name in read & after["backends"].keys()):
                         agent.cancel("credentials_changed")
+                    agent.engine.mended()
             elif path == "/model/catalog":
                 from character_agent.harness import registry
                 engine = self.server.character_agent.engine
@@ -48,6 +49,7 @@ class SettingsMixin:
                     models.catalog(lambda provider: registry.pi_catalog(engine, provider))
             elif path == "/model/test":
                 result = self._model_test()
+                self.server.character_agent.engine.mended()
             elif path == "/model/chatgpt/start":
                 result = models.auth.start(body.get("profile_id"))
             elif path == "/model/chatgpt/cancel":

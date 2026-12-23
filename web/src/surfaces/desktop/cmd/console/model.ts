@@ -1,13 +1,9 @@
-import { useEffect, useState } from 'react';
-import { getBridge, type DesktopState } from '../../../../bridge';
-import { get } from '../../../../bridge/agentd';
-import type { DesktopInboxResponse } from '../../../../bridge/agentd-routes.generated';
+import type { DesktopState } from '../../../../bridge';
 import type { RuntimeChildState, RuntimeSnapshot } from '../../../../bridge/runtimeSnapshot';
 import { voiceText } from '../../../../domain/voiceState';
 import i18next from '../../../../i18n';
 import type { NavTarget } from '../../../../shell/nav';
 import { pendingCount } from '../actions';
-import { formatClock } from '../../../../../../protocol/ui-bridge/time.mts';
 import { asObject, nonEmptyString } from '../../../../../../protocol/ui-bridge/values.mts';
 
 /** What waits on the user, as the popover's row says it: the first one's kind and title, and how many in all. */
@@ -36,35 +32,6 @@ export function waitingOf(presence: unknown, live?: DesktopState['live']): Waiti
     if (first) return { kind: i18next.t(kind), title: first, total };
   }
   return { kind: i18next.t('common:status.pending'), title: i18next.t('surfaces:console.waiting.total', { count: total }), total };
-}
-
-/** A 最近消息 row; `time` is the local `HH:mm` it came at. */
-export interface RecentRow {
-  id: string;
-  text: string;
-  time: string;
-  unread: boolean;
-}
-
-/** 最近消息's rows as agentd keeps them: read once, then each feed `inbox`; empty until read. */
-export function useRecent(): RecentRow[] {
-  const [rows, setRows] = useState<RecentRow[]>([]);
-  useEffect(() => {
-    let alive = true;
-    const take = (inbox: DesktopInboxResponse) => {
-      if (alive) setRows(inbox.recent.map((r) => ({ id: r.id, text: r.text, time: formatClock(r.at * 1000), unread: r.unread })));
-    };
-    const read = () => void get<DesktopInboxResponse>('/desktop/inbox').then(take, (e) => console.error('inbox read failed', e));
-    read();
-    const stop = getBridge().feed.subscribe((e) => {
-      if (e.event === 'inbox') take(JSON.parse(e.data) as DesktopInboxResponse);
-    }, read);
-    return () => {
-      alive = false;
-      stop();
-    };
-  }, []);
-  return rows;
 }
 
 /** StatusLamp's state for a cell; a failed cell draws as the panels' unplugged mark instead. */

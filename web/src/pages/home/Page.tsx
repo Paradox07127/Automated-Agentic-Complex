@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getBridge, type AgentdConnection } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import { useMemory } from '../../data/memory';
+import { useMessages } from '../../data/messages';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { useCodex, useReleaseMail, useUnreadNotices } from '../../data/releaseMail';
 import { useRoster } from '../../data/roster';
@@ -35,7 +36,7 @@ import { useOverviewActions } from '../overview/useOverviewActions';
 import { readState } from '../character/api';
 import { failed } from '../character/operatorScene';
 import { useLook } from '../character/useLook';
-import { readNote } from '../inbox/notes';
+import { noteTitle } from '../inbox/notes';
 import { dayText } from '../inbox/when';
 import { isCandidate } from '../memory/model';
 import { toast } from '../../shell/toast';
@@ -235,14 +236,13 @@ export function HomePage() {
   const notices = unreadNotices.length;
   const { mails: releases, read, unread: mails, sync } = useReleaseMail();
   const { sync: syncNotices } = useCodex();
+  const messages = useMessages().messages?.filter((m) => m.unread).length ?? 0;
+  const letters = messages + mails;
   const nextAt = next ? reminderTime(next.due_at, now) : null;
   // With neither, the banner names the newest unread notice and mail.
   const notice = unreadNotices[0];
   const mail = releases.find((m) => !read.has(m.id));
-  const lang = language();
-  const [body, name] = mail ? [mail.body, mail.name] : ['', ''];
-  // The whole release note is parsed for its title: once per mail, not when the banner's other inputs change.
-  const mailTitle = useMemo(() => readNote(body, name, lang).title, [body, name, lang]);
+  const mailTitle = mail && noteTitle(mail.body, mail.name, language());
   const banner = useMemo(() => {
     const news: NewsItem[] = [
       ...(next && nextAt ? [{ kind: t('page.news.reminder'), title: next.title, at: nextAt, go: () => go(resolveWorkRoute(plugins, { kind: 'reminders' })) }] : []),
@@ -250,7 +250,7 @@ export function HomePage() {
     ];
     if (news.length === 0) {
       if (notice) news.push({ kind: t('common:nav.notice'), title: noticeText(notice).title, at: dayText(new Date(`${notice.date}T00:00`).getTime()), go: () => openHelp({ tab: 'notice', noticeId: notice.id }) });
-      if (inbox && mail) news.push({ kind: pageTitle(inbox.id), title: mailTitle, at: dayText(isoToMs(mail.published_at)), go: () => go({ page: 'inbox', sel: mail.tag }) });
+      if (inbox && mail && mailTitle) news.push({ kind: pageTitle(inbox.id), title: mailTitle, at: dayText(isoToMs(mail.published_at)), go: () => go({ page: 'inbox', sel: mail.tag }) });
     }
     return <NewsBanner box={BANNER} items={news} />;
   }, [next, nextAt, delivered, notice, mail, mailTitle, inbox, plugins, t]);
@@ -310,7 +310,7 @@ export function HomePage() {
             <span className={styles.guideFit} data-guide="home-notice" data-guide-fit="">
               <TopIcon box={TOP_ICONS[1]} icon="bell" label={notices > 0 ? t('page.noticeDot', { name: t('common:nav.notice'), count: notices }) : t('common:nav.notice')} dot={notices > 0} g="topBtn3" onClick={() => openHelp({ tab: 'notice' })} />
             </span>
-            {inbox && <TopIcon box={TOP_ICONS[2]} icon="mail" label={mails > 0 ? t('page.mailDot', { name: pageTitle(inbox.id), count: mails }) : pageTitle(inbox.id)} dot={mails > 0} g="topBtn4" onClick={() => go({ page: 'inbox' })} />}
+            {inbox && <TopIcon box={TOP_ICONS[2]} icon="mail" label={letters > 0 ? t('page.mailDot', { name: pageTitle(inbox.id), count: letters }) : pageTitle(inbox.id)} dot={letters > 0} g="topBtn4" onClick={() => go({ page: 'inbox', ...(messages === 0 && mails > 0 && { tab: 'updates' }) })} />}
             </div>
             <div className={styles.layer} style={z(12)}>
             <Disc

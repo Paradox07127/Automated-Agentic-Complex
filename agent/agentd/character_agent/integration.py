@@ -418,6 +418,7 @@ class CharacterAgentController:
                 self.runtime = None
             self.settings.save(config)
             self._runtime_config = None
+        self.engine.mended()
         if self.jobs and old["interactive_tools"] and not config["interactive_tools"]:
             self.jobs.cancel_all('tools_disabled')
         self.restart_lines()

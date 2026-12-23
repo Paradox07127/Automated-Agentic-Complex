@@ -24,6 +24,34 @@ codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Com
 - A profile's `game_ui` names the game's UI art directory, which the app ships as its pages' `game-ui/`; it is never in the repository, and the public profile has none. A profile that names a missing directory builds an app without that art.
 - A profile's `props` names the card table's props package file `cardtable.acchar`, which packaging writes as the downloadable component `props.cardtable` (entrypoint `package`, `cardtable.acchar` in its payload), on Windows too. Raise `PROPS_VERSION` in `build_components.py` whenever the file changes, or no installed copy updates. It is never in the repository, and the public profile has none. A profile that names a missing file makes a release without that component.
 
+## Release notes
+
+The body given to `publish_github.py --notes` is also this version's mail in the app's Mailbox. The comments are invisible on GitHub: `mail:` holds the mail's title, and `lang:zh`, `lang:en` (and `lang:ja` when there is one) stand before each language's part. A mail shows the part in the display language, or English without one. The Download section stays out of the mail. `--publish` refuses a body without `mail:`, `lang:zh` or `lang:en`.
+
+```markdown
+<!-- mail: 中文标题 | English title | 日本語の件名 -->
+
+<!-- lang:zh -->
+## 这次可以试什么
+
+- **……**。
+
+## 修复
+
+## 已知问题
+
+<!-- lang:en -->
+## Download
+
+## What's new
+
+- **…**
+
+## Fixes
+
+## Known issues
+```
+
 ## Preparing the harness runtime
 
 To prepare and validate the `harness.pi` and Python dependency cache without building an app:

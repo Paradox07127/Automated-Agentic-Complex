@@ -155,8 +155,6 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/context/privacy/sync', templates: ['/context/privacy/sync'], class: 'native_only', surfaces: [], request: 'privacy-sync.json', response: 'privacy-sync-result.json' },
   { method: 'POST', path: '/chat/prewarm', templates: ['/chat/prewarm'], class: 'write', surfaces: ['main'], response: 'chat-prewarm.json' },
   { method: 'POST', path: '/say', templates: ['/say'], class: 'write', surfaces: ['main'], plugins: ['light_ai', 'harness_bridge'], request: 'say-request.json', response: 'say.json' },
-  { method: 'POST', path: '/say/look/preview', templates: ['/say/look/preview'], class: 'write', surfaces: ['main'], plugins: ['light_ai', 'harness_bridge'], request: 'look-preview-request.json', response: 'look-preview.json' },
-  { method: 'POST', path: '/say/look', templates: ['/say/look'], class: 'write', surfaces: ['main'], plugins: ['light_ai', 'harness_bridge'], request: 'look-request.json', response: 'look.json' },
   { method: 'POST', path: '/speech/cancel', templates: ['/speech/cancel'], class: 'host_only', surfaces: [], plugin: 'voice', request: 'speech-cancel-request.json', response: 'ok.json' },
   { method: 'POST', path: '/speech/playback', templates: ['/speech/playback'], class: 'host_only', surfaces: [], plugin: 'voice', request: 'speech-playback-request.json', response: 'speech-playback.json' },
   { method: 'POST', path: '/voice/reset', templates: ['/voice/reset'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'voice', response: 'voice-reset.json', noBody: ['/voice/reset'] },
@@ -2602,6 +2600,7 @@ export interface CharacterRuntimeResponse {
   ready: boolean;
   error: string | null;
   auto_selected: boolean;
+  mended_at: number | null;
   available_backends: Array<{ id: 'codex' | 'pi' | 'acp' | 'claude'; title: string; available: boolean; reason: string | null }>;
   installed_runtimes: Array<{
     backend: string;
@@ -3426,12 +3425,6 @@ export type SayResponse = {
   runtime: string | null;
   runtime_reason?: 'temporary_read_only';
 } | { command: 'stop' | 'mute' | 'unmute' | 'deny'; request_id?: string };
-
-/** protocol/C6-agentd-api/schemas/look-preview.json */
-export interface LookPreviewResponse { items: Array<{ id: string; text: string }> }
-
-/** protocol/C6-agentd-api/schemas/look.json */
-export interface LookResponse { text: string; actions: string[] }
 
 /** protocol/C6-agentd-api/schemas/speech-playback.json */
 export interface SpeechPlaybackResponse { applied: boolean; why: string | null }
@@ -4384,8 +4377,6 @@ export interface AgentdResponses {
   'POST /context/privacy/sync': PrivacySyncResultResponse;
   'POST /chat/prewarm': ChatPrewarmResponse;
   'POST /say': SayResponse;
-  'POST /say/look/preview': LookPreviewResponse;
-  'POST /say/look': LookResponse;
   'POST /speech/cancel': OkResponse;
   'POST /speech/playback': SpeechPlaybackResponse;
   'POST /voice/reset': VoiceResetResponse;
@@ -4650,17 +4641,6 @@ export interface SayRequestRequest {
   resume_run_id?: string | null;
   expected_outputs?: null | { artifacts: Array<{ path: string; checks?: Record<string, unknown> }> };
 }
-
-/** protocol/C6-agentd-api/schemas/look-preview-request.json */
-export interface LookPreviewRequestRequest {
-  code: string;
-  detail: string | null;
-  records: Array<{ t: string; component: string; code: string; message: string | null; detail: string | null }>;
-  app: { version: string; os: string; processes: Record<string, string> };
-}
-
-/** protocol/C6-agentd-api/schemas/look-request.json */
-export interface LookRequestRequest { code: string; items: Array<{ id: 'error' | 'records' | 'app' | 'status' | 'manual'; text: string }> }
 
 /** protocol/C6-agentd-api/schemas/speech-cancel-request.json */
 export interface SpeechCancelRequestRequest { speech_id?: string; reason?: 'client_cancel' | 'superseded' | 'error' | 'barge_in' }
@@ -5428,8 +5408,6 @@ export interface AgentdRequests {
   'POST /integrations/hooks/disconnect': HooksDisconnectRequestRequest;
   'POST /context/privacy/sync': PrivacySyncRequest;
   'POST /say': SayRequestRequest;
-  'POST /say/look/preview': LookPreviewRequestRequest;
-  'POST /say/look': LookRequestRequest;
   'POST /speech/cancel': SpeechCancelRequestRequest;
   'POST /speech/playback': SpeechPlaybackRequestRequest;
   'POST /voice/base/import': VoiceBaseImportRequestRequest;

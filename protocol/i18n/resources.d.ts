@@ -4186,19 +4186,8 @@ export interface Resources {
         "open_data_settings": "打开数据设置",
         "open_tasks": "打开任务页"
       },
-      "look": {
-        "ask": "让{{ta}}看看",
-        "send": "发送",
-        "off": "「AI 对话」已关闭",
-        "sending": "正在请{{ta}}看这条错误…",
-        "items": {
-          "error": "错误",
-          "records": "最近记录",
-          "app": "版本与进程",
-          "status": "后台状态",
-          "manual": "手册条目"
-        }
-      }
+      "ask": "问{{ta}}",
+      "askDraft": "刚才出了个错：{{reason}}（{{code}}）。这是怎么回事，怎么修？"
     },
     "guides": {
       "localModels": {
@@ -4320,6 +4309,7 @@ export interface Resources {
       "itemUnread": "{{kind}}：{{title}} {{at}} {{unread}}",
       "empty": "没有新消息",
       "readAll": "全部已读",
+      "all": "查看全部",
       "prev": "上一条",
       "next": "下一条"
     },
@@ -4352,7 +4342,7 @@ export interface Resources {
       "home": {
         "1": "这里是主页。左侧主按键可切换常用页面；桌面悬停可语音、输入或识屏，右键打开快捷轮盘。",
         "2": "右侧为快捷工具与功能分区入口；带锁项目尚未开启，点击即可跳转「功能」页一键启用。",
-        "3": "左上角「公告」里有新消息、使用手册和排障，旁边的「信箱」收着每个版本的更新内容；桌面顶部状态栏会汇总待处理事项与免打扰状态。"
+        "3": "左上角「公告」里有新消息、使用手册和排障，旁边的「信箱」收着最近的消息和每个版本的更新内容；桌面顶部状态栏会汇总待处理事项与免打扰状态。"
       },
       "chat": {
         "1": "在此输入并按回车发送；按住 {key:hk_ptt} 可语音输入，或在桌面按 {key:hk_quick} 快速输入。",
@@ -4474,8 +4464,13 @@ export interface Resources {
     }
   };
   "inbox": {
-    "list": "更新日志",
+    "tabs": {
+      "label": "信箱的两栏",
+      "messages": "消息",
+      "updates": "更新"
+    },
     "unread_other": "{{count}} 封未读",
+    "unreadMessage_other": "{{count}} 条未读",
     "allRead": "全部已读",
     "caughtUp": "已读完",
     "new": "新的",
@@ -4486,18 +4481,13 @@ export interface Resources {
       "other": "版本更新"
     },
     "changes_other": "{{count}} 项",
-    "section": {
-      "new": "新功能",
-      "changes": "改动",
-      "fixes": "修复",
-      "known": "已知问题"
-    },
     "attachment": "邮件附件",
     "releasePage": "发布页",
     "goGithub": "前往 GitHub",
     "download": "下载更新",
     "check": "检查更新",
     "noUnread": "没有未读的邮件",
+    "noUnreadMessage": "没有未读的消息",
     "openFailed": "未能在浏览器中打开：系统没有为这个链接打开浏览器。可复制链接，粘贴到浏览器中打开。",
     "copyLink": "复制链接",
     "readFailed": "未能标为已读：{{reason}}。下次打开仍会显示为未读，可点重试。",
@@ -4511,6 +4501,8 @@ export interface Resources {
       "down": "后台服务没有回应，显示的是 {{time}} 保存的内容。可点「检查更新」重试，仍不行请到托盘菜单选「重启后台服务与角色」"
     },
     "none": {
+      "noMessages": "还没有消息，任务做完、提醒到点时会出现在这里",
+      "messagesDown": "后台没有回应，读不到消息",
       "offline": "现在连不上 GitHub，还没有取到更新日志",
       "down": "后台没有回应，读不到更新日志",
       "empty": "还没有版本更新，有新版本时会寄到这里"
@@ -9750,7 +9742,7 @@ export interface Resources {
         "memory": "查看{{ta}}已记住的内容与待确认条目",
         "tasks": "管理待处理、进行中与定时任务",
         "features": "开启或关闭各项功能模块",
-        "inbox": "查看每个版本的更新内容，检查新版本",
+        "inbox": "查看最近的消息和每个版本的更新内容",
         "settings": "配置通用偏好、角色与桌面、画面、AI 引擎、隐私与数据、快捷键",
         "diag": "检查各组件运行状态与日志"
       }

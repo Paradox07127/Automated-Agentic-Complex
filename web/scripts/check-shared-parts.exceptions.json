@@ -37,7 +37,6 @@
  { "file": "src/pages/mmd/Page.module.css", "selector": ".tag", "reason": "Missing form: a small stage notice with an action." },
  { "file": "src/pages/trace/Detail.module.css", "selector": ".ctag", "reason": "Missing form: a cut-corner name tag." },
  { "file": "src/features/approval/ApprovalCard.module.css", "selector": ".card", "reason": "Missing form: a decision card that stays dark in the dark theme, with dangerous, focused and expired states; Paper is white in both themes." },
- { "file": "src/features/fix/LookPanel.module.css", "selector": ".panel", "reason": "Missing form: a nested surface-2 sub-panel; Card must not be nested and has another ground." },
  { "file": "src/surfaces/desktop/CardsRoot.module.css", "selector": ".keyCap", "reason": "Missing form: a key's masked end strip (a game sprite in the key's colour, beside the table's go and stand keys); it is a layer of the key, not a key." },
  { "file": "src/features/help/HelpPanel.module.css", "selector": ".tab[aria-selected='true']", "reason": "Missing form: the help panel's 56 px game tab whose picked tab is a grey raised plate with flared feet; GameTabs and WikiTabs are lower and in other inks." },
  { "file": "src/features/message/GuideActions.module.css", "selector": ".card", "reason": "Missing form: a 28 px cut-corner action chip in a chat message, dark with a grey line or yellow when primary; Btn has another height, corner and line." },

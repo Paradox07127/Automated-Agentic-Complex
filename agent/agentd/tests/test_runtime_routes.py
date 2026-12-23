@@ -120,6 +120,19 @@ class RuntimeRouteTests(unittest.TestCase):
                 cancel.assert_called_once_with('scope_revoked', scope_id=scope)
                 deliveries.revoke.assert_called_once_with(scope_id=scope)
 
+    def test_mended_at_moves_when_the_engine_turns_ready_or_its_settings_change_not_when_a_run_ends(self):
+        mended = lambda: self.request('GET')[1]['mended_at']  # noqa: E731
+        self.assertIsNone(mended())
+        self.controller.engine._runtime_changed()
+        self.assertIsNone(mended())
+        self.rows[0] = self.found('codex', False)
+        self.assertIsNone(mended())
+        self.rows[0] = self.found('codex', True)
+        signed_in = mended()
+        self.assertIsNotNone(signed_in)
+        self.put({'model': 'gpt-5.5'})
+        self.assertGreater(mended(), signed_in)
+
 
 class SemanticRouteTests(unittest.TestCase):
     setUp = semantic_fixture.SemanticTests.setUp

@@ -2,25 +2,26 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { getBridge } from '../../src/bridge';
+import { getBridge, type StreamEvent } from '../../src/bridge';
 import type { ReleaseMailResponse } from '../../src/bridge/agentd-routes.generated';
 import { createQueryClient } from '../../src/data/queryClient';
 import { InboxPage } from '../../src/pages/inbox/Page';
 import { ToastHost } from '../../src/shell/toast';
+import { ConsoleSlot } from '../../src/surfaces/desktop/cmd/console/ConsoleSlot';
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
 
-const release = (build: string, body: string): ReleaseMailResponse['releases'][number] =>
-  ({ tag: `v0.2.0-${build}`, version: `0.2.0-${build}`, name: build, published_at: '2026-12-20T10:00:00Z', prerelease: false, url: `https://github.com/a/b/releases/tag/${build}`, body });
-const NEWER = release('20261220.3', '## 修复\n\n- **新的一封**。<img src=x onerror=alert(1)><b>粗</b>\n');
-const RUNNING = release('20261219.2', '## 修复\n\n- **正在用的**。\n');
-const OLD = release('20261218.1', '## 修复\n\n- **旧的一封**。\n');
+const release = (build: string, name: string): ReleaseMailResponse['releases'][number] =>
+  ({ tag: `v0.2.0-${build}`, version: `0.2.0-${build}`, name, published_at: '2026-12-20T10:00:00Z', prerelease: false, url: `https://github.com/a/b/releases/tag/${build}`, body: '- <img src=x onerror=alert(1)><b>粗</b>\n' });
+const NEWER = release('20261220.3', '新的一封');
+const RUNNING = release('20261219.2', '正在用的');
+const OLD = release('20261218.1', '旧的一封');
 
 /** The page on build 20261219.2 with these releases saved, nothing read; `reachable`: GitHub answers a sync; the first `refused` reads find agentd down. */
-async function mount(releases: ReleaseMailResponse['releases'], reachable = true, search = '', refused = 0) {
+async function mount(releases: ReleaseMailResponse['releases'], reachable = true, search = '&tab=updates', refused = 0) {
   const bridge = getBridge();
   const info = await bridge.app.info();
   vi.spyOn(bridge.app, 'info').mockResolvedValue({ ...info, version: '0.2.0', build: '20261219.2' });
@@ -58,7 +59,7 @@ it('opens the first mail by itself; opening another clears its NEW and the count
   await waitFor(() => expect(isNew('正在用的')).toBe(false));
   expect(screen.getByRole('button', { name: '全部已读' }).getAttribute('aria-disabled')).toBe('true');
   // The list's title says the state in its own words, not the dimmed key's label.
-  expect(within(screen.getByRole('heading', { name: '更新日志' }).parentElement!).getByRole('status').textContent).toBe('已读完');
+  expect(screen.getAllByRole('status').find((s) => s.tagName === 'SPAN')!.textContent).toBe('已读完');
 });
 
 it('offers 下载更新 on a newer version only, and says why where the updater is not there', async () => {
@@ -77,4 +78,26 @@ it('offers 下载更新 on a newer version only, and says why where the updater 
   const open = vi.spyOn(getBridge().open, 'url');
   fireEvent.click(screen.getByRole('button', { name: '前往 GitHub' }));
   expect(open).toHaveBeenCalledWith(RUNNING.url);
+});
+
+it('消息 lists a reminder that made no sound; reading it there clears it in the menu bar popover', async () => {
+  const bridge = getBridge();
+  let recent = [{ id: 'announce-2', text: '提醒：开会', at: 1_798_000_000, session_id: null, unread: true }];
+  const feeds: Array<(e: StreamEvent) => void> = [];
+  vi.spyOn(bridge.feed, 'subscribe').mockImplementation((cb) => (feeds.push(cb), () => {}));
+  const { request } = await mount([RUNNING], true, '');
+  const other = request.getMockImplementation()!;
+  request.mockImplementation(async (method, path, body, headers) => {
+    if (!path.startsWith('/desktop/inbox')) return other(method, path, body, headers);
+    if (method === 'GET') return { status: 200, body: { unread: null, recent } as never };
+    recent = recent.map((m) => ({ ...m, unread: false }));
+    act(() => feeds.forEach((f) => f({ event: 'inbox', id: null, data: JSON.stringify({ unread: null, recent }) })));
+    return { status: 200, body: { session_id: null } as never };
+  });
+  render(<ConsoleSlot state={null} presence={null} close={() => {}} />);
+  const banner = () => screen.queryByRole('button', { name: /^消息：提醒：开会/ });
+  await waitFor(() => expect(banner()).toBeTruthy());
+  fireEvent.click(await screen.findByRole('button', { name: /^提醒：开会/ }));
+  await waitFor(() => expect(banner()).toBeNull());
+  expect(isNew('提醒：开会')).toBe(false);
 });

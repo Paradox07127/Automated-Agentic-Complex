@@ -42,18 +42,18 @@ To put off a reminder that is due, click “Snooze 15 Min” in the bubble, or s
 | Normally | The reminder appears in a bubble with a sound; with voice on, she also says it |
 | DND is on | Bubble only |
 | She is hidden, or an app is full screen | A system notification; [Use System Notifications](app:settings/general/sysnotify) must be on |
-| The screen is locked | She does not say it. The sound follows your “Notifications” settings. The bubble and “Messages” show it as usual, and you see it after you unlock |
+| The screen is locked | She does not say it. The sound follows your “Notifications” settings. The bubble and “Messages” in the Mailbox show it as usual, and you see it after you unlock |
 | She is dancing | She reminds you when the dance ends |
 | The computer is asleep | Less than 10 minutes late: it wakes and reminds you at once. More than 10 minutes: it counts as missed, and after waking the bubble shows “Missed reminder” and the time it was set for |
 
 > [!WARNING]
-> When the app is not running, reminders do not go off. More than 10 minutes late counts as missed. The next time you open the app, the bubble shows “Missed reminder” and the time it was set for. You can also see it in “Messages” by left-clicking the app icon in the menu bar (on Windows, at the bottom right of the taskbar). For anything important, also set a system alarm.
+> When the app is not running, reminders do not go off. More than 10 minutes late counts as missed. The next time you open the app, the bubble shows “Missed reminder” and the time it was set for. You can also see it under “Messages” in the [Mailbox](app:inbox). For anything important, also set a system alarm.
 
 ## Change how reminders reach you
 
 In “Notifications” under [Settings › General](app:settings/general/n_remind), the “Reminder” row can be set to “Card and Sound” or “Card Only”.
 
-Choose “No Alert” for complete silence: at the time there is no bubble, no sound and no system notification, and she says nothing. Only an entry is left in “Messages” mentioned above. The reminder itself still exists. If you do not want a reminder, just ask her to cancel it.
+Choose “No Alert” for complete silence: at the time there is no bubble, no sound and no system notification, and she says nothing. Only an entry is left under “Messages” in the Mailbox. The reminder itself still exists. If you do not want a reminder, just ask her to cancel it.
 
 ## Common questions
 

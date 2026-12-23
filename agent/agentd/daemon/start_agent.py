@@ -36,7 +36,7 @@ def start(server, args, store_db, secret_store):
         server.usage.limits = server.character_agent.settings.snapshot
         from character_agent.services.runtime_notice import RuntimeNotice
         server.runtime_notice = RuntimeNotice(server.character_agent.engine.runtime_snapshot, server.feed.publish)
-        server.models.auth.on_change = server.runtime_notice.poke
+        server.models.auth.on_change = server.character_agent.engine.mended
     else:
         conversation_deletion.recover(store_db, store_db._idle_lock, paths.runs_db(server.state_dir))
     if plugins.on("harness_bridge"):

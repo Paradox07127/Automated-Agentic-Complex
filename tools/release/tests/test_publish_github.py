@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import publish_github
 
 VERSION = '0.3.0-20261203.91503'
+NOTES = '<!-- mail: 新 | New -->\n<!-- lang:zh -->\n- 一\n<!-- lang:en -->\n- One\n'
 
 
 class PublishGithubTests(unittest.TestCase):
@@ -44,7 +45,7 @@ class PublishGithubTests(unittest.TestCase):
 
     def test_publish_makes_the_draft_public_last_with_its_title_notes_and_the_channel_s_prerelease_flag(self):
         with tempfile.TemporaryDirectory() as tmp:
-            win = self.releases(tmp, 'win-x64-stable'); notes = Path(tmp) / 'notes.md'; notes.write_text('notes', encoding='utf-8')
+            win = self.releases(tmp, 'win-x64-stable'); notes = Path(tmp) / 'notes.md'; notes.write_text(NOTES, encoding='utf-8')
             (Path(tmp) / 'Agentic Complex.dmg').write_bytes(b'dmg')
             run = mock.Mock(return_value=subprocess.CompletedProcess([], 0))
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
@@ -56,7 +57,7 @@ class PublishGithubTests(unittest.TestCase):
             beta = self.releases(tmp, 'osx-arm64-beta')
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
                 publish_github.publish(VERSION, [beta], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run,
-                                       publish=True)
+                                       notes=notes, publish=True)
             self.assertLess({'--draft=false', '--prerelease=true'}, set(run.call_args_list[-1].args[0]))
 
     def test_the_catalog_lists_the_components_of_every_run_of_a_release(self):
@@ -130,7 +131,15 @@ class PublishGithubTests(unittest.TestCase):
             win, mac = self.releases(tmp, 'win-x64-stable'), self.releases(tmp, 'osx-arm64-beta')
             run = mock.Mock()
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 't'}), self.assertRaisesRegex(ValueError, 'stable and beta'):
-                publish_github.publish(VERSION, [win, mac], vpk=Path('/tools/vpk'), run=run, publish=True)
+                publish_github.publish(VERSION, [win, mac], vpk=Path('/tools/vpk'), run=run)
+            run.assert_not_called()
+
+    def test_notes_without_their_language_marks_are_not_published(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            notes = Path(tmp) / 'notes.md'; notes.write_text(NOTES.replace('lang:en', ''), encoding='utf-8')
+            run = mock.Mock()
+            with mock.patch.dict('os.environ', {'VPK_TOKEN': 't'}), self.assertRaisesRegex(ValueError, 'lang:en'):
+                publish_github.publish(VERSION, [], vpk=Path('/tools/vpk'), run=run, notes=notes, publish=True)
             run.assert_not_called()
 
 

@@ -1,15 +1,15 @@
-import { memo, useState } from 'react';
+import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { navigate, type NavTarget } from '../../shell/nav';
+import { navigate } from '../../shell/nav';
 import { Btn } from '../../ui';
 import { Bubble } from '../../ui/game';
-import { TroubleLink } from '../../features/help';
 import { MessageText } from '../../features/message';
 import type { WireGuideAction } from '../../domain/wire/context';
 import { GuideActions } from '../../features/message/GuideActions';
 import { useMessageMenu, type MessageMenuProps } from './MessageMenu';
 import { useRowIn } from './motion';
+import { ReplyFailure, type ReplyFailureProps } from './ReplyFailure';
 import { turnSource, turnState } from './stream';
 import type { TiMem } from './useTurnData';
 import styles from './Messages.module.css';
@@ -28,8 +28,8 @@ export interface TextMessageProps extends Omit<MessageMenuProps, 'onQuote'> {
   roleName: string;
   /** Turn end state; cancelled, interrupted and failed show at the reply's end. */
   state?: string;
-  /** Why a failed turn failed, its next step and the model service's own text, in place of the bare 失败. */
-  failure?: { reason: string; detail: string | null; next: { label: string; to: NavTarget } | null; retry?: () => void; trouble?: boolean } | null;
+  /** Why a failed turn failed and what to do, in place of the bare 失败. */
+  failure?: ReplyFailureProps | null;
   /** Turn source; anything but typed text is read out with the time. */
   source?: string;
   streaming?: boolean;
@@ -75,35 +75,13 @@ export const TextMessage = memo(function TextMessage({ mine, at, text, roleName,
   const ended = (state ? turnState(state) : undefined) ?? (!mine && state === 'completed' && !text.trim() && !guideActions.length ? t('domain:reply.empty') : undefined);
   const { onContextMenu, onKeyDown, menu } = useMessageMenu(text, turnId, { onQuote: onQuote && ((q) => onQuote(q, { kind: mine ? 'me' : 'ai', at, turn_id: turnId })), onOpenTrace }, mems);
   const row = useRowIn<HTMLDivElement>(!!fresh, mine);
-  const [raw, setRaw] = useState(false);
   return (
     <div ref={row} className={styles.msg} data-g="cell" data-kind={mine ? 'me' : 'ai'} data-first={first || undefined} data-sel={selected || undefined} data-new={fresh || undefined}>
       <Who name={mine ? t('message.user') : roleName} at={at} via={via} />
       <Bubble headLook="square" kind={mine ? 'me' : 'her'} head={mine ? undefined : headUrl} name={roleName} first={first} tabIndex={-1} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
         {(text || streaming) && <MessageText text={text} streaming={streaming} />}
         {!mine && !streaming && guideActions.length > 0 && <GuideActions actions={guideActions} />}
-        {ended && (
-          <p className={styles.ended}>
-            ■ {failure?.reason ?? ended}
-            {failure?.next && (
-              <Btn size="sm" variant="text" onClick={() => navigate(failure.next!.to)}>
-                {failure.next.label}
-              </Btn>
-            )}
-            {failure?.retry && (
-              <Btn size="sm" variant="text" onClick={failure.retry}>
-                {t('common:actions.retry')}
-              </Btn>
-            )}
-            {failure?.trouble && <TroubleLink entry="model-offline" />}
-            {failure?.detail && (
-              <Btn size="sm" variant="text" aria-expanded={raw} onClick={() => setRaw(!raw)}>
-                {t('common:actions.details')}
-              </Btn>
-            )}
-          </p>
-        )}
-        {failure?.detail && raw && <p className={`${styles.ended} ${styles.cause}`}>{failure.detail}</p>}
+        {ended && <p className={styles.ended}>{failure ? <ReplyFailure {...failure} /> : `■ ${ended}`}</p>}
       </Bubble>
       {!mine && (learned.length > 0 || textOnly) && (
         <span className={styles.foot}>

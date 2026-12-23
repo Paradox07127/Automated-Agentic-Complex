@@ -43,7 +43,7 @@ interface FixActionsProps {
   omit?: readonly FailureActionId[];
   /** nav 修法跳转前调用，比如关掉盖在页面上的抽屉 */
   onNav?: (() => void) | undefined;
-  /** 给了就用这些修法代替码表里这个码的（角色在「让角色看看」里挑的） */
+  /** 给了就用这些修法代替码表里这个码的 */
   ids?: readonly FailureActionId[];
 }
 

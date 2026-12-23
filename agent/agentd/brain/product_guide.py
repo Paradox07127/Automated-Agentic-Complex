@@ -1,4 +1,5 @@
 from collections import Counter
+import ipaddress
 import json
 from pathlib import Path
 import re
@@ -6,7 +7,6 @@ import re
 from brain.codex_sync import get_codex_sync
 from brain.egress import EgressPolicy
 from brain.language import SETTINGS as REPLY_LANGUAGES, localized
-from brain.look import redact_look
 from character_agent.services.interactions import REFUSED, approved
 from character_agent.services.workspace import WorkspaceError, _validate_arguments
 from daemon.error_record import FILE as ERROR_FILE
@@ -17,6 +17,11 @@ from models import capabilities, plugin_state
 from personal.history import terms
 from tool_gateway.registry import tool, tool_error
 
+ADDRESS = "[已遮蔽:地址]"
+_HOME = re.compile(r"(?<![A-Za-z0-9_.~-])/(?:Users|home)/[^/\\\s\"'<>:]+|(?i:\b[A-Z]:[\\/]+Users[\\/]+)[^/\\\s\"'<>:]+")
+_IPV4 = re.compile(r"(?<![0-9.])(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}"
+                   r"(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(?!\.?[0-9])")
+_IPV6 = re.compile(r"(?<![\w:.])(?=[0-9A-Fa-f:]*[0-9A-Fa-f])[0-9A-Fa-f:]*:[0-9A-Fa-f:]*(?![\w:])")
 VALID_PAGES = ("character", "chat", "diag", "features", "home", "inbox", "memory", "overview", "settings", "tasks")
 TARGET_KEYS = ("group", "pane", "item", "tab", "view", "focus")
 VALID_CODEX_TABS = ("notice", "manual", "trouble")
@@ -131,6 +136,25 @@ def tool_definitions():
     ]
 
 
+def _address(match):
+    try:
+        ipaddress.IPv6Address(match.group())
+    except ValueError:
+        return match.group()
+    return ADDRESS
+
+
+def redact_diagnostics(egress, text):
+    """text without secrets, home paths and IP addresses."""
+    text = egress.observed(text)
+    home = str(Path.home())
+    if len(home) > 1:
+        text = text.replace(home, "~")
+    text = _HOME.sub("~", text)
+    text = _IPV4.sub(ADDRESS, text)
+    return _IPV6.sub(_address, text)
+
+
 def sanitize_diagnostics(egress, value):
     """value without its secret-named keys and with every string redacted, even while the user turned redaction off."""
     if egress is None or not egress._redact:
@@ -138,7 +162,7 @@ def sanitize_diagnostics(egress, value):
 
     def walk(node):
         if isinstance(node, str):
-            return redact_look(egress, node)
+            return redact_diagnostics(egress, node)
         if isinstance(node, list):
             return [walk(item) for item in node]
         if isinstance(node, dict):

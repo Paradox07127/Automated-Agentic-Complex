@@ -1,10 +1,10 @@
-import { useLayoutEffect, useRef, type MouseEvent } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ReleaseMailItem } from '../../data/releaseMail';
 import { MarkdownView } from '../../features/codex/MarkdownView';
 import { navigate } from '../../shell/nav';
 import { isoToMs } from '../../domain/units';
-import { changes, inline, type Inline, type Note } from './notes';
+import type { Note } from './notes';
 import { timeText } from './when';
 import styles from './Mail.module.css';
 
@@ -21,10 +21,10 @@ export interface MailProps {
 
 export function Mail({ mail, channel, onOpen }: MailProps) {
   const { t } = useTranslation('inbox');
-  const { title, sections } = mail.note;
-  const text = useRef<HTMLDivElement>(null);
+  const { title, text } = mail.note;
+  const scroll = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    text.current!.scrollTop = 0;
+    scroll.current!.scrollTop = 0;
   }, [mail.id]);
   return (
     <section className={styles.mail} aria-label={title}>
@@ -39,20 +39,8 @@ export function Mail({ mail, channel, onOpen }: MailProps) {
         <em>{mail.version}</em>
       </header>
       <div className={styles.body} data-g="detail">
-        <div ref={text} className={styles.text} role="group" aria-label={title} tabIndex={0} data-mail-text="" data-selectable="">
-          {sections.map((s, i) => (
-            <section key={i}>
-              {(s.kind || s.title) && (
-                <h3>
-                  {s.kind ? t(`section.${s.kind}`) : <Text parts={inline(s.title)} onOpen={onOpen} />}
-                  <small>{changes(s.items)}</small>
-                </h3>
-              )}
-              {s.items.map((item, n) => (
-                <Entry key={n} text={item} onOpen={onOpen} />
-              ))}
-            </section>
-          ))}
+        <div ref={scroll} className={styles.text} role="group" aria-label={title} tabIndex={0} data-mail-text="" data-selectable="">
+          <MarkdownView text={text} place={{ isEntry: () => false, onEntry: () => {}, onApp: navigate, onWeb: onOpen, keyLabel: (id) => id }} />
         </div>
       </div>
       <div className={styles.attach} data-g="attach">
@@ -66,41 +54,4 @@ export function Mail({ mail, channel, onOpen }: MailProps) {
       </div>
     </section>
   );
-}
-
-function Entry({ text, onOpen }: { text: string; onOpen: (url: string) => void }) {
-  const [first = '', ...under] = text.startsWith('|') ? ['', text] : text.split('\n');
-  return (
-    <>
-      {first && (
-        <p>
-          <Text parts={inline(first)} onOpen={onOpen} />
-        </p>
-      )}
-      {under.length > 0 && (
-        <div className={styles.under}>
-          <MarkdownView text={under.join('\n')} place={{ isEntry: () => false, onEntry: () => {}, onApp: navigate, onWeb: onOpen, keyLabel: (id) => id }} />
-        </div>
-      )}
-    </>
-  );
-}
-
-/** Inline Markdown as text nodes and elements of our own; a link opens in the browser. */
-function Text({ parts, onOpen }: { parts: Inline[]; onOpen: (url: string) => void }) {
-  return parts.map((p, i) => {
-    if (p.kind === 'text') return p.text;
-    if (p.kind === 'code') return <code key={i}>{p.text}</code>;
-    const inner = <Text parts={p.children} onOpen={onOpen} />;
-    if (p.kind === 'bold') return <b key={i}>{inner}</b>;
-    const go = (e: MouseEvent) => {
-      e.preventDefault();
-      onOpen(p.url);
-    };
-    return (
-      <a key={i} href={p.url} data-issue={p.issue || undefined} title={p.url} onClick={go} onAuxClick={(e) => e.button === 1 && go(e)}>
-        {inner}
-      </a>
-    );
-  });
 }

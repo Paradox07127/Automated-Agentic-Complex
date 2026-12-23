@@ -160,17 +160,17 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 ### `features/fix/`
 
-- 作用：修复按钮和它们的操作：`FixCard.tsx` 的按钮行 `FixActions` 和操作表 `OPS`、读屏测试面板 `LookPanel` 和 `appOps`。
-- 入口：库。`features/fix/index.ts` 只导出 `FixCard.tsx`。`LookPanel` 和 `appOps` 要按路径导入：`features/help/TroubleTab.tsx` 用 `LookPanel`，`features/error/ErrorNotice.tsx` 用 `appOps`。
-- 数据：agentd `/capabilities`、`/say/look/preview`、`/say/look`、`POST /voice/test`、`POST /model/test`；错误表 `protocol/errors/errors.json`；桥 `app.action`、`app.info`、`app.runtime`、`logs.errors`、`character.list`、`supervisor.restart`；`data/runtime`。
-- 测试：单测 `fix-card`、`fix-look`；e2e `fix-card`。
+- 作用：修复按钮和它们的操作：`FixCard.tsx` 的按钮行 `FixActions` 和操作表 `OPS`和 `appOps`。
+- 入口：库。`features/fix/index.ts` 只导出 `FixCard.tsx`。`appOps` 要按路径导入：`features/error/ErrorNotice.tsx` 用它。
+- 数据：agentd `POST /voice/test`、`POST /model/test`；错误表 `protocol/errors/errors.json`；桥 `app.action`、`supervisor.restart`。
+- 测试：单测 `fix-card`；e2e `fix-card`。
 
 ### `features/help/`
 
 - 作用：「公告」窗。它在当前页上方显示公告、手册和报错的处理办法。
 - 入口：外壳的 `CmdPalette.tsx`、设置分组 `Services.tsx` 和 `Model.tsx`、`pages/home/Page.tsx`、`pages/features/Detail.tsx`、`features/message/GuideActions.tsx` 调 `help/open.ts` 的 `openHelp` 打开它。外壳的 `Layout.tsx` 监听 `OPEN_HELP` 事件，懒加载并挂上 `HelpPanel`。对话页和角色语音页用 `TroubleLink` 从一条失败打开对应的排障文章。
 - 数据：agentd `/say`（`ManualTab.tsx`）；桥 `logs.errors`、`open.url`；`data/releaseMail`。
-- 测试：单测 `help-panel`、`fix-look`；e2e `help-panel`。
+- 测试：单测 `help-panel`；e2e `help-panel`。
 
 ### `features/kernel/`
 
@@ -272,9 +272,9 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 ### `pages/inbox/`（信箱）
 
-- 作用：游戏式的信箱。每个应用版本一封信，内容来自 GitHub 发行说明。
+- 作用：游戏式的信箱，两栏。「消息」是 agentd 最近 20 条通知；「更新」里每个应用版本一封信，内容来自 GitHub 发行说明，`notes.ts` 按 `<!-- lang:… -->` 标记取界面语言的那一段。
 - 入口：`main.html#/inbox`；`order` 78，没有快捷键。
-- 数据：经 `data/releaseMail.ts` 的 `useReleaseMail` 读 agentd `/release-mail`、`/release-mail/sync`、`/release-mail/read`，用桥 `app.info` 定当前版本；桥 `app.action`、`clipboard.writeText`、`open.url`。
+- 数据：经 `data/messages.ts` 读 agentd `/desktop/inbox`、`/desktop/inbox/read` 和 `feed.subscribe`（主页的信封和控制台也用它）；经 `data/releaseMail.ts` 的 `useReleaseMail` 读 agentd `/release-mail`、`/release-mail/sync`、`/release-mail/read`，用桥 `app.info` 定当前版本；桥 `app.action`、`clipboard.writeText`、`open.url`。
 - 测试：单测 `inbox-page`、`inbox-notes`、`home`、`release-mail-data`；e2e `inbox`；`e2e:smoke`。
 
 ### `pages/memory/`（记忆）
@@ -395,7 +395,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 #### `console`
 
-- 作用：菜单栏图标下的「控制台」，自己是一个面板，由原生命令打开和关闭。内容在 `cmd/console`（`ConsoleSlot`、`Tiles`、`Parts`、`model`）。
+- 作用：菜单栏图标下的「控制台」，自己是一个面板，由原生命令打开和关闭。内容在 `cmd/console`（`ConsoleSlot`、`Tiles`、`Parts`、`model`），最近消息来自 `data/messages.ts`。
 - 入口：`stack.html#/console`，`ConsoleRoot.tsx`。
 - 数据：agentd `/desktop/inbox/read`、`/desktop/inbox`；`/desktop/presence` 由原生经桥 `desktop.onPresence` 推来（`hooks/usePresence`）；桥 `feed.subscribe`、`character.list`、`desktop.action`、`window.close`、`window.onVisibility`、`window.openMain`；`data/runtimeSnapshot`。
 - 测试：单测 `console-nav`。
