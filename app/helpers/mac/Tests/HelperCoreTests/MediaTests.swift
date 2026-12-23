@@ -75,6 +75,7 @@ final class MediaTests: XCTestCase {
         Events.connect { name, data, live in
             guard name == "speech.started", live() else { return }
             got.add("\(data["session"]!)")
+            XCTAssertLessThan(data["began_at"] as? Double ?? .infinity, Date().timeIntervalSince1970)
             sent.fulfill()
         }
         defer { Events.connect { _, _, _ in } }

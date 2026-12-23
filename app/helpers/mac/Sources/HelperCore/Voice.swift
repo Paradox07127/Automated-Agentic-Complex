@@ -24,6 +24,10 @@ struct SilenceWatch {
     private var unchanged: TimeInterval?
     /// Speech was heard, by its level or its words.
     var spoken: Bool { heard || unchanged != nil }
+    /// `elapsed` when the first speech began; 0 when only its words were heard, which do not tell their start.
+    private var began: TimeInterval = 0
+    /// Seconds from the first speech's start to the end of the audio added last.
+    var sinceBegan: TimeInterval { elapsed - began }
     private var answered = false
 
     init(endSilence: TimeInterval?, noSpeech: TimeInterval?) {
@@ -48,7 +52,10 @@ struct SilenceWatch {
         if level >= Self.speechLevel {
             speech += seconds
             quiet = 0
-            if speech >= Self.minSpeech - 1e-9 { heard = true }
+            if !heard, speech >= Self.minSpeech - 1e-9 {
+                heard = true
+                began = elapsed - speech
+            }
         } else {
             speech = 0
             quiet += seconds
@@ -186,21 +193,22 @@ enum Mic {
             let isLive = live(recording)
             let now = ProcessInfo.processInfo.systemUptime
             let measured = buffer.floatChannelData.flatMap { count > 0 ? rms($0[0], count) : nil }
-            let (heard, starts, writes) = lock.withLock { () -> (Bool?, Bool, Bool) in
+            let (heard, began, writes) = lock.withLock { () -> (Bool?, TimeInterval?, Bool) in
                 lastBufferAt = now
                 if early == nil { analyze(buffer) } else { early?.append(buffer) }
-                guard let measured, sampleRate > 0 else { return (nil, false, false) }
+                guard let measured, sampleRate > 0 else { return (nil, nil, false) }
                 // A timed watch counts from mic.start's answer on: its one mic.silence cannot go before that.
                 let heard = isLive || !timed ? watch.add(level: measured, seconds: Double(count) / sampleRate) : nil
                 let starts = isLive && watch.spoken && !told
                 told = told || starts
-                guard levels, now - lastLevelAt >= levelInterval - 1e-9 else { return (heard, starts, false) }
+                let began = starts ? Date().timeIntervalSince1970 - watch.sinceBegan : nil
+                guard levels, now - lastLevelAt >= levelInterval - 1e-9 else { return (heard, began, false) }
                 lastLevelAt = now
                 defer { waiting = measured }
-                return (heard, starts, waiting == nil)
+                return (heard, began, waiting == nil)
             }
-            if starts {
-                writer.async { Events.emit("speech.started", ["session": recording.id], live: { live(recording) }) }
+            if let began {
+                writer.async { Events.emit("speech.started", ["session": recording.id, "began_at": began], live: { live(recording) }) }
             }
             if let heard { emit("mic.silence", ["heard": heard], of: recording) }
             if writes {
