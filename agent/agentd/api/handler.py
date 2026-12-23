@@ -54,17 +54,6 @@ MAX_BODY = 32 * 1024 * 1024
 DRAIN_TIMEOUT = 2  # seconds finish waits for the rest of a body no handler read
 C6_CONTRACT = "v1"  # /health and C9 --describe report it
 IDEMPOTENCY_KEY_MAX = 128  # bytes of an Idempotency-Key header
-# Endpoints that store nothing while observation is paused.
-PAUSED_INPUTS = ("/context/attention", "/context/events", "/context/timeline", "/context/browser", "/context/text",
-                 "/context/image")
-# These observations and receipts don't change the character's runtime settings or
-# readiness. Rebuilding it on every picture, pose or playback event contacts the
-# desktop bridge even while the user is only dictating a question.
-_RUNTIME_NEUTRAL = frozenset((*PAUSED_INPUTS, "/live/frame", "/live/invalidate", "/live/input", "/trace/events",
-                              "/speech/playback", "/user/coarse", "/context/panel", "/annotations/gone", "/behavior/receipts",
-                              "/behavior/unit_states", "/behavior/motion_state", "/behavior/body_state",
-                              "/behavior/window_scene", "/avatar/looks/receipts", "/desktop/inbox/unread",
-                              "/desktop/inbox/read", "/desktop/inbox/unread/open", "/hook/claude"))
 # Hook disconnect error details by reply language code; "harness" (None) takes the Chinese ones.
 HOOK_DETAILS = {
     "zh-Hans": {"hook_file_unavailable": "后台尚未定位此工具的配置文件，请重启后台服务后重试",
@@ -79,12 +68,6 @@ HOOK_DETAILS = {
     "ja": {"hook_file_unavailable": "バックグラウンドがこのツールの設定ファイルをまだ見つけていません。再起動してからもう一度お試しください",
            "hook_settings_unreadable_or_changed": "設定を解析できないか、別のプログラムが変更中です。確認してからもう一度お試しください",
            "hook_settings_write_failed": "設定ファイルを読み書きできません。ファイルの権限を確認してからもう一度お試しください"}}
-# (method, path) of the routes that answer 409 no_character while the library has no character.
-CHARACTER_ROUTES = frozenset({
-    ("GET", "/character/state"), ("GET", "/character/state/history"), ("DELETE", "/character/state"),
-    ("PUT", "/character/state/switch"), ("POST", "/say"), ("POST", "/voice/test"),
-    ("POST", "/interaction/tap"), ("POST", "/interaction/gift"), ("POST", "/motions/generate"), ("POST", "/character"),
-    ("POST", "/character/prepare"), ("POST", "/character/commit"), ("POST", "/character/abort")})
 
 
 # (method, literal path) -> (registry index, first such route); method -> [(registry index, pattern route)].
@@ -323,7 +306,8 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             self.json(503, {"error": str(error)})
         finally:
             # Settings, sign-ins, keys and the character all change through writes; the notice compares the snapshot.
-            if self.command != "GET" and self.server.runtime_notice is not None and self.route.path not in _RUNTIME_NEUTRAL:
+            if self.command != "GET" and self.server.runtime_notice is not None \
+                    and not (self.route.neutral or self.route.observes):
                 self.server.runtime_notice.poke()
 
     do_POST = do_PUT = do_PATCH = do_DELETE = do_GET
@@ -335,7 +319,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         if off is not None:
             self._error_recorded = True  # pages read plugin_off as a state (isPluginOff), not a failure
             return self.json(409, {"error": "plugin_off", "plugin": off})
-        if self.server.no_character and (self.command, path) in CHARACTER_ROUTES:
+        if self.server.no_character and route.needs_character:
             return self.json(409, {"error": "no_character"})
         if self.command != "GET":
             if path not in ("/reset", "/interaction/gift") and self._resetting():
@@ -372,7 +356,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             return self.json(400, {"error": str(e)})
         # A failure report stores nothing and closes its request, which would otherwise hold its budget until it expires.
         failure = path == "/context/image" and isinstance(body, dict) and not any(f in body for f in IMAGE_FIELDS)
-        if path in PAUSED_INPUTS and self.server.screen_paused() and not failure:
+        if self.route.observes and self.server.screen_paused() and not failure:
             return self.json(200, {"paused": True})
         getattr(self, action)(*groups, body=body)
 

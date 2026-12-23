@@ -602,7 +602,7 @@ def main(secret_store=None):
         return catalog.phrases(catalog.load(root))
     factory = lambda cid: Mouth(persona=repository.card_file(cid), lore=repository.lore_file(cid),
                                 motion_phrases=motion_phrases(cid))  # noqa: E731
-    # No character: no mouth, and the routes in api.handler.CHARACTER_ROUTES answer 409 no_character.
+    # No character: no mouth, and the routes in needs_character routes answer 409 no_character.
     chat = light or plugins.on("harness_bridge")
     mouth = factory(args.character) if chat and args.character is not None else None
     mouth_off = "no_character" if args.character is None else "plugin_off"
