@@ -59,10 +59,7 @@ RELEASE_TOOLS = ['tools/release/' + name for name in (
     'tools/platform/agentd-python.sh', 'tools/platform/gpu-lock.sh', 'tools/platform/fifo_lock.py',
     'tools/platform/sign_bundle.sh',
     'app/electron/build.mjs', 'app/electron/native/mac/build.mjs', 'web/vite.config.ts',
-    'app/build_app.sh', 'characters/agentic_complex_build/motion_import/native/build.sh',
-    'characters/agentic_complex_build/motion_import/native/build_lzfse.sh',
-    'characters/agentic_complex_build/model_import/native/build.sh',
-    'characters/agentic_complex_build/model_import/native/build_fbx.sh']
+    'app/build_app.sh', 'characters/agentic_complex_build/motion_import/native/build.sh']
 PROFILE_KEY = '@release-profile'
 # The single files the release is built from; each must exist but the renderer's.
 EXTRA_FILES = [f'{RENDERER}/host/Package.swift', f'{RENDERER}/runtime/Package.swift', f'{RENDERER}/preview/Package.swift',

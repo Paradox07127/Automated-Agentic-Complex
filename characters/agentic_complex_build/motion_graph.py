@@ -232,7 +232,6 @@ def pack_graph(character, pack, archive_path, animation=None, interaction=None, 
     tiers = im.get('idle_tiers') or []
     activities = im.get('activities') or {}
     speech = im.get('speech_gestures') or {}
-    fidget = im.get('idle_fidget') or {}
 
     # Standing and lifted pool clips the runtime never draws: start or chain rest in an excluded family, with no unbridged reason.
     excluded = set()
@@ -334,12 +333,8 @@ def pack_graph(character, pack, archive_path, animation=None, interaction=None, 
             for c in cs:
                 add(c, type='activity', key=name, group=ACTIVITY_GROUP.get(name, 'idle'), active=False)
 
-    gestures = contexts.get('speech.gesture') or []
-    for c in gestures:
+    for c in contexts.get('speech.gesture') or []:
         add(c, type='speech', key='speech.gesture', group='speech', weight=weight(c, 'speech.gesture'), interval_s=speech.get('interval_seconds'))
-    for c in speech.get('clips') or []:
-        if c not in gestures:
-            add(c, type='speech', key='speech_gestures', group='speech', interval_s=speech.get('interval_seconds'), active=not gestures)
 
     primary = {}
     for c in entries:
@@ -352,10 +347,6 @@ def pack_graph(character, pack, archive_path, animation=None, interaction=None, 
             add(c, type='intent', key=it, group='speech', weight=weight(c, ctx),
                 active=it in INTENTS and not (it in primary and requested_loop(primary[it])))
 
-    for c in fidget.get('clips') or []:
-        add(c, type='fidget', key='idle_fidget', group='idle', active=not tiers)
-    for c in im.get('click_reactions') or []:
-        add(c, type='click_reaction', key='click_reactions', group='click', active='click.single' not in events)
     if im.get('point_clip'):
         add(im['point_clip'], type='point', key='point_clip', group='click')
 
@@ -540,7 +531,7 @@ def pack_graph(character, pack, archive_path, animation=None, interaction=None, 
                     blend = stretched(gap, eff_blend(c, crossfade), -1)
                     edge(loop, c, 'detour', blend)
                     edge(c, loop, 'detour', blend if seat is None else stretched(gap, SEAT_RETURN_BLEND_S, -1))
-            elif t in ('event', 'tier', 'activity', 'speech', 'intent', 'point', 'click_reaction', 'fidget'):
+            elif t in ('event', 'tier', 'activity', 'speech', 'intent', 'point'):
                 entry(c)
                 walk(c)
             elif t == 'seat' and u['key'] not in seat_handled:

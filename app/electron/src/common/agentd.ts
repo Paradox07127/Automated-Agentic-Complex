@@ -52,7 +52,7 @@ export function sameState(a: ChildState, b: ChildState): boolean {
 
 /** Seconds. */
 export const TIMING = {
-  /** agentd is killed after this long without any /health answer, starting or ready. */
+  /** agentd is killed after this long without any /health answer while it starts; ready ends the probes. */
   healthTimeout: 15,
   /** agentd is killed when it is not ready this long after launch, even while it answers starting. */
   readyTimeout: 90,

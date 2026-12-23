@@ -12,6 +12,7 @@ import wave
 from character import pack_rows
 from character_library import read_json, write_json, need
 from infra.platform import plain_path
+from . import native_library
 from .common import clip_name
 from .package_copy import slug, unique
 from .stance import stances
@@ -323,12 +324,10 @@ def codec_trim(source):
 
 def decoder(source, decoded, tmp):
     if sys.platform != 'win32': return ['/usr/bin/afconvert','-f','WAVE','-d','LEI16@48000','-c','2',str(source),str(decoded)]
-    tool = os.environ.get('AAC_MUSIC_TOOL')
-    need(tool and Path(tool).is_file(), 'bgm_decoder_missing')
     if source.suffix.lower() in ('.aif', '.aiff'): source = aiff_to_wav(source, Path(tmp)/'aiff.wav')
     trim = codec_trim(source)
     # A library path carries \\?\, which Media Foundation reads as a network path.
-    return [tool, plain_path(source), plain_path(decoded)] + ([str(n) for n in trim if n is not None] if trim else [])
+    return [native_library.path('music'), plain_path(source), plain_path(decoded)] + ([str(n) for n in trim if n is not None] if trim else [])
 
 
 def prepare_music(source, output, start, duration):

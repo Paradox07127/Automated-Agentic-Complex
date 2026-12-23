@@ -391,25 +391,23 @@ def stage_breeze(payload, platform, version):
     return dict(id='voice.breeze', version=version, entrypoints={'server': server}, provides={}, requires={})
 
 
-# Per C11 platform: the harness runtime's platform, runtime.python's staging, the fbx-motion file name, the music-decode
-# file name (macOS decodes music with its own afconvert) and the file names of the LZFSE decoder library, the model importer's
-# image library and its fbx-model.
-PLATFORMS = {'macos-arm64': ('darwin-arm64', stage_runtime_python, 'fbx-motion', None, 'liblzfse-decode.dylib',
-                             'libimage-decode.dylib', 'fbx-model'),
-             'windows-x64': ('win32-x64', stage_runtime_python_windows, 'fbx-motion.exe', 'music-decode.exe', 'lzfse-decode.dll',
-                             'image-decode.dll', 'fbx-model.exe')}
+# Per C11 platform: the harness runtime's platform, runtime.python's staging, the fbx-tool file name, the music-decode
+# file name (macOS decodes music with its own afconvert) and the file names of the LZFSE decoder and the image library.
+PLATFORMS = {'macos-arm64': ('darwin-arm64', stage_runtime_python, 'fbx-tool', None, 'liblzfse-decode.dylib',
+                             'libimage-decode.dylib'),
+             'windows-x64': ('win32-x64', stage_runtime_python_windows, 'fbx-tool.exe', 'music-decode.exe', 'lzfse-decode.dll',
+                             'image-decode.dll')}
 
 
 def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
-                     build_version, fbx_tool, lzfse_lib, image_lib, fbx_model_tool, music_tool=None, platform='macos-arm64', game_ui=None,
+                     build_version, fbx_tool, lzfse_lib, image_lib, music_tool=None, platform='macos-arm64', game_ui=None,
                      props=None):
     """Fill a new empty stage with payloads and return the arguments for write_component of the app's components
-    and of the DOWNLOADS; music_tool is Windows' music-decode,
-    lzfse_lib the LZFSE decoder library build_lzfse.sh or .bat builds, image_lib and fbx_model_tool what model_import/native's
-    build and build_fbx scripts build, props the card table's props package file."""
+    and of the DOWNLOADS; fbx_tool, lzfse_lib, image_lib and Windows'
+    music_tool are what motion_import/native's build script builds, props the card table's props package file."""
     stage, python, prepared = map(Path, (stage, python, harness_runtime))
     prepared = prepared.resolve()
-    harness_platform, stage_python, fbx_name, music_name, lzfse_name, image_name, fbx_model_name = PLATFORMS[platform]
+    harness_platform, stage_python, fbx_name, music_name, lzfse_name, image_name = PLATFORMS[platform]
     # The release entry validated the prepared runtime.
     manifest = json.loads((prepared / 'manifest.json').read_text(encoding='utf-8'))
     component = stage_python(stage, python=python, prepared_site=prepared / 'python-site')
@@ -440,7 +438,7 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     if music_name: shutil.copy2(music_tool, service / 'tools' / music_name)
     shutil.copy2(lzfse_lib, service / 'tools' / lzfse_name)
     shutil.copy2(LZFSE_LICENSE, service / 'licenses/lzfse')
-    shutil.copy2(image_lib, service / 'tools' / image_name); shutil.copy2(fbx_model_tool, service / 'tools' / fbx_model_name)
+    shutil.copy2(image_lib, service / 'tools' / image_name)
     for name, path in IMAGE_LICENSES.items(): shutil.copy2(path, service / 'licenses' / name)
     # A public checkout has no renderer sources, so no meshoptimizer to license.
     if RENDERER_SOURCES.is_dir(): shutil.copy2(MESHOPTIMIZER_LICENSE, service / 'licenses/meshoptimizer')
@@ -450,7 +448,7 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
                      'character_tool': 'agentd/character_tool.py', 'motion_tool': 'agentd/motion_tool.py',
                      'install_hooks': 'agentd/tools/install_hooks.py',
                      'fbx_tool': 'tools/' + fbx_name, 'lzfse_lib': 'tools/' + lzfse_name,
-                     'image_lib': 'tools/' + image_name, 'fbx_model_tool': 'tools/' + fbx_model_name,
+                     'image_lib': 'tools/' + image_name,
                      **({'music_tool': 'tools/' + music_name} if music_name else {})},
         provides={'C6': '1', 'C9': '1'}, requires={'runtime.python': python_version}))
     components.append(stage_breeze(stage / 'voice.breeze/payload', platform, build_version))

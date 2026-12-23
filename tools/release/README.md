@@ -46,7 +46,7 @@ Windows 上用 `--python` 传一个 CPython 3.12 的 `python.exe`；默认是 ma
 ## 升级 Electron
 
 1. 改 `app/electron/package.json` 里的 `electron` 和它的 lockfile。
-2. 在 `app/packaging/electron-runtime.lock.json` 里改 `version`，以及 `archive`、`url`、`checksum_source` 里的版本。
+2. 在 `app/packaging/electron-runtime.lock.json` 里改 `version`，以及 `archive`、`url` 里的版本。
 3. 从新版的 `SHASUMS256.txt` 把 `*electron-v<版本>-darwin-arm64.zip` 一行的哈希抄进 `sha256`，把 `*electron-v<版本>-win32-x64.zip` 一行的哈希连同新的 `archive`、`url` 抄进 `platforms.win32-x64`。两个包各下载一次、自己算 SHA256，两边一致才提交。
 4. 核对两处版本一致，再重新构建外壳。
 
@@ -128,8 +128,6 @@ python3 -I tools/release/electron_runtime.py
 | `archive` | 包的文件名 `electron-v<版本>-<平台>.zip` |
 | `url` | 包的 URL，只接受 `https://github.com/electron/electron/releases/download/` 下的 |
 | `sha256` | 包的 SHA256，抄自该版本的 `SHASUMS256.txt` |
-| `checksum_source` | 同一版本 `SHASUMS256.txt` 的 URL |
-| `license_file` | 包根目录里 Electron 的许可文件，在 `Electron.app` 旁边（Windows 上在 `electron.exe` 旁边） |
 | `platforms` | `{"win32-x64": {"archive", "url", "sha256"}}`，规则同顶层字段 |
 
 升级 Electron 的步骤见[开发与发行 · 升级 Electron](#升级-electron)。
@@ -202,4 +200,4 @@ Windows 由 `tools/release/package_windows.py` 把构建产物装成目录 `Agen
 
 - 根目录：`Agentic Complex.exe`（改名的 `electron.exe`，删掉 `resources\default_app.asar`，`flip_fuses.mjs` 直接翻 exe 里的熔丝）、Electron 的 DLL 和资源。用户只该启动这一个 exe，所以 `bin\` 里放外壳自己启动的 `ac-helper.exe`（和它加载的两个语音 DLL）、`efw.exe`（和它从自己目录读的 `*.spv`）。`resources\` 下是 `app\`、`AppIcon.png`（免安装版登记通知用的图标）、`parent_watch.py`、`distribution.json`、`composition.lock.json` 和 `components\<id>\`。清单和组合锁的平台是 `windows-x64`。
 - `runtime.python`：构建机上 CPython 3.12 的基础前缀（不含 `Scripts`、`Doc`、`include`、`libs`、`Tools`、`Lib\test` 和原来的 `Lib\site-packages`）。准备好的锁定站点包放进 `Lib\site-packages`，`pywin32.pth` 因此生效。入口是 `python.exe`，没有 shell 包装，`-I -B` 由外壳传。组件暂存好后只带 `SYSTEMROOT` 运行它，连同 `voice.gsv` 的站点包，导入失败或前缀、`sys.path` 落在目录外都报错。
-- `harness.pi` 的入口是 `node\node.exe`；agentd 组件的 `fbx_tool` 是 `tools\fbx-motion.exe`。
+- `harness.pi` 的入口是 `node\node.exe`；agentd 组件的 `fbx_tool` 是 `tools\fbx-tool.exe`。

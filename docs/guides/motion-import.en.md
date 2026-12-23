@@ -84,7 +84,7 @@ With `--format auto` (the default), `detect` in `motion_import/formats.py` check
 6. Otherwise by suffix: `.vmd`, `.bvh`, `.glb`/`.gltf`, `.vrma`, `.fbx`, `.zip`.
 
 - `vmd`, `bvh`, `gltf`, `vrma`, `fbx` and `generated` can be imported.
-- `fbx` is read by the `fbx-motion` tool named by `AAC_FBX_TOOL`; without it the import fails with `unsupported_format: fbx_tool_missing`. The app ships this tool; for offline use, build it with `characters/agentic_complex_build/motion_import/native/build.sh <output path>`.
+- `fbx` is read by `fbx-tool`. The app ships this tool; in a source checkout, `build.sh` or `build.bat` in `characters/agentic_complex_build/motion_import/native/` builds it at first use (macOS needs clang, Windows a Visual Studio with the C++ x64 tools).
 - `zip` is recognized but not imported (`unsupported_format: zip`). On the app side, `agent/agentd/motion/zip_import.py` unpacks ZIP files.
 - `generated` is a motion the character generated and played: `EFGEN001`, a u32 little-endian length n, n bytes of the UTF-8 clip document (`metal-actor-clip-v1`), then its EFKEY001 keys. Its curves already drive the character's native skeleton, so it is installed as it is (`retarget: "generated"`); the clip keeps the generated `curve_provenance.kind`, which the motion graph reads as a generated clip. A motion kept under Character › Motions › Generate is written to such a file and imported by agentd's `POST /motions/library/<id>/table`.
 - VMD is retargeted by `import_vmd.import_motion` (`retarget: "mmd-vmd"`). Other formats are first read into a `MotionTake` on the canonical joints, resampled to 30 fps, then baked by `motion_import/bake.py` onto the character's native skeleton by bone direction (`retarget: "humanoid-bone-direction"`).
@@ -136,7 +136,7 @@ Coverage:
 
 ### Music sync
 
-- `--bgm` is decoded to stereo 48 kHz 16-bit PCM: on macOS by the system's `/usr/bin/afconvert`; on Windows by the `music-decode.exe` named by `AAC_MUSIC_TOOL` (the system's Media Foundation), which the app ships; for offline use, build it with `characters/agentic_complex_build/motion_import/native/build_music.bat <output exe>`. Media Foundation reads no AIFF, so on Windows an `.aif`/`.aiff` (PCM, or uncompressed AIFF-C `NONE`/`sowt`) is first turned into a WAV in Python; a Windows N edition needs the Media Feature Pack installed. By default the music is cut from the motion's `--start` position; `--bgm-start` sets the track start separately (the second of the source audio that motion frame 0 plays with; a negative value pads that much silence first). The track is cut to the motion length, a shortfall is padded with silence, and the padded frame count is recorded in the report.
+- `--bgm` is decoded to stereo 48 kHz 16-bit PCM: on macOS by the system's `/usr/bin/afconvert`; on Windows by `music-decode.exe` (the system's Media Foundation), which comes from the same place as `fbx-tool`. Media Foundation reads no AIFF, so on Windows an `.aif`/`.aiff` (PCM, or uncompressed AIFF-C `NONE`/`sowt`) is first turned into a WAV in Python; a Windows N edition needs the Media Feature Pack installed. By default the music is cut from the motion's `--start` position; `--bgm-start` sets the track start separately (the second of the source audio that motion frame 0 plays with; a negative value pads that much silence first). The track is cut to the motion length, a shortfall is padded with silence, and the padded frame count is recorded in the report.
 - The music starts once the first real Metal committed frame of that play is confirmed. Animation time follows the source sample position consumed by `AVAudioPlayerNode`; when the Operator view is hidden or paused, both freeze and then resume. A looping play restarts the track from zero; when the motion is replaced or stopped, the old track stops.
 - This clock is the render progress of the source audio; the display, the audio device and the speakers each add latency. `max_animation_clock_drift_s` in the receipt is not an acoustic or end-to-end sync accuracy.
 
@@ -154,6 +154,6 @@ The character package installer refuses to replace an existing package with the 
 - Lights and PMX models are not imported, and there is no full MMD physics.
 - Portrait framing keeps the character's original composition; large sideways moves or stretches can leave the frame.
 
-## Structures and validation
+## Structures
 
-The import result `endfield-motion-import/v1` and its validation live in `motion_import/take.py`.
+The import result `endfield-motion-import/v1` is built in `motion_import/take.py`.

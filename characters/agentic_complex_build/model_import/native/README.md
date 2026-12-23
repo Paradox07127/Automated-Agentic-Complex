@@ -1,7 +1,7 @@
 # The image library
 
-The decoder of a model's pictures (PNG, JPEG, TGA, BMP) and the BC7 encoder of its textures. `build.sh` (macOS) and `build.bat`
-(Windows, not yet compiled there with bc7enc) build `image.c` and `bc7enc.c` into the shared library `images.py` loads; the app
+The decoder of a model's pictures (PNG, JPEG, TGA, BMP) and the BC7 encoder of its textures. The `build.sh` (macOS) and `build.bat`
+(Windows) of `../../motion_import/native` build `image.c` and `bc7enc.c` into the shared library `images.py` loads; the app
 names its own build in `AAC_IMAGE_LIB`.
 
 ## stb_image

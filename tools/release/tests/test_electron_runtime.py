@@ -48,9 +48,7 @@ def synthetic_windows_zip():
 
 def fixture_root(directory, sha256=None, data=None, windows=None):
     lock = {'schema': 'endfield-electron-runtime/v1', 'version': '45.4.1', 'platform': 'darwin-arm64',
-            'archive': ARCHIVE, 'url': URL, 'sha256': sha256 or hashlib.sha256(data).hexdigest(),
-            'checksum_source': 'https://github.com/electron/electron/releases/download/v45.4.1/SHASUMS256.txt',
-            'license_file': 'LICENSE'}
+            'archive': ARCHIVE, 'url': URL, 'sha256': sha256 or hashlib.sha256(data).hexdigest()}
     if windows is not None:
         lock['platforms'] = {'win32-x64': {'archive': WINDOWS_ARCHIVE, 'sha256': hashlib.sha256(windows).hexdigest(),
                                            'url': 'https://github.com/electron/electron/releases/download/v45.4.1/' + WINDOWS_ARCHIVE}}

@@ -39,7 +39,7 @@ The menu bar shows one row per subprocess. The renderer is labeled 「角色」,
 | `runtime.python` | 「后台」 reports missing agentd. | Character display |
 | `web-ui` | The main window opens the fallback page Startup Preparation Failed: the interface component can't be used (`web-ui <reason>`), download the full installer again; the menu bar shows Config error: with the same sentence. | Only the menu bar; neither the character nor the background service starts. |
 
-The host restarts crashed subprocesses with backoff and marks them as failed after five crashes in 300 seconds. Renderer exit code 78 (package and program version mismatch) or 69 (GPU unavailable) goes directly to the failed state.
+The host restarts crashed subprocesses with backoff. After five crashes in 300 seconds it marks them as failed and starts them again every 60 seconds. Renderer exit code 78 (package and program version mismatch) or 69 (GPU unavailable) goes directly to the failed state.
 
 ## 4. Run components independently
 

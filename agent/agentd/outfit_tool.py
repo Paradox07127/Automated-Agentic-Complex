@@ -35,12 +35,6 @@ def imported(package):
     return [a["id"] for a in pack["appearances"] if a.get("kind") == "imported"]
 
 
-def named_files(value):
-    if isinstance(value, list): return set().union(*map(named_files, value))
-    if not isinstance(value, dict): return set()
-    return set().union({value["file"]} if isinstance(value.get("file"), str) else set(), *map(named_files, value.values()))
-
-
 def inside(folder, name):
     try: return folder / relative(name)
     except PackageError as error: fail("unsupported_mod", "%s: %r" % (error, name))
@@ -85,8 +79,9 @@ def finish(d, package):
 
 def unimport(package, appearances):
     compose = content_module("outfit_compose")
+    from package_format import file_names
     d, stage = documents(package), package.overlay
-    before = named_files([d.source, d.graph])
+    before = set(file_names([d.source, d.graph]))
     settings = d.settings
     for appearance in appearances:
         geometry = {p["id"]: [g["mesh"] for g in p.get("geometry") or []] for p in d.graph["passes"]}
@@ -95,7 +90,7 @@ def unimport(package, appearances):
         inside(stage, "provenance/outfit-" + appearance + ".json").unlink(missing_ok=True)
         if emptied: inside(stage, d.settings_name).unlink(missing_ok=True); settings = None
     if settings is not None: write_json(inside(stage, d.settings_name), settings)
-    for name in before - named_files([d.source, d.graph]): inside(stage, name).unlink(missing_ok=True)
+    for name in before - set(file_names([d.source, d.graph])): inside(stage, name).unlink(missing_ok=True)
     finish(d, package)
 
 
@@ -107,8 +102,9 @@ def strip(package, output, appearances):
 
 def graft(package, donor, overlay, appearances):
     compose = content_module("outfit_compose")
+    from package_format import file_names
     d, old = documents(package), documents(donor)
-    before = named_files([d.source, d.graph])
+    before = set(file_names([d.source, d.graph]))
     settings = d.settings
     for appearance in appearances:
         settings = compose.graft_appearance(d.source, d.graph, d.palette, d.pack, (old.source, old.graph, old.palette, old.pack), appearance,
@@ -117,7 +113,7 @@ def graft(package, donor, overlay, appearances):
         inside(overlay, report).parent.mkdir(parents=True, exist_ok=True)
         inside(overlay, report).write_bytes((donor.root / relative(report)).read_bytes())
     if settings is not None: write_json(inside(overlay, d.settings_name), settings)
-    for name in named_files([d.source, d.graph]) - before:
+    for name in set(file_names([d.source, d.graph])) - before:
         if not (package.root / relative(name)).is_file():
             inside(overlay, name).parent.mkdir(parents=True, exist_ok=True); inside(overlay, name).write_bytes((donor.root / name).read_bytes())
     finish(d, package)

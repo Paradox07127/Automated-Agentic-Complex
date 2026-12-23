@@ -1,10 +1,7 @@
-"""keys_v2 reads codec 1 (LZFSE) EFKEY002 through the decoder library motion_import/native builds, named by AAC_LZFSE_LIB."""
+"""keys_v2 reads codec 1 (LZFSE) EFKEY002 through native_library's decoder."""
 import base64
-import os
 from pathlib import Path
-import subprocess
 import sys
-import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -13,7 +10,6 @@ CHARACTERS = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(CHARACTERS))
 from agentic_complex_build import keys_v2
 
-NATIVE = CHARACTERS / 'agentic_complex_build/motion_import/native'
 # keys_v2.encode(*clip(curves, frames), lzfse=True) through macOS libcompression: the small one is an LZVN block, the
 # large one an LZFSE (bvx2) block.
 VECTORS = {
@@ -49,34 +45,10 @@ def clip(curves, frames):
     return keys_v2.MAGIC1 + b''.join(keys), dict(frame_rate=rate, length=float(t[-1]), curves=table)
 
 
-def build_library(directory):
-    """The decoder library built into directory with the platform's build script."""
-    if sys.platform == 'win32':
-        library = directory / 'lzfse-decode.dll'
-        command = ['cmd', '/d', '/c', 'call', str(NATIVE / 'build_lzfse.bat'), str(library)]
-    else:
-        library = directory / 'liblzfse-decode.dylib'
-        command = ['bash', str(NATIVE / 'build_lzfse.sh'), str(library)]
-    built = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding='utf-8', errors='replace')
-    if built.returncode: raise AssertionError('building the LZFSE decoder failed: ' + built.stdout + built.stderr)
-    return library
-
-
 class Codec1Tests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        # Windows keeps a loaded DLL from being deleted.
-        cls.scratch = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-        cls.library = build_library(Path(cls.scratch.name))
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.scratch.cleanup()
-
     def setUp(self):
         # No libcompression, as on Windows.
-        for context in (patch.object(keys_v2, '_LIB', None), patch.dict(os.environ, AAC_LZFSE_LIB=str(self.library))):
-            context.start(); self.addCleanup(context.stop)
+        context = patch.object(keys_v2, '_LIB', None); context.start(); self.addCleanup(context.stop)
 
     def test_codec_1_decodes_to_the_efkey001_keys(self):
         for shape, text in VECTORS.items():

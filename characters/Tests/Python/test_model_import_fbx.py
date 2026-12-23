@@ -10,6 +10,7 @@ from test_model_import import CLOTH
 from test_model_import_formats import figure
 from test_model_import_images import tga
 from agentic_complex_build.model_import import fbx, formats
+from agentic_complex_build.motion_import import fbx as motion
 
 PHONG, NOT_DRAWN = 'ShadingModel: "phong"\n', (('TransparentColor', 1, 1, 1), ('TransparencyFactor', 1))
 BOX = 'Vertices: *24 {\na: -5,-5,-5,-5,-5,5,-5,5,-5,-5,5,5,5,-5,-5,5,-5,5,5,5,-5,5,5,5\n}\nPolygonVertexIndex: *24 {\na: 0,1,3,-3,4,6,7,-6,0,4,5,-2,2,3,7,-7,0,2,6,-5,1,5,7,-4\n}\n'
@@ -77,6 +78,17 @@ class Fbx(unittest.TestCase):
 
     def test_too_much_output_is_refused_before_it_is_read(self):
         with mock.patch.object(fbx, 'MAX_OUTPUT', 1000), self.assertRaisesRegex(ValueError, '^unsupported_model:too_large:output$'):self.read(figure())
+
+    def test_a_take_moves_the_bones_it_names(self):
+        second, moved = 46186158000, 100
+        objects = (f'AnimationStack: 800, "AnimStack::Hop", "" {{\nProperties70: {{\nP: "LocalStart", "KTime", "Time", "",0\nP: "LocalStop", "KTime", "Time", "",{second}\n}}\n}}\nAnimationLayer: 801, "AnimLayer::", "" {{\n}}\n'
+                   f'AnimationCurveNode: 802, "AnimCurveNode::T", "" {{\n{values([("d|X", 0.), ("d|Y", 0.), ("d|Z", 0.)])}}}\n'
+                   f'AnimationCurve: 803, "AnimCurve::", "" {{\nKeyVer: 4008\nKeyTime: *2 {{\na: 0,{second}\n}}\nKeyValueFloat: *2 {{\na: 0,{moved}\n}}\nKeyAttrFlags: *1 {{\na: 24836\n}}\nKeyAttrDataFloat: *4 {{\na: 0,0,0,0\n}}\nKeyAttrRefCount: *1 {{\na: 2\n}}\n}}\n')
+        links = [(801, 800), (802, 801), (802, 100, 'Lcl Translation'), (803, 802, 'd|X')]; edit = [('mixamorig:Spine', 'mixamorig:Neck')]; path = self.folder/'动作.fbx'
+        path.write_bytes(changed(objects=objects, links=links, edit=edit)); self.assertEqual([(t['name'], t['frames']) for t in motion.probe(path)['takes']], [('Hop', 31)])
+        take = motion.load(path); self.assertEqual((take.takes, len(take.xyz)), (1, 31)); np.testing.assert_allclose(take.xyz[-1, :, 0]-take.xyz[0, :, 0], moved, atol=1e-6)
+        path.write_bytes(changed(edit=edit))
+        with self.assertRaisesRegex(ValueError, '^no_animation$'):motion.load(path)
 
 
 if __name__ == '__main__':

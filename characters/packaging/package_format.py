@@ -11,6 +11,7 @@ writer packs and private/renderer/windows/package_format.h for the C++ reader:
   --check-header <path>   exit 1 when <path> differs from the generated header
 """
 import argparse
+import json
 from pathlib import Path
 import re
 import struct
@@ -243,6 +244,29 @@ def file_names(value):
         for child in value.values():yield from file_names(child)
     elif isinstance(value, list):
         for child in value:yield from file_names(child)
+
+
+def package_files(root, manifest):
+    """The names an extracted package at root reaches from its character.json and manifest, its bundle.json: each "file" of a
+    reached document, from the package root, and each blob a reached frame table names. ValueError for a missing document and
+    for a clip without its own keys."""
+    runtime = {'character.json'}; queue = [json.loads((root/'character.json').read_bytes()), manifest]
+    frames = {e[VULKAN[0]]['file'] for e in manifest['characters'] if VULKAN[0] in e}
+    while queue:
+        for name in file_names(queue.pop()):
+            # character.json's render.native_bundle: manifest stands for it.
+            if name == 'bundle.json' or name in runtime:continue
+            runtime.add(name)
+            if name.endswith('.json'):
+                if not (root/name).is_file():raise ValueError('reference names no package entry: '+name)
+                queue.append(doc := json.loads((root/name).read_bytes()))
+                # The renderer reads each clip's own keys: another clip naming the same entry does not stand for them.
+                if isinstance(doc, dict) and str(doc.get('schema')).startswith('metal-actor-clip-'):
+                    required = [doc.get('keys')]+([doc['base'].get('keys'), doc['base'].get('bones')] if 'base' in doc else [])
+                    if not all(isinstance(r, dict) and isinstance(r.get('file'), str) for r in required):
+                        raise ValueError('actor clip names no keys or base keys/bones: '+name)
+            elif name in frames:runtime.update(blob_names((root/name).read_bytes()))
+    return runtime
 
 
 def enumerator(name):return 'k'+''.join(p[:1].upper()+p[1:] for p in name.split('_'))

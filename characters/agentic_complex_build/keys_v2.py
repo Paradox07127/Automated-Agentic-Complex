@@ -10,14 +10,11 @@ EFKEY002, little endian:
     f32 tangent[count-1], the EFKEY001 tangents of each segment, which else are its slope
 
 Codec 1 is written with macOS libcompression and read on every platform with the vendored LZFSE decoder
-(motion_import/native/lzfse) as a shared library: the one AAC_LZFSE_LIB names (the app's), else dev_library().
+(motion_import/native/lzfse) as a shared library: the one AAC_LZFSE_LIB names (the app's), else native_library's build.
 """
 import ctypes
 import functools
-import os
-from pathlib import Path
 import struct
-import sys
 
 import numpy as np
 
@@ -34,13 +31,6 @@ CONST, UNIFORM, SPARSE, EXPLICIT = range(4)
 TANGENTS = 3
 RAW, LZFSE = 0, 1
 _LZFSE_ALGORITHM = 0x801
-NATIVE = Path(__file__).resolve().parent / 'motion_import' / 'native'
-# Hashed in this order; the build scripts are part of the library's identity.
-LZFSE_SOURCES = ('build_lzfse.sh', 'build_lzfse.bat', *('lzfse/' + name for name in (
-    'lzfse.h', 'lzfse_decode.c', 'lzfse_decode_base.c', 'lzfse_fse.c', 'lzfse_fse.h', 'lzfse_internal.h', 'lzfse_tunables.h',
-    'lzvn_decode_base.c', 'lzvn_decode_base.h')))
-# MSVC on Windows, clang on macOS: the systems' own toolchains.
-LZFSE_LIB = 'lzfse-decode.dll' if sys.platform == 'win32' else 'liblzfse-decode.dylib'
 
 
 def _libcompression():
@@ -79,16 +69,10 @@ def _lzfse_decoder(path):
     return function
 
 
-@functools.cache
-def dev_library():
-    return native_library.dev_library('lzfse', NATIVE, LZFSE_SOURCES, 'build_lzfse', LZFSE_LIB)
-
-
 def _lzfse_decode(data, capacity):
-    path = os.environ.get('AAC_LZFSE_LIB') or str(dev_library())
     source = ctypes.create_string_buffer(bytes(data), len(data))
     target = ctypes.create_string_buffer(capacity)
-    size = _lzfse_decoder(path)(target, capacity, source, len(data), None)
+    size = _lzfse_decoder(native_library.path('lzfse'))(target, capacity, source, len(data), None)
     return target.raw[:size]
 
 

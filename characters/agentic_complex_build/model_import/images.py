@@ -3,8 +3,6 @@ from concurrent.futures import ThreadPoolExecutor
 import ctypes
 import functools
 import os
-from pathlib import Path
-import sys
 import weakref
 
 import numpy as np
@@ -12,9 +10,6 @@ import numpy as np
 from .. import native_library
 from .model import bad_model
 
-NATIVE = Path(__file__).resolve().parent/'native'
-SOURCES = ('build.sh', 'build.bat', 'image.c', 'stb_image.h', 'bc7enc.c', 'bc7enc.h')
-LIBRARY = 'image-decode.dll' if sys.platform == 'win32' else 'libimage-decode.dylib'
 # The largest side a texture keeps: the game's own character textures are 2048 or less.
 MAX_SIDE = 2048
 # The most pixels all the pictures of a model may hold together: 64 of the largest.
@@ -28,7 +23,7 @@ HELD = []
 
 @functools.cache
 def library():
-    lib = ctypes.CDLL(os.environ.get('AAC_IMAGE_LIB') or str(native_library.dev_library('image-decode', NATIVE, SOURCES, 'build', LIBRARY)))
+    lib = ctypes.CDLL(native_library.path('image'))
     size = ctypes.POINTER(ctypes.c_int); lib.image_bc7.restype = lib.image_bc7_init.restype = None
     lib.image_info.argtypes = [ctypes.c_char_p, ctypes.c_int, size, size]
     lib.image_rgba.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_int, ctypes.c_int]

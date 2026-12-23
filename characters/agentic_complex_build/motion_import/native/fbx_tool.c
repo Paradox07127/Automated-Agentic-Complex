@@ -1,13 +1,21 @@
-/* fbx-model: the skinned meshes of an FBX file as a glTF document and its buffer, read with ufbx.
+/* fbx-tool: the animation takes and the skinned meshes of an FBX file, read with ufbx.
  *
- *   fbx-model <source> <document.json> <buffer.bin>
+ *   fbx-tool probe <source> <takes.json>
+ *   fbx-tool sample <source> <file> <take> <fps>
+ *   fbx-tool model <source> <document.json> <buffer.bin>
+ *   fbx-tool --version
  *
- * Metres, Y up, in the pose the nodes have in the file. What differs from glTF: images may be named by the file's own `uri`
+ * A failure prints {"error":reason,"detail":text} on stderr and exits 2. It exits 3 when stdin ends: its parent is gone.
+ *
+ * sample writes one JSON line {"takes":count,"nodes":[{"name","parent"}],"frames":F}, then (F + 1) x nodes x 12 little-endian
+ * float64, each matrix 3x4 row-major; matrix set 0 is the unevaluated scene, set k + 1 the take at time_begin + k / fps, the
+ * last set at time_end (take.frame_count). Axes and units are left as the file has them.
+ *
+ * model writes a glTF document and its buffer. Metres, Y up, in the pose the nodes have in the file. What differs from glTF: images may be named by the file's own `uri`
  * path; a skin's `space` is the column-major matrix from its mesh to the world in the bind pose; a material's `metalness`,
  * `roughness` and `opacity` are the images of maps of their own, the last of transparency where `inverse` is true, and `plain`
  * says it is of FBX's own shading model, which has no metalness or roughness; `glossy` says its roughness map holds glossiness.
  * What the file hides is left out, and the materials and images only it shows; `leftOut` lists, as code:name, what else is.
- * A failure prints {"error":reason,"detail":text} on stderr and exits 2. It exits 3 when stdin ends: its parent is gone.
  */
 #include "ufbx.h"
 
@@ -31,6 +39,8 @@
 #define MAX_VERTICES 4000000
 #define MAX_TRIANGLES 4000000
 #define MAX_OUTPUT ((size_t)1024 * 1024 * 1024)
+#define MAX_SAMPLES 4000000.0 /* frames x nodes, as the glTF importer */
+#define END_TOLERANCE 1e-3 /* frames, as take.END_TOLERANCE */
 
 typedef struct {
 	char *data;
@@ -632,44 +642,152 @@ static void *watch(void *unused)
 }
 #endif
 
-int main(int argc, char **argv)
+static ufbx_scene *load(const char *path, ufbx_load_opts *opts)
 {
 	struct stat info;
-	ufbx_load_opts opts = { 0 };
 	ufbx_error error;
+	ufbx_scene *scene;
+
+	if (stat(path, &info) != 0) fail("fbx", "cannot read the file");
+	if ((double)info.st_size > MAX_BYTES) fail("too_large", "file");
+	opts->temp_allocator.memory_limit = opts->result_allocator.memory_limit = MAX_MEMORY;
+	scene = ufbx_load_file(path, opts, &error);
+	if (!scene) fail(error.type == UFBX_ERROR_MEMORY_LIMIT ? "too_large" : "fbx", error.description.data);
+	return scene;
+}
+
+static FILE *create(const char *path)
+{
+	FILE *out = fopen(path, "wb");
+	if (!out) fail("write", "cannot open the output");
+	return out;
+}
+
+/* ufbx's front is the opposite of forward, so right x up = front in a right-handed file. */
+static int right_handed(ufbx_coordinate_axes axes)
+{
+	ufbx_coordinate_axis named[] = { axes.right, axes.up, axes.front };
+	ufbx_matrix frame = { 0 };
+	int i;
+	if (!ufbx_coordinate_axes_valid(axes)) return 0;
+	for (i = 0; i < 3; i++) frame.cols[i].v[named[i] / 2] = named[i] % 2 ? -1 : 1;
+	return ufbx_matrix_determinant(&frame) > 0;
+}
+
+/* A scene with a take, its geometry left out. */
+static ufbx_scene *load_motion(const char *path)
+{
+	ufbx_load_opts opts = { 0 };
+	ufbx_scene *scene;
+	opts.ignore_geometry = true;
+	opts.ignore_embedded = true;
+	scene = load(path, &opts);
+	if (!right_handed(scene->settings.axes)) fail("left_handed_axes", "");
+	if (!scene->anim_stacks.count) fail("no_animation", "");
+	return scene;
+}
+
+static double duration(const ufbx_anim_stack *stack)
+{
+	if (!isfinite(stack->time_begin) || !isfinite(stack->time_end) || stack->time_end < stack->time_begin) fail("fbx", "take time");
+	return stack->time_end - stack->time_begin;
+}
+
+static void probe(const char *path, const char *out_path)
+{
+	const ufbx_scene *scene = load_motion(path);
+	text takes = { 0 };
+	FILE *out = create(out_path);
+	size_t i;
+	for (i = 0; i < scene->anim_stacks.count; i++) {
+		add(&takes, "%s{\"name\":", i ? "," : "[");
+		add_string(&takes, scene->anim_stacks.data[i]->name);
+		add(&takes, ",\"duration\":%.17g}", duration(scene->anim_stacks.data[i]));
+	}
+	fprintf(out, "%s]", takes.data);
+	if (fclose(out) != 0) fail("write", "output");
+}
+
+static void write_places(FILE *out, const ufbx_scene *scene, ufbx_node **kept, size_t count)
+{
+	size_t k;
+	int i;
+	for (k = 0; k < count; k++) {
+		const ufbx_matrix *m = &scene->nodes.data[kept[k]->typed_id]->node_to_world;
+		double row[12];
+		for (i = 0; i < 12; i++) row[i] = m->v[i % 4 * 3 + i / 4];
+		if (fwrite(row, sizeof(row), 1, out) != 1) fail("write", "output");
+	}
+}
+
+static void sample(const char *path, const char *out_path, long take, double fps)
+{
+	ufbx_scene *scene = load_motion(path);
+	const ufbx_anim_stack *stack;
+	size_t count = 0, i, frames;
+	/* A node's number among the kept, by its index in the scene. */
+	int *number_of = room(scene->nodes.count, sizeof(int));
+	ufbx_node **kept = room(scene->nodes.count, sizeof(ufbx_node *));
+	ufbx_evaluate_opts opts = { 0 };
+	text head = { 0 };
+	double span;
+	FILE *out;
+
+	if (take < 0 || (size_t)take >= scene->anim_stacks.count) fail("take", "");
+	stack = scene->anim_stacks.data[take];
+	span = duration(stack) * fps - END_TOLERANCE;
+	for (i = 0; i < scene->nodes.count; i++) {
+		ufbx_node *node = scene->nodes.data[i];
+		number_of[i] = -1;
+		if (node->is_root || node->is_geometry_transform_helper || node->is_scale_helper) continue;
+		number_of[i] = (int)count;
+		kept[count++] = node;
+	}
+	if (!(span < MAX_SAMPLES)) fail("too_long", "");
+	frames = span > 0 ? (size_t)ceil(span) + 1 : 1;
+	if ((double)frames * (double)(count ? count : 1) > MAX_SAMPLES) fail("too_long", "");
+
+	add(&head, "{\"takes\":%zu,\"frames\":%zu,\"nodes\":[", scene->anim_stacks.count, frames);
+	for (i = 0; i < count; i++) {
+		const ufbx_node *parent = kept[i]->parent;
+		while (parent && number_of[parent->typed_id] < 0) parent = parent->parent;
+		add(&head, "%s{\"name\":", i ? "," : "");
+		add_string(&head, kept[i]->name);
+		add(&head, ",\"parent\":%d}", parent ? number_of[parent->typed_id] : -1);
+	}
+	out = create(out_path);
+	fprintf(out, "%s]}\n", head.data);
+	write_places(out, scene, kept, count);
+	opts.temp_allocator.memory_limit = opts.result_allocator.memory_limit = MAX_MEMORY;
+	for (i = 0; count && i < frames; i++) {
+		ufbx_error error;
+		ufbx_scene *state = ufbx_evaluate_scene(scene, stack->anim, i + 1 == frames ? stack->time_end : stack->time_begin + (double)i / fps, &opts, &error);
+		if (!state) fail("fbx", error.description.data);
+		write_places(out, state, kept, count);
+		ufbx_free_scene(state);
+	}
+	if (fclose(out) != 0) fail("write", "output");
+}
+
+static void model(const char *path, const char *document_path, const char *buffer_path)
+{
+	ufbx_load_opts opts = { 0 };
 	ufbx_scene *scene;
 	FILE *out;
 
-	if (argc != 4) {
-		fputs("usage: fbx-model <source> <document.json> <buffer.bin>\n", stderr);
-		return 1;
-	}
-	{
-#ifdef _WIN32
-		if (!_beginthreadex(NULL, 0, watch, NULL, 0, NULL)) fail("fbx", "thread");
-#else
-		pthread_t thread;
-		if (pthread_create(&thread, NULL, watch, NULL)) fail("fbx", "thread");
-#endif
-	}
-	if (stat(argv[1], &info) != 0) fail("fbx", "cannot read the file");
-	if ((double)info.st_size > MAX_BYTES) fail("too_large", "file");
-	opts.temp_allocator.memory_limit = opts.result_allocator.memory_limit = MAX_MEMORY;
 	opts.target_axes = ufbx_axes_right_handed_y_up;
 	opts.target_unit_meters = 1;
 	opts.space_conversion = UFBX_SPACE_CONVERSION_ADJUST_TRANSFORMS;
 	opts.clean_skin_weights = true;
 	opts.generate_missing_normals = true;
 	opts.use_blender_pbr_material = true;
-	scene = ufbx_load_file(argv[1], &opts, &error);
-	if (!scene) fail(error.type == UFBX_ERROR_MEMORY_LIMIT ? "too_large" : "fbx", error.description.data);
+	scene = load(path, &opts);
 	if (scene->nodes.count > MAX_NODES) fail("too_large", "nodes");
 	if (!scene->meshes.count) fail(scene->bones.count && scene->anim_stacks.count ? "motion" : "no_mesh", "");
 	if (!scene->skin_clusters.count) fail("no_skeleton", "");
 
-	bin = fopen(argv[3], "wb");
-	out = fopen(argv[2], "wb");
-	if (!bin || !out) fail("write", "cannot open the output");
+	bin = create(buffer_path);
+	out = create(document_path);
 	find_drawn(scene);
 	write_materials(scene);
 	write_nodes(scene);
@@ -691,5 +809,26 @@ int main(int argc, char **argv)
 	}
 	fprintf(out, ",\"bufferViews\":[%s],\"buffers\":[{\"byteLength\":%zu}]}", views.data ? views.data : "", written);
 	if (fclose(bin) != 0 || fclose(out) != 0) fail("write", "output");
+}
+
+static void start_watch(void)
+{
+#ifdef _WIN32
+	if (!_beginthreadex(NULL, 0, watch, NULL, 0, NULL)) fail("fbx", "thread");
+#else
+	pthread_t thread;
+	if (pthread_create(&thread, NULL, watch, NULL)) fail("fbx", "thread");
+#endif
+}
+
+int main(int argc, char **argv)
+{
+	const char *command = argc > 1 ? argv[1] : "";
+	if (argc == 2 && !strcmp(command, "--version")) return puts("{\"tool\":\"fbx-tool/1\"}") < 0;
+	start_watch();
+	if (argc == 4 && !strcmp(command, "probe")) probe(argv[2], argv[3]);
+	else if (argc == 6 && !strcmp(command, "sample")) sample(argv[2], argv[3], strtol(argv[4], NULL, 10), strtod(argv[5], NULL));
+	else if (argc == 5 && !strcmp(command, "model")) model(argv[2], argv[3], argv[4]);
+	else return fputs("usage: fbx-tool probe <source> <takes.json> | sample <source> <file> <take> <fps> | model <source> <document.json> <buffer.bin> | --version\n", stderr), 1;
 	return 0;
 }

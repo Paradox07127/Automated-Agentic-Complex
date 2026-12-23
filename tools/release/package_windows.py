@@ -3,7 +3,7 @@
 Velopack release of it.
 
 Takes the official Electron win32-x64 root, app/electron after `npm run build`, ac-helper.exe, private\\renderer\\windows\\build
-(efw.exe and its product .spv), fbx-motion.exe, music-decode.exe, lzfse-decode.dll, image-decode.dll, fbx-model.exe, the web build, the prepared harness
+(efw.exe and its product .spv), fbx-tool.exe, music-decode.exe, lzfse-decode.dll, image-decode.dll, the web build, the prepared harness
 runtime, a CPython 3.12 base prefix, vpk, the release profile and, optionally, the UI art (as release.py's ui_art: the pages' art and the
 exe's icon). The archives of the components the app leaves to download go to <output>/components/. `vpk pack` turns the
 directory into <output>/releases/ (Setup.exe, .nupkg, portable zip, feed files); no signing. Prints one JSON line, the receipt.
@@ -219,7 +219,7 @@ def check_runtime_python(python, imports, *sites):
 
 
 def stage(*, python, harness_runtime, web_dist, electron_runtime, electron_dir, helper, renderer,
-          fbx_tool, music_tool, lzfse_lib, image_lib, fbx_model_tool, output, build_version, vpk, profile, product_name=None, app_version=None,
+          fbx_tool, music_tool, lzfse_lib, image_lib, output, build_version, vpk, profile, product_name=None, app_version=None,
           ui_art=None, channel='stable', game_ui=None, props=None):
     """Write output/Agentic Complex/ and output/symbols/, vpk pack the first into output/releases/ and
     return the receipt: its path, file count, bytes, the fuses and the exe's resources read back per exe, the UI art shipped,
@@ -235,7 +235,7 @@ def stage(*, python, harness_runtime, web_dist, electron_runtime, electron_dir, 
     try:
         components, downloads = build_components.stage_components(component_stage, python=python,
             harness_runtime=harness_runtime, web_dist=web_dist, ui_art=ui_art, build_version=build_version,
-            fbx_tool=fbx_tool, music_tool=music_tool, lzfse_lib=lzfse_lib, image_lib=image_lib, fbx_model_tool=fbx_model_tool,
+            fbx_tool=fbx_tool, music_tool=music_tool, lzfse_lib=lzfse_lib, image_lib=image_lib,
             platform=PLATFORM, game_ui=game_ui, props=props)
         staged_python = component_stage / 'runtime.python/payload/python.exe'
         check_runtime_python(staged_python, RUNTIME_IMPORTS)
@@ -288,11 +288,10 @@ if __name__ == '__main__':
                       ('electron-runtime', 'electron_runtime.py: the unpacked root holding electron.exe'),
                       ('electron-dir', 'app/electron after npm run build'), ('helper', 'ac-helper.exe, HELPER_FILES beside it'),
                       ('renderer', 'private\\renderer\\windows\\build: efw.exe and its .spv'),
-                      ('fbx-tool', 'fbx-motion.exe'),
-                      ('music-tool', 'music-decode.exe, which characters\\agentic_complex_build\\motion_import\\native\\build_music.bat builds'),
-                      ('lzfse-lib', 'lzfse-decode.dll, which characters\\agentic_complex_build\\motion_import\\native\\build_lzfse.bat builds'),
-                      ('image-lib', 'image-decode.dll, which characters\\agentic_complex_build\\model_import\\native\\build.bat builds'),
-                      ('fbx-model-tool', 'fbx-model.exe, which characters\\agentic_complex_build\\model_import\\native\\build_fbx.bat builds'),
+                      ('fbx-tool', 'fbx-tool.exe, which characters\\agentic_complex_build\\motion_import\\native\\build.bat builds'),
+                      ('music-tool', 'music-decode.exe, built by the same script'),
+                      ('lzfse-lib', 'lzfse-decode.dll, built by the same script'),
+                      ('image-lib', 'image-decode.dll, built by the same script'),
                       ('vpk', "vpk.exe, Velopack's packer, at app/packaging/velopack.lock.json's version"),
                       ('output', 'A new directory; Agentic Complex\\ is written in it'),
                       ('profile', "The release config, as release.py's profile")]:

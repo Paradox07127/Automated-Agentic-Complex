@@ -3,10 +3,9 @@ so the app's content runtime can run them."""
 
 
 def pooled(mapping):
-    """Every clip a desktop pool, tier, activity, fidget, speech, click or reviewed library context draws."""
+    """Every clip a desktop pool, tier, activity or reviewed library context draws."""
     clips={p['clip']for e in list(mapping.get('events',{}).values())+mapping.get('idle_tiers',[])for p in e['pool']}
     clips|={c for moods in mapping.get('activities',{}).values()for pool in moods.values()for c in pool}
-    clips|=set(mapping.get('idle_fidget',{}).get('clips',[]))|set((mapping.get('speech_gestures')or{}).get('clips',[]))|set(mapping.get('click_reactions')or[])
     return clips|{c for c,r in mapping.get('motion_library',{}).items()if r.get('reviewed')and r.get('contexts')}
 
 

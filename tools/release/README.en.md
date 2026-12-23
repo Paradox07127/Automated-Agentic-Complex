@@ -46,7 +46,7 @@ On Windows pass `--python` with a CPython 3.12 `python.exe`; the default is macO
 ## Upgrading Electron
 
 1. Change `electron` in `app/electron/package.json` and its lockfile.
-2. In `app/packaging/electron-runtime.lock.json`, change `version` and the version in `archive`, `url` and `checksum_source`.
+2. In `app/packaging/electron-runtime.lock.json`, change `version` and the version in `archive` and `url`.
 3. Copy the hash of the `*electron-v<version>-darwin-arm64.zip` line of the new `SHASUMS256.txt` into `sha256`, and the hash of the `*electron-v<version>-win32-x64.zip` line with the new `archive` and `url` into `platforms.win32-x64`. Download both archives once, compute their SHA256 yourself, and commit only when both agree.
 4. Check both versions before rebuilding the shell.
 
@@ -126,8 +126,6 @@ The lock's top-level fields are the `darwin-arm64` entry; `platforms.win32-x64` 
 | `archive` | Asset file name, `electron-v<version>-<platform>.zip` |
 | `url` | Asset URL; only `https://github.com/electron/electron/releases/download/` is accepted |
 | `sha256` | SHA256 of the archive, copied from the release's `SHASUMS256.txt` |
-| `checksum_source` | The `SHASUMS256.txt` URL of the same release |
-| `license_file` | Electron's license at the archive root, next to `Electron.app` (on Windows next to `electron.exe`) |
 | `platforms` | `{"win32-x64": {"archive", "url", "sha256"}}`, with the same rules as the top-level fields |
 
 The upgrade steps are in [development and releases · upgrading Electron](#upgrading-electron).
@@ -200,4 +198,4 @@ Setup installs for the current user and defaults to `%LOCALAPPDATA%\AgenticCompl
 
 - Root: `Agentic Complex.exe` (the renamed `electron.exe` without `resources\default_app.asar`; `flip_fuses.mjs` flips the fuses in the exe itself), Electron's DLLs and resources. It is the only exe a user should start, so `bin\` holds the two the shell starts: `ac-helper.exe` with the two speech DLLs it loads, and `efw.exe` with the `*.spv` files it reads from its own directory. `resources\` holds `app\`, `AppIcon.png` (the icon a portable copy registers for its notifications), `parent_watch.py`, `distribution.json`, `composition.lock.json` and `components\<id>\`. Manifests and the composition lock use platform `windows-x64`.
 - `runtime.python`: the build host's CPython 3.12 base prefix (without `Scripts`, `Doc`, `include`, `libs`, `Tools`, `Lib\test` and the original `Lib\site-packages`). The prepared locked packages go into `Lib\site-packages`, so `pywin32.pth` takes effect. The entry point is `python.exe` with no shell wrapper; the shell passes `-I -B`. Once the components are staged, packaging runs it with only `SYSTEMROOT` set, also with `voice.gsv`'s site packages, and an import failure or a prefix or `sys.path` outside the directory is an error.
-- The `harness.pi` entry point is `node\node.exe`; the agentd component's `fbx_tool` is `tools\fbx-motion.exe`.
+- The `harness.pi` entry point is `node\node.exe`; the agentd component's `fbx_tool` is `tools\fbx-tool.exe`.

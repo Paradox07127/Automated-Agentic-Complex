@@ -83,7 +83,7 @@ def stub_app(root, fingerprint=F, hello=True, reap=True, sockets=True):
     write(service / 'content/content_root_stub.py', '')
     write(service / 'content/container.py', (ROOT / 'characters/packaging/container.py').read_text(encoding='utf-8'))
     write(service / 'agentd/character_library_stub.py', '')
-    write(service / 'tools/fbx-motion', '#!/bin/sh\necho \'{"tool":"fbx-motion/1","ufbx":"0.23.1"}\'\n', 0o755)
+    write(service / 'tools/fbx-tool', '#!/bin/sh\nexit 0\n', 0o755)
     write(components / 'runtime.python/payload/bin/agentic-complex-python', f'#!/bin/sh\nexec "{sys.executable}" -I -B "$@"\n', 0o755)
     (components / 'runtime.python/payload/bin/python').symlink_to('agentic-complex-python')
     write(components / 'web-ui/payload/ui/main.html', '<html></html>')

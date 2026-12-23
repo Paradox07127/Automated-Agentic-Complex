@@ -14,20 +14,18 @@
 
 ## 原生包打包
 
-`characters/packaging/native_bundle.py` 按显式绑定 SHA 的输入新建一个包目录，`characters/packaging/pack_v2.py convert` 把它转成角色包文件（每个角色一个 `.acchar`：不压缩的 zip，条目名可读）。它原样复制表现文档（`presentation.json`）、actor archive、draw 清单、programs 和 payload。生成的光照/HDRI 描述文件会改写路径，SHA 随之级联变化。打包和校验不启动 Metal、不联网、不启动宿主。
+`characters/packaging/pack_v2.py convert` 把构建工具写出的包目录转成角色包文件（每个角色一个 `.acchar`：不压缩的 zip，条目名可读）；`characters/packaging/native_bundle.py` 在转换前校验这个目录、删掉没有用到的文件，也校验解开的包。两者都不启动 Metal、不联网、不启动宿主。
 
 在 `characters/` 目录下运行：
 
 ```sh
-python3 packaging/native_bundle.py build --recipe RECIPE.json --output NEW_DIRECTORY
-python3 packaging/native_bundle.py verify NEW_DIRECTORY --deny-external-reads
+python3 packaging/native_bundle.py verify DIRECTORY
 ```
 
 - 包根的 `bundle.json` 里，角色的条目只用 `{"file": ...}` 指向它的文档（`presentation`、`actor_archive`、`source`、`library`、`graph`、`lighting`，可选 `library_ssaa1` 和 `vulkan_frame`），没有 `sha256`、`byte_count`、`files`。表现文档 `presentation.json` 在包根，它的行（`render`、`animation.palette_contract`、`animation.data`、`interaction.data`）也只用 `file`，写从包根起的条目名（如 `animation/actions.json`）：读者按条目名打开，检查它的 JSON 和字段；加载包时不算哈希。文档之间不用 SHA-256 互相绑定（frame graph 不带 `manifest_sha256`，表现文档不带 source 身份）；文档按名字查找而找不到时报错，错误里写明文档和名字。
 - 动作 clip 的文件是 `actor/clips/<动作名>.{json,keys,oracle}`，表情 clip 是 `animation/facial-clips/<timeline>.<name>.json`（没有 timeline 时 `<name>.json`）。名字必须匹配 `^[A-Za-z0-9_.-]{1,120}$`，同一目录里不分大小写不重名；写入时不满足就报 `unsafe_clip_name` 或 `clip_name_collision`。
-- `verify` 和 `prune` 接受解开的包（包根有 `character.json`，引用写从包根起的条目名）或 `build` 写出的 bundle 目录。有打包文件没有任何运行时文档引用到时，`verify` 报错；导入报告 `provenance/*.json`（服装、VMD、动作导入）按名字被读取，算作引用到。它还检查默认外观下默认动作完全备好；调用方用 `required` 传入其他外观时，这些外观也要备好：换装工具传入武器开关的两个外观。包里没有 coverage 收据。改包的工具在重新列出文件之前调用 `prune`：它删掉没有运行时文档引用到的文件和因此变空的目录。
-- frame graph 不是 `neutral_package.emit_metal` 的写法时，`build` 拒绝；Windows 打包器按这种写法把它拆成中性包。改 frame graph 的工具用 `write_neutral` 按这种写法写回。包里不带中性包。
-- 条目还可以有 `vulkan_frame`：Windows 渲染器的帧表 `vulkan/frame.bin`（magic `EFWVKP01`，程序是游戏原版 SPIR-V），放在包里，`vulkan/` 下的其余数据（`actor`、`materials`、`shaders` 等）按名字存放，程序按名字指向，不以 SHA-256 为键；格式定义在 `characters/packaging/package_format.py`。`build` 不写它。条目有它时，`verify` 要求帧表的 magic 和版本是 `package_format.MAGIC`、`VERSION`，表头记的长度与文件相符、各表都在文件内，每条 blob 记录的名字通过 `blob_name_ok` 并指向角色目录里一个列出的文件。blob 记录只有名字和大小，没有 SHA-256；大小由 Windows 渲染器加载时检查。`write_neutral` 会去掉 `vulkan_frame`，因为帧表是从旧 graph 建的。
+- `verify` 和 `prune` 接受解开的包（包根有 `character.json`，引用写从包根起的条目名）或 bundle 目录（引用从文档所在目录起，写了 `sha256` 的会核对）。有打包文件没有任何运行时文档引用到时，`verify` 报错；导入报告 `provenance/*.json`（服装、VMD、动作导入）按名字被读取，算作引用到。它还检查默认外观下默认动作完全备好。包里没有 coverage 收据。改包的工具在重新列出文件之前调用 `prune`：它删掉没有运行时文档引用到的文件和因此变空的目录。
+- 条目还可以有 `vulkan_frame`：Windows 渲染器的帧表 `vulkan/frame.bin`（magic `EFWVKP01`，程序是游戏原版 SPIR-V），放在包里，`vulkan/` 下的其余数据（`actor`、`materials`、`shaders` 等）按名字存放，程序按名字指向，不以 SHA-256 为键；格式定义在 `characters/packaging/package_format.py`。条目有它时，`verify` 要求帧表的 magic 和版本是 `package_format.MAGIC`、`VERSION`，表头记的长度与文件相符、各表都在文件内，每条 blob 记录的名字通过 `blob_name_ok` 并指向角色目录里一个列出的文件。blob 记录只有名字和大小，没有 SHA-256；大小由 Windows 渲染器加载时检查。
 
 ## 动作生成服务
 

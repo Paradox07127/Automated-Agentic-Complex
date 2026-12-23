@@ -84,7 +84,7 @@ uv pip install --python .local/venvs/pipeline/bin/python3 \
 6. 都不是时按后缀：`.vmd`、`.bvh`、`.glb`/`.gltf`、`.vrma`、`.fbx`、`.zip`。
 
 - 能导入的是 `vmd`、`bvh`、`gltf`、`vrma`、`fbx`、`generated`。
-- `fbx` 由 `AAC_FBX_TOOL` 指的 `fbx-motion` 工具读，没有时报 `unsupported_format: fbx_tool_missing`。App 自带这个工具；离线用时可用 `characters/agentic_complex_build/motion_import/native/build.sh <输出路径>` 编出来。
+- `fbx` 由 `fbx-tool` 读。App 自带这个工具；在源码目录里第一次用到时，由 `characters/agentic_complex_build/motion_import/native/` 的 `build.sh` 或 `build.bat` 编出来（macOS 要有 clang，Windows 要有带 C++ x64 工具的 Visual Studio）。
 - `zip` 只认出、不导入（报 `unsupported_format: zip`）。App 侧由 `agent/agentd/motion/zip_import.py` 展开 ZIP。
 - `generated` 是角色自己生成并播放过的一段动作：`EFGEN001`、u32 小端长度 n、n 字节的 UTF-8 clip 文档（`metal-actor-clip-v1`），后接它的 EFKEY001 关键帧。曲线已在角色原生骨架上，原样装进动作表（`retarget: "generated"`），clip 的 `curve_provenance.kind` 保持生成动作的种类，编排按它认作「生成」。「角色 › 动作 › 生成」收藏的动作由 agentd 的 `POST /motions/library/<id>/table` 写成这种文件再导入。
 - VMD 由 `import_vmd.import_motion` 重定向（`retarget: "mmd-vmd"`）。其他格式先读成规范关节上的 `MotionTake`，重采样到 30 fps，再由 `motion_import/bake.py` 按骨骼方向烘到角色原生骨架（`retarget: "humanoid-bone-direction"`）。
@@ -136,7 +136,7 @@ uv pip install --python .local/venvs/pipeline/bin/python3 \
 
 ### 音乐同步
 
-- `--bgm` 解码为双声道 48 kHz 16 位 PCM：macOS 用系统的 `/usr/bin/afconvert`；Windows 用 `AAC_MUSIC_TOOL` 指的 `music-decode.exe`（系统的 Media Foundation），App 自带它，离线用时可用 `characters/agentic_complex_build/motion_import/native/build_music.bat <输出 exe>` 编出来。Media Foundation 不读 AIFF，Windows 上 `.aif`/`.aiff`（PCM，或未压缩的 AIFF-C `NONE`/`sowt`）先在 Python 里转成 WAV；Windows N 版要先装 Media Feature Pack。默认从动作的 `--start` 位置截取音乐；`--bgm-start` 单独指定音轨起点（动作第 0 帧对应源音频的这一秒；负数时音乐先补这么多秒静音）。音轨截到动作长度，不够的部分补静音，补齐的帧数记进报告。
+- `--bgm` 解码为双声道 48 kHz 16 位 PCM：macOS 用系统的 `/usr/bin/afconvert`；Windows 用 `music-decode.exe`（系统的 Media Foundation），来历同 `fbx-tool`。Media Foundation 不读 AIFF，Windows 上 `.aif`/`.aiff`（PCM，或未压缩的 AIFF-C `NONE`/`sowt`）先在 Python 里转成 WAV；Windows N 版要先装 Media Feature Pack。默认从动作的 `--start` 位置截取音乐；`--bgm-start` 单独指定音轨起点（动作第 0 帧对应源音频的这一秒；负数时音乐先补这么多秒静音）。音轨截到动作长度，不够的部分补静音，补齐的帧数记进报告。
 - 音乐在这次动作的第一个真实 Metal 提交帧确认后开始。动画时间跟随 `AVAudioPlayerNode` 消费的源采样位置；角色画面隐藏或暂停时两者一起冻结，恢复后继续。循环播放时音轨从零开始；动作被替换或停止时旧音轨停下。
 - 这个时钟表示源音频的渲染进度；显示器呈现、音频设备和扬声器各有延迟。回执里的 `max_animation_clock_drift_s` 不是声学或端到端的同步精度。
 
@@ -154,6 +154,6 @@ uv pip install --python .local/venvs/pipeline/bin/python3 \
 - 不导入灯光和 PMX 模型，不做完整的 MMD 物理。
 - 竖版取景沿用角色原来的构图，大幅横移或伸展可能超出画框。
 
-## 结构与校验
+## 结构
 
-导入结果 `endfield-motion-import/v1` 的结构与校验在 `motion_import/take.py`。
+导入结果 `endfield-motion-import/v1` 的结构在 `motion_import/take.py`。

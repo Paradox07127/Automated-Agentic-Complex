@@ -291,22 +291,6 @@ def move_clips(work, fit, before, contacts):
     work.write(name, manifest); work.write(manifest['rig']['file'], dict(work.rig, nodes=fit.rest)); return out
 
 
-def reached(root):
-    found, queue = set(), ['character.json']
-    while queue:
-        name = queue.pop()
-        if name in found:continue
-        found.add(name)
-        if name.endswith('.json') and not name.startswith('persona/'):
-            doc = read_json(root/name)
-            if name == 'character.json':doc = doc['components']; bundle = doc['render']['native_bundle']['file']
-            # The bundle's files inventory lists the base's entries, the dropped ones too.
-            elif name == bundle:doc.pop('files', None)
-            queue += package_format.file_names(doc)
-        elif name.endswith('frame.bin'):queue += package_format.blob_names((root/name).read_bytes())
-    return found
-
-
 def write(base, model, character, name, card, out, version='1.0.0', tell=lambda stage: None):
     """Write the package of `model` from the Package `base` to the file `out`; returns the report: what each piece was taken for, and why."""
     tell('textures'); chains.grow(model); decisions = parts.decide(model)
@@ -356,7 +340,9 @@ def write(base, model, character, name, card, out, version='1.0.0', tell=lambda 
                           (work.native_name, work.native), ('character.json', definition), ('persona/card.json', dict(card, name=name)),
                           ('persona/lore.json', dict(budget_tokens=0, entries=[]))):
             work.write(path, doc)
-        tell('package'); entries = {n: p if (p := work.stage/n).is_file() else (work.root/n).read_bytes() for n in reached(work.root)}; container.write(out, entries)
+        # The bundle's files inventory lists the base's entries, the dropped ones too.
+        tell('package'); named = package_format.package_files(work.root, {k: v for k, v in work.native.items() if k != 'files'})
+        container.write(out, {n: p if (p := work.stage/n).is_file() else (work.root/n).read_bytes() for n in {work.native_name, *named}})
     return dict(scale=round(float(fit.scale), 4), left_out=model.left_out, license=model.info.license,
                 parts=[dict(name=p.name, kind=p.kind, material=model.materials[p.material].name, triangles=int(sum(m.sum() for _, m, _ in p.pieces))) for p in chosen],
                 pieces=[dict(mesh=model.meshes[d.mesh].name, reason=d.reason) for d in decisions])

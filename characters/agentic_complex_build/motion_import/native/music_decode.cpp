@@ -236,7 +236,7 @@ int wmain(int argc, wchar_t **argv) {
 		return 1;
 	}
 	uint64_t end = keep > UINT64_MAX - first ? UINT64_MAX : first + keep;
-	// A Windows N edition without the Media Feature Pack has no mfplat.dll. build_music.bat delay-loads both DLLs, so that
+	// A Windows N edition without the Media Feature Pack has no mfplat.dll. build.bat delay-loads both DLLs, so that
 	// this is the message instead of a loader failure.
 	if (!LoadLibraryExW(L"mfplat.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32) ||
 	    !LoadLibraryExW(L"mfreadwrite.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32))

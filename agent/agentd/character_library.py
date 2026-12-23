@@ -1058,7 +1058,6 @@ def reapply(target, base, previous, work):
             failures += [(record, "publish_failed: %s" % plain_text(str(error))) for record in applied]
     for (kind, record), reason in failures:
         print("%s: %s import %s not carried over: %s" % (base.id, kind, record if kind == "outfit" else record["title"], reason), file=sys.stderr)
-    if indexes["motion"]: motion_tool.motion_import(".take").check_index(indexes["motion"])
     target._record_lost(base.id, indexes, failures)
     return failures
 

@@ -221,6 +221,21 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual(motion("list")["motions"], [])
 
     @needs_numpy
+    def test_a_dance_whose_entry_is_broken_hides_no_other_and_is_kept(self):
+        import motion_tool
+        library, motion = self.installed()
+        broken, other = (motion("import", "--source", self.vmd(seconds=n, name=name))["action"]["id"] for n, name in ((1, "one.vmd"), (2, "two.vmd")))
+        index = library.root / "mmd-library/index.json"
+        doc = json.loads(index.read_bytes()); entry = next(e for e in doc["entries"] if e["id"] == broken)
+        del entry["failures"]; index.write_text(json.dumps(doc), encoding="utf-8")
+        self.assertEqual([e["id"] for e in self.success(tool_command("motion_tool.py", "mmd-list", "--library", library.root))["entries"]], [other])
+        self.assertEqual(motion("mmd-sync")["removed"], [])
+        motion("remove", "--action", other)
+        self.assertEqual(set(motion_tool.mmd_rows(library.package("fixture"))), {broken})
+        self.assertEqual(json.loads(index.read_bytes())["unread"], [entry])
+        self.assertTrue((library.root / "mmd-library/sources" / entry["source"]["file"]).is_file())
+
+    @needs_numpy
     def test_a_dance_another_character_brought_is_deleted_before_this_one_has_it(self):
         import motion_tool
         library, motion = self.installed(others=["second"])

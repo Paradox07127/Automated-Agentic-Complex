@@ -9,7 +9,6 @@ import contextlib
 import datetime
 import filecmp
 import functools
-import hashlib
 import importlib
 import json
 import math
@@ -23,16 +22,13 @@ import sys
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
 from character_library import Library, PackageError, read_json, write_json
-from infra.platform import FBX_TOOL, LZFSE_LIB, MUSIC_TOOL, lock_file, plain_path
+from infra.platform import lock_file, plain_path
 from motion.zip_import import AUDIO, Failure, classify, extract, fail, placed, walk
 
 # The host refuses a character with more action rows, or more motion media tracks, than these.
 HOST_ROWS = 192
 HOST_TRACKS = 128
 SOURCE_REASONS = ("unsupported_format", "bad_source", "bad_vmd", "no_animation", "unmapped_skeleton", "too_long")
-FBX_BUILD = ("fbx-motion", "fbx-motion", ("build.sh", "fbx_motion.c", "ufbx.c", "ufbx.h"))
-MUSIC_BUILD = ("music-decode", "music-decode.exe", ("build_music.bat", "music_decode.cpp"))
-FBX_MODEL_TOOL, IMAGE_LIB = FBX_TOOL.replace("motion", "model"), LZFSE_LIB.replace("lzfse", "image")
 VMD_STAGES = (("read", .05), ("sample", .05), ("retarget", .35), ("write", .3), ("publish", .25))
 TAKE_STAGES = (("read", .05), ("retarget", .45), ("write", .3), ("publish", .2))
 MEDIA_STAGES = (("read", .05), ("write", .6), ("publish", .35))
@@ -58,26 +54,14 @@ class Progress:
         print(json.dumps(line), flush=True)
 
 
-def dev_tool(characters, build):
-    directory, executable, sources = build
-    sha = hashlib.sha256()
-    for name in sources: sha.update((characters / "agentic_complex_build/motion_import/native" / name).read_bytes())
-    return characters / ".build" / directory / sha.hexdigest()[:16] / executable
-
-
 @functools.cache
 def importer():
     content, characters = AGENTD.parent / "content", AGENTD.parents[1] / "characters"
     packaged = (content / "import_vmd.py").is_file()
-    if packaged:
-        names = dict(AAC_FBX_TOOL=FBX_TOOL, AAC_MUSIC_TOOL=MUSIC_TOOL, AAC_LZFSE_LIB=LZFSE_LIB, AAC_IMAGE_LIB=IMAGE_LIB,
-                     AAC_FBX_MODEL_TOOL=FBX_MODEL_TOOL)
-        tools = {key: AGENTD.parent / "tools" / name for key, name in names.items() if name}
-    else:
-        tools = dict(AAC_FBX_TOOL=dev_tool(characters, FBX_BUILD))
-        if MUSIC_TOOL: tools["AAC_MUSIC_TOOL"] = dev_tool(characters, MUSIC_BUILD)
-    for key, path in tools.items(): os.environ.setdefault(key, str(path))
     sys.path[:0] = [str(AGENTD.parent), str(content)] if packaged else [str(characters)]
+    if packaged:
+        for variable, name, _ in importlib.import_module("content.native_library").TARGETS.values():
+            os.environ.setdefault(variable, str(AGENTD.parent / "tools" / name))
     return "content" if packaged else "agentic_complex_build"
 
 
@@ -235,7 +219,8 @@ def music_changed(report, entry):
 
 
 VMD_INPUTS = ("source", "morph", "camera")
-TAKE_INPUTS = ("format", "source", "camera", "take")
+TAKE_INPUTS = ("format", "source", "take")
+MMD_FIELDS = {"id", "title", "duration_s", "created_at", "removed_at", *VMD_INPUTS, "bgm", "foot_lock", "has_face", "project", "failures"}
 
 
 def inputs_of(entry, keys):
@@ -245,10 +230,13 @@ def inputs_of(entry, keys):
 
 
 def load_mmd(library):
+    """The library's index; `unread` holds the rows that lack a field, which no command shows, changes or drops."""
     path = library.root / "mmd-library/index.json"
-    take = motion_import(".take")
-    doc = read_json(path) if path.exists() else dict(schema=take.MMD_SCHEMA, entries=[])
-    take.check_mmd_index(doc)
+    doc = read_json(path) if path.exists() else dict(schema=motion_import(".take").MMD_SCHEMA, entries=[])
+    rows = doc["entries"] + doc.get("unread", [])
+    readable = lambda row: isinstance(row, dict) and MMD_FIELDS <= row.keys()
+    doc["entries"], doc["unread"] = [row for row in rows if readable(row)], [row for row in rows if not readable(row)]
+    if doc["unread"]: print("mmd-library: %d entries cannot be read" % len(doc["unread"]), file=sys.stderr)
     return doc
 
 
@@ -261,6 +249,8 @@ def save_mmd(library, doc):
     folder = library.root / "mmd-library"
     sources = folder / "sources"; sources.mkdir(parents=True, exist_ok=True)
     write_json(folder / "index.json", doc)
+    # Nobody knows which files an unread row keeps.
+    if doc["unread"]: return
     live = {entry[key]["file"] for entry in doc["entries"] if entry["removed_at"] is None
             for key in (*VMD_INPUTS, "bgm") if entry[key] is not None}
     for path in sources.iterdir():
@@ -370,7 +360,7 @@ def mmd_sync(args):
             result = dict(ok=True, character=package.id, version=package.version, baked=[], renamed=[], music=[], removed=[], failed=[])
             live = {entry["id"] for entry in doc["entries"] if entry["removed_at"] is None}
             named = {entry["id"] for entry in doc["entries"]}
-            work = [(entry["id"], entry) for entry in doc["entries"]] + [(action, None) for action in rows if action not in named]
+            work = [(entry["id"], entry) for entry in doc["entries"]] + [(action, None) for action in rows if action not in named and not doc["unread"]]
             total = len(work)
             bar = Progress(total=total, done=0); bar.show("read", 0)
             for n, (action, entry) in enumerate(work, 1):
@@ -487,7 +477,7 @@ def run(args):
                     music_source = sources / keep(bgm, sources)
                     kept_music = music_source if fresh else None
             else:
-                given = dict(format=fmt, source=name(body), camera=name(camera), take=0,
+                given = dict(format=fmt, source=name(body), take=0,
                              bgm=(name(bgm), bgm_start) if bgm else None, foot_lock=True)
                 if any(e["removed_at"] is None and e["action"] in present and inputs_of(e, TAKE_INPUTS) == given for e in imports["imports"]):
                     fail("already_imported", "%s already has an import of %s" % (package.id, body.name))
@@ -513,7 +503,7 @@ def run(args):
                 record = dict(action=parts["action"]["id"], clip=parts["action"]["clip"], format=parts["format"], title=title,
                               source=kept(body), take=0, foot_lock=True,
                               bgm=dict(kept(bgm), offset_s=bgm_start) if bgm else None,
-                              camera=kept(camera), zip=kept(args.source) if zipped else None, morphs_mapped=[], morphs_unmapped=[],
+                              zip=kept(args.source) if zipped else None,
                               created_at=created, removed_at=None)
             if fmt == "vmd":
                 # mmd-sync removes an imported row no library entry names, so the entry is saved before the row is published.
@@ -536,7 +526,7 @@ def run(args):
             shutil.rmtree(stage, ignore_errors=True)
             shutil.rmtree(unpacked, ignore_errors=True); shutil.rmtree(glb, ignore_errors=True)
         if fmt != "vmd":
-            imports["imports"].append(record); take.check_index(imports); write_json(sources / "imports.json", imports)
+            imports["imports"].append(record); write_json(sources / "imports.json", imports)
     progress("publish", 1)
     return take.build_result(character=package.id, version=package.version, created_at=created,
                              **dict(parts, warnings=parts["warnings"] + ignored))
@@ -587,7 +577,7 @@ def mmd_media(args):
 
 def reclaim(sources, imports):
     live = {entry[key]["file"] for entry in imports["imports"] if entry["removed_at"] is None
-            for key in ("source", "bgm", "camera", "zip") if entry[key] is not None}
+            for key in ("source", "bgm", "zip") if entry[key] is not None}
     for path in sources.iterdir():
         if path.is_file() and path.name != "imports.json" and path.name not in live: path.unlink()
 
@@ -627,7 +617,7 @@ def edit(args):
             imports = read_json(index)
             for entry in imports["imports"]:
                 if entry["action"] == args.action and entry["removed_at"] is None: change(entry, title)
-            motion_import(".take").check_index(imports); write_json(index, imports)
+            write_json(index, imports)
             if remove: reclaim(index.parent, imports)
     return result(title)
 

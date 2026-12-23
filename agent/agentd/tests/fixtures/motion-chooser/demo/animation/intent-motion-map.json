@@ -35,5 +35,5 @@
   ],
   "motion_library": {},
   "activities": {},
-  "speech_gestures": {"clips": [], "interval_seconds": [180, 360]}
+  "speech_gestures": {"interval_seconds": [180, 360]}
 }

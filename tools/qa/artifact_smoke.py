@@ -205,7 +205,7 @@ def smoke(app, fingerprint, package=None, port=PORT, label=None, status_s=90, he
         result['support_dir'] = str(support)
         settings = build_config(app, support, port, package)
         error = content_import_error(settings) or probe_error(
-            'fbx-motion --version', [str(Path(settings['agentd_dir']).parent / 'tools/fbx-motion'), '--version'], 30)
+            'fbx-tool --version', [str(Path(settings['agentd_dir']).parent / 'tools/fbx-tool'), '--version'], 30)
         if error: raise SmokeFailure(error)
         config = support / 'config.json'
         config.write_text(json.dumps(settings, indent=2) + '\n', encoding='utf-8')

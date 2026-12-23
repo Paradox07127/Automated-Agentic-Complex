@@ -1,9 +1,7 @@
 """Split a Metal frame graph into the neutral scene, the Metal product data (smaa-* and other product passes, their targets,
-textures and samplers, and which fused adapter rewrites uber-post) and the build record, which keeps the key order and
-positions the byte-identical emit needs; emit_metal puts them back.
+textures and samplers, and which fused adapter rewrites uber-post).
 """
 import copy
-import json
 
 FRAME_SCHEMA = 'metal-frame-graph-v1'
 COORDINATES = 'unity-reversed-z-msl-boundary'
@@ -16,14 +14,14 @@ PRODUCT_KINDS = {'premultiply_alpha', 'coverage_rgb', 'max_edges', 'unpremultipl
 
 SCENE_TOP = ('manifest_sha256', 'width', 'height', 'targets', 'textures', 'semantic_textures', 'sampler_overrides', 'passes', 'frame_inputs')
 METAL_TOP = ('output', 'output_semantic', 'spatial_antialiasing', 'aa_product_profile')
-RECORD_TOP = ('full_frame_ready', 'product_look')
-RULE_TOP = ('schema', 'source_coordinate_policy', 'presentation_additive')
 PASS_KEYS = {'id', 'phase', 'kind', 'colors', 'depth', 'stencil', 'reads', 'draws', 'geometry', 'front_facing', 'viewport', 'texture_bindings',
              'sampler_overrides', 'fullscreen'}
 FULLSCREEN_KEYS = ('stages', 'resources', 'native_state')
 ADAPTER_KEYS = ('vertex_adapter', 'fragment_adapter')
 SCENE_FRAME = ('visible_draws', 'overrides', 'state_overrides')
-RECORD_FRAME = ('capture_sha256', 'frame_index', 'time_seconds', 'current_previous_validated', 'producer_mode')
+# Keys of the graph that neither part keeps.
+OTHER_TOP = ('full_frame_ready', 'product_look', 'schema', 'source_coordinate_policy', 'presentation_additive')
+OTHER_FRAME = ('capture_sha256', 'frame_index', 'time_seconds', 'current_previous_validated', 'producer_mode')
 
 
 def need(ok, message):
@@ -35,7 +33,6 @@ def known(d, keys, where):
     need(not extra, 'unknown %s key(s) %s' % (where, ', '.join(extra)))
 
 
-def dumps(graph):return json.dumps(graph, indent=2)+'\n'
 def attachment(target, load):return dict(target=target, load=load, store='store', clear=[0, 0, 0, 0])
 
 
@@ -50,27 +47,18 @@ def post_output(product):
     return (product.get('spatial_antialiasing') or {}).get('input') or product['output']
 
 
-def place(base, items, positions, where):
-    """Inserts items at their recorded final indices into base."""
-    need(len(items) == len(positions), '%s: %d items, %d positions' % (where, len(items), len(positions)))
-    out = list(base)
-    for i, item in sorted(zip(positions, items), key=lambda x:x[0]):
-        need(i <= len(out), '%s position %d beyond %d' % (where, i, len(out))); out.insert(i, item)
-    return out
-
-
 def split(graph):
     g = copy.deepcopy(graph)
-    known(g, SCENE_TOP+METAL_TOP+RECORD_TOP+RULE_TOP, 'top-level')
-    known(g['frame_inputs'], SCENE_FRAME+RECORD_FRAME, 'frame_inputs')
+    known(g, SCENE_TOP+METAL_TOP+OTHER_TOP, 'top-level')
+    known(g['frame_inputs'], SCENE_FRAME+OTHER_FRAME, 'frame_inputs')
     need(g['schema'] == FRAME_SCHEMA, 'schema %s is not %s' % (g['schema'], FRAME_SCHEMA))
     need(g.get('source_coordinate_policy') == COORDINATES, 'source_coordinate_policy %s is not %s' % (g.get('source_coordinate_policy'), COORDINATES))
     for p in g['passes']:
         known(p, PASS_KEYS, 'pass %s' % p['id'])
         for f in p.get('fullscreen') or []:known(f, FULLSCREEN_KEYS+ADAPTER_KEYS, 'fullscreen in pass %s' % p['id'])
     product = {k: g[k] for k in METAL_TOP if k in g}
-    fused = None; scene_passes = []; product_passes = []; pass_positions = []
-    for i, p in enumerate(g['passes']):
+    fused = None; scene_passes = []; product_passes = []
+    for p in g['passes']:
         is_product = p['phase'].startswith('smaa-') or p['kind'] in PRODUCT_KINDS
         for f in p.get('fullscreen') or []:
             order = list(f)
@@ -79,7 +67,7 @@ def split(graph):
             need(f.pop('vertex_adapter', None) == expected, 'pass %s: vertex_adapter differs from the rule (%s)' % (p['id'], expected))
         if is_product:
             need(not any('fragment_adapter' in f for f in p.get('fullscreen') or []), 'product pass %s has a fragment adapter' % p['id'])
-            product_passes.append(p); pass_positions.append(i); continue
+            product_passes.append(p); continue
         if any('fragment_adapter' in f for f in p.get('fullscreen') or []):
             need(fused is None and p['phase'] == 'uber-post' and len(p['fullscreen']) == 1, 'fragment adapter outside the one uber-post: %s' % p['id'])
             fused = unfuse(g, p, post_output(product))
@@ -110,12 +98,7 @@ def split(graph):
                  textures=[t for t in g['textures'] if t['id'] in product_textures], passes=product_passes,
                  sampler_overrides={k: v for k, v in samplers.items() if product_sampler(k)})
     if fused:metal['fused_post'] = fused
-    record = dict({k: g[k] for k in RECORD_TOP if k in g}, frame_inputs={k: fi[k] for k in fi if k in RECORD_FRAME},
-                  key_order=dict(graph=list(g), frame_inputs=list(fi)),
-                  positions=dict(targets=[i for i, t in enumerate(g['targets']) if t['id'] in product_targets],
-                                 textures=[i for i, t in enumerate(g['textures']) if t['id'] in product_textures], passes=pass_positions,
-                                 sampler_overrides=[i for i, k in enumerate(samplers) if product_sampler(k)]))
-    return scene, metal, record
+    return scene, metal
 
 
 def unfuse(g, uber, post):
@@ -132,35 +115,3 @@ def unfuse(g, uber, post):
     else:need(len(colors) == 1 and 'presentation_additive' not in g, 'fused uber-post without the add adapter writes %d colors' % len(colors))
     uber['colors'] = [dict(colors[0], target=POST_GAMMA)]
     return fused
-
-
-def emit_metal(scene, metal, record):
-    s, m, r = copy.deepcopy(scene), copy.deepcopy(metal), copy.deepcopy(record); positions = r['positions']
-    for p, is_product in [(p, False) for p in s['passes']]+[(p, True) for p in m['passes']]:
-        adapter = vertex_adapter(p, is_product)
-        for f in p.get('fullscreen') or []:
-            if adapter:f['vertex_adapter'] = adapter
-    targets = s['targets']; values = {}
-    fused = m.get('fused_post')
-    if fused:
-        ubers = [p for p in s['passes'] if p['phase'] == 'uber-post']
-        need(len(ubers) == 1 and len(ubers[0]['colors']) == 1 and len(ubers[0]['fullscreen']) == 1, 'fused rewrite needs one single-color uber-post')
-        uber = ubers[0]; f = uber['fullscreen'][0]
-        targets = [t for t in targets if t['id'] != uber['colors'][0]['target']]
-        uber['colors'][0]['target'] = post_output(m); f['fragment_adapter'] = fused['fragment_adapter']
-        additive = fused.get('presentation_additive')
-        need((fused['fragment_adapter'] == FUSED_ADD) == (additive is not None), 'fused adapter %s and presentation_additive disagree' % fused['fragment_adapter'])
-        if additive:
-            uber['colors'].append(attachment(additive, 'dontCare')); blend = f['native_state']['blend']; blend['rtBlend1'] = dict(blend['rtBlend0'])
-            values['presentation_additive'] = additive
-    samplers = place(list(s['sampler_overrides'].items()), list(m['sampler_overrides'].items()), positions['sampler_overrides'], 'sampler_overrides')
-    values.update({k: s[k] for k in SCENE_TOP if k in s}, schema=FRAME_SCHEMA, source_coordinate_policy=COORDINATES,
-                  **{k: m[k] for k in METAL_TOP if k in m}, **{k: r[k] for k in RECORD_TOP if k in r},
-                  targets=place(targets, m['targets'], positions['targets'], 'targets'),
-                  textures=place(s['textures'], m['textures'], positions['textures'], 'textures'),
-                  passes=place(s['passes'], m['passes'], positions['passes'], 'passes'), sampler_overrides=dict(samplers))
-    frame = dict(s['frame_inputs'], **r['frame_inputs']); order = r['key_order']
-    need(set(order['frame_inputs']) == set(frame), 'frame_inputs keys %s differ from the recorded order' % sorted(set(order['frame_inputs']) ^ set(frame)))
-    values['frame_inputs'] = {k: frame[k] for k in order['frame_inputs']}
-    need(set(order['graph']) == set(values), 'graph keys %s differ from the recorded order' % sorted(set(order['graph']) ^ set(values)))
-    return {k: values[k] for k in order['graph']}

@@ -1,41 +1,24 @@
-"""Read an FBX file into a Model, through the fbx-model tool (ufbx) native/ builds."""
+"""Read an FBX file into a Model, through fbx-tool."""
 import functools
 import json
-import os
 from pathlib import Path
-import subprocess
-import sys
 import tempfile
 import weakref
 
 import numpy as np
 
-from .. import native_library
+from ..motion_import.fbx import run
 from . import glb, images
 from .model import bad_model, check
 
-NATIVE = Path(__file__).resolve().parent/'native'
-SOURCES = ('build_fbx.sh', 'build_fbx.bat', 'fbx_model.c', '../../motion_import/native/ufbx.c', '../../motion_import/native/ufbx.h')
-TOOL = 'fbx-model.exe' if sys.platform == 'win32' else 'fbx-model'
-TIMEOUT_S = 120
 # The most bytes the tool writes, its own MAX_OUTPUT.
 MAX_OUTPUT = 1024**3
-
-
-def tool():return os.environ.get('AAC_FBX_MODEL_TOOL') or str(native_library.dev_library('fbx-model', NATIVE, SOURCES, 'build_fbx', TOOL))
 
 
 def document(data):
     with tempfile.TemporaryDirectory(prefix='fbx-model-') as folder:
         given, out, blob = (Path(folder)/n for n in ('model.fbx', 'model.json', 'model.bin')); given.write_bytes(data)
-        # The tool ends when its stdin does: with this process, however that ends.
-        with subprocess.Popen([tool(), str(given), str(out), str(blob)], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) as run:
-            try:run.wait(TIMEOUT_S)
-            except subprocess.TimeoutExpired as e:raise bad_model('timeout', 'fbx') from e
-            finally:run.kill()
-            said = run.stderr.read().decode('utf-8', 'replace').strip()
-        if run.returncode == 2:error = json.loads(said.splitlines()[-1]); raise bad_model(error['error'], error['detail'])
-        if run.returncode:raise bad_model('fbx', f'exit {run.returncode}')
+        run(bad_model, 'model', given, out, blob)
         if out.stat().st_size+blob.stat().st_size > MAX_OUTPUT:raise bad_model('too_large', 'output')
         return {'json': json.loads(out.read_bytes()), 'buffers': [blob.read_bytes()]}
 

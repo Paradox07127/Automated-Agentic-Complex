@@ -25,9 +25,6 @@ import time
 USER_MACHINE = "the user's computer" if sys.platform == "win32" else "the user's Mac"
 OS_NAME = "windows" if sys.platform == "win32" else "macos"
 SHORTCUT_MODIFIER = "ctrl" if sys.platform == "win32" else "cmd"
-FBX_TOOL = "fbx-motion.exe" if sys.platform == "win32" else "fbx-motion"
-MUSIC_TOOL = "music-decode.exe" if sys.platform == "win32" else None
-LZFSE_LIB = "lzfse-decode.dll" if sys.platform == "win32" else "liblzfse-decode.dylib"
 AC_POWER_TTL = 60.0  # seconds
 COMPONENT_PLATFORM = {("darwin", "arm64"): "macos-arm64", ("win32", "amd64"): "windows-x64",
                       ("win32", "x86_64"): "windows-x64"}.get((sys.platform, platform.machine().lower()))

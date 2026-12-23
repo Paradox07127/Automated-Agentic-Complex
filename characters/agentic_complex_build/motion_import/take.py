@@ -1,4 +1,4 @@
-"""The in-memory take every format loader produces, its resampling, and the import result, report and index documents."""
+"""The in-memory take every format loader produces, its resampling, and the import result and report documents."""
 from dataclasses import dataclass, field, replace
 import math
 from pathlib import Path
@@ -10,6 +10,7 @@ from ..mmd import rotation
 
 RESULT_SCHEMA = 'endfield-motion-import/v1'
 INDEX_SCHEMA = 'endfield-motion-imports/v2'
+MMD_SCHEMA = 'endfield-mmd-library/v2'
 FORMATS = ('vmd', 'bvh', 'gltf', 'vrma', 'fbx', 'zip', 'generated')
 FPS = 30
 MAX_SECONDS = 360
@@ -107,14 +108,10 @@ def audio_track(music_info, identity):
             'length_s': music_info['frames'] / music_info['sample_rate'], 'rate': 1.0}
 
 
-def _playback(tracks):
-    return {'speeds': [1], 'loop': False} if tracks['audio'] else {'speeds': [0.5, 1, 2], 'loop': False}
-
-
 def report_document(*, character, format, action, source, tracks, warnings):
     """The package's provenance report: the import result without ok, version and created_at."""
     return {'schema': RESULT_SCHEMA, 'character': character, 'format': format, 'action': action, 'source': source,
-            'tracks': tracks, 'playback': _playback(tracks), 'warnings': warnings}
+            'tracks': tracks, 'warnings': warnings}
 
 
 def read_report(path):
@@ -132,67 +129,8 @@ def read_report(path):
         warnings=doc.get('warnings', []))
 
 
-def build_result(*, character, version, created_at, format, action, source, tracks, warnings):
-    return {'schema': RESULT_SCHEMA, 'ok': True, 'character': character, 'version': version, 'format': format,
-            'action': action, 'source': source, 'tracks': tracks, 'playback': _playback(tracks),
-            'warnings': warnings, 'created_at': created_at}
+def build_result(*, version, created_at, **report):
+    return {**report_document(**report), 'ok': True, 'version': version, 'created_at': created_at}
 
 
-def _string(x): return isinstance(x, str)
-def _optional_string(x): return x is None or isinstance(x, str)
 def is_int(x): return isinstance(x, int) and not isinstance(x, bool)
-def _number(x): return isinstance(x, (int, float)) and not isinstance(x, bool)
-def _bool(x): return isinstance(x, bool)
-def _object(x): return isinstance(x, dict)
-def _optional_object(x): return x is None or isinstance(x, dict)
-def _strings(x): return isinstance(x, list) and all(map(_string, x))
-
-
-def _check(kind, path, doc, spec):
-    """doc has spec's keys, each passing its test, and any others; the error names the first key that does not."""
-    if not isinstance(doc, dict): raise ValueError('invalid_%s: %s' % (kind, path or 'document'))
-    for key in spec:
-        if key not in doc or not spec[key](doc[key]):
-            raise ValueError('invalid_%s: %s' % (kind, path + '.' + key if path else key))
-
-
-# take and foot_lock with the kept files are the parameters motion_tool compares to find a re-import.
-_ENTRY = dict(action=_optional_string, clip=_optional_string, format=lambda x: x in FORMATS, title=_string, source=_object,
-              take=is_int, foot_lock=_bool, bgm=_optional_object, camera=_optional_object, zip=_optional_object,
-              morphs_mapped=_strings, morphs_unmapped=_strings, created_at=_string, removed_at=_optional_string)
-# file: the kept copy's name in the import folder; name: the user's file name.
-_FILES = dict(source=dict(file=_string, name=_optional_string),
-              bgm=dict(file=_string, name=_string, offset_s=lambda x: x is None or _number(x)),
-              camera=dict(file=_string, name=_string),
-              zip=dict(file=_string, name=_string))
-
-
-def check_index(doc):
-    _check('index', '', doc, dict(imports=lambda x: isinstance(x, list)))
-    for n, entry in enumerate(doc['imports']):
-        path = 'imports[%d]' % n
-        _check('index', path, entry, _ENTRY)
-        for key, spec in _FILES.items():
-            if entry[key] is not None: _check('index', path + '.' + key, entry[key], spec)
-
-
-MMD_SCHEMA = 'endfield-mmd-library/v2'
-_MMD_FILE = dict(file=_string, name=_string)
-_MMD_FILES = dict(source=_MMD_FILE, morph=_MMD_FILE, camera=_MMD_FILE,
-                  bgm=dict(_MMD_FILE, offset_s=lambda x: x is None or _number(x)))
-_PROJECT = dict(title=_string, role=_optional_string, place_frame=lambda x: x is None or is_int(x))
-
-
-def check_mmd_index(doc):
-    _check('index', '', doc, dict(entries=lambda x: isinstance(x, list)))
-    spec = dict(id=_string, title=_string, duration_s=_number, created_at=_string, removed_at=_optional_string,
-                source=_object, morph=_optional_object, camera=_optional_object, bgm=_optional_object, foot_lock=_bool,
-                has_face=_bool, project=_optional_object, failures=_object)
-    for n, entry in enumerate(doc['entries']):
-        path = 'entries[%d]' % n
-        _check('index', path, entry, spec)
-        for key, fields in _MMD_FILES.items():
-            if entry[key] is not None: _check('index', path + '.' + key, entry[key], fields)
-        if entry['project'] is not None: _check('index', path + '.project', entry['project'], _PROJECT)
-        for character, failure in entry['failures'].items():
-            _check('index', path + '.failures.' + character, failure, dict(reason=_string, detail=_string, package_key=_string))

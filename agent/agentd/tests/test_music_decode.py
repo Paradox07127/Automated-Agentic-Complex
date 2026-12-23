@@ -1,13 +1,10 @@
 """Imported music as prepare_music cuts it, through this platform's decoder (macOS afconvert, Windows music-decode)."""
 import math
-import os
 from pathlib import Path
 import struct
-import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 import wave
 
 AGENTD = Path(__file__).resolve().parents[1]
@@ -16,19 +13,6 @@ sys.path[:0] = [str(AGENTD), str(REPO / "characters/packaging"), str(REPO / "cha
 from agentic_complex_build.import_vmd import prepare_music
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures/music"
-NATIVE = REPO / "characters/agentic_complex_build/motion_import/native"
-
-
-def music_tool():
-    """motion_tool's dev music-decode.exe, built with build_music.bat when it is not there yet."""
-    import motion_tool
-    tool = motion_tool.dev_tool(REPO / "characters", motion_tool.MUSIC_BUILD)
-    if not tool.is_file():
-        tool.parent.mkdir(parents=True, exist_ok=True)
-        built = subprocess.run(["cmd", "/d", "/c", "call", str(NATIVE / "build_music.bat"), str(tool)],
-                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
-        if built.returncode: raise AssertionError("build_music.bat failed: " + built.stdout + built.stderr)
-    return tool
 
 
 def extended(rate):
@@ -67,8 +51,6 @@ class PrepareMusicTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        if sys.platform == "win32":
-            patch = mock.patch.dict(os.environ, AAC_MUSIC_TOOL=str(music_tool())); patch.start(); self.addCleanup(patch.stop)
 
     def check(self, source, mono=False):
         output = self.root / (source.name + ".out.wav")

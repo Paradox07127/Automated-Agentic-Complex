@@ -25,10 +25,8 @@ from package_format import text  # noqa: E402
 
 EXTENSION = '.acchar'
 HASHED = re.compile(r'(source/Files|vulkan/blobs|programs/artifacts|graph/(Objects|ProductObjects|AAObjects))/[^/]+')
-# Entries no runtime reader opens: build sources, evidence and records (presentation rows name the interaction records).
-DROPPED = re.compile(r'interaction/physics-source/.*|provenance/(edit-[^/]*|layout-rename|sit-reroot|weapon-graft)\.json|lighting/environment/evidence/.*'
-                     r'|interaction/(source-motion-index|source-motion-provenance|original-ui-motion-material|source-ui-migration-receipt'
-                     r'|source-state-transitions|social-motion-families|source-cg-inspection|weapon-state-timing|finite-step-provenance)\.json')
+# Entries no runtime reader opens.
+DROPPED = re.compile(r'lighting/environment/evidence/.*')
 # Payloads besides the hash-named ones that a reference may share with another (naming-design section 5).
 SHARED = re.compile(r'(interaction/entities/[^/]+/)?actor/clips/[^/]+\.keys|lighting/environment/cube\.bc6h')
 PROGRAM_MANIFEST = re.compile(r'programs/manifest[^/]*\.json')
@@ -190,10 +188,6 @@ class Conversion:
                 if doc == 'bundle.json' and path[:1] == ('files',): continue
                 if len(path) > 1 and path[0] == 'programs' and (doc, path[1]) in undrawn:
                     artifacts.add(self.resolve(doc, path, row)); continue
-                if any(p == 'previous_probe_resource' for p in path[:-1]): continue
-                if path and path[-1] == 'previous_probe_resource':
-                    # An old probe's bytes, read by nothing (the build's graph stage leaves it out of the graph).
-                    self.cut.append((doc, path)); continue
                 target = self.resolve(doc, path, row)
                 if target is None and path and path[-1] == 'native_clip':
                     # A copy of the archive's clip row, taken before that clip was rebuilt: the clip of that name.

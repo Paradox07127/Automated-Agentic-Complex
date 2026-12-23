@@ -109,11 +109,10 @@ class PackageWindowsTests(unittest.TestCase):
         # run.bat's build directory: the QA build efw-qa.exe and the objects beside efw.exe and its .spv stay out of the release.
         for name in ('efw.exe', 'efw-qa.exe', 'depth_copy.spv', 'premultiply_alpha.spv', 'main.obj', 'product.txt'):
             (self.renderer / name).write_text('renderer ' + name, encoding='utf-8')
-        self.fbx_tool = self.root / 'fbx-motion.exe'; self.fbx_tool.write_text('fbx', encoding='utf-8')
+        self.fbx_tool = self.root / 'fbx-tool.exe'; self.fbx_tool.write_text('fbx', encoding='utf-8')
         self.music_tool = self.root / 'music-decode.exe'; self.music_tool.write_text('music', encoding='utf-8')
         self.lzfse_lib = self.root / 'lzfse-decode.dll'; self.lzfse_lib.write_text('lzfse', encoding='utf-8')
         self.image_lib = self.root / 'image-decode.dll'; self.image_lib.write_text('image', encoding='utf-8')
-        self.fbx_model_tool = self.root / 'fbx-model.exe'; self.fbx_model_tool.write_text('fbx model', encoding='utf-8')
         self.renderer_licenses = {name: self.root / name for name in package_windows.RENDERER_LICENSES}
         for name, path in self.renderer_licenses.items(): path.write_text('license ' + name, encoding='utf-8')
         self.output = self.root / 'pack out'
@@ -125,7 +124,7 @@ class PackageWindowsTests(unittest.TestCase):
         args = dict(python=self.python, harness_runtime=self.prepared,
                     web_dist=self.web, electron_runtime=self.electron_runtime, electron_dir=self.electron_dir,
                     helper=self.helper, renderer=self.renderer, fbx_tool=self.fbx_tool, music_tool=self.music_tool,
-                    lzfse_lib=self.lzfse_lib, image_lib=self.image_lib, fbx_model_tool=self.fbx_model_tool, output=self.output,
+                    lzfse_lib=self.lzfse_lib, image_lib=self.image_lib, output=self.output,
                     build_version='20261121.1', vpk=self.root / 'vpk/vpk.exe', profile=self.profile,
                     product_name=None, app_version=None)
         args.update(changes)
@@ -155,7 +154,7 @@ class PackageWindowsTests(unittest.TestCase):
                      'bin/sherpa-onnx-c-api.dll', 'bin/onnxruntime.dll', 'bin/silero_vad.onnx', 'resources/app/dist/native/preview.node',
                      'resources/app/node_modules/velopack/lib/native/velopack_nodeffi_win_x64_msvc.node',
                      'resources/components/agentd/payload/browser/native_host.py',
-                     *('resources/components/agentd/payload/tools/' + tool for tool in ('music-decode.exe', 'image-decode.dll', 'fbx-model.exe'))):
+                     *('resources/components/agentd/payload/tools/' + tool for tool in ('music-decode.exe', 'image-decode.dll', 'fbx-tool.exe'))):
             self.assertTrue((package / name).is_file(), name)
         self.assertEqual([p.relative_to(self.output).as_posix() for p in self.output.rglob('*.pdb')], ['symbols/efw.pdb'])
 

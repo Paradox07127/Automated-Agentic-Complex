@@ -1,7 +1,7 @@
 # lzfse (decoder only)
 
-The LZFSE decoder of the reference implementation. `../build_lzfse.sh` (macOS, `liblzfse-decode.dylib`) and
-`../build_lzfse.bat` (Windows, `lzfse-decode.dll`) build it into the shared library `keys_v2.decode` loads, through
+The LZFSE decoder of the reference implementation. `../build.sh lzfse` (macOS, `liblzfse-decode.dylib`) and
+`../build.bat lzfse` (Windows, `lzfse-decode.dll`) build it into the shared library `keys_v2.decode` loads, through
 the path in `AAC_LZFSE_LIB`, to read the codec 1 EFKEY002 key payloads macOS libcompression (`COMPRESSION_LZFSE`) writes.
 
 - Source: https://github.com/lzfse/lzfse
