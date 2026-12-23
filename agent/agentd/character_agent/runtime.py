@@ -404,6 +404,7 @@ class PersonalAgentRuntime:
         item_seq = 0
         items = {}
         published = {}
+        restarted = set()  # item ids a runner started over
         plan_revision, plan_seq = 0, None
         # While the plan shown is task_plan's: its title and {output path: step status}, which the writes and checks advance.
         plan_title, plan_outputs = '', {}
@@ -777,6 +778,12 @@ class PersonalAgentRuntime:
                         items[event['item_id']] = {'item_id': event['item_id'], 'run_id': run_id, 'seq': item_seq,
                             'kind': event.get('kind', 'other'), 'phase': None, 'name': None, 'summary': None,
                             'parent_item_id': None, 'text': bytearray()}
+                    elif event.get('type') == 'item' and event['status'] == 'started' and items[event['item_id']]['text']:
+                        # A runner starts an item over when a retried model call says something else: its text is the
+                        # retry's, which the line gets from the final text, after the words it already said.
+                        items[event['item_id']]['text'] = bytearray()
+                        published.pop(event['item_id'], None)
+                        restarted.add(event['item_id'])
                     item = items[event['item_id']]
                     item['status'] = event['status']
                     for key in ('phase', 'name', 'parent_item_id'):
@@ -854,7 +861,8 @@ class PersonalAgentRuntime:
                         # Only a tool call ends it; a child item's or a loose delta does not.
                         with self._lock:
                             active["answering"] = True
-                    if answer is not None and owner.get('phase') in ('final', 'commentary') and not owner.get('parent_item_id'):
+                    if answer is not None and owner.get('phase') in ('final', 'commentary') and not owner.get('parent_item_id') \
+                            and event.get('item_id') not in restarted:
                         answer.delta(event.get('text') or '', event.get('item_id'), owner['phase'] == 'final')
                     if first:
                         self._emit(run_id, "first_token", model_wait_ms=round((first_at - requested_at) * 1000),

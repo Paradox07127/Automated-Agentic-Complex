@@ -825,6 +825,37 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual((reply.text, spoken, mouth.history[-1][1]['content']), (clean, clean, clean))
         self.assertNotIn('browser-complete', json.dumps(self.events))
 
+    def test_an_item_started_over_keeps_the_retry_s_words_and_the_line_says_them_once(self):
+        from character_agent.presentation import StreamedReply
+        def event(kind, item, status, text=None):
+            return {'type': kind, 'item_id': item, 'kind': 'assistant_text', 'phase': 'final', 'status': status,
+                    **({'text': text} if text is not None else {})}
+        def text_item(item, *texts):  # each text after the first starts the item over, as pi_runner's retry does
+            for text in texts:
+                yield event('item', item, 'started'); yield event('text_delta', item, 'delta', text)
+            yield event('item', item, 'completed')
+        # (items before, the failed call's words, the retry's, what the line says)
+        for before, failed, answer, spoken in (((), '甲乙', '丁戊', '甲乙\n\n丁戊'),
+                                               ((('i0', 'Before'),), 'bad', 'Good', 'Before\n\nbad\n\nGood')):
+            with self.subTest(answer=answer):
+                final = ''.join(text for _, text in before) + answer
+                def script(session, prompt, options):
+                    for item, text in before:
+                        yield from text_item(item, text)
+                    yield from text_item('i1', failed, answer)
+                    yield {'type': 'result', 'success': True, 'final_text': final, 'text': final}
+                self.script = script
+                mouth = SimpleNamespace(history=[], max_turns=2)
+                streamed = StreamedReply(mouth); streamed.history_lock = threading.Lock()
+                cancel = threading.Event(); cancel.answer = streamed
+                run = f'run-{answer}'
+                reply = self.run_agent(run, scope_id=None, cancelled=cancel)
+                streamed.prepared(PreparedReply(mouth, reply.text, 'test'))
+                said = ''.join(streamed.stream('Question', ''))
+                self.assertEqual([row['text'] for row in self.runtime.store.items(run)],
+                                 [text for _, text in before] + [answer])
+                self.assertEqual((reply.text, said, mouth.history[-1][1]['content']), (final, spoken, spoken))
+
     def test_required_outputs_are_checked_even_without_any_tool_call(self):
         reply = self.run_agent(expected_outputs=self.expected())
         self.assertIsNone(reply.error)

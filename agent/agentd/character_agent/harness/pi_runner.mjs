@@ -499,14 +499,17 @@ async function init(message) {
       // without an error wrote them.
       const item = { kind: "assistant_text", phase: "final" };
       // Pi's retry of a failed call streams the answer from its start into the same item: the part a failed call
-      // already sent is not sent again, and a retry that says something else adds nothing to the stream.
+      // already sent is not sent again, and a retry that says something else starts the item over with its words.
       const from = run.streamed.length;
       run.streamed += event.assistantMessageEvent.delta;
       const overlap = Math.min(run.streamed.length, run.shown.length);
-      if (run.shown.slice(from, overlap) !== run.streamed.slice(from, overlap)) run.diverged = true;
-      const fresh = run.diverged ? "" : run.streamed.slice(Math.max(from, run.shown.length));
+      const restart = run.shown.slice(from, overlap) !== run.streamed.slice(from, overlap);
+      const fresh = restart ? run.streamed : run.streamed.slice(Math.max(from, run.shown.length));
       if (fresh) {
-        if (!run.textItem) { run.textItem = `${run.id}:m${run.turns}`; emit("item", { run_id: run.id, item_id: run.textItem, ...item, status: "started" }); }
+        if (!run.textItem || restart) {
+          run.textItem ??= `${run.id}:m${run.turns}`;
+          emit("item", { run_id: run.id, item_id: run.textItem, ...item, status: "started" });
+        }
         run.shown = run.streamed;
         emit("text_delta", { run_id: run.id, item_id: run.textItem, ...item, status: "delta", text: fresh });
       }
@@ -524,7 +527,6 @@ async function init(message) {
         run.shown = "";
       }
       run.streamed = "";
-      run.diverged = false;
       run.last = msg;
       for (const key of ["input", "output", "cacheRead", "cacheWrite", "totalTokens"]) run.usage[key] += Number(msg.usage?.[key] || 0);
       run.cost += spent(msg.usage);
@@ -578,7 +580,7 @@ async function query(message) {
   if (!initialized) return fail("pi_not_initialized", message.run_id);
   if (active) return fail("run_busy", message.run_id);
   const run = { id: message.run_id, started: Date.now(), cancelled: false, turns: 0, cost: 0, text: [], textItem: null,
-    streamed: "", shown: "", diverged: false, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 }, steers: [] };
+    streamed: "", shown: "", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 }, steers: [] };
   active = run;
   try {
     // The connection's current key; a subscription token may have been refreshed since init.

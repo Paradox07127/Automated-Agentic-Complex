@@ -112,8 +112,9 @@ class FixtureModel:
                     self.wfile.write(json.dumps({'error': {'message': owner.error_message, 'type': owner.error_type}}).encode())
                     return
                 base = {'id': f'fixture-{index}', 'object': 'chat.completion.chunk', 'created': 1, 'model': 'fixture'}
-                if isinstance(step, dict):
-                    delta = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': f'call-{index}', 'type': 'function',
+                if isinstance(step, dict):  # a tool call, after the step's 'text' when it has one
+                    delta = {'role': 'assistant', **({'content': step['text']} if 'text' in step else {}),
+                             'tool_calls': [{'index': 0, 'id': f'call-{index}', 'type': 'function',
                              'function': {'name': step['name'], 'arguments': json.dumps(step.get('args', {}))}}]}
                     finish = 'tool_calls'
                 elif isinstance(step, tuple):
@@ -689,16 +690,25 @@ class PiSDKTests(unittest.TestCase):
         self.assertEqual((streamed, events[-1]['final_text']), ('The first half, then the rest.',) * 2)
         self.assertEqual(len({e['item_id'] for e in events if e['type'] == 'text_delta'}), 1, events)
 
-    def test_a_retried_reply_that_says_something_else_is_the_answer(self):
-        for failed, answer in (('It is safe', 'No.'), ('The answer is yes', 'The answer is no, it is not safe.')):
+    def test_a_retried_reply_that_says_something_else_starts_its_item_over(self):
+        tool = [{'name': 'desktop_status', 'description': 'Read status.', 'input_schema': {'type': 'object', 'properties': {}}}]
+        # (steps, tools, the item the retry follows): a reply alone, then one after a whole item and a tool call.
+        for steps, definitions, before in (
+                ([('It is safe', 'error'), 'No.'], None, []),
+                ([('The answer is yes', 'error'), 'The answer is no, it is not safe.'], None, []),
+                ([{'name': 'desktop_status', 'text': 'Before'}, ('bad', 'error'), 'Good'], tool,
+                 [('item', 'started', None), ('text_delta', 'delta', 'Before'), ('item', 'completed', None)])):
+            failed, answer = steps[-2][0], steps[-1]
             with self.subTest(answer=answer):
-                model = self.model([(failed, 'error'), answer])
-                events = self.run_session(self.session(model, runner_path=self.quick_retry_runner()))
-                self.assertEqual(len(model.requests), 2)
+                model = self.model(steps)
+                events = self.run_session(self.session(model, definitions, lambda *_, **__: {'ok': True},
+                                                       runner_path=self.quick_retry_runner()))
                 self.assertTrue(events[-1]['success'], events)
-                self.assertEqual((events[-1]['text'], events[-1]['final_text']), (answer, answer))
-                # The words already sent stay as sent; no part of the retry is spliced onto them.
-                self.assertEqual(''.join(e['text'] for e in events if e['type'] == 'text_delta'), failed)
+                self.assertEqual(events[-1]['final_text'], ''.join(text for _, _, text in before if text) + answer)
+                # The failed call's words were sent once; the retry's are the item's words from its new start.
+                self.assertEqual([(e['type'], e['status'], e.get('text')) for e in events if e.get('kind') == 'assistant_text'],
+                                 before + [('item', 'started', None), ('text_delta', 'delta', failed),
+                                           ('item', 'started', None), ('text_delta', 'delta', answer), ('item', 'completed', None)])
 
     # Pi's own retry waits 2 s before its first retry, so an answer within 1 s had none.
     def test_a_model_without_tool_calls_fails_after_one_call(self):
