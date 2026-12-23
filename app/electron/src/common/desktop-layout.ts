@@ -22,7 +22,7 @@ export function fallbackInsets(kind: PanelKind): CardInsets {
   // The chip's status column centred in its panel, the state row's, capsules' and tips' room either side.
   if (kind === 'chip') {
     const side = (CHIP_PANEL.width - CHIP_COLUMN.width) / 2;
-    return { left: side, right: side, top: 0, bottom: CHIP_PANEL.height - CHIP_COLUMN.height };
+    return { left: side, right: side, top: 4, bottom: CHIP_PANEL.height - CHIP_COLUMN.height - 4 };
   }
   if (kind === 'cmd' || kind === 'console') return { left: 16, right: 16, top: 16, bottom: 28 };
   return kind === 'bubble' ? { left: 16, right: 16, top: 22, bottom: 16 } : { left: 16, right: 16, top: 16, bottom: 16 };

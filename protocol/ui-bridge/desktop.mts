@@ -57,9 +57,9 @@ const TIP_W = 240;
 const TIP_GAP = 6;
 /** The chip's column: her face, up to three primary marks and up to four state marks, top down. */
 export const CHIP_COLUMN = { width: MARK, height: 8 * MARK + 7 * GAP };
-/** The column at the chip panel's centre, with room for the capsules and the tips on either side, and for a two-line tip by
- *  the last mark. */
-export const CHIP_PANEL = { width: MARK + 2 * (REACH + TIP_GAP + TIP_W), height: CHIP_COLUMN.height + 8 };
+/** The column at the chip panel's centre, with room for the capsules and the tips on either side, for the top mark's ring above
+ *  it, and for a two-line tip by the last mark. */
+export const CHIP_PANEL = { width: MARK + 2 * (REACH + TIP_GAP + TIP_W), height: CHIP_COLUMN.height + 12 };
 
 /** The console card's foot above a taskbar at the bottom, where Windows 11 stands its tray flyouts. */
 export const CONSOLE_LIFT = 12;
