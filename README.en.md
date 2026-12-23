@@ -32,7 +32,7 @@
 > **Experimental Project · Early Development**
 >
 > This is an **unofficial, experimental fan project for development and learning**, not finished consumer software. You may encounter rendering glitches, unexpected API/token costs, or incomplete features.
-> - Background awareness, daily briefs, proactive speech, and background tasks make ongoing LLM requests. Configure usage caps under **Settings › 内核 (AI Engine)** and disable unused plug-ins; an AI coding assistant plus the in-app **Diagnostics** page (shown after enabling **Developer mode** under **Settings › 关于**) is recommended for troubleshooting.
+> - Background awareness, daily briefs, proactive speech, and background tasks make ongoing LLM requests. Configure usage caps under **Settings › AI Engine** and disable unused plug-ins; an AI coding assistant plus the in-app **Diagnostics** page (shown after enabling **Developer mode** under **Settings › About**) is recommended for troubleshooting.
 > - **Assets & open-source boundary**: Neither this repository nor official releases include **any game assets, character packages, personas, or voice weights**. The 3D renderer is closed source and ships only as prebuilt binaries in official releases; building from this public repo runs characters in text-only mode.
 
 ---
@@ -43,15 +43,15 @@
 
 - **Desktop Companionship & 3D Presentation**: Borderless transparent overlay (full-body or bust framing) with pats, pinches, gifts, mouse gaze tracking, and idle routines; window occlusion & peeking, climbing/sitting on window tops, edge leaning, automatic step-aside, fullscreen & screen-recording protection, transparent-background Photo Mode, and live quality/AA/lighting/DOF/camera/weather tuning.
 - **Characters, Appearances, Motion & MMD**: Self-contained character packages with import, export, and batch management; EFMI appearance mods with live part/color switches; **VMD, BVH, glTF, GLB, VRMA, FBX**, and complete **MMD project** import (body/facial/camera/audio with `[fN]` sync) into a shared dance library; optional text-to-motion generation and video motion capture.
-- **Local-First Voice**: Local push-to-talk (Apple Speech on macOS / local SenseVoice on Windows) with barge-in; built-in local **Breeze** synthesis by default, cloning the voice from the character's reference clip (downloads a speech model in Settings › Features › Voice on first use, or imports one from a local folder); the built-in local **GPT-SoVITS (`gsv.cpp`)** engine is a choice, synthesizing from package voice models (downloads the shared base model on first use after consent, or imports from a local folder); plus standard GPT-SoVITS, OpenAI TTS, and self-hosted lip-sync TTS services. Never falls back silently to OS speech.
+- **Local-First Voice**: Local push-to-talk (Apple Speech on macOS / local SenseVoice on Windows) with barge-in; built-in local **Breeze** synthesis by default, cloning the voice from the character's reference clip (downloads a speech model in Features › Voice on first use, or imports one from a local folder); the built-in local **GPT-SoVITS (`gsv.cpp`)** engine is a choice, synthesizing from package voice models (downloads the shared base model on first use after consent, or imports from a local folder); plus standard GPT-SoVITS, OpenAI TTS, and self-hosted lip-sync TTS services. Never falls back silently to OS speech.
 - **Personal Agent with Switchable AI Engines**: 3D watch-face Home and full control panel; bundled **Pi** AI Engine (Anthropic, OpenAI, DeepSeek, Grok/xAI, ChatGPT subscription, compatible/local loopback APIs) plus optional local **Claude Code / Codex / ACP** bridge and per-purpose routing; web search/fetch, user-confirmed memory, reminders, scoped background tasks & schedules, and per-run/daily usage caps.
-- **Opt-In Awareness, Collaboration & Privacy**: Optional screen awareness & daily/weekly briefs, on-demand screen/selection reading, Chrome MV3 extension, Claude Code/Codex session tracking & desktop approvals, per-window authorized computer use, and MCP/CLI external access. Allow-list mode is default; incognito windows and secure inputs are never read; secrets live in macOS Keychain / Windows DPAPI.
+- **Opt-In Awareness, Collaboration & Privacy**: Optional screen awareness & daily/weekly briefs, on-demand screen/selection reading, Chrome MV3 extension, Claude Code/Codex session tracking & desktop approvals, per-window authorized computer use, and MCP/CLI external access. An exclusion list is the default (password managers, chat and banking apps and sites built in); an allow-list mode is available; incognito windows and secure inputs are never read; secrets live in macOS Keychain / Windows DPAPI.
 
 ---
 
 ## Modular Plug-ins
 
-All capabilities are declared in [`protocol/plugins/plugins.json`](protocol/plugins/plugins.json). Only the first two start on by default; disabled plug-ins run zero polling, zero model calls, and zero background work.
+All capabilities are declared in [`protocol/plugins/plugins.json`](protocol/plugins/plugins.json). AI chat, voice and dance start on by default; disabled plug-ins run zero polling, zero model calls, and zero background work.
 
 | Plug-in | Default | Settings Group | Purpose |
 | --- | :---: | --- | --- |
@@ -81,7 +81,7 @@ All capabilities are declared in [`protocol/plugins/plugins.json`](protocol/plug
 | 3D character renderer (macOS Metal / Windows Vulkan) | Source not included | Prebuilt binaries | Closed source; public builds run text-only |
 | Game assets, character packages, personas & voice weights | Not included | Not included | Zero bundled characters; import packages in-app |
 | Breeze speech model (~2.5–6.3 GB), voice base model (`gsv.cpp` ~2.6 GB) & Windows ASR model | Not included | On-demand download | Downloaded on first use (the base model and ASR model after consent); local import supported for the Breeze model and base model |
-| Optional external services (TTS / Motion / Mocap / Chrome ext) | Full source | Not bundled | Self-host or install separately under **Settings › Features** |
+| Optional external services (TTS / Motion / Mocap / Chrome ext) | Full source | Not bundled | Self-host or install separately under **Features** |
 
 ---
 
@@ -93,7 +93,7 @@ All capabilities are declared in [`protocol/plugins/plugins.json`](protocol/plug
 **Quick Start**:
 1. Download the installer for your OS from [GitHub Releases](https://github.com/Paradox07127/Automated-Agentic-Complex/releases).
 2. Complete or skip the first-run setup assistant, then import compatible character packages under **Character › 角色管理 (Manage)**.
-3. Configure a model API key or sign-in under **Settings › 内核 (AI Engine)** (bundled Pi works out of the box); enable optional plug-ins as needed.
+3. Configure a model API key or sign-in under **Settings › AI Engine** (bundled Pi works out of the box); enable optional plug-ins as needed.
 
 See the [Product guide](docs/product.en.md) for full usage details and shortcuts, and [Release components](docs/components.en.md) for installation and upgrades.
 

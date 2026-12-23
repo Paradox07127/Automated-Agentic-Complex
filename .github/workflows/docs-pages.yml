@@ -6,7 +6,8 @@ on:
     paths:
       - 'docs/**'
       - 'docs-site/**'
-      - 'protocol/plugins/plugins.json'
+      - 'protocol/ids.json'
+      - 'app/packaging/ui-art-src/brand/**'
       - '.github/workflows/docs-pages.yml'
   workflow_dispatch:
 
