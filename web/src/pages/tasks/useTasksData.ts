@@ -131,7 +131,7 @@ export function useSessionLines(sessionId: string | null) {
         announced.current = o.seq as number;
         if (announced.current > (qc.getQueryData<SessionLines>(key)?.next ?? 0)) void qc.invalidateQueries({ queryKey: key, exact: true });
       },
-      () => {},
+      () => void qc.invalidateQueries({ queryKey: key, exact: true }),
     );
   }, [qc, sessionId, key]);
   return useQuery({
@@ -155,13 +155,16 @@ export function useSessionLines(sessionId: string | null) {
 /** Events that change a task row, a pending item, a delivery, an approval or a coding session. */
 const BASE_EVENTS: ReadonlySet<string> = new Set(['delivery', 'background_job', 'agent_interaction', 'approval', 'task', 'session']);
 
+/** Those of them that start, step or end no run, so no schedule and no steps change with them. */
+const NO_RUN: ReadonlySet<string> = new Set(['delivery', 'agent_interaction', 'approval', 'task']);
+
 /** agent_run phases (runtime.py _emit) that happen inside a running run and change no row. */
 const IN_RUN_PHASES: ReadonlySet<unknown> = new Set(['capabilities_checked', 'first_token', 'tool_started', 'tool_finished']);
 
 /** agent_run phases after which runtime.py announces nothing more of the run. */
 const END_PHASES: ReadonlySet<unknown> = new Set(['completed', 'failed', 'cancelled', 'interrupted']);
 
-/** `base`: a row may have changed; `extras`: an item of a run of the selected task arrived; `reminders`: one was set, re-armed or settled. */
+/** `base`: a row may have changed; `extras`: an item of a run of the selected task arrived; `reminders`: one was set, went off or was settled. */
 type FeedChange = 'base' | 'extras' | 'reminders';
 
 function parseRecord(data: string): Record<string, unknown> | null {
@@ -172,8 +175,8 @@ function parseRecord(data: string): Record<string, unknown> | null {
   }
 }
 
-/** The `/feed`'s live plans and tools by run id; `onChange` coalesces bursts into one read, and a burst during a read into one more read after it. */
-export function useTasksFeed(onChange: (what: FeedChange) => unknown, isSelectedRun: (runId: string) => boolean): { plans: Record<string, FeedPlan>; tools: RunTools } {
+/** The `/feed`'s live plans and tools by run id; `onChange` coalesces bursts into one read, and a burst during a read into one more read after it. `runs`: a run may have started, stepped or ended since the last `base`. */
+export function useTasksFeed(onChange: (what: FeedChange, runs: boolean) => unknown, isSelectedRun: (runId: string) => boolean): { plans: Record<string, FeedPlan>; tools: RunTools } {
   const [plans, setPlans] = useState<Record<string, FeedPlan>>({});
   const [tools, setTools] = useState<RunTools>({});
   const latest = useRef({ onChange, isSelectedRun });
@@ -185,6 +188,7 @@ export function useTasksFeed(onChange: (what: FeedChange) => unknown, isSelected
     // Runs that ended: their plans go once a row read that began after the end lands, so the row has left 进行中 by then.
     const ended = new Set<string>();
     const phases = new Map<string, unknown>();
+    let runs = false;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let since = 0;
@@ -196,7 +200,9 @@ export function useTasksFeed(onChange: (what: FeedChange) => unknown, isSelected
       reading.add(w);
       const gone = w === 'base' ? [...ended] : [];
       for (const r of gone) ended.delete(r);
-      void Promise.resolve(latest.current.onChange(w)).finally(() => {
+      const ran = runs;
+      if (w === 'base') runs = false;
+      void Promise.resolve(latest.current.onChange(w, ran)).finally(() => {
         if (!live) return;
         if (gone.length > 0) setPlans((p) => Object.fromEntries(Object.entries(p).filter(([r]) => !gone.includes(r))));
         reading.delete(w);
@@ -217,8 +223,9 @@ export function useTasksFeed(onChange: (what: FeedChange) => unknown, isSelected
     };
     const off = getBridge().feed.subscribe(
       ({ event, data }) => {
-        if (event === 'commitment') return schedule('reminders');
         const o = parseRecord(data);
+        // One that goes off is announced; its `commitment` event waits until it is settled.
+        if (event === 'commitment' || (event === 'announce' && (o?.kind === 'reminder_due' || o?.kind === 'reminder_missed'))) return schedule('reminders');
         const runId = o?.run_id;
         if (event === 'plan' && typeof runId === 'string' && Array.isArray(o?.steps)) {
           const plan = { revision: o.revision as number, steps: planSteps(o.steps) };
@@ -231,21 +238,28 @@ export function useTasksFeed(onChange: (what: FeedChange) => unknown, isSelected
           if (END_PHASES.has(phase)) {
             phases.delete(runId);
             ended.add(runId);
+            runs = true;
             schedule('base');
           } else if (phases.get(runId) !== phase) {
             phases.set(runId, phase);
+            runs = true;
             schedule('base');
           }
         }
         // A transcript line changes no row; useSessionLines reads it. A coding task leaves 验证中 after its verify command, once
         // its session has stopped changing: agentd announces that end as `dispatch_…`.
-        else if (event === 'announce' ? String(o?.kind).startsWith('dispatch_') : BASE_EVENTS.has(event) && !(event === 'session' && o?.kind === 'line')) schedule('base');
+        else if (event === 'announce' ? String(o?.kind).startsWith('dispatch_') : BASE_EVENTS.has(event) && !(event === 'session' && o?.kind === 'line')) {
+          runs ||= !NO_RUN.has(event);
+          schedule('base');
+        }
       },
       () => {
         // Events may have been missed.
         setTools({});
         setPlans({});
+        runs = true;
         schedule('base');
+        schedule('reminders');
       },
     );
     return () => {

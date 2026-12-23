@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { baseName } from '../../../../protocol/ui-bridge/values.mts';
-import { getBridge } from '../../bridge';
 import { formatDuration, secToMs } from '../../domain';
-import { bridgeReason, clock, createScope, failure, revokeScope } from './api';
+import { addFolder, clock, failure, revokeScope } from './api';
 import { useSettings } from './ctx';
 import { Btn, Pill } from '../../ui';
 import { labelOf } from './registry';
@@ -18,39 +17,16 @@ export function ScopeList() {
   const { t } = useTranslation('settings');
   const { model, ro: groupRo, agentdOff, caps, scopes, reload } = useSettings();
   const ro = groupRo || agentdOff;
-  const bridge = getBridge();
   const [adding, setAdding] = useState(false);
   const now = clock();
   const live = (scopes ?? []).filter((s) => scopeLive(s, now));
   const current = model.vals.scope;
   const fail = (what: string) => (e: unknown) => model.notify({ message: t('lists.failed', { what, reason: failure(e).text }), severity: 'danger', persistent: true });
-  const pickFailed = (e: unknown) =>
-    model.notify({ message: t('scope.pickFailed', { reason: bridgeReason(e) }), severity: 'warning' });
 
   const add = async () => {
     setAdding(true);
-    try {
-      let root;
-      try {
-        root = await bridge.files.pickFolder({ purpose: 'scope_root' });
-      } catch (e) {
-        return pickFailed(e);
-      }
-      if (!root) return model.notify({ message: t('scope.noFolder') });
-      let out;
-      try {
-        out = await bridge.files.pickFolder({ purpose: 'scope_output' });
-      } catch (e) {
-        return pickFailed(e);
-      }
-      if (!out) return model.notify({ message: t('scope.noOutput') });
-      await createScope(root, out).then(() => {
-        reload('scopes');
-        model.notify({ message: t('scope.granted', { name: root.displayName }), severity: 'success' });
-      }, fail(t('scope.grantFailed', { name: root.displayName })));
-    } finally {
-      setAdding(false);
-    }
+    if (await addFolder((message, opts) => model.notify({ message, ...opts, persistent: opts?.severity === 'danger' }))) reload('scopes');
+    setAdding(false);
   };
   const revoke = (s: WireScope) =>
     model.ask({

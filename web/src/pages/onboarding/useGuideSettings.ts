@@ -8,7 +8,7 @@ import { useDemo } from '../../shell/demo';
 import { pluginKey } from '../../shell/plugins';
 import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
-import { failure, readModels, readProviders, saveRuntime, testModels } from '../settings/api';
+import { failure, readLocalKernels, readModels, readProviders, saveRuntime, testModels, type LocalKernel } from '../settings/api';
 import { runtimeView, type SettingsCtxValue } from '../settings/ctx';
 import { diagView } from '../settings/diag';
 import { KERNEL_LABEL, SVC, targetOf, type Target } from '../settings/fields';
@@ -25,16 +25,6 @@ import type { PermissionKind } from '../../../../protocol/ui-bridge/shell.mts';
 export interface ModelTest {
   state: 'idle' | 'testing' | 'ok' | 'bad';
   text: string;
-}
-
-/** GET /character/local-kernels (integration.py local_kernels): Codex, Claude Code and DeepSeek Harness as this machine has them. */
-export interface LocalKernel {
-  backend: 'codex' | 'claude' | 'acp';
-  acp_agent: string | null;
-  name: string;
-  version: string | null;
-  /** unsupported: installed, but its version cannot be driven; signed_out: the app signs it in. */
-  state: 'ready' | 'signed_out' | 'unsupported' | 'missing';
 }
 
 /** The guide's kernel value: `pi`, `codex`, `claude` or `acp:<agent>`. */
@@ -241,7 +231,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   useEffect(() => {
     if (!talks || !reachable || probed.current) return;
     probed.current = true;
-    get<{ kernels: LocalKernel[] }>('/character/local-kernels').then(
+    readLocalKernels().then(
       (r) => setKernels(preview ? demoKernels(demo, r.kernels) : r.kernels),
       (e: unknown) => {
         probed.current = false;

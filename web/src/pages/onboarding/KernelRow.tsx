@@ -2,12 +2,13 @@ import { useTranslation } from 'react-i18next';
 import type { VisualStateKey } from '../../domain/states';
 import { InfoTip } from '../../ui';
 import { StatusLamp } from '../../ui/game';
+import type { LocalKernel } from '../settings/api';
 import { KERNEL_LABEL } from '../settings/fields';
 import { labelOf } from '../settings/registry';
 import band from '../settings/band.module.css';
 import { backendReachable } from './useGuideBackend';
 import styles from './Steps.module.css';
-import { kernelId, type GuideSettings, type LocalKernel } from './useGuideSettings';
+import { kernelId, type GuideSettings } from './useGuideSettings';
 
 const LOCAL: ReadonlyArray<Pick<LocalKernel, 'backend' | 'acp_agent' | 'name'>> = [
   { backend: 'codex', acp_agent: null, name: KERNEL_LABEL.codex! },

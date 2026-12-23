@@ -219,6 +219,23 @@ describe('dispatching a task', () => {
     ]);
   });
 
+  it('a folder added in the editor is granted and is the one the task reads', async () => {
+    const root = { handle: 'h-root', displayName: '周报' };
+    const out = { handle: 'h-out', displayName: '产物' };
+    const scope = { scope_id: 'scope-new', roots: [{ path: '/w/周报' }], files: [], output: { path: '/w/产物' }, revoked: false, expires_at: null };
+    let added = false;
+    const { bridge, writes } = installBridge((m, p) => {
+      if (p !== '/agent/scopes') return null;
+      if (m === 'POST') added = true;
+      return { status: 200, body: m === 'POST' ? scope : { scopes: added ? [scope] : [] } };
+    });
+    vi.spyOn(bridge.files, 'pickFolder').mockResolvedValueOnce(root).mockResolvedValueOnce(out);
+    mountTasksPage('&create=role');
+    fireEvent.click(await screen.findByRole('button', { name: '添加文件夹' }));
+    await waitFor(() => expect(screen.getByLabelText<HTMLSelectElement>('授权资料').selectedOptions[0]!.textContent).toBe('/w/周报'));
+    expect(writes()).toEqual([{ method: 'POST', path: '/agent/scopes', body: { roots: [root], output_root: out } }]);
+  });
+
   it('refuses a coding task without a folder and an artifact path that leaves the output folder', () => {
     expect(problemOf({ ...newDraft('code'), brief: '补测试' }, true)).not.toBeNull();
     for (const artifact of ['/abs/a.md', '~/a.md', 'a/../b.md', 'notes\\report.md', 'a.docx']) expect(problemOf({ ...draft, artifact }, true), artifact).not.toBeNull();
@@ -259,6 +276,17 @@ describe('the list follows agentd', () => {
     act(() => emit('announce', { kind: 'dispatch_review' }));
     await act(() => vi.advanceTimersByTimeAsync(1500));
     expect(reads()).toBe(before + 1);
+  });
+
+  it('a reminder leaves 定时 when it goes off', async () => {
+    let state = 'armed';
+    const due = { id: 'c-1', text: '关台灯', due_at: NOW / 1000 + 60, repeat: null, trigger: null, revision: 1 };
+    const { emit } = installBridge((_, p) => (p.startsWith('/commitments?') ? { status: 200, body: { commitments: state === 'armed' ? [{ ...due, state }] : [] } } : null));
+    mountTasksPage('&tab=sched');
+    await screen.findByText('关台灯');
+    state = 'triggered';
+    act(() => emit('announce', { kind: 'reminder_due' }));
+    await waitFor(() => expect(screen.queryByText('关台灯')).toBeNull());
   });
 
   it('a running task that fails while another is shown says so; 查看 opens it', async () => {

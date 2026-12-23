@@ -17,8 +17,18 @@ import type {
 } from './wire';
 import { RUNTIME_ERROR } from '../../domain/runtimeError';
 import i18next from '../../i18n';
+import type { ToastOptions } from '../../shell/toast';
 
 export const clock = appNow;
+
+export interface LocalKernel {
+  backend: 'codex' | 'claude' | 'acp';
+  acp_agent: string | null;
+  name: string;
+  version: string | null;
+  /** unsupported: installed, but its version cannot be driven; signed_out: the app signs it in. */
+  state: 'ready' | 'signed_out' | 'unsupported' | 'missing';
+}
 
 /** PUT /character/runtime preserves omitted settings (bodies.runtimeSettings). */
 export const saveRuntime = (body: Partial<WireRuntimeSettings>) => put<WireRuntimePublic>('/character/runtime', body);
@@ -134,9 +144,36 @@ export const clearAttention = () => del<AttentionDeleteResponse>('/attention');
 
 export const disconnectHooks = (target: 'claude') => post<HooksDisconnectResponse>('/integrations/hooks/disconnect', { target });
 
+/** Codex, Claude Code and DeepSeek Harness as this machine has them, with harness_bridge off too; agentd runs their CLIs for seconds. */
+export const readLocalKernels = () => get<{ kernels: LocalKernel[] }>('/character/local-kernels');
+
 export const readScopes = () => get<AgentScopesResponse>('/agent/scopes');
 /** The bridge swaps each picked handle for its path; a path string is refused. */
-export const createScope = (root: PickedHandle, output: PickedHandle) => post<WireScope>('/agent/scopes', { roots: [root], output_root: output });
+const createScope = (root: PickedHandle, output: PickedHandle) => post<WireScope>('/agent/scopes', { roots: [root], output_root: output });
+/** Asks for a folder she may read and one for her output, then grants both; null when that did not happen, said through `say`. */
+export async function addFolder(say: (message: string, opts?: Pick<ToastOptions, 'severity'>) => void): Promise<WireScope | null> {
+  const pick = async (purpose: 'scope_root' | 'scope_output', none: string) => {
+    try {
+      const h = await getBridge().files.pickFolder({ purpose });
+      if (!h) say(none);
+      return h;
+    } catch (e) {
+      say(i18next.t('settings:scope.pickFailed', { reason: bridgeReason(e) }), { severity: 'warning' });
+      return null;
+    }
+  };
+  const root = await pick('scope_root', i18next.t('settings:scope.noFolder'));
+  const out = root && (await pick('scope_output', i18next.t('settings:scope.noOutput')));
+  if (!out) return null;
+  try {
+    const scope = await createScope(root, out);
+    say(i18next.t('settings:scope.granted', { name: root.displayName }), { severity: 'success' });
+    return scope;
+  } catch (e) {
+    say(i18next.t('settings:lists.failed', { what: i18next.t('settings:scope.grantFailed', { name: root.displayName }), reason: failure(e).text }), { severity: 'danger' });
+    return null;
+  }
+}
 export const revokeScope = (id: string) => post<AgentScopeRevokedResponse>(`/agent/scopes/${seg(id)}/revoke`, {});
 
 /** A rejected bridge op's reason in words; its detail is the shell's raw error, so it is not shown. */

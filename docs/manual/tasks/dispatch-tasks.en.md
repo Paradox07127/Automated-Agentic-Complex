@@ -39,7 +39,7 @@ When you ask her in chat to hand work to Claude Code or Codex, she first shows a
 | Option | What it does |
 | --- | --- |
 | When | “Now”, or “On a Schedule” |
-| Folder Access | Which material she may read for this task |
+| Folder Access | Which material she may read for this task. Click “Add Folder” to choose a folder for her to read, then a folder for her output. The access lasts until you revoke it |
 | Goal | Puts the task under a goal |
 | Expected Output | Under “Acceptance Criteria”. Write the file name you want. `.md`, `.txt`, `.csv` and `.json` are supported |
 | Required Sections | Also under “Acceptance Criteria”. Separate them with commas |

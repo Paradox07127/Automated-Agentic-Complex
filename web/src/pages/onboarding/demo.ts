@@ -2,7 +2,7 @@ import type { BridgeError, CharacterEntry, OnboardingOps, PermissionState, Setti
 import type { DemoState } from '../../shell/demo';
 import type { WireRuntimePublic, WireVoiceBase } from '../../domain/wire';
 import type { WireModelSettings } from '../settings/wire';
-import type { LocalKernel } from './useGuideSettings';
+import type { LocalKernel } from '../settings/api';
 import type { PermissionKind } from '../../../../protocol/ui-bridge/shell.mts';
 
 // The browser preview's views (`?demo=`); the native guide never reads them.

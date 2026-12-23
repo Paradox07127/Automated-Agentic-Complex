@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { WireRuntimePublic } from '../../src/domain/wire';
@@ -151,4 +151,21 @@ it('drops a 测试 reply that comes back after another service was saved', async
   ui.rerender(page());
   await act(async () => reply());
   expect(test()).not.toContain('已连通');
+});
+
+it('says what is installed as the first-run guide does while the other engines are off', async () => {
+  pluginsOn('light_ai');
+  const agentd = window.agenticComplex!.agentd;
+  const real = agentd.request.bind(agentd);
+  vi.spyOn(agentd, 'request').mockImplementation(async (method, path, body) => (path === '/character/local-kernels' ? { status: 200, body: { kernels: [
+    { backend: 'codex', acp_agent: null, name: 'Codex', version: null, state: 'missing' },
+    { backend: 'claude', acp_agent: null, name: 'Claude Code', version: '2.1.0', state: 'ready' },
+  ] } } as never : real(method, path, body)));
+  const off = ['Codex', 'Claude Code'].map((title) => ({ id: title.split(' ')[0]!.toLowerCase(), title, available: false, reason: 'plugin_off' }));
+  draw(<KernelGroup />, undefined, { ...PI, available_backends: [PI.available_backends.find((b) => b.id === 'pi')!, ...off], installed_runtimes: [], selected_runtime: null } as WireRuntimePublic);
+  openSteps();
+  await click(screen.getByRole('button', { name: '更换 AI 引擎' }));
+  const row = (name: string) => screen.getAllByRole('cell', { name })[0]!.closest('tr')!.textContent;
+  await waitFor(() => expect(row('Claude Code')).toMatch(/2\.1\.0.*本机已安装.*已登录/));
+  expect(row('Codex')).toContain('未检测到');
 });

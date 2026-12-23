@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { formatTokens, type RuntimeInfo } from '../../../domain';
 import i18next from '../../../i18n';
@@ -7,6 +8,7 @@ import { usePlugins } from '../../../shell/plugins';
 import { kernelOff } from '../../../shell/switches';
 import { Btn, Fold, Missing, RadioDot, Select, Skel, StatusTag, Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
+import { readLocalKernels } from '../api';
 import { useControls } from '../controls';
 import { SettingsCtx, useSettings } from '../ctx';
 import { unreadText } from '../diag';
@@ -237,11 +239,15 @@ function KernelPick({ acp }: { acp: AcpState }) {
                       <RadioDot size="sm" checked={on} label={r.name} disabled={ro || (!usable(r) && !gated(r))} />
                     </TableCell>
                     <TableCell>{r.name}</TableCell>
-                    <TableCell mono>{r.version ?? <Missing why={r.path ? 'unsupported' : 'na'} />}</TableCell>
-                    <TableCell>
-                      {r.path ? (RUNSRC.find((o) => o.value === r.runtime_source)?.label ?? <Missing why="unsupported" />) : r.id === 'acp' ? <Missing why="na" /> : r.id === 'pi' && usable(r) ? t('shared.builtIn') : r.pending ? scanning : t('kernel.notDetected')}
-                    </TableCell>
-                    <TableCell>{r.id === 'acp' ? <Missing why="na" /> : r.id === runtime!.selected && runtime!.error === 'pi_connection_missing' ? t('kernel.piNoConnection') : r.id === 'pi' && piStop ? piStop.reason : r.authenticated == null ? t('kernel.noLogin') : r.path ? (r.authenticated ? t('shared.signedIn') : t('shared.notSignedIn')) : <Missing why="na" />}</TableCell>
+                    {gated(r) && r.id !== 'acp' ? <OffCells id={r.id} /> : (
+                      <>
+                        <TableCell mono>{r.version ?? <Missing why={r.path ? 'unsupported' : 'na'} />}</TableCell>
+                        <TableCell>
+                          {r.path ? (RUNSRC.find((o) => o.value === r.runtime_source)?.label ?? <Missing why="unsupported" />) : r.id === 'acp' ? <Missing why="na" /> : r.id === 'pi' && usable(r) ? t('shared.builtIn') : r.pending ? scanning : t('kernel.notDetected')}
+                        </TableCell>
+                        <TableCell>{r.id === 'acp' ? <Missing why="na" /> : r.id === runtime!.selected && runtime!.error === 'pi_connection_missing' ? t('kernel.piNoConnection') : r.id === 'pi' && piStop ? piStop.reason : r.authenticated == null ? t('kernel.noLogin') : r.path ? (r.authenticated ? t('shared.signedIn') : t('shared.notSignedIn')) : <Missing why="na" />}</TableCell>
+                      </>
+                    )}
                     <TableCell>
                       <span className={styles.wrapTag}>
                         <StatusTag state={usable(r) && why == null ? 'ok' : gated(r) || r.pending ? 'idle' : 'broken'} label={status} />
@@ -277,6 +283,22 @@ function KernelPick({ acp }: { acp: AcpState }) {
         </Fold>
       </div>
       {selected === 'acp' && <AcpAgentSlab acp={acp} onSwitch={switchTo} />}
+    </>
+  );
+}
+
+/** Version, source and sign-in of a CLI kernel while its plug-in is off: agentd's runtime lists none then, so the first-run guide's list says them. */
+function OffCells({ id }: { id: string }) {
+  const { t } = useTranslation('settingsGroups');
+  const q = useQuery({ queryKey: ['settings', 'local-kernels'], queryFn: readLocalKernels, staleTime: 30_000 });
+  const k = q.data?.kernels.find((x) => x.backend === id);
+  const source = q.isPending ? i18next.t('settings:runtimeError.runtime_discovery_pending')
+    : !k ? t('shared.unread') : k.state === 'missing' ? t('kernel.notDetected') : RUNSRC.find((o) => o.value === 'local')!.label;
+  return (
+    <>
+      <TableCell mono>{k?.version ?? <Missing why="na" />}</TableCell>
+      <TableCell>{source}</TableCell>
+      <TableCell>{k?.state === 'ready' ? t('shared.signedIn') : k?.state === 'signed_out' ? t('shared.notSignedIn') : <Missing why="na" />}</TableCell>
     </>
   );
 }

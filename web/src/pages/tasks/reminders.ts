@@ -27,9 +27,6 @@ export function useReminders(state: DemoState | null, enabled: boolean) {
   });
 }
 
-/** Those still ahead: one past its time is going off now. A trigger reminder has no time and waits for its event. */
-export const pendingReminders = (list: readonly WireCommitment[], now: number) => list.filter((c) => c.due_at === null || c.due_at * 1000 > now);
-
 /** When it goes off: 「今天 15:00」, with 「每个工作日 15:00」 for a repeating one, or the event it waits for. */
 export function reminderWhen(c: WireCommitment, now: number): string {
   if (c.due_at === null) {

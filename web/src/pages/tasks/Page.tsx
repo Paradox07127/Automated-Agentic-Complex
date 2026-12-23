@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { GameClip } from '../../design/gameClips.generated';
 import { useTranslation } from 'react-i18next';
+import { useQueryClient } from '@tanstack/react-query';
 import { useBlocker, useNavigate, useRouterState } from '@tanstack/react-router';
 import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
@@ -15,6 +16,7 @@ import { useGo } from '../../shell/nav';
 import { isPluginOff, usePlugins } from '../../shell/plugins';
 import { routeOff, switchRoute } from '../../shell/switches';
 import { useToast } from '../../shell/toast';
+import { addFolder } from '../settings/api';
 import { Btn, Dialog, Empty, isTyping, overlayOpen, SearchField, Skel, Tabs } from '../../ui';
 import { Ground, PowerState } from '../../ui/game';
 import { TasksLoadError } from '../../data/tasksBase';
@@ -30,7 +32,7 @@ import { TypeIcon, Warn } from './Glyphs';
 import { ItemDetail } from './ItemDetail';
 import { Group, ListHead, ReminderGroup } from './List';
 import { parseTasksParams, type CreateKind, type TasksTab } from './params';
-import { pendingReminders, useReminderCancel, useReminders } from './reminders';
+import { useReminderCancel, useReminders } from './reminders';
 import { doneGroups, endedTasks, matches, schedGroups, type RowGroup } from './rows';
 import { ScheduleDetail } from './ScheduleDetail';
 import { useContextOptions, useSchedules, useScheduleWrites } from './schedules';
@@ -65,6 +67,7 @@ export function TasksPage() {
   const { state, demo } = useDemo();
   const go = useGo();
   const push = useToast();
+  const qc = useQueryClient();
   const dev = useDevMode();
   const navigate = useNavigate();
   // A jump elsewhere keeps this page on screen under the new URL until the next page loads; only its own path's query counts.
@@ -122,7 +125,7 @@ export function TasksPage() {
     return doneGroups(hits.slice(0, limit), view, now);
   }, [tab, scheds, view, desk.runs, hits, limit, now]);
   const ids = groups.flatMap((g) => g.rows.map((r) => r.id));
-  const reminders = tab === 'sched' ? pendingReminders(rem.data ?? [], now) : [];
+  const reminders = tab === 'sched' ? (rem.data ?? []) : [];
   // A `sel` naming an open item or an external session picks the row that holds it.
   const keyed = params.sel && !ids.includes(params.sel) ? groups.flatMap((g) => g.rows).find((r) => r.keys?.includes(params.sel!))?.id : undefined;
   // An explicit `sel` that is not in the tab selects nothing; the detail says so. 已完成 knows it past the search and the page shown.
@@ -221,6 +224,13 @@ export function TasksPage() {
   const chooseFolder = async () => {
     const cwd = await pickFolder(push);
     if (cwd) setDraft((d) => d && { ...d, cwd });
+  };
+  const addScope = async () => {
+    const scope = await addFolder(push);
+    if (!scope) return;
+    void qc.invalidateQueries({ queryKey: ['settings', 'scopes'] });
+    await opts.refetch();
+    setDraft((d) => d && { ...d, scopeId: scope.scope_id });
   };
   const submit = async () => {
     if (!draft || problem || busy) return;
@@ -389,7 +399,7 @@ export function TasksPage() {
   );
 
   const detailBody = draft ? (
-    <Editor draft={draft} onChange={setDraft} who={who} scopes={opts.data?.scopes} conversations={opts.data?.conversations} onRetry={retryOpts} canPick={canPick} onPickFolder={() => void chooseFolder()} problem={problem} now={now} goals={view?.goals.filter((g) => g.status === 'active').map((g) => ({ id: g.id, label: g.title }))} />
+    <Editor draft={draft} onChange={setDraft} who={who} scopes={opts.data?.scopes} conversations={opts.data?.conversations} onRetry={retryOpts} canPick={canPick} onPickFolder={() => void chooseFolder()} onAddScope={() => void addScope()} problem={problem} now={now} goals={view?.goals.filter((g) => g.status === 'active').map((g) => ({ id: g.id, label: g.title }))} />
   ) : task && view && desk.actions ? (
     <TaskDetail key={task.id} task={task} desk={desk} who={who} convTitle={convTitle} note={note} onNote={setNote} reject={reject} onReject={setReject} focus={keyed ? (params.sel ?? undefined) : undefined} onOpenTurn={openTurn} />
   ) : item && desk.actions ? (

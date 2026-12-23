@@ -46,7 +46,7 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
       void readRest();
     }, wait);
   }, [queryClient, key, readRest]);
-  const read = useCallback((later: (moved: boolean) => unknown) => {
+  const read = useCallback((later: (moved: boolean) => unknown, runs: boolean) => {
     const from = queryClient.getQueryData<TasksListPage>(key)?.next;
     return Promise.all([
       queryClient.refetchQueries({ queryKey: key, exact: true }).then(() => {
@@ -54,17 +54,14 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
         return later(from?.tasks !== to?.tasks || from?.deliveries !== to?.deliveries);
       }),
       queryClient.refetchQueries({ queryKey: PENDING_KEY }),
-      queryClient.invalidateQueries({ queryKey: ['task-extras'] }),
-      queryClient.invalidateQueries({ queryKey: ['session-lines'] }),
-      // A schedule's occurrences start and settle as jobs; their feed events land here.
-      queryClient.invalidateQueries({ queryKey: ['schedules'] }),
-      queryClient.invalidateQueries({ queryKey: ['reminders'] }),
+      // A schedule's occurrences start and settle as jobs.
+      ...(runs ? ['task-extras', 'schedules'] : []).map((k) => queryClient.invalidateQueries({ queryKey: [k] })),
     ]);
   }, [queryClient, key]);
-  const reload = useCallback(() => read(readRest), [read, readRest]);
+  const reload = useCallback(() => Promise.all([read(readRest, true), queryClient.invalidateQueries({ queryKey: ['session-lines'] })]), [read, readRest, queryClient]);
   const selectedRun = useRef<(runId: string) => boolean>(() => false);
   const { plans, tools } = useTasksFeed(
-    (what) => (what === 'base' ? read(feedRest) : queryClient.invalidateQueries({ queryKey: what === 'reminders' ? ['reminders'] : ['task-extras'] })),
+    (what, runs) => (what === 'base' ? read(feedRest, runs) : queryClient.invalidateQueries({ queryKey: what === 'reminders' ? ['reminders'] : ['task-extras'] })),
     (runId) => selectedRun.current(runId),
   );
   useEffect(() => {
