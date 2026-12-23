@@ -13,7 +13,6 @@ from infra.platform import plain_path
 from voice.providers.base import AudioChunk, ClauseRequest, EngineError
 from voice.providers.gsv_cpp_proc import server_ready
 from voice.providers.local_engine import CHUNK, REASON_CHARS, STREAM_S, LocalEngine, LocalStream, refused
-from voice.providers.local_proc import FAILED, READY, STOPPED
 from voice.reasons_generated import BAD_STREAM, UNSUPPORTED_NO_REFERENCE
 from voice.speech import CONNECT_S, auth_headers, connect, endpoint, get
 from voice.tuning import INFERENCE
@@ -35,8 +34,6 @@ BASE_FILES = {"ar": "gsv-ar-q8.gguf", "cond": "gsv-cond-f16.gguf", "dit": "gsv-d
 VARIANT_FILES = {"v5turbo": BASE_FILES,
                  "v5dev": {**BASE_FILES, "cond": "gsv-v5dev-cond-f16.gguf", "dit": "gsv-v5dev-dit-f16all.gguf",
                            "refcode": "gsv-v5dev-refcode.gguf"}}
-# warm's line by voice language; another language warms with the voice's reference text.
-WARM_TEXTS = {"zh": "你好。", "ja": "こんにちは。"}
 
 
 def reference_id(reference):
@@ -108,7 +105,7 @@ class GsvCppEngine(LocalEngine):
     def __init__(self, base, processes, repository, variant):
         super().__init__(processes)
         self.base, self.repository, self.variant = base, repository, variant
-        # _serial makes warm, voice_test and the relay take turns, so a change of the server's error count is the
+        # _serial makes voice_test and the relay take turns, so a change of the server's error count is the
         # stream's own.
         self._loaded = False  # whether the server switched to the variant's voice
         self._counted = None  # (its /metrics errors after this engine's last whole stream, time.monotonic() then)
@@ -123,26 +120,6 @@ class GsvCppEngine(LocalEngine):
     def synthesize_clause(self, request):
         return _Stream(self, request)
 
-    def warm(self, voice, language, package):
-        """Once the processes are ready, one short line whose audio is dropped, so the first real line finds the voice
-        loaded; starts nothing."""
-        status = self.processes.wait_for(lambda s: s.state in (READY, FAILED, STOPPED), None)
-        if status.state != READY or self._active:  # a clause that waits already warms the engine itself
-            return
-        found = voice_clip(self.repository, package, language)
-        if found is None:
-            return
-        text = WARM_TEXTS.get(language, found[1])
-        stream = _Stream(self, ClauseRequest(text, voice, language, {}, None, int(time.time() * 1000), {},
-                                             package=package), status)
-        try:
-            for _ in stream:
-                pass
-        except EngineError:
-            pass
-        finally:
-            stream.close()
-
     def health(self):
         """base_not_ready until the base model is ready, then LocalEngine's."""
         if self.base.state().name != "ready":
@@ -151,10 +128,8 @@ class GsvCppEngine(LocalEngine):
 
 
 class _Stream(LocalStream):
-    def __init__(self, engine, request, ready=None):
-        """ready: the processes' ready status to use as is; None starts them and waits until they are ready."""
+    def __init__(self, engine, request):
         super().__init__(engine, request)
-        self._given = ready
         self._ended = False  # the response's end was read
         self._part = bytearray()  # the HTTP chunk being read
         self._held = None  # the last text segment read whole, until the next chunk or the end tells whether it is last
@@ -229,7 +204,7 @@ class _Stream(LocalStream):
         if found is None:
             raise EngineError(UNSUPPORTED_NO_REFERENCE)
         clip, clip_text = found
-        status = self._given or self._ready()
+        status = self._ready()
         if status is None:
             return None
         self._url, self._server = status.url, endpoint(status.url, status.token)

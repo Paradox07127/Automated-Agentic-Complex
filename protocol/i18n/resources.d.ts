@@ -6902,6 +6902,7 @@ export interface Resources {
       "voiceProvider": "语音服务 TTS GPT-SoVITS 接口 OpenAI 兼容接口 口型同步接口 应用内置 引擎 本机引擎 提供方 运行方式 声音模型 底模",
       "gsvVariant": "快速 细腻 v5turbo v5dev 应用内置 底模 步数 语音合成",
       "voiceModelSource": "下载来源 镜像 hf-mirror Hugging Face Breeze 语音模型 下载",
+      "voiceUnload": "语音模型 自动卸载 释放 内存 显存 常驻 空闲 闲置 Breeze GPT-SoVITS",
       "voiceInlineSounds": "句中声音 笑 叹气 咳嗽 Breeze 语音",
       "svc_tts": "tts TTS 语音 语音服务 GPT-SoVITS 接口 OpenAI 口型同步接口 地址 本机 命令 高级 日志 令牌 API Key 测试",
       "svc_motion": "Kimodo 动作 地址 本机 命令 高级 日志",
@@ -8399,6 +8400,8 @@ export interface Resources {
       "sourceInfo": "自动：优先尝试 Hugging Face，若 5 秒内无响应则自动切换至镜像站。两处来源文件一致，下载后均会进行完整性校验。",
       "licence": "Breeze 的模型权重按 BreezeBlue 的非商用许可发布，只能用于非商业用途。",
       "licenceLink": "查看许可",
+      "unloadDesc": "她要说话时才载入模型，不说话满这段时间就释放内存和显存",
+      "unloadInfo": "释放后的第一句话会慢一两秒。「不释放」指载入后一直留着，直到退出应用。改了立即生效。",
       "soundsDesc": "允许{{ta}}在语音中自然穿插笑声、叹气等语气音",
       "soundsInfo": "仅在使用 Breeze 语音模型时生效，适用于中英文回复（暂不支持日语），且不会在文字对话中显示对应标记。",
       "actFailed": "{{what}}失败：{{error}}"
@@ -8597,6 +8600,7 @@ export interface Resources {
       "voice_provider": "语音合成",
       "gsv_variant": "合成档位",
       "voice_model_source": "模型下载来源",
+      "voice_unload_after": "空闲后释放语音模型",
       "voice_inline_sounds": "句中声音",
       "screen_context_level": "屏幕读取粒度",
       "share_page_text": "允许读取网页正文",
@@ -8740,6 +8744,13 @@ export interface Resources {
       "gsv_variant": {
         "v5turbo": "快速 turbo",
         "v5dev": "细腻 dev"
+      },
+      "voice_unload_after": {
+        "1": "1 分钟后",
+        "5": "5 分钟后",
+        "15": "15 分钟后",
+        "60": "1 小时后",
+        "never": "不释放（常驻）"
       },
       "voice_model_source": {
         "auto": "自动",

@@ -71,11 +71,11 @@ def listing(argv, root, env):
 
 
 class Supervisor:
-    """One thread that runs a local engine's processes under root and restarts them when one exits, until stop(). A
-    subclass names them in logs (NAME) and runs them once in _run; its status is a namedtuple with state, reason, url,
-    token, server_pid and sidecar_pid."""
+    """One thread that runs a local engine's processes under root and restarts them when one exits, until stop() or until
+    idle_s() seconds pass without a stream or a start(); idle_s() is None while they stay. A subclass names them in logs
+    (NAME) and runs them once in _run; its status is a namedtuple with state, reason, url, token, server_pid and
+    sidecar_pid."""
     NAME = ""
-    IDLE_S = 600.0  # seconds without speech after which the voice provider stops it, to release VRAM and RAM
     POLL_S = 0.5
     READY_POLL_S = 0.05  # seconds between /health asks while a process starts
     HEALTH_S = 1.0  # seconds for one GET /health
@@ -85,8 +85,13 @@ class Supervisor:
     STABLE_S = 60.0  # seconds ready after which a crash no longer counts as in a row
     TERM_S = 2.0  # seconds a stopped process gets before it is killed
 
-    def __init__(self, root, status):
+    on_idle = staticmethod(lambda: None)  # called once the idle time stopped the processes
+
+    def __init__(self, root, status, idle_s):
         self.root = root
+        self.idle_s = idle_s
+        self._streams = 0  # clauses under way, waiting for the processes or read from them
+        self._used = time.monotonic()  # the last start() or end of a stream
         self._life = threading.Lock()  # held through a stop; a start() meanwhile does nothing
         self._cond = threading.Condition()
         self._status = status
@@ -105,8 +110,16 @@ class Supervisor:
                 return self._status
             return None
 
+    def stream(self, change):
+        """change: 1 as a clause begins, -1 as it ends."""
+        with self._cond:
+            self._streams += change
+            self._used = time.monotonic()
+            self._cond.notify_all()
+
     def start(self):
         """Starts the supervisor unless it runs, a stop is under way or _held(); returns at once."""
+        self._used = time.monotonic()
         if not self._life.acquire(blocking=False):
             return
         try:
@@ -215,7 +228,19 @@ class Supervisor:
         self._set(state=READY, reason=None, url=url, token=token)
         while not stop.wait(self.POLL_S):
             self._check_exits(procs)
+            if self._idle():
+                stop.set()
+                self.on_idle()
         raise _Stopped
+
+    def _idle(self):
+        """Whether the idle time is over; a clause from then on finds the processes stopped and starts them again."""
+        idle_s = self.idle_s()
+        with self._cond:
+            over = idle_s is not None and not self._streams and time.monotonic() - self._used >= idle_s
+            if over:
+                self._set(state=STOPPED, url=None, token=None)
+            return over
 
     def _spawn(self, name, argv, env):
         """The process of argv, run in root/work with env, its output appended to root/logs/<name>.out."""

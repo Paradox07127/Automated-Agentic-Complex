@@ -30,8 +30,8 @@ def use_voice(server, args, cid):
         if remote and token is None and kind == "gsv_remote":
             server.errors.record("tts_token_missing", "no TTS token saved; set it in 设置 or run tools/tts_token.py ensure")
         server.voice = make_provider(args, server.bindings, cid, server.registry.epoch, token,
-                                     models=server.breeze_models, tuning=server.voice_tuning, muted=server.muted,
-                                     hidden=not server.avatar["visible"], handoff=server.vram_handoff)
+                                     models=server.breeze_models, tuning=server.voice_tuning,
+                                     handoff=server.vram_handoff)
         server.voice_kind = kind
         relay = server.voice.relay()
         if relay is not None:

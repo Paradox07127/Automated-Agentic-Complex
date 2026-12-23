@@ -200,8 +200,6 @@ class TurnsMixin:
 
     def set_mute(self, on):
         self.muted = on
-        if self.voice is not None:
-            self.voice.set_muted(on)
         if on:
             self._cut("mute")
 

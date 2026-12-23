@@ -976,6 +976,8 @@
     "sourceInfo": "Automatic tries Hugging Face first and uses the mirror if it doesn’t answer within 5 seconds. Both serve the same files, checked after each download.",
     "licence": "Breeze’s model weights are released under BreezeBlue’s non-commercial licence, for non-commercial use only.",
     "licenceLink": "Read the licence",
+    "unloadDesc": "The model loads when she is about to speak, and its memory is freed after this long without speech",
+    "unloadInfo": "The first line after that starts a second or two later. “Never” keeps the model once it is loaded, until you quit the app. Takes effect at once.",
     "soundsDesc": "Adds a laugh, sigh or cough now and then",
     "soundsInfo": "Works with Breeze only, in Chinese and English replies, not Japanese. The chat text never shows these sounds.",
     "actFailed": "{{what}} failed: {{error}}"

@@ -206,7 +206,7 @@ class DiagnosticsMixin:
         processes = getattr(self.voice, "processes", None)
         status = processes.status() if processes is not None else None
         credential = self.tts_credentials.get(SERVICES.get(self.voice_kind))
-        models, handoff = self.breeze_models, self.vram_handoff
+        models = self.breeze_models
         return {"agentd": {"started_at": wall(self._started_at), "epoch": self.registry.epoch},
                 "tts": {"configured": self.speech is not None, **(self._tts_last or {"result": None, "at": None}),
                         **self.voice.state().wire(self.voice.clock()),
@@ -215,7 +215,7 @@ class DiagnosticsMixin:
                                       "sidecar": status and status.sidecar_pid},
                         "breeze_model": models.state()["current"]
                         if models is not None and self.voice_kind == "breeze_cpp" else None,
-                        "unloaded": handoff is not None and handoff.unloaded()},
+                        "unloaded": status is not None and status.reason == "unloaded"},
                 "browser": {"last_message_at": wall(self._browser_at) if self._browser_at else None},
                 "avatar": {"speech_readers": self.speech_readers}}
 

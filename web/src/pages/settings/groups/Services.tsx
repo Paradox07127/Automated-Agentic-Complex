@@ -476,7 +476,7 @@ function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
       <FirstUseLine id={VOICE_ENGINE} missing={provider === 'gsv_cpp' && engineMissing} onChoose={() => void setProvider(VOICES.gsv.builtin!)}>
         {!engineJob && ownServer}
       </FirstUseLine>
-      <BreezeRows b={b} v={base} breeze={provider === 'breeze_cpp'} sounds={picked === 'breeze'} voiceOn={voiceOn} gsvEstimate={estimate('gsv')} disabled={run.disabled} />
+      <BreezeRows b={b} v={base} breeze={provider === 'breeze_cpp'} local={provider === 'breeze_cpp' || provider === 'gsv_cpp'} sounds={picked === 'breeze'} voiceOn={voiceOn} gsvEstimate={estimate('gsv')} disabled={run.disabled} />
       {provider === 'gsv_cpp' && (
         <>
           {engine && components && !engineMissing && <ComponentLine c={components} row={engine} info={t('services.engineInfo')} />}

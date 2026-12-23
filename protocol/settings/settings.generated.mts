@@ -446,6 +446,21 @@ const TABLE = [
     "restart": "none"
   },
   {
+    "key": "voice_unload_after",
+    "id": "voiceUnload",
+    "page": "features/chat",
+    "kind": "dropdown",
+    "options": [
+      "1",
+      "5",
+      "15",
+      "60",
+      "never"
+    ],
+    "default": "5",
+    "restart": "none"
+  },
+  {
     "key": "voice_inline_sounds",
     "id": "voiceInlineSounds",
     "page": "features/chat",

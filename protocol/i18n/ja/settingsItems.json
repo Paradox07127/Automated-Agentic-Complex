@@ -76,6 +76,7 @@
     "voice_provider": "音声合成",
     "gsv_variant": "合成モード",
     "voice_model_source": "モデルのダウンロード元",
+    "voice_unload_after": "待機後に音声モデルを解放",
     "voice_inline_sounds": "笑い声などの音",
     "screen_context_level": "画面読み取りの詳しさ",
     "share_page_text": "Webページ本文の読み取りを許可",
@@ -219,6 +220,13 @@
     "gsv_variant": {
       "v5turbo": "高速 turbo",
       "v5dev": "精細 dev"
+    },
+    "voice_unload_after": {
+      "1": "1分後",
+      "5": "5分後",
+      "15": "15分後",
+      "60": "1時間後",
+      "never": "解放しない（常駐）"
     },
     "voice_model_source": {
       "auto": "自動",

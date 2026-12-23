@@ -103,6 +103,7 @@ related: breeze-voice, ai-chat, reply-language, no-voice
 | [声音输出设备](app:features/soundOutput) | 她说话、脚步声和舞蹈音乐从哪个设备出；没接上时改用系统默认的，接回来自动切回 | 跟随系统 |
 | [麦克风](app:features/micDevice) | 用哪个麦克风；没接上时改用系统默认的 | 跟随系统 |
 | [句中声音](app:features/voiceInlineSounds) | Breeze 会在话里带上笑声、叹气 | 开 |
+| [空闲后释放语音模型](app:features/voiceUnload) | 多久不说话就释放语音模型占的内存和显存；也可以选不释放 | 5 分钟后 |
 | [情绪强度、响度补偿](app:character/voice) | 在「声线」里，每个角色分开调 | 1.5、0 |
 
 改「语音」总开关和换接口时，后台服务会自己重启，等几秒；其他改了就生效。
@@ -111,7 +112,7 @@ related: breeze-voice, ai-chat, reply-language, no-voice
 
 - **她用什么语言说**：回复语言是「跟随对话」时，她用当前声线的语言回答，不管你打的是哪种字。要固定一种，见[回复语言](reply-language.md)。
 - **隐藏她以后**：你问她，她照样出声；她主动说的话和提醒只有文字。
-- **不说话时不占地方**：2 分钟没开口（GPT-SoVITS 是 10 分钟），语音引擎会退出，内存还给你；下一句会慢一点。
+- **不说话时不占地方**：她要说话时才载入语音模型，5 分钟没开口就释放，内存和显存还给你；下一次的第一句会慢一两秒。时间可以在[空闲后释放语音模型](app:features/voiceUnload)里改。
 - **合成不了就只有文字**：不会改用系统自带的朗读声。
 - Breeze 的模型只允许非商业用途。
 

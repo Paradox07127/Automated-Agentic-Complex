@@ -39,6 +39,9 @@ class Ready:
     def start(self):
         pass
 
+    def stream(self, change):
+        pass
+
     def status(self):
         return GsvCppStatus(READY, None, self.url, TOKEN, None, 1, None)
 

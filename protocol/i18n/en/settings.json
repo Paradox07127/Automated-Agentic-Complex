@@ -697,6 +697,7 @@
     "voiceProvider": "voice service TTS GPT-SoVITS API OpenAI compatible lip sync built-in engine local engine provider run mode voice model base model",
     "gsvVariant": "fast detailed v5turbo v5dev built-in base model steps voice synthesis",
     "voiceModelSource": "download source mirror hf-mirror Hugging Face Breeze voice model download",
+    "voiceUnload": "voice model unload free memory graphics memory keep loaded idle Breeze GPT-SoVITS",
     "voiceInlineSounds": "sounds in speech laugh sigh cough Breeze voice",
     "svc_tts": "tts TTS voice voice service GPT-SoVITS API OpenAI lip sync URL local command advanced log token API Key test",
     "svc_motion": "Kimodo motion URL local command advanced log",

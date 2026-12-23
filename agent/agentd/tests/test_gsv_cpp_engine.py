@@ -187,6 +187,9 @@ class Ready:
     def start(self):
         pass
 
+    def stream(self, change):
+        pass
+
     def status(self):
         return GsvCppStatus(READY, None, self.url, None, "cpu", 1, 2)
 
@@ -245,6 +248,16 @@ class EngineTest(Case):
         self.assertEqual(relay.engine.health(), (False, "base_not_ready"))
         voice.close()
         self.assertEqual(procs.status().state, STOPPED)
+
+    def test_the_engine_leaves_after_its_idle_time_not_during_a_line_and_the_next_line_brings_it_back(self):
+        procs, relay, voice = self.make()
+        procs.idle_s = lambda: 0.2  # shorter than a start
+        for line in ("line-1", "line-2"):
+            speech = relay.speak(line, "你好。")
+            support.until(self, lambda: any(item["data"]["speech_id"] == speech and item["data"]["event"] == "complete"
+                                            for item in relay.lines.since(0)), 60)
+            support.until(self, lambda: procs.status().state == STOPPED and procs.status().server_pid is None, 10)
+        self.assertEqual(voice.state().state, "cold")
 
     def test_a_cut_mid_stream_disconnects(self):
         procs, relay, voice = self.make(FAKE_GSV_TTS_HOLD="1")
@@ -341,17 +354,17 @@ class ServerRequestsTest(Case):
                 pass
         self.speak()
 
-    def test_a_warm_up_and_another_character_s_clause_do_not_cross_on_the_server(self):
+    def test_clauses_of_two_characters_do_not_cross_on_the_server(self):
         voiced, another = self.clip(), self.clip("another")
         self.server.hold.set()
-        warm = threading.Thread(target=self.engine.warm, args=("voiced", "zh", "voiced"), daemon=True)
-        warm.start()
+        first = threading.Thread(target=list, args=(self.stream("voiced"),), daemon=True)
+        first.start()
         support.until(self, lambda: ("tts", voiced) in self.server.events)
         line = threading.Thread(target=list, args=(self.stream("another"),), daemon=True)
         line.start()
         time.sleep(0.5)  # long enough for the clause to reach the server if nothing holds it
         self.server.go.set()
-        for thread in (warm, line):
+        for thread in (first, line):
             thread.join(10)
         self.assertEqual(self.server.events, [("switch", "v5turbo"), ("tts", voiced), ("end", voiced),
                                               ("tts", another), ("end", another)])

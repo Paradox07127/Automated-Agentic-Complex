@@ -76,6 +76,7 @@
     "voice_provider": "Voice Synthesis",
     "gsv_variant": "Synthesis Mode",
     "voice_model_source": "Model Download Source",
+    "voice_unload_after": "Free the Voice Model When Idle",
     "voice_inline_sounds": "Sounds in Speech",
     "screen_context_level": "Screen Reading Detail",
     "share_page_text": "Allow Reading Web Page Text",
@@ -219,6 +220,13 @@
     "gsv_variant": {
       "v5turbo": "Fast turbo",
       "v5dev": "Detailed dev"
+    },
+    "voice_unload_after": {
+      "1": "After 1 minute",
+      "5": "After 5 minutes",
+      "15": "After 15 minutes",
+      "60": "After 1 hour",
+      "never": "Never (keep loaded)"
     },
     "voice_model_source": {
       "auto": "Automatic",

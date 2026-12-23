@@ -49,11 +49,11 @@ class BreezeSpeed(VoiceSpeed):
 class BreezeCppProcesses(Supervisor):
     NAME = "breeze-server"
     READY_S = 300.0  # breeze-server loads its model before /health says loaded
-    IDLE_S = 120.0  # it starts again in 1-2 s, while the reply is being written
+    HANDOFF_WAIT = 5.0  # seconds unload() waits for the clause being synthesized, which a hung stream would not end
 
-    def __init__(self, server, model_path, state_dir):
+    def __init__(self, server, model_path, state_dir, idle_s):
         super().__init__(Path(state_dir).absolute() / "breeze_cpp",
-                         GsvCppStatus(STOPPED, None, None, None, None, None, None))
+                         GsvCppStatus(STOPPED, None, None, None, None, None, None), idle_s)
         # Absolute, as the server runs in root/work.
         self.server = Path(server).absolute()
         self.model_path = Path(model_path).absolute()
@@ -70,15 +70,19 @@ class BreezeCppProcesses(Supervisor):
             self.start()
 
     def unload(self):
-        """Stops the server, freeing the memory its model holds, and keeps it stopped (reason unloaded) until load()."""
+        """Stops the server, freeing the memory its model holds, once the clause being synthesized has ended, and keeps
+        it stopped (reason unloaded) until load(); a clause meanwhile waits for that."""
         with self._life:
-            self._unloaded = True
+            with self._cond:
+                self._cond.wait_for(lambda: not self._streams, self.HANDOFF_WAIT)
+                self._unloaded = True
+                self._set(state=STOPPED)  # a clause that begins now finds it not ready
             self._halt(reason="unloaded")
 
     def load(self):
-        """Ends an unload(); starts nothing, as the caller knows whether the server should run."""
-        with self._life:
-            self._unloaded = False
+        """Ends an unload(); the next line starts the server."""
+        self._unloaded = False
+        self._set(reason=None)
 
     def _held(self):
         return self._closed or self._unloaded

@@ -103,6 +103,7 @@ With its “Built In” mode there is one more row, “Synthesis Mode”. “Fas
 | [Sound Output](app:features/soundOutput) | Where her voice, footsteps and dance music play; when it is not connected, the system default is used until it is back | System default |
 | [Microphone](app:features/micDevice) | Which microphone to use; when it is not connected, the system default is used | System default |
 | [Sounds in Speech](app:features/voiceInlineSounds) | Breeze adds laughs and sighs to what she says | On |
+| [Free the Voice Model When Idle](app:features/voiceUnload) | How long without speech until the memory of the voice model is freed; you can also keep it loaded | After 5 minutes |
 | [Emotion Strength, Loudness Adjustment](app:character/voice) | In “Voice Style”, set for each Operator | 1.5, 0 |
 
 When you change the main “Voice” switch or the interface, the background service restarts by itself. Wait a few seconds. Other changes take effect at once.
@@ -111,7 +112,7 @@ When you change the main “Voice” switch or the interface, the background ser
 
 - **Which language she speaks**: when Reply Language is “Follow the Chat”, she answers in the language of her current voice style, whatever language you type in. To fix one language, see [Reply Language](reply-language.md).
 - **After you hide her**: when you ask her something, she still speaks. What she says on her own, and reminders, appear only as text.
-- **No load while she is quiet**: after 2 minutes without speaking (10 for GPT-SoVITS), the voice engine quits and gives the memory back. The next line is a little slower.
+- **No load while she is quiet**: the voice model loads when she is about to speak, and after 5 minutes without speech its memory is given back. The first line after that is a second or two slower. Change the time in [Free the Voice Model When Idle](app:features/voiceUnload).
 - **If speech cannot be made, there is only text**: she does not switch to the system’s own reading voice.
 - The Breeze model is for non-commercial use only.
 
