@@ -374,7 +374,7 @@ class AnnounceMixin:
                 del self._ended[key]
             if not self._announce_slots or self.speech is None or self._text_only("announce") or self.closing \
                     or self.resetting or self.switch is not None or self.speech.busy() \
-                    or self.spatial.dancing() or (self.live is not None and self.live.active()):
+                    or self.spatial.dancing() or self.live.active():
                 return
             _, seq, headline, kind, level, danced = self._announce_slots.pop(next(iter(self._announce_slots)))
             # a gate closed since is a drop
@@ -427,7 +427,7 @@ class AnnounceMixin:
             # Said as her line, so its words also show beside her and stay in the conversation; while her mouth is
             # taken it is voiced as any other announcement.
             with self._slot_lock, self._switch_lock:
-                if not (self.resetting or self.switch is not None or self.live is not None and self.live.active()
+                if not (self.resetting or self.switch is not None or self.live.active()
                         or self.busy() or self._live_lines) \
                         and self.start_line(f"announce-{item['seq']}", "The focus session ended; she told its recap.",
                                             source="announce", scripted=("focus_done", announcement["headline"])) is not False:
@@ -456,7 +456,7 @@ class AnnounceMixin:
             # Voiced like a mouth line; only P0 cuts a speech still playing, the rest wait in their key's slot.
             # While a character switch is open every one waits.
             if danced or self.spatial.dancing() or self.switch is not None \
-                    or announcement["level"] != "P0" and (self.speech.busy() or self.live is not None and self.live.active()):
+                    or announcement["level"] != "P0" and (self.speech.busy() or self.live.active()):
                 self._announce_slots[key] = (now, item["seq"], announcement["headline"], announcement["kind"],
                                              announcement["level"], danced)
             else:

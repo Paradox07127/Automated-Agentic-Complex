@@ -5,7 +5,6 @@ import secrets
 import threading
 import uuid
 
-from api.play import leave_table
 from brain import persona
 from character_library import PackageError, package_failure
 from daemon.error_record import exception_detail
@@ -112,11 +111,16 @@ class CharacterSwitchMixin:
         mouth.refresh_system(effective(self, cid), service_available=motion_service_available(self))
         return mouth
 
+    def _leave_table(self, reason):
+        if self.card_table is not None:
+            from api.play import leave_table
+            leave_table(self, reason)
+
     def _switch_cut(self):
         """A character switch ends the turn: its line, and its speech as `speech_cancelled` / superseded; and she leaves
         the card table. Returns the new turn_generation."""
         self.live.stop("character_switch")
-        leave_table(self, "leave")
+        self._leave_table("leave")
         return self._cut("switch")[1]
 
     def motion_chooser(self, cid):
@@ -206,7 +210,7 @@ class CharacterSwitchMixin:
         # Written: the switch is committed, so a step failing from here is logged and the commit still answers 200.
         # Keep ticks paused until the new chooser is installed and the old foreground runtime is detached.
         try:
-            leave_table(self, "leave")  # a game started while the switch was open
+            self._leave_table("leave")  # a game started while the switch was open
         except Exception as error:
             LOG.error("character switch to %s: leaving the card table failed: %s", cid, exception_detail(error))
         try:
@@ -373,8 +377,7 @@ class CharacterSwitchMixin:
         if hiding:
             self.live.stop("hidden")
             self.guide.clear("hidden")
-            if getattr(self, "card_seat", None) is not None:
-                leave_table(self, "hidden")
+            self._leave_table("hidden")
         if hiding and self.capture is not None:
             self.capture.withdraw("paused")
         return dict(self.avatar)

@@ -117,7 +117,7 @@ class SwitchesMixin:
                         self.consent.revoke(narrowed)
                         revoked, read = self.consent.pending()
             if revoked:
-                if self.live is not None and {"window_text", "page_text", "screenshots", "background_screenshots", "typed_text"}.intersection(revoked):
+                if {"window_text", "page_text", "screenshots", "background_screenshots", "typed_text"}.intersection(revoked):
                     self.live.stop("privacy_revoked")
                 if self.character_agent is not None:
                     self.character_agent.cancel("context_changed")
@@ -246,7 +246,7 @@ class SwitchesMixin:
         return (self.gate.meeting_manual if quiet is None else self._quiet_meeting) or until is not None and now < until
 
     def screen_paused(self):
-        """The screen intake (PAUSED_INPUTS, the browser policy and a look's image) is off: observation is paused, or she
+        """The screen intake (the observes routes, the browser policy and a look's image) is off: observation is paused, or she
         is hidden, which leaves the user's own pause as it is."""
         return not self.avatar["visible"] or self.observation_paused()
 
@@ -359,7 +359,7 @@ class SwitchesMixin:
         elif event["name"] == "user.return":
             # A welcome takes the body before the first spoken request can point at its target.
             # Leave her available throughout explicit collaboration, including cold capture.
-            if self.live is None or not self.live.active():
+            if not self.live.active():
                 self.returning.returned(event, self._greeted)
             if self.proactive is not None:
                 self.proactive.back(event["data"]["away_s"])

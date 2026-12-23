@@ -61,7 +61,7 @@ class RitualsGlueMixin:
             if self.spatial.dancing():
                 self.gate.report("tap", "P1", "dancing")
                 return 200, {"kind": None}
-            if self.live is not None and self.live.active():
+            if self.live.active():
                 return 200, {"kind": None}
             picked = scripted = None
             if self.mouth is None or lane is None:

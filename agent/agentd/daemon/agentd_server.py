@@ -43,16 +43,20 @@ from sessions.dispatch import Dispatcher
 from observation.spatial import Spatial
 from observation.user_now import UserNow
 from observation.user_state import UserState
-from play.table import Table
-from live.router import Router
-from live.session import LiveSessions
 from traces.motion_lane import MotionLane
 from traces.stage_times import StageTimes
+from infra import plugins
 from infra.localtime import wall
 from voice.voice_provider import NoVoice
 
 PROACTIVE_LINES = 64  # proactive lines POST /feedback still knows
 DIAG_ITEMS = 512  # /diag/stream items kept for a reconnect
+
+
+class NoLive:
+    """The live sessions while the screen_live plug-in is off, whose code is then not loaded."""
+    active = stop = reached = staticmethod(lambda *_, **__: False)
+    browser_step = staticmethod(lambda *_, **__: {})
 
 
 class StateView:
@@ -136,7 +140,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
     request_queue_size = max(32, ThreadingHTTPServer.request_queue_size)
     max_connections = 32
     request_idle_timeout = 15  # seconds waiting for socket I/O, including a blocked stream write
-    no_character = False  # main(): the library has no character; api.handler.CHARACTER_ROUTES answer 409 no_character
+    no_character = False  # main(): the library has no character; needs_character routes answer 409 no_character
 
     def process_request(self, request, client_address):
         # Reserve a slot before ThreadingMixIn creates a worker. Close excess sockets without blocking accept().
@@ -160,6 +164,29 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         if isinstance(sys.exc_info()[1], (ConnectionResetError, ConnectionAbortedError)):
             return  # the client dropped the connection; Windows clients reset idle kept-alive ones
         super().handle_error(request, client_address)
+
+    def _live_sessions(self):
+        from live.router import Router
+        from live.session import LiveSessions
+        return LiveSessions(self.guide, self.feed.publish, trace=self._trace,
+                            paused=self.screen_paused, user_turn=self.user_now.user_turn,
+                            secure_input=lambda: (self.attention is not None and self.attention.secure_input())
+                            or (self.capture is not None and self.capture.readable(None) == "secure_input"),
+                            window_blocked=lambda wid: (self.capture.readable(wid) if self.capture is not None else None)
+                            or ("blacklisted" if self.attention is not None and self.attention.window_hidden(wid) else None),
+                            allow_text=lambda: saved_value(self.privacy_config, "share_window_text") is True
+                            and saved_value(self.privacy_config, "screen_context_level") in ("focused", "window"),
+                            allow_browser=lambda: bool(self.attention and self.attention.browser_capture_allowed()),
+                            allow_page=self.page_text_allowed,
+                            provider=lambda: saved_value(self.privacy_config, "live_provider"),
+                            appearance=lambda: saved_value(self.privacy_config, "live_appearance"),
+                            controller=lambda: self.character_agent, wake_voice=lambda: self.voice.wake(),
+                            api_key=lambda: self.live_key.read() if self.live_key else "",
+                            router=lambda key: Router(key) if key else None,
+                            character=lambda: self.characters.load_card(self.character).get("name", "") if self.character else "",
+                            language=lambda: self.reply_language_code() or "zh-Hans",
+                            voice=lambda: self.speech if self.speech is not None and self.voice.voiced()
+                            and not self._text_only("text") else None)
 
     @property
     def trace(self):
@@ -393,26 +420,8 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.voice_speed = None  # VoiceSpeed for GET /capabilities' voice_slow; main() builds it for the local engine
         self.motion = None  # Performer, once main() builds it; None drops a line's motion markers
         self.mocap = None  # MocapService while the motion capture plug-in is on
-        self.card_table = Table()  # the game of twenty-one the /play routes serve while card_game is on
-        self.live = LiveSessions(self.guide, self.feed.publish, trace=self._trace,
-                                 paused=self.screen_paused, user_turn=self.user_now.user_turn,
-                                 secure_input=lambda: (self.attention is not None and self.attention.secure_input())
-                                 or (self.capture is not None and self.capture.readable(None) == "secure_input"),
-                                 window_blocked=lambda wid: (self.capture.readable(wid) if self.capture is not None else None)
-                                 or ("blacklisted" if self.attention is not None and self.attention.window_hidden(wid) else None),
-                                 allow_text=lambda: saved_value(self.privacy_config, "share_window_text") is True
-                                 and saved_value(self.privacy_config, "screen_context_level") in ("focused", "window"),
-                                 allow_browser=lambda: bool(self.attention and self.attention.browser_capture_allowed()),
-                                 allow_page=self.page_text_allowed,
-                                 provider=lambda: saved_value(self.privacy_config, "live_provider"),
-                                 appearance=lambda: saved_value(self.privacy_config, "live_appearance"),
-                                 controller=lambda: self.character_agent, wake_voice=lambda: self.voice.wake(),
-                                 api_key=lambda: self.live_key.read() if self.live_key else "",
-                                 router=lambda key: Router(key) if key else None,
-                                 character=lambda: self.characters.load_card(self.character).get("name", "") if self.character else "",
-                                 language=lambda: self.reply_language_code() or "zh-Hans",
-                                 voice=lambda: self.speech if self.speech is not None and self.voice.voiced()
-                                 and not self._text_only("text") else None)
+        self.card_table = None  # api.play's game of twenty-one, made by the first /play request
+        self.live = self._live_sessions() if plugins.on("screen_live") else NoLive()
         self.session_logs = None  # SessionLogs: the coding-session log tailer main() builds
         self.spatial_thread = None  # the thread running spatial's poll, once main() starts it
         self._line_cancel = threading.Event()

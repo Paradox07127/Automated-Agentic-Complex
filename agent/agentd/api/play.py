@@ -13,12 +13,12 @@ from play import relics, shop
 from play.blackjack import IllegalAction
 from play.director import ACTIONS, Director
 from play.seat import Seat, valid_receipt
-from play.table import NoGame
+from play.table import NoGame, Table
 from traces.trace_store import new_trace_id
 
 
 def route(h, method, path):
-    table = h.server.card_table
+    table = h.server.card_table = h.server.card_table or Table()
     if method == "GET":
         h.json(200, table.view())
     elif path == "/play/blackjack/start":
