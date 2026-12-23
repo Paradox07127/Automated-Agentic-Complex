@@ -151,6 +151,8 @@ With the app’s built-in Pi engine, web search also needs a search service (Bra
 
 **No Operator is loaded yet: import an Operator Pack on the Operator page; if one is already listed there, wait a moment**: no Operator has been imported, or the one you imported is still loading. Import one and let her appear on the desktop; if one is listed, wait until she has loaded, then send again.
 
+**The first reply after a break is a little slower**: when you have not talked to her for 15 minutes, the AI Engine quits and gives its memory back to the computer. It comes back by itself when you talk again, usually in less than two seconds, and the chat so far is kept. Opening the chat page or Quick Input already gets it ready.
+
 **An external AI Engine says “Not signed in”**: sign in from a terminal, then click “Check Again”.
 
 For other cases, see [The Model Won’t Connect](../trouble/model-offline.md).

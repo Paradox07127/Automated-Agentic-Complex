@@ -267,7 +267,7 @@ def cancelled_now(value):
 class ManagedRunnerSession:
     CLOSE_WAIT = 1
     STEER_WAIT = 5
-    IDLE_SECONDS = None
+    IDLE_SECONDS = 900  # without a run, then its process ends; the next run starts one and sends the history
     UNAVAILABLE = "sdk_unavailable"
     PREWARM_FRAME = True
     RUNNER = None
@@ -283,7 +283,7 @@ class ManagedRunnerSession:
         self._write_lock = threading.Lock()
         self._stream_lock = threading.Lock()
         self._state_lock = threading.RLock()
-        self._events = queue.Queue(maxsize=512)
+        self._events = queue.Queue()
         self._active = None
         self._generation = 0
         self._system_prompt = None
@@ -321,11 +321,8 @@ class ManagedRunnerSession:
         writer.start()
         return writer
 
-    def _queue(self, event, events, proc):
-        try:
-            events.put(event, timeout=0.2)
-        except queue.Full:
-            self._terminate(proc)
+    def _queue(self, event, events):
+        events.put(event)
 
     def _read(self, proc, generation, events):
         last_seq = 0
@@ -357,13 +354,12 @@ class ManagedRunnerSession:
                         waiter[1] = message
                         waiter[0].set()
                 else:
-                    self._queue(message, events, proc)
+                    self._queue(message, events)
         except (ValueError, OSError, TypeError, KeyError):
-            self._queue({"type": "error", "code": "runner_protocol_error", "message": "Invalid harness response"},
-                        events, proc)
+            self._queue({"type": "error", "code": "runner_protocol_error", "message": "Invalid harness response"}, events)
             self._terminate(proc)
         finally:
-            self._queue({"type": "eof"}, events, proc)
+            self._queue({"type": "eof"}, events)
             with self._state_lock:
                 if self._proc is proc and self._active is None and self._ready is not None:
                     self.close()
@@ -404,7 +400,7 @@ class ManagedRunnerSession:
                     raise HarnessError("run_cancelled")
                 if name not in {t["name"] for t in self.tool_definitions} or not isinstance(args, dict):
                     raise HarnessError("unknown_tool")
-                self._queue({"type": "tool_started", **event, "args": args, **fields}, events, proc)
+                self._queue({"type": "tool_started", **event, "args": args, **fields}, events)
                 result = active["handler"](name, args, tool_call_id=call_id, run_id=run_id)
                 json.dumps(result, allow_nan=False)
                 failed = isinstance(result, dict) and bool(result.get("isError") or result.get("error"))
@@ -416,11 +412,11 @@ class ManagedRunnerSession:
                     logging.getLogger(__name__).warning('character tool %s failed: %s', name, '/'.join(kinds))
                 result, failed = {"error": code}, True
                 if code == 'interaction_pending':
-                    self._queue({'type': 'waiting_user', 'run_id': run_id}, events, proc)
+                    self._queue({'type': 'waiting_user', 'run_id': run_id}, events)
             if 'item_id' in fields:
                 fields.update(item_id=fields['item_id'] + ':result', kind='tool_result', status='completed',
                               parent_item_id=fields['item_id'])
-            self._queue({"type": "tool_finished", **event, "result": result, **fields}, events, proc)
+            self._queue({"type": "tool_finished", **event, "result": result, **fields}, events)
             if not self._current(active, generation) or cancelled_now(active["cancel_signal"]):
                 result, failed = {"error": "run_cancelled"}, True
             self._reply(proc, {**reply, "result": result, "is_error": failed})
@@ -436,7 +432,7 @@ class ManagedRunnerSession:
             self._reply(proc, {**reply, "option_id": None})
             return
         request["raw_input"] = preview_input(request["raw_input"])
-        self._queue({"type": "permission_requested", **request}, events, proc)
+        self._queue({"type": "permission_requested", **request}, events)
 
         def work():
             option_id = message = None
@@ -472,7 +468,7 @@ class ManagedRunnerSession:
         with self._state_lock:
             self._generation += 1
             # The reader keeps its own runner's queue: a closed runner's last events cannot reach the next runner's.
-            events = self._events = queue.Queue(maxsize=512)
+            events = self._events = queue.Queue()
             self._seen = set()
             proc = None
             try:
@@ -550,16 +546,16 @@ class ManagedRunnerSession:
         try:
             with self._state_lock:
                 if self._proc is not None and self._proc.poll() is None:
+                    self._schedule_idle()
                     return
             self.close()
             proc = self._spawn(None)
-            if not self.PREWARM_FRAME:
-                return
-            try:
-                self._write({"type": "prewarm", "config": self.config.wire()}, proc)
-            except BaseException:
-                self.close()
-                raise
+            if self.PREWARM_FRAME:
+                try:
+                    self._write({"type": "prewarm", "config": self.config.wire()}, proc)
+                except BaseException:
+                    self.close()
+                    raise
             self._schedule_idle()
         finally:
             self._stream_lock.release()
@@ -650,7 +646,8 @@ class ManagedRunnerSession:
 
     def _schedule_idle(self):
         with self._state_lock:
-            if self.IDLE_SECONDS is None or self._proc is None:
+            self._cancel_idle()
+            if self._proc is None:
                 return
             timer = threading.Timer(self.IDLE_SECONDS, lambda: self._retire_idle(timer))
             timer.daemon = True
@@ -658,14 +655,9 @@ class ManagedRunnerSession:
             timer.start()
 
     def _retire_idle(self, timer):
-        if not self._stream_lock.acquire(blocking=False):
-            return
-        try:
-            with self._state_lock:
-                if self._idle_timer is timer and self._active is None:
-                    self.close()
-        finally:
-            self._stream_lock.release()
+        with self._state_lock:
+            if self._idle_timer is timer:
+                self.close()
 
     def steer(self, text, *, run_id):
         """Sends `text` to the model inside run run_id (C8 steer). Returns (accepted, code), code None when accepted."""

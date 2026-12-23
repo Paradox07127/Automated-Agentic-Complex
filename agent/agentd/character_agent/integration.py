@@ -406,7 +406,7 @@ class CharacterAgentController:
                 self.runtime.close()
                 self.runtime = None
             self._runtime_config = None
-        self._drop_side_spare()
+        self._close_side_spare()
         self.restart_lines()
 
     def continue_interaction(self, ident, revision):
@@ -648,43 +648,25 @@ class CharacterAgentController:
             if self._closing or self.server.closing:
                 raise ValueError("shutting_down")
             runtime = (self.runtime if self._preparing or self.busy() else None) or self._ensure_runtime()
-        session = runtime.warm_session()
-        if session is not None:
-            try:
-                session.prewarm()
-            finally:
-                with self._lock:
-                    retired = self._closing or self.server.closing or self.runtime is not runtime or runtime._session is not session
-            if retired:
-                raise ValueError("runtime_changed")
-        self._fill_side_spare()
+        runtime.prewarm()
 
-    def _fill_side_spare(self):
-        config = RuntimeSettings.route(self.settings.snapshot(), 'chat')
-        built = kernel_part(config)
+    def _open_side_spare(self, line_id):
+        """An engine for what the user says while the turn line_id works; it closes with that turn."""
         with self._lock:
-            if self._closing or self._side_spare is not None:
+            if self._closing or self._side_spare is not None or line_id not in self._preparing:
                 return
-        runtime = self._line_runtime(config, 'side-' + uuid.uuid4().hex, {})
+            config = RuntimeSettings.route(self.settings.snapshot(), 'chat')
+            runtime = self._side_spare = self._line_runtime(config, 'side-' + uuid.uuid4().hex, {})
         try:
-            runtime.warm_session(harness_tools=False).prewarm()
+            runtime.prewarm(harness_tools=False)
         except (HarnessError, ValueError) as error:
-            runtime.close()
             logging.getLogger(__name__).info('side spare not started: %s', error)
-            return
-        with self._lock:
-            keep = not self._closing and self._side_spare is None \
-                and kernel_part(RuntimeSettings.route(self.settings.snapshot(), 'chat')) == built
-            if keep:
-                self._side_spare = (built, runtime)
-        if not keep:
-            runtime.close()
 
-    def _drop_side_spare(self):
+    def _close_side_spare(self):
         with self._lock:
             spare, self._side_spare = self._side_spare, None
         if spare is not None:
-            spare[1].close()
+            spare.close()
 
     def restart_lines(self):
         self._drop_embodied()
@@ -1222,7 +1204,7 @@ class CharacterAgentController:
             self.runtime.close()
             self.runtime = None
         self._drop_embodied()
-        self._drop_side_spare()
+        self._close_side_spare()
         from character_agent.harness.transport import join_reapers
         join_reapers()
 
@@ -1235,6 +1217,7 @@ class CharacterAgentController:
                 return self._prepare(line_id, text, cancel, generation, source, trace, **options)
             finally:
                 self._preparing.discard(line_id)
+                self._close_side_spare()
         foreground = self.runtime
         if side and source in ('text', 'voice') and trace.get('remember', True) and foreground is not None:
             steered = STEER_NOTE + self.server.egress.user_text(text)
@@ -1250,18 +1233,11 @@ class CharacterAgentController:
         conversation = self.server.history.conversations.active if self.server.history else None
         with self._lock:
             runtime = self._embodied_runtime(config, native, conversation) if one_off else None
-            spare = None
-            if side and self._side_spare is not None:
-                spared, spare = self._side_spare
-                self._side_spare = None
-                if spared != kernel_part(config):
-                    spare.close()
-                    spare = None
+            if side:
+                runtime, self._side_spare = self._side_spare, None
             if runtime is None:
-                runtime = spare or self._line_runtime(config, ('line-' if one_off else 'side-') + line_id, native)
+                runtime = self._line_runtime(config, ('line-' if one_off else 'side-') + line_id, native)
             self._side_runtimes[line_id] = (cancel, runtime)
-        if spare is not None:
-            threading.Thread(target=self._fill_side_spare, name='side-spare', daemon=True).start()
         try:
             return self._prepare(line_id, text, cancel, generation, source, trace, runtime=runtime, side=side, **options)
         finally:
@@ -1274,9 +1250,7 @@ class CharacterAgentController:
             if warm:
                 def warm_next():
                     try:
-                        session = runtime.warm_session(harness_tools=False)
-                        if session is not None:
-                            session.prewarm()
+                        runtime.prewarm(harness_tools=False)
                     except ValueError as error:
                         if str(error) != 'runtime_changed':
                             raise
@@ -1388,6 +1362,11 @@ class CharacterAgentController:
         span, started = new_span_id(), time.monotonic()
         server._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent", "kernel": runtime.backend})
 
+        def on_tool(*event):
+            server._trace_tool(trace, *event)
+            if main and event[0] == 'started' and self._side_spare is None:
+                threading.Thread(target=self._open_side_spare, args=(line_id,), name='side-spare', daemon=True).start()
+
         def first_token():
             server._step(trace, "model.first_token", span)
             over = trace.pop("glance_over", None)
@@ -1404,7 +1383,7 @@ class CharacterAgentController:
                     knowledge=knowledge, offer=offer, journal=journal, harness_tools=native,
                     conversation_id=trace.get("conversation_id") or (server.history.conversations.active if server.history else None),
                     on_first_token=first_token,
-                    on_tool=lambda *event: server._trace_tool(trace, *event),
+                    on_tool=on_tool,
                     setup_ms={"context_build_ms": round((time.monotonic() - building) * 1000),
                               "lock_wait_ms": lock_wait_ms, "look_wait_ms": look_wait_ms})
         finally:

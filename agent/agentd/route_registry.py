@@ -323,7 +323,7 @@ REGISTRY = (
           request="hooks-disconnect-request.json", response="hooks-disconnect.json"),
     Route("POST", "/context/privacy/sync", UI, (), action="_privacy_sync", request="privacy-sync.json",
           response="privacy-sync-result.json"),
-    Route("POST", "/chat/prewarm", UI, ("main",), action="_chat_prewarm", response="chat-prewarm.json"),
+    Route("POST", "/chat/prewarm", UI, ("main", "stack"), action="_chat_prewarm", response="chat-prewarm.json"),
     Route("POST", "/say", UI, ("main",), action="_say_post", request="say-request.json", response="say.json",
           needs_character=True),
     Route("POST", "/speech/cancel", UI, (), action="_speech_cancel", request="speech-cancel-request.json",
