@@ -577,6 +577,9 @@ _CONDITION = re.compile(
     r"(?P<zs>关闭|关着|关掉|关上|禁用|开着|打开|开启|启用)(?:(?:的|着|状态)+(?:的话)?|的话|(?=\s*[就，,]))|"
     r"(?P<zneg2>没有?|未)?(?P<zs2>关闭|关着|关掉|关上|禁用|开着|打开|开启|启用)(?:的|着|状态)*的话|"
     r"(?P<ja>[^、。，,]{0,20}?)(?:が|は)\s*(?P<js>オフ|オン|無効|有効)\s*(?:の場合|なら|だったら|になっていたら)", re.I)
+# A state right after if, with no subject and no verb: _CONDITION does not read it, and it is no direction.
+_IF_STATE = re.compile(r"\b(?:if|when|whenever)\s+(?:(?:not|already|currently|still|now)\s+)*(?:off|on|disabled|enabled)\b",
+                       re.I)
 _PRONOUN = re.compile(r"\b(?:it|them|this|that)\b|它|それ|これ", re.I)
 # A condition left after the state conditions are read: one this code cannot judge.
 _IF = re.compile(r"\b(?:if|when|whenever|unless|otherwise)\b|如果|要是|假如|若|否则|的时候|[开关]着\s*就|なら|たら|場合|なければ",
@@ -640,13 +643,16 @@ def switch_wanted(label, state, goal, role=None, others=()):
         parts += [words[end:m.start()], f" {who} \x01{i}\x01 "]
         end = m.end()
     words = "".join(parts) + words[end:]
-    # A condition this cannot read, where a switch named beside this one may be what it tests, judges nothing here.
-    if "…" in words and _IF.search(re.sub(r"\x01\d+\x01", " ", words)):
+    # A condition this cannot read, where a switch named beside this one may be what it tests or its own state is the
+    # word after if (Turn on Wi-Fi if off), judges nothing here.
+    left = re.sub(r"\x01\d+\x01", " ", words)
+    if "…" in words and _IF.search(left) or _IF_STATE.search(left):
         raise Refused("read_only")
     clauses = re.split(r",|，|;|；|、|\band\b|并|然后", words, flags=re.I)
     own, at_of, marks = [], {}, []
     for i, s in enumerate(clauses):
-        if "\x00" in s or own and own[-1] == i - 1 and _PRONOUN.search(s):
+        # "it" in a clause that names another switch is that one.
+        if "\x00" in s or own and own[-1] == i - 1 and _PRONOUN.search(s) and "…" not in s:
             own.append(i)
         marks.append(re.findall(r"\x01(\d+)\x01", s))
         at_of.update((int(k), i) for k in marks[-1])

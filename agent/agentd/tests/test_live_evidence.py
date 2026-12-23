@@ -95,6 +95,25 @@ class ConsentAndEffects(unittest.TestCase):
         for text in ("取消", "キャンセル"):
             self.assertNotEqual(classify(text), "act", text)
 
+    def test_another_switchs_clause_and_an_unread_condition_never_flip_this_switch(self):
+        from live import desktop
+        both = {"Wi-Fi", "Bluetooth"}
+        # "it" beside Bluetooth is Bluetooth: Wi-Fi, already on, is asked to stay on, and Bluetooth to go off.
+        goal = "Turn on Wi-Fi and turn Bluetooth off if it is enabled"
+        self.assertIs(desktop.switch_wanted("Wi-Fi", True, goal, "AXSwitch", both), True)
+        self.assertIs(desktop.switch_wanted("Bluetooth", True, goal, "AXSwitch", both), False)
+        # "it" right after Wi-Fi, with no other switch in its clause, is still Wi-Fi.
+        self.assertIs(desktop.switch_wanted("Wi-Fi", True, "Check Wi-Fi and turn it off", "AXSwitch", both), False)
+        # A state after if that is not read as a condition is no direction: nothing is asked, whichever way it stands.
+        for goal in ("Turn on Wi-Fi if off", "Turn Wi-Fi on when not already on", "Enable Wi-Fi if disabled"):
+            for state in (True, False):
+                with self.subTest(goal=goal, state=state), self.assertRaises(desktop.Refused) as refused:
+                    desktop.switch_wanted("Wi-Fi", state, goal, "AXSwitch", {"Wi-Fi"})
+                self.assertEqual(refused.exception.code, "read_only")
+        # One that is read still decides, and a condition on something else changes nothing.
+        self.assertIs(desktop.switch_wanted("Wi-Fi", False, "Turn on Wi-Fi if it is off", "AXSwitch", {"Wi-Fi"}), True)
+        self.assertIs(desktop.switch_wanted("Wi-Fi", True, "If you can, turn Wi-Fi off", "AXSwitch", {"Wi-Fi"}), False)
+
     def test_missing_effect_cannot_be_called_complete(self):
         s = self.fixture()
         s.formatting_view()
