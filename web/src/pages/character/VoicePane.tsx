@@ -645,9 +645,9 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
               'voice_interface',
               t('voice.interface'),
               t('voice.desc.interface'),
-              <span className={styles.ref}>
+              <span className={`${styles.ref} ${styles.iface}`}>
                 <span className={styles.pack}>{name}</span>
-                <StatusLamp size="sm" state={unsupported ? 'broken' : 'ok'} label={unsupported === 'unsupported:language_unsupported' ? t('breeze.languageShort') : unsupported ? t('voice.unsupported', { reason: voiceUnsupported(unsupported) ?? unsupported }) : t('voice.canSpeak')} />
+                <StatusLamp size="sm" wrap state={unsupported ? 'broken' : 'ok'} label={unsupported === 'unsupported:language_unsupported' ? t('breeze.languageShort') : unsupported ? t('voice.unsupported', { reason: voiceUnsupported(unsupported) ?? unsupported }) : t('voice.canSpeak')} />
                 <Btn size="sm" go onClick={() => navigate({ page: 'settings', group: 'perm', item: 'svc_tts' })}>
                   {t('voice.toServices')}
                 </Btn>

@@ -1432,7 +1432,10 @@ export interface Resources {
       "agentd": "后台服务",
       "agentdDown": "后台服务未运行，当前显示断开前的角色状态与参数{{at}}",
       "recordedAt": "（记录时间：{{time}}）",
-      "reconnecting": "正在重新连接后台服务…"
+      "reconnecting": "正在重新连接后台服务…",
+      "agentdRestarting": "正在重启…",
+      "agentdBack": "后台服务已恢复",
+      "agentdNotBack": "后台服务重启后 30 秒仍未连上，原因未知。请重启应用"
     },
     "voice": {
       "param": {
@@ -3061,6 +3064,7 @@ export interface Resources {
       "unloaded": "Breeze 已暂时释放显存用于本地动作生成，生成结束后将自动恢复语音",
       "startFailed": "启动失败：{{why}}",
       "unreachableBecause": "无法连接：{{why}}",
+      "noAnswer": "语音服务没有响应，请确认它已启动、地址填写正确",
       "retryIn_other": "{{text}} │ {{count}} 秒后可重试",
       "speaks": "会出声",
       "speaksVia": "会出声 │ {{name}}",

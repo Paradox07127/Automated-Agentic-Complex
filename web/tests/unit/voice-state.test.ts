@@ -47,6 +47,8 @@ describe('voiceText', () => {
     expect(voiceText('unreachable', null, 'connection_lost')).toBe('无法连接：连接断开');
     expect(voiceText('unreachable', null, 'base_failed:download:gsv-ar-q8.gguf')).toBe('无法连接：底模下载失败');
     expect(voiceText('unreachable', null, 'base_failed:import_missing:3')).toBe('无法连接：目录缺少 3 个底模文件');
+    expect(voiceText('unreachable', null, 'unreachable')).toBe('无法连接：语音服务没有响应，请确认它已启动、地址填写正确');
+    expect(voiceText('unreachable', null, 'probe:unreachable')).toBe('无法连接：语音服务没有响应，请确认它已启动、地址填写正确');
     expect(voiceState(wire('off')).reason).toBeNull();
     expect(voiceState({ ...wire('off'), reason: 'start_failed' }).reason).toBe('start_failed');
   });

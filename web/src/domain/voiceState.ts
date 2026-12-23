@@ -209,7 +209,9 @@ export function voiceText(state: VoiceState, retryLeft: number | null, reason?: 
     return why ? i18next.t('domain:voice.unsupported', { why }) : i18next.t('domain:voice.startFailed', { why: ttsText(reason) });
   }
   if (state !== 'unreachable') return stateText(state);
-  const text = reason ? i18next.t('domain:voice.unreachableBecause', { why: ttsText(reason) }) : stateText('unreachable');
+  const said = reason ? ttsText(reason) : null;
+  const why = said === stateText('unreachable') ? i18next.t('domain:voice.noAnswer') : said;
+  const text = why ? i18next.t('domain:voice.unreachableBecause', { why }) : stateText('unreachable');
   return retryLeft != null && retryLeft > 0 ? i18next.t('domain:voice.retryIn', { text, count: Math.ceil(retryLeft) }) : text;
 }
 

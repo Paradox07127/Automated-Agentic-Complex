@@ -39,6 +39,8 @@ import { CATALOG_CHANGED } from '../../../../protocol/ui-bridge/shell.mts';
 type Roster = CharacterEntry[];
 
 const NO_ROSTER: Roster = [];
+/** How long agentd may take to answer after a restart before the page says it did not come back. */
+const AGENTD_RESTART_WAIT_MS = 30_000;
 /** A rejected bridge call in one line. */
 const opFailure = (e: unknown) => failureLine({ code: bridgeFailure(e).code ?? '', detail: bridgeFailure(e).detail ?? undefined });
 
@@ -230,6 +232,34 @@ export function CharacterPage() {
         () => fb.toast(t('page.restarting')),
         (e: unknown) => fb.toast(t('page.restartFailed', { reason: shellFailure(e) }), { severity: 'danger' }),
       );
+  // The shell's restart call returns at once; agentd's restart is done when the page finds it connected again.
+  const [agentdRestart, setAgentdRestart] = useState(false);
+  const restartAgentd = () => {
+    if (agentdRestart) return;
+    setAgentdRestart(true);
+    void getBridge()
+      .supervisor.restart('agentd')
+      .then(
+        () => fb.toast(t('page.reconnecting')),
+        (e: unknown) => {
+          setAgentdRestart(false);
+          fb.toast(t('scene.failed', { what: t('common:actions.restartBackgroundService'), reason: opFailure(e) }), { severity: 'danger' });
+        },
+      );
+  };
+  useEffect(() => {
+    if (!agentdRestart) return;
+    if (!disconnected) {
+      setAgentdRestart(false);
+      toast(t('page.agentdBack'));
+      return;
+    }
+    const id = setTimeout(() => {
+      setAgentdRestart(false);
+      toast(t('page.agentdNotBack'), { severity: 'danger' });
+    }, AGENTD_RESTART_WAIT_MS);
+    return () => clearTimeout(id);
+  }, [agentdRestart, disconnected, toast, t]);
   // A package installed over hers keeps her id: what the page read of her is read again, and the operator starts anew.
   const [replaced, setReplaced] = useState(0);
   const [imported, setImported] = useState(0);
@@ -537,16 +567,7 @@ export function CharacterPage() {
               mode="block"
               title={t('page.agentd')}
               reason={t('page.agentdDown', { at: readAt != null ? t('page.recordedAt', { time: formatClock(readAt) }) : '' })}
-              action={{
-                label: t('common:actions.restartBackgroundService'),
-                onClick: () =>
-                  void getBridge()
-                    .supervisor.restart('agentd')
-                    .then(
-                      () => fb.toast(t('page.reconnecting')),
-                      (e: unknown) => fb.toast(t('scene.failed', { what: t('common:actions.restartBackgroundService'), reason: opFailure(e) }), { severity: 'danger' }),
-                    ),
-              }}
+              action={{ label: agentdRestart ? t('page.agentdRestarting') : t('common:actions.restartBackgroundService'), onClick: restartAgentd }}
             >
               {null}
             </PowerState>

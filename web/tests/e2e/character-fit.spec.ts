@@ -206,6 +206,33 @@ for (const lang of ['en', 'ja'] as const) {
   });
 }
 
+for (const [lang, w, h] of [['en', 900, 600], ['en', 1385, 770], ['ja', 900, 600]] as const) {
+  test(`声线's interface row keeps its name, its refusal and the key to Features inside the row in ${lang} at ${w}×${h}`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    // No voice saved for the GPT-SoVITS interface: the row's lamp says so at its full length.
+    await open(page, 'still=1&demo=voice-api-empty&pane=voice', lang);
+    await tab(page, lang === 'en' ? 'Voice Style' : '声質');
+    const row = page.locator('[data-nav-target="set-voice_interface"]');
+    await expect(row.locator('[data-stub="StatusLamp"]')).toHaveAttribute('data-tone', 'failed');
+    const fit = await row.evaluate((r) => {
+      const name = r.querySelector('[data-stub="StatusLamp"]')!.previousElementSibling!;
+      const key = [...r.querySelectorAll('button')].pop()!;
+      const title = r.querySelector('#set-voice_interface-title')!;
+      return {
+        need: r.scrollWidth, have: r.clientWidth, nameH: name.getBoundingClientRect().height, line: parseFloat(getComputedStyle(name).lineHeight),
+        keyRight: key.getBoundingClientRect().right, right: r.getBoundingClientRect().right,
+        titleW: title.scrollWidth, labW: r.firstElementChild!.getBoundingClientRect().width,
+      };
+    });
+    expect(fit.need).toBeLessThanOrEqual(fit.have);
+    expect(fit.keyRight).toBeLessThanOrEqual(fit.right);
+    expect(fit.nameH).toBeLessThanOrEqual(fit.line * 2 + 1);
+    // The row's own title keeps room beside the control.
+    expect(fit.titleW).toBeGreaterThan(0);
+    expect(fit.labW).toBeGreaterThanOrEqual(fit.titleW);
+  });
+}
+
 test('an outfit import leaves the panel tabs uncovered', async ({ page }) => {
   await open(page, 'still=1&pane=look', 'en');
   await page.getByRole('button', { name: 'Import Mod…' }).first().click();

@@ -691,7 +691,10 @@
     "agentd": "Background Service",
     "agentdDown": "The background service isn’t running; showing the Operator’s state and settings from before{{at}}",
     "recordedAt": " (recorded at {{time}})",
-    "reconnecting": "Reconnecting to the background service…"
+    "reconnecting": "Reconnecting to the background service…",
+    "agentdRestarting": "Restarting…",
+    "agentdBack": "Background service is back",
+    "agentdNotBack": "The background service still isn’t connected 30 seconds after the restart; cause unknown. Restart the app"
   },
   "voice": {
     "param": {

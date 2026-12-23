@@ -209,6 +209,7 @@
     "unloaded": "Breeze 已暂时释放显存用于本地动作生成，生成结束后将自动恢复语音",
     "startFailed": "启动失败：{{why}}",
     "unreachableBecause": "无法连接：{{why}}",
+    "noAnswer": "语音服务没有响应，请确认它已启动、地址填写正确",
     "retryIn_other": "{{text}} │ {{count}} 秒后可重试",
     "speaks": "会出声",
     "speaksVia": "会出声 │ {{name}}",

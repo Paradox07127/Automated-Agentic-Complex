@@ -664,7 +664,10 @@
     "agentd": "后台服务",
     "agentdDown": "后台服务未运行，当前显示断开前的角色状态与参数{{at}}",
     "recordedAt": "（记录时间：{{time}}）",
-    "reconnecting": "正在重新连接后台服务…"
+    "reconnecting": "正在重新连接后台服务…",
+    "agentdRestarting": "正在重启…",
+    "agentdBack": "后台服务已恢复",
+    "agentdNotBack": "后台服务重启后 30 秒仍未连上，原因未知。请重启应用"
   },
   "voice": {
     "param": {

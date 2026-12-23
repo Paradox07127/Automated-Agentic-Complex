@@ -326,13 +326,19 @@ describe('character · availability and refetches', () => {
     const request = bridge.agentd.request.bind(bridge.agentd);
     vi.spyOn(bridge.agentd, 'request').mockImplementation((method, path, ...rest) =>
       !up && path === '/character/state' ? Promise.resolve({ status: 0, body: null, error: { code: 'offline', detail: 'agentd is unreachable' } }) : request(method, path, ...rest));
+    const restart = vi.spyOn(bridge.supervisor, 'restart');
     vi.mocked(pushToast).mockClear();
     await mount();
     const bar = await screen.findByRole('status', { name: '后台服务' });
     await act(async () => void fireEvent.click(within(bar).getByRole('button', { name: /重启后台服务/ })));
     expect(pushToast).toHaveBeenCalledWith('正在重新连接后台服务…');
+    // Until agentd answers again the key says it is restarting and a second press restarts nothing.
+    const busy = within(bar).getByRole('button', { name: '正在重启…' });
+    await act(async () => void fireEvent.click(busy));
+    expect(restart).toHaveBeenCalledTimes(1);
     up = true;
     await waitFor(() => expect(screen.queryByRole('status', { name: '后台服务' })).toBeNull(), { timeout: 4000 });
+    expect(pushToast).toHaveBeenCalledWith('后台服务已恢复');
   });
 });
 

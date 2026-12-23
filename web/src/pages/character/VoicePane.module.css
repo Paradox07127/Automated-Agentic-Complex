@@ -121,6 +121,23 @@
   overflow-wrap: anywhere;
 }
 
+/* 接口's name, lamp and key to 功能 › 语音 go on to further lines inside the control column; the name breaks only between words. */
+.iface {
+  flex-wrap: wrap;
+}
+
+.iface > .pack {
+  min-width: auto;
+  overflow-wrap: normal;
+}
+
+/* The compact pane's control column is as wide as its control: a cap keeps 接口's title readable beside it. */
+@container op (max-width: 1100px) or (max-height: 560px) {
+  .iface {
+    max-width: 360px;
+  }
+}
+
 /* A text field of a voice interface's row. */
 .input {
   flex: 0 1 380px;
