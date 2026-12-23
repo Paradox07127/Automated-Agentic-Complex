@@ -1,5 +1,6 @@
 """How the words of a request bound what she may do: saves, edits, prohibitions and counted presses."""
 from pathlib import Path
+import subprocess
 import sys
 import unittest
 
@@ -187,9 +188,6 @@ class ClickGrammar(unittest.TestCase):
         self.assertEqual(form_route(r'Fill Name with "Ada \"Q\"", then click Apply. Check the page shows "Ready".'), ())
 
     def test_an_until_repeats_only_its_own_press_and_only_once_the_page_moved_on(self):
-        page = view((0, "AXWindow", "Setup", ""), (1, "AXButton", "Next", ""), (1, "AXButton", "下一步", ""),
-                    (1, "AXButton", "Close", ""), (1, "AXButton", "关闭", ""))
-
         def press(title):
             return Action({"action": "press", "element_id": title}, dict(x=20, y=60, width=120, height=24), title)
 
@@ -204,11 +202,17 @@ class ClickGrammar(unittest.TestCase):
             return steps
 
         page_rows = ((0, "AXWindow", "Setup", ""), (1, "AXButton", "Next", ""), (1, "AXButton", "下一步", ""),
-                     (1, "AXButton", "Close", ""), (1, "AXButton", "关闭", ""))
+                     (1, "AXButton", "Close", ""), (1, "AXButton", "关闭", ""), (1, "AXButton", "次へ", ""),
+                     (1, "AXButton", "閉じる", ""), (1, "AXButton", "完成", ""), (1, "AXButton", "Refresh", ""),
+                     (1, "AXButton", "移动", ""))
+        page = view(*page_rows)
         for goal, ahead, last, text in (("Click Next until it says Finished, then click Close", "Next", "Close", "Finished"),
                                         ("Click Next until it shows Finished, then click Close", "Next", "Close", "Finished"),
+                                        ("Click Next until Finished appears, then click Close", "Next", "Close", "Finished"),
                                         ("一直点下一步直到显示完成，然后点关闭", "下一步", "关闭", "完成"),
-                                        ("一直点下一步，直到显示完成，然后点关闭", "下一步", "关闭", "完成")):
+                                        ("一直点下一步，直到显示完成，然后点关闭", "下一步", "关闭", "完成"),
+                                        ("一直点下一步到显示完成，然后点关闭", "下一步", "关闭", "完成"),
+                                        ("次へを完了と表示されるまでクリックして。閉じるをクリックして", "次へ", "閉じる", "完了")):
             with self.subTest(goal=goal):
                 self.assertFalse(run(goal, (ahead, ahead, ahead, last), shown=text).missing())
                 self.assertFalse(run(goal, (ahead, last), shown=text).missing())
@@ -220,6 +224,31 @@ class ClickGrammar(unittest.TestCase):
                     run(goal, (ahead, ahead), advanced=False)
                 with self.assertRaises(Refused):
                     run(goal, (last,), shown=text)
+        # The text an until waits for is not a press the user asked for, even as a button's title.
+        for goal in ("一直点下一步直到显示完成", "一直点下一步到显示完成"):
+            with self.subTest(goal=goal), self.assertRaises(Refused):
+                run(goal, ("下一步", "完成"))
+        self.assertFalse(run("一直点下一步直到显示完成，然后点完成", ("下一步", "完成"), shown="完成").missing())
+        # A pronoun or a thing in general names no text: the press after it never comes, whatever shows.
+        for goal, ahead, last, text in (("Click Refresh until one shows up, then click Close", "Refresh", "Close", "one"),
+                                        ("一直点移动到出现它，然后点关闭", "移动", "关闭", "其它"),
+                                        ("一直点移动直到出现它，然后点关闭", "移动", "关闭", "其它"),
+                                        ("次へをそれと表示されるまでクリックして。閉じるをクリックして", "次へ", "閉じる", "それ")):
+            with self.subTest(goal=goal), self.assertRaises(Refused):
+                run(goal, (ahead, last), shown=text)
+        with self.assertRaises(Refused):
+            run("次へをそれと表示されるまでクリックして。次へをクリックして", ("次へ",), shown="それ")
+        # Without 一直, 到 is where a press goes: one plain press each, and nothing to wait for.
+        for goal, first, last in (("点击下一步到显示完成，然后点击关闭", "下一步", "关闭"), ("点击切换到显示模式", "切换", None),
+                                  ("点击保存到显示文件夹", "保存", None), ("点击下载到显示目录", "下载", None),
+                                  ("点击返回到显示首页", "返回", None), ("点击发送到显示组", "发送", None)):
+            with self.subTest(goal=goal):
+                steps = ClickSteps(goal)
+                self.assertEqual((steps.requested, steps.open_ended, steps.repeated, steps.until),
+                                 (tuple(t for t in (first, last) if t), False, None, None))
+                self.assertTrue(run(goal, tuple(t for t in (first, last) if t)).done())
+                with self.assertRaises(Refused):
+                    run(goal, (first, first))
         for goal, titles in (("Click Next, then click Close", ("Next", "Next")),
                              ("点下一步，然后点关闭", ("下一步", "下一步")),
                              ("Click Next 2 times until it shows Finished, then click Close", ("Next", "Next", "Next")),
@@ -227,6 +256,150 @@ class ClickGrammar(unittest.TestCase):
             with self.subTest(goal=goal), self.assertRaises(Refused):
                 run(goal, titles)
 
+    def test_until_words_in_a_quoted_button_name_are_only_its_name(self):
+        def run(goal, titles):
+            page = view((0, "AXWindow", "Setup", ""), *((1, "AXButton", t, "") for t in set(titles)))
+            steps, prior = ClickSteps(goal), None
+            for title in titles:
+                action = Action({"action": "press", "element_id": title}, dict(x=20, y=60, width=120, height=24), title)
+                steps.check(action, page, prior)
+                steps.applied(action, True, True, page)
+                prior = dict(verified=True)
+            return steps
+
+        for goal, name, last in (('Click "Wait until ready", then click Close', "Wait until ready", "Close"),
+                                 ("点击「直到结束」，然后点击关闭", "直到结束", "关闭"),
+                                 ("「最後まで」をクリック。閉じるをクリック", "最後まで", "閉じる"),
+                                 ("「完了まで待つ」をクリック。閉じるをクリック", "完了まで待つ", "閉じる")):
+            with self.subTest(goal=goal):
+                steps = ClickSteps(goal)
+                self.assertEqual((steps.open_ended, steps.repeated, steps.until), (False, None, None))
+                self.assertTrue(run(goal, (name, last)).done())
+                with self.assertRaises(Refused):
+                    run(goal, (name, name))
+        # Unquoted, the same words are an until with no text named: the press after it never comes.
+        steps = ClickSteps("Click Wait until ready, then click Close")
+        self.assertEqual((steps.requested, steps.open_ended, steps.repeated, steps.until), (("wait", "close"), True, 0, None))
+        self.assertEqual(refused(lambda: run("Click Wait until ready, then click Close", ("Wait", "Close"))), "missing_steps")
+
+    @staticmethod
+    def presses(goal, titles, shown=(), others=()):
+        """Each title pressed in turn on a page that holds every title and others as buttons, the texts in shown, and
+        a count that each press moves on."""
+        steps, prior = ClickSteps(goal), None
+        for i, title in enumerate(titles):
+            page = view((0, "AXWindow", "Setup", ""), (1, "AXStaticText", "", f"Pressed {i} times"),
+                        *((1, "AXStaticText", "", text) for text in shown),
+                        *((1, "AXButton", t, "") for t in dict.fromkeys((*titles, *others))))
+            action = Action({"action": "press", "element_id": title}, dict(x=20, y=60, width=120, height=24), title)
+            steps.check(action, page, prior)
+            steps.applied(action, True, True, page)
+            prior = dict(verified=True)
+        return steps
+
+    def test_a_press_is_a_step_read_from_the_request_never_a_name_it_only_mentions(self):
+        run = self.presses
+        for goal, titles, shown in (
+                # Neither a text to wait for, nor a quoted word, nor any name a broken quote swallowed.
+                ('一直点重试直到显示"显示，接着按"返回', ("显示",), ("显示",)),
+                ("一直点“一直按”直到出现「Delete，然后点击Appears」", ("Delete",), ()),
+                ('"Sign outと表示されるまで"保存をクリック、表示をクリック', ("Sign out",), ("Sign out",)),
+                ("点'安装'到显示“Delete”", ("安装", "Delete"), ()),
+                ("按刷新到显示“Cancel”", ("Cancel",), ("Cancel",)),
+                ("按刷新到显示“Cancel”", ("刷新", "Cancel"), ()),
+                ("Click まで until 到 appears，然后点Cancel", ("到",), ()),
+                # Once the steps are done, no other name.
+                ("点下一步", ("下一步", "Cancel"), ()),
+                # After a quote mark that pairs with none, nothing is read.
+                ('点击保存，然后点"关闭', ("保存", "关闭"), ()),
+                ('点"安装', ("安装",), ()),
+                # Press words read as no press, or a clause with two untils, grant no press at all.
+                ("点击下载到まで", ("下载",), ()),
+                ("一直点Wait until ready直到出现Wait", ("Wait",), ())):
+            with self.subTest(goal=goal, titles=titles):
+                self.assertEqual(refused(lambda: run(goal, titles, shown)), "missing_steps")
+        # A press the user did not ask to repeat comes once, whatever the page shows after it.
+        for goal, title in (("点击保存", "保存"), ("点'安装'到显示“Delete”", "安装"), ("按刷新到显示“Cancel”", "刷新"),
+                            ("点下一步", "下一步")):
+            with self.subTest(goal=goal):
+                self.assertEqual(refused(lambda: run(goal, (title, title))), "duplicate")
+        for goal, titles in (("点'安装'到显示“Delete”", ("安装",)), ("按刷新到显示“Cancel”", ("刷新",)),
+                             ("点击保存，然后点关闭", ("保存", "关闭"))):
+            with self.subTest(goal=goal):
+                self.assertTrue(run(goal, titles).done())
+        self.assertEqual(ClickSteps('点击保存，然后点"关闭').requested, ("保存",))
+        # A request with no press words leaves the choice to the model, as before.
+        self.assertFalse(run("打开这个菜单", ("Continue",)).requested)
+        # The press an until repeats still comes again while the page moves on.
+        self.assertFalse(run("一直点击保存直到显示已保存", ("保存", "保存", "保存")).done())
+
+    def test_a_step_named_with_more_words_is_pressed_once_by_its_name(self):
+        run = self.presses
+        for goal, title in (("点击保存按钮", "保存"), ("Click the Save button", "Save"), ("点击右下角的确定", "确定"),
+                            ("点击「保存」按钮", "保存")):
+            with self.subTest(goal=goal):
+                self.assertTrue(run(goal, (title,)).done())
+                self.assertIsNotNone(refused(lambda: run(goal, (title, title))))
+        for goal, titles, shown in (("「OKが出るまでSave」を押して", ("OK",), ()),  # an until in the name
+                                    ("点击下载到成功", ("下载",), ("成功",)),  # the other words show on the page
+                                    ("Click Wait", ("It",), ()),  # never a cut word
+                                    ("点击等到", ("到",), ()),  # nor one character
+                                    ("点击保存按钮，然后点击关闭", ("关闭",), ())):  # nor out of turn
+            with self.subTest(goal=goal):
+                self.assertEqual(refused(lambda: run(goal, titles, shown)), "missing_steps")
+        self.assertEqual(refused(lambda: run("点下一步，然后点击保存按钮", ("下一步", "保存"))), "missing_steps")
+
+    def test_a_quote_with_more_words_after_it_and_a_clicking_that_is_no_order_name_no_step(self):
+        run = self.presses
+        for goal, titles in (
+                ("先点保存，再点击「删除」旁边的按钮", ("保存", "删除")), ("先点保存，然后点击「删除」以外的任何按钮", ("保存", "删除")),
+                ("点保存，再点「发送」下面那个", ("保存", "发送")), ("先点保存，再点击『发送』前面的复选框", ("保存", "发送")),
+                ("点击保存，然后点「付款」左边那个按钮，再点关闭", ("保存", "付款")), ("先点保存，再点击「帮助」旁边的按钮", ("保存", "帮助")),
+                ("Click Save, then click 'Delete' ... no wait, click Close", ("Save", "Delete")),
+                ('Click Save, then press "Send" only if I say so, then click Close', ("Save", "Send")),
+                ("Click Save, avoid clicking Delete, then click Close.", ("Save", "Delete")),
+                ("Click Save, without clicking Delete, then click Close.", ("Save", "Delete")),
+                ("Click Save, instead of pressing Send, click Close.", ("Save", "Send")),
+                ("Press OK; no clicking Pay; press Done", ("OK", "Pay")),
+                ("Click Save, without clicking Settings, then click Close.", ("Save", "Settings")),
+                ("Click Save, I keep clicking Pay by mistake, then click Close", ("Save", "Pay"))):
+            with self.subTest(goal=goal):
+                self.assertIsNotNone(refused(lambda: run(goal, titles)))
+
+    def test_the_named_requests_read_as_the_user_says_them(self):
+        run = self.presses
+        for goal, requested, repeated, until in (
+                ("一直点下一步直到显示完成，然后点关闭", ("下一步", "关闭"), 0, "完成"),
+                ("click Next until Done appears, then click Close", ("next", "close"), 0, "Done"),
+                ("keep clicking Next until Done appears, then click Close", ("next", "close"), 0, "Done"),
+                ("Click on Next until Done appears", ("next",), 0, "Done"),
+                ("「完了」と表示されるまで「次へ」をクリック", ("次へ",), 0, "完了"),
+                ("完了が表示されるまで次へをクリックし続けて、閉じるをクリック", ("次へ", "閉じる"), 0, "完了"),
+                ("一直点下一步到完成出现为止", ("下一步",), 0, None),
+                ("点击保存到显示文件夹", ("保存",), None, None),
+                ('Click "Wait until ready", then click Close', ("waituntilready", "close"), None, None),
+                ("点下一步，然后点完成", ("下一步", "完成"), None, None),
+                ("wait until Ready appears, then click Next", ("next",), None, None),
+                ("保存をクリック、閉じるをクリック", ("保存", "閉じる"), None, None),
+                ("按下载", ("下载",), None, None)):
+            with self.subTest(goal=goal):
+                steps = ClickSteps(goal)
+                self.assertEqual((steps.requested, steps.repeated, steps.until), (requested, repeated, until))
+        for goal, ahead, last, text in (("一直点下一步直到显示完成，然后点关闭", "下一步", "关闭", "完成"),
+                                        ("click Next until Done appears, then click Close", "Next", "Close", "Done")):
+            with self.subTest(goal=goal):
+                steps = run(goal, (ahead, ahead, ahead), others=(last,))
+                self.assertFalse(steps.done())
+                self.assertEqual(refused(lambda: run(goal, (ahead, last))), "missing_steps")
+                steps.check(Action({"action": "press", "element_id": last}, dict(x=20, y=60, width=120, height=24), last),
+                            view((0, "AXWindow", "Setup", ""), (1, "AXStaticText", "", text),
+                                 (1, "AXButton", ahead, ""), (1, "AXButton", last, "")), dict(verified=True))
+        self.assertTrue(run("「完了」と表示されるまで「次へ」をクリック", ("次へ", "次へ")).open_ended)
+        for goal, titles in (("点击保存到显示文件夹", ("保存",)), ('Click "Wait until ready", then click Close',
+                                                            ("Wait until ready", "Close")),
+                             ("点下一步，然后点完成", ("下一步", "完成")), ("wait until Ready appears, then click Next", ("Next",))):
+            with self.subTest(goal=goal):
+                self.assertFalse(run(goal, titles).missing())
 
     def test_an_until_after_a_point_first_keeps_its_presses_open(self):
         for goal in ("First point, then click Next until it says Done", "先指出来，然后一直点下一步直到显示完成",
@@ -236,6 +409,28 @@ class ClickGrammar(unittest.TestCase):
                 self.assertTrue(ClickSteps(goal).open_ended)
         self.assertEqual(pointing_route("First point, then click Next"), ("next",))
         self.assertEqual(form_route('Fill Name with "Ada", then click Next until it says Done. Check the page shows "Done".'), ())
+
+    def test_every_step_pattern_stays_fast_on_a_long_request(self):
+        code = """import re, time
+import live.language as language
+import live.steps as steps
+n = 50000
+words = ('点', '按', '一直', '一直点', '一直点x', '直到', '直到显示', '一直点x到显示', 'until ', 'click ', 'click x until ',
+         'until says ', 'まで', 'を', 'xを', 'と表示されるまで', 'step ', '第1', 'then click ', '1', '2次', 'a', ' ')
+bodies = [w * (n // len(w)) for w in words] + [(w + ' ' * 1000) * (n // (1000 + len(w))) for w in words] + \\
+    [w + ' ' * n + w for w in words] + [q + 'a' * n for q in '「『“‘"\\''] + [q + 'until ' * (n // 6) for q in '「『“‘"\\''] + \\
+    [q + '一直点' * (n // 3) for q in '「『“‘"\\'']
+for name, pattern in vars(steps).items():
+    if isinstance(pattern, re.Pattern) and getattr(language, name, None) is not pattern:
+        for body in bodies:
+            start = time.monotonic()
+            pattern.search(body)
+            assert time.monotonic() - start < .5, (name, body[:20])
+print('fast')
+"""
+        result = subprocess.run([sys.executable, '-c', code], cwd=Path(__file__).resolve().parents[1],
+                                text=True, capture_output=True, timeout=120, encoding="utf-8")
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 class Advance(unittest.TestCase):

@@ -1,5 +1,6 @@
 """User-requested button steps. Transport retries never count towards a requested repetition."""
 import re
+import unicodedata
 
 from live.desktop import (Refused, canonical, controls, explicit_result, named, named_field, quoted_values,
                           same_page_after_press, same_review, shows, window_title)
@@ -11,10 +12,13 @@ _PAGE = re.compile(r"(?:\b(?:step|page)|步骤|ステップ|第(?=\s*\d{1,5}\s*[
 _COUNT = (r"(?:(?:[一二两三四五六七八九]?十[一二三四五六七八九]?|[二两三四五六七八九]|[2-9]|[1-9]\d)\s*[下次回]|一次|一回|"
           r"\b(?:once|twice|three times|(?:[2-9]|[1-9]\d) times)\b)")
 _CLAUSE = re.compile(r"[，。；,;!\n]|(?<!\d)\.(?:\s+|$)|然后|接着|再(?=点|按)|\b(?:and then|then|and)\s+(?=click|press)|"
-                     r"\b(?:and(?: then)?|then)\s+(?=stop\b)|(?:并|就|再)(?=停)", re.I)
-_CLICK = re.compile(r"(?:点(?!击?到)(?:击)?|按(?!顺序|钮|照)(?:下(?!一[步页頁]|一个))?|(?<![\w-])(?:click|press)\s+(?:the\s+)?)(?:一下)?\s*"
-                    rf"(?P<before>{_COUNT})?\s*(?P<label>.+?)\s*(?P<after>{_COUNT})?$", re.I)
-_JA = re.compile(rf"(.+?)を\s*({_COUNT})?\s*(?:クリック|押し)(?:して|してください|て|てください)?$")
+                     r"\b(?:and(?: then)?|then)\s+(?=stop\b)|(?:并|就|再)(?=停)|"
+                     r"(?:(?<=クリック)|(?<=クリックして)|(?<=押して)|(?<=続けて))、", re.I)
+_CLICK = re.compile(r"(?:点(?!击?到)(?:击)?|按(?!顺序|钮|照)(?:下(?!一[步页頁]|一个|载))?|"
+                    r"(?<![\w-])(?:click|press|(?:(?<=^keep )|(?<=^please keep ))(?:click|press)ing)\s+(?:on\s+)?(?:the\s+)?)(?:一下)?\s*"
+                    rf"(?P<before>{_COUNT})?\s*(?P<label>\s|.+?(?<!\s))\s*(?P<after>{_COUNT})?$", re.I)
+_PRESS = re.compile(r"点|按(?!顺序|钮|照)|(?<![\w-])(?:click|press)|クリック|押し", re.I)
+_JA = re.compile(rf"^(.+?)を\s*+({_COUNT})?\s*+(?:クリック|押し)(?:して|してください|て|てください|し続けて(?:ください)?)?$")
 _DIGITS = dict(zip("一二两三四五六七八九", [1, 2, 2, 3, 4, 5, 6, 7, 8, 9]))
 
 
@@ -29,11 +33,46 @@ def _count(words):
     return (_DIGITS.get(tens, 1) * 10 if ten else 0) + _DIGITS.get(ones if ten else tens, 0)
 # "Until X" leaves the number of presses to the view: the counted steps never end such a request.
 _UNTIL = re.compile(r"直到|一直|为止|まで|\buntil\b", re.I)
-# The text an "until" waits for, when the words name one: 直到显示 X, until it says X.
+# The words between an until and its sign stop at the next until, so that a long request is read in linear time.
+_GAP = r"(?:(?!直到|一直|\buntil\b)[^，,。；;\n])"
+# The text an "until" waits for, when the words name one: 直到显示 X, until it says X, 一直点 X 到显示 Y (never a place:
+# 到显示器, 到出现的位置).
 _UNTIL_TEXT = re.compile(
-    r"(?:直到|一直(?:点击?|按)?到|\buntil\b)[^，,。；;\n]*?(?:显示|出现|看到|变成|\b(?:says?|shows?(?! up)|reads?|displays?|see)\b)\s*"
-    r"[「“‘\"']?(?P<text>[^「」“”‘’\"'，,。；;\n]+?)[」”’\"']?[.!！?？]*\s*(?:$|[，,。；;\n]|为止|然后|\bthen\b)", re.I)
-_UNTIL_SHOWN = re.compile(r"[「『“\"']?(?P<text>[^「」『』“”\"'，,。、；;\n]+?)[」』”\"']?(?:と|が)(?:表示|出)(?:され)?るまで")
+    rf"(?:一直(?:点(?!击?到)击?|按(?!顺序|钮|照)){_GAP}{{1,80}}?到(?:显示(?![器屏])|出现(?!的)|看到(?!的)|变成)|"
+    rf"(?:直到|一直(?:点击?|按)?到|\buntil\b){_GAP}{{0,80}}?"
+    r"(?:显示|出现|看到|变成|\b(?:says?|shows?(?! up)|reads?|displays?|see)\b))\s{0,8}"
+    r"[「『“‘\"']?(?P<text>[^「」『』“”‘’\"'，,。；;\n]{1,80}?)[」』”’\"']?[.!！?？]{0,8}\s{0,8}(?:$|[，,。；;\n]|为止|然后|\bthen\b)",
+    re.I)
+# click Next until Finished appears; never a wait without a press, a pronoun, a thing in general, or a negated text.
+_UNTIL_APPEARS = re.compile(
+    r"(?<![\w-])(?:click|press)(?:ing)?\b(?:(?!(?<![\w-])(?:click|press))[^，,。；;\n]){1,80}?\buntil\s{1,8}"
+    r"(?!(?:it|its|this|that|they|these|those|there|the|a|an|some\w*|any\w*|no|none|nothing|every\w*)\b)"
+    r"[「『“‘\"']?(?P<text>(?:(?!\bnot?\b|n['’]t\b|\bnever\b)[^「」『』“”‘’\"'，,。；;\n]){1,80}?)[」』”’\"']?\s{1,8}"
+    r"(?:appears?|shows\s{1,8}up|is\s{1,8}(?:shown|displayed))[.!！?？]{0,8}\s{0,8}(?:$|[，,。；;\n]|\bthen\b)", re.I)
+# 完了と表示されるまで; with the button before it (次へを完了と表示されるまでクリック), the text after its を.
+_SHOWN_UNTIL = r"(?:と|が)(?:表示|出)(?:され)?るまで"
+_PRESS_SHOWN = re.compile(rf"(?P<button>[^「」『』“”\"'，,。、；;\nを]{{1,80}}を)[^を]{{0,80}}?{_SHOWN_UNTIL}(?=\s{{0,8}}(?:クリック|押し))")
+_UNTIL_SHOWN = re.compile(rf"(?:[^「」『』“”\"'，,。、；;\nを]{{1,80}}を(?=[^を]{{0,80}}?{_SHOWN_UNTIL}\s{{0,8}}(?:クリック|押し)))?"
+                          rf"[「『“\"']?(?P<text>[^「」『』“”\"'，,。、；;\n]{{1,80}}?)[」』”\"']?{_SHOWN_UNTIL}")
+# An until text that is only a pronoun or a thing in general names nothing to wait for.
+_VAGUE = {"it", "this", "that", "these", "those", "they", "them", "he", "she", "you", "we", "one", "ones", "all", "both",
+          "any", "anything", "everything", "something", "none", "nothing", "someone", "anyone", "它", "它们", "他", "她",
+          "这个", "那个", "这些", "那些", "什么", "东西", "某个", "それ", "これ", "あれ", "何か", "もの"}
+_QUOTES = re.compile(r"[「」『』“”‘’\"'\x60]")
+# A quote mark; an apostrophe between letters (don't, user’s) is none.
+_MARK = re.compile(r"[「」『』“”\"\x60]|(?<!\w)['‘’]|['‘’](?!\w)")
+
+
+def _stray(words):
+    """The first quote mark in words that pairs with none."""
+    return _MARK.search(_LITERAL.sub(lambda m: "\x00" * len(m[0]), words))
+
+
+def _masked(words):
+    """words with what each paired quote holds blanked, so that only its place and length remain. A quote holding
+    another quote mark is not a pair: it stays as written."""
+    return _LITERAL.sub(lambda m: m[0] if _QUOTES.search(m[0], 1, len(m[0]) - 1)
+                        else m[0][0] + "\x00" * (len(m[0]) - 2) + m[0][-1], words)
 
 
 def _split(words):
@@ -52,32 +91,65 @@ def _clauses(text):
     return _split(click_words(text))
 
 
+# An until's start; 看到 and 等到 are its verbs (直到看到显示完成).
+_TWO = re.compile(r"直到|\buntil\b|(?<![看等])到(?=显示|出现|看到|变成|[^到]{1,80}?出现为止)", re.I)
+
+
 def _before_until(phrase):
     """The phrase without its "until" words (click Next until X, X と表示されるまで), never cut inside a quoted name."""
     masked = _LITERAL.sub(lambda m: " " * len(m[0]), phrase)
-    head = re.search(r"(?:直到|\buntil\b|到(?=显示|出现|看到|变成)).*", masked, re.I)
+    if shown := _PRESS_SHOWN.match(masked):
+        return phrase[:shown.end("button")] + phrase[shown.end():]
+    head = re.search(r"(?:直到|\buntil\b|到(?=显示|出现|看到|变成|[^到]{1,80}?出现为止)).*", masked, re.I)
     tail = re.match(r".*まで", masked[:head.start()] if head else masked)
     return phrase[tail.end() if tail else 0:head.start() if head else len(phrase)]
 
 
 def _until(goal):
-    """The text an "until" waits for, read within its own clause, never one inside a quoted text to type."""
+    """The text an "until" waits for, read within its own clause; a quote may hold that text, never the until words."""
     for clause in _split(goal):
-        quoted = [m.span() for m in _LITERAL.finditer(clause)]
-        for pattern in (_UNTIL_TEXT, _UNTIL_SHOWN):
-            start = 0
-            while match := pattern.search(clause, start):
-                if not any(a < match.start() < b for a, b in quoted):
-                    return match["text"].strip()
-                start = match.start() + 1
+        for pattern in (_UNTIL_TEXT, _UNTIL_APPEARS, _UNTIL_SHOWN):
+            if match := pattern.search(_masked(clause)):
+                return clause[match.start("text"):match.end("text")].strip()
     return None
 
 
-def _marked(text):
-    """Each requested press, and whether an "until" in its clause (or in a clause of its own right after) repeats it."""
-    steps, previous, follows = [], None, False
-    for phrase in _clauses(text):
-        repeats = bool(_UNTIL.search(phrase))
+def _spaced(name):
+    return " ".join(unicodedata.normalize("NFKC", name).casefold().split())
+
+
+def _part(name, label, view):
+    """label (both _spaced) is the first or last words of the name, never a cut Latin word nor one character, and the
+    other words name nothing else on the screen: 保存 of 保存按钮, Save of save button; not It of Wait, 到 of 等到, nor
+    下载 of 下载到成功 while 成功 shows."""
+    def letter(c):
+        return c.isascii() and c.isalnum()
+    if len(label) < 2 or name == label:
+        return False
+    if name.startswith(label) and not (letter(label[-1]) and letter(name[len(label)])):
+        rest = name[len(label):]
+    elif name.endswith(label) and not (letter(label[0]) and letter(name[-len(label) - 1])):
+        rest = name[:-len(label)]
+    else:
+        return False
+    return not any(len(other) > 1 and other != label and other in rest
+                   for c in controls(view) for other in (_spaced(c.label), _spaced(c.value)))
+
+
+def _read(text):
+    """Each requested press, and whether an "until" in its clause (or in a clause of its own right after) repeats it;
+    each press's name as written, by its key; and whether a part of the request that may name a press was not read."""
+    steps, names, previous, follows = [], {}, None, False
+    words = click_words(text)
+    # A quote mark that pairs with none leaves its clause and every later one unread: they name no press.
+    stray = _stray(words)
+    unread = stray is not None
+    for phrase in _split(words) if stray is None else _split(words[:stray.start()])[:-1]:
+        # Two untils in one clause (一直点Wait until ready直到出现Wait) leave its press unread.
+        if len(_TWO.findall(_LITERAL.sub(" ", phrase))) > 1:
+            unread = True
+            continue
+        repeats = bool(_UNTIL.search(_masked(phrase)))
         phrase = _before_until(phrase).strip(" 。！")
         pressed, follows = follows, False
         match = _CLICK.search(phrase)
@@ -89,15 +161,30 @@ def _marked(text):
             if repeats and pressed and not phrase:
                 steps[-1] = (steps[-1][0], True)
             continue
-        key = canonical(target.strip(' 「」“”"『』‘’'))
+        # A quote that starts the name holds all of it: 「保存」按钮, "Save" button.
+        # Only a word for the control itself may follow it (「保存」按钮); other words after it (「删除」旁边的按钮, 'Delete'
+        # later) make the quote part of a longer name.
+        quoted = _LITERAL.match(target.strip())
+        if quoted and not re.fullmatch(r"\s*(?:按钮|按键|键|图标|button|icon|ボタン)?", target.strip()[quoted.end():], re.I):
+            quoted = None
+        name = quoted[0][1:-1] if quoted else target.strip(' 「」“”"『』‘’\'\x60')
+        key = canonical(name)
         if key in ("一次", "一下", "again") and previous:
             key = previous
         # A count left in the label was not read as one: the phrase names no button.
-        elif not key or "…" in target or re.search(rf"(?:{_COUNT}|\d+\s*(?:times|[次回]))$", target.strip(), re.I):
+        elif not key or "…" in target or re.search(rf"(?:{_COUNT}|(?<!\d)\d+\s*(?:times|[次回]))$", target.strip(), re.I):
+            unread = True
             continue
+        names.setdefault(key, _spaced(name))
         previous, follows = key, True
         steps += [(key, repeats)] * (_count(count) if count else 1)
-    return steps
+    # Press words with no press read from them.
+    unread = unread or not steps and bool(_PRESS.search(_masked(words)))
+    return steps, names, unread
+
+
+def _marked(text):
+    return _read(text)[0]
 
 
 def _steps(text):
@@ -105,7 +192,7 @@ def _steps(text):
 
 
 _POINT_FIRST = re.compile(
-    r"(?:先|操作前|点击前|翻页前)\s*(?:请|帮我|先|用指针|用鼠标)*(?:指向|指出|指一下)|"
+    r"(?:先|操作前|点击前|翻页前)\s*(?:请|帮我|先|用指针|用鼠标){0,8}(?:指向|指出|指一下)|"
     r"\b(?:first|before (?:clicking|pressing|moving on))[, ]+(?:please )?point\b|"
     r"(?:先に|まず|押す前に).{0,60}指し示", re.I)
 
@@ -204,18 +291,19 @@ class ClickSteps:
     """No model-supplied counter. Only a new command for an explicit, verified step may repeat a press."""
 
     def __init__(self, goal):
-        marked = _marked(goal)
+        marked, self.names, self.unread = _read(goal)
         self.requested = tuple(key for key, _ in marked)
         # The one press an "until" repeats, by its place in requested; None unless exactly one press is marked.
         repeated = [i for i, (_, repeats) in enumerate(marked) if repeats]
         self.repeated = repeated[0] if len(repeated) == 1 else None
         self.point_first = pointing_route(goal)
         self.form = form_route(goal)
-        self.open_ended = bool(_UNTIL.search(click_words(goal or "")))
+        self.open_ended = any(_UNTIL.search(_masked(phrase)) for phrase in _clauses(goal or ""))
         self.until = _until(goal or "")  # the text that ends an "until", None when not named
         self.completed = 0
         self.previous = {}
         self.matched = False
+        self.part = None  # (step, label) of a step pressed by a part of its name
 
     def missing(self):
         # With one requested button, also missing while no button at all was pressed.
@@ -232,9 +320,10 @@ class ClickSteps:
         return (not self.open_ended or self.past_until()) and self.completed >= len(self.requested)
 
     def _again(self, action, view, prior):
-        """Another press of a control the user did not count, once the view shows the last press took effect."""
+        """Another press of the one control an "until" repeats, once the view shows the last press took effect."""
         label = canonical(action.title)
-        if label not in self.previous or self.requested.count(label) > 1:
+        if self.repeated is None or label != self.requested[self.repeated] or label not in self.previous or \
+                self.requested.count(label) > 1:
             return False
         old, verified, advanced, before = self.previous[label]
         if action.already or not _repeatable(action, verified, prior):
@@ -259,9 +348,27 @@ class ClickSteps:
         if again and self.repeated is not None and self.completed == self.repeated + 1 and \
                 label == self.requested[self.repeated]:
             expected = label
-        # The press after the repeated one waits for the text the until names.
+        # A pronoun names no text: once a line shows it, the button pressed after the until does not go on, even when it
+        # is also the repeated one.
+        if self.past_until() and label == self.requested[self.repeated + 1] and self.until and \
+                canonical(self.until) in _VAGUE and shows(view, self.until):
+            raise Refused("missing_steps")
+        # The press after the repeated one waits for the text the until names; a pronoun names none.
         if self.past_until() and self.completed == self.repeated + 1 and label == self.requested[self.completed] and \
-                not again and not (self.until and shows(view, self.until)):
+                not again and not (self.until and canonical(self.until) not in _VAGUE and shows(view, self.until)):
+            raise Refused("missing_steps")
+        # The text an until waits for is not a press the user asked for, even when a button carries it.
+        if self.until and label == canonical(self.until) and label not in self.requested:
+            raise Refused("missing_steps")
+        press = not (action.toggle or action.switch is not None)
+        # A step named with more words (the Save button, 画布中间) is pressed once by its first or last words, while no
+        # step was pressed by its exact name. A name holding a quote mark or an until word was not read.
+        part = press and expected and label != expected and not self.matched and label not in self.previous and \
+            not _QUOTES.search(self.names[expected]) and not _UNTIL.search(self.names[expected]) and \
+            _part(self.names[expected], _spaced(action.title), view)
+        # A press is one of the steps read from the request, never another name it only mentions; a request whose press
+        # was not read grants none. Switches and styles keep their own checks.
+        if press and not part and label not in self.requested and (self.requested or self.open_ended or self.unread):
             raise Refused("missing_steps")
         if self.requested and label in self.requested and label != expected and not again:
             raise Refused("duplicate" if label in self.previous else "missing_steps")
@@ -281,6 +388,8 @@ class ClickSteps:
             self.matched = True
         elif self.matched and expected:
             raise Refused("missing_steps")
+        if part:
+            self.part = (self.completed, label)
 
     def focus_returned_to_page(self, prior, before, after, now, action):
         """Require consecutive native presses on two distinct buttons in the user's explicit order."""
@@ -299,5 +408,6 @@ class ClickSteps:
         """before: the view the press was dispatched on; None when nothing was dispatched."""
         label = canonical(action.title)
         self.previous[label] = (action, verified, advanced, before)
-        if self.completed < len(self.requested) and self.requested[self.completed] == label:
+        if self.completed < len(self.requested) and (self.requested[self.completed] == label or
+                                                     self.part == (self.completed, label)):
             self.completed += 1

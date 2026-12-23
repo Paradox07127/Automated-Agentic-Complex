@@ -5,7 +5,7 @@ NAVIGATION = {"next": 1, "nextpage": 1, "下一页": 1, "下一步": 1, "次へ"
         "back": -1, "previous": -1, "previouspage": -1, "上一步": -1, "上一页": -1, "戻る": -1, "前へ": -1}
 
 # Literal text is data. Its verbs, question marks and takeover phrases grant no authority.
-_LITERAL = re.compile(r'''「[^」]*」|『[^』]*』|“[^”]*”|‘[^’]*’|"(?:\\.|[^"\\])*"|(?<!\w)'[^'\n]*'(?!\w)|\x60[^\x60]*\x60''')
+_LITERAL = re.compile(r'''(?<!「)「[^」]*」|(?<!『)『[^』]*』|(?<!“)“[^”]*”|(?<!‘)‘[^’]*’|"(?:\\.|[^"\\])*"|(?<!\w)'[^'\n]*'(?!\w)|\x60[^\x60]*\x60''')
 _PENDING = re.compile(r"[\u300c\u300e\u201c\u2018\x22\x60]")
 # A restriction on a pair of effects must block each individually, without suppressing a
 # separate positive navigation instruction. Do not extend this to arbitrary negated verbs.
@@ -86,15 +86,25 @@ def forbids_live(text):
     return bool(_NO_LIVE.search(outside(text)))
 
 
+_PRESS_BEFORE = re.compile(r"(?:点(?:击)?|按(?:下)?|click|press)(?:一下|[两二三四五六七八九十2-9][次下])?$", re.I)
+_PRESS_AFTER = re.compile(r"を(?:[2-9二三四五六七八九十]回)?(?:クリック|押し)")
+
+
 def click_words(text):
     """Keep quoted button names only in button position. Never count verbs inside a literal to type."""
+    text = text or ""
+
     def replace(match):
-        left, right = text[:match.start()].rstrip(), text[match.end():].lstrip()
-        if re.search(r"(?:点(?:击)?|按(?:下)?|click|press)(?:一下|[两二三四五六七八九十2-9][次下])?$", left, re.I) or \
-                re.match(r"を(?:[2-9二三四五六七八九十]回)?(?:クリック|押し)", right):
+        # The verb is looked for next to the quote only, so that many quotes are read in one pass.
+        left, right = match.start(), match.end()
+        while left and text[left - 1].isspace():
+            left -= 1
+        while right < len(text) and text[right].isspace():
+            right += 1
+        if _PRESS_BEFORE.search(text, max(0, left - 7), left) or _PRESS_AFTER.match(text, right):
             return match[0]
         return " … "
-    return _NO_BOTH.sub("", _LITERAL.sub(replace, text or ""))
+    return _NO_BOTH.sub("", _LITERAL.sub(replace, text))
 
 
 _RIGHT = (r"(?:右(?:边|侧|側)?(?:的|の)?(?:窗口|窗|ウィンドウ)?(?:的|の)?(?:名为)?|"

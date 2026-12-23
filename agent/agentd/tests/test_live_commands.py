@@ -91,6 +91,27 @@ class StreamParsing(unittest.TestCase):
             ("点下一步直到出现完成再停下", ("下一步",), "完成"),
             ('Click Stop until it says Done', ("stop",), "Done"),
             ('Click Next until it says "Done and stop"', ("next",), "Done and stop"),
+            # Without 直到, a press up to a shown text; the text before "appears"; a button before を.
+            ("一直点击下一步到显示完成", ("下一步",), "完成"),
+            ("Click Next until Finished appears, then click Close", ("next", "close"), "Finished"),
+            ('Click Next until "Step 3 of 3" appears', ("next",), "Step 3 of 3"),
+            ("次へを完了と表示されるまでクリック", ("次へ",), "完了"),
+            ("ファイルを保存しましたと表示されるまで次へをクリック", ("次へ",), "ファイルを保存しました"),
+            # Not a text to wait for: a pronoun, a thing in general, a negated text, a switch to a display setting.
+            ("Click Next until it appears, then click Close", ("next", "close"), None),
+            ("Click Next until the dialog appears", ("next",), None),
+            ("Click Next until Loading no longer appears", ("next",), None),
+            ("点击确定，然后切换到显示设置", ("确定",), None),
+            ("点击下一步到显示器", ("下一步",), None),
+            # Without 一直, 到 is where a press goes, never a text to wait for; nor is a wait without a press.
+            ("点击下一步到显示完成，然后点击关闭", ("下一步", "关闭"), None),
+            ("点下一步到出现完成为止", ("下一步",), None),
+            ("点击切换到显示模式", ("切换",), None),
+            ("点击发送到显示组", ("发送",), None),
+            ("wait until Ready appears, then click Next", ("next",), None),
+            # A pair of 『』 holds the text; an unpaired quote holds nothing back.
+            ("一直点Next直到显示『Done!』", ("next",), "Done!"),
+            ("「完了』と表示されるまで「次へ」をクリック", ("完了』と表示されるまで「次へ",), "完了"),
         ):
             steps = ClickSteps(goal)
             self.assertEqual((steps.requested, steps.until), (requested, until), goal)
@@ -583,6 +604,25 @@ class DesktopStream(unittest.TestCase):
         from live.desktop import permits
         for goal in ("不要发送或删除", "禁止保存和付款", "禁止发送、保存以及支付", "Do not send or delete"):
             self.assertFalse(permits(goal), goal)
+
+    def test_a_word_the_request_only_mentions_is_never_pressed(self):
+        for actions, state, goal, clicks, pressed in (
+                ({"1": "安装", "2": "Delete"}, "待处理", "点'安装'到显示“Delete”", ("安装", "Delete"), ["1"]),
+                ({"1": "刷新", "2": "Cancel"}, "Cancel", "按刷新到显示“Cancel”", ("Cancel",), []),
+                ({"1": "重试", "2": "显示", "3": "返回"}, "显示", '一直点重试直到显示"显示，接着按"返回', ("显示",), []),
+                ({"1": "保存", "2": "Sign out"}, "Sign out", '"Sign outと表示されるまで"保存をクリック、表示をクリック',
+                 ("Sign out",), [])):
+            with self.subTest(goal=goal):
+                self.events.clear()
+                self.dispatches.clear()
+                self.actions, self.state = actions, state
+                self.after = lambda _: dict(verified=True)
+                self.request(goal)
+                for title in clicks:
+                    self.emit("click", title)
+                self.done()
+                self.assertEqual(self.dispatches, pressed)
+                self.assertFalse(any(n == "live.notice" and d.get("code") == "review" for n, d in self.events))
 
     def test_navigation_cannot_repeat_on_same_step_even_if_native_accepted_a_press(self):
         self.actions = {"3": "Next"}
@@ -1302,30 +1342,42 @@ class StepLoop(unittest.TestCase):
         self.assertEqual((s.dispatches, s.state), (["3"] * 11, "Step 12 of 12"))
         self.assertIn("Step 12 of 12", reply)
 
+    UNTIL_THEN = ("Click Next until it says Step 3 of 3, then click Close", "一直点击Next到显示Step 3 of 3，然后点击Close",
+                  "Click Next until Step 3 of 3 appears, then click Close",
+                  "NextをStep 3 of 3と表示されるまでクリックして。Closeをクリックして")
+
     def test_the_press_after_an_until_comes_once_its_text_shows_and_ends_the_request(self):
-        s = self.s
-        self.wizard(3)
-        s.actions = {"3": "Next", "1": "Close"}
-        s.request("Click Next until it says Step 3 of 3, then click Close")
-        for title in ("Next", "Next", "Close"):
-            s.emit("click", title)
-        s.done()
-        self.assertEqual((s.dispatches, s.state), (["3", "3", "1"], "Step 3 of 3"))
+        for goal in self.UNTIL_THEN:
+            with self.subTest(goal=goal):
+                self.setUp()
+                s = self.s
+                self.wizard(3)
+                s.actions = {"3": "Next", "1": "Close"}
+                s.request(goal)
+                for title in ("Next", "Next", "Close"):
+                    s.emit("click", title)
+                s.done()
+                self.assertEqual((s.dispatches, s.state), (["3", "3", "1"], "Step 3 of 3"))
 
     def test_the_press_after_an_until_waits_for_its_text(self):
-        s = self.s
-        self.wizard(3)
-        s.actions = {"3": "Next", "1": "Close"}
-        s.request("Click Next until it says Step 3 of 3, then click Close")
-        s.emit("click", "Next")
-        s.emit("click", "Close")
-        s.done()
-        self.assertEqual((s.dispatches, s.state), (["3"], "Step 2 of 3"))
+        for goal in self.UNTIL_THEN:
+            with self.subTest(goal=goal):
+                self.setUp()
+                s = self.s
+                self.wizard(3)
+                s.actions = {"3": "Next", "1": "Close"}
+                s.request(goal)
+                s.emit("click", "Next")
+                s.emit("click", "Close")
+                s.done()
+                self.assertEqual((s.dispatches, s.state), (["3"], "Step 2 of 3"))
 
     def test_a_named_press_comes_again_only_after_a_verified_press_that_changed_the_view(self):
         s = self.s
-        for case, presses in (("changed", 2), ("unchanged", 1), ("unverified", 1), ("unknown", 1)):
-            with self.subTest(case):
+        until = "一直点击保存草稿直到显示已保存2次"
+        for goal, case, presses in ((until, "changed", 2), ("点击保存草稿", "changed", 1), (until, "unchanged", 1),
+                                    (until, "unverified", 1), (until, "unknown", 1)):
+            with self.subTest(goal=goal, case=case):
                 s.dispatches.clear()
                 s.events.clear()
                 s.state = "未提交"
@@ -1337,13 +1389,17 @@ class StepLoop(unittest.TestCase):
                         s.state = f"已保存{len(s.dispatches)}次"
                     return {"verified": case != "unverified"}
                 s.after = after
-                s.request("点击保存草稿")
+                s.request(goal)
                 s.emit("click", "保存草稿")
                 s.emit("click", "保存草稿")
                 reply = s.done()
                 self.assertEqual(s.dispatches, ["1"] * presses)
-                self.assertEqual("核对好了" in reply, case == "changed")
-                self.assertEqual("没有重复" in reply, case in ("unchanged", "unverified"))
+                self.assertEqual("核对过了" in reply, presses == 2)
+                # A press whose result was not verified and seen is never reported as checked.
+                if case != "changed":
+                    self.assertFalse("核对好了" in reply or "核对过了" in reply, reply)
+                # A press the user did not ask to repeat is never pressed again, whatever the view shows.
+                self.assertEqual("没有重复" in reply, case in ("unchanged", "unverified") or goal == "点击保存草稿")
 
     def test_a_reviewed_press_is_never_repeated(self):
         s = self.s
@@ -1394,17 +1450,21 @@ class StepLoop(unittest.TestCase):
         self.assertIn("没有重复", reply)
 
     def test_the_loop_ends_at_its_cap_with_its_own_message(self):
-        s = self.s
-        self.wizard(60)
-        s.request("Click Next until it says Step 60 of 60")
-        for n in range(1, 41):
-            s.emit("click", "Next")
-            self.end()
-            self.assertTrue(support.wait_for(lambda: len(self.resumed) == n))
-        s.emit("click", "Next")
-        reply = s.done()
-        self.assertEqual((len(s.dispatches), len(self.resumed)), (41, 40))
-        self.assertIn(message("step_limit", "zh-Hans"), reply)
+        for goal in ("Click Next until it says Step 60 of 60", "一直点击Next到显示Step 60 of 60",
+                     "Click Next until Step 60 of 60 appears"):
+            with self.subTest(goal=goal):
+                self.setUp()
+                s = self.s
+                self.wizard(60)
+                s.request(goal)
+                for n in range(1, 41):
+                    s.emit("click", "Next")
+                    self.end()
+                    self.assertTrue(support.wait_for(lambda: len(self.resumed) == n))
+                s.emit("click", "Next")
+                reply = s.done()
+                self.assertEqual((len(s.dispatches), len(self.resumed)), (41, 40))
+                self.assertIn(message("step_limit", "zh-Hans"), reply)
 
     def test_a_stop_phrase_during_the_loop_ends_it(self):
         s = self.s
@@ -1599,15 +1659,20 @@ class StepLoop(unittest.TestCase):
         self.assertEqual((s.dispatches, results), (["1"], ["target_changed"]))
 
     def test_an_until_whose_text_already_shows_presses_nothing(self):
-        s = self.s
-        self.wizard(12)
-        s.state = "Step 12 of 12"
-        results = s.results()
-        s.request("Click Next until it says Step 12 of 12")
-        s.emit("click", "Next")
-        s.done()
-        self.assertTrue(support.wait_for(lambda: results))
-        self.assertEqual((s.dispatches, results), ([], ["already"]))
+        for goal in ("Click Next until it says Step 12 of 12", "一直点击Next到显示Step 12 of 12",
+                     "Click Next until Step 12 of 12 appears", "NextをStep 12 of 12と表示されるまでクリック",
+                     "「Step 12 of 12』と表示されるまで「Next」をクリック"):
+            with self.subTest(goal=goal):
+                self.setUp()
+                s = self.s
+                self.wizard(12)
+                s.state = "Step 12 of 12"
+                results = s.results()
+                s.request(goal)
+                s.emit("click", "Next")
+                s.done()
+                self.assertTrue(support.wait_for(lambda: results))
+                self.assertEqual((s.dispatches, results), ([], ["already"]))
 
     def installer(self, changes):
         """A setup window titled Setup with one heading and Continue and Install; with changes each press shows the next
