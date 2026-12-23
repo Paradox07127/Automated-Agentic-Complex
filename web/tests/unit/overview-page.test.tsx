@@ -13,8 +13,7 @@ import type { BriefDay } from '../../src/pages/overview/briefDay';
 import { ErrorSheet } from '../../src/pages/overview/ErrorSheet';
 import { dayEvents } from '../../src/pages/overview/events';
 import { OverviewGate } from '../../src/pages/overview/Gate';
-import { readConvs, type DayConv } from '../../src/pages/overview/loadBrief';
-import { dayStart, shift } from '../../src/pages/overview/stats';
+import { shift } from '../../src/pages/overview/stats';
 import { setDevMode } from '../../src/shell/devMode';
 import { pluginKey } from '../../src/shell/plugins';
 import { ToastHost } from '../../src/shell/toast';
@@ -82,53 +81,27 @@ it.each([
   expect(screen.queryByText(/今日截图/) != null).toBe(shown);
 });
 
+it('says so when the open requests cannot be read, and offers to read again', async () => {
+  pluginsOn();
+  serve((p) => (p === '/agent/snapshot' ? { status: 500, body: { error: 'internal' } } : null));
+  mount();
+  const list = await events();
+  expect(await within(list).findByText('未能读取待处理请求，部分事件可能未显示。', undefined, T)).toBeTruthy();
+  expect(within(list).getByRole('button', { name: '重新读取' })).toBeTruthy();
+});
+
 it.each([
-  ['/agent/snapshot', '未能读取任务与待处理请求，部分事件可能未显示。'],
-  ['/conversations', '未能读取对话记录，这一天的对话可能未显示。'],
-])('says so when %s cannot be read, and offers to read again', async (failing, said) => {
+  ['a day 29 back', '&date=29', 29],
+  ['a day 30 back as today', '&date=30', 0],
+  ['the summary of a session 60 days back, over today', '&date=60&sum=ses-old', 0],
+])('reads %s', async (_, search, days) => {
   pluginsOn();
-  serve((p) => (p.split('?')[0] === failing ? { status: 500, body: { error: 'internal' } } : null));
-  mount();
-  const list = await events();
-  expect(await within(list).findByText(said, undefined, T)).toBeTruthy();
-  expect(within(list).getByRole('button', { name: '重新读取' })).toBeTruthy();
-});
-
-it('keeps the note and its key while the conversations that never came are read again', async () => {
-  pluginsOn();
-  let reads = 0;
-  serve((p) => (p !== '/conversations' ? null : ++reads === 1 ? { status: 500, body: { error: 'internal' } } : new Promise(() => {})));
-  mount();
-  const list = await events();
-  const said = '未能读取对话记录，这一天的对话可能未显示。';
-  fireEvent.click((await within(list).findByText(said, undefined, T)).parentElement!.querySelector('button')!);
-  await waitFor(() => expect(reads).toBe(2), T);
-  await act(async () => {});
-  expect(within(list).getByText(said)).toBeTruthy();
-  expect(within(list).getByRole('button', { name: '重新读取' })).toBeTruthy();
-});
-
-it('draws no cached conversation once 对话 is off', async () => {
-  setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), p.id !== 'light_ai' && p.id !== 'harness_bridge'])));
-  const conv: DayConv = { id: 'conv-old', title: '缓存里的对话', turns: [new Date(dayStart(today())).setHours(12)] };
-  const client = createQueryClient();
-  client.setQueryData(['overview', 'convs', today()], [conv]);
-  mount('', client);
-  expect(within(await events()).queryByText('缓存里的对话')).toBeNull();
-});
-
-it('reads the turns of a day from every page of a conversation that went on the day after', async () => {
-  const day = shift(today(), -3);
-  const at = (date: string, h: number, m = 0) => new Date(dayStart(date)).setHours(h, m) / 1000;
-  const next = shift(day, 1);
-  const turn = (id: number, started_at: number) => ({ id, started_at, ended_at: started_at + 30, reply: 'ok' });
-  serve((path) => {
-    if (path === '/conversations') return { status: 200, body: { conversations: [{ id: 'c1', title: 't', archived: false, created_at: at(day, 8), updated_at: at(next, 10) }] } };
-    if (path === '/conversations/c1/turns') return { status: 200, body: { turns: [turn(2, at(day, 9, 30)), turn(3, at(next, 10))], before: 2 } };
-    return { status: 200, body: { turns: [turn(1, at(day, 9))], before: null } };
-  });
-  const [conv] = await readConvs(day);
-  expect(conv!.turns!.toSorted()).toEqual([at(day, 9) * 1000, at(day, 9, 30) * 1000]);
+  const asked: string[] = [];
+  serve((path) => void asked.push(path));
+  const [, back] = /date=(\d+)/.exec(search)!;
+  mount(search.replace(`date=${back}`, `date=${shift(today(), -Number(back))}`));
+  await waitFor(() => expect(asked).toContain(`/brief/day?date=${shift(today(), -days)}`), T);
+  if (search.includes('sum')) await waitFor(() => expect(asked).toContain(`/memory/sessions?day=${shift(today(), -60)}`), T);
 });
 
 it('says the backend is coming back, leads to 诊断 once it failed, and goes on by itself when it is back', async () => {
@@ -169,14 +142,14 @@ it('closing a linked episode drops ep from the address, so a step to another day
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-it('shows the observation brief she wrote about the day before', async () => {
+it('shows the report of the day before', async () => {
   pluginsOn();
   mount();
-  expect(await screen.findByText('在改预算报告', undefined, T)).toBeTruthy();
+  expect(await screen.findByText('预算报告改到第二版，构建失败查清了', undefined, T)).toBeTruthy();
 });
 
 const readDay = async () => (await getBridge().agentd.request<BriefDay>('GET', `/brief/day?date=${today()}`)).body!;
-const eventsOf = (day: BriefDay, pending: PendingItem[], dev = false) => dayEvents({ day, done: [], pending, convs: [], dev });
+const eventsOf = (day: BriefDay, pending: PendingItem[], dev = false) => dayEvents({ day, pending, dev });
 
 it('marks a dangerous approval, and a question that asks for one, as approvals', async () => {
   const approval = { kind: 'approval', id: 'a-1', task_id: null, title: 'rm -rf build', source: 'Codex', since: appNow(), generation: 1, approval_kind: 'tool', dangerous: true };

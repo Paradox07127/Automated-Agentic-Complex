@@ -29,4 +29,4 @@ related: reminders, wheel, screen-awareness
 
 - 打开了[屏幕感知](app:features/plugins.screen_awareness)时，小结里会多出每类应用用了多久。
 - 专注时重新打开应用，时间没到就接着算；已经过了，这一段没有小结。
-- 她被隐藏或你在开会时，小结只显示，不说出来。
+- 她被隐藏、开着免打扰，或你在开会时，小结只显示，不说出来。

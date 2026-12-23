@@ -25,7 +25,7 @@ const itemLabel = (key: string) => tKey(itemKey(key));
 const optionLabel = (key: string, value: string) => tKey(optionKey(key, value));
 
 const DEMO_SCHEMA: SchemaRow[] = [
-  ...PLUGINS.map((p): Setting => ({ key: pluginKey(p.id), id: pluginKey(p.id), kind: 'toggle', default: p.default, restart: 'backend' })),
+  ...PLUGINS.map((p): Setting => ({ key: pluginKey(p.id), id: pluginKey(p.id), kind: 'toggle', default: p.default, restart: p.id === 'dance' ? 'none' : 'backend' })),
   ...SETTINGS,
 ].map((s) => ({
   id: s.id,
@@ -113,7 +113,6 @@ const BLACKLIST: WireBlacklist = {
   app_names: ['明日方舟：终末地'],
   domains: ['icbc.com.cn', 'alipay.com', 'mail.qq.com'],
   title_patterns: [],
-  incognito: true,
   mode: 'deny',
   allow: { bundle_ids: ['com.microsoft.VSCode'], app_names: ['Terminal'], domains: ['github.com'] },
 } as unknown as WireBlacklist;
@@ -174,7 +173,7 @@ export const routes: MockRoute[] = [
       const moved = 'pi_provider' in fields && fields.pi_provider !== cfg.pi_provider ? { model: '' } : {};
       const has_key = api_key !== undefined || (cfg.has_key && !clear_key && !cleared);
       modelsPut = { provider: keyOnly ? now.provider : provider, backends: { ...now.backends, [provider]: { ...cfg, ...moved, ...fields, has_key } } };
-      return ok({ ...now, ...modelsPut, key_cleared: cleared });
+      return ok({ ...now, ...modelsPut, ...(cleared && { key_cleared: [provider] }) });
     },
   },
   { method: 'POST', path: '/model/test', handler: () => ok(modelTest(savedRuntime(hashQuery().get('demo')).backend)) },

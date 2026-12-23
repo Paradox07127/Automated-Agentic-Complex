@@ -93,7 +93,7 @@ it('deleting a topic forgets the line that failed to send in it', async () => {
 
 it('派发任务 pressed again after a lost answer does not start a second job', async () => {
   const keys: Array<string | undefined> = [];
-  chatBridge([takesLines()], (base) => ({
+  chatBridge([takesLines(true)], (base) => ({
     agentd: {
       ...base.agentd,
       request: vi.fn(async (method, path, body, headers) => {

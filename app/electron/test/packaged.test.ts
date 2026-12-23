@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { rendererPreflight } from '../src/common/components.ts';
 import { ConfigError, IDS } from '../src/common/config.ts';
 import { current, ROWS, settingValues } from '../src/common/settings.ts';
 import { loadConfig } from '../src/main/config.ts';
@@ -19,14 +18,14 @@ for (const os of ['mac', 'windows'] as const) {
   test(`${os}: the first launch has an empty library and every setting at its default, readable by the user alone; the next keeps the files`, async (t) => {
     const app = packagedApp(temp(t), os);
     mkdirSync(app.support, { recursive: true, mode: 0o755 });
-    const { configPath, webRoot } = (await preparePackaged(app.options, NO_TOOL))!;
+    const { configPath, webRoot, composition } = (await preparePackaged(app.options, NO_TOOL))!;
     assert.equal(packagedConfigPath(app.resources, app.supportBase), configPath);
     const saved = readJSON(configPath), { values } = current(settingValues(saved), null, os);
     for (const row of ROWS) assert.deepEqual(values[row.key], row.key.startsWith('share_') ? false : current({}, null, os).values[row.key], row.key);
     assert.equal(settingsDefaulted(configPath), true);
     if (process.platform !== 'win32') assert.deepEqual([statSync(app.support).mode & 0o777, statSync(configPath).mode & 0o777], [0o700, 0o600]);
-    const config = loadConfig(configPath, os);
-    assert.deepEqual([config.characters, config.character, rendererPreflight(config)], [[], '', null]);
+    const config = loadConfig(configPath, os, composition.paths);
+    assert.deepEqual([config.characters, config.character], [[], '']);
     for (const path of [config.python, config.agentdDir, config.agentdLauncher!, config.avatarExecutable!, join(webRoot, 'main.html')]) assert.ok(existsSync(path), path);
     const library = join(dirname(config.characterCatalog!), 'packages', 'one'), catalog = readFileSync(config.characterCatalog!, 'utf8');
     mkdirSync(library, { recursive: true });
@@ -82,13 +81,13 @@ test('a config.json that is no JSON is replaced only by a launch that works, whi
   assert.equal(readJSON(configPath).character_catalog, library);
 });
 
-test('an update keeps the user\'s settings and folders and points the rest at the new app', async (t) => {
+test('an update keeps the user\'s settings and folders, and carries over what an earlier version wrote', async (t) => {
   const root = temp(t), app = packagedApp(root);
   const { configPath } = (await preparePackaged(app.options, NO_TOOL))!, { settings_defaulted: _, ...first } = readJSON(configPath);
   const own = { mute: true, share_page_text: true, model_preference: { custom: true }, support_dir: join(root, 'own-support'), agentd_state_dir: join(root, 'own-state') };
-  writeFileSync(configPath, JSON.stringify({ ...first, ...own, python: '/old/python', avatar_app: '/Old.app', character_catalog: join(root, 'Deleted.app/current.json') }));
+  writeFileSync(configPath, JSON.stringify({ ...first, ...own, interaction_preset: 'quiet', python: '/old/python', avatar_app: '/Old.app', missing_components: { renderer: 'componentMissing' }, character_catalog: join(root, 'Deleted.app/current.json') }));
   await preparePackaged(app.options, NO_TOOL);
-  assert.deepEqual(readJSON(configPath), { ...first, ...own });
+  assert.deepEqual(readJSON(configPath), { ...first, ...own, interaction_preset: 'balanced', proactive_speech: false });
 });
 
 test('a library tool that hangs past its limit is ended, so the launch goes on', { timeout: 10_000 }, async () => {

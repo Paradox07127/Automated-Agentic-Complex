@@ -5,13 +5,14 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { appKitY } from '../src/common/attention.ts';
-import { silentSource } from '../src/common/feed.ts';
+import { silentSource } from '../src/common/push.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { DropItem } from '../src/common/stack-cards.ts';
 import { DropHandover, opsDance } from '../src/main/handover/drop.ts';
 import { dragRelease } from '../src/main/handover/window.ts';
 import { characterOps } from '../src/main/ops/character.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
+import { supervisor } from './ops-context.ts';
 import { settle } from './wait.ts';
 import type { FakeAnswer } from './fake-helper.ts';
 
@@ -42,7 +43,7 @@ test('drop: a package, a model or an archive opens the character page\'s import 
     assert.match(desktop.calls[0]!, /notes\.md/);
     const token = new URLSearchParams(opened.at(-1)!.split('?')[1]).get('import');
     const inspect = characterOps(h.ctx)['character.import']!;
-    const reply = await inspect([{ step: 'inspect', drop: token }, null], new PageSession(() => {})) as { files: { file: string }[] };
+    const reply = await inspect([{ step: 'inspect', drop: token }, undefined], new PageSession(() => {})) as { files: { file: string }[] };
     assert.deepEqual(reply.files.map((x) => x.file), ['her.pmx', 'dance.vmd']);
   } finally {
     h.done();
@@ -54,12 +55,11 @@ function importContext() {
   const dir = mkdtempSync(join(tmpdir(), 'handover-'));
   writeFileSync(join(dir, 'config.json'), '{}');
   const ctx = {
-    surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null, store: null,
+    surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir }, agentd: null, store: null,
     diag: null, avatar: null, switcher: null,
-    supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restart: () => {}, avatar: () => ({ kind: 'running' }),
-      restartAvatar() {} },
-    library: { catalog: join(dir, 'library', 'current.json'), launched: 'si', characterName: 'Si', hookCommand: '',
-      rosterChanged: () => {},
+    supervisor: supervisor(),
+    library: { catalog: join(dir, 'library', 'current.json'), launched: 'si', hookCommand: '',
+      rosterChanged: () => {}, unloadable: () => null,
       runTool: async () => ({ last: '', status: 0, stderr: '' }) },
     confirm: async () => true,
     shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} }, clipboard: { writeText: () => {} },

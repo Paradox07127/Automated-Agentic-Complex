@@ -78,7 +78,7 @@ On SIGTERM, SIGINT, or exit of the process that started it (`--exit-with-parent`
 1. It stops taking work: `POST /sessions*`, `POST /say` and Claude's PermissionRequest hook return 503 `{"error": "shutting_down"}`; read endpoints work as usual.
 2. It withdraws every pending card (a waiting hook gets `{}`).
 3. It interrupts busy own sessions and stops every own-session process, waiting at most 5 s in total. Each own-session process runs in its own process group, and the stop signal goes to the whole group, so child processes the CLI started end too.
-4. It stops the server.
+4. It waits for the turn that is ending, closes the AI Engine and stops the server, then closes the observation stores after the threads that use them, the voice, motion capture and the error log. The order is the list in `shutdown_cleanly` (`daemon/lifecycle.py`); a part that fails or takes 2 s or longer is logged and the next one follows.
 
 ## Models and credentials
 
@@ -109,7 +109,7 @@ The amounts estimate what agentd can verify; they are not provider bills. Extern
 - Cards and lore have one source: the character library passed with `--character-catalog`. Without that argument agentd reads `AGENTD_DEV_CATALOG`, and failing that it has no library and starts without a character, as with an empty library. Cards, lore, and the default character are never rewritten when read.
 - The card (`<id>/persona.json`, 10 sections) renders into the system text. Each turn adds memories the user stated or confirmed, keyword-matched lore entries (`<id>/lore.json`: world, relations, events, with a token budget), and the live context.
 - Approvals in the live context: each pending card gives its session, tool, summary, and time left; cards that ended within 600 s (at most 3) give their result. When her own state is unusual (very sleepy, deeply absorbed, mood far from baseline), one sentence about it is added.
-- Live material and low-trust memories are marked as material, not instructions. Chat history stores only the user's own words; the model gets the last 8 exchanges, without pokes, greetings and ready-made lines.
+- Live material and low-trust memories are marked as material, not instructions. Chat history stores the user's own words; text they had selected is stored apart as the turn's `quote` and does not count as said by them. A new session gives the model the user's last 8 messages with their replies, plus what she said on her own in between (not counted in the 8; 8,000 characters at most, the oldest dropped first); pokes, greetings and ready-made lines are left out.
 - Sessions, the attention timeline, and memory are shared across characters.
 
 ## Voice
@@ -270,6 +270,8 @@ Her body's motions come from the chooser (idle layer, small motions, transitions
 - When she starts to speak, a one-shot that plays finishes before her base pose changes; speech gestures play on the overlay as before.
 - While she sits, holds a window edge or makes a short walk, a reply's whole-body motion does not play, and that turn's prompt does not ask the model for `[motion:]`.
 - Whether her body can be used follows the renderer's `body_state`: while its `blocks` have `body_locked:give_way`, every proposal that needs her body is refused `give_way`; the chooser frames her bust while `blocks` have `framing_fixed`, else (also without a `body_state`) full; while she turns in place (holder `turn`) the chooser's clips go out as usual.
+- Motion switches are kept once, in `<state dir>/motion-edits/<character>.json` (`motion/edits.py`), read and written through `GET` and `PUT /behavior/action_switches`; the motions page and the motion editor both use it. A chain of a motion that is off is no longer drawn; a `required` motion cannot be off. A chain that no motion holds is kept by its first clip. The switch of a motion her package lacks for now stays. The rows `look_cursor` and `drag_sway` are the settings `look_at_cursor` and `drag_inertia`, which the shell keeps in config.json.
+- The renderer reports each finished round of a looping clip as `cycle_end`; Spatial keeps its time by it and writes no `trace_events` row for it.
 - The renderer's `unsupported` answers, whether she speaks and whether she gives way are each judged once, in Spatial; the Director asks it.
 
 ## Consent and lifecycle
@@ -285,7 +287,7 @@ Her body's motions come from the chooser (idle layer, small motions, transitions
 
 ### Layout
 
-- `services/`: product domain services (storage, goals and tasks, deliveries, workspace, questions and approvals, memory, knowledge, observation and briefs, semantic tasks, settings, capabilities and embodiment); they depend on no other subdirectory of the package.
+- `services/`: product domain services (storage, tasks, deliveries, workspace, questions and approvals, memory, knowledge, observation and briefs, semantic tasks, settings, capabilities and embodiment); they depend on no other subdirectory of the package.
 - `harness/`: each AI Engine's config, discovery, isolation, transport, and runner subprocess (including `pi_runner.mjs`); depends only on `services/`.
 - `routes/`: the package's HTTP routes; depend only on `services/`.
 - Root: `integration.py`, `engine.py`, `job_runner.py`, `runtime.py`, `presentation.py`, and `pi-runtime/`, which wire the three layers together.
@@ -315,10 +317,10 @@ Her body's motions come from the chooser (idle layer, small motions, transitions
 
 ### Tasks, cancellation, and resumption
 
-- Ordinary chat creates no task. A file task starts with `task_plan`, then reads sources, writes files, and calls `artifact_read` and `artifact_verify`; the server then reads the actual bytes to check them. Acceptance conditions given by the user or the API cannot be weakened by the model; a task that passed only structural checks goes to "needs review".
+- Ordinary chat creates no task. A file task starts with `task_plan`, then reads sources and writes files. A task that ends without an error is `succeeded` and waits for no confirmation; it is `failed` when a file the user named (listed in `task_plan`, with its file name in the user's words) or a section is missing, or a desktop action was not confirmed, and the reply names what is missing. A finished task also goes on with a note, as a new run; a file its earlier runs wrote counts as written. For a task handed to Claude Code or Codex the note goes to its session: the task is `running` again and its end is reported once more.
 - Switching AI Engines cancels the foreground run, invalidates old internal semantic tasks, and closes the old main session; background tasks already started keep their original AI Engine and continue.
 - While the foreground is busy, what the user types or says is answered by a side session and also sent into the foreground run through C8 `steer`, so the foreground model sees it after its current tool call (Claude accepts it only while a tool runs; when refused, only the side reply remains). Temporary conversations are not sent.
-- Continuing from a task card gives the same task ID a new run ID; the new AI Engine reads the product checkpoint and reads earlier output through `artifact_read_previous`. A change in knowledge dependencies, character, or scope refuses the resumption. An unknown desktop effect is never replayed automatically.
+- Continuing from a task card gives the same task ID a new run ID; the new AI Engine reads the product checkpoint and reads earlier output through `artifact_read_previous`. A change in knowledge dependencies, character, or scope refuses the resumption. A last run with an unconfirmed desktop action does not: the ledger acknowledges it, and the prompt says that step may already have been done and to look at the screen first; a desktop action is never replayed automatically.
 - Proactive greetings use the selected AI Engine with knowledge reads open; gift and ritual turns can additionally request facing and read receipts, but get no file, desktop, memory, or background work permissions. Temporary conversations cannot write files or act on the desktop and write no long-term history.
 - `reminders_list`, `reminder_create`, and `reminder_update` let the character create, cancel, reschedule, complete or snooze reminders through the reminder store, on the user's own words: one-time, repeating daily or on weekdays, or triggered when a session finishes or waits for approval; writes have persistent idempotency receipts and changes check the revision. Reminders work only while the app runs.
 - `focus_start`, `focus_status`, and `focus_stop` start, read and end the focus session on the user's own words (「陪我专注 25 分钟」): while it runs only urgent notices reach the user, and at its end she suggests a break with a count-only recap. They are offered only while `light_ai` is on, never on her own lines.
@@ -327,21 +329,19 @@ Her body's motions come from the chooser (idle layer, small motions, transitions
 
 - A stable `job_id` identifies the work; each resumption creates a new `run_id`. Asynchronous results are committed after comparison with `expected_run_id`, so an old run cannot overwrite a newer one.
 - One foreground turn, two background execution slots, and one quiet semantic slot are managed separately. Cancelling ordinary chat cancels no other work; revocation, reset, and shutdown share one invalidation path.
-- The user's original request is user input; work splits the model generated are observation material. Background work cannot fan out recursively, widen the original scope, or weaken check conditions.
-- Only checks the user or the API declared make a job `succeeded`; passing conditions the model wrote itself leaves it at `needs_review`.
+- The user's original request is user input; work splits the model generated are observation material. Background work cannot fan out recursively or widen the original scope.
 
-### Observation briefs
+### Daily and weekly reports
 
-- `services/observation_briefs.py` builds daily and weekly briefs from episodes (of conversations, background jobs and, with screen awareness on, the screen), and continuous observation's cited work events and activity segments: development details, recurring problems and improvements, suggested next steps, and coverage gaps. The semantic task can run on the Codex, Pi, ACP, or Claude AI Engine.
-- Every verbatim quote is checked; a recurring problem needs at least two independent instances that do not overlap in time. Suggestions create no goals, background work, or long-term facts.
-- By default, after 09:00 in the system time zone, it produces the previous day's daily brief and the weekly brief of the last complete week (Monday to Sunday); the switch, hour, and IANA time zone are settable. Nothing runs while the app is not running; a restart catches up only the latest complete period. Empty data calls no model; after a failure it waits at least an hour before trying again. Briefs are kept at most 30 days.
-- The first packet holds 12000 characters for a daily brief and 22000 for a weekly one; a brief gets 120 seconds and at most 12 turns at medium reasoning, and at most 3 brief calls run per day.
+- `services/worklog.py` writes a day in one model call, from the day's ten-minute summaries, coding session summaries, conversation episodes and task cards; a week is written from its days. Without material no model is called. A report is a row of `day_summaries`: one sentence, the progress of each project, what is still open, and suggested next steps. The same row is the work memory of the chat.
+- From the set time of the system time zone (09:00 by default) it writes the day before, and up to 7 days back; a week waits for its days. After a failure it tries again every 10 minutes, 3 times in all. Today's row is refreshed as material arrives, at most 6 times a day, and is not listed as a report.
+- Each report names its sources and the permissions it used. It is deleted, with the week that contains it, when a source is deleted, a permission is withdrawn or a window is excluded; it stays when a source only changes. A dismissed report leaves an empty row and is not written again. Reports are kept at most 30 days. Pausing memory does not stop them.
 
 ### Memory and generation log
 
 - The main conversation uses `memory_propose`; the product verifies explicit requests, verbatim evidence, and the current version. Automatic extraction, live interpretation, image understanding, and proactive judgements all run on the selected AI Engine through `SemanticService`, with no fallback to a separate model API.
 - A whole user utterance, or the text of an explicit memory request, can become a user assertion, and what she inferred is marked as an inference; both take effect at once. The batch pass during the day writes episodes only, no memories. How the user is called is kept through the `name` kind of `memory_propose`, whose quote must be words of the current message that hold the title.
-- After 04:00 each day, `MemoryPipeline.run_day` gives the model every episode of the previous calendar day and the day's text and voice turns with the current character, together with the existing memories, and extracts what is worth remembering about the user in one pass: a single mention or sighting is enough, and what it keeps takes effect at once. Each memory cites the episodes it rests on and is deleted when one of them is forgotten. A day is read once, and only the latest day is caught up.
+- After 04:00 each day, `MemoryPipeline.run_day` gives the model the ten-minute summaries of the previous calendar day and the day's text and voice turns with the current character, together with the existing memories. In one pass it extracts what is worth remembering about the user, and picks one or two matters from the summaries as episodes: a single mention or sighting is enough, and what it keeps takes effect at once. Each memory names the episode, permissions and windows it rests on, and is deleted when the episode is forgotten, a permission is withdrawn or a window is excluded. A day is read once, and only the latest day is caught up.
 - `MemoryTurn.commit_extraction` commits items, facts, source cursors, and log receipts in the same transaction while the caller holds the memory lock; if the record was cleared or invalidated, everything rolls back.
 - The generation log records the full request, visible output, capabilities, tool arguments and results, candidates, and commit or rejection reasons; hidden chains of thought are not stored. Details are kept 48 hours and metadata 30 days; forgetting, revocation, or reset clears them earlier.
 

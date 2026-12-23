@@ -73,7 +73,7 @@ class Index:
     def __init__(self, url, platform=None, opener=None):
         self.url = url
         self.platform = platform
-        self._opener = opener or urllib.request.build_opener()
+        self._opener = opener
         self._lock = threading.Lock()  # one fetch at a time
         self._state_lock = threading.Lock()
         self._state, self._reason = "absent", None
@@ -116,7 +116,8 @@ class Index:
                 self._state, self._reason, self._entries, self._at = "ready", None, entries, _now()
 
     def _get(self, url):
-        with self._opener.open(urllib.request.Request(url), timeout=TIMEOUT_S) as response:
+        # An opener reads the proxy variables when it is built.
+        with (self._opener or urllib.request.build_opener()).open(urllib.request.Request(url), timeout=TIMEOUT_S) as response:
             raw = response.read(MAX_INDEX_BYTES + 1)
             if len(raw) > MAX_INDEX_BYTES:
                 raise http.client.HTTPException("index_too_large")

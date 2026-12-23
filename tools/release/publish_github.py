@@ -8,7 +8,8 @@ A release goes public in three runs:
 The notes are the mail of this version in the app: README.md has their template, and --publish refuses notes without its marks.
 Updaters do not see a draft. A beta channel's release is a prerelease, which only beta builds read; a stable release also
 carries its feed as the beta channel's. The token is VPK_TOKEN, so it is not on the command line. A run also uploads the
-archives of components/ beside each --releases directory and adds them to the draft's components-index.json.
+archives of components/ beside each --releases directory and adds them to the draft's components-index.json, which also names
+the commit. The release-receipt.json beside each --releases directory must be of a pack for publishing, and every run's of one commit.
 """
 import argparse
 import json
@@ -30,6 +31,17 @@ def channel(releases):
     feeds = sorted(path.name[len('releases.'):-len('.json')] for path in Path(releases).glob('releases.*.json'))
     if len(feeds) != 1: raise ValueError(f'not one releases.<channel>.json in {releases}: {feeds}')
     return feeds[0]
+
+
+def built_from(releases):
+    """The one commit the packages of these releases directories are built from, None without any."""
+    commits = set()
+    for path in releases:
+        receipt = json.loads((Path(path).parent / 'release-receipt.json').read_bytes())
+        if not receipt['publish']: raise ValueError(f'{path} is a {"trial" if receipt.get("trial") else "local"} package; publish one packed for publishing')
+        commits.add(receipt['commit'])
+    if len(commits) > 1: raise ValueError('packages of different commits in one publish: ' + ', '.join(sorted(commits)))
+    return commits.pop() if commits else None
 
 
 def upload_command(vpk, repo, version, releases):
@@ -92,6 +104,7 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
     names = [channel(path) for path in releases]
     # A beta channel makes the whole release a prerelease, which stable updaters do not see.
     if len({name.endswith('-beta') for name in names}) > 1: raise ValueError('stable and beta releases in one publish: ' + ', '.join(names))
+    commit = built_from(releases)
     components = [*components, *(entry for path in releases for entry in sorted((Path(path).parent / 'components').glob('*.json')))]
     archives = [Path(entry).parent / component_index.archive_name(json.loads(Path(entry).read_bytes())) for entry in components]
     for asset in (*archives, *([dmg] if dmg is not None else [])):
@@ -101,23 +114,26 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
         commands.append(command)
         run(command, env=gh, check=True)
 
-    def write_index(): component_index.index(components, f'{repo}/releases/download/v{version}/', out)
+    uploads = list(commands)
     with tempfile.TemporaryDirectory() as out:
-        write_index()
-        for command in commands: run(command, env=os.environ | env, check=True)
+        if components or commit:
+            draft = ['v' + version, '--repo', repo.removeprefix('https://github.com/')]
+            view = run(['gh', 'release', 'view', *draft, '--json', 'assets', '--jq', '.assets[].name'], env=gh,
+                       capture_output=True, text=True, encoding='utf-8')
+            # The first run creates the draft.
+            if view.returncode and 'release not found' not in view.stderr: raise ValueError('cannot read the draft: ' + view.stderr.strip())
+            if component_index.INDEX in view.stdout.split():
+                gh_run(['gh', 'release', 'download', *draft, '--pattern', component_index.INDEX, '--dir', out])
+            # Refuses packages of another commit than the draft's, before any upload.
+            component_index.index(components, f'{repo}/releases/download/v{version}/', out, commit)
+        for command in uploads: run(command, env=os.environ | env, check=True)
         for path in releases:
             name = channel(path)
             if name.endswith('-stable'):
                 beta = Path(out) / f"releases.{name.removesuffix('-stable')}-beta.json"
                 beta.write_bytes((Path(path) / f'releases.{name}.json').read_bytes())
                 gh_run(asset_command(repo, version, beta))
-        if components:
-            draft = ['v' + version, '--repo', repo.removeprefix('https://github.com/')]
-            listed = run(['gh', 'release', 'view', *draft, '--json', 'assets', '--jq', '.assets[].name'], env=gh, check=True,
-                         stdout=subprocess.PIPE, text=True, encoding='utf-8').stdout.split()
-            if component_index.INDEX in listed:
-                gh_run(['gh', 'release', 'download', *draft, '--pattern', component_index.INDEX, '--dir', out, '--clobber'])
-                write_index()
+        if components or commit:
             for asset in (*archives, Path(out) / component_index.INDEX): gh_run(asset_command(repo, version, asset))
     if dmg is not None:
         gh_run(asset_command(repo, version, dmg))

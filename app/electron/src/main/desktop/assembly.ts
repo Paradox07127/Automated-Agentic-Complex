@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import type { BrowserWindow, Rectangle, WebContents } from 'electron';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
@@ -15,12 +15,12 @@ import { parseJson } from '../../common/json.ts';
 import { unreadItem } from '../../common/menus.ts';
 import type { Cancel, EventSource, PageSession, StreamEvent } from '../../common/page.ts';
 import { boxContains } from '../../common/c3.ts';
+import type { PressPhase } from '../../../../../protocol/ui-bridge/desktop.mts';
 import { asObject, errorText, finiteNumber } from '../../../../../protocol/ui-bridge/values.mts';
 import type { AvatarPlacement, Point, Rect, ScreenInfo } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { VOICE_HINT_ID } from '../../common/stack-cards.ts';
 import { StackSource } from '../../common/stack-source.ts';
-import type { TurnMarks } from '../../common/turn-marks.ts';
 import { configStore } from '../config-store.ts';
 import { supportDirOf } from '../config.ts';
 import { subscriptionId, watch } from '../ops/events.ts';
@@ -47,7 +47,6 @@ export interface DesktopOptions {
   baseOps: ReadonlyMap<string, Handler<PageSession>>;
   request: AgentdApi['text'];
   lookTarget(): Promise<LookTarget>;
-  marks?: TurnMarks;
   notifier: ConstructorParameters<typeof StackSource>[0]['notifier'];
   feed: EventSource | null;
   mouseDowns(listener: () => void): () => void;
@@ -144,12 +143,10 @@ export class DesktopAssembly {
   private moving = false;
   private ringPress: number | null = null;
   private failingSince: number | null = null;
-  private stackCards = 0;
   private statusItem: Rect | null = null;
   private unlisten: Cancel | null = null;
   private stopOutsideClicks: Cancel | null = null;
   private presenceWanted = false;
-  private wokenThought: unknown = null;
   private presenceShown: boolean | null = null;
   private openCards = new Set<string>();
 
@@ -181,7 +178,7 @@ export class DesktopAssembly {
       return p;
     };
     this.panels = { bubble: panel('bubble'), dock: panel('dock'), cmd: panel('cmd'), console: panel('console'), chip: panel('chip') };
-    this.follow = new DesktopFollow(this.panels, options.log, (c) => this.command.send(c), (c) => this.consoleCommand.send(c), new OffsetFile(join(supportDirOf(options.configPath, dirname(options.configPath)), OFFSETS_FILE), options.log),
+    this.follow = new DesktopFollow(this.panels, options.log, (c) => this.command.send(c), (c) => this.consoleCommand.send(c), new OffsetFile(join(supportDirOf(options.configPath), OFFSETS_FILE), options.log),
       (screen) => this.scaleOf(screen));
     // Without the helper's mouse presses the wheel and the console still close when their panel loses the keyboard.
     this.panels.cmd.onBlur = () => {
@@ -300,7 +297,6 @@ export class DesktopAssembly {
 
   bringToFront(): void {
     this.tellBubble({ kind: 'expandStack' });
-    this.source.focusNow();
     this.kick();
   }
 
@@ -425,7 +421,6 @@ export class DesktopAssembly {
   }
 
   private pushed(ids: string[]): void {
-    this.stackCards = ids.length;
     // A push comes at each change of any card: only a card that was not up at the last one wakes a reaped bubble.
     const away = new Set(this.source.snapshot().cards.filter((c) => c.collapsed === true).map((c) => c.id));
     const open = ids.filter((id) => !away.has(id));
@@ -589,16 +584,6 @@ export class DesktopAssembly {
   private takePresence(presence: Record<string, unknown>): void {
     this.failingSince = null;
     this.presence.send(presence);
-    this.presentPresence(presence);
-  }
-
-  private presentPresence(p: Record<string, unknown>): void {
-    // agentd keeps the same thought for minutes, and the page shows each once.
-    const thought = p.thought && p.proactive_speech !== false ? (p.thought as { id?: unknown }).id : null;
-    if (thought != null && thought !== this.wokenThought) {
-      this.wokenThought = thought;
-      this.wakeBubble();
-    }
     if (!this.panels.chip.loaded && this.chipWanted()) this.startPanel('chip');
   }
 
@@ -652,16 +637,18 @@ export class DesktopAssembly {
       ...this.o.actions,
       quickInput: (scope) => this.openQuickInput(scope ? { kind: 'scope', ...scope } : undefined),
       resetBoxes: () => this.resetOffsets(),
-      openStack: () => (this.stackCards === 0 ? this.notice(i18n.t('appMain:desktop.nothingPending')) : this.bringToFront()),
+      openStack: () => (this.source.pendingCount === 0 ? this.notice(i18n.t('appMain:desktop.nothingPending')) : this.bringToFront()),
       openUnread: () => {
         void this.o.request('POST', '/desktop/inbox/unread/open').then((reply) => {
           const item = reply.status === 200 ? unreadItem(asObject(parseJson(reply.body))?.item) : null;
           if (item) this.tellBubble({ kind: 'reopen', item });
         }, (e) => this.o.log(`desk: unread not opened: ${errorText(e)}`));
       },
-      ...(talk && { talk: (phase: 'start' | 'stop', page: unknown) => {
-        this.talking = phase === 'start';
-        this.pushState();
+      ...(talk && { talk: (phase: PressPhase, page: unknown) => {
+        if (phase === 'down') {
+          this.talking = true;
+          this.pushState();
+        }
         talk(phase, page);
       } }),
     });
@@ -730,13 +717,13 @@ export class DesktopAssembly {
       }],
       ['desktop.say', async ([request]) => {
         const { attachWindow, ...line } = asObject(request) ?? {};
-        if (!attachWindow || line.look_window) return say(line, this.o.request, this.o.log, this.o.marks);
+        if (!attachWindow || line.look_window) return say(line, this.o.request, this.o.log);
         const target = await this.o.lookTarget();
         if ('why' in target) {
           this.o.log(`QUICKINPUT web say attach refused(${target.why})`);
           return { ok: false, reason: 'rejected', detail: i18n.t(`appCommon:look.why.${target.why}`) };
         }
-        return say({ ...line, look: true, look_window: target.window }, this.o.request, this.o.log, this.o.marks);
+        return say({ ...line, look: true, look_window: target.window }, this.o.request, this.o.log);
       }],
       ['window.openMain', ([route]) => {
         if (typeof route !== 'string') throw new BridgeFailure('invalid_args', 'a route');

@@ -1,6 +1,8 @@
 """Consent regression tests across saved config, cached context and the line dispatch boundary."""
+import datetime
 import itertools
 import json
+import math
 from pathlib import Path
 import sqlite3
 import sys
@@ -16,6 +18,7 @@ from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from support import add_episode, budget_store, deny_blacklist, enable_plugins, request
 from observation.capture import CaptureManager
+from character.gate import Gate
 from observation.privacy import ConsentPolicy, delete_stored, saved_switch, scope_signature
 from daemon.agentd_server import AgentdServer
 from infra.localtime import wall
@@ -25,7 +28,6 @@ from personal.memory import Memory
 from personal.worklog import WorkLog
 from support import serve_in_thread
 from test_server import KernelLines
-from test_thoughts import T0
 
 
 class PrivacyRevocationTest(unittest.TestCase):
@@ -204,7 +206,7 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         self.written=text
 
     def keep(self,signature):
-        """Each row stored() looks for that is missing; the stored observation and the brief kept under signature."""
+        """Each row stored() looks for that is missing; the stored observation kept under signature."""
         s,now,there=self.server,time.time(),self.stored()
         events=[event for entry,event in ((('typed_text','attention'),{'ts':now,'kind':'value','app':'Fixture','value':'SYNTHETIC_TYPED'}),
                                           (('agent_sessions','attention'),{'ts':now,'kind':'agent','app':'Fixture'})) if not there[entry]]
@@ -220,16 +222,11 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         with s.memory.lock:
             if not there['observations','memory']:
                 s.memory.db.execute('INSERT INTO observation_frames VALUES (?,?,?,?,?,?,?,?,?,?,?)',('frame','c',1.0,'o','k','r',0,'[]','{}','h',None))
-            s.memory.db.execute('DELETE FROM observation_briefs')
-            s.memory.db.execute('INSERT INTO observation_briefs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                                ('brief','c','daily','2026-01-01','UTC',0.0,1.0,1.0,'completed',1,'{}','[]',0))
             s.memory.db.commit()
         s.memory.set_setting('observation_permission_signature',signature)
-        s.memory.set_setting('observation_brief_scope',json.dumps([signature,0]))  # written with the rows' epoch
 
     def stored(self):
-        """{(kind, store): whether its row is still there}; the stored observation under ('observations', 'memory'), the
-        brief's report under ('brief', 'memory')."""
+        """{(kind, store): whether its row is still there}; the stored observation under ('observations', 'memory')."""
         a,db=self.attention.db,self.server.memory.db
         count=lambda db,sql:db.execute(sql).fetchone()[0]>0  # noqa: E731
         episodes={json.loads(t)[0]['requires'][0] for (t,) in db.execute('SELECT threads FROM episodes')}
@@ -238,8 +235,7 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
                 ('typed_text','attention'):count(a,'SELECT COUNT(*) FROM events_raw WHERE value IS NOT NULL'),
                 ('agent_sessions','attention'):count(a,"SELECT COUNT(*) FROM events_raw WHERE kind='agent'"),
                 ('page_text','attention'):count(a,'SELECT COUNT(*) FROM context'),
-                ('observations','memory'):count(db,'SELECT COUNT(*) FROM observation_frames'),
-                ('brief','memory'):count(db,"SELECT COUNT(*) FROM observation_briefs WHERE state='completed' AND body IS NOT NULL")}
+                ('observations','memory'):count(db,'SELECT COUNT(*) FROM observation_frames')}
 
     def empty(self):
         s=self.server
@@ -247,7 +243,7 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
             self.attention.db.execute('DELETE FROM events_raw');self.attention.db.execute('DELETE FROM context');self.attention.db.commit()
         s.episodes.clear();self.work.clear()
         with s.memory.lock:
-            delete_stored(s.memory.db);s.memory.db.execute('DELETE FROM observation_briefs');s.memory.db.commit()
+            delete_stored(s.memory.db);s.memory.db.commit()
 
     @staticmethod
     def scope(saved):
@@ -256,13 +252,13 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         level=saved.get('screen_context_level','focused')
         return {**{kind:switch(kind) for kind in KINDS},'window_text':switch('window_text') and level in ('focused','window')},level
 
-    def settled(self,saved,awareness,brief,kept_under,before):
+    def settled(self,saved,awareness,kept_under,before):
         """What each store of before holds once a start reads saved as the user's own switches."""
         scope=self.scope(saved)
         allowed={**scope[0],**{kind:awareness and scope[0][kind] for kind in AWARE}}
         # what was kept under one scope stays under another unless a kind or the whole window goes
         narrows=lambda kept,now:any(kept[0][k] and not now[0][k] for k in KINDS) or kept[1]=='window'!=now[1]  # noqa: E731
-        keeps={'observations':not narrows(kept_under,scope),'brief':not brief or not narrows(kept_under,(allowed,scope[1]))}
+        keeps={'observations':not narrows(kept_under,scope)}
         return {entry:there and keeps.get(entry[0],allowed.get(entry[0])) for entry,there in before.items()}
 
     def start(self,awareness,brief,files,settings):
@@ -271,7 +267,6 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         from daemon.arguments import parse_args
         from daemon.start_observation import LOG, startup_privacy
         from character_agent.services.observation import ObservationService
-        from character_agent.services.observation_briefs import ObservationBriefs
         from infra import plugins
         s=self.server
         with patch.dict(plugins.resolved,{'screen_awareness':awareness,'daily_brief':brief}),patch.object(LOG,'warning') as warning:
@@ -289,7 +284,6 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
             s.capture.vision=object() if s.share_screenshots or s.share_background_screenshots else None
             s.worklog=WorkLog(s.memory.db,lambda:s.character,lock=s.memory.lock) if brief else None
             startup_privacy(s)
-            if brief: ObservationBriefs(NS(server=s))
             if awareness: ObservationService(NS(server=s))
             s.sync_privacy()
             return s.consent.snapshot()[0],warning.called
@@ -316,7 +310,7 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
             elif any(self.stored().values()): self.empty()
             before=self.stored()
             shared,logged=self.start(awareness,brief,files,settings)
-            self.assertEqual(self.stored(),self.settled(settings,awareness,brief,kept_under,before) if known else before,label)
+            self.assertEqual(self.stored(),self.settled(settings,awareness,kept_under,before) if known else before,label)
             self.assertEqual(logged,not known,f'logged: {label}')
             if not known: self.assertFalse(any(shared.values()),f'shares while unknown: {label}')
             after=self.stored()
@@ -329,61 +323,142 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
             else:  # the next start that reads decides by what it reads
                 again=('defaults','defaults',False) if files[2] else FILES['normal']
                 self.start(awareness,brief,again,settings)
-                self.assertEqual(self.stored(),self.settled(SHELL_DEFAULTS if files[2] else settings,awareness,brief,kept_under,before),
+                self.assertEqual(self.stored(),self.settled(SHELL_DEFAULTS if files[2] else settings,awareness,kept_under,before),
                                  f'read again: {label}')
 
 
-PAUSE_EVENTS=('pause 1','pause 2','pause off','quiet 1','quiet 2','quiet off','meeting on','meeting off','1s','settle','restart')
-
-
-class QuietAndUserPauseTest(unittest.TestCase):
-    """Observation stops while any reason holds: quiet (do not disturb), the meeting switch or the user's own pause."""
+class QuietTest(unittest.TestCase):
+    """Do not disturb, turned on by hand or by the quiet hours: she neither speaks up nor reads the screen until it ends."""
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
-        db=in_memory(open_store(Path(self.temp.name)/'agentd.sqlite'));self.addCleanup(db.close)
-        self.now=T0
-        self.server=AgentdServer(('127.0.0.1',0),'hook','ui',tick_interval=1000);self.addCleanup(self.server.server_close)
-        self.server.clock=lambda:self.now  # with the ticker idle, the events are the only ticks
-        self.server.memory=Memory(db)
+        self.db=in_memory(open_store(Path(self.temp.name)/'agentd.sqlite'));self.addCleanup(self.db.close)
+        self.now=self.at(12)
+        self.restart()
+
+    @staticmethod
+    def at(hour,minute=0,day=20):
+        return datetime.datetime(2026,11,day,hour,minute).timestamp()
 
     def restart(self):
-        """A new process on the same store: the pause fields as AgentdServer.__init__ leaves them, then load_pause."""
+        self.server=s=AgentdServer(('127.0.0.1',0),'hook','ui',tick_interval=1000,gate=Gate(enabled=True,db=self.db))
+        self.addCleanup(s.server_close)
+        s.clock=lambda:self.now  # with the ticker idle, the test's ticks are the only ones
+        s.memory=Memory(self.db)
+        s.load_quiet()
+
+    def shown(self,now=None):
+        """After a tick at now: the end the pages show, 'on' without one, or None while it is off."""
+        s=self.server;self.now=self.now if now is None else now
+        s.quiet_tick()
+        state=s.observation_state()
+        self.assertEqual((s.observation_paused(),s.gate.check('back')),(True,'dnd') if state['quiet'] else (False,None))
+        return state['quiet'] and (state['quiet_until'] or 'on') or None
+
+    def test_it_ends_at_its_time_or_by_hand_and_survives_a_restart_in_both_forms(self):
         s=self.server
-        s.paused_until=s.quiet_until=None;s._quiet_meeting=False;s.gate.meeting_manual=False;s._pauses,s._meetings=[],[]
-        vars(s).pop('_user_paused_until',None)
-        s.load_pause()
+        s.set_quiet_until(self.now+600)
+        self.restart()
+        self.assertEqual(self.shown(),wall(self.at(12,10)))
+        self.assertIsNone(self.shown(self.at(12,10)))
+        self.server.set_quiet_until(math.inf)
+        self.now=self.at(12,day=25);self.restart()
+        self.assertEqual(self.shown(),'on')
+        self.server.set_quiet_until(None)
+        self.assertIsNone(self.shown())
+        self.restart()
+        self.assertIsNone(self.shown())
 
-    def run_events(self,events):
-        """Each event, as the user, the clock, the tick and a restart give them; after each, whether observation is
-        paused is checked against why it should be. model['meeting'] is the user's last switch, which quiet's end leaves."""
-        s,model=self.server,{'pause':None,'quiet':None,'meeting':False}
-        held=lambda end:end is not None and self.now<end  # noqa: E731
-        for done,event in enumerate(events):
-            label=f'after {list(events[:done+1])} (one of the {len(PAUSE_EVENTS)}**{len(events)} sequences)'
-            what,_,arg=event.partition(' ')
-            if what in ('pause','quiet'):
-                end=None if arg=='off' else self.now+int(arg)
-                (s.set_paused_until if what=='pause' else s.set_quiet_until)(end);model[what]=end
-            elif what=='meeting':
-                s.set_meeting(arg=='on');model['meeting']=arg=='on'
-            elif what=='1s':
-                self.now+=1
-            elif what=='restart':
-                self.restart();model['meeting']=False
-            ends=[end for end in (model['pause'],model['quiet']) if held(end)]
-            self.assertEqual(s.observation_paused_now(),bool(ends) or model['meeting'],label)
-            if what=='settle':  # the tick's read, which ends a quiet that has run out
-                shown={'paused_until':wall(max(ends)) if ends else None,'meeting':held(model['quiet']) or model['meeting'],
-                       'quiet_until':wall(model['quiet']) if held(model['quiet']) else None}
-                state=s.observation_state()
-                self.assertEqual({key:state[key] for key in shown},shown,label)
+    def test_what_happened_under_it_stays_unseen_after_it_ends(self):
+        s=self.server
+        s.set_quiet_until(self.now+60)
+        self.now+=30;s.set_quiet_until(math.inf)
+        self.now+=30;s.set_quiet_until(None)
+        self.now+=30
+        self.assertEqual([s.paused_at(self.now-ago) for ago in (100,60,45,10)],[False,True,True,False])
 
-    def test_observation_is_paused_exactly_while_quiet_the_meeting_or_the_users_own_pause_holds(self):
-        for events in itertools.product(PAUSE_EVENTS,repeat=4):
-            s=self.server
-            s.memory.set_setting('observation_paused_until',None);s.memory.set_setting('quiet_until',None)
-            self.now=T0;self.restart()
-            self.run_events(events)
+    def test_a_line_held_under_it_is_tried_again_once_it_ends(self):
+        s,tried=self.server,[]
+        s.gate.spawn=lambda fn:fn()
+        s.set_quiet_until(self.now+60)
+        self.assertEqual(s.gate.admit('back','P1',retry=lambda:tried.append(1)),(False,'dnd'))
+        self.shown(self.now+59);self.assertEqual(tried,[])
+        self.shown(self.now+1);self.assertEqual(tried,[1])
+
+    def test_ending_where_the_quiet_hours_go_on_it_stays_on_and_wakes_nothing(self):
+        s,tried=self.server,[]
+        s.gate.spawn=lambda fn:fn()
+        s.set_quiet_hours(True,[[22*60,0],[0,8*60]])
+        self.now=self.at(21,50);s.set_quiet_until(self.at(22,20))
+        self.assertEqual(s.gate.admit('back','P1',retry=lambda:tried.append(1)),(False,'dnd'))
+        midnight=self.at(0,day=21)
+        for now,end in ((self.at(22,20),midnight),(midnight,self.at(8,day=21))):
+            self.assertEqual(self.shown(now),wall(end))
+        self.assertEqual(tried,[])
+        self.assertIsNone(self.shown(self.at(8,day=21)));self.assertEqual(tried,[1])
+
+    def test_a_pause_saved_by_an_earlier_version_still_holds_until_its_end(self):
+        self.server.memory.set_setting('observation_paused_until',repr(self.now+600))
+        self.restart()
+        self.assertEqual(self.shown(),wall(self.at(12,10)))
+        self.server.set_quiet_until(None)
+        self.restart()
+        self.assertIsNone(self.shown())
+
+    def test_the_quiet_hours_turn_it_on_for_each_range_also_across_midnight_and_a_restart(self):
+        self.server.set_quiet_hours(True,[[22*60,8*60],[12*60,13*60]])
+        for now,end in ((self.at(21,59),None),(self.at(22),self.at(8,day=21)),(self.at(7,59,day=21),self.at(8,day=21)),
+                        (self.at(8,day=21),None),(self.at(12,30,day=21),self.at(13,day=21)),(self.at(13,day=21),None)):
+            for restarted in (False,True):
+                with self.subTest(now=wall(now),restarted=restarted):
+                    if restarted:
+                        self.restart()
+                        self.assertEqual(self.server.observation_paused(),end is not None,'before the first tick')
+                    self.assertEqual(self.shown(now),end and wall(end))
+
+    def test_ended_by_hand_inside_the_quiet_hours_it_stays_off_until_they_next_start(self):
+        self.server.set_quiet_hours(True,[[22*60,8*60]])
+        self.assertIsNotNone(self.shown(self.at(23)))
+        self.server.set_quiet_until(None)
+        self.assertIsNone(self.shown())
+        self.server.set_quiet_hours(True,[[22*60,9*60]])
+        self.assertIsNone(self.shown())
+        self.server.set_quiet_hours(True,[[22*60,8*60]])
+        self.restart()
+        self.assertIsNone(self.shown(self.at(7,59,day=21)))
+        self.assertEqual(self.shown(self.at(22,day=21)),wall(self.at(8,day=22)))
+
+    def test_a_change_of_the_quiet_hours_moves_or_ends_only_what_they_turned_on(self):
+        self.server.set_quiet_hours(True,[[22*60,8*60]])
+        self.shown(self.at(23));self.restart()
+        s=self.server
+        s.set_quiet_hours(True,[[22*60,9*60]])
+        self.assertEqual(self.shown(),wall(self.at(9,day=21)))
+        s.set_quiet_hours(False,[[22*60,9*60]])
+        self.assertIsNone(self.shown())
+        s.set_quiet_until(self.now+600)
+        s.set_quiet_hours(True,[[22*60,9*60]])
+        self.assertEqual(self.shown(),wall(self.at(23,10)))
+
+    def test_one_set_by_hand_with_the_end_of_the_quiet_hours_stays_when_they_change(self):
+        self.server.set_quiet_hours(True,[[22*60,8*60]])
+        self.now=self.at(21);self.server.set_quiet_until(self.at(8,day=21))
+        self.shown(self.at(23));self.restart()
+        for on,end in ((True,7*60),(False,7*60)):
+            self.server.set_quiet_hours(on,[[22*60,end]])
+            self.assertEqual(self.shown(),wall(self.at(8,day=21)))
+
+    def test_switched_off_where_two_ranges_overlap_the_quiet_hours_end_what_they_turned_on(self):
+        ranges=[[22*60,8*60],[7*60,9*60]]
+        self.server.set_quiet_hours(True,ranges)
+        self.shown(self.at(23));self.shown(self.at(7,30,day=21))
+        self.server.set_quiet_hours(False,ranges)
+        self.assertIsNone(self.shown())
+
+    def test_the_quiet_hours_wait_for_a_shared_screen_to_end(self):
+        self.server.set_quiet_hours(True,[[22*60,8*60]])
+        with patch.object(self.server.live,'active',return_value=True):
+            self.assertIsNone(self.shown(self.at(22)))
+        self.assertEqual(self.shown(),wall(self.at(8,day=21)))
 
 
 class ConsentPolicyTest(unittest.TestCase):

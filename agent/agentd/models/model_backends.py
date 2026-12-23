@@ -18,16 +18,15 @@ from infra.set_aside import set_aside
 from infra.tokens import ensure_state_dir
 from infra.urls import api_url_problem, is_loopback
 
-_BUDGET = {"max_output_tokens": 4096, "reasoning_effort": ""}
 DEFAULTS = {
-    "anthropic": {"model": "claude-haiku-5-5", "base_url": "https://api.anthropic.com", **_BUDGET},
-    "deepseek": {"model": "deepseek-flash", "base_url": DEEPSEEK_BASE_URL, **_BUDGET},
-    "xai": {"model": "", "base_url": XAI_BASE_URL, **_BUDGET},
-    "openai": {"model": "", "base_url": RESOURCE, **_BUDGET},
-    "compatible": {"model": "", **_BUDGET,
+    "anthropic": {"model": "claude-haiku-5-5", "base_url": "https://api.anthropic.com", "reasoning_effort": ""},
+    "deepseek": {"model": "deepseek-flash", "base_url": DEEPSEEK_BASE_URL, "reasoning_effort": ""},
+    "xai": {"model": "", "base_url": XAI_BASE_URL, "reasoning_effort": ""},
+    "openai": {"model": "", "base_url": RESOURCE, "reasoning_effort": ""},
+    "compatible": {"model": "", "reasoning_effort": "",
                    "supports_images": False, "context_window": 128000, "reasoning": False},
-    "pi_catalog": {"model": "", "base_url": "", "pi_provider": "", **_BUDGET},
-    "chatgpt": {"model": "", "base_url": RESOURCE, **_BUDGET},
+    "pi_catalog": {"model": "", "base_url": "", "pi_provider": "", "reasoning_effort": ""},
+    "chatgpt": {"model": "", "base_url": RESOURCE, "reasoning_effort": ""},
 }
 LISTS_OWN_MODELS = ("compatible", "chatgpt")
 LIMITS = {"subscription_sharing_usage_limit_exceeded", "subscription_sharing_usage_unavailable"}
@@ -193,14 +192,14 @@ class ModelSettings:
             pi["user_key"] = False
         pi["has_key"] = pi["has_key"] or pi["user_key"]
         with self.lock:
-            cleared = self._cleared or any(slot in self.data["backends"][slot].get("key_refs", {}) for slot in self._moved)
+            cleared = sorted(self._cleared | {slot for slot in self._moved if slot in self.data["backends"][slot].get("key_refs", {})})
         return {**data, "chatgpt": self.auth.state(), "error": self._unreadable(),
-                **({"key_cleared": True} if cleared else {})}
+                **({"key_cleared": cleared} if cleared else {})}
 
     def save(self, body):
         provider = body["provider"]
         key_only = ("api_key" in body or body.get("clear_key") is True) and not any(key in body for key in (
-            "model", "base_url", "max_output_tokens", "reasoning_effort", "supports_images", "context_window", "reasoning"))
+            "model", "base_url", "reasoning_effort", "supports_images", "context_window", "reasoning"))
         self._recover()
         with self.lock:
             damaged = False
@@ -233,11 +232,6 @@ class ModelSettings:
                         key_value = body[key].strip()
                     else:
                         config[key] = body[key].strip()
-            if "max_output_tokens" in body:
-                budget = body["max_output_tokens"]
-                if not 128 <= budget <= 32768:
-                    raise ModelError("invalid_output_budget")
-                config["max_output_tokens"] = budget
             if "reasoning_effort" in body:
                 config["reasoning_effort"] = body["reasoning_effort"]
             if provider == "compatible" and "supports_images" in body:
@@ -289,13 +283,15 @@ class ModelSettings:
                 atomic_write_json(self.path, self._with_broken(updated, broken), ensure_ascii=False)
             self.data = updated
             self.error, self.broken = None, broken
-            if key_value is not None:
+            if moved and old_ref:
+                self._cleared.add(provider)
+            elif not moved and key_value is not None:
                 self._cleared.discard(provider)
             if key_value is not None and provider in self._moved:
                 self._moved.discard(provider)
                 if provider == "compatible" and self.key_saved:
                     self.key_saved()
-        return {**self.public(), "key_cleared": moved and bool(old_ref)}
+        return self.public()
 
     def clear_key(self, slot):
         with self.lock:

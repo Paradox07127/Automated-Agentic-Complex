@@ -16,8 +16,7 @@ export const WIRE_INTERACTION_APPROVAL: WireInteraction = {
   expires_at: atS(14, 34),
   data: {
     questions: [{ id: 'decision', question: '允许写入 ~/Documents/开销/10 月.xlsx？', options: [{ label: '允许' }, { label: '拒绝' }] }],
-    preview: { path: '~/Documents/开销/10 月.xlsx' },
-    preview_text: '{\n  "path": "~/Documents/开销/10 月.xlsx"\n}',
+    preview: { source: 'agentd', title: null, kind: 'other', raw_input: { path: '~/Documents/开销/10 月.xlsx' } },
     character_id: CHARACTER,
     scope_id: null,
     user_text: '',

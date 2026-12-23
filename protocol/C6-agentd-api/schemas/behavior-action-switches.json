@@ -1,0 +1,68 @@
+{
+  "type": "object",
+  "properties": {
+    "switches": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "boolean"
+      },
+      "description": "every action of the character → on; and the first clip of a chain no action holds → on, when that chain is off or was just switched"
+    },
+    "adjusted": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "description": "the changes not taken, with the reason"
+    },
+    "clips": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "description": "GET only: the clips each action's switch stops, by action id"
+    },
+    "titles": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "GET only: the names the user gave her motions, by action id"
+    }
+  },
+  "required": [
+    "switches",
+    "adjusted"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "switches": {
+        "touch_tap": false,
+        "idle_stretch": true
+      },
+      "adjusted": [
+        {
+          "id": "idle_stretch",
+          "reason": "required"
+        }
+      ]
+    }
+  ]
+}

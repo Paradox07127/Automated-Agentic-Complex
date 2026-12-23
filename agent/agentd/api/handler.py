@@ -1,4 +1,4 @@
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import datetime
 import hashlib
 import hmac
@@ -153,7 +153,8 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
     def json(self, code, data):
         reply = data.get("error") if isinstance(data, dict) else None
-        if code >= 400 and not self._error_recorded and reply not in ("character_changed", "plugin_off", "no_character"):
+        # A 409 came at the wrong time: the page that asked shows it.
+        if code >= 400 and code != 409 and not self._error_recorded:
             route = self._route_name()
             error = reply if isinstance(reply, str) and SLUG.fullmatch(reply) else f"http_{code // 100}xx"
             detail = data.get("detail") if isinstance(data, dict) else None
@@ -560,10 +561,8 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                 controller.observations.clear()
             elif self.server.memory is not None:
                 forget_rescoped(self.server.memory, None, self.server._stopped)
-            if getattr(controller, "observation_briefs", None) is not None:
-                controller.observation_briefs.clear()
-            elif self.server.memory is not None:
-                self._forget_stored_briefs()
+            if (worklog := self.server.stored_worklog()) is not None:
+                worklog.forget_days(lambda source: True)
             for kind in SEEN:
                 self.server._context_changed(kind, since=0)
             if controller is None:
@@ -612,7 +611,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         receipt["done"].wait()
         self.json(*(receipt["answer"] or (500, {"error": "internal"})))
 
-    def _sse(self, since, wait, snapshot=None, stream=None, until=None):
+    def _sse(self, since, wait, snapshot=None, stream=None, until=lambda: False):
         try:
             raw = self.headers.get("Last-Event-ID") or parse_qs(urlparse(self.path).query).get("after", [None])[0]
             if stream is None:
@@ -632,7 +631,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             if stream is not None:
                 for event, data in [("stream", state)] + ([problem] if problem else []):
                     self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
-            self._pump(since, wait, seq, stream, until)
+            self._pump_events(since, wait, seq, stream, until)
         except OSError:
             pass
 
@@ -643,14 +642,37 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
 
-    def _pump(self, since, wait, seq, stream, until=None):
-        epoch = None if stream is None else stream.stream_epoch
-        while (stream is None or stream.stream_epoch == epoch) and not (until is not None and until()):
-            for item in since(seq):
-                ident = item["seq"] if epoch is None else f"{epoch}-{item['seq']}"
-                self.wfile.write((f"id: {ident}\nevent: {item['event']}\ndata: "
-                                  + json.dumps(item["data"], ensure_ascii=False) + "\n\n").encode())
+    @contextmanager
+    def _counted(self, readers):
+        """An open stream, counted in the server's attribute readers; its client leaving ends it."""
+        def add(n):
+            with self.server._diag_lock:
+                setattr(self.server, readers, getattr(self.server, readers) + n)
+        add(1)
+        try:
+            yield
+        except OSError:
+            pass
+        finally:
+            add(-1)
+
+    def _pump(self, since, wait, seq, line, beat, until):
+        """Until until(): line(item) of each new item, or beat after 10 s without one, for a client that times out."""
+        while not until():
+            items = since(seq)
+            for item in items:
+                self.wfile.write(line(item))
                 seq = item["seq"]
-            self.wfile.write(b": heartbeat\n\n")
+            if not items:
+                self.wfile.write(beat)
             self.wfile.flush()
             wait(seq, 10)
+
+    def _pump_events(self, since, wait, seq, stream=None, until=lambda: False):
+        epoch = None if stream is None else stream.stream_epoch
+
+        def line(item):
+            ident = item["seq"] if epoch is None else f"{epoch}-{item['seq']}"
+            return f"id: {ident}\nevent: {item['event']}\ndata: {json.dumps(item['data'], ensure_ascii=False)}\n\n".encode()
+        self._pump(since, wait, seq, line, b": heartbeat\n\n",
+                   lambda: until() or stream is not None and stream.stream_epoch != epoch)

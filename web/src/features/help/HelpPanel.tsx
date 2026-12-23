@@ -8,7 +8,7 @@ import { gameClips } from '../../design/gameClips.generated';
 import { fillKeys } from '../../guide/engine';
 import { useSavedSettings } from '../../data/settings';
 import { navigate } from '../../shell/nav';
-import { Empty, isTyping, OverlayPortal, pickTracks, SearchField, useExitFade, useGameClip, useOverlayFocus } from '../../ui';
+import { Empty, isTyping, OverlayPortal, SearchField, useExitFade, useGameClip, useOverlayFocus } from '../../ui';
 import { CloseKey, Diamond } from '../../ui/game';
 import { BUILTIN_ENTRIES, codexEntry } from '../codex/data';
 import type { CodexNotice, CodexOpenDetail, CodexTab } from '../codex/types';
@@ -20,9 +20,6 @@ import type { HelpActions } from './parts';
 import { errorId, ErrorPaper, recentErrors, TroubleList, type TroubleGroup } from './TroubleTab';
 
 const TABS: readonly CodexTab[] = ['notice', 'manual', 'trouble'];
-
-const WINDOW_IN = pickTracks(gameClips.popupIn, ['blur', 'body']);
-const WINDOW_OUT = pickTracks(gameClips.popupOut, ['popup']);
 
 /** Where the window stands; kept while it is closed. A group left out is the one of the article shown, null is none. */
 interface Place {
@@ -94,8 +91,8 @@ function HelpWindow({ page, notices, place, stale, onPlace, onClose }: HelpWindo
   const panel = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const trap = useOverlayFocus(panel, onClose);
-  useGameClip(WINDOW_IN, root, { autoplay: true });
-  useExitFade(root, WINDOW_OUT);
+  useGameClip(gameClips.popupIn, root, { autoplay: true });
+  useExitFade(root, gameClips.popupOut);
 
   const saved = useSavedSettings().data ?? {};
   const { read, markRead } = useReleaseMail();

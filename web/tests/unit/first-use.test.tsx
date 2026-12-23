@@ -104,7 +104,7 @@ describe('GPT-SoVITS with 应用内置', () => {
   it('asks with the size, shows the progress, and saves the choice once, when the install is done', async () => {
     await draw();
     await pick();
-    expect(screen.getByRole('dialog', { name: '先下载GPT-SoVITS 引擎？' }).textContent).toContain('100 MB');
+    expect(screen.getByRole('dialog', { name: '先下载 GPT-SoVITS 引擎？' }).textContent).toContain('100 MB');
     expect(sent).toEqual([]);
     await go();
     await pass();
@@ -120,8 +120,8 @@ describe('GPT-SoVITS with 应用内置', () => {
     await draw();
     await pick();
     await go();
-    await click(within(line()).getByRole('button', { name: '取消下载GPT-SoVITS 引擎' }));
-    expect(screen.getByText('已取消下载GPT-SoVITS 引擎，没有改动')).toBeTruthy();
+    await click(within(line()).getByRole('button', { name: '取消下载 GPT-SoVITS 引擎' }));
+    expect(screen.getByText('已取消下载 GPT-SoVITS 引擎，没有改动')).toBeTruthy();
     await pick();
     await go();
     job('failed', { reason: 'disk_space' });

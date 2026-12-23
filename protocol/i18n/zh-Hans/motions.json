@@ -1,6 +1,5 @@
 {
   "shared": {
-    "rendererNoResponse": "角色没有回应，请确认角色在桌面上运行后重试",
     "processNotRunning": "角色未在桌面上运行，请先启动角色",
     "switching": "角色切换中",
     "unmeasured": "未测",
@@ -47,10 +46,6 @@
     "holdLabel": "「{{name}}」保持秒数",
     "replace": "替换",
     "insertAfter": "在其后插入"
-  },
-  "chainDetail": {
-    "whenDrawn": "所有动作池触发时",
-    "switchLabel": "所有动作池触发「{{name}}」时"
   },
   "editBar": {
     "noChanges": "当前无修改",
@@ -414,7 +409,7 @@
     "fromBase": "从{{name}}进来",
     "toRole": "接「{{role}}」",
     "toBase": "回到{{name}}",
-    "cantRemove": "不能从图里拿掉：抽这条链的触发里有改不了的，或拿掉后会变空的。要它不再播放，请关掉「所有动作池触发时」",
+    "cantRemove": "不能从图里拿掉：抽这条链的触发里有改不了的，或拿掉后会变空的。要它不再播放，请关掉「动作开关」",
     "gameFixed": "游戏自带，不能改",
     "ownTunable": "你的片段，可以调",
     "speed": "速度",

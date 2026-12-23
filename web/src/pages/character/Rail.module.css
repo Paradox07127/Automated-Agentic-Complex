@@ -1,4 +1,4 @@
-/* The rail on the right, inset from the edge and laid straight on the training room: game rail cells (ui/game RailCell), a ruler, then MMD. */
+/* The rail on the right, inset from the edge and laid straight on the training room: game rail cells (RailCell), a ruler, then MMD. */
 .rail {
   --rail-cell: var(--rail-item);
 

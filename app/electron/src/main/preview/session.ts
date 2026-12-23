@@ -14,11 +14,11 @@ export interface PreviewSurface {
   id: number;
 }
 
-/** The addon's client end of the service; a connection that fails or ends reports `{"event":"disconnected"}`, with a `reason`
- *  for the page when the service is there but cannot serve this process. */
+/** The way to the renderer (pipe.ts on Windows, window.ts's macTransport on macOS); a connection that fails or ends reports
+ *  `{"event":"disconnected"}`, with a `reason` for the page when the renderer is there but cannot serve this process. */
 export interface PreviewTransport<S> {
   start(onMessage: (message: Record<string, unknown>, surface: S | null, sequence: number) => void): void;
-  send(json: string): boolean;
+  send(message: Record<string, unknown>): boolean;
   stop(): void;
 }
 
@@ -390,7 +390,7 @@ export class PreviewSession<S> {
   }
 
   private send(value: Record<string, unknown>): boolean {
-    return this.options.transport.send(JSON.stringify(value));
+    return this.options.transport.send(value);
   }
 
   private ack(sequence: number): void {

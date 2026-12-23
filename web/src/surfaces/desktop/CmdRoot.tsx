@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getBridge, type CmdMode } from '../../bridge';
+import { getBridge } from '../../bridge';
 import { RingSlot } from './cmd/ring/RingSlot';
 import { useAnchor } from './hooks/useAnchor';
 import { useCommand } from './hooks/useCommand';
@@ -16,11 +16,12 @@ export function CmdRoot() {
   // The wheel draws nothing of the anchor; subscribing is how native learns the page is alive.
   useAnchor(() => null);
   const state = useDesktopState(unvoiced);
-  const [mode, setMode] = useState<CmdMode | null>(null);
-  const hide = useCallback(() => setMode(null), []);
+  /** The open the wheel shows; each one gets a wheel of its own. */
+  const [shown, setShown] = useState<{ at?: { x: number; y: number }; round: number } | null>(null);
+  const hide = useCallback(() => setShown(null), []);
   const command = useCommand(hide);
   useEffect(() => {
-    if (command?.kind === 'open') setMode(command.mode);
+    if (command?.kind === 'open') setShown((s) => (command.mode === 'ring' ? { at: command.at, round: (s?.round ?? 0) + 1 } : null));
   }, [command]);
 
   const rootRef = useRef<HTMLDivElement>(null);
@@ -30,8 +31,8 @@ export function CmdRoot() {
 
   // 快速输入 opens in the bubble (`#/bubble`), so an `input` open shows nothing here.
   return (
-    <div ref={rootRef} className={styles.root} data-surface-root="cmd" data-mode={mode ?? undefined}>
-      {mode === 'ring' && <RingSlot state={state} command={command} close={() => {
+    <div ref={rootRef} className={styles.root} data-surface-root="cmd">
+      {shown && <RingSlot key={shown.round} state={state} at={shown.at} close={() => {
         hide();
         getBridge().window.close();
       }} />}

@@ -47,6 +47,8 @@ def _pi_session(integration, config, common, definitions):
     compatible = connection["provider"] == "compatible"
     if compatible:
         common.update({key: backend[key] for key in ("context_window", "reasoning") if key in backend})
+        if served := integration._served.get((connection["base_url"], common["model"])):
+            common["context_window"] = min(served, common["context_window"])
     credential = None
     if connection["auth_source"] == "user_config":
         common["models_path"] = str(pi_config.user_models_path())
@@ -148,7 +150,11 @@ def _acp_session(integration, config, common, definitions):
         agent_env=env, session_meta=session_meta, mode=mode, effort=_effort(config))
     session = ManagedAcpSession(options, definitions,
         lambda request: integration._harness_permission(request, "acp_agent", agent["name"]))
-    session.on_auth = lambda ok: integration._acp_logins.update({agent["id"]: ok})
+
+    def on_auth(ok):
+        integration._acp_logins[agent["id"]] = ok
+        integration._runtime_changed()
+    session.on_auth = on_auth
     return session
 
 

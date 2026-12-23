@@ -61,8 +61,8 @@ export interface BriefDay {
     sites: Array<{ host: string; minutes: number }>;
     /** The day's foreground minutes by app category, largest first. */
     categories: BriefCategory[];
-    /** Observation paused by the user or held by a meeting, by time. */
-    quiet: Array<{ kind: 'pause' | 'meeting'; start: number; end: number }>;
+    /** 免打扰, by time. */
+    quiet: Array<{ start: number; end: number }>;
     /** Away from the computer for 30 minutes or more, [start, end], by time. */
     away: Array<[number, number]>;
   };
@@ -85,6 +85,10 @@ export interface BriefDay {
     /** Each time she sat on top of a window, by time. */
     seats: Array<{ start: number; end: number }>;
   };
+  /** items.done 计的每一件，按时刻升序；`id` 是任务的，没有任务的编程会话是会话自己的；`files` 是交付的文件名。 */
+  done: Array<{ id: string; title: string; at: number; files: string[] }>;
+  /** 这一天有对话的话题：第一轮的时刻和这一天的轮数。 */
+  talks: Array<{ id: string; title: string; at: number; turns: number }>;
   /** items.err 计的每一条，按时刻升序。 */
   errors: WireBriefError[];
   /** What was masked before sending, by kind, most first. */

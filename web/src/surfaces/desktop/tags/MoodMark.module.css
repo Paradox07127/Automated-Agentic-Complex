@@ -1,0 +1,24 @@
+.face {
+  animation: var(--fade-in) 150ms var(--ef-ease-g-fade) both;
+}
+
+/* Lines only: a rule's stroke would beat the dots' stroke="none" and swell them. */
+.face path[data-tint] {
+  stroke: currentColor;
+}
+
+.face circle[data-tint] {
+  fill: currentColor;
+}
+
+.face [data-tint='red'] {
+  color: var(--ef-danger-vivid);
+}
+
+.face [data-tint='orange'] {
+  color: var(--ef-g-reddot);
+}
+
+.face [data-tint='blue'] {
+  color: var(--ef-mission-accent);
+}

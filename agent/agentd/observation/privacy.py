@@ -6,8 +6,10 @@ import os
 from pathlib import Path
 import threading
 import time
+from fsutil import atomic_write_json
 from infra.canonical_json import digest, dump
 from infra.settings_generated import SETTINGS
+from infra.store import checkpoint
 
 SPECS = {entry["key"]: entry for entry in SETTINGS}
 _KINDS = ("window_text", "page_text", "screenshots", "typed_text", "agent_sessions")
@@ -15,7 +17,7 @@ SIGNED_KINDS = (_KINDS, (*_KINDS, "background_screenshots"))
 PRUNE_BATCH = 500  # rows one transaction deletes, so other writers wait at most one batch
 GONE = "observation_gone_rowid"  # memory_settings key: every stored frame up to this rowid is deleted, its row may be left
 GONE_ROWID = f"(SELECT COALESCE(MAX(CAST(value AS INTEGER)),0) FROM memory_settings WHERE key='{GONE}')"
-PAUSE_MAX = 1440  # minutes the user's observation pause may last
+QUIET_MAX = 1440  # minutes do not disturb may last with an end
 SETTLED_NS = 3 * 10**9  # a write this long after the file's last one always moves its mtime, on FAT32 too (2 s)
 _PARSED = {}  # path -> (bytes, body, _stamp or None) of its last good read; callers only read the body
 
@@ -65,6 +67,12 @@ def saved_settings(path, keys):
     """{key: setting} of the file at path, or of an absent one (path None); OSError or ValueError when unreadable."""
     body = {} if path is None else _saved(path)
     return {key: setting(body, key) for key in keys}
+
+
+def saved_plugins(path):
+    """The plug-in switches saved in the file at path; empty for an absent one (path None)."""
+    saved = {} if path is None else _saved(path).get("plugins")
+    return saved if isinstance(saved, dict) else {}
 
 
 def saved_value(path, key):
@@ -162,6 +170,12 @@ def forget_rescoped(memory, scope, stopped):
         with memory.lock:
             delete_stored(memory.db)
             memory.db.commit()
+        checkpoint(memory)
+    finish_deletion(memory, stopped)
+
+
+def finish_deletion(memory, stopped):
+    """While no observation service runs, whose thread does it."""
     if memory.setting(GONE) is not None:
         threading.Thread(target=delete_gone, args=(memory, stopped), name="observation-delete", daemon=True).start()
 
@@ -179,6 +193,7 @@ class ConsentPolicy:
         self.epoch = 0
         self.revoked = set()
         self.revoked_at = {}
+        self.mark = None  # path of the file that keeps the revocations not applied yet for the next start
 
     def snapshot(self):
         # Read under the lock: a slower old read cannot overwrite a newer revocation.
@@ -197,10 +212,10 @@ class ConsentPolicy:
                     | ({"window_text"} if self.level == "window" and level != "window" else set())
                 if revoked or self.permissions is None or not self.readable:
                     self.epoch += 1
-                self._revoke(revoked)
                 self.permissions = permissions
                 self.level = level
                 self.readable = True
+                self._revoke(revoked)
             return dict(permissions), self.epoch
 
     def known(self):
@@ -212,6 +227,12 @@ class ConsentPolicy:
         for kind in kinds:
             self.revoked.add(kind)
             self.revoked_at[kind] = self.revoked_at.get(kind, 0) + 1
+        if kinds and self.mark is not None:
+            atomic_write_json(self.mark, sorted(self.revoked), 0o600)
+
+    def owed(self):
+        """The kinds a revocation of the last run was not applied for."""
+        return set(json.loads(self.mark.read_text(encoding="utf-8"))) if self.mark is not None and self.mark.exists() else set()
 
     def pending(self):
         with self.lock:
@@ -220,6 +241,8 @@ class ConsentPolicy:
     def applied(self, kinds, read):
         with self.lock:
             self.revoked -= {kind for kind in kinds if self.revoked_at.get(kind) == read.get(kind)}
+            if self.mark is not None and not self.revoked:
+                self.mark.unlink(missing_ok=True)
 
     def revoke(self, kinds):
         with self.lock:

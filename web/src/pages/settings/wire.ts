@@ -13,7 +13,6 @@ export interface WireBackendConfig {
   /** Absent for `compatible`, whose address is the shell's `services.llm`. */
   base_url?: string;
   has_key: boolean;
-  max_output_tokens: number;
   reasoning_effort?: '' | ThinkingLevel;
   /** `compatible` only: the model Pi registers for it. */
   supports_images?: boolean;
@@ -34,8 +33,8 @@ export interface WireModelSettings {
   backends: Record<ModelProvider, WireBackendConfig>;
   chatgpt: WireChatgpt;
   error: string | null;
-  /** `provider`'s new address dropped the key saved for the old one; an older agentd sends it on POST only. */
-  key_cleared?: boolean;
+  /** The providers whose new address dropped the key saved for the old one, none saved since; absent when none. */
+  key_cleared?: string[];
 }
 
 /** POST /model/test: `provider`, `tokens` and `cost_usd` are null off Pi, and `cost_usd` also on an unpriced connection. */

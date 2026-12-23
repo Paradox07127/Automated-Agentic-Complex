@@ -6,7 +6,7 @@ import { isObject, parseJson } from './json.ts';
 import { PushSource } from './push.ts';
 import type { SwitchFailure } from './switch.ts';
 import type { StartInstalls } from '../../../../protocol/ui-bridge/components.mts';
-import { SERVICE_IDS, type ServiceId, type ServiceMode, type UpdateOffer } from '../../../../protocol/ui-bridge/shell.mts';
+import { type RestartWait, SERVICE_IDS, type ServiceId, type ServiceMode, type UpdateOffer } from '../../../../protocol/ui-bridge/shell.mts';
 
 type RuntimeChild = 'agentd' | 'avatar';
 
@@ -77,6 +77,8 @@ interface Runtime {
   installs: StartInstalls;
   /** What agentd starts again for: rows saved since its last start, by web id, and components installed or removed. */
   restarting: string[];
+  /** What the restart waits for. */
+  restartWaits: RestartWait[];
   update: UpdateOffer | null;
 }
 
@@ -89,6 +91,7 @@ function initialRuntime(): Runtime {
     services: Object.fromEntries(SERVICE_IDS.map((id) => [id, { mode: 'off', state: null, pid: null, detail: null, reachable: null }])) as Record<ServiceId, ServiceView>,
     installs: {},
     restarting: [],
+    restartWaits: [],
     update: null,
   };
 }
@@ -154,6 +157,7 @@ function runtimeJson(s: Runtime) {
       Record<ServiceId, Omit<ServiceView, 'state'> & { state: ReturnType<typeof wireState> | null }>,
     installs: s.installs,
     restarting: s.restarting,
+    restart_waits: s.restartWaits,
     update: s.update,
   };
 }

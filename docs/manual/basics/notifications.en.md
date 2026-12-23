@@ -31,7 +31,7 @@ The three options:
 | Card Only | Only the card, no sound |
 | No Alert | Completed, Error and Usage Alerts show no card and make no sound. Awaiting Approval makes no sound, but its card still shows, so nothing gets stuck |
 
-When she finishes a task by herself in the background, she mentions it in the chat and leaves a card for you to review: whether it makes a sound follows the "Completed" row, and with "No Alert" the card still shows. A failed one follows the "Error" row. All results are on the [Tasks](app:tasks/done) page, so nothing is lost. Reminders have their own delivery rules; see [Reminders](../talk/reminders.md).
+When she finishes a task by herself in the background, she mentions it in the chat and leaves a card: whether it makes a sound follows the "Completed" row, and with "No Alert" the card still shows. A failed one follows the "Error" row. All results are on the [Tasks](app:tasks/done) page, so nothing is lost. Reminders have their own delivery rules; see [Reminders](../talk/reminders.md).
 
 ## Use System Notifications
 
@@ -58,27 +58,29 @@ When a moon icon appears next to her, it is on.
 | 30 min, 1 hour | Ends by itself when the time is up | She doesn't start conversations, notifications show a card without sound, and she doesn't observe the screen |
 | Until 7 AM | 7 in the morning | Same as above |
 | Custom | 1 to 1440 minutes | Same as above |
-| In a Meeting | Until you click "End DND" | She doesn't start conversations and doesn't observe the screen. Cards and sounds stay as usual |
-| Pause Observing | 1 hour later | Only stops observing the screen; everything else stays as usual. Grayed out when [Screen Awareness](../sense/screen-awareness.md) is off |
+| Until I End It | Until you click "End DND" | Same as above |
 
-To end it early, click the moon icon, or click "End DND" on the wheel. For one set for a length of time, you can also press {key:hk_cmdk} in the main window and choose "End DND".
+To end it early, click the moon icon, click "End DND" on the wheel, or press {key:hk_cmdk} in the main window and choose "End DND".
 
-After the app restarts, Do Not Disturb set for a length of time and Pause Observing continue until their planned end. "In a Meeting" is not kept.
+After the app restarts, Do Not Disturb continues until its planned end, or until you end it.
+
+To stop her watching the screen while she still talks, turn off [Screen Awareness](../sense/screen-awareness.md).
 
 Do Not Disturb only covers her coming to you. When you ask her something, she answers as usual.
 
 > [!NOTE]
-> When a task you gave to Claude Code or Codex is done, she tells you out loud, even during Do Not Disturb and In a Meeting. If you never want to hear her voice, turn off [Operator Voice Output](app:features/mute).
+> When a task you gave to Claude Code or Codex is done, she tells you out loud, even during Do Not Disturb. If you never want to hear her voice, turn off [Operator Voice Output](app:features/mute).
 
-## Quiet hours every day
+## Turn Do Not Disturb on by itself every day
 
 1. Turn on the "Do Not Disturb Hours" switch in [Features › AI Chat](app:features/quiet_hours). Once on, it already has a range of 22:00–08:00; you can change its start and end times directly.
 2. To add another range, click "Add Time Range" (up to 8 ranges). A range can cross midnight.
 
-During these hours she doesn't start conversations with you. The switch is off by default.
+When a range starts, Do Not Disturb turns on by itself: the moon lights up, she doesn't start conversations, reminders show only as cards, and she doesn't observe the screen. When the range ends, it turns off by itself. The switch is off by default.
 
-> [!NOTE]
-> Cards still appear during these hours, without the alert sound. Reminders are still delivered.
+- If you end it early, it stays off until the next range starts.
+- If you change the times during a range, the end moves with them. If you turn the switch off, the Do Not Disturb that a range turned on ends at once.
+- During screen collaboration it waits, and turns on when the collaboration ends.
 
 How often she starts a conversation is set in [AI Chat](../talk/ai-chat.md).
 
@@ -89,9 +91,7 @@ With the default settings:
 | Situation | Completed, Error | Awaiting Approval | She starts a chat with you |
 | --- | --- | --- | --- |
 | Normal | Card; sound on Error | Card, with sound | Yes |
-| Temporary Do Not Disturb | Card, no sound | Card, no sound | No |
-| In a Meeting | Card; sound on Error | Card, with sound | No |
-| Daily Do Not Disturb Hours | Card, no sound | Card, no sound | No |
+| Do Not Disturb | Card, no sound | Card, no sound | No |
 | A full-screen app is in front | System notification | Card at the top of the screen | Only for important things, such as a failed task |
 | She is hidden | System notification | Card at the top of the screen | No |
 
@@ -101,4 +101,4 @@ With the default settings:
 
 **Cards still pop up during Do Not Disturb**: Do Not Disturb only removes the sound. If you don't want to see the cards, set that type to "No Alert".
 
-**She never starts a conversation**: check whether there is a moon icon next to her, then check "Do Not Disturb Hours".
+**She never starts a conversation**: check whether there is a moon icon next to her. If so, Do Not Disturb is on; click it to end it.

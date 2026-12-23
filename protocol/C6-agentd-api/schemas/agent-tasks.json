@@ -24,12 +24,6 @@
               "null"
             ]
           },
-          "goal_id": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "run_id": {
             "type": [
               "string",
@@ -108,12 +102,6 @@
                   "null"
                 ]
               },
-              "goal_id": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
               "conversation_id": {
                 "type": [
                   "string",
@@ -154,25 +142,11 @@
                 "enum": [
                   "produced",
                   "presented",
-                  "viewed",
-                  "accepted",
-                  "rejected"
+                  "viewed"
                 ]
               },
               "outcome": {
                 "type": "string"
-              },
-              "verification_source": {
-                "enum": [
-                  "automatic_checks",
-                  "unverified"
-                ]
-              },
-              "decision_source": {
-                "type": [
-                  "string",
-                  "null"
-                ]
               },
               "title": {
                 "type": "string"
@@ -187,12 +161,6 @@
                 ]
               },
               "viewed_at": {
-                "type": [
-                  "number",
-                  "null"
-                ]
-              },
-              "decided_at": {
                 "type": [
                   "number",
                   "null"
@@ -224,53 +192,10 @@
                     "version": {
                       "type": "number"
                     },
-                    "self_checked": {
-                      "type": "boolean"
-                    },
-                    "sha256": {
-                      "type": "string"
-                    },
                     "opened_at": {
                       "type": [
                         "number",
                         "null"
-                      ]
-                    },
-                    "validation": {
-                      "anyOf": [
-                        {
-                          "type": "null"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "ok": {
-                              "type": "boolean"
-                            },
-                            "checks": {
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "properties": {
-                                  "check": {
-                                    "type": "string"
-                                  },
-                                  "ok": {
-                                    "type": "boolean"
-                                  }
-                                },
-                                "required": [
-                                  "check",
-                                  "ok"
-                                ]
-                              }
-                            }
-                          },
-                          "required": [
-                            "ok",
-                            "checks"
-                          ]
-                        }
                       ]
                     }
                   },
@@ -279,8 +204,6 @@
                     "path",
                     "absolute_path",
                     "version",
-                    "self_checked",
-                    "sha256",
                     "opened_at"
                   ],
                   "additionalProperties": false
@@ -300,7 +223,6 @@
               "run_id",
               "task_id",
               "job_id",
-              "goal_id",
               "conversation_id",
               "character_id",
               "source_run_id",
@@ -310,13 +232,10 @@
               "revision",
               "state",
               "outcome",
-              "verification_source",
-              "decision_source",
               "title",
               "produced_at",
               "presented_at",
               "viewed_at",
-              "decided_at",
               "redacted",
               "schema_version",
               "summary",
@@ -329,12 +248,6 @@
           "revision": {
             "type": "number"
           },
-          "verification_source": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "redacted": {
             "type": "boolean"
           }
@@ -344,7 +257,6 @@
           "canonical_task_id",
           "task_id",
           "job_id",
-          "goal_id",
           "run_id",
           "source_run_id",
           "parent_run_id",
@@ -358,7 +270,6 @@
           "updated_at",
           "delivery",
           "revision",
-          "verification_source",
           "redacted"
         ],
         "additionalProperties": false
@@ -384,7 +295,6 @@
           "canonical_task_id": "task:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "task_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "job_id": "0123456789abcdef0123456789abcdef",
-          "goal_id": "fedcba9876543210fedcba9876543210",
           "run_id": "run-8d03",
           "source_run_id": "run-7c02",
           "parent_run_id": "run-7c01",
@@ -393,7 +303,7 @@
           "generation": 1,
           "title": "整理周报",
           "target": "character",
-          "state": "needs_review",
+          "state": "succeeded",
           "created_at": 1793503600.2,
           "updated_at": 1793503662.4,
           "delivery": {
@@ -403,7 +313,6 @@
             "run_id": "run-8d03",
             "task_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "job_id": "0123456789abcdef0123456789abcdef",
-            "goal_id": "fedcba9876543210fedcba9876543210",
             "conversation_id": "0123456789abcdef0123456789abcdef",
             "character_id": "voice_a",
             "source_run_id": "run-7c02",
@@ -412,14 +321,11 @@
             "generation": 1,
             "revision": 2,
             "state": "presented",
-            "outcome": "needs_review",
-            "verification_source": "unverified",
-            "decision_source": "user",
+            "outcome": "succeeded",
             "title": "整理周报",
             "produced_at": 1793503662.4,
             "presented_at": 1793503663.0,
             "viewed_at": 1793503664.0,
-            "decided_at": 1793503665.0,
             "redacted": false,
             "schema_version": 1,
             "summary": "按项目整理了本周提交。",
@@ -429,8 +335,6 @@
                 "path": "周报.md",
                 "absolute_path": "/Users/me/Documents/周报.md",
                 "version": 1,
-                "self_checked": true,
-                "sha256": "0000000000000000000000000000000000000000000000000000000000000001",
                 "opened_at": 1793503664.0
               }
             ],
@@ -438,7 +342,6 @@
             "material_is_instruction": false
           },
           "revision": 2,
-          "verification_source": "unverified",
           "redacted": false
         }
       ],

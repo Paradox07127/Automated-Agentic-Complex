@@ -125,7 +125,7 @@ class Registry:
         # called under cv
         self.on_intent = None
         self.session_focus = SessionFocus()
-        self._fed = None
+        self._fed = self._asked = None
         self.on_session = None  # called under cv
         self.turn_generation = 0
         self.title_generation = 0
@@ -433,6 +433,7 @@ class Registry:
 
     def feed_again(self):
         with self.cv:
+            self._asked = None
             if self.current_intent is not None:
                 self._feed(self.current_intent)
 
@@ -500,7 +501,10 @@ class Registry:
             intent = {**{k: v for k, v in intent.items() if k != "occurrence_id"}, "display_session": body["session"],
                       "state": body["state"], "intent": INTENTS[body["state"]]}
         withheld = occurrence is not None and self.withheld(occurrence)
-        if self.on_intent is not None:
+        # A quiet clears her body's session, so its edge asks again.
+        asked = (intent["intent"], intent["state"], intent["display_session"], withheld, occurrence, self.quiet)
+        if self.on_intent is not None and asked != self._asked:
+            self._asked = asked
             self.on_intent(intent, withheld)
 
 

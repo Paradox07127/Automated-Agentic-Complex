@@ -625,6 +625,7 @@ Handler find_handler(const std::string& name) {
         {"mic.devices", mic_devices},
         {"audio.outputs", audio_outputs},
         {"mic.start", mic_start},
+        {"mic.pause", mic_pause},
         {"mic.stop", mic_stop},
         {"ptt.register", ptt_register},
         {"ptt.unregister", ptt_unregister},

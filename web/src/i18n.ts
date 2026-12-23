@@ -5,10 +5,10 @@
 import i18next, { type BackendModule, type ResourceKey } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import type { CharacterEntry } from './bridge/character';
-import { hashQuery } from './ui/pageQuery';
+import { pageQuery } from './ui/pageQuery';
 // domain/errorText reads zh-Hans `common:nav.logs` in every display language.
 import zhCommon from '../../protocol/i18n/zh-Hans/common.json';
-import { HTML_LANG, isUiLanguage, UI_LANGUAGES, type UiLanguage } from '../../protocol/i18n/language.mts';
+import { HTML_LANG, isUiLanguage, NAME_SPACING, UI_LANGUAGES, type UiLanguage } from '../../protocol/i18n/language.mts';
 
 const INTL_LOCALE: Readonly<Record<UiLanguage, string>> = { 'zh-Hans': 'zh-CN', en: 'en-US', ja: 'ja-JP' };
 
@@ -38,7 +38,7 @@ const backend: BackendModule = {
 };
 
 function urlLanguage(): UiLanguage | undefined {
-  const param = hashQuery().get('lang') ?? new URLSearchParams(location.search).get('lang');
+  const param = pageQuery().get('lang');
   return isUiLanguage(param) ? param : undefined;
 }
 
@@ -61,7 +61,7 @@ const start = wanted;
 const PRONOUN_CHANGED = 'pronounChanged';
 
 const first = await tables(start);
-await i18next.use(backend).use(initReactI18next).init({
+await i18next.use(backend).use(initReactI18next).use(NAME_SPACING).init({
   resources: { 'zh-Hans': { common: zhCommon }, [start]: first },
   partialBundledLanguages: true,
   lng: start,
@@ -71,6 +71,7 @@ await i18next.use(backend).use(initReactI18next).init({
   defaultNS: 'common',
   initAsync: false,
   interpolation: { escapeValue: false },
+  postProcess: NAME_SPACING.name,
   react: { bindI18n: `languageChanged ${PRONOUN_CHANGED}` },
 });
 

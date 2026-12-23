@@ -8,8 +8,8 @@ import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
-import { Btn, ErrBar, InfoTip, Tabs } from '../../ui';
-import { FootBar, LoadBar, PageMark, StatusLamp } from '../../ui/game';
+import { Btn, InfoTip, Tabs } from '../../ui';
+import { FootBar, PageMark, StatusLamp } from '../../ui/game';
 import { appAction } from '../settings/api';
 import { SettingsCtx } from '../settings/ctx';
 import { labelOf } from '../settings/registry';
@@ -29,18 +29,17 @@ import styles from './Page.module.css';
 /** 首次设置: the native guide window opens main.html#/onboarding; every row saves the same value the settings page does. */
 export function OnboardingPage() {
   const o = useOnboarding();
-  const { run } = o;
-  const step = o.s?.step;
+  const { step, goto } = o;
   // The guide's only rows a settings jump can reach are its permission rows on 声音; 'perms' is the settings page's list of them.
   const [seek, setSeek] = useState<PermissionKind | null>(null);
   const goRow = useCallback(
     (id: string) => {
       const kind = id === 'perms' ? GUIDE_PERMS[0] : GUIDE_PERMS.find((k) => k === id);
       if (!kind) return;
-      if (step === 3) setSeek(kind);
-      else void run('goto', (ops) => ops.goto(3)).then((r) => r && setSeek(kind));
+      if (step !== 3) goto(3);
+      setSeek(kind);
     },
-    [run, step],
+    [goto, step],
   );
   useEffect(() => {
     if (!seek || step !== 3) return;
@@ -59,26 +58,21 @@ export function OnboardingPage() {
 
 function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
   const { t } = useTranslation(['onboarding', 'common', 'settingsGroups']);
-  const { s, run } = o;
-  const step: OnboardingStep = s?.step ?? 1;
+  const { step, goto, elsewhere } = o;
   const root = useRef<HTMLDivElement>(null);
   const media = useRef<HTMLDivElement>(null);
   const out = useGuideMotion(root);
-  const roster = o.characters?.length ?? 0;
   // A permission still being read, or unreadable, is not granted either.
   const missing = g.ctx.perms.filter((p) => GUIDE_PERMS.includes(p.kind) && p.state !== 'granted' && p.state !== 'unsupported');
   // Her voice and 按住说话 work only with 对话 and the voice plug-in on.
   const plugins = usePlugins();
   const voiceOn = g.talks && plugins.voice;
   const v = useGuideVoice(g, voiceOn, o.current?.voice === true, o.current?.id ?? null);
-  const chatReady = !g.talks || g.configured || g.test.state === 'ok';
-  const canNext = step === 1 ? roster > 0 : step === 2 ? chatReady : step === 3;
-  const live = !!s && !s.done;
+  const live = !elsewhere && !o.done;
 
-  // The panel opens once the state is read; later page turns replay its entrance faster.
-  const at = s ? step : 0;
-  const [shown, setShown] = useState({ at, turned: false });
-  if (shown.at !== at) setShown({ at, turned: shown.at !== 0 });
+  // Later page turns replay the panel's entrance faster.
+  const [shown, setShown] = useState({ step, turned: false });
+  if (shown.step !== step) setShown({ step, turned: true });
 
   /** The guide closes itself in the shell; the browser preview goes on to 主页. */
   const leave = () =>
@@ -87,9 +81,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
       toast(t('page.finished'));
       navigate({ page: 'home' });
     });
-  const advance = (skip = false) => void run('advance', (ops) => ops.advance(skip ? { skip: true } : undefined));
-  const goto = (n: OnboardingStep) => void run('goto', (ops) => ops.goto(n));
-  const complete = () => void run('complete', (ops) => ops.complete({ destination: 'home' })).then((r) => r?.done && leave());
+  const finish = (completed: boolean) => o.finish(completed).then((ended) => ended && leave());
   const askSkip = () => {
     const { voice, voiceSource: source } = g.ctx.diag;
     const reads = voiceOn && o.current?.voice && g.ctx.model.value('mute') !== true && v.test.state !== 'bad' && voice != null && voiceLamp(voice)[0] === 'ok';
@@ -107,13 +99,10 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
       note: t('skip.note'),
       cancelLabel: t('skip.continue'),
       confirmLabel: t('common:actions.skip'),
-      onConfirm: async () => {
-        const r = await run('skip', (ops) => ops.skip());
-        if (r?.done) leave();
-      },
+      onConfirm: async () => void (await finish(false)),
     });
   };
-  /** Settings › About's 重新运行首次设置, for this address opened in the main window, where the shell refuses the guide's ops. */
+  /** Settings › About's 重新运行首次设置, for this address opened in the main window, where the shell refuses to end the guide. */
   const reopen = () =>
     g.ctx.model.ask({
       title: t('settingsGroups:about.onboarding.confirmTitle'),
@@ -123,35 +112,22 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
           if (ok) navigate({ page: 'home' });
         }),
     });
-  // A step cell or E onto the next step passes this one, as 下一步 does; any other cell only jumps.
-  const onTab = (id: string) => {
-    const n = Number(id) as OnboardingStep;
-    if (!live || n === step) return;
-    if (n === step + 1) advance(!canNext);
-    else goto(n);
-  };
-
   const C = STEPS[step];
   const stepLabel = (n: OnboardingStep) => t(`steps.${STEPS[n].id}.label`);
   const last = step === 4;
   let body;
-  if (!s)
+  if (elsewhere)
     body = (
       <section className={styles.step}>
         <GuideCard n={0} title={t('common:nav.firstTimeSetup')} />
-        <Frame n={1}>{o.elsewhere ? (
+        <Frame n={1}>
           <div className={styles.loading} role="status">
             <span className={styles.tip}>{t('page.elsewhere', { action: labelOf('onb') })}</span>
             <div>
               <Btn go onClick={reopen}>{labelOf('onb')}</Btn>
             </div>
           </div>
-        ) : o.loadError ? <ErrBar message={o.loadError} onRetry={o.reload} /> : (
-          <div className={styles.loading} role="status" aria-busy="true">
-            <span className={styles.tip}>{t('page.loading')}</span>
-            <LoadBar fraction={0} indeterminate />
-          </div>
-        )}</Frame>
+        </Frame>
       </section>
     );
   else if (last)
@@ -168,24 +144,24 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
       </section>
     );
 
-  const error = o.opError ?? s?.completionError ?? null;
+  const error = o.finishError;
   const lamp = backendIndicator(g.backendStatus);
 
   return (
-    <div ref={root} className={styles.root} data-theme="dark" data-page="onboarding" data-step={s ? step : undefined} role="region" aria-label={t('page.region', { step: stepLabel(step) })}>
+    <div ref={root} className={styles.root} data-theme="dark" data-page="onboarding" data-step={elsewhere ? undefined : step} role="region" aria-label={t('page.region', { step: stepLabel(step) })}>
       <div className={page.page}>
         <EdgeDeco />
         <div className={styles.win}>
           <PageHeaderSlot
             // The step cells go back a step, and 跳过引导 leaves: the guide's own window opens no 主页.
-            {...(o.elsewhere ? {} : { up: 'none' as const })}
+            {...(elsewhere ? {} : { up: 'none' as const })}
             tabs={
-              s && (
+              !elsewhere && (
                 <Tabs
                   variant="steps"
                   label={t('page.steps')}
                   value={String(step)}
-                  onChange={onTab}
+                  onChange={(id) => live && goto(Number(id) as OnboardingStep)}
                   tabs={STEP_IDS.map((n) => ({ id: String(n), label: stepLabel(n), icon: STEPS[n].icon, ariaLabel: `${pad2(n)} ${stepLabel(n)}` }))}
                 />
               )
@@ -201,7 +177,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
           />
           <div className={styles.stage}>
             <PageMark />
-            <div key={at} ref={media} className={styles.view}>
+            <div key={step} ref={media} className={styles.view}>
               <MediaIn root={media} turned={shown.turned} />
               {body}
             </div>
@@ -229,11 +205,11 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
               }
               actions={
                 <>
-                  {s && <span className={styles.count}>{t('page.stepOf', { n: step, total: STEP_IDS.length })}</span>}
-                  {/* 下一步 always goes on: a step it leaves unfinished is passed as skipped and listed on 完成. */}
+                  {!elsewhere && <span className={styles.count}>{t('page.stepOf', { n: step, total: STEP_IDS.length })}</span>}
+                  {/* 下一步 always goes on: 完成 lists what a step leaves unfinished. */}
                   {live && (
                     <Primary>
-                      <Btn variant="primary" size="lg" loading={o.busy === (last ? 'complete' : 'advance')} onClick={last ? complete : () => advance(!canNext)}>
+                      <Btn variant="primary" size="lg" loading={o.busy} onClick={() => (last ? void finish(true) : goto((step + 1) as OnboardingStep))}>
                         {last ? t('common:actions.finish') : t('common:actions.next')}
                       </Btn>
                     </Primary>

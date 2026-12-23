@@ -50,6 +50,8 @@ export interface AvatarAction {
   playable?: boolean;
   /** C3 `motion_media`: the media tracks the renderer plays with it; only on actions that have them. */
   media?: { bgm: boolean; face: boolean; camera: boolean };
+  /** The clips her programs do not play while the switch is off. */
+  clips?: string[];
 }
 
 /** An outfit layer of the appearance the current character wears (`CharacterEntry.layers`). */
@@ -77,11 +79,10 @@ export interface PlaylistState {
   id: string | null;
 }
 
-/** Reply of setActionSwitches: the switches now in effect, the ones the host changed back, and why. */
+/** Reply of setActionSwitches: the switches now in effect, the changes not taken, and why. */
 export interface AvatarSwitchReply {
   switches: Record<string, boolean>;
   adjusted: Array<{ id: string; reason: string }>;
-  error?: string;
 }
 
 /** An action `character.importMotion` added to the current character. */
@@ -130,7 +131,7 @@ export type MotionEditFailure = { ok: false; reason: string; detail?: string };
 /** `character.listImportedMotions`: the current character's imported motions, in action menu order. */
 export type ImportedMotionsResult = { ok: true; motions: ImportedMotionEntry[] } | MotionEditFailure;
 
-/** `character.renameMotion`: `title` is the one the package now has; the avatar restarts with it. */
+/** `character.renameMotion`: `title` is the name kept now. */
 export type MotionRenameResult = { ok: true; id: string; title: string } | MotionEditFailure;
 
 /** `character.removeMotion`: the avatar restarts without the motion. */

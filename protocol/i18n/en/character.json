@@ -57,7 +57,6 @@
   },
   "settings": {
     "configUnreadable": "The settings file can’t be read; it may be damaged or being changed by another program. Try the change again later; if it keeps failing, copy diagnostic info in Settings › About",
-    "noResponse": "The app’s settings service is not responding",
     "restart": {
       "none": "Takes effect now",
       "avatar": "Reloading the Operator view",
@@ -390,8 +389,6 @@
       "defaulted": "The current Operator pack doesn’t include this value, so the default is shown",
       "unsupported": "The current Operator model doesn’t support this switch"
     },
-    "refused": "The Operator did not accept this setting (this appearance may not support this combination)",
-    "notSupported": "This feature isn’t supported in this version yet",
     "group": {
       "clothing": "Clothing",
       "accessory": "Accessories",
@@ -403,26 +400,17 @@
     "fail": "Couldn’t change “{{name}}”: {{reason}}. Restored to “{{value}}”",
     "resetDone": "Reset “{{title}}” to default",
     "resetFail": "Couldn’t reset “{{title}}” to default: {{reason}}",
-    "retry": "Retry",
-    "sync": {
-      "unread": "Can’t read the saved settings (read-only for now)",
-      "applying": "Applying “{{what}}”…",
-      "failed": "The last change didn’t take effect; the previous value is back",
-      "ok": "Settings match the live view"
-    },
     "label": "Mod settings",
     "resetAll": "Reset All",
     "atDefault": "Already at default",
     "allSwitches": "All Switches",
     "readFailed": "Couldn’t read the mod settings: {{error}}",
     "jump": "Jump to category",
-    "keys": {
-      "row": "Select row",
-      "value": "Change value",
-      "compare": "Compare with last value"
-    },
-    "applying": "Applying",
-    "compare": "Compare “{{value}}”"
+    "value": {
+      "shown": "Shown",
+      "hidden": "Hidden",
+      "option": "Option {{n}}"
+    }
   },
   "motionTable": {
     "noPlay": "Triggered by behavior │ Can’t be previewed alone",
@@ -648,9 +636,15 @@
       "confirm_other": "Uninstall {{count}}"
     },
     "exportFailed": "Export didn’t finish: {{reason}}",
-    "exported": "Exported to {{file}}{{stripped}}",
-    "stripped_one": "; {{count}} appearance imported on this computer wasn’t exported",
-    "stripped_other": "; {{count}} appearances imported on this computer weren’t exported",
+    "exported": "Exported to {{file}}",
+    "exportedNoVoice": "Exported to {{file}}, without the voice",
+    "export": {
+      "note": "These were imported. Clear anything you don’t want to export. The Operator’s own appearances and motions are always exported.",
+      "outfit": "Appearances",
+      "motion": "Motions",
+      "dance": "Dances",
+      "music": "Music"
+    },
     "listFailed": "Couldn’t read the Operator list: the Operator catalog is unavailable",
     "listStale": "Couldn’t read the Operator list: the Operator catalog is unavailable. Showing the last cached data.",
     "empty": "No Operators available",

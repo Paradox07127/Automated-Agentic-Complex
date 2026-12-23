@@ -82,6 +82,7 @@ export type FailureCode =
   | 'shell_process_gone'
   | 'page_exception'
   | 'switch_failed'
+  | 'role_not_saved'
   | 'import_failed'
   | 'config_unreadable'
   | 'write_failed'
@@ -95,7 +96,6 @@ export type FailureCode =
   | 'agentd_exit'
   | 'local_data_newer_version'
   | 'no_disk_space'
-  | 'task_already_accepted'
   | 'delete_incomplete'
   | 'http_4xx'
   | 'http_5xx'
@@ -131,7 +131,6 @@ export type FailureCode =
   | 'sdk_startup_timeout'
   | 'sdk_unavailable'
   | 'pi_runtime_unavailable'
-  | 'tool_unavailable'
   | 'unknown_tool'
   | 'frame_too_large'
   | 'plugin_invalid_setting'
@@ -157,17 +156,14 @@ export type FailureActionId =
 /** A fix the user can take: `nav` opens a NavTarget (web/src/shell/nav.ts); `op` runs `<bridge op>[ <argument>]` or
  *  the agentd route `<METHOD> <path>`. */
 export type FailureAction =
-  | { label: string; kind: 'nav'; target: { page: string; [field: string]: string } }
-  | { label: string; kind: 'op'; target: string };
+  | { kind: 'nav'; target: { page: string; [field: string]: string } }
+  | { kind: 'op'; target: string };
 
-/** One row: `user_reason` one Chinese sentence of what went wrong, `user_next` what the user can do, `retry` set where sending
- *  the same message again can help, `actions` its fixes in order; `package` marks the renderer's codes for a character's package
- *  it does not load, which a restart loads no better. */
+/** One row; its words are protocol/i18n `errors`. `retry` is set where sending the same message again can help, `actions` are its
+ *  fixes in order; `package` marks the renderer's codes for a character's package it does not load, which a restart loads no better. */
 export interface FailureEntry {
   code: FailureCode;
   component: FailureComponent;
-  user_reason: string;
-  user_next: string;
   severity: FailureSeverity;
   retry?: true;
   actions: FailureActionId[];

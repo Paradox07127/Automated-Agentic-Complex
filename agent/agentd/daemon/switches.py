@@ -1,25 +1,44 @@
+from concurrent.futures import Future
 import contextlib
+import datetime
 import math
+import secrets
 import threading
 
 from character.interactions import preset
 from infra import plugins
 from infra.store import checkpoint
-from observation.privacy import GONE_ROWID, forget_rescoped, read_consent, saved_settings, stored_grants
+from observation.privacy import GONE_ROWID, forget_rescoped, read_consent, saved_plugins, saved_settings, stored_grants
 from infra.localtime import wall
 from traces.trace_store import TURN_TRACE, new_trace_id
 
 SAVED_LIVE = ("mute", "proactive_speech", "interaction_preset", "redact_sensitive", "share_page_text", "share_window_text",
               "share_typed_text", "share_agent_sessions", "share_screenshots", "share_background_screenshots", "voice_volume")
+SAVE_WAIT_S = 10.0
 # user_now event -> the gate event lines held for it wait for
 GATE_WAKES = {"user.typing_ended": "typing_stops", "user.fullscreen_ended": "fullscreen_ends",
               "user.user_speaking_ended": "user_speech_ends", "user.leave.meeting": "meeting_ends",
-              "user.leave.sharing": "meeting_ends", "stage.normal": "stage_normal", "stage.engaged": "stage_normal"}
+              "user.leave.sharing": "meeting_ends", "stage.normal": "stage_normal"}
 
 
 class SwitchesMixin:
-    _user_paused_until = None
-    _pause_lock = threading.RLock()  # the pause, quiet and meeting changes, one at a time
+    _quiet_by_hours = False  # the quiet hours turned the present do not disturb on
+    _hours_skipped = 0.0  # clock time before which the quiet hours do not turn do not disturb on
+    _quiet_lock = threading.RLock()
+
+    def save_settings(self, values, run_id=None):
+        """The shell, config.json's only writer, saves `values` by key: None once it has, else why not."""
+        request_id, answer = secrets.token_hex(8), Future()
+        self._settings_saves[request_id] = answer
+        asked = self.feed.publish("settings_save", {"request_id": request_id, "run_id": run_id, "values": values})
+        try:
+            return answer.result(SAVE_WAIT_S)
+        except TimeoutError:
+            return "timeout"
+        finally:
+            self._settings_saves.pop(request_id, None)
+            # a shell that connects again later must not write what was answered as not saved
+            self.feed.redact(lambda item: None if item is asked else item)
 
     def page_text_allowed(self):
         return self.consent.snapshot()[0]["page_text"]
@@ -45,6 +64,7 @@ class SwitchesMixin:
         except (OSError, ValueError, TypeError):
             scope = self._stored_scope
         if revoked or scope != self._stored_scope:
+            self._forget_narrowed_thoughts()
             forget_rescoped(self.memory, None if revoked else scope, self._stopped)
             self._stored_scope = scope
 
@@ -60,9 +80,18 @@ class SwitchesMixin:
             return None
         return {kind for kind in granted if not now.get(kind)} | ({"window_text"} if kept_level == "window" != level else set())
 
+    def _forget_narrowed_thoughts(self):
+        """Her thoughts can quote what a switch now off let her see."""
+        if self.narrowed_since_stored() and (proactive_log := self.stored_proactive_log()) is not None:
+            proactive_log.forget_texts("thought")
+
     def forget_switched_off(self, permissions, wait=True):
         self.forget_rescoped_observations()
+        before = None if self.memory is None else self.memory.db.total_changes
+        self._forget_narrowed_thoughts()
         self._forget_kinds({kind for kind, on in permissions.items() if not on}, wait)
+        if self.memory is not None and self.memory.db.total_changes != before:
+            checkpoint(self.memory)
 
     def _forget_kinds(self, kinds, wait=False):
         if self.attention is not None:
@@ -77,11 +106,12 @@ class SwitchesMixin:
                 self.timeline.clear_typed_text()
             if "window_text" in kinds:
                 self.timeline.clear_trees()
+            if "page_text" in kinds:
+                self.timeline.clear_pages()
         if kinds and (worklog := self.stored_worklog()) is not None:
             worklog.delete_permissions(kinds)
-        if kinds and self.episodes is not None:
-            self._forget_derived(self.episodes.delete_permissions(kinds), wait)
-            checkpoint(self.episodes)
+        if kinds:
+            self._forget_derived(self.episodes.delete_permissions(kinds) if self.episodes is not None else (), wait, revoked=kinds)
 
     def sync_privacy(self, revoked=()):
         self.consent.revoke(revoked)
@@ -122,11 +152,8 @@ class SwitchesMixin:
                 if (proactive_log := self.stored_proactive_log()) is not None:
                     proactive_log.forget_texts("thought")
                 self._forget_kinds(revoked)
-                if self.memory is not None and (facts := self.memory.delete_derived((), revoked)):
-                    for fact_id in facts:
-                        self.feed.publish("memory", {"action": "deleted", "fact_id": fact_id})
+                if self.memory is not None:
                     checkpoint(self.memory)
-                    threading.Thread(target=self._memories_changed, args=(facts,), daemon=True).start()
                 self._assembled = None
                 for line in tuple(self._live_lines):
                     self._context_cut.add(line)
@@ -139,6 +166,7 @@ class SwitchesMixin:
     def apply_saved_settings(self, ui_language):
         saved = saved_settings(self.privacy_config, SAVED_LIVE)
         self.apply_live_settings({**saved, "ui_language": ui_language})
+        plugins.follow_live(saved_plugins(self.privacy_config))
 
     def apply_live_settings(self, settings):
         interaction = preset(settings["interaction_preset"])
@@ -196,105 +224,88 @@ class SwitchesMixin:
         return counts
 
     def observation_paused(self):
-        self._quiet_due()
-        return self.observation_paused_now()
-
-    def observation_paused_now(self):
-        """observation_paused() without settling an ended quiet, which writes a setting: safe under memory.lock."""
-        now, quiet, until = self.clock(), self.quiet_until, self.paused_until
-        if quiet is not None and now < quiet:
-            return True
-        return (self.gate.meeting_manual if quiet is None else self._quiet_meeting) or until is not None and now < until
+        until = self.quiet_until
+        return until is not None and self.clock() < until
 
     def screen_paused(self):
         return not self.avatar["visible"] or self.observation_paused()
 
     def paused_at(self, ts):
-        return any(start <= ts <= end for start, end in self._pauses + self._meetings + self._hides)
+        return any(start <= ts <= end for start, end in self._quiets + self._hides)
 
-    def set_meeting(self, on):
-        with self._pause_lock:
-            self._quiet_due()  # a quiet that has run out ends first, so its end does not undo this switch
-            if self.quiet_until is not None:
-                self._quiet_meeting = on
-            self._set_meeting(on or self.quiet_until is not None)
-            self._observation_changed()
+    def set_quiet_until(self, until):
+        """Do not disturb until a clock time, math.inf for until it is ended, or None to end it."""
+        with self._quiet_lock:
+            if until is not None:
+                self._set_quiet(until)
+            elif self.quiet_until is not None:
+                # ended by hand inside the quiet hours: they turn it on again only the next time
+                self._skip_hours(self._hours_end() or 0.0)
+                self._set_quiet(None)
 
-    def _set_meeting(self, on):
-        until = self.quiet_until if self.quiet_until is not None and not self._quiet_meeting else math.inf
-        if on != self.gate.meeting_manual:
-            self._trace("meeting.changed", new_trace_id(), attrs={"on": on})
-        self._meetings = self._spans(self._meetings, until if on else None)
-        # before the gate, whose end of a meeting wakes the lines held for it
-        self.user_now.set_overrides(meeting_manual=self._quiet_meeting if self.quiet_until is not None else on,
-                                    dnd_until=self.quiet_until)
-        self.gate.meeting_manual = on
-        if on:
-            self._withdraw_screen("meeting")
-        self.sync_session_logs()
-
-    def set_paused_until(self, until):
-        with self._pause_lock:
-            self._set_paused_until(until)
-            self._observation_changed()
-
-    def _set_paused_until(self, user):
-        self._user_paused_until = user
-        until = max((end for end in (user, self.quiet_until) if end is not None), default=None)
-        if until != self.paused_until:
-            self._trace("pause.changed", new_trace_id(), attrs={"until": None if until is None else wall(until)})
-        self._pauses = self._spans(self._pauses, until)
-        self.paused_until = until
-        if until is not None and self.clock() < until:
-            self._withdraw_screen("paused")
-        self.user_now.pause(user)
+    def _set_quiet(self, until, by_hours=False):
+        self.quiet_until, self._quiet_by_hours = until, by_hours
+        self._quiets = self._spans(self._quiets, until)
+        self._trace("quiet.changed", new_trace_id(), attrs={
+            "on": until is not None, "until": None if until in (None, math.inf) else wall(until)})
+        # before the gate, whose end of it wakes the lines held for it
+        self.user_now.set_overrides(dnd_until=until)
+        self.gate.dnd = until is not None
+        if until is not None:
+            self._withdraw_screen("quiet")
         if self.memory is not None:
-            self.memory.set_setting("observation_paused_until", None if user is None else repr(user))
-            self.memory.set_setting("quiet_until", None if self.quiet_until is None else repr(self.quiet_until))
+            # a restart finds what the quiet hours turned on in the hours themselves
+            self.memory.set_setting("quiet_until", None if until is None or by_hours else repr(until))
         self.sync_session_logs()
+        self.refresh_quiet()
+        self.feed.publish("observation_state", self.observation_state())
 
     def _withdraw_screen(self, reason):
         self.live.stop(reason)
         self.guide.clear(reason)
         if self.capture is not None:
             self.capture.withdraw("paused" if reason == "hidden" else reason)
-    def set_quiet_until(self, until):
-        with self._pause_lock:
-            self._quiet_due()
-            if until is not None:
-                if self.quiet_until is None:
-                    self._quiet_meeting = self.gate.meeting_manual
-                self.quiet_until = until
-                self._set_meeting(True)
-                self._set_paused_until(self._user_paused_until)
-                self.refresh_quiet()
-                self._observation_changed()
-            elif self.quiet_until is not None:
-                self._end_quiet()
 
-    def _quiet_due(self):
-        # must not wait: a thread changing the pause may need a lock this caller holds
-        if not self._pause_lock.acquire(blocking=False):
-            return
-        try:
-            if self.quiet_until is not None and self.clock() >= self.quiet_until:
-                self._end_quiet()
-        finally:
-            self._pause_lock.release()
+    def _hours_end(self):
+        """The clock time the quiet hours that now lies in end, or None."""
+        on, ranges = self.gate.quiet_settings
+        if not on or not plugins.on("light_ai"):
+            return None
+        now = datetime.datetime.fromtimestamp(self.clock())
+        minute, day = now.hour * 60 + now.minute, datetime.datetime.combine(now, datetime.time())
+        return max(((day + datetime.timedelta(days=start > end and minute >= start, minutes=end)).timestamp()
+                    for start, end in ranges
+                    if (start <= minute or minute < end if start > end else start <= minute < end)), default=None)
 
-    def _end_quiet(self):
-        self.quiet_until = None
-        self._set_meeting(self._quiet_meeting)
-        user = self._user_paused_until
-        self._set_paused_until(user if user is not None and self.clock() < user else None)
-        self.refresh_quiet()
-        self._observation_changed()
+    def _skip_hours(self, until):
+        self._hours_skipped = until
+        if self.memory is not None:
+            self.memory.set_setting("quiet_hours_skipped", repr(until))
 
-    def _observation_changed(self):
-        self.feed.publish("observation", self.observation_state())
+    def set_quiet_hours(self, on, ranges):
+        with self._quiet_lock:
+            self.gate.set_quiet(on, ranges)
+            end = self._hours_end()
+            if self._quiet_by_hours and end != self.quiet_until:
+                self._set_quiet(end, by_hours=end is not None)
+            if self.clock() < self._hours_skipped:
+                self._skip_hours(end or 0.0)
+
+    def quiet_tick(self):
+        with self._quiet_lock:
+            now = self.clock()
+            if self.quiet_until is not None and now < self.quiet_until:
+                return
+            end = None if now < self._hours_skipped or self.live.active() else self._hours_end()
+            # past: in the hour that a clock change repeats, the end lies in its first pass
+            if end is not None and end <= now:
+                end = None
+            # straight to the next end, as an off between them would wake the lines held for it
+            if end != self.quiet_until:
+                self._set_quiet(end, by_hours=end is not None)
 
     def refresh_quiet(self):
-        self.registry.set_quiet(self.user_now.snapshot()["stage"] in ("offstage", "quiet") or self.quiet_until is not None)
+        self.registry.set_quiet(self.user_now.snapshot()["stage"] in ("offstage", "quiet") or self.gate.dnd)
 
     def user_event(self, event):
         if event["name"] in GATE_WAKES:
@@ -320,20 +331,19 @@ class SwitchesMixin:
         if self.desk is not None:
             self.desk.count("greet")
 
-    def load_pause(self):
-        self._trace("meeting.changed", new_trace_id(), attrs={"on": False})
+    def load_quiet(self):
         if self.memory is None:
             return
-        saved, quiet = self.memory.setting("observation_paused_until"), self.memory.setting("quiet_until")
-        # the user's pause first: quiet's start saves the user's pause it finds back
-        if saved is not None and self.clock() < float(saved):
-            self.set_paused_until(float(saved))
-        if quiet is not None and self.clock() < float(quiet):
-            self.set_quiet_until(float(quiet))
+        self._hours_skipped = float(self.memory.setting("quiet_hours_skipped") or 0)
+        # a build that paused observation by itself may have left a pause that still runs
+        ends = [float(end) for key in ("quiet_until", "observation_paused_until")
+                if (end := self.memory.setting(key)) is not None]
+        self.memory.set_setting("observation_paused_until", None)
+        if ends and self.clock() < max(ends):
+            self.set_quiet_until(max(ends))
+        self.quiet_tick()
 
     def observation_state(self):
-        self._quiet_due()
-        until = self.paused_until
-        return {"paused_until": wall(until) if until is not None and self.clock() < until else None,
-                "quiet_until": wall(self.quiet_until) if self.quiet_until is not None else None,
-                "meeting": self.gate.meeting_manual, "off": not plugins.on("screen_awareness")}
+        until, on = self.quiet_until, self.observation_paused()
+        return {"quiet": on, "quiet_until": wall(until) if on and until != math.inf else None,
+                "off": not plugins.on("screen_awareness")}

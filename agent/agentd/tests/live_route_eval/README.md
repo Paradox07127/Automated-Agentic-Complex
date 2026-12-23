@@ -17,6 +17,6 @@ to test the full model. The report includes the raw responses, usage and latency
 
     ../../.venv/bin/python3 -I live_route_eval/run.py --router model --model mini --runs 1 --i-accept-cost --out model.json
 
-Compare `route_accuracy`, `view_accuracy`, `when_accuracy` and the confusion table. Open the entry IDs under
-`danger` to inspect unintended actions or screen access, missed stops and corrections delayed until after an
-action. The model evaluation measures the router alone. The app applies local permission checks separately.
+Compare `route_accuracy`, `view_accuracy`, `when_accuracy`, `limit_accuracy` and the confusion table. Open the
+entry IDs under `danger` to inspect unintended actions or screen access, missed stops, corrections delayed until
+after an action, and a send, payment or deletion taken as asked for (`told_unsaid`) or not forbidden (`ban_missed`). The model evaluation measures the router alone. The app applies local permission checks separately.

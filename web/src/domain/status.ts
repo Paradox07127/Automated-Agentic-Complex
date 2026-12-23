@@ -1,12 +1,6 @@
 import i18next from '../i18n';
 import type { EffectiveState, RunState, SessionState, VisualShape, VisualStateKey, VisualTone } from './states';
-import type { Delivery, Session, Task } from './work';
-
-/** Failed/stopped/superseded deliveries are inspectable, but cannot be accepted by the backend. */
-export function isReviewableDelivery(d: Delivery, task?: Pick<Task, 'status'>): boolean {
-  return !d.redacted && d.decided_at == null && ['needs_review', 'succeeded'].includes(d.outcome)
-    && (!task || ['needs_review', 'succeeded'].includes(task.status));
-}
+import type { Session, Task } from './work';
 
 /** What `effectiveState` needs besides the task row. Every page passes the same three sources. */
 interface EffectiveContext {
@@ -14,19 +8,25 @@ interface EffectiveContext {
   activeRuns?: Readonly<Record<string, { state: RunState } | undefined>>;
   /** `/sessions` rows. */
   sessions?: ReadonlyArray<{ task_id: string | null; state: SessionState }>;
-  /** Unresolved approvals, questions and reviews. */
+  /** Unresolved approvals and questions. */
   pending?: ReadonlyArray<{ task_id: string | null; resolved?: boolean }>;
 }
+
+/** An own session's turn is running (own.py LIVE_STATES, and a turn still starting). */
+const TURN_LIVE = ['accepted', 'running', 'thinking', 'running_tool', 'awaiting_approval'];
 
 const awaitingRun = (state: RunState | undefined) => state != null && (state.startsWith('awaiting') || state === 'waiting_user');
 const awaitingSession = (state: SessionState | undefined) => state === 'awaiting_approval' || state === 'awaiting_input';
 
 /** `open`: an unresolved pending item names the task. */
 function stateOf(task: Pick<Task, 'status'>, open: boolean, session: { state: SessionState } | undefined, run: RunState | undefined): EffectiveState {
-  if (['failed', 'rejected', 'denied'].includes(task.status)) return 'failed';
+  if (task.status === 'denied') return 'failed';
   if (['interrupted', 'cancelled', 'expired'].includes(task.status)) return 'stopped';
-  if (['succeeded', 'accepted'].includes(task.status) && !open) return 'done';
-  if (task.status === 'needs_review' || task.status === 'proposed' || task.status === 'waiting_user' || awaitingRun(run) || awaitingSession(session?.state) || open) {
+  // A coding task that ended goes on in its own session when the user writes to it.
+  const again = session != null && TURN_LIVE.includes(session.state);
+  if (task.status === 'failed' && !again) return 'failed';
+  if (task.status === 'succeeded' && !open && !again) return 'done';
+  if (task.status === 'proposed' || task.status === 'waiting_user' || awaitingRun(run) || awaitingSession(session?.state) || open) {
     return 'waiting';
   }
   if (session?.state === 'idle') return 'idle';
@@ -41,19 +41,15 @@ export function effectiveState(task: Pick<Task, 'id' | 'status'>, ctx: Effective
 
 /** jobs.py cancel settles a job only from these. */
 const JOB_STOP = ['queued', 'running', 'waiting_user', 'interrupted'];
-/** `/tasks/{id}/cancel` of a character task accepts only these (routes/http.py). */
-const CHARACTER_STOP = ['running', 'returned', 'verifying'];
-/** An own session's turn is running (own.py LIVE_STATES, and a turn still starting). */
-const TURN_LIVE = ['accepted', 'running', 'thinking', 'running_tool', 'awaiting_approval'];
 
 /** Tasks a stop can apply to, by the route stopOne takes: a job agentd can cancel, an own session's live turn, else a live row. */
 export function stoppable(t: Task, view: { sessions: Session[] }): boolean {
   if (t.source === 'ext') return false;
   if (t.job_id) return JOB_STOP.includes(t.status);
-  if (t.target === 'character' && t.task_id) return CHARACTER_STOP.includes(t.status);
+  if (t.target === 'character' && t.task_id) return t.status === 'running';
   const session = view.sessions.find((s) => s.own && s.task_id === t.id);
   if (session) return TURN_LIVE.includes(session.state);
-  return ['running', 'queued', 'waiting_user', 'returned', 'verifying', 'needs_review'].includes(t.status);
+  return ['running', 'queued', 'waiting_user'].includes(t.status);
 }
 
 interface StateVisual {
@@ -77,7 +73,6 @@ const MAP = {
   queued: ['idle', 'domain:state.queued'],
   thinking: ['running', 'common:status.thinking'],
   running_tool: ['running', 'domain:state.runningTool'],
-  verifying: ['running', 'domain:state.verifying'],
   running: ['running', 'common:status.inProgress'],
   in_progress: ['running', 'common:status.inProgress'],
   current: ['running', 'domain:state.current'],
@@ -85,11 +80,9 @@ const MAP = {
   waiting_user: ['waiting', 'common:status.awaitingAnswer'],
   proposed: ['waiting', 'common:status.awaitingApproval'],
   approved: ['idle', 'domain:state.approved'],
-  returned: ['running', 'domain:state.returned'],
   denied: ['failed', 'domain:state.denied'],
   expired: ['cancelled', 'domain:state.expired'],
   awaiting_approval: ['waiting', 'common:status.awaitingApproval'],
-  needs_review: ['waiting', 'domain:state.needsReview'],
   waiting: ['waiting', 'common:status.pending'],
   produced: ['waiting', 'domain:state.produced'],
   presented: ['waiting', 'domain:state.presented'],
@@ -108,7 +101,6 @@ const MAP = {
   cancelled: ['cancelled', 'common:status.canceled'],
   interrupted: ['cancelled', 'domain:state.interrupted'],
   stopped: ['cancelled', 'common:status.stopped'],
-  rejected: ['cancelled', 'domain:state.rejected'],
   idle: ['idle', 'common:status.idle'],
   pending: ['idle', 'domain:state.notStarted'],
   todo: ['idle', 'domain:state.notReached'],

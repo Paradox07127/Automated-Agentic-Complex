@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
-import type { ResizeAction, ResizeOverlayState } from '../../bridge/resize';
+import type { ResizeAction, ResizeOverlayState } from '../../bridge/overlays';
 import { Btn, Slider } from '../../ui';
 import { DeskRow, NoteLine, ValueBox } from './DeskPanel';
 import panel from './DeskPanel.module.css';
@@ -34,7 +34,6 @@ export function ResizeRoot() {
     setNote(null);
     void resize.act(a).then(() => a === 'restoreDefault' && setNote({ kind: 'ok', text: t('resize.restored') }), fail);
   };
-  // The shell takes Esc itself once the panel has the keyboard and leaves Enter to the page, where a box keeps its own.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') act('cancel');

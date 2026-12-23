@@ -50,7 +50,8 @@ class ProactiveLog:
 
     def forget_texts(self, channel):
         with self._lock, self.db:
-            self.db.execute("UPDATE proactive_log SET text = '', offer = NULL, reply = NULL WHERE channel = ?", (channel,))
+            self.db.execute("UPDATE proactive_log SET text = '', offer = NULL, reply = NULL"
+                            " WHERE channel = ? AND text != ''", (channel,))
 
     def recent(self, channel, count):
         with self._lock:

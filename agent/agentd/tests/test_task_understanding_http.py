@@ -32,7 +32,7 @@ class TaskHTTPTests(test_server.FeedServerCase):
             def script(session,prompt,options):
                 obs=json.loads(prompt)['evidence']['observations'][0]
                 obs_id=obs.get('observation_id') or obs['id']
-                yield {'type':'result','success':True,'final_text':json.dumps({
+                yield {'type':'result','success':True,'text':json.dumps({
                     'observed_facts':[],'work_events':[],
                     'task_updates':[{'task_key':'budget-report','title':'可能在编辑预算报告','objective':'核对数据',
                         'current_step':'核对来源','state':'working','confidence':.6,'unresolved':[],'next_steps':['核对来源'],

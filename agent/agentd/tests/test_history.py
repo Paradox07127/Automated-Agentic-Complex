@@ -80,6 +80,20 @@ class HistoryTest(unittest.TestCase):
                          [("t-late", second), ("t-帮我部署一下服务", first)])
         self.assertEqual(self.history.find("!?", "aster"), [])
 
+    def test_a_page_holds_the_last_finished_turns_of_its_own_conversation(self):
+        first = self.history.conversations.active
+        second = self.history.conversations.create()["id"]
+        for n in range(6):
+            self.history.record(turn_id=f"t{n}", source="text", character_id="aster", persona_revision="abc", user_text="q",
+                                reply="a", state="completed", started_at=self.now, conversation_id=(first, second)[n % 2])
+        self.begin("t-live", "q")  # in second, the active one
+        page = self.history.conversations.turns
+        ids = lambda *args, **more: [t["turn_id"] for t in page(*args, **more)["turns"]]  # noqa: E731
+        self.assertEqual(ids(first, limit=2), ["t2", "t4"])
+        self.assertEqual(ids(first, before=page(first, limit=2)["before"]), ["t0"])
+        self.assertEqual((ids(second), page(second)["before"]), (["t1", "t3", "t5"], None))
+        self.assertRaisesRegex(ValueError, "unknown_conversation", page, "0" * 32)
+
     def test_find_leaves_out_the_words_of_events_and_resumed_turns_that_the_user_did_not_type(self):
         def turn(ident, source, words, reply, **more):
             self.history.record(turn_id=ident, source=source, character_id="aster", persona_revision="abc", user_text=words,
@@ -132,6 +146,24 @@ class HistoryTest(unittest.TestCase):
                 self.assertEqual([turn[1]["content"] for _, turn in self.history.window("aster", 8, NAMES)], ["今天晴"])
                 self.assertEqual([c["title"] for c in self.history.conversations.list()],
                                  ["天气怎么样" if blank else "我的门禁密码"])
+
+    def test_a_new_session_gets_the_last_eight_of_the_users_turns_whatever_their_length(self):
+        window = lambda: [turn_id for turn_id, _ in self.history.window("aster", 8, NAMES)]  # noqa: E731
+        def turn(turn_id, source, said, reply="好"):
+            self.history.record(turn_id=turn_id, source=source, character_id="aster", persona_revision="abc", user_text=said,
+                                reply=reply, state="completed", started_at=1.0)
+        turn("t-doctor", "text", "我明天十点要去医院复查")
+        for n in range(8):
+            turn(f"t-tap-{n}", "tap", "<event>touched your head</event>")
+            turn(f"t-gift-{n}", "gift", "<event>a gift</event>")
+            turn(f"t-idle-{n}", "proactive", "<event>quiet</event>")
+        self.assertEqual(window()[0], "t-doctor")
+        self.assertEqual(len(window()), 17)
+        for n in range(8): turn(f"t-{n}", "voice", "聊点别的")
+        self.assertEqual(window(), [f"t-{n}" for n in range(8)])
+        turn("t-long", "text", "讲个故事", "长" * 9000)
+        for n in range(3): turn(f"t-idle-long-{n}", "proactive", "", "长" * 3000)
+        self.assertEqual(window(), [*(f"t-{n}" for n in range(1, 8)), "t-long", "t-idle-long-1", "t-idle-long-2"])
 
     @contextmanager
     def faulty(self, k, where):

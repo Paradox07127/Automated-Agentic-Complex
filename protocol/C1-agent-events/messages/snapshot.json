@@ -110,8 +110,7 @@
           "enum": [
             "offstage",
             "quiet",
-            "normal",
-            "engaged"
+            "normal"
           ]
         },
         "revision": {

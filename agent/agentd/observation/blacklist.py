@@ -41,7 +41,6 @@ DEFAULTS = {
                 "bankcomm.com", "cmbchina.com", "paypal.com", "alipay.com", "web.whatsapp.com",
                 "web.telegram.org", "wx.qq.com"],
     "title_patterns": [],
-    "incognito": True,
     "mode": "deny",
     "allow": {"bundle_ids": [], "app_names": [], "domains": []},
 }
@@ -205,6 +204,12 @@ class Blacklist:
         if isinstance(kept.get("title"), str):
             kept["title"] = kept["title"][:TITLE_MAX]
         return kept
+
+
+def judges(blacklist):
+    """(hides, hides_text) under the rules as they are now: a loop reads the file's state once, not once per row."""
+    rules = blacklist.rules()
+    return (lambda window: blacklist.hides(window, rules)), (lambda text: blacklist.hides_text(text, rules))
 
 
 def entry_hides(field, value, window):

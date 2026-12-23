@@ -13,7 +13,6 @@
             "enum": [
               "approval",
               "question",
-              "review",
               "delivery",
               "error",
               "notice"
@@ -25,33 +24,14 @@
           "collapsed": {
             "const": true
           },
-          "receipt": {
-            "type": "string"
+          "fetched_at": {
+            "type": "integer"
           },
-          "outcome": {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "enum": [
-                  "approved",
-                  "denied",
-                  "expired",
-                  "failed",
-                  "elsewhere"
-                ]
-              },
-              "at": {
-                "type": "integer"
-              },
-              "text": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind",
-              "at"
-            ],
-            "additionalProperties": false
+          "approval": {
+            "$ref": "approvals.json#/properties/approvals/items"
+          },
+          "request": {
+            "$ref": "agent-interactions.json#/properties/requests/items"
           },
           "presentation": {
             "type": "object",
@@ -128,87 +108,6 @@
         ]
       }
     },
-    "history": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "at": {
-            "type": "integer"
-          },
-          "title": {
-            "type": "string"
-          },
-          "card": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "kind": {
-                "enum": [
-                  "approval",
-                  "question",
-                  "review",
-                  "delivery",
-                  "error",
-                  "notice"
-                ]
-              },
-              "at": {
-                "type": "integer"
-              },
-              "collapsed": {
-                "const": true
-              },
-              "receipt": {
-                "type": "string"
-              },
-              "outcome": {
-                "type": "object",
-                "properties": {
-                  "kind": {
-                    "enum": [
-                      "approved",
-                      "denied",
-                      "expired",
-                      "failed",
-                      "elsewhere"
-                    ]
-                  },
-                  "at": {
-                    "type": "integer"
-                  },
-                  "text": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "kind",
-                  "at"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "required": [
-              "id",
-              "kind",
-              "at"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "at",
-          "title",
-          "card"
-        ],
-        "additionalProperties": false
-      }
-    },
     "pending_count": {
       "type": "integer"
     },
@@ -224,7 +123,6 @@
   },
   "required": [
     "cards",
-    "history",
     "pending_count",
     "notes",
     "now"
@@ -234,43 +132,39 @@
     {
       "cards": [
         {
-          "id": "a3f9c2e1d4b5a6f7",
+          "id": "f636b5a33377c581",
           "kind": "approval",
-          "item": {
-            "id": "a3f9c2e1d4b5a6f7",
-            "kind": "approval",
-            "task_id": null,
-            "title": "Bash: npm test",
-            "source": "Claude Code · fix-login",
-            "since": 1789560000000,
-            "generation": 4,
-            "approval_kind": "tool",
-            "agent": "claude",
-            "display_session": "fix-login",
-            "session_id": "6f1c2a9e",
-            "tool": "Bash",
+          "fetched_at": 1789560013800,
+          "approval": {
+            "request_id": "f636b5a33377c581",
+            "generation": 1,
+            "display_session": "claude:session",
+            "source": "claude",
+            "session_id": "session",
+            "agent_id": null,
+            "tool_name": "Read",
+            "tool_summary": "file",
+            "kind": "tool",
+            "dispatch": null,
             "summary_truncated": false,
-            "cwd": "/Users/me/src/app",
+            "summary_length": 4,
+            "content_preview": null,
+            "content_preview_truncated": false,
+            "content_preview_length": 0,
+            "cwd": null,
             "dangerous": false,
+            "danger_rule": null,
+            "trace_id": null,
             "options": [
               "allow",
-              "allow_session",
               "deny"
             ],
-            "session_scope": {
-              "kind": "tool",
-              "detail": "Bash"
-            },
-            "dispatch": null,
+            "session_scope": null,
             "status": "pending",
-            "window_s": 55,
-            "seconds_left": 41.2,
-            "fetched_at": 1789560013800,
-            "scope_ok": true,
-            "cmd": "npm test"
+            "created_at": 1797803963.379581,
+            "window_s": 55.0,
+            "seconds_left": 54.993
           },
-          "session": "terminal",
-          "task_id": null,
           "at": 1789560000000,
           "presentation": {
             "mode": "sound",
@@ -293,20 +187,6 @@
               "trace_id": null,
               "commitment_id": null
             }
-          }
-        }
-      ],
-      "history": [
-        {
-          "id": "h-announce-38-1789559400000",
-          "at": 1789559400000,
-          "title": "周报进度",
-          "card": {
-            "id": "announce-38",
-            "kind": "notice",
-            "variant": "brief",
-            "title": "周报进度",
-            "at": 1789559370000
           }
         }
       ],

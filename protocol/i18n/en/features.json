@@ -108,30 +108,6 @@
       "text": "Waited {{duration}}"
     }
   },
-  "delivery": {
-    "check": {
-      "artifact_current": "File content changed",
-      "nonempty": "File is empty",
-      "input_current": "A source changed or is unavailable",
-      "artifact_input_current": "A source the output used has changed",
-      "source_authorized": "A source was not authorized or not read",
-      "source_provenance": "The output lacks the required source record",
-      "source_reference": "Missing the required citation in the text",
-      "required_section": "Missing a required section",
-      "json_parse": "JSON format error",
-      "csv_required": "A CSV file is required",
-      "csv_shape": "CSV rows or columns are malformed",
-      "required_column": "Missing a required column",
-      "row_count": "Row count doesn’t match",
-      "numeric_column": "Number format error",
-      "calculation": "Calculation result doesn’t match",
-      "scope_revoked": "Data access was revoked",
-      "scope_expired": "Data access expired",
-      "scope_changed": "Authorized folder changed"
-    },
-    "checkFailed": "Check failed",
-    "checkWithField": "{{check}} ({{field}})"
-  },
   "kernel": {
     "label": "{{name}} readiness",
     "steps": {
@@ -156,23 +132,6 @@
     "switchTo": "Use {{name}}"
   },
   "task": {
-    "decideFail": {
-      "task_not_reviewable": "This task can’t be reviewed now",
-      "delivery_superseded": "A newer version exists",
-      "delivery_already_decided": "This version was already handled",
-      "delivery_scope_revoked": "Data access was revoked; this version can’t be accepted",
-      "delivery_version_changed": "This version was updated elsewhere",
-      "delivery_revoked": "This version was withdrawn; nothing to do",
-      "unknown_delivery": "Delivery version not found",
-      "unknown_task": "Task not found",
-      "invalid_canonical_task": "Invalid task ID",
-      "invalid_delivery_payload": "Submit failed: the request was incomplete"
-    },
-    "decideNext": {
-      "seeLatest": "See Latest",
-      "viewLatest": "View Latest",
-      "permSettings": "Go to Features"
-    },
     "stop": {
       "action": "Stop Task",
       "keep": "Don’t Stop",
@@ -183,20 +142,16 @@
         "none": "Outputs made so far are kept; a stopped task can’t resume."
       },
       "notStopped": {
-        "needsReview": "This task is awaiting review and can’t be stopped",
         "ended": "This task has already ended",
         "changed": "The background service couldn’t stop this task: its status changed. Refresh to see it."
       }
     },
-    "reject": {
-      "noteReject": "Your request (the Operator continues from it after the rejection; applies to this card only)",
-      "noteContinue": "Your request (applies to this card only)",
-      "placeholderReject": "e.g. split the table by author into another column",
-      "placeholderContinue": "e.g. keep two decimal places for amounts",
+    "note": {
+      "label": "Your request (applies to this card only)",
+      "placeholder": "e.g. keep two decimal places for amounts",
       "useKernel": "Use the selected AI engine",
       "useKernelNamed": "Use the selected AI engine ({{name}})",
-      "noteEmpty": "Write your request first",
-      "submit": "Reject and Continue"
+      "empty": "Write your request first"
     }
   },
   "trace": {
@@ -213,7 +168,6 @@
     "quoteJoin": "”, “",
     "notSupported": "Not supported in this version yet",
     "rendererNoResponse": "The Operator did not respond. Make sure the Operator is running on the desktop, then try again",
-    "notOnDesktop": "The Operator is not running on the desktop yet; start the Operator, then try again",
     "doing": {
       "sit": "Sitting idle",
       "observe": "Watching the screen",
@@ -423,8 +377,7 @@
     },
     "adjusted": {
       "required": "Required core motion",
-      "missing": "Missing resources",
-      "last_in_section": "Keep at least one per section"
+      "missing": "Missing resources"
     },
     "switchStage": {
       "prepare": "Unload",
@@ -506,7 +459,6 @@
     "transport": {
       "label": "Player",
       "progress": "Playback position",
-      "dragging": "the Operator is being dragged",
       "failed": {
         "pause": "Can’t pause: {{reason}}",
         "resume": "Can’t resume: {{reason}}",

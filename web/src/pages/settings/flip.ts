@@ -17,9 +17,10 @@ import { PLUGINS, type PluginId } from '../../../../protocol/plugins/plugins.gen
 export const switchingOf = (model: Pick<SettingsModel, 'restarting' | 'vals'>): { id: PluginId; on: boolean }[] =>
   PLUGINS.filter((p) => model.restarting.includes(pluginKey(p.id))).map((p) => ({ id: p.id, on: model.vals[pluginKey(p.id)] === true }));
 
-/** What the backend restart under way is for: each saved switch, and each other row by its name. */
-export const switchingText = (model: Pick<SettingsModel, 'restarting' | 'vals'>) =>
-  i18next.t('settings:applyBar.switching', {
+/** What the backend restart under way is for: each saved switch, and each other row by its name; and what it still waits for. */
+export const switchingText = (model: Pick<SettingsModel, 'restarting' | 'restartWaits' | 'vals'>) =>
+  i18next.t(model.restartWaits.length > 0 ? 'settings:applyBar.waiting' : 'settings:applyBar.switching', {
+    waits: model.restartWaits.map((w) => i18next.t(`settings:applyBar.waits.${w}`)).join(i18next.t('settings:listSep')),
     what: model.restarting
       .map((id) => {
         const value = model.vals[id];

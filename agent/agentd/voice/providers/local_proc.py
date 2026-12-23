@@ -10,6 +10,7 @@ import subprocess
 import threading
 import time
 
+from fsutil import atomic_write_text
 from infra.platform import (make_private_dir, new_group_options, open_private_file, release_group, signal_group,
                             track_group)
 from voice.speech import connect, endpoint, get
@@ -85,6 +86,7 @@ class Supervisor:
     STABLE_S = 60.0  # seconds ready after which a crash no longer counts as in a row
     TERM_S = 2.0  # seconds a stopped process gets before it is killed
 
+    server = None  # the file of an engine whose first start takes long, as the system builds its GPU programs then
     on_idle = staticmethod(lambda: None)  # called once the idle time stopped the processes
     awaited = staticmethod(lambda: False)  # whether a line is on its way, however long it takes: no idle time then
     held = staticmethod(lambda: False)  # whether something else has the graphics card: no start then
@@ -135,6 +137,17 @@ class Supervisor:
                 self._thread.start()
         finally:
             self._life.release()
+
+    def new(self):
+        """Whether the engine file, as it is now, was never ready on this machine."""
+        try:
+            return (self.root / "ready.txt").read_text(encoding="utf-8") != self._file()
+        except OSError:
+            return True
+
+    def _file(self):
+        info = self.server.stat()
+        return f"{self.server}\n{info.st_size}\n{info.st_mtime_ns}\n"
 
     def stop(self):
         """Stops the processes and waits until they have exited."""
@@ -226,6 +239,11 @@ class Supervisor:
         """The rest of a run whose processes are ready, serving at url."""
         ready_at.append(time.monotonic())
         self._set(state=READY, reason=None, url=url, token=token)
+        if self.server is not None and self.new():
+            try:
+                atomic_write_text(self.root / "ready.txt", self._file())
+            except OSError as error:  # she speaks without it; the next start of agentd starts the engine again
+                logging.getLogger(__name__).warning("%s ready.txt: %s", self.NAME, type(error).__name__)
         while not stop.wait(self.POLL_S):
             self._check_exits(procs)
             if self._idle():

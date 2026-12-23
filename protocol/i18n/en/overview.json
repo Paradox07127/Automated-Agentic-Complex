@@ -16,15 +16,14 @@
     "gateOffNoName": "Daily Report isn’t on yet. Turn it on in Features for a daily summary of the Operator’s activity and tasks."
   },
   "obs": {
-    "title": "Observation Report │ {{date}}",
+    "title": "Daily Report │ {{date}}",
     "full": "All Reports ›",
-    "what": "observation reports",
-    "all": "Observation Reports",
-    "empty": "No observation report for this day",
+    "what": "daily report",
+    "all": "Daily and Weekly Reports",
+    "empty": "No daily report for this day",
     "pending": "Written at {{time}}",
-    "details": "Observed Details",
-    "problems": "Recurring Problems",
-    "steps": "Suggested Next Steps"
+    "open": "Still Open",
+    "suggestions": "Suggested Next Steps"
   },
   "errors": {
     "title": "Errors",
@@ -50,8 +49,7 @@
   "pending": {
     "kind": {
       "approval": "Approval",
-      "question": "Question",
-      "review": "Review"
+      "question": "Question"
     },
     "danger": "Dangerous"
   },
@@ -81,7 +79,6 @@
     "server": "The background service hit an error. Try again; if it keeps happening, restart the app"
   },
   "load": {
-    "reviewSource": "Operator Task │ {{title}}",
     "tomorrow": "Tomorrow {{time}}"
   },
   "timeline": {
@@ -193,13 +190,9 @@
       "lane": "The day's events marked under the hour bars"
     },
     "quiet": {
-      "band": "Observation: paused and meeting do-not-disturb times",
-      "sum": {
-        "pause_one": "Observing paused {{count}} time · {{time}}",
-        "pause_other": "Observing paused {{count}} times · {{time}}",
-        "meeting_one": "Meeting quiet {{count}} time · {{time}}",
-        "meeting_other": "Meeting quiet {{count}} times · {{time}}"
-      }
+      "band": "Do Not Disturb times",
+      "sum_one": "Do Not Disturb {{count}} time · {{time}}",
+      "sum_other": "Do Not Disturb {{count}} times · {{time}}"
     },
     "masked": {
       "total_one": "Masked {{count}} time",
@@ -220,8 +213,7 @@
       "open": "{{who}}: {{title}}, {{note}}",
       "emptyToday": "Nothing recorded yet today.",
       "emptyDay": "Nothing recorded this day.",
-      "unavailable": "Could not read tasks and requests; some may be missing here.",
-      "talkUnavailable": "Could not read conversations; this day’s conversations may be missing here."
+      "unavailable": "Could not read the open requests; some may be missing here."
     },
     "weekday": {
       "0": "Sun",
@@ -286,8 +278,7 @@
       },
       "ask": {
         "approval": "Approval",
-        "question": "Question",
-        "review": "Task done"
+        "question": "Question"
       },
       "rem": "Reminder",
       "talk": "Chat",
@@ -299,8 +290,7 @@
     "note": {
       "wait": {
         "approve": "Waiting for your approval",
-        "answer": "Waiting for your answer",
-        "review": "Waiting for your review"
+        "answer": "Waiting for your answer"
       },
       "reminded": "Reminded",
       "missed": "Missed, not reminded",
@@ -325,9 +315,7 @@
       },
       "confirm": "Waiting for you to confirm"
     },
-    "quiet": {
-      "pause": "Paused observation {{time}}"
-    },
+    "quiet": "Do Not Disturb {{time}}",
     "seat": "Sat on top of a window",
     "away": "Away from the computer {{time}}"
   }

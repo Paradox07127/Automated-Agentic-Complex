@@ -71,7 +71,7 @@ In [Claude Code Desktop Approval](app:features/hooks), click “Uninstall” and
 In [Features › Agent Sessions](app:features/plugins.coding_sessions), turn the switch off.
 
 > [!WARNING]
-> Turning it off asks you first. It turns off only when you click “Turn Off and Delete”. The session content she recorded and the projects organized from it are deleted. All segments in [Recap](review.md) and every daily and weekly report already written are deleted too. This cannot be undone. An installed desktop approval is uninstalled by itself. Claude Code’s and Codex’s own records are not affected.
+> Turning it off asks you first. It turns off only when you click “Turn Off and Delete”. The session content she recorded and the projects organized from it are deleted. All segments in [Recap](review.md) and the daily and weekly reports that used them are deleted too. This cannot be undone. An installed desktop approval is uninstalled by itself. Claude Code’s and Codex’s own records are not affected.
 
 ## Privacy
 
@@ -79,7 +79,7 @@ In [Features › Agent Sessions](app:features/plugins.coding_sessions), turn the
 - The feature itself uses no model usage. But when you chat with her, or when she writes reports or organizes projects, session content is sent to the model you chose.
 - A session title may contain text you typed. It is recorded only when [Allow Reading Text Being Typed](app:features/typing) is on.
 - Exclude by window title in the [Exclude List](../privacy/filters.md), and sessions whose titles match are not recorded.
-- While observing is paused, she does not read sessions either.
+- While DND is on, she does not read sessions either.
 
 ## Common questions
 

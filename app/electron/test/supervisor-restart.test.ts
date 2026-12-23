@@ -10,8 +10,9 @@ import { cliScript, hookScript } from '../src/common/onboarding.ts';
 import { AgentdSupervisor, type SupervisorOptions } from '../src/main/agentd/supervisor.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { flushLogs, logPath } from '../src/main/log.ts';
-import { opsContext } from './ops-context.ts';
+import { opsContext, supervisor as fakeSupervisor } from './ops-context.ts';
 import { settle, sleep, until } from './wait.ts';
+import type { RestartWait } from '../../../protocol/ui-bridge/shell.mts';
 import { coalescedRestart, supervisorOps } from '../src/main/ops/supervisor.ts';
 
 /** Appends its arguments to `launches`, answers /health with `health` on `--port`, and exits when its stdin ends (Windows' stop). */
@@ -80,7 +81,7 @@ test('restarting agentd passes config.json as saved since launch; an unreadable 
     assert.match(launches()[1]!, / --voice-provider gsv_api /);
     const { pid } = supervisor;
     write('{');
-    await supervisor.restart();
+    assert.equal(await supervisor.restart(), false, 'the marks of the restart end');
     await sleep(300);
     assert.deepEqual([supervisor.state.kind, supervisor.pid, launches().length], ['running', pid, 2]);
   });
@@ -147,15 +148,6 @@ test('a system sleep while agentd starts does not count as its start time, so it
     await sleep(500);
     assert.deepEqual([supervisor.state.kind, launches().length], ['starting', 1]);
   }, { health: { status: 'starting', stage: 'store', degraded: [] } });
-});
-
-test('an agentd of another C6 version is stopped and fails without a restart', async () => {
-  await withAgentd(async ({ supervisor, launches }) => {
-    supervisor.start();
-    assert.ok(await until(10, () => supervisor.state.kind === 'failed'), JSON.stringify(supervisor.state));
-    await settle(5);
-    assert.deepEqual([supervisor.state.kind, launches().length], ['failed', 1]);
-  }, { health: { status: 'ok', c6_contract: 'v2' }, options: { c6Contract: '1' } });
 });
 
 test('a stop while a restart is stopping agentd wins: agentd stays stopped', async () => {
@@ -258,8 +250,8 @@ test('a page that asks for a restart hears once the new agentd runs, and hears o
   await withAgentd(async ({ dir, supervisor, launches, save, running }) => {
     supervisor.start();
     await running(1);
-    const restart = () => supervisorOps(opsContext(dir, { supervisor: { state: () => supervisor.state, pid: () => supervisor.pid, restartSoon: () => {},
-      restart: () => void supervisor.restart(), avatar: () => ({ kind: 'stopped' }) } }))['supervisor.restart']!(['agentd'], undefined as never);
+    const restart = () => supervisorOps(opsContext(dir, { supervisor: fakeSupervisor({ state: () => supervisor.state, pid: () => supervisor.pid,
+      restart: () => void supervisor.restart() }) }))['supervisor.restart']!(['agentd'], undefined as never);
     const before = supervisor.pid;
     await restart();
     assert.deepEqual([supervisor.state.kind, launches().length], ['running', 2]);
@@ -269,19 +261,61 @@ test('a page that asks for a restart hears once the new agentd runs, and hears o
   });
 });
 
-test('switches turned one after another restart the backend once, 0.3 s after the last, and the pages name them until it runs', (t) => {
+test('switches turned one after another restart the backend once, 0.3 s after the last, and the pages name them until it runs', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const runs: boolean[] = [];
   let shown: string[] = [];
-  const { restartSoon, over } = coalescedRestart((full) => runs.push(full), (what) => { shown = what; });
+  const { restartSoon, over } = coalescedRestart((full) => runs.push(full), async () => [], (what) => { shown = what; });
   for (const id of ['plugins.voice', 'kernel', 'kernel']) {
     restartSoon([id]);
     t.mock.timers.tick(250);
   }
   // The start before this one is over.
-  over();
+  over('running');
   assert.deepEqual([runs, shown], [[], ['plugins.voice', 'kernel']]);
   t.mock.timers.tick(50);
-  over();
+  await settle();
+  over('starting');
+  assert.deepEqual([runs, shown], [[false], ['plugins.voice', 'kernel']]);
+  over('portInUse');
   assert.deepEqual([runs, shown], [[false], []]);
+});
+
+test('a restart for a saved switch waits for a task, says so, and comes once it ended or at once when asked for', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let found: RestartWait[] = ['task'], runs = 0, shown: unknown[] = [];
+  const { restart, restartSoon, over } = coalescedRestart(() => { runs += 1; }, async () => found, (...now) => { shown = now; });
+  const pass = async (ms: number) => { t.mock.timers.tick(ms); await settle(); };
+  restartSoon(['plugins.voice']);
+  await pass(300);
+  await pass(1000);
+  // agentd crashed and runs again.
+  over('running');
+  assert.deepEqual([runs, shown], [0, [['plugins.voice'], ['task']]]);
+  found = [];
+  await pass(1000);
+  assert.deepEqual([runs, shown], [1, [['plugins.voice'], []]]);
+  over('running');
+  found = ['download'];
+  restartSoon(['kernel']);
+  await pass(300);
+  restart();
+  await pass(1000);
+  assert.deepEqual([runs, shown], [2, [['kernel'], []]]);
+});
+
+test('a VPN switched on while agentd runs gives it the new proxy once, and a proxy that stays the same is never sent', async () => {
+  let resolved = 'DIRECT';
+  const put: Record<string, string>[] = [];
+  await withAgentd(async ({ supervisor, running }) => {
+    (supervisor as unknown as { scale: number }).scale = 0.001;
+    supervisor.start();
+    await running(1);
+    await sleep(200);
+    assert.equal(put.length, 0);
+    resolved = 'PROXY 127.0.0.1:7890';
+    assert.ok(await until(5, () => put.length > 0));
+    await sleep(200);
+    assert.deepEqual([put.length, put[0]!.HTTPS_PROXY, put[0]!.NO_PROXY!.includes('127.0.0.1')], [1, 'http://127.0.0.1:7890', true]);
+  }, { options: { resolveProxy: async () => resolved, putProxies: async (proxies) => { put.push(proxies); return true; } } });
 });

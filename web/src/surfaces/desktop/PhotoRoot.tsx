@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
-import type { PhotoOverlayState } from '../../bridge/photo';
+import type { PhotoOverlayState } from '../../bridge/overlays';
 import { revealText } from '../../bridge/platformText';
 import { bridgeFailure } from '../../domain/errorText';
 import { Btn } from '../../ui';
@@ -36,7 +36,6 @@ export function PhotoRoot() {
     setCloseFailed(null);
     void photo.close().catch((e: unknown) => setCloseFailed(t('photo.closeFailed', { reason: reasonText(e) })));
   };
-  // The shell takes Esc itself once the panel has the keyboard; this covers the page when the key reaches it.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;

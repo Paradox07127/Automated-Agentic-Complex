@@ -42,10 +42,9 @@ When there are many motions, find a name with the search box at the top. Once yo
 
 She won't do this motion on her own anymore. Turn it on again to undo.
 
-There are two cases where you can't turn a motion off:
+Motions marked "Required" can't be turned off: they are her base motions. You can turn off every other motion in a group.
 
-- Motions marked "Required" are her base motions.
-- The Talk, Reactions, Idle and Interaction groups each keep at least one motion. If you turn them all off, the app turns one back on and tells you which.
+"Motion switches" in the [Motion Editor](motion-graph.md) is the same switch: flip it in either place, and both change at once.
 
 ## Look at expressions
 
@@ -76,7 +75,7 @@ Imported motions play only when you click them; she won't do them on her own. To
 | Total motions of one Operator | 192, built-in ones included |
 | Background music | 256 MB per file, at most 128 per Operator |
 
-Motions need a standard humanoid skeleton. The body follows the motion; expressions in the file aren't used, and fingers that don't match stay still.
+Motions need a standard humanoid skeleton. The body follows the motion; expressions in the file move her face where it has a match, and the rest are left out, and fingers that don't match stay still.
 
 ## Rename and delete
 
@@ -87,7 +86,7 @@ You can only change motions you imported and motions she made.
 3. To delete, click "Delete selected", then confirm.
 
 > [!WARNING]
-> Deleted motions can't be restored. Imported ones must be imported again, and ones she made must be generated again. She reloads once for each rename and each delete.
+> Deleted motions can't be restored. Imported ones must be imported again, and ones she made must be generated again. She reloads once for each delete; renaming doesn't reload her.
 
 ## Common problems
 

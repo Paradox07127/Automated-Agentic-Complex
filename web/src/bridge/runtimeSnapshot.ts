@@ -1,6 +1,6 @@
 // app.runtime / app.onRuntime payload.
 import type { StartInstalls } from '../../../protocol/ui-bridge/components.mts';
-import type { ServiceId, ServiceMode, UpdateOffer } from '../../../protocol/ui-bridge/shell.mts';
+import type { RestartWait, ServiceId, ServiceMode, UpdateOffer } from '../../../protocol/ui-bridge/shell.mts';
 
 type RuntimeProcessName = 'agentd' | 'avatar';
 
@@ -74,5 +74,7 @@ export interface RuntimeSnapshot {
   installs: StartInstalls;
   /** What the backend starts again for, from the save until it runs: rows by id, and components installed or removed. */
   restarting: string[];
+  /** What the restart waits for. */
+  restart_waits: RestartWait[];
   update: UpdateOffer | null;
 }

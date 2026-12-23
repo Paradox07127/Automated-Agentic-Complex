@@ -1,6 +1,7 @@
 {
-  "description": "Every reply holds one Next and no wait; after the eleventh press Step 12 of 12 shows and the device ends the request.",
-  "mode": "act",
+  "description": "Every reply holds one Next; after the eleventh press the model names the text that ends the request, and the device checks it.",
+  "mode": "auto",
+  "route": {"route": "act", "view": true, "steps": "many"},
   "request": "Click Next until it says Step 12 of 12",
   "buttons": ["Next"],
   "pages": 12,

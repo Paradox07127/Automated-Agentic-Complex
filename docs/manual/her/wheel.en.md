@@ -32,11 +32,10 @@ Counting clockwise from the top:
 
 | Option | What she does |
 | --- | --- |
-| 30 min, 1 hour, Until 7 AM, Custom | She does not start talking, reminders show only as cards, and she does not observe the screen |
-| In a Meeting | She does not start talking and does not observe the screen. Reminders work as usual. Lasts until you click **End DND** |
-| Pause Observing | Only stops observing the screen. Resumes after 1 hour |
+| 30 min, 1 hour, Until 7 AM, Custom | She does not start talking, reminders show only as cards, and she does not observe the screen. She moves as usual. Ends by itself when the time is up |
+| Until I End It | The same, until you click **End DND** |
 
-For **Custom**, enter 1 to 1440 minutes. For what each kind of notification does during Do Not Disturb, see [Notification delivery and Do Not Disturb](../basics/notifications.md).
+For **Custom**, enter 1 to 1440 minutes. To have it turn on by itself every day, set [Do Not Disturb Hours](app:features/quiet_hours). For what each kind of notification does during Do Not Disturb, see [Notification delivery and Do Not Disturb](../basics/notifications.md).
 
 ## Take a photo
 

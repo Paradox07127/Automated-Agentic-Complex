@@ -8,10 +8,9 @@ import type {
   StepStatus,
   TaskSource,
   TaskStatus,
-  VerificationSource,
 } from './states';
 import type { CanonicalTaskId, DeliveryId, TaskKey } from './ids';
-import type { CwdFrom, DispatchSource } from './wire';
+import type { CwdFrom, DispatchSource, WireInteraction } from './wire';
 
 /** One step in a task's step list (task detail timeline, plan progress, overview running rows). */
 export interface PlanStep {
@@ -35,7 +34,7 @@ export interface Plan {
 
 export interface Task {
   id: TaskKey;
-  /** Ledger id (`/tasks/:id/(continue|cancel)` 1–128 chars; `/tasks/:id/(accept|reject)` 1–64). */
+  /** Ledger id (`/tasks/:id/(continue|cancel)` 1–128 chars). */
   task_id: string | null;
   /** 32 hex; `/agent/jobs/{hex}/(cancel|resume)`. */
   job_id: string | null;
@@ -45,7 +44,6 @@ export interface Task {
   revision: number;
   delivery: Delivery | null;
   redacted: boolean;
-  verification_source: VerificationSource | null;
   character_id: string | null;
   updated_at: number;
   target?: 'claude' | 'codex' | 'character';
@@ -65,8 +63,6 @@ export interface Task {
   failure?: { reason: string; fix?: string; detail?: string };
   /** A coding task's verify result (`/tasks` result). */
   verify?: TaskVerify;
-  /** A coding task's delivery id from its `/tasks` result; its 验收 is recorded against it. */
-  delivery_id?: DeliveryId;
 }
 
 /** What a coding task's result says: why it ended, or an older row's exit code and output tail. */
@@ -172,7 +168,8 @@ export interface Question extends PendingBase {
   generation: number;
   /** Epoch ms; null means no deadline. */
   expires_at: number | null;
-  preview_text?: string;
+  /** Approvals: the call it asks for. */
+  preview?: NonNullable<WireInteraction['data']>['preview'];
   /** Exact-call approvals only; absent reads as not dangerous. */
   dangerous?: boolean;
   danger_rule?: string | null;
@@ -182,17 +179,7 @@ export interface Question extends PendingBase {
   seconds_left: number | null;
 }
 
-/** A delivery waiting for accept / reject. */
-export interface Review extends PendingBase {
-  kind: 'review';
-  task_id: CanonicalTaskId;
-  delivery_id: DeliveryId;
-  revision: number;
-  generation: number;
-  verification_source: VerificationSource;
-}
-
-export type PendingItem = Approval | Question | Review;
+export type PendingItem = Approval | Question;
 
 export interface Artifact {
   artifact_id: string;
@@ -201,8 +188,6 @@ export interface Artifact {
   path: string;
   absolute_path: string;
   version: number;
-  self_checked: boolean;
-  validation?: { ok: boolean; checks: Array<{ check: string; ok: boolean; source_id?: string; section?: string; column?: string }> } | null;
   /** The user opened it at least once ("0/2 打开过"): agentd keeps its opened_at. */
   opened: boolean;
 }
@@ -224,10 +209,8 @@ export interface Delivery {
   /** Revoked: title, summary and artifacts are gone. */
   redacted: boolean;
   state: DeliveryState;
-  verification_source: VerificationSource;
   produced_at: number;
   presented_at: number | null;
-  decided_at: number | null;
   artifacts: Artifact[];
 }
 

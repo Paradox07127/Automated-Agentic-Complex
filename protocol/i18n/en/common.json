@@ -63,6 +63,7 @@
     "pause": "Pause",
     "play": "Play",
     "assignTask": "Assign Task",
+    "findSettings": "Search Settings",
     "restartBackgroundService": "Restart Background Service",
     "quitAgenticComplex": "Quit Agentic Complex"
   },

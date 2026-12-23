@@ -45,10 +45,10 @@ ROWS = {"animation": [{"id": "idle_nod", "section": "idle", "clips": ["nod"]},
                       {"id": "idle_stretch", "section": "idle", "clips": ["stretch"], "required_reason": "rest"},
                       {"id": "idle_ghost", "section": "idle", "clips": ["ghost"]},
                       {"id": "react_wave", "section": "react", "clips": ["wave"]},
-                      {"id": "react_cheer", "section": "react", "clips": ["cheer"]}],
+                      {"id": "react_cheer", "section": "react", "clips": ["cheer"]},
+                      {"id": "talk_point", "section": "talk", "clips": ["point"]}],
         "interaction": [{"id": "touch_tap", "section": "touch", "clips": ["tap"]},
                         {"id": "touch_pat", "section": "touch", "clips": ["pat_react"]}]}
-CHAINS = ("nod", "shrug", "stretch", "wave", "think_loop", "to_relax", "sit_enter")
 
 
 def edit(pack, name, change):
@@ -90,8 +90,7 @@ def prefs_pack(root):
         edit(pack, f"{section}/actions.json", lambda d, r=section_rows: d.update(actions=r))
     edges = [{"from": b, "to": "kneel", "kind": "start", "blend_s": 0.25} for b in ("base_loop", "relax_loop")]
     (pack / "animation" / "motion-graph.json").write_text(json.dumps(
-        {"schema": "endfield-motion-graph/v1", "chains": {c: {} for c in CHAINS}, "clips": [],
-         "edges": edges}), encoding="utf-8")
+        {"schema": "endfield-motion-graph/v1", "chains": {}, "clips": [], "edges": edges}), encoding="utf-8")
     return pack
 
 
@@ -397,16 +396,26 @@ class MotionSettingsTest(unittest.TestCase):
         clips = self.clips(chooser)
         self.assertNotIn("nod", clips)
         self.assertTrue({"shrug", "stretch"} <= clips, clips)
+        chooser.set_action_switches({})
+        self.assertIn("nod", self.clips(chooser))
 
-    def test_an_off_chain_s_start_clip_is_never_chosen(self):
-        self.assertIn("shrug", self.clips(MotionChooser(self.pack)))
-        chooser = MotionChooser(self.pack)
-        self.assertEqual(chooser.set_motion_overrides({"shrug": False, "to_relax": False, "nope": False}, {}, {}),
-                         [{"kind": "chain", "key": "nope", "reason": "unknown_chain"},
-                          {"kind": "chain", "key": "to_relax", "reason": "required"}])
-        clips = self.clips(chooser)
-        self.assertNotIn("shrug", clips)
-        self.assertIn("nod", clips)
+    def test_a_section_with_every_motion_off_stays_off_and_leaves_her_in_her_rest_loop(self):
+        edit(self.pack, "animation/actions.json", lambda d: [r.pop("required_reason", None) for r in d["actions"]])
+        said = {"talk": {"kind": "clause", "intent": "explain"}, "react": {"kind": "event", "key": "session.done"},
+                "touch": {"kind": "event", "key": "pat.head"}}
+        rows = MotionChooser(self.pack).pack.actions
+        for section in ("talk", "react", "idle", "touch"):
+            with self.subTest(section=section):
+                chooser = MotionChooser(self.pack)
+                off = {r["id"]: False for r in rows if r["section"] == section and r["id"] not in chooser.pack.missing}
+                self.assertEqual((chooser.set_action_switches(off), chooser.switches | off), ([], chooser.switches))
+                clips = {c for r in rows if r["id"] in off for c in r["clips"]}
+                sent = chooser.send(said[section]) if section in said else []
+                chosen = [c["clip"] for c in sent + replay(chooser, 240)]
+                self.assertFalse(clips & set(chosen))
+                # one start for each idle interval at most, none each frame
+                self.assertLess(len(chosen), 60)
+                self.assertEqual(chooser.current, chooser.pack.overview)
 
     def test_bust_framing_skips_travel_including_its_lead_in_until_full(self):
         root = prefs_pack(self.root / "travel")

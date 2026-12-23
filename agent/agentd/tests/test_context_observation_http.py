@@ -5,7 +5,6 @@ import sys
 import threading
 import time
 import unittest
-from unittest import mock
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore
@@ -13,7 +12,6 @@ from observation.blacklist import Blacklist
 from support import deny_blacklist
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
-from character_agent.services.observation_briefs import ObservationBriefs
 from personal.episodes import Episodes
 from personal.history import History
 from personal.memory import Memory
@@ -29,8 +27,6 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
 
     def setUp(self):
         super().setUp()
-        # The scheduled brief starts by the wall clock (09:00 local) and would add rows to the ones a test counts.
-        scheduled=mock.patch.object(ObservationBriefs,'tick',lambda briefs:None);scheduled.start();self.addCleanup(scheduled.stop)
         self.root=Path(self.tmp.name)/'context';self.root.mkdir()
         self.db=open_store(self.root/'domain.sqlite');lock=threading.RLock()
         self.server.memory=Memory(self.db,lock=lock);self.server.history=History(self.db,lock=lock, character_id="birch")
@@ -112,18 +108,21 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
                     "titles,typed,presence,user_actions,agent_actions,version) VALUES(?,?,?,'d','[]','[]','[]','[]',?,'[]',0,NULL,'[]','[]',1)",
                     (at-60,at,'EPISODE '+name,at)).lastrowid
                 self.db.execute('INSERT INTO episodes_fts(rowid,body) VALUES(?,?)',(episode,'episode '+name))
-                read=[{'kind':'episode','id':str(episode),'stored_hash':self.controller.observation_briefs._stored_hash('episode',episode)}]
-                self.db.execute("INSERT INTO observation_briefs VALUES(?,'birch','daily','2026-12-22','UTC',?,?,?,'completed',1,?,?,0)",
-                                ('b-'+name,at-60,at,at,'REPORT '+name,json.dumps(read)))
+                self.report(name,f'episode:{episode}')
+
+    def report(self,name,source):
+        """A day's report made from source."""
+        self.db.execute("INSERT INTO day_summaries VALUES(?,'birch','day',?,'',?,'{}','',0,?,'[]','completed',NULL,NULL,?)",
+                        ('birch-day-'+name,name,'REPORT '+name,json.dumps([source]),time.time()))
 
     def left(self):
         rows=lambda sql:[tuple(row) if len(row)>1 else row[0] for row in self.db.execute(sql)]  # noqa: E731
         return {'frames':rows('SELECT id FROM observation_frames ORDER BY id'),'analyses':rows('SELECT id FROM observation_analyses ORDER BY id'),
                 'episodes':rows('SELECT title FROM episodes ORDER BY id'),'index':rows('SELECT body FROM episodes_fts ORDER BY rowid'),
-                'reports':rows('SELECT id,body FROM observation_briefs ORDER BY id')}
+                'reports':rows('SELECT headline FROM day_summaries ORDER BY id')}
 
     OLD_OBSERVED={'frames':['f-old'],'analyses':['a-old'],'episodes':['EPISODE old'],'index':['episode old'],
-                  'reports':[('b-old','REPORT old'),('b-recent',None)]}
+                  'reports':['REPORT old']}
     NOTHING_OBSERVED={'frames':[],'analyses':[],'episodes':[],'index':[],'reports':[]}
     RUNS=('old-reader','recent-reader','recent-plain','last-line')
 
@@ -149,12 +148,11 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         return got,{ident:('','') if ident in taken else ('SAID '+ident,'TITLE '+ident) for ident in self.RUNS}
 
     def test_deleting_observations_takes_their_episodes_index_and_reports_with_the_features_that_read_them_on_or_off(self):
-        briefs=self.controller.observation_briefs
         for case in ('on','services off','no controller'):
             with self.subTest(case):
-                self.server.character_agent,self.controller.observation_briefs=self.controller,briefs;self.observed()
+                self.server.character_agent=self.controller;self.observed()
                 self.server.episodes=Episodes(self.db,lock=self.server.memory.lock)
-                if case!='on':self.server.episodes=self.controller.observations=self.controller.observation_briefs=None
+                if case!='on':self.server.episodes=self.controller.observations=None
                 if case=='no controller':self.server.character_agent=None
                 self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
                 self.assertEqual(self.left(),self.OLD_OBSERVED)
@@ -168,18 +166,15 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         for case in ('services off','no controller'):
             with self.subTest(case):
                 self.server.character_agent=None if case=='no controller' else self.controller
-                self.controller.observation_briefs=None
                 now=time.time()
                 with self.db:
-                    self.db.execute('DELETE FROM observation_briefs')
+                    self.db.execute('DELETE FROM day_summaries')
                     for name,at in (('old',now-3600),('recent',now-60)):
                         segment=int(at//SEGMENT_S*SEGMENT_S)
                         self.assertTrue(timeline.add_summary(segment,'SUMMARY '+name,timeline.revision))
-                        read=[{'kind':'timeline_summary','id':str(segment),'stored_hash':'h'}]
-                        self.db.execute("INSERT INTO observation_briefs VALUES(?,'birch','daily','2026-12-22','UTC',?,?,?,'completed',1,?,?,0)",
-                                        ('b-'+name,at-60,at,at,'REPORT '+name,json.dumps(read)))
+                        self.report(name,f'tl-{segment}')
                 self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
-                self.assertEqual(self.left()['reports'],[('b-old','REPORT old'),('b-recent',None)])
+                self.assertEqual(self.left()['reports'],['REPORT old'])
 
     def test_deleting_observations_takes_back_the_runs_that_read_them_with_the_character_agent_on_or_off(self):
         self.stored_runs()

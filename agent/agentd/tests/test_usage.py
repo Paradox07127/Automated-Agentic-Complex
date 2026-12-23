@@ -51,9 +51,9 @@ class UsageMeterTest(unittest.TestCase):
         meter = self.meter(daily_token_cap=1000)
         meter.record(MODEL, "character_agent", usage(400, 100, 200, 200, split=(200, 0)))
         meter.record("elephant-1", "memory_extract", usage(0, 99), local=True)
-        self.assertTrue(meter.admit("observation_brief"))
+        self.assertTrue(meter.admit("worklog_deep"))
         meter.record("gateway-model", "review", usage(1, 0), provider="compatible")
-        self.assertFalse(meter.admit("observation_brief"))
+        self.assertFalse(meter.admit("worklog_deep"))
         self.assertTrue(meter.admit("mouth"))
         self.assertEqual(meter.today()["by_call"]["review"]["calls"], 1)  # a purpose no code uses any more still counts
         self.assertTrue(meter.today()["over_daily_cap"])

@@ -252,7 +252,7 @@ test('the browser in front shows on the desktop only by a tab answer that names 
   for (const [named, shown] of [[55, true], [56, false], [null, false], [undefined, false]] as const) {
     const { hub, h, requests } = fixture();
     h.windows = [chrome, privateWindow];
-    h.rules = parseBlacklist({ mode: 'deny', incognito: true, bundle_ids: ['secret'] });
+    h.rules = parseBlacklist({ mode: 'deny', bundle_ids: ['secret'] });
     h.front = { front: { windowId: 55, pid: 12, bundleId: 'com.google.Chrome' } } as AttentionSample;
     h.browserTab = { ok: true, result: { url_host: 'example.com', incognito: false, ...named === undefined ? {} : { window_id: named } } };
     const first = Promise.withResolvers<DesktopFrame>();
@@ -271,7 +271,7 @@ test('an unchanged browser page is asked for its tab only for a picture that lea
   for (const next of [null, page('example.com', true), page('blocked.example', false)]) {
     const { hub, h, requests } = fixture();
     h.windows = [chrome];
-    h.rules = parseBlacklist({ mode: 'deny', incognito: true, domains: ['blocked.example'] });
+    h.rules = parseBlacklist({ mode: 'deny', domains: ['blocked.example'] });
     h.front = { front: { windowId: 55, pid: 12, bundleId: 'com.google.Chrome', title: 'Page' } } as AttentionSample;
     h.browserTab = page('example.com', false);
     const done = Promise.withResolvers<number[]>(), asked = () => h.ops.filter(op => op === 'browser.front_tab').length;

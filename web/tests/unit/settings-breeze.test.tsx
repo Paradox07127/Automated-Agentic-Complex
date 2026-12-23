@@ -16,8 +16,8 @@ configure({ asyncUtilTimeout: 3000 });
 
 const MODEL: WireVoiceModel = { id: 'q8_0', name: 'Q8_0', precision: 'q8_0', bytes: 3_568_844_480, estimate_gib: 4.7, default: true, installed: false, current: false, source: null };
 const OFF: ServiceRecord = { mode: 'off', url: '', command: [], cwd: '' };
-const RECORDS = { tts: OFF, tts_api: OFF, tts_openai: OFF, tts_breeze: OFF, motion: OFF, mocap: OFF, llm: OFF };
-const RUNTIMES = { tts: null, tts_api: null, tts_openai: null, tts_breeze: null, motion: null, mocap: null, llm: null };
+const RECORDS = { tts_api: OFF, tts_openai: OFF, tts_breeze: OFF, motion: OFF, mocap: OFF, llm: OFF };
+const RUNTIMES = { tts_api: null, tts_openai: null, tts_breeze: null, motion: null, mocap: null, llm: null };
 
 /** The library agentd holds; each write below changes it as breeze_models.py does. */
 let lib: WireVoiceModels;
@@ -117,7 +117,7 @@ it('says under 跟随对话 that replies are text only while the language in use
     render(<SettingsHost runtime={runtime} native={{ ...n, saved: { ...n.saved, mute: false, voiceProvider: 'breeze_cpp' } }}><GeneralGroup /></SettingsHost>);
     await waitFor(() => expect(asked).toHaveBeenCalled());
     await act(async () => {});
-    expect(screen.queryByText('Breeze 不会说日语，日语回复只显示文字') !== null).toBe(told);
+    await waitFor(() => expect(screen.queryByText('Breeze 不会说日语，日语回复只显示文字') !== null).toBe(told));
     cleanup();
   }
 });

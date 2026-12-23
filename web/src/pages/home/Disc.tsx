@@ -6,7 +6,7 @@ import type { Go } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { Btn } from '../../ui';
-import { KIND_LABEL, requestKey } from '../overview/pending';
+import { KIND_LABEL, requestKey } from '../../features/approval';
 import styles from './Disc.module.css';
 
 type Approval = PendingItem & { kind: 'approval' };
@@ -35,7 +35,7 @@ function Focus({ item, act, go }: { item: PendingItem; act: DiscProps['act']; go
   const { t } = useTranslation(['home', 'common']);
   const plugins = usePlugins();
   const open = () => go(resolveWorkRoute(plugins, { kind: 'item', id: item.id }));
-  const dangerous = item.kind !== 'review' && !!item.dangerous;
+  const dangerous = !!item.dangerous;
   const danger = dangerous ? dangerRuleText(item.danger_rule ?? '') : null;
   const one = item.kind === 'question' && item.interaction_kind === 'question' && item.questions.length === 1 ? item.questions[0] : undefined;
   const [busy, setBusy] = useState(false);
@@ -79,7 +79,7 @@ function Focus({ item, act, go }: { item: PendingItem; act: DiscProps['act']; go
             <Btn key={o.label} size="sm" variant="secondary" loading={busy} onClick={() => send(() => act.onReply(item, { [one.id]: [o.label] }))}>{o.label}</Btn>
           ))
         ) : (
-          <Btn size="sm" variant="secondary" onClick={open}>{item.kind === 'review' ? t('disc.goReview') : t('disc.goAnswer')}</Btn>
+          <Btn size="sm" variant="secondary" onClick={open}>{t('disc.goAnswer')}</Btn>
         )}
       </div>
     </div>

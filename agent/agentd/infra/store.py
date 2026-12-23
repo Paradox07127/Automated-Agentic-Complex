@@ -301,8 +301,13 @@ def open_store(path):
     return db
 
 
+def _damaged(error):
+    return error.sqlite_errorcode & 0xff in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
+
+
 def open_derived(path, version):
-    """A file agentd can rebuild: another version or a corrupt file starts over empty; a lock or disk error raises."""
+    """A file agentd can rebuild: another version, or damage seen here, starts over empty; a lock or disk error raises.
+    After a clean end check_derived looks for damage instead, once agentd is ready."""
     def _open():
         left = _wal_left(path)
         db = sqlite3.connect(str(path), check_same_thread=False, factory=StoreConnection)
@@ -312,7 +317,7 @@ def open_derived(path, version):
                 db.execute("VACUUM")
                 db.setconfig(sqlite3.SQLITE_DBCONFIG_RESET_DATABASE, False)
                 db.execute(f"PRAGMA user_version = {int(version)}")
-            elif db.execute("PRAGMA quick_check").fetchone()[0] != "ok":  # a header that reads can sit on lost pages
+            elif left and db.execute("PRAGMA quick_check").fetchone()[0] != "ok":  # a header that reads can sit on lost pages
                 error = sqlite3.DatabaseError("database disk image is malformed")
                 error.sqlite_errorcode = sqlite3.SQLITE_CORRUPT
                 raise error
@@ -329,12 +334,27 @@ def open_derived(path, version):
     try:
         return _open()
     except sqlite3.DatabaseError as error:
-        if error.sqlite_errorcode & 0xff not in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB):
+        if not _damaged(error):
             raise
         for suffix in ("", "-wal", "-shm"):
             with suppress(FileNotFoundError):
                 os.unlink(f"{path}{suffix}")
         return _open()
+
+
+def check_derived(paths):
+    """Reads each open derived file whole; a damaged one starts over empty at the next open."""
+    for path in paths:
+        with closing(sqlite3.connect(path)) as db:
+            try:
+                sound = db.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+            except sqlite3.DatabaseError as error:
+                if not _damaged(error):
+                    raise
+                sound = False
+            if not sound:
+                LOG.warning("%s is damaged; it starts over empty at the next start", os.path.basename(path))
+                db.execute("PRAGMA user_version = 0")
 
 
 def path_of(db):

@@ -529,7 +529,6 @@ test('automatic: nothing without window text consent, locked, or for a blocked f
     [{}, attentionSample({ locked: true })],
     [{}, attentionSample({ secureInput: true })],
     [{}, attentionSample({ frontIncognito: null })],
-    // NO_RULES is deny mode whose file does not say `incognito`.
     [{}, attentionSample({ frontIncognito: true })],
     [{ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] }) }, attentionSample()],
   ] as [Parameters<typeof setup>[0], AttentionSample][]) {
@@ -551,7 +550,6 @@ const CHROME_TARGET = { title: 'Docs', window: { window_id: 90, pid: 900, app: '
 const OWN_MAIN = { window_id: 5, pid: 4000, bounds: { x: 0, y: 0, width: 1200, height: 800 }, layer: 0, alpha: 1, title: 'Agentic Complex',
   app_name: 'Agentic Complex', app_id: 'com.example.shell' };
 const OWN_FRONT = ok({ ts: 0, locked: false, secure_input: false, focus_clear: true, front: { pid: 4000, name: 'Agentic Complex', app_id: 'com.example.shell', window: OWN_MAIN } });
-const NO_INCOGNITO = parseBlacklist({ mode: 'deny', incognito: true });
 
 /** Chrome in front with `window` focused, as `attention.sample` gives it. */
 const chromeFocused = (window: Record<string, unknown>) => ok({ ts: 0, locked: false, secure_input: false, focus_clear: true,
@@ -566,7 +564,7 @@ test('with screen awareness off, a Chrome window in front and focused is judged 
     [tab(null), { why: 'browser_unknown' }, 0]] as const) {
     // A picture-in-picture window listed above the focused one does not stand for it.
     for (const windows of [list(CHROME), list(CHROME_PIP, CHROME)]) {
-      const s = setup({ policy: ALL_ON, blacklist: NO_INCOGNITO, helper: { 'attention.sample': chromeFocused(CHROME), 'windows.list': windows, 'browser.front_tab': answer } });
+      const s = setup({ policy: ALL_ON, blacklist: NO_RULES, helper: { 'attention.sample': chromeFocused(CHROME), 'windows.list': windows, 'browser.front_tab': answer } });
       s.state.aware = false;
       s.c.start('manual');
       const where = `${JSON.stringify(answer)} ${JSON.stringify(windows)}`;
@@ -584,7 +582,7 @@ test('with our own window in front, the Chrome window behind it is read while a 
   for (const [answer, why] of [[tab('docs.com'), null], [tab(null, true), 'incognito'], [tab(null), 'browser_unknown'],
     [elsewhere, 'browser_unknown']] as const) {
     for (const aware of [false, true]) {
-      const s = setup({ policy: ALL_ON, blacklist: NO_INCOGNITO, helper: { 'attention.sample': OWN_FRONT, 'windows.list': list(OWN_MAIN, CHROME), 'browser.front_tab': answer } });
+      const s = setup({ policy: ALL_ON, blacklist: NO_RULES, helper: { 'attention.sample': OWN_FRONT, 'windows.list': list(OWN_MAIN, CHROME), 'browser.front_tab': answer } });
       s.state.aware = aware;
       s.c.start('manual');
       const where = `${JSON.stringify(answer)} aware=${aware}`;
@@ -665,9 +663,8 @@ test('look and an image request: a locked or asleep screen reads nothing, a lock
   assert.ok(!imagePosts(s.posts).some((b) => 'jpeg_base64' in b));
 });
 
-test('an incognito window is refused whatever blacklist.json says of incognito: a look and a picture; a normal tab of the same browser is read', async () => {
+test('an incognito window is refused: a look and a picture; a normal tab of the same browser is read', async () => {
   for (const incognito of [true, false]) {
-    // NO_RULES is deny mode whose file does not say `incognito`.
     const look = setup({ policy: ALL_ON, helper: { ...CHROME_FRONT, 'browser.front_tab': tab('docs.com', incognito) } });
     assert.deepEqual(await look.c.lookTarget(), incognito ? { why: 'incognito' } : CHROME_TARGET, `look ${incognito}`);
     const image = await running({ policy: ALL_ON, helper: { ...CHROME_FRONT, 'browser.front_tab': tab('docs.com', incognito) } });

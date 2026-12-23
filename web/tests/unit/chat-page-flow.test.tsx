@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { MockResponse, MockRoute } from '../../src/mock';
-import { WIRE_CONVERSATIONS } from '../../src/mock/fixtures';
+import { WIRE_CONVERSATIONS, WIRE_RUNS } from '../../src/mock/fixtures';
 import { C1_TURNS, HANDOVER } from '../../src/mock/fixtures/chatDemo';
 import { C1, C2, C6 } from '../../src/mock/fixtures/ids';
 import { openTaskChat } from '../../src/shell/chatInput';
@@ -135,6 +135,30 @@ describe('a line to a topic that is not active', () => {
     expect(within(thread).queryByText(/发送失败/)).toBeNull();
   });
 
+  it('新话题 opens again when the background job that kept the topic busy ends', async () => {
+    let busy = true;
+    const b = chatBridge([{ method: 'GET', path: '/conversations', handler: () => ({ status: 200, body: { conversations: WIRE_CONVERSATIONS, busy } }) }]);
+    await mountChat();
+    const fresh = () => screen.getByRole<HTMLButtonElement>('button', { name: /新话题/ });
+    await waitFor(() => expect(fresh().disabled).toBe(true));
+    busy = false;
+    b.emit('background_job', { job_id: 'job-1', state: 'completed' });
+    await waitFor(() => expect(fresh().disabled).toBe(false));
+  });
+
+  it('新话题 opens again once agentd says the topic is free, which it does after the line ends', async () => {
+    let busy = true;
+    const b = chatBridge([{ method: 'GET', path: '/conversations', handler: () => ({ status: 200, body: { conversations: WIRE_CONVERSATIONS, busy } }) }, takesLines()]);
+    const thread = await mountChat();
+    const fresh = () => screen.getByRole<HTMLButtonElement>('button', { name: /新话题/ });
+    await sendLive(thread, '统计表好了吗？', 'line-1');
+    await act(async () => b.emit('line', { line_id: 'line-1', text_delta: '好了。', final: true, conversation_id: C1 }));
+    expect(fresh().disabled).toBe(true);
+    busy = false;
+    b.emit('conversation', { action: 'settled', conversation_id: C1 });
+    await waitFor(() => expect(fresh().disabled).toBe(false));
+  });
+
   it('sends nothing while she works, and keeps the draft', async () => {
     const b = chatBridge(topicServer(true).routes);
     const thread = await mountChat(`&conv=${C2}`, /超时阈值是 1.5 s/);
@@ -155,6 +179,18 @@ it('a quoted reply goes out with its turn', async () => {
 });
 
 describe('a live reply', () => {
+  it('is drawn as an aside when agentd answers it beside a running reply, whatever the list of runs says', async () => {
+    let side = true, n = 0;
+    chatBridge([
+      { method: 'GET', path: '/agent/runs', handler: () => ({ status: 200, body: { runs: side ? [] : WIRE_RUNS } }) },
+      { method: 'POST', path: MESSAGES, handler: () => (++n, { status: 202, body: { line_id: `line-${n}`, generation: 1, run_id: `run-${n}`, side } }) },
+    ]);
+    const thread = await mountChat();
+    expect((await sendLive(thread, '进度如何？', 'line-1')).querySelector('[data-kind="side"]')).not.toBeNull();
+    side = false;
+    expect((await sendLive(thread, '再说一次', 'line-2')).querySelector('[data-kind="side"]')).toBeNull();
+  });
+
   it('keeps the words that came before the send was answered', async () => {
     let take = (_: MockResponse) => {};
     const b = chatBridge([{ method: 'POST', path: MESSAGES, handler: () => new Promise<MockResponse>((r) => (take = r)) }]);

@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "additionalProperties": {
+    "type": "string"
+  },
+  "propertyNames": {
+    "enum": [
+      "HTTP_PROXY",
+      "http_proxy",
+      "HTTPS_PROXY",
+      "https_proxy",
+      "ALL_PROXY",
+      "all_proxy",
+      "NO_PROXY",
+      "no_proxy"
+    ]
+  },
+  "examples": [
+    {
+      "HTTP_PROXY": "http://127.0.0.1:7890",
+      "HTTPS_PROXY": "http://127.0.0.1:7890",
+      "NO_PROXY": "localhost,127.0.0.1,::1"
+    }
+  ]
+}

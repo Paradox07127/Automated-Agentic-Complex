@@ -128,3 +128,41 @@
   color: var(--ef-text-2);
   font-size: var(--ef-fs-body);
 }
+
+/* 新话题 (.g-input as a key): 30 high, the light capsule face, the text at 14 px from the left, the icon at the right end, the key shadow
+   straight below. */
+.fresh {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ef-sp-8);
+  width: 100%;
+  height: 30px;
+  padding: 0 var(--ef-sp-12) 0 var(--ef-sp-20);
+  border: 0;
+  border-radius: var(--ef-r-input);
+  background: var(--ef-kit-input);
+  box-shadow: var(--ef-shadow-kit-key);
+  color: var(--ef-kit-input-ink);
+  font: var(--ef-fw-regular) var(--ef-fs-text) / 1 var(--ef-font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.fresh:hover {
+  filter: brightness(1.04);
+}
+
+.fresh:active:not(:disabled) {
+  translate: 0 1px;
+}
+
+.fresh:disabled {
+  color: var(--ef-kit-input-hint);
+  cursor: not-allowed;
+}
+
+/* Light theme: the disabled word still reads at 4.5:1 on the capsule. */
+:global([data-theme='light']) .fresh:disabled {
+  color: var(--ef-text-3);
+}

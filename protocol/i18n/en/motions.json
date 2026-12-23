@@ -1,6 +1,5 @@
 {
   "shared": {
-    "rendererNoResponse": "The Operator did not respond. Make sure the Operator is running on the desktop, then try again",
     "processNotRunning": "The Operator isn’t running on the desktop; start the Operator first",
     "switching": "Switching Operator",
     "unmeasured": "N/A",
@@ -49,10 +48,6 @@
     "holdLabel": "Hold seconds for “{{name}}”",
     "replace": "Replace",
     "insertAfter": "Insert After"
-  },
-  "chainDetail": {
-    "whenDrawn": "When Any Pool Draws It",
-    "switchLabel": "When any pool draws “{{name}}”"
   },
   "editBar": {
     "noChanges": "No changes",
@@ -427,7 +422,7 @@
     "fromBase": "In from {{name}}",
     "toRole": "On to \"{{role}}\"",
     "toBase": "Back to {{name}}",
-    "cantRemove": "Can't remove it from the graph: a trigger that draws this chain can't be changed, or would be left empty. To stop it playing, turn off “When Any Pool Draws It”",
+    "cantRemove": "Can't remove it from the graph: a trigger that draws this chain can't be changed, or would be left empty. To stop it playing, turn off “Motion switches”",
     "gameFixed": "From the game, fixed",
     "ownTunable": "Your clip, adjustable",
     "speed": "Speed",

@@ -145,7 +145,7 @@ export const WIRE_DIAG_BUDGET: WireDiagBudget = {
 export const WIRE_DIAG_GATE: WireDiagGate = {
   enabled: true,
   quiet_hours: [[22 * 60, 8 * 60]],
-  quiet_now: false,
+  dnd: false,
   meeting: false,
   focus: false,
   typing: false,
@@ -202,4 +202,4 @@ export const WIRE_DIAG_CONNECTIONS: WireDiagConnections = {
 };
 
 /** `GET /state` observation block: nothing paused. */
-export const WIRE_OBSERVATION: WireObservation = { paused_until: null, quiet_until: null, meeting: false, off: false };
+export const WIRE_OBSERVATION: WireObservation = { quiet: false, quiet_until: null, off: false };

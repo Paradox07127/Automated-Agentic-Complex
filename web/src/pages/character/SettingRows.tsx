@@ -1,16 +1,16 @@
 import { Fragment, useContext, type ReactNode } from 'react';
+import { shellReason } from '../../domain/errorText';
 import { useTranslation } from 'react-i18next';
 import type { SettingValue } from '../../bridge';
 import { getBridge } from '../../bridge';
 import i18next from '../../i18n';
 import type { Toast } from '../../shell/feedback';
-import { Btn, DevMark, EffectTag, Fold, OrbitPad, Pill, Select, SRow, Switch, type OrbitAxis } from '../../ui';
+import { Btn, DevMark, Fold, OrbitPad, Pill, Select, SRow, Switch, type OrbitAxis } from '../../ui';
 import type { Native, SchemaRow } from '../settings/native';
 import { SettingsCtx } from '../settings/ctx';
 import { DEV_ROWS, rowOf, useRowShown } from '../settings/registry';
 import { SavedMark } from '../settings/SetRow';
 import { SetSection } from '../settings/SetSection';
-import { shellFailure } from './labels';
 import { CHAR_SECTIONS, CUSTOM_ROWS, DROPDOWN_ROWS, LOOK_SECTIONS, MORE_ROWS, PADS, type Pad, OFF_WHEN, rowDesc, rowTip, SHOWN_WHEN, TOUCH_PAIR, type CharTab } from './sections';
 import { dropWidth, gameControl, valueText } from './settings';
 import rowStyles from '../settings/rows.module.css';
@@ -85,7 +85,11 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
             <>
               {waits && (
                 <span className={styles.marks}>
-                  <EffectTag />
+                  <span className={styles.waits} data-stub="EffectTag" title={i18next.t('ui:effectTag.character.pendingTitle')}>
+                    <span aria-hidden="true">⟳</span>
+                    {i18next.t('ui:effectTag.character.name')}
+                    <span className={styles.waitsNote}>│ {i18next.t('ui:effectTag.pending')}</span>
+                  </span>
                 </span>
               )}
               {DEV_ROWS.has(id) && <DevMark />}
@@ -164,7 +168,7 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
   };
 
   const adjustCamera = () =>
-    getBridge().app.action('adjust_camera').catch((e: unknown) => toast(t('scene.failed', { what: t('rows.adjustView'), reason: shellFailure(e) }), { severity: 'danger' }));
+    getBridge().app.action('adjust_camera').catch((e: unknown) => toast(t('scene.failed', { what: t('rows.adjustView'), reason: shellReason(e) }), { severity: 'danger' }));
 
   const section = (key: string, title: string, all: string[], first?: ReactNode) => {
     const ids = all.filter(shown);

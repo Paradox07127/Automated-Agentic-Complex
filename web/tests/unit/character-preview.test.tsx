@@ -1,13 +1,16 @@
 // Live preview of the character page: the stage's rect goes to avatar.preview.show; blocks and unmounting hide it.
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import words from '../../../protocol/i18n/zh-Hans/errors.json';
 import type { PreviewPlacement } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
+import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { createQueryClient } from '../../src/data/queryClient';
 import { ModSettings } from '../../src/pages/character/ModSettings';
 import type { ModSettingRow } from '../../src/pages/character/modSettingsTable';
+import { Stage } from '../../src/pages/character/Stage';
 import { useLivePreview } from '../../src/features/character/usePreview';
 import { MODAL_ROOT_ID } from '../../src/ui';
 import { WithQuery } from './withQuery';
@@ -35,7 +38,7 @@ beforeEach(() => {
   hide = vi.fn(async () => {});
   window.agenticComplex = { ...bridge, avatar: { ...bridge.avatar, preview: { ...bridge.avatar.preview, show, hide } } };
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    return this.dataset.testid === 'stage' ? RECT : ({ x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON: () => ({}) } as DOMRect);
+    return this.dataset.testid === 'stage' || 'previewStage' in this.dataset || 'previewLayer' in this.dataset ? RECT : ({ x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON: () => ({}) } as DOMRect);
   });
   const root = document.createElement('div');
   root.id = MODAL_ROOT_ID;
@@ -89,7 +92,7 @@ describe('useLivePreview', () => {
     const set = vi.fn(async ({ values }: { values: Record<string, number> }) => ({ values, adjusted: [] }));
     const bridge = window.agenticComplex!;
     window.agenticComplex = { ...bridge, avatar: { ...bridge.avatar, modSettings: { ...bridge.avatar.modSettings, set } } };
-    const settings: ModSettingRow[] = [{ id: 'coat', name: '外套', category: 'clothing', default: 1, values: [{ value: 0, name: '隐藏' }, { value: 1, name: '显示' }] }];
+    const settings: ModSettingRow[] = [{ id: 'coat', name: '外套', category: 'clothing', default: 1, values: [{ value: 0, hidden: true }, { value: 1 }] }];
     const { findByRole } = render(<><Probe /><ModSettings character="si" appearance={{ id: 'summer', name: '夏装' }} settings={settings} ro={null} toast={() => {}} /></>, { wrapper: WithQuery });
     await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
     const coat = await findByRole('switch', { name: '外套' });
@@ -125,5 +128,41 @@ describe('useLivePreview', () => {
     await frames(3);
     expect(getByTestId('stage').dataset.live).toBe('true');
     expect(show).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('the stage', () => {
+  const noop = () => {};
+  const mount = (mode: 'overview' | 'detail') =>
+    render(
+      <>
+        <div data-preview-layer="" />
+        <Stage mode={mode} name="示例乙" activity={null} offline={false} backoff={null} onRestart={noop} sw={{ phase: 'idle' }} currentName="示例乙" onRetry={noop} onDismiss={noop} characterId="si" />
+      </>,
+      { wrapper: WithQuery },
+    );
+
+  it('asks for the preview again once her renderer says hello, and drops the not-connected notice', async () => {
+    const bridge = window.agenticComplex!;
+    const first = await bridge.app.runtime();
+    const at = (shown: string | null): RuntimeSnapshot => ({ ...first, character: { ...first.character, shown } });
+    let push: (s: RuntimeSnapshot) => void = noop;
+    window.agenticComplex = { ...bridge, app: { ...bridge.app, runtime: async () => at(null), onRuntime: (cb) => ((push = cb), noop) } };
+    show.mockRejectedValueOnce(Object.assign(new Error('no character on the avatar yet'), { code: 'not_connected' }));
+    const { container } = mount('overview');
+    await waitFor(() => expect(container.querySelector('[data-stub="ErrorNotice"]')).not.toBeNull());
+    expect(show).toHaveBeenCalledTimes(1);
+    act(() => push(at('si')));
+    await waitFor(() => expect(show).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(container.querySelector('[data-stub="ErrorNotice"]')).toBeNull());
+  });
+
+  it('says under it why the preview failed, whose 重试预览 shows again', async () => {
+    show.mockRejectedValue({ code: 'preview_first_frame_timeout', detail: 'no frame in 8000 ms' });
+    mount('detail');
+    const line = await screen.findByText(new RegExp(words.preview_first_frame_timeout.reason));
+    expect(line.closest('[role="status"]')).not.toBeNull();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '重试预览' })));
+    await waitFor(() => expect(show).toHaveBeenCalledTimes(2));
   });
 });

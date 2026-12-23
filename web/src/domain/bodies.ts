@@ -4,7 +4,7 @@
 import type { Conversation, Fact } from './context';
 import { msToEpochSec } from './units';
 import type { WireRuntimeSettings } from './wire';
-import type { ActiveRun, Approval, Delivery, Question } from './work';
+import type { ActiveRun, Approval, Question } from './work';
 
 /** POST /approvals/{id}/decision. `mode` only goes with a dispatch card; `message`, the user's reason, only with a deny. */
 export function approvalDecision(a: Approval, decision: 'allow' | 'allow_session' | 'deny', mode?: string, message?: string) {
@@ -23,9 +23,6 @@ export function interactionAnswer(q: Question, answers: Record<string, string[]>
 
 /** POST /agent/interactions/{id}/dismiss. */
 export const interactionDismiss = (q: Question) => ({ expected_version: q.revision });
-
-/** POST /agent/tasks/{cid}/(accept|reject). */
-export const deliveryDecision = (d: Delivery) => ({ expected_revision: d.revision, generation: d.generation, delivery_id: d.id });
 
 /** PUT /conversations/{id}: one or more of archived, pinned, title. */
 export const conversationPatch = (c: Conversation, patch: { archived?: boolean; pinned?: boolean; title?: string }) => ({
@@ -48,14 +45,8 @@ export const conversationCancel = (r: Pick<ActiveRun, 'run_id' | 'generation'>) 
 /** POST /memory/{id}/confirm without text; PATCH /memory/{id} with the corrected text. DELETE uses `?expected_version=`. */
 export const factWrite = (f: Fact, text?: string) => ({ expected_version: f.version, ...(text !== undefined ? { text } : {}) });
 
-/** PUT /observation/quiet: epoch seconds, after now and at most 1440 minutes ahead; null ends it. */
-export const quiet = (untilMs: number | null) => ({ until: untilMs == null ? null : msToEpochSec(untilMs) });
-
-/** PUT /observation/paused: whole minutes 0–1440; 0 resumes. */
-export const paused = (minutes: number) => ({ minutes });
-
-/** PUT /observation/meeting. */
-export const meeting = (on: boolean) => ({ on });
+/** PUT /observation/quiet: `until` in epoch seconds, after now and at most 1440 minutes ahead; without one it lasts until it is ended. */
+export const quiet = (untilMs: number | null) => ({ on: untilMs !== null, ...(untilMs !== null && untilMs !== Infinity && { until: msToEpochSec(untilMs) }) });
 
 /** PUT /character/runtime merges a patch. Omitted settings stay server-owned, including picked executable paths. */
 export function runtimeSettings(current: WireRuntimeSettings, patch: Partial<WireRuntimeSettings>): Partial<WireRuntimeSettings> {

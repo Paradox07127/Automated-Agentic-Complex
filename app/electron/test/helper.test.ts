@@ -202,7 +202,7 @@ test('input.watch is on while any watcher wants it, also after a restart, and as
 });
 
 test('a Mac before macOS 26 starts its helper without the voice ops, and takes no voice input', () => {
-  assert.deepEqual(['speech.model', 'speech.fetch', 'mic.start', 'mic.stop'].filter((op) => opsOf('macos').includes(op)), []);
+  assert.deepEqual(['speech.model', 'speech.fetch', 'mic.start', 'mic.pause', 'mic.stop'].filter((op) => opsOf('macos').includes(op)), []);
   assert.ok(opsOf('windows').includes('mic.start'));
   assert.deepEqual([takesVoice('15.7.2', 'mac'), takesVoice('26.0', 'mac'), takesVoice('10.0.19045', 'windows')], [false, true, true]);
 });
@@ -239,7 +239,7 @@ const REAL_MAC_HELPER = process.platform !== 'darwin' ? 'the macOS helper runs o
   : !existsSync(REAL) ? `no ac-helper at ${REAL}; the helper-mac gate suite (Tests/gate.sh) builds it` : false;
 test('the real macOS helper: hello, screens.list, shutdown', { skip: REAL_MAC_HELPER }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'h-')), support = join(dir, 's');
-  const helper = new HelperSupervisor({ executable: helperExecutable(resolve(import.meta.dirname, '../..'), 'darwin'), supportDir: support,
+  const helper = new HelperSupervisor({ executable: helperExecutable(resolve(import.meta.dirname, '../..'), 'mac'), supportDir: support,
     clientVersion: 'test' });
   try {
     helper.start();

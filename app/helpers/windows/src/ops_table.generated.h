@@ -397,10 +397,6 @@ inline std::string params_ax_window_tree(const json::Value& value) {
         if (const json::Value* field53 = value.get("window_bounds")) {
             if (std::string problem = shape_rect((*field53), "ax.window_tree.params.window_bounds"); !problem.empty()) return problem;
         }
-        if (const json::Value* field54 = value.get("previous")) {
-            if (!((*field54).type == json::Type::Str)) return "ax.window_tree.params.previous: expected string";
-            if ((*field54).type == json::Type::Str && std::count_if((*field54).s.begin(), (*field54).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "ax.window_tree.params.previous: shorter than 1 characters";
-        }
     }
     return {};
 }
@@ -409,9 +405,9 @@ inline std::string params_ax_selected_text(const json::Value& value) {
     if (!(value.type == json::Type::Obj)) return "ax.selected_text.params: expected object";
     if (value.type == json::Type::Obj) {
         if (!value.get("pid")) return "ax.selected_text.params: missing pid";
-        if (const json::Value* field55 = value.get("pid")) {
-            if (!((*field55).type == json::Type::Int)) return "ax.selected_text.params.pid: expected integer";
-            if ((*field55).type == json::Type::Int && (*field55).i < 1) return "ax.selected_text.params.pid: below 1";
+        if (const json::Value* field54 = value.get("pid")) {
+            if (!((*field54).type == json::Type::Int)) return "ax.selected_text.params.pid: expected integer";
+            if ((*field54).type == json::Type::Int && (*field54).i < 1) return "ax.selected_text.params.pid: below 1";
         }
     }
     return {};
@@ -421,9 +417,9 @@ inline std::string params_ax_video_rect(const json::Value& value) {
     if (!(value.type == json::Type::Obj)) return "ax.video_rect.params: expected object";
     if (value.type == json::Type::Obj) {
         if (!value.get("pid")) return "ax.video_rect.params: missing pid";
-        if (const json::Value* field56 = value.get("pid")) {
-            if (!((*field56).type == json::Type::Int)) return "ax.video_rect.params.pid: expected integer";
-            if ((*field56).type == json::Type::Int && (*field56).i < 1) return "ax.video_rect.params.pid: below 1";
+        if (const json::Value* field55 = value.get("pid")) {
+            if (!((*field55).type == json::Type::Int)) return "ax.video_rect.params.pid: expected integer";
+            if ((*field55).type == json::Type::Int && (*field55).i < 1) return "ax.video_rect.params.pid: below 1";
         }
     }
     return {};
@@ -434,24 +430,24 @@ inline std::string params_ax_watch(const json::Value& value) {
     if (value.type == json::Type::Obj) {
         if (!value.get("pid")) return "ax.watch.params: missing pid";
         if (!value.get("notifications")) return "ax.watch.params: missing notifications";
-        if (const json::Value* field57 = value.get("pid")) {
-            if (!((*field57).type == json::Type::Int || (*field57).type == json::Type::Null)) return "ax.watch.params.pid: expected integer or null";
-            if ((*field57).type == json::Type::Int && (*field57).i < 1) return "ax.watch.params.pid: below 1";
+        if (const json::Value* field56 = value.get("pid")) {
+            if (!((*field56).type == json::Type::Int || (*field56).type == json::Type::Null)) return "ax.watch.params.pid: expected integer or null";
+            if ((*field56).type == json::Type::Int && (*field56).i < 1) return "ax.watch.params.pid: below 1";
         }
-        if (const json::Value* field58 = value.get("notifications")) {
-            if (!((*field58).type == json::Type::Arr)) return "ax.watch.params.notifications: expected array";
-            if ((*field58).type == json::Type::Arr) {
-                for (size_t k59 = 0; k59 < (*field58).values.size(); ++k59) {
-                    if (!((*field58).values[k59].type == json::Type::Str)) return std::string("ax.watch.params.notifications") + "[" + std::to_string(k59) + "]: expected string";
-                    if ((*field58).values[k59].type == json::Type::Str && !((*field58).values[k59].s == "focus" || (*field58).values[k59].s == "window" || (*field58).values[k59].s == "title" || (*field58).values[k59].s == "value" || (*field58).values[k59].s == "selection" || (*field58).values[k59].s == "geometry")) return std::string("ax.watch.params.notifications") + "[" + std::to_string(k59) + "]: expected one of focus, window, title, value, selection, geometry";
+        if (const json::Value* field57 = value.get("notifications")) {
+            if (!((*field57).type == json::Type::Arr)) return "ax.watch.params.notifications: expected array";
+            if ((*field57).type == json::Type::Arr) {
+                for (size_t k58 = 0; k58 < (*field57).values.size(); ++k58) {
+                    if (!((*field57).values[k58].type == json::Type::Str)) return std::string("ax.watch.params.notifications") + "[" + std::to_string(k58) + "]: expected string";
+                    if ((*field57).values[k58].type == json::Type::Str && !((*field57).values[k58].s == "focus" || (*field57).values[k58].s == "window" || (*field57).values[k58].s == "title" || (*field57).values[k58].s == "value" || (*field57).values[k58].s == "selection" || (*field57).values[k58].s == "geometry")) return std::string("ax.watch.params.notifications") + "[" + std::to_string(k58) + "]: expected one of focus, window, title, value, selection, geometry";
                 }
             }
         }
-        if (const json::Value* field60 = value.get("read_selected_text")) {
-            if (!((*field60).type == json::Type::Bool)) return "ax.watch.params.read_selected_text: expected boolean";
+        if (const json::Value* field59 = value.get("read_selected_text")) {
+            if (!((*field59).type == json::Type::Bool)) return "ax.watch.params.read_selected_text: expected boolean";
         }
-        if (const json::Value* field61 = value.get("read_value")) {
-            if (!((*field61).type == json::Type::Bool)) return "ax.watch.params.read_value: expected boolean";
+        if (const json::Value* field60 = value.get("read_value")) {
+            if (!((*field60).type == json::Type::Bool)) return "ax.watch.params.read_value: expected boolean";
         }
     }
     return {};
@@ -461,17 +457,17 @@ inline std::string params_capture_window(const json::Value& value) {
     if (!(value.type == json::Type::Obj)) return "capture.window.params: expected object";
     if (value.type == json::Type::Obj) {
         if (!value.get("window_id")) return "capture.window.params: missing window_id";
-        if (const json::Value* field62 = value.get("window_id")) {
-            if (!((*field62).type == json::Type::Int)) return "capture.window.params.window_id: expected integer";
-            if ((*field62).type == json::Type::Int && (*field62).i < 1) return "capture.window.params.window_id: below 1";
+        if (const json::Value* field61 = value.get("window_id")) {
+            if (!((*field61).type == json::Type::Int)) return "capture.window.params.window_id: expected integer";
+            if ((*field61).type == json::Type::Int && (*field61).i < 1) return "capture.window.params.window_id: below 1";
         }
-        if (const json::Value* field63 = value.get("format")) {
-            if (!((*field63).type == json::Type::Str)) return "capture.window.params.format: expected string";
-            if ((*field63).type == json::Type::Str && !((*field63).s == "png" || (*field63).s == "jpeg")) return "capture.window.params.format: expected one of png, jpeg";
+        if (const json::Value* field62 = value.get("format")) {
+            if (!((*field62).type == json::Type::Str)) return "capture.window.params.format: expected string";
+            if ((*field62).type == json::Type::Str && !((*field62).s == "png" || (*field62).s == "jpeg")) return "capture.window.params.format: expected one of png, jpeg";
         }
-        if (const json::Value* field64 = value.get("max_long_side")) {
-            if (!((*field64).type == json::Type::Int)) return "capture.window.params.max_long_side: expected integer";
-            if ((*field64).type == json::Type::Int && (*field64).i < 1) return "capture.window.params.max_long_side: below 1";
+        if (const json::Value* field63 = value.get("max_long_side")) {
+            if (!((*field63).type == json::Type::Int)) return "capture.window.params.max_long_side: expected integer";
+            if ((*field63).type == json::Type::Int && (*field63).i < 1) return "capture.window.params.max_long_side: below 1";
         }
     }
     return {};
@@ -480,12 +476,12 @@ inline std::string params_capture_window(const json::Value& value) {
 inline std::string params_ocr_recognize(const json::Value& value) {
     if (!(value.type == json::Type::Obj)) return "ocr.recognize.params: expected object";
     if (value.type == json::Type::Obj) {
-        if (const json::Value* field65 = value.get("window_id")) {
-            if (!((*field65).type == json::Type::Int)) return "ocr.recognize.params.window_id: expected integer";
-            if ((*field65).type == json::Type::Int && (*field65).i < 1) return "ocr.recognize.params.window_id: below 1";
+        if (const json::Value* field64 = value.get("window_id")) {
+            if (!((*field64).type == json::Type::Int)) return "ocr.recognize.params.window_id: expected integer";
+            if ((*field64).type == json::Type::Int && (*field64).i < 1) return "ocr.recognize.params.window_id: below 1";
         }
-        if (const json::Value* field66 = value.get("image")) {
-            if (std::string problem = shape_image((*field66), "ocr.recognize.params.image"); !problem.empty()) return problem;
+        if (const json::Value* field65 = value.get("image")) {
+            if (std::string problem = shape_image((*field65), "ocr.recognize.params.image"); !problem.empty()) return problem;
         }
     }
     if ((value.get("window_id") ? 1 : 0) + (value.get("image") ? 1 : 0) != 1) return "ocr.recognize.params needs exactly one of window_id, image";
@@ -497,23 +493,23 @@ inline std::string params_stream_start(const json::Value& value) {
     if (value.type == json::Type::Obj) {
         if (!value.get("pid")) return "stream.start.params: missing pid";
         if (!value.get("window_id")) return "stream.start.params: missing window_id";
-        if (const json::Value* field67 = value.get("pid")) {
-            if (!((*field67).type == json::Type::Int)) return "stream.start.params.pid: expected integer";
-            if ((*field67).type == json::Type::Int && (*field67).i < 1) return "stream.start.params.pid: below 1";
+        if (const json::Value* field66 = value.get("pid")) {
+            if (!((*field66).type == json::Type::Int)) return "stream.start.params.pid: expected integer";
+            if ((*field66).type == json::Type::Int && (*field66).i < 1) return "stream.start.params.pid: below 1";
         }
-        if (const json::Value* field68 = value.get("window_id")) {
-            if (!((*field68).type == json::Type::Int)) return "stream.start.params.window_id: expected integer";
-            if ((*field68).type == json::Type::Int && (*field68).i < 1) return "stream.start.params.window_id: below 1";
+        if (const json::Value* field67 = value.get("window_id")) {
+            if (!((*field67).type == json::Type::Int)) return "stream.start.params.window_id: expected integer";
+            if ((*field67).type == json::Type::Int && (*field67).i < 1) return "stream.start.params.window_id: below 1";
         }
-        if (const json::Value* field69 = value.get("max_fps")) {
-            if (!((*field69).is_number())) return "stream.start.params.max_fps: expected number";
+        if (const json::Value* field68 = value.get("max_fps")) {
+            if (!((*field68).is_number())) return "stream.start.params.max_fps: expected number";
         }
-        if (const json::Value* field70 = value.get("max_side")) {
-            if (!((*field70).type == json::Type::Int)) return "stream.start.params.max_side: expected integer";
-            if ((*field70).type == json::Type::Int && (*field70).i < 1) return "stream.start.params.max_side: below 1";
+        if (const json::Value* field69 = value.get("max_side")) {
+            if (!((*field69).type == json::Type::Int)) return "stream.start.params.max_side: expected integer";
+            if ((*field69).type == json::Type::Int && (*field69).i < 1) return "stream.start.params.max_side: below 1";
         }
-        if (const json::Value* field71 = value.get("quality")) {
-            if (!((*field71).is_number())) return "stream.start.params.quality: expected number";
+        if (const json::Value* field70 = value.get("quality")) {
+            if (!((*field70).is_number())) return "stream.start.params.quality: expected number";
         }
     }
     return {};
@@ -528,33 +524,33 @@ inline std::string params_desktop_start(const json::Value& value) {
     if (!(value.type == json::Type::Obj)) return "desktop.start.params: expected object";
     if (value.type == json::Type::Obj) {
         if (!value.get("displays")) return "desktop.start.params: missing displays";
-        if (const json::Value* field72 = value.get("displays")) {
-            if (!((*field72).type == json::Type::Arr)) return "desktop.start.params.displays: expected array";
-            if ((*field72).type == json::Type::Arr) {
-                for (size_t k73 = 0; k73 < (*field72).values.size(); ++k73) {
-                    if (!((*field72).values[k73].type == json::Type::Int)) return std::string("desktop.start.params.displays") + "[" + std::to_string(k73) + "]: expected integer";
-                    if ((*field72).values[k73].type == json::Type::Int && (*field72).values[k73].i < 1) return std::string("desktop.start.params.displays") + "[" + std::to_string(k73) + "]: below 1";
+        if (const json::Value* field71 = value.get("displays")) {
+            if (!((*field71).type == json::Type::Arr)) return "desktop.start.params.displays: expected array";
+            if ((*field71).type == json::Type::Arr) {
+                for (size_t k72 = 0; k72 < (*field71).values.size(); ++k72) {
+                    if (!((*field71).values[k72].type == json::Type::Int)) return std::string("desktop.start.params.displays") + "[" + std::to_string(k72) + "]: expected integer";
+                    if ((*field71).values[k72].type == json::Type::Int && (*field71).values[k72].i < 1) return std::string("desktop.start.params.displays") + "[" + std::to_string(k72) + "]: below 1";
                 }
             }
         }
-        if (const json::Value* field74 = value.get("exclude")) {
-            if (!((*field74).type == json::Type::Arr)) return "desktop.start.params.exclude: expected array";
-            if ((*field74).type == json::Type::Arr) {
-                for (size_t k75 = 0; k75 < (*field74).values.size(); ++k75) {
-                    if (!((*field74).values[k75].type == json::Type::Int)) return std::string("desktop.start.params.exclude") + "[" + std::to_string(k75) + "]: expected integer";
-                    if ((*field74).values[k75].type == json::Type::Int && (*field74).values[k75].i < 1) return std::string("desktop.start.params.exclude") + "[" + std::to_string(k75) + "]: below 1";
+        if (const json::Value* field73 = value.get("exclude")) {
+            if (!((*field73).type == json::Type::Arr)) return "desktop.start.params.exclude: expected array";
+            if ((*field73).type == json::Type::Arr) {
+                for (size_t k74 = 0; k74 < (*field73).values.size(); ++k74) {
+                    if (!((*field73).values[k74].type == json::Type::Int)) return std::string("desktop.start.params.exclude") + "[" + std::to_string(k74) + "]: expected integer";
+                    if ((*field73).values[k74].type == json::Type::Int && (*field73).values[k74].i < 1) return std::string("desktop.start.params.exclude") + "[" + std::to_string(k74) + "]: below 1";
                 }
             }
         }
-        if (const json::Value* field76 = value.get("max_fps")) {
-            if (!((*field76).is_number())) return "desktop.start.params.max_fps: expected number";
+        if (const json::Value* field75 = value.get("max_fps")) {
+            if (!((*field75).is_number())) return "desktop.start.params.max_fps: expected number";
         }
-        if (const json::Value* field77 = value.get("max_side")) {
-            if (!((*field77).type == json::Type::Int)) return "desktop.start.params.max_side: expected integer";
-            if ((*field77).type == json::Type::Int && (*field77).i < 1) return "desktop.start.params.max_side: below 1";
+        if (const json::Value* field76 = value.get("max_side")) {
+            if (!((*field76).type == json::Type::Int)) return "desktop.start.params.max_side: expected integer";
+            if ((*field76).type == json::Type::Int && (*field76).i < 1) return "desktop.start.params.max_side: below 1";
         }
-        if (const json::Value* field78 = value.get("quality")) {
-            if (!((*field78).is_number())) return "desktop.start.params.quality: expected number";
+        if (const json::Value* field77 = value.get("quality")) {
+            if (!((*field77).is_number())) return "desktop.start.params.quality: expected number";
         }
     }
     return {};
@@ -580,34 +576,50 @@ inline std::string params_mic_start(const json::Value& value) {
     if (value.type == json::Type::Obj) {
         if (!value.get("session")) return "mic.start.params: missing session";
         if (!value.get("locale")) return "mic.start.params: missing locale";
-        if (const json::Value* field79 = value.get("session")) {
-            if (!((*field79).type == json::Type::Str)) return "mic.start.params.session: expected string";
-            if ((*field79).type == json::Type::Str && std::count_if((*field79).s.begin(), (*field79).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "mic.start.params.session: shorter than 1 characters";
+        if (const json::Value* field78 = value.get("session")) {
+            if (!((*field78).type == json::Type::Str)) return "mic.start.params.session: expected string";
+            if ((*field78).type == json::Type::Str && std::count_if((*field78).s.begin(), (*field78).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "mic.start.params.session: shorter than 1 characters";
         }
-        if (const json::Value* field80 = value.get("locale")) {
-            if (!((*field80).type == json::Type::Str)) return "mic.start.params.locale: expected string";
-            if ((*field80).type == json::Type::Str && std::count_if((*field80).s.begin(), (*field80).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "mic.start.params.locale: shorter than 1 characters";
+        if (const json::Value* field79 = value.get("locale")) {
+            if (!((*field79).type == json::Type::Str)) return "mic.start.params.locale: expected string";
+            if ((*field79).type == json::Type::Str && std::count_if((*field79).s.begin(), (*field79).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "mic.start.params.locale: shorter than 1 characters";
         }
-        if (const json::Value* field81 = value.get("transcribe")) {
-            if (!((*field81).type == json::Type::Bool)) return "mic.start.params.transcribe: expected boolean";
+        if (const json::Value* field80 = value.get("transcribe")) {
+            if (!((*field80).type == json::Type::Bool)) return "mic.start.params.transcribe: expected boolean";
         }
-        if (const json::Value* field82 = value.get("live_preview")) {
-            if (!((*field82).type == json::Type::Bool)) return "mic.start.params.live_preview: expected boolean";
+        if (const json::Value* field81 = value.get("live_preview")) {
+            if (!((*field81).type == json::Type::Bool)) return "mic.start.params.live_preview: expected boolean";
         }
-        if (const json::Value* field83 = value.get("level_events")) {
-            if (!((*field83).type == json::Type::Bool)) return "mic.start.params.level_events: expected boolean";
+        if (const json::Value* field82 = value.get("level_events")) {
+            if (!((*field82).type == json::Type::Bool)) return "mic.start.params.level_events: expected boolean";
         }
-        if (const json::Value* field84 = value.get("device")) {
-            if (!((*field84).type == json::Type::Str)) return "mic.start.params.device: expected string";
-            if ((*field84).type == json::Type::Str && std::count_if((*field84).s.begin(), (*field84).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "mic.start.params.device: shorter than 1 characters";
+        if (const json::Value* field83 = value.get("device")) {
+            if (!((*field83).type == json::Type::Str)) return "mic.start.params.device: expected string";
+            if ((*field83).type == json::Type::Str && std::count_if((*field83).s.begin(), (*field83).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "mic.start.params.device: shorter than 1 characters";
         }
-        if (const json::Value* field85 = value.get("end_silence_ms")) {
-            if (!((*field85).type == json::Type::Int)) return "mic.start.params.end_silence_ms: expected integer";
-            if ((*field85).type == json::Type::Int && (*field85).i < 1) return "mic.start.params.end_silence_ms: below 1";
+        if (const json::Value* field84 = value.get("end_silence_ms")) {
+            if (!((*field84).type == json::Type::Int)) return "mic.start.params.end_silence_ms: expected integer";
+            if ((*field84).type == json::Type::Int && (*field84).i < 1) return "mic.start.params.end_silence_ms: below 1";
         }
-        if (const json::Value* field86 = value.get("no_speech_ms")) {
-            if (!((*field86).type == json::Type::Int)) return "mic.start.params.no_speech_ms: expected integer";
-            if ((*field86).type == json::Type::Int && (*field86).i < 1) return "mic.start.params.no_speech_ms: below 1";
+        if (const json::Value* field85 = value.get("no_speech_ms")) {
+            if (!((*field85).type == json::Type::Int)) return "mic.start.params.no_speech_ms: expected integer";
+            if ((*field85).type == json::Type::Int && (*field85).i < 1) return "mic.start.params.no_speech_ms: below 1";
+        }
+    }
+    return {};
+}
+
+inline std::string params_mic_pause(const json::Value& value) {
+    if (!(value.type == json::Type::Obj)) return "mic.pause.params: expected object";
+    if (value.type == json::Type::Obj) {
+        if (!value.get("session")) return "mic.pause.params: missing session";
+        if (!value.get("on")) return "mic.pause.params: missing on";
+        if (const json::Value* field86 = value.get("session")) {
+            if (!((*field86).type == json::Type::Str)) return "mic.pause.params.session: expected string";
+            if ((*field86).type == json::Type::Str && std::count_if((*field86).s.begin(), (*field86).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "mic.pause.params.session: shorter than 1 characters";
+        }
+        if (const json::Value* field87 = value.get("on")) {
+            if (!((*field87).type == json::Type::Bool)) return "mic.pause.params.on: expected boolean";
         }
     }
     return {};
@@ -617,12 +629,12 @@ inline std::string params_mic_stop(const json::Value& value) {
     if (!(value.type == json::Type::Obj)) return "mic.stop.params: expected object";
     if (value.type == json::Type::Obj) {
         if (!value.get("session")) return "mic.stop.params: missing session";
-        if (const json::Value* field87 = value.get("session")) {
-            if (!((*field87).type == json::Type::Str)) return "mic.stop.params.session: expected string";
-            if ((*field87).type == json::Type::Str && std::count_if((*field87).s.begin(), (*field87).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "mic.stop.params.session: shorter than 1 characters";
+        if (const json::Value* field88 = value.get("session")) {
+            if (!((*field88).type == json::Type::Str)) return "mic.stop.params.session: expected string";
+            if ((*field88).type == json::Type::Str && std::count_if((*field88).s.begin(), (*field88).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "mic.stop.params.session: shorter than 1 characters";
         }
-        if (const json::Value* field88 = value.get("discard")) {
-            if (!((*field88).type == json::Type::Bool)) return "mic.stop.params.discard: expected boolean";
+        if (const json::Value* field89 = value.get("discard")) {
+            if (!((*field89).type == json::Type::Bool)) return "mic.stop.params.discard: expected boolean";
         }
     }
     return {};
@@ -632,9 +644,9 @@ inline std::string params_speech_model(const json::Value& value) {
     if (!(value.type == json::Type::Obj)) return "speech.model.params: expected object";
     if (value.type == json::Type::Obj) {
         if (!value.get("locale")) return "speech.model.params: missing locale";
-        if (const json::Value* field89 = value.get("locale")) {
-            if (!((*field89).type == json::Type::Str)) return "speech.model.params.locale: expected string";
-            if ((*field89).type == json::Type::Str && std::count_if((*field89).s.begin(), (*field89).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "speech.model.params.locale: shorter than 1 characters";
+        if (const json::Value* field90 = value.get("locale")) {
+            if (!((*field90).type == json::Type::Str)) return "speech.model.params.locale: expected string";
+            if ((*field90).type == json::Type::Str && std::count_if((*field90).s.begin(), (*field90).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "speech.model.params.locale: shorter than 1 characters";
         }
     }
     return {};
@@ -645,13 +657,13 @@ inline std::string params_speech_fetch(const json::Value& value) {
     if (value.type == json::Type::Obj) {
         if (!value.get("session")) return "speech.fetch.params: missing session";
         if (!value.get("locale")) return "speech.fetch.params: missing locale";
-        if (const json::Value* field90 = value.get("session")) {
-            if (!((*field90).type == json::Type::Str)) return "speech.fetch.params.session: expected string";
-            if ((*field90).type == json::Type::Str && std::count_if((*field90).s.begin(), (*field90).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "speech.fetch.params.session: shorter than 1 characters";
+        if (const json::Value* field91 = value.get("session")) {
+            if (!((*field91).type == json::Type::Str)) return "speech.fetch.params.session: expected string";
+            if ((*field91).type == json::Type::Str && std::count_if((*field91).s.begin(), (*field91).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "speech.fetch.params.session: shorter than 1 characters";
         }
-        if (const json::Value* field91 = value.get("locale")) {
-            if (!((*field91).type == json::Type::Str)) return "speech.fetch.params.locale: expected string";
-            if ((*field91).type == json::Type::Str && std::count_if((*field91).s.begin(), (*field91).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "speech.fetch.params.locale: shorter than 1 characters";
+        if (const json::Value* field92 = value.get("locale")) {
+            if (!((*field92).type == json::Type::Str)) return "speech.fetch.params.locale: expected string";
+            if ((*field92).type == json::Type::Str && std::count_if((*field92).s.begin(), (*field92).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "speech.fetch.params.locale: shorter than 1 characters";
         }
     }
     return {};
@@ -661,9 +673,9 @@ inline std::string params_ptt_register(const json::Value& value) {
     if (!(value.type == json::Type::Obj)) return "ptt.register.params: expected object";
     if (value.type == json::Type::Obj) {
         if (!value.get("combo")) return "ptt.register.params: missing combo";
-        if (const json::Value* field92 = value.get("combo")) {
-            if (!((*field92).type == json::Type::Str)) return "ptt.register.params.combo: expected string";
-            if ((*field92).type == json::Type::Str && std::count_if((*field92).s.begin(), (*field92).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "ptt.register.params.combo: shorter than 1 characters";
+        if (const json::Value* field93 = value.get("combo")) {
+            if (!((*field93).type == json::Type::Str)) return "ptt.register.params.combo: expected string";
+            if ((*field93).type == json::Type::Str && std::count_if((*field93).s.begin(), (*field93).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "ptt.register.params.combo: shorter than 1 characters";
         }
     }
     return {};
@@ -680,30 +692,30 @@ inline std::string params_control_observe(const json::Value& value) {
         if (!value.get("pid")) return "control.observe.params: missing pid";
         if (!value.get("window_id")) return "control.observe.params: missing window_id";
         if (!value.get("lifetime_ms")) return "control.observe.params: missing lifetime_ms";
-        if (const json::Value* field93 = value.get("pid")) {
-            if (!((*field93).type == json::Type::Int)) return "control.observe.params.pid: expected integer";
-            if ((*field93).type == json::Type::Int && (*field93).i < 1) return "control.observe.params.pid: below 1";
+        if (const json::Value* field94 = value.get("pid")) {
+            if (!((*field94).type == json::Type::Int)) return "control.observe.params.pid: expected integer";
+            if ((*field94).type == json::Type::Int && (*field94).i < 1) return "control.observe.params.pid: below 1";
         }
-        if (const json::Value* field94 = value.get("window_id")) {
-            if (!((*field94).type == json::Type::Int)) return "control.observe.params.window_id: expected integer";
-            if ((*field94).type == json::Type::Int && (*field94).i < 1) return "control.observe.params.window_id: below 1";
+        if (const json::Value* field95 = value.get("window_id")) {
+            if (!((*field95).type == json::Type::Int)) return "control.observe.params.window_id: expected integer";
+            if ((*field95).type == json::Type::Int && (*field95).i < 1) return "control.observe.params.window_id: below 1";
         }
-        if (const json::Value* field95 = value.get("lifetime_ms")) {
-            if (!((*field95).type == json::Type::Int)) return "control.observe.params.lifetime_ms: expected integer";
-            if ((*field95).type == json::Type::Int && (*field95).i < 1) return "control.observe.params.lifetime_ms: below 1";
+        if (const json::Value* field96 = value.get("lifetime_ms")) {
+            if (!((*field96).type == json::Type::Int)) return "control.observe.params.lifetime_ms: expected integer";
+            if ((*field96).type == json::Type::Int && (*field96).i < 1) return "control.observe.params.lifetime_ms: below 1";
         }
-        if (const json::Value* field96 = value.get("include_text")) {
-            if (!((*field96).type == json::Type::Bool)) return "control.observe.params.include_text: expected boolean";
+        if (const json::Value* field97 = value.get("include_text")) {
+            if (!((*field97).type == json::Type::Bool)) return "control.observe.params.include_text: expected boolean";
         }
-        if (const json::Value* field97 = value.get("include_image")) {
-            if (!((*field97).type == json::Type::Bool)) return "control.observe.params.include_image: expected boolean";
+        if (const json::Value* field98 = value.get("include_image")) {
+            if (!((*field98).type == json::Type::Bool)) return "control.observe.params.include_image: expected boolean";
         }
-        if (const json::Value* field98 = value.get("previous")) {
-            if (!((*field98).type == json::Type::Str)) return "control.observe.params.previous: expected string";
-            if ((*field98).type == json::Type::Str && std::count_if((*field98).s.begin(), (*field98).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "control.observe.params.previous: shorter than 1 characters";
+        if (const json::Value* field99 = value.get("previous")) {
+            if (!((*field99).type == json::Type::Str)) return "control.observe.params.previous: expected string";
+            if ((*field99).type == json::Type::Str && std::count_if((*field99).s.begin(), (*field99).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "control.observe.params.previous: shorter than 1 characters";
         }
-        if (const json::Value* field99 = value.get("selection_range")) {
-            if (!((*field99).type == json::Type::Bool)) return "control.observe.params.selection_range: expected boolean";
+        if (const json::Value* field100 = value.get("selection_range")) {
+            if (!((*field100).type == json::Type::Bool)) return "control.observe.params.selection_range: expected boolean";
         }
     }
     return {};
@@ -714,59 +726,59 @@ inline std::string params_control_act(const json::Value& value) {
     if (value.type == json::Type::Obj) {
         if (!value.get("snapshot_id")) return "control.act.params: missing snapshot_id";
         if (!value.get("action")) return "control.act.params: missing action";
-        if (const json::Value* field100 = value.get("snapshot_id")) {
-            if (!((*field100).type == json::Type::Str)) return "control.act.params.snapshot_id: expected string";
-            if ((*field100).type == json::Type::Str && std::count_if((*field100).s.begin(), (*field100).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "control.act.params.snapshot_id: shorter than 1 characters";
+        if (const json::Value* field101 = value.get("snapshot_id")) {
+            if (!((*field101).type == json::Type::Str)) return "control.act.params.snapshot_id: expected string";
+            if ((*field101).type == json::Type::Str && std::count_if((*field101).s.begin(), (*field101).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "control.act.params.snapshot_id: shorter than 1 characters";
         }
-        if (const json::Value* field101 = value.get("action")) {
-            if (!((*field101).type == json::Type::Str)) return "control.act.params.action: expected string";
-            if ((*field101).type == json::Type::Str && !((*field101).s == "press" || (*field101).s == "set_value" || (*field101).s == "click" || (*field101).s == "scroll" || (*field101).s == "key" || (*field101).s == "right_click" || (*field101).s == "double_click" || (*field101).s == "drag" || (*field101).s == "select" || (*field101).s == "insert_text")) return "control.act.params.action: expected one of press, set_value, click, scroll, key, right_click, double_click, drag, select, insert_text";
+        if (const json::Value* field102 = value.get("action")) {
+            if (!((*field102).type == json::Type::Str)) return "control.act.params.action: expected string";
+            if ((*field102).type == json::Type::Str && !((*field102).s == "press" || (*field102).s == "set_value" || (*field102).s == "click" || (*field102).s == "scroll" || (*field102).s == "key" || (*field102).s == "right_click" || (*field102).s == "double_click" || (*field102).s == "drag" || (*field102).s == "select" || (*field102).s == "insert_text")) return "control.act.params.action: expected one of press, set_value, click, scroll, key, right_click, double_click, drag, select, insert_text";
         }
-        if (const json::Value* field102 = value.get("element_id")) {
-            if (!((*field102).type == json::Type::Str)) return "control.act.params.element_id: expected string";
-            if ((*field102).type == json::Type::Str && std::count_if((*field102).s.begin(), (*field102).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "control.act.params.element_id: shorter than 1 characters";
+        if (const json::Value* field103 = value.get("element_id")) {
+            if (!((*field103).type == json::Type::Str)) return "control.act.params.element_id: expected string";
+            if ((*field103).type == json::Type::Str && std::count_if((*field103).s.begin(), (*field103).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "control.act.params.element_id: shorter than 1 characters";
         }
-        if (const json::Value* field103 = value.get("text")) {
-            if (!((*field103).type == json::Type::Str)) return "control.act.params.text: expected string";
+        if (const json::Value* field104 = value.get("text")) {
+            if (!((*field104).type == json::Type::Str)) return "control.act.params.text: expected string";
         }
-        if (const json::Value* field104 = value.get("x")) {
-            if (!((*field104).is_number())) return "control.act.params.x: expected number";
+        if (const json::Value* field105 = value.get("x")) {
+            if (!((*field105).is_number())) return "control.act.params.x: expected number";
         }
-        if (const json::Value* field105 = value.get("y")) {
-            if (!((*field105).is_number())) return "control.act.params.y: expected number";
+        if (const json::Value* field106 = value.get("y")) {
+            if (!((*field106).is_number())) return "control.act.params.y: expected number";
         }
-        if (const json::Value* field106 = value.get("delta_y")) {
-            if (!((*field106).type == json::Type::Int)) return "control.act.params.delta_y: expected integer";
+        if (const json::Value* field107 = value.get("delta_y")) {
+            if (!((*field107).type == json::Type::Int)) return "control.act.params.delta_y: expected integer";
         }
-        if (const json::Value* field107 = value.get("to_x")) {
-            if (!((*field107).is_number())) return "control.act.params.to_x: expected number";
+        if (const json::Value* field108 = value.get("to_x")) {
+            if (!((*field108).is_number())) return "control.act.params.to_x: expected number";
         }
-        if (const json::Value* field108 = value.get("to_y")) {
-            if (!((*field108).is_number())) return "control.act.params.to_y: expected number";
+        if (const json::Value* field109 = value.get("to_y")) {
+            if (!((*field109).is_number())) return "control.act.params.to_y: expected number";
         }
-        if (const json::Value* field109 = value.get("key")) {
-            if (!((*field109).type == json::Type::Str)) return "control.act.params.key: expected string";
-            if ((*field109).type == json::Type::Str && !((*field109).s == "a" || (*field109).s == "b" || (*field109).s == "c" || (*field109).s == "d" || (*field109).s == "e" || (*field109).s == "f" || (*field109).s == "g" || (*field109).s == "h" || (*field109).s == "i" || (*field109).s == "j" || (*field109).s == "k" || (*field109).s == "l" || (*field109).s == "m" || (*field109).s == "n" || (*field109).s == "o" || (*field109).s == "p" || (*field109).s == "q" || (*field109).s == "r" || (*field109).s == "s" || (*field109).s == "t" || (*field109).s == "u" || (*field109).s == "v" || (*field109).s == "w" || (*field109).s == "x" || (*field109).s == "y" || (*field109).s == "z" || (*field109).s == "0" || (*field109).s == "1" || (*field109).s == "2" || (*field109).s == "3" || (*field109).s == "4" || (*field109).s == "5" || (*field109).s == "6" || (*field109).s == "7" || (*field109).s == "8" || (*field109).s == "9" || (*field109).s == "return" || (*field109).s == "escape" || (*field109).s == "tab" || (*field109).s == "space" || (*field109).s == "delete" || (*field109).s == "backspace" || (*field109).s == "up" || (*field109).s == "down" || (*field109).s == "left" || (*field109).s == "right" || (*field109).s == "home" || (*field109).s == "end" || (*field109).s == "pageup" || (*field109).s == "pagedown" || (*field109).s == "f1" || (*field109).s == "f2" || (*field109).s == "f3" || (*field109).s == "f4" || (*field109).s == "f5" || (*field109).s == "f6" || (*field109).s == "f7" || (*field109).s == "f8" || (*field109).s == "f9" || (*field109).s == "f10" || (*field109).s == "f11" || (*field109).s == "f12")) return "control.act.params.key: expected one of a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, return, escape, tab, space, delete, backspace, up, down, left, right, home, end, pageup, pagedown, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12";
+        if (const json::Value* field110 = value.get("key")) {
+            if (!((*field110).type == json::Type::Str)) return "control.act.params.key: expected string";
+            if ((*field110).type == json::Type::Str && !((*field110).s == "a" || (*field110).s == "b" || (*field110).s == "c" || (*field110).s == "d" || (*field110).s == "e" || (*field110).s == "f" || (*field110).s == "g" || (*field110).s == "h" || (*field110).s == "i" || (*field110).s == "j" || (*field110).s == "k" || (*field110).s == "l" || (*field110).s == "m" || (*field110).s == "n" || (*field110).s == "o" || (*field110).s == "p" || (*field110).s == "q" || (*field110).s == "r" || (*field110).s == "s" || (*field110).s == "t" || (*field110).s == "u" || (*field110).s == "v" || (*field110).s == "w" || (*field110).s == "x" || (*field110).s == "y" || (*field110).s == "z" || (*field110).s == "0" || (*field110).s == "1" || (*field110).s == "2" || (*field110).s == "3" || (*field110).s == "4" || (*field110).s == "5" || (*field110).s == "6" || (*field110).s == "7" || (*field110).s == "8" || (*field110).s == "9" || (*field110).s == "return" || (*field110).s == "escape" || (*field110).s == "tab" || (*field110).s == "space" || (*field110).s == "delete" || (*field110).s == "backspace" || (*field110).s == "up" || (*field110).s == "down" || (*field110).s == "left" || (*field110).s == "right" || (*field110).s == "home" || (*field110).s == "end" || (*field110).s == "pageup" || (*field110).s == "pagedown" || (*field110).s == "f1" || (*field110).s == "f2" || (*field110).s == "f3" || (*field110).s == "f4" || (*field110).s == "f5" || (*field110).s == "f6" || (*field110).s == "f7" || (*field110).s == "f8" || (*field110).s == "f9" || (*field110).s == "f10" || (*field110).s == "f11" || (*field110).s == "f12")) return "control.act.params.key: expected one of a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, return, escape, tab, space, delete, backspace, up, down, left, right, home, end, pageup, pagedown, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12";
         }
-        if (const json::Value* field110 = value.get("modifiers")) {
-            if (!((*field110).type == json::Type::Arr)) return "control.act.params.modifiers: expected array";
-            if ((*field110).type == json::Type::Arr) {
-                for (size_t k111 = 0; k111 < (*field110).values.size(); ++k111) {
-                    if (!((*field110).values[k111].type == json::Type::Str)) return std::string("control.act.params.modifiers") + "[" + std::to_string(k111) + "]: expected string";
-                    if ((*field110).values[k111].type == json::Type::Str && !((*field110).values[k111].s == "cmd" || (*field110).values[k111].s == "ctrl" || (*field110).values[k111].s == "alt" || (*field110).values[k111].s == "shift")) return std::string("control.act.params.modifiers") + "[" + std::to_string(k111) + "]: expected one of cmd, ctrl, alt, shift";
+        if (const json::Value* field111 = value.get("modifiers")) {
+            if (!((*field111).type == json::Type::Arr)) return "control.act.params.modifiers: expected array";
+            if ((*field111).type == json::Type::Arr) {
+                for (size_t k112 = 0; k112 < (*field111).values.size(); ++k112) {
+                    if (!((*field111).values[k112].type == json::Type::Str)) return std::string("control.act.params.modifiers") + "[" + std::to_string(k112) + "]: expected string";
+                    if ((*field111).values[k112].type == json::Type::Str && !((*field111).values[k112].s == "cmd" || (*field111).values[k112].s == "ctrl" || (*field111).values[k112].s == "alt" || (*field111).values[k112].s == "shift")) return std::string("control.act.params.modifiers") + "[" + std::to_string(k112) + "]: expected one of cmd, ctrl, alt, shift";
                 }
             }
         }
-        if (const json::Value* field112 = value.get("streaming")) {
-            if (!((*field112).type == json::Type::Bool)) return "control.act.params.streaming: expected boolean";
+        if (const json::Value* field113 = value.get("streaming")) {
+            if (!((*field113).type == json::Type::Bool)) return "control.act.params.streaming: expected boolean";
         }
-        if (const json::Value* field113 = value.get("start")) {
-            if (!((*field113).type == json::Type::Int)) return "control.act.params.start: expected integer";
-            if ((*field113).type == json::Type::Int && (*field113).i < 0) return "control.act.params.start: below 0";
+        if (const json::Value* field114 = value.get("start")) {
+            if (!((*field114).type == json::Type::Int)) return "control.act.params.start: expected integer";
+            if ((*field114).type == json::Type::Int && (*field114).i < 0) return "control.act.params.start: below 0";
         }
-        if (const json::Value* field114 = value.get("length")) {
-            if (!((*field114).type == json::Type::Int)) return "control.act.params.length: expected integer";
-            if ((*field114).type == json::Type::Int && (*field114).i < 0) return "control.act.params.length: below 0";
+        if (const json::Value* field115 = value.get("length")) {
+            if (!((*field115).type == json::Type::Int)) return "control.act.params.length: expected integer";
+            if ((*field115).type == json::Type::Int && (*field115).i < 0) return "control.act.params.length: below 0";
         }
     }
     return {};
@@ -776,13 +788,9 @@ inline std::string params_control_listen(const json::Value& value) {
     if (!(value.type == json::Type::Obj)) return "control.listen.params: expected object";
     if (value.type == json::Type::Obj) {
         if (!value.get("endpoint")) return "control.listen.params: missing endpoint";
-        if (const json::Value* field115 = value.get("endpoint")) {
-            if (!((*field115).type == json::Type::Str)) return "control.listen.params.endpoint: expected string";
-            if ((*field115).type == json::Type::Str && std::count_if((*field115).s.begin(), (*field115).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "control.listen.params.endpoint: shorter than 1 characters";
-        }
-        if (const json::Value* field116 = value.get("token")) {
-            if (!((*field116).type == json::Type::Str)) return "control.listen.params.token: expected string";
-            if ((*field116).type == json::Type::Str && std::count_if((*field116).s.begin(), (*field116).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "control.listen.params.token: shorter than 1 characters";
+        if (const json::Value* field116 = value.get("endpoint")) {
+            if (!((*field116).type == json::Type::Str)) return "control.listen.params.endpoint: expected string";
+            if ((*field116).type == json::Type::Str && std::count_if((*field116).s.begin(), (*field116).s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) < 1) return "control.listen.params.endpoint: shorter than 1 characters";
         }
     }
     return {};
@@ -961,6 +969,7 @@ inline const std::vector<Op>& ops() {
         {"mic.devices", Platforms::both, params_mic_devices},
         {"audio.outputs", Platforms::both, params_audio_outputs},
         {"mic.start", Platforms::both, params_mic_start},
+        {"mic.pause", Platforms::both, params_mic_pause},
         {"mic.stop", Platforms::both, params_mic_stop},
         {"speech.model", Platforms::both, params_speech_model},
         {"speech.fetch", Platforms::mac, params_speech_fetch},
@@ -977,7 +986,7 @@ inline const std::vector<Op>& ops() {
         {"apps.running", Platforms::both, params_apps_running},
         {"apps.activate", Platforms::both, params_apps_activate},
         {"console.focus", Platforms::windows, params_console_focus},
-        {"process.usage", Platforms::both, params_process_usage},
+        {"process.usage", Platforms::windows, params_process_usage},
         {"system.usage", Platforms::both, params_system_usage},
     };
     return table;

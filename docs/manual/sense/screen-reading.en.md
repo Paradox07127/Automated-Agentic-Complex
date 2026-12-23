@@ -83,7 +83,7 @@ To ask while she looks, press {key:hk_quick}, turn on “Attach Current Window�
 This switch covers every time you ask her to look: the hotkeys, asking her in chat to look at a window, and having her [control the computer](../tasks/computer-use.md). When it is off, she reads only text and buttons. Screenshots she takes by herself in the background are a separate switch, in [Screen Awareness](screen-awareness.md).
 
 > [!WARNING]
-> Turning off “Attach Screenshots” asks you first. Once you confirm, the activity summaries and memories made from screenshots are deleted, and all screen observation records and every daily and weekly report already written are deleted too. This cannot be undone.
+> Turning off “Attach Screenshots” asks you first. Once you confirm, the activity summaries and memories made from screenshots are deleted, and all screen observation records and the daily and weekly reports that used them are deleted too. This cannot be undone.
 
 A screenshot holds one window, not the whole screen. Read My Screen takes at most 200 screenshots in 24 hours. With Screen Awareness on the limit is 1500, counted together with its background screenshots. When text can be read, no screenshot is taken and nothing is counted. Screenshots for looking at a window in chat and for controlling the computer do not count.
 
@@ -128,7 +128,7 @@ How it differs from the other features:
 | A browser window needs “Attach Screenshots” on | Turn on [Attach Screenshots](app:features/shot) |
 | The front window is on the exclusion list | This app is on the [Exclude List](../privacy/filters.md) |
 | The front window is a private browser window | Private windows are never read |
-| Screen watching is paused | The screen is locked or asleep, or Screen Reading is off. While she is hidden, in DND or in a meeting, the window you ask about is still read but not added to the screen records |
+| Screen watching is paused | The screen is locked or asleep, or Screen Reading is off. While she is hidden, or in DND, the window you ask about is still read but not added to the screen records |
 | Secure input is on | You are typing a password. Leave the password field and try again |
 | Couldn’t tell whether this browser window is private | In Chrome (and Edge on Windows): on the Mac allow “Automation (Browser)” first, then bring the window you want read to the front, or right behind this app’s window, and try again. In other browsers, copy the text and paste it to her |
 

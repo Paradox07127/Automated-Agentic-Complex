@@ -8,7 +8,7 @@ from tool_gateway.computer_use import ComputerControlConfig
 
 DESKTOP = ['desktop_status', 'desktop_observe', 'desktop_act']
 EMBODIED = ['avatar_face', 'avatar_motions_list', 'avatar_motion', 'avatar_move', 'avatar_outfits_list', 'avatar_outfit']
-ORCHESTRATION = ['reminders_list', 'reminder_create', 'reminder_update', 'dispatch_session', 'dispatch_status', 'schedule_propose', 'schedules_list', 'schedule_update', 'settings_read', 'settings_update', 'goals_list', 'goal_create', 'goal_update',
+ORCHESTRATION = ['reminders_list', 'reminder_create', 'reminder_update', 'dispatch_session', 'dispatch_status', 'schedule_propose', 'schedules_list', 'schedule_update', 'settings_read', 'settings_update', 
                  'background_start', 'background_status', 'background_cancel', 'task_continue',
                  'focus_start', 'focus_status', 'focus_stop']
 
@@ -40,5 +40,5 @@ class RegistryOfferTests(integration.IntegrationFixture):
             self.assertEqual(offered(), plain)
             permissions['window_text'] = True
             self.assertEqual(offered(), plain | screen)
-            self.server.paused_until = time.time() + 3600
+            self.server.quiet_until = time.time() + 3600
             self.assertEqual(offered(), plain | screen)

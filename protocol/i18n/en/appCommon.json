@@ -11,8 +11,6 @@
   "child": {
     "crashLoop_one": "Crashed {{count}} time in {{window}} s",
     "crashLoop_other": "Crashed {{count}} times in {{window}} s",
-    "contractMismatch": "The background service doesn’t match this version of the app. Reinstall the app",
-    "missingComponent": "Missing the {{id}} component",
     "notFound": "Program not found: {{path}}",
     "noPermission": "No permission to run {{path}}",
     "cannotRun": "Can’t run {{path}}",
@@ -23,6 +21,7 @@
       "notObject": "Service {{id}} is not an object",
       "urlEmpty": "Enter the service address (required), such as http://127.0.0.1:8000",
       "scheme": "The URL must start with http:// or https://",
+      "invalid": "The host or port in the URL isn’t valid; a port is from 1 to 65535",
       "parts": "The URL can’t contain a user name, password, query or fragment",
       "loopback": "A local command needs a loopback address with a port",
       "https": "Use https:// here: plain http:// only works on this computer or the local network",
@@ -48,7 +47,6 @@
   },
   "desktopAction": {
     "quickInputArgs": "quickInput takes {scopeId, files}",
-    "talkArg": "talk takes start or stop",
     "ritual": {
       "working": "The Operator is still working on the last message; please wait",
       "speaking": "The Operator is speaking; try again later",
@@ -59,6 +57,7 @@
     "cannotStop": "This Operator version can’t stop motions yet"
   },
   "hotkey": {
+    "right": "Right ",
     "title": "Shortcut Not Registered",
     "voiceTitle": "Hold to Talk Shortcut Not Registered",
     "taken": "{{name}} may be in use by another app; pick another in Settings › Shortcuts",
@@ -67,10 +66,9 @@
   "diagnostics": {
     "platform": "Platform {{os}}",
     "children": "Child processes",
-    "codes": "Error codes (error.jsonl: {{fields}})",
+    "codes": "Error codes ({{fields}})",
     "count": "count",
     "latest": "latest",
-    "errorLines": "Error lines: companion.log {{companion}}, agentd.log {{agentd}}",
     "dumps": "Crash dumps (logs/crashes)"
   },
   "handover": {
@@ -100,12 +98,6 @@
     "reminder": "Reminder"
   },
   "onboarding": {
-    "steps": {
-      "operator": "Operator",
-      "chat": "Chat",
-      "voice": "Voice",
-      "finish": "Finish"
-    },
     "notSaved": "Could not save settings. Check write permissions for the config file and try again."
   },
   "pushToTalk": {
@@ -178,10 +170,6 @@
     }
   },
   "cards": {
-    "approvalSource": "Operator │ Approval Request",
-    "operator": "Operator",
-    "taskSource": "Operator Task │ {{title}}",
-    "coding": "Review the result yourself.",
     "voice": {
       "listening": "Recording",
       "sent": "Sent",
@@ -218,19 +206,6 @@
     }
   },
   "stack": {
-    "computerUse": {
-      "observing": "Viewing",
-      "executing": "Operating",
-      "verifying": "Checking Result",
-      "paused": "Paused",
-      "failed": "Action Not Completed"
-    },
-    "speech": {
-      "http_401": "Invalid voice service token",
-      "http_503": "Voice service unavailable for now",
-      "unreachable": "Couldn’t connect to the voice service"
-    },
-    "speechFailed": "Could not speak this reply: {{why}}",
     "voiceChanged": "The Lip Sync Interface was removed; the voice now uses the built-in Breeze",
     "voiceUnspoken": "This voice cannot speak Japanese, so Japanese replies are text only",
     "voiceUnspokenText": "To hear a voice, pick another language in Settings › General › Reply Language, or another voice in Features › Voice",

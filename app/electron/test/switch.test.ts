@@ -74,3 +74,22 @@ test('a commit whose answer was lost but that agentd took leaves both on the new
   assert.deepEqual(await sw.switchOutcome('b'), { kind: 'switched' });
   assert.deepEqual([sw.current, now.saved], ['b', 'b']);
 });
+
+test('one switch tells its view a few times, switching first and settled last', async () => {
+  const { sw } = setup({ renderable: () => false });
+  sw.agentdReported('a');
+  await settle(20);
+  const told: boolean[] = [];
+  sw.onChange = (view) => { told.push(view.switching); };
+  assert.deepEqual(await sw.switchOutcome('b'), { kind: 'switched' });
+  await settle(20);
+  assert.deepEqual([told[0], told.at(-1), told.length <= 4], [true, false, true], String(told));
+});
+
+test('an agentd whose character could not be read is brought onto the current one', async () => {
+  const { sw, now } = setup();
+  sw.avatar({ kind: 'current', id: 'a' });
+  await sw.agentdReady();
+  await settle(20);
+  assert.equal(now.agentd, 'a');
+});

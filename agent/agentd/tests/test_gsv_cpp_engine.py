@@ -39,7 +39,7 @@ from voice.base_model import State  # noqa: E402
 from voice.providers.base import ClauseRequest, EngineError  # noqa: E402
 from voice.providers.gsv_cpp import GsvCppEngine, voice_clip  # noqa: E402
 from voice.providers.gsv_cpp_proc import GsvCppStatus  # noqa: E402
-from voice.providers.local_proc import READY, STOPPED  # noqa: E402
+from voice.providers.local_proc import FAILED, READY, STOPPED  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from voice.tuning import VoiceTuning  # noqa: E402
 from voice.voice_provider import EngineVoice  # noqa: E402
@@ -202,8 +202,8 @@ def clause(package="voiced"):
 
 
 class EngineTest(Case):
-    def make(self, **env):
-        procs = FakeProcesses(FAKE_SERVER, sys.executable, FAKE_SIDECAR, models_dir=self.base.root,
+    def make(self, server=FAKE_SERVER, **env):
+        procs = FakeProcesses(server, sys.executable, FAKE_SIDECAR, models_dir=self.base.root,
                               library_dir=self.repository.catalog.parent, state_dir=self.state_dir,
                               env={"FAKE_GSV_RECORD": str(self.record), "FAKE_GSV_DEVICES": DGPU_AND_IGPU, **env})
         self.addCleanup(procs.stop)
@@ -250,6 +250,42 @@ class EngineTest(Case):
         self.assertEqual(relay.engine.health(), (False, "base_not_ready"))
         voice.close()
         self.assertEqual(procs.status().state, STOPPED)
+
+    def test_a_new_engine_file_starts_once_ahead_of_her_first_line(self):
+        server = self.dir / "gsv_server"
+        server.write_bytes(b"one")
+
+        def started(speaks=True, state=READY, **env):
+            """Whether agentd's start brings the engine up, waited for until it is in state."""
+            procs, relay, voice = self.make(server, **env)
+            procs.MAX_CRASHES = 1
+            voice.speaks = lambda: speaks
+            voice.probe()
+            support.until(self, lambda: voice.state().state != "probing")
+            self.assertEqual(voice.state().state, "cold", "a start ahead of a line is not shown")
+            if procs.status().state == STOPPED:
+                return False
+            self.assertIsNotNone(procs.wait_for(lambda s: s.state == state, 60), procs.status())
+            procs.stop()
+            return True
+        self.assertFalse(started(speaks=False), "muted")
+        self.assertTrue(started(state=FAILED, FAKE_GSV_SERVER_EXIT="1"))
+        self.assertTrue(started(), "one that failed is tried again")
+        self.assertFalse(started(), "known")
+        server.write_bytes(b"three")
+        self.assertTrue(started(), "an update")
+        self.assertFalse(started())
+        self.assertEqual(self.records("tts"), [])
+
+    def test_a_new_engine_file_starts_once_its_base_model_is_there(self):
+        self.base.name = "downloading"
+        procs, relay, voice = self.make()
+        voice.probe()
+        time.sleep(0.2)
+        self.assertEqual(procs.status().state, STOPPED)
+        self.base.name = "ready"
+        self.base.on_change()
+        self.assertIsNotNone(procs.wait_for(lambda s: s.state == READY, 60))
 
     def test_the_engine_leaves_after_its_idle_time_not_during_a_line_and_the_next_line_brings_it_back(self):
         procs, relay, voice = self.make()
@@ -394,11 +430,9 @@ class SwitchTest(Case):
         support.until(self, lambda: ("POST", "/tts") in server.requests)
         return [clip for event, clip in server.events if event == "tts"]
 
-    def test_two_packages_naming_one_voice_each_speak_with_their_own_clip(self):
-        self.install_copy("pelica", "perlica")
-        self.install_copy("pelica_b", "perlica")
+    def agentd(self):
+        """(the server with "pelica" on screen, the arguments its voice is built from)."""
         self.enterContext(mock.patch.object(voice_provider.paths, "local_support_dir", lambda state_dir: self.dir / "support"))
-        self.enterContext(mock.patch.object(EngineVoice, "probe"))
         with mock.patch.object(AgentdServer, "server_bind"), mock.patch.object(AgentdServer, "server_activate"):
             server = self.server = AgentdServer(("127.0.0.1", 0), "hook-token", support.UI, repository=self.repository,
                                                 character="pelica")
@@ -407,8 +441,34 @@ class SwitchTest(Case):
         server.tts_credentials = {}
         server.breeze_models = server.vram_handoff = None
         server.voice_tuning = VoiceTuning(self.state_dir)
-        args = Namespace(tts_url=None, gsv_server="/opt/gsv_server", gsv_sidecar_python="/opt/python3",
-                         gsv_sidecar_script="/opt/text_sidecar.py", state_dir=str(self.state_dir))
+        args = Namespace(tts_url=None, gsv_server=str(FAKE_SERVER), gsv_sidecar_python=sys.executable,
+                         gsv_sidecar_script=str(FAKE_SIDECAR), state_dir=str(self.state_dir))
+        return server, args
+
+    def test_agentd_starts_a_new_engine_file_only_with_the_voice_plug_in_on_and_her_unmuted(self):
+        self.install_copy("pelica", "perlica")
+        server, args = self.agentd()
+        vars(args).update(character="pelica", voice_provider="gsv_cpp", breeze_server=None, privacy_config=None,
+                          **{f"{service}_{name}": None for service in voice_provider.SERVICES.values()
+                             for name in ("url", "token_file")})
+        server.state_dir, self.base.resume = self.state_dir, lambda: None
+        self.enterContext(mock.patch.object(start_voice, "gsv_base", lambda args: self.base))
+        self.enterContext(mock.patch.object(voice_provider, "gsv_base", lambda args: self.base))
+        self.enterContext(mock.patch.object(voice_provider, "GsvCppProcesses", FakeProcesses))
+        for plugin_on, server.muted, starts in ((False, False, False), (True, True, False), (True, False, True)):
+            with mock.patch.object(start_voice.plugins, "on", return_value=plugin_on):
+                start_voice.start(server, args, None)
+            self.addCleanup(server.voice.close)
+            support.until(self, lambda: server.voice.state().state != "probing")
+            if starts:
+                self.assertIsNotNone(server.voice.processes.wait_for(lambda s: s.state == READY, 60))
+            self.assertEqual((self.state_dir / "gsv_cpp/logs/server.out").exists(), starts, (plugin_on, server.muted))
+
+    def test_two_packages_naming_one_voice_each_speak_with_their_own_clip(self):
+        self.install_copy("pelica", "perlica")
+        self.install_copy("pelica_b", "perlica")
+        self.enterContext(mock.patch.object(EngineVoice, "probe"))
+        server, args = self.agentd()
         server.rebuild_voice = lambda cid: start_voice.use_voice(server, args, cid)
         server.rebuild_voice("pelica")
         awaited, waits = server.voice.processes.awaited, []

@@ -33,10 +33,10 @@ export interface Page<Icon = string, Glyph = string, Clip = string> {
 export const PAGES = {
   home: { name: 'home', icon: 'grid', en: 'Home', order: 5, hotkey: '⌘0', exit: 'watchOut' },
   overview: { name: 'dailyReport', icon: 'sun', en: 'Briefing', order: 10, hotkey: '⌘1', pluginsAny: ['daily_brief'],
-    look: 'path', glyph: 'adventurebook_icon', underTop: true, exit: 'missionOut' },
+    look: 'path', glyph: 'adventurebook_icon', underTop: true },
   chat: { name: 'chat', icon: 'send', en: 'Chat', order: 20, hotkey: '⌘2', pluginsAny: ['light_ai', 'harness_bridge'], lattice: false, exit: 'snsFriendOut' },
   memory: { name: 'memory', icon: 'data', en: 'Memory', order: 30, hotkey: '⌘3', pluginsAny: ['light_ai', 'daily_brief', 'screen_awareness'],
-    look: 'path', glyph: 'narrate', underTop: true, exit: 'prtsOut' },
+    look: 'path', glyph: 'narrate', underTop: true },
   character: { name: 'operator', icon: 'user', en: 'Character', order: 15, hotkey: '⌘4', look: 'stage', glyph: 'charinfo_icon', underTop: true, exit: 'charInfoOut' },
   tasks: { name: 'tasks', icon: 'clock', en: 'Tasks', order: 40, hotkey: '⌘5', pluginsAny: ['personal_agent', 'coding_sessions'], underTop: true },
   features: { name: 'features', icon: 'hand', en: 'Features', order: 75, hotkey: '⌘6', underTop: true },
@@ -51,3 +51,10 @@ type KeyedId = { [K in RouteId]: (typeof PAGES)[K] extends { hotkey: string } ? 
 
 /** The pages with a key of their own, in the keys' order. */
 export const KEYED_PAGES = (Object.keys(PAGES) as RouteId[]).filter((id): id is KeyedId => 'hotkey' in PAGES[id]);
+
+/** The main window's other fixed keys, by their row on 快捷键; `label` is its name's key. */
+export const WINDOW_KEYS = {
+  hk_cmdk: { key: '⌘K', label: 'common:nav.quickSearch' },
+  hk_new: { key: '⌘N', label: 'common:actions.assignTask' },
+  hk_find: { key: '⌘F', label: 'common:actions.findSettings' },
+} as const;

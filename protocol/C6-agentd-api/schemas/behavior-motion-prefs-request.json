@@ -4,31 +4,9 @@
     "character_id": {
       "type": "string"
     },
-    "action_switches": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "boolean"
-      },
-      "maxProperties": 192,
-      "propertyNames": {
-        "minLength": 1,
-        "maxBytes": 128
-      }
-    },
     "motion_overrides": {
       "type": "object",
       "properties": {
-        "chains": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "boolean"
-          },
-          "maxProperties": 512,
-          "propertyNames": {
-            "minLength": 1,
-            "maxBytes": 128
-          }
-        },
         "pools": {
           "type": "object",
           "additionalProperties": {
@@ -77,7 +55,6 @@
         }
       },
       "required": [
-        "chains",
         "pools",
         "blend_in"
       ],
@@ -86,22 +63,13 @@
   },
   "required": [
     "character_id",
-    "action_switches",
     "motion_overrides"
   ],
   "additionalProperties": false,
   "examples": [
     {
       "character_id": "aster",
-      "action_switches": {
-        "touch_tap": false,
-        "react_wave": false,
-        "react_cheer": false
-      },
       "motion_overrides": {
-        "chains": {
-          "shrug": false
-        },
         "pools": {
           "idle.t1": [
             {

@@ -69,6 +69,50 @@
   initial-value: 0deg;
 }
 
+/* Shared animations. A module names one through its variable, since CSS modules rename a bare keyframes name. */
+:root {
+  --fade-in: fade-in;
+  --fade-out: fade-out;
+  --rise-in: rise-in;
+  --wipe-in: wipe-in;
+  --spin: spin;
+  --stripe: stripe;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes wipe-in {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes stripe {
+  to {
+    background-position: 22px 0;
+  }
+}
+
 *,
 *::before,
 *::after {

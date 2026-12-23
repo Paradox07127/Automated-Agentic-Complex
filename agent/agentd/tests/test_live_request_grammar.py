@@ -1,34 +1,11 @@
-"""How the words of a request bound what she may do: saves, looks and presses."""
+"""The few phrases of a request read on this computer: no look at the screen, a take-over, and a form with a private value."""
 from pathlib import Path
 import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from live.desktop import Action, Refused
-from live.intent import no_view
-from brain.request_bounds import forbids_save, forbids_send, needs_save
-from live.steps import ClickSteps
-from test_live_review import view
-
-
-class SaveWords(unittest.TestCase):
-    def test_a_negation_covers_every_effect_listed_after_it(self):
-        for goal in ('Type "Bob" in Name, don\'t send, submit or save', "Don't submit, send, or save it.",
-                     'Type "Bob" in Name, without sending, submitting or saving', '在姓名里输入"Bob"，不要保存、提交或者发送',
-                     "送信も提出も保存もしないで"):
-            with self.subTest(goal=goal):
-                self.assertTrue(forbids_save(goal))
-                self.assertTrue(forbids_send(goal))
-                self.assertFalse(needs_save(goal))
-
-    def test_a_negation_does_not_reach_a_save_outside_its_list(self):
-        for goal in ("Save it, don't send", "Type hello, don't send, save it",
-                     "输入hello，保存，不要发送", "helloと入力して保存して、送信しないで"):
-            with self.subTest(goal=goal):
-                self.assertFalse(forbids_save(goal))
-                self.assertTrue(needs_save(goal))
-                self.assertTrue(forbids_send(goal))
-        self.assertTrue(forbids_save("Capture the screen and don't save"))
+from live.form import Form, parse
+from live.intent import no_view, takes_over
 
 
 class ViewWords(unittest.TestCase):
@@ -46,26 +23,26 @@ class ViewWords(unittest.TestCase):
                 self.assertEqual(no_view(text), not view)
 
 
-class ClickGrammar(unittest.TestCase):
-    def test_a_quote_with_more_words_after_it_and_a_clicking_that_is_no_order_name_no_step(self):
-        for goal, titles in (
-                ("先点保存，然后点击「删除」以外的任何按钮", ("保存", "删除")), ("先点保存，再点击『发送』前面的复选框", ("保存", "发送")),
-                ("点击保存，然后点「付款」左边那个按钮，再点关闭", ("保存", "付款")),
-                ("Click Save, then click 'Delete' ... no wait, click Close", ("Save", "Delete")),
-                ('Click Save, then press "Send" only if I say so, then click Close', ("Save", "Send")),
-                ("Click Save, without clicking Delete, then click Close.", ("Save", "Delete")),
-                ("Click Save, instead of pressing Send, click Close.", ("Save", "Send")),
-                ("Press OK; no clicking Pay; press Done", ("OK", "Pay")),
-                ("Click Save, I keep clicking Pay by mistake, then click Close", ("Save", "Pay"))):
-            page = view((0, "AXWindow", "Setup", ""), *((1, "AXButton", title, "") for title in titles))
-            steps = ClickSteps(goal)
-            named, other = (Action({"action": "press", "element_id": title}, dict(x=20, y=60, width=120, height=24), title)
-                            for title in titles)
-            with self.subTest(goal=goal):
-                steps.check(named, page, None)
-                steps.applied(named, True, True, page)
-                with self.assertRaises(Refused):
-                    steps.check(other, page, dict(verified=True))
+class TakeOver(unittest.TestCase):
+    def test_only_a_line_that_says_nothing_else_takes_over(self):
+        for text in ("我来", "我自己来吧", "剩下的我来", "停，我来操作", "I'll take over", "Let me do it", "自分でやります"):
+            self.assertTrue(takes_over(text), text)
+        for text in ("填好姓名，剩下的我来", "我来看看你点得对不对", "Fill in the name, I'll do the rest", "点击「我来」"):
+            self.assertFalse(takes_over(text), text)
+
+
+class DictatedForm(unittest.TestCase):
+    def test_a_form_is_one_field_one_quoted_value_named_buttons_and_a_final_text(self):
+        for goal, form in (
+                ("在代号填入「BLUE」，点击审核，最后显示「完成」。", Form("代号", "BLUE", ("审核",), "完成")),
+                ("在姓名里填入“小明”，点击「下一步」两次，点击完成，最后显示“好了”", Form("姓名", "小明", ("下一步", "下一步", "完成"), "好了")),
+                ('Fill in the "First name" field with "Al", click Next twice, check the page shows "Ok"',
+                 Form("firstname", "Al", ("Next", "Next"), "Ok")),
+                ("名前に「A」を入力して、確認をクリックして、「完了」と表示される", Form("名前", "A", ("確認",), "完了"))):
+            self.assertEqual(parse(goal), form, goal)
+        for goal in ('Fill Name with "Bob" and save', "把这个表填完", "在代号填入「BLUE」，点击审核，然后告诉我结果",
+                     '在代号填入"B\\"L"，点击审核，最后显示「完成」'):
+            self.assertIsNone(parse(goal), goal)
 
 
 if __name__ == "__main__":

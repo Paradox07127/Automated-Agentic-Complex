@@ -184,7 +184,7 @@
             }
           }
         },
-        "quiet_now": {
+        "dnd": {
           "type": "boolean"
         },
         "meeting": {
@@ -230,7 +230,7 @@
       "required": [
         "enabled",
         "quiet_hours",
-        "quiet_now",
+        "dnd",
         "meeting",
         "focus",
         "typing",
@@ -419,20 +419,14 @@
             "additionalProperties": false
           }
         },
-        "paused_until": {
-          "type": [
-            "string",
-            "null"
-          ]
+        "quiet": {
+          "type": "boolean"
         },
         "quiet_until": {
           "type": [
             "string",
             "null"
           ]
-        },
-        "meeting": {
-          "type": "boolean"
         },
         "off": {
           "type": "boolean"
@@ -445,9 +439,8 @@
         "policy_epoch",
         "pending",
         "recent",
-        "paused_until",
+        "quiet",
         "quiet_until",
-        "meeting",
         "off",
         "updated_at"
       ],
@@ -1772,7 +1765,7 @@
             780
           ]
         ],
-        "quiet_now": false,
+        "dnd": false,
         "meeting": false,
         "focus": false,
         "typing": false,
@@ -1830,9 +1823,8 @@
             "at": "2026-11-03T04:32:36.386-05:00"
           }
         ],
-        "paused_until": null,
+        "quiet": false,
         "quiet_until": null,
-        "meeting": false,
         "off": false,
         "updated_at": "2026-11-03T04:32:36.399-05:00"
       },
@@ -1891,7 +1883,7 @@
               "pricing_unverified": 0,
               "estimated_usd": 0.0
             },
-            "observation_brief": {
+            "worklog_deep": {
               "calls": 1,
               "input_tokens": 0,
               "cache_creation_input_tokens": 0,

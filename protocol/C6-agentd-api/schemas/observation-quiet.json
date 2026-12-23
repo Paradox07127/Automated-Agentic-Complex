@@ -1,6 +1,9 @@
 {
   "type": "object",
   "properties": {
+    "quiet": {
+      "type": "boolean"
+    },
     "quiet_until": {
       "type": [
         "string",
@@ -9,12 +12,14 @@
     }
   },
   "required": [
+    "quiet",
     "quiet_until"
   ],
   "additionalProperties": false,
   "examples": [
     {
-      "quiet_until": null
+      "quiet": true,
+      "quiet_until": "2026-12-20T16:54:52.527-05:00"
     }
   ]
 }

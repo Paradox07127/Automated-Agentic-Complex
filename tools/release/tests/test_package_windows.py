@@ -98,7 +98,7 @@ class PackageWindowsTests(unittest.TestCase):
         for name in ('main.mjs', 'main.mjs.map', 'preload.cjs', 'native/preview.node'):
             (self.electron_dir / 'dist' / name).parent.mkdir(exist_ok=True); (self.electron_dir / 'dist' / name).write_text('shell ' + name, encoding='utf-8')
         # npm ci's velopack, with the native modules of every platform, and its loader.
-        for relative in (*package_windows.VELOPACK_SDK_FILES, 'node_modules/velopack/lib/index.d.ts',
+        for relative in (*package_windows.VELOPACK_SDK_FILES, 'tray/square-normal.png', 'node_modules/velopack/lib/index.d.ts',
                          'node_modules/velopack/lib/native/velopack_nodeffi_osx.node', 'node_modules/esbuild/package.json'):
             (self.electron_dir / relative).parent.mkdir(parents=True, exist_ok=True); (self.electron_dir / relative).write_text('npm ' + relative, encoding='utf-8')
         self.helper = self.root / 'ac-helper.exe'; self.helper.write_text('helper', encoding='utf-8')
@@ -125,7 +125,7 @@ class PackageWindowsTests(unittest.TestCase):
                     helper=self.helper, renderer=self.renderer, fbx_tool=self.fbx_tool, music_tool=self.music_tool,
                     lzfse_lib=self.lzfse_lib, image_lib=self.image_lib, output=self.output,
                     build_version='20261121.1', vpk=self.root / 'vpk/vpk.exe', profile=self.profile,
-                    product_name=None, app_version=None)
+                    product_name=None, app_version=None, commit='c' * 40)
         args.update(changes)
         # The fixture's python.exe cannot run here; this interpreter compiles the zipped stdlib and the site instead.
         zip_stdlib, compile_tree = build_components.zip_stdlib, build_components.compile_tree
@@ -142,7 +142,9 @@ class PackageWindowsTests(unittest.TestCase):
     def test_the_portable_directory_has_the_shell_helper_renderer_and_components_in_place(self):
         props, game_ui = card_table_inputs(self.root)
         (self.renderer / 'efw.pdb').write_bytes(b'pdb')
-        receipt = self.stage(props=props, game_ui=game_ui)
+        receipt = self.stage(props=props, game_ui=game_ui, trial=True)
+        self.assertEqual(json.loads((self.output / 'release-receipt.json').read_text(encoding='utf-8')), receipt)
+        self.assertEqual((receipt['commit'], receipt['publish'], receipt['trial']), ('c' * 40, False, True))
         package = self.output / 'Agentic Complex'
         check_card_table(self, package / 'resources/components', check_downloads(self, self.output, package / 'resources'))
         self.assertEqual(receipt['fuses'], FUSES)

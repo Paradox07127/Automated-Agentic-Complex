@@ -12,7 +12,6 @@
     "playFailed": "播放失败：角色没有确认开始播放。请确认角色已显示在桌面后重试",
     "stopFailed": "停止失败：{{reason}}",
     "previewControlFailed": "预览控制失败：{{reason}}",
-    "unknownReason": "原因未知，请重试；反复出现时复制诊断信息反馈",
     "rosterFailedCached": "读取角色列表失败：角色目录不可用，以下为上次缓存的数据",
     "rosterFailed": "读取角色列表失败：角色目录不可用",
     "importBusy": "导入中…",

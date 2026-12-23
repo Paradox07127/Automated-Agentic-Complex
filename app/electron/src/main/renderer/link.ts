@@ -10,14 +10,15 @@ import {
   companionHello, CURSOR,
   CursorKinematics, decodeLine, type Body, detailOf, encodeLine, type Failure, failureOf, helloFallback, type MotionOverridesReceipt,
   type PointerState, type ReactionTrigger, SPEECH_CANCEL_REASONS, TERMINAL_BEHAVIOR_PHASES,
-  fpsTier, LineFramer, MAX_LINE, type Stats, type UserFps, Watchdog,
+  fpsTier, MAX_LINE, type Stats, type UserFps, Watchdog,
 } from '../../common/c3.ts';
 import { type A2c, type A2cMessage, a2cProblem, type C2a, type C2aMessage, isA2c } from '../../common/c3.generated.ts';
-import { type AppearanceOption, type LayerOption, type ModReceipt, type ModValues, type SwitchReply } from '../../common/looks.ts';
+import { type AppearanceOption, type LayerOption, type ModReceipt, type ModValues } from '../../common/looks.ts';
 import { type ErrorInput, LineLimiter } from '../../common/error-record.ts';
 import type { SurfaceUpdate, SurfaceWindow } from '../../common/surfaces.ts';
 import type { CharacterEvent } from '../../common/switch.ts';
 import type { WindowPose } from '../../common/window-scene.ts';
+import { LineReader } from '../line-reader.ts';
 import { AvatarBody } from './body.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
@@ -26,8 +27,6 @@ export const hostSocketPath = (supportDir: string, uid: number): string => runEn
 /** Passed to the Windows renderer as `--agentic-complex-host-socket`. */
 export const hostPipePath = (supportDir: string): string => runEndpoint(supportDir, 'avatar', 'windows', 0);
 
-/** The character page's preview pipe, which this shell's process `pid` creates (`--agentic-complex-preview-rendezvous`). */
-export const previewPipePath = (supportDir: string, pid: number): string => runEndpoint(supportDir, `preview-${pid}`, 'windows', 0);
 
 export type LinkEvent =
   | { kind: 'hello'; hello: AvatarHello }
@@ -56,7 +55,8 @@ type LayersEvent =
 export interface Remembered {
   hiddenLayers(character: string): string[] | null;
   modSettings(character: string): Record<string, ModValues>;
-  switches(character: string): Record<string, boolean> | null;
+  /** The settings among her motions, `look_cursor` and `drag_sway`; agentd keeps her motions' switches. */
+  switches(): Record<string, boolean>;
 }
 
 /** `code` is the bridge error code. */
@@ -113,7 +113,7 @@ export type CommandResult = { ok: true } | { ok: false; reason: string };
 export type ActionSpeed = C2a['play_action']['speed'];
 /** A message that takes a `req`, without it: command() numbers it. */
 type Command = { [K in keyof C2a]: 'req' extends keyof C2a[K] ? Omit<C2a[K], 'req'> : never }[keyof C2a];
-export interface MotionOverrides { chains: Record<string, boolean>; pools: Record<string, { clip: string; weight: number }[]>;
+export interface MotionOverrides { pools: Record<string, { clip: string; weight: number }[]>;
   blend_in: Record<string, number> }
 /** `capture_looks`' request: each look's appearance of `character` in the package at `package` with its `overlay`, written as a
  *  `width`×`height` PNG to its absolute `file`. */
@@ -182,7 +182,7 @@ export interface LinkOptions {
   touchSettings?(): TouchSettings;
   /** config.json `sound_output_device`; empty: the system's default. */
   soundOutput?(): string;
-  /** Each `set_action_switches` and `set_motion_overrides` written, with the character it is for. */
+  /** Each `set_motion_overrides` written, with the character it is for. */
   onMotionSettings?(character: string): void;
   /** The character when `hello.character` is omitted or empty. */
   defaultCharacter?: () => string | null;
@@ -190,7 +190,6 @@ export interface LinkOptions {
 
 class Connection {
   readonly socket: Socket;
-  readonly framer = new LineFramer();
   hello: AvatarHello | null = null;
   watchdog: Watchdog | null = null;
   /** `heartbeat stale` and `rejected type=…` lines, at most one a minute each. */
@@ -340,8 +339,8 @@ export class HostLink {
   private timedOutCharacter: string | null = null;
   private appearanceRequest: { id: string; timer: ReturnType<typeof setTimeout> } | null = null;
   private layersRequest: { hidden: string[]; timer: ReturnType<typeof setTimeout> } | null = null;
-  /** One entry per `set_action_switches` sent, oldest first; null for one sent on a list. */
-  private switchQueue: ({ resolve(r: SwitchReply): void; reject(e: Error): void } | null)[] = [];
+  /** One entry per `set_action_switches` sent, oldest first; null for one that timed out. */
+  private switchQueue: ({ resolve(): void; reject(e: Error): void } | null)[] = [];
 
   constructor(options: LinkOptions) {
     this.options = options;
@@ -474,30 +473,23 @@ export class HostLink {
     const c = new Connection(socket);
     this.candidate = c;
     this.options.log('avatar connected');
-    socket.on('data', (chunk: Buffer) => this.readable(c, chunk));
+    const reader = new LineReader(MAX_LINE - 1, (line) => this.line(c, line), () => this.close(c, `a line is longer than ${MAX_LINE} bytes`));
+    socket.on('data', (chunk: Buffer) => reader.push(chunk));
     socket.on('drain', () => this.flush(c));
     socket.on('error', (e) => this.close(c, `read: ${e.message}`));
     socket.on('close', () => this.close(c, 'EOF'));
   }
 
-  private readable(c: Connection, chunk: Buffer): void {
-    let lines: string[];
+  private line(c: Connection, line: string): void {
+    if (this.conn !== c && this.candidate !== c) return;
+    const m = decodeLine(line);
+    if (m === null) return;
+    // A message the handler cannot use is dropped, not the link.
     try {
-      lines = c.framer.append(chunk);
+      if (isA2c(m)) this.handle(m, c);
+      else this.rejected(m, a2cProblem(m), c);
     } catch (e) {
-      return this.close(c, errorText(e));
-    }
-    for (const line of lines) {
-      if (this.conn !== c && this.candidate !== c) return;
-      const m = decodeLine(line);
-      if (m === null) continue;
-      // A message the handler cannot use is dropped, not the link.
-      try {
-        if (isA2c(m)) this.handle(m, c);
-        else this.rejected(m, a2cProblem(m), c);
-      } catch (e) {
-        this.options.log(`rejected type=${m.type} why=${errorText(e)}`);
-      }
+      this.options.log(`rejected type=${m.type} why=${errorText(e)}`);
     }
   }
 
@@ -686,9 +678,9 @@ export class HostLink {
   /** One `action_switches` per `set_action_switches`, in order. */
   private handleSwitchReply(m: A2c['action_switches']): void {
     if (this.switchQueue.length === 0) return this.options.log('action_switches without a request');
-    const latest = this.latestActions.get(m.character);
-    if (m.error === undefined && latest) this.latestActions.set(m.character, { ...latest, switches: m.switches });
-    this.switchQueue.shift()?.resolve(body(m));
+    const w = this.switchQueue.shift();
+    if (m.error === undefined) w?.resolve();
+    else w?.reject(new ActionFailure('failed', m.error));
   }
 
   private close(c: Connection, reason: string): void {
@@ -751,7 +743,7 @@ export class HostLink {
       c.watchdog.reset(at);
       return this.options.log(`watchdog clock reset after a main-loop stall of ${gap.toFixed(1)} s`);
     }
-    const verdict = c.watchdog.check(at, this.hidden);
+    const verdict = c.watchdog.check(at);
     if (verdict === null) return;
     if ('log' in verdict) {
       const line = c.lines.pass('stale', 'heartbeat stale 300 ms', Date.now());
@@ -787,7 +779,7 @@ export class HostLink {
     c.out.push({ line, key, bytes });
     c.outBytes += bytes;
     this.flush(c);
-    if (m.type === 'set_action_switches' || m.type === 'set_motion_overrides') this.options.onMotionSettings?.(m.character);
+    if (m.type === 'set_motion_overrides') this.options.onMotionSettings?.(m.character);
     return true;
   }
 
@@ -956,7 +948,7 @@ export class HostLink {
   }
 
   /** Waits while the avatar restarts for her hello, at most LINK_TIMING.relink seconds. */
-  private linked(): Promise<void> {
+  linked(): Promise<void> {
     if (this.connected) return Promise.resolve();
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -980,11 +972,8 @@ export class HostLink {
       else if (m.error === undefined) w.resolve(m);
       else w.reject(new ActionFailure('failed', m.error === 'too_large' ? i18n.t('appMain:link.listTooLong') : i18n.t('appMain:link.notSaved')));
     }
-    // The user's stored table goes out once when her list differs from it.
-    const stored = m.error === undefined ? this.options.remembered?.switches(m.character) : null;
-    if (stored && !sameTable(stored, m.switches) && this.send({ v: 1, type: 'set_action_switches', character: m.character, switches: stored })) {
-      this.switchQueue.push(null);
-    }
+    const stored = m.error === undefined ? this.options.remembered?.switches() : null;
+    if (stored) this.saveSwitches(m.character, stored).catch((e: unknown) => this.options.log(`switches of ${m.character} not sent: ${errorText(e)}`));
   }
 
   /** False while a setlist play's or a chain's `busy` answer is held back: it comes once the play is given up. */
@@ -1185,11 +1174,17 @@ export class HostLink {
     return this.send({ v: 1, type: 'set_layers', hidden });
   }
 
-  /** Sends the character's whole table and returns her `action_switches`, at most LINK_TIMING.reply later. */
-  async saveSwitches(character: string, switches: Record<string, boolean>): Promise<SwitchReply> {
+  /** Sends the character's whole table with `changes`, unless it already has them; ends with her answer, at most LINK_TIMING.reply later. */
+  async saveSwitches(character: string, changes: Record<string, boolean>): Promise<void> {
+    const latest = this.latestActions.get(character);
+    // agentd's table also names chains by their first clip, which are no actions of hers.
+    const mine = latest ? Object.entries(changes).filter(([id]) => Object.hasOwn(latest.switches, id)) : Object.entries(changes);
+    const switches = { ...latest?.switches, ...Object.fromEntries(mine) };
+    if (latest && sameTable(latest.switches, switches)) return;
     if (!this.capabilities.includes('actions') || !this.send({ v: 1, type: 'set_action_switches', character, switches })) throw unsupported();
+    if (latest) this.latestActions.set(character, { ...latest, switches });
     return new Promise((resolve, reject) => {
-      const w = { resolve: (r: SwitchReply) => { clearTimeout(timer); resolve(r); }, reject: (e: Error) => { clearTimeout(timer); reject(e); } };
+      const w = { resolve: () => { clearTimeout(timer); resolve(); }, reject: (e: Error) => { clearTimeout(timer); reject(e); } };
       const timer = this.after(LINK_TIMING.reply, () => {
         // A reply that comes late still takes this place in the queue.
         this.switchQueue[this.switchQueue.indexOf(w)] = null;
@@ -1324,10 +1319,10 @@ export class HostLink {
   }
 
   /** `character`'s whole set; resolves with what she took of it. */
-  async setMotionOverrides(character: string, { chains, pools, blend_in }: MotionOverrides): Promise<MotionOverridesReceipt> {
+  async setMotionOverrides(character: string, { pools, blend_in }: MotionOverrides): Promise<MotionOverridesReceipt> {
     const c = this.listing('actions');
     if (c === null) throw new ActionFailure('failed', i18n.t('appMain:shared.motionsUnsupported'));
-    const m = { v: 1, type: 'set_motion_overrides', character, chains, pools, blend_in } as const;
+    const m = { v: 1, type: 'set_motion_overrides', character, chains: {}, pools, blend_in } as const;
     if (Buffer.byteLength(JSON.stringify({ ...m, req: c.nextReq })) >= MAX_LINE) {
       this.options.log(`set_motion_overrides character=${character} not sent: over ${MAX_LINE} bytes`);
       throw new ActionFailure('failed', i18n.t('appMain:link.overridesTooLarge'));

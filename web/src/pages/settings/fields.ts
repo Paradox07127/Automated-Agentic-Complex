@@ -53,7 +53,6 @@ const MODEL_FIELD: Readonly<Record<string, keyof WireBackendConfig>> = {
   chatModel: 'model',
   think: 'reasoning_effort',
   ctxWindow: 'context_window',
-  maxOut: 'max_output_tokens',
   images: 'supports_images',
   reasoning: 'reasoning',
   piProvider: 'pi_provider',
@@ -66,7 +65,7 @@ export function targetOf(id: string): Target | null {
   return null;
 }
 
-export const KERNEL_LABEL: Readonly<Record<string, string>> = { codex: 'Codex', pi: 'Pi', get acp() { return i18next.t('settings:rows.acpAgent'); }, claude: 'Claude Code' };
+export const KERNEL_LABEL: Readonly<Record<string, string>> = { codex: 'Codex', pi: 'Pi', get acp() { return i18next.t('settings:rows.acpAgent'); }, claude: 'Claude Code', claude_agent_sdk: 'Claude Agent SDK' };
 
 export const RUNSRC: Opt[] = [
   { value: 'bundled', get label() { return i18next.t('settings:fields.runsrc.bundled'); } },
@@ -260,7 +259,6 @@ export function modelVals(w: WireModelSettings): Vals {
     chatModel: cfg?.model ?? '',
     think: cfg?.reasoning_effort ?? '',
     ctxWindow: cfg?.context_window ?? null,
-    maxOut: cfg?.max_output_tokens ?? null,
     images: cfg?.supports_images ?? null,
     reasoning: cfg?.reasoning ?? null,
     piProvider: cfg?.pi_provider ?? '',

@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support
 from infra import plugins
 from live import provider, realtime
-from live.desktop import Refused
+from live.desktop import Refused, View
 from live.session import LiveSessions
 from test_live_session import FakeRouter, arm, opens
 from character.guide import Guide
@@ -175,11 +175,12 @@ class LiveWireTest(unittest.TestCase):
         self.live.frame(1, base64.b64encode(b"image\x01").decode(), 640, 360, 17, dict(x=0, y=20, width=1280, height=720), 1., pid=44)
 
         def acquire(lease):
-            lease.view = dict(target=lease.target, tree="1 button Review", elements=[
+            lease.view = View(target=lease.target, tree="1 button Review", elements=[
                 dict(element_id="1", role="AXButton", enabled=True, actions=["AXPress"],
                      bounds=dict(x=130, y=110, width=68, height=20))])
         with patch("live.turn.Desktop.acquire", acquire), patch("live.turn.Desktop.observe", lambda lease: lease.view), \
-                patch("live.turn.Desktop.perform", return_value=dict(action_id="one", verified=False)) as send, \
+                patch("live.turn.Desktop.perform", autospec=True, side_effect=lambda lease, _: View(
+                    lease.view, action_id="one", verified=False)) as send, \
                 patch.object(realtime, "RESPONSE_LIMIT", .35):
             self.request("text", "act", text="Click Review")
             self.response(1, "pending")
@@ -282,16 +283,12 @@ class LiveWireTest(unittest.TestCase):
             tried.wait(3)
             raise Refused("unavailable")
         with patch("live.turn.Desktop.acquire", refuse):
-            for n, (goal, told) in enumerate((('Fill Item with "BLUE", then click Review. Check the page shows "Ready".', False),
-                                              ("输入「小明」", True)), 1):
-                tried.clear()
-                self.live.frame(n, base64.b64encode(b"image").decode(), 640, 360, 17,
-                                dict(x=0, y=20, width=1280, height=720), 1.0, pid=44)
-                self.assertEqual("明天请假。" in self.ask(goal, f"act{n}", "act"), told)
-                tried.set()
-                self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
-                self.receive("response.cancel")
+            self.live.frame(1, base64.b64encode(b"image").decode(), 640, 360, 17,
+                            dict(x=0, y=20, width=1280, height=720), 1.0, pid=44)
+            self.assertIn("明天请假。", self.ask("输入「小明」", "act1", "act"))
+            tried.set()
+            self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
+            self.receive("response.cancel")
         prompt = self.ask("不要看屏幕，解释什么是复利", "last")
         self.assertIn("(not done)", prompt)
-        for private in ("BLUE", "小明", "Fill Item"):
-            self.assertNotIn(private, prompt)
+        self.assertNotIn("小明", prompt)

@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type Ref, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CharacterEntry } from '../../bridge';
 import { ImportRun } from '../../features/character/ImportRun';
 import type { CharacterProfile } from '../../domain';
 import { Btn, CharacterArt, ContextMenu, Icon, type MenuItem } from '../../ui';
-import { CornerKey, HeadStrip as GameHeadStrip, headState, RoundKey } from '../../ui/game';
+import { HeadStrip as GameHeadStrip, headState, KitGlyph, RoundKey } from '../../ui/game';
 import { useAway } from '../../ui/popup';
 import type { ImportState } from '../../../../protocol/ui-bridge/motion.mts';
 import styles from './HeadStrip.module.css';
@@ -157,5 +157,36 @@ export function CharKeys(p: CharKeysProps) {
         </div>
       )}
     </div>
+  );
+}
+
+function CornerKey({ kind, label, onClick, expanded, ref, ...rest }: {
+  kind: 'list' | 'preview';
+  label: string;
+  onClick: () => void;
+  expanded?: boolean;
+  ref: Ref<HTMLButtonElement>;
+  'data-guide'?: string;
+}) {
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className={styles.corner}
+      data-kind={kind}
+      data-stub="CornerKey"
+      aria-label={label}
+      title={label}
+      aria-haspopup={expanded === undefined ? undefined : 'dialog'}
+      aria-expanded={expanded}
+      onClick={onClick}
+      {...rest}
+    >
+      {kind === 'list' && <span className={styles.face} aria-hidden="true" />}
+      <span className={styles.light} aria-hidden="true" />
+      <span className={styles.ic} aria-hidden="true">
+        {kind === 'list' ? <KitGlyph name="icon_fulllist" size={15} /> : <KitGlyph name="tab_secmenu_icon_01" size={26} />}
+      </span>
+    </button>
   );
 }

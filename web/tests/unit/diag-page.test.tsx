@@ -55,6 +55,18 @@ describe('diag screen recording', () => {
   });
 });
 
+it('names a config.json that could not be read as the cause, and offers its file in place of a restart', async () => {
+  const fake = window.agenticComplex!;
+  const snap = await fake.app.runtime();
+  const down = { ...snap, config_error: 'JSON 无效', agentd_connection: 'offline' as const, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'stopped' as const, pid: null } } };
+  window.agenticComplex = { ...fake, app: { ...fake.app, onRuntime: (cb) => (cb(down), () => {}) }, agentd: { ...fake.agentd, request: () => Promise.reject({ code: 'offline' }) } };
+  mount('tab=overview');
+  const bar = (await screen.findByText(/配置文件读取失败/)).closest<HTMLElement>('[role="alert"]')!;
+  expect(within(bar).getByRole('button', { name: '打开配置文件' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '重启后台服务' })).toBeNull();
+  expect(screen.queryByText('没有响应')).toBeNull();
+});
+
 describe('diag restart', () => {
   /** The shell pushes agentd's process changed so. */
   let agentd: (now: Partial<RuntimeSnapshot['processes']['agentd']>) => void;

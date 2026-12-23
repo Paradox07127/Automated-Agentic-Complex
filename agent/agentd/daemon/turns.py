@@ -32,7 +32,7 @@ LOOK_WAIT = 20.0  # seconds a 「看一下」 line waits for the image descripti
 LOOK_POLL_MIN = 0.005  # seconds
 LOOK_POLL_MAX = 0.05  # seconds
 SIDE_SPEECH_WAIT = 5.0  # seconds a side line's reply waits for the speech before it to end
-PROGRESS_GAP = 0.1  # seconds after the history row's last write that a reply still short of a clause end is written
+PROGRESS_GAP = 1.0  # seconds between two writes of an unfinished reply to its history row
 # how long the host keeps her speaking after a text-only line: ms per shown character, at most ms
 TEXT_HOLD_MS, TEXT_HOLD_MAX_MS = 60, 3000
 OBSERVED = {"ready": "ok", "declined": "ok", "unavailable": "ok", "cancelled": "cancelled", "expired": "expired"}
@@ -83,7 +83,7 @@ class TurnsMixin:
                 command = None
             elif command["action"] == "stop" and not (self.busy() or self._live_lines):
                 command = None
-        if not plugins.on("screen_reading") and (look or look_window or quote):
+        if not plugins.on("screen_reading") and (look or look_window):
             return 409, {"error": "plugin_off", "plugin": "screen_reading"}
         if not plugins.on("personal_agent") and (scope_id or expected_outputs or resume_run_id):
             return 409, {"error": "plugin_off", "plugin": "personal_agent"}
@@ -140,7 +140,7 @@ class TurnsMixin:
                         generation = self._cut("supersede")[1]
                         cancel = self._line_cancel = threading.Event()
                     self.guide.own(cancel)
-                line_id, body, wait, refused = secrets.token_hex(6), {}, None, None
+                line_id, body, wait, refused = secrets.token_hex(6), {"side": side}, None, None
                 cancel.line_id = line_id
                 if scope_warning:
                     body["scope_warning"] = scope_warning
@@ -185,7 +185,7 @@ class TurnsMixin:
                 threading.Thread(target=self._run_character_line,
                                  args=(line_id, text, cancel, generation, wait, refused, source, trace),
                                  kwargs=options, daemon=True).start()
-            # outside _switch_lock: user_now's subscribers claim lines, which take _slot_lock before it
+            # outside _switch_lock: user_now's subscribers claim lines, which takes it
             self.user_now.user_turn(lambda: cancel in self._live_lines)
             return 202, {"line_id": line_id, "generation": generation, "trace_id": trace["trace_id"], **body}
         with self._switch_lock:
@@ -345,7 +345,7 @@ class TurnsMixin:
     def claim_line(self, line_id, text, recheck=None, reason=None, material=None, conversation_id=None,
                    resume_run_id=None, on_voiced=None, scripted=None):
         lane = self._line_lane()
-        with self._slot_lock, self._switch_lock:
+        with self._switch_lock:
             if self._occupied():
                 return False
             if scripted is None and not lane:
@@ -422,14 +422,7 @@ class TurnsMixin:
                 trace['guide_actions'] = list(prepared.guide_actions)
                 speech = self.speech
                 if side and speech is not None:
-                    deadline = time.monotonic() + SIDE_SPEECH_WAIT
-                    step = LOOK_POLL_MIN
-                    while speech.busy() and not self._stale(cancel, generation):
-                        remaining = deadline - time.monotonic()
-                        if remaining <= 0:
-                            break
-                        cancel.wait(min(step, remaining))
-                        step = min(step * 2, LOOK_POLL_MAX)
+                    self._wait_while(speech.busy, cancel, generation, time.monotonic() + SIDE_SPEECH_WAIT)
                 self._run_line(line_id, text, cancel, generation, source, trace,
                                prepared=prepared, recheck=recheck, reason=reason, on_voiced=on_voiced)
             except Exception:
@@ -460,7 +453,7 @@ class TurnsMixin:
                 trace["done"] = True
                 self._unvoiced(trace, line_id, on_voiced)
             finally:
-                self._live_lines.discard(cancel)
+                self._line_over(cancel, trace)
                 self._line_consent.pop(cancel, None)
                 if not privacy_ready:
                     self._line_material.pop(cancel, None)
@@ -470,6 +463,11 @@ class TurnsMixin:
                     self._line_context.pop(cancel, None)
                     self._side_lines.discard(cancel)
                 TURN_TRACE.reset(traced)
+
+    def _line_over(self, cancel, trace):
+        """The final goes out while the line is still live, a stopped one's while its run winds down: this tells its topic is free."""
+        self._live_lines.discard(cancel)
+        self.feed.publish("conversation", {"action": "settled", "conversation_id": trace["conversation_id"]})
 
     def _settle_line_trace(self, trace, state, started, error=None, outcome=None, message=None):
         try:
@@ -510,20 +508,16 @@ class TurnsMixin:
             raise streamed.failure
         return streamed.reply, None
 
+    def _wait_while(self, pending, cancel, generation, deadline):
+        step = LOOK_POLL_MIN
+        while not self._stale(cancel, generation) and (left := deadline - time.monotonic()) > 0 and pending():
+            cancel.wait(min(step, left))
+            step = min(step * 2, LOOK_POLL_MAX)
+
     def _await_look(self, wait, cancel, generation):
         deadline = time.monotonic() + LOOK_WAIT
         while True:
-            step = LOOK_POLL_MIN
-            stale = self._stale(cancel, generation)
-            while not stale:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0 or self.capture.result(wait) != "pending":
-                    break
-                cancel.wait(min(step, remaining))
-                step = min(step * 2, LOOK_POLL_MAX)
-                stale = self._stale(cancel, generation)
-            if stale or time.monotonic() >= deadline:
-                return wait
+            self._wait_while(lambda: self.capture.result(wait) == "pending", cancel, generation, deadline)
             seen = self.capture.observation(wait)
             if self._stale(cancel, generation) or time.monotonic() >= deadline or seen is None \
                     or seen["mode"] != "text" or seen["reason"] not in ("ax_empty", "ax_unavailable"):
@@ -692,7 +686,7 @@ class TurnsMixin:
                 stream = prepared.stream(text, "")
             else:
                 stream = (scripted,)
-            progressed = self.clock()
+            progressed = -PROGRESS_GAP
             try:
                 if self._stale(cancel, generation):
                     cancel.set()
@@ -721,8 +715,8 @@ class TurnsMixin:
                     clauses = splitter.feed(piece[0], at_felt)
                     voice(clauses)  # first: show's cue reads the clauses it cut
                     show(seen)
-                    if clauses or self.clock() - progressed >= PROGRESS_GAP:
-                        progressed = self.clock()
+                    if time.monotonic() - progressed >= PROGRESS_GAP:
+                        progressed = time.monotonic()
                         self._record_progress(trace, unsounded("".join(spoken)).strip(), "".join(raw))
             except Exception as e:
                 error = str(e) if isinstance(e, ModelError) else getattr(e, "code", None) or type(e).__name__
@@ -834,7 +828,7 @@ class TurnsMixin:
                     self._unvoiced(trace, line_id, on_voiced)
             finally:
                 if not trace.get("agent_line"):
-                    self._live_lines.discard(cancel)
+                    self._line_over(cancel, trace)
                 self._line_consent.pop(cancel, None)
                 self._line_material.pop(cancel, None)
                 self._context_cut.discard(cancel)
@@ -858,7 +852,7 @@ class TurnsMixin:
                         turn_id=trace["turn_id"], source=source, character_id=character, persona_revision=revision,
                         user_text=_kept(source, text), reply=reply, state=state, started_at=started_at,
                         raw_reply=raw_reply, conversation_id=trace.get("conversation_id"),
-                        resume_run_id=trace.get("resume_run_id"), unfinished=begin)
+                        resume_run_id=trace.get("resume_run_id"), unfinished=begin, quote=trace.get("quote"))
                     if begin:
                         trace["history_event"] = event_id
                 if trace["turn_id"] in self._erased:

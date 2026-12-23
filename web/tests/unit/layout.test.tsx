@@ -1,0 +1,112 @@
+import { QueryClientProvider, QueryObserver } from '@tanstack/react-query';
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider, type AnyRouter, type RouteComponent } from '@tanstack/react-router';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { createFakeBridge } from '../../src/bridge/fake';
+import type { AgentdResponse, DesktopState } from '../../src/bridge/protocol';
+import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
+import { refetchFailedWhenAgentdUp } from '../../src/data/agentdUp';
+import { createQueryClient } from '../../src/data/queryClient';
+import { FeaturesPage } from '../../src/pages/features/Page';
+import { Layout } from '../../src/shell/Layout';
+import { getPlugins } from '../../src/shell/plugins';
+import { stubMatchMedia } from './mediaStub';
+import { pluginsReset } from './plugins';
+
+afterEach(() => {
+  cleanup();
+  pluginsReset();
+  vi.unstubAllGlobals();
+  delete window.agenticComplex;
+});
+
+/** The main window's frame over these pages, by path. */
+function mount(pages: Record<string, RouteComponent>, start: string, client = createQueryClient()): AnyRouter {
+  stubMatchMedia();
+  const root = createRootRoute({ component: Layout });
+  const router = createRouter({
+    routeTree: root.addChildren(Object.entries(pages).map(([path, component]) => createRoute({ getParentRoute: () => root, path, component }))),
+    history: createMemoryHistory({ initialEntries: [start] }),
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+type Reply = AgentdResponse<{ plugins: Record<string, boolean> }>;
+const running = (on: boolean): Reply => ({ status: 200, body: { plugins: { personal_agent: on } } });
+
+it('功能 says that the switches could not be read while agentd runs, 重试 reads them, an older reply does not undo it, and a restarted agentd is asked again', async () => {
+  const bridge = createFakeBridge({ surface: 'main', still: true });
+  window.agenticComplex = bridge;
+  const request = bridge.agentd.request.bind(bridge.agentd);
+  const reads: Array<(r: Reply) => void> = [];
+  vi.spyOn(bridge.agentd, 'request').mockImplementation((method, path, body) =>
+    path === '/capabilities' ? new Promise((resolve) => reads.push(resolve as (r: Reply) => void)) : request(method, path, body));
+  const followers: Array<(s: RuntimeSnapshot) => void> = [];
+  vi.spyOn(bridge.app, 'onRuntime').mockImplementation((f) => (followers.push(f), () => {}));
+  const agentd = (agentd_connection: string, pid: number) =>
+    act(async () => followers.forEach((f) => f({ agentd_connection, processes: { agentd: { state: 'running', pid } }, installs: {} } as unknown as RuntimeSnapshot)));
+  const client = createQueryClient();
+  refetchFailedWhenAgentdUp(client, bridge.app.onRuntime);
+  mount({ '/features': FeaturesPage }, '/features?still=1', client);
+  await screen.findByRole('navigation', { name: '主导航' });
+  const bar = () => screen.queryAllByRole('alert').find((a) => a.textContent?.includes('无法确认功能开关状态'));
+
+  await agentd('offline', 1);
+  await agentd('connected', 2);
+  await act(async () => reads.at(-1)!({ status: 503, body: null }));
+  await waitFor(() => expect(bar()).toBeTruthy());
+  await act(async () => void fireEvent.click(within(bar()!).getByRole('button', { name: '重试' })));
+  await act(async () => reads.at(-1)!(running(true)));
+  await waitFor(() => expect(bar()).toBeUndefined());
+  const asked = reads.length;
+  await act(async () => reads[0]!(running(false)));
+  expect(getPlugins().personal_agent).toBe(true);
+
+  await agentd('offline', 2);
+  await agentd('connected', 3);
+  await waitFor(() => expect(reads.length).toBeGreaterThan(asked));
+  await act(async () => reads.at(-1)!(running(false)));
+  await waitFor(() => expect(getPlugins().personal_agent).toBe(false));
+});
+
+const STATE: DesktopState = {
+  freeRoam: false, quiet: false, quietUntil: null,
+  dock: { open: false, side: 'right', compact: false }, hidden: false, gpuLoad: null, tts: 'ready', character: null, characters: [], hotkeys: {},
+  pips: { voice: 'on' }, plugins: [],
+};
+
+it('reads what agentd recorded again after 免打扰 changed: 流水线 shows it', async () => {
+  const bridge = createFakeBridge({ surface: 'main', still: true });
+  window.agenticComplex = bridge;
+  let send: (s: DesktopState) => void = () => {};
+  vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => {
+    send = cb;
+    return () => {};
+  });
+  const client = createQueryClient();
+  const diag = vi.fn(() => Promise.resolve({}));
+  new QueryObserver(client, { queryKey: ['diag', 'state'], queryFn: diag }).subscribe(() => {});
+  mount({}, '/', client);
+  await screen.findByRole('navigation', { name: '主导航' });
+  await act(async () => send(STATE));
+  const n = diag.mock.calls.length;
+  await act(async () => send({ ...STATE, quiet: true }));
+  await vi.waitFor(() => expect(diag).toHaveBeenCalledTimes(n + 1));
+});
+
+it('a page opened by a key press is named in its heading, which takes the focus, and in the window title', async () => {
+  window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+  const router = mount({ '/home': () => <button type="button" onClick={() => void router.navigate({ to: '/memory' })}>open</button>, '/memory': () => <p>memory</p> }, '/home');
+  const key = await screen.findByRole('button', { name: 'open' });
+  key.focus();
+  fireEvent.click(key);
+  await screen.findByText('memory');
+  const title = screen.getByRole('heading', { level: 1, name: '记忆' });
+  await waitFor(() => expect(document.activeElement).toBe(title));
+  expect(document.title).toBe('记忆 — Agentic Complex');
+});

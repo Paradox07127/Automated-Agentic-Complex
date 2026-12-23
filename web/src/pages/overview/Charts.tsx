@@ -37,7 +37,6 @@ function SrTable({ label, head, rows }: { label: string; head: string[]; rows: A
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
 export interface Span {
-  kind: 'pause' | 'meeting';
   /** Fractions of the day, 0–1. */
   a: number;
   b: number;
@@ -102,7 +101,7 @@ export function HourChart({ hours, stack, band, avg, marks, quiet, label }: Hour
       )}
       <div className={s.band} aria-label={t('stats.quiet.band')} role="img">
         {quiet.map((q) => (
-          <i key={`${q.kind}${q.a}`} className={s.quiet} data-kind={q.kind} style={{ left: `${q.a * 100}%`, width: `${(q.b - q.a) * 100}%` }} />
+          <i key={q.a} className={s.quiet} style={{ left: `${q.a * 100}%`, width: `${(q.b - q.a) * 100}%` }} />
         ))}
       </div>
       <div className={`${s.axis} num`} aria-hidden="true">

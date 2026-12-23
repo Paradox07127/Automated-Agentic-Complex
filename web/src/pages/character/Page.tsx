@@ -2,24 +2,24 @@ import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry } from '../../bridge';
-import type { PackageCleanup } from '../../bridge/character';
+import type { ExportItem, PackageCleanup } from '../../bridge/character';
 import type { CharacterProfile } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { bridgeFailure, CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine } from '../../domain/errorText';
+import { bridgeFailure, CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine, shellReason } from '../../domain/errorText';
 import i18next from '../../i18n';
-import { useDemo } from '../../shell/demo';
 import { EdgeDeco } from '../../shell/EdgeDeco';
 import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
 import { Btn, CharacterArt, Empty, ErrBar, Spinner, Switch } from '../../ui';
 import { BackendDown } from '../../features/fix';
 import { GameSeg, Ground, TrainingRoom } from '../../ui/game';
 import { failure, readRunningTasks } from './api';
-import { shellFailure, sizeText } from './labels';
+import { sizeText } from './labels';
 import { useFeedback, usePageParams, type Toast } from '../../shell/feedback';
 import { navigate } from '../../shell/nav';
 import { MmdPage } from '../mmd/Page';
 import { MotionGraph } from './graph/MotionGraph';
 import { usePackageImport } from './PackageImport';
+import { ExportRows } from './ExportRows';
 import { bytesOf } from './Manage';
 import { isPane, Operator, OperatorSkel } from './Operator';
 import type { SceneReport } from './operatorScene';
@@ -113,7 +113,6 @@ type Outcome = { removed: boolean; reason?: string; danger?: boolean; thrown?: b
 
 export function CharacterPage() {
   const { t } = useTranslation(['character', 'common', 'features', 'motions']);
-  const { state } = useDemo();
   const fb = useFeedback();
   const params = usePageParams();
   const row = params.get('row');
@@ -152,6 +151,10 @@ export function CharacterPage() {
   const name = roster?.find((c) => c.id === cur)?.name ?? '';
   const motions = useQuery({ queryKey: ['character', 'motions', cur], queryFn: () => getBridge().avatar.actions(), enabled: roster != null && host.shown != null });
   const qc = useQueryClient();
+  // 看向鼠标 and 拖动惯性 among her motions are these two settings.
+  useEffect(() => getBridge().settings.onChange(({ ids }) => {
+    if (ids.includes('beh.mouse') || ids.includes('beh.inertia')) void qc.invalidateQueries({ queryKey: ['character', 'motions'] });
+  }), [qc]);
   // What config.json keeps of a character goes with her package.
   const refreshCharacters = () => {
     void qc.invalidateQueries({ queryKey: ['character'] });
@@ -195,21 +198,21 @@ export function CharacterPage() {
   // The same report again keeps the state, so the page and the operator under it do not draw again.
   const onScene = useCallback((s: SceneReport) => setScene((o) => (o.deck === s.deck && o.compact === s.compact ? o : s)), []);
   const disconnected = conn === 'offline' || (cs.error != null && failure(cs.error).kind === 'offline');
-  const stateError = state === 'error' || (cs.isError && !disconnected);
+  const stateError = cs.isError && !disconnected;
   const empty = !noCatalog && list.data?.length === 0;
   const listError = !noCatalog && list.isError;
-  const loading = state === 'loading' || (!noCatalog && list.isPending);
+  const loading = !noCatalog && list.isPending;
   const restart = () =>
     void getBridge()
       .supervisor.restart('avatar')
       .then(
         () => fb.toast(t('page.restarting')),
-        (e: unknown) => fb.toast(t('page.restartFailed', { reason: shellFailure(e) }), { severity: 'danger' }),
+        (e: unknown) => fb.toast(t('page.restartFailed', { reason: shellReason(e) }), { severity: 'danger' }),
       );
   // A package installed over hers keeps her id: what the page read of her is read again, and the operator starts anew.
   const [replaced, setReplaced] = useState(0);
   const [imported, setImported] = useState(0);
-  // The dance page takes the place of 动作编排, whose unsaved edits would go with them.
+  // The dance page takes the place of 动作编排, whose unsaved edits would go with it.
   const leave = (go: () => void) => {
     if (!document.querySelector('[data-motion-graph] [data-unsaved]')) return go();
     fb.ask({ title: t('motions:graph.leave.title'), danger: true, confirmLabel: t('operator.leave.confirm'), onConfirm: go });
@@ -329,18 +332,33 @@ export function CharacterPage() {
       onConfirm: () => void run(),
     });
   };
-  const exportPackage = (c: CharacterProfile) =>
-    void getBridge()
-      .character.exportPackage(c.id)
-      .then(
-        (r) => {
-          if (!r.ok) return r.reason === 'cancelled' ? undefined : fb.toast(t('page.exportFailed', { reason: failureLine({ code: r.reason, detail: r.detail }) }), { severity: 'danger' });
-          fb.toast(t('page.exported', { file: r.file, stripped: r.stripped > 0 ? t('page.stripped', { count: r.stripped }) : '' }));
-        },
-        (e: unknown) => fb.toast(t('page.exportFailed', { reason: opFailure(e) }), { severity: 'danger' }),
-      );
+  const exportPackage = async (c: CharacterProfile) => {
+    const { character } = getBridge();
+    const failed = (reason: string) => fb.toast(t('page.exportFailed', { reason }), { severity: 'danger' });
+    const refused = (r: { reason: string; detail?: string }) => failed(failureLine({ code: r.reason, detail: r.detail }));
+    try {
+      const holds = await character.exportContents(c.id);
+      if (!holds.ok) return refused(holds);
+      const save = async (leftOut: ExportItem[]) => {
+        const r = await character.exportPackage(c.id, leftOut.map(({ kind, id }) => ({ kind, id })));
+        if (r.ok) fb.toast(t(holds.voice ? 'page.exportedNoVoice' : 'page.exported', { file: r.file }));
+        else if (r.reason !== 'cancelled') refused(r);
+      };
+      if (holds.items.length === 0) return await save([]);
+      let leftOut: ExportItem[] = [];
+      fb.ask({
+        title: t('manage.exportOf', { name: c.name }),
+        note: t('page.export.note'),
+        children: <ExportRows items={holds.items} onChange={(x) => (leftOut = x)} />,
+        confirmLabel: t('manage.export'),
+        onConfirm: () => void save(leftOut).catch((e: unknown) => failed(opFailure(e))),
+      });
+    } catch (e) {
+      failed(opFailure(e));
+    }
+  };
   // Her actions are read once she runs; a stopped renderer would leave the list loading.
-  const motionsError = motions.isError ? t(bridgeFailure(motions.error).code === 'not_implemented' ? 'packages.notSupported' : 'features:character.rendererNoResponse')
+  const motionsError = motions.isError ? shellReason(motions.error)
     : offline && motions.data == null ? t('commit.offline') : null;
 
   let body;
@@ -419,14 +437,14 @@ export function CharacterPage() {
           onRebuild={packages.rebuild}
           onRemovePackage={removePackages}
           rereading={rereading}
-          onExportPackage={exportPackage}
+          onExportPackage={(c) => void exportPackage(c)}
           pane={isPane(pane) ? pane : 'overview'}
           motionRow={(pane === 'motion' && row) || undefined}
           personaOpen={params.get('edit')}
           motionView={pane === 'motion' && (view === 'generate' || view === 'switches') ? view : undefined}
           voiceTab={params.get('tab') === 'cfg' || row ? 'cfg' : undefined}
           // agentd's state of the character before a switch is not hers.
-          charState={state !== 'empty' && cs.data?.character_id === cur ? cs.data : null}
+          charState={cs.data?.character_id === cur ? cs.data : null}
           toast={fb.toast}
           ask={fb.ask}
           imported={imported}

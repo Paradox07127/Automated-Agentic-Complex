@@ -1,4 +1,5 @@
 """Runtime settings over HTTP, revoking a folder, and background runs on their own kernel route."""
+import datetime
 import json
 from pathlib import Path
 import tempfile
@@ -165,11 +166,17 @@ class RuntimeRouteTests(unittest.TestCase):
         self.put({'model': 'chosen-model', 'max_budget_usd': 2.5, 'reply_language': 'ja', 'history_retention': '7d',
                   'pi_tool_approval': False})
         self.server.memory.set_setting('observation_brief_settings', json.dumps({'weekly': False, 'minute': 60, 'daily': False}))
+        now = datetime.datetime.fromtimestamp(self.server.clock())
+        minute = now.hour * 60 + now.minute
+        self.server.set_quiet_hours(True, [[(minute - 60) % 1440, (minute + 60) % 1440]])
+        self.server.quiet_tick()
+        self.assertTrue(self.server.observation_paused())
         reset = lambda method: test_route_registry.ProactiveRoutesTest.request(self, method, '/settings/reset', None if method == 'GET' else {})  # noqa: E731
-        changed = {'rows': ['replyLang', 'piApproval', 'archive', 'brief_weekly', 'briefHour']}
+        changed = {'rows': ['quiet_hours', 'replyLang', 'piApproval', 'archive', 'brief_weekly', 'briefHour']}
         self.assertEqual(reset('GET'), (200, changed))
         before = self.controller.settings.snapshot()
         self.assertEqual(reset('POST'), (200, {'rows': []}))
+        self.assertFalse(self.server.observation_paused())  # the quiet hours that turned it on are off
         self.assertEqual(self.controller.settings.snapshot(),
                          {**before, 'reply_language': 'auto', 'history_retention': 'keep', 'pi_tool_approval': True})
         self.controller.settings.save({**before, 'reply_language': 'en'})
@@ -218,7 +225,7 @@ class SemanticRouteTests(unittest.TestCase):
 
         def factory(tools, config, **kwargs):
             configs.append({**config, 'native_tools': kwargs.get('native_tools', True)})
-            return FakeSession(lambda *args: iter([{'type': 'result', 'success': True, 'final_text': '{"ok": true}',
+            return FakeSession(lambda *args: iter([{'type': 'result', 'success': True, 'text': '{"ok": true}',
                                                     'model': 'fixture-model'}]))
         return configs, patch.object(self.c.engine, '_session_factory', side_effect=factory)
 

@@ -3,8 +3,8 @@
 import { oneOf } from './json.ts';
 import type { HelperPort } from './push-to-talk.ts';
 
-/** The helper ends a tap's take after this much silence following speech (mic.start `end_silence_ms`), or after this long
- *  without speech (`no_speech_ms`). */
+/** The helper tells once of this much silence after speech (mic.start `end_silence_ms`), or of this long without speech
+ *  (`no_speech_ms`). */
 const END_SILENCE_MS = 800;
 const NO_SPEECH_MS = 8000;
 
@@ -23,30 +23,31 @@ export interface TakeSink {
   partial?(text: string): void;
   /** The first speech in the take, at most once; `began`: about when, Unix ms. */
   heard?(began: number): void;
-  /** A tap's end by silence, after speech or without any. */
+  /** Silence after speech or without any, only to a take that listens on. */
   silence(heard: boolean): void;
   /** The microphone went. */
   lost(): void;
 }
 
 interface TakeOptions {
+  /** Asked only where the recogniser hears one language. */
   locale(): Promise<string>;
-  /** The helper ends the take on silence. */
-  tap: boolean;
   /** Partial results while the user speaks. */
   preview?: boolean;
   /** False once the take was let go before its microphone opened. */
   wanted?(): boolean;
   /** The system asks for the microphone: this take ends, and another may start meanwhile. */
   prompting?(): void;
-  /** Everything a take needs is there: `mic.start` goes out next. */
-  opening?(): void;
+  /** Everything a take needs is there: `mic.start` goes out once this resolves. */
+  opening?(): Promise<void>;
 }
 
 export interface SpeechModel { bytes: number | null; source: string }
 
 interface RecorderPorts {
   helper: HelperPort;
+  /** The locale of every take, of a recogniser that hears all its languages at once; null hears the one of the take. */
+  locale: string | null;
   /** config.json `mic_device`, a C12 `mic.devices` id; empty records the system's default input. */
   device(): string;
   downloading(): boolean;
@@ -57,7 +58,8 @@ interface RecorderPorts {
   log(line: string): void;
 }
 
-interface Take { session: string; sink: TakeSink; opening: AbortController; open: boolean; said: boolean }
+/** `asked`: mic.start went out. */
+interface Take { session: string; sink: TakeSink; opening: AbortController; asked: boolean; open: boolean; said: boolean }
 
 /** Chinese characters and full-width punctuation. */
 const CHINESE = '[\\u3000-\\u303f\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff\\uff00-\\uffef\\u{20000}-\\u{2ffff}]';
@@ -70,6 +72,9 @@ export const normalizeTranscript = (s: string): string => s.replace(/\p{White_Sp
 const voiceLevel = (rms: number) => (rms > 0 ? Math.min(Math.max((20 * Math.log10(rms) + 50) / 50, 0), 1) : 0);
 
 export class Recorder {
+  /** What keeps the take open: the hot key; a button held down, which may be let go to listen on; or nothing, so the helper's
+   *  silence ends it. */
+  keep: 'key' | 'button' | 'listening' = 'key';
   /** The helper's last `microphone` grant. */
   mic: unknown = null;
   /** The locale whose model the helper said is there. */
@@ -105,14 +110,14 @@ export class Recorder {
       t.said = true;
       t.sink.heard?.((data.began_at as number) * 1000);
     // The first speech may come while the helper's `heard` false is on its way.
-    } else if (name === 'mic.silence') t.sink.silence(data.heard as boolean || t.said);
+    } else if (name === 'mic.silence' && this.keep === 'listening') t.sink.silence(data.heard as boolean || t.said);
     else if (name === 'mic.lost') t.sink.lost();
   }
 
   /** Null once the microphone is open. */
   async start(sink: TakeSink, o: TakeOptions): Promise<StartFailure | null> {
     if (this.take !== null) return 'mic_busy';
-    const t: Take = { session: `take-${++this.sessions}`, sink, opening: new AbortController(), open: false, said: false };
+    const t: Take = { session: `take-${++this.sessions}`, sink, opening: new AbortController(), asked: false, open: false, said: false };
     this.set(t);
     const why = await this.open(t, o);
     if (why !== null) {
@@ -148,7 +153,7 @@ export class Recorder {
       if (this.mic !== 'granted') return 'permission_denied';
     }
     if (this.ports.downloading()) return 'model_downloading';
-    const [locale, inputs] = await Promise.all([o.locale(), o.opening && helper.request('mic.devices')]);
+    const [locale, inputs] = await Promise.all([this.ports.locale ?? o.locale(), o.opening && helper.request('mic.devices')]);
     if (gone()) return 'cancelled';
     if (this.readyLocale !== locale) {
       const why = await this.model(t, locale);
@@ -156,10 +161,12 @@ export class Recorder {
       if (gone()) return 'cancelled';
     }
     if (inputs?.ok && inputs.result.devices.length === 0) return this.failed('mic.devices', 'no_audio_device');
-    o.opening?.();
+    await o.opening?.();
+    if (gone()) return 'cancelled';
+    t.asked = true;
     const device = this.ports.device();
     const reply = await helper.request('mic.start', { session: t.session, locale, ...(t.sink.level && { level_events: true }),
-      ...(o.preview && { live_preview: true }), ...(device && { device }), ...(o.tap && { end_silence_ms: END_SILENCE_MS, no_speech_ms: NO_SPEECH_MS }) },
+      ...(o.preview && { live_preview: true }), ...(device && { device }), ...(this.keep !== 'key' && { end_silence_ms: END_SILENCE_MS, no_speech_ms: NO_SPEECH_MS }) },
     t.opening.signal);
     if (reply.ok) return null;
     if (reply.error.code !== 'model_missing') return this.failed('mic.start', reply.error.code);
@@ -188,6 +195,16 @@ export class Recorder {
     this.ports.log(`VOICE failed ${op} ${code}`);
     if (code === 'permission_denied') this.mic = 'denied';
     return oneOf(HELPER_CODES, code) ? code : 'failed';
+  }
+
+  /** `on` keeps what is said from now on out of a take whose microphone still opens: mic.start answers only once the
+   *  recogniser is there, seconds after the input opened. */
+  pause(on: boolean): void {
+    const t = this.take;
+    if (t === null || !t.asked || t.open) return;
+    void this.ports.helper.request('mic.pause', { session: t.session, on }).then((reply) => {
+      if (!reply.ok) this.ports.log(`VOICE failed mic.pause ${reply.error.code}`);
+    });
   }
 
   /** Ends the open take with its words. */

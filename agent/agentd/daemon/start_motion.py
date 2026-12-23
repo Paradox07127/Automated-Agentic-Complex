@@ -78,6 +78,7 @@ def start(server, args, motion_settings, mocap_settings):
                               lambda: server.characters.package(server.character), state_dir / "motion-cache",
                               offer=server.spatial.offer, stage=lambda: server.spatial.motion_stage(), trace=server._trace,
                               generation=server.spatial.generation,
+                              titles=lambda: server.characters.motion_titles(server.character),
                               client=server.vram_handoff,
                               service_url=args.motion_url if generation else None)
     server.spatial.asked_acting = server.motion.acting
@@ -88,8 +89,7 @@ def start(server, args, motion_settings, mocap_settings):
                                                   lambda: server.user_now.snapshot()["stage"])
     server.component_store = ComponentStore(
         args.component_store or paths.local_support_dir(state_dir) / "components",
-        on_end=lambda id, changed, running: server.feed.publish("components_changed",
-                                                                {"id": id, "changed": changed, "running": running}))
+        on_end=lambda id, changed: server.feed.publish("components_changed", {"id": id, "changed": changed}))
     server.mocap = MocapService(mocap_settings,
                                 lambda: server.characters.package(server.character), state_dir / "mocap-cache",
                                 state_dir / "motion-cache",

@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 const STATE: DesktopState = {
-  freeRoam: false, quietUntil: null, dock: { open: false, side: 'right', compact: false },
+  freeRoam: false, quiet: false, quietUntil: null, dock: { open: false, side: 'right', compact: false },
   hidden: false, gpuLoad: null, tts: 'ready', character: { id: 'voice_a', name: '示例甲' }, characters: [], hotkeys: {},
   pips: { voice: 'on' },
   plugins: ['light_ai', 'dance'],
@@ -101,13 +101,28 @@ describe('her wheel', () => {
     screen.getByRole('menuitem', { name: '1 舞蹈' });
   });
 
-  it('a level opened by a click takes the number keys', async () => {
-    const { action } = await wheelOn({ capture: true });
-    // As the browser does: a press on what takes no focus puts it on the page unless the press was taken.
-    await flush(async () => void (fireEvent.pointerDown(window, { button: 0, clientX: 100, clientY: 0 }) && (document.activeElement as HTMLElement).blur()));
+  it('takes its keys with the focus on the page: a number in a level opened by a click, and Esc', async () => {
+    const { action, close, open } = await wheelOn({ capture: true });
+    const key = (k: string) => flush(async () => {
+      (document.activeElement as HTMLElement).blur();
+      fireEvent.keyDown(document.body, { key: k });
+    });
+    await flush(async () => void fireEvent.pointerDown(window, { button: 0, clientX: 100, clientY: 0 }));
     expect(screen.getByRole('menu').textContent).toContain('镜头');
-    await flush(async () => void fireEvent.keyDown(document.activeElement!, { key: '1' }));
+    await key('1');
     expect(action).toHaveBeenCalled();
+    await open();
+    close.mockClear();
+    await key('Escape');
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('Esc in 自定义时长 goes back to the wheel, which stays', async () => {
+    const { close, press, wheel } = await wheelOn();
+    await press('2', '4');
+    await flush(async () => fireEvent.keyDown(screen.getByRole('spinbutton'), { key: 'Escape' }));
+    expect(wheel()).toBeTruthy();
+    expect(close).not.toHaveBeenCalled();
   });
 
   it('停止 stops what she plays', async () => {
@@ -132,14 +147,10 @@ describe('her wheel', () => {
   it.each<[DesktopState['plugins'], string[]]>([
     [['light_ai', 'dance'], ['1 更多功能']],
     [['dance', 'motion_generation', 'motion_capture', 'card_game', 'screen_live'], ['1 动作生成', '2 视频动捕', '3 打牌', '4 协作', '5 更多功能']],
-  ])('玩法 with %j on lists only that and 更多功能, in developer mode too', async (plugins, slots) => {
-    for (const developer of [false, true]) {
-      localStorage.setItem('ef.devMode', developer ? '1' : '0');
-      const { press } = await wheelOn({ plugins });
-      await press('8');
-      expect(screen.getAllByRole('menuitem').map((s) => s.getAttribute('aria-label'))).toEqual(slots);
-      cleanup();
-    }
+  ])('玩法 with %j on lists only that and 更多功能', async (plugins, slots) => {
+    const { press } = await wheelOn({ plugins });
+    await press('8');
+    expect(screen.getAllByRole('menuitem').map((s) => s.getAttribute('aria-label'))).toEqual(slots);
   });
 
   it('打牌 leaves a game already on the table as it is', async () => {
@@ -150,19 +161,29 @@ describe('her wheel', () => {
     expect(writes(request)).toEqual([]);
   });
 
-  it('结束免打扰 ends quiet and 开会, and says so when observation is still paused', async () => {
-    const { action, request, notice, press } = await wheelOn({ meeting: true, plugins: ['screen_awareness'], pausedUntil: Date.now() + 60_000 });
-    action.mockRejectedValue({ code: 'unconfirmed', detail: 'paused_until' });
+  it('免打扰 starts for a time or until it is ended, and its one key ends either', async () => {
+    const { request, notice, press, push, open } = await wheelOn();
+    await press('2', '1');
+    const [[path, timed]] = writes(request) as [[string, { on: boolean; until: number }]];
+    expect(path).toBe('/observation/quiet');
+    expect(timed.on).toBe(true);
+    expect(timed.until - Date.now() / 1000).toBeCloseTo(30 * 60, -1);
+    await waitFor(() => expect(notice).toHaveBeenLastCalledWith(expect.stringMatching(/^免打扰已开启 │ \d\d:\d\d 恢复$/)));
+    await open();
+    await press('2', '5');
+    expect(writes(request)[1]).toEqual(['/observation/quiet', { on: true }]);
+    await waitFor(() => expect(notice).toHaveBeenLastCalledWith('免打扰已开启 │ 直到你结束'));
+    await push({ ...STATE, quiet: true });
+    await open();
     await press('2');
-    expect(writes(request)).toEqual([['/observation/quiet', { until: null }], ['/observation/meeting', { on: false }]]);
-    expect(action.mock.calls).toEqual([['resumeObservation']]);
-    await waitFor(() => expect(notice).toHaveBeenCalledWith('免打扰未能结束 │ 请重试'));
+    expect(writes(request)[2]).toEqual(['/observation/quiet', { on: false }]);
+    await waitFor(() => expect(notice).toHaveBeenLastCalledWith('免打扰已结束'));
   });
 
   it('a 免打扰 request on its way takes no second one, and its answer does not close a wheel opened since', async () => {
     const { request, notice, close, press, open, wheel } = await wheelOn();
     let answer = () => {};
-    request.mockImplementation(() => new Promise((r) => { answer = () => r({ status: 200, body: { quiet_until: null } } as never); }));
+    request.mockImplementation(() => new Promise((r) => { answer = () => r({ status: 200, body: { quiet: true, quiet_until: null } } as never); }));
     await press('2', '1');
     await open();
     await press('2', '2');
@@ -171,13 +192,6 @@ describe('her wheel', () => {
     await waitFor(() => expect(notice).toHaveBeenCalled());
     expect(close).not.toHaveBeenCalled();
     expect(wheel()).toBeTruthy();
-  });
-
-  it('暂停观察 pauses observation and says when it ends', async () => {
-    const { action, notice, press } = await wheelOn({ plugins: ['screen_awareness'] });
-    await press('2', '6');
-    expect(action.mock.calls).toEqual([['pauseObservation']]);
-    await waitFor(() => expect(notice).toHaveBeenCalledWith(expect.stringMatching(/^已暂停观察 │ \d\d:\d\d 恢复$/)));
   });
 
   it('自定义时长 starts 免打扰 only for whole minutes 1–1440', async () => {

@@ -4,12 +4,9 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import { PushToTalk, type Heard, type VoiceHint, type SharedVoicePress } from '../src/common/push-to-talk.ts';
-import type { FakeAnswer } from './fake-helper.ts';
+import { err, type FakeAnswer, ok } from './fake-helper.ts';
 import { i18n } from '../src/common/i18n.ts';
 import { settle } from './wait.ts';
-
-const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
-const err = (code: string): FakeAnswer => ({ ok: false, error: { code, message: '' } });
 
 /** A hint as a phase; a download has none. */
 function pushToTalkState(hint: VoiceHint | null): { phase: string; text?: string; error?: string } | null {
@@ -25,7 +22,8 @@ function pushToTalkState(hint: VoiceHint | null): { phase: string; text?: string
 }
 
 type Answer = FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer | Promise<FakeAnswer>);
-type AgentdAnswer = { status: number; body: unknown } | (() => { status: number; body: unknown });
+type Reply = { status: number; body: unknown };
+type AgentdAnswer = Reply | (() => Reply | Promise<Reply>);
 
 /** A promise settled from outside, for an answer that comes later. */
 function later<T>() {
@@ -60,6 +58,7 @@ function setup(o: { sharedVoice?: () => SharedVoicePress | null; name?: string; 
     'speech.fetch': (p) => ok({ session: p.session }),
     'mic.devices': ok({ devices: [{ id: 'm1', name: 'Mic', default: true }] }),
     'mic.start': (p) => ok({ session: p.session, locale: 'zh-CN' }),
+    'mic.pause': (p) => ok({ paused: p.on }),
     'mic.stop': (p) => ok({ session: p.session, text: '  明天 下午\n三点 开会 ', duration_ms: 900 }),
     ...o.helper,
   };
@@ -90,7 +89,7 @@ function setup(o: { sharedVoice?: () => SharedVoicePress | null; name?: string; 
       else if (path === '/say') her.push('say');
       headers.push(sent);
       const a = agentd[`${method} ${path}`]!;
-      const r = typeof a === 'function' ? a() : a;
+      const r = typeof a === 'function' ? await a() : a;
       return { status: r.status, body: JSON.stringify(r.body) };
     },
     stopSpeech: (generation) => her.push(generation === undefined ? 'stop' : `stop:${generation}`),
@@ -177,9 +176,9 @@ test('leaving a sharing session, typing or losing the helper discards the held c
   const calls: string[] = [];
   const s = setup({ name: 'right_option', sharedVoice: () => action => calls.push(action) });
   await s.up();
-  s.ptt.talk('start');
+  s.ptt.talk('down', null);
   s.ptt.endSharing();
-  s.ptt.talk('stop');
+  s.ptt.talk('up', null);
   await s.event('ptt.down');
   await s.advance(180);
   await s.event('ptt.typed');
@@ -281,15 +280,85 @@ test('按一下说话: a tap records at once, holds Esc, and silence after speec
   assert.deepEqual([s.escape.calls, s.ptt.held, s.last()], [['hold', 'release'], false, { phase: 'sent', text: '明天下午三点开会' }]);
 });
 
+const fakePage = () => Object.assign(new EventEmitter(), { isDestroyed: () => false });
+
+/** Down and up at once on 说话. */
+function click(s: ReturnType<typeof setup>): void {
+  s.ptt.talk('down', null);
+  s.ptt.talk('up', null);
+}
+
+test('a button on a page let go within 0.3 s listens on: silence, another press or two minutes send what was heard', async () => {
+  const ends: Record<string, (s: ReturnType<typeof setup>, session: unknown) => unknown> = {
+    silence: (s, session) => s.event('mic.silence', { session, heard: true }),
+    'another press': (s) => click(s),
+    'two minutes': (s) => s.advance(120_000),
+  };
+  for (const [why, end] of Object.entries(ends)) {
+    const s = setup();
+    await s.up();
+    click(s);
+    await s.advance(5000);
+    const { session, end_silence_ms: silence } = s.requests.find(([op]) => op === 'mic.start')![1];
+    assert.deepEqual([s.micOpen.size, s.escape.calls, typeof silence], [1, ['hold'], 'number'], why);
+    await end(s, session);
+    await s.settle(20);
+    assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 1, why);
+    assert.deepEqual([s.micOpen.size, s.ptt.held, s.escape.calls], [0, false, ['hold', 'release']], why);
+  }
+});
+
+test('a button held down records through a pause and ends at its release, or after two minutes', async () => {
+  for (const wait of [900, 120_000]) {
+    const s = setup();
+    await s.up();
+    s.ptt.talk('down', null);
+    await s.advance(300);
+    await s.event('mic.silence', { session: s.requests.find(([op]) => op === 'mic.start')![1].session, heard: true });
+    assert.equal(s.micOpen.size, 1);
+    await s.advance(wait);
+    s.ptt.talk('up', null);
+    await s.settle(20);
+    assert.deepEqual([s.posts.filter(([p]) => p === 'POST /say').length, s.micOpen.size, s.escape.calls], [1, 0, []]);
+  }
+});
+
+test('Esc while an input box listens drops the words without an error', async () => {
+  const s = setup();
+  await s.up();
+  const heard = s.ptt.dictate('down', null);
+  void s.ptt.dictate('up', null);
+  await s.advance(2000);
+  s.escape.pressed!();
+  assert.deepEqual(await answered(heard), { text: '' });
+  assert.equal(s.micOpen.size, 0);
+});
+
+test('the collaboration bar\'s own button brings its words to the bar, by the same rule', async () => {
+  const s = setup(), calls: string[] = [], share: SharedVoicePress = (action) => calls.push(action);
+  await s.up();
+  s.ptt.button('down', null, { share });
+  s.ptt.button('up', null, { share });
+  await s.advance(2000);
+  assert.deepEqual(calls, ['start']);
+  s.ptt.button('down', null, { share });
+  s.ptt.button('up', null, { share });
+  s.ptt.button('down', null, { share });
+  await s.advance(900);
+  s.ptt.button('up', null, { share });
+  assert.deepEqual([calls, s.posts], [['start', 'stop', 'start', 'stop'], []]);
+});
+
 const hint = (key: 'tooShort' | 'nothingHeard' | 'notSent' | 'micLost' | 'unavailable' | 'busy' | 'stopped') =>
   i18n.t(`appCommon:pushToTalk.hint.${key}`);
 
 test('a recording ended by anything but the user\'s release closes the microphone at once and sends nothing', async () => {
   type S = ReturnType<typeof setup>;
-  const start = { hold: (s: S) => s.event('ptt.down'), talk: async (s: S) => { s.ptt.talk('start'); }, tap: async (s: S) => s.ptt.tap() };
+  const start = { hold: (s: S) => s.event('ptt.down'), talk: async (s: S) => s.ptt.talk('down', null), tap: async (s: S) => s.ptt.tap(),
+    click: async (s: S) => click(s) };
   const ends: [string, (keyof typeof start)[], (s: S, session: unknown) => unknown, string | null][] = [
-    ['Esc', ['tap'], (s) => s.escape.pressed!(), null],
-    ['no speech', ['tap'], (s, session) => s.event('mic.silence', { session, heard: false }), hint('nothingHeard')],
+    ['Esc', ['tap', 'click'], (s) => s.escape.pressed!(), null],
+    ['no speech', ['tap', 'click'], (s, session) => s.event('mic.silence', { session, heard: false }), hint('nothingHeard')],
     ['microphone gone', ['hold', 'talk', 'tap'], (s, session) => s.event('mic.lost', { session }), hint('micLost')],
     ['voice off', ['hold', 'talk', 'tap'], (s) => s.ptt.agentd(false), null],
   ];
@@ -306,7 +375,7 @@ test('a recording ended by anything but the user\'s release closes the microphon
       assert.deepEqual(s.requests.filter(([op]) => op === 'mic.stop').map(([, p]) => p), [{ session, discard: true }], at);
       assert.deepEqual(s.last(), shown === null ? { phase: 'idle' } : { phase: 'error', error: shown }, at);
       assert.deepEqual([s.micOpen.size, s.ptt.held], [0, false], at);
-      if (way === 'tap') assert.deepEqual(s.escape.calls, ['hold', 'release'], at);
+      if (way === 'tap' || way === 'click') assert.deepEqual(s.escape.calls, ['hold', 'release'], at);
       await s.advance(2000);
       assert.ok(!s.posts.some(([p]) => p === 'POST /say'), at);
     }
@@ -323,12 +392,27 @@ test('a recording ended by anything but the user\'s release closes the microphon
   assert.deepEqual([before.ops().includes('mic.start'), before.last(), before.escape.calls], [false, { phase: 'idle' }, ['hold', 'release']]);
 });
 
-test('a release while the microphone starts stops it once it runs; a press again before that keeps it going', async () => {
+test('the microphone opens once agentd holds her voice, and without its answer after 100 ms', async () => {
+  for (const answers of [true, false]) {
+    const held = later<Reply>();
+    const s = setup({ agentd: { 'POST /speech/hold': () => held.promise } });
+    await s.up();
+    await s.event('ptt.down');
+    await s.advance(99);
+    assert.deepEqual([s.her, s.ops().includes('mic.start')], [['hold'], false]);
+    if (answers) held.resolve({ status: 200, body: {} });
+    await s.advance(answers ? 0 : 1);
+    assert.deepEqual([s.her, s.ops().includes('mic.start')], [answers ? ['hold', 'stop'] : ['hold'], true]);
+  }
+});
+
+test('a release while the microphone starts records nothing more and stops it once it runs; a press again before that keeps it going', async () => {
   let started = later<FakeAnswer>();
   const s = setup({ helper: { 'mic.start': () => started.promise } });
   await s.up();
   await s.hold(500);
-  assert.ok(!s.ops().includes('mic.stop'));
+  const { session } = s.requests.find(([op]) => op === 'mic.start')![1];
+  assert.deepEqual(s.requests.at(-1), ['mic.pause', { session, on: true }]);
   started.resolve(ok({ session: 's', locale: 'zh-CN' }));
   await s.settle(20);
   assert.ok(s.ops().includes('mic.stop'), 'stopped as soon as it started');
@@ -342,6 +426,7 @@ test('a release while the microphone starts stops it once it runs; a press again
   started.resolve(ok({ session: 's', locale: 'zh-CN' }));
   await again.settle(20);
   assert.ok(!again.ops().includes('mic.stop'), 'held again');
+  assert.deepEqual(again.requests.filter(([op]) => op === 'mic.pause').map(([, p]) => p.on), [true, false]);
   assert.equal(again.last()?.phase, 'listening');
 });
 
@@ -350,7 +435,7 @@ test('a helper that exits while recording ends it: nothing sent, the hint says s
     const s = setup({ helper: { 'mic.stop': err('helper_exited') } });
     await s.up();
     if (way === 'hold') await s.event('ptt.down');
-    else if (way === 'talk') s.ptt.talk('start');
+    else if (way === 'talk') s.ptt.talk('down', null);
     else s.ptt.tap();
     await s.advance(800);
     s.ptt.helper(false);
@@ -532,17 +617,17 @@ test('a press whose page closes, loads again or crashes ends as cancelled: the m
       const opening = later<FakeAnswer>(), at = `${way}: ${name}, microphone ${opened ? 'open' : 'starting'}`;
       const s = setup(opened ? {} : { helper: { 'mic.start': () => opening.promise } });
       await s.up();
-      const page = Object.assign(new EventEmitter(), { isDestroyed: () => false });
-      const heard = way === 'dictate' ? s.ptt.dictate(page) : null;
-      if (way === 'talk') s.ptt.talk('start', page);
+      const page = fakePage();
+      const heard = way === 'dictate' ? s.ptt.dictate('down', page) : null;
+      if (way === 'talk') s.ptt.talk('down', page);
       await s.advance(900);
       page.emit(name, ...args);
       opening.resolve(ok({ session: 'ptt-1', locale: 'zh-CN' }));
       await s.settle(20);
       assert.deepEqual([s.micOpen.size, s.ptt.held], [0, false], at);
       if (heard) assert.deepEqual(await answered(heard), { why: hint('stopped') }, at);
-      s.ptt.talk('stop');
-      s.ptt.endDictation();
+      s.ptt.talk('up', page);
+      void s.ptt.dictate('up', page);
       await s.advance(900);
       assert.ok(!s.posts.some(([q]) => q === 'POST /say'), at);
     }
@@ -612,9 +697,9 @@ test('the microphone inside an input box answers the box once, with the words or
     const s = setup({ helper, sharedVoice: () => () => assert.fail('taken by the collaboration bar'), frontWindow: () => assert.fail('read the window in front') });
     const at = JSON.stringify(helper).slice(0, 90);
     await s.up();
-    const heard = s.ptt.dictate(null);
+    const heard = s.ptt.dictate('down', null);
     await s.advance(900);
-    s.ptt.endDictation();
+    void s.ptt.dictate('up', null);
     await s.advance(900);
     assert.deepEqual([await answered(heard), s.hints.filter((h) => h !== null)], [answer, cards], at);
     assert.deepEqual([s.micOpen.size, s.ptt.speaking, s.posts.some(([p]) => p === 'POST /say')], [0, false, false], at);
@@ -622,23 +707,31 @@ test('the microphone inside an input box answers the box once, with the words or
 });
 
 test('a dictation neither ends another recording nor is ended by the hover button', async () => {
-  const s = setup();
+  const s = setup(), box = fakePage(), dock = fakePage();
   await s.up();
   await s.event('ptt.down');
-  assert.deepEqual(await answered(s.ptt.dictate(null)), { why: hint('busy') });
-  s.ptt.endDictation();
+  assert.deepEqual(await answered(s.ptt.dictate('down', box)), { why: hint('busy') });
+  void s.ptt.dictate('up', box);
   await s.advance(900);
   assert.equal(s.micOpen.size, 1);
   await s.event('ptt.up');
   assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 1);
   await s.settle(20);
-  const heard = s.ptt.dictate(null);
+  const heard = s.ptt.dictate('down', box);
   await s.advance(900);
-  s.ptt.talk('start');
-  s.ptt.talk('stop');
+  s.ptt.talk('down', dock);
+  s.ptt.talk('up', dock);
   assert.equal(await answered(heard), 'pending');
-  s.ptt.endDictation();
+  void s.ptt.dictate('up', box);
   assert.deepEqual(await answered(heard), { text: '明天下午三点开会' });
+});
+
+test('on Windows, whose recogniser hears every language, a press waits for no language and its words are always sent', async () => {
+  const s = setup({ platform: 'windows', locale: () => assert.fail('read the language') });
+  await s.up();
+  s.ptt.refreshLocale();
+  await s.hold(500);
+  assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 1);
 });
 
 test('words heard in a language the press turns out not to be in are not sent', async () => {

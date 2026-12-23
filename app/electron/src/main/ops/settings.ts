@@ -3,14 +3,12 @@ import { existsSync, readdirSync, rmSync, truncateSync, lstatSync } from 'node:f
 import { basename, join, resolve } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import { storedSwitches, withSwitches } from '../../common/looks.ts';
 import { GUIDE_SETTINGS } from '../../common/onboarding.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
 import {
   allowsRightOption, behaviorSwitches, idsOfKeys, isHotkeyRow, parseChanges, planSave, Rejection, ROWS, rowById, schema,
   type SettingValue, settingValues, snapshot, validateHotkey, webHotkey, withSettings,
 } from '../../common/settings.ts';
-import { loadConfig } from '../config.ts';
 import { configStore } from '../config-store.ts';
 import { crashDumps } from '../crash.ts';
 import { logPath, webLogs } from '../log.ts';
@@ -66,7 +64,7 @@ const refusal = (error: string, message?: string): OpAnswer<'settings.save'> => 
 
 export function settingsOps(ctx: OpsContext): PageOps {
   const path = ctx.config.path, platform = ctx.platform;
-  const refused = () => ctx.unregisteredHotkeys?.() ?? {};
+  const refused = () => ctx.unregisteredHotkeys();
   const load = () => {
     try {
       return settingValues(configStore.readStrict(path));
@@ -88,47 +86,31 @@ export function settingsOps(ctx: OpsContext): PageOps {
     };
     switch (effect.kind) {
       case 'revoke': return tell([effect.key], 'POST', '/context/privacy/sync', { revoke: [effect.revoke] });
-      case 'agentdLive': return tell(effect.keys, 'POST', '/settings/changed', { ui_language: ctx.uiLanguage?.() ?? 'zh-Hans' });
+      case 'agentdLive': return tell(effect.keys, 'POST', '/settings/changed', { ui_language: ctx.uiLanguage() });
       case 'stateAffectsBehavior': return tell(['state_affects_behavior'], 'PUT', '/character/state/switch', { affects_behavior: effect.on });
       case 'behaviorSwitches': return tell(effect.keys, 'PUT', '/behavior/switches',
-        behaviorSwitches(configStore.readStrict(path), platform, ctx.dockOpen?.() ?? false, ctx.reducedMotion?.() ?? false));
+        behaviorSwitches(configStore.readStrict(path), platform, ctx.dockOpen(), ctx.reducedMotion()));
       case 'loginItem':
         if (ctx.loginItem.enabled() === null) return [];
         ctx.loginItem.set(effect.on);
         return ctx.loginItem.enabled() === effect.on ? [] : ['launch_at_login'];
-      case 'restartAvatar': ctx.supervisor?.restartAvatar?.(); break;
-      case 'fps': ctx.saved?.fps(); break;
-      case 'hotkeys': for (const [key, name] of effect.saved) ctx.saved?.hotkey(key, name); break;
-      case 'renderLive': ctx.saved?.renderLive?.(effect.keys); break;
-      case 'touch': ctx.saved?.touch?.(); break;
-      case 'actionSwitch': setSwitch(effect.id, effect.on); break;
-      case 'appearance': ctx.saved?.appearance?.(); break;
-      case 'weather': ctx.saved?.weather?.(); break;
-      case 'soundOutput': ctx.saved?.soundOutput?.(); break;
-      case 'language': ctx.saved?.language?.();
+      case 'restartAvatar': ctx.supervisor?.restartAvatar(); break;
+      case 'fps': ctx.saved.fps(); break;
+      case 'hotkeys': for (const [key, name] of effect.saved) ctx.saved.hotkey(key, name); break;
+      case 'renderLive': ctx.saved.renderLive(effect.keys); break;
+      case 'touch': ctx.saved.touch(); break;
+      case 'actionSwitch': {
+        // With no character on the link, her next list brings it.
+        const character = ctx.avatar?.currentCharacter;
+        if (character) ctx.avatar!.saveSwitches(character, { [effect.id]: effect.on }).catch((e: unknown) => ctx.log(`${effect.id} of ${character} not sent: ${errorText(e)}`));
+        break;
+      }
+      case 'appearance': ctx.saved.appearance(); break;
+      case 'weather': ctx.saved.weather(); break;
+      case 'soundOutput': ctx.saved.soundOutput(); break;
+      case 'language': ctx.saved.language();
     }
     return [];
-  };
-  /** The current character's table is stored and sent, the other configured characters' only stored
-   *  (the link sends a stored table when her list comes); a character without one gets one only to turn it off. */
-  const setSwitch = (id: string, on: boolean) => {
-    let characters: string[];
-    try {
-      characters = loadConfig(path, platform).characters.map((c) => c.id);
-    } catch (e) {
-      ctx.log(`${id} save: ${errorText(e)}`);
-      return;
-    }
-    const doc = configStore.readStrict(path), current = ctx.looks ? ctx.avatar?.currentCharacter ?? null : null;
-    const kept = characters.filter((c) => !on || storedSwitches(doc, c) !== null), others = kept.filter((c) => c !== current);
-    if (others.length > 0) {
-      configStore.update(path, (fresh) => others.reduce((d, c) => withSwitches(d, c, { ...storedSwitches(d, c), [id]: on }), fresh));
-    }
-    if (current !== null && kept.includes(current)) {
-      const failed = (why: string) => ctx.log(`${id} save ${current} failed: ${why}`);
-      ctx.looks!.saveSwitches(current, { ...storedSwitches(doc, current), [id]: on }).then((r) => { if (r.error !== undefined) failed(r.error); },
-        (e: unknown) => failed(errorText(e)));
-    }
   };
   let saving: Promise<unknown> = Promise.resolve();
   const write = async (changes: Record<string, SettingValue>): Promise<OpAnswer<'settings.save'>> => {
@@ -161,7 +143,7 @@ export function settingsOps(ctx: OpsContext): PageOps {
     if (turnedOn.length > 0) void askForPluginGrants(ctx, turnedOn.map((k) => k.slice('plugins.'.length)));
     if (danced && plan.write['plugins.dance'] === false) stopDances(ctx);
     const failed = (await Promise.all(plan.effects.map(run))).flat();
-    ctx.settingsChanged?.(Object.keys(plan.write));
+    ctx.settingsChanged(Object.keys(plan.write));
     return { restart: plan.restart, notApplied: idsOfKeys(failed) };
   };
   return {
@@ -175,10 +157,10 @@ export function settingsOps(ctx: OpsContext): PageOps {
         throw new BridgeFailure('failed', i18n.t('appMain:settings.shortcutFailed'));
       }
     },
-    'settings.schema': () => schema(platform, ctx.glassSupported ?? true),
+    'settings.schema': () => schema(platform, ctx.glassSupported),
     'settings.read': () => snapshot(load(), ctx.loginItem.enabled(),
       ctx.avatar ? listed(ctx.avatar).includes('camera_bust') : false, platform,
-      refused(), ctx.glassSupported ?? true, ctx.app.updateChannel, ctx.hotkeyRefusalCodes?.() ?? {}),
+      refused(), ctx.glassSupported, ctx.app.updateChannel, ctx.hotkeyRefusalCodes()),
     'settings.save': ([changes]) => {
       const asked = asObject(changes);
       if (asked === null) throw new BridgeFailure('invalid_args', 'changes must be an object');
@@ -186,13 +168,13 @@ export function settingsOps(ctx: OpsContext): PageOps {
       if (other !== undefined) throw new BridgeFailure('op_not_allowed', `settings.save ${other}`);
       let parsed: Record<string, SettingValue>;
       try {
-        parsed = parseChanges(asked, ctx.log, platform);
+        parsed = parseChanges(asked, platform);
       } catch (e) {
         if (!(e instanceof Rejection)) throw e;
         return refusal('refused', e.message);
       }
       const task = saving.then(() => write(parsed)).then((r) => {
-        if (r.restart === 'backend') ctx.supervisor?.restartSoon(Object.keys(asked).filter((id) => rowById(id)?.restart === 'backend'));
+        if (r.restart === 'backend') ctx.supervisor?.restartSoon(Object.keys(asked).filter((id) => rowById(id)?.restart === 'backend'), ctx.surface === 'onboarding');
         return r;
       });
       // The page gets this save's failure from `task`; the next save waits for it but not on it.
@@ -234,10 +216,9 @@ export function settingsOps(ctx: OpsContext): PageOps {
     'settings.wipeLocalData': async () => {
       const supervisor = ctx.supervisor, kind = supervisor?.state().kind;
       // portInUse: another process holds agentd's port and may be using its state dir; only that one's /reset may clear it.
-      if (supervisor?.whileStopped && supervisor.resetLocalData && kind !== 'running' && kind !== 'portInUse') {
-        const reset = supervisor.resetLocalData;
+      if (supervisor && kind !== 'running' && kind !== 'portInUse') {
         await supervisor.whileStopped(async () => {
-          const result = await reset(), body = asObject(parseJson(result.last));
+          const result = await supervisor.resetLocalData(), body = asObject(parseJson(result.last));
           if (result.status !== 0 || body === null) {
             const cause = result.stderr.trim().split('\n').at(-1);
             throw new BridgeFailure(typeof body?.error === 'string' ? body.error : 'op_failed',

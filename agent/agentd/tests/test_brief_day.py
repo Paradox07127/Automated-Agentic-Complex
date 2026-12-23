@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import json
 from pathlib import Path
 import tempfile
@@ -10,6 +10,7 @@ import support
 from api.handler import Handler
 from character.desk_log import DeskLog
 from infra import plugins
+from infra.localtime import wall
 from infra.store import open_store
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
@@ -17,7 +18,7 @@ from personal.episodes import Episodes
 from personal.history import History
 from personal.memory import Memory
 from sessions.registry import Registry
-from traces.trace_store import TraceStore
+from traces.trace_store import TraceStore, new_trace_id
 
 
 class BriefDayTest(unittest.TestCase):
@@ -37,14 +38,14 @@ class BriefDayTest(unittest.TestCase):
             observation_paused=lambda: False, character_voice_enabled=True, speech=None, character_agent=None, registry=Registry(),
             attention=None, spatial=SimpleNamespace(running=lambda: []),
             history_retention=lambda: None,
-            characters=SimpleNamespace(package=lambda cid: SimpleNamespace(root=root / 'no-package')))
+            characters=SimpleNamespace(package=lambda cid: SimpleNamespace(root=root / 'no-package'), motion_titles=lambda cid: {}))
         self.switches = patch.dict(plugins.resolved, dict.fromkeys(plugins.DEFAULTS, False))
         self.switches.start()
         self.addCleanup(self.switches.stop)
         self.at = self.now
         self.history = History(self.db, clock=lambda: self.at, character_id="birch")
         self.trace = TraceStore(self.db, 1, clock=lambda: self.at, retention=lambda: None)
-        self.server.desk = DeskLog(self.db, clock=lambda: self.at)
+        self.server.trace, self.server.desk = self.trace, DeskLog(self.db, clock=lambda: self.at)
         self.attention = AttentionStore(root / 'attention.sqlite', Blacklist(support.deny_blacklist(root / 'blacklist.json')),
                                         clock=lambda: self.at)
         self.addCleanup(self.attention.close)
@@ -90,6 +91,58 @@ class BriefDayTest(unittest.TestCase):
         self.attention.blacklist.add('title_patterns', 'Bank')
         self.assertEqual(self.brief()['focus']['apps'], [{'name': 'Notes', 'minutes': 1}])
 
+    def test_do_not_disturb_is_one_span_from_its_start_to_its_end(self):
+        plugins.resolved.update(screen_awareness=True)
+        for hours, on, until in ((-1, True, 1), (2, True, None), (3, True, 5), (4, False, None), (6, True, None)):
+            self.at = self.clock(hours)
+            self.trace.emit('quiet.changed', new_trace_id(), attrs={'on': on, 'until': until and wall(self.clock(until))})
+        self.trace.flush()
+        self.assertEqual(self.brief()['focus']['quiet'], [
+            {'start': self.clock(a), 'end': self.clock(b)} for a, b in ((0, 1), (2, 4), (6, 12))])
+
+    def test_an_old_day_lists_each_task_it_counts_on_the_day_it_finished_once(self):
+        plugins.resolved.update(personal_agent=True, coding_sessions=True)
+        self.permissions['agent_sessions'] = True
+        self.now = self.clock(12, day=21)
+
+        def task(ident, day, hour, session=None):
+            self.db.execute("INSERT INTO tasks (task_id,target,cwd,title,mode,state,session_id,created_at,updated_at,result_json)"
+                            " VALUES (?,'character','/w',?,'read_only','succeeded',?,0,?,?)",
+                            (ident, f'任务 {ident}', session, self.now, json.dumps({'run_id': f'run-{ident}'})))
+            self.db.execute("INSERT INTO task_events (task_id,seq,kind,at) VALUES (?,1,'succeeded',?)", (ident, self.clock(hour, day)))
+        for n in range(6):
+            task(f'old{n}', 0, 8 + n)
+        for n in range(60):
+            task(f'new{n}', 20, n / 4)
+        self.db.execute("INSERT INTO personal_deliveries (delivery_id,canonical_task_id,run_id,character_id,generation,state,outcome,"
+                        "verification_source,title,payload,produced_at) VALUES ('d','job:j','run-old0','aster',1,'produced','succeeded',"
+                        "'automatic_checks','周报',?,0)", (json.dumps({'artifacts': [{'path': 'out/周报.xlsx'}]}),))
+        task('coded', 0, 20, session='own:1')
+        for ident in ('own:1', 'own:2'):
+            self.db.execute("INSERT INTO own_sessions (session_id, target, cwd, title, state, started_at, updated_at)"
+                            " VALUES (?, 'codex', '/w', '修测试', 'done', ?, ?)", (ident, self.clock(18), self.clock(19)))
+        body = self.brief()
+        self.assertEqual((body['items']['done']['today'], len(body['done'])), (8, 8))
+        self.assertEqual(body['done'][0], {'id': 'job:j', 'title': '任务 old0', 'at': self.clock(8), 'files': ['周报.xlsx']})
+        self.assertEqual([d['id'] for d in body['done'][-2:]], ['own:2', 'task:coded'])
+        plugins.resolved.update(personal_agent=False, coding_sessions=False)
+        self.assertEqual(self.brief()['done'], [])
+
+    def test_a_topic_on_two_days_counts_only_that_days_turns(self):
+        plugins.resolved.update(light_ai=True)
+        self.server.character = 'birch'
+        turn = dict(source='text', character_id='birch', persona_revision='1', user_text='周报怎么写', reply='好', state='completed')
+        for n, at in enumerate((self.clock(23.9, day=-1), self.clock(9), self.clock(10))):
+            self.history.record(turn_id=f't{n}', started_at=at, **turn)
+        self.history.record(turn_id='going', started_at=self.clock(11), unfinished=True, **turn)
+        [talk] = self.brief()['talks']
+        self.assertEqual((talk['title'], talk['at'], talk['turns']), ('周报怎么写', self.clock(9), 2))
+        self.db.execute('UPDATE conversations SET archived=1')
+        self.assertEqual(self.brief()['talks'], [])
+        self.db.execute('UPDATE conversations SET archived=0')
+        plugins.resolved.update(light_ai=False)
+        self.assertEqual(self.brief()['talks'], [])
+
     def test_an_error_of_a_coding_session_names_no_reason_it_does_not_know(self):
         plugins.resolved.update(coding_sessions=True)
         self.permissions['agent_sessions'] = True
@@ -116,6 +169,15 @@ class BriefDayTest(unittest.TestCase):
         body = self.brief()
         self.assertEqual(body['items']['mask']['today'], 3)
         self.assertEqual(body['masked'], [{'key': 'email', 'count': 2}, {'key': 'key', 'count': 1}])
+
+    def test_a_day_opens_up_to_29_days_back(self):
+        for back, code in ((29, 200), (30, 400)):
+            with self.subTest(back=back):
+                first = self.day - timedelta(days=back)
+                self.handler.path = f'/brief/day?date={first}'
+                self.assertEqual(self.handler._brief_day_get()[0], code)
+                self.handler.path = f'/brief/range?from={first}&to={self.day}'
+                self.assertEqual(self.handler._brief_range_get()[0], code)
 
     def test_without_screen_awareness_the_day_keeps_her_stances_and_clips_and_no_screen_data(self):
         plugins.resolved.update(daily_brief=True)

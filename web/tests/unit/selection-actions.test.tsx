@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { DesktopCommand, SayResult } from '../../src/bridge/protocol';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
+import { dropSayOf } from '../../src/surfaces/desktop/bubble/drop';
 import { stubMatchMedia } from './mediaStub';
 
 stubMatchMedia();
@@ -39,18 +40,24 @@ async function openInput(attached: DesktopCommand) {
   return { say, send, dialog, press, line };
 }
 
+it('a text dropped on her goes out as a quote the user handed over', () => {
+  const said = dropSayOf('translate', 'text', [{ kind: 'text', text: '会议改到周四' }], null);
+  expect(said.quote).toEqual({ text: '会议改到周四', app: null, dropped: true });
+  expect(said.text).not.toContain('会议改到周四');
+});
+
 describe('what 快速输入 opened with', () => {
   it.each([
-    ['解释', '解释这段文字\n\n'],
-    ['翻译', '翻译这段文字：中文译为英文，其他语言译为中文\n\n'],
-    ['改错', '修正这段文字中的错别字与语病，仅返回修改后的文字\n\n'],
-    ['记住', '记住 '],
-  ])('shows the exact text the hot key read; one press on %s sends it', async (action, before) => {
+    ['解释', { text: '解释这段文字', ...QUOTE }],
+    ['翻译', { text: '翻译这段文字：中文译为英文，其他语言译为中文', ...QUOTE }],
+    ['改错', { text: '修正这段文字中的错别字与语病，仅返回修改后的文字', ...QUOTE }],
+    ['记住', { text: `记住 ${SELECTION.text}` }],
+  ])('shows the exact text the hot key read; one press on %s sends it', async (action, sent) => {
     const { say, dialog, press } = await openInput(SELECTION);
     expect(dialog.querySelector('[data-attachment-text]')?.textContent).toBe(SELECTION.text);
     expect(say).not.toHaveBeenCalled();
     await press(action);
-    expect(say).toHaveBeenCalledExactlyOnceWith({ text: before + SELECTION.text, surface: 'quick_input' });
+    expect(say).toHaveBeenCalledExactlyOnceWith({ ...sent, surface: 'quick_input' });
   });
 
   it('提醒 sends once a time is picked', async () => {
@@ -69,7 +76,7 @@ describe('what 快速输入 opened with', () => {
     await press('记住');
     expect(say).toHaveBeenCalledTimes(1);
     await flush(async () => answer({ ok: false, reason: 'agentd' }));
-    within(dialog).getByRole('alert');
+    within(dialog).getByRole('status');
     expect(dialog.querySelector('[data-attachment-text]')?.textContent).toBe(SELECTION.text);
   });
 

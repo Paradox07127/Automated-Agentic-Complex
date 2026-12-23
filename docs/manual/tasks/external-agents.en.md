@@ -37,7 +37,7 @@ When she is in DND, muted, or hidden by you, messages passed on are not spoken. 
 >
 > Window titles can contain file names, email subjects or chat contacts. Once read, they go with that program to its own model.
 
-What is never given out: what you type, the keys you press, and the body text of windows and web pages. Apps and websites on the [Exclude List](../privacy/filters.md) and private windows do not appear either. While observing is paused, nothing can be looked up.
+What is never given out: what you type, the keys you press, and the body text of windows and web pages. Apps and websites on the [Exclude List](../privacy/filters.md) and private windows do not appear either. While DND is on, nothing can be looked up.
 
 If you do not want them to see window titles, turn off [Record Action Timeline](app:features/actions). Everything else still works.
 
@@ -63,9 +63,9 @@ Turn off [External Agent Access](app:features/plugins.external_access). A few se
 
 **It says it cannot connect**: the app must be running, and this switch must be on. Right after you turn it on, wait a few seconds, then restart that agent.
 
-**It says the motion was not done**: she does no motions while she is hidden or in DND, or while you are in a meeting or watching something full screen.
+**It says the motion was not done**: she does no motions while she is hidden, or while you are in a meeting or watching something full screen.
 
-**It says app usage cannot be found**: “Screen Awareness” or “Record Action Timeline” is not on, or observing is paused.
+**It says app usage cannot be found**: “Screen Awareness” or “Record Action Timeline” is not on, or DND is on.
 
 **A suggested memory does not show up**: if you rejected the same content before, it is turned down at once. When “Auto Record” is off, no new ones are taken either.
 

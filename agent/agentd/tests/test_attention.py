@@ -35,7 +35,7 @@ def attention_context(attention):
 
 def beat(ts, front, idle=0.0, mouse=None, **extra):
     return {"ts": ts, "front": front, "mouse": mouse, "idle_s": idle, "locked": False, "asleep": False,
-            "focus_role": None, "secure_input": False, **extra}
+            "secure_input": False, **extra}
 
 
 def raw(ts, kind="value", **extra):
@@ -81,6 +81,24 @@ class AttentionTest(unittest.TestCase):
         self.assertGreater(summary["afk_s"], AFK_AFTER)
         # Once AFK is seen, the time since the last input counts as AFK too.
         self.assertLessEqual(self.items()["Safari"], 21.0)
+
+    def test_a_read_from_any_time_gives_the_spans_that_reach_it(self):
+        rng, spans, at = random.Random(7), [], T0
+        for i in range(120):
+            start = at + rng.choice((0.0, rng.uniform(0, 9000)))
+            length = 30 * 3600.0 if i == 40 else rng.choice((0.0, rng.uniform(0, 4000)))
+            spans.append((start, length, {"app": f"App{i}"}))
+            at = start + length
+        self.store.db.executemany("INSERT INTO events (bucket, start, duration, data) VALUES ('window', ?, ?, ?)",
+                                  [(start, length, json.dumps(data)) for start, length, data in spans])
+        edges = [edge for start, length, _ in spans for edge in (start, start + length, start + length / 2)]
+        for since in edges + [T0 - 10, at + 10]:
+            self.assertEqual([(e["start"], e["duration"], e["data"]) for e in self.store.events("window", since)],
+                             [span for span in spans if span[0] + span[1] >= since])
+            until = since + rng.uniform(0, 40 * 3600)
+            self.assertEqual(self.store._range("window", since, until),
+                             [(max(s, since), min(s + d, until), data) for s, d, data in spans
+                              if s < until and s + d > since])
 
     def test_a_hidden_front_window_and_one_beats_ago_have_no_window_id(self):
         self.store.ingest(beat(T0, CODE))
@@ -358,7 +376,7 @@ class ListsRun:
         world, ts = self.world, time.time()
         for _ in range(7):
             world.now += 1
-            self.post("/context/attention", {"ts": world.now, "idle_s": 0, "front": self.front(window)})
+            self.post("/user/coarse", {"ts": world.now, "idle_s": 0, "window": {"front": self.front(window)}})
         typed, said, shown, page = (marker(world.rng) for _ in range(4))
         self.post("/context/events", {"events": [{"ts": ts, "kind": "value", "app": window["app"],
                                                   "window": window["title"], "url_host": window["url_host"],
@@ -410,7 +428,7 @@ class ListsRun:
         """The segment of now summarized by a model that repeats every marker it reads."""
         def run(instructions, evidence, current):
             text = json.dumps(evidence, ensure_ascii=False)
-            return {"title": "十分钟", "summary": " ".join(MARK.findall(text)), "threads": [], "not_seen": []}
+            return {"title": "十分钟", "summary": " ".join(MARK.findall(text)), "threads": []}
         summarize(self.world.server.timeline, int(time.time() // SEGMENT_S) * SEGMENT_S, run)
         return []
 
@@ -444,7 +462,7 @@ class ListsRun:
         for session in sessions:
             log.assign(session, card)
         today = datetime.fromtimestamp(now).date().isoformat()
-        log.put_day("day", today, {"timezone": "UTC", "headline": f"今天写{mark}", "body": {"projects": [], "open_loops": []},
+        log.put_day("day", today, {"headline": f"今天写{mark}", "body": {"projects": [], "open_loops": []},
                                    "inject": f"写{mark}", "partial": True, "sources": [*sessions, "ses-gone"],
                                    "requires": []})
         window = {"windows": made}

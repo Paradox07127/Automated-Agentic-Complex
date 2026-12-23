@@ -251,6 +251,10 @@
     "reason": "角色没有切换成功",
     "next": "换回之前的角色，或重新导入这个角色包后再切换"
   },
+  "role_not_saved": {
+    "reason": "没能保存所选的角色，这次没有切换",
+    "next": "检查磁盘空间后再试一次"
+  },
   "import_failed": {
     "reason": "角色包没有导入成功",
     "next": "检查文件是否完整后再导入一次；仍失败时打开详情复制诊断信息"
@@ -302,10 +306,6 @@
   "no_disk_space": {
     "reason": "磁盘满了，后台服务启动不了",
     "next": "腾出一些空间，再重启后台服务"
-  },
-  "task_already_accepted": {
-    "reason": "这项任务已被接受，不能再继续",
-    "next": "在对话里把要做的事再说一次"
   },
   "delete_incomplete": {
     "reason": "模型文件没能全部删掉，可能有别的程序正打开着它",
@@ -446,10 +446,6 @@
   "pi_runtime_unavailable": {
     "reason": "内置的对话程序没能启动",
     "next": "在设置的「AI 引擎」页重新检测后再试"
-  },
-  "tool_unavailable": {
-    "reason": "角色想用的工具现在用不了",
-    "next": "再发一次；反复出现时复制诊断信息"
   },
   "unknown_tool": {
     "reason": "角色想用一个不存在的工具",

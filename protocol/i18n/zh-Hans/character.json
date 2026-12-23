@@ -55,7 +55,6 @@
   },
   "settings": {
     "configUnreadable": "设置文件无法读取，可能已损坏或正被其他程序改动。请稍后再改一次；仍不行请在「设置 › 关于」复制诊断信息",
-    "noResponse": "应用设置服务无响应",
     "restart": {
       "none": "立即生效",
       "avatar": "正在重载角色画面",
@@ -381,8 +380,6 @@
       "defaulted": "当前角色包未包含该配置值，已按默认值渲染",
       "unsupported": "当前角色模型不支持该开关"
     },
-    "refused": "角色不接受这项设置（这套外观可能不支持这个组合）",
-    "notSupported": "当前版本暂不支持此功能",
     "group": {
       "clothing": "衣服",
       "accessory": "道具",
@@ -394,26 +391,17 @@
     "fail": "「{{name}}」未能更改：{{reason}}，已还原为「{{value}}」",
     "resetDone": "「{{title}}」已恢复默认",
     "resetFail": "「{{title}}」未能恢复默认：{{reason}}",
-    "retry": "重试",
-    "sync": {
-      "unread": "无法读取已保存的设置（当前只读）",
-      "applying": "正在应用「{{what}}」…",
-      "failed": "上次修改未生效，已恢复原值",
-      "ok": "设置与实时显示一致"
-    },
     "label": "模组设置",
     "resetAll": "全部恢复默认",
     "atDefault": "已是默认",
     "allSwitches": "全部开关",
     "readFailed": "读取模组设置失败：{{error}}",
     "jump": "跳到类别",
-    "keys": {
-      "row": "选行",
-      "value": "换值",
-      "compare": "对比上一值"
-    },
-    "applying": "应用中",
-    "compare": "对比「{{value}}」"
+    "value": {
+      "shown": "显示",
+      "hidden": "隐藏",
+      "option": "选项 {{n}}"
+    }
   },
   "motionTable": {
     "noPlay": "由行为触发 │ 不支持单独预览",
@@ -628,8 +616,15 @@
       "confirm_other": "卸载 {{count}} 个"
     },
     "exportFailed": "导出未完成：{{reason}}",
-    "exported": "已导出到 {{file}}{{stripped}}",
-    "stripped_other": "，本机导入的 {{count}} 套外观未包含在导出文件中",
+    "exported": "已导出到 {{file}}",
+    "exportedNoVoice": "已导出到 {{file}}，不含声线",
+    "export": {
+      "note": "以下是导入的内容，不想导出的可以取消勾选。角色自带的外观和动作都会导出。",
+      "outfit": "外观",
+      "motion": "动作",
+      "dance": "舞蹈",
+      "music": "音乐"
+    },
     "listFailed": "读取角色列表失败：角色目录不可用",
     "listStale": "读取角色列表失败：角色目录不可用，以下为上次缓存的数据",
     "empty": "当前无可用角色",

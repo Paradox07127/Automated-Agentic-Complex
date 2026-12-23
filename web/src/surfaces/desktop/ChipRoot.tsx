@@ -6,12 +6,10 @@ import { watchStack } from '../../bridge/stackWatch';
 import { useBackendRecovering } from '../../data/runtimeSnapshot';
 import { navRoute } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { MoodMark, moodWord } from '../../ui/game/MoodMark';
 import { StatusMark, type MarkShape } from '../../ui/game/StatusMark';
 import { isApprovalCard } from '../../features/approval';
 import { bubbleAlpha } from './bubble/alpha';
-import { doingOf } from './bubble/doing';
-import { liveLabel, quietHeld } from './cmd/actions';
+import { liveLabel } from './cmd/actions';
 import { runCmdAction } from './cmd/ring/run';
 import type { Bar } from './comm/commReducer';
 import { useComm } from './comm/useComm';
@@ -23,7 +21,8 @@ import { useMountedLog } from './hooks/useMountedLog';
 import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
 import { reasonOrOff } from './reason';
-import { columnOf, readPresence, type AmbientMark, type PrimaryMark } from './tags/presence';
+import { MoodMark, moodWord } from './tags/MoodMark';
+import { columnOf, doingOf, type AmbientMark, type PrimaryMark } from './tags/presence';
 import { useRitual, type Ritual } from './tags/useRitual';
 import { TaskTrack, usePlans } from './TaskTrack';
 import styles from './ChipRoot.module.css';
@@ -46,7 +45,7 @@ const placeOf = (a: DesktopAnchor | null) => ({ docked: a?.docked ?? null, tipSi
 const chipState = (s: DesktopState | null) =>
   s && {
     dockOpen: s.dock.open, hidden: s.hidden, gpuLoad: s.gpuLoad, live: s.live, unread: s.unread, bubbleOpacity: s.bubbleOpacity,
-    quietUntil: s.quietUntil, meeting: s.meeting, pausedUntil: s.pausedUntil, plugins: s.plugins, freeRoam: s.freeRoam, framing: s.framing,
+    quiet: s.quiet, freeRoam: s.freeRoam, framing: s.framing,
   };
 
 /** Her main line, as the bubble picks it; an error line counts once the bubble has put it away, and stays until it is seen or a later line of hers works. */
@@ -81,13 +80,12 @@ export function ChipRoot() {
   const anchor = useAnchor(placeOf);
   const state = useDesktopState(chipState);
   const presence = usePresence();
-  const view = readPresence(presence);
-  const recovering = useBackendRecovering(view.offline);
+  const recovering = useBackendRecovering(presence?.offline === true);
   const plugins = usePlugins();
   const plans = usePlans(plugins.personal_agent);
   const bar = useLine(still);
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
-  const ritual = useRitual(view.ritual);
+  const ritual = useRitual(presence?.ritual ?? null);
   const [claimed, setClaimed] = useState<Ritual | null>(null);
 
   // An approval the bubble shows on its paper card is not marked again; a listening voice card and a screen read are.
@@ -98,7 +96,7 @@ export function ChipRoot() {
   useEffect(
     () =>
       watchStack((p) => {
-        setAsking(p.cards.filter((c) => isApprovalCard(c) && !c.collapsed && !c.outcome).length);
+        setAsking(p.cards.filter((c) => isApprovalCard(c) && !c.collapsed).length);
         setListening(p.cards.some((c) => c.kind === 'notice' && c.variant === 'voice' && c.phase === 'listening'));
         const look = p.cards.flatMap((c) => (c.kind === 'notice' && c.variant === 'look' && !lookIds.current.has(c.id) ? [{ id: c.id, title: c.title }] : []))[0];
         if (look) {
@@ -114,13 +112,12 @@ export function ChipRoot() {
   // agentd's clock: its time at the snapshot, plus the local time since it arrived.
   const received = useMemo(() => Date.now(), [presence]);
   const [, tick] = useReducer((n: number) => n + 1, 0);
-  const skew = view.sampledAt != null ? view.sampledAt * 1000 - received : 0;
+  const skew = presence?.sampled_at != null ? presence.sampled_at * 1000 - received : 0;
   const now = Date.now() + skew;
-  const held = quietHeld(state, now);
   const unclaimed = ritual && !(claimed?.kind === ritual.kind && claimed.since === ritual.since) ? ritual : null;
   const live = state?.live;
   const collaboration = live?.on && !state?.hidden ? (live.pending ? 'review' : 'active') : undefined;
-  const column = columnOf(view, bar, now, { collaboration, seen, unread: state?.unread?.count ?? 0, asking, listening, looked: looked != null, ritual: unclaimed, gpuLoad, quiet: held.quiet || held.meeting || held.paused });
+  const column = columnOf(presence, bar, now, { collaboration, seen, unread: state?.unread?.count ?? 0, asking, listening, looked: looked != null, ritual: unclaimed, gpuLoad, quiet: state?.quiet === true });
   const until = column.until;
   useEffect(() => {
     if (until == null || still) return;
@@ -195,14 +192,11 @@ export function ChipRoot() {
   const ambient = (m: AmbientMark): Item => {
     const tasks = () => bridge.window.openMain('/tasks');
     switch (m.kind) {
-      case 'quiet': {
-        const label = held.quiet ? t('chip.quiet') : held.meeting ? t('chip.meeting') : t('chip.observePaused');
-        const tip = held.quiet ? t('chip.quietTip') : held.meeting ? t('chip.meetingTip') : t('chip.observePausedTip');
+      case 'quiet':
         return {
-          key: m.kind, shape: 'quiet', label, tip,
+          key: m.kind, shape: 'quiet', label: t('chip.quiet'), tip: t('chip.quietTip'),
           onClick: () => void runCmdAction({ id: 'quietEnd', label: t('ring.quietEnd') }, state).then((text) => text && bridge.desktop.notice(text)),
         };
-      }
       case 'collaboration': {
         const shape = !live?.receiving ? 'working' : live.phase === 'listening' ? 'listening'
           : live.phase === 'sharing' ? 'watching' : 'working';
@@ -216,7 +210,7 @@ export function ChipRoot() {
       case 'listening':
         return { key: m.kind, shape: 'listening', label: t('common:status.recording'), tip: t('common:status.recording') };
       case 'working': {
-        const label = bar?.phase === 'thinking' || view.role?.state === 'thinking' ? t('common:status.thinking') : t('common:status.working');
+        const label = bar?.phase === 'thinking' || presence?.role?.state === 'thinking' ? t('common:status.thinking') : t('common:status.working');
         return { key: m.kind, shape: 'working', label, tip: doing, onClick: tasks };
       }
       case 'watching':
@@ -271,7 +265,7 @@ export function ChipRoot() {
           ))}
         </div>
       )}
-      {shown && <TaskTrack view={view} on={plugins.personal_agent} plans={plans} />}
+      {shown && <TaskTrack presence={presence} on={plugins.personal_agent} plans={plans} />}
     </div>
   );
 }

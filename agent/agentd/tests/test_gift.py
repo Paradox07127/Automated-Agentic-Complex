@@ -1,6 +1,7 @@
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -9,7 +10,7 @@ from personal.history import History  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.store import open_store  # noqa: E402
 import test_server  # noqa: E402
-from support import serve_in_thread, until  # noqa: E402
+from support import HANG, serve_in_thread, until  # noqa: E402
 
 
 class GiftTest(unittest.TestCase):
@@ -51,6 +52,25 @@ class GiftTest(unittest.TestCase):
             finally:
                 self.server.history = None
                 db.close()
+
+    def test_a_tap_a_gift_and_a_character_switch_at_once_have_one_line_at_a_time(self):
+        self.server.set_character("aster")
+        hold, asked = self.server._switch_lock, threading.Event()
+        self.addCleanup(asked.set)
+        answer = self.server.mouth.stream
+        # No line ends before all three are in; the thanks for a gift that finds her speaking come after that line.
+        self.server.mouth.stream = lambda *args: (chunk for _ in [asked.wait(HANG)] for chunk in answer(*args))
+        calls = (lambda: self.server.tap(), lambda: self.server.gift({}), lambda: self.server.prepare_switch("birch"))
+        with hold:  # all three wait for it, then go together
+            threads = [threading.Thread(target=call, daemon=True) for call in calls]
+            for thread in threads:
+                thread.start()
+        for thread in threads:
+            thread.join(HANG)
+        self.assertFalse(any(thread.is_alive() for thread in threads))
+        self.assertLessEqual(len(self.server._live_lines), 1)
+        asked.set()
+        until(self, lambda: not self.server._live_lines, timeout=HANG)
 
 
 if __name__ == "__main__":

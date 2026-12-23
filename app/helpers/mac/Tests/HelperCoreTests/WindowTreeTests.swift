@@ -23,7 +23,7 @@ final class WindowTreeTests: XCTestCase {
         XCTAssertEqual(partial.text, "on screen")
         XCTAssertTrue(partial.partial)
         let tree = TreeWalk(nodes: [(AXUIElementCreateApplication(1), TreeNode(role: "AXTextArea", partial: true))])
-        XCTAssertEqual(WindowTree.answer(Control.Walked(tree: tree), window: "part", previous: nil)["truncated"] as? Bool, true)
+        XCTAssertEqual(WindowTree.answer(Control.Walked(tree: tree))["truncated"] as? Bool, true)
     }
 
     /// The line and scalar limits and the time cut a window's tree, which then says so.
@@ -44,18 +44,10 @@ final class WindowTreeTests: XCTestCase {
     }
 
     /// Lines a limit or an AX error kept out of a walk were not removed from the window.
-    func testOnlyAWholeTreeOfTheSameWindowIsADiff() {
+    func testATruncatedTreeIsNoDiff() {
         let window = TreeLine(depth: 0, id: 0, head: "window notes.txt", tail: ""), a = TreeLine(depth: 1, id: 1, head: "button A", tail: "")
-        func answer(_ walked: Control.Walked, window: String = "same", previous: String? = nil) -> [String: Any] {
-            WindowTree.answer(walked, window: window, previous: previous)
-        }
-        let first = answer(Control.Walked(tree: TreeWalk(lines: [window, a])))["tree_id"] as? String
-        let whole = Control.Walked(tree: TreeWalk(lines: [window]))
-        XCTAssertEqual(answer(whole, previous: first)["text"] as? String, "-\t1 button A")
-        for (walked, name) in [(Control.Walked(tree: TreeWalk(lines: [window], truncated: true)), "same"),
-                               (Control.Walked(tree: TreeWalk(lines: [window]), uncertain: true), "same"), (whole, "other")] {
-            XCTAssertEqual(answer(walked, window: name, previous: first)["mode"] as? String, "full")
-        }
+        XCTAssertEqual(WindowTree.changes([window], against: [window, a], truncated: false), ["-\t1 button A"])
+        XCTAssertNil(WindowTree.changes([window], against: [window, a], truncated: true))
     }
 
     /// `WindowTree.node` over scripted batched reads, one answer per read in turn (a missing attribute is nil), each with

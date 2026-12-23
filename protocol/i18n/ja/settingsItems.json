@@ -6,6 +6,7 @@
     "launch_at_login": "ログイン時に起動",
     "auto_update_check": "アップデートを自動で確認",
     "update_channel": "更新チャンネル",
+    "dev_mode": "開発者モード",
     "stay_mode": "行動モード",
     "framing": "表示方式",
     "sit_on_windows": "ウィンドウの上に座る",
@@ -283,7 +284,6 @@
     "hotkeyNeedsPermission": "ショートカット「{{keys}}」を使うには、システム設定で「入力監視」を許可する必要があります",
     "loginDev": "Windows のポータブル版と開発ビルドでは、ログイン時の自動起動を設定できません。使うには、インストーラーでインストールしたアプリから開いてください",
     "noBust": "このバージョンのオペレーターは上半身表示に未対応です",
-    "launchKey": "「{{key}}」は起動時の設定です。設定ファイルで変更してください",
     "notHere": "「{{id}}」はここでは変更できません",
     "choices": "選択できる値：{{list}}",
     "choice": "{{value}}（{{label}}）",
@@ -294,7 +294,6 @@
     "proxyRule": "http://、https://、socks5://、socks5h:// のいずれかで始まり、ホストとポートのみを含めてください（認証情報は不可）。空欄でもかまいません",
     "boolRule": "選択できる値：true / false",
     "cannotSet": "「{{label}}」を {{value}} にはできません：{{allowed}}",
-    "palette": "検索",
     "hotkeyTaken": "{{keys}} は「{{other}}」で使用中です"
   }
 }

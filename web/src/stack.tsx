@@ -7,6 +7,7 @@ import { getBridge, loadFakeBridge } from './bridge';
 import { trackKeyboardFocus } from './design/keyboardFocus';
 import { followReducedMotion } from './design/reduceMotion';
 import { LanguageRoot } from './shell/LanguageRoot';
+import { followDevMode } from './shell/devMode';
 import { StackErrorBoundary } from './surfaces/desktop/StackErrorBoundary';
 import { applyInitialTheme } from './shell/useSystemTheme';
 
@@ -20,6 +21,7 @@ if (path !== '/title') getBridge().app.onRuntime((s) => setCharacterGender(s.cha
 applyInitialTheme();
 followReducedMotion();
 trackKeyboardFocus();
+if (path === '/console') void followDevMode();
 
 type RootModule = Promise<{ default: ComponentType }>;
 const ROOTS: Record<string, () => RootModule> = {

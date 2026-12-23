@@ -16,13 +16,13 @@ const OWN = { id: S_C07A, task_id: T2, kind: 'code' as const, own: true, target:
 
 it('one ⏎ approves a role call, never a dangerous one', async () => {
   const onDecide = vi.fn(() => Promise.resolve());
-  const ask = { ...pick(QUESTIONS, Q1), interaction_kind: 'approval' as const, approval_answers: ['allow', 'deny'] as Array<'allow' | 'deny'>, preview_text: '{"tool": "read_file"}' };
+  const ask = { ...pick(QUESTIONS, Q1), interaction_kind: 'approval' as const, approval_answers: ['allow', 'deny'] as Array<'allow' | 'deny'>, preview: { source: 'agentd', title: null, kind: 'other', raw_input: { path: 'plan.md' } } };
   const { container, rerender } = render(<AskPaper item={{ ...ask, id: 'q-danger', dangerous: true }} onDecide={onDecide} />);
   const enter = () => act(async () => void fireEvent.keyDown(container.querySelector('[data-stub="ApprovalCard"]')!, { key: 'Enter' }));
   await enter();
   expect(onDecide).not.toHaveBeenCalled();
   rerender(<AskPaper item={ask} onDecide={onDecide} />);
-  expect(screen.getByText(ask.preview_text)).toBeTruthy();
+  expect(screen.getByText('path：plan.md')).toBeTruthy();
   await enter();
   expect(onDecide).toHaveBeenCalledTimes(1);
 });
@@ -74,7 +74,7 @@ it('恢复至 v1 asks first, then writes that file back once', async () => {
   expect(screen.queryByRole('dialog', { name: /恢复至 v1/ })).toBeNull();
   const v2 = pick(DELIVERIES, DLV_T1_V2);
   const a = v2.artifacts.find((x) => x.name === '2026-W44 周报.md')!;
-  expect(writes()).toEqual([{ method: 'POST', path: '/agent/artifacts/revert', body: { run_id: v2.run_id, path: a.path, expected_version: a.version } }]);
+  expect(writes()).toEqual([{ method: 'POST', path: '/agent/artifacts/revert', body: { run_id: v2.run_id, path: a.path } }]);
   await act(async () => land());
   await screen.findByText(/现为 v3/);
 });

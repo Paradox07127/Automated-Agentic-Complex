@@ -4,9 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
-import { type ChildState, failedState, failureReason, sameState } from '../../common/agentd.ts';
+import { type ChildState, failedState, failureReason, sameState, rendererExit } from '../../common/agentd.ts';
 import { detailOf, type Failure, failureOf } from '../../common/c3.ts';
-import { rendererExit, rendererPreflight } from '../../common/components.ts';
 import { savedCamera } from '../../common/camera-model.ts';
 import type { Config } from '../../common/config.ts';
 import { modArgument, storedModSettings } from '../../common/looks.ts';
@@ -15,7 +14,7 @@ import { current, settingValues } from '../../common/settings.ts';
 import { ChildSupervisor, seconds } from '../agentd/supervisor.ts';
 import { errorLineFailure } from '../child.ts';
 import { recordError } from '../log.ts';
-import { bundledRenderer, rendererExcludesCapture, shellPlatform } from '../platform/index.ts';
+import { bundledRenderer, shellPlatform, traits } from '../platform/index.ts';
 import type { HostLink } from './link.ts';
 import { SETTINGS } from '../../../../../protocol/settings/settings.generated.mts';
 import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
@@ -99,7 +98,7 @@ interface LaunchInput {
   /** `--agentic-complex-placement`'s value; null or absent without a remembered placement. */
   placement?: string | null;
   platform: ShellPlatform;
-  /** The preview addon's `rendezvous()`; absent without the addon or its rendezvous. */
+  /** The macOS preview addon's `rendezvous()`; absent without it. */
   previewRendezvous?: string;
   /** The card table's props package file (index.ts propsFile); null or absent without one. */
   props?: string | null;
@@ -124,7 +123,7 @@ export function rendererArguments(o: LaunchInput): string[] {
   if (settings.battery_low_fps === false) args.push('--agentic-complex-battery-low-fps', '0');
   args.push(...renderArguments(settings, o.captureDir));
   // The renderer excludes itself from capture only when passed 1; unsaved is on, as the settings page shows it.
-  if (rendererExcludesCapture(platform)) args.push('--agentic-complex-hide-on-screen-capture', settings.hide_on_screen_capture !== false ? '1' : '0');
+  if (traits(platform).rendererExcludesCapture) args.push('--agentic-complex-hide-on-screen-capture', settings.hide_on_screen_capture !== false ? '1' : '0');
   args.push(...(config.characters.find((c) => c.id === character)?.avatarArgs ?? []));
   if (o.props) args.push('--agentic-complex-props', o.props);
   if (o.socketPath !== null) args.push('--agentic-complex-host-socket', o.socketPath);
@@ -243,8 +242,6 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
 
   protected startChild(): void {
     if (this.ended || !this.launchable || !this.enabled || this.stopping || this.child) return;
-    const failure = rendererPreflight(this.config);
-    if (failure !== null) return this.setState(failure);
     const character = this.options.character();
     // A text-only character, or none, has nothing to show; stopped hides the loading panel without an error.
     if (character === '' || this.config.characters.find((c) => c.id === character)?.renderEnabled === false) {

@@ -21,7 +21,7 @@ import type { OverlayOptions } from './interactive-overlay.ts';
 import { readGrant } from './ops/permissions.ts';
 import type { AvatarPlacer } from './placement/controller.ts';
 import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
-import { helperYFor, type Overlay, privacyListsTakeDrops } from './platform/index.ts';
+import { type Overlay, privacyListsTakeDrops, traits } from './platform/index.ts';
 import type { LiveStream } from './stream/live.ts';
 import { matchPage } from './stream/page-surface.ts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
@@ -94,7 +94,7 @@ export class Overlays {
         win.setContentProtection(true);
         return win;
       },
-      helper: p.helper, helperY: helperYFor(), mainHeight: () => screen.getPrimaryDisplay().bounds.height,
+      helper: p.helper, helperY: traits().helperY, mainHeight: () => screen.getPrimaryDisplay().bounds.height,
       onGone: (id: string, reason: GoneReason) => tell('gone', { id, reason }, `id=${id} reason=${reason}`),
       onPressed: (id: string) => tell('pressed', { id }, `id=${id}`),
     }));

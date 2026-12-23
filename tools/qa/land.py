@@ -4,9 +4,10 @@
 Usage: land.py [--checkout <worktree>] [--tries N]
 A run rebases its worktree on main unless it holds main already, queues a request in <main checkout>/.local/land-queue/ and waits for the `land` lock.
 The run that gets it stacks up to BATCH requests in .claude/worktrees/land-batch, runs the dev gate there with its output
-in .local/gate-logs/land-<branch>-<time>.log, and on GATE PASS fast-forwards main. A red stack retries its failed suites,
-then bisects prefixes with them; a prefix lands only after a --changed run of its own, and a request is blamed only when
-its base passes the suites it fails.
+in .local/gate-logs/land-<branch>-<time>.log, and on GATE PASS fast-forwards main and refs/endfield/green. That PASS is
+the verdict on the commits; gate_daemon.py, started here when it does not run, checks the whole of main once a night.
+A red stack retries its failed suites, then bisects prefixes with them; a prefix lands only after a --changed run of its
+own, and a request is blamed only when its base passes the suites it fails.
 Exit codes: 0 landed, 1 the request turns the gate red, 2 conflict with main, 3 main moved in each of N rounds, 4 refused
 (stderr says why), 5 main is red on those suites without any request.
 """
@@ -21,7 +22,9 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'platform'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'release'))
 import fifo_lock  # noqa: E402
+from release import GREEN  # noqa: E402
 from gate import is_worktree, load_suites, profile_suites, receipt_path, red_suites  # noqa: E402
 
 # Requests one gate run stacks: each red one in a batch costs about log2(BATCH) more gate runs to find.
@@ -199,7 +202,7 @@ class Batch:
         return placed
 
     def merged(self, tip, old):
-        """Fast-forwards main from old to tip; returns None, 'moved' when main is no longer old, or a refusal."""
+        """Fast-forwards main from old to tip, and green to it; returns None, 'moved' when main is no longer old, or a refusal."""
         if rev(self.main, 'main') != old:
             return 'moved'
         if git(self.main, 'branch', '--show-current').stdout.strip() != 'main':
@@ -210,6 +213,7 @@ class Batch:
                 return 'moved'
             return (f'LAND REFUSED: `git -C {self.main} merge --ff-only {tip}` failed with main unmoved:\n'
                     + merge.stdout + merge.stderr)
+        git(self.main, 'update-ref', GREEN, tip)
         return None
 
     def landed(self, requests, old, tip):
@@ -223,9 +227,8 @@ class Batch:
                                         commits=git(self.main, 'rev-list', f'{base}..{mine}').stdout.split())) + '\n')
         for request in requests:
             base, mine = request['range']
-            wait = (f'next (run_in_background: true): python3 -I tools/qa/gate_daemon.py wait {base[:12]}..{mine[:12]}'
-                    if base != mine else f'{request["branch"]} had no commits over main')
-            self.settle(request, 0, out=f'LANDED {old[:12]}..{tip[:12]}\nlanded as {mine}\n{wait}\n')
+            empty = '' if base != mine else f'{request["branch"]} had no commits over main\n'
+            self.settle(request, 0, out=f'LANDED {old[:12]}..{tip[:12]}\nlanded as {mine}\n{empty}')
 
     def gated(self, sha, step, only=None, *, probe=False):
         self.moved_to(sha)
@@ -460,6 +463,8 @@ def main(argv=None):
         if moved.returncode:
             print(f'LAND note: {worktree} stays on {sha[:12]}; its landed copy is {landed[:12]}: {moved.stderr.strip()}',
                   file=sys.stderr)
+    if done['code'] == 0:
+        subprocess.run([sys.executable, '-I', str(main_checkout / 'tools/qa/gate_daemon.py'), 'ensure'])
     return done['code']
 
 

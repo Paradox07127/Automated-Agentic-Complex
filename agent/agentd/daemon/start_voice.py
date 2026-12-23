@@ -31,6 +31,7 @@ def use_voice(server, args, cid):
                                      models=server.breeze_models, tuning=server.voice_tuning)
         server.voice_kind = kind
         if isinstance(server.voice, EngineVoice) and server.voice.processes is not None:
+            server.voice.speaks = lambda: server.character_voice_enabled and not server.muted
             server.voice.processes.awaited = server.voice_awaited
             server.voice.processes.held = server.voice_unloaded
         relay = server.voice.relay()

@@ -8,7 +8,7 @@ import { FACTS_KEY, type MemoryView } from '../../src/data/memory';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { Task } from '../../src/domain';
 import { pick, TASKS } from '../../src/mock/fixtures';
-import { T1, T3 } from '../../src/mock/fixtures/ids';
+import { T1, T3, T4 } from '../../src/mock/fixtures/ids';
 import { WIRE_FACTS } from '../../src/mock/fixtures/wire/memory';
 import { pluginsBody, STAGED_PLUGIN } from '../../src/mock/plugins';
 import { runtime } from '../../src/mock/runtime';
@@ -77,8 +77,8 @@ it.each<[string, Partial<Task>, string, unknown]>([
 });
 
 it('a stop that did not happen does not read 已停止, and 重试 asks for it again', async () => {
-  await stopTask(t1);
-  expect(lastToast()?.[0]).toBe('当前任务待复核，无法停止');
+  await stopTask(pick(TASKS, T4));
+  expect(lastToast()?.[0]).toBe('该任务已结束，无需停止');
   const spy = serve((m) => (m === 'POST' ? { status: 0, body: null, error: { code: 'offline' } } : null));
   await stopTask({ ...t1, id: T3, job_id: T3.slice(4), status: 'running' });
   expect(lastToast()?.[0]).toBe('停止失败：后台服务未运行');
@@ -160,6 +160,28 @@ it('Enter on the full name of a plug-in action runs it, though the manual has th
   await screen.findByRole('option', { name: /^静音 *礼貌改写/ });
   await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
   expect(posts(spy, `/plugins/${mine.id}/actions/go`)).toHaveLength(1);
+});
+
+it('Enter runs the action picked by arrow even after search hits land above it', async () => {
+  const { agentd, app } = getBridge();
+  const real = agentd.request.bind(agentd);
+  let release = () => {};
+  const gate = new Promise<void>((r) => (release = r));
+  vi.spyOn(agentd, 'request').mockImplementation(async (method, path, body, headers) => {
+    const res = await real(method, path, body, headers);
+    if (method !== 'GET' || !path.startsWith('/agent/tasks')) return res;
+    await gate;
+    const tasks = (res.body as { tasks: Array<{ title: string }> }).tasks;
+    return { ...res, body: { tasks: tasks.map((r) => ({ ...r, title: `快速输入 ${r.title}` })) } };
+  });
+  const quick = vi.spyOn(app, 'openQuickInput').mockResolvedValue(undefined);
+  const { input } = mount('快速输入');
+  fireEvent.keyDown(input, { key: 'ArrowDown' });
+  fireEvent.keyDown(input, { key: 'ArrowUp' });
+  await act(async () => release());
+  await screen.findAllByRole('option', { name: /^快速输入 .*任务/ });
+  await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+  expect(quick).toHaveBeenCalled();
 });
 
 it('Enter that commits an IME candidate runs nothing', async () => {
@@ -257,16 +279,11 @@ it('舞蹈 lists the place she dances once, beside its switch, and a feature\'s 
   expect(labels().filter((l) => /^任务/.test(l))).toHaveLength(1);
 });
 
-it.each([
-  ['quiet time', { quietUntil: Date.now() + 600_000 }],
-  ['a meeting', { meeting: true }],
-  ['a pause of 观察', { pausedUntil: Date.now() + 600_000, plugins: ['screen_awareness'] }],
-] as const)('while %s holds, 免打扰 ends it and resumes 观察, as her wheel does', async (_, held) => {
-  vi.spyOn(getBridge().desktop, 'action').mockRejectedValue({ code: 'not_implemented' });
-  vi.spyOn(getBridge().desktop, 'onState').mockImplementation((cb) => (cb(state(held as Parameters<typeof state>[0])), () => {}));
+it('while 免打扰 is on, its row ends it', async () => {
+  vi.spyOn(getBridge().desktop, 'onState').mockImplementation((cb) => (cb(state({ quiet: true })), () => {}));
   const spy = serve();
   mount('免打扰');
   await choose(/^结束免打扰/);
   await waitFor(() => expect(lastToast()?.[0]).toBe('免打扰已结束'));
-  expect(spy.mock.calls.flatMap(([, p, body]) => (p.startsWith('/observation/') ? [[p, body]] : []))).toEqual([['/observation/quiet', { until: null }], ['/observation/meeting', { on: false }], ['/observation/paused', { minutes: 0 }]]);
+  expect(spy.mock.calls.flatMap(([, p, body]) => (p.startsWith('/observation/') ? [[p, body]] : []))).toEqual([['/observation/quiet', { on: false }]]);
 });

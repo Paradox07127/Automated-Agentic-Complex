@@ -2,7 +2,8 @@
   "type": "object",
   "properties": {
     "ts": {
-      "type": "number"
+      "type": "number",
+      "minimum": 0
     },
     "idle_s": {
       "type": [
@@ -89,10 +90,6 @@
           "type": "number",
           "minimum": 0
         },
-        "pointer_idle_s": {
-          "type": "number",
-          "minimum": 0
-        },
         "keys_10s": {
           "type": "number",
           "minimum": 0
@@ -104,9 +101,91 @@
         "switches_60s": {
           "type": "number",
           "minimum": 0
+        },
+        "scroll_idle_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "click_idle_s": {
+          "type": "number",
+          "minimum": 0
         }
       },
       "required": [],
+      "additionalProperties": false
+    },
+    "window": {
+      "type": "object",
+      "properties": {
+        "front": {
+          "type": "object",
+          "properties": {
+            "url_host": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": []
+        },
+        "mouse": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "url_host": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": []
+            }
+          ]
+        },
+        "secure_input": {
+          "type": "boolean"
+        },
+        "focus_window": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "subrole": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": []
+            }
+          ]
+        }
+      },
+      "required": [
+        "front"
+      ],
       "additionalProperties": false
     }
   },
@@ -133,10 +212,36 @@
       "user_speaking": false,
       "input": {
         "key_idle_s": 1,
-        "pointer_idle_s": 7,
         "keys_10s": 12,
         "keys_60s": 50,
         "switches_60s": 1
+      }
+    },
+    {
+      "ts": 1797780000.0,
+      "idle_s": 0.0,
+      "locked": false,
+      "asleep": false,
+      "edge": null,
+      "fullscreen": false,
+      "input": {
+        "key_idle_s": 0.0,
+        "scroll_idle_s": 4.0,
+        "click_idle_s": 9.5,
+        "keys_10s": 12,
+        "keys_60s": 50,
+        "switches_60s": 1
+      },
+      "window": {
+        "front": {
+          "window_id": 101,
+          "app": "Code",
+          "bundle_id": "com.microsoft.VSCode",
+          "title": "diagnostics.ts"
+        },
+        "mouse": null,
+        "secure_input": false,
+        "focus_window": null
       }
     }
   ]

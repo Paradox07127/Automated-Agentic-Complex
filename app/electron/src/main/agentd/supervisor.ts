@@ -5,17 +5,17 @@ import { createServer } from 'node:net';
 import { constants } from 'node:os';
 import { join } from 'node:path';
 import {
-  agentdArguments, agentdEnv, Backoff, type ChildState, contractFailure, crashState, failedState, HealthWatch, launchFailure, preflightFailure,
-  restartDelay, stateText, systemProxyUrl, TIMING,
+  agentdArguments, agentdEnv, Backoff, type ChildState, crashState, failedState, HealthWatch, launchFailure,
+  proxyVariables, restartDelay, stateText, systemProxyUrl, TIMING,
 } from '../../common/agentd.ts';
-import { type Config, launchAgentdDir } from '../../common/config.ts';
+import type { Config } from '../../common/config.ts';
 import { type Plugins, shellPlan } from '../../common/plugins.ts';
 import { errorLineFailure, exitCause, running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, logPath, recordError } from '../log.ts';
 import { cliScript, hookScript } from '../../common/onboarding.ts';
 import { writeAtomic } from '../files.ts';
 import { settingsDefaulted } from '../packaged.ts';
-import { agentdStopRequest, portListeners, shellPlatform } from '../platform/index.ts';
+import { portListeners, shellPlatform, traits } from '../platform/index.ts';
 import { health } from './client.ts';
 import type { UiLanguage } from '../../../../../protocol/i18n/language.mts';
 import type { LogSourceId, ServiceId } from '../../../../../protocol/ui-bridge/shell.mts';
@@ -101,22 +101,24 @@ export abstract class ChildSupervisor<O extends ChildOptions<C>, C extends { sup
 
   start(): void { this.startChild(); }
 
-  /** Stops it and starts it again with a fresh backoff and `next` or `reload`'s config; keeps it running when that throws. */
-  restart(next?: C): Promise<void> {
+  /** Stops it and starts it again with a fresh backoff and `next` or `reload`'s config; false, and it keeps running, when that throws. */
+  restart(next?: C): Promise<boolean> {
     let config: C;
     try {
       config = next ?? this.options.reload?.() ?? this.config;
     } catch (e) {
       appendLog(this.config.supportDir, 'companion', `restart ${this.name}: config.json unreadable: ${errorText(e)}`);
-      return Promise.resolve();
+      return Promise.resolve(false);
     }
     const stopped = this.halt('restart'), request = this.requests;
     // Before the wait: a start asked for while the child stops comes first and launches with it.
     this.config = config;
     return stopped.then(() => {
-      if (request !== this.requests) return;
-      this.backoff.reset();
-      this.startChild();
+      if (request === this.requests) {
+        this.backoff.reset();
+        this.startChild();
+      }
+      return true;
     });
   }
 
@@ -244,13 +246,13 @@ export interface SupervisorOptions extends ChildOptions<Config> {
   uiLanguage?: () => UiLanguage;
   /** LaunchContext `componentIndex`: a packaged build's release index. */
   componentIndex?: string;
-  /** The host manifest's `requires.C6`: a ready agentd reporting another `c6_contract` is stopped and failed. Absent without a
-   *  host manifest. */
-  c6Contract?: string;
   /** Seconds between checks of an agentd port held by another process; TIMING.portRecheck when absent. */
   portRecheck?: number;
-  /** Electron `session.resolveProxy`, asked before each launch; absent: agentd keeps the inherited proxy variables. */
+  /** Electron `session.resolveProxy`, asked before each launch and while agentd runs; absent: agentd keeps the inherited proxy
+   *  variables. */
   resolveProxy?: (url: string) => Promise<string>;
+  /** `PUT /network/proxies`; whether the running agentd took them. */
+  putProxies?: (proxies: Record<string, string>) => Promise<boolean>;
 }
 
 export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
@@ -260,8 +262,14 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
   private lastPid: number | undefined;
   /** Set while `whileStopped` runs its work; a start waits for it. */
   private held: Promise<unknown> | undefined;
+  /** The proxy variables the running agentd has, as JSON. */
+  private proxies = '';
 
-  /** The plug-ins of the config agentd last started with (or starts with next). */
+  /** The config agentd last started with (or starts with next). */
+  get running(): Config {
+    return this.config;
+  }
+
   get plugins(): Plugins {
     return this.config.plugins;
   }
@@ -274,7 +282,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
 
   /** On Windows agentd stops when its stdin ends. */
   protected ask(child: ChildProcess): void {
-    if (agentdStopRequest() === 'stdin') child.stdin?.end();
+    if (traits().agentdStopsByStdin) child.stdin?.end();
     else child.kill('SIGTERM');
   }
 
@@ -302,6 +310,21 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
     return agentdEnv(this.config, process.env, systemProxyUrl(resolved));
   }
 
+  /** Gives the running agentd the system's proxy when it is not the one it has. */
+  private async followProxy(): Promise<void> {
+    const gen = this.generation;
+    if (this.state.kind !== 'running') return;
+    const proxies = proxyVariables(await this.env()), key = JSON.stringify(proxies);
+    if (gen !== this.generation || key === this.proxies || !await this.options.putProxies?.(proxies)) return;
+    if (gen === this.generation) this.proxies = key;
+  }
+
+  private checkProxy(gen: number): void {
+    this.after(TIMING.proxyCheck, () => {
+      if (gen === this.generation) void this.followProxy().finally(() => this.checkProxy(gen));
+    });
+  }
+
   private arguments(): string[] {
     const character = typeof this.options.character === 'string' ? this.options.character : this.options.character(this.config);
     const privacyConfigPath = this.options.privacyConfigPath;
@@ -315,8 +338,6 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
   private async startAgentd(): Promise<void> {
     if (this.held) await this.held;
     if (this.ended) return;
-    const failure = preflightFailure(this.config);
-    if (failure !== null) return this.setState(failure);
     const gen = this.generation, port = this.config.agentdPort;
     if (!(await portAvailable(port))) {
       if (gen !== this.generation) return;
@@ -333,8 +354,9 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
     }
     const env = await this.env();
     if (gen !== this.generation) return;
+    this.proxies = JSON.stringify(proxyVariables(env));
     this.writeBinScripts();
-    const child = this.launch(this.config.python, this.arguments(), { env }, agentdStopRequest() === 'stdin' ? 'pipe' : 'ignore');
+    const child = this.launch(this.config.python, this.arguments(), { env }, traits().agentdStopsByStdin ? 'pipe' : 'ignore');
     if (child === null) return;
     this.lastPid = child.pid;
     // Ending the pipe of an agentd that has just exited fails with EPIPE, which unhandled would end the shell.
@@ -351,13 +373,8 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
       read = now;
       const step = watch.observe(reply, awake);
       if (step.action === 'ready') {
-        const required = this.options.c6Contract;
-        const mismatch = reply.kind === 'ready' && required !== undefined ? contractFailure(reply.c6Contract, required) : null;
-        if (mismatch !== null) {
-          void this.halt('contract_mismatch', mismatch);
-          return;
-        }
         this.setState({ kind: 'running' });
+        this.checkProxy(launchGen);
         return;
       }
       if (step.action === 'kill') {
@@ -373,7 +390,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
   /** onboarding.ts `hookScript` (only with `hooks` in the plan) and `cliScript` (only with 外部智能体接入 on) in `<support>/bin`,
    *  the fixed paths users' hook and MCP settings run, for this launch's agentd; deleted while their condition is off. */
   private writeBinScripts(): void {
-    const dir = join(this.config.supportDir, 'bin'), flags = this.options.pythonFlags ?? [], agentd = launchAgentdDir(this.config);
+    const dir = join(this.config.supportDir, 'bin'), flags = this.options.pythonFlags ?? [], agentd = this.config.agentdDir;
     const scripts = [
       { on: shellPlan(this.config.plugins).has('hooks'), ...hookScript(this.config.python, flags, agentd, shellPlatform()) },
       { on: this.config.plugins.external_access, ...cliScript(this.config.python, flags, agentd, this.config.agentdStateDir, dir, shellPlatform()) },

@@ -10,7 +10,7 @@ import { navigate as go, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { chatRuns, switchRoute } from '../../shell/switches';
 import { StatusLamp, StatusRow } from '../../ui/game';
-import { useKernelRead } from '../overview/kernel';
+import { useKernelRead } from '../../data/runtime';
 import type { Box } from './geometry';
 
 type Lamp = 'ok' | 'paused' | 'failed' | 'idle';
@@ -56,13 +56,12 @@ function service(s: RuntimeService): [Lamp, string] {
   return s.state ? processState(s.state.kind) : ['idle', i18next.t('common:status.loading')];
 }
 
-/** 屏幕感知 from the desktop state her wheel reads: the shell drops `pausedUntil` once it has passed and holds `meeting` while
- *  quiet lasts. Undefined while it is on and no state has come. */
+/** 屏幕感知 from the desktop state her wheel reads: 免打扰 pauses it. Undefined while it is on and no state has come. */
 function observing(on: boolean, s: DesktopState | null): [Lamp, string] | undefined {
   if (!on) return ['idle', i18next.t('common:status.off')];
   if (!s) return undefined;
-  if (s.pausedUntil != null) return ['paused', i18next.t('home:status.observe.pausedUntil', { time: formatClock(s.pausedUntil) })];
-  return s.meeting ? ['paused', i18next.t('common:status.paused')] : ['ok', i18next.t('home:status.observe.watching')];
+  if (!s.quiet) return ['ok', i18next.t('home:status.observe.watching')];
+  return ['paused', s.quietUntil === null ? i18next.t('common:status.paused') : i18next.t('home:status.observe.pausedUntil', { time: formatClock(s.quietUntil) })];
 }
 
 /** `/character/runtime` codes that pass on their own (a scan or sign-in check under way) or that are no fault of the
@@ -106,7 +105,7 @@ export function Status({ box, conn }: { box: Box; conn: Conn }) {
       rt.visibility.hidden
         ? [i18next.t('common:nav.operator'), ['idle', i18next.t('home:status.process.hidden')], { page: 'character' }]
         : [i18next.t('common:nav.operator'), processState(rt.processes.avatar.state), { page: 'diag', item: 'avatar' }],
-      [i18next.t('plugins:voice'), [TTS_LAMP[rt.tts.state], voiceShort(rt.tts.state, rt.tts.reason)], { page: 'features', item: 'tts' }],
+      [i18next.t('plugins:voice'), rt.config_error != null ? processState('stopped') : [TTS_LAMP[rt.tts.state], voiceShort(rt.tts.state, rt.tts.reason)], { page: 'features', item: 'tts' }],
     );
     // The shell does not know whether the app's own service (应用内置) is installed.
     for (const p of SERVICE_PLUGINS) if (plugins[p.id] && rt.services[p.svc].mode !== 'app') rows.push([i18next.t(`plugins:${p.id}`), service(rt.services[p.svc]), { page: 'features', item: `svc_${p.svc}` }]);

@@ -87,6 +87,10 @@ final class MediaTests: XCTestCase {
         Mic.answered(["session": "v-speech"])
         feed(quiet)
         for _ in 0..<4 { feed(loud) }
+        Thread.sleep(forTimeInterval: 0.1)
+        XCTAssertEqual(got.names, [], "a sound without words is no speech")
+        try XCTUnwrap(recording.feed).words()
+        for _ in 0..<4 { feed(loud) }
         wait(for: [sent], timeout: 1)
         Thread.sleep(forTimeInterval: 0.1)
         XCTAssertEqual(got.names, ["v-speech"])
@@ -180,6 +184,26 @@ final class MediaTests: XCTestCase {
         var frames: [AVAudioFrameCount] = []
         for await item in stream { frames.append(item.buffer.frameLength) }
         XCTAssertEqual(frames, [1600, 800, 400])
+    }
+
+    /// What is said between a release and the recognizer being ready is not in the user's words.
+    @available(macOS 26, *)
+    func testAPausedSessionKeepsNothing() async throws {
+        let recording = try XCTUnwrap(Mic.reserve("v-paused"))
+        defer { Mic.release(recording) }
+        let format = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true))
+        let (stream, continuation) = AsyncStream.makeStream(of: AnalyzerInput.self)
+        let feed = Mic.feeder(recording, transcribe: true, levels: false)
+        feed(try buffer(1600, level: 0.25, Tone.format))
+        _ = Mic.pause(["session": "v-paused", "on": true])
+        feed(try buffer(800, level: 0.25, Tone.format))
+        recording.feed?.connect(format, continuation)
+        _ = Mic.pause(["session": "v-paused", "on": false])
+        feed(try buffer(400, level: 0.25, Tone.format))
+        continuation.finish()
+        var frames: [AVAudioFrameCount] = []
+        for await item in stream { frames.append(item.buffer.frameLength) }
+        XCTAssertEqual(frames, [1600, 400])
     }
 
     /// A lost input, asked for or the default, never ends the recording as ordinary silence, which would send half a sentence.

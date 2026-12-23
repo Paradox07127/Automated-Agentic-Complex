@@ -60,23 +60,11 @@ describe('home right list', () => {
 });
 
 describe('home right list keys', () => {
-  it('draws a page key locked at the list end while its plug-in is off, opening its switch', async () => {
+  it('says why a page key is locked while its plug-in is off, and opens its switch', async () => {
     pluginsReset();
     setDevMode(false);
     const list = await mount();
-    const all = within(list).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
-    for (const name of ['定时', '回顾', '当日动态', '时间']) {
-      const b = key(list, name);
-      expect(b.hasAttribute('disabled'), name).toBe(false);
-      expect(b.hasAttribute('data-dormant'), name).toBe(true);
-      expect(b.querySelector('[data-icon="lock"]'), name).toBeTruthy();
-      expect(b.textContent, name).toContain(name);
-      expect(all.indexOf(name), name).toBeGreaterThan(all.indexOf('隐私'));
-    }
-    for (const name of ['档案', '外观', '功能']) {
-      expect(key(list, name).hasAttribute('data-dormant'), name).toBe(false);
-      expect(key(list, name).querySelector('[data-icon="lock"]'), name).toBeNull();
-    }
+    expect(key(list, '回顾').getAttribute('aria-description')).toBeTruthy();
     fireEvent.click(key(list, '回顾'));
     expect(window.location.hash).toMatch(/^#\/features\?/);
     expect(query().get('item')).toBe('plugins.screen_awareness');

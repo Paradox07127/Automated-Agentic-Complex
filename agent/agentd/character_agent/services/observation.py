@@ -11,7 +11,7 @@ import threading
 import time
 import uuid
 
-from infra.store import compact, path_of
+from infra.store import checkpoint, compact, path_of
 from observation.capture import image_size
 from character_agent.services.worklog_digest import _content as hook_content, _line as hook_line
 from observation.privacy import GONE, GONE_ROWID, PRUNE_BATCH, delete_gone, delete_stored, delete_stored_since, same_scope, scope_signature, stored_grants
@@ -26,7 +26,9 @@ IMAGE_KEEP_S = 2*3600
 TEXT_KEEP_S = 24*3600
 FRAME_KEEP_S = 30*86400
 # Metadata a frame keeps past TEXT_KEEP_S: what SQL, the worklog's grouping and the blacklist read.
-KEPT_METADATA = ('app','bundle_id','url_host','title','window','kind','label','doc','role','subrole','ts')
+# id keeps two equal events in a row apart
+KEPT_METADATA = ('app','bundle_id','url_host','title','window','kind','label','doc','role','subrole','ts','id','prompt_origin')
+INPUT_COUNTS = ('value_len','shrink','edits','input_near')
 # Frames of older versions hold a window's control tree too; no model reads it.
 UNREAD_METADATA = ('nodes','text_blocks','coverage')
 HOOK_CHARS = 4096
@@ -314,7 +316,8 @@ class ObservationService:
             return
         with self.lock:
             self.db.execute("DELETE FROM memory_settings WHERE key='observation_held_signatures'")
-            if not all(same_scope(signature,permissions,self.server.consent.level) for signature in [old,*held]):
+            rescoped=not all(same_scope(signature,permissions,self.server.consent.level) for signature in [old,*held])
+            if rescoped:
                 delete_stored(self.db)
             else:
                 granted,level=stored_grants(old)
@@ -323,6 +326,7 @@ class ObservationService:
                 self.db.execute("INSERT OR REPLACE INTO memory_settings(key,value) VALUES('observation_permission_signature',?)",
                                 (scope_signature(dict.fromkeys(granted,True),level),))
             self.db.commit()
+        if rescoped: checkpoint(self.memory)
 
     def consented(self, requires=()):
         """Whatever the pauses: whether the switches let these permissions, or without any one of them all, be read."""
@@ -331,7 +335,7 @@ class ObservationService:
         return all(permissions.get(p,False) for p in requires) if requires else any(permissions.get(p,False) for p in ('window_text','page_text','typed_text','agent_sessions','screenshots','background_screenshots'))
 
     def allowed(self, requires=()):
-        return not (self.stopped.is_set() or self.server.resetting or self.server.closing or self.server.observation_paused_now()) and self.consented(requires)
+        return not (self.stopped.is_set() or self.server.resetting or self.server.closing or self.server.observation_paused()) and self.consented(requires)
 
     def ingest_text(self, body):
         return self.ingest('local_ocr' if body['source']=='ocr' else 'native_ax',body['text'],
@@ -342,7 +346,7 @@ class ObservationService:
         for event in events:
             if event.get('value'):
                 self.ingest('selection' if event['kind']=='selection' else 'input_event',event['value'],
-                    metadata={k:v for k,v in event.items() if k!='value'},at=event['ts'],capture_valid=capture_valid,
+                    metadata={k:v for k,v in event.items() if k!='value' and k not in INPUT_COUNTS},at=event['ts'],capture_valid=capture_valid,
                     source_key=digest(['input',event.get('bundle_id'),event.get('doc') or event.get('window'),event.get('role')]))
 
     def ingest_hook(self, event, body, *, origin=None, typed_generation=None, title=None):
@@ -351,7 +355,7 @@ class ObservationService:
         if attention is None or not self.allowed(('agent_sessions',)): return None
         metadata={'app':event.source,'window':title,'doc':event.cwd,'label':event.session_id,'kind':'live_hook',
             'bundle_id':(event.origin or {}).get('bundle_id'),
-            'role':event.kind,'subrole':event.tool_name,'prompt_origin':origin,
+            'role':event.kind,'subrole':event.tool_name,**({'prompt_origin':origin} if origin else {}),
             'id':digest([event.source,event.session_id,event.ts,event.seq]),'ts':event.ts}
         fields=('prompt','tool_input','tool_response','tool_output','result','last_assistant_message')
         content={key:clip(body[key]) if key in ('tool_response','tool_output','result') else body[key] for key in fields if key in body and body[key] is not None}
@@ -796,7 +800,6 @@ class ObservationService:
             knowledge.observations=self
             if character!=self.server.character:
                 knowledge.task_understanding=self.task_understanding_context
-                knowledge.observation_briefs=None
                 knowledge.behavior_context=None
             self._owner._processing_character=character
             checked=[]

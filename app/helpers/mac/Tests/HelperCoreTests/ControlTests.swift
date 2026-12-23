@@ -132,7 +132,7 @@ final class ControlTests: XCTestCase {
                         XCTAssertEqual((node.texts + child.texts).filter(text.contains), [], "\(label) gave its text: \(text)")
                     }
                     XCTAssertEqual(walked.imageSensitive, sensitive, "the picture of a window with \(label)")
-                    XCTAssertEqual(WindowTree.answer(walked, window: "w", previous: nil)["secure"] as? Bool, sensitive, "the tree of \(label)")
+                    XCTAssertEqual(WindowTree.answer(walked)["secure"] as? Bool, sensitive, "the tree of \(label)")
                     XCTAssertEqual(walked.readsSelection(id), kept && !node.erred, "the selection of \(label)")
                     var under = walk(root, focus: child).walked
                     XCTAssertEqual(under.readsSelection(child.id), kept, "the selection under \(label)")

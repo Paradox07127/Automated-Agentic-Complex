@@ -1,56 +1,16 @@
 import { BrowserWindow, type BrowserWindowConstructorOptions, type WebContents, type WebPreferences } from 'electron';
 import { i18n } from '../../common/i18n.ts';
 import type { Handler } from '../../common/bridge.ts';
-import type { AgentdApi } from '../../common/c6.ts';
 import type { PageSession } from '../../common/page.ts';
-import { segment } from '../../common/stack-source.ts';
-import { parseJson } from '../../common/json.ts';
 import { ORIGIN } from '../../common/ui.ts';
 import { closeShortcut } from '../menus/app.ts';
 import { fitArea, reloadOnceGone } from '../main-window.ts';
 import { windowPage } from '../page-session.ts';
 import { configStore } from '../config-store.ts';
 import { type OpsContext, registry } from '../ops/index.ts';
-import { newGuide } from '../ops/onboarding.ts';
-import type { HostLink } from '../renderer/link.ts';
-import { playChain } from '../renderer/play-chain.ts';
-import { insertPageChrome, pageWindowOptions, shellPlatform } from '../platform/index.ts';
+import { insertPageChrome, shellPlatform, traits } from '../platform/index.ts';
 import { guardWebContents, type WebGuardPorts } from '../web-guard.ts';
 import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
-import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
-
-export type OnboardingDestination = 'home' | 'talk';
-
-const DESTINATIONS: Record<OnboardingDestination, string | null> = { home: '/home', talk: null };
-
-/** In the order the renderer's own greeting tries them. */
-const GREETING_POOLS = ['user.greet', 'character.enter'];
-
-export async function greetOnDesktop(link: HostLink, agentd: Pick<AgentdApi, 'text'>, log: (line: string) => void,
-  destination: OnboardingDestination | null): Promise<void> {
-  try {
-    await greetingMotion(link, agentd, log);
-    if (destination !== 'talk') return;
-    const reply = await agentd.text('POST', '/character/greeting', {});
-    if (reply.status !== 202) log(`ONBOARDING no opening line: ${reply.status} ${reply.body}`);
-  } catch (e) {
-    log(`ONBOARDING greeting failed: ${errorText(e)}`);
-  }
-}
-
-async function greetingMotion(link: HostLink, agentd: Pick<AgentdApi, 'text'>, log: (line: string) => void): Promise<void> {
-  const none = (why: string) => log(`ONBOARDING no greeting: ${why}`);
-  const character = link.currentCharacter, id = character === null ? null : segment(character);
-  if (character === null || id === null) return none('no character');
-  const reply = await agentd.text('GET', `/characters/${id}/motion-groups`);
-  if (reply.status !== 200) return none(`motion-groups ${reply.status}`);
-  const pools = (parseJson(reply.body) as { pools?: Record<string, { pack?: { clip?: unknown }[] }> } | null)?.pools ?? {};
-  const clip = GREETING_POOLS.map((key) => pools[key]?.pack?.[0]?.clip).find((c): c is string => typeof c === 'string' && c !== '');
-  if (clip === undefined) return none('no clip');
-  const end = await playChain(link, character, clip, 1, (played) => played.phase !== 'started');
-  if (end.kind === 'unsent') none('play_chain not sent');
-  if (end.kind === 'refused') log(`ONBOARDING greeting refused: ${end.reason}`);
-}
 
 /** px a title bar and the borders take on either system. */
 const FRAME = 48;
@@ -63,11 +23,11 @@ function windowOptions(area: { width: number; height: number }, platform: ShellP
       minWidth, minHeight }, { width: area.width - FRAME, height: area.height - FRAME }),
     useContentSize: true, title: i18n.t('appMain:onboarding.title'), resizable: true, maximizable: false, fullscreenable: false,
     minimizable: true, closable: true, show: false,
-    ...pageWindowOptions(platform),
+    ...traits(platform).pageWindow,
   };
 }
 
-interface OnboardingWindowOptions {
+export interface OnboardingWindowOptions {
   configPath: string;
   /** The window's background as the settings have it now. */
   ground(): BrowserWindowConstructorOptions;
@@ -82,6 +42,8 @@ interface OnboardingWindowOptions {
   register(contents: WebContents, page: PageSession, ops: ReadonlyMap<string, Handler<PageSession>>): void;
   unregister(id: number): void;
   openMain(route: string): void;
+  /** Has her greet on the desktop. */
+  greet(): void;
   /** False on a test instance, whose windows must not take the focus from the user's app. */
   activate: boolean;
   guard: WebGuardPorts;
@@ -93,13 +55,13 @@ interface OnboardingWindow {
   readonly window: BrowserWindow | null;
   firstRun(): boolean;
   begin(): void;
-  end(destination: OnboardingDestination | null): void;
+  end(completed: boolean): void;
 }
 
 export function onboardingWindow(o: OnboardingWindowOptions): OnboardingWindow {
   let win: BrowserWindow | null = null;
   /** Made at the first open and kept: a registry's feed source stays subscribed to the store. */
-  let kept: { ctx: OpsContext; ops: ReadonlyMap<string, Handler<PageSession>> } | null = null;
+  let ops: ReadonlyMap<string, Handler<PageSession>> | null = null;
   const front = (w: BrowserWindow) => (o.activate ? w.show() : w.showInactive());
   return {
     get window() { return win; },
@@ -111,12 +73,11 @@ export function onboardingWindow(o: OnboardingWindowOptions): OnboardingWindow {
         return;
       }
       if (!o.served()) return o.log('onboarding: no built web UI');
-      if (!kept) {
+      if (!ops) {
         const ctx = o.context();
         if (!ctx) return o.log('onboarding: no guide (config failed)');
-        kept = { ctx, ops: new Map([...registry(ctx), ['desktop.onState', o.desktopState]]) };
+        ops = new Map([...registry(ctx), ['desktop.onState', o.desktopState]]);
       }
-      const ops = newGuide(kept.ops, kept.ctx);
       const platform = shellPlatform();
       const w = win = new BrowserWindow({ ...windowOptions(o.workArea(), platform), ...o.ground(), webPreferences: o.pagePreferences() });
       const contents = w.webContents, id = contents.id;
@@ -142,10 +103,11 @@ export function onboardingWindow(o: OnboardingWindowOptions): OnboardingWindow {
       w.center();
       o.log('ONBOARDING shown');
     },
-    end: (destination) => {
+    end: (completed) => {
       win?.close();
-      const route = destination && DESTINATIONS[destination];
-      if (route) o.openMain(route);
+      if (!completed) return;
+      o.openMain('/home');
+      o.greet();
     },
   };
 }

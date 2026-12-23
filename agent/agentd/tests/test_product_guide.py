@@ -10,10 +10,11 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from brain.egress import EgressPolicy  # noqa: E402
-from brain.product_guide import read_capabilities, read_diagnostics  # noqa: E402
+from brain.product_guide import apply_config_changes, read_capabilities, read_diagnostics  # noqa: E402
 from brain.release_mail import ReleaseMail  # noqa: E402
 from daemon.error_record import FILE as ERROR_FILE  # noqa: E402
 from infra import plugins  # noqa: E402
+import support  # noqa: E402
 import test_c6_fixtures as c6  # noqa: E402  (as a module, so its tests are not collected again here)
 import test_character_agent_integration as integration  # noqa: E402
 from test_character_agent_runtime import chat  # noqa: E402
@@ -79,9 +80,6 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
         self.assertEqual(list(c6.problems(c6.schema("conversations-turns.json"), conv_turns)), [])
 
     def test_config_propose_requires_approval_card_and_applies_on_allow(self):
-        cfg_path = self.root / "config.json"
-        cfg_path.write_text(json.dumps({"plugins": {"light_ai": True}, "mute": False}), encoding="utf-8")
-        self.server.privacy_config = str(cfg_path)
         self.server.muted = False
 
         # 1) Denied proposal mutates nothing.
@@ -119,13 +117,28 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
         self.assertEqual(results["forbidden"]["error"]["code"], "secret_or_forbidden_setting")
         self.assertEqual(results["denied"]["error"]["code"], "user_declined")
         self.assertFalse(self.server.muted)
-        self.assertFalse(json.loads(cfg_path.read_text(encoding="utf-8"))["mute"])
 
-        # 2) Allowed proposal applies live + config.json changes.
+        # 2) Allowed proposal: the shell saves it, then it applies; without a shell nothing does.
         with patch.dict(plugins.switches), patch.dict(plugins.resolved):
             plugins.resolve({"light_ai"}, {"screen_awareness", "daily_brief"})
 
+            asked = []
+
+            def shell():
+                event = support.until(self, lambda: next((i["data"] for i in self.server.feed.since(0) if i["event"] == "settings_save"), None))
+                asked.append(event["values"])
+                config = self.root / "config.json"
+                config.write_text(json.dumps({"mute": True, "proactive_speech": False}), encoding="utf-8")
+                self.server.privacy_config = str(config)
+                # as the shell's save does before it answers, while her turn waits
+                self.assertEqual(self.request("POST", "/settings/changed", {"ui_language": "zh-Hans"})[0], 200)
+                self.assertEqual(self.request("POST", "/settings/saved", {"request_id": event["request_id"]}), (204, None))
+
             def allow_script(session, prompt, options):
+                with patch("daemon.switches.SAVE_WAIT_S", 0.01):  # no shell is there
+                    results["unsaved"] = apply_config_changes(self.controller, {"mute": True, "quiet_enabled": True})
+                self.assertEqual((self.server.muted, self.server.gate.quiet_settings[0]), (False, False))
+                threading.Thread(target=shell, daemon=True).start()
                 results["allowed"] = options["tool_handler"]("app_config_propose", {
                     "changes": {
                         "plugins.daily_brief": True,
@@ -143,17 +156,15 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
             self.line("帮我打开每日简报并静音")
             t2.join(timeout=5)
 
+            self.assertEqual(results["unsaved"], {"error": {"code": "setting_not_saved", "retryable": False, "reason": "timeout"}})
             applied = results["allowed"]
             self.assertTrue(applied["applied"])
-            self.assertTrue(applied["restart_needed"])
+            self.assertIn("note", applied)
+            self.assertEqual(asked, [{"plugins.daily_brief": True, "voice_provider": "openai_speech",
+                                      "proactive_speech": False, "mute": True}])
             self.assertTrue(self.server.muted)
             self.assertFalse(self.server.gate.enabled)
-            saved_cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-            self.assertFalse(saved_cfg["proactive_speech"])
-            self.assertTrue(saved_cfg["plugins"]["daily_brief"])
-            self.assertEqual(saved_cfg["voice_provider"], "openai_speech")
-            self.assertTrue(saved_cfg["mute"])
-            self.assertFalse(saved_cfg["proactive_speech"])
+            self.assertEqual([i for i in self.server.feed.since(0) if i["event"] == "settings_save"], [])
 
     def test_a_synced_notice_is_read_back_over_http(self):
         bundle = {"version": "1", "notices": [{"id": "n-route", "title": "路由测试公告", "body": "已同步", "date": "2026-12-20"}]}

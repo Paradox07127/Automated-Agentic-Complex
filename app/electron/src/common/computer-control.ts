@@ -50,7 +50,7 @@ export class ControlError extends Error {
 
 /** The card's words in place of the agent's for the refusals that name its arguments or tell it what to do next. */
 const SHOWN: Record<string, string> = {
-  windowLookalike: 'control.sameWindows', windowAmbiguous: 'control.failed', targetRunningApp: 'control.failed', targetRequired: 'control.failed',
+  windowAmbiguous: 'control.failed', targetRunningApp: 'control.failed', targetRequired: 'control.failed',
   selectUnsupported: 'control.failed', userStopped: 'controlError.actionStopped',
 };
 
@@ -60,15 +60,13 @@ export type ComputerUsePhase = 'disabled' | 'ready' | 'observing' | 'executing' 
 
 export const defaultAction = () => i18n.t('appCommon:computerControl.defaultAction');
 
-/** What the host is doing, for the stack card and `computerUse.onState`. */
+/** What the host is doing, for `computerUse.onState`. */
 export interface ComputerUseActivity {
   phase: ComputerUsePhase;
   /** There is something to stop: a request at hand, or a task that acted and is not over, between its acts too. */
   active: boolean;
   targetApp: string | null;
   action: string;
-  /** The window and the session. */
-  scopeChips: string[];
 }
 
 /** Protocol.ts `ComputerUseState` of `computerUse.state` and `computerUse.onState`. */
@@ -85,20 +83,7 @@ export function displayText(raw: string, limit: number): string {
 
 // ---- The socket's requests and answers (docs/architecture/tool-gateway.md)
 
-const PIPE_PREFIX = '\\\\.\\pipe\\';
-
-/** Path of the 0600 per-launch auth token file for `endpoint`: beside a Unix socket (`<base>.token`),
- *  or under `<localAppData>\Agentic Complex\run\<pipeName>.token` for a Windows named pipe. */
-export function controlTokenPath(endpoint: string, localAppData: string): string {
-  if (endpoint.slice(0, PIPE_PREFIX.length).toLowerCase() === PIPE_PREFIX) {
-    const pipeName = endpoint.slice(PIPE_PREFIX.length);
-    const base = localAppData.replace(/[\\/]+$/, '');
-    return `${base}\\Agentic Complex\\run\\${pipeName}.token`;
-  }
-  return endpoint.endsWith('.sock') ? `${endpoint.slice(0, -5)}.token` : `${endpoint}.token`;
-}
-
-/** A `control.request` event's request (the helper took its token off). agentd checked `params` against its tool's schema
+/** A `control.request` event's request. agentd checked `params` against its tool's schema
  *  (tool_gateway/computer_use.py `validate`). */
 export interface ControlRequest {
   id: unknown;
@@ -302,12 +287,12 @@ export function chooseApp(apps: readonly RunningApp[], pid: number | null, bundl
 }
 
 /** The other windows of `listed` the user may not tell from `windowId`: of the same app (its process, or its app id) with the
- *  same title, an empty one too, or a title that cannot be read on either. */
+ *  same title, an empty one too; a title that cannot be read says nothing. */
 export function lookalikes(listed: readonly RawWindow[], windowId: number): RawWindow[] {
   const w = listed.find((x) => x.windowId === windowId);
   if (w === undefined) return [];
   return listed.filter((x) => x.windowId !== windowId && (x.pid === w.pid || (w.appId !== null && x.appId === w.appId))
-    && (x.title === w.title || x.title === null || w.title === null));
+    && w.title !== null && x.title === w.title);
 }
 
 /** What control's reads are judged by besides the window: capture-rules' ReadState for `control`. */

@@ -61,9 +61,6 @@
                       "string",
                       "null"
                     ]
-                  },
-                  "delivery_id": {
-                    "type": "string"
                   }
                 },
                 "required": []
@@ -135,7 +132,7 @@
           "cwd": "/Users/me/Documents",
           "title": "整理周报",
           "mode": "workspace_write",
-          "state": "needs_review",
+          "state": "succeeded",
           "session_id": "own:0123456789ab",
           "created_at": 1793503600.2,
           "updated_at": 1793503662.4,

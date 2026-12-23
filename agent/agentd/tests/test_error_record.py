@@ -1,10 +1,11 @@
 """agentd-error.jsonl: the envelope and its folding, route errors, failed turns, speech failures and missing grants."""
 import json
 import unittest
+from unittest.mock import patch
 
 import support
 from daemon.agentd_server import AgentdServer
-from daemon.error_record import ErrorLog, exception_detail, failure
+from daemon.error_record import WINDOW_S, ErrorLog, exception_detail, failure
 import test_trace_server
 
 HOOK, UI = "hook-token", support.UI
@@ -50,6 +51,17 @@ class RouteErrorTest(unittest.TestCase):
 
     request = support.request
 
+    def test_a_repeated_error_is_written_with_its_count_after_the_window_while_agentd_runs(self):
+        now = [1000.0]
+        with patch("daemon.announce.WINDOW_S", 0.0):
+            log = ErrorLog(self.lines.append, clock=lambda: now[0])
+            for _ in range(3):
+                log.record("fixture", "again")
+            self.server.errors = log
+            now[0] += WINDOW_S
+            support.until(self, lambda: len(self.lines) == 2)
+        self.assertEqual([r["count"] for r in records(self.lines)], [1, 2])
+
     def test_a_4xx_is_recorded_with_route_status_and_code_but_no_body_or_query_value(self):
         self.assertEqual(self.request("GET", "/brief/day?date=secret-day"), (400, {"error": "invalid_date"}))
         self.assertGreaterEqual(self.request("PATCH", "/memory/facts/fact-secret", {"text": "秘密的话"})[0], 400)
@@ -64,6 +76,13 @@ class RouteErrorTest(unittest.TestCase):
         text = "".join(self.lines)
         for secret in ("secret-day", "fact-secret", "秘密", "token=abc"):
             self.assertNotIn(secret, text)
+
+    def test_a_request_that_came_at_the_wrong_time_is_no_error_and_a_failure_is(self):
+        with patch.object(self.server, "tap", lambda *_, **__: (409, {"error": "busy", "while": "speaking"})):
+            self.assertEqual(self.request("POST", "/interaction/tap", {})[0], 409)
+        with patch.object(self.server, "tap", lambda *_, **__: 1 / 0):
+            self.assertEqual(self.request("POST", "/interaction/tap", {})[0], 500)
+        self.assertEqual([r["code"] for r in records(self.lines)], ["internal_error"])
 
 
 class TurnErrorTest(test_trace_server.TraceServerCase):

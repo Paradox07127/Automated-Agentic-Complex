@@ -1,36 +1,43 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import { create } from 'zustand';
 import i18next from '../../../i18n';
-import { failure, testModels } from '../api';
+import { failure, testModels, useServiceRecords } from '../api';
+import { useSettings } from '../ctx';
 import { modelTestText } from '../fields';
 
 export interface TestResult { ok: boolean; text: string; note?: string | undefined; served?: number | null }
 
-/** 测试连接 of a connection; its result, or a reply still out, is dropped when `rev` changes: it tested what was saved before. A test
+/** 测试连接 of a connection; its result, or a reply still out, shows only for the `rev` it ran on: it tested what was saved before. A test
  *  that throws reads `failed`, the service's own text (often raw JSON) as its note. */
 export function useConnectionTest(rev: string, call: () => Promise<TestResult>, failed: (reason: string) => string, fallback?: string) {
-  const [test, setTest] = useState<TestResult | null>(null);
+  const [last, setLast] = useState<{ rev: string; result: TestResult } | null>(null);
   const [testing, setTesting] = useState(false);
-  const current = useRef(rev);
-  useEffect(() => {
-    current.current = rev;
-    setTest(null);
-  }, [rev]);
   const runTest = async () => {
     setTesting(true);
-    setTest(null);
+    setLast(null);
     const result = await call().catch((e: unknown): TestResult => {
       const { text, reason } = failure(e, fallback);
       return { ok: false, text: failed(reason), note: text.slice(reason.length + 1) };
     });
-    if (current.current === rev) setTest(result);
+    setLast({ rev, result });
     setTesting(false);
   };
-  return { test, testing, runTest };
+  return { test: last?.rev === rev ? last.result : null, testing, runTest };
 }
 
-/** 测试 of the model connection in use (Pi's own); `saved` describes the saved service. */
-export function useModelTest(saved: string) {
-  return useConnectionTest(saved, async () => {
+/** API keys saved on any card: `has_key` stays true when one key replaces another. */
+const useKeySaves = create(() => ({ n: 0 }));
+export const keySaved = () => useKeySaves.setState((s) => ({ n: s.n + 1 }));
+
+/** 测试 of the model connection in use (Pi's own). */
+export function useModelTest() {
+  const { model: { vals }, models } = useSettings();
+  const cfg = models?.backends[models.provider];
+  // The compatible service's address is the shell's.
+  const llm = useServiceRecords().data?.llm;
+  const saves = useKeySaves((s) => s.n);
+  const rev = [models?.provider, cfg?.pi_provider, cfg?.has_key, cfg?.model, cfg?.base_url, llm?.mode, llm?.url, saves, vals.provider, vals.acct, vals.mainModel].join('\n');
+  return useConnectionTest(rev, async () => {
     const r = await testModels();
     return { ok: true, text: i18next.t('settingsGroups:shared.connectedDetail', { detail: modelTestText(r) }), served: r.served_context_window };
   }, (error) => i18next.t('settingsGroups:shared.notConnected', { error }), i18next.t('settings:api.testFailed'));

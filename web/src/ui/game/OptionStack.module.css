@@ -322,7 +322,7 @@
 }
 
 .stack[data-leaving] .note {
-  animation: os-fade var(--os-out) var(--ef-ease-g-exit) both;
+  animation: var(--fade-out) var(--os-out) var(--ef-ease-g-exit) both;
 }
 
 /* The row's height 0 → 40 from its middle, as a clip, so the panel's size holds. */
@@ -368,12 +368,6 @@
 
   60% {
     opacity: 1;
-  }
-}
-
-@keyframes os-fade {
-  to {
-    opacity: 0;
   }
 }
 

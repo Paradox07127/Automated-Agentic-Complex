@@ -34,7 +34,7 @@ export const GROUP_ICON: Record<GroupId, KitGlyphName> = {
 export const groupLabel = (id: string): string => SETTING_GROUPS.find((g) => g.id === id)!.label;
 
 /** Rows that exist only while the kernel is Pi; search leaves them out for other kernels. */
-const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'piApproval', 'piTools', 'maxCost', 'svc', 'apiBase', 'chatModel', 'think', 'mtest', 'ctxWindow', 'maxOut', 'images', 'reasoning', 'svc_llm_presets']);
+const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'piApproval', 'piTools', 'maxCost', 'svc', 'apiBase', 'chatModel', 'think', 'mtest', 'ctxWindow', 'images', 'reasoning', 'svc_llm_presets']);
 
 /** Rows of the other kernels' account and model; search leaves them out for Pi. */
 const NOT_PI_ROWS: ReadonlySet<string> = new Set(['acct', 'kernelLogin', 'mainModel', 'mainEffort']);
@@ -132,7 +132,6 @@ const RAW: (string | Raw)[] = [
   ['think', 'kernel', 'model'],
   ['mtest', 'kernel', 'model'],
   ['ctxWindow', 'kernel', 'model'],
-  ['maxOut', 'kernel', 'model'],
   ['images', 'kernel', 'model'],
   ['reasoning', 'kernel', 'model'],
   ['mainModel', 'kernel', 'model'],
@@ -176,7 +175,7 @@ const RAW: (string | Raw)[] = [
   ['logdir', 'about', 'troubleshooting'],
   ['onb', 'about', 'troubleshooting'],
   ['fonts', 'about', 'troubleshooting'],
-  ['dev', 'about', 'troubleshooting'],
+  'dev',
   ['agentd', 'about', 'troubleshooting'],
   ['devparams', 'about', 'troubleshooting'],
   ['look-scale', 'render', 'quality', 'settingsGroups:character.size'],

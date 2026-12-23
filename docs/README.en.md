@@ -18,7 +18,7 @@ This directory holds public, current-state documentation organized into end-user
 
 - [Repository and runtime architecture](architecture/overview.en.md): public directory layout, process topology, external services, and release structure.
 - [Electron shell and platform helper](architecture/shell.en.md): main process, transparent desktop overlays, `ac-helper`, privacy and computer-use rules, hotkeys, and Windows specifics (the 3D renderer is a closed-source component not included in the public repository).
-- [agentd daemon](architecture/agentd.en.md): Python package layering, character sessions, swappable AI Engines, built-in `gsv.cpp` voice engine, downloadable components, and observation briefs.
+- [agentd daemon](architecture/agentd.en.md): Python package layering, character sessions, swappable AI Engines, built-in `gsv.cpp` voice engine, downloadable components, and daily reports.
 - [Web UI](architecture/web-ui.en.md): React frontend layout, visual guidelines, URL demo states, fake bridge, and automated checks.
 - [Tool gateway and authorization](architecture/tool-gateway.en.md): approval policies, computer-use execution rules, leases, and revocation.
 - [Character packages, motion generation & mocap](architecture/characters.en.md): character package tooling, native bundle format, text-to-motion generation service, and video motion capture service.
@@ -28,5 +28,5 @@ This directory holds public, current-state documentation organized into end-user
 ## Development
 
 - [Development guide for coding agents](agent-guide.en.md): a map for coding agents and new contributors: process map, build and test commands per component, the Dev Console, hard rules, and where troubleshooting starts.
-- [Development](development.en.md): public source setup, local Dev Console, component build and test commands, Windows builds, macOS hot-deploy (`dev_deploy.py`), and verification gates.
+- [Development](development.en.md): public source setup, local Dev Console, component build and test commands, Windows builds, and verification gates.
 - [Harness runtime packaging](../tools/release/README.en.md#harness-runtime): bundled Pi runtime and lockfiles (Codex, Claude Code, and ACP use local installations).

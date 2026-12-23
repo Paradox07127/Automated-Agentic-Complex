@@ -5,8 +5,10 @@ import uuid
 from urllib.parse import parse_qs, urlparse
 
 from api.views import _query_date
+from character.gate import NO_QUIET
+from infra import proxies
 from infra.secrets import ModelError
-from personal.brief_day import RANGE_DAYS, brief_day, brief_range
+from personal.brief_day import DAYS_BACK, brief_day, brief_range
 
 
 def _backends_read(agent, saved):
@@ -40,7 +42,7 @@ class SettingsMixin:
                     read = _backends_read(agent, before) | {after["provider"]}
                     if before["provider"] != after["provider"] or any(
                             before["backends"][name] != after["backends"][name] for name in read & after["backends"].keys()):
-                        agent.cancel("credentials_changed")
+                        agent.renew()
                     agent.engine.mended()
             elif path == "/model/catalog":
                 from character_agent.harness import registry
@@ -126,6 +128,9 @@ class SettingsMixin:
             if character != self.server.character:
                 return self.json(409, {"error": "character_changed"})
             self.server.spatial.set_capabilities(character, caps)
+            if body["body_state"] is not None:
+                with self.server._write_lock:
+                    self.server.spatial.body_report(body["body_state"], traced=not self.server.resetting)
         return self.json(200, {"character_id": character, "capabilities": caps})
 
     def _switches_put(self):
@@ -133,12 +138,34 @@ class SettingsMixin:
             switches = self.server.spatial.set_switches(self.body())
         self.json(200, switches)
 
+    def _running_get(self):
+        """What a restart would cut off. A voice model's download is left out: the next agentd goes on with it."""
+        server, agent, sessions = self.server, self.server.character_agent, self.server.sessions
+        running = {
+            "reply": server.busy() or bool(server._live_lines),
+            "live": server.live.active(),
+            "task": agent is not None and agent.jobs is not None and bool(agent.jobs.store.list(states=("running",), limit=1)),
+            "coding": sessions is not None and any(session.busy for session in list(sessions.sessions.values())),
+            "download": any(job["state"] not in ("done", "failed") for job in server.component_store.jobs()),
+        }
+        self.json(200, {"running": [name for name, on in running.items() if on]})
+
+    def _proxies_put(self):
+        proxies.replace(self.body())
+        self._no_content()
+
     def _settings_changed_post(self, body):
         try:
             self.server.apply_saved_settings(body["ui_language"])
         except (OSError, ValueError):
             return self.json(409, {"error": "settings_unreadable"})
         self.json(200, {"ok": True})
+
+    def _settings_saved_post(self, body):
+        answer = self.server._settings_saves.pop(body["request_id"], None)
+        if answer is not None:
+            answer.set_result(body.get("error"))
+        self._no_content()
 
     def _proactive_settings_get(self):
         on, ranges = self.server.gate.quiet_settings
@@ -148,9 +175,8 @@ class SettingsMixin:
         body = self.body()
         if not body:
             return self.json(400, {"error": "invalid_payload"})
-        gate = self.server.gate
-        on, ranges = gate.quiet_settings
-        gate.set_quiet(body.get("quiet_enabled", on), body.get("quiet_ranges", ranges))
+        on, ranges = self.server.gate.quiet_settings
+        self.server.set_quiet_hours(body.get("quiet_enabled", on), body.get("quiet_ranges", ranges))
         self._proactive_settings_get()
 
     def _plain_settings(self):
@@ -162,12 +188,13 @@ class SettingsMixin:
         return settings, {row: (key, DEFAULTS[key]) for row, key in PLAIN.items() if saved[key] != DEFAULTS[key]}
 
     def _settings_reset_get(self):
-        from character_agent.services.observation_briefs import changed_settings
+        from character_agent.services.worklog import changed_settings
         self.json(200, {"rows": [*self.server.gate.changed_settings(), *self._plain_settings()[1],
                                  *changed_settings(self.server.memory)]})
 
     def _settings_reset_post(self, body):
-        from character_agent.services.observation_briefs import reset_settings
+        from character_agent.services.worklog import reset_settings
+        self.server.set_quiet_hours(*NO_QUIET)
         self.server.gate.reset_settings()
         settings, changed = self._plain_settings()
         if changed:
@@ -197,7 +224,7 @@ class SettingsMixin:
         if day is None:
             return self.json(400, {"error": "invalid_date"})
         now = self.server.clock()
-        if not 0 <= (date.fromtimestamp(now) - day).days <= 90:
+        if not 0 <= (date.fromtimestamp(now) - day).days <= DAYS_BACK:
             return self.json(400, {"error": "date_out_of_range"})
         if self.server.trace is not None:
             self.server.trace.flush()
@@ -210,11 +237,9 @@ class SettingsMixin:
             return self.json(400, {"error": "invalid_date"})
         if last < first:
             return self.json(400, {"error": "invalid_range"})
-        if (last - first).days >= RANGE_DAYS:
-            return self.json(400, {"error": "range_too_long"})
         now = self.server.clock()
         today = date.fromtimestamp(now)
-        if last > today or (today - first).days > 90:
+        if last > today or (today - first).days > DAYS_BACK:
             return self.json(400, {"error": "date_out_of_range"})
         return self.json(200, brief_range(self.server, first, last, now))
 

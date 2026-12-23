@@ -4,7 +4,7 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import { isObject } from '../../common/json.ts';
 import { loadCatalogCharacter, readEntryJson } from '../catalog.ts';
 import { entryNameOk } from '../character-package.ts';
-import { rendererNeedsVulkanFrame } from '../platform/index.ts';
+import { traits } from '../platform/index.ts';
 import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
 export interface MotionLibrary {
@@ -69,7 +69,7 @@ export function loadMotionLibrary(catalog: string, characterID: string, platform
     clips.push({ clip: row.name, actionID: firstAction.get(row.name) ?? null });
   }
   // efw previews only a character whose bundle entry names its frame table.
-  if (rendererNeedsVulkanFrame(platform) && (!isObject(role.vulkan_frame) || typeof role.vulkan_frame.file !== 'string')) {
+  if (traits(platform).rendererNeedsVulkanFrame && (!isObject(role.vulkan_frame) || typeof role.vulkan_frame.file !== 'string')) {
     throw new BridgeFailure('pack_frame_missing', `${bundle} names no vulkan_frame for ${characterID}`);
   }
   return { package: pkg.path, overlay: pkg.overlayDir, character: characterID, clips };

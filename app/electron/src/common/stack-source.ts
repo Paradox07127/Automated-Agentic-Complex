@@ -1,6 +1,5 @@
 import { BridgeFailure } from './bridge.ts';
 import type { AgentdApi } from './c6.ts';
-import type { ComputerUseActivity, ComputerUsePhase } from './computer-control.ts';
 import { i18n } from './i18n.ts';
 import type { Cancel, EventSource, StreamEvent } from './page.ts';
 import type { VoiceHint } from './push-to-talk.ts';
@@ -22,34 +21,21 @@ interface StackSourceOptions {
 interface AgentdCard extends Json {
   id: string;
   kind: string;
-  collapsed?: boolean;
-  receipt?: string;
-  outcome?: unknown;
   presentation: { mode: 'sound' | 'card' | 'silent'; system_note: boolean;
     note?: { kind: AnnounceKind; text: string; session_id: string | null; trace_id: string | null; commitment_id: string | null; task_id?: string } };
 }
 
 /** `wire`: agentd's voice state, which builds the card again in another display language. */
-type Record_ = { kind: 'notice'; wire?: unknown } | { kind: 'computerUse' } | { kind: 'voiceHint'; hint: VoiceHint };
-interface Entry { record: Record_; card: Json; at: number; title: string; collapsed: boolean; until: number | null }
+type Record_ = { kind: 'notice'; wire?: unknown } | { kind: 'voiceHint'; hint: VoiceHint };
+interface Entry { record: Record_; card: Json; at: number; until: number | null }
 
-const COMPUTER_USE_ID = 'computer-use';
-const COMPUTER_USE_TITLES: Partial<Record<ComputerUsePhase, string>> = {
-  get observing() { return i18n.t('appCommon:stack.computerUse.observing'); },
-  get executing() { return i18n.t('appCommon:stack.computerUse.executing'); },
-  get verifying() { return i18n.t('appCommon:stack.computerUse.verifying'); },
-  get paused() { return i18n.t('appCommon:stack.computerUse.paused'); },
-  get failed() { return i18n.t('appCommon:stack.computerUse.failed'); },
-};
 const LOOK_LIFE_MS = 2_000;
-const HISTORY_LIMIT = 20;
-const BRIEF_LIFE_MS = 30_000;
+const FAILED_LIFE_MS = 30_000;
 const VOICE_RESULT_LIFE_MS = 2_500;
 const SPEECH_FAILED_EVERY_MS = 10 * 60_000;
-const SPEECH_FAILURES = ['http_401', 'http_503'] as const;
-const speechFailure = (reason: unknown) => i18n.t(typeof reason === 'string' && (SPEECH_FAILURES as readonly string[]).includes(reason)
-  ? `appCommon:stack.speech.${reason as typeof SPEECH_FAILURES[number]}` : 'appCommon:stack.speech.unreachable');
-const PRESENTS = new Set(['approval', 'question', 'review', 'delivery']);
+/** The cards she hands over; with a failure, agentd's cards that the bubble draws beside its notices. */
+const PRESENTS = ['approval', 'question'];
+const DRAWN = [...PRESENTS, 'error'];
 
 /** Null for a value no route can name. /sessions matches `own:…` unescaped, so a session id cannot go here. */
 export function segment(value: string): string | null {
@@ -63,10 +49,6 @@ function decodeStack(body: unknown): { cards: AgentdCard[]; notes: string[]; pen
     ? o as { cards: AgentdCard[]; notes: string[]; pending_count: number } : null;
 }
 
-function isChatCard(card: Json): boolean {
-  return card.kind === 'notice' && card.variant !== 'computer';
-}
-
 export class StackSource implements EventSource {
   pendingCount = 0;
   onCount: (n: number) => void = () => {};
@@ -75,15 +57,15 @@ export class StackSource implements EventSource {
 
   private readonly options: StackSourceOptions;
   private entries = new Map<string, Entry>();
-  private history: Json[] = [];
   private agentd: AgentdCard[] = [];
   private known = new Set<string>();
   private notified = new Set<string>();
   private notes: string[] = [];
   /** Kept past `stop`, as the notifications are. */
   private awayPaths = new Map<string, string>();
-  private baseAsked: unknown;
-  private baseDeclined: unknown;
+  private baseAsked = '';
+  /** The asks for a voice model the user put off, for this run of the app. */
+  private readonly baseDeclined = new Set<string>();
   private readonly subscribers = new Set<(e: StreamEvent) => void>();
   private lastBody: string | null = null;
   private lastAgentd: AgentdCard[] | null = null;
@@ -95,6 +77,7 @@ export class StackSource implements EventSource {
   private sweepTimer: ReturnType<typeof setTimeout> | null = null;
   private feedCancel: Cancel | null = null;
   private speechFailures = new Map<string, number>();
+  private failures = 0;
 
   constructor(options: StackSourceOptions) {
     this.options = options;
@@ -105,7 +88,7 @@ export class StackSource implements EventSource {
     for (const e of this.entries.values()) {
       const card = e.record.kind === 'voiceHint' ? voiceCard(e.record.hint)
         : e.record.kind === 'notice' && e.record.wire !== undefined ? voiceBaseCard(e.record.wire) : null;
-      if (card) Object.assign(e, { card, title: card.title as string });
+      if (card) e.card = card;
     }
     this.publish();
   }
@@ -188,28 +171,7 @@ export class StackSource implements EventSource {
     return () => { this.subscribers.delete(onEvent); };
   }
 
-  focusNow(): void {
-    if (this.offline) return;
-    const event: StreamEvent = { event: 'stack.cards', id: null, data: JSON.stringify({ ...this.native(), tab: 'now' }) };
-    for (const s of this.subscribers) s(event);
-  }
-
   notificationPath(id: string): string | null { return this.awayPaths.get(id) ?? null; }
-
-  setComputerUse(state: ComputerUseActivity | null): void {
-    const id = COMPUTER_USE_ID;
-    const title = state && (state.phase === 'failed' && !state.active ? undefined : COMPUTER_USE_TITLES[state.phase]);
-    if (!state || title === undefined) {
-      if (this.entries.has(id) && !state?.active) {
-        this.toHistory(id);
-        this.publish();
-      }
-      return;
-    }
-    const card: Json = { id, kind: 'notice', variant: 'computer', title, phase: state.phase, target_app: state.targetApp, target_title: null,
-      action: state.action, scopes: state.scopeChips };
-    this.put(id, { kind: 'computerUse' }, card, i18n.t('plugins:computer_use'));
-  }
 
   setVoiceHint(hint: VoiceHint | null): void {
     const id = VOICE_HINT_ID, record = this.entries.get(id)?.record;
@@ -219,24 +181,20 @@ export class StackSource implements EventSource {
       return;
     }
     if (shown && JSON.stringify(shown) === JSON.stringify(hint)) return;
-    const card = voiceCard(hint);
-    this.put(id, { kind: 'voiceHint', hint }, card, card.title as string,
+    this.put(id, { kind: 'voiceHint', hint }, voiceCard(hint),
       hint.kind === 'sent' || hint.kind === 'discarded' || hint.kind === 'downloaded' ? VOICE_RESULT_LIFE_MS : null);
   }
 
   setVoiceBase(wire: unknown): void {
     const id = VOICE_BASE_ID, card = voiceBaseCard(wire);
-    const breeze = card?.engine === 'breeze' ? `breeze:${String((wire as { reason?: unknown }).reason)}` : undefined;
-    const asked = card?.phase === 'download_ask' ? breeze ?? (wire as { bytes_total?: unknown }).bytes_total : undefined;
-    // A closed Breeze ask comes back only after its reason cleared.
-    if (typeof this.baseDeclined === 'string' && asked !== this.baseDeclined) this.baseDeclined = undefined;
-    if (card === null || (asked !== undefined && asked === this.baseDeclined)) {
+    const asked = `${String(card?.engine)}:${String((wire as { bytes_total?: unknown } | null)?.bytes_total)}`;
+    if (card === null || (card.phase === 'download_ask' && this.baseDeclined.has(asked))) {
       if (this.entries.has(id)) this.drop(id);
       return;
     }
     this.baseAsked = asked;
     if (JSON.stringify(this.entries.get(id)?.card) === JSON.stringify(card)) return;
-    this.put(id, { kind: 'notice', wire }, card, card.title as string);
+    this.put(id, { kind: 'notice', wire }, card);
   }
 
   addLookReceipt(title: string): void {
@@ -248,28 +206,27 @@ export class StackSource implements EventSource {
   }
 
   addNotice(id: string, variant: string, title: string, extra: Json = {}, lifeMs: number | null = null): void {
-    const now = Date.now();
-    this.entries.set(id, { record: { kind: 'notice' }, card: { ...extra, id, kind: 'notice', variant, title }, at: now, title, collapsed: false,
-      until: lifeMs === null ? null : now + lifeMs });
-    this.publish();
+    this.entries.delete(id);
+    this.put(id, { kind: 'notice' }, { ...extra, id, kind: 'notice', variant, title }, lifeMs);
   }
 
-  addFailure(id: string, title: string): void {
-    this.addNotice(id, 'brief', title, {}, BRIEF_LIFE_MS);
+  /** Replaces the last failure of `kind`. A new id each time: the page never shows again a card it put away. */
+  addFailure(kind: string, title: string, extra: Json = {}): void {
+    for (const id of [...this.entries.keys()]) if (id.startsWith(`${kind}-`)) this.entries.delete(id);
+    this.addNotice(`${kind}-${++this.failures}`, 'failed', title, extra, FAILED_LIFE_MS);
   }
 
   speechFailed(data: string): void {
-    const reason = (parseJson(data) as { reason?: unknown } | null)?.reason;
-    const why = speechFailure(reason);
-    const now = Date.now(), last = this.speechFailures.get(why);
+    const code = String((parseJson(data) as { reason?: unknown } | null)?.reason);
+    const now = Date.now(), last = this.speechFailures.get(code);
     if (last !== undefined && now - last < SPEECH_FAILED_EVERY_MS) return;
-    this.speechFailures.set(why, now);
-    this.addFailure('speech-failed', i18n.t('appCommon:stack.speechFailed', { why }));
+    this.speechFailures.set(code, now);
+    this.addFailure('speech-failed', '', { code });
   }
 
-  private put(id: string, record: Record_, card: Json, title: string, lifeMs: number | null = null): void {
-    const now = Date.now(), old = this.entries.get(id);
-    this.entries.set(id, { record, card, title, at: old?.at ?? now, collapsed: old?.collapsed ?? false, until: lifeMs === null ? null : now + lifeMs });
+  private put(id: string, record: Record_, card: Json, lifeMs: number | null = null): void {
+    const now = Date.now();
+    this.entries.set(id, { record, card, at: this.entries.get(id)?.at ?? now, until: lifeMs === null ? null : now + lifeMs });
     this.publish();
   }
 
@@ -290,22 +247,13 @@ export class StackSource implements EventSource {
   collapse(id: string): void {
     const e = this.entries.get(id);
     if (!e) throw invalid(`no card ${id}`);
-    if (id === VOICE_BASE_ID && e.card.phase === 'download_ask') this.baseDeclined = this.baseAsked;
-    if (e.record.kind === 'notice' || e.record.kind === 'voiceHint') this.toHistory(id);
-    else e.collapsed = true;
-    this.publish();
-  }
-
-  private toHistory(id: string): void {
-    const e = this.entries.get(id)!, now = Date.now();
-    this.entries.delete(id);
-    this.history.unshift({ id: `h-${id}-${now}`, at: now, title: e.title, card: this.render(e) });
-    if (this.history.length > HISTORY_LIMIT) this.history.length = HISTORY_LIMIT;
+    if (id === VOICE_BASE_ID && e.card.phase === 'download_ask') this.baseDeclined.add(this.baseAsked);
+    this.drop(id);
   }
 
   private sweep(): void {
     const now = Date.now();
-    for (const [id, { until }] of [...this.entries]) if (until !== null && until <= now) this.toHistory(id);
+    for (const [id, { until }] of this.entries) if (until !== null && until <= now) this.entries.delete(id);
     this.publish();
   }
 
@@ -320,18 +268,12 @@ export class StackSource implements EventSource {
     this.sweepTimer.unref();
   }
 
-  snapshot(): { now: number; cards: Json[]; history: Json[] } {
-    return { now: Date.now(), cards: [...this.agentd, ...this.native().cards], history: this.history };
+  snapshot(): { now: number; cards: Json[] } {
+    return { now: Date.now(), cards: [...this.agentd, ...this.native().cards] };
   }
 
-  private native(): { now: number; cards: Json[]; history: Json[] } {
-    return { now: Date.now(), cards: [...this.entries.values()].map((e) => this.render(e)), history: this.history };
-  }
-
-  private render(e: Entry): Json {
-    const card: Json = { ...e.card, at: e.at };
-    if (e.collapsed) card.collapsed = true;
-    return card;
+  private native(): { now: number; cards: Json[] } {
+    return { now: Date.now(), cards: [...this.entries.values()].map((e) => ({ ...e.card, at: e.at })) };
   }
 
   private publish(): void {
@@ -344,12 +286,11 @@ export class StackSource implements EventSource {
     }
     this.lastBody = body;
     this.lastAgentd = this.agentd;
-    this.onPush(this.snapshot().cards.filter((c) => !isChatCard(c)).map((c) => c.id as string));
+    this.onPush(this.agentd.filter((c) => DRAWN.includes(c.kind)).map((c) => c.id));
   }
 
   presents(id: string): boolean {
-    const c = this.agentd.find((x) => x.id === id);
-    return !!c && PRESENTS.has(c.kind) && c.receipt === undefined && c.outcome === undefined;
+    return this.agentd.some((c) => c.id === id && PRESENTS.includes(c.kind));
   }
 
   private updateCount(count: number): void {

@@ -121,7 +121,6 @@ it('with the plug-ins off the home reads nothing of the user’s work', async ()
   const request = vi.spyOn(getBridge().agentd, 'request');
   await mountRead();
   const paths = request.mock.calls.map(([, path]) => path.split('?')[0]);
-  expect(paths).toContain('/health');
   expect(paths).not.toContain('/agent/snapshot');
 });
 
@@ -187,6 +186,20 @@ describe('home character card', () => {
   });
 });
 
+it('names a config.json that could not be read, with the key that opens it, in place of 语音检查中', async () => {
+  const { app } = getBridge();
+  const snap = await app.runtime();
+  vi.spyOn(app, 'onRuntime').mockImplementation((cb) => (cb({ ...snap, config_error: 'JSON 无效', tts: { ...snap.tts, state: 'unknown', reason: null } }), () => {}));
+  const action = vi.spyOn(app, 'action').mockResolvedValue(undefined as never);
+  await mountRead();
+  const bar = screen.getByRole('alert');
+  expect(bar.textContent).toContain('配置文件读取失败');
+  expect(bar.textContent).toContain('JSON 无效');
+  fireEvent.click(within(bar).getByRole('button', { name: '打开配置文件' }));
+  expect(action).toHaveBeenCalledWith('open_config');
+  expect(screen.getByRole('group', { name: '组件状态' }).textContent).toMatch(/语音[^\u4e00-\u9fff]*未运行/);
+});
+
 describe('home status row', () => {
   it('says at once that agentd refused the shell or was lost, and that it is back', async () => {
     const { app } = getBridge();
@@ -204,24 +217,24 @@ describe('home status row', () => {
     expect(text()).not.toContain(i18n.t('home:status.conn.lost'));
   });
 
-  it('says whether she watches the screen, until when a pause holds, and that 屏幕感知 is off; its tab opens that switch', async () => {
+  it('says whether she watches the screen, until when 免打扰 pauses it, and that 屏幕感知 is off; its tab opens that switch', async () => {
     const desktop = getBridge().desktop;
     const real = desktop.onState.bind(desktop);
     const onState = vi.spyOn(desktop, 'onState');
     const as = (patch: Partial<DesktopState>) => onState.mockImplementation((cb) => real((s) => cb({ ...s, ...patch })));
     const cell = () => within(screen.getByRole('group', { name: '组件状态' })).getByRole('button', { name: /^屏幕感知/ });
     const until = Date.now() + 30 * 60_000;
-    as({ pausedUntil: until, meeting: false });
+    as({ quiet: true, quietUntil: until });
     await mountRead();
     expect(cell().textContent).toBe(`屏幕感知暂停到 ${formatClock(until)}`);
     fireEvent.click(cell());
     expect(window.location.hash).toBe('#/features?item=plugins.screen_awareness&focus=set-plugins.screen_awareness');
     cleanup();
-    as({ pausedUntil: null, meeting: true });
+    as({ quiet: true, quietUntil: null });
     await mountRead();
     expect(cell().textContent).toBe('屏幕感知已暂停');
     cleanup();
-    as({ pausedUntil: null, meeting: false });
+    as({ quiet: false, quietUntil: null });
     await mountRead();
     expect(cell().title).toBe('在看');
     cleanup();

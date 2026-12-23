@@ -1,6 +1,5 @@
 // The page's foot (.a-foot): at the left 派发任务 / 新建定时任务, the F key hint for 补充说明 and a line on the editor; at
-// the right the secondary keys for the selection, then at most one yellow key, the decision it waits on (accept a version,
-// accept a coding result, save the editor). An approval keeps the yellow key on its card.
+// the right the keys for the selection; the editor's 保存 is the one yellow key.
 import { Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { keyText } from '../../bridge/platformText';
@@ -8,20 +7,22 @@ import { stoppable, type Task } from '../../domain';
 import type { Schedule } from '../../domain/schedules';
 import { canContinue } from '../../features/task';
 import { navigate } from '../../shell/nav';
-import { Btn, IconBtn, InfoTip } from '../../ui';
-import { KeyHint } from '../../ui/game';
+import { Btn, IconBtn, InfoTip, Kbd } from '../../ui';
 import type { EditDraft } from './draft';
 import { isEnded, type TasksView } from './model';
-import { versionWord, waitsOf } from './Papers';
+import { noteSession } from './actions';
+import { waitsOf } from './Papers';
 import { isProposal } from './schedules';
 import type { TaskDesk } from './useTaskDesk';
 import styles from './Bar.module.css';
 
-/** jobs.py resume takes a note only in these states. */
-const RESUMABLE = ['interrupted', 'needs_review', 'failed', 'waiting_user', 'rejected'];
+/** Whether F (补充说明) opens the note for a task still going: of those jobs.py resumes only one that waits on the user. */
+export const canNote = (task: Task, view: TasksView) => task.source === 'role' && !!task.job_id && task.status === 'waiting_user' && !isEnded(view, task.id);
 
-/** Whether F (补充说明) opens the note for a task still going: agentd resumes a role job with a note only in RESUMABLE. */
-export const canNote = (task: Task, view: TasksView) => task.source === 'role' && !!task.job_id && RESUMABLE.includes(task.status) && !isEnded(view, task.id);
+const DONE_OR_CUT = ['succeeded', 'failed', 'interrupted'];
+/** Whether an ended task goes on with a note: her task from its last run, a coding task in its own session. */
+const canGoOn = (task: Task, view: TasksView, stopped: boolean) =>
+  stopped ? canContinue(task) : task.source === 'role' ? DONE_OR_CUT.includes(task.status) : !!noteSession(task, view.sessions);
 
 interface BottomBarProps {
   empty: boolean;
@@ -46,11 +47,8 @@ interface BottomBarProps {
   /** The schedule's run request is on its way. */
   runBusy: boolean;
   onDelete: () => void;
-  /** The note a rejected version goes back with is open in the detail. */
-  reject: boolean;
   /** The confirmed stop of the selected task is on its way. */
   stopping: boolean;
-  onReject: () => void;
 }
 
 export function BottomBar(p: BottomBarProps) {
@@ -70,31 +68,9 @@ export function BottomBar(p: BottomBarProps) {
         </Btn>
       </>
     );
-  } else if (task && desk.view && desk.actions) {
-    const { view, actions } = desk;
+  } else if (task && desk.view) {
+    const { view } = desk;
     const w = waitsOf(view, task);
-    const { review, codeReview } = w;
-    // An approval on its card holds the screen's yellow key; then accepting waits as a dark key. A question does not.
-    const yellow = w.asks.length === 0 ? 'primary' : 'secondary';
-    const decision = review ? (
-      <Fragment key="decision">
-        <Btn variant="secondary" size="lg" tail="close" aria-expanded={p.reject} onClick={p.onReject}>
-          {p.reject ? t('papers.review.collapse') : t('papers.review.reject')}
-        </Btn>
-        <Btn variant={yellow} size="lg" loading={desk.busy} onClick={() => void actions.accept(task, review)}>
-          {t('papers.review.accept', { version: versionWord(review.version) })}
-        </Btn>
-      </Fragment>
-    ) : codeReview ? (
-      <Fragment key="decision">
-        <Btn variant="secondary" size="lg" tail="close" disabled={desk.busy} disabledReason={t('papers.review.submitting')} onClick={() => void actions.review(codeReview, 'reject')}>
-          {t('common:actions.reject')}
-        </Btn>
-        <Btn variant={yellow} size="lg" loading={desk.busy} onClick={() => void actions.review(codeReview, 'accept')}>
-          {t('papers.code.accept')}
-        </Btn>
-      </Fragment>
-    ) : null;
     // A role task's topic is a link under its title; a coding task has none, so it keeps this key.
     const chat = task.conversation_id && task.source === 'code' ? <IconBtn key="chat" icon="send" label={t('bottom.openInChat')} onClick={() => p.onGoChat(task.conversation_id!)} /> : null;
     // 对话轮次 selects a turn by its run id; without one, the turn list.
@@ -105,11 +81,10 @@ export function BottomBar(p: BottomBarProps) {
     ) : null;
     let keys: ReactNode[];
     if (isEnded(view, task.id)) {
-      const more = (task.source === 'role' && !w.stopped && ['failed', 'rejected', 'interrupted'].includes(task.status)) || (w.stopped && canContinue(task));
       keys = [
         chat,
         trace,
-        more && (
+        canGoOn(task, view, w.stopped) && (
           <Btn key="more" variant="secondary" size="lg" onClick={p.onNote}>
             {t('bottom.noteContinue')}
           </Btn>
@@ -127,7 +102,6 @@ export function BottomBar(p: BottomBarProps) {
             </Btn>
           </Fragment>
         ),
-        decision,
       ];
     }
     const shown = keys.filter(Boolean);
@@ -156,7 +130,12 @@ export function BottomBar(p: BottomBarProps) {
   return (
     <div className={styles.bot} role="group" aria-label={t('bottom.label')} data-tasks-bar="">
       {left}
-      {hint && <KeyHint keyCap="F" label={t('bottom.note')} onClick={p.onNote} />}
+      {hint && (
+        <button type="button" className={styles.hint} data-stub="KeyHint" aria-label={t('bottom.note')} aria-keyshortcuts="F" onClick={p.onNote}>
+          <Kbd>F</Kbd>
+          {t('bottom.note')}
+        </button>
+      )}
       {tip && (
         <span className={styles.tip} title={tip}>
           {tip}

@@ -44,6 +44,16 @@
   margin-right: calc(-1 * var(--ef-sp-12));
 }
 
+/* In the ring, which is empty while nothing runs. */
+.configError {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  width: min(520px, 50%);
+  transform: translate(-50%, -50%);
+}
+
 /* Only the keys, cards and the disc's controls take the pointer: the tilt puts the face's top half behind the page
    plane, where any box over it would take its clicks. */
 .stage {

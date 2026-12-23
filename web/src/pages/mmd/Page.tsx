@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry, type MmdEntry, type PreviewControl, type PreviewView } from '../../bridge';
 import { useRoster } from '../../data/roster';
 import type { CharacterProfile } from '../../domain';
-import { bridgeFailure } from '../../domain/errorText';
+import { bridgeFailure, shellReason } from '../../domain/errorText';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
@@ -32,7 +32,6 @@ import { useMotionLibrary } from '../../features/character/useMotionLibrary';
 import { PREVIEW_LAYER, useLivePreview } from '../../features/character/usePreview';
 import { ImportDialog } from './ImportDialog';
 import { Inspector } from './Inspector';
-import { refusal } from './labels';
 import { filtered, Library, notBaked, stateOf, type MmdFilter } from './Library';
 import { MediaDialog } from './MediaDialog';
 import { MocapTry } from './MocapTry';
@@ -196,7 +195,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const desk = picked != null && deskId === picked.id;
   const controlStage = (c: PreviewControl) =>
     void getBridge().avatar.preview.control(c).catch((e: unknown) => {
-      toast(t('page.previewControlFailed', { reason: refusal(e) }), { severity: 'danger' });
+      toast(t('page.previewControlFailed', { reason: shellReason(e) }), { severity: 'danger' });
     });
   const onDesk = desk || (looping?.character === current && looping.id === picked?.id);
   // Read again once some character has it baked: before that it is `not_baked`. The face mapping is the current character's, read
@@ -213,7 +212,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   // `not_baked` is the dance not synced yet, not a failed read.
   const detailMiss = detailQ.data?.ok === false && detailQ.data.reason !== 'not_baked' ? detailQ.data : null;
   const detailError = detailQ.isError
-    ? t('inspector.readFailed', { reason: refusal(detailQ.error) })
+    ? t('inspector.readFailed', { reason: shellReason(detailQ.error) })
     : detailMiss
       ? t('inspector.readFailed', { reason: motionImportReason(detailMiss.reason, detailMiss.detail) })
       : null;
@@ -236,7 +235,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const stop = () =>
     void getBridge().avatar.stopAction().then(
       () => setLooping(null),
-      (e: unknown) => toast(t('page.stopFailed', { reason: refusal(e) }), { severity: 'danger' }),
+      (e: unknown) => toast(t('page.stopFailed', { reason: shellReason(e) }), { severity: 'danger' }),
     );
   const add = (id: string) => setlist.put([...setlist.items, id]);
   const addable = (id: string) => ids.includes(id) && !setlist.items.includes(id);
@@ -376,7 +375,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                       action={importKey(false)}
                       empty={importKey(true)}
                       data={ch ? list.data : undefined}
-                      error={list.isError && bridgeFailure(list.error).code}
+                      error={list.error}
                       onRetry={() => void list.refetch()}
                       current={current}
                       sel={picked?.id}
@@ -389,7 +388,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                           ? null
                           : setlist.items.includes(e.id)
                             ? { queue: setlist.items.indexOf(e.id) + 1 }
-                            : { onAdd: () => add(e.id), addOff: listOff }
+                            : { onAdd: () => add(e.id), off: listOff }
                       }
                       onKey={onKey}
                       under={

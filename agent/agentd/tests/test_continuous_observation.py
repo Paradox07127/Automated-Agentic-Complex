@@ -1,6 +1,6 @@
 """Full-content evidence -> native harness -> task continuity -> report/memory, with revocation."""
 import copy
-import datetime
+import dataclasses
 import hashlib
 import json
 from pathlib import Path
@@ -15,13 +15,13 @@ import test_character_agent_semantic as fixture
 from observation.capture import CaptureManager
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist, entry_hides
-from observation.privacy import GONE
+from observation.privacy import GONE, ConsentPolicy
+from daemon.start_observation import startup_privacy
 from infra import plugins
 from support import budget_store, deny_blacklist  # noqa: E402
 from sessions.events import normalize_codex
 from infra.canonical_json import digest, dump
 from character_agent.services.observation import FRAME_KEEP_S, IMAGE_KEEP_S, ObservationService, TEXT_KEEP_S
-from character_agent.services.observation_briefs import ObservationBriefs
 from test_character_agent_runtime import FakeSession
 
 
@@ -111,7 +111,7 @@ class ObservationTests(unittest.TestCase):
         def factory(definitions):
             def script(session,prompt,options):
                 yield from session.use(options,'observation_read',{'observation_id':old})
-                yield {'type':'result','success':True,'final_text':dump(result),'model':'fixture'}
+                yield {'type':'result','success':True,'text':dump(result),'model':'fixture'}
             return FakeSession(script)
         self.c.engine.session_factory_override=factory
         self.assertEqual(self.o.run_once()['state'],'completed')
@@ -158,43 +158,9 @@ class ObservationTests(unittest.TestCase):
         restart(False)
         self.assertEqual((self.o.get(ident)['id'],[e['id'] for e in self.o.events()]),(ident,[event['id']]))
 
-    def test_a_brief_of_a_work_event_outlives_two_restarts_also_from_rows_that_name_an_epoch(self):
-        for old in (False,True):
-            with self.subTest(old_rows=old):
-                self.ready();self.o.clear();self.c.observation_briefs.clear()
-                self.reply=self.finding(self.source());self.o.run_once();[event]=self.o.events()
-                if old:
-                    self.db.execute('UPDATE observation_frames SET consent_epoch=7')
-                    for table in ('observation_analyses','observation_work_events'):
-                        for ident,raw in self.db.execute('SELECT id,dependencies FROM '+table).fetchall():
-                            self.db.execute('UPDATE '+table+' SET dependencies=? WHERE id=?',(dump([{**d,'consent_epoch':7} for d in json.loads(raw)]),ident))
-                    self.db.commit()
-                briefs=self.c.observation_briefs;briefs.clock=lambda:time.time()+86400
-                self.reply={'observed_details':[{'detail':'检查了编译结果','evidence':[{'source_id':'work_event:'+event['id'],'quote':'检查编译结果'}]}],
-                            'recurring_problems':[],'next_steps':[],'unknowns':[]}
-                report=briefs.run_once('daily',datetime.date.fromtimestamp(event['at']).isoformat())
-                self.assertEqual(report['state'],'completed')
-                if old: self.server.memory.set_setting('observation_brief_scope',dump([briefs._scope(),7]))
-                for _ in range(2):
-                    self.server.consent.epoch+=3
-                    self.c.observations=self.o=ObservationService(self.c)
-                    self.c.observation_briefs=ObservationBriefs(self.c,clock=briefs.clock)
-                    self.assertEqual([e['id'] for e in self.o.events()],[event['id']])
-                    self.assertEqual(self.c.observation_briefs.get(report['id'])['id'],report['id'])
-
-    def test_a_brief_reads_a_work_event_again_with_its_quotes_and_state(self):
+    def test_a_work_event_is_read_again_with_its_quotes_and_state(self):
         self.ready();self.reply=self.finding(self.source());self.o.run_once();[event]=self.o.events()
-        read=[]
-        def factory(definitions):
-            def script(session,prompt,options):
-                read.append((yield from session.use(options,'knowledge_read',{'source':'observations','id':event['id']})))
-                yield {'type':'result','success':True,'model':'fixture','final_text':dump({'observed_details':[{'detail':'编译失败',
-                    'evidence':[{'source_id':'work_event:'+event['id'],'quote':'Compile failed'}]}],'recurring_problems':[],'next_steps':[],'unknowns':[]})}
-            return FakeSession(script)
-        self.c.engine.session_factory_override=factory
-        briefs=self.c.observation_briefs;briefs.clock=lambda:time.time()+86400
-        self.assertEqual(briefs.run_once('daily',datetime.date.fromtimestamp(event['at']).isoformat())['state'],'completed')
-        body=json.loads(read[0]['text'])
+        body=json.loads(self.c.knowledge().call('knowledge_read',{'source':'observations','id':event['id']})['text'])
         self.assertEqual((body['state'],body['evidence'][0]['quote']),('blocked','Compile failed'))
 
     def test_a_background_screenshot_is_kept_only_while_background_screenshots_is_on(self):
@@ -262,7 +228,7 @@ class ObservationTests(unittest.TestCase):
         self.assertIsNone(self.o.ingest_hook(event,body,typed_generation=attention.typed_generation))
 
     def filled(self,frames=5000):
-        """Frames under three permissions, an analysis with its event and a brief; config.json holds the switches."""
+        """Frames under three permissions, an analysis with its event; config.json holds the switches."""
         self.ready();self.attend();config=self.root/'privacy.json';self.server.privacy_config=config
         def switches(**off):
             config.write_text(dump({'share_'+kind:True for kind in ('page_text','window_text','typed_text','agent_sessions')}|off),encoding='utf-8')
@@ -275,8 +241,6 @@ class ObservationTests(unittest.TestCase):
                 self.db.execute('INSERT INTO observation_content VALUES(?,?,NULL,?)',(f'old-{n}',f'SYNTHETIC_OLD {n} '+'x'*400,now))
                 self.db.execute('INSERT INTO observation_frames VALUES(?,?,?,?,?,?,0,?,?,?,NULL)',(f'old-{n}','aster',now-n/1000,origin,f'k{n%50}',
                     f'r{n}',dump([requires]),dump({'app':'codex','label':f's{n%50}','kind':kind,'role':'tool_end'}),f'old-{n}'))
-            self.db.execute('INSERT INTO observation_briefs VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0)',('brief-old','aster','daily','2026-12-22','UTC',now-9,now,now,
-                'completed',1,dump({'id':'brief-old'}),'[]'))
         self.old=event['id']
 
     def shown(self):
@@ -287,7 +251,7 @@ class ObservationTests(unittest.TestCase):
             'latest':old(o.latest(12)),'search':old(o.search('SYNTHETIC_OLD')['items'])+old(o.search('',kind='work_events')['items']),
             'events':old(o.events()),'understanding':o.understanding()['tasks'],'context':old(o.context().get('current_sources',[])),
             'pending':sum(1 for r in o._pending_rows() if r[1].startswith('old-') and o.allowed()),
-            'briefs':self.c.observation_briefs.list(),'worklog':old(self.c.worklog._frames(o,now-3600))}
+            'worklog':old(self.c.worklog._frames(o,now-3600))}
 
     def left(self): return self.db.execute("SELECT count(*) FROM observation_frames WHERE id LIKE 'old-%'").fetchone()[0]
 
@@ -338,11 +302,31 @@ class ObservationTests(unittest.TestCase):
         self.o.forget_hidden(lambda window:window.get('app')=='codex',True);self.assertEqual(self.left(),0)
         self.assert_deleted_by_the_thread(self.source('new line, the old window',key='k1'))
 
+    def test_a_switch_turned_off_just_before_the_process_ends_still_deletes_after_it_is_on_again(self):
+        self.filled();consent=self.server.consent;consent.mark=self.root/'revoked.json'
+        self.switches(share_page_text=False);consent.snapshot()  # a reader's look, and the process ends before the next sync
+        self.switches()
+        self.server.consent=ConsentPolicy(consent.path,consent.capabilities);self.server.consent.mark=consent.mark
+        startup_privacy(self.server)
+        self.c.observations=self.o=ObservationService(self.c)
+        self.assertEqual([name for name,rows in self.shown().items() if rows],[])
+        self.server.sync_privacy()
+        self.assertEqual([name for name,rows in self.shown().items() if rows],[])
+        self.assertFalse(consent.mark.exists())
+        self.assert_deleted_by_the_thread(self.source('new line, the old window',key='k1'))
+
+    def test_a_start_with_screen_awareness_off_finishes_a_deletion_without_readable_switches(self):
+        self.filled();self.switches(share_page_text=False);self.server.sync_privacy();self.assertGreater(self.left(),0)
+        self.server.privacy_config.write_text('{',encoding='utf-8')
+        self.server.consent=ConsentPolicy(self.server.consent.path,self.server.consent.capabilities);self.server._stored_scope=None
+        with patch.dict(plugins.resolved,{'screen_awareness':False}): startup_privacy(self.server)
+        self.wait_deleted();self.assertEqual(self.left(),0)
+
     def test_a_start_under_a_narrower_scope_hides_the_rows_and_leaves_them_to_the_thread(self):
         self.filled();self.switches(share_page_text=False);self.server.consent.snapshot();self.server.consent.revoked.clear()  # a new process
         self.c.observations=self.o=ObservationService(self.c)
         self.assertGreater(self.left(),0,'the start itself deleted every row')
-        self.assertEqual([name for name,rows in self.shown().items() if name!='briefs' and rows],[])
+        self.assertEqual([name for name,rows in self.shown().items() if rows],[])
         self.assert_deleted_by_the_thread(self.source('new line, the old window',key='k1'))
 
     def test_a_scope_saved_as_a_digest_is_read_once_and_rewritten(self):
@@ -363,7 +347,7 @@ class ObservationTests(unittest.TestCase):
         body='Compile failed: private body'
         text=self.source(body,nodes=nodes,title='Private title')
         hook=self.o.ingest('input_event',dump({'tool_response':'ok'}),source_key='hook',metadata={'kind':'live_hook','app':'claude',
-            'label':'s1','doc':'/repo','role':'tool_end','subrole':'Bash','ts':now,'id':'event-one','cwd_title':'Private'})
+            'label':'s1','doc':'/repo','role':'tool_end','subrole':'Bash','ts':now,'id':'event-one','prompt_origin':'human','cwd_title':'Private'})
         content_hash=self.o.get(text)['content_hash']
         def stored(ident):
             row=self.db.execute('SELECT c.text,c.image,f.metadata FROM observation_frames f JOIN observation_content c ON c.hash=f.content_hash WHERE f.id=?',(ident,)).fetchone()
@@ -378,7 +362,8 @@ class ObservationTests(unittest.TestCase):
         at(TEXT_KEEP_S+1)
         self.assertEqual(stored(text),('',None,{'app':'Xcode','bundle_id':'fixture.editor','title':'Private title'}))
         self.assertEqual(stored(image)[2],{'app':'Canvas','bundle_id':'fixture.canvas','title':'Private board'})
-        self.assertEqual(stored(hook),('',None,{'kind':'live_hook','app':'claude','label':'s1','doc':'/repo','role':'tool_end','subrole':'Bash','ts':now}))
+        self.assertEqual(stored(hook),('',None,{'kind':'live_hook','app':'claude','label':'s1','doc':'/repo','role':'tool_end','subrole':'Bash',
+            'ts':now,'id':'event-one','prompt_origin':'human'}))
         self.assertEqual((self.o.get(text)['text'],self.o.get(text)['content_hash']),('',content_hash))
         # An unchanged recapture brings back the text the frame had lost.
         self.assertEqual(self.source(body,nodes=nodes,title='Private title'),text)
@@ -387,6 +372,20 @@ class ObservationTests(unittest.TestCase):
         at(FRAME_KEEP_S+1)
         self.assertIsNone(stored(image));self.assertIsNone(stored(hook));self.assertEqual(stored(text)[0],'')
         self.assertIsNone(self.db.execute('SELECT 1 FROM observation_content WHERE hash=?',(hashlib.sha256(png).hexdigest(),)).fetchone())
+
+    def test_an_equal_event_gets_its_own_frame_whose_metadata_the_text_expiry_leaves_as_it_was(self):
+        self.ready();attention=self.attend();now=time.time();self.o.clock=lambda:now
+        prompt={'session_id':'s1','prompt':'run the tests again'}
+        event=lambda n:dataclasses.replace(normalize_codex({**prompt,'hook_event_name':'UserPromptSubmit'}),seq=n)
+        hook=[self.o.ingest_hook(event(n),prompt,origin='human',typed_generation=attention.typed_generation) for n in range(2)]
+        rows=[{'id':n,'ts':now,'kind':'value','app':'Code','bundle_id':'x.Code','window':'a.py','role':'AXTextArea','value':'same words',
+            'value_len':10,'shrink':0,'edits':1,'input_near':1} for n in range(2)]
+        self.o.ingest_inputs(rows)
+        stored=lambda:dict(self.db.execute('SELECT id,metadata FROM observation_frames'))
+        before=stored()
+        self.assertEqual((len(set(hook)),len(before)),(2,4))
+        self.o.clock=lambda:now+TEXT_KEEP_S+9;self.o.prune()
+        self.assertEqual(stored(),before)
 
     def test_a_start_drops_the_pages_of_a_text_an_older_version_was_still_joining(self):
         self.ready();whole=self.source()
@@ -408,7 +407,7 @@ class ObservationTests(unittest.TestCase):
         if worker.is_alive(): lock.release();worker.join(2)
         self.assertEqual(len(done),1,'ingest hung on memory.lock')
         self.assertIsNotNone(done[0])
-        self.assertFalse(self.server.observation_paused());self.assertIsNone(self.server.quiet_until)
+        self.assertFalse(self.server.observation_paused())
 
 
 if __name__=='__main__':unittest.main()

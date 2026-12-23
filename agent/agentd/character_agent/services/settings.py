@@ -7,6 +7,7 @@ from fsutil import atomic_write_json
 from infra.secrets import ModelError
 from models.model_auth import read_json
 from models.usage import NO_LIMITS
+from infra import proxies
 from infra.paths import character_runtime
 from infra.set_aside import set_aside
 from infra.tokens import ensure_state_dir
@@ -22,6 +23,7 @@ DEFAULTS = {"backend": "pi", "runtime_source": "bundled", "executable": None,
             # Daily caps over every kernel's calls (None: none) and the USD per million tokens of an unpriced call.
             **NO_LIMITS}
 BACKENDS = ("codex", "pi", "acp", "claude")
+WEB_ACCESS = ("off", "search", "search_and_fetch")  # each allows what the one before it does
 ROUTES = ("chat", "background", "judge", "understand", "memory", "computer")
 EFFORTS = (None, "low", "medium", "high", "xhigh", "max")
 
@@ -52,6 +54,11 @@ def session_part(route):
     """What a session of `route` (RuntimeSettings.route) is built from."""
     skipped = OUTSIDE_SESSION if route["backend"] == "pi" else OUTSIDE_SESSION | COST
     return {key: value for key, value in route.items() if key not in skipped}
+
+
+def kernel_part(route):
+    """What a kernel process of `route` starts with; another one makes the next turn start a new kernel."""
+    return session_part(route), proxies.current()
 
 
 # history_retention -> seconds that trace events, run items and the character state log are kept; None: for good
@@ -112,7 +119,7 @@ class RuntimeSettings:
         if not isinstance(data, dict) or set(data) - set(DEFAULTS):
             raise ValueError("invalid_runtime_settings")
         result = {**DEFAULTS, **data}
-        if result['web_access'] not in ('off', 'search', 'search_and_fetch'):
+        if result['web_access'] not in WEB_ACCESS:
             raise ValueError('invalid_web_access')
         if result["backend"] not in BACKENDS:
             raise ValueError("invalid_runtime_backend")

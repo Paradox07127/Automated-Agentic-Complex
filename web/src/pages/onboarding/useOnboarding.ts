@@ -1,27 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getBridge, type BridgeError, type CharacterEntry, type DesktopState, type OnboardingOps, type OnboardingState } from '../../bridge';
-import { failureText, type Failure } from '../../domain/errorText';
+import { useQueryClient } from '@tanstack/react-query';
+import { getBridge, type CharacterEntry, type DesktopState, type OnboardingStep } from '../../bridge';
+import { bridgeFailure, failureText } from '../../domain/errorText';
+import { ROSTER_KEY, useRoster } from '../../data/roster';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { switchCharacter } from '../../features/character/switchCharacter';
 import i18next from '../../i18n';
 import { usePackageImport } from '../character/PackageImport';
+import { STEP_IDS } from './copy';
 import { setRunningPlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 
-type OpName = 'advance' | 'goto' | 'skip' | 'complete';
+/** The open step, so that a reload of the window stays on it; a new window starts at 1. */
+const STEP_KEY = 'onboarding.step';
 
-const OP_CODES = ['busy', 'invalid_state', 'offline'] as const;
-
-/** A rejected op's `{code, detail}`. */
-const rejected = (e: unknown): Failure => {
-  const { code = '', detail } = e as Partial<BridgeError>;
-  return { code, detail };
-};
-
-function opErrorText(e: unknown): string {
-  const f = rejected(e);
-  const code = OP_CODES.find((c) => c === f.code);
-  return code ? i18next.t(`onboarding:op.${code}`) : failureText({ status: 0, code: f.code, detail: f.detail ?? null }).text;
+function errorText(e: unknown): string {
+  const { code, detail } = bridgeFailure(e);
+  return failureText({ status: 0, code, detail }).text;
 }
 
 /** Whether she is on the desktop: unread until the desktop reports, appearing while a switch loads her. */
@@ -29,48 +24,23 @@ export type Desk = 'unread' | 'appearing' | 'here' | 'hidden';
 
 export type Onboarding = ReturnType<typeof useOnboarding>;
 
-/** The guide's state over the bridge's `onboarding` ops, the roster and what the desktop shows. */
+/** The guide's step and end, the roster and what the desktop shows. */
 export function useOnboarding() {
-  const ops = getBridge().onboarding;
-  const [s, setS] = useState<OnboardingState | null>(null);
-  /** The roster; null until read or when the read fails. */
-  const [characters, setCharacters] = useState<CharacterEntry[] | null>(null);
-  const [rosterError, setRosterError] = useState<string | null>(null);
-  const [reads, setReads] = useState(0);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<OpName | null>(null);
-  const [opError, setOpError] = useState<string | null>(null);
+  const [step, setStep] = useState(() => STEP_IDS.find((n) => String(n) === sessionStorage.getItem(STEP_KEY)) ?? 1);
+  const [done, setDone] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [finishError, setFinishError] = useState<string | null>(null);
+  const roster = useRoster();
+  const { refetch } = roster;
+  const readCharacters = useCallback(() => void refetch(), [refetch]);
+  /** null until read. */
+  const characters = roster.data ?? null;
+  const rosterError = roster.error && i18next.t('ui:pageIssues.readFailed', { what: i18next.t('onboarding:char.roster'), reason: errorText(roster.error) });
+  const client = useQueryClient();
   const [state, setState] = useState<DesktopState | null>(null);
   const [switching, setSwitching] = useState(false);
-  const busyRef = useRef(false);
-  /** This page is not on the guide window's surface, where alone the shell answers the onboarding ops. */
+  /** This page is not on the guide window's surface, where alone the shell ends the guide. */
   const elsewhere = getBridge().surface !== 'onboarding';
-
-  const reload = useCallback(() => {
-    if (elsewhere) return;
-    setLoadError(null);
-    ops.state().then(setS, (e: unknown) => setLoadError(opErrorText(e)));
-  }, [ops, elsewhere]);
-
-  useEffect(reload, [reload]);
-
-  useEffect(() => {
-    let live = true;
-    getBridge()
-      .character.list()
-      .then(
-        (list) => {
-          if (!live) return;
-          setRosterError(null);
-          setCharacters(list);
-        },
-        (e: unknown) => live && setRosterError(i18next.t('ui:pageIssues.readFailed', { what: i18next.t('onboarding:char.roster'), reason: opErrorText(e) })),
-      );
-    return () => {
-      live = false;
-    };
-  }, [reads]);
-  const readCharacters = useCallback(() => setReads((n) => n + 1), []);
 
   // A character imported or switched elsewhere (the main window) changes the desktop's: read the roster again.
   const shown = useRef<string | null>(null);
@@ -94,7 +64,7 @@ export function useOnboarding() {
     (id: string) => {
       if (switching) return;
       setSwitching(true);
-      setCharacters((list) => list?.map((c) => ({ ...c, active: c.id === id })) ?? list);
+      client.setQueryData<CharacterEntry[]>(ROSTER_KEY, (list) => list?.map((c) => ({ ...c, active: c.id === id })));
       void switchCharacter(id)
         .then((f) => f && toast(i18next.t('onboarding:op.switchFailed', { reason: f.reason }), { severity: 'danger' }))
         .finally(() => {
@@ -102,7 +72,7 @@ export function useOnboarding() {
           readCharacters();
         });
     },
-    [switching, readCharacters],
+    [client, switching, readCharacters],
   );
 
   // The character an import adds becomes the picked one; a package installed over hers leaves her so.
@@ -112,32 +82,31 @@ export function useOnboarding() {
     if (made !== undefined && made !== characters?.find((c) => c.active)?.id) pick(made);
   });
 
-  /** Runs one op at a time; null while another runs or when it failed. */
-  const run = useCallback(
-    async (name: OpName, call: (ops: OnboardingOps) => Promise<OnboardingState>) => {
-      if (busyRef.current) return null;
-      busyRef.current = true;
-      setBusy(name);
-      setOpError(null);
-      try {
-        const next = await call(ops);
-        setS(next);
-        return next;
-      } catch (e) {
-        setOpError(opErrorText(e));
-        return null;
-      } finally {
-        busyRef.current = false;
-        setBusy(null);
-      }
-    },
-    [ops],
-  );
+  const goto = useCallback((n: OnboardingStep) => {
+    sessionStorage.setItem(STEP_KEY, String(n));
+    setStep(n);
+  }, []);
+  /** Resolves whether the guide ended; a failed save leaves it open with `finishError`. */
+  const finish = async (completed: boolean): Promise<boolean> => {
+    setBusy(true);
+    setFinishError(null);
+    try {
+      await getBridge().onboarding.finish(completed);
+      sessionStorage.removeItem(STEP_KEY);
+      setDone(true);
+      return true;
+    } catch (e) {
+      setFinishError(errorText(e));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const current = characters?.find((c) => c.active) ?? null;
   const desk: Desk = switching ? 'appearing' : runtime === null ? 'unread' : runtime.visibility.hidden ? 'hidden' : 'here';
   return {
-    s, characters, rosterError, current, readCharacters, pick, desk, loadError, elsewhere, busy, opError, run, reload,
+    step, goto, done, busy, finishError, finish, elsewhere, characters, rosterError, current, readCharacters, pick, desk,
     importPackage: () => packages.start(),
     /** The shell's file picker is not back yet: its key waits. */
     packagePicking: packages.picking !== null,

@@ -1,34 +1,25 @@
 // Key and file-manager wording on the shell's platform: the macOS text is the source, Windows gets its own words.
 import type { BlacklistField } from '../domain/wire';
 import type { ParseKeys } from 'i18next';
+import { hotkeyLabel, windowsKeys } from '../../../protocol/ui-bridge/hotkey.mts';
 import i18next, { tKey } from '../i18n';
 import type { AgenticComplexBridge } from './protocol';
 
 export type ShellPlatform = AgenticComplexBridge['platform'];
-
-/** In-window shortcuts: the page reads ⌘ as Ctrl on Windows. */
-const PAGE_WORDS: Readonly<Record<string, string>> = { '⌘': 'Ctrl', '⌃': 'Ctrl', '⌥': 'Alt', '⇧': 'Shift' };
-/** Global hot keys: `command` is the Windows key there. */
-const HOTKEY_WORDS: Readonly<Record<string, string>> = { ...PAGE_WORDS, '⌘': 'Win' };
 
 /** Not getBridge(): modules the fake bridge imports use this too. A plain browser counts as macOS. */
 export function shellPlatform(): ShellPlatform {
   return window.agenticComplex?.platform ?? 'mac';
 }
 
-function spell(text: string, words: Readonly<Record<string, string>>): string {
-  // A word joins the key after it with +, not the text after a cap (`右⌥`, `⌃、⌥`).
-  return text.replace(/[⌘⌃⌥⇧]/g, (glyph: string, at: number) => words[glyph] + (/^[^\s、，。）)]/.test(text.slice(at + 1)) ? '+' : ''));
-}
-
 /** A main-window shortcut hint: `⌘K` stays on macOS, `Ctrl+K` on Windows. */
 export function keyText(text: string, platform: ShellPlatform = shellPlatform()): string {
-  return platform === 'windows' ? spell(text, PAGE_WORDS) : text;
+  return platform === 'windows' ? windowsKeys(text, 'Ctrl') : text;
 }
 
-/** A global hot key's caps: `⌃⌥L` stays on macOS, `Ctrl+Alt+L` on Windows, ⌘ there being the Windows key. */
+/** `hotkeyLabel` on this system, in the display language. */
 export function hotkeyText(caps: string, platform: ShellPlatform = shellPlatform()): string {
-  return platform === 'windows' ? spell(caps, HOTKEY_WORDS) : caps;
+  return hotkeyLabel(caps, platform, i18next.t('appCommon:hotkey.right'));
 }
 
 type WordedKey = ParseKeys<['appCommon', 'onboarding', 'settingsGroups', 'surfaces']>;

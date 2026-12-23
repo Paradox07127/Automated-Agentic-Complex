@@ -11,6 +11,8 @@ from daemon.constants import VIEW_FRESH, RAW_KINDS
 from daemon.named_sessions import session_judge
 from observation import user_state
 from observation.privacy import saved_value
+from observation.summary import digest
+from observation.timeline import READS, SEGMENT_S
 from observation.user_now import ABSENT
 from api.views import _window_id
 
@@ -24,12 +26,31 @@ APPROVAL_RESULTS = {"allow": "approved", "allow_session": "approved (and the sam
                     "session_ended": "withdrawn, the session ended"}
 SOURCES = {"prompt": "a prompt to an AI", "search": "a search box", "field": "an input field"}
 FRONT_WINDOW_CHARS = 3000
+RECENT_SCREEN = 3600.0  # seconds back her chat looks for the last summary
+SINCE_CHARS = 1500
 # Scene facts other lines of the context say.
 WINDOW_FACTS = re.compile(r"The foreground window is .* in front for \d+ s$|The browser's current page is ", re.S)
 TOLD_FACTS = re.compile(r"The user is at the computer|Keyboard input keeps going$|The foreground window is the terminal session |"
                         r"The browser page .* is the service session |\".*\" in the window title matches |"
                         r"The window text shows the working directory ", re.S)
 INTERRUPTED = "The user cut off your last line: answer what they say now, without repeating the cut-off line."
+
+
+def _clock(ts):
+    return datetime.datetime.fromtimestamp(ts).strftime("%H:%M")
+
+
+def _consented(record, page, typed):
+    """A timeline record without what the page_text and typed_text switches keep from her chat, as _now() does."""
+    target, text = record["target"], record["text"]
+    if not page and record["kind"] not in READS:
+        record = {**record, "window_title": None, "url_host": None}
+        target = target and {"value": target["value"]} if record["kind"] == "text_input" else None
+        text = None if record["kind"] == "selection" else text
+    if not typed:
+        target = target and {**target, "value": None}
+        text = None if record["kind"] == "text_input" else text
+    return {**record, "target": target, "text": text}
 
 
 class ContextMixin:
@@ -77,7 +98,7 @@ class ContextMixin:
         if trace is not None and not trace["done"] and self._traced(trace):
             situation["turn_trace"] = (trace["trace_id"], trace["turn_id"], self._trace_epoch())
         situation["may_turn"] = not self.closing and not self.resetting and not situation["fullscreen"] \
-            and self.quiet_until is None and user["stage"] in ("normal", "engaged") and user["presence"] not in ABSENT \
+            and not self.gate.dnd and user["stage"] == "normal" and user["presence"] not in ABSENT \
             and user["doing"] not in ("meeting", "sharing") \
             and saved_value(self.privacy_config, 'render_facing_mode') == 'auto'
         return situation
@@ -179,6 +200,23 @@ class ContextMixin:
             now = {**now, "actions": [{**a, "text": None if a["kind"] == "text_input" else a["text"]} for a in now["actions"]]}
         return now
 
+    def recent_screen(self):
+        """The last ten-minute summary and, from the records, what was done since; "" when nothing may be read. Only of
+        the time this character was there."""
+        if self.timeline is None or self.observation_paused():
+            return ""
+        since = max(self.clock() - RECENT_SCREEN, self.character_since)
+        last = next(iter(self.timeline.summaries(since, limit=1)), None)
+        if last is not None:
+            since = last["segment"] + SEGMENT_S
+        page, typed = self.page_text_allowed(), self.consent.snapshot()[0]["typed_text"]
+        records = [_consented(record, page, typed) for s in self.timeline.segments(since)
+                   for record in self.timeline.records(s["segment"]) if record["ts"] >= since]
+        parts = [] if last is None else [f"Summary of the ten minutes from {_clock(last['segment'])}:\n{last['text']}"]
+        if records:
+            parts.append(f"{'Since then' if parts else 'Lately'}:\n{digest(records, SINCE_CHARS)}")
+        return "\n".join(parts)
+
     def forget_user_state(self):
         with self._state_lock:
             self.user_state.clear()
@@ -243,13 +281,11 @@ class ContextMixin:
                 text += "\n" + relax_note
         selection = self.attention.latest_selection() if self.page_text_allowed() else None
         if current is not None:
-            def clock(ts):
-                return datetime.datetime.fromtimestamp(ts).strftime("%H:%M")
             window = "the front window below" if front and front["app"] == current["app"] else \
                 current["app"] + (f' "{current["artifact"]}"' if current["artifact"] else "") if current["app"] else None
-            where = window and f"{window} since {clock(current['since'])}"
+            where = window and f"{window} since {_clock(current['since'])}"
             actions = "; ".join(
-                clock(a["ts"]) + f" {a['kind']}" + (f" {a['keys']}" if a["keys"] else "")
+                _clock(a["ts"]) + f" {a['kind']}" + (f" {a['keys']}" if a["keys"] else "")
                 + (f" on {a['target']}" if a["target"] else "") + (f" in {a['app']}" if a["app"] != current["app"] else "")
                 + (f': "{a["text"]}"' if a["text"] else "") for a in current["actions"]
                 if not (selection and a["kind"] == "selection" and a["text"] and selection["text"].startswith(a["text"])))

@@ -144,6 +144,100 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual(wav(dance), before)
 
     @needs_numpy
+    def test_a_new_name_leaves_the_package_as_it_is_and_goes_wherever_the_motion_does(self):
+        import motion_tool
+        from character_library import Library, export_package
+        from test_bvh_import import cmu_bvh_text
+        library, motion = self.installed(others=["second"])
+        (self.root / "walk.bvh").write_text(cmu_bvh_text(), encoding="utf-8")
+        walk = motion("import", "--source", self.root / "walk.bvh")["action"]["id"]
+        dance = motion("import", "--source", self.vmd())["action"]["id"]
+        before = library.package("fixture").key_text
+        for action, title in ((walk, " 散步 "), (dance, "慢舞")):
+            self.assertEqual(motion("rename", "--action", action, "--title", title)["title"], title.strip())
+        named = {walk: "散步", dance: "慢舞"}
+        listed = lambda: {row["id"]: row["title"] for row in motion("list")["motions"]}
+        self.assertEqual((library.package("fixture").key_text, listed()), (before, named))
+        self.assertEqual((library.motion_titles("fixture"), library.motion_titles("second")), (named, {dance: "慢舞"}))
+        self.assertIn("unknown_action", self.main(library, "rename", "--action", "none", "--title", "x")[1])
+        self.assertIn("bad_title", self.main(library, "rename", "--action", walk, "--title", " ")[1])
+        export_package(library.package("fixture"), self.root / "out.acchar", library.motion_titles("fixture"))
+        # The other machine has the package's motions without their import records.
+        library = Library(self.root / "elsewhere"); library.install(self.root / "out.acchar")
+        rows = lambda: {row["id"]: row["name"] for row in motion_tool.animation_rows(library.package("fixture"))}
+        self.assertEqual({i: name for i, name in rows().items() if i in named}, named)
+        self.assertEqual(self.main(library, "rename", "--action", walk, "--title", "快走")[0], 0)
+        self.assertEqual(library.motion_titles("fixture"), {walk: "快走"})
+        self.assertEqual(self.main(library, "remove", "--action", walk)[0], 0)
+        self.assertEqual((library.motion_titles("fixture"), walk in rows()), ({}, False))
+
+    @needs_numpy
+    def test_an_export_carries_the_added_motions_and_music_the_user_left_ticked(self):
+        from character_library import Package
+        import motion_tool
+        from test_bvh_import import cmu_bvh_text
+        library, motion = self.installed()
+        (self.root / "walk.bvh").write_text(cmu_bvh_text(), encoding="utf-8")
+        dance = motion("import", "--source", self.vmd(), "--bgm", self.wav("a.wav"))["action"]["id"]
+        walk = motion("import", "--source", self.root / "walk.bvh")["action"]["id"]
+        tool = lambda command, *args: self.success(tool_command("character_tool.py", command, "fixture", "--library", library.root, *args))
+        listed = {(item["kind"], item["id"]) for item in tool("export-list")["items"]}
+        self.assertEqual(listed, {("dance", dance), ("motion", walk), ("music", dance)})
+        for n, (left_out, actions, tracks) in enumerate((((), {dance, walk}, [dance]), (("motion:" + walk, "music:" + dance), {dance}, []),
+                                                         (("dance:" + dance,), {walk}, []))):
+            with self.subTest(left_out=left_out):
+                output = self.root / ("out-%d.acchar" % n)
+                tool("export", "--output", output, *(arg for item in left_out for arg in ("--without", item)))
+                exported = Package(output)
+                self.assertEqual({row["id"] for row in motion_tool.animation_rows(exported)} & {dance, walk}, actions)
+                media = json.loads((motion_tool.pack_folder(exported)[1] / "animation/motion-media.json").read_text(encoding="utf-8")) \
+                    if (motion_tool.pack_folder(exported)[1] / "animation/motion-media.json").is_file() else {"tracks": []}
+                self.assertEqual([track["action"] for track in media["tracks"] if track.get("audio")], tracks)
+        self.assertEqual({(item["kind"], item["id"]) for item in tool("export-list")["items"]}, listed)
+
+    @needs_numpy
+    def test_an_export_can_leave_out_any_motions_music_and_a_motion_that_another_leads_to_and_leaves_no_file_of_it(self):
+        import character_tool
+        from character_library import MOTION_MAP, Library, read_json
+        from test_bvh_import import cmu_bvh_text
+        library, motion = self.installed()
+        (self.root / "walk.bvh").write_text(cmu_bvh_text(), encoding="utf-8")
+        walk = motion("import", "--source", self.root / "walk.bvh", "--bgm", self.wav("b.wav"))["action"]
+        edit = self.proposal(library, dict(op="set", clip="idle", next=walk["clip"]))
+        self.assertEqual(self.main(library, "chain", "--proposal", edit)[0], 0)
+        package = library.package("fixture")
+        listed = [(item["kind"], item["id"]) for item in character_tool.additions(library, package)]
+        self.assertEqual(listed, [("motion", walk["id"]), ("music", walk["id"])])
+        for left_out, following in ((["music:" + walk["id"]], walk["clip"]), (["music:" + walk["id"], "motion:" + walk["id"]], None)):
+            with self.subTest(left_out=left_out), self.no_graph():
+                made = character_tool.without(package, self.root / ("stage-%d" % len(left_out)), left_out)
+                self.assertEqual(read_json(made.root / MOTION_MAP)["clips"]["idle"].get("next"), following)
+                self.assertFalse([name for name in made.files() if name.startswith("animation/music/")])
+                self.assertFalse((made.root / "animation/motion-media.json").is_file())
+        whole = self.root / "whole.acchar"
+        self.success(tool_command("character_tool.py", "export", "fixture", "--library", library.root, "--output", whole))
+        other = Library(self.root / "other"); other.install(whole)
+        package = other.package("fixture")
+        self.assertEqual([(item["kind"], item["id"]) for item in character_tool.additions(other, package)], listed, "it came with the package")
+        (self.root / "stage-other").mkdir()
+        with self.no_graph():
+            made = character_tool.without(package, self.root / "stage-other", ["motion:" + walk["id"]])
+        traces = lambda names: [name for name in names if "walk" in name]
+        self.assertTrue(traces(made.files()))
+        self.assertEqual(traces(set(made.files()) - character_tool.left_behind(made)), [])
+        self.assertEqual(traces(set(package.files()) & character_tool.left_behind(package)), [])
+
+        edit = self.proposal(other, dict(op="set", clip="idle", next=None))
+        self.assertEqual(self.main(other, "chain", "--proposal", edit)[0], 0)
+        (self.root / "stride.bvh").write_text(cmu_bvh_text(), encoding="utf-8")
+        for args in (("remove", "--action", walk["id"]), ("import", "--source", self.root / "stride.bvh", "--bgm", self.wav("c.wav"))):
+            stride = self.success(tool_command("motion_tool.py", *args[:1], "--library", other.root, "--character", "fixture", *args[1:])).get("action")
+        package = other.package("fixture")
+        self.assertEqual([(item["kind"], item["id"]) for item in character_tool.additions(other, package)],
+                         [("motion", stride["id"]), ("music", stride["id"])], "music deleted here comes back with the next import")
+        self.assertEqual(traces(set(package.files()) - character_tool.left_behind(package)), [])
+
+    @needs_numpy
     def test_a_motion_change_built_before_another_publish_is_refused_and_the_other_overlay_stays(self):
         from character_library import write_json
         import motion_tool
@@ -162,11 +256,11 @@ class MotionToolTests(unittest.TestCase):
                 library.publish_overlay(character, stage, built_from=package.key_text)
                 return result
             return mock.patch.object(module, name, run)
-        cases = [(edit, "edit_package", "fixture", ["rename", "--action", first, "--title", "renamed"]),
-                 (edit, "edit_package", "fixture", ["mmd-media", "--action", first, "--no-bgm"]),
+        cases = [(edit, "edit_package", "fixture", ["mmd-media", "--action", first, "--no-bgm"]),
                  (chain_edit, "chain_package", "fixture", ["chain", "--proposal"]),
                  (pipeline, "import_file", "second", ["mmd-sync"]),
-                 (pipeline, "import_file", "fixture", ["import", "--source", self.vmd(seconds=2)])]
+                 (pipeline, "import_file", "fixture", ["import", "--source", self.vmd(seconds=2)]),
+                 (edit, "edit_package", "fixture", ["remove", "--action", first])]
         for n, (module, name, character, command) in enumerate(cases):
             with self.subTest(command=command[0]):
                 if command[0] == "chain":

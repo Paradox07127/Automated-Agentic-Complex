@@ -142,7 +142,7 @@ def route(h, method, path):
                             if item.get('event') == 'line' and data.get('final') else None
                     server.feed.redact(scrub)
                     server.feed.publish('conversation', {'action': 'deleted', 'conversation_id': ident})
-                server.stack_view.forget_runs(deleted, server.feed)
+                server.stack_view.forget_runs(deleted)
                 if reload:
                     server.cancel_turn('client_cancel')
                     server.reload_conversation()

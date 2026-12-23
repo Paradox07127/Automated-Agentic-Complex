@@ -6,35 +6,31 @@ import { getBridge, type AgentdConnection } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import type { MemorySessionsResponse } from '../../bridge/agentd-routes.generated';
-import { dayKey, effectiveState, sortPending } from '../../domain';
+import { dayKey, sortPending } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { intlLocale } from '../../i18n';
 import { IconBtn, Btn, PageIssues, Region } from '../../ui';
 import { BackendDown } from '../../features/fix';
 import { GameSeg, Ground, StatusLamp } from '../../ui/game';
 import { useNow } from '../../shell/clock';
-import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { EdgeDeco } from '../../shell/EdgeDeco';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
-import { chatRuns } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { readBriefDay, readBriefRange } from './briefDay';
 import { EpisodeSheet, SummarySheet } from './DayTimeline';
 import { DayView } from './DayView';
 import { ErrorSheet } from './ErrorSheet';
 import { dayEvents } from './events';
-import { useKernelRead } from './kernel';
-import { readConvs } from './loadBrief';
+import { useKernelRead } from '../../data/runtime';
 import { navigate as go } from '../../shell/nav';
 import type { SideTab } from './Parts';
-import { isExpired } from './pending';
+import { isExpired } from '../../features/approval';
 import { RangeView } from './RangeView';
 import { dayStart, hourAvg, MAX_BACK, md, rangeOf, shift, VIEWS, type View } from './stats';
 import { useOverview } from './useOverview';
 import s from './Stats.module.css';
-import { useKeptError } from '../../data/keptError';
 import { useAgentdConnection } from '../../data/runtimeSnapshot';
 
 
@@ -44,17 +40,16 @@ const SIDE_OF: Record<string, SideTab> = { char: 'her', tm: 'apps' };
 /** `path` and `search`: this route's address, as the gate keeps it. */
 export function OverviewPage({ path, search }: { path: string; search: string }) {
   const { t } = useTranslation(['overview', 'common', 'plugins']);
-  const { state } = useDemo();
   const dev = useDevMode();
   const plugins = usePlugins();
-  const { q, data: snap } = useOverview(state, true);
+  const { q, data: snap } = useOverview(true);
   const loading = !q.data && !q.isError;
   const connection = useAgentdConnection() ?? 'connected';
   const offline = !!q.data && connection !== 'connected';
   const lostOf = (connection: AgentdConnection) => t(connection === 'unauthorized' ? 'page.lostUnauthorized' : 'page.lostNoResponse');
 
   const retention = useKernelRead((r) => r.history_retention).data;
-  const back = retention === '7d' ? 6 : retention === '30d' ? 29 : MAX_BACK;
+  const back = retention === '7d' ? 6 : MAX_BACK;
   const url = new URLSearchParams(search);
   const ep = url.get('ep');
   const sum = url.get('sum');
@@ -62,48 +57,39 @@ export function OverviewPage({ path, search }: { path: string; search: string })
   const view: View = VIEWS.find((v) => v === url.get('range')?.replaceAll('"', '')) ?? 'd';
   const today = dayKey(appNow());
   const asked = url.get('date');
-  // A linked session summary keeps its day: agentd keeps those past the retention, and answers /brief/day back to 90 days.
-  const reach = sum ? MAX_BACK : back;
-  const date = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked >= shift(today, -reach) && asked <= today ? asked : today;
+  const past = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked <= today ? asked : today;
+  const date = past >= shift(today, -back) ? past : today;
   const isToday = date === today;
   const navigate = useNavigate();
   const put = (next: { range?: View; date?: string; sum?: undefined; ep?: undefined }) =>
     void navigate({ to: path, search: (prev: Record<string, unknown>) => ({ ...prev, ...next }), replace: true });
-  const reads = state !== 'loading';
 
   // Today goes on while the page is open: hour bars, reminders and new memories send no feed event.
-  const dayQ = useQuery({ queryKey: ['brief', 'day', date], queryFn: () => readBriefDay(date), enabled: reads && view === 'd', refetchInterval: () => (isToday && !document.hidden ? 60_000 : false) });
+  const dayQ = useQuery({ queryKey: ['brief', 'day', date], queryFn: () => readBriefDay(date), enabled: view === 'd', refetchInterval: () => (isToday && !document.hidden ? 60_000 : false) });
   // The 7 days before, for each hour's mean; only while there are hour bars to draw it over.
   const before = rangeOf('7', shift(date, -1), today);
-  const avgOn = reads && view === 'd' && !!dayQ.data?.focus.enabled && before.from <= before.to;
+  const avgOn = view === 'd' && !!dayQ.data?.focus.enabled && before.from <= before.to;
   const avgQ = useQuery({
     queryKey: ['brief', 'range', before.from, before.to],
     queryFn: () => readBriefRange(before.from, before.to),
     enabled: avgOn,
   });
   const span = view === 'd' ? null : rangeOf(view, date, today);
-  const rangeQ = useQuery({ queryKey: ['brief', 'range', span?.from, span?.to], queryFn: () => readBriefRange(span!.from, span!.to), enabled: reads && span != null });
+  const rangeQ = useQuery({ queryKey: ['brief', 'range', span?.from, span?.to], queryFn: () => readBriefRange(span!.from, span!.to), enabled: span != null });
 
   const [side, setSide] = useState<SideTab>(SIDE_OF[url.get('tab') ?? ''] ?? 'her');
   const work = plugins.personal_agent || plugins.coding_sessions;
-  const chat = chatRuns(plugins);
-  const convQ = useKeptError(useQuery({ queryKey: ['overview', 'convs', date], queryFn: () => readConvs(date), enabled: reads && view === 'd' && chat, staleTime: isToday ? 60_000 : 0, refetchInterval: () => (isToday && !document.hidden ? 60_000 : false) }));
-  // A disabled query still holds what it read while 对话 was on, and a failed one what it read before.
-  const convs = chat && state !== 'empty' && !convQ.isError ? (convQ.data ?? []) : [];
-  const talkLost = chat && (convQ.isError || convs.some((c) => c.turns === null));
   const waiting = isToday && (work || plugins.external_access) ? snap.pending.filter((p) => !p.resolved) : [];
   // Approval windows run out by the second; the list drops one as soon as it has.
   const now = useNow(waiting.some((p) => p.kind === 'approval' && p.seconds_left != null) ? 1000 : 60_000);
   const day0 = dayStart(date);
-  const day1 = dayStart(shift(date, 1));
-  const inDay = (at: number) => at >= day0 && at < day1;
   const pending = sortPending(waiting.filter((p) => !isExpired(p, now, snap.now)));
-  const done = q.data && work ? snap.tasks.filter((x) => x.source !== 'ext' && inDay(x.updated_at) && effectiveState(x, snap) === 'done') : [];
 
   const sumQ = useQuery({
-    queryKey: ['today', 'l1', date],
-    queryFn: async () => (await get<MemorySessionsResponse>(`/memory/sessions?day=${date}`)).sessions,
-    enabled: reads && !!sum,
+    // agentd keeps session summaries past the days this page can show.
+    queryKey: ['today', 'l1', past],
+    queryFn: async () => (await get<MemorySessionsResponse>(`/memory/sessions?day=${past}`)).sessions,
+    enabled: !!sum,
   });
   const sumRow = sumQ.data?.find((r) => r.id === sum) ?? null;
   const [errs, setErrs] = useState(false);
@@ -118,14 +104,13 @@ export function OverviewPage({ path, search }: { path: string; search: string })
             day={d}
             isToday={isToday}
             avg={avgQ.data ? hourAvg(avgQ.data.days) : null}
-            events={dayEvents({ day: d, done, pending, convs, dev })}
+            events={dayEvents({ day: d, pending, dev })}
             side={side}
             onSide={setSide}
             go={go}
             onErrors={() => setErrs(true)}
             onCost={dev ? () => go({ page: 'diag', item: 'usage' }) : undefined}
-            unavailable={q.isError && !q.data}
-            talkUnavailable={talkLost}
+            unavailable={isToday && q.isError && !q.data}
             onReread={reread}
             rereading={rereading}
           />
@@ -148,7 +133,6 @@ export function OverviewPage({ path, search }: { path: string; search: string })
       }
       const parts: Promise<boolean>[] = [(view === 'd' ? dayQ.refetch() : rangeQ.refetch()).then((r) => r.isSuccess)];
       if (avgOn) parts.push(avgQ.refetch().then((r) => r.isSuccess));
-      if (view === 'd' && chat) parts.push(convQ.refetch().then((r) => r.isSuccess));
       if ((await Promise.all(parts)).every(Boolean)) toast(t('page.refreshed'));
     })().finally(() => setRereading(false));
   };

@@ -7,6 +7,7 @@ import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { Btn, Region, Sheet } from '../../ui';
 import { secToMs } from '../../domain/units';
 import i18next, { tKey } from '../../i18n';
+import { unmasked } from '../../i18n/unmask';
 import { STANCES, type BriefDay } from './briefDay';
 import { StatPanel } from '../../ui/game';
 import { BriefHealth } from '../observe/BriefHealth';
@@ -31,7 +32,6 @@ export interface DayViewProps {
   onErrors: () => void;
   onCost?: (() => void) | undefined;
   unavailable?: boolean;
-  talkUnavailable?: boolean;
   onReread?: () => void;
   rereading?: boolean;
 }
@@ -111,14 +111,13 @@ function kpis({ day, isToday, onErrors, onCost, go }: DayViewProps): Kpi[] {
 function HourPanel({ day, day0, avg, events }: Pick<DayViewProps, 'day' | 'avg' | 'events'> & { day0: number }) {
   const f = day.focus;
   const frac = (ms: number) => Math.max(0, Math.min(1, (ms - day0) / DAY));
-  const quiet: Span[] = f.quiet.map((q) => ({ kind: q.kind, a: frac(secToMs(q.start)), b: frac(secToMs(q.end)) }));
+  const quiet: Span[] = f.quiet.map((q) => ({ a: frac(secToMs(q.start)), b: frac(secToMs(q.end)) }));
   const marks: LaneMark[] = events.filter((e) => LANE_KINDS.has(e.kind)).map((e) => ({ key: e.key, at: frac(e.at), kind: e.kind, title: `${formatClock(e.at)} ${e.title}` }));
   // Without 屏幕感知 the bars are her minutes on the desktop by stance, in place of yours at the computer.
   const stack = f.enabled ? hourStack(f.categories, day.items.fg.hours) : stanceStack(day.her.state_hours);
   const hours = f.enabled ? day.items.fg.hours : stack!.rows.map(sum);
   const mean = f.enabled ? avg : null;
   const band = f.enabled ? stanceBand(day.her.state_hours) : null;
-  const quietOf = (kind: 'pause' | 'meeting') => f.quiet.filter((q) => q.kind === kind);
   const masked = day.items.mask;
   const legend = (stack || band || mean) && (
     <>
@@ -139,13 +138,12 @@ function HourPanel({ day, day0, avg, events }: Pick<DayViewProps, 'day' | 'avg' 
     <StatPanel title={t('hour.title')} right={legend} className={s.main}>
       <HourChart hours={hours} stack={stack} band={band} avg={mean} marks={marks} quiet={quiet} label={t(f.enabled ? 'hour.table' : 'hour.herTable')} />
       <div className={s.foot}>
-        {f.enabled &&
-          (['pause', 'meeting'] as const).map((kind) => (
-            <span key={kind}>
-              <i className={s.chip} data-kind={kind} />
-              {t(`quiet.sum.${kind}`, { count: quietOf(kind).length, time: dur(sum(quietOf(kind).map((q) => (q.end - q.start) / 60))) })}
-            </span>
-          ))}
+        {f.enabled && (
+          <span>
+            <i className={s.chip} />
+            {t('quiet.sum', { count: f.quiet.length, time: dur(sum(f.quiet.map((q) => (q.end - q.start) / 60))) })}
+          </span>
+        )}
         {masked.enabled && (
           <span>
             {t('masked.total', { count: masked.today })}
@@ -164,10 +162,10 @@ const WHY_GROUP: Record<string, string> = {
   comment: 'chat',
   stuck: 'care',
   dispatch_done: 'result',
-  dispatch_review: 'result',
   dispatch_failed: 'result',
-  succeeded: 'result',
+  dispatch_review: 'result',
   needs_review: 'result',
+  succeeded: 'result',
   failed: 'result',
 };
 const WHY_ORDER = ['remind', 'greet', 'chat', 'care', 'result'];
@@ -226,19 +224,19 @@ function EventRow({ e, go, day0 }: { e: DayEvent; go: Go; day0: number }) {
   return own && e.land ? <div data-nav-target={e.land}>{row}</div> : row;
 }
 
-/** Her daily observation brief of the shown day, or of yesterday on today, which agentd writes the next day at the brief time. */
+/** The report of the shown day, or of yesterday on today, which agentd writes the next day at the brief time. */
 function ObsBrief({ date, isToday }: { date: string; isToday: boolean }) {
   const b = useBriefs();
   const [all, setAll] = useState(false);
   const of = isToday ? shift(date, -1) : date;
-  const r = b.reports.find((x) => x.period === 'daily' && x.date === of && x.state === 'completed');
+  const r = b.reports.find((x) => x.period === 'daily' && x.date === of);
   const minute = b.list.data?.settings.minute ?? 9 * 60;
   const due = new Date(dayStart(shift(of, 1))).setMinutes(minute);
   const ot = (key: string, opts?: Record<string, unknown>) => tKey(`overview:obs.${key}`, opts);
   const parts = r && ([
-    ['details', r.observed_details.map((x) => x.detail)],
-    ['problems', r.recurring_problems.map((x) => x.problem)],
-    ['steps', r.next_steps.map((x) => x.action)],
+    [null, [r.headline, ...r.projects.map((p) => (p.project ? `${p.project} │ ${p.summary}` : p.summary))]],
+    ['open', r.open_loops],
+    ['suggestions', r.suggestions],
   ] as const);
   return (
     <StatPanel
@@ -264,11 +262,11 @@ function ObsBrief({ date, isToday }: { date: string; isToday: boolean }) {
                 ([key, lines]) =>
                   lines.length > 0 && (
                     <div key={key} className={s.obs}>
-                      <h4>{ot(key)}</h4>
+                      {key && <h4>{ot(key)}</h4>}
                       <ul>
                         {lines.map((line, i) => (
                           <li key={i} data-selectable="">
-                            {line}
+                            {unmasked(line)}
                           </li>
                         ))}
                       </ul>
@@ -318,10 +316,9 @@ export function DayView(p: DayViewProps) {
         }
       />
       <StatPanel title={t('events.title')} nav="timeline" right={<span className={s.note}>{t('events.note')}</span>}>
-        {(p.unavailable || p.talkUnavailable) && (
+        {p.unavailable && (
           <div className={s.off} role="note">
-            {p.unavailable && <span>{t('events.unavailable')}</span>}
-            {p.talkUnavailable && <span>{t('events.talkUnavailable')}</span>}
+            <span>{t('events.unavailable')}</span>
             {p.onReread && (
               <Btn size="sm" variant="ghost" icon="refresh" loading={p.rereading} onClick={p.onReread}>
                 {tKey('overview:page.reread')}
@@ -330,7 +327,7 @@ export function DayView(p: DayViewProps) {
           </div>
         )}
         {events.length === 0 ? (
-          !p.unavailable && !p.talkUnavailable && <p className={s.empty}>{t(isToday ? 'events.emptyToday' : 'events.emptyDay')}</p>
+          !p.unavailable && <p className={s.empty}>{t(isToday ? 'events.emptyToday' : 'events.emptyDay')}</p>
         ) : (
           <div className={s.events}>
             {[events.slice(0, half), events.slice(half)].map((col, i) => (

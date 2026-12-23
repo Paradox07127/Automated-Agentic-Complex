@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from urllib.parse import parse_qs, urlparse
 
 import c1
@@ -89,7 +90,7 @@ class CharacterMixin:
                         if body["behavior_id"] is not None else None
                     trace_id, cause = link[:2] if link is not None else (new_trace_id(), None)
                     self.server.motion_lane.write("motion.core", trace_id, cause, dict(body))
-        spatial.window_scene.body_action(body["kind"], body["phase"], body["window_id"], body["reason"])
+        spatial.body_action(body)
         self._no_content()
 
     def _unit_state(self, body):
@@ -154,13 +155,42 @@ class CharacterMixin:
         body = self.body()
         if not _pools_ok(body["motion_overrides"]["pools"]):
             return self.json(400, {"error": "invalid_motion_prefs"})
+        with self._her_motions(body["character_id"]) as spatial:
+            if spatial is not None:
+                applied = spatial.set_motion_overrides(body["motion_overrides"])
+                self.json(200, {"character_id": body["character_id"], "switches": spatial.chooser.switches,
+                                "motion_overrides": applied})
+
+    def _action_switches_get(self):
+        """?character_id=<the character the shell shows>"""
+        [character] = parse_qs(urlparse(self.path).query).get("character_id") or [""]
+        with self._her_motions(character) as spatial:
+            if spatial is not None:
+                self.json(200, {"switches": spatial.chooser.switches, "adjusted": [],
+                                "clips": {r["id"]: r.get("clips") or [] for r in spatial.chooser.pack.actions},
+                                "titles": self.server.characters.motion_titles(character)})
+
+    def _action_switches_put(self):
+        body = self.body()
+        with self._her_motions(body["character_id"]) as spatial:
+            if spatial is None:
+                return
+            pack = spatial.chooser.pack
+            known = {r["id"] for r in pack.actions} | pack.rules.keys()
+            if any(not on and i not in known for i, on in body["switches"].items()):
+                return self.json(400, {"error": "unknown_action"})
+            adjusted = self.server.motion_edits.put(body["character_id"], spatial, body["switches"])
+            self.json(200, {"switches": spatial.chooser.switches, "adjusted": adjusted})
+
+    @contextmanager
+    def _her_motions(self, character):
+        """Spatial while character is current and has motions, else None after the 409."""
         with self.server._switch_lock:  # a commit swaps her chooser under it
-            if body["character_id"] != self.server.character:
-                return self.json(409, {"error": "character_changed"})
-            reply = self.server.spatial.set_motion_prefs(body["action_switches"], body["motion_overrides"])
-        if reply is None:
-            return self.json(409, {"error": "no_motion"})
-        self.json(200, {"character_id": body["character_id"], **reply})
+            error = "character_changed" if character != self.server.character else \
+                "no_motion" if self.server.spatial.chooser is None else None
+            if error is not None:
+                self.json(409, {"error": error})
+            yield None if error is not None else self.server.spatial
 
     def _record(self, body):
         if self.server.desk is None:
@@ -169,7 +199,5 @@ class CharacterMixin:
         self._no_content()
 
     def _greeting(self, body):
-        status, reply = self.server.greet()
-        if status == 202 and self.server.desk is not None:
-            self.server.desk.count("greet")
-        self.json(status, reply)
+        self.server.spatial.motion({"kind": "event", "key": "user.greet"})
+        self.json(200, {"ok": True})

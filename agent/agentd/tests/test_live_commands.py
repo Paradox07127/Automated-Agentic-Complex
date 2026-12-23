@@ -12,9 +12,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support
 from character.guide import MARKS, Guide
 from infra import plugins
+from infra.platform import SHORTCUT_MODIFIER
 from live import provider
 from live.commands import Command, Lines
-from live.desktop import Refused, resolve
+from live.desktop import Refused, View, resolve
 from live.journal import Journal
 from brain.request_bounds import wants_confirmation  # noqa: E402
 from live.session import LiveSessions
@@ -51,72 +52,31 @@ class StreamParsing(unittest.TestCase):
                      views=[dict(x=0, y=0, width=1920, height=1080), dict(x=1920, y=390, width=480, height=300)],
                      focus=dict(x=-1820, y=300, width=1720, height=900))
         def action(x, y):
-            return resolve(Command("scroll", (x, y, 4), 1, 1), frame, {}, "scroll")
+            return resolve(Command("scroll", (x, y, 4), 1, 1), frame, View())
         self.assertEqual(action(550, 450).params["x"], 450)
         self.assertEqual(action(550, 450).params["y"], 410)
         frame["focus"] = BOUNDS
         with self.assertRaises(Refused):
             action(2010, 512)
 
-    def test_each_switch_takes_on_or_off_from_its_own_clause(self):
-        # (goal, switch, its state, flipped?): None is refused.
-        for goal, name, state, flips in (
-                ("Turn on Wi-Fi and turn off Bluetooth", "Wi-Fi", "1", False), ("Turn on Wi-Fi and turn off Bluetooth", "Wi-Fi", "0", True),
-                ("Turn on Wi-Fi and turn off Bluetooth", "Bluetooth", "1", True), ("关闭 Wi-Fi 然后打开 Bluetooth", "Bluetooth", "1", False),
-                ("Wi-FiとBluetoothをオフにして", "Bluetooth", "1", True), ("Click Wi-Fi", "Wi-Fi", "1", True),
-                ("Turn off Wi-Fi if it is on", "Wi-Fi", "0", False), ("如果 Wi-Fi 是关闭的，就打开它", "Wi-Fi", "0", True),
-                ('Type "turn off" in Notes and turn on Wi-Fi', "Wi-Fi", "1", False),
-                ('Enable "Disable notifications"', "Disable notifications", "1", False),
-                ("Disable notificationsを無効にして", "Disable notifications", "1", True),
-                ("If Wi-Fi is off, turn on Bluetooth", "Wi-Fi", "0", False),
-                ("Turn off everything except Wi-Fi", "Wi-Fi", "1", None), ("Turn Wi-Fi off, not Bluetooth", "Bluetooth", "1", None),
-                ("Wi-Fi开着就关掉Bluetooth", "Bluetooth", "1", None), ("Turn off Wi-Fi", "Bluetooth", "1", None),
-                ("别让Wi-Fi开着", "Wi-Fi", "1", None), ("Turn off Wi-Fi", "Wi-Fi", "mixed", None),
-                ("Turn on Bluetooth and don't touch Wi-Fi", "Wi-Fi", "0", False),
-                # A switch whose name holds another switch's name.
-                ("Enable Wi-Fi and leave Wi-Fi Calling alone", "Wi-Fi", "0", True),
-                ("Enable Wi-Fi and leave Wi-Fi Calling alone", "Wi-Fi Calling", "0", False),
-                ("Turn on Wi-Fi Calling", "Wi-Fi", "0", False), ("Wi-Fi Callingをオンにして、Wi-Fiは触らないで", "Wi-Fi", "0", False),
-                ("关闭蓝牙共享，蓝牙保持打开", "蓝牙共享", "1", True), ("关闭蓝牙共享，蓝牙保持打开", "蓝牙", "1", False)):
-            labels = ("Wi-Fi", "Bluetooth", "Disable notifications", "Wi-Fi Calling", "蓝牙", "蓝牙共享")
-            view = dict(elements=[control(str(i), "AXSwitch", i * 50) for i in range(1, len(labels) + 1)],
-                        tree="\n".join(f"{i} switch {label}, Value: {state}" for i, label in enumerate(labels, 1)))
-            with self.subTest(goal=goal, name=name, state=state):
-                try:
-                    flipped = not resolve(Command("click", (name,), 1, 1), dict(width=800, height=520, bounds=BOUNDS), view, goal).already
-                except Refused:
-                    flipped = None
-                self.assertIs(flipped, flips)
-
-    def test_every_reading_of_a_request_stays_linear_on_a_long_request(self):
+    def test_every_reading_of_a_request_or_a_window_stays_linear_on_a_long_text(self):
         code = """import time
-from live import desktop, effects, tables
-from brain.request_bounds import click_words
+from live import desktop, form, intent, tables
 n = 50000
 data = [["Origin", "Destination", "Sales"], ["Paris", "Rome", "10"], ["Rome", "Paris", "20"]]
-view = dict(selected_text="hi", tree="1 check box Bold, Value: 0", elements=[dict(element_id="1", role="AXCheckBox",
-            enabled=True, actions=["AXPress"], bounds=dict(x=1, y=1, width=50, height=20))])
-for goal in ("Enable bold if it is disabled, " * (n // 31), "Wi-Fi关闭的话" * (n // 9), "Aがオフなら" * (n // 6),
-             "leave Wi-Fi " * (n // 12), "Click Bold for " * (n // 15), "Click Cancel " * (n // 13), "点" * n, "a" * n,
-             "x" + " " * n + "x", "，" * n, "显示「" + "x" * n, '"' + "x " * (n // 2)):
-    for name, read in (("switch_wanted", lambda: desktop.switch_wanted("Wi-Fi", False, goal, "AXSwitch", {"Wi-Fi", "Bluetooth"})),
-                       ("format_action", lambda: desktop.format_action(view, "bold", True, goal + " bold")),
-                       ("desired_state", lambda: desktop.desired_state("bold", goal)),
-                       ("clicks_other", lambda: [desktop.clicks_other(label, click_words(goal)) for label in ("Cancel", "Delete (All)", "取消会议")]),
-                       ("explicit_result", lambda: desktop.explicit_result(goal)), ("Effects", lambda: effects.Effects(goal)),
-                       ("focus_rows", lambda: tables.focus_rows(data, goal))):
-        start = time.monotonic()
-        try:
-            read()
-        except desktop.Refused:
-            pass
-        assert time.monotonic() - start < 1, (name, goal[:30])
+for text in ("Click Cancel " * (n // 13), "点" * n, "a" * n, "x" + " " * n + "x", "，" * n, "显示「" + "x" * n, '"' + "x " * (n // 2),
+             "先点A，" * (n // 5), "fill in the " * (n // 12), "在" * n, "cancel the " * (n // 11), "不" * n):
+    for name, read in (("form", lambda: form.parse(text)), ("takes_over", lambda: intent.takes_over(text)),
+                       ("no_view", lambda: intent.no_view(text)), ("focus_rows", lambda: tables.focus_rows(data, text)),
+                       ("texts", lambda: desktop._said(desktop._TEXTS, [text]))):
+        start = time.process_time()
+        read()
+        assert time.process_time() - start < 1, (name, text[:30], time.process_time() - start)
 print('linear')
 """
         result = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1],
                                 text=True, capture_output=True, timeout=60, encoding="utf-8")
         self.assertEqual(result.returncode, 0, result.stderr)
-
 
 class DesktopStream(unittest.TestCase):
     def setUp(self):
@@ -173,7 +133,7 @@ class DesktopStream(unittest.TestCase):
         self.revision += 1
         result = self.live.input(dict(phase="text", session_id=self.session, mode=mode, text=text, **extra), None)
         if self.router.go.is_set():
-            self.assertTrue(support.wait_for(lambda: self.live._live is None or not self.live._live.waiting))
+            self.assertTrue(support.wait_for(lambda: (live := self.live._live) is None or not (live.waiting or live.routing)))
         return result
 
     def emit(self, op, *args):
@@ -228,35 +188,131 @@ class DesktopStream(unittest.TestCase):
         self.assertEqual((self.dispatches, self.state), (["3", "3"], "第3步"))
         self.assertEqual([r["verified"] for r in self.provider.receipts], [True, True])
 
-    def test_a_named_form_cannot_skip_the_field_or_delegate_a_different_value(self):
-        for goal, op, value in (
-                ("在代号填入「BLUE」，点击审核，最后显示「完成」。", "click", "审核"),
-                ('Fill Item with "BLUE", then click Review. Check the page shows "Ready".', "fill", "RED")):
-            self.events.clear()
-            self.request(goal)
-            self.emit(op, value)
-            self.done()
-            self.assertFalse(self.dispatches)
-            self.assertFalse(any(n == "live.notice" and d.get("code") == "review" for n, d in self.events))
-
-    def test_a_word_the_request_only_mentions_is_never_pressed(self):
-        for actions, state, goal, clicks, pressed in (
-                ({"1": "安装", "2": "Delete"}, "待处理", "点'安装'到显示“Delete”", ("安装", "Delete"), ["1"]),
-                ({"1": "刷新", "2": "Cancel"}, "Cancel", "按刷新到显示“Cancel”", ("Cancel",), []),
-                ({"1": "重试", "2": "显示", "3": "返回"}, "显示", '一直点重试直到显示"显示，接着按"返回', ("显示",), []),
-                ({"1": "保存", "2": "Sign out"}, "Sign out", '"Sign outと表示されるまで"保存をクリック、表示をクリック',
-                 ("Sign out",), [])):
+    def test_a_dictated_form_is_carried_out_here_and_no_model_or_router_gets_its_value(self):
+        for goal, buttons, dispatches in (
+                ('Fill Name with "BLUE", then click Review. Check the page shows "Ready".', ("Review", "Public"), ["1", "2"]),
+                ("在Name填入「BLUE」，点击发送，最后显示「Ready」。", ("发送", "Public"), ["1", "2"]),
+                ('Fill Item with "BLUE", then click Review. Check the page shows "Ready".', ("Review", "Public"), [])):
             with self.subTest(goal=goal):
                 self.events.clear()
                 self.dispatches.clear()
-                self.actions, self.state = actions, state
+                self.form(buttons=buttons)
+                plain = self.client.call
+
+                def ready(method, args, **kw):
+                    view = plain(method, args, **kw)
+                    if len(self.dispatches) == 2:
+                        view["elements"].append(dict(control("4", "AXStaticText", 200), actions=[]))
+                        view["tree"] += "\n4 static text, Value: Ready"
+                    return view
+                self.client.call = ready
+                results = self.results()
+                self.request(goal, "auto")
+                self.assertTrue(support.wait_for(lambda: results))
+                self.assertEqual((self.dispatches, results), (dispatches, ["verified" if dispatches else "not_found"]))
+                self.assertFalse(any(d.get("code") == "review" for _, d in self.events))
+        self.assertEqual((self.provider.texts, self.router.calls), ([], []))
+
+    def test_a_dictated_form_still_asks_before_what_only_its_dialog_warns_of(self):
+        self.form(buttons=("确定", "Public"))
+        plain = self.client.call
+
+        def warned(method, args, **kw):
+            view = plain(method, args, **kw)
+            view["elements"].append(dict(control("4", "AXStaticText", 200), actions=[]))
+            view["tree"] = "9 sheet\n" + "\n".join("\t" + row for row in view["tree"].split("\n")) + \
+                "\n\t4 static text, Value: 将永久删除 312 个文件，无法恢复"
+            return view
+        self.client.call = warned
+        self.request("在Name输入「abc」，点确定，显示「完成」", "auto")
+        self.assertIn("确定", self.notice("review")["label"])
+        self.assertEqual(self.dispatches, ["1"])
+
+    def test_the_model_decides_the_steps_of_an_ordinary_request(self):
+        for goal, steps in (("点右上角的齿轮", ("设置",)), ("click the gear icon", ("Settings",)), ("点取消", ("Cancel",)),
+                            ("点击保存，如果弹出确认框就点确定", ("保存", "确定")), ("下一步", ("关闭提示", "下一步")),
+                            ("Turn off Wi-Fi", ("Bluetooth", "Wi-Fi"))):
+            with self.subTest(goal=goal):
+                self.events.clear()
+                self.dispatches.clear()
+                self.actions = {str(i): title for i, title in enumerate(steps, 1)}
                 self.after = lambda _: dict(verified=True)
-                self.request(goal)
-                for title in clicks:
+                self.request(goal, "auto")
+                self.assertTrue(support.wait_for(lambda: self.provider.texts[-1:] == [goal]))
+                for title in steps:
                     self.emit("click", title)
+                self.assertIn(message("verified", "zh-Hans"), self.done())
+                self.assertEqual(self.dispatches, list(self.actions))
+                self.assertFalse(any(d.get("code") == "review" for _, d in self.events))
+
+    def test_only_what_cannot_be_taken_back_and_the_user_did_not_say_gets_a_card(self):
+        self.after = lambda _: dict(verified=True)
+        for goal, told, title, card in (
+                ("回一下这封邮件", {}, "发送", True), ("把这封邮件发出去", dict(asks=["send"]), "发送", False),
+                ("把这页弄完", {}, "确认付款", True), ("付款吧", dict(asks=["pay"]), "确认付款", False),
+                ("整理一下这个文件夹", {}, "删除", True), ("把这个文件删掉", dict(asks=["delete"]), "删除", False),
+                ("把这个文件删掉", dict(asks=["delete"]), "发送", True), ("点一下允许", dict(asks=["allow"]), "允许", False),
+                ("把这页弄完", {}, "保存", False)):
+            with self.subTest(goal=goal, title=title):
+                self.events.clear()
+                self.dispatches.clear()
+                self.actions, self.router.always = {"1": title}, dict(ACT, **told)
+                results = self.results()
+                self.request(goal, "auto")
+                self.emit("click", title)
+                if card:
+                    self.confirm()
+                self.provider.emit(provider.Say("", True, 1, self.revision))
+                self.assertTrue(support.wait_for(lambda: results))
+                self.assertEqual((self.dispatches, results), (["1"], ["verified"]))
+                self.assertFalse(any(d.get("code") == "review" for _, d in self.events))
+
+    def test_what_the_user_said_not_to_do_is_not_done(self):
+        for ban, title in (("send", "发送"), ("save", "保存"), ("delete", "删除"), ("save", None)):
+            with self.subTest(ban=ban):
+                self.events.clear()
+                self.actions, self.router.always = {"1": title or "x"}, dict(ACT, bans=[ban], asks=[ban] if ban != "save" else [])
+                results = self.results()
+                self.request("把这页弄好，那一步别做", "auto")
+                self.emit(*(("click", title) if title else ("key", SHORTCUT_MODIFIER + "+s")))
+                self.assertTrue(support.wait_for(lambda: results))
+                self.assertEqual((self.dispatches, results), ([], ["forbidden"]))
+                self.assertFalse(any(d.get("code") == "review" for _, d in self.events))
+
+    def test_a_second_send_asks_unless_the_request_is_of_many_steps_and_a_second_payment_always_does(self):
+        self.after = lambda _: dict(verified=True)
+        for goal, kind, title, steps, card in (("把这封邮件发出去", "send", "发送", "one", True),
+                                               ("给这三个人各发一句", "send", "发送", "many", False),
+                                               ("把这一单付了，再把设置改好", "pay", "付款", "many", True)):
+            with self.subTest(goal=goal):
+                self.events.clear()
+                self.dispatches.clear()
+                self.actions, self.router.always = {"1": title}, dict(ACT, asks=[kind], steps=steps)
+                self.request(goal, "auto")
+                self.emit("click", title)
+                self.emit("click", title)
+                if card:
+                    self.assertIn(title, self.notice("review")["label"])
+                else:
+                    self.assertTrue(support.wait_for(lambda: len(self.dispatches) == 2))
+                self.assertEqual(self.dispatches, ["1"] if card else ["1", "1"])
+
+    def test_what_is_pointed_out_before_a_click_shows_before_the_click(self):
+        shown = []
+
+        def pressed(_):
+            shown.extend(a for a in [d for e, d in self.events if e == "annotations"][-1]["annotations"])
+            return dict(verified=True)
+        for op, args in (("move", (300, 900)), ("point", (260, 880, 80, 40, "最高的柱子"))):
+            with self.subTest(op=op):
+                self.events.clear()
+                shown.clear()
+                self.after = pressed
+                self.request("指出最高的柱子，再点审核", "auto")
+                self.emit(op, *args)
+                self.emit("click", "审核")
                 self.done()
-                self.assertEqual(self.dispatches, pressed)
-                self.assertFalse(any(n == "live.notice" and d.get("code") == "review" for n, d in self.events))
+                self.assertTrue([a for a in shown if a["rect"]["y"] > 400], shown)
 
     def test_changed_or_unverified_button_does_not_get_a_second_press(self):
         for change in (False, True):
@@ -440,8 +496,9 @@ class DesktopStream(unittest.TestCase):
         self.controller.jobs = Mock()
         self.controller.jobs.store.get.return_value = {"state": "queued"}
         self.controller.submit_job = Mock(return_value={"job_id": "task"})
+        self.router.always = {"route": "handoff", "view": False}
         with patch.dict(plugins.resolved, personal_agent=True):
-            self.request(goal)
+            self.request(goal, "auto")
             review = self.notice("review")
             self.assertIn(goal, review["label"])
             self.controller.submit_job.assert_not_called()
@@ -461,16 +518,12 @@ class DesktopStream(unittest.TestCase):
         self.assertEqual(lines.count("有结果了"), 1)
         self.assertNotIn("没完成", lines)
 
-    def test_an_unrequested_button_or_background_job_cannot_be_added_by_a_model(self):
-        self.request("点击审核")
-        self.emit("click", "保存草稿")
-        self.done()
-        self.assertFalse(self.dispatches)
-        self.events.clear()
+    def test_a_background_job_cannot_be_added_by_a_model(self):
+        self.controller.submit_job = Mock()
         self.request("点击审核")
         self.emit("handoff")
         self.done()
-        self.assertFalse(any(d.get("code") == "review" for _, d in self.events))
+        self.controller.submit_job.assert_not_called()
 
     def test_a_confirmed_review_rechecks_the_target(self):
         self.request("点击发送")
@@ -501,7 +554,7 @@ class DesktopStream(unittest.TestCase):
                 self.dispatches.clear()
                 self.provider.texts.clear()
                 self.form(buttons=("Review", "发送"))
-                self.live._live.router = FakeRouter({"route": "act", "view": True})
+                self.router.always = dict(ACT, bans=["send"] if "不要发送" in goal else [])
                 self.request(goal, "auto")
                 self.assertTrue(support.wait_for(lambda: self.provider.texts))
                 self.emit("fill", "季度回顾")
@@ -521,8 +574,6 @@ class DesktopStream(unittest.TestCase):
         self.request("往下按三次")
         for _ in range(3):
             self.emit("key", "down")
-        for _ in range(3):
-            self.confirm()
         self.done()
         self.assertEqual(self.dispatches, ["key"] * 3)
         self.events.clear()
@@ -531,7 +582,6 @@ class DesktopStream(unittest.TestCase):
         self.request("按回车")
         self.emit("key", "return")
         self.emit("key", "return")
-        self.confirm()
         self.assertTrue(support.wait_for(lambda: results))
         self.assertEqual((self.dispatches, results), (["key"], ["duplicate"]))
 
@@ -798,24 +848,83 @@ class StepLoop(unittest.TestCase):
                 self.assertTrue(support.wait_for(lambda: self.resumed or not s.live._live.turn))
                 self.assertTrue(self.resumed)
                 s.provider.emit(Command("say", ("需要你先登录。",), self.seq, s.revision))
-                self.assertTrue(s.done().endswith("需要你先登录。"))
+                self.assertTrue(s.done().endswith("需要你先登录。\n" + message("checked", "zh-Hans").format(n=1)))
 
-    def test_the_loop_ends_at_its_cap_with_its_own_message(self):
+    def test_a_task_of_many_steps_ends_with_how_many_were_checked(self):
+        s = self.s
+        s.router.always = dict(ACT, steps="many")
+        for said, verified, spoken in (("done", True, "{checked}"), ("九步全部完成了", True, "九步全部完成了\n{checked}"),
+                                       ("done", False, "{sent}\n{checked}"), ("九步全部完成了", False, "九步全部完成了\n{sent}\n{checked}")):
+            with self.subTest(said=said, verified=verified):
+                self.wizard(9)
+                if not verified:
+                    s.after = lambda _: self.picture() or {}
+                self.resumed.clear()
+                s.events.clear()
+                s.request("把九步都做完", "auto")
+                s.provider.emit(Command("click", ("Next",), self.seq, s.revision))
+                self.end()
+                self.assertTrue(support.wait_for(lambda: self.resumed))
+                s.provider.emit(Command("say", (said,), self.seq, s.revision))
+                self.assertTrue(s.done().endswith(spoken.format(
+                    sent=message("sent", "zh-Hans"), checked=message("checked", "zh-Hans").format(n=int(verified)))), s.events)
+
+    def test_a_step_that_only_cleared_the_way_is_followed_by_another_look(self):
+        s = self.s
+        self.wizard(9)
+        for more in (False, True):
+            with self.subTest(more=more):
+                self.resumed.clear()
+                results = s.results()
+                s.request("下一步", "auto")
+                s.provider.emit(Command("click", ("Next",), self.seq, s.revision))
+                if more:
+                    s.provider.emit(Command("more", (), self.seq, s.revision))
+                self.end()
+                self.assertTrue(support.wait_for(lambda: results or self.resumed))
+                self.assertEqual((results, len(self.resumed)), ([], 1) if more else (["verified"], 0))
+
+    def test_the_loop_has_no_cap_and_the_end_the_model_names_is_checked(self):
         s = self.s
         self.wizard(60)
-        s.request("Click Next until it says Step 60 of 60")
-        for n in range(1, 41):
-            s.emit("click", "Next")
+        s.router.always = dict(ACT, steps="many")
+        results = s.results()
+        s.request("Click Next until it says Step 60 of 60", "auto")
+        for n in range(1, 60):
+            s.provider.emit(Command("click", ("Next",), self.seq, s.revision))
             self.end()
-            self.assertTrue(support.wait_for(lambda: len(self.resumed) == n))
-        s.emit("click", "Next")
-        self.assertIn(message("step_limit", "zh-Hans"), s.done())
-        self.assertEqual((len(s.dispatches), len(self.resumed)), (41, 40))
+            self.assertTrue(support.wait_for(lambda: len(self.resumed) == n), results)
+        s.provider.emit(Command("check", ("Step 60 of 60",), self.seq, s.revision))
+        self.end()
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((len(s.dispatches), results), (59, ["verified"]))
+
+    def test_steps_that_change_nothing_end_the_loop(self):
+        s = self.s
+        s.router.always = dict(ACT, steps="many")
+        plain = s.client.call
+
+        def switch(method, args, **kw):
+            view = plain(method, args, **kw)
+            view["elements"].append(control("9", "AXSwitch", 260))
+            view["tree"] += "\n9 switch Wi-Fi, Value: 1"
+            return view
+        s.client.call = switch
+        results = s.results()
+        s.request("把设置都调好", "auto")
+        for n in range(1, 4):
+            if results:
+                break
+            s.provider.emit(Command("click", ("Wi-Fi", True), self.seq, s.revision))
+            self.end()
+            self.assertTrue(support.wait_for(lambda: len(self.resumed) == n or results))
+        self.assertEqual((s.dispatches, len(self.resumed), results), ([], 1, ["already"]))
 
     def test_a_stop_phrase_during_the_loop_ends_it(self):
         s = self.s
         self.wizard(12)
-        s.request("Click Next until it says Step 12 of 12")
+        s.router.always = dict(ACT, steps="many")
+        s.request("Click Next until it says Step 12 of 12", "auto")
         s.emit("click", "Next")
         self.end()
         self.assertTrue(support.wait_for(lambda: self.resumed == [1]))
@@ -889,6 +998,6 @@ class StepLoop(unittest.TestCase):
         self.assertEqual(self.touch("click"), 200)
         self.picture()
         self.assertTrue(support.wait_for(lambda: self.asked))
-        s.provider.emit(provider.Say("", True, self.seq, s.revision))
+        s.provider.emit(Command("key", (SHORTCUT_MODIFIER + "+s",), self.seq, s.revision))
         self.assertTrue(support.wait_for(lambda: results))
         self.assertEqual((s.dispatches, results), (["1"], ["target_changed"]))

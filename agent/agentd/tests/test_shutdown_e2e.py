@@ -45,7 +45,7 @@ class ShutdownEndToEndTest(unittest.TestCase):
         self.env = {**os.environ, "PATH": f"{self.root / 'bin'}{os.pathsep}{rest}", "G12_PIDS": str(self.pids_file),
                     **{name: str(self.root / "home") for name in ("USERPROFILE", "APPDATA", "LOCALAPPDATA")}}
         self.argv = [sys.executable, str(AGENTD), "--port", "0", "--state-dir", str(self.root / "state"),
-                     "--ledger-root", str(self.root / "ledger"), *support.saved_config(self.root, proactive_speech=False), "--plugin-on", "coding_sessions"]
+                     *support.saved_config(self.root, proactive_speech=False), "--plugin-on", "coding_sessions"]
         self.log = open(self.root / "agentd.log", "wb")
         self.addCleanup(self.log.close)
         self.started = []  # every pid this test may leave behind; killed in cleanup

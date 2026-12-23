@@ -9,7 +9,7 @@ import { shellMmdSync } from '../src/main/ops/character.ts';
 import { writeLibrary } from './character-package.ts';
 import { settle } from './wait.ts';
 
-const RESULT: MmdSyncResult = { character: 'si', version: '1.2.4', baked: ['mmd_a'], renamed: [], music: [], removed: [], failed: [] };
+const RESULT: MmdSyncResult = { character: 'si', version: '1.2.4', baked: ['mmd_a'], music: [], removed: [], failed: [] };
 
 test('one tool at a time writes the library: a switch cancels it and starts the next once it has exited, and a bake reloads her', async () => {
   const runs: { character: string; signal: AbortSignal; end(r: MmdSyncResult | null): void }[] = [];
@@ -28,6 +28,21 @@ test('one tool at a time writes the library: a switch cancels it and starts the 
   runs[1]!.end({ ...RESULT, character: 'cedar' });
   await next;
   assert.equal(reloads, 1);
+});
+
+test('an edit of hers while a bake waits for her to be idle does not lose the bake: she is reloaded after it', async () => {
+  let baked = ['mmd_a'], waits = true, reloads = 0;
+  const sync = new MmdSync({ run: async () => { const r = { ...RESULT, baked }; baked = []; return r; },
+    reload: (signal) => new Promise((end) => {
+      if (waits) return signal.addEventListener('abort', () => end());
+      reloads += 1;
+      end();
+    }), current: () => 'si', send: () => {}, log: () => {} });
+  void sync.follow('si');
+  await settle();
+  await sync.without(async () => { waits = false; });
+  await settle();
+  assert.deepEqual([reloads, sync.state.running], [1, false]);
 });
 
 test('舞蹈 turned off stops the bake under way, and an edit of hers does not start it again', async () => {

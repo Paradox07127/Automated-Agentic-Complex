@@ -7,15 +7,15 @@ import math
 import c1
 from infra import plugins
 from observation.attention import CHROMIUM, RETENTION, ROLLUP_RETENTION, _union
-from observation.blacklist import HIDDEN
-from personal.history import HEARD
+from observation.blacklist import HIDDEN, judges
+from personal.history import HEARD, RUNNING
 from voice.speech import SAMPLE_RATE
 
 
 STANCES = ('sit', 'sit_window', 'stand', 'walk')
 AWAY_LISTED = 30 * 60  # seconds away before a span is listed in focus.away
 CLIPS = 10
-RANGE_DAYS = 31
+DAYS_BACK = 29  # the trace keeps 30 days: an older day would show smaller numbers than it had
 # seconds a producer's clock may run ahead, so that an event's stored_at is before its t_wall
 STORED_EARLY = 86400
 
@@ -30,13 +30,14 @@ def _motion_names(server):
         root = server.characters.package(server.character).root
     except ValueError:
         return {}
-    names = {}
+    names, titles = {}, server.characters.motion_titles(server.character)
     path = root / 'animation' / 'actions.json'
     if path.is_file():
         for action in json.loads(path.read_text(encoding='utf-8'))['actions']:
-            if action.get('name'):
+            name = titles.get(action['id'], action.get('name'))
+            if name:
                 for key in (action['id'], *(action.get('clips') or [])):
-                    names.setdefault(key, action['name'])
+                    names.setdefault(key, name)
     return names
 
 
@@ -77,13 +78,13 @@ def _focus(server, enabled, sites_allowed, start, end):
             yield max(a, x), min(b, y)
             i += 1
 
+    hides, _ = judges(attention.blacklist)
     apps, hosts = Counter(), Counter()
     ends = [b for _, b in active]
     browser_spans = []
     for a, duration, app, bundle, host, private, title in windows:
         if not app or app == HIDDEN['app'] or duration <= 0 \
-                or attention.blacklist.hides({'app': app, 'bundle_id': bundle, 'url_host': host,
-                                              'title': title}):
+                or hides({'app': app, 'bundle_id': bundle, 'url_host': host, 'title': title}):
             continue
         for x, y in overlaps(a, a + duration, active, ends):
             apps[app] += y - x
@@ -91,7 +92,7 @@ def _focus(server, enabled, sites_allowed, start, end):
                 continue
             # Safari cannot rule out private browsing, so only a Chrome or Edge host counts here (C12).
             if host and bundle in ('com.google.Chrome', 'chrome.exe', 'msedge.exe'):
-                if host != HIDDEN['app'] and not attention.blacklist.hides_domain(host):
+                if host != HIDDEN['app']:
                     hosts[host] += y - x
             elif bundle in CHROMIUM:
                 browser_spans.append((x, y))
@@ -100,7 +101,7 @@ def _focus(server, enabled, sites_allowed, start, end):
     for a, b, data in sites:
         host = data.get('url_host')
         if host and host != HIDDEN['app'] and not data.get('incognito') and data.get('window_focused', True) \
-                and data.get('visible', True) and not attention.blacklist.hides(data):
+                and data.get('visible', True) and not hides(data):
             for x, y in overlaps(a, b, browser_spans, browser_ends):
                 if y > x:
                     hosts[host] += y - x
@@ -118,7 +119,7 @@ def _failed_runs(agent, since, stop):
             for run_id, task_id, error, ended in rows}
 
 
-def _coding_sessions(server, rows, since, stop, add, errors):
+def _coding_sessions(server, rows, since, stop, finished, errors):
     terminals = set()
     if not server.observation_paused():
         with server.registry.cv:
@@ -127,11 +128,12 @@ def _coding_sessions(server, rows, since, stop, add, errors):
     failed = {(source, ident, date.fromtimestamp(at)) for source, ident, at in terminals}
     for source, ident, at in terminals:
         errors.append(_error('session', f'{source}:{ident}', at, session_id=f'{source}:{ident}'))
-    for source, ident, title, at, state in rows(
-            "SELECT target,COALESCE(native_id,session_id),title,updated_at,state FROM own_sessions"
+    for source, ident, title, at, state, session_id, task_id in rows(
+            "SELECT target,COALESCE(native_id,session_id),title,updated_at,state,session_id,"
+            "(SELECT task_id FROM tasks t WHERE t.session_id=own_sessions.session_id ORDER BY t.updated_at DESC LIMIT 1) FROM own_sessions"
             " WHERE state IN ('done','error') AND updated_at>=? AND updated_at<? AND started_at<?", (since, stop, stop)):
         if state == 'done':
-            add('done', at)
+            finished(f'task:{task_id}' if task_id else session_id, title, at)
         elif (source, ident, date.fromtimestamp(at)) not in failed:
             errors.append(_error('session', f'{source}:{ident}', at, title, session_id=f'{source}:{ident}'))
 
@@ -157,9 +159,9 @@ def _failed_turns(rows, since, stop, runs, errors):
 def _traces(rows, switches, spatial, since, start, stop, now):
     masked = Counter()
     seated, seat_spans, window_seats = {}, [], set()
-    quiet, held = [], {}
+    quiet, held = [], None  # held: [start, end] of the do not disturb still on
     give_way = redactions = voice = 0
-    kinds = ['behavior.receipt', 'behavior.dispatched', 'pause.changed', 'meeting.changed']
+    kinds = ['behavior.receipt', 'behavior.dispatched', 'quiet.changed']
     if switches['voice']:
         kinds.append('speech.finished')
     if switches['scr'] or switches['shot']:
@@ -184,17 +186,13 @@ def _traces(rows, switches, spatial, since, start, stop, now):
                 a, b = max(start, seated.pop(ident)), min(stop, at)
                 if b > a:
                     seat_spans.append((a, b))
-        if kind in ('pause.changed', 'meeting.changed'):
-            key = 'pause' if kind == 'pause.changed' else 'meeting'
-            if key in held:
-                a, b = held.pop(key)
-                quiet.append((key, a, min(at, b)))
-            if kind == 'pause.changed':
-                until = attrs['until'] and datetime.fromisoformat(attrs['until']).timestamp()
-            else:
-                until = math.inf if attrs['on'] else None
-            if until is not None and until > at:
-                held[key] = (at, until)
+        if kind == 'quiet.changed':
+            if held and (not attrs['on'] or held[1] < at):
+                quiet.append((held[0], min(at, held[1])))
+                held = None
+            if attrs['on']:
+                until = datetime.fromisoformat(attrs['until']).timestamp() if attrs['until'] else math.inf
+                held = held[0] if held else at, until
             continue
         if not start <= at < stop:
             continue
@@ -205,14 +203,14 @@ def _traces(rows, switches, spatial, since, start, stop, now):
             masked.update(attrs.get('kinds') or {})
         elif kind == 'behavior.receipt' and attrs['phase'] == 'cancelled' and attrs['reason'] == 'give_way':
             give_way += 1
-    spans = [(key, max(a, start), min(b, now, stop)) for key, a, b in quiet + [(k, *span) for k, span in held.items()]]
+    spans = [(max(a, start), min(b, now, stop)) for a, b in (*quiet, *([held] if held else []))]
     if seated:
         for behavior in spatial.running():
             began = seated.get(behavior['behavior_id'])
             if began is not None:
                 seat_spans.append((max(began, start), min(now, stop)))
     return {'voice': voice, 'redactions': redactions, 'give_way': give_way,
-            'quiet': [{'kind': key, 'start': a, 'end': b} for key, a, b in sorted(spans, key=lambda s: s[1]) if b > a],
+            'quiet': [{'start': a, 'end': b} for a, b in spans if b > a],
             'masked': [{'key': key, 'count': count} for key, count in masked.most_common()],
             'seats': [{'start': a, 'end': b} for a, b in _union(seat_spans)]}
 
@@ -246,28 +244,38 @@ def _rows(server):
     return rows
 
 
-def _outcomes(server, rows, switches, since, start, stop, add):
-    """Adds each task and session done from since on; the errors from start on, by time."""
-    errors, runs = [], {}
+def _outcomes(server, rows, switches, since, start, stop):
+    """(what was done from since on, a piece of work once a day; the errors from start on), by time."""
+    done, errors, runs = {}, [], {}
+
+    def finished(ident, title, at, files=()):
+        day = date.fromtimestamp(at)
+        kept = done.get((day, ident))
+        if kept is None or kept['at'] <= at:
+            done[day, ident] = {'id': ident, 'title': title or '', 'at': at, 'files': list(files or (kept or {}).get('files', ()))}
     if switches['agent']:
-        for at, state, task_id, title, reason, run_id in rows(
+        for at, state, task_id, title, reason, run_id, canonical, artifacts in rows(
                 "SELECT e.at,e.kind,e.task_id,t.title,json_extract(t.result_json,'$.reason'),"
-                "json_extract(t.result_json,'$.run_id') FROM task_events e LEFT JOIN tasks t USING(task_id)"
+                "json_extract(t.result_json,'$.run_id'),d.canonical_task_id,json_extract(d.payload,'$.artifacts')"
+                " FROM task_events e LEFT JOIN tasks t USING(task_id)"
+                " LEFT JOIN personal_deliveries d ON d.run_id=json_extract(t.result_json,'$.run_id') AND NOT d.redacted"
                 " WHERE e.kind IN ('succeeded','failed') AND e.at>=? AND e.at<?", (since, stop)):
             if state == 'succeeded':
-                add('done', at)
+                finished(canonical or f'task:{task_id}', title, at,
+                         [a['path'].replace('\\', '/').rsplit('/', 1)[-1] for a in json.loads(artifacts or '[]')])
             else:
                 errors.append(_error('task', task_id, at, title, reason, task_id=task_id, run_id=run_id))
         if server.character_agent is not None:
             runs = _failed_runs(server.character_agent, since, stop)
     if switches['code']:
-        _coding_sessions(server, rows, since, stop, add, errors)
+        _coding_sessions(server, rows, since, stop, finished, errors)
     _failed_turns(rows, since, stop, runs, errors)
     titles = dict(rows(f"SELECT task_id,title FROM tasks WHERE task_id IN ({','.join('?' * len(runs))})",
                        [run['task_id'] for run in runs.values()])) if runs else {}
     for run in runs.values():
         run['title'] = titles.get(run['task_id'])
-    return sorted((e for e in errors + list(runs.values()) if e['at'] >= start), key=lambda e: e['at'])
+    return (sorted(done.values(), key=lambda d: d['at']),
+            sorted((e for e in errors + list(runs.values()) if e['at'] >= start), key=lambda e: e['at']))
 
 
 def _rollup(server, first, last):
@@ -333,7 +341,14 @@ def brief_day(server, day: date, now: float):
     for stored_day, cost in rows('SELECT day,SUM(cost_usd) FROM model_usage WHERE day BETWEEN ? AND ? GROUP BY day',
                                  (date.fromtimestamp(since).isoformat(), day.isoformat())):
         totals['cost'][date.fromisoformat(stored_day)] += cost
-    errors = _outcomes(server, rows, switches, since, start, stop, add)
+    done, errors = _outcomes(server, rows, switches, since, start, stop)
+    for item in done:
+        add('done', item['at'])
+    talks = [dict(zip(('id', 'title', 'at', 'turns'), row)) for row in rows(
+        "SELECT c.id,c.title,MIN(h.started_at),COUNT(*) FROM history_turns h JOIN conversation_turns t USING(event_id)"
+        " JOIN conversations c ON c.id=t.conversation_id WHERE c.character_id=? AND NOT c.archived AND h.started_at>=? AND h.started_at<?"
+        " AND NOT EXISTS (SELECT 1 FROM conversation_settings s WHERE s.key=?||h.event_id) GROUP BY c.id ORDER BY MIN(h.started_at)",
+        (server.character, start, stop, RUNNING))] if plugins.on('light_ai') or plugins.on('harness_bridge') else []
     focus, fg_hours = _focus(server, switches['scr'], switches['sites'], start, end)
     seen = _traces(rows, switches, server.spatial, since, start, stop, now)
     rollup = _rollup(server, day, day)
@@ -364,7 +379,7 @@ def brief_day(server, day: date, now: float):
                     'why': [{'key': key, 'count': count} for key, count in Counter(row[1] for row in said).most_common()],
                     'give_way': seen['give_way'], 'on_desk_min': on_desk, 'clips': clips, 'states': stances,
                     'state_hours': stance_hours, 'seats': seen['seats']},
-            'errors': errors, 'masked': seen['masked'], 'reminders': reminders, 'memories': memories}
+            'done': [d for d in done if d['at'] >= start], 'talks': talks, 'errors': errors, 'masked': seen['masked'], 'reminders': reminders, 'memories': memories}
 
 
 def brief_range(server, first: date, last: date, now: float):
@@ -391,8 +406,9 @@ def brief_range(server, first: date, last: date, now: float):
                     (start, stop)):
         add('said', at)
         add('self', at)
-    for error in _outcomes(server, rows, switches, start, start, stop, add):
-        add('err', error['at'])
+    for key, items in zip(('done', 'err'), _outcomes(server, rows, switches, start, start, stop)):
+        for item in items:
+            add(key, item['at'])
     rollup = _rollup(server, first, last)
     _, stances, _, clips = _rolled(rollup, _motion_names(server)) if rollup is not None else (None, None, None, [])
     for (stored, hour, key), seconds in (rollup[0] if rollup is not None and switches['scr'] else {}).items():

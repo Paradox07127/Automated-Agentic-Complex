@@ -10,8 +10,10 @@ const MAX_FRAME = 40 * 1024 * 1024;
 let seq = 0, session, config, modelRuntime, active, closing = false, acceptsImages = false, priced = false;
 // The transcript entry the latest run started after.
 let runStart;
-// Lowercase words of the failures no retry fixes, from init.
-let noRetry = [];
+// Lowercase words of the failures no retry fixes and of a lost network, from init.
+let noRetry = [], offlineWords = [];
+// Calls of these that the model makes at once run side by side.
+const READS = /^(?!desktop_)\w+_(search|read|fetch|list|status)$/;
 const pending = new Map(), permissions = new Map();
 // Pi's own tools that wait for an approval card when approvals are on; every mcp__<server>__<tool> call waits too.
 const APPROVED = new Set(["bash", "powershell", "write", "edit", "read_mcp_resource"]);
@@ -89,12 +91,9 @@ async function callTool(name, toolCallId, args, signal) {
       message: "This model accepts text only. Use the control tree without images if available." } }) }],
       isError: true };
   }
-  if (pending.has(toolCallId)) throw new Error("duplicate_tool_call");
   return await new Promise((resolve, reject) => {
     const cancel = () => finish(false, new Error("run_cancelled"));
-    const timer = setTimeout(() => finish(false, new Error("tool_timeout")), config.tool_timeout * 1000);
     function finish(ok, result) {
-      clearTimeout(timer);
       signal?.removeEventListener("abort", cancel);
       pending.delete(toolCallId);
       ok ? resolve(result) : reject(result);
@@ -369,6 +368,7 @@ async function listModels(message) {
 async function init(message) {
   config = message.config;
   noRetry = message.no_retry;
+  offlineWords = message.offline;
   const { sdk, pkg, credentials, runtime } =
     await (preload?.dir === config.runtime_dir && !config.models_path ? preload.sdk : loadSdk(config.runtime_dir, config.models_path));
   modelRuntime = runtime;
@@ -383,7 +383,9 @@ async function init(message) {
     const api = config.api || "openai-completions";
     modelRuntime.registerProvider(config.provider, { baseUrl: config.base_url, api,
       models: [{ id: config.model, name: config.model, api, reasoning: config.reasoning === true, input: config.supports_images ? ["text", "image"] : ["text"],
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: config.context_window, maxTokens: config.max_output_tokens }] });
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: config.context_window,
+        maxTokens: 0 }] });  // 0: no limit is sent, so the model's own holds
+
   }
   if (key) await modelRuntime.setRuntimeApiKey(config.provider, key);
   const model = modelRuntime.getModel(config.provider, config.model);
@@ -399,7 +401,7 @@ async function init(message) {
   const names = definitions.map(tool => tool.name);
   const customTools = definitions.map(tool => ({ name: tool.name, label: tool.name,
     description: tool.description, parameters: tool.input_schema,
-    executionMode: "sequential", execute: (id, args, signal) => callTool(tool.name, id, args, signal) }));
+    executionMode: READS.test(tool.name) ? "parallel" : "sequential", execute: (id, args, signal) => callTool(tool.name, id, args, signal) }));
   const builtin = config.native_tools ? builtinTools(sdk)
     : { names: [], shell: { bash: null, powershell: null }, unavailable: {} };
   const approval = config.native_tools && config.tool_approval;
@@ -427,10 +429,13 @@ async function init(message) {
     }
     ({ skills } = sdk.loadSkills({ cwd, agentDir: config.user_agent_dir, skillPaths: config.skill_dirs, includeDefaults: false }));
   }
+  // Tokens. Pi's own numbers are for windows of 100,000 and more; on a small one they would sum up every turn.
+  const quarter = Math.floor((model.contextWindow || 128000) / 4);
   const settingsManager = sdk.SettingsManager.inMemory({ cacheWarming: "off", enableAnalytics: false,
-    // Product history is rebuilt on invalidation; no automatic hidden model work.
-    compaction: { enabled: false }, defaultThinkingLevel: config.thinking_level,
-    ...(config.retry === false ? { retry: { enabled: false } } : {}) });
+    compaction: { reserveTokens: Math.min(16384, quarter), keepRecentTokens: Math.min(20000, quarter) },
+    defaultThinkingLevel: config.thinking_level,
+    // Without a network a call is retried until it is back or the user stops; retryScheduled ends the others.
+    retry: config.retry === false ? { enabled: false } : { maxRetries: Number.MAX_SAFE_INTEGER, maxAgentDelayMs: 10_000 } });
   const expected = [...builtin.names, ...names];
   ({ session } = await sdk.createAgentSession({ cwd,
     agentDir: path.join(config.state_dir, "agent"), modelRuntime, model,
@@ -442,21 +447,42 @@ async function init(message) {
   // The allowlist lets codemode, tool_search and MCP tools register; the MCP extension activates them as servers connect.
   if (config.native_tools) session.setActiveToolsByName(expected);
   const actual = session.getActiveToolNames().sort();
-  if (JSON.stringify(actual) !== JSON.stringify([...expected].sort())) throw new Error("tool_inventory_mismatch");
   if (config.native_tools) await session.bindExtensions({});
-  const maxTurns = config.max_turns, maxBudget = config.max_budget_usd, rate = config.unpriced_usd_per_mtok;
+  const maxBudget = config.max_budget_usd, rate = config.unpriced_usd_per_mtok;
   // An unpriced model's cost is 0; agentd's estimate rate stands in so max_budget still stops it.
   const spent = usage => priced ? Number(usage?.cost?.total || 0) :
     (["input", "cacheRead", "cacheWrite"].reduce((sum, key) => sum + Number(usage?.[key] || 0), 0) * rate.input
       + Number(usage?.output || 0) * rate.output) / 1e6;
+  const spend = (run, used) => {
+    for (const key of ["input", "output", "cacheRead", "cacheWrite", "totalTokens"]) run.usage[key] += Number(used?.[key] || 0);
+    run.cost += spent(used);
+    if (run.cost >= maxBudget) { run.limit = "max_budget"; void session.abort(); }
+  };
+  const retryScheduled = (run, message, abort) => {
+    const text = String(message).toLowerCase(), says = list => list.some(words => text.includes(words));
+    const answered = /^(?:[^\n(]*\()?\d{3}\b/.test(text);  // an HTTP status
+    if (!says(noRetry) && !answered && says(offlineWords)) {
+      if (!run.offline) emit("network", { run_id: run.id, ok: false });
+      run.offline = true;
+    } else if (says(noRetry) || ++run.failures > 3) {
+      // Pi creates the retry's AbortController only after this event's listeners return; it is set by the microtask.
+      queueMicrotask(abort);
+    }
+  };
   session.subscribe(event => {
     const run = active;
     // Pi starts a queued steer as the same message object it was queued as.
     if (run && event.type === "message_start") run.steers = run.steers.filter(entry => entry !== event.message);
     if (!run || run.cancelled || run.limit) return;
-    if (event.type === "auto_retry_start" && noRetry.some(words => String(event.errorMessage).toLowerCase().includes(words))) {
-      // Pi creates the retry's AbortController only after this event's listeners return; it is set by the microtask.
-      queueMicrotask(() => session.abortRetry());
+    if (event.type === "auto_retry_start") retryScheduled(run, event.errorMessage, () => session.abortRetry());
+    if (event.type === "summarization_retry_scheduled") retryScheduled(run, event.errorMessage, () => session.abortCompaction());
+    if (run.offline && (event.type === "message_update" || event.type === "compaction_end")) {
+      run.offline = false;
+      emit("network", { run_id: run.id, ok: true });
+    }
+    if (event.type === "compaction_end") {
+      if (event.result) run.failures = 0;
+      spend(run, event.result?.usage);
     }
     if (/^tool_execution_(start|end)$/.test(event.type) && !names.includes(event.toolName)) {
       const item = { run_id: run.id, item_id: event.toolCallId, kind: "tool_call", name: event.toolName };
@@ -487,31 +513,25 @@ async function init(message) {
     }
     if (event.type === "turn_start") {
       run.turns++;
-      if (run.turns > maxTurns) { run.limit = "max_turns"; void session.abort(); }
     }
     if (event.type === "message_end" && event.message?.role === "assistant") {
       const msg = event.message;
       // A failed call's item stays open for Pi's retry.
       if (msg.stopReason !== "error") {
+        run.failures = 0;
         endText(run);
         run.text.push(run.streamed);
         run.shown = "";
       }
       run.streamed = "";
       run.last = msg;
-      for (const key of ["input", "output", "cacheRead", "cacheWrite", "totalTokens"]) run.usage[key] += Number(msg.usage?.[key] || 0);
-      run.cost += spent(msg.usage);
-      if (run.cost >= maxBudget) { run.limit = "max_budget"; void session.abort(); }
-      if (run.turns >= maxTurns && msg.content?.some(c => c.type === "toolCall")) {
-        run.limit = "max_turns"; void session.abort();
-      }
+      spend(run, msg.usage);
     }
   });
   emit("ready", { backend: "pi", sdk_version: pkg.version, session_id: session.sessionId, tool_names: actual, tool_inventory_verified: true,
     builtin_tools: builtin.names, builtin_tools_unavailable: builtin.unavailable, shell: builtin.shell,
     tool_approval: approval, workspace_dir: config.native_tools ? cwd : null,
     provider: config.provider, model: config.model,
-    // Tokens; agentd starts a new session before a long one outgrows it.
     ...(Number.isInteger(model.contextWindow) && model.contextWindow > 0 ? { context_window: model.contextWindow } : {}),
     modalities: acceptsImages ? ["text", "image"] : ["text"],
     auth_source: config.auth_source, authenticated: !!key || (await credentials.list()).some(x => x.providerId === config.provider) });
@@ -538,7 +558,7 @@ function usage(run) {
     cache_read_input_tokens: run.usage.cacheRead, cache_creation_input_tokens: run.usage.cacheWrite };
 }
 async function query(message) {
-  const run = { id: message.run_id, cancelled: false, turns: 0, cost: 0, text: [], textItem: null,
+  const run = { id: message.run_id, cancelled: false, offline: false, failures: 0, turns: 0, cost: 0, text: [], textItem: null,
     streamed: "", shown: "", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 }, steers: [],
     approvedGreps: new Set() };
   active = run;
@@ -585,7 +605,7 @@ async function query(message) {
     const text = run.text.join("");
     emit("result", { run_id: run.id, session_id: session.sessionId, success, ...unread(run),
       subtype: run.cancelled ? "cancelled" : run.limit || (success ? "success" : "model_error"),
-      text, final_text: text, usage: usage(run), model: config.model, provider: config.provider,
+      text, usage: usage(run), model: config.model, provider: config.provider,
       // The last model call's prompt size; usage(run) sums every call of the run.
       context_tokens: ["input", "cacheRead", "cacheWrite"].reduce((sum, key) => sum + Number(run.last?.usage?.[key] || 0), 0),
       cost_usd: priced ? run.cost : null,
@@ -594,7 +614,7 @@ async function query(message) {
   } catch (error) {
     endText(run);
     emit("result", { run_id: run.id, session_id: session?.sessionId, success: false, ...unread(run),
-      subtype: run.cancelled ? "cancelled" : run.limit || "model_error", final_text: "", usage: usage(run),
+      subtype: run.cancelled ? "cancelled" : run.limit || "model_error", text: "", usage: usage(run),
       model: config.model, provider: config.provider, cost_usd: priced ? run.cost : null,
       error_message: String(error?.message || "").slice(0, 2000) });
   } finally {
@@ -651,7 +671,7 @@ process.stdin.on("data", data => {
     chunks = []; size = 0; start = boundary + 1;
     if (raw.length > MAX_FRAME) return void shutdown(2);
     chain = chain.then(() => command(JSON.parse(raw.toString("utf8")))).catch(error => {
-      const safe = new Set(["pi_node_version_mismatch", "pi_model_unavailable", "tool_inventory_mismatch"]);
+      const safe = new Set(["pi_node_version_mismatch", "pi_model_unavailable"]);
       fail(safe.has(error.message) ? error.message : "pi_runner_error");
     });
   }

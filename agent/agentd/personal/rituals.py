@@ -32,11 +32,9 @@ TEMPLATES = {
                 "Give them the first greeting of the day in one line: good morning before noon, and once past noon a "
                 "greeting that fits the hour; you may add a little care about their day; do not announce the time."),
     "report": ("{user_title} touched you, and it is time for today's end-of-day report. What happened today is in the "
-               "live material. Today {sessions} sessions were opened, sub-agents finished {agents_done} and failed "
-               "{agents_failed}, and you opened {own_sessions} sessions for them; still waiting: {waiting}.",
-               "Tell them in two or three sentences: first the main things done today and how far each got, then one "
-               "sentence with the session count; if something is still waiting, mention it. Do not read out times one "
-               "by one, do not judge."),
+               "live material. Today you opened {own_sessions} sessions for them; still waiting: {waiting}.",
+               "Tell them in two or three sentences the main things done today and how far each got; if something is "
+               "still waiting, mention it. Do not read out times one by one, do not judge."),
 }
 FESTIVAL = " Today is {name}; you may wish them a happy festival in the same line."
 TAP = ("{user_title} reached out and lightly touched {place}.",
@@ -50,11 +48,6 @@ TAPS = ("{user_title} touched {place} {count} times in a row.",
         "your attention, so you may ask curiously; the more touches, the more you may sound a little exasperated, or "
         "tease them back, still within your usual bounds. If the earlier topic is not finished, pick it up. Do not "
         "state the count.")
-GREETING = ("{user_title} has just finished setting you up on this computer and chose to talk with you; you now stand "
-            "on their desktop for the first time.",
-            "Give them your opening line as a first hello. Do not describe the setup, do "
-            "not list what you can do, and do not ask them for a task.")
-COUNTS = ("sessions","agents_done", "agents_failed", "gates_green", "gates_red", "guard_blocks", "own_sessions")
 
 
 def pick_line(card, event, language, previous):
@@ -123,9 +116,9 @@ class Rituals:
             counted = bool(summary) and any(summary.values())
             if counted or arc_text:
                 if not counted:
-                    summary = {**dict.fromkeys(COUNTS, 0), "waiting": []}
+                    summary = {"own_sessions": 0, "waiting": []}
                 waiting = "; ".join(f"{w['name']} {w.get('word') or WAITING[w['state']]}" for w in summary["waiting"]) or "none"
-                yield "report", {**{k: v for k, v in summary.items() if k != "waiting"}, "waiting": waiting,
+                yield "report", {"own_sessions": summary["own_sessions"], "waiting": waiting,
                                  "arc": arc_text or "no record"}
 
     def _birthday(self, local):

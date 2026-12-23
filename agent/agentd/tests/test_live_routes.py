@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import tempfile
 import threading
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -206,21 +207,33 @@ class LiveRoutesTest(unittest.TestCase):
             i["event"] == "live.notice" and i["data"]["code"] == "stale_draft" for i in self.server.feed.since(0))))
         self.assertEqual(session.texts, [line["text"]])
 
+    def test_the_renderer_is_told_once_to_stop_a_sentence_cut_in_a_collaboration(self):
+        self.provide("scripted")
+        self.server.avatar["visible"] = True
+        self.assertEqual(self.request("POST", "/live/start")[0], 200)
+        relay = SimpleNamespace(epoch="e", utterance_of=lambda speech_id: "u1", heard_utterance=lambda _: "", busy=lambda: False,
+                                cancel_utterance=lambda *_args, **_kw: "s1", cancel=lambda *_args, **_kw: False)
+        with patch.object(self.server, "speech", relay):
+            reactor = self.server.live._live.reactor
+            reactor._spoken = (relay, "u1")
+            reactor.interrupt()
+            reactor.interrupt()
+        cut = [i for i in self.server.registry.intents_since(0) if i["event"] == "speech_cancelled"]
+        self.assertEqual([(c["speech_id"], c["utterance_id"], c["reason"]) for c in cut], [("s1", "u1", "client_cancel")])
+
     def test_each_privacy_or_owner_change_ends_the_session_and_the_log_holds_no_request(self):
         support.enable_plugins(self, "screen_live", "computer_use")
         self.provide("scripted")
         self.server.avatar["visible"] = True
         asked = "斑马七十二号是什么"
         for name, ending in (("key", lambda: self.request("POST", "/live/key", {"api_key": "fixture-only-key"})),
-                             ("pause", lambda: self.server.set_paused_until(self.server.clock() + 600)),
-                             ("meeting", lambda: self.server.set_meeting(True)),
+                             ("quiet", lambda: self.server.set_quiet_until(self.server.clock() + 600)),
                              ("privacy", lambda: self.server.sync_privacy({"screenshots"})),
                              ("character", self.server._switch_cut),
                              ("hidden", lambda: self.server.set_avatar(False, "user")),
                              ("shutdown", self.server.shutdown_cleanly)):
             with self.subTest(name):
-                self.server.set_paused_until(None)
-                self.server.set_meeting(False)
+                self.server.set_quiet_until(None)
                 self.server.set_avatar(True, "user")
                 status, body = self.request("POST", "/live/start")
                 self.assertEqual(status, 200, body)

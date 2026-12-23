@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import { connect } from 'node:net';
 import { i18n } from '../../common/i18n.ts';
 import { type ChildState, crashState, launchFailure } from '../../common/agentd.ts';
-import { type Config, firstMissingFrom, serviceInUse, servicePort } from '../../common/config.ts';
+import { type Config, serviceInUse, servicePort } from '../../common/config.ts';
 import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import type { OpAnswer } from '../../common/op-types.ts';
 import type { ServiceView } from '../../common/runtime.ts';
@@ -110,20 +110,21 @@ export class ServiceSupervisor extends ChildSupervisor<ServiceOptions> {
   }
 
   /** Stops the service, then starts it with `config` (config.json read again) and a fresh backoff. */
-  override async restart(config: Config): Promise<void> {
+  override async restart(config: Config): Promise<boolean> {
     if (JSON.stringify(config.services[this.id]) !== JSON.stringify(this.record)) this.lastFailure = null;
-    await super.restart(config);
+    const began = await super.restart(config);
     this.changed();
+    return began;
   }
 
   /** A settings save's restart: `restart` only when `config` changes the record, its plug-in's switch or whether
    *  voice_provider uses it; otherwise the service keeps running untouched. */
-  restartIfChanged(config: Config): Promise<void> {
+  async restartIfChanged(config: Config): Promise<void> {
     const owner = OWNER.get(this.id), wanted = this.config;
     const changed = JSON.stringify(config.services[this.id]) !== JSON.stringify(wanted.services[this.id])
       || (owner !== undefined && config.plugins[owner] !== wanted.plugins[owner])
       || serviceInUse(this.id, config.voiceProvider) !== serviceInUse(this.id, wanted.voiceProvider);
-    return changed ? this.restart(config) : Promise.resolve();
+    if (changed) await this.restart(config);
   }
 
   /** `services.start`: starts the process unless it runs or its plug-in is off. */
@@ -187,8 +188,6 @@ export class ServiceSupervisor extends ChildSupervisor<ServiceOptions> {
       return;
     }
     const r = this.record, port = servicePort(r.url)!;
-    const python = firstMissingFrom(this.config.missingComponents, ['runtime.python']);
-    if (python !== undefined) return this.setState({ kind: 'failed', reason: i18n.t('appMain:shared.missingComponent', { id: python }) });
     if (this.child !== null) return;
     // A later start abandons this one's checks and rechecks.
     this.generation += 1;

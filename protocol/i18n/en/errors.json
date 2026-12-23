@@ -251,6 +251,10 @@
     "reason": "The Operator didn’t switch",
     "next": "Switch back to the previous Operator, or re-import this Operator pack and switch again"
   },
+  "role_not_saved": {
+    "reason": "The chosen Operator couldn’t be saved, so nothing was switched",
+    "next": "Check the free disk space, then try again"
+  },
   "import_failed": {
     "reason": "The Operator pack wasn’t imported",
     "next": "Check that the file is complete and import it again; if it still fails, open the details and copy the diagnostics"
@@ -302,10 +306,6 @@
   "no_disk_space": {
     "reason": "The disk is full, so the background service can’t start",
     "next": "Free up some space, then restart the background service"
-  },
-  "task_already_accepted": {
-    "reason": "This task has already been accepted and can’t continue",
-    "next": "Ask again in the conversation"
   },
   "delete_incomplete": {
     "reason": "Some model files couldn’t be deleted; another program may have them open",
@@ -446,10 +446,6 @@
   "pi_runtime_unavailable": {
     "reason": "The built-in chat program couldn’t start",
     "next": "Check again in Settings › AI Engine, then try again"
-  },
-  "tool_unavailable": {
-    "reason": "A tool the Operator wants to use isn’t available right now",
-    "next": "Send again; if it keeps happening, copy the diagnostics"
   },
   "unknown_tool": {
     "reason": "The Operator tried to use a tool that doesn’t exist",

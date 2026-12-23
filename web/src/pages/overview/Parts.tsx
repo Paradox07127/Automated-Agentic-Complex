@@ -4,7 +4,7 @@ import { tKey } from '../../i18n';
 import { useDevMode } from '../../shell/devMode';
 import { switchRoute } from '../../shell/switches';
 import { Btn } from '../../ui';
-import { GameSeg, NumBlock, StatPanel } from '../../ui/game';
+import { GameSeg, StatPanel } from '../../ui/game';
 import type { BriefClip, Stance } from './briefDay';
 import { STANCES } from './briefDay';
 import { Tally } from './Charts';
@@ -30,7 +30,15 @@ export function Kpis({ list }: { list: Kpi[] }) {
       {list.map((k, i) => (
         <div key={k.id} role="group" aria-label={`${k.label} ${k.said}`} className={s.kpi} data-kpi={k.id} data-big={i === 0 || undefined}>
           {k.open && <button type="button" className={s.hit} title={typeof k.note === 'string' ? k.note : undefined} aria-label={t('stats.kpi.open', { name: k.label, value: k.said, to: k.open.to })} onClick={k.open.run} />}
-          <NumBlock label={k.label} value={k.value} note={k.note} warn={k.warn ?? false} />
+          <div className={s.figure} data-stub="NumBlock" data-warn={k.warn || undefined}>
+            <span className={s.figureName}>{k.label}</span>
+            <b className={`${s.figureValue} num`}>{k.value}</b>
+            {k.note != null && (
+              <span className={s.figureNote} title={typeof k.note === 'string' ? k.note : undefined}>
+                {k.note}
+              </span>
+            )}
+          </div>
         </div>
       ))}
     </div>

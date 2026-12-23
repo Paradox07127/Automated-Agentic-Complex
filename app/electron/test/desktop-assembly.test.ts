@@ -90,7 +90,7 @@ function setup(o: { request?: AgentdApi['text']; feed?: EventSource; makeWindow?
     avatarHidden: o.hidden ?? (() => false), frontFullscreen: () => false, remindersRoute: () => '/home', figure: () => 'si/default',
     hover: o.hover ?? (() => ({ present: false, within: () => false })),
     state: o.state ?? (() => ({})),
-    actions: { look() {}, collaborate: async () => { calls.push('collaborate'); }, setHidden() {}, pauseObservation: async () => {}, resumeObservation: async () => {}, resetPosition() {}, resize() {}, photo() {},
+    actions: { look() {}, collaborate: async () => { calls.push('collaborate'); }, setHidden() {}, resetPosition() {}, resize() {}, photo() {},
       quit() {} },
     present: (_token, side, phase) => {
       calls.push(`present ${side} ${phase}`);
@@ -129,8 +129,7 @@ afterEach(() => {
 
 /** A pending approval's card as agentd's `GET /stack` lists it. */
 function pendingApproval(id: string): Record<string, unknown> {
-  return { id, kind: 'approval', at: Date.now(), item: { id, kind: 'approval', title: 'Bash: rm -rf build', generation: 1 }, session: 'task',
-    task_id: null, presentation: { mode: 'card', system_note: false } };
+  return { id, kind: 'approval', at: Date.now(), presentation: { mode: 'card', system_note: false } };
 }
 
 /** agentd answering `GET /stack` with `pending` as it is at each read, and every other request as the default 503; its feed's
@@ -139,7 +138,7 @@ function approvalsAgentd(pending: Record<string, unknown>[]): { request: AgentdA
   const reloads = new Set<() => void>();
   return {
     request: async (method, path) => (method === 'GET' && path === '/stack'
-      ? { status: 200, body: JSON.stringify({ cards: pending, history: [], pending_count: pending.length, notes: [], now: 0 }) } : { status: 503, body: '{}' }),
+      ? { status: 200, body: JSON.stringify({ cards: pending, pending_count: pending.length, notes: [], now: 0 }) } : { status: 503, body: '{}' }),
     feed: { subscribe: (_onEvent, onReload) => {
       if (onReload) reloads.add(onReload);
       return () => { if (onReload) reloads.delete(onReload); };
@@ -440,6 +439,21 @@ test('a push of cards the bubble already had does not load a reaped bubble again
   } finally {
     h.done();
   }
+});
+
+test('a question that waits without a card wakes no bubble by itself, and a press on the waiting mark brings it up', async () => {
+  const kinds: string[] = [];
+  const h = setup({ makeWindow: (kind) => kinds.push(kind),
+    request: async (method, path) => (`${method} ${path}` === 'GET /stack' ? { status: 200, body: JSON.stringify({ cards: [], notes: [], pending_count: 1 }) }
+      : { status: 503, body: '' }) });
+  h.desktop.start();
+  h.desktop.agentd(true);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(kinds.includes('bubble'), false);
+  h.desktop.open();
+  h.call('/cmd', 'desktop.action', ['openStack']);
+  assert.deepEqual(h.watch('/bubble', 'desktop.onCommand'), [{ kind: 'expandStack' }]);
+  h.done();
 });
 
 test('what the talk key has to say opens a bubble not loaded yet, unless she is hidden', () => {

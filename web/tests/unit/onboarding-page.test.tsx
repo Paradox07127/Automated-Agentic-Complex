@@ -6,8 +6,10 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { AgenticComplexBridge, HttpMethod } from '../../src/bridge/protocol';
 import { CHATGPT, MODELS } from '../../src/mock/fixtures/modelSettings';
+import type { WireDiagState } from '../../src/domain';
 import { runtime } from '../../src/mock/runtime';
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
+import { ToastHost } from '../../src/shell/toast';
 import { isDisabled } from './dom';
 import { pluginsReset } from './plugins';
 
@@ -31,7 +33,7 @@ function open(over: Record<string, Answer> = {}, patch: (fake: Fake) => Partial<
   }) as Fake['agentd']['request'];
   shell = window.agenticComplex = { ...fake, agentd: { ...fake.agentd, request }, ...patch(fake) };
   const router = createRouter({ routeTree: createRootRoute({ component: OnboardingPage }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
-  render(<QueryClientProvider client={createQueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
+  render(<QueryClientProvider client={createQueryClient()}><RouterProvider router={router} /><ToastHost /></QueryClientProvider>);
 }
 
 const guide = () => document.querySelector('[data-page="onboarding"]') as HTMLElement;
@@ -70,19 +72,21 @@ async function pick(select: string, option: string) {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
   delete window.agenticComplex;
   window.location.hash = '';
+  sessionStorage.clear();
   pluginsReset();
 });
 
 describe('首次设置', () => {
-  it('walks to 完成 without testing a model nobody changed, and completes to home', async () => {
-    const complete = vi.fn();
-    open({}, (fake) => ({ onboarding: { ...fake.onboarding, complete: (o) => (complete(o), fake.onboarding.complete(o)) } }));
+  it('walks to 完成 without testing a model nobody changed, and completes', async () => {
+    const finish = vi.fn(async () => null);
+    open({}, () => ({ onboarding: { finish } }));
     await screen.findByRole('radiogroup', { name: '角色名册' });
     await toStep(4);
     press('完成');
-    await waitFor(() => expect(complete).toHaveBeenCalledWith({ destination: 'home' }));
+    await waitFor(() => expect(finish).toHaveBeenCalledWith(true));
     expect(bodies('POST /model/test')).toEqual([]);
   });
 
@@ -92,13 +96,33 @@ describe('首次设置', () => {
     await toStep(2);
   });
 
-  it('retries a guide that could not be read', async () => {
-    let fail = true;
-    open({}, (fake) => ({ onboarding: { ...fake.onboarding, state: () => (fail ? Promise.reject({ code: 'offline', detail: '' }) : fake.onboarding.state()) } }));
-    const alert = await screen.findByRole('alert');
-    fail = false;
-    fireEvent.click(within(alert).getByRole('button', { name: '重试' }));
-    await waitFor(() => expect(step()).toBe('1'));
+  it('stays on its step over a reload of the window', async () => {
+    open();
+    await toStep(3);
+    cleanup();
+    open();
+    await screen.findByRole('tab', { name: '03 声音' });
+    expect(step()).toBe('3');
+  });
+
+  it('stays open and says why when its end cannot be saved', async () => {
+    open({}, () => ({ onboarding: { finish: async () => Promise.reject({ code: 'failed', detail: '配置未能保存' }) } }));
+    await toStep(4);
+    press('完成');
+    expect((await screen.findByRole('alert')).textContent).toContain('配置未能保存');
+    expect(step()).toBe('4');
+  });
+
+  it('says that a command of this computer runs the model service, and why its new address was refused', async () => {
+    open({ 'GET /model/settings': () => ({ status: 200, body: { ...MODELS, provider: 'compatible' } }) }, (fake) => ({
+      services: { ...fake.services, read: async () => ({ ...(await fake.services.read()), llm: { mode: 'local', url: 'http://127.0.0.1:11434/v1', command: ['ollama'], cwd: '' } }),
+        save: async () => Promise.reject({ code: 'failed', detail: '磁盘只读' }) },
+    }));
+    await toStep(2);
+    await screen.findByText(/^现在由本机命令启动/);
+    fireEvent.change(row('svc_llm').getByRole('textbox'), { target: { value: 'http://192.168.1.20:11434/v1' } });
+    fireEvent.click(row('svc_llm').getByRole('button', { name: '保存' }));
+    await screen.findByText(/磁盘只读/);
   });
 
   it('reads the account by itself once the background service is up', async () => {
@@ -109,6 +133,54 @@ describe('首次设置', () => {
     expect(screen.queryByRole('button', { name: '测试' })).toBeNull();
     up = true;
     await waitFor(() => expect(isDisabled(screen.getByRole('button', { name: '测试' }))).toBe(false), { timeout: 3000 });
+  });
+
+  it('says that a refused account read leaves the rows read-only, and reads it again on 重新连接', async () => {
+    let refused = true;
+    open({ 'GET /model/settings': () => (refused ? { status: 500, body: { error: 'internal_error' } } : undefined) });
+    await toStep(2);
+    await screen.findByText(/^未能读取账号配置，/);
+    expect(screen.queryByRole('button', { name: '测试' })).toBeNull();
+    refused = false;
+    fireEvent.click(screen.getByRole('button', { name: '重新连接' }));
+    await waitFor(() => expect(isDisabled(screen.getByRole('button', { name: '测试' }))).toBe(false));
+  });
+
+  it('takes a ChatGPT sign-in that ends in the browser while this window is covered, and tests it once', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    let chatgpt: typeof CHATGPT = { active: null, pending: true, error: null, profiles: [] };
+    open({ 'GET /model/settings': () => ({ status: 200, body: { ...MODELS, provider: 'chatgpt', chatgpt, backends: { ...MODELS.backends, chatgpt: { ...MODELS.backends.chatgpt, model: 'gpt-6' } } } }) });
+    await toStep(2);
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(bodies('POST /model/test')).toEqual([]);
+    chatgpt = CHATGPT;
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    await act(() => vi.advanceTimersByTimeAsync(800));
+    expect(bodies('POST /model/test')).toHaveLength(1);
+  });
+
+  it('shows the account of the background service that a saved switch restarted', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { agentd } = createFakeBridge({ surface: 'onboarding', still: true });
+    let started = '2026-12-01T08:00:00+08:00';
+    let has_key = true;
+    open({
+      'GET /diag/state': async () => {
+        const { body } = await agentd.request<WireDiagState>('GET', '/diag/state');
+        return { status: 200, body: { ...body!, connections: { ...body!.connections, agentd: { ...body!.connections.agentd, started_at: started } } } };
+      },
+      'GET /model/settings': () => ({ status: 200, body: { ...MODELS, backends: { ...MODELS.backends, anthropic: { ...MODELS.backends.anthropic, has_key } } } }),
+    }, (fake) => ({ settings: { ...fake.settings, save: async (c) => ({ ...(await fake.settings.save(c)), restart: 'backend' }) } }));
+    await toStep(2);
+    await waitFor(() => expect(isDisabled(screen.getByRole('button', { name: '测试' }))).toBe(false));
+    fireEvent.click(screen.getByRole('switch', { name: 'AI 对话' }));
+    await screen.findByText('正在重启后台服务');
+    fireEvent.click(screen.getByRole('switch', { name: 'AI 对话' }));
+    started = '2026-12-01T09:00:00+08:00';
+    has_key = false;
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    await waitFor(() => expect(isDisabled(screen.getByRole('button', { name: '测试' }))).toBe(true));
   });
 
   it('installs nothing until the import window is confirmed', async () => {

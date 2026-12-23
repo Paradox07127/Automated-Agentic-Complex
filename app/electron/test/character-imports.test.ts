@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { CATALOG_CHANGED } from '../../../protocol/ui-bridge/shell.mts';
-import { handle } from '../src/common/bridge.ts';
+import { handle, type Handler } from '../src/common/bridge.ts';
 import type { AvatarHello } from '../src/common/c3.ts';
 import type { ImportProgress } from '../src/common/import-state.ts';
 import { MmdSync } from '../src/common/mmd-sync.ts';
@@ -19,7 +19,7 @@ import { characterOps, dropMmdScans, handDroppedDance, handDroppedImport, type I
 import type { OpsContext, ToolResult } from '../src/main/ops/context.ts';
 import { activeToolCount, runAgentdTool } from '../src/main/ops/tools.ts';
 import { catalogPackage, UnloadablePackages } from '../src/main/renderer/unloadable.ts';
-import { opsContext } from './ops-context.ts';
+import { opsContext, supervisor } from './ops-context.ts';
 import { sleep, until } from './wait.ts';
 import { writeLibrary } from './character-package.ts';
 
@@ -63,16 +63,16 @@ function fixture(extra: Partial<OpsContext> = {}) {
   };
   const picker = { file: pick, folder: pick, filesOrFolder: async (o) => await pick(o) ?? [], saveAs: pick } as ImportPicker;
   const ctx = opsContext(dir, { avatar: link as unknown as AvatarHost, switcher,
-    supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, avatar: () => ({ kind: 'running' }),
+    supervisor: supervisor({
       restart: () => { f.restarts.push(`agentd held=${ctx.switcher!.held}`); },
       restartAvatar: () => {
         f.restarts.push(`avatar held=${ctx.switcher!.held}`);
         const hello = link.hello;
         link.hello = null;
         setTimeout(() => { link.hello = hello; }, 50);
-      } },
-    library: { catalog: join(library, 'current.json'), launched: 'si', characterName: 'Si', hookCommand: '',
-      rosterChanged: () => { f.rosters += 1; },
+      } }),
+    library: { catalog: join(library, 'current.json'), launched: 'si', hookCommand: '',
+      rosterChanged: () => { f.rosters += 1; }, recoverRole: async () => null, unloadable: () => null,
       runTool: async (script, args, progress, signal) => {
         f.tools.push([script, ...args]);
         return f.tool(script, args, progress, signal);
@@ -88,7 +88,7 @@ function fixture(extra: Partial<OpsContext> = {}) {
     },
     /** `character.import`, with the paths the preload adds for a drop on the page. */
     import: async (request: unknown, paths?: string[]) =>
-      await ops.get('character.import')!([request, paths ?? null], page) as Record<string, unknown> & { task: string },
+      await (ops.get('character.import') as Handler<PageSession>)([request, paths ?? null], page) as Record<string, unknown> & { task: string },
   });
 }
 type Fixture = ReturnType<typeof fixture>;
@@ -139,6 +139,17 @@ const scan = async (f: Fixture) => {
   return await f.call('mmd.scan', { folder: false }) as { ok: boolean; reason?: string; token: string };
 };
 type Imported = { ok: boolean; reason?: string; actions: { title: string }[] };
+
+over('the page hears why a motion tool refused: the reason it printed, or its raw output when it crashed', async (f) => {
+  for (const [stderr, reason, detail] of [
+    ['{"reason": "not_baked", "detail": "mmd_1"}\n', 'not_baked', 'mmd_1'],
+    ['{"reason": "unsupported_character", "detail": "text-only"}\n', 'unsupported_character', 'text-only'],
+    ['Traceback\nKeyError', 'internal', 'Traceback\nKeyError'],
+  ] as const) {
+    f.tool = () => refused(stderr);
+    assert.deepEqual(await f.call('mmd.detail', 'mmd_1'), { ok: false, reason, detail });
+  }
+});
 
 over('mmd.importScan imports each body with the chosen face, camera, music and offset, restarts her once and deletes the scan', async (f) => {
   f.tool = danceTool();
@@ -191,6 +202,23 @@ over('舞蹈 turned off while a dance panel is open runs no tool on what was pic
     assert.equal((await f.call(op as string, ...args) as Imported).reason, 'plugin_off', op as string);
   }
   assert.deepEqual([f.tools.length, f.switcher.held, readdirSync(SCANS(f))], [1, false, []]);
+});
+
+over('her character can be switched while a file panel is open; what is picked then is not put on the one she became', async (f) => {
+  const held: boolean[] = [];
+  for (const [op, ...args] of [['character.importMotion'], ['character.importOutfit'], ['mmd.setMedia', 'mmd_a', { bgm: 'pick', bgmStartS: null }]]) {
+    f.link.currentCharacter = 'si';
+    f.whilePicking = () => {
+      held.push(f.switcher.held);
+      f.link.currentCharacter = 'birch';
+    };
+    f.picks = ['/a.fbx'];
+    const reply = await f.call(op as string, ...args) as Imported & { error?: string };
+    assert.equal(reply.reason ?? reply.error, 'character_changed', op as string);
+    f.picks = [null];
+    assert.equal((await f.call(op as string, ...args) as Imported).reason, 'cancelled', op as string);
+  }
+  assert.deepEqual([held.includes(true), f.tools], [false, []]);
 });
 
 over('an older mmd.scan that ends after a newer one leaves the newer the page shows', async (f) => {
@@ -400,6 +428,7 @@ test('a motion import stops the automatic dance sync, waits for its tool to exit
         return fails ? refused('bad_vmd') : done({ ok: true, action: { id: 'm', title: 'wave', duration_s: 1, has_bgm: false } });
       };
       const importing = f.call('character.importMotion') as Promise<Imported>;
+      assert.ok(await until(1, () => f.switcher.held));
       assert.equal((await f.call('character.renameMotion', 'si', 'm', '慢舞') as Imported).reason, 'busy');
       assert.equal((await importing).ok, !fails);
       assert.ok(await until(1, () => order.length === 4));
@@ -454,7 +483,7 @@ over('while a package is removed no other removal, import, export or motion edit
   f.tool = async (...a) => {
     if (a[1][0] !== 'remove') return tool(...a);
     f.picks = ['/out.acchar'];
-    for (const reply of [await f.call('character.removePackage', 'birch'), await f.call('character.exportPackage', 'si'),
+    for (const reply of [await f.call('character.removePackage', 'birch'), await f.call('character.exportPackage', 'si', []),
       await f.call('character.removeMotion', 'si', 'm'), await f.import({ step: 'start', task, items: [{ index: 0, replace: false }] })]) {
       refusedMeanwhile.push((reply as Installed).ok);
     }
@@ -566,18 +595,33 @@ over('character.exportPackage replaces the chosen file only once the export succ
   const out = join(f.dir, 'kept.acchar');
   writeFileSync(out, 'old');
   const write = (reply: ToolResult): Tool => (_script, args) => (writeFileSync(arg(args, '--output'), 'new'), reply);
-  assert.deepEqual(await f.call('character.exportPackage', 'si'), { ok: false, reason: 'cancelled' });
+  assert.deepEqual(await f.call('character.exportPackage', 'si', []), { ok: false, reason: 'cancelled' });
   // The panel itself must add the extension, so its overwrite question names the file the export replaces.
   assert.deepEqual(f.asked.map((a) => [a.name, a.extensions]), [['si-1.0.0.acchar', ['acchar']]]);
   for (const [tool, reply, content] of [
     [write(refused('missing_or_escaping_file: character.json\n')), { ok: false, reason: 'missing_or_escaping_file', detail: 'character.json' }, 'old'],
-    [write(done({ stripped_appearances: ['mod_1'] })), { ok: true, file: out, stripped: 1 }, 'new'],
+    [write(done({ file: out })), { ok: true, file: out }, 'new'],
   ] as const) {
     f.picks = [out];
     f.tool = tool;
-    assert.deepEqual(await f.call('character.exportPackage', 'si'), reply);
+    assert.deepEqual(await f.call('character.exportPackage', 'si', []), reply);
     assert.deepEqual([readFileSync(out, 'utf8'), readdirSync(f.dir).filter((n) => n.startsWith('.')), f.switcher.held], [content, [], false]);
   }
+});
+
+over('an export leaves out what the user unticked and nothing a page makes up', async (f) => {
+  catalog(f, ['si']);
+  const items = [{ kind: 'outfit', id: 'mod_1', name: '夏装' }, { kind: 'dance', id: 'mmd_1', name: '极乐净土' }, { kind: 'music', id: 'mmd_1', name: '极乐净土' }];
+  f.tool = (_script, args) => {
+    if (args[0] === 'export-list') return done({ items, recordings: true });
+    writeFileSync(arg(args, '--output'), 'new');
+    return done({});
+  };
+  assert.deepEqual(await f.call('character.exportContents', 'si'), { ok: true, items, voice: true });
+  f.picks = [join(f.dir, 'out.acchar')];
+  await f.call('character.exportPackage', 'si', [{ kind: 'outfit', id: 'mod_1' }, { kind: 'music', id: 'mmd_1' }]);
+  assert.deepEqual(f.ran('export')[0]!.filter((a) => a.startsWith('--without')), ['--without=outfit:mod_1', '--without=music:mmd_1']);
+  for (const bad of [undefined, [{ kind: 'voice', id: 'x' }], [{ kind: 'dance' }]]) assert.deepEqual(await f.call('character.exportPackage', 'si', bad), { error: 'bad_args' });
 });
 
 const MODELS = (f: Fixture) => join(f.dir, 'tmp', 'model-import');

@@ -312,16 +312,9 @@ describe('hot keys', () => {
     expect(save).toHaveBeenCalledWith({ hk_hide: '⌃⌥J' });
   });
 
-  it('saves nothing when the shell says the combo is taken', async () => {
-    vi.spyOn(window.agenticComplex!.settings, 'validateHotkey').mockResolvedValue({ ok: false, conflictWith: '切换全局鼠标穿透' });
-    const { save } = await record('⌃⌥P');
-    expect(screen.getByTestId('toast').textContent).toContain('⌃⌥P 已被「切换全局鼠标穿透」占用');
-    expect(save).not.toHaveBeenCalled();
-  });
-
-  // On Windows the main window's ⌘2 is Ctrl+2, which a recording returns as ⌃2.
-  it.each([['mac', '⌘F', '⌘F 已被「搜索设置」占用'], ['windows', '⌃2', 'Ctrl+2 已被「']] as const)("refuses a combo the main window's own keys use on %s", async (platform, combo, said) => {
+  it.each([['mac', '⌘F', '⌘F 已被「搜索设置」占用'], ['windows', '⌃2', 'Ctrl+2 已被「搜索设置」占用']] as const)('saves nothing when the shell says the combo is taken on %s', async (platform, combo, said) => {
     window.agenticComplex = { ...window.agenticComplex!, platform };
+    vi.spyOn(window.agenticComplex.settings, 'validateHotkey').mockResolvedValue({ ok: false, conflictWith: '搜索设置' });
     const { save } = await record(combo);
     expect(screen.getByTestId('toast').textContent).toContain(said);
     expect(save).not.toHaveBeenCalled();
@@ -362,6 +355,12 @@ it.each([
   for (const v of picks) await act(async () => void (await model.save({ [id]: v }, id)));
   act(() => push({ ...snap, restarting: [id] }));
   expect(screen.getByRole('status').textContent).toContain(line);
+  act(() => push({ ...snap, restarting: [id], restart_waits: ['task', 'download'] }));
+  expect(screen.getByRole('status').textContent).toContain('等任务、下载结束后重启');
+  const restart = vi.spyOn(window.agenticComplex!.supervisor, 'restart').mockResolvedValue();
+  fireEvent.click(screen.getByRole('button', { name: '现在就重启' }));
+  expect(restart).toHaveBeenCalledWith('agentd');
+  act(() => push({ ...snap, restarting: [id] }));
   rerender(bar({ agentdOff: true }));
   expect(screen.getByRole('status').textContent).toContain(line);
   act(() => push({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'failed' } } }));
@@ -400,7 +399,7 @@ it('asks before 智能体会话 goes off, counting what its reading deletes, the
   await click(toggle());
   let dialog = await screen.findByRole('dialog');
   expect(preview).toHaveBeenCalledWith('agent_sessions');
-  await waitFor(() => expect(dialog.textContent).toContain('将删除共 188 条已收集的智能体会话内容、屏幕观察记录和由此生成的记忆；全部日报和周报也会一并删除'));
+  await waitFor(() => expect(dialog.textContent).toContain('将删除共 188 条已收集的智能体会话内容、屏幕观察记录和由此生成的记忆；用到它的日报和周报也会一并删除'));
   await click(within(dialog).getByRole('button', { name: '取消' }));
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(save).not.toHaveBeenCalled();

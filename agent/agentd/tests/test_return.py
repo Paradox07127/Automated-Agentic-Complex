@@ -65,7 +65,7 @@ class RowTest(test_spatial.SpatialCase):
         self.run_clock(1)
         self.registry.set_role_focus(test_spatial.role("done"), generation=self.generation)  # a run ends while they are away
         self.step(1800)
-        self.stage, mark = "engaged", len(self.sent)
+        self.stage, mark = "normal", len(self.sent)
         self.returning.returned({"revision": 1, "ts": self.now, "name": "user.return",
                                  "data": {"absence_id": "a-1", "away_s": 1800}}, lambda: None)
         self.flush()
@@ -91,7 +91,7 @@ class ServerCase(unittest.TestCase):
         self.server.spatial.observe = lambda: test_spatial.situation()
         self.server.spatial.use_motion(MotionChooser(greeting_pack(tmp.name)))
         self.server.spatial.body_report(test_spatial.BODY)
-        self.server.spatial.stage = lambda: "engaged"
+        self.server.spatial.stage = lambda: "normal"
         self.server.spatial.motion_step()
         self.config = Path(tmp.name) / "config.json"
 
@@ -103,6 +103,16 @@ class ServerCase(unittest.TestCase):
         if run:
             run_sent(self.server, since)
         return self.server.spatial.diag()["return"]
+
+
+class GreetingTest(ServerCase):
+    request = support.request
+
+    def test_the_end_of_the_first_run_guide_has_her_wave_without_a_model(self):
+        since = self.server.registry.intent_seq
+        self.assertEqual(self.request("POST", "/character/greeting", {}), (200, {"ok": True}))
+        self.server.spatial.motion_step()
+        self.assertEqual([m["clip"]["id"] for m in self.server.registry.intents_since(since)], ["wave"])
 
 
 def run_sent(server, since):

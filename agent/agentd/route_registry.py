@@ -7,11 +7,12 @@ from infra.plugins_generated import PLUGINS
 DECISION_PATH = re.compile(r"^/approvals/([0-9a-f]{1,64})/decision$")
 FACT_PATH = re.compile(r"^/memory/facts/([^/]{1,64})$")
 MOTION_FILE_PATH = re.compile(r"^/motions/(gm-[0-9a-f]{16})/(meta|keys)$")
+MOTION_FILES_PATH = re.compile(r"^/motions/(gm-[0-9a-f]{16})/files$")
 MOTION_TRACKS_PATH = re.compile(r"^/motions/(gm-[0-9a-f]{16})/tracks$")
 MOTION_LIBRARY_PATH = re.compile(r"^/motions/library/(gm-[0-9a-f]{16})$")
 MOTION_LIBRARY_PLAY_PATH = re.compile(r"^/motions/library/(gm-[0-9a-f]{16})/play$")
 MOTION_LIBRARY_TABLE_PATH = re.compile(r"^/motions/library/(gm-[0-9a-f]{16})/table$")
-MOCAP_CLIP_PATH = re.compile(r"^/mocap/clips/(mc-[0-9a-f]{16})/(meta|keys)$")
+MOCAP_FILES_PATH = re.compile(r"^/mocap/clips/(mc-[0-9a-f]{16})/files$")
 CHARACTER_BINDING_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/binding$")
 CHARACTER_VOICE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice$")
 CHARACTER_VOICE_BREEZE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice/breeze$")
@@ -24,7 +25,7 @@ INTEGRATION_REMINDER_PATH = re.compile(r"^/integration/reminders/([0-9a-f]{1,64}
 MEMORY_TASK_PATH = re.compile(r"^/memory/tasks/([^/]{1,64})$")
 MEMORY_RUN_PATH = re.compile(r"^/memory/runs/([A-Za-z0-9_-]{1,128})$")
 OWN_SESSION_PATH = re.compile(r"^/sessions/(own:[a-f0-9]{12})$")
-BRIEF_PATH = re.compile(r"^/observation/briefs/(brief-[a-f0-9]{32})$")
+BRIEF_PATH = re.compile(r"^/observation/briefs/(daily|weekly)-(\d{4}-\d{2}-\d{2})$")
 CHARACTER_TASK_PATH = re.compile(r"^/tasks/([^/]{1,128})/(continue|cancel)$")
 SCOPE_REVOKE_PATH = re.compile(r"^/agent/scopes/([^/]{1,128})/revoke$")
 INTERACTION_PATH = re.compile(r"^/agent/interactions/([a-f0-9]{32})/(answer|dismiss|continue)$")
@@ -35,7 +36,6 @@ CONVERSATION_PATH = re.compile(r"^/conversations/([a-f0-9]{32})$")
 CONVERSATION_TURNS_PATH = re.compile(r"^/conversations/([a-f0-9]{32})/turns$")
 CONVERSATION_ACTION_PATH = re.compile(r"^/conversations/([a-f0-9]{32})/(activate|messages|cancel)$")
 CANONICAL_TASK_DETAIL_PATH = re.compile(r"^/agent/tasks/[^/]{1,196}/detail$")
-CANONICAL_TASK_DECISION_PATH = re.compile(r"^/agent/tasks/[^/]{1,196}/(accept|reject)$")
 DELIVERY_OPENED_PATH = re.compile(r"^/agent/deliveries/delivery-[a-f0-9]{32}/opened$")
 OBSERVATION_SOURCE_PATH = re.compile(r"^/observation/sources/(?:(?:obs-|work-)[a-f0-9]{32}(?:/image)?|tl-[0-9]{1,18})$")
 TASK_UNDERSTANDING_PATH = re.compile(r"^/task-understanding/(?:seg-|hyp-)?[A-Za-z0-9_-]{1,128}/correct$")
@@ -51,7 +51,6 @@ INTEGRATION = ("integration_token",)
 SERVER = "api.handler"
 AGENT_HTTP = "character_agent.routes.http"
 OBSERVATION_HTTP = "character_agent.routes.observation_http"
-BRIEFS_HTTP = "character_agent.routes.observation_briefs_http"
 WORKLOG_HTTP = "character_agent.routes.worklog_http"
 UNDERSTANDING_HTTP = "character_agent.routes.task_understanding_http"
 CONTROL_PANEL = "control_panel"
@@ -137,6 +136,8 @@ REGISTRY = (
     Route("GET", CHARACTER_MOTION_GROUPS_PATH, UI, ("main",),
           templates=("/characters/:character_id/motion-groups",), owner=CHARACTER_MOTION_GRAPH,
           response="motion-groups.json"),
+    Route("GET", "/behavior/action_switches", UI, ("main",), action="_action_switches_get",
+          response="behavior-action-switches.json"),
     Route("GET", CHARACTER_MOD_SETTINGS_PATH, UI, ("main",),
           templates=("/characters/:character_id/mod-settings",), owner=CHARACTER_MOD_SETTINGS,
           response="character-mod-settings.json"),
@@ -193,6 +194,7 @@ REGISTRY = (
     Route("GET", "/motion/settings", UI, ("main",), owner=MOTION, response="motion-settings.json"),
     Route("GET", MOTION_FILE_PATH, UI_EVENTS, (),
           templates=("/motions/:motion_id/meta", "/motions/:motion_id/keys"), owner=MOTION),
+    Route("GET", MOTION_FILES_PATH, UI, (), templates=("/motions/:motion_id/files",), owner=MOTION),
     Route("GET", MOTION_TRACKS_PATH, UI_EVENTS, (), templates=("/motions/:motion_id/tracks",),
           owner=MOTION),
     Route("GET", "/motions/library", UI, ("main",), owner=MOTION, response="motions-library.json",
@@ -200,8 +202,7 @@ REGISTRY = (
     Route("GET", "/mocap/settings", UI, ("main",), owner=MOCAP, response="mocap-settings.json"),
     Route("GET", "/mocap/health", UI, ("main",), owner=MOCAP, response="mocap-health.json"),
     Route("GET", "/mocap/live/stream", UI, (), owner=MOCAP),
-    Route("GET", MOCAP_CLIP_PATH, UI_EVENTS, (),
-          templates=("/mocap/clips/:clip_id/meta", "/mocap/clips/:clip_id/keys"), owner=MOCAP),
+    Route("GET", MOCAP_FILES_PATH, UI, (), templates=("/mocap/clips/:clip_id/files",), owner=MOCAP),
     Route("GET", "/tasks", UI, ("main",), action="_tasks_get", response="tasks.json"),
     Route("GET", "/capabilities", UI, ("main", "onboarding"), action="_capabilities",
           response="capabilities.json"),
@@ -269,14 +270,10 @@ REGISTRY = (
     Route("GET", "/memory/runs", UI, ("main",), owner=AGENT_HTTP, response="memory-runs.json"),
     Route("GET", MEMORY_RUN_PATH, UI, ("main",), templates=("/memory/runs/:run_id",), owner=AGENT_HTTP,
           response="memory-run.json"),
-    Route("GET", "/agent/goals", UI, ("main",), owner=AGENT_HTTP, response="agent-goals.json"),
     Route("GET", "/agent/tasks", UI, ("main",), owner=AGENT_HTTP, response="agent-tasks.json"),
     Route("GET", CANONICAL_TASK_DETAIL_PATH, UI, ("main",), templates=("/agent/tasks/:task_id/detail",),
           owner=AGENT_HTTP, response="agent-task-detail.json"),
     Route("GET", "/agent/deliveries", UI, ("main",), owner=AGENT_HTTP, response="agent-deliveries.json"),
-    Route("POST", CANONICAL_TASK_DECISION_PATH, UI, ("main", "stack"),
-          templates=("/agent/tasks/:task_id/accept", "/agent/tasks/:task_id/reject"), owner=AGENT_HTTP,
-          request="agent-task-decision-request.json", response="agent-task-decision.json"),
     Route("POST", DELIVERY_OPENED_PATH, UI, ("main",), templates=("/agent/deliveries/:delivery_id/opened",),
           owner=AGENT_HTTP, request="agent-delivery-opened-request.json", response="agent-delivery.json"),
     Route("GET", "/task-understanding", UI, ("main",), owner=UNDERSTANDING_HTTP,
@@ -286,17 +283,15 @@ REGISTRY = (
     Route("GET", OBSERVATION_SOURCE_PATH, UI, ("main",),
           templates=("/observation/sources/:source_id", "/observation/sources/:source_id/image"),
           owner=OBSERVATION_HTTP),
-    Route("GET", "/observation/briefs", UI, ("main",), owner=BRIEFS_HTTP, response="observation-briefs.json"),
-    Route("GET", "/observation/briefs/settings", UI, ("main",), owner=BRIEFS_HTTP,
+    Route("GET", "/observation/briefs", UI, ("main",), owner=WORKLOG_HTTP, response="observation-briefs.json"),
+    Route("GET", "/observation/briefs/settings", UI, ("main",), owner=WORKLOG_HTTP,
           response="observation-briefs-settings.json"),
-    Route("GET", BRIEF_PATH, UI, ("main",), templates=("/observation/briefs/:brief_id",), owner=BRIEFS_HTTP,
-          response="observation-brief.json"),
-    Route("POST", "/observation/briefs", UI, ("main",), owner=BRIEFS_HTTP,
+    Route("POST", "/observation/briefs", UI, ("main",), owner=WORKLOG_HTTP,
           request="observation-briefs-request.json", response="observation-briefs-requested.json"),
-    Route("POST", "/observation/briefs/settings", UI, ("main",), owner=BRIEFS_HTTP,
+    Route("POST", "/observation/briefs/settings", UI, ("main",), owner=WORKLOG_HTTP,
           request="observation-briefs-settings-request.json", response="observation-briefs-settings.json"),
     Route("DELETE", BRIEF_PATH, UI, ("main",), templates=("/observation/briefs/:brief_id",),
-          owner=BRIEFS_HTTP, response="observation-brief-dismissed.json", user_data=True),
+          owner=WORKLOG_HTTP, response="observation-brief-dismissed.json", user_data=True),
     Route("POST", TASK_UNDERSTANDING_PATH, UI, ("main",), templates=("/task-understanding/:item_id/correct",),
           owner=UNDERSTANDING_HTTP, request="task-understanding-correction-request.json",
           response="task-understanding-correction.json"),
@@ -388,8 +383,6 @@ REGISTRY = (
           response="character-set.json", needs_character=True),
     Route("POST", "/user/coarse", UI, (), action="_user_coarse", request="user-coarse-request.json",
           response="user-coarse.json", neutral=True),
-    Route("POST", "/context/attention", UI, (), action="_attention_beat",
-          request="context-attention-request.json", response="context-attention.json", observes=True),
     Route("POST", "/context/events", UI, (), action="_attention_events",
           request="context-events-request.json", response="context-batch.json", observes=True),
     Route("POST", "/context/panel", UI, (), action="_context_panel", request="context-panel-request.json",
@@ -467,9 +460,9 @@ REGISTRY = (
           response="gift.json", needs_character=True),
     Route("POST", "/interaction/record", UI, (), action="_record", request="interaction-record.json"),
     Route("POST", "/character/greeting", UI, (), action="_greeting", request="empty-request.json",
-          response="character-greeting.json"),
+          response="ok.json"),
     Route("POST", "/model/settings", UI, ("main", "onboarding"), action="_models_post",
-          request="model-settings-request.json", response="model-settings-saved.json"),
+          request="model-settings-request.json", response="model-settings.json"),
     Route("POST", "/model/catalog", UI, ("main", "onboarding"), action="_models_post",
           request="model-catalog-request.json"),
     Route("POST", "/model/test", UI, ("main", "onboarding"), action="_models_post",
@@ -501,9 +494,6 @@ REGISTRY = (
     Route("POST", re.compile(r"^/memory/facts/([^/]{1,64})/reject$"), UI, ("main",),
           templates=("/memory/facts/:fact_id/reject",), action="_memory_post",
           request="memory-fact-version-request.json", response="memory-fact-rejected.json", user_data=True),
-    Route("POST", re.compile(r"^/tasks/([^/]{1,64})/(accept|reject)$"), UI, ("main", "stack"),
-          templates=("/tasks/:task_id/accept", "/tasks/:task_id/reject"), action="_task_review",
-          response="task-review.json"),
     Route("POST", re.compile(r"^/commitments/([^/]{1,64})/(cancel|complete)$"), UI, ("main", "stack"),
           templates=("/commitments/:commitment_id/cancel", "/commitments/:commitment_id/complete"),
           action="_commitment_action", response="commitment.json"),
@@ -551,10 +541,6 @@ REGISTRY = (
           templates=("/agent/jobs/:job_id/cancel", "/agent/jobs/:job_id/resume"), owner=AGENT_HTTP,
           request="agent-job-action-request.json", response="agent-job-action.json"),
     Route("POST", "/mocap/capture", UI, (), owner=MOCAP, request="mocap-capture-request.json"),
-    Route("PUT", "/observation/paused", UI, ("main",), action="_observation_put",
-          request="observation-paused-request.json", response="observation-paused.json"),
-    Route("PUT", "/observation/meeting", UI, ("main", "stack"), action="_observation_put",
-          request="observation-meeting.json", response="observation-meeting-state.json"),
     Route("PUT", "/observation/quiet", UI, ("main", "stack"), action="_observation_put",
           request="observation-quiet-request.json", response="observation-quiet.json"),
     Route("PUT", "/proactive/settings", UI, ("main", "onboarding"), action="_proactive_settings_put",
@@ -571,12 +557,17 @@ REGISTRY = (
           request="behavior-capabilities-request.json", response="behavior-capabilities.json"),
     Route("PUT", "/behavior/motion_prefs", UI, (), action="_motion_prefs_put",
           request="behavior-motion-prefs-request.json", response="behavior-motion-prefs.json"),
+    Route("PUT", "/behavior/action_switches", UI, (), action="_action_switches_put",
+          request="behavior-action-switches-request.json", response="behavior-action-switches.json"),
     Route("PUT", "/behavior/switches", UI, (), action="_switches_put", request="behavior-switches.json",
           response="behavior-switches.json"),
     Route("GET", "/settings/reset", UI, ("main",), action="_settings_reset_get", response="settings-reset.json"),
     Route("POST", "/settings/reset", UI, ("main",), action="_settings_reset_post", response="settings-reset.json"),
     Route("POST", "/settings/changed", UI, (), action="_settings_changed_post",
           request="settings-changed-request.json", response="settings-changed.json"),
+    Route("GET", "/running", UI, (), action="_running_get", response="running.json"),
+    Route("POST", "/settings/saved", UI, (), action="_settings_saved_post", request="settings-saved-request.json"),
+    Route("PUT", "/network/proxies", UI, (), action="_proxies_put", request="network-proxies-request.json"),
     Route("PUT", "/avatar/visibility", UI, (), action="_avatar_put",
           request="avatar-visibility-request.json", response="avatar-visibility.json"),
     Route("PUT", "/character/state/switch", UI, (), action="_state_switch_put",

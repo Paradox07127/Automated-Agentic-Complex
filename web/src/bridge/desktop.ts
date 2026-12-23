@@ -1,7 +1,7 @@
 // Desktop panel types and the `desktop` ops of the bridge, re-exported by protocol.ts.
 import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import type { AnnotationStyle, PageAnnotation } from '../../../protocol/ui-bridge/annotations.mts';
-import type { CollaborationState, DesktopActionName, DockReason, PanelSide, UnreadItem } from '../../../protocol/ui-bridge/desktop.mts';
+import type { CollaborationState, DesktopActionName, DockReason, PanelSide, PressPhase, UnreadItem } from '../../../protocol/ui-bridge/desktop.mts';
 import type { SayRequestRequest } from './agentd-routes.generated';
 import type { RuntimeSnapshot } from './runtimeSnapshot';
 import type { AnchorState, Rect, Unsubscribe } from './protocol';
@@ -84,15 +84,16 @@ export interface DesktopState {
   freeRoam: boolean;
   /** config.json `framing`; 自由活动 is for full only. */
   framing?: 'full' | 'bust';
+  /** 免打扰, by hand or by 免打扰时段: she neither speaks up nor looks at the screen. */
+  quiet: boolean;
+  /** Epoch ms it ends; null while it is off or lasts until it is ended. */
   quietUntil: number | null;
-  /** agentd's 开会 switch, on too while quiet lasts. */
-  meeting?: boolean;
-  /** Epoch ms observation's pause ends, quiet's too; null while observation goes on. */
-  pausedUntil?: number | null;
   /** Her hover buttons: open after a rest on her, on the side native placed them; compact while she is under 200 px tall. */
   dock: DesktopDock;
   showPresence?: boolean;
   showHoverHints?: boolean;
+  /** 开发者模式. */
+  devMode?: boolean;
   /** 对话气泡: whether the text of her lines and thoughts shows over her head; she speaks both either way. */
   showBubble?: boolean;
   /** 气泡透明度: the bubble's and the status column's fill opacity, 0.6–1. */
@@ -166,11 +167,11 @@ export interface DesktopOps {
   onCommand(cb: (c: DesktopCommand) => void): Unsubscribe;
   /** 快速输入: the main process sends it to agentd's `POST /say` for the page. */
   say(r: SayRequest): Promise<SayResult>;
-  /** The microphone inside an input box: `start` resolves with the words once the take ends, by `stop` or on its own, and
-   *  rejects `declined` (detail: why there are none); `stop` resolves empty. Nothing is sent. */
-  dictate(phase: 'start' | 'stop'): Promise<string>;
+  /** The microphone inside an input box: the `down` that begins a take resolves with the words once it ends, empty when the user
+   *  dropped them, and rejects `declined` (detail: why there are none); every other call resolves empty. Nothing is sent. */
+  dictate(phase: PressPhase): Promise<string>;
   /**
-   * `arg` is `start` | `stop` for `talk`, which sends what it heard. `quickInput` opens
+   * `arg` is a PressPhase for `talk`, which sends what it heard. `quickInput` opens
    * 快速输入 in the bubble; its optional `arg`, `{"scopeId", "files"}` as JSON, opens it with that drop scope.
    */
   action(name: DesktopActionName, arg?: string): Promise<void>;

@@ -5,7 +5,9 @@ import type { Rectangle } from 'electron';
 import { launchPanel, NO_PANEL, type PanelDriver } from './collaboration-panel-harness.ts';
 import { sleep, until } from './wait.ts';
 
+/** The bar's size at rest. A display scaled by a fraction gives it up to 3 px more on Windows; `open` measures it. */
 const REST = { width: 420, height: 46 };
+let rest: { width: number; height: number } | null = null;
 const options = { skip: NO_PANEL };
 let panel: PanelDriver;
 before(async () => { if (!NO_PANEL) panel = await launchPanel(); });
@@ -20,11 +22,14 @@ async function sized(what: string, ok: (r: Rectangle) => boolean): Promise<Recta
   assert.ok(await until(3, async () => ok(last = (await frame()).frame)), `${what}: ${JSON.stringify(last)}`);
   return last!;
 }
-const resting = (what: string) => sized(what, r => r.width === REST.width && r.height === REST.height);
+const resting = (what: string) => sized(what, r => rest ? r.width === rest.width && r.height === rest.height
+  : [r.width - REST.width, r.height - REST.height].every(d => d >= 0 && d <= (process.platform === 'win32' ? 3 : 0)));
 async function open() {
   assert.equal(await panel.send({ op: 'show' }), true);
   await panel.send({ op: 'state', state: { receiving: true } });
-  return resting('opens at rest');
+  const at = await resting('opens at rest');
+  rest ??= { width: at.width, height: at.height };
+  return at;
 }
 const type = (text: string) => page(`(() => { const i = document.querySelector('#request'); i.focus(); i.value = ${JSON.stringify(text)};
   i.dispatchEvent(new Event('input')); })()`);
@@ -42,7 +47,7 @@ test('a review card grows the bar, keeps its mask, and approve or decline return
     const rest = await open();
     const before = (await frame()).mask;
     await panel.send({ op: 'notice', code: 'review', request: { token: 'r1', label: '将以下请求交给实时桌面协作？\n打开 example.com' } });
-    const grown = await sized('review', r => r.height > REST.height);
+    const grown = await sized('review', r => r.height > rest!.height);
     assert.equal(bottom(grown), bottom(rest));
     assert.deepEqual((await frame()).mask, before, 'the privacy mask does not move with the card');
     assert.equal(await shown('#review'), true);
@@ -55,13 +60,14 @@ test('a review card grows the bar, keeps its mask, and approve or decline return
 test('a review or manual card that comes while the user records shows once the recording ends', options, async () => {
   for (const [code, selector] of [['review', '#review'], ['manual', '#manual']]) {
     await open();
-    // The page is busy when the card arrives, so the card lands after the press and before the stub microphone fails the draft.
-    const pressed = page(`(() => { const until = performance.now() + 1500; while (performance.now() < until);
-      document.querySelector('#mic').dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerId: 1, bubbles: true })); })()`);
-    await sleep(500);
+    await panel.send({ op: 'hold', phase: 'draft_begin' });
+    const before = (await phases()).length;
+    await click('#mic');
+    assert.ok(await until(3, async () => (await phases()).slice(before).includes('draft_begin')));
     await panel.send({ op: 'notice', code, request: { token: 'r-' + code, label: '将以下请求交给实时桌面协作？' } });
-    await pressed;
-    await posted('draft_begin');
+    assert.equal(await shown('#request'), true, code + ' waits for the recording');
+    // The stub microphone fails the draft.
+    await panel.send({ op: 'release', phase: 'draft_begin' });
     assert.ok(await until(3, () => shown(selector)), code + ' shows after the recording');
     assert.equal(await shown('#request'), false);
     await click(code === 'review' ? '#decline' : '#dismiss');
@@ -95,7 +101,7 @@ test('stop stays in reach while she acts and the user records or is refused, and
     assert.ok(await until(3, () => page<boolean>(`document.querySelector('#mic').getAttribute('aria-pressed') === 'true'`)));
     assert.equal(await shown('#interrupt'), true, 'while the user records');
     assert.deepEqual(await page(`[...document.querySelectorAll('main>*,form>*')].filter(e => e.offsetParent && e.offsetWidth > 1 &&
-      (e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > innerWidth - 10)).map(e => e.id || e.tagName)`), [], 'nothing is cut');
+      (e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > document.querySelector('main').getBoundingClientRect().right - 9.9)).map(e => e.id || e.tagName)`), [], 'nothing is cut');
     await panel.send(acting);
     assert.equal(await shown('#interrupt'), true, 'after a later step');
     await click('#cancel');
@@ -158,8 +164,7 @@ test('Esc twice in the bar stops her step while she acts and ends the collaborat
 test('a draft agentd takes after collaboration paused opens no microphone; one asked for after it resumes does', options, async () => {
   const opened = async () => (await panel.send<string[]>({ op: 'helper' })).filter(m => m === 'mic.start').length;
   const count = async (phase: string) => (await phases()).filter(p => p === phase).length;
-  const press = () => page(`document.querySelector('#mic').dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerId: 1, bubbles: true }))`);
-  const lift = () => page(`document.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, bubbles: true }))`);
+  const press = () => click('#mic');
   const listening = () => page<boolean>(`document.querySelector('#mic').getAttribute('aria-pressed') === 'true'`);
   const recording = () => page<boolean>(`document.body.hasAttribute('data-recording')`);
   const begin = async () => {
@@ -176,7 +181,6 @@ test('a draft agentd takes after collaboration paused opens no microphone; one a
     await panel.send({ op: 'release', phase: 'draft_begin' });
     assert.equal(await opened(), before + 1, 'not paused, agentd\'s answer opens the microphone');
     assert.ok(await until(3, listening), 'the bar listens');
-    await lift();
 
     await open();
     await panel.send({ op: 'hold', phase: 'draft_begin' });
@@ -193,7 +197,6 @@ test('a draft agentd takes after collaboration paused opens no microphone; one a
     await begin();
     assert.ok(await until(3, async () => await opened() === before + 1), 'after resuming, a new draft opens the microphone');
     assert.ok(await until(3, listening), 'the bar listens again');
-    await lift();
   } finally {
     await panel.send({ op: 'mic', open: false });
   }

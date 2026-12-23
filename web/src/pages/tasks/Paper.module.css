@@ -65,25 +65,6 @@
   flex: 1;
 }
 
-.paper [data-stub='RejectBox'] textarea {
-  width: 100%;
-  min-height: 58px;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 4px;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--ef-paper-text);
-  background: var(--ef-raised);
-  box-shadow: 0 0 0 1px var(--ef-field-border);
-  resize: vertical;
-}
-
-.paper [data-stub='RejectBox'] textarea:focus {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--ef-text-1);
-}
-
 .err {
   font-size: 12px;
   color: var(--ef-danger-text);

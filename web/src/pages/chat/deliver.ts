@@ -19,6 +19,8 @@ interface SayReply {
   run_id?: string;
   runtime?: string;
   scope_warning?: string;
+  /** A turn was already running: agentd answers this line beside it, read-only. */
+  side?: boolean;
   command?: string;
 }
 
@@ -68,7 +70,7 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
     }
     const sent: SendOptions = { look: !!options.look, ...(scope_id ? { scope_id } : {}), ...(options.quote_turn ? { quote_turn: options.quote_turn } : {}) };
     const local = `local-${++localIds}`;
-    d.addReply({ line_id: local, conversation_id: convId, ...(convId ? {} : { opened: from }), run_id: null, generation: 0, said: text, options: sent, at: appNow(), side: d.busy && !away });
+    d.addReply({ line_id: local, conversation_id: convId, ...(convId ? {} : { opened: from }), run_id: null, generation: 0, said: text, options: sent, at: appNow(), side: false });
     let swapped = false;
     try {
       for (let swap = away; ; swap = true) {
@@ -77,7 +79,6 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
             const refused = await switchCharacter(who);
             if (refused) throw { said: refused.reason };
             swapped = true;
-            d.settleReply(local, { side: false });
             d.reload.present();
             d.reload.list();
           }
@@ -104,8 +105,8 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
             return say();
           });
           if (to.failed) d.dropFailed(to.failed);
-          if (r.line_id) d.settleReply(local, { line_id: r.line_id, conversation_id: convId, run_id: r.run_id ?? null, generation: r.generation });
-          else d.settleReply(local, { conversation_id: convId, side: false, note: i18next.t('chat:command.handled') });
+          if (r.line_id) d.settleReply(local, { line_id: r.line_id, conversation_id: convId, run_id: r.run_id ?? null, generation: r.generation, side: r.side === true });
+          else d.settleReply(local, { conversation_id: convId, note: i18next.t('chat:command.handled') });
           if (here()) d.setNotice(r.scope_warning ? i18next.t('chat:send.scopeGone') : null);
           return 'sent';
         } catch (e) {

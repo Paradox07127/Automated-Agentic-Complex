@@ -84,7 +84,7 @@ class WorklogHTTPTest(unittest.TestCase):
         self.assertEqual(len(self.request('GET', f'/memory/sessions?day={DAY}')[1]['sessions']), 1)
 
     def test_pause_hides_even_rows_without_requires(self):
-        self.server.set_paused_until(self.server.clock() + 60)
+        self.server.set_quiet_until(self.server.clock() + 60)
         self.assertEqual(self.request('GET', f'/memory/sessions?day={DAY}'), (200, {'day': DAY, 'sessions': []}))
         self.assertEqual(self.request('GET', '/memory/tasks')[1]['tasks'], [])
         self.assertEqual(self.request('GET', f'/memory/tasks/{self.task_id}')[0], 404)

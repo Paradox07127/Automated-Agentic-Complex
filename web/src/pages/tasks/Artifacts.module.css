@@ -34,7 +34,7 @@
   scrollbar-width: none;
 }
 
-/* The item cell's key: ItemSlot is its face. */
+/* The item cell's key: `.slot` is its face. */
 .item {
   all: unset;
   display: grid;
@@ -88,4 +88,50 @@
 :global([data-theme='light']) .bar {
   background: var(--ef-k-plate-white);
   box-shadow: inset 2px 0 0 var(--ef-paper-text), 0 2px 4px var(--ef-k-b12);
+}
+
+/* Item slot (.t-item): the plate at 52 px, white icon, the quality bar 3 px high along its foot, the version in
+   the corner. */
+.slot {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  background: var(--ef-plate);
+  box-shadow: inset 0 0 0 1px var(--ef-g-ring-1);
+  color: var(--ef-hud-ink);
+}
+
+:global(html[data-kit]) .slot {
+  background: url('/game-ui/kit/bg_item_small_black.png') center / 100% 100% no-repeat;
+  box-shadow: none;
+}
+
+.slot::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 2px;
+  height: 3px;
+  background: var(--ef-kit-load-fill);
+}
+
+.slot[data-seen]::after {
+  background: var(--ef-g-btn-light-press);
+}
+
+.slot small {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  font: var(--ef-fw-bold) var(--ef-fs-micro) / 1 var(--ef-font-num);
+  text-shadow: 0 0 2px var(--ef-k-gd);
+}
+
+/* Opened once: dimmed, as the game greys an item already taken. */
+.slot[data-seen] {
+  opacity: 0.55;
 }

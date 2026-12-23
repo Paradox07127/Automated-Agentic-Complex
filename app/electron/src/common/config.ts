@@ -38,6 +38,12 @@ const VOICE_SERVICES = Object.values(VOICE_SERVICE).filter((id) => id !== null);
 /** Whether service `id` is in use: of the voice records only the one `provider` speaks through is. */
 export const serviceInUse = (id: ServiceId, provider: VoiceProvider): boolean => !VOICE_SERVICES.includes(id) || VOICE_SERVICE[provider] === id;
 
+/** Whether an agentd that runs with `running` sends to a service that `saved` turned off, moved or left for another. */
+export const leavesService = (running: Config, saved: Config): boolean => SERVICE_IDS.some((id) => {
+  const [had, has] = [running, saved].map((c) => (serviceInUse(id, c.voiceProvider) && c.services[id].mode !== 'off' ? c.services[id].url : null));
+  return had !== null && had !== has;
+});
+
 /** The port written in `url`; null when there is none or it does not parse. */
 export function servicePort(url: string): number | null {
   const port = URL.parse(url)?.port ?? '';
@@ -129,20 +135,16 @@ interface ConfigContext {
   /** Reads the library at `path`; null when the file does not exist. Throws when it cannot be read. */
   catalog(path: string): Catalog | null;
   platform: ShellPlatform;
+  /** A packaged app's parts (main/components.ts), in place of the ones a development config.json names. */
+  paths?: ConfigPaths;
 }
 
-export interface Config {
-  characters: AvatarCharacter[];
-  characterCatalog: string | null;
-  damagedCharacters?: string[];
-  damagedStartup?: string;
-  /** Id of the selected entry in `characters`; empty when a catalog has no characters. */
-  character: string;
-  avatarApp: string;
+/** The programs a launch starts. */
+export interface ConfigPaths {
   avatarExecutable: string | null;
   agentdDir: string;
   python: string;
-  /** The agentd component's `launcher` entrypoint; null without a composition lock. */
+  /** null: app/Resources/agentd_launcher.py. */
   agentdLauncher: string | null;
   harnessSites: Record<string, string>;
   /** `voice.gsv`'s gsv.cpp server and text sidecar script; '' without that component. */
@@ -150,7 +152,16 @@ export interface Config {
   gsvSidecarScript: string;
   /** `voice.breeze`'s breeze-server; '' without that component. */
   breezeServer: string;
-  missingComponents: Record<string, string>;
+}
+
+export interface Config extends ConfigPaths {
+  characters: AvatarCharacter[];
+  characterCatalog: string | null;
+  damagedCharacters?: string[];
+  damagedStartup?: string;
+  /** Id of the selected entry in `characters`; empty when a catalog has no characters. */
+  character: string;
+  avatarApp: string;
   agentdPort: number;
   supportDir: string;
   /** `plugins`, each id it leaves out at the registry's default. */
@@ -162,7 +173,6 @@ export interface Config {
   agentdStateDir: string;
   /** `services`, each id it leaves out at its default. */
   services: Record<ServiceId, ServiceRecord>;
-  devResources: string | null;
   /** agentd's `--component-index`; null leaves the launch's default. */
   componentsIndex: string | null;
   /** The keys read at their defaults because their values did not hold, and a library that could not be read. */
@@ -250,7 +260,8 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
     if (!Array.isArray(v)) throw typeError(path);
     return v.map((x, i) => avatarCharacter(x, `${path}.Index ${i}`, warnings));
   }, warnings) ?? [];
-  const avatarAppKey = optional(o, 'avatar_app', str, warnings);
+  // A packaged app starts its renderer by `paths`.
+  const avatarAppKey = ctx.paths ? '' : optional(o, 'avatar_app', str, warnings);
   let loaded: Catalog = { characters: [], defaultCharacterID: null };
   if (characterCatalog !== null) {
     let reason = '不存在', found: Catalog | null = null;
@@ -280,15 +291,16 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
     // Without characters no avatar starts until a character package is imported.
     character: chosen?.id ?? '',
     avatarApp: chosen?.avatarApp ?? avatarAppKey ?? '',
-    avatarExecutable: optional(o, 'avatar_executable', str, warnings) ?? null,
-    agentdDir: required(o, 'agentd_dir', str),
-    python: required(o, 'python', str),
-    agentdLauncher: optional(o, 'agentd_launcher', str, warnings) ?? null,
-    harnessSites: optional(o, 'harness_sites', stringMap, warnings) ?? {},
-    gsvServer: optional(o, 'gsv_server', str, warnings) ?? '',
-    gsvSidecarScript: optional(o, 'gsv_sidecar_script', str, warnings) ?? '',
-    breezeServer: optional(o, 'breeze_server', str, warnings) ?? '',
-    missingComponents: optional(o, 'missing_components', stringMap, warnings) ?? {},
+    ...(ctx.paths ?? {
+      avatarExecutable: optional(o, 'avatar_executable', str, warnings) ?? null,
+      agentdDir: required(o, 'agentd_dir', str),
+      python: required(o, 'python', str),
+      agentdLauncher: optional(o, 'agentd_launcher', str, warnings) ?? null,
+      harnessSites: optional(o, 'harness_sites', stringMap, warnings) ?? {},
+      gsvServer: optional(o, 'gsv_server', str, warnings) ?? '',
+      gsvSidecarScript: optional(o, 'gsv_sidecar_script', str, warnings) ?? '',
+      breezeServer: optional(o, 'breeze_server', str, warnings) ?? '',
+    }),
     agentdPort: required(o, 'agentd_port', int),
     supportDir: optional(o, 'support_dir', str, warnings) ?? ctx.supportDir,
     plugins: optional(o, 'plugins', plugins, warnings) ?? DEFAULT_PLUGINS,
@@ -297,20 +309,9 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
     voiceProvider: optional(o, 'voice_provider', voiceProvider, warnings) ?? defaults.voice_provider as VoiceProvider,
     agentdStateDir: optional(o, 'agentd_state_dir', str, warnings) ?? ctx.agentdStateDir,
     services: optional(o, 'services', services(warnings), warnings) ?? SERVICE_DEFAULTS,
-    devResources: optional(o, 'dev_resources', str, warnings) ?? null,
     componentsIndex: optional(o, 'components_index', indexUrl, warnings) ?? null,
     warnings,
   };
-}
-
-/** The first of `ids` in a raw `missing_components` object; `undefined` when none match or `missing` is not an object. */
-export function firstMissingFrom(missing: unknown, ids = ['agentd', 'runtime.python']): string | undefined {
-  return isObject(missing) ? ids.find((id) => Object.hasOwn(missing, id)) : undefined;
-}
-
-/** The agentd the supervisor starts: the dev directory's with `dev_resources`, else `agentd_dir`. */
-export function launchAgentdDir(config: Config): string {
-  return config.devResources === null ? config.agentdDir : `${config.devResources}/runtime/agentd`;
 }
 
 /**

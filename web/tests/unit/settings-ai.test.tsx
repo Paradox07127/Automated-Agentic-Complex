@@ -143,6 +143,35 @@ describe('another engine', () => {
   });
 });
 
+it('choosing ACP turns its plug-in on and then lists the agents', async () => {
+  pluginsOn('light_ai');
+  native = { ...native, saved: { ...native.saved, 'plugins.light_ai': true, 'plugins.harness_bridge': false } };
+  const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+  draw(<KernelGroup />, { ...PI, available_backends: [PI.available_backends.find((b) => b.id === 'pi')!, { id: 'acp', title: 'ACP', available: false, reason: 'plugin_off' }] } as WireRuntimePublic);
+  openSteps();
+  await click(screen.getByRole('button', { name: '更换 AI 引擎' }));
+  await click(screen.getAllByRole('cell', { name: 'ACP 智能体' })[0]!.closest('tr')!);
+  expect(save.mock.calls).toEqual([[{ 'plugins.harness_bridge': true }]]);
+  expect(await screen.findAllByRole('cell', { name: ACP_AGENTS.agents.find((a) => a.source === 'local')!.name })).not.toHaveLength(0);
+});
+
+it('a key replaced on the service card takes down the red answer of the model step, which tested the key before', async () => {
+  models = { ...models, provider: 'compatible', backends: { ...models.backends, compatible: { ...models.backends.compatible, has_key: true } } };
+  await window.agenticComplex!.services.save('llm', { mode: 'url', url: 'http://127.0.0.1:9000/v1', command: [], cwd: '' });
+  const agentd = window.agenticComplex!.agentd;
+  const real = agentd.request.bind(agentd);
+  vi.spyOn(agentd, 'request').mockImplementation(async (method, path, body) => (path === '/model/test' ? { status: 401, body: { error: 'http_401' } } as never : real(method, path, body)));
+  draw(<KernelGroup />, { ...PI, provider: '' });
+  openSteps();
+  await waitFor(() => expect(document.querySelector('[data-row="svc_llm_key"]')).not.toBeNull());
+  await click(inRow('mtest').getByRole('button', { name: '测试' }));
+  await waitFor(() => expect(document.querySelector('[data-row="mtest"]')!.textContent).toContain('未能连通'));
+  await click(inRow('svc_llm_key').getByRole('button', { name: '替换' }));
+  fireEvent.change(document.querySelector('[data-row="svc_llm_key"] input')!, { target: { value: 'right-0123456789' } });
+  await click(inRow('svc_llm_key').getByRole('button', { name: '保存' }));
+  expect(document.querySelector('[data-row="mtest"]')!.textContent).not.toContain('未能连通');
+});
+
 it('keeps both of two route changes made before agentd answers the first', async () => {
   let m!: SettingsModel;
   const Grab = () => ((m = useSettings().model), null);

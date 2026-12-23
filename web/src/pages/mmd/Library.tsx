@@ -1,4 +1,5 @@
 import { minSec } from '../../domain/time';
+import { shellReason } from '../../domain/errorText';
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MmdEntry, MmdListResult } from '../../bridge';
@@ -31,8 +32,8 @@ export function filtered(entries: MmdEntry[], current: string, filter: MmdFilter
 
 interface LibraryProps {
   data: MmdListResult | undefined;
-  /** `mmd.list` threw: its error code. */
-  error: string | null | false;
+  /** What `mmd.list` threw; null when it answered. */
+  error: unknown;
   onRetry: () => void;
   current: string;
   sel: string | undefined;
@@ -42,7 +43,7 @@ interface LibraryProps {
   filter: MmdFilter;
   onFilter: (f: MmdFilter) => void;
   /** A row's right end: its place in her list (yellow, 1-based), its +, or nothing. */
-  place: (e: MmdEntry) => { queue?: number; onAdd?: () => void; addOff?: string | null } | null;
+  place: (e: MmdEntry) => { queue: number } | { onAdd: () => void; off: string | null } | null;
   onKey: (e: MmdEntry, key: string) => boolean;
   open: (e: MmdEntry) => ReactNode;
   action: ReactNode;
@@ -78,16 +79,16 @@ export function Library(p: LibraryProps) {
       {p.under}
     </>
   );
-  if (p.error !== false || d?.ok === false)
+  if (p.error !== null || d?.ok === false)
     return (
       <>
         {head()}
         <ReadError
           message={t('library.readFailed', {
             reason:
-              p.error === false && d?.ok === false
+              p.error === null && d?.ok === false
                 ? motionImportReason(d.reason, d.detail)
-                : t(p.error === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse'),
+                : shellReason(p.error),
           })}
           onRetry={p.onRetry}
         />
@@ -166,8 +167,20 @@ export function Library(p: LibraryProps) {
                   ) : undefined
                 }
                 len={length(e.durationS)}
-                {...(end?.queue != null ? { queue: end.queue } : {})}
-                {...(end?.onAdd ? { onAdd: end.onAdd, addLabel: t('library.add'), addOff: end.addOff } : {})}
+                end={
+                  end && ('queue' in end ? (
+                    <>
+                      <span className={styles.queued}>{i18next.t('game:darkRow.queued', { n: end.queue })}</span>
+                      <span className={`${styles.queue} num`} aria-hidden="true">
+                        {end.queue}
+                      </span>
+                    </>
+                  ) : (
+                    <button type="button" className={styles.add} aria-label={t('library.add')} aria-disabled={end.off != null || undefined} title={end.off ?? undefined} onClick={() => end.off == null && end.onAdd()}>
+                      +
+                    </button>
+                  ))
+                }
               />
               {on && p.open(e)}
             </li>

@@ -1,5 +1,5 @@
 // `<support_dir>/logs/`.
-import { appendFileSync, chmodSync, lstatSync, mkdirSync, readdirSync, renameSync } from 'node:fs';
+import { appendFileSync, chmodSync, lstatSync, mkdirSync, readdirSync } from 'node:fs';
 import { appendFile, copyFile, lstat, truncate } from 'node:fs/promises';
 import { join } from 'node:path';
 import { localIso } from '../../../../protocol/ui-bridge/time.mts';
@@ -21,10 +21,9 @@ export function logPath(supportDir: string, id: LogSourceId): string {
 
 /** A log past this moves to `<name>.1`, at shell start and while it runs. */
 const LOG_ROTATE_BYTES = 20 * 1024 * 1024;
-/** How often appendLog looks at every log of its support dir, in ms. */
-const ROTATE_CHECK_MS = 60_000;
-/** When each prepared support dir's logs were last looked at for rotation, in ms. */
-const rotationChecked = new Map<string, number>();
+const PREPARE_MS = 60_000;
+/** When each support dir's logs were last prepared, in ms. */
+const prepared = new Map<string, number>();
 
 interface LogFile {
   pending: string[];
@@ -100,56 +99,43 @@ export async function flushLogs(): Promise<void> {
   }
 }
 
-/** Each `.log`, error.jsonl and agentd-error.jsonl of `<supportDir>/logs` past LOG_ROTATE_BYTES, including the ones children hold open. */
-function rotateLogs(supportDir: string): void {
-  rotationChecked.set(supportDir, Date.now());
+/** At most once a minute: the directories 0700, every log 0600, and each `.log`, error.jsonl and agentd-error.jsonl past
+ *  LOG_ROTATE_BYTES moved to `.1`, including the ones children hold open. */
+function prepareLogs(supportDir: string): void {
+  const now = Date.now();
+  if (now - (prepared.get(supportDir) ?? -Infinity) < PREPARE_MS) return;
+  prepared.set(supportDir, now);
   const logs = join(supportDir, 'logs');
   let names: string[];
   // The user can delete the folder, or close it to us, while the app runs.
-  try { names = readdirSync(logs); } catch { return; }
+  try {
+    for (const dir of [supportDir, logs]) {
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      chmodSync(dir, 0o700);
+    }
+    names = readdirSync(logs);
+  } catch { return; }
   for (const name of names) {
+    const path = join(logs, name);
+    try {
+      if (!lstatSync(path).isFile()) continue;
+      chmodSync(path, 0o600);
+    } catch { continue; /* gone meanwhile */ }
     if (!name.endsWith('.log') && !Object.values<string>(ERROR_FILES).includes(name)) continue;
     // Through the path's queue, so no shell write lands between the copy and the truncate.
-    const path = join(logs, name), file = logFile(path);
+    const file = logFile(path);
     file.rotate = true;
     drain(path, file);
   }
 }
 
-/** Once per support dir: the directories 0700, every log 0600, a `.log` over 20 MiB moved to `.log.1`. */
-export function prepareLogs(supportDir: string): void {
-  if (rotationChecked.has(supportDir)) return;
-  rotationChecked.set(supportDir, Date.now());
-  const logs = join(supportDir, 'logs');
-  for (const dir of [supportDir, logs]) {
-    try {
-      mkdirSync(dir, { recursive: true, mode: 0o700 });
-      chmodSync(dir, 0o700);
-    } catch { /* the next write reports nothing either */ }
-  }
-  let names: string[] = [];
-  try {
-    names = readdirSync(logs);
-  } catch { /* no logs yet */ }
-  for (const name of names) {
-    const path = join(logs, name);
-    try {
-      const st = lstatSync(path);
-      if (!st.isFile()) continue;
-      chmodSync(path, 0o600);
-      if (name.endsWith('.log') && st.size > LOG_ROTATE_BYTES) renameSync(path, `${path}.1`);
-    } catch { /* gone meanwhile */ }
-  }
-}
-
-/** Appends timestamped lines to the log of `source`; at most once a minute it looks at every log for rotation. */
+/** Appends timestamped lines to the log of `source`. */
 export function appendLog(supportDir: string, component: string, line: string, source: LogSourceId = 'companion'): void {
   prepareLogs(supportDir);
   const now = Date.now(), prefix = `${localIso(now, new Date(now).getTimezoneOffset(), true)} pid=${process.pid} ${component}: `;
   const path = logPath(supportDir, source);
   const text = line.split(/\r?\n|\r/).filter((part) => part !== '').map((part) => prefix + part + '\n').join('');
   enqueue(path, text);
-  if (now - rotationChecked.get(supportDir)! >= ROTATE_CHECK_MS) rotateLogs(supportDir);
 }
 
 const errorLogs = new Map<string, ErrorLog>();

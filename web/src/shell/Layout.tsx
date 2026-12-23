@@ -1,5 +1,5 @@
 import { lazy, startTransition, useEffect, useMemo, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Outlet, useRouterState } from '@tanstack/react-router';
 import { MODAL_ROOT_ID, overlayOpen } from '../ui';
 import { DecoLayer } from '../ui/game';
@@ -14,17 +14,12 @@ import { HeaderSlotContext, type FullWindowDeco } from './headerSlot';
 import { pageTitle, useLandingFocus } from './nav';
 import { PageExit } from './pageExit';
 import { getBridge, type DesktopState } from '../bridge';
-import { AgentdCallError, get } from '../bridge/agentd';
-import type { CapabilitiesResponse } from '../bridge/agentd-routes.generated';
 import { dropRecordReads } from '../data/accessReset';
-import { agentdUp } from '../data/agentdUp';
-import { DIAG_STATE_KEY } from '../data/diag';
-import { reread } from '../data/queryClient';
-import { failureText } from '../domain/errorText';
+import { CAPABILITIES_QUERY } from '../data/capabilities';
 import { OPEN_HELP } from '../features/help';
 import type { CodexOpenDetail } from '../features/codex/types';
 import { GuideLayer, loadGuideRun } from '../guide/GuideLayer';
-import { setCapabilitiesFailure, setRunningPlugins } from './plugins';
+import { getPlugins, setRunningPlugins } from './plugins';
 import { prefetchIdle, prefetchPage } from './prefetch';
 import { findRoute, useVisibleRoutes } from './registry';
 import { ToastHost } from './toast';
@@ -64,55 +59,27 @@ export function Layout() {
   const shown = useRef(routes);
   shown.current = routes;
 
-  useEffect(() => {
-    let live = true;
-    // Only the newest read counts: a reply from before a restart can land after the new agentd's.
-    let latest = 0;
-    let wasUp = false;
-    let lastPid: number | null = null;
-    const refresh = () => {
-      const mine = ++latest;
-      void get<CapabilitiesResponse>('/capabilities').then(
-        ({ plugins }) => {
-          if (!live || mine !== latest) return;
-          setRunningPlugins(plugins);
-          setCapabilitiesFailure(null);
-        },
-        // While agentd is still starting a failed read says nothing: it is read again once agentd is up.
-        (e: unknown) => {
-          if (!(e instanceof AgentdCallError)) console.error('capabilities refresh failed', e);
-          if (live && mine === latest) setCapabilitiesFailure(wasUp ? { reason: failureText(e instanceof AgentdCallError ? e : { status: 0 }).text, retry: refresh } : null);
-        },
-      );
-    };
-    refresh();
-    const offRuntime = getBridge().app.onRuntime((s) => {
-      const up = agentdUp(s);
-      const pid = s.processes.agentd.pid;
-      if (up && (!wasUp || pid !== lastPid)) refresh();
-      if (!following && getBridge().surface === 'main' && Object.keys(s.installs).length > 0) {
+  const running = useQuery(CAPABILITIES_QUERY).data?.plugins;
+  useEffect(() => void (running && setRunningPlugins(running)), [running]);
+
+  useEffect(
+    () =>
+      getBridge().app.onRuntime((s) => {
+        if (following || getBridge().surface !== 'main' || Object.keys(s.installs).length === 0) return;
         following = true;
         void import('../pages/settings/firstUse').then((m) => m.followInstalls());
-      }
-      if (!up) setCapabilitiesFailure(null);
-      wasUp = up;
-      lastPid = pid;
-    });
-    return () => {
-      live = false;
-      offRuntime();
-      setCapabilitiesFailure(null);
-    };
-  }, []);
+      }),
+    [],
+  );
 
-  // Quiet, 开会 and the pause changed on her wheel, in search or from the menu bar: `/diag/state`,
-  // which says what she does under them, is read again. A pause also changes what the record pages show of it.
+  // 免打扰 changed: what she does under it and what the record pages show of it are read again.
   const qc = useQueryClient();
   useEffect(() => {
     let last: DesktopState | null = null;
     return getBridge().desktop.onState((s) => {
-      if (last && (s.pausedUntil ?? null) !== (last.pausedUntil ?? null)) dropRecordReads(qc);
-      else if (last && (s.quietUntil !== last.quietUntil || (s.meeting === true) !== (last.meeting === true))) void reread(qc, { queryKey: DIAG_STATE_KEY });
+      // 舞蹈 alone is switched without a restart of agentd.
+      setRunningPlugins({ ...getPlugins(), dance: s.plugins.includes('dance') });
+      if (last && (s.quiet !== last.quiet || s.quietUntil !== last.quietUntil)) dropRecordReads(qc);
       last = s;
     });
   }, [qc]);

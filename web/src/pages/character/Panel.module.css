@@ -51,7 +51,7 @@
   }
 }
 
-/* A drawer over the stage (OperatorPart1.css): the desktop panels' dense HUD plate, no blur, so its rows read over her;
+/* A drawer over the stage (Operator.module.css): the desktop panels' dense HUD plate, no blur, so its rows read over her;
    the lit rail cell plays it out and in (charRightOut / charRightIn, charMotion.tsx useDrawer). */
 @container op (max-width: 1040px) {
   /* Over the stage's own parts too (the view cube is z-index 3). */

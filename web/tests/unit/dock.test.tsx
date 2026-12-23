@@ -14,14 +14,14 @@ afterEach(() => {
 });
 
 const STATE: DesktopState = {
-  freeRoam: false, quietUntil: null, dock: { open: true, side: 'right', compact: false },
+  freeRoam: false, quiet: false, quietUntil: null, dock: { open: true, side: 'right', compact: false },
   hidden: false, gpuLoad: null, tts: 'ready', character: { id: 'voice_a', name: '示例甲' }, characters: [], hotkeys: {},
   pips: { voice: 'on' },
   plugins: ['light_ai', 'screen_reading'],
 };
 const TALK = '按住说话', LOOK = '让角色看屏幕';
 
-/** The buttons with every row 200 × 40 at the page's top left, and a clock that `at` sets. */
+/** The buttons with every row 200 × 40 at the page's top left; `talking` is the shell's word that 说话 records. */
 async function mount(state: Partial<DesktopState> = {}, presence: unknown = {}) {
   const bridge = createFakeBridge({ surface: 'stack', still: true });
   window.agenticComplex = bridge;
@@ -30,13 +30,12 @@ async function mount(state: Partial<DesktopState> = {}, presence: unknown = {}) 
   vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => ((push = cb), queueMicrotask(() => cb({ ...STATE, ...state })), () => {}));
   vi.spyOn(bridge.desktop, 'onPresence').mockImplementation((cb) => (queueMicrotask(() => cb(presence)), () => {}));
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ x: 0, y: 0, width: 200, height: 40 }));
-  const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
   const action = vi.spyOn(bridge.desktop, 'action').mockResolvedValue(undefined);
   const openMain = vi.spyOn(bridge.window, 'openMain').mockImplementation(() => {});
   const notice = vi.spyOn(bridge.desktop, 'notice');
   render(<DockRoot />);
   await flush(async () => {});
-  return { action, openMain, notice, at: (ms: number) => now.mockReturnValue(1000 + ms),
+  return { action, openMain, notice,
     talking: (on: boolean) => flush(async () => push({ ...STATE, dock: { ...STATE.dock!, talking: on } })) };
 }
 
@@ -57,29 +56,16 @@ describe('her hover buttons', () => {
   });
 
   it.each([
-    ['held, at the release', 500, 'pointerUp', 20],
-    ['held, when the press is cancelled', 500, 'pointerCancel', 20],
-    ['released off its row soon after the press', 100, 'pointerUp', 90],
-  ] as const)('说话 stops recording: %s', async (_, ms, end, y) => {
-    const { action, at } = await mount();
+    ['its release', 'pointerUp', 20, 'up'],
+    ['a press cut off', 'pointerCancel', 20, 'end'],
+    ['a release off its row', 'pointerUp', 90, 'end'],
+  ] as const)('说话 tells the shell its press and %s, once', async (_, end, y, told) => {
+    const { action, talking } = await mount();
     await fire('pointerDown', row(TALK));
-    expect(action.mock.calls).toEqual([['talk', 'start']]);
-    at(ms);
+    await talking(true);
     await fire(end, live(), y);
-    if (end === 'pointerUp') await fire('click', row(TALK));
-    expect(action.mock.calls).toEqual([['talk', 'start'], ['talk', 'stop']]);
-    expect(row(TALK)).toBeTruthy();
-  });
-
-  it('说话 tapped records until the next click', async () => {
-    const { action, at } = await mount();
-    await fire('pointerDown', row(TALK));
-    at(100);
-    await fire('pointerUp', live());
-    await fire('click', live());
-    expect(action.mock.calls).toEqual([['talk', 'start']]);
-    await fire('pointerDown', live());
-    expect(action.mock.calls).toEqual([['talk', 'start'], ['talk', 'stop']]);
+    if (end === 'pointerUp') await fire('click', live());
+    expect(action.mock.calls).toEqual([['talk', 'down'], ['talk', told]]);
   });
 
   it.each([
@@ -98,7 +84,6 @@ describe('her hover buttons', () => {
 
   it('a recording the system ended does not stay on screen as running', async () => {
     const { talking } = await mount();
-    await fire('click', row(TALK));
     await talking(true);
     expect(live()).toBeTruthy();
     await talking(false);

@@ -1,10 +1,9 @@
 // Shared agentd request helper: body defaults and the thrown error shape every page uses.
-import type { AgentJobRequestRequest, AgentJobResponse, CharacterBindingResponse, ObservationMeetingStateResponse, ObservationQuietResponse } from './agentd-routes.generated';
+import type { AgentJobRequestRequest, AgentJobResponse, CharacterBindingResponse, ObservationQuietResponse } from './agentd-routes.generated';
 import { getBridge } from './index';
 import type { AgentdHeaders, AgentdResponse, HttpMethod, PickedHandle } from './protocol';
 import type { ActiveRun, Task } from '../domain';
-import { meeting, quiet, runCancel } from '../domain/bodies';
-import { isoToMsOrNull } from '../domain/units';
+import { quiet, runCancel } from '../domain/bodies';
 import type {
   WireBreezeReference, WireBreezeVoice, WireCharacterVoice, WireVoice, WireVoiceBaseModel, WireVoiceModels, WireVoicePreview,
   WireVoiceReference, WireVoiceTest, WireVoiceTuning,
@@ -24,7 +23,6 @@ const CONFLICT_CODES: ReadonlySet<string> = new Set([
   'run_changed',
   'run_finished',
   'character_changed',
-  'goal_version_changed',
   'revision_conflict',
   'cascade_changed',
   'continuation_changed',
@@ -32,9 +30,6 @@ const CONFLICT_CODES: ReadonlySet<string> = new Set([
   'stale_generation',
   'interaction_cancelled',
   'interaction_character_changed',
-  'delivery_superseded',
-  'delivery_already_decided',
-  'delivery_owner_changed',
 ]);
 
 /** Status-0 codes of a request the bridge refused to send. `offline` is not one: it alone means agentd is unreachable. */
@@ -108,12 +103,8 @@ export const put = <T>(path: string, body?: unknown) => call<T>('PUT', path, bod
 export const patch = <T>(path: string, body?: unknown) => call<T>('PATCH', path, body);
 export const del = <T>(path: string, body?: unknown) => call<T>('DELETE', path, body);
 
-/** 免打扰 until `untilMs`, null ends it; resolves with the end agentd keeps (main and stack). */
-export const setQuiet = (untilMs: number | null) =>
-  put<ObservationQuietResponse>('/observation/quiet', quiet(untilMs)).then((r) => isoToMsOrNull(r.quiet_until));
-
-/** 开会 on or off; resolves with the switch as agentd keeps it (main and stack). */
-export const setMeeting = (on: boolean) => put<ObservationMeetingStateResponse>('/observation/meeting', meeting(on)).then((r) => r.meeting);
+/** 免打扰 until `untilMs`, Infinity for until it is ended; null ends it (main and stack). */
+export const setQuiet = (untilMs: number | null) => put<ObservationQuietResponse>('/observation/quiet', quiet(untilMs));
 
 /** Clears the TTS negative cache and probes the voice again (main surface only). */
 export const resetVoice = () => post<{ tts: WireVoice }>('/voice/reset');

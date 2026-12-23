@@ -30,7 +30,7 @@ import { usePlugins } from '../shell/plugins';
 /** Everything the task page lists, as domain objects. `roleMissing` = `/agent/tasks` answered 404. */
 export interface TasksBase {
   tasks: Task[];
-  /** Every version of every task; only a row's current one (`task.delivery`) can be reviewed. */
+  /** Every version of every task; a row's `task.delivery` is its current one. */
   deliveries: Delivery[];
   sessions: Session[];
   approvals: Approval[];
@@ -96,7 +96,7 @@ function check(all: Array<AgentdResponse<unknown>>): void {
   if (fatal) throw fatal;
 }
 
-/** 待处理 as read: approvals and questions; reviews come with the task list. */
+/** 待处理 as read: approvals and questions. */
 export interface PendingBase {
   approvals: Approval[];
   questions: Question[];
@@ -132,7 +132,7 @@ export async function loadPending(on: PendingReads): Promise<PendingBase> {
 /** The one cache entry for the pending approvals and questions; the task page and the shell read it. */
 export const PENDING_KEY = ['tasks-pending'] as const;
 
-export function usePending(enabled = true) {
+export function usePending() {
   const plugins = usePlugins();
   const on: PendingReads = {
     approvals: plugins.personal_agent || plugins.coding_sessions || plugins.external_access,
@@ -141,7 +141,7 @@ export function usePending(enabled = true) {
   return useQuery({
     queryKey: [...PENDING_KEY, on.approvals, on.interactions],
     queryFn: () => loadPending(on),
-    enabled: enabled && (on.approvals || on.interactions),
+    enabled: on.approvals || on.interactions,
     staleTime: Number.POSITIVE_INFINITY,
   });
 }

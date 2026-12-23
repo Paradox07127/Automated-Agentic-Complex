@@ -1,9 +1,8 @@
 // Tasks data, local overrides and actions behind the task page's 进行中 and 已完成.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { DemoState } from '../../shell/demo';
 import { joinTasks, PENDING_KEY, usePending, type PendingBase, type TasksList, type TasksListPage } from '../../data/tasksBase';
-import { createTasksActions, type DecideFailCode } from './actions';
+import { createTasksActions } from './actions';
 import { useNow } from '../../shell/clock';
 import { deriveView, emptyLocal, withFeed, type TasksLocal } from './model';
 import { runGroups } from './rows';
@@ -14,11 +13,9 @@ const NO_PENDING: PendingBase = { approvals: [], questions: [] };
 const REST_GAP_MS = 30_000;
 
 /** `selected` reads the task the page shows; its run's live events refresh its steps. `select` moves the page's selection. */
-export function useTaskDesk(state: DemoState | null, selected: () => string | null, select: (id: string | null) => void) {
-  const loading = state === 'loading';
-  const live = !loading && state !== 'empty';
-  const list = useTasksList(live);
-  const pend = usePending(live);
+export function useTaskDesk(selected: () => string | null, select: (id: string | null) => void) {
+  const list = useTasksList();
+  const pend = usePending();
   const queryClient = useQueryClient();
   const now = useNow(30_000);
   const kernel = useKernelName();
@@ -63,17 +60,12 @@ export function useTaskDesk(state: DemoState | null, selected: () => string | nu
   );
   useEffect(() => {
     // Task events can arrive while another page owns the window. Read again after reconnecting the feed.
-    if (live && queryClient.getQueryData(key)) void reload();
-  }, [key, live, queryClient, reload]);
-  const listData = loading ? undefined : state === 'empty' ? EMPTY_LIST : list.data;
-  const pendData = loading ? undefined : state === 'empty' ? NO_PENDING : pend.data;
+    if (queryClient.getQueryData(key)) void reload();
+  }, [key, queryClient, reload]);
+  const listData = list.data;
+  const pendData = pend.data;
   const data = useMemo(() => (listData || pendData ? withFeed(joinTasks(listData ?? EMPTY_LIST, pendData ?? NO_PENDING), plans, tools) : null), [listData, pendData, plans, tools]);
   const [local, setLocal] = useState<TasksLocal>(emptyLocal);
-  // A failed decision belongs to the task it was sent for; another task's detail does not show it.
-  const [decided, setDecided] = useState<{ sel: string | null; code: DecideFailCode } | null>(null);
-  const decideFailFor = (id: string) => (decided?.sel === id ? decided.code : null);
-  const setDecideFail = (code: DecideFailCode | null, taskId: string | null = null) => setDecided(code ? { sel: taskId, code } : null);
-  const [busy, setBusy] = useState(false);
 
   const view = useMemo(() => (data ? deriveView(data, local) : null), [data, local]);
   const runs = useMemo(() => (view ? runGroups(view, now) : []), [view, now]);
@@ -86,12 +78,7 @@ export function useTaskDesk(state: DemoState | null, selected: () => string | nu
         setLocal,
         order,
         selected,
-        select: (id) => {
-          setDecideFail(null);
-          select(id);
-        },
-        setDecideFail,
-        setBusy,
+        select,
         reload,
       })
     : null;
@@ -112,8 +99,6 @@ export function useTaskDesk(state: DemoState | null, selected: () => string | nu
     /** 进行中's groups. */
     runs,
     actions,
-    decideFailFor,
-    busy,
   };
 }
 

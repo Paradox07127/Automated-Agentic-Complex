@@ -68,9 +68,6 @@ REMOTE = {
     "motion.started": CLIP,
     "motion.ended": CLIP,
     "trace.dropped": {"count": _int, "since": valid_wall},
-    "ui.submitted": {},
-    "ui.ack": {},
-    "ui.first_text": {},
 }
 KINDS = frozenset({
     *REMOTE,
@@ -80,7 +77,7 @@ KINDS = frozenset({
     "speech.finished", "body.state", "motion.core", "cancel.requested", "cancel.acked", "steer.settled",
     "gate.decided", "judge.decided", "behavior.ticked", "behavior.dispatched", "behavior.receipt",
     "behavior.refused", "behavior.refused_repeats", "behavior.cancelled", "behavior.unit_state",
-    "signal.changed", "stage.changed", "director.level", "glance", "pause.changed", "meeting.changed",
+    "signal.changed", "stage.changed", "director.level", "glance", "quiet.changed",
     "cardtable.room", "motion.chosen", "motion.blend", "motion.state", "motion.panel", "motion.returned",
     "window.decided", "proactive.feedback", "dispatch.proposed", "dispatch.decided", "dispatch.failed",
     "dispatch.finished", "approval.opened", "approval.decided", "approval.retired", "desktop.lease_opened",

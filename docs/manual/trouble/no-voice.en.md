@@ -34,7 +34,7 @@ First tell which case it is, then read on:
 In these cases there is only text, and that is normal:
 
 - When she is hidden, what she says on her own, and reminders, make no sound. When you ask her something, she still speaks.
-- When “In a Meeting” is on, greetings and her reactions when you click her make no sound.
+- When DND is on, or you are in a meeting, greetings and her reactions when you click her make no sound.
 - The first line after a long silence must load the model first, so it is a little slower.
 
 When only one Operator is too quiet, adjust “Loudness Adjustment” under “Voice Style” on [Operator › Voice](app:character/voice).

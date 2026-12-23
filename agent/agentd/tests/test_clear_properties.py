@@ -30,13 +30,14 @@ from brain.provider import Mouth  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
 from character.proactive_log import ProactiveLog  # noqa: E402
 from character_agent.integration import CharacterAgentController  # noqa: E402
-from character_agent.services.observation_briefs import ObservationBriefs  # noqa: E402
+from character_agent.services.worklog import WorkLogService  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.start_observation import build_capture  # noqa: E402
 from infra import paths  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
+from observation.summary import Summarizer
 from observation.timeline import Timeline  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
 from personal.history import History  # noqa: E402
@@ -55,7 +56,7 @@ AGES = (60, 1800, 5400)  # seconds before now an observation or summary is from:
 QUIET = 3600  # seconds: a conversation this quiet is read by her next memory extraction
 # what the app reads; with the feed a reconnecting client is replayed and the window her next line is written with
 READS = ("/memory", "/memory/tasks", "/memory/export", "/desktop/inbox", "/stack", "/episodes",
-         "/trace/events", "/trace/turns", "/conversations", "/agent/runs", "/memory/runs", "/agent/goals",
+         "/trace/events", "/trace/turns", "/conversations", "/agent/runs", "/memory/runs",
          "/agent/tasks", "/agent/deliveries", "/attention/summary", "/task-understanding",
          "/observation/briefs", "/tasks", "/memory/sessions")
 # times and durations in a read, which go on as it waits, and the count of privacy syncs each sync adds 1 to
@@ -120,7 +121,7 @@ class World:
                 return
         text = self.replies.pop(0) if self.replies else "好。"
         yield {"type": "text_delta", "text": text}
-        yield {"type": "result", "success": True, "final_text": text, "session_id": "sdk-test",
+        yield {"type": "result", "success": True, "text": text, "session_id": "sdk-test",
                "usage": {"input_tokens": 2, "output_tokens": 1}}
 
     def close(self):
@@ -246,12 +247,12 @@ class Run:
     def observe(self, title, page, typed, record, app, age):
         """A window, its page, what was typed in it and its timeline record, as the shell and the browser send them."""
         world, ts = self.world, time.time() - age
-        beat = {"ts": ts, "idle_s": 0, "front": {"app": app, "window_id": 7, "title": f"窗口{title}"}}
+        beat = {"ts": ts, "idle_s": 0, "window": {"front": {"app": app, "window_id": 7, "title": f"窗口{title}"}}}
         page_body = {"type": "page", "ts": ts, "url_host": "example.com", "title": "Docs", "text": f"正文{page}",
                      "browser_session": "s", "tab_id": 1}
         typed_body = {"events": [{"ts": ts, "kind": "value", "app": app, "value": f"输入{typed}"}]}
         record_body = {"records": [{"ts": ts, "kind": "window", "app": app, "window_title": f"标题{record}"}]}
-        for path, body, token in (("/context/attention", beat, UI), ("/context/browser", page_body, HOOK),
+        for path, body, token in (("/user/coarse", beat, UI), ("/context/browser", page_body, HOOK),
                                   ("/context/events", typed_body, UI), ("/context/timeline", record_body, UI)):
             status, answer = world.request("POST", path, body, token)
             assert status == 200, (path, status, answer)
@@ -468,10 +469,11 @@ def plan(rng):
 
 class ClearProperties(unittest.TestCase):
     def setUp(self):
-        # The scheduled brief starts by the wall clock (09:00 local) and would write rows between two clears.
-        scheduled = mock.patch.object(ObservationBriefs, "tick", lambda briefs: None)
-        scheduled.start()
-        self.addCleanup(scheduled.stop)
+        # The day's report (from 09:00 local) and the ten-minute summary start by the wall clock and would write rows between two clears.
+        for service, tick in ((WorkLogService, lambda service, now: None), (Summarizer, lambda service: None)):
+            scheduled = mock.patch.object(service, "tick", tick)
+            scheduled.start()
+            self.addCleanup(scheduled.stop)
 
     def carry_out(self, steps):
         """The failures of steps on a fresh World, each a line."""

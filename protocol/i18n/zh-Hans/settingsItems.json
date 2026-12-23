@@ -6,6 +6,7 @@
     "launch_at_login": "登录电脑后自动启动",
     "auto_update_check": "自动检查更新",
     "update_channel": "更新渠道",
+    "dev_mode": "开发者模式",
     "stay_mode": "活动模式",
     "framing": "展示方式",
     "sit_on_windows": "允许坐在窗口顶部",
@@ -283,7 +284,6 @@
     "hotkeyNeedsPermission": "快捷键「{{keys}}」需要在系统设置里打开「输入监控」权限才能用",
     "loginDev": "Windows 免安装版和开发版不能设置开机启动；要使用，请打开用安装包安装的应用",
     "noBust": "当前版本角色暂不支持半身固定模式",
-    "launchKey": "「{{key}}」属于启动参数，须在配置文件中修改",
     "notHere": "「{{id}}」不支持在此处修改",
     "choices": "可选值：{{list}}",
     "choice": "{{value}}（{{label}}）",
@@ -294,7 +294,6 @@
     "proxyRule": "须以 http://、https://、socks5:// 或 socks5h:// 开头，仅包含主机与端口，不含凭据，或留空",
     "boolRule": "可选值：true / false",
     "cannotSet": "「{{label}}」不可设为 {{value}}：{{allowed}}",
-    "palette": "搜索",
     "hotkeyTaken": "{{keys}} 已被「{{other}}」占用"
   }
 }

@@ -95,8 +95,10 @@ Clip = namedtuple("Clip", "id quality meta keys tracks length_s")
 class Performer:
     def __init__(self, settings, publish, package, cache_dir, *, offer, trace=lambda kind, trace_id, **fields: None,
                  client=None, retarget=live_retarget, clock=time.monotonic, service_url=None,
-                 stage=lambda: None, generation=None):
-        """service_url: None when the service is off; stage() None keeps her motions in place."""
+                 stage=lambda: None, generation=None, titles=lambda: {}):
+        """service_url: None when the service is off; stage() None keeps her motions in place; titles(): the names the user
+        gave her motions, by action id."""
+        self.titles = titles
         self.stage, self.generation = stage, generation
         self.settings, self.publish, self.package, self.cache_dir = settings, publish, package, cache_dir
         self.service_url = service_url
@@ -164,7 +166,8 @@ class Performer:
             return self._playable[1]
 
     def motions(self):
-        return [{"id": row["id"], "name": row.get("name"), "description": row.get("description"),
+        titles = self.titles()
+        return [{"id": row["id"], "name": titles.get(row["id"], row.get("name")), "description": row.get("description"),
                  "section": row["section"], "tags": row.get("tags") or [], "length_s": length}
                 for row, length in self._rows()]
 
@@ -583,6 +586,11 @@ class Performer:
         package = None if found else self._current()
         return found or package and self.tried.get(package, motion_id)
 
+    def files(self, motion_id):
+        """The paths of a library motion's files, or None."""
+        package = self._current()
+        return package and self.tried.files(package, motion_id)
+
     def try_motion(self, prompt, seconds):
         """POST /motions/try: the user's own words generated, retargeted and stored, on the caller's thread;
         {id, package, length_s}. ServiceError with its reason, or generate_failed / retarget_failed."""
@@ -899,6 +907,15 @@ class TriedStore:
                     tracks, row["created"]
             except OSError:
                 return None
+
+    def files(self, package, motion_id):
+        with self._lock:
+            try:
+                known = any(row["id"] == motion_id for row in self._index(package))
+            except OSError:
+                return None
+            clip = self._dir(package).absolute() / motion_id
+            return {"meta": str(clip / "meta.json"), "keys": str(clip / "keys.bin")} if known else None
 
     def clear(self):
         with self._lock:

@@ -1,4 +1,4 @@
-// The attention heartbeat's rules: the platform helper's `attention.sample` reading in, the bodies of agentd's `POST /context/attention` and `POST /user/coarse` and the derived scene state out.
+// The attention heartbeat's rules: the platform helper's `attention.sample` reading in, the body of agentd's `POST /user/coarse` and the derived scene state out.
 import { asObject, finiteNumber } from '../../../../protocol/ui-bridge/values.mts';
 import type { C12AudioClient, C12InputCounters, C12InputIdles, HelperResults } from './ops.generated.ts';
 import type { Box } from './c3.ts';
@@ -32,9 +32,6 @@ interface InputSnapshot {
   idles: C12InputIdles;
   keys10s: number;
   keys60s: number;
-  clicks10s: number;
-  scrolls30s: number;
-  moves10s: number;
   switches60s: number;
 }
 
@@ -65,8 +62,6 @@ export interface AttentionSample {
   screenCaptured: boolean | null;
   /** null: the helper did not read it. */
   screenMode: RawAttention['screen_mode'];
-  /** Set only on the beat sent for a presence edge. */
-  edge: PresenceEdge | null;
   /** The front window's bounds in helper (CG global) coordinates; not sent to agentd. */
   frontBounds: Rect | null;
 }
@@ -103,8 +98,6 @@ export function mayBePrivate(bundleId: string | null | undefined): boolean {
 export interface BlacklistRules {
   /** `allow` reads only the allow lists' windows, `deny` all; the blacklist's entries hide a window in both. */
   mode: 'allow' | 'deny';
-  /** Always true in allow mode. */
-  incognito: boolean;
   bundles: ReadonlySet<string>;
   /** Folded app names. */
   names: ReadonlySet<string>;
@@ -119,7 +112,7 @@ export interface BlacklistRules {
 }
 
 /** No file: the empty allow list, which reads nothing. */
-export const EMPTY_BLACKLIST: BlacklistRules = { mode: 'allow', incognito: true, bundles: new Set(), names: new Set(), domains: [],
+export const EMPTY_BLACKLIST: BlacklistRules = { mode: 'allow', bundles: new Set(), names: new Set(), domains: [],
   titles: [], allowBundles: new Set(), allowNames: new Set(), allowDomains: [] };
 
 /** The Companion's own bundle, hidden whatever the blacklist file says. */
@@ -300,10 +293,8 @@ export function parseBlacklist(json: unknown, unread?: (rule: string, why: strin
   const lists = [o.bundle_ids, o.app_names, o.domains, o.title_patterns, allow.bundle_ids, allow.app_names, allow.domains].map((v) => v === undefined ? [] : v);
   if (!lists.every((v): v is string[] => Array.isArray(v) && v.every((s) => typeof s === 'string'))) return EMPTY_BLACKLIST;
   const [bundles, names, domains, titles, allowBundles, allowNames, allowDomains] = lists;
-  const mode = o.mode === 'deny' ? 'deny' : 'allow';
   return {
-    mode,
-    incognito: mode === 'allow' || o.incognito === true,
+    mode: o.mode === 'deny' ? 'deny' : 'allow',
     bundles: new Set(bundles),
     names: new Set(names.map(fold)),
     domains: domains.map(fold),
@@ -1017,25 +1008,18 @@ export class CallMic {
   }
 }
 
-/** Sliding counts over the last 60 s, from counter deltas between samples and front bundle changes. */
+/** Sliding counts over the last 60 s, from key counter deltas between samples and front bundle changes. */
 export class InputActivity {
-  private last: C12InputCounters | null = null;
+  private lastKeys: number | null = null;
   private lastTs = 0;
   private lastBundle: string | null = null;
-  private steps: { ts: number; keys: number; clicks: number; scrolls: number; moves: number; switches: number }[] = [];
+  private steps: { ts: number; keys: number; switches: number }[] = [];
 
   /** A null bundle (no front app) is skipped, so A, none, A is not a switch. Counters are UInt32s that wrap. The helper's
    *  counters run while nothing records, so a step over a gap longer than the shortest window starts a fresh baseline. */
-  record(ts: number, c: C12InputCounters, frontBundleId: string | null, idles: C12InputIdles): InputSnapshot {
-    const step = { ts, keys: 0, clicks: 0, scrolls: 0, moves: 0, switches: 0 };
-    const p = this.last;
-    if (p !== null && ts - this.lastTs <= 10) {
-      step.keys = (c.keys - p.keys) >>> 0;
-      step.clicks = ((c.left_clicks - p.left_clicks) >>> 0) + ((c.right_clicks - p.right_clicks) >>> 0);
-      step.scrolls = (c.scrolls - p.scrolls) >>> 0;
-      step.moves = (c.moves - p.moves) >>> 0;
-    }
-    this.last = c;
+  record(ts: number, { keys }: C12InputCounters, frontBundleId: string | null, idles: C12InputIdles): InputSnapshot {
+    const step = { ts, keys: this.lastKeys !== null && ts - this.lastTs <= 10 ? (keys - this.lastKeys) >>> 0 : 0, switches: 0 };
+    this.lastKeys = keys;
     this.lastTs = ts;
     if (frontBundleId !== null) {
       if (this.lastBundle !== null && this.lastBundle !== frontBundleId) step.switches = 1;
@@ -1043,10 +1027,9 @@ export class InputActivity {
     }
     this.steps = this.steps.filter((s) => ts - s.ts < 60);
     this.steps.push(step);
-    const sum = (window: number, key: 'keys' | 'clicks' | 'scrolls' | 'moves' | 'switches') =>
+    const sum = (window: number, key: 'keys' | 'switches') =>
       this.steps.filter((s) => ts - s.ts < window).reduce((n, s) => n + s[key], 0);
-    return { idles, keys10s: sum(10, 'keys'), keys60s: sum(60, 'keys'), clicks10s: sum(10, 'clicks'), scrolls30s: sum(30, 'scrolls'),
-      moves10s: sum(10, 'moves'), switches60s: sum(60, 'switches') };
+    return { idles, keys10s: sum(10, 'keys'), keys60s: sum(60, 'keys'), switches60s: sum(60, 'switches') };
   }
 }
 
@@ -1160,23 +1143,23 @@ export function composeSample(raw: RawAttention, c: SampleContext): AttentionSam
     frontAudioOut: f && raw.audio_clients && frontAudioOut(raw.audio_clients, f.pid),
     frontVideo: f && raw.video_pids && raw.video_pids.includes(f.pid),
     frontGpu: f && raw.front_gpu_busy,
-    screenCaptured: c.screenCaptured, screenMode: raw.screen_mode, edge: null, frontBounds,
+    screenCaptured: c.screenCaptured, screenMode: raw.screen_mode, frontBounds,
   };
 }
 
 const TITLE_MAX = 256;
 
-/** Body of `POST /context/attention`. agentd rejects a non-object `front`, so a missing front window is sent with every
- *  field null. Her own front window is hidden like a blacklisted one, with `own: true` so agentd can tell them apart. */
-export function attentionPayload(s: AttentionSample, rules: BlacklistRules, ownPids: readonly number[], redact: boolean): Record<string, unknown> {
+/** The `window` part of a beat, sent only while screen awareness is on. agentd rejects a non-object `front`, so a missing front
+ *  window is sent with every field null. Her own front window is hidden like a blacklisted one, with `own: true` so agentd can tell them apart. */
+export function windowPart(s: AttentionSample, rules: BlacklistRules, ownPids: readonly number[], redact: boolean): Record<string, unknown> {
   const hidden = { app: '<hidden>' };
   let front: Record<string, unknown>;
   let hiddenFrontId: number | null = null;
-  let frontHidden = false;
-  if (s.front && ((s.frontIncognito === true && rules.incognito) || hides(rules, s.front, ownPids))) {
+  let focusWindow = s.focusWindow;
+  if (s.front && (s.frontIncognito === true || hides(rules, s.front, ownPids))) {
     front = own(s.front, ownPids) ? { ...hidden, own: true } : hidden;
     hiddenFrontId = s.front.windowId;
-    frontHidden = true;
+    focusWindow = null;
   } else if (s.front && s.frontIncognito === null && mayBePrivate(s.front.bundleId)) {
     // Incognito state unknown (always for Safari): only the app, as content capture blocks it as browser_unknown.
     front = { app: s.front.app, bundle_id: s.front.bundleId };
@@ -1193,36 +1176,21 @@ export function attentionPayload(s: AttentionSample, rules: BlacklistRules, ownP
     const hide = hides(rules, w, ownPids) || (hiddenFrontId !== null && w.windowId === hiddenFrontId);
     mouse = hide ? hidden : { app: w.app, bundle_id: w.bundleId, pid: w.pid, window_id: w.windowId };
   }
-  const payload: Record<string, unknown> = {
-    ts: s.ts, front, mouse, idle_s: s.idleSeconds, locked: s.locked, asleep: s.asleep, focus_role: s.focusRole, secure_input: s.secureInput,
-  };
-  const optional: [string, unknown][] = [
-    ['fullscreen', s.fullscreen], ['camera_active', s.cameraActive], ['mic_active', s.micActive], ['user_speaking', s.userSpeaking],
-    ['front_audio_out', s.frontAudioOut], ['front_video', s.frontVideo], ['front_gpu', s.frontGpu],
-    ['screen_captured', s.screenCaptured], ['screen_mode', s.screenMode], ['edge', s.edge],
-  ];
-  for (const [key, value] of optional) if (value !== null) payload[key] = value;
-  payload.focus_window = frontHidden ? null : s.focusWindow;
-  if (s.input) {
-    const i = s.input;
-    payload.input = {
-      key_idle_s: i.idles.key, pointer_idle_s: i.idles.pointer, scroll_idle_s: i.idles.scroll, click_idle_s: i.idles.click,
-      keys_10s: i.keys10s, keys_60s: i.keys60s, clicks_10s: i.clicks10s, scrolls_30s: i.scrolls30s, moves_10s: i.moves10s,
-      switches_60s: i.switches60s,
-    };
-  }
-  return payload;
+  return { front, mouse, secure_input: s.secureInput, focus_window: focusWindow };
 }
 
 /** Body of `POST /user/coarse`, sent whether or not screen awareness is on: each key named here, so no app, window, title
- *  or text can get in. `callMic` is CallMic's reading. */
-export function coarseBeat(s: AttentionSample, callMic: boolean | null, edge: PresenceEdge | null): Record<string, unknown> {
+ *  or text can get in but by `window`. `callMic` is CallMic's reading. */
+export function coarseBeat(s: AttentionSample, callMic: boolean | null, edge: PresenceEdge | null,
+  window: Record<string, unknown> | null): Record<string, unknown> {
   const i = s.input;
   return {
     ts: s.ts, idle_s: s.idleSeconds, locked: s.locked, asleep: s.asleep, edge, fullscreen: s.fullscreen, front_video: s.frontVideo,
     front_audio_out: s.frontAudioOut, front_gpu: s.frontGpu, camera_active: s.cameraActive, mic_active: callMic,
     screen_captured: s.screenCaptured, screen_mode: s.screenMode, user_speaking: s.userSpeaking,
-    ...(i && { input: { key_idle_s: i.idles.key, pointer_idle_s: i.idles.pointer, keys_10s: i.keys10s, keys_60s: i.keys60s, switches_60s: i.switches60s } }),
+    ...(i && { input: { key_idle_s: i.idles.key, keys_10s: i.keys10s, keys_60s: i.keys60s, switches_60s: i.switches60s,
+      ...(window && { scroll_idle_s: i.idles.scroll, click_idle_s: i.idles.click }) } }),
+    ...(window && { window }),
   };
 }
 
@@ -1241,12 +1209,12 @@ export const fromHelper = (r: Rect, mainHeight: number, y: HelperY): Box => ({ x
 
 export interface ReflexState { kind: 'video' | 'game'; rect: Box }
 
-/** "video" while the front app plays one, "game" for a games-category app or a fullscreen window that kept the GPU busy for
- *  3 beats; null otherwise. Rects in C3 global points. */
+/** "video" while the front app plays one, "game" for a games-category app or a fullscreen window with the GPU busy in 3 of
+ *  the last 5 beats, as user_now.py's GPU_MIN of GPU_BEATS; null otherwise. Rects in C3 global points. */
 export class Reflex {
   /** A saturating Metal loop reads about 0.4 of wall time on the Mac it was measured on. */
   static readonly GAME_GPU = 0.2;
-  private gpuBeats = 0;
+  private busy: boolean[] = [];
   private readonly y: HelperY;
 
   constructor(y: HelperY) {
@@ -1255,14 +1223,14 @@ export class Reflex {
 
   /** `videoRect`: `ax.video_rect` of the front app, in helper coordinates; null when not read or none. */
   update(s: AttentionSample, mainHeight: number | null, videoRect: Rect | null): ReflexState | null {
-    this.gpuBeats = s.fullscreen === true && (s.frontGpu ?? 0) >= Reflex.GAME_GPU ? this.gpuBeats + 1 : 0;
+    this.busy = [...this.busy, (s.frontGpu ?? 0) >= Reflex.GAME_GPU].slice(-5);
     if (mainHeight === null) return null;
     const frame = s.frontBounds && fromHelper(s.frontBounds, mainHeight, this.y);
     if (s.frontVideo === true && s.front?.pid != null) {
       const rect = videoRect ? fromHelper(videoRect, mainHeight, this.y) : frame;
       if (rect) return { kind: 'video', rect };
     }
-    if (frame && (s.front?.category?.endsWith('games') === true || this.gpuBeats >= 3)) return { kind: 'game', rect: frame };
+    if (frame && (s.front?.category?.endsWith('games') === true || s.fullscreen === true && this.busy.filter(Boolean).length >= 3)) return { kind: 'game', rect: frame };
     return null;
   }
 }

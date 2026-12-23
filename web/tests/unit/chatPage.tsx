@@ -12,6 +12,7 @@ import { dropDraft } from '../../src/pages/chat/Composer';
 import { ChatPage } from '../../src/pages/chat/Page';
 import { forgetFailures } from '../../src/pages/chat/useSendState';
 import { ToastHost } from '../../src/shell/toast';
+import { setDevMode } from '../../src/shell/devMode';
 import { pluginsOn, pluginsReset } from './plugins';
 
 /** Importing this file sets up and cleans up the chat page around each test. */
@@ -30,7 +31,7 @@ afterEach(() => {
   forgetFailures(C1);
   delete window.agenticComplex;
   window.location.hash = '';
-  localStorage.removeItem('ef.devMode');
+  setDevMode(true);
 });
 
 /** The fake bridge over `routes` at the fixtures' time; `of` gives the bodies sent to a path, `emit` plays a feed event. */
@@ -85,7 +86,7 @@ export async function sendLive(thread: HTMLElement, text: string, line: string) 
 }
 
 /** Sends are taken as `line-1` / `run-1`, `line-2` / `run-2`, … */
-export function takesLines(): MockRoute {
+export function takesLines(side = false): MockRoute {
   let n = 0;
-  return { method: 'POST', path: '/conversations/:id/messages', handler: () => (++n, { status: 202, body: { line_id: `line-${n}`, generation: 1, run_id: `run-${n}` } }) };
+  return { method: 'POST', path: '/conversations/:id/messages', handler: () => (++n, { status: 202, body: { line_id: `line-${n}`, generation: 1, run_id: `run-${n}`, side } }) };
 }

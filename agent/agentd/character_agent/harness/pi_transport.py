@@ -14,7 +14,6 @@ from .transport import (FAILURE_TEXT, HarnessError, ManagedRunnerSession, classi
                         failure_detail)
 
 RUNNER = Path(__file__).with_name("pi_runner.mjs")
-PI_LIMITS = {"max_budget": "budget_limit", "max_turns": "turn_limit"}
 # Words of the failures no retry fixes; the second list's only for a service on this computer.
 NO_RETRY = dict(FAILURE_TEXT)["model_tools_unsupported"]
 NO_RETRY_LOCAL = ("econnrefused", "connection refused")
@@ -91,8 +90,8 @@ class ManagedPiSession(ManagedRunnerSession):
             text = event.pop("error_message")
             if event.get("stop_reason") == "length":
                 event.update(error="output_truncated", failure={"code": "output_truncated"})
-            elif event.get("subtype") in PI_LIMITS:
-                event.update(error=event["subtype"], failure={"code": PI_LIMITS[event["subtype"]]})
+            elif event.get("subtype") == "max_budget":
+                event.update(error="max_budget", failure={"code": "budget_limit"})
             elif event.get("subtype") != "cancelled":
                 # pi-ai writes "<status>: <body>" or "<provider> API error (<status>): <body>"; Anthropic's SDK "<status> <body>".
                 status = re.match(r"(?:[^\n(]*\()?(\d{3})\b", text)
@@ -123,7 +122,8 @@ class ManagedPiSession(ManagedRunnerSession):
                 raise HarnessError(str(error)) from None
         if message["type"] == "init":
             local = is_loopback(self._address())
-            message = {**message, "no_retry": NO_RETRY + (NO_RETRY_LOCAL if local else ())}
+            message = {**message, "offline": dict(FAILURE_TEXT)["network"],
+                       "no_retry": NO_RETRY + (NO_RETRY_LOCAL if local else ())}
             if local and self._user_entry:  # costs nothing; decided at each start, as the user can change the address
                 message["config"] = {**message["config"], "unpriced_usd_per_mtok": {"input": 0, "output": 0}}
         super()._write(message, proc)

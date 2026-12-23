@@ -7,7 +7,6 @@
     "copy": "复制",
     "copied": "已复制，请粘贴",
     "selected": "已选中，请按复制键",
-    "practice": "轮到你，我来核对",
     "computer_use_off": "请在「功能」页开启电脑操作",
     "frame_timeout": "画面超时，请重新显示",
     "transcription_failed": "未能识别，请重新说明",
@@ -83,7 +82,6 @@
     "sending": "发送中…",
     "connecting": "连接中",
     "opening": "准备中",
-    "voiceCancelled": "已取消听写",
     "readingView": "正在查看画面…",
     "noDevice": "请连接麦克风",
     "connectionError": "连接已断开，内容可能未送达",
@@ -107,7 +105,6 @@
     "switchingOrImporting": "正在切换角色，或另一项导入尚未完成",
     "noSupportDir": "缺少数据目录（配置异常）",
     "noSupportDirConfig": "未配置数据目录（配置异常）",
-    "missingComponent": "缺少 {{id}} 组件",
     "noLibraryDir": "未配置角色库目录",
     "staleScan": "识别结果已失效，请重新导入",
     "danceOff": "舞蹈已关闭：请在「功能」开启「舞蹈」"
@@ -141,9 +138,6 @@
   },
   "child": {
     "logUnopened": "无法打开日志 {{path}}"
-  },
-  "components": {
-    "unusable": "组件无法使用：{{component}} {{reason}}"
   },
   "config": {
     "notFound": "找不到配置文件 {{path}}"
@@ -211,6 +205,10 @@
     "plugin": "选择插件包（.acplugin）或插件文件夹",
     "pluginType": "插件包"
   },
+  "look": {
+    "unanswered": "「$t(plugins:screen_reading)」现在没法回答",
+    "unansweredWhy": "点这里去功能页，打开「$t(plugins:light_ai)」或「$t(plugins:harness_bridge)」"
+  },
   "capture": {
     "saved": "已保存截图"
   },
@@ -241,7 +239,6 @@
     "cleanupUnconfirmed": "后台服务未运行或未确认清理结果",
     "packProgress": "第 {{index}}/{{total}} 个：{{name}}",
     "confirmRemoveDamaged": "确认移除损坏的角色包 {{id}}？\n仅移除此角色包文件，保留记忆、状态与会话记录；您也可以取消并重新导入该角色包。",
-    "exportFailed": "角色包导出失败：{{error}}",
     "exportPack": "导出角色包",
     "motionFiles": "选择 BVH、glTF/GLB、VRMA 或 FBX 动作文件。MMD 舞蹈请在「舞蹈」页导入",
     "outfitFolder": "选择原来的模组文件夹",
@@ -304,7 +301,7 @@
   "packaged": {
     "invalidDistribution": "无效的发行配置",
     "configNotJson": "配置文件不是有效的 JSON 格式，未作修改：{{path}}",
-    "webUiUnusable": "界面组件无法加载（web-ui {{reason}}）。请重新下载完整安装包；若使用便携版，请完整解压后再启动。"
+    "webUiUnusable": "界面组件无法加载。请重新下载完整安装包；若使用便携版，请完整解压后再启动。"
   },
   "link": {
     "missing": "该动作缺少资源文件",
@@ -371,10 +368,7 @@
     "observed_other": "已返回 {{count}} 个控件；只对这次观察执行操作",
     "executing": "正在执行 {{action}}（输入操作可随时接管中止）",
     "actConfirmed": "已读回确认结果，后续操作需重新观察",
-    "actSent": "操作已发送，结果待验证，请重新观察确认",
-    "chipWindow": "窗口 {{id}}",
-    "chipSession": "会话 {{id}}",
-    "sameWindows": "有两个一样的窗口，需要你说明用哪一个"
+    "actSent": "操作已发送，结果待验证，请重新观察确认"
   },
   "controlError": {
     "compositionActive": "请先完成输入法选词后再继续操作",
@@ -412,7 +406,6 @@
     "targetRequired": "请指定应用bundle_id或pid",
     "targetAmbiguous": "应用不唯一或尚未运行",
     "targetNotFound": "没有找到正在运行的「{{app}}」",
-    "windowLookalike": "另有应用和标题都相同的窗口：window_id {{windows}}。请先问用户要操作哪一个，再重新观察那个窗口",
     "windowAmbiguous": "需要指定唯一的可见window_id；不会替你选择其它窗口",
     "targetChangedGeometry": "目标进程、窗口或几何已改变，请重新观察",
     "userTookInput": "检测到用户操作键盘或鼠标，当前操作已停止；请先重新观察，确认用户停止输入后再继续",
@@ -430,7 +423,7 @@
     "cost": "仅在需要查看时，才会将上述范围的画面发送至所选实时模型，画面与请求按 API 用量单独计费。可在「功能 › 实时桌面协作 › 协作范围」更改范围，并随时通过快捷轮盘或协作栏结束协作。",
     "start": "开始协作",
     "disabled": "请先在「功能」页开启实时桌面协作。",
-    "paused": "屏幕读取已暂停。请先显示角色，并关闭会议模式或恢复读取后再试。",
+    "paused": "屏幕读取已暂停。请先显示角色并结束免打扰，再试一次。",
     "grants": "无法确认能否读取屏幕，因此无法核对隐私区域，协作未开始。请稍后重试；macOS 上还请在系统设置中允许录屏和辅助功能。",
     "key": "请在设置的实时桌面协作中检查独立的 API 密钥。",
     "connection": "无法连接桌面协作，请检查网络和协作设置。",

@@ -34,7 +34,6 @@ _reapers = {}
 _reaping_lock = threading.Lock()
 # Seconds; every harness Config's defaults.
 STARTUP_TIMEOUT = 30.0
-TOOL_TIMEOUT = 210.0
 # What Pi and ACP agents call them, lowest first.
 EFFORT_LEVELS = ("off", "minimal", "low", "medium", "high", "xhigh", "max")
 
@@ -348,6 +347,9 @@ class ManagedRunnerSession:
                     self._dispatch_tool(proc, generation, events, message)
                 elif kind == "permission_request":
                     self._dispatch_permission(proc, generation, events, message)
+                elif kind == "extra_tools":
+                    logging.getLogger(__name__).info("%s lists more than the app's tools: %s", type(self).__name__,
+                                                     ", ".join(message["names"]))
                 elif kind == "steer_result":
                     with self._state_lock:
                         waiter = self._steers.get(message.get("steer_id"))

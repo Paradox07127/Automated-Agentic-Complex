@@ -68,3 +68,196 @@
   color: var(--ef-danger-text);
   font: var(--ef-t-meta);
 }
+
+/* The DocRow columns, for rows a page puts on the card as subgrids; the end columns also hold the row's own padding on that side. */
+.doc {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(calc(70px + var(--ef-sp-16)), max-content) minmax(0, 1fr) minmax(calc(64px + var(--ef-sp-10)), max-content);
+  align-content: start;
+  column-gap: var(--ef-sp-12);
+  min-width: 0;
+  background: var(--ef-k-doc);
+  color: var(--ef-hud-ink);
+  box-shadow: var(--ef-shadow-g-drop);
+}
+
+.doc > * {
+  grid-column: 1 / -1;
+}
+
+/* The line icon in the sprite's place. */
+.doc [data-name='icon_profile_record_2'] > svg {
+  translate: 0 3px;
+}
+
+.phrases {
+  display: grid;
+  /* A long catchphrase ends in … instead of widening the list past its card. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ef-sp-6);
+  min-width: 0;
+  padding: var(--ef-sp-12) var(--ef-sp-12) var(--ef-sp-14) var(--ef-sp-16);
+}
+
+.phrasesName {
+  margin-bottom: var(--ef-sp-2);
+  color: var(--ef-k-kv-key);
+  font: var(--ef-fw-regular) var(--ef-fs-14h) / 1.45 var(--ef-font-sans);
+}
+
+/* Dossier row (.cr-f): a 70 | text | 64 grid on the dark card, 11 px above and below, a 10 % white hairline under it. The key
+   at 14.5 px light grey over a short barcode, the text at 14 px / 1.6 in white; 已改 a grey 17 px tag, ⋯ in 80 % white.
+   Editing: a faint yellow wash, a 3 px yellow left edge, the text box white with dark ink. */
+.entry {
+  position: relative;
+  display: grid;
+  /* A key longer than 70 px (en, part of zh) widens the key column, and 已改 with ⋯ the end column, rather than running into the text. */
+  grid-template-columns: minmax(70px, max-content) minmax(0, 1fr) minmax(64px, max-content);
+  align-items: start;
+  gap: var(--ef-sp-12);
+  padding: var(--ef-sp-11) var(--ef-sp-10) var(--ef-sp-11) var(--ef-sp-16);
+  border-bottom: var(--ef-lw-hair) solid var(--ef-k-w10);
+  color: var(--ef-hud-ink);
+  font: var(--ef-fw-regular) var(--ef-fs-text) / 1.45 var(--ef-font-sans);
+}
+
+.name {
+  position: relative;
+  padding-top: var(--ef-sp-1);
+  color: var(--ef-k-kv-key);
+  font-size: var(--ef-fs-14h);
+  white-space: nowrap;
+}
+
+:global(html[data-kit]) .name::after {
+  content: '';
+  position: absolute;
+  bottom: -5px;
+  left: 0;
+  width: 26px;
+  height: 3px;
+  background: var(--ef-k-w22);
+  mask: url('/game-ui/kit/deco_num03.png') left / 24px 4px no-repeat;
+}
+
+.value {
+  min-width: 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ef-sp-6);
+  padding-top: var(--ef-sp-2);
+}
+
+/* 已改 (.g-tagy.grey): 17 px, 7 px each side, 22 % white; the board's 11.5 px is 12 here (no Chinese under 12). */
+.edited {
+  display: inline-grid;
+  place-items: center;
+  height: 17px;
+  padding: 0 var(--ef-sp-7);
+  border-radius: var(--ef-r-9);
+  background: var(--ef-k-w22);
+  font: 700 var(--ef-fs-caption) / 1 var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+.more {
+  display: flex;
+  color: var(--ef-k-w80);
+}
+
+.entry[data-editing] {
+  background: var(--ef-k-y08);
+  box-shadow: inset 3px 0 0 var(--ef-accent);
+}
+
+.entry[data-editing] .value {
+  padding: var(--ef-sp-4) var(--ef-sp-10);
+  background: var(--ef-hud-ink);
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-k-grey88);
+  color: var(--ef-bubble-me-text);
+}
+
+/* Catchphrase capsule (.cr-pp): 38 px (8 above and below the ··· key), round ends, #f2f1ef with dark ink at 14 px, its shadow
+   straight down; the trigger after a hairline at 12 px grey, ⋯ in #555. The add row is clear with a 1.5 px 40 % white rim, its
+   words centred. */
+.pp {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-10);
+  width: 100%;
+  height: var(--ef-h-key-lg);
+  /* 10 at the end keeps the lit ··· key's corners inside the round end. */
+  padding: 0 var(--ef-sp-10) 0 var(--ef-sp-16);
+  border: 0;
+  border-radius: var(--ef-r-key-lg);
+  background: var(--ef-btn-light);
+  color: var(--ef-k-pp-text);
+  font: var(--ef-fw-regular) var(--ef-fs-text) / 1.45 var(--ef-font-sans);
+  box-shadow: 0 3px 6px -2px var(--ef-k-b42);
+}
+
+.pp b {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--ef-fw-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pp small {
+  flex: none;
+  margin-left: auto;
+  padding-left: var(--ef-sp-10);
+  border-left: var(--ef-lw-hair) solid var(--ef-k-b18);
+  color: var(--ef-k-pp-sub);
+  font-size: var(--ef-fs-caption);
+  white-space: nowrap;
+}
+
+.ppMore {
+  display: flex;
+  flex: none;
+  margin-left: var(--ef-sp-2);
+  color: var(--ef-k-ink-555);
+}
+
+.pp[data-add] {
+  justify-content: center;
+  padding: 0;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--ef-k-w40);
+  color: var(--ef-k-w80);
+}
+
+.pp[data-add] > button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  border-radius: inherit;
+  cursor: pointer;
+  transition: background-color var(--ef-dur-g-btn) linear;
+}
+
+/* On the dark card in both themes, so white layers as on the game's capsule keys. */
+.pp[data-add] > button:hover {
+  background: var(--ef-k-w10);
+}
+
+.pp[data-add] > button:active {
+  background: var(--ef-k-w20);
+}

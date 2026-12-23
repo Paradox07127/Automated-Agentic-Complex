@@ -27,11 +27,6 @@ export function targets(root: Element, key: string): Element[] {
   return [...(root.matches(sel) ? [root] : []), ...root.querySelectorAll(sel)];
 }
 
-/** The clip with only the tracks of these `data-g` keys. */
-export function pickTracks(clip: GameClip, keys: readonly string[]): GameClip {
-  return { ...clip, tracks: clip.tracks.filter((t) => keys.includes(t.key)) };
-}
-
 // delayClip's result → the clip it delays.
 const delayed = new WeakMap<GameClip, GameClip>();
 const undelayed = (clip: GameClip) => delayed.get(clip) ?? clip;

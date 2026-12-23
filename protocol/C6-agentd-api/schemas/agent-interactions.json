@@ -71,9 +71,48 @@
                   "additionalProperties": false
                 }
               },
-              "preview": {},
-              "preview_text": {
-                "type": "string"
+              "preview": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "source": {
+                    "type": "string"
+                  },
+                  "agent": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "kind": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "locations": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "raw_input": {}
+                },
+                "required": [
+                  "source",
+                  "title",
+                  "kind",
+                  "raw_input"
+                ],
+                "additionalProperties": false
               },
               "dangerous": {
                 "type": "boolean"
@@ -231,7 +270,6 @@
                 "command": "rm -rf out"
               }
             },
-            "preview_text": "{\n  \"source\": \"claude\",\n  \"agent\": \"Claude Code\",\n  \"title\": \"rm -rf out\",\n  \"kind\": \"execute\",\n  \"locations\": [],\n  \"raw_input\": {\n    \"command\": \"rm -rf out\"\n  }\n}",
             "dangerous": true,
             "danger_rule": "rm_recursive",
             "approval_answers": [

@@ -5,8 +5,9 @@ import { serviceProblem } from '../../../../protocol/ui-bridge/services.mts';
 import { getBridge } from '../../bridge';
 import { reread } from '../../data/queryClient';
 import type { ServicesSaveResult } from '../../bridge/services';
-import { failureLine } from '../../domain/errorText';
+import { bridgeFailure, failureLine } from '../../domain/errorText';
 import i18next from '../../i18n';
+import { settled } from '../../shell/toast';
 import { useSettings } from './ctx';
 
 /** The command field as argv: whitespace splits, a quoted span stays whole and loses its quotes. */
@@ -86,8 +87,9 @@ export async function applyService(id: ServiceId, draft: ServiceDraft): Promise<
   let r: ServicesSaveResult;
   try {
     r = await getBridge().services.save(id, record);
-  } catch {
-    return fail(i18next.t('settings:services.noReply'));
+  } catch (e) {
+    const { code, detail } = bridgeFailure(e);
+    return fail(code ? failureLine({ code, detail: detail ?? undefined }) : i18next.t('settings:services.noReply'));
   }
   if (r.ok) return { ok: true, record, tokenCleared: r.ttsTokenCleared === true };
   if (r.error === 'declined') return { ok: false, message: null };
@@ -103,9 +105,10 @@ export function useSaveService(): (id: ServiceId, draft: ServiceDraft) => Promis
   return async (id, draft) => {
     const r = await applyService(id, draft);
     if (r.ok) {
+      settled([serviceRow(id)]);
       await reread(qc, { queryKey: ['settings', 'services'] });
       if (r.tokenCleared) model.notify({ message: i18next.t(r.record.mode === 'off' ? 'settings:services.tokenRemoved' : 'settings:services.tokenCleared', { name: serviceName(id) }), severity: 'warning' });
-    } else if (r.message) model.notify({ message: r.message, severity: 'danger' });
+    } else if (r.message) model.notify({ message: r.message, severity: 'danger', about: [serviceRow(id)] });
     return r;
   };
 }
