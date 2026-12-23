@@ -47,7 +47,7 @@ class TraceStoreTest(unittest.TestCase):
         """The rows of the cold archive beside the store, oldest day first."""
         rows = []
         for file in sorted((Path(self.tmp.name) / "trace-archive").glob("*.jsonl.gz")):
-            rows += read_archive(file)
+            rows += read_archive(file)[0]
         return rows
 
     def test_rows_past_30_days_move_to_the_cold_archive(self):

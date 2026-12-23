@@ -16,7 +16,7 @@ class PolicyTest(unittest.TestCase):
         card = request.to_dict(broker.clock())
         self.assertEqual((card["dangerous"], card["danger_rule"], card["options"]),
                          (True, "rm_recursive", ["allow", "deny"]))
-        self.assertEqual((request.verdict.method, request.verdict.single_only), ("card", False))
+        self.assertEqual(request.verdict.method, "card")
         self.assertEqual(broker.decide(request.request_id, request.generation, "allow_session"),
                          (False, "scope_unavailable"))
         plain = broker.open("claude", "A", "Bash", tool_summary="echo hi", session_scope=scope)

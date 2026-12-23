@@ -1,5 +1,4 @@
-"""The session summaries of a time merged per session into the things worked on, and the day's report material code
-words from the episodes, without a model."""
+"""The session summaries of a time merged per session, and the day's arc from the episodes, without a model."""
 import collections
 import datetime
 
@@ -7,8 +6,7 @@ STATES = {"done": "done", "needs_you": "waiting for you", "blocked": "stuck", "o
 
 
 def summary_rows(summaries):
-    """Session summaries (WorkLog.sessions_on()'s rows) as merge()'s rows: the title for the session, the outcome or
-    else the first next step for progress, the last thing done for last, the summary id for the episode id."""
+    """Session summaries (WorkLog.sessions_on()'s rows) as merge()'s rows."""
     return [{"key": s["session_key"], "session": s["title"], "start": s["start"], "end": s["end"], "yours": s["yours"],
              "agent": s["agent_events"], "away": s["away"], "status": s["status"],
              "progress": s["body"].get("outcome") or next((step["text"] for step in s["body"].get("next_steps", [])),
@@ -18,12 +16,9 @@ def summary_rows(summaries):
 
 
 def merge(rows):
-    """summary_rows()'s rows per session key: {"key", "session": the latest row's name, with the head of the key
-    when another key has that name, "yours", "agent": the rows' counts summed, "yours_time", "agent_time", "away_time":
-    seconds of the spans with lines of yours, with agent work, with agent work while you were away, "status",
-    "progress", "last": each of the latest row that has one, "away_last": the latest last of the spans you were away
-    for, "first", "end", "ids": the ids of its episodes, "yours_in": those with lines of yours in it}, oldest first;
-    most lines of yours first, then most agent work."""
+    """The rows per session key, summed; status, progress and last are the latest row's that has one. *_time: seconds of
+    the spans with lines of yours, with agent work, with agent work while you were away; away_last: the latest last of
+    the spans you were away for; yours_in: the ids of the episodes with lines of yours. Most lines of yours first."""
     merged = {}
     for row in sorted(rows, key=lambda r: r["end"]):
         thread = merged.setdefault(row["key"], {
@@ -58,13 +53,11 @@ def _local(ts):
 
 ARC_MAX = 8  # spans of a day's arc
 
-
 ARC_CHARS = 600  # characters of a day's arc
 
 
 def day_arc(episodes):
-    """A day's episodes (between()'s list) as "HH:MM–HH:MM title" spans joined by "; ", neighbours with one title merged;
-    None for no episodes."""
+    """A day's episodes as "HH:MM–HH:MM title" spans joined by "; ", neighbours with one title merged."""
     if not episodes:
         return None
     spans = []  # [start, end, title]

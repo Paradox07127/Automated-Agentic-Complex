@@ -1,5 +1,5 @@
-"""Read-only git state of a work segment's checkout, and whether a commit of it reached the main tree's branch.
-Never fetches and never reads file contents."""
+"""Read-only git state of a work segment's checkout, and whether a commit of it reached the main tree's branch. Never
+fetches and never reads file contents."""
 import functools
 import os
 import shutil
@@ -23,17 +23,15 @@ def _available():
 
 
 def run(cwd, args, timeout, **options):
-    """The finished hardened git call in cwd, None when git is unavailable; raises what subprocess.run raises.
-    The daemon's GIT_* variables are left out of its environment."""
+    """The finished hardened git call in cwd, None when git is unavailable; raises what subprocess.run raises."""
     if not _available():
         return None
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
-    return subprocess.run(["git", "--no-optional-locks", *HARDENED, *args], cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout,
-                          **options)
+    return subprocess.run(["git", "--no-optional-locks", *HARDENED, *args], cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                          capture_output=True, timeout=timeout, **options)
 
 
 def _git(cwd, *args):
-    """(returncode, stdout) of git run in cwd, or None when it could not run."""
     try:
         done = run(cwd, args, 5, text=True, encoding="utf-8")
     except (OSError, subprocess.SubprocessError):
@@ -42,9 +40,8 @@ def _git(cwd, *args):
 
 
 def snapshot(cwd):
-    """{root: the main tree root, branch: None when detached, head: full sha, dirty: lines of status --porcelain,
-    linked: cwd is a linked worktree, committed_at: HEAD's commit time}, or None when cwd is no directory, not in a
-    repository with a commit, or git fails."""
+    """The checkout's state (root: the main tree's; linked: cwd is a linked worktree), or None when cwd is no directory,
+    not in a repository with a commit, or git fails."""
     if not cwd or not os.path.isdir(cwd):
         return None
     dirs = _git(cwd, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir")
@@ -68,7 +65,7 @@ def snapshot(cwd):
 
 
 def _landed(root, sha, head):
-    """landed() against the commit head; None when git fails."""
+    """Whether sha is in the commit head, as an ancestor or as patches applied by a rebase; None when git fails."""
     ancestor = _git(root, "merge-base", "--is-ancestor", sha, head)
     if ancestor is None or ancestor[0] not in (0, 1):
         return None
@@ -81,14 +78,9 @@ def _landed(root, sha, head):
     return bool(lines) and all(line.startswith("-") for line in lines)
 
 
-def landed(root, sha):
-    """Whether sha is in the current branch of the main tree at root, as an ancestor or as patches applied by a
-    rebase. False when git fails or sha is unknown; a squash merge is not recognized."""
-    return _landed(root, sha, "HEAD") is True
-
-
 class Landed:
-    """landed(), each answer kept while the main tree's HEAD stays the same commit; a git failure is not kept."""
+    """_landed() on the current branch of the main tree at root, each answer kept while its HEAD stays the same commit;
+    False when git fails, which is not kept."""
 
     def __init__(self):
         self.lock = threading.Lock()

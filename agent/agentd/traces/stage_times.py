@@ -21,7 +21,6 @@ class StageTimes:
             self.samples.setdefault(node, deque(maxlen=KEEP)).append((self.clock(), ms))
 
     def event(self, kind, status, turn_id, duration_ms, attrs):
-        """One trace event: a turn's finished span, or the judge with its own latency_ms."""
         if status != "ok":
             return
         if kind in SPANS and turn_id is not None and duration_ms is not None:
@@ -30,7 +29,7 @@ class StageTimes:
             self._add("judge", attrs["latency_ms"])
 
     def assembled(self, marks, at):
-        """context.assembled at `at` (monotonic) in a turn whose earlier (kind, monotonic) marks are `marks`."""
+        """context.assembled at `at` in a turn whose earlier (kind, monotonic) marks are `marks`."""
         start = max((mark for kind, mark in marks if kind in CONTEXT_FROM), default=None)
         if start is not None:
             self._add("ctx", round((at - start) * 1000))

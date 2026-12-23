@@ -42,7 +42,6 @@ from character.gate import Gate
 from personal.history import History
 from character.interactions import preset
 from character.judge import Judge
-from sessions.day_summary import DEFAULT_ROOT
 from personal.memory import Memory
 from personal.worklog import WorkLog, work_row_allowed
 from models import plugin_state
@@ -157,7 +156,7 @@ def parse_args(argv=None):
     parser.add_argument("--plugin-off", action="append", choices=plugins.DEFAULTS, default=[], metavar="ID")
     parser.add_argument("--ui-language", choices=("zh-Hans", "en", "ja"), default="zh-Hans",
                         help="the app's display language, which her replies follow while reply_language is auto")
-    parser.add_argument("--ledger-root", default=DEFAULT_ROOT,
+    parser.add_argument("--ledger-root", default=paths.LEDGER_ROOT,
                         help="harness event ledger the day summaries read (read only)")
     parser.add_argument("--exit-with-parent", action=argparse.BooleanOptionalAction, default=True,
                         help="shut down cleanly when the process that started agentd exits; on by default")

@@ -19,7 +19,6 @@ VITEST = re.compile(r"^\s*FAIL\s+(\S+\.(?:test|spec)\.[^\s]+)\s*>\s*(.+)", re.M)
 
 
 def parse(tool_name, tool_input, body):
-    """The last result's label, exit, counts and at most eight failing test names; None for other tools."""
     command = command_text(tool_input)
     match = TEST_CMD.search(command or '')
     if tool_category(tool_name) != 'command' or match is None:

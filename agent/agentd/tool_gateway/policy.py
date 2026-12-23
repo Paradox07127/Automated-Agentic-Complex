@@ -1,14 +1,8 @@
-"""ApprovalPolicy: which method gates a tool call, whether it is dangerous, how long the user has to answer and what
-revokes the grant. The only module that judges danger (danger.classify)."""
+"""ApprovalPolicy: which method gates a tool call and whether it is dangerous. The only module that judges danger."""
 from dataclasses import dataclass
-import re
 import shlex
 
-from sessions.danger import classify
-from tool_gateway.registry import BUILTIN
-
-_VERIFY_PUNCTUATION = "();<>|&\n"
-_VERIFY_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+from sessions.danger import ASSIGNMENT, PUNCTUATION, classify
 
 WINDOWS = {"dispatch": 600.0, "exact_call": 180.0}  # seconds; no hook is blocked on either
 # verify command a read_only task may store -> the git arguments run for it (sessions.git_state.run)
@@ -21,44 +15,36 @@ class Verdict:
     method: str  # none, card or native_panel
     dangerous: bool = False
     rule: str | None = None  # the danger.classify rule that matched
-    single_only: bool = False  # True refuses allow_session
-    window_s: float | None = None  # how long the request waits for the user
     reason: str = ""  # stable code for the trace
+
+    def attrs(self, tool):
+        return {"tool": tool, "method": self.method, "dangerous": self.dangerous, "rule": self.rule,
+                "reason": self.reason}
 
 
 class ApprovalPolicy:
-    def hook(self, kind):
-        """Only a Claude permission request holds the tool for an approval card."""
-        if kind != 'permission_request':
-            return Verdict('none', reason='not_permission_request')
-        return Verdict('card', reason='permission_request')
-
     def danger(self, tool, targets, cwd=None):
-        """(dangerous, rule) for the first target that is dangerous; (False, None) when none is."""
         for target in targets:
             judged = classify(tool, target, cwd)
             if judged["dangerous"]:
                 return True, judged["rule"]
         return False, None
 
-    def card(self, kind, tool, targets, *, window, cwd=None):
+    def card(self, kind, tool, targets, *, cwd=None):
         """A broker card. A dispatch prompt is text for a model, not a command to run, so it is never judged."""
         dangerous, rule = self.danger(tool, targets, cwd) if kind == "tool" else (False, None)
-        return Verdict("card", dangerous, rule, window_s=window,
+        return Verdict("card", dangerous, rule,
                        reason="dispatch" if kind != "tool" else "dangerous" if dangerous else "ordinary")
 
     def desktop_elicitation(self, mode, native_status):
-        """Codex's desktop_act approval form in an own session: accepted for Companion to check when the session may act
-        and Companion reports computer use on (the plug-in switched on is the user's consent), else a card. native_status
-        is the session's desktop_status, read only for params that passed computer_use.validate; None when it was not read."""
-        status = native_status or {}
-        if mode == "workspace_write" and status.get("enabled") is True:
+        """Codex's desktop_act form in an own session: Companion's to check when the session may act and native_status,
+        its desktop_status, says computer use is on (the plug-in switched on is the user's consent), else a card."""
+        if mode == "workspace_write" and native_status.get("enabled") is True:
             return Verdict("native_panel", reason="computer_use_on")
         return Verdict("card", reason="computer_use_off")
 
     def desktop(self, name):
-        """A desktop_* call; Companion checks the plug-ins and its refusals, the policy only names the method."""
-        if BUILTIN[name].grant == "none":
+        if name in ("desktop_status", "desktop_cancel", "desktop_show"):
             return Verdict("none", reason="no_window_access")
         return Verdict("native_panel", reason="companion_checks")
 
@@ -68,26 +54,24 @@ class ApprovalPolicy:
             return Verdict("none", reason="search_query")
         if host in allowed:
             return Verdict("none", reason="host_allowed_in_run")
-        return Verdict("card", single_only=True, reason="new_host")
+        return Verdict("card", reason="new_host")
 
     def verify_command(self, mode, cmd):
         if mode == "read_only":
             return cmd in READ_ONLY_PRESETS
-        if not cmd:
-            return False
         if self.danger("Bash", (cmd,))[0]:
             return False
         try:
             argv = shlex.split(cmd)
-            lexer = shlex.shlex(cmd, posix=True, punctuation_chars=_VERIFY_PUNCTUATION)
+            lexer = shlex.shlex(cmd, posix=True, punctuation_chars=PUNCTUATION)
             lexer.whitespace = " \t\r"
             lexer.whitespace_split = True
             lexer.commenters = ""  # as shlex.split: run_verify passes '#' through as a literal
             tokens = list(lexer)
         except ValueError:
             return False
-        return (bool(argv) and tokens == argv and not _VERIFY_ASSIGNMENT.match(argv[0])
-                and not any(tok and set(tok) <= set(_VERIFY_PUNCTUATION) for tok in tokens))
+        return (bool(argv) and tokens == argv and not ASSIGNMENT.match(argv[0])
+                and not any(tok and set(tok) <= set(PUNCTUATION) for tok in tokens))
 
 
 POLICY = ApprovalPolicy()

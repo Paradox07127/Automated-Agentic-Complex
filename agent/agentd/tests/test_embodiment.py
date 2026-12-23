@@ -65,7 +65,7 @@ class ProductEmbodimentTests(unittest.TestCase):
         self.assertEqual(self.controller.store.get('run')['state'], 'completed')
         self.assertFalse(self.events('line')[-1].get('error'))
         self.controller.refresh_presentation()
-        self.assertEqual(self.server.registry.focus()['state'], 'done')
+        self.assertEqual(self.server.registry.snapshot()['focus']['state'], 'done')
 
 
 if __name__ == '__main__':

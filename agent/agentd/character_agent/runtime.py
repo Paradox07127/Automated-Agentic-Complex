@@ -12,7 +12,7 @@ from brain.voice_check import for_replay, out_of_voice
 from character_agent.services.interactions import ASK_TOOL, REFUSED
 from character_agent.services.store import TERMINAL
 from character_agent.services.workspace import WorkspaceError, _validate_arguments
-from tool_gateway.registry import BUILTIN, tool
+from tool_gateway.registry import EFFECT_TOOLS, offer as offer_tools, tool
 from brain.language import localized
 from infra.canonical_json import digest
 
@@ -493,7 +493,7 @@ class PersonalAgentRuntime:
                 product_guide_session.open(current)
             mode = mode or ("actions" if allow_actions else "read_only")
             at = time.monotonic()
-            offer = self.tools.registry.offer(mode, [*knowledge.tool_definitions(), *self.native_tools,
+            offer = offer_tools(mode, [*knowledge.tool_definitions(), *self.native_tools,
                 *self.task_tool_definitions(),
                 *(memory_session.tool_definitions() if memory_session is not None else []),
                 *(orchestration_session.tool_definitions() if orchestration_session is not None else []),
@@ -546,7 +546,7 @@ class PersonalAgentRuntime:
                 if not knowledge.valid(knowledge.dependencies(), strict=False):
                     cancel.set()
                     return {"error": {"code": "context_changed"}}
-                family = offer.family(name)
+                family = offer.families.get(name)
                 if family is None:
                     return {"error": {"code": "tool_not_available"}}
                 if offer.refusal(name):
@@ -640,7 +640,7 @@ class PersonalAgentRuntime:
                                                 previous_run_id=resume_run_id)
                 elif family in ("desktop", "embodied"):
                     checked_act = last_act if not running_acts else object()
-                    if BUILTIN[name].receipt:
+                    if name in EFFECT_TOOLS:
                         begin_task()
                         native_verified = native_acted = False  # a check that ends before this act does checks nothing
                         token = object()

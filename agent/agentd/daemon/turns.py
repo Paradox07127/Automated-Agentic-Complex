@@ -141,7 +141,6 @@ class TurnsMixin:
                         generation, cancel = self.turn_generation, threading.Event()
                         # her run goes on, but the user has moved on from its desktop task and its next act
                         self.character_agent.tools.desktop.end_tasks("user_spoke")
-                        self.character_agent.tools.desktop.end_direct("user_spoke")
                         self._end_sides("superseded")
                         self._side_lines.add(cancel)
                     else:

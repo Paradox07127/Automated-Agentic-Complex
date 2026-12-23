@@ -1,5 +1,4 @@
-"""EffectLedger: prepares and settles the character_effects journal in runs.sqlite; RunStore owns the table, its restart
-sweep and its deletions."""
+"""EffectLedger: prepares and settles the character_effects journal in runs.sqlite; RunStore owns the table."""
 import json
 import time
 
@@ -27,11 +26,9 @@ class Effect:
 
 class EffectLedger:
     def __init__(self, run_store):
-        """Shares the RunStore connection and lock; RunStore owns the table and its restart sweep."""
         self.db, self.lock = run_store.db, run_store.lock
 
     def prepare(self, effect_id, run_id, tool, input_hash):
-        """The earlier row for effect_id, or None after inserting it as prepared."""
         with self.lock:
             old = self.db.execute("SELECT * FROM character_effects WHERE effect_id=?", (effect_id,)).fetchone()
             if old:
@@ -52,7 +49,6 @@ class EffectLedger:
             self.db.commit()
 
     def effect(self, effect_id, run_id, tool, input_hash):
-        """Prepares now; use the result as a context manager around the handler."""
         return Effect(self, effect_id, self.prepare(effect_id, run_id, tool, input_hash))
 
     def effects(self, run_id):

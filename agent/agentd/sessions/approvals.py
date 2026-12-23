@@ -1,5 +1,6 @@
 """Approval Broker: one-shot decisions bound to request_id + generation, with a deadline."""
 from collections import OrderedDict
+from dataclasses import dataclass, field
 import itertools
 import secrets
 import threading
@@ -10,47 +11,50 @@ from tool_gateway.policy import POLICY
 from traces.trace_store import TURN_TRACE
 
 DECISIONS = ("allow", "allow_session", "deny")
+HISTORY = 1024  # requests kept
 
 
+@dataclass(eq=False)
 class ApprovalRequest:
-    def __init__(self, request_id, generation, source, session_id, agent_id, tool_name,
-                 created, deadline, tool_fp=None, tool_summary=None, kind="tool", dispatch=None, display=None,
-                 session_scope=None, targets=None, cwd=None, summary_truncated=False, summary_length=None,
-                 content_preview=None, content_preview_truncated=False, content_preview_length=0):
-        self.request_id = request_id
-        self.generation = generation
-        self.source = source
-        self.session_id = session_id
-        self.agent_id = agent_id
-        self.tool_name = tool_name
-        self.tool_fp = tool_fp
-        self.tool_summary = tool_summary
-        self.summary_truncated = summary_truncated
-        self.summary_length = summary_length if summary_length is not None else len(tool_summary or "")
-        self.content_preview = content_preview
-        self.content_preview_truncated = content_preview_truncated
-        self.content_preview_length = content_preview_length
-        self.kind = kind  # "tool" (Claude PermissionRequest) or "dispatch" (agentd's own task)
-        self.dispatch = dispatch
-        self.cwd = cwd  # where the tool runs; None on dispatch cards, whose dispatch["cwd"] says it
-        self.display = display or f"{source}:{session_id}"  # own sessions show their "own:<hex>" id
+    generation: int
+    source: str
+    session_id: str
+    tool_name: str | None
+    agent_id: str | None
+    created: float  # broker clock, as deadline and ended
+    deadline: float
+    tool_fp: str | None = None
+    tool_summary: str | None = None
+    kind: str = "tool"  # "tool" (Claude PermissionRequest) or "dispatch" (agentd's own task)
+    dispatch: dict | None = None
+    display: str | None = None  # own sessions show their "own:<hex>" id
+    # {"kind", "detail", "updates"} when the agent itself offers allowing this for the rest of the session.
+    session_scope: dict | None = None
+    targets: list | None = None  # the paths or commands to judge one by one; None judges the summary
+    cwd: str | None = None  # where the tool runs; None on dispatch cards, whose dispatch["cwd"] says it
+    summary_truncated: bool = False
+    summary_length: int | None = None
+    content_preview: str | None = None
+    content_preview_truncated: bool = False
+    content_preview_length: int = 0
+    request_id: str = field(default_factory=lambda: secrets.token_hex(8))
+    status: str = "pending"  # pending | decided | consumed | expired | cancelled | abandoned
+    decision: str | None = None
+    ended: float | None = None  # when it left pending
+    ended_by: str | None = None  # retire reason (expired, tool_event, ...) or who decided (card, native)
+    mode: str | None = None  # the mode a dispatch card was allowed with
+    message: str | None = None  # the user's reason given with a deny
+
+    def __post_init__(self):
+        if self.summary_length is None:
+            self.summary_length = len(self.tool_summary or "")
+        self.display = self.display or f"{self.source}:{self.session_id}"
         self.trace_id = TURN_TRACE.get()  # the turn the card was opened in; None outside a turn
-        # targets: the paths or commands to judge one by one when the summary joins several; None judges the summary.
-        self.verdict = POLICY.card(kind, tool_name, (tool_summary,) if targets is None else targets,
-                                   window=deadline - created, cwd=cwd)
-        self.danger = {"dangerous": self.verdict.dangerous, "rule": self.verdict.rule}
-        # {"kind", "detail", "updates"} when the agent itself offers allowing this for the rest of the session.
-        self.session_scope = session_scope if not (summary_truncated or content_preview_truncated
-                                                   or self.verdict.dangerous) else None
-        self.created = created
-        self.created_at = time.time()  # epoch seconds; created is on the broker clock
-        self.deadline = deadline
-        self.status = "pending"  # pending | decided | consumed | expired | cancelled | abandoned
-        self.decision = None
-        self.ended = None  # broker clock time it left pending; None while pending
-        self.ended_by = None  # retire reason (expired, tool_event, ...) or who decided (card, native)
-        self.mode = None  # the mode a dispatch card was allowed with; None means not chosen
-        self.message = None  # the user's reason given with a deny; None when they gave none
+        self.created_at = time.time()
+        self.verdict = POLICY.card(self.kind, self.tool_name,
+                                   (self.tool_summary,) if self.targets is None else self.targets, cwd=self.cwd)
+        if self.summary_truncated or self.content_preview_truncated or self.verdict.dangerous:
+            self.session_scope = None
 
     def to_dict(self, now):
         scope = self.session_scope
@@ -64,7 +68,7 @@ class ApprovalRequest:
                 "content_preview_truncated": self.content_preview_truncated,
                 "content_preview_length": self.content_preview_length,
                 "cwd": self.cwd,
-                "dangerous": self.danger["dangerous"], "danger_rule": self.danger["rule"],
+                "dangerous": self.verdict.dangerous, "danger_rule": self.verdict.rule,
                 "trace_id": self.trace_id, "options": ["allow", "allow_session", "deny"] if scope else ["allow", "deny"],
                 "session_scope": {"kind": scope["kind"], "detail": scope["detail"]} if scope else None,
                 "status": self.status, "created_at": self.created_at,
@@ -73,7 +77,7 @@ class ApprovalRequest:
 
 
 class ApprovalBroker:
-    def __init__(self, hook_timeout=60.0, margin=5.0, clock=time.monotonic, history=1024):
+    def __init__(self, hook_timeout=60.0, margin=5.0, clock=time.monotonic):
         if margin <= 0 or margin >= hook_timeout:
             raise ValueError("deadline must be shorter than hook timeout")
         self.window = hook_timeout - margin
@@ -81,35 +85,27 @@ class ApprovalBroker:
         self.cv = threading.Condition()
         self._generation = itertools.count(1)
         self._requests = OrderedDict()
-        self._history = history
         self._forgotten_at = None
         self.on_decision = None  # callable(kind, attrs, key, trace_id=None); its own failures are its to handle
 
-    def open(self, source, session_id, tool_name=None, agent_id=None, tool_fp=None,
-             tool_summary=None, kind="tool", dispatch=None, display=None, session_scope=None, targets=None,
-             window=None, cwd=None, summary_truncated=False, summary_length=None,
-             content_preview=None, content_preview_truncated=False, content_preview_length=0):
+    def open(self, source, session_id, tool_name=None, agent_id=None, *, window=None, **card):
         with self.cv:
             now = self.clock()
-            request = ApprovalRequest(secrets.token_hex(8), next(self._generation), source,
-                                      session_id, agent_id, tool_name, now, now + (window or self.window),
-                                      tool_fp, tool_summary, kind, dispatch, display, session_scope, targets,
-                                      cwd, summary_truncated, summary_length, content_preview,
-                                      content_preview_truncated, content_preview_length)
+            request = ApprovalRequest(next(self._generation), source, session_id, tool_name, agent_id,
+                                      now, now + (window or self.window), **card)
             self._requests[request.request_id] = request
-            if len(self._requests) > self._history:
+            if len(self._requests) > HISTORY:
                 for ident, old in list(self._requests.items()):
                     if old.status not in ("pending", "decided"):
                         del self._requests[ident]
-                        if len(self._requests) <= self._history:
+                        if len(self._requests) <= HISTORY:
                             break
             self._report("approval.opened", request)
             return request
 
     def wait(self, request_id, abandoned=None):
-        """Block until decided or past deadline; return one of DECISIONS or None (no decision).
-
-        abandoned() is polled while waiting; True means nobody will read the answer."""
+        """Block until decided or past deadline; one of DECISIONS or None. abandoned() is polled while waiting; True
+        means nobody will read the answer."""
         with self.cv:
             request = self._requests[request_id]
             while request.status == "pending":
@@ -132,8 +128,7 @@ class ApprovalBroker:
             return request.decision
 
     def decide(self, request_id, generation, decision, mode=None, message=None):
-        """Return (True, None) if accepted, else (False, reason). mode: a MODES name, for dispatch cards only;
-        message: the user's reason, kept only with a deny."""
+        """(True, None) if accepted, else (False, reason). mode: a MODES name, for dispatch cards only."""
         if decision not in DECISIONS:
             return False, "invalid_decision"
         with self.cv:
@@ -164,7 +159,6 @@ class ApprovalBroker:
             return True, None
 
     def retire(self, source, session_id, agent_id, tool_name, tool_fp):
-        """Cancel the one pending request this tool event answers; ambiguous matches wait out."""
         if tool_fp is None:
             return []
         key = (source, session_id, agent_id, tool_name, tool_fp)
@@ -205,8 +199,6 @@ class ApprovalBroker:
             self._forgotten_at = self.clock()
 
     def recent(self, seconds):
-        """Cards that left pending within the last seconds and after forget(), oldest first: to_dict plus ago_s
-        and ended_by."""
         with self.cv:
             now = self.clock()
             return [{**r.to_dict(now), "decision": r.decision, "ago_s": now - r.ended, "ended_by": r.ended_by}
@@ -221,11 +213,7 @@ class ApprovalBroker:
 
     def report(self, kind, attrs, key, trace_id=None):
         """Hand one decision record to on_decision; trace_id: the turn trace it belongs to, None for its own."""
-        if self.on_decision is None:
-            return
-        if trace_id is None:
-            self.on_decision(kind, attrs, key)
-        else:
+        if self.on_decision is not None:
             self.on_decision(kind, attrs, key, trace_id=trace_id)
 
     def pending(self):

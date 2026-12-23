@@ -1,5 +1,4 @@
-"""One day of agent work for the evening report:counts from the harness ledger, names of the sessions waiting.
-Only names and numbers: never a command, a target or a title."""
+"""One day of agent work for the evening report: only names and numbers, never a command, a target or a title."""
 import datetime
 import functools
 import json
@@ -11,13 +10,10 @@ from sessions import git_state
 from character.proactive import WAITING
 from sessions.registry import own_app_wait
 from sessions.own import LINE_MAX
-from infra.paths import LEDGER_ROOT as DEFAULT_ROOT
 
 
-# Harness event ledger lines (read by /day/segments and the day summary).
-# Ledger layout: <root>/<project key>/<local date>/<session>[.<writer>].jsonl.
+# Harness event ledger: <root>/<project key>/<local date>/<session>[.<writer>].jsonl.
 def parse(raw):
-    """One ledger line -> {ts, event_name, attributes}; None if unreadable."""
     try:
         record = json.loads(raw)
     except ValueError:
@@ -36,8 +32,7 @@ def parse(raw):
 
 @functools.lru_cache(maxsize=64)
 def project_root(cwd):
-    """The directory the harness names cwd's ledger folder after: a git worktree's main tree root, else cwd itself.
-    A removed worktree is looked up from its nearest existing parent."""
+    """The directory the harness names cwd's ledger folder after: a git worktree's main tree root, else cwd itself."""
     probe = Path(cwd)
     while not probe.is_dir() and probe != probe.parent:
         probe = probe.parent
@@ -53,7 +48,6 @@ def project_root(cwd):
 
 
 def _entries(ledger_root, day):
-    """(project key, parsed line, its number among the day's lines) of each readable ledger line of day."""
     n = 0
     for path in () if ledger_root is None else sorted(Path(ledger_root).glob(f"*/{day}/*.jsonl")):
         try:
@@ -66,7 +60,6 @@ def _entries(ledger_root, day):
 
 
 def summarize(ledger_root, day, registry_snapshot, own_sessions):
-    """Local day, optional external ledger root, registry snapshot, and OwnSession.to_dict() rows."""
     starts, gates = set(), {}  # (project, session id) started; (project, session id) -> (ts, n, passed) of its last gate
     done = failed = blocks = 0
     for project, entry, n in _entries(ledger_root, day):
@@ -97,7 +90,7 @@ def summarize(ledger_root, day, registry_snapshot, own_sessions):
 
 
 def segments(ledger_root, day, own_sessions):
-    """Per-project detail of one day for the UI and diagnostics, never for speech; arguments as summarize."""
+    """Per-project detail of one day for the UI and diagnostics, never for speech."""
     groups, gates = {}, {}  # project -> group; (project, session id) -> (ts, n, passed) of its last gate
 
     def group(project):

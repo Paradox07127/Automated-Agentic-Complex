@@ -35,14 +35,14 @@ from character_agent.services.personal import PERSONAL_INSTRUCTIONS  # noqa: E40
 from character_agent.turn_context import SURFACE_NAMES, controls_material, foreground_instructions, ways_directive  # noqa: E402
 from infra.localtime import local_time  # noqa: E402
 from tool_gateway.computer_use import TASK_MODES  # noqa: E402
-from tool_gateway.registry import REGISTRY  # noqa: E402
+from tool_gateway.registry import native_definitions  # noqa: E402
 
 CASES = HERE / "fixtures" / "guide_mode_eval" / "cases.json"
 CLASSES = ("explain", "guide", "act")
 LANGUAGE = "zh-Hans"
 TIME = "2026-12-15T15:20"
 SERVER = "agentic_complex"  # the claude kernel's own MCP server name, so the tools read as in a real turn
-TOOLS = REGISTRY.native_definitions(desktop=True, act=True, desktop_task=TASK_MODES)
+TOOLS = native_definitions(desktop=True, act=True, desktop_task=TASK_MODES)
 OFFERED = {t["name"] for t in TOOLS}
 
 

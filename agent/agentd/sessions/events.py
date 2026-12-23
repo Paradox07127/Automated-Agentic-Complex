@@ -3,16 +3,15 @@ from dataclasses import asdict, dataclass
 import hashlib
 import itertools
 import json
-import math
 from pathlib import PurePath, PureWindowsPath
-import re
 import shlex
 import time
 from urllib.parse import urlsplit
 
+from infra.numbers import finite_number
 from infra.platform import CODEX_SHELL_POSIX
+from sessions.danger import ASSIGNMENT
 
-_seq = itertools.count(1)
 
 TOOL_CATEGORIES = {
     "read": {"read", "notebookread", "read_file", "view_image", "ls"},
@@ -46,7 +45,9 @@ TEXT_MAX = 2000
 JSON_MAX = 200
 TARGET_MAX = 40
 _FILE_TOOLS = {"edit", "write", "multiedit", "notebookedit", "read"}
-_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+_CONTENT_FIELDS = {"Write": "content", "Edit": "new_string", "NotebookEdit": "new_source"}
+
+_seq = itertools.count(1)
 
 
 @dataclass
@@ -54,7 +55,6 @@ class AgentEvent:
     source: str
     session_id: str
     agent_id: str | None
-    parent_id: str | None
     cwd: str | None
     kind: str
     tool_name: str | None
@@ -100,7 +100,6 @@ def _clip(text, limit):
 
 
 def approval_targets(tool_name, tool_input):
-    """What an approval card judges whole: the command, else a file tool's path; None judges the card summary."""
     target = command_text(tool_input, tool_name)
     if target is None and isinstance(tool_input, dict) and tool_name and tool_name.lower() in _FILE_TOOLS:
         target = _text(tool_input, "file_path") or _text(tool_input, "notebook_path")
@@ -108,8 +107,8 @@ def approval_targets(tool_name, tool_input):
 
 
 def command_text(tool_input, tool_name=None):
-    """The whole command, an argv list joined as the shell would read it; None when there is none.
-    A file tool has none: its path is what it acts on, whatever other fields its input carries."""
+    """The whole command, an argv list joined as the shell would read it. A file tool has none: its path is what it acts
+    on, whatever other fields its input carries."""
     if tool_name and tool_name.lower() in _FILE_TOOLS:
         return None
     value = _command_field(tool_input) if isinstance(tool_input, dict) else None
@@ -121,12 +120,10 @@ def command_text(tool_input, tool_name=None):
 
 
 def _command_field(tool_input):
-    """`command` as sent, else the `cmd` of a Codex exec_command call from its rollout log."""
     return tool_input.get("command", tool_input.get("cmd"))
 
 
 def tool_summary(tool_input, tool_name=None):
-    """Command, else file path, else the start of the JSON input."""
     return _clip(*_summary(tool_input, tool_name))
 
 
@@ -143,22 +140,19 @@ def _summary(tool_input, tool_name=None):
 
 
 def _program(command, posix):
-    """The first word of a shell command that is not a VAR=value assignment, as a base name; None without one."""
     try:
         # PowerShell and cmd keep a backslash, which a POSIX shell reads as an escape
         words = shlex.split(command, posix=posix)
     except ValueError:  # an unclosed quote
         words = command.split()
     for word in words:
-        if not _ASSIGNMENT.match(word):
+        if not ASSIGNMENT.match(word):
             return (PurePath(word) if posix else PureWindowsPath(word.strip("\"'"))).name or None
     return None
 
 
 def tool_target(tool_name, tool_input):
-    """What a tool acts on, short enough for a card line: a Bash description else its program, a file's name, a
-    fetched host, a Task description, an MCP `server · tool`; None for searches and the rest. Never a whole command,
-    path, pattern or file body."""
+    """Short enough for a card line; never a whole command, path, pattern or file body."""
     if not tool_name or not isinstance(tool_input, dict):
         return None
     if tool_name.startswith("mcp__"):
@@ -197,8 +191,8 @@ COMPUTER_USE_TOOLS = "mcp__computer-use__"  # Claude Code's built-in computer-us
 
 
 def computer_use_app(tool_name, tool_input):
-    """The app a Claude Code computer-use call acts on: its `app`, a display name or a bundle id; None for any other
-    call. Codex's computer use names its app only inside the JavaScript it runs, so it has none."""
+    """The app a Claude Code computer-use call acts on, a display name or a bundle id. Codex's names its app only inside
+    the JavaScript it runs, so it has none."""
     if not tool_name or not tool_name.startswith(COMPUTER_USE_TOOLS) or not isinstance(tool_input, dict):
         return None
     app = _text(tool_input, "app")
@@ -216,14 +210,6 @@ def _fingerprint(value):
     return hashlib.sha256(raw.encode("utf-8", "surrogatepass")).hexdigest()[:16]
 
 
-def _started_at(payload, arrived):
-    """When the forwarder started (`agentd_started_at`), not after arrival; else the arrival time.
-    Async hooks can arrive out of order, so the start time orders them."""
-    started = payload.get("agentd_started_at")
-    if isinstance(started, (int, float)) and not isinstance(started, bool) and math.isfinite(started):
-        return min(started, arrived)
-    return arrived
-
 
 def _build(source, payload, kind, now):
     if not isinstance(payload, dict):
@@ -235,33 +221,25 @@ def _build(source, payload, kind, now):
     tool_name = _text(payload, "tool_name")
     summary, limit = _summary(payload["tool_input"], tool_name) if "tool_input" in payload else (None, TEXT_MAX)
     tool_input = payload.get("tool_input")
-    content = None
-    suffix = ""
+    content, suffix = None, ""
     if isinstance(tool_input, dict):
-        if tool_name == "Write":
-            content = tool_input.get("content")
-        elif tool_name == "Edit":
-            content = tool_input.get("new_string")
-        elif tool_name == "NotebookEdit":
-            content = tool_input.get("new_source")
-        elif tool_name == "MultiEdit":
-            edits = tool_input.get("edits")
-            if isinstance(edits, list) and edits and all(
-                    isinstance(e, dict) and isinstance(e.get("new_string"), str) for e in edits):
-                content = "\n---\n".join(e["new_string"] for e in edits)
-                suffix = f"\n({len(edits)} edits)"
-    if not isinstance(content, str):
-        content = None
+        content = tool_input.get(_CONTENT_FIELDS.get(tool_name))
+        edits = tool_input.get("edits") if tool_name == "MultiEdit" else None
+        if isinstance(edits, list) and edits and all(
+                isinstance(e, dict) and isinstance(e.get("new_string"), str) for e in edits):
+            content = "\n---\n".join(e["new_string"] for e in edits)
+            suffix = f"\n({len(edits)} edits)"
+    content = content if isinstance(content, str) else None
     preview = content[:400] + suffix if content is not None else None
     if content is not None:
         content += suffix
+    # Async hooks can arrive out of order: the forwarder's start time orders them, unless it is after the arrival.
+    arrived, started = time.time() if now is None else now, payload.get("agentd_started_at")
     return AgentEvent(
         source=source, session_id=session_id, agent_id=agent_id,
-        # Sub-agents hang under the session that spawned them.
-        parent_id=session_id if agent_id else None,
         cwd=_text(payload, "cwd"), kind=kind, tool_name=tool_name,
         tool_category=tool_category(tool_name),
-        ts=_started_at(payload, time.time() if now is None else now), seq=next(_seq),
+        ts=min(started, arrived) if finite_number(started) else arrived, seq=next(_seq),
         turn_id=_text(payload, "turn_id") or _text(payload, "prompt_id"),
         tool_fp=_fingerprint(payload["tool_input"]) if "tool_input" in payload else None,
         digest=_fingerprint(payload),
@@ -309,7 +287,6 @@ ORIGIN_EXTRA = ("entrypoint", "bundle_id", "wezterm_pane", "kitty_window_id", "k
 
 
 def _origin(raw):
-    """The forwarder's origin with only known, well-formed fields; None when absent."""
     if not isinstance(raw, dict):
         return None
     text = lambda k: raw[k] if isinstance(raw.get(k), str) and 0 < len(raw[k]) <= ORIGIN_TEXT_MAX else None

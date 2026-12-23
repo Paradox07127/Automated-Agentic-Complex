@@ -41,17 +41,17 @@ class NormalizeTest(unittest.TestCase):
                 self.assertEqual(event.tool_summary, path)
                 targets = approval_targets(tool, tool_input)
                 self.assertEqual(targets, [path])
-                self.assertTrue(POLICY.card("tool", tool, targets, window=60, cwd="/work").dangerous)
+                self.assertTrue(POLICY.card("tool", tool, targets, cwd="/work").dangerous)
         ordinary = {"file_path": "/work/a.py", "old_string": "a", "new_string": "b", "cmd": "rm -rf ~"}
         self.assertEqual(approval_targets("Edit", ordinary), ["/work/a.py"])
-        self.assertFalse(POLICY.card("tool", "Edit", approval_targets("Edit", ordinary), window=60).dangerous)
+        self.assertFalse(POLICY.card("tool", "Edit", approval_targets("Edit", ordinary)).dangerous)
         # a command tool still reads command, else cmd, and is judged by it whole
         for tool, tool_input in (("Bash", {"command": "rm -rf ~", "file_path": "/work/a.py"}),
                                  ("Bash", {"cmd": "rm -rf ~"})):
             with self.subTest(tool_input):
                 self.assertEqual(approval_targets(tool, tool_input), ["rm -rf ~"])
                 self.assertEqual(tool_summary(tool_input, tool), "rm -rf ~")
-                self.assertTrue(POLICY.card("tool", tool, approval_targets(tool, tool_input), window=60).dangerous)
+                self.assertTrue(POLICY.card("tool", tool, approval_targets(tool, tool_input)).dangerous)
         self.assertIsNone(approval_targets("Bash", {"cmd": ""}))
         self.assertIsNone(approval_targets("mcp__gh__create_issue", {"title": "x"}))
 

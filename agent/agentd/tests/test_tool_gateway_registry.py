@@ -7,6 +7,7 @@ from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import test_character_agent_integration as integration  # noqa: E402
+from tool_gateway.computer_use import ComputerControlConfig  # noqa: E402
 
 DESKTOP = ['desktop_status', 'desktop_observe', 'desktop_act', 'desktop_verify', 'desktop_cancel']
 EMBODIED = ['avatar_face', 'avatar_facing_status', 'avatar_motions_list', 'avatar_motion', 'avatar_move', 'avatar_outfits_list', 'avatar_outfit']
@@ -17,7 +18,7 @@ ORCHESTRATION = ['reminders_list', 'reminder_create', 'reminder_update', 'dispat
 
 class RegistryOfferTests(integration.IntegrationFixture):
     def test_side_and_background_turns_offer_no_acting_tool(self):
-        self.server.computer_control = object()  # a desktop bridge, so the desktop family is offered
+        self.server.computer_control = ComputerControlConfig('/absent.sock')  # offers the desktop family
         self.server.sessions = Mock(sessions={}, store=None)
         acting = {*DESKTOP, *EMBODIED, *ORCHESTRATION, 'memory_propose'}
         names = lambda: {d['name'] for d in self.definitions[-1]}

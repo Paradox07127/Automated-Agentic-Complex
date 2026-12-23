@@ -19,7 +19,7 @@ from plugins.manifest import MAX_BYTES, PluginError, load
 from plugins.store import UserPlugins
 from test_plugin_routes import request
 from test_plugin_state import LIMITS, TODAY, running
-from tool_gateway.registry import BUILTIN, REGISTRY
+from tool_gateway.registry import BUILTIN, offer
 
 ID = "alice.screenshot-translate"
 EXAMPLE = {
@@ -270,7 +270,7 @@ class ModeTest(unittest.TestCase):
     def test_a_plug_in_turn_is_offered_no_tool(self):
         trace = {"plugin": f"{ID}.translate", "remember": False}
         self.assertEqual(turn_mode(trace, "text", True, False), "plugin")
-        self.assertEqual(REGISTRY.offer("plugin", [{"name": name} for name in BUILTIN]).definitions, [])
+        self.assertEqual(offer("plugin", [{"name": name} for name in BUILTIN]).definitions, [])
 
 
 if __name__ == "__main__":

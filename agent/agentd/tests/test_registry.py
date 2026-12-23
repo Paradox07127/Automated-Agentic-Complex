@@ -24,17 +24,17 @@ class MultiSessionTest(unittest.TestCase):
         reg = Registry()
         reg.ingest(claude("SessionStart", 0.0))
         reg.ingest(claude("UserPromptSubmit", 0.1))
-        self.assertEqual(reg.focus(0.1)["display_session"], "claude:A")
+        self.assertEqual(reg.snapshot(0.1)["focus"]["display_session"], "claude:A")
 
         # A second session starting must not cancel the first.
         reg.ingest(codex("SessionStart", 1.0))
         reg.ingest(codex("UserPromptSubmit", 1.1))
         self.assertEqual(reg.sessions[A].state, "thinking")
         self.assertEqual(reg.sessions[B].state, "thinking")
-        self.assertEqual(reg.focus(1.1)["display_session"], "claude:A")
+        self.assertEqual(reg.snapshot(1.1)["focus"]["display_session"], "claude:A")
 
         reg.ingest(codex("PreToolUse", 2.0, tool_name="Bash"))
-        focus = reg.focus(2.0)
+        focus = reg.snapshot(2.0)["focus"]
         self.assertEqual((focus["display_session"], focus["state"], focus["tool_category"]),
                          ("codex:B", "running_tool", "command"))
         self.assertEqual(reg.sessions[A].state, "thinking")
@@ -42,8 +42,8 @@ class MultiSessionTest(unittest.TestCase):
         approval = claude("PermissionRequest", 3.0, tool_name="Write")
         approval.request_id = "r1"
         reg.ingest(approval)
-        self.assertEqual(reg.focus(3.0)["state"], "awaiting_approval")
-        self.assertEqual(reg.focus(3.0)["display_session"], "claude:A")
+        self.assertEqual(reg.snapshot(3.0)["focus"]["state"], "awaiting_approval")
+        self.assertEqual(reg.snapshot(3.0)["focus"]["display_session"], "claude:A")
         reg.approval_resolved(A, "r1", "allow", now=3.5)
         self.assertEqual(reg.sessions[A].state, "running_tool")
 
@@ -52,14 +52,14 @@ class MultiSessionTest(unittest.TestCase):
         self.assertEqual(reg.sessions[B].state, "running_tool")
         self.assertEqual([o["kind"] for o in reg.sessions[A].outcomes], ["done"])
         self.assertEqual(reg.outcomes[-1]["display_session"], "claude:A")
-        self.assertEqual(reg.focus(4.0)["display_session"], "codex:B")
+        self.assertEqual(reg.snapshot(4.0)["focus"]["display_session"], "codex:B")
 
         # B fails on its own; A's earlier completion stays recorded.
         reg.ingest(claude("StopFailure", 5.0, session="C", error="api"))
         reg.ingest(codex("Stop", 5.1))
         kinds = [(o["display_session"], o["kind"]) for o in reg.outcomes]
         self.assertEqual(kinds, [("claude:A", "done"), ("claude:C", "error"), ("codex:B", "done")])
-        self.assertEqual(reg.focus(5.1)["state"], "error")
+        self.assertEqual(reg.snapshot(5.1)["focus"]["state"], "error")
 
 
 if __name__ == "__main__":

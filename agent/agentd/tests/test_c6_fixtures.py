@@ -375,7 +375,7 @@ class C6SchemaTest(unittest.TestCase):
             "severity_text": "INFO", "attributes": {"session.id": "s1", "outcome": "pass"}}) + "\n", encoding="utf-8")
         server.ledger_root = state / "ledger"
         server.sessions = SessionManager(server.broker, lambda *a, **k: None, state, "http://127.0.0.1:48810",
-                                         HOOK, 60)
+                                         HOOK, 60, store=self.db)
         own = OwnSession("codex", "/Users/demo/work/orbit", "整理周报")
         own.state, own.last_line, own.origin = "awaiting_input", "待确认分组", "a" * 32
         server.sessions.sessions[own.session_id] = own

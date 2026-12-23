@@ -1,6 +1,5 @@
-"""Dangerous approvals:judged from the tool and its command or path, for the card's style
-and the server's single-approval rule. Text inside quotes is an argument, except the string a shell runs with -c
-or that eval runs, which is judged as a command."""
+"""Dangerous approvals, judged from the tool and its command or path. Text inside quotes is an argument, except the
+string a shell runs with -c or that eval runs, which is judged as a command."""
 import os
 import posixpath
 import re
@@ -13,7 +12,6 @@ FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit", "fileChange"}
 PUNCTUATION = "();<>|&\n"
 SEPARATING = set(";|&()\n")  # a run of punctuation with one of these ends the command before it
 WRAPPERS = {"command", "env", "nohup", "time", "exec", "xargs", "caffeinate", "timeout", "nice"}
-# options of each wrapper that take the next word as their value; every wrapper's options are skipped
 WRAPPER_VALUED = {"env": {"-u", "--unset", "-C", "--chdir", "-P", "-S", "--split-string"},
                   "timeout": {"-s", "--signal", "-k", "--kill-after"}, "nice": {"-n", "--adjustment"},
                   "caffeinate": {"-t", "-w"}, "exec": {"-a"},
@@ -25,7 +23,6 @@ SHELL_VALUED = {"-o", "+o", "-O", "+O"}  # shell options that take the next word
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 SHELLS = {"sh", "bash", "zsh", "dash", "fish"}
 FETCHERS = {"curl", "wget"}
-# git options before the subcommand that take the next word as their value
 GIT_VALUED = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix"}
 SYSTEM_DIRS = ("/etc/", "/system/", "/usr/", "/bin/", "/sbin/", "/library/", "/private/etc/")  # casefolded
 # a path without a drive is on the drive of the cwd, which may be the system one
@@ -45,32 +42,27 @@ _HOME_ROOT_RE = re.compile(r"^(?:/users/[^/]+|/home/[^/]+|/root|[a-z]:/users/[^/
 _WIN_SYSTEM_RE = re.compile(r"^[a-z]:/programdata/ssh/")
 
 
+def _norm(path):
+    """/ separators, no repeated slashes or dot segments, casefolded as on the default macOS and Windows volumes."""
+    return posixpath.normpath(re.sub(r"/+", "/", path.replace("\\", "/"))).casefold()
+
+
 def secret_path(path):
-    """Whether a path names or lies under an anchored home or system secret directory, in any case, or names an NTFS
-    stream or attribute."""
+    """Whether a path names or lies under a home or system secret directory, in any case, or names an NTFS stream or
+    attribute."""
     alias = name_alias(path)
     if alias is None:
         return True
-    norm = posixpath.normpath(re.sub(r"/+", "/", os.path.expanduser(alias).replace("\\", "/"))).casefold()
-    norm_slash = "/" if norm == "/" else norm + "/"
-    if norm_slash.startswith(_SYSTEM_SECRETS) or _WIN_SYSTEM_RE.match(norm_slash):
+    norm = _norm(os.path.expanduser(alias)) + "/"
+    if norm.startswith(_SYSTEM_SECRETS) or _WIN_SYSTEM_RE.match(norm):
         return True
-    home = posixpath.normpath(re.sub(r"/+", "/", os.path.expanduser("~").replace("\\", "/"))).casefold()
-    if home and home != "/" and norm_slash.startswith(home + "/"):
-        rel = norm_slash[len(home) + 1:]
-        if any(rel.startswith(entry + "/") for entry in _HOME_SECRETS):
-            return True
-    match = _HOME_ROOT_RE.match(norm_slash)
-    if match:
-        rel = norm_slash[match.end():]
-        if any(rel.startswith(entry + "/") for entry in _HOME_SECRETS):
-            return True
-    return False
+    other = _HOME_ROOT_RE.match(norm)
+    return any(norm.startswith(f"{home}{entry}/") for home in (_norm(os.path.expanduser("~")) + "/", other and other[0])
+               if home for entry in _HOME_SECRETS)
 
 
 def classify(tool_name, summary, cwd=None):
-    """{"dangerous", "rule"}; rule names the first rule that matched, None when none did.
-    cwd: where the tool runs; a relative file path is judged there."""
+    """{"dangerous", "rule"}; rule names the first rule that matched. cwd: a relative file path is judged there."""
     rule = None
     if isinstance(summary, str) and summary:
         if tool_name in COMMAND_TOOLS:
@@ -81,7 +73,7 @@ def classify(tool_name, summary, cwd=None):
 
 
 def _parse_heredoc_delim(command, pos):
-    """Parse <<[-] [spaces] delim starting after '<<'; return (delim, strip_tabs, end_pos) or None."""
+    """(delim, strip_tabs, end) of a heredoc whose "<<" ends at pos; None when it is none."""
     n = len(command)
     strip_tabs = False
     if pos < n and command[pos] == "-":
@@ -122,90 +114,56 @@ def _strip_comments_and_heredocs(command):
     in order); None on an unclosed heredoc or a NUL."""
     if HEREDOC in command:
         return None
-    out, bodies = [], []
+    out, bodies, heredocs = [], [], []
     i, n = 0, len(command)
-    quote = None
-    escape = False
-    at_word_start = True
-    heredocs = []
+    quote, escape, at_word_start = None, False, True
     while i < n:
         ch = command[i]
-        if quote == "'":
-            out.append(ch)
-            if ch == "'":
-                quote = None
-            at_word_start = False
-            i += 1
-        elif quote == '"':
-            out.append(ch)
-            if escape:
-                escape = False
-            elif ch == "\\":
-                escape = True
-            elif ch == '"':
-                quote = None
-            at_word_start = False
-            i += 1
-        elif escape:
-            out.append(ch)
-            escape = False
-            at_word_start = False
-            i += 1
-        elif ch == "\\":
-            out.append(ch)
-            escape = True
-            at_word_start = False
-            i += 1
-        elif ch in ("'", '"'):
-            out.append(ch)
-            quote = ch
-            at_word_start = False
-            i += 1
-        elif ch == "#" and at_word_start:
-            while i < n and command[i] != "\n":
-                i += 1
-        elif command.startswith("<<<", i):
-            out.append("<<<")
-            i += 3
-            at_word_start = True
-        elif ch == "<" and i + 1 < n and command[i + 1] == "<":
-            parsed = _parse_heredoc_delim(command, i + 2)
-            if parsed is not None:
-                delim, strip_tabs, end_pos = parsed
+        if quote is None and not escape:
+            if ch == "#" and at_word_start:
+                while i < n and command[i] != "\n":
+                    i += 1
+                continue
+            if command.startswith("<<<", i):
+                out.append("<<<")
+                i += 3
+                at_word_start = True
+                continue
+            if command.startswith("<<", i) and (parsed := _parse_heredoc_delim(command, i + 2)) is not None:
+                delim, strip_tabs, i = parsed
                 heredocs.append((delim, strip_tabs))
                 out.append("<<" + HEREDOC)
-                i = end_pos
                 at_word_start = False
-            else:
-                out.append(ch)
-                i += 1
-                at_word_start = True
+                continue
+        out.append(ch)
+        i += 1
+        plain = quote is None and not escape
+        at_word_start = plain and (ch in " \t\r" or ch in PUNCTUATION)
+        if escape:
+            escape = False
+        elif ch == "\\" and quote != "'":
+            escape = True
+        elif quote is not None:
+            quote = None if ch == quote else quote
+        elif ch in "'\"":
+            quote = ch
         elif ch == "\n":
-            out.append(ch)
-            i += 1
-            at_word_start = True
-            if heredocs:
-                for delim, strip_tabs in heredocs:
-                    closed, body = False, []
-                    while i < n:
-                        nl = command.find("\n", i)
-                        line_end = n if nl == -1 else nl
-                        line = command[i:line_end].rstrip("\r")
-                        if strip_tabs:
-                            line = line.lstrip("\t")
-                        i = n if nl == -1 else nl + 1
-                        if line == delim:
-                            closed = True
-                            break
-                        body.append(line)
-                    if not closed:
-                        return None
-                    bodies.append("\n".join(body))
-                heredocs.clear()
-        else:
-            out.append(ch)
-            at_word_start = ch in " \t\r" or ch in PUNCTUATION
-            i += 1
+            for delim, strip_tabs in heredocs:
+                closed, body = False, []
+                while i < n:
+                    nl = command.find("\n", i)
+                    line = command[i:n if nl == -1 else nl].rstrip("\r")
+                    if strip_tabs:
+                        line = line.lstrip("\t")
+                    i = n if nl == -1 else nl + 1
+                    if line == delim:
+                        closed = True
+                        break
+                    body.append(line)
+                if not closed:
+                    return None
+                bodies.append("\n".join(body))
+            heredocs.clear()
     if heredocs:
         return None
     return "".join(out), bodies
@@ -284,8 +242,8 @@ def _unwrap(words):
 
 
 def _inner(program, args):
-    """The command strings a shell runs with -c, eval, cmd with /c, /k or /r, or PowerShell runs; any of them
-    dangerous makes the command dangerous. OPAQUE when it cannot be read, None when there is none."""
+    """The command strings a shell, eval, cmd or PowerShell runs; any of them dangerous makes the command dangerous.
+    OPAQUE when they cannot be read, None when there is none."""
     if program == "eval":
         return [" ".join(args)]
     if program in SHELLS:
@@ -347,7 +305,6 @@ def _program(program, args):
     if program == "find" and ("-delete" in args or any(
             a in FIND_EXEC and os.path.basename(b) == "rm" for a, b in zip(args, args[1:]))):
         return "find_delete"
-    # Windows command and parameter names in any case; PowerShell accepts -r, -rec ... for -Recurse
     name = program.casefold().removesuffix(".exe")
     folded = [a.casefold() for a in args]
     if name in WIN_DELETERS and any(re.fullmatch(r"(?:/[a-z])+", a) and "/s" in a
@@ -392,8 +349,7 @@ def _path(path, cwd):
     path = re.sub(r"^//[?.]/(unc/)?", lambda m: "//" if m[1] else "", path, flags=re.I)
     if cwd and not path.startswith("/") and not re.match(r"[A-Za-z]:/", path):
         path = cwd.replace("\\", "/") + "/" + path
-    # both separators, no repeated slashes or dot segments, casefolded as on the default macOS and Windows volumes
-    path = posixpath.normpath(re.sub(r"/+", "/", path)).casefold()
+    path = _norm(path)
     if (path + "/").startswith(SYSTEM_DIRS) or _WIN_SYSTEM_DIRS_RE.match(path + "/") or secret_path(path) \
             or posixpath.basename(path) in RC_FILES or "/.git/hooks/" in path or path.endswith("/.git/config"):
         return "sensitive_path"

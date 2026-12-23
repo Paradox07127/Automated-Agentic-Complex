@@ -1,52 +1,36 @@
-"""ToolGateway: one per CharacterAgentController; holds the policy, the effect ledger, the desktop leases and the
-decision reporter."""
+"""ToolGateway: one per CharacterAgentController; its policy, effect ledger, desktop leases and decision reporter."""
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 from tool_gateway.desktop import DesktopLeases
 from tool_gateway.ledger import EffectLedger
 from tool_gateway.policy import POLICY
-from tool_gateway.registry import REGISTRY
 
 
 @dataclass(frozen=True)
 class SessionKey:
-    caller: str
-    run_id: str  # a character run id, or "own:<session_id>"
+    run_id: str
     conversation_id: str | None
 
     @property
     def native_session(self):
-        if self.caller != "character":
-            return self.run_id.removeprefix("own:")
         return "character:" + (self.conversation_id or self.run_id)
-
-
-class ToolSession:
-    """One run's hold on the gateway; leaving it ends the run's hold on its desktop lease."""
-
-    def __init__(self, gateway, key):
-        self.gateway, self.key = gateway, key
-
-    def __enter__(self):
-        self.gateway.desktop.enter(self.key)
-        return self
-
-    def __exit__(self, *exc):
-        self.gateway.desktop.release(self.key.run_id, "run_end")
 
 
 class ToolGateway:
     def __init__(self, run_store, *, computer_control=lambda: None, egress=lambda: None,
                  report=lambda kind, attrs, key: None, user_input=lambda: None):
-        """computer_control() and egress() are read at call time; report is ApprovalBroker.report; user_input: see
-        DesktopLeases."""
+        """computer_control() and egress() are read at call time."""
         self.policy, self.ledger, self.report = POLICY, EffectLedger(run_store), report
-        self.registry = REGISTRY
         self.desktop = DesktopLeases(computer_control, egress, report, user_input=user_input)
 
+    @contextmanager
     def session(self, key):
-        return ToolSession(self, key)
+        self.desktop.enter(key)
+        try:
+            yield
+        finally:
+            self.desktop.release(key.run_id, "run_end")
 
     def verdict(self, run_id, tool, verdict):
-        self.report("tool.verdict", {"tool": tool, "method": verdict.method, "dangerous": verdict.dangerous,
-                                     "rule": verdict.rule, "reason": verdict.reason}, run_id)
+        self.report("tool.verdict", verdict.attrs(tool), run_id)

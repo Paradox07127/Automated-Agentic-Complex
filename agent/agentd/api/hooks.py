@@ -7,7 +7,6 @@ import time
 from infra import plugins
 from sessions.events import approval_targets
 from sessions.own import CLAUDE_ASK
-from tool_gateway.policy import POLICY
 
 DENY_MESSAGE = "Denied on the desktop character approval card."
 # decide() refusals that a different request body could fix: 400 rather than 409
@@ -52,7 +51,7 @@ class HooksMixin:
         self.server.hook_seen[path.rsplit("/", 1)[1]] = time.time()
         if registry.is_replay(event):
             return self.json(200, {})
-        if POLICY.hook(event.kind).method != 'card':
+        if event.kind != 'permission_request':
             # The session logs give the user's own sessions; only a session this app runs reports through its hooks.
             if self.server.own_session(event):
                 self.server.observe_agent_event(event, body)

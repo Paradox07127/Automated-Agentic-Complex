@@ -94,7 +94,7 @@ class _LocalServers(unittest.TestCase):
 
 class NetGuardFetchTests(_LocalServers):
     def test_redirect_to_loopback_is_refused_before_connecting(self):
-        self.assertEqual(self._code(self.base + "/to-loopback"), "url_blocked")
+        self.assertEqual(self._code(self.base + "/to-loopback"), "redirected")
         self.assertEqual(self.public.hits, ["/to-loopback"])
         self.assertEqual(self.secret.hits, [])
 

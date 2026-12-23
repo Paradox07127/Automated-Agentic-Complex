@@ -10,6 +10,7 @@ from unittest.mock import Mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from infra.store import open_store  # noqa: E402
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from tool_gateway.computer_use import SERVER_NAME  # noqa: E402
 from sessions.own import SessionRun  # noqa: E402
@@ -27,6 +28,7 @@ class OwnApprovalPolicyTest(unittest.TestCase):
         self.native.reply = lambda request: {"id": request["id"], "result": self.status}
         self.broker = ApprovalBroker()
         self.manager = SessionManager(self.broker, lambda *_: None, Path(self.tmp.name), "http://localhost", "hook", 30,
+                                      store=open_store(Path(self.tmp.name) / "own.sqlite"),
                                       computer_control=self.native.config)
         self.session = OwnSession("codex", self.tmp.name, "desktop task", "workspace_write")
         self.session.native_id = "thread-1"
@@ -41,6 +43,7 @@ class OwnApprovalPolicyTest(unittest.TestCase):
 
     def tearDown(self):
         self.manager.close()
+        self.manager.store.close()
         self.native.close()
         self.tmp.cleanup()
 

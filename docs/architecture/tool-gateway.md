@@ -7,11 +7,11 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | 模块 | 内容 |
 |---|---|
 | [policy.py](../../agent/agentd/tool_gateway/policy.py) | `ApprovalPolicy`（单例 `POLICY`）、`Verdict`、`WINDOWS`；唯一调用 `danger.classify` 的模块 |
-| [registry.py](../../agent/agentd/tool_gateway/registry.py) | `ToolSpec`、`BUILTIN`（每个内置工具的元数据）、`ToolRegistry.offer()`、`mcp_tools()` |
+| [registry.py](../../agent/agentd/tool_gateway/registry.py) | `ToolSpec`、`BUILTIN`（每个内置工具的族与模式）、`EFFECT_TOOLS`、`offer()` |
 | [ledger.py](../../agent/agentd/tool_gateway/ledger.py) | `EffectLedger`：`runs.sqlite`（`infra.paths.runs_db()`）里 `character_effects` 表的记账入口：效果只经它准备和结清 |
-| [desktop.py](../../agent/agentd/tool_gateway/desktop.py) | `DesktopLeases`（角色 run 的桌面租约）；own 会话用的 `release_session` / `status` / `session_client`；唯一构造 `ComputerControlClient` 的地方 |
+| [desktop.py](../../agent/agentd/tool_gateway/desktop.py) | `DesktopLeases`（角色 run 的桌面租约）；own 会话用的 `release_session` / `status`；唯一构造 `ComputerControlClient` 的地方 |
 | [computer_toolset.py](../../agent/agentd/tool_gateway/computer_toolset.py) | `available()`、`run_desktop_task()`：`desktop_task` 在 `computer` 路由内核上开的一次受限子运行，动作经过同一租约；不使用 CLI 自带 computer-use |
-| [gateway.py](../../agent/agentd/tool_gateway/gateway.py) | `ToolGateway`（每个 `CharacterAgentController` 一个，即 `self.tools`）、`ToolSession`、`SessionKey` |
+| [gateway.py](../../agent/agentd/tool_gateway/gateway.py) | `ToolGateway`（每个 `CharacterAgentController` 一个，即 `self.tools`）、`SessionKey` |
 
 规则本身（危险命令、路径）在 [danger.py](../../agent/agentd/sessions/danger.py)；两个呈现者保持各自的位置：broker 卡片（[approvals.py](../../agent/agentd/sessions/approvals.py)）、逐次审批收件箱（[interactions.py](../../agent/agentd/character_agent/services/interactions.py)，网页卡片 [ApprovalCard.tsx](../../web/src/features/approval/ApprovalCard.tsx)）。
 
@@ -23,13 +23,13 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | Codex 命令 / 文件改动审批 | `own.py` `ask` → `broker.open` | `POLICY.card` | `card` | broker 卡片 | `approval.*`、`tool.verdict` |
 | 派活（dispatch） | `sessions/dispatch.py` → `broker.open(kind="dispatch")` | 直接读 `policy.WINDOWS["dispatch"]`；提示词不判危险 | `card` | broker 卡片 | `dispatch.*` |
 | Codex 的 `desktop_act` 审批表单（own 会话） | `own.py` 的 `mcpServer/elicitation/request` | `POLICY.desktop_elicitation` | `native_panel`, `card` | Companion 报告电脑操作已开启时直接接受、由 Companion 把关；否则 broker 卡片 | `tool.verdict` |
-| 角色的 `desktop_*` | `integration.py` 的原生处理 → `tools.desktop.call` | `POLICY.desktop("character", name)` | `none`, `native_panel` | Companion 执行端 | `tool.verdict`、`desktop.lease_*`；`desktop_act` / `desktop_task` 进账本 |
+| 角色的 `desktop_*` | `integration.py` 的原生处理 → `tools.desktop.call` | `POLICY.desktop(name)` | `none`, `native_panel` | Companion 执行端 | `tool.verdict`、`desktop.lease_*`；`desktop_act` / `desktop_task` 进账本 |
 | 角色的 `schedule_update`（启用、停用、修改、删除、立即运行计划任务） | `orchestration.py` `OrchestrationTurn._schedule_update` → `interactions.approve(single_only=True)` | 无；每次调用都发卡，不给「本对话都允许」 | `card` | 逐次审批收件箱 | 收件箱条目 |
 | 角色的 `settings_update`（主动陪伴与免打扰时段、静音的主动类型、暂停观察、回复语言；凭据、内核、隐私黑名单和文件夹范围不在其中） | `orchestration.py` `OrchestrationTurn._settings_update` → `interactions.approve(single_only=True)` | 无；每次调用都发卡，不给「本对话都允许」 | `card` | 逐次审批收件箱 | 收件箱条目 |
 | 内核自带工具（含用户自己的 MCP 服务）的审批 | 内核 runner 的权限请求 → `integration.py` `_harness_permission` → `interactions.approve` | 无；Pi 自带工具只在「派发任务与定时任务」（`personal_agent`）开着时进对话，此时开审批则 `bash`、`powershell`、`write`、`edit` 和每个 `mcp__*` 调用都发请求，codex、claude、acp 按各自 CLI 的请求 | `exact_call` | 逐次审批收件箱 | 收件箱条目 |
 | own 会话的 `desktop_*`（MCP facade） | `tools/computer_use_mcp.py` | 无；Companion 决定 | `native_panel` | Companion 执行端 | — |
-| 角色的其它内置工具 | `runtime.py` → `tools.registry.offer(mode, ...)` | 无；传入的定义都提供，调用时按模式拒绝（`tool_not_allowed_in_mode`）；记忆、编排、提问工具只在有对应会话的 run 里传入 | `none`, `run_actions`, `scope` | 无 | 无 |
-| 角色的 `web_search`、`web_fetch` | `runtime.py` → `tool_gateway/web.py` `WebTurn.call` → `interactions.approved` | `POLICY.web`；搜索不发卡，抓取在一次 run 里每个新主机发一次卡（`single_only`），不跟往别的主机的跳转 | `none`, `card` | 逐次审批收件箱 | `tool.verdict`、收件箱条目 |
+| 角色的其它内置工具 | `runtime.py` → `registry.offer(mode, ...)` | 无；传入的定义都提供，调用时按模式拒绝（`tool_not_allowed_in_mode`）；记忆、编排、提问工具只在有对应会话的 run 里传入 | `none`, `run_actions`, `scope` | 无 | 无 |
+| 角色的 `web_search`、`web_fetch` | `runtime.py` → `tool_gateway/web.py` `WebTurn.call` → `interactions.approved` | `POLICY.web`；搜索不发卡，抓取在一次 run 里每个新主机发一次卡，不跟往别的主机的跳转 | `none`, `card` | 逐次审批收件箱 | `tool.verdict`、收件箱条目 |
 | 任务验证命令 | `sessions/tasks.py` `check_verify` | `POLICY.verify_command` | `none` | 无 | 无 |
 
 `tool.verdict` 字段为 `tool, method, dangerous, rule, reason`，经 `ApprovalBroker.report` 进决策 trace（格式见 [trace_format.py](../../agent/agentd/traces/trace_format.py)）；角色路径以 run id 为键，own 会话以 session id 为键。
@@ -41,7 +41,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | `none` | 不经授权：只读工具、撤销自身授权的工具 | 无 | 本次调用 |
 | `run_actions` | 由 run 的模式决定能否调用（`actions` 是前台 text/voice 且记入记忆的 run）；其它模式调用时返回 `tool_not_allowed_in_mode` | 无 | 本次 run |
 | `scope` | 限定在 run 的 `scope_id` 工作区内 | 无 | 本次 run |
-| `card` | broker 卡片；危险时 `single_only`，不给「本会话都允许」 | hook 卡片为 `hook_timeout - margin`（默认 55 s）；派活为 `dispatch` | 本次调用，或用户选的会话范围 |
+| `card` | broker 卡片；危险时不给「本会话都允许」 | hook 卡片为 `hook_timeout - margin`（默认 55 s）；派活为 `dispatch` | 本次调用，或用户选的会话范围 |
 | `native_panel` | 由 Companion 执行端把关：插件开着就允许，不逐窗口授权；agentd 只命名方法 | 无 | 本次调用 |
 | `exact_call` | 内核的一次工具调用一张逐次审批卡 | `exact_call` | 本次调用 |
 
@@ -71,7 +71,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 
 | 原因 | 原生调用 | 谁发起 |
 |---|---|---|
-| `run_end` | `desktop_release` | 角色 run 结束（`ToolSession` 退出）；有对话时只启动 `IDLE_RELEASE` 计时；使用过 `desktop_task` 的 run、以及本 run 里被用户停止（收到 `stopped`）的租约立即释放 |
+| `run_end` | `desktop_release` | 角色 run 结束（`ToolGateway.session()` 退出）；有对话时只启动 `IDLE_RELEASE` 计时；使用过 `desktop_task` 的 run、以及本 run 里被用户停止（收到 `stopped`）的租约立即释放 |
 | `conversation_idle` | `desktop_release` | 对话最后一个 run 结束满 `IDLE_RELEASE` |
 | `conversation_switch` | `desktop_release` | 另一个对话的 run 开始 |
 | `shutdown` | `desktop_release` | agentd 关闭 |
@@ -89,7 +89,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 - 最后一个 run 结束后再过 `IDLE_RELEASE` 释放；期间同一对话有新 run 开始则取消计时。另一个对话的 run 开始时立即释放旧对话的租约。
 - 取消（上表的 `desktop_cancel` 原因）立即撤销，不等计时。
 - 新租约最多等 `ACQUIRE_WAIT` 让仍在进行的释放完成，避免同一会话迟到的释放作废下一个 run 的观察。
-- 普通桌面工具的结果里的文字经出口过滤，嵌套的图像字段被丢弃。`desktop_observe` 的结果交给模型时是一段文字（`computer_use.observation_text`，见下文「观察与动作」），带图（`include_image`）时再加一个 PNG 图像块；其它结果顶层带图时，返回一段 JSON 文字加一个图像块（`computer_use.mcp_result`），图不进提示词文字。`desktop_task` 的内部 `computer_call` 通过同一租约拿到完整结果（含 `elements`）并传递图片，图片只留内存，不进 trace。
+- 普通桌面工具的结果里的文字经出口过滤，嵌套的图像字段被丢弃。`desktop_observe` 的结果交给模型时是一段文字（`computer_use.observation_text`，见下文「观察与动作」），带图（`include_image`）时再加一个 PNG 图像块；其它结果顶层带图时，返回一段 JSON 文字加一个图像块（`computer_use.mcp_result`），图不进提示词文字。`desktop_task` 内部带 `timeout` 的 `desktop.call` 通过同一租约拿到完整结果（含 `elements`）并传递图片，图片只留内存，不进 trace。
 - `desktop_live` 仅在用户已开始协作且视图空闲时提供给普通前台对话。工具不接收模型改写的指令，用户在协作面板确认本轮消息后才进入实时请求流程。换窗、结束协作或开始新的协作请求会撤销旧确认。与同轮普通桌面执行互斥。
 - `desktop_task` 的 `act` 需要桥报告电脑操作开启。Pi 根据会话模型的实际输入类型提供截图能力，纯文本模型可用 `desktop_observe` 刷新控件树并按编号操作。Codex 和 Claude 支持图像工具结果，ACP 的探测结果须含 `promptCapabilities.image`。内核启动前子运行自己读一次窗口（带名字的文字树，不要图；带 `fresh`，主回合刚读过同一窗口时也是整棵树），放在第一条消息里目标之后的 `<window>` 中；这次读就是最新快照，不计步，所以第一步可以直接按 `element_id` 动手。截图也读名字（`include_text`），和动作后稳定的那次读法一致；在 `x`、`y` 上的动作之前须有截图，否则返回 `screenshot_required`。「附带截图」关着时 `screenshot` 回控件树和一句说明（`computer_use.SCREENSHOTS_OFF`），`x`、`y` 上的动作返回 `element_required`。每个动作把外壳返回的稳定后的窗口（差异文字树，见下文「观察与动作」）交给模型，它就是最新快照，下一个动作直接用它，不再多调一次观察；要看图时模型自己再截图。动作返回 `user_acted` 时模型拿到的是重新读到的窗口，提示词要它对照目标：用户已经做了这一步就继续，偏离了或看不出来就结束并用一句话问用户；连续 `USER_ACTED_MAX`（3）次就以 `user_acted` 结束。除 done 外每次调用计一步，默认与上限都是 30 步（`max_actions`），整个任务最多 180 秒。主机拒绝时立即结束，不等待或重试。截图图片只在内存里交给内核，每次调用记一条 `desktop.task_member` 事件，只有成员名、步数和结果码（`{member, count, code}`）。
 - `desktop_task` 带 `mode`：`act`（默认，上面那样替用户动手）或 `guide`（教用户做）。`available()` 返回此刻可用的方式：`act` 要上面的条件，`guide` 只要桥报告 `reading`（屏幕识读或电脑操作开着），不要求内核能看图。只有 `guide` 可用时工具定义的 `mode` 只列 `guide` 且必填。`guide` 子运行只提供 desktop_observe（只要文字树、不要图）、desktop_show（框出最新快照的一行并写一句，最多 40 字）、desktop_wait_user、done，没有任何动手工具；它也先读一次窗口放进第一条消息，第一步就可以 desktop_show，不会因为还没观察而白费调用；之后用最近一次 desktop_wait_user 带回的树，只在要重读时才 desktop_observe；步数和时间上限同上；结束时 `guide.clear("guide_end")` 收起标注。用户发起新一轮时（`say`；她自己开口的回合不算），正在跑的 `desktop_task`（两种方式）所在的 run 被 `DesktopLeases.end_tasks` 停止：`desktop_wait_user` 立即返回 `stopped`，之后的框和动作都返回 `stopped`，子运行随之结束并收起标注；新的一轮照常开始。
@@ -113,7 +113,7 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 
 ## 注册表
 
-`BUILTIN` 给每个内置工具一条 `ToolSpec`；schema 仍在各自模块里。`ToolRegistry.offer(mode, definitions)` 保留所有已注册的定义，不随模式变化；未注册的名字被丢弃（默认拒绝）。该模式不允许的工具在 `runtime.py` 的 `call()` 里返回 `tool_not_allowed_in_mode`。own 会话的 MCP facade 用 `mcp_tools("own_session")` 列出工具。
+`BUILTIN` 给每个内置工具一条 `ToolSpec`；schema 仍在各自模块里。`offer(mode, definitions)` 保留所有已注册的定义，不随模式变化；未注册的名字被丢弃（默认拒绝）。该模式不允许的工具在 `runtime.py` 的 `call()` 里返回 `tool_not_allowed_in_mode`。own 会话的 MCP facade 列出 `computer_use.TOOLS`。
 
 | 族 | 工具 | 方法 | 调用者 | 模式 |
 |---|---|---|---|---|
@@ -128,7 +128,7 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 | `interaction` | `ask_user` | `none` | `character`, `character_background` | `actions`, `background` |
 | `web` | `web_search`, `web_fetch` | `none`, `card` | `character`, `character_background` | `actions`, `read_only`, `background` |
 
-`desktop_task` 只提供给 `character`，不会进入 own 会话的 MCP 工具清单。`desktop_act`、`desktop_task` 带 `receipt`；循环结束并不确认 UI 效果，`desktop_task` 的聚合回执保留为 `unverifiable`。
+`desktop_task` 只提供给 `character`，不会进入 own 会话的 MCP 工具清单。`desktop_act`、`desktop_task`（`EFFECT_TOOLS`）进账本；循环结束并不确认 UI 效果，`desktop_task` 的聚合回执保留为 `unverifiable`。
 
 ## 电脑操作
 

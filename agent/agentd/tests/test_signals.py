@@ -21,7 +21,7 @@ class SignalsTest(unittest.TestCase):
     def setUp(self):
         self.now, self.posts = T0, []
         self.gate = Gate(enabled=True)
-        self.registry = Registry(clock=lambda: self.now, coalesce=0)
+        self.registry = Registry(clock=lambda: self.now)
         self.signals = Signals(self.gate, NS(post=lambda data: self.posts.append(data), log=NO_LOG), self.registry,
                                semantic=NO_SEMANTIC, egress=EgressPolicy(), sessions=NS(own_id=lambda sid: sid), presence=lambda: 'present',
                                allowed=lambda row: True, pending=lambda: [],

@@ -1,7 +1,6 @@
-"""Persistent task ledger: one row per dispatched task and an event per state change, so a restart can explain it."""
+"""Task ledger: one row per dispatched task and an event per state change, so a restart can explain it."""
 import hashlib
 import json
-import logging
 import shlex
 import subprocess
 import threading
@@ -11,8 +10,6 @@ from infra.platform import command_line, new_group_options, release_group, signa
 from sessions import git_state
 from sessions.own import child_env
 from tool_gateway.policy import POLICY, READ_ONLY_PRESETS
-
-log = logging.getLogger(__name__)
 
 TRANSITIONS = {
     "proposed": ("approved", "denied", "expired", "cancelled"),
@@ -35,7 +32,7 @@ SELECT = f"SELECT {', '.join(COLUMNS)} FROM tasks"
 
 
 def check_verify(mode, cmd):
-    """The verify command as stored, None when there is none; raises ValueError("invalid_verify_cmd")."""
+    """The verify command as stored; raises ValueError("invalid_verify_cmd")."""
     if not cmd:
         return None
     cmd = cmd.strip()
@@ -49,15 +46,12 @@ def check_verify(mode, cmd):
 
 
 def delivery_id(task_id):
-    """The id of what a coding task returned; its verify result keeps it and a user review records it."""
     return "delivery-" + hashlib.sha256(("task:" + task_id).encode()).hexdigest()[:32]
 
 
 def run_verify(argv, cwd, timeout):
-    """(exit code, the last TAIL_BYTES of stdout and stderr); raises subprocess.TimeoutExpired carrying that tail.
-
-    No stdin, and its own process group: what the verifier starts ends with it, or at the timeout. A read_only
-    preset runs as hardened git."""
+    """(exit code, the last TAIL_BYTES of stdout and stderr); raises subprocess.TimeoutExpired carrying that tail. What
+    the verifier starts ends with it, or at the timeout."""
     preset = READ_ONLY_PRESETS.get(argv if isinstance(argv, str) else shlex.join(argv))  # Windows keeps the string
     if preset is not None:
         done = git_state.run(cwd, preset, timeout)
@@ -122,24 +116,14 @@ class TaskLedger:
     def __init__(self, db, lock=None, clock=time.time):
         self.db, self.clock = db, clock
         self.lock = threading.Lock() if lock is None else lock
-        self.on_change = None
+        self.on_change = lambda task: None
 
-    def _notify(self, task):
-        if self.on_change is not None and task is not None:
-            try:
-                self.on_change(task)
-            except Exception:  # the row is written; a failed notice must not fail the caller's transition
-                log.exception("task %s change notice failed", task["task_id"])
-
-    def _event(self, task_id, kind, at, attrs):
-        _event(self.db, task_id, kind, at, attrs)
 
     def _get(self, task_id):
         return _row(self.db.execute(f"{SELECT} WHERE task_id = ?", (task_id,)).fetchone())
 
-    def create(self, task_id, target, cwd, title, mode, verify_cmd=None, now=None, requested_by=None):
-        """A proposed task; the existing row when task_id is already there. verify_cmd: as check_verify returned it."""
-        now = self.clock() if now is None else now
+    def create(self, task_id, target, cwd, title, mode, verify_cmd=None, requested_by=None):
+        now = self.clock()
         with self.lock:
             existing = self._get(task_id)
             if existing is not None:
@@ -148,14 +132,14 @@ class TaskLedger:
                             " updated_at, requested_by) VALUES (?, ?, ?, ?, ?, 'proposed', ?, ?, ?, ?)",
                             (task_id, target, cwd, title, mode, verify_cmd, now, now,
                              json.dumps(requested_by, ensure_ascii=False) if requested_by is not None else None))
-            self._event(task_id, "proposed", now, None)
+            _event(self.db, task_id, "proposed", now, None)
             self.db.commit()
             created = self._get(task_id)
-        self._notify(created)
+        self.on_change(created)
         return created
 
-    def transition(self, task_id, state, now=None, **attrs):
-        now = self.clock() if now is None else now
+    def transition(self, task_id, state, **attrs):
+        now = self.clock()
         with self.lock:
             task = self._get(task_id)
             if task is None:
@@ -171,44 +155,42 @@ class TaskLedger:
                 sets.append("result_json = ?")
                 args.append(json.dumps(attrs["result"], ensure_ascii=False))
             self.db.execute(f"UPDATE tasks SET {', '.join(sets)} WHERE task_id = ?", (*args, task_id))
-            self._event(task_id, state, now, attrs)
+            _event(self.db, task_id, state, now, attrs)
             self.db.commit()
             updated = self._get(task_id)
-        self._notify(updated)
+        self.on_change(updated)
         return updated
 
-    def verify(self, task_id, runner=None, now=None):
-        """Run a returned task's verify command in its cwd; its exit code decides succeeded or failed."""
-        task = self.transition(task_id, "verifying", now=now)
+    def verify(self, task_id):
+        task = self.transition(task_id, "verifying")
         delivery = {"delivery_id": delivery_id(task_id)}
         if task["verify_cmd"] is None:
             # verify_rejected when the mode allowed on the card stripped the proposed verifier
             result = {"exit_code": None, "output_tail": None, **delivery,
                       "reason": (task["result"] or {}).get("reason", "no_verify_cmd")}
-            return self.transition(task_id, "needs_review", now=now, result=result)
+            return self.transition(task_id, "needs_review", result=result)
         try:
-            code, output = (runner or run_verify)(command_line(task["verify_cmd"]), task["cwd"], VERIFY_TIMEOUT)
+            code, output = run_verify(command_line(task["verify_cmd"]), task["cwd"], VERIFY_TIMEOUT)
         except subprocess.TimeoutExpired as timeout:
             output = (timeout.stdout or b"") + (timeout.stderr or b"")
             result = {"exit_code": None, "output_tail": _tail(output), "reason": "timeout", **delivery}
-            return self.transition(task_id, "failed", now=now, result=result)
+            return self.transition(task_id, "failed", result=result)
         except (OSError, ValueError) as error:  # the program is missing or cannot run in cwd; a row stored unsplittable
             result = {"exit_code": None, "output_tail": str(error)[-TAIL_BYTES:], "reason": "not_started", **delivery}
-            return self.transition(task_id, "failed", now=now, result=result)
+            return self.transition(task_id, "failed", result=result)
         result = {"exit_code": code, "output_tail": _tail(output), "reason": None, **delivery}
-        return self.transition(task_id, "succeeded" if code == 0 else "failed", now=now, result=result)
+        return self.transition(task_id, "succeeded" if code == 0 else "failed", result=result)
 
-    def recover(self, now=None):
-        """At startup: tasks a restart cut off end as expired or interrupted; [(task_id, new state)]."""
+    def recover(self):
         with self.lock:
             rows = self.db.execute(f"SELECT task_id, state FROM tasks WHERE state IN ({', '.join('?' * len(RESTART))})",
                                    tuple(RESTART)).fetchall()
-        return [(task_id, self.transition(task_id, RESTART[state], now=now, reason="restart")["state"])
+        return [(task_id, self.transition(task_id, RESTART[state], reason="restart")["state"])
                 for task_id, state in rows]
 
-    def resume_character(self, task_id, *, now=None):
+    def resume_character(self, task_id):
         """An explicit user continuation starts a new character attempt, retaining task identity."""
-        now = self.clock() if now is None else now
+        now = self.clock()
         with self.lock:
             task = self._get(task_id)
             if task is None or task["target"] != "character":
@@ -219,11 +201,11 @@ class TaskLedger:
                 raise ValueError("task_not_resumable")
             # Resumed and running in one commit: a stored approved would expire at the next start.
             self.db.execute("UPDATE tasks SET state='running',updated_at=?,result_json=NULL WHERE task_id=?", (now, task_id))
-            self._event(task_id, "resumed", now, {"previous_state": task["state"]})
-            self._event(task_id, "running", now, None)
+            _event(self.db, task_id, "resumed", now, {"previous_state": task["state"]})
+            _event(self.db, task_id, "running", now, None)
             self.db.commit()
             resumed = self._get(task_id)
-        self._notify(resumed)
+        self.on_change(resumed)
         return resumed
 
     def get(self, task_id):

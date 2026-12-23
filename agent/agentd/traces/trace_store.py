@@ -1,6 +1,8 @@
 """T1 trace events in the shared store: agentd's own, those posted by Companion and Avatar."""
+from contextlib import contextmanager
 import contextvars
 from datetime import datetime, timedelta
+from functools import partial
 import gzip
 import json
 import logging
@@ -24,11 +26,11 @@ TURN_TRACE = contextvars.ContextVar("turn_trace", default=None)
 BATCH_MAX = 200
 PAGE_MAX = 200
 REMOTE_PRODUCERS = ("companion", "avatar")
-# What Companion and Avatar may post (POST /trace/events); every other kind is agentd's own.
+# What they may post (POST /trace/events); every other kind is agentd's own.
 REMOTE_KINDS = frozenset({"playback.started", "playback.ended", "playback.interrupted", "playback.buffering",
                           "playback.resumed", "playback.degraded", "motion.started", "motion.ended", "ui.submitted",
                           "ui.ack", "ui.first_text", "trace.dropped"})
-# the motion lane's inputs, kept past the daily cap so trace_events shows what Spatial decided from
+# the motion lane's inputs
 REPLAY_INPUTS = frozenset({"spatial.began", "situation.observed", "motion.chooser", "motion.intent", "motion.input",
                            "motion.prefs", "motion.return", "motion.panel", "user.typing",
                            "behavior.switches", "behavior.capabilities", "behavior.cancel_all", "interaction.preset",
@@ -36,17 +38,19 @@ REPLAY_INPUTS = frozenset({"spatial.began", "situation.observed", "motion.choose
 LOCAL_PRODUCERS = ("agentd", "tts")  # tts: the speech relay's lines, written by agentd
 PURGE_EVERY = 3600
 HOT = 30 * 86400  # seconds an event stays in trace_events before it moves to the cold archive, while history is kept
-# The motion lane's kinds only a diagnosis reads (the daily brief reads none of them), and their shorter HOT.
 DIAG_KINDS = ("body.state", "motion.chosen", "motion.input", "motion.intent", "motion.state")
 DIAG_HOT = 7 * 86400
 FORGET_CHUNK = 500  # turn_ids per query, under SQLite's bound-parameter limit
 ARCHIVE_CHUNK = 500  # ids per query of an archive pass, each its own short hold of the store's lock
+# Events of a day stored per lane (motion.* and the rest) before only the kept ones are.
+DAILY_CAP = 50000
+DROPPED_EVERY = 1000  # dropped events per trace.dropped
 # Stored even past the daily cap, besides ENDS and any status other than ok.
 KEPT_KINDS = {"input.received", "gate.decided", "judge.decided", "behavior.ticked", "behavior.receipt", "egress.checked", "trace.dropped",
               "proactive.feedback", "signal.changed", "stage.changed", "director.level", "behavior.dispatched",
               "pause.changed", "meeting.changed", "glance", *REPLAY_INPUTS}
 KEPT_PREFIXES = ("dispatch.", "approval.", "cancel.")
-# The kinds stored past the cap take none of it; by kind only, so the count reads the (day, kind) index alone.
+# The kinds stored past the cap; by kind only, so the count reads the (day, kind) index alone.
 _UNCAPPED_KINDS = sorted({*KEPT_KINDS, *ENDS})
 _UNCAPPED = " OR ".join([f"kind IN ({', '.join('?' * len(_UNCAPPED_KINDS))})",
                          *["(kind >= ? AND kind < ?)"] * len(KEPT_PREFIXES)])
@@ -80,7 +84,6 @@ def _kept(event):
 
 
 def _heads(value, leaf):
-    """value with each {len, head} text summary in it replaced by leaf(len)."""
     if isinstance(value, dict):
         if set(value) == {"len", "head"}:
             return leaf(value["len"])
@@ -90,20 +93,24 @@ def _heads(value, leaf):
     return value
 
 
-def _without_heads(attrs):
-    return _heads(attrs, lambda length: {"len": length})
+def _event(raw, text, with_text):
+    event = json.loads(raw)
+    if not with_text:
+        event["attrs"] = _heads(event["attrs"], lambda length: {"len": length})
+    elif text is not None:
+        event["text"] = json.loads(text)
+    return event
 
 
 def _forgotten(raw):
-    """A stored event's JSON with every head blanked; its text column goes to NULL beside it."""
     event = json.loads(raw)
     event["attrs"] = _heads(event["attrs"], lambda length: {"len": length, "head": ""})
     return json.dumps(event, ensure_ascii=False)
 
 
 def forget_text(db, turn_ids):
-    """Strip trace text in the caller's transaction, retaining the event structure. The caller runs
-    forget_archived after it releases the store's lock."""
+    """Strips trace text in the caller's transaction, keeping the events. The caller runs forget_archived after it
+    releases the store's lock."""
     turn_ids, changed = list(turn_ids), 0
     for start in range(0, len(turn_ids), FORGET_CHUNK):
         chunk = turn_ids[start:start + FORGET_CHUNK]
@@ -116,38 +123,40 @@ def forget_text(db, turn_ids):
 
 
 def forget_archived(db, turn_ids):
-    """forget_text on the archived rows of turn_ids, after any archive pass that read their rows before forget_text."""
     turn_ids = set(turn_ids)
     with _archive_lock:
         folder = archive_dir(db)
         for file in sorted(folder.glob("*.jsonl.gz")) if folder else ():
-            temp = file.with_name(file.name + ".tmp")
             try:
-                rows, unread = _read_archive(file)
+                rows, unread = read_archive(file)
                 hit = [row for row in rows if row["turn_id"] in turn_ids]
                 for row in hit:
                     row["event"], row["text"] = _forgotten(row["event"]), None
                 if hit or unread:
                     # Unreadable bytes are left out: they cannot be shown to hold none of these turns' words.
-                    with gzip.open(temp, "wt", encoding="utf-8") as stream:
-                        stream.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
-                    os.replace(temp, file)
+                    _rewrite(file, rows)
             except OSError as e:
-                # A file that cannot be read or rewritten goes whole, as its unreadable bytes would.
-                # A removal that fails too reaches the caller, so a conversation deletion stays pending and is retried.
+                # A file that cannot be read or rewritten goes whole. A removal that fails too reaches the caller, so a
+                # conversation deletion stays pending and is retried.
                 LOG.warning("trace archive %s unreadable or not rewritable, removed: %s", file.name, e)
                 file.unlink(missing_ok=True)
-                temp.unlink(missing_ok=True)
+                file.with_name(file.name + ".tmp").unlink(missing_ok=True)
+
+
+def _write_rows(stream, rows):
+    with gzip.open(stream, "wt", encoding="utf-8") as text:
+        text.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
+
+
+def _rewrite(file, rows):
+    temp = file.with_name(file.name + ".tmp")
+    _write_rows(temp, rows)
+    os.replace(temp, file)
 
 
 def read_archive(file):
-    """The rows of one <day>.jsonl.gz, each event once, oldest stored first."""
-    return _read_archive(file)[0]
-
-
-def _read_archive(file):
-    """(read_archive's rows, the bytes of each gzip member that could not be read). Each archive pass appends a member;
-    one cut short by a kill is logged and skipped, and the members after it are read."""
+    """(the rows of one <day>.jsonl.gz, each event once, oldest stored first; the bytes that could not be read). Each
+    archive pass appends a gzip member; one cut short by a kill is skipped, and the members after it are read."""
     data, pos, rows, unread = file.read_bytes(), 0, {}, []
     while pos < len(data):
         stream = zlib.decompressobj(wbits=31)
@@ -166,25 +175,17 @@ def _read_archive(file):
         pos = len(data) - len(stream.unused_data)
         for row in member:
             rows.setdefault(row["event_id"], row)  # a pass retried before its deletes appends its rows again
-    # stable: rows stored at the same time keep the order they were archived in
     return sorted(rows.values(), key=lambda row: row["stored_at"]), unread
 
 
 def archive_dir(db):
-    """The cold archive beside the store: one <day>.jsonl.gz of trace_events rows per day; None for a store in memory."""
+    """The cold archive beside the store, one <day>.jsonl.gz per day; None for a store in memory."""
     path = path_of(db)
     return Path(path).parent / "trace-archive" if path else None
 
 
-def _drop_archive(db):
-    folder = archive_dir(db)
-    if folder and folder.exists():
-        shutil.rmtree(folder)
-
-
 def _trim_archive(db, oldest):
-    """Removes the archived rows stored before oldest: the files of earlier days whole, and from that day's file those
-    rows and any bytes that do not read. The caller holds _archive_lock."""
+    """The caller holds _archive_lock."""
     folder = archive_dir(db)
     if not (folder and folder.exists()):
         return
@@ -193,51 +194,49 @@ def _trim_archive(db, oldest):
         if file.name[:10] < first:
             file.unlink()
         elif file.name == f"{first}.jsonl.gz":
-            rows, unread = _read_archive(file)
+            rows, unread = read_archive(file)
             kept = [row for row in rows if row["stored_at"] >= oldest]
             if not kept:
                 file.unlink()
             elif len(kept) < len(rows) or unread:
-                temp = file.with_name(file.name + ".tmp")
-                with gzip.open(temp, "wt", encoding="utf-8") as stream:
-                    stream.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in kept)
-                os.replace(temp, file)
-
-
-def _event(row, with_text):
-    event = json.loads(row[0])
-    if with_text and row[1] is not None:
-        event["text"] = json.loads(row[1])
-    return event
+                _rewrite(file, kept)
 
 
 class TraceStore:
-    def __init__(self, db, producer_epoch, lock=None, clock=time.time, mono=time.monotonic, daily_cap=50000,
-                 dropped_every=1000, retention=lambda: None):
+    def __init__(self, db, producer_epoch, lock=None, clock=time.time, mono=time.monotonic, retention=lambda: None):
         """retention() -> seconds an event is kept, None to keep every event."""
         self.db, self.producer_epoch, self.clock, self.mono = db, producer_epoch, clock, mono
         self.retention = retention
-        self.daily_cap, self.dropped_every = daily_cap, dropped_every
         self.lock = threading.Lock() if lock is None else lock
         self.seq = dict.fromkeys(LOCAL_PRODUCERS, 0)
         self.dropped, self.dropped_since, self.dropped_day = 0, None, None
-        self.purged_at = self.archive_due = None
+        self.purged_at = None
+        self.archive_due = None  # the archive work the last purge check found due
         self.cleared = 0  # how many times every event was deleted
-        self.capped = {}  # (day, motion) -> events of the day that count against daily_cap; seeded from the store
+        self.capped = {}  # (day, motion) -> events of the day that count against DAILY_CAP; seeded from the store
 
-    def emit(self, kind, trace_id, *, turn_id=None, turn_generation=None, span_id=None, parent_span_id=None,
-             causation_id=None, status="ok", attrs=None, texts=None, duration_ms=None, producer="agentd"):
+    @contextmanager
+    def _writing(self):
+        """A write under the store's lock; the archive work it found due runs after the lock is released."""
         with self.lock:
-            event_id = self._emit(kind, trace_id, turn_id=turn_id, turn_generation=turn_generation, span_id=span_id,
-                                  parent_span_id=parent_span_id, causation_id=causation_id, status=status,
-                                  attrs=attrs, texts=texts, duration_ms=duration_ms, producer=producer)
+            yield
             self.db.commit()
             due, self.archive_due = self.archive_due, None
-        self._tidy_archive(due)
-        return event_id
+        if due is None:
+            return
+        try:
+            with _archive_lock:
+                due()
+        except (OSError, EOFError, ValueError, zlib.error, sqlite3.Error) as e:
+            # the rows stay in trace_events; purged_at is left as set, so the pass runs again PURGE_EVERY later
+            LOG.warning("trace archive pass failed, retried within %ss: %s", PURGE_EVERY, e)
 
-    def _emit(self, kind, trace_id, *, turn_id, turn_generation, span_id, parent_span_id, causation_id, status,
-              attrs, texts, duration_ms, producer="agentd"):
+    def emit(self, kind, trace_id, **fields):
+        with self._writing():
+            return self._emit(kind, trace_id, **fields)
+
+    def _emit(self, kind, trace_id, *, turn_id=None, turn_generation=None, span_id=None, parent_span_id=None,
+              causation_id=None, status="ok", attrs=None, texts=None, duration_ms=None, producer="agentd"):
         now = self.clock()
         self._roll_day(now)
         attrs, text = dict(attrs or {}), {}
@@ -259,7 +258,7 @@ class TraceStore:
     def ingest(self, events):
         """POST /trace/events: store what Companion and Avatar sent; events dropped by the daily cap count as accepted."""
         accepted, rejected = 0, []
-        with self.lock:
+        with self._writing():
             for index, event in enumerate(events):
                 if isinstance(event, dict) and isinstance(event.get("text"), dict):
                     event = {**event, "text": {k: v[:TEXT_MAX] if isinstance(v, str) else v
@@ -281,9 +280,6 @@ class TraceStore:
                     accepted += 1
                     continue
                 rejected.append({"index": index, "error": error})
-            self.db.commit()
-            due, self.archive_due = self.archive_due, None
-        self._tidy_archive(due)
         return {"accepted": accepted, "rejected": rejected}
 
     def _roll_day(self, now):
@@ -298,13 +294,13 @@ class TraceStore:
             if keep is not None:
                 self.db.execute("DELETE FROM trace_events WHERE stored_at < ?", (now - keep,))
                 self.capped.clear()
-                self.archive_due = ("trim", now - keep)
+                self.archive_due = partial(_trim_archive, self.db, now - keep)
             else:
-                self.archive_due = now
+                self.archive_due = partial(self._archive, now)
             self.purged_at = now
         capped = not _kept(event)
         if capped:
-            # motion.* comes about once a second all day; its own daily_cap keeps it from crowding out every other kind.
+            # motion.* comes about once a second all day; its own cap keeps it from crowding out every other kind.
             key = (day, event["kind"].startswith("motion."))
             if key not in self.capped:
                 if any(other != day for other, _ in self.capped):
@@ -312,11 +308,11 @@ class TraceStore:
                 self.capped[key] = self.db.execute(
                     "SELECT COUNT(*) FROM trace_events WHERE day = ? AND (kind >= 'motion.' AND kind < 'motion/') = ?"
                     f" AND NOT ({_UNCAPPED})", (day, key[1], *_UNCAPPED_ARGS)).fetchone()[0]
-            if self.capped[key] >= self.daily_cap:
+            if self.capped[key] >= DAILY_CAP:
                 if not self.dropped:
                     self.dropped_since, self.dropped_day = wall(now), day
                 self.dropped += 1
-                if self.dropped >= self.dropped_every:
+                if self.dropped >= DROPPED_EVERY:
                     self._report_dropped()
                 return False
         event = dict(event)
@@ -330,29 +326,12 @@ class TraceStore:
             self.capped[key] += 1
         return True
 
-    def _tidy_archive(self, due):
-        """The archive work _write found due: ("trim", oldest time kept), the time of an archive pass, or None."""
-        if due is None:
-            return
-        try:
-            with _archive_lock:
-                if isinstance(due, tuple):
-                    _trim_archive(self.db, due[1])
-                else:
-                    self._archive(due)
-        except (OSError, EOFError, ValueError, zlib.error, sqlite3.Error) as e:
-            # the rows stay in trace_events; purged_at is left as set, so the pass runs again PURGE_EVERY later
-            LOG.warning("trace archive pass failed, retried within %ss: %s", PURGE_EVERY, e)
-
     def _archive(self, now):
-        """Adds the rows stored HOT before now, and those of DIAG_KINDS stored DIAG_HOT before, to the cold archive,
-        then deletes them from trace_events. The caller holds _archive_lock; each query holds self.lock for one id
-        range of ARCHIVE_CHUNK rows."""
+        """Moves the rows stored HOT before now, and those of DIAG_KINDS stored DIAG_HOT before, to the cold archive.
+        The caller holds _archive_lock; each query holds self.lock for one id range of ARCHIVE_CHUNK rows."""
         folder = archive_dir(self.db)
         if folder is None:
             return
-        # (index, where, args) of two sets of rows that share none; each its own id ranges, so the newer rows between
-        # stay unread
         picks = (("trace_events_stored", "stored_at < ?", (now - HOT,)),
                  ("trace_events_kind",
                   f"kind IN ({', '.join('?' * len(DIAG_KINDS))}) AND stored_at >= ? AND stored_at < ?",
@@ -365,7 +344,6 @@ class TraceStore:
             if first is not None:
                 chunks += [(start, min(start + ARCHIVE_CHUNK - 1, last), where, args)
                            for start in range(first, last + 1, ARCHIVE_CHUNK)]
-        # One chunk's rows in memory at a time: the first pass after an upgrade may find weeks of motion rows.
         for low, high, where, args in chunks:
             with self.lock:
                 rows = self.db.execute(f"SELECT {', '.join(COLUMNS)} FROM trace_events"
@@ -380,8 +358,7 @@ class TraceStore:
             for day, kept in days.items():
                 # One gzip member appended, the file unread: read_archive dedupes, orders and skips a member cut short.
                 with open(folder / f"{day}.jsonl.gz", "ab") as raw:
-                    with gzip.open(raw, "wt", encoding="utf-8") as stream:
-                        stream.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in kept)
+                    _write_rows(raw, kept)
                     raw.flush()
                     os.fsync(raw.fileno())
                 # The rows leave once their file holds them, so a later day that fails appends none of them twice.
@@ -394,21 +371,20 @@ class TraceStore:
     def _report_dropped(self):
         count, since = self.dropped, self.dropped_since
         self.dropped = 0
-        self._emit("trace.dropped", new_trace_id(), turn_id=None, turn_generation=None, span_id=None,
-                   parent_span_id=None, causation_id=None, status="ok", attrs={"count": count, "since": since},
-                   texts=None, duration_ms=None)
+        self._emit("trace.dropped", new_trace_id(), attrs={"count": count, "since": since})
 
     def clear(self):
         with _archive_lock, self.lock:
             deleted = self.db.execute("DELETE FROM trace_events").rowcount
             self.db.commit()
             self.capped.clear()
-            _drop_archive(self.db)
+            folder = archive_dir(self.db)
+            if folder and folder.exists():
+                shutil.rmtree(folder)
             self.cleared += 1
         return deleted
 
     def forget(self, turn_ids):
-        """The words of these turns' events go (text and each head); the events stay. The number of events changed."""
         turn_ids = list(turn_ids)
         with self.lock, self.db:
             changed = forget_text(self.db, turn_ids)
@@ -420,10 +396,7 @@ class TraceStore:
         with self.lock:
             rows = self.db.execute("SELECT event, text FROM trace_events WHERE trace_id = ? ORDER BY id",
                                    (trace_id,)).fetchall()
-        events = [_event(row, with_text) for row in rows]
-        if not with_text:
-            for event in events:
-                event["attrs"] = _without_heads(event["attrs"])
+        events = [_event(*row, with_text) for row in rows]
         lags = {}
         for e in events:
             lag = lags.setdefault((e["producer"], e["producer_epoch"]), [])
@@ -437,16 +410,10 @@ class TraceStore:
 
     def turns(self, since=None, limit=50, source=None, result=None, *, turn_id=None, trace_id=None):
         """One row per trace with an input.received, newest first."""
-        if not 1 <= limit <= PAGE_MAX:
-            raise ValueError(f"limit must be 1-{PAGE_MAX}")
-        # Select the page before decoding JSON in Python. Decoding every retained
-        # input while holding the writer lock made opening diagnostics contend
-        # with ordinary interactions. Keep the first input's ownership per trace.
+        # Selects the page in SQL: decoding every input under the writer's lock made diagnostics stall interactions.
         where, args = [], []
         for name, value in (('turn_id', turn_id), ('trace_id', trace_id)):
             if value is not None:
-                if not 1 <= len(value) <= 128 or not value.strip():
-                    raise ValueError(f'invalid {name}')
                 where.append(f'i.{name}=?')
                 args.append(value)
         if since is not None:
@@ -460,7 +427,6 @@ class TraceStore:
                "AND older.kind='input.received' AND older.id<i.id)")
         if where: sql += ' AND ' + ' AND '.join(where)
         sql += ' ORDER BY julianday(t_wall) DESC,id ASC'
-        # Result filtering needs to examine older candidates until the page fills.
         if result is None:
             sql += ' LIMIT ?'; args.append(limit)
         with self.lock:
@@ -474,8 +440,6 @@ class TraceStore:
                     found.setdefault(trace, []).append(raw)
                 for event in batch:
                     raws = found.get(event["trace_id"], [])
-                    # Filtering alone needs parsing under the snapshot lock. Otherwise
-                    # leave presentation work until after releasing the writer fence.
                     decoded = [json.loads(raw) for raw in raws] if result is not None else None
                     if result is not None and self._result(decoded) != result:
                         continue
@@ -505,8 +469,6 @@ class TraceStore:
 
     @staticmethod
     def _result(events):
-        kinds = {e["kind"] for e in events}
-        statuses = {e["status"] for e in events}
         if any(e["status"] == "blocked" and e["kind"].startswith(("gate.", "egress.")) for e in events):
             return "blocked"
         if any(e["kind"].startswith("cancel.") or
@@ -515,11 +477,9 @@ class TraceStore:
                                                      e["attrs"].get("reason") == "connection_lost"))
                for e in events):
             return "interrupted"
-        if "failed" in statuses:
+        if any(e["status"] == "failed" or e["kind"] == "turn.settled" and e["attrs"].get("outcome") == "failed"
+               for e in events):
             return "failed"
-        if any(e["kind"] == "turn.settled" and e["attrs"].get("outcome") == "failed" for e in events):
-            return "failed"
-        # A line can start playing before the model has finished producing further clauses.
         # line.parsed comes after the final voice() call, so it closes the set of speech requests.
         if (any(e["kind"] == "model.finished" and e["status"] == "ok" for e in events) and
                 any(e["kind"] == "line.parsed" and e["status"] == "ok" for e in events)):
@@ -539,15 +499,12 @@ class TraceStore:
         if any(e["kind"] == "turn.settled" and e["attrs"]["state"] == "completed" for e in events) and \
                 any(e["kind"] == "input.received" and e["attrs"]["source"] == "background" for e in events):
             return "completed"  # this run has no speech lane to verify
-        if {"model.finished", "turn.settled"} & kinds or any(k.startswith(("speech.", "playback.")) for k in kinds):
+        if any(e["kind"].startswith(("model.finished", "turn.settled", "speech.", "playback.")) for e in events):
             return "unknown"
         return "open"
 
     def decisions(self, kind=None, since=None, limit=100, trace_id=None, request_id=None):
-        """Gate, judge, behavior, dispatch and approval events, newest first; kind may be a dispatch/approval prefix.
-        trace_id and request_id (attrs.request_id) narrow them further."""
-        if not 1 <= limit <= PAGE_MAX:
-            raise ValueError(f"limit must be 1-{PAGE_MAX}")
+        """Gate, judge, behavior, dispatch and approval events, newest first; kind may be a dispatch/approval prefix."""
         where = (f"(kind IN ({', '.join('?' * len(DECISION_KINDS))})"
                  f"{''.join(' OR kind LIKE ?' for _ in DECISION_PREFIXES)})")
         args = [*DECISION_KINDS, *(f"{p}.%" for p in DECISION_PREFIXES)]
@@ -563,15 +520,13 @@ class TraceStore:
             where += ' AND julianday(t_wall)>=julianday(?)'
             args.append(_parse(since).isoformat())
         with self.lock:
-            rows = self.db.execute(f"SELECT event, NULL FROM trace_events WHERE {where} ORDER BY id DESC LIMIT ?",
+            rows = self.db.execute(f"SELECT event FROM trace_events WHERE {where} ORDER BY id DESC LIMIT ?",
                                    [*args, limit]).fetchall()
-        return [_event(row, False) for row in rows]
+        return [json.loads(raw) for (raw,) in rows]
 
     def events(self, since=None, until=None, kinds=None, limit=PAGE_MAX, cursor=None):
         """Every trace's events with since <= t_wall <= until, in stored order, text as {len, head} only;
-        (page, cursor of the next page or None). kinds narrows them to those kinds."""
-        if not 1 <= limit <= PAGE_MAX:
-            raise ValueError(f"limit must be 1-{PAGE_MAX}")
+        (page, cursor of the next page or None)."""
         if cursor is not None and not cursor.isdigit():
             raise ValueError("invalid cursor")
         where, args = ["id > ?"], [0 if cursor is None else int(cursor)]

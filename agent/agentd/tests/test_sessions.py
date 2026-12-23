@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from sessions.own import OwnSession, SessionManager, child_env  # noqa: E402
+from sessions.own import IDLE_AFTER, OwnSession, SessionManager, child_env  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
 from support import deny_blacklist, enable_plugins, serve_in_thread  # noqa: E402
@@ -107,7 +107,9 @@ class StartupCancellationTest(unittest.TestCase):
                     f" os.replace({str(log)+'.tmp'!r},{str(log)!r})\n"
                     " time.sleep(30)\n")
             manager=SessionManager(ApprovalBroker(),lambda _:None,Path(folder),"http://127.0.0.1:1",HOOK,10,
+                                   store=open_store(Path(folder)/"own.sqlite"),
                                    argv=lambda *_,**__: [sys.executable,"-u","-c",script])
+            self.addCleanup(manager.store.close)
             manager.check_codex_version=lambda:None
             errors=[]
             def create():
@@ -144,7 +146,8 @@ class SessionsTest(unittest.TestCase):
         self.server.broker.window = 5.0
         self.server.sessions = SessionManager(
             self.server.broker, self.server.announce, Path(self.tmp.name),
-            f"http://127.0.0.1:{self.server.server_port}", HOOK, hook_timeout=10, argv=fake_argv)
+            f"http://127.0.0.1:{self.server.server_port}", HOOK, hook_timeout=10, argv=fake_argv,
+            store=open_store(Path(self.tmp.name) / "own.sqlite"))
         self.server.dispatcher.sessions = self.server.sessions
         self.thread = serve_in_thread(self.server)
         self.stored = []  # managers with a store, made by stored_manager
@@ -154,6 +157,7 @@ class SessionsTest(unittest.TestCase):
             manager.close()
             manager.store.close()
         self.server.sessions.close()
+        self.server.sessions.store.close()
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(2)
@@ -302,8 +306,8 @@ class SessionsTest(unittest.TestCase):
         starts = [m["params"] for m in self.received(log) if m.get("method") == "thread/start"]
         self.assertEqual(starts, [{"cwd": self.tmp.name, "sandbox": "read-only"},
                                   {"cwd": self.tmp.name, "sandbox": "workspace-write"}])
-        manager.reap(now=time.monotonic() + manager.idle_after + 1)
-        self.wait(lambda: not manager.alive(write.session_id), timeout=3.0)
+        manager.reap(now=time.monotonic() + IDLE_AFTER + 1)
+        self.wait(lambda: write.backend is None, timeout=3.0)
         self.assertEqual(manager.message(write.session_id, "第二问"), "started")
         self.wait(lambda: not write.busy, timeout=3.0)
         [resume] = [m["params"] for m in self.received(log) if m.get("method") == "thread/resume"]
@@ -342,7 +346,7 @@ class SessionsTest(unittest.TestCase):
         first.add_line(session, "user", "第一问")
         session.busy = True  # its turn is running: it is not archived
         self.assertEqual(self.archive(first, session), 409)
-        self.assertEqual([l["text"] for l in session.lines], ["第一问"])
+        self.assertEqual([l["text"] for l in first.lines(session.session_id, 0)[0]], ["第一问"])
         session.busy = False
         self.assertEqual(self.archive(first, session), 200)
         first.add_line(session, "agent", "迟到的回答")  # the CLI it left running writes after the turn
@@ -411,7 +415,9 @@ class CloseTest(unittest.TestCase):
         argv = lambda target, settings=None, resume=None, mode="read_only": [  # noqa: E731
             sys.executable, "-c", CLOSE_BACKEND, str(self.pids), kind]
         manager = SessionManager(ApprovalBroker(), lambda announcement: None, Path(self.tmp.name),
-                                 "http://127.0.0.1:1", HOOK, hook_timeout=10, argv=argv)
+                                 "http://127.0.0.1:1", HOOK, hook_timeout=10, argv=argv,
+                                 store=open_store(Path(self.tmp.name) / "own.sqlite"))
+        self.addCleanup(manager.store.close)
         for i in range(count):
             manager.create("claude", self.tmp.name, f"任务{i}")
         deadline = time.monotonic() + 10

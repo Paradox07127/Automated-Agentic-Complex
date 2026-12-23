@@ -35,7 +35,6 @@ from character.interactions import PRESETS
 from character.proactive import WANT_COMMENT
 from character.returning import Return
 from character.routine import Routine
-from sessions.day_summary import DEFAULT_ROOT
 from observation.desktop_presence import PresenceFeed
 from observation.privacy import ConsentPolicy, saved_switch, saved_value
 from sessions.registry import Registry
@@ -46,6 +45,7 @@ from observation.user_state import UserState
 from traces.motion_lane import MotionLane
 from traces.stage_times import StageTimes
 from infra import plugins
+from infra.paths import LEDGER_ROOT
 from infra.localtime import wall
 from voice.voice_provider import NoVoice
 
@@ -339,7 +339,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.history = None
         self.tasks = None
         self.commitments = None
-        self.ledger_root = DEFAULT_ROOT
+        self.ledger_root = LEDGER_ROOT
         self.memory = None
         # {line_id, cancel, facts: {(fact_id, version)}, texts: {fact_id: text}, entry: history turn}
         self._turn_facts = None

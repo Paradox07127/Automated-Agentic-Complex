@@ -7,13 +7,13 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.mcp_stdio import RpcError, negotiated_version, serve_stdio
-from tool_gateway.computer_use import ComputerControlClient, ComputerControlConfig, ComputerUseError, MAX_REQUEST, mcp_result
-from tool_gateway.registry import REGISTRY
+from tool_gateway.computer_use import (ComputerControlClient, ComputerControlConfig, ComputerUseError, MAX_REQUEST, TOOLS,
+                                       mcp_result)
 
 
 def serve(client, source=sys.stdin.buffer, output=sys.stdout):
     # Only these names and their schema's arguments: agentd's own methods and flags never come from the client.
-    public = {t["name"]: t["inputSchema"]["properties"] for t in REGISTRY.mcp_tools("own_session")}
+    public = {t["name"]: t["inputSchema"]["properties"] for t in TOOLS}
 
     def handle(method, params):
         if method == "initialize":
@@ -22,7 +22,7 @@ def serve(client, source=sys.stdin.buffer, output=sys.stdout):
         if method == "ping":
             return {}
         if method == "tools/list":
-            return {"tools": REGISTRY.mcp_tools("own_session")}
+            return {"tools": TOOLS}
         if method == "tools/call":
             name, arguments = params.get("name"), params.get("arguments", {})
             try:

@@ -1,7 +1,5 @@
-"""Claude Code transcript lines as the hook payloads Claude Code would have sent for them.
-
-The transcript format has no public spec: only the record and block types below are read, every other type
-(attachments, thinking, toolUseResult, the internal records) is dropped, and a payload carries only A6 fields."""
+"""Claude Code transcript lines as the hook payloads Claude Code would have sent for them. The format has no public
+spec: only the record and block types below are read."""
 from collections import OrderedDict
 from datetime import datetime
 from pathlib import PurePath
@@ -11,7 +9,7 @@ from sessions.events import _text
 from sessions.registry import remember
 from sessions.titles import INTERRUPTED
 
-# Per file: tool_use ids and emitted payload keys remembered for tool results and deduplication.
+# Per file: tool_use ids and emitted payload keys remembered.
 MEMORY = 256
 
 
@@ -24,7 +22,7 @@ def agent_id_of(path):
 
 
 def custom_title(record):
-    """(session id, name) of a custom-title record, the name /rename gave the session; None for any other record."""
+    """(session id, name) of the record of a name /rename gave the session; None for any other record."""
     if isinstance(record, dict) and record.get("type") == "custom-title" \
             and _text(record, "sessionId") and _text(record, "customTitle"):
         return record["sessionId"], record["customTitle"]
@@ -32,7 +30,6 @@ def custom_title(record):
 
 
 def epoch(stamp):
-    """An ISO 8601 timestamp as epoch seconds; None when it is missing or unreadable."""
     try:
         return datetime.fromisoformat(stamp).timestamp()
     except (TypeError, ValueError):
@@ -44,7 +41,6 @@ def _texts(blocks):
 
 
 class ClaudeLog:
-    """One transcript file. agent_id: the file's sub-agent (agent_id_of), else None."""
 
     def __init__(self, agent_id=None):
         self.agent_id = agent_id
@@ -52,7 +48,6 @@ class ClaudeLog:
         self._seen = OrderedDict()
 
     def payloads(self, record):
-        """Zero or more hook-shaped payloads for one parsed transcript line."""
         if not isinstance(record, dict) or _text(record, "sessionId") is None:
             return []
         kind = record.get("type")
@@ -133,7 +128,6 @@ class ClaudeLog:
         return out
 
     def _first(self, key):
-        """True the first time key is seen within the memory."""
         if key in self._seen:
             return False
         remember(self._seen, key, None, MEMORY)

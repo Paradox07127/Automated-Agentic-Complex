@@ -1053,7 +1053,7 @@ class Desktop:
         self.journal = journal
         self.read_only = read_only
         self.controller, self.current = controller, current
-        self.key = SessionKey("character", "live-" + secrets.token_hex(10), None)
+        self.key = SessionKey("live-" + secrets.token_hex(10), None)
         self.target = {k: frame[k] for k in ("pid", "window_id")}
         self.bounds = frame.get("focus") or frame["bounds"]
         self.view = None
@@ -1082,7 +1082,7 @@ class Desktop:
         tools = self.controller.tools
         tools.verdict(self.key.run_id, method, tools.policy.desktop(method))
         started = time.monotonic()
-        result = tools.desktop.computer_call(self.key, method, params, timeout=5, is_current=self.current)
+        result = tools.desktop.call(self.key, method, params, timeout=5, is_current=self.current)
         if self.journal:
             if method == "desktop_observe":
                 self.journal.elapsed("native_observe", started)

@@ -18,17 +18,14 @@ FetchResult = namedtuple("FetchResult", "url status content_type body")
 
 class NetGuardError(ValueError):
     """code: invalid_url, url_blocked, resolve_failed, too_many_redirects, response_too_large, timeout, fetch_failed,
-    redirected (location: the absolute URL on another host that a same_host_only request did not follow)."""
+    redirected (location: the absolute URL on another host)."""
 
-    def __init__(self, code, message=None, *, location=None):
-        self.code = code
-        self.message = message or code
-        self.location = location
-        super().__init__(self.message)
+    def __init__(self, code, *, location=None):
+        self.code, self.location = code, location
+        super().__init__(code)
 
 
 def blocked_ip(ip_obj):
-    """True for an address no fetch may reach."""
     # not is_global covers private, loopback, link-local and unspecified addresses and 100.64.0.0/10; it misses
     # multicast and IPv6's reserved ranges
     return (getattr(ip_obj, "ipv4_mapped", None) is not None or ip_obj.is_multicast or ip_obj.is_reserved
@@ -51,7 +48,6 @@ def _resolve(host, port):
 
 
 def host(url):
-    """The host of an http(s) URL without userinfo, its root dot dropped; NetGuardError('invalid_url') for anything else."""
     try:
         parts = urllib.parse.urlsplit(url)
     except ValueError as exc:
@@ -63,9 +59,6 @@ def host(url):
 
 
 def check_url(raw_url):
-    """Return the stripped URL when it is http(s) on port 80/443 and its host resolves only to allowed addresses."""
-    if not isinstance(raw_url, str):
-        raise NetGuardError("invalid_url")
     url = raw_url.strip()
     if not url or len(url) > MAX_URL_LEN:
         raise NetGuardError("invalid_url")
@@ -91,22 +84,18 @@ def check_url(raw_url):
     return url
 
 
-def _check_stream_peer(stream):
+def _check_peer(stream):
     peer = stream.get_extra_info("server_addr") if stream is not None else None
     addr = _ip(peer[0]) if peer else None
     if addr is None or blocked_ip(addr):
         raise NetGuardError("url_blocked")
 
 
-def _check_peer(response):
-    _check_stream_peer(response.extensions.get("network_stream"))
-
-
 class _GuardedBackend(httpcore.SyncBackend):
     def connect_tcp(self, *args, **kwargs):
         stream = super().connect_tcp(*args, **kwargs)
         try:
-            _check_stream_peer(stream)
+            _check_peer(stream)
         except BaseException:
             stream.close()
             raise
@@ -115,7 +104,6 @@ class _GuardedBackend(httpcore.SyncBackend):
 
 class _GuardedTransport(httpx.HTTPTransport):
     def __init__(self):
-        # HTTPX exposes the network backend only through its httpcore pool.
         self._pool = httpcore.ConnectionPool(
             network_backend=_GuardedBackend(), ssl_context=httpx.create_ssl_context(trust_env=False),
             keepalive_expiry=httpx.Limits().keepalive_expiry,
@@ -123,7 +111,6 @@ class _GuardedTransport(httpx.HTTPTransport):
 
 
 def read_body(response, max_bytes):
-    """The whole body, or NetGuardError('response_too_large') as soon as it passes max_bytes."""
     declared = response.headers.get("content-length", "")
     if declared.isdigit() and int(declared) > max_bytes:
         raise NetGuardError("response_too_large")
@@ -136,10 +123,8 @@ def read_body(response, max_bytes):
     return b"".join(chunks)
 
 
-def fetch(url, *, max_bytes, timeout=15.0, same_host_only=False):
-    """GET url after at most MAX_REDIRECTS checked redirects, its peer checked; FetchResult(final url, status, content
-    type, body of at most max_bytes). same_host_only: a redirect to another host raises NetGuardError('redirected')
-    instead of being followed."""
+def fetch(url, *, max_bytes, timeout=15.0):
+    """GET url after at most MAX_REDIRECTS checked redirects on its host; one to another host raises 'redirected'."""
     current = check_url(url)
     try:
         # identity: read_body's cap counts bytes as they arrive, which a compressed body would multiply.
@@ -147,13 +132,13 @@ def fetch(url, *, max_bytes, timeout=15.0, same_host_only=False):
                           headers={"Accept-Encoding": "identity"}) as client:
             for hop in range(MAX_REDIRECTS + 1):
                 with client.stream("GET", current) as response:
-                    _check_peer(response)
+                    _check_peer(response.extensions.get("network_stream"))
                     location = response.headers.get("location")
                     if response.status_code in REDIRECT_CODES and location:
                         if hop == MAX_REDIRECTS:
                             raise NetGuardError("too_many_redirects")
                         target = urllib.parse.urljoin(str(response.url), location)
-                        if same_host_only and host(target) != host(current):
+                        if host(target) != host(current):
                             raise NetGuardError("redirected", location=target)
                         current = check_url(target)
                         continue

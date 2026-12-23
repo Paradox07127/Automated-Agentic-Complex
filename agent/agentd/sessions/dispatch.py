@@ -1,4 +1,4 @@
-"""Dispatch card:a confirmation card; allowing it starts an own session (sessions/own.py)."""
+"""Dispatch card: allowing it starts an own session."""
 import secrets
 import threading
 import time
@@ -8,7 +8,6 @@ from sessions.tasks import check_verify
 from tool_gateway.policy import WINDOWS
 from brain.language import localized
 
-# Announcement headlines by reply language code; "harness" (None) takes the Chinese ones.
 HEADLINES = {"zh-Hans": {"dispatch_closed": "派给 {target} 的活过期了，没有开始", "dispatch_failed": "{target} 的任务没能开始"},
              "en": {"dispatch_closed": "The job for {target} expired before it started",
                     "dispatch_failed": "{target}'s task could not start"},
@@ -25,11 +24,8 @@ class Dispatcher:
 
     def propose(self, target, cwd, prompt, source="text", utterance=None, cwd_from=None, verify_cmd=None,
                 title=None, requested_by=None):
-        """Open the card; the task runs only after an explicit allow on it.
-
-        utterance: the recognized speech the command came from, shown on the card; None for typed text.
-        cwd_from: where cwd came from, {"source": "explicit"} or {"source": "focus", "display_session", "state"}.
-        verify_cmd: any non-dangerous command allowed at dispatch time, or None; selected mode is enforced on allow."""
+        """Open the card; the task runs only after an explicit allow on it. utterance: the recognized speech the command
+        came from. cwd_from: {"source": "explicit"} or {"source": "focus", "display_session", "state"}."""
         verify_cmd = check_verify("workspace_write", verify_cmd)
         dispatch_id = secrets.token_hex(6)
         request = self.broker.open("agentd", dispatch_id, target, tool_summary=prompt, kind="dispatch",
@@ -80,7 +76,6 @@ class Dispatcher:
                 self._task(request, "cancelled", result={"reason": "start_failed"})
             except ValueError:  # create() already cancelled it with the reason it did not start
                 pass
-            # Before the announcement, whose dispatch.finished closes the card's trace.
             self.broker.report("dispatch.failed", {"request_id": request.request_id, "error": type(error).__name__},
                                request.request_id)
             self._announce("dispatch_failed", "P1", target, cwd, request)
@@ -90,7 +85,6 @@ class Dispatcher:
             self.tasks.transition(request.request_id, state, **attrs)
 
     def _announce(self, kind, level, target, cwd, request):
-        # No session exists to name the card, so the announcement carries its request_id.
         headline = localized(HEADLINES, self.sessions.reply_language())[kind].format(target=target)
         self.sessions.announce({"ts": time.time(), "level": level, "kind": kind, "headline": headline,
                                 "project": cwd, "session_id": None, "detail": None,

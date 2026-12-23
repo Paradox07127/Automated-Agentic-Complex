@@ -38,7 +38,7 @@ class LeaseTests(unittest.TestCase):
 
     def test_busy_desktop_never_cancels_other_session(self):
         calls = fake_bridge(self, refuse={'desktop_status': 'desktop_busy'})
-        a, b = SessionKey('character', 'run-a', None), SessionKey('character', 'run-b', None)
+        a, b = SessionKey('run-a', None), SessionKey('run-b', None)
         self.assertEqual(self.leases.call(a, 'desktop_observe', {'target': {'pid': 1}}), {'ready': True})
         self.assertEqual(self.leases.call(b, 'desktop_status', {})['error']['code'], 'desktop_busy')
         self.assertEqual(calls, [('character:run-a', 'desktop_observe'), ('character:run-b', 'desktop_status')])
@@ -72,11 +72,11 @@ class ConversationLeaseTests(unittest.TestCase):
     def setUp(self):
         self.timers = FakeTimers()
         self.leases = desktop.DesktopLeases(lambda: object(), lambda: None, lambda *args: None, timer=self.timers)
-        self.leases.enter(SessionKey('character', 'run-a', 'conv-1'))
+        self.leases.enter(SessionKey('run-a', 'conv-1'))
 
     def test_idle_conversation_lease_is_released_after_the_grant_window(self):
         calls = fake_bridge(self)
-        self.leases.call(SessionKey('character', 'run-a', None), 'desktop_status', {})
+        self.leases.call(SessionKey('run-a', None), 'desktop_status', {})
         self.leases.release('run-a', 'run_end')
         self.assertEqual(self.timers.made[0].interval, 120.0)
         self.timers.fire()
@@ -85,7 +85,7 @@ class ConversationLeaseTests(unittest.TestCase):
 
     def test_cancel_still_cancels_the_conversation_lease_at_once(self):
         calls = fake_bridge(self)
-        self.leases.call(SessionKey('character', 'run-a', None), 'desktop_status', {})
+        self.leases.call(SessionKey('run-a', None), 'desktop_status', {})
         self.assertTrue(self.leases.release('run-a', 'turn_cancelled'))
         until(self, lambda: len(calls) == 2, timeout=3)
         self.assertEqual(calls[1], ('character:conv-1', 'desktop_cancel'))
@@ -125,10 +125,10 @@ class SharedStopTests(unittest.TestCase):
         self.leases = desktop.DesktopLeases(lambda: object(), lambda: None, lambda *args: None, timer=self.timers)
 
     def start(self, run_id):
-        self.leases.enter(SessionKey('character', run_id, 'conv-1'))
+        self.leases.enter(SessionKey(run_id, 'conv-1'))
 
     def use(self, run_id):
-        result = self.leases.call(SessionKey('character', run_id, None), 'desktop_status', {})
+        result = self.leases.call(SessionKey(run_id, None), 'desktop_status', {})
         return result.get('error', {}).get('code', 'ready')
 
     def stopped_in_shell(self, *run_ids):

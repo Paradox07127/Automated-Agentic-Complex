@@ -1,5 +1,4 @@
-"""One Codex rollout file's lines (~/.codex/sessions/.../rollout-*.jsonl) as the hook payloads Codex would have sent,
-normalized by normalize_codex."""
+"""One Codex rollout file's lines (~/.codex/sessions/.../rollout-*.jsonl) as the hook payloads Codex would have sent."""
 import json
 
 from character_agent.harness.codex_runner import CLIENT_INFO
@@ -8,8 +7,7 @@ from sessions.claude_log import epoch
 from sessions.events import normalize_codex
 
 # The clientInfo names this app's own app-server clients initialize with; Codex records them as the originator.
-OWN_ORIGINATORS = ("agentd",  # sessions/own.py CodexProcess
-                   CLIENT_INFO["name"])  # character_agent/harness/codex_runner.py
+OWN_ORIGINATORS = ("agentd", CLIENT_INFO["name"])
 
 # Codex adds these user-role messages itself; they are not what the user typed.
 _CONTEXT_PREFIXES = ("<environment_context>", "<user_instructions>", "# AGENTS.md instructions",
@@ -37,7 +35,6 @@ def _image(content):
 
 
 class CodexLog:
-    """The state of one rollout file: its session from session_meta, the running turn and the open tool calls."""
 
     def __init__(self):
         self.session_id = None
@@ -50,11 +47,9 @@ class CodexLog:
 
     @property
     def own(self):
-        """True when this app's own Codex client wrote the file."""
         return self.originator in OWN_ORIGINATORS
 
     def feed(self, line, now=None):
-        """One parsed line as [(AgentEvent, hook payload)]; [] before session_meta and for every other record."""
         payloads = self._payloads(line) if isinstance(line, dict) else []
         return [(normalize_codex(p, now), p) for p in payloads]
 

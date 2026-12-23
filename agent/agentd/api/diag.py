@@ -21,10 +21,12 @@ class DiagMixin:
         one = lambda key: query[key][0] if key in query else None  # noqa: E731
         try:
             raw = parse_qs(url.query, keep_blank_values=True)
+            limit = int(one("limit") or {"/trace/turns": 50, "/trace/events": PAGE_MAX}.get(path, 100))
+            if not 1 <= limit <= PAGE_MAX:
+                raise ValueError(limit)
             if path == "/trace/turns":
                 ids = {key: raw[key][0] for key in ("turn_id", "trace_id") if key in raw}
-                turns = store.turns(one("since"), int(query.get("limit", ["50"])[0]), one("source"),
-                                    one("result"), **ids)
+                turns = store.turns(one("since"), limit, one("source"), one("result"), **ids)
                 conversations = self.server.history.conversations if self.server.history else None
                 owners = conversations.owners_of_turns(t["turn_id"] for t in turns) if conversations else {}
                 for turn in turns:
@@ -32,11 +34,9 @@ class DiagMixin:
                 body = {"turns": turns}
             elif path == "/trace/events":
                 kinds = raw["kinds"][0].split(",") if "kinds" in raw else None
-                events, cursor = store.events(one("since"), one("until"), kinds,
-                                              int(query.get("limit", [str(PAGE_MAX)])[0]), raw.get("cursor", [None])[0])
+                events, cursor = store.events(one("since"), one("until"), kinds, limit, raw.get("cursor", [None])[0])
                 body = {"events": events, "cursor": cursor}
             else:
-                limit = int(query.get("limit", ["100"])[0])
                 # parse_qs drops blank values, so an empty id is looked for in the raw query.
                 ids = {key: raw[key][0] for key in ("trace_id", "request_id") if key in raw}
                 if "" in ids.values():

@@ -18,6 +18,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from support import needs_modes, until  # noqa: E402
+from infra.store import open_store
 from sessions.approvals import ApprovalBroker
 from tool_gateway.computer_use import ComputerControlConfig, ComputerControlClient, ComputerUseError, SERVER_NAME, control_token_path
 from sessions.own import SessionRun
@@ -241,7 +242,9 @@ class OwnComputerWiringTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)  # first in, last out: after the stores a test registers are closed
         self.config = ComputerControlConfig("/tmp/desktop.sock")
         self.manager = SessionManager(ApprovalBroker(), lambda *_: None, Path(self.tmp.name), "http://localhost", "hook", 30,
+                                      store=open_store(Path(self.tmp.name) / "own.sqlite"),
                                       computer_control=self.config)
+        self.addCleanup(self.manager.store.close)
 
     def tearDown(self):
         self.manager.close()
@@ -364,6 +367,7 @@ class OwnComputerEndToEndTest(unittest.TestCase):
             broker = ApprovalBroker(hook_timeout=10)
             manager = SessionManager(broker, lambda *_: None, Path(folder), "http://localhost", "hook", 10,
                                      argv=lambda *_a, **_k: [sys.executable, "-u", "-c", DESKTOP_CODEX],
+                                     store=open_store(Path(folder) / "own.sqlite"),
                                      computer_control=native.config)
             manager.codex_checked = True
             try:
@@ -379,7 +383,7 @@ class OwnComputerEndToEndTest(unittest.TestCase):
                 broker.decide(pending[0]["request_id"], pending[0]["generation"], "allow")
                 while session.busy and time.monotonic() < deadline:
                     time.sleep(.01)
-                self.assertEqual(session.state, "done", list(session.lines))
+                self.assertEqual(session.state, "done", manager.lines(session.session_id, 0))
                 self.assertEqual(session.last_line, "desktop result verified")
                 while len(native.requests) < 6 and time.monotonic() < deadline:
                     time.sleep(.01)

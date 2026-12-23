@@ -1,8 +1,5 @@
-"""The Claude Code transcripts and Codex rollouts under their CLIs' own roots, tailed as hook-shaped events, and the
-names /rename gave the sessions: Claude Code's custom-title records and Codex's session_index.jsonl in its home.
-
-Only the hook-shaped payloads ClaudeLog and CodexLog build and those names (through title()) leave this module;
-offsets, per-file state and the names live in memory only and go with stop()."""
+"""The Claude Code transcripts and Codex rollouts tailed as hook-shaped events, and the names /rename gave the sessions.
+Offsets, per-file state and the names live in memory only and go with stop()."""
 from collections import OrderedDict
 import json
 import logging
@@ -26,18 +23,12 @@ META_MAX = 1 << 20  # bytes of a rollout's first line read for its session_meta
 INDEX = "session_index.jsonl"  # Codex's thread names, in its home
 
 
-def roots():
-    """(Claude Code's projects directory, Codex's sessions directory)."""
-    return (os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude", "projects"),
-            os.path.join(codex_home(), "sessions"))
-
-
 def codex_home():
     return os.environ.get("CODEX_HOME") or "~/.codex"
 
 
 class _FileTailer(Tailer):
-    """A Tailer of the one file named pattern right in each root; nothing below a root is scanned."""
+    """A Tailer of the one file named pattern right in each root."""
 
     def _scan(self, directory, fresh, found, listed, failed):
         path = os.path.join(directory, self._pattern)
@@ -61,10 +52,8 @@ def _thread(target):
 
 
 class SessionLogs:
-    """Calls on_event(event, payload) for each event the session logs gain while started.
-
-    start() reads every file present then from its end, and the /rename names in it once its first new line comes;
-    stop() forgets every offset and mapper state at once, and the polling thread ends within a tick."""
+    """Calls on_event(event, payload) for each event the session logs gain while started. start() reads every file
+    present then from its end, and the /rename names in it once its first new line comes."""
 
     def __init__(self, on_event, clock=time.monotonic, stat=os.stat, spawn=_thread, hides=lambda source, name: False):
         self._on_event = on_event
@@ -79,7 +68,7 @@ class SessionLogs:
         self._found = []
         self._generation = 0
         self._threaded = False
-        self._thread = None  # the polling thread spawn returned, if any
+        self._thread = None  # the polling thread
         self._stopped = threading.Event()
 
     @property
@@ -87,7 +76,6 @@ class SessionLogs:
         return bool(self._tailers)
 
     def title(self, source, session_id):
-        """The name /rename gave source's session, as its log wrote it; None without one."""
         with self._lock:
             return self._titles.get((source, session_id))
 
@@ -100,7 +88,6 @@ class SessionLogs:
             self._titles = {}
 
     def hide(self, source, session_id):
-        """Marks the session hidden until stop()."""
         with self._lock:
             self._hidden.add((source, session_id))
 
@@ -109,12 +96,12 @@ class SessionLogs:
             return (source, session_id) in self._hidden
 
     def start(self, titles_allowed):
-        """titles_allowed(): whether a /rename name read now may be kept."""
         with self._lock:
             self._titles_allowed = titles_allowed
             if self._tailers:
                 return
-            claude, codex = roots()
+            claude = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude", "projects")
+            codex = os.path.join(codex_home(), "sessions")
             self._tailers = [Tailer([claude], "*.jsonl", ACTIVE_S, self._claude_line, self._clock, self._stat),
                              Tailer([codex], "rollout-*.jsonl", ACTIVE_S, self._codex_line, self._clock, self._stat),
                              _FileTailer([codex_home()], INDEX, ACTIVE_S, self._index_line, self._clock, self._stat)]
@@ -133,7 +120,6 @@ class SessionLogs:
             self._stopped.set()
 
     def join(self, timeout):
-        """After stop(): waits up to timeout for a poll still in flight to end."""
         thread = self._thread
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout)
@@ -206,8 +192,6 @@ class SessionLogs:
             self._named("codex", *named)
 
     def _named(self, source, session_id, name):
-        """Under the lock: a /rename name, kept only while titles_allowed(); without that, a session the blacklist hides
-        by it is hidden all the same."""
         if self._titles_allowed():
             self._titles[(source, session_id)] = name
         elif self._hides(source, name):
@@ -230,7 +214,6 @@ def _parse(line):
 
 
 def _names(path, marker, parse):
-    """parse(record) of each line of path that holds marker and parses to a name, in file order."""
     found = []
     try:
         with os.fdopen(open_private_file(path, os.O_RDONLY), "rb") as stream:

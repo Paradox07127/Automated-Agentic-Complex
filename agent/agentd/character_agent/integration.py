@@ -55,6 +55,7 @@ from sessions.danger import COMMAND_TOOLS, FILE_TOOLS
 from tool_gateway.desktop import recent_input
 from tool_gateway.gateway import SessionKey, ToolGateway
 from tool_gateway.policy import POLICY
+from tool_gateway.registry import native_definitions, offer
 from tool_gateway.web import WebSearchSettings, WebTurn, page_host
 from traces.trace_store import TURN_TRACE, new_span_id, new_trace_id
 
@@ -1205,8 +1206,8 @@ class CharacterAgentController:
             started = time.monotonic()
             try:
                 with self.tools.desktop.task(run_id):
-                    return run_desktop_task(lambda method, params, **options: self.tools.desktop.computer_call(
-                        SessionKey('character', run_id, None), method, params, guide=guide, is_current=is_current, **options), args,
+                    return run_desktop_task(lambda method, params, **options: self.tools.desktop.call(
+                        SessionKey(run_id, None), method, params, guide=guide, is_current=is_current, **options), args,
                         config=config, session_factory=session_factory,
                         is_current=is_current, report=lambda event: self.tools.report('desktop.task_member', event, run_id),
                         clear=lambda: guide.clear('guide_end'))
@@ -1222,7 +1223,7 @@ class CharacterAgentController:
                         self.server._step(trace, 'model.usage', new_span_id(), attrs=attrs)
                     else:
                         self.server._decision('model.usage', attrs, actor)
-        return self.tools.desktop.call(SessionKey("character", run_id, None), name, args, guide=self.server.guide,
+        return self.tools.desktop.call(SessionKey(run_id, None), name, args, guide=self.server.guide,
                                        is_current=is_current)
 
     def _avatar(self, name, args, run_id, is_current):
@@ -1453,7 +1454,7 @@ class CharacterAgentController:
             self.on_configured()
 
     def _native_tools(self, snapshot):
-        return dict(native_handler=self._native, native_tools=self.tools.registry.native_definitions(
+        return dict(native_handler=self._native, native_tools=native_definitions(
             desktop=bool(self.server.computer_control), act=plugins.on('computer_use'),
             desktop_task=self._desktop_task_modes(snapshot)))
 
@@ -2144,7 +2145,7 @@ class CharacterAgentController:
             egress.user_text(text), scope_id) if main_session and trace.get("remember", True) and plugins.on("personal_agent") else None
         product_guide = ProductGuideTurn(self, line_id, server.character, scope_id) if not trace.get("plugin") else None
         mode = turn_mode(trace, source, main_session, native)
-        offered = {d['name'] for d in self.tools.registry.offer(mode, [*KnowledgeService.tool_definitions(), *runtime.native_tools,
+        offered = {d['name'] for d in offer(mode, [*KnowledgeService.tool_definitions(), *runtime.native_tools,
             *runtime.task_tool_definitions(),
             *(orchestration.tool_definitions() if orchestration else []),
             *(question.tool_definitions() if question else []),
@@ -2167,7 +2168,7 @@ class CharacterAgentController:
                 over("first_token")
         try:
             # The native grant outlives the run by minutes and blocks the next run's session with desktop_busy.
-            with self.tools.session(SessionKey("character", line_id,
+            with self.tools.session(SessionKey(line_id,
                     server.history.conversations.active if server.history else None)):
                 answer = runtime.run(run_id=line_id, text=egress.user_text(text), system_prompt=system, history=history,
                     character_id=server.character, generation=generation, scope_id=scope_id, context=context, directives=directives, unheard=unheard, before_input=before_input, language=self.semantic.reply(),

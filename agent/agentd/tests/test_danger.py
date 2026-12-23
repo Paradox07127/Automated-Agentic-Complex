@@ -66,7 +66,7 @@ class DangerTest(unittest.TestCase):
                 self.assertEqual(classify("fileChange", path, cwd), {"dangerous": dangerous, "rule": "sensitive_path" if dangerous else None})
         card = ApprovalBroker(hook_timeout=10, margin=1).open("codex", "A", "fileChange", tool_summary="update .ssh/config",
                                                               targets=[".ssh/config"], cwd="/Users/me")
-        self.assertEqual(card.danger, {"dangerous": True, "rule": "sensitive_path"})
+        self.assertEqual((card.verdict.dangerous, card.verdict.rule), (True, "sensitive_path"))
 
 
 if __name__ == "__main__":

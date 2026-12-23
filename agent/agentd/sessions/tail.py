@@ -1,9 +1,7 @@
-"""Poll-based incremental reader of the JSONL files under a set of roots; hands each complete new line to a callback.
+"""Poll-based incremental reader of the JSONL files under a set of roots.
 
-A file present at the first scan, or put in place of one, is read from its end, so lines written before the Tailer started
-are never read; a file that appears later (new in a directory an earlier scan listed, or below such a new directory) is
-read from its start. A directory that cannot be listed keeps what was known under it; a missing one is listed and empty.
-Offsets live in memory only: after stop() or a restart every file starts at its end again."""
+A file present at the first scan, or put in place of one, is read from its end; one that appears later is read from its
+start. A directory that cannot be listed keeps what was known under it."""
 import fnmatch
 import os
 import time
@@ -29,11 +27,9 @@ class _File:
 class Tailer:
     """Calls on_line(path, line) for every complete line (bytes, without its b"\\n") appended to a file under roots.
 
-    pattern is matched against file names at any depth; no symlink below a root is followed. Every tick stats each
-    active file (one changed within active_window_s) once; files that are not active are only stat'ed by the
-    directory scan every DISCOVER_S, and only active files are opened, each only while it is read (an open handle
-    on Windows keeps the CLI from renaming or deleting its log). A file that keeps its (dev, inode) but shrinks is
-    read again from 0; one whose (dev, inode) changed is read from its new end."""
+    pattern is matched against file names at any depth; no symlink below a root is followed. Every tick stats the files
+    changed within active_window_s; the others only the scan every DISCOVER_S. A file is open only while it is read (an
+    open handle on Windows keeps the CLI from renaming or deleting its log). One that shrinks is read again from 0."""
 
     def __init__(self, roots, pattern, active_window_s, on_line, clock=time.monotonic, stat=os.stat):
         self._roots = list(roots)
@@ -48,7 +44,6 @@ class Tailer:
         self._discover_at = None
 
     def stop(self):
-        """Forgets every offset."""
         self._files = {}
         self._listed, self._known = set(), set()
         self._discover_at = None
@@ -85,16 +80,12 @@ class Tailer:
                 info = self._stat(path)
             except OSError:
                 continue
-            # Files that did not appear after an earlier scan wait for a change before they count as active.
             self._files[path] = _File(info, active=fresh, now=now, offset=0 if fresh else info.st_size)
 
     def _appeared(self, directory, path):
-        """Whether path is new in a directory listed at an earlier scan."""
         return directory in self._listed and path not in self._known
 
     def _scan(self, directory, fresh, found, listed, failed):
-        """Adds the matching files under directory to found, directory and those below it to listed, or to failed
-        when they cannot be listed; fresh: directory appeared after an earlier scan."""
         try:
             entries = list(os.scandir(directory))
         except FileNotFoundError:  # listed and empty: what appears there later is new
@@ -114,7 +105,6 @@ class Tailer:
                 found[item.path] = appeared
 
     def _check(self, path, entry, now):
-        """Stats path once and brings entry up to date: identity, truncation, activity, then new lines."""
         try:
             info = self._stat(path)
         except OSError:

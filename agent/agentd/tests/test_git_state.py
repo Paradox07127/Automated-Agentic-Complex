@@ -6,7 +6,7 @@ import tempfile
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.store import open_store
-from sessions.git_state import landed, snapshot
+from sessions.git_state import Landed, snapshot
 from sessions.tasks import TaskLedger
 
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
@@ -41,11 +41,11 @@ class LandedTest(unittest.TestCase):
         repo = Repo(self)
         tree = repo.worktree("w1")
         head = repo.commit(tree, "b.txt", "b\n")
-        self.assertFalse(landed(str(repo.root), head))
+        self.assertFalse(Landed()(str(repo.root), head))
         repo.commit(repo.root, "c.txt", "c\n")
         repo.git(repo.root, "merge", "-q", "--no-ff", "-m", "merge", "w1")
         repo.git(repo.root, "worktree", "remove", str(tree))
-        self.assertTrue(landed(str(repo.root), head))
+        self.assertTrue(Landed()(str(repo.root), head))
 
     def test_a_rebased_branch_landed_by_its_patches(self):
         repo = Repo(self)
@@ -56,7 +56,7 @@ class LandedTest(unittest.TestCase):
         repo.git(tree, "rebase", "-q", "main")
         repo.git(repo.root, "merge", "-q", "--ff-only", "w1")
         self.assertNotEqual(repo.git(repo.root, "rev-parse", "HEAD"), head)
-        self.assertTrue(landed(str(repo.root), head))
+        self.assertTrue(Landed()(str(repo.root), head))
 
 
 class HardenedGitTest(unittest.TestCase):
@@ -80,10 +80,10 @@ class HardenedGitTest(unittest.TestCase):
         ledger = TaskLedger(db)
         for task_id, cmd in (("d-1", "git status --short"), ("d-2", "git diff --stat"), ("d-3", "git log -1 --stat")):
             with self.subTest(cmd):
-                ledger.create(task_id, "claude", str(repo.root), "t", "read_only", cmd, now=1.0)
+                ledger.create(task_id, "claude", str(repo.root), "t", "read_only", cmd)
                 for state in ("approved", "running", "returned"):
-                    ledger.transition(task_id, state, now=2.0)
-                row = ledger.verify(task_id, now=3.0)
+                    ledger.transition(task_id, state)
+                row = ledger.verify(task_id)
                 self.assertEqual(row["state"], "succeeded")
         self.assertIn("a.txt", ledger.get("d-1")["result"]["output_tail"])
         self.assertFalse(marker.exists())

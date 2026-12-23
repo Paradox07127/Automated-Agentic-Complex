@@ -35,7 +35,9 @@ class OwnSessionTestCase(unittest.TestCase):
 
     def manager(self, argv=None):
         manager = SessionManager(self.broker, self.announced.append, Path(self.folder), "http://127.0.0.1:1", HOOK, 10,
+                                 store=open_store(Path(self.folder) / "own.sqlite"),
                                  **({"argv": argv} if argv is not None else {}))
+        self.addCleanup(manager.store.close)
         self.addCleanup(manager.close, 0)
         return manager
 
@@ -148,14 +150,14 @@ class UnwritableTranscriptTest(OwnSessionTestCase):
         self.unwritable(manager, {"agent", "error"})
         with self.assertLogs("sessions.own", "ERROR") as logs:
             session = manager.create("claude", self.folder, "x")
-            self.wait(lambda: not session.busy)
+            self.wait(lambda: self.announced)
         self.assertIn("disk I/O error", "\n".join(logs.output))
         self.assertIsNotNone(session.backend.proc.poll())
         self.assert_released(manager, session)
         del manager.add_line  # the disk has room again
         again = manager.create("claude", self.folder, "y")
         self.wait(lambda: not again.busy)
-        self.assertIn("hi", [line["text"] for line in again.lines])
+        self.assertIn("hi", [line["text"] for line in manager.lines(again.session_id, 0)[0]])
 
 
 class AdmissionTest(OwnSessionTestCase):

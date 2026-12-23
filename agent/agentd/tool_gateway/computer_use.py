@@ -1,8 +1,5 @@
-"""Bounded, session-scoped client for Companion's native desktop executor.
-
-The native server checks the plug-ins and refusals, validates targets and snapshots and performs the actual actions. This
-client never executes shell, AppleScript or a second model, and never retries denied/ambiguous actions automatically.
-"""
+"""Session-scoped client for Companion's native desktop executor, which checks the plug-ins and refusals, validates
+targets and snapshots and acts. The client never retries a denied or ambiguous action."""
 from collections import OrderedDict
 from contextlib import closing
 from dataclasses import dataclass
@@ -30,7 +27,6 @@ MAX_REPLY = 8 * 1024 * 1024
 MAX_IMAGE = 4 * 1024 * 1024
 TIMEOUT = 10.0
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-# Limits of the model-facing schemas below; validate() enforces the same constants.
 MAX_ID = 256  # characters of a snapshot, element or bundle id
 MAX_TEXT = 4000  # characters of a field value
 MAX_TEXT_BYTES = 4096  # UTF-8 bytes of a field value
@@ -58,7 +54,6 @@ GUIDE_TOOL_NAMES = ("desktop_show", "desktop_wait_user")  # agentd's own, on the
 # agentd's own desktop_observe flags, not in the model's schema: fresh, a whole tree rather than a diff against the last
 # read; watch_input, the shell counts the user's inputs (user_inputs) though the session may only read
 OWN_OBSERVE_FLAGS = ("fresh", "watch_input", "streaming")
-# The shell's refusals of an observation once the window is gone, or its process is another
 WINDOW_GONE = frozenset({"target_ambiguous", "target_changed"})
 USER_ACTED = ("The user just used their own mouse or keyboard, so your action may not have run; the tree is the window now. "
               "Check it against the goal before the next step.")
@@ -66,15 +61,12 @@ TARGET = {"type": "object", "properties": {"bundle_id": {"type": "string", "maxL
           "pid": {"type": "integer", "minimum": 1, "maximum": MAX_PID, "description": "Process id of the app, instead of bundle_id."},
           "window_id": {"type": "integer", "minimum": 1, "maximum": MAX_WINDOW_ID, "description": "One window of that app, from desktop_status."}},
           "additionalProperties": False, "description": "The app the user named: bundle_id or pid, optionally window_id."}
-
-
 TEXT = {"type": "string", "maxLength": MAX_TEXT}
 ID = {"type": "string", "minLength": 1, "maxLength": MAX_ID}
 TASK_MODES = ("act", "guide")
 
 
 def desktop_task_tool(modes):
-    """desktop_task offering modes (of TASK_MODES); without act, mode guide must be named."""
     guide = ("guide: for a user who wants to learn it and do it with their own hands, step by step; the run frames each "
              "step's control, waits for their click and never acts.")
     mode = {"type": "string", "enum": list(modes), "description": "act: the run does the steps for the user (the default). " + guide
@@ -170,18 +162,17 @@ for tool in TOOLS + GUIDE_TOOLS:
 class ComputerUseError(Exception):
     def __init__(self, code, message, dispatched=None):
         self.code, self.message = str(code), str(message)
-        # False only when the shell says it refused before any native input began.
+        # False only when the shell refused before any native input began.
         self.dispatched = False if dispatched is False else None
         super().__init__(self.message)
 
 
 def validate(method, params, *, internal=False):
-    """A deliberately small validator for our closed schema; native code validates again before acting. internal: agentd
-    built params itself, so desktop_observe may carry OWN_OBSERVE_FLAGS; a model's arguments never may."""
+    """internal: agentd built params itself, so desktop_observe may carry OWN_OBSERVE_FLAGS, as a model's never may."""
     if method == "desktop_status" and isinstance(params, dict) and set(params) == {"switches_only"} and params["switches_only"] is True:
-        return  # internal tool availability only, never proof of permission to act
+        return
     if method == "desktop_release" and params == {}:
-        return  # agentd's own run-end release; not in TOOLS, so the model is not offered it
+        return
     if method not in TOOL_NAMES + GUIDE_TOOL_NAMES or not isinstance(params, dict):
         raise ComputerUseError("invalid_arguments", "Unknown desktop tool or non-object arguments")
     spec = next(t["inputSchema"] for t in TOOLS + GUIDE_TOOLS if t["name"] == method)
@@ -237,14 +228,13 @@ def validate(method, params, *, internal=False):
 
 
 def endpoint_path(value):
-    """--computer-control-socket as the client opens it: a pipe name unchanged (resolving a listening pipe opens it as a
-    client and raises), else the absolute socket path."""
+    """--computer-control-socket as the client opens it. A pipe name is left alone: resolving a listening pipe opens it
+    as a client and raises."""
     return value if value[:len(PIPE_PREFIX)].lower() == PIPE_PREFIX else str(Path(value).expanduser().resolve())
 
 
 def control_token_path(socket_path):
-    r"""Path of the 0600 per-launch auth token file for socket_path: beside a Unix socket (<base>.token),
-    or under %LOCALAPPDATA%\Agentic Complex\run\<pipe_name>.token for a Windows named pipe."""
+    r"""The per-launch auth token file: beside a Unix socket, or %LOCALAPPDATA%\Agentic Complex\run\<pipe_name>.token."""
     if socket_path[:len(PIPE_PREFIX)].lower() == PIPE_PREFIX:
         pipe_name = socket_path[len(PIPE_PREFIX):]
         base = user_app_dir("~/Library/Application Support/local.agenticcomplex.companion", "Agentic Complex", local=True)
@@ -253,8 +243,6 @@ def control_token_path(socket_path):
 
 
 def _load_token(socket_path):
-    """Read the per-launch 0600 control token beside socket_path; None when absent.
-    Refuses symlinked, non-regular, foreign-owned or group/world-readable token files."""
     path = control_token_path(socket_path)
     try:
         token = read_token(path)
@@ -276,21 +264,19 @@ class ComputerControlConfig:
 
 
 def user_inputs(result):
-    """An observation's count of the user's keys, clicks and scrolls since the shell started; None while the shell's input
-    watch is off."""
+    """The user's keys, clicks and scrolls since the shell started; None while its input watch is off."""
     value = result.get("user_inputs")
     return value if type(value) is int else None
 
 
 def answers(target, names, wanted):
-    """Whether an observed target is the one wanted ({bundle_id?, pid?, window_id?}): a bundle_id is matched as the shell's
-    chooseApp finds an app, its app id as given or, in any case, its app id or one of names (its exe and display name)."""
+    """Whether an observed target is the one wanted ({bundle_id?, pid?, window_id?}), a bundle_id matched as the shell's
+    chooseApp finds an app: its app id as given or, in any case, its app id or one of names."""
     folded = {n.lower() for n in (target.get("bundle_id"), *names) if isinstance(n, str)}
     return all(target.get(k) == v or k == "bundle_id" and v.lower() in folded for k, v in wanted.items())
 
 
 def snapshot_elements(elements):
-    """An observation's element table, element_id -> {bounds (window-local, only when finite), actions, role, enabled}."""
     table = {}
     for element in elements if isinstance(elements, list) else ():
         if not isinstance(element, dict) or not isinstance(element.get("element_id"), str):
@@ -308,8 +294,6 @@ SCREENSHOTS_OFF = ("image none: the user has 「附带截图」 off, so only the
 
 
 def observation_text(result):
-    """The model's view of one observation: a header line, the tree, then the selected text; no places, no element table.
-    An act's first says its effect, and whether the user's own input came in (user_acted)."""
     target = result["target"]
     header = " | ".join((f"app {target.get('bundle_id') or target['pid']}", f"window {target['window_id']}",
                          f"snapshot {result['snapshot_id']}", f"focused {result.get('focused') or 'none'}",
@@ -329,49 +313,43 @@ def observation_text(result):
 class ComputerControlClient:
     def __init__(self, config, session_id, allow_control=False, timeout=TIMEOUT):
         self.config, self.session_id, self.allow_control, self.timeout = config, session_id, allow_control, timeout
-        # snapshot_id -> {"target", "names": the app's app_names, "elements": snapshot_elements(...), "flags": the observe's include_text/include_image,
-        # "withheld": the shell kept its picture back (screenshots off), "user_inputs": user_inputs(...), "tree": the whole tree when the shell gave it whole, else None, "expires":
-        # monotonic time its expires_in_s ends, or the next read of its window}, the newest 16; an act's settled window is
-        # one too, with the flags of the snapshot acted on
+        # snapshot_id -> {"target", "names": the app's app_names, "elements": snapshot_elements(...), "flags": the
+        # observe's include_text/include_image, "withheld": the shell kept its picture back, "user_inputs", "tree": only
+        # when it is the whole one, "expires": monotonic}, the newest 16
         self.snapshots = OrderedDict()
-        # (snapshot_id, target, app names) of this session's last read of a window, the one the shell diffs that window's next read
-        # against; an act does not end it
+        # (snapshot_id, target, app names) of the last read, the one the shell diffs that window's next read against
         self.last_read = None
         self._token = None
 
     def snapshot(self, snapshot_id):
-        """snapshot_id's entry while the shell still takes it, else None: gone from the table (consumed by an act),
-        expired, or replaced by a later read of its window."""
         snapshot = self.snapshots.get(snapshot_id)
         return snapshot if snapshot is not None and time.monotonic() < snapshot["expires"] else None
 
     def element_rect(self, snapshot_id: str, element_id: str) -> tuple[dict, dict] | None:
-        """(window-local {x, y, width, height} of one control, the observed target) for agentd's own use;
-        None when the snapshot is not live (snapshot()) or the control has no place."""
+        """(window-local {x, y, width, height} of one control, the observed target); None when the snapshot is not live
+        or the control has no place."""
         snapshot = self.snapshot(snapshot_id)
         place = snapshot["elements"].get(element_id, {}).get("bounds") if snapshot else None
         return (dict(place), snapshot["target"]) if place else None
 
     def call(self, method, params, *, timeout=None, seen=None, internal=False):
-        """seen: the snapshot ids the caller has read; a desktop_observe of the window whose last read in this session is
-        none of them asks for the whole tree (fresh), as a diff against a read the caller never saw tells it nothing.
-        internal: as validate's."""
+        """seen: the snapshot ids the caller has read; an observe of a window whose last read is none of them asks for
+        the whole tree, as a diff against a read the caller never saw tells it nothing. internal: as validate's."""
         validate(method, params, internal=internal)
         last = self.last_read
         if method == "desktop_observe" and seen is not None and last is not None and last[0] not in seen \
                 and answers(last[1], last[2], params["target"]):
             params = {**params, "fresh": True}
-        effective_timeout = self.timeout if timeout is None else timeout
         if method == "desktop_act" and not self.allow_control:
             raise ComputerUseError("task_read_only", "This task is read-only; start an action-capable task")
         if method in ("desktop_act", "desktop_verify") and self.snapshot(params["snapshot_id"]) is None:
             raise ComputerUseError("unknown_snapshot", "Observe this target in the current task before acting or verifying")
         if method == "desktop_act" and params["action"] in POINT_ACTIONS and "element_id" in params:
             found = self.element_rect(params["snapshot_id"], params["element_id"])
-            if found is None and self.snapshots[params["snapshot_id"]]["withheld"]:
-                raise ComputerUseError("invalid_arguments", "That element has no place in this snapshot. " + SCREENSHOTS_OFF)
             if found is None:
-                raise ComputerUseError("invalid_arguments", "That element has no place in this snapshot; give x and y")
+                withheld = self.snapshots[params["snapshot_id"]]["withheld"]
+                raise ComputerUseError("invalid_arguments", "That element has no place in this snapshot"
+                                       + (". " + SCREENSHOTS_OFF if withheld else "; give x and y"))
             box = found[0]
             params = {**{k: v for k, v in params.items() if k != "element_id"},
                       "x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
@@ -380,19 +358,19 @@ class ComputerControlClient:
             acted_on = self.snapshots[params["snapshot_id"]]
             self.snapshots.clear()  # even a timed-out or interrupted attempt must never be replayed blindly
         try:
-            result = self._exchange(method, params, effective_timeout)
+            result = self._exchange(method, params, self.timeout if timeout is None else timeout)
         except ComputerUseError as error:
             if method != "desktop_act" or error.code != "user_paused":
                 raise
             result = {"user_acted": True, **({"dispatched": False} if error.dispatched is False else {})}
+        pinned = {k: acted_on["target"][k] for k in ("pid", "window_id")} if acted_on is not None else None
         if method == "desktop_act" and result.get("user_acted"):
             # The user's own input stopped the act or its wait: the window as it is now, read as it was observed.
-            pinned = {k: acted_on["target"][k] for k in ("pid", "window_id")}
             now = self.call("desktop_observe", {"target": pinned, **acted_on["flags"]}, timeout=timeout)
             return {**{k: result[k] for k in ("action_id", "effect", "verified", "dispatched") if k in result}, **now,
                     "user_acted": True}
         if method in ("desktop_observe", "desktop_act") and isinstance(result.get("snapshot_id"), str):
-            wanted = params["target"] if method == "desktop_observe" else {k: acted_on["target"][k] for k in ("pid", "window_id")}
+            wanted = pinned or params["target"]
             target = result.get("target")
             if not isinstance(target, dict) or any(type(target.get(k)) is not int or
                     not 0 < target[k] <= (MAX_PID if k == "pid" else MAX_WINDOW_ID) for k in ("pid", "window_id")):
@@ -421,10 +399,7 @@ class ComputerControlClient:
         return result
 
     def _exchange(self, method, params, timeout):
-        """One request on a new connection and its result; reloads the token once on unauthorized."""
-        socket_path = getattr(self.config, "socket_path", None)
-        if not socket_path:
-            raise ComputerUseError("bridge_unavailable", "Desktop endpoint is unavailable")
+        socket_path = self.config.socket_path
         if self._token is None:
             self._token = _load_token(socket_path)
         try:
@@ -441,8 +416,6 @@ class ComputerControlClient:
 
     def _send_once(self, socket_path, method, params, timeout, token):
         try:
-            # on Windows a named pipe whose DACL admits this user alone and refuses remote clients, elsewhere a Unix
-            # socket this user owns
             if not private_ipc_endpoint(socket_path):
                 raise ComputerUseError("bridge_unavailable", "Desktop endpoint is not this user's named pipe or local socket")
             request_id = secrets.token_hex(12)
@@ -485,8 +458,8 @@ TREE_LINE = re.compile(r"(\t*)(?:(\d+) )?(.*)", re.S)
 
 
 def _follow_diff(tree, element_id):
-    """(element_id's line number after a diff tree against the read that numbered it, or None once its line went; what
-    changed: "target" when its line did, "elsewhere" when only other lines did, None when none did)."""
+    """(element_id's line number after a diff tree, or None once its line went; "target" when its line changed,
+    "elsewhere" when only other lines did, None when none did)."""
     marked = [m for m in map(DIFF_LINE.match, tree.split("\n") if tree else ()) if m]
     numbered = [(m[1], int(m[2])) for m in marked if m[2] is not None]
     n = int(element_id)
@@ -500,7 +473,6 @@ def _follow_diff(tree, element_id):
 
 
 def _tree_keys(tree):
-    """(line number or None, the line without its number) of each line of a whole tree."""
     return [(m[2], m[1] + m[3]) for m in map(TREE_LINE.fullmatch, tree.split("\n") if tree else ())]
 
 
@@ -508,8 +480,8 @@ STATES = re.compile(r"(?: \((?:selected|disabled|expanded|collapsed|showing \d+-
 
 
 def _without_text(keys, bare):
-    """_tree_keys of a whole tree with text as a read without it gives them, against bare, those of one without text: each
-    line's depth, its role (the longest of bare's roles it starts with) and its states; no title, value or description."""
+    """keys (of a tree with text) as a read without text gives them, bare being those of one: depth, role (the longest
+    of bare's roles the line starts with) and states."""
     roles = {STATES.sub("", key.lstrip("\t")) for _, key in bare}
     out = []
     for n, key in keys:
@@ -537,25 +509,17 @@ def _follow_whole(old, new, element_id):
 
 
 def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.monotonic, active=lambda: None):
-    """desktop_wait_user: client is the ComputerControlClient whose snapshot table holds params' snapshot; presses a
-    queue.Queue the guide puts each press of one of her boxes on ({"window_id", "snapshot_id", "element_id"}). The window
-    is read every POLL seconds and SETTLE seconds after a press on it, whichever tells first; it never waits past deadline
-    (monotonic). Each read is a diff against the one before (the shell's `previous`), so the outcome's tree is every
-    change the reads saw since the snapshot.
-    What the window changes by itself (a new document's title) is no step of the user's. Each read asks the shell to count
-    the user's keys, clicks and scrolls (user_inputs): a change between two reads the count did not grow between is the
-    window's own, and a read that finds the count grown is read again SETTLE seconds later and the step told from both.
-    Without a count, active() tells: whether the user used the keyboard or mouse lately, None when nothing tells; while it
-    is False the polls do not read, and a read when the wait times out shows the change. A line gone always ends the wait,
-    as elsewhere when the count says the user did nothing."""
+    """desktop_wait_user on client's snapshot. presses: a queue.Queue of the presses on her boxes ({"window_id",
+    "snapshot_id", "element_id"}); deadline and clock: monotonic seconds. A change between two reads that count no
+    user_inputs is the window's own; one after a grown count is read again SETTLE seconds later. Without a count,
+    active() tells whether the user used the keyboard or mouse lately (None: nothing tells)."""
     validate("desktop_wait_user", params)
     snapshot = client.snapshot(params["snapshot_id"])
     if snapshot is None or params["element_id"] not in snapshot["elements"]:
         raise ComputerUseError("stale_snapshot", "That snapshot or line is gone; observe the window again")
     target = {k: snapshot["target"][k] for k in ("pid", "window_id")}
     element, latest = params["element_id"], None
-    # the last whole tree's lines, and whether they came without text: a read with text is then held to them in its
-    # structure alone, as every titled line differs from them
+    # The last whole tree's lines, and whether they came without text: a read with text is then compared in structure.
     whole = _tree_keys(snapshot["tree"]) if snapshot.get("tree") is not None else None
     bare = whole is not None and not snapshot["flags"].get("include_text")
     unseen = []  # (mode, tree) of each read since the snapshot that changed the window; a whole tree starts it again
@@ -576,7 +540,6 @@ def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.
         return {"outcome": kind, "element_id": element, **told}
 
     def read():
-        """(the window's new snapshot, None) or (None, window_gone or stopped)."""
         try:
             result = client.call("desktop_observe", {"target": target, "include_text": True, "watch_input": True},
                                  timeout=TIMEOUT, internal=True)
@@ -593,7 +556,6 @@ def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.
         return result, None
 
     def take(result):
-        """What changed in result: element follows its line into it."""
         nonlocal element, whole, bare
         if result.get("mode") == "diff":
             whole = None
@@ -670,8 +632,7 @@ def png(image):
 
 
 def mcp_result(result):
-    """Images reach the existing model as MCP image blocks, never as base64 in a text prompt; an observation (it has
-    a tree) as observation_text."""
+    """Images as MCP image blocks, never as base64 in a text prompt; an observation as observation_text."""
     result = dict(result)
     image = result.pop("image", None)
     blocks = []
@@ -679,7 +640,6 @@ def mcp_result(result):
         png(image)
         blocks.append({"type": "image", "data": image["data"], "mimeType": "image/png"})
     if "tree" in result:
-        # An observation: its element table stays in ComputerControlClient.snapshots.
         return {"content": [{"type": "text", "text": observation_text(result)}, *blocks], "isError": False}
     return {"content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}, *blocks],
             "structuredContent": result, "isError": False}

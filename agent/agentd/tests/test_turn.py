@@ -491,7 +491,7 @@ class TurnTest(test_server.FeedServerCase):
         leases = DesktopLeases(lambda: object(), lambda: None, lambda *args: None)
         self.server.character_agent.tools = SimpleNamespace(desktop=leases)
         self.server.character_agent.busy = lambda: True
-        key = SessionKey("character", "run-1", "conv-1")
+        key = SessionKey("run-1", "conv-1")
         leases.enter(key)
         return leases, key, test_desktop_guide.Logged
 
@@ -509,7 +509,7 @@ class TurnTest(test_server.FeedServerCase):
         waiting.join(1)
         self.assertEqual(done, [{"outcome": "stopped"}])
         leases.release("run-1", "run_end")
-        key = SessionKey("character", "run-2", "conv-1")
+        key = SessionKey("run-2", "conv-1")
         leases.enter(key)
         going = threading.Event()
 
@@ -537,9 +537,9 @@ class TurnTest(test_server.FeedServerCase):
         leases, key, shell = self.tasking()
         act = {"snapshot_id": "s0", "action": "press", "element_id": "3"}
         with leases.task("run-1"):
-            self.assertNotIn("error", leases.computer_call(key, "desktop_act", act, timeout=60))
+            self.assertNotIn("error", leases.call(key, "desktop_act", act, timeout=60))
             self.assertEqual(self.say("等一下，我自己来")[0], 202)
-            self.assertEqual(leases.computer_call(key, "desktop_act", act, timeout=60)["error"]["code"], "stopped")
+            self.assertEqual(leases.call(key, "desktop_act", act, timeout=60)["error"]["code"], "stopped")
         self.assertEqual([method for method in shell.log if method != "desktop_cancel"], ["desktop_act"])
 
     def test_a_line_whose_cleanup_fails_still_frees_the_mouth(self):

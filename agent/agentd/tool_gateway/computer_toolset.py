@@ -3,11 +3,12 @@ import logging
 import threading
 import time
 
+from infra.numbers import finite_number
+from infra.platform import SHORTCUT_MODIFIER, USER_MACHINE
+from tool_gateway import desktop
 from tool_gateway.computer_use import (ComputerUseError, ID, KEY_HELP, KEYS, MAX_GOAL, MAX_SCROLL, MAX_STEPS, MODIFIERS,
                                        SCREENSHOTS_OFF, SHOW_TEXT, TASK_MODES, TEXT, WAIT_DEFAULT, WAIT_MAX, answers, observation_text,
                                        png, schema, snapshot_elements, validate)
-from infra.numbers import finite_number
-from infra.platform import SHORTCUT_MODIFIER, USER_MACHINE
 
 log = logging.getLogger(__name__)
 
@@ -15,9 +16,8 @@ MAX_SECONDS = 180
 GUIDE_SECONDS = 600  # mode guide: each step waits for the user's own hand
 DONE_LINGER = 0.5  # seconds the kernel turn goes on after done, so done's answer reaches the model before the turn is cut
 MAX_RESULT = 2000  # characters of the one-sentence result
-# Kernels with a desktop adapter. Pi reports the selected model input types at session startup.
 DESKTOP_KERNELS = frozenset({'pi', 'codex', 'claude'})
-# The shell's refusals that end the task for the user's reason: the feature is off, or the user stopped it.
+# The shell's refusals that end the task for the user's reason.
 USER_CODES = frozenset({'disabled', 'stopped'})
 USER_ACTED_MAX = 3  # actions in a row the user's own input cut short before the run ends
 USER_ACTED_RESULT = 'The user kept using their own mouse or keyboard, so the task stopped and left the window to them.'
@@ -96,7 +96,6 @@ An action that returns user_acted yes was cut short because the user used their 
 Call done with one sentence on what is now visible when the goal is reached.
 Call done without further actions, and say why in one sentence, when the target is not visible after a scroll or two, when the goal needs another window, when a step would delete, send, buy or change settings the goal did not name, or when the remaining steps cannot finish the task.
 </stop>'''
-# Mode guide: the user does every step; the run reads the window as text, frames the next control and waits.
 READ_CONTROLS = {'name': 'desktop_observe', 'description': 'Read the window\'s controls as a text tree, one per line indented by depth; the number '
         'that starts a line is its element_id. When the window was read shortly before, the tree is a diff against that read '
         '(diff yes): ~ changed, + appeared, - disappeared, and only those lines are listed.',
@@ -146,14 +145,13 @@ Call done, and say why in one sentence, when the goal needs another window, when
 
 
 def available(config, bridge, acp_capabilities=None):
-    """The modes available now. Pi can run from the text tree alone. ACP needs an image-capable probe."""
+    """The modes available now. Pi can run from the text tree alone; ACP needs an image-capable probe."""
     prompt = (acp_capabilities or {}).get('promptCapabilities') or {}
     capable = config.get('backend') in DESKTOP_KERNELS or config.get('backend') == 'acp' and prompt.get('image') is True
     if bridge is None:
         return ()
-    from tool_gateway.desktop import status
     try:
-        on = status(bridge, 'character:desktop-task-status', switches_only=True)
+        on = desktop.status(bridge, 'character:desktop-task-status', switches_only=True)
     except ComputerUseError:
         return ()
     return tuple(mode for mode, ready in (('act', capable and on.get('enabled') is True), ('guide', on.get('reading') is True))
@@ -163,15 +161,11 @@ def available(config, bridge, acp_capabilities=None):
 class _Stop(Exception):
     def __init__(self, code, reason=''):
         super().__init__(code)
-        self.code = code
-        self.reason = reason  # the task's result: why it stopped, in words the user can act on
+        self.code, self.reason = code, reason  # reason: the task's result, in words the user can act on
 
 
-class _ActionError(Exception):
-    def __init__(self, code, message):
-        super().__init__(message)
-        self.code = code
-        self.message = message
+class _ActionError(ComputerUseError):
+    """What the model may correct and try again."""
 
 
 class _Window:
@@ -184,7 +178,6 @@ class _Window:
         self.acted = False
         self.user_acted = 0  # the actions in a row the user's own input cut short
         self.seen = set()  # snapshot ids of the window this run read: a read after one it did not is the whole tree
-        # What a stale snapshot asks of the model.
         self.again = ('observe_required', 'The window changed; observe it again.') if guide else \
             ('screenshot_required', 'The window changed; take a new screenshot.')
 
@@ -213,7 +206,6 @@ class _Window:
         return result
 
     def _pin(self, result):
-        """(pid and window_id of result's window, its snapshot_id); target_changed when it is another window."""
         target, names = result['target'], result.get('app_names')
         if not answers(target, names if isinstance(names, list) else [], self.target):
             raise _Stop('target_changed')
@@ -224,7 +216,7 @@ class _Window:
         return pinned, result['snapshot_id']
 
     def read(self, result):
-        """Guide: the model's text of an observation of this window, now the latest snapshot."""
+        """Guide: the model's text of an observation, now the latest snapshot."""
         try:
             pinned, snapshot_id = self._pin(result)
             text = observation_text(result)
@@ -235,13 +227,10 @@ class _Window:
         return text
 
     def observe(self):
-        # watch_input: a desktop_wait_user on this snapshot has the shell's count of the user's inputs from its start
         result = self._host('desktop_observe', {'target': self.target, 'include_text': True, 'watch_input': True})
         return {'content': [{'type': 'text', 'text': self.read(result)}]}
 
     def start(self, guide):
-        """The text of the window read before the kernel starts, for its first message; now the latest snapshot. A whole
-        tree, though the turn that started the run read the window shortly before."""
         result = self._host('desktop_observe', {'target': self.target, 'include_text': True, 'fresh': True,
                                                 **({'watch_input': True} if guide else {})})
         return self.read(result) if guide else self.take(result)['content'][0]['text']
@@ -277,8 +266,7 @@ class _Window:
         return self.take(result)
 
     def take(self, result):
-        """The model's view of a read of this window (a screenshot, or an action's settled window), now the latest snapshot;
-        with its image when it has one."""
+        """The model's view of a read of this window, now the latest snapshot; with its image when it has one."""
         image = result.get('image') if self.allow_images else None
         try:
             pinned, snapshot_id = self._pin(result)
@@ -308,7 +296,6 @@ class _Window:
                             {'type': 'image', 'mimeType': 'image/png', 'data': image['data']}]}
 
     def _point(self, args):
-        """Window-local point: the center of element_id from the snapshot's table, or x, y of the screenshot."""
         if set(args) == {'element_id'}:
             element = args['element_id']
             box = self.elements[element]['bounds'] if isinstance(element, str) and element in self.elements else None
@@ -331,9 +318,8 @@ class _Window:
         if not isinstance(args, dict):
             raise _ActionError('invalid_action', 'Action arguments must be an object.')
         known = isinstance(args.get('element_id'), str) and args['element_id'] in self.elements
-        if name == 'press' and set(args) == {'element_id'} and isinstance(args['element_id'], str) \
-                and args['element_id'] in self.pressable:
-            params = {'action': 'press', 'element_id': args['element_id']}
+        if name == 'press' and set(args) == {'element_id'} and known and args['element_id'] in self.pressable:
+            params = {'action': 'press', **args}
         elif name in ('click', 'right_click', 'double_click'):
             params = {'action': name, **self._point(args)}
         elif name == 'drag' and {'to_x', 'to_y'} <= set(args):
@@ -349,9 +335,8 @@ class _Window:
             delta = min(MAX_SCROLL, args['amount'] * 40) * (1 if args['direction'] == 'up' else -1)
             params = {'action': 'scroll', **self._point({k: v for k, v in args.items() if k not in ('direction', 'amount')}),
                       'delta_y': delta}
-        elif name == 'type' and set(args) == {'element_id', 'text'} \
-                and isinstance(args['element_id'], str) and args['element_id'] in self.elements:
-            params = {'action': 'type', 'element_id': args['element_id'], 'text': args['text']}
+        elif name == 'type' and set(args) == {'element_id', 'text'} and known:
+            params = {'action': 'type', **args}
         else:
             raise _ActionError('invalid_action', 'Unsupported action or invalid arguments.')
         params = {'snapshot_id': self.snapshot_id, **params}
@@ -372,10 +357,11 @@ def run_desktop_task(bridge, args, *, config, session_factory, is_current, repor
     """session_factory(definitions, config) opens the kernel session the sub-run streams one turn on; clear() takes her
     annotations down when a guide run ends."""
     steps, code, answer, window = 0, 'completed', '', None
+
     def progress():
-        # not_executed: no action reached the bridge, so the window was never changed.
         effect = 'unverifiable' if window is not None and window.acted else 'not_executed'
         return {'code': code, 'actions': steps, 'effect': effect, **({'result': answer} if answer else {})}
+
     try:
         if not isinstance(args, dict) or set(args) - {'target', 'goal', 'max_actions', 'mode'}:
             raise ValueError()
@@ -385,9 +371,10 @@ def run_desktop_task(bridge, args, *, config, session_factory, is_current, repor
         maximum = args.get('max_actions', MAX_STEPS)
         if type(maximum) is not int or not 1 <= maximum <= MAX_STEPS:
             raise ValueError()
-        guide = args.get('mode', 'act') == 'guide'
-        if args.get('mode', 'act') not in TASK_MODES:
+        mode = args.get('mode', 'act')
+        if mode not in TASK_MODES:
             raise ValueError()
+        guide = mode == 'guide'
     except (ComputerUseError, KeyError, ValueError, TypeError):
         code = 'invalid_arguments'
         return progress()
@@ -395,7 +382,7 @@ def run_desktop_task(bridge, args, *, config, session_factory, is_current, repor
     deadline = time.monotonic() + seconds
     window = _Window(bridge, args['target'], deadline=deadline, is_current=is_current, guide=guide)
     pi = config.get('backend') == 'pi'
-    window.allow_images = not pi  # The Pi runner reports the selected model's actual input types.
+    window.allow_images = not pi  # Pi reports the selected model's input types at session startup.
     lock, stop, done_at = threading.Lock(), None, None
 
     def ended():
@@ -452,9 +439,7 @@ def run_desktop_task(bridge, args, *, config, session_factory, is_current, repor
                 return {'error': {'code': error.code, 'message': error.message}}
             except _Stop as error:
                 stop = error.code
-                if stop == 'user_acted':
-                    answer = USER_ACTED_RESULT
-                answer = error.reason or answer
+                answer = error.reason or (USER_ACTED_RESULT if stop == 'user_acted' else answer)
                 report({'member': name, 'count': steps, 'code': stop})
                 return {'error': {'code': stop}}
 
