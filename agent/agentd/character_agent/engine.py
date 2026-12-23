@@ -481,7 +481,7 @@ class Engine:
         return value
 
     def _session_factory(self, definitions, config, actor_id=None, native_tools=True, max_turns=None, private_workspace=False,
-                         spoken=False, retry=True):
+                         retry=True):
         """native_tools False: the harness's own tools stay off. max_turns and retry reach only Pi."""
         if not plugins.on("light_ai" if config["backend"] == "pi" else "harness_bridge"):
             raise ValueError("plugin_off")

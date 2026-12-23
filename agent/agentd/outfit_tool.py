@@ -164,7 +164,7 @@ def run_import(args):
     package = find(library, args.character)
     report = {}
     def build(staged):
-        try: report.update(content_module("import_outfit").import_outfit(staged, args.source, name=args.name, mapping=args.map,
+        try: report.update(content_module("import_outfit").import_outfit(staged, args.source, name=args.name,
                                                                         progress=progress))
         except ValueError as error:
             reason = str(error).split(":")[0]
@@ -201,7 +201,7 @@ def main():
     sub = commands.add_parser("import")
     for name in ("library", "source"): sub.add_argument("--" + name, type=Path, required=True)
     sub.add_argument("--character", required=True)
-    sub.add_argument("--name"); sub.add_argument("--map", type=Path)
+    sub.add_argument("--name")
     sub = commands.add_parser("remove")
     sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--character", required=True); sub.add_argument("--appearance", required=True)

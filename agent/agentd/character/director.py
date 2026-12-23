@@ -310,7 +310,7 @@ class Director:
                 self.state.on_event("behavior_sent", behavior_id=behavior_id, type=spec["type"],
                                     priority=spec["priority"])
 
-    def on_dropped(self, record, why, now):
+    def on_dropped(self, record, why):
         """agentd stopped counting record's behavior as running, for why (Spatial._end)."""
         if why != "replaced":
             self._rows.discard(record["behavior"]["behavior_id"])
@@ -319,7 +319,7 @@ class Director:
         if why == "expired":
             self._unsend(record)
 
-    def on_ended(self, record, reason, now):
+    def on_ended(self, record, reason):
         """The renderer ended record's behavior, told once Spatial has taken that receipt."""
         behavior_id, outcome = record["behavior"]["behavior_id"], record["outcome"]
         target = record["behavior"]["target"]

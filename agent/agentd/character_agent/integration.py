@@ -1333,7 +1333,7 @@ class CharacterAgentController:
 
     def _line_runtime(self, config, actor_id, native):
         return PersonalAgentRuntime(paths.character_agent(self.state_dir),
-            lambda definitions, own_tools: self.engine._session_factory(definitions, config, actor_id, spoken=True,
+            lambda definitions, own_tools: self.engine._session_factory(definitions, config, actor_id,
                 native_tools=own_tools and own_tools_in_chat(config['backend'])),
             self.workspace, tasks=self.server.tasks, backend=config['backend'], model=self.engine._model(config),
             event_sink=self._event, run_store=self.store, tools=self.tools, effort=config['_turn_effort'],

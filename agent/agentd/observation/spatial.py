@@ -627,7 +627,7 @@ class Spatial:
                 # before on_ended and _chain_over, which may send what waited for this end
                 self._came_free()
             if phase in c1.ENDED:
-                self.director.on_ended(record, body.get("reason"), now)
+                self.director.on_ended(record, body.get("reason"))
             if phase in ("completed", "cancelled", "expired") and record["ended"] is None \
                     and body["behavior_id"] == self._base_id and self._steps(record) is not None:
                 self._chain_over(record, phase)
@@ -2209,4 +2209,4 @@ class Spatial:
         self.records.move_to_end(record["behavior"]["behavior_id"])
         if why != "replaced":  # a replaced one hands her body to what replaces it
             self._came_free()
-        self.director.on_dropped(record, why, self.clock())
+        self.director.on_dropped(record, why)

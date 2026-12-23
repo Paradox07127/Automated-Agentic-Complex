@@ -323,7 +323,7 @@ class SpeechMixin:
             self.server.speech.token = token
         self.json(200, {"ok": True})
 
-    def _lip_sync_relay(self, bindings, cid):
+    def _lip_sync_relay(self, bindings):
         """The running relay, else under gsv_remote one that speaks for no one, so cid's voice can be read; or None."""
         relay, url = self.server.speech, self.server.tts_urls.get("tts")
         if relay is not None or url is None or bindings.voice_provider != "gsv_remote":
@@ -348,7 +348,7 @@ class SpeechMixin:
             found, reason = [] if profile is None else [profile], None
         elif provider != "gsv_remote":
             found, reason = [], None
-        elif (relay := self._lip_sync_relay(bindings, cid)) is None:
+        elif (relay := self._lip_sync_relay(bindings)) is None:
             found, reason = [], "no_tts"
         else:
             found, reason = started(relay, lambda: profiles(relay, *voice), lambda r: r[1] in ("unreachable", "timeout"))
@@ -414,7 +414,7 @@ class SpeechMixin:
                 or not 1 <= len(text) <= 200 or not text.strip() or not valid(body.get("tuning")):
             return self.json(400, {"error": "invalid_payload"})
         bindings, cid = self.server.bindings, body["character"]
-        relay = self._lip_sync_relay(bindings, cid)
+        relay = self._lip_sync_relay(bindings)
         if relay is None:
             return self.json(503, {"error": "no_tts"})
         try:
@@ -442,7 +442,7 @@ class SpeechMixin:
                 or not os.path.isfile(path):
             return self.json(400, {"error": "invalid_payload"})
         bindings, cid = self.server.bindings, body["character"]
-        relay = self._lip_sync_relay(bindings, cid)
+        relay = self._lip_sync_relay(bindings)
         if relay is None:
             return self.json(503, {"error": "no_tts"})
         if not isinstance(relay.engine, GsvRemoteEngine):
@@ -505,7 +505,7 @@ class SpeechMixin:
             error, reply = wav_reply(model.reference.read_bytes())
         elif provider != "gsv_remote":
             return self.json(409, {"error": "local_engine"})
-        elif (relay := self._lip_sync_relay(bindings, query["character"])) is None:
+        elif (relay := self._lip_sync_relay(bindings)) is None:
             return self.json(503, {"error": "no_tts"})
         else:
             error, reply = started(relay, lambda: reference_audio(relay, *voice, profile, query["id"]),

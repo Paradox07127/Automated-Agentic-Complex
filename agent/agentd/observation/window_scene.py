@@ -239,7 +239,7 @@ class WindowScene:
             self._support = None
             return self._done(reply, recheck), None, False
         reply["mask"] = [w["window_id"] for w in mask]
-        self._turn_back(scene, ctx, now, anchor)
+        self._turn_back(scene, ctx, anchor)
         self._keep_giving(scene, ctx, now, reply, recheck)
         if self._anchor is None:  # she came in front of the window she gave way to
             anchor = None
@@ -342,7 +342,7 @@ class WindowScene:
                 best = (side["distance"], w)
         return best and best[1]
 
-    def _turn_back(self, scene, ctx, now, anchor):
+    def _turn_back(self, scene, ctx, anchor):
         if anchor is None or not self._behind or self._giving is not None or ctx["stay"] or ctx["bust"]:
             return
         body = scene["body"]

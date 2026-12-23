@@ -438,7 +438,7 @@ class TurnsMixin:
             prepare = lambda: self.character_agent.prepare(line_id, text, cancel, generation, source, trace,
                 scope_id=scope_id, expected_outputs=expected_outputs, wait=wait, refused=refused,
                 resume_run_id=resume_run_id, side=side, look_wait_ms=ms_since(looked), read_url=read_url)
-            prepared, worker = self._prepare_streamed(prepare, line_id, text, cancel, source, trace, reason)
+            prepared, worker = self._prepare_streamed(prepare, text, cancel, source, trace, reason)
             try:
                 trace['final_item_id'] = prepared.final_item_id
                 trace['guide_actions'] = list(prepared.guide_actions)
@@ -509,7 +509,7 @@ class TurnsMixin:
                 self._reports_marker = None  # the next tick reports it again
                 self._reports_retry_at = 0.0
 
-    def _prepare_streamed(self, prepare, line_id, text, cancel, source, trace, reason):
+    def _prepare_streamed(self, prepare, text, cancel, source, trace, reason):
         """(its reply, None) when prepare ends before its final answer begins, else (a StreamedReply, the thread)."""
         from character_agent.presentation import StreamedReply
         streamed = cancel.answer = StreamedReply(self.mouth)
