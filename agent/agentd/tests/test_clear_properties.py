@@ -107,6 +107,8 @@ class World:
         controller.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {"runtimes": [], "scanned_at": 0})
         controller.configure({"backend": "pi", "runtime_source": "bundled"})
         self.thread = serve_in_thread(server)
+        # one for each thread: a connection of its own for each of 4500 requests uses up the machine's ports
+        self.connections = threading.local()
 
     def script(self, session, prompt, options):
         hold = self.hold
@@ -123,6 +125,7 @@ class World:
 
     def close(self):
         server = self.server
+        self.connections.conn.close()
         if self.hold is not None:
             self.hold.set()
         server.shutdown()
@@ -138,12 +141,13 @@ class World:
         self.tmp.cleanup()
 
     def request(self, method, path, body=None, token=UI):
-        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=HANG)
+        conn = getattr(self.connections, "conn", None)
+        if conn is None:
+            conn = self.connections.conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=HANG)
         conn.request(method, path, body=None if body is None else json.dumps(body).encode(),
                      headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"})
         response = conn.getresponse()
         raw = response.read()
-        conn.close()
         try:
             return response.status, json.loads(raw or b"null")
         except ValueError:
