@@ -20,11 +20,11 @@ export const ADJUSTED: Record<string, string> = labelTable(['required', 'missing
 /** outfit_tool's reason codes (IMPORT_REASONS and its own) for an EFMI mod it did not import or an appearance it did not remove. */
 const OUTFIT_IMPORT_REASON: Record<string, string> = labelTable(
   [
-    'unsupported_mod', 'merged_skeleton', 'unsafe_path', 'unmapped_component', 'bone_out_of_range', 'missing_channel', 'texture_mismatch',
+    'unsupported_mod', 'merged_skeleton', 'unsafe_path', 'unmapped_component', 'missing_channel', 'texture_mismatch',
     'nothing_to_import', 'not_this_character', 'unsupported_texture_format', 'unsupported_geometry', 'geometry_invalid', 'channel_unresolved',
     'geometry_too_large', 'ambiguous_ini', 'absent_template_mesh', 'absent_template_submesh', 'index_format', 'unknown_bone', 'duplicate_bone',
-    'duplicate_submesh', 'graph_store_missing', 'skin_matrices_layout', 'channel_size', 'texture_size', 'buffer_size', 'mod_too_large',
-    'duplicate_appearance', 'invalid_mapping', 'invalid_slot_hints', 'invalid_lod1_bones', 'invalid_mod_settings', 'busy', 'validate_failed',
+    'duplicate_submesh', 'skin_matrices_layout', 'channel_size', 'texture_size', 'buffer_size', 'mod_too_large',
+    'duplicate_appearance', 'busy', 'validate_failed',
     'not_imported',
   ] as const,
   (id) => i18next.t(`features:character.outfitImport.${id}`),
