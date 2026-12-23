@@ -18,6 +18,8 @@ import { settle } from './shots.ts';
 // digits from the cap top to the baseline; other marks by their glyphs only in a text that has neither.
 // Text cut with an ellipsis is measured to the end of the ellipsis, not to the end of its whole line.
 // A key with no text of its own laid over a row or tile is measured with the text it covers.
+// A key that paints nothing on its own box is measured against the largest painted box inside it that holds all its text
+// (a round portrait in a wider cell): that box is the key as drawn.
 // On a canvas board every length is divided by the board's zoom: the rules hold at zoom 1.
 // What a rule is not applied to is EXCEPTIONS, each picked by a measured property; layout.json lists each entry with the faults
 // it excused.
@@ -26,10 +28,10 @@ import { settle } from './shots.ts';
 const RULES = {
   /** px a control in a row keeps above and below it, in a normal and in a compact row. */
   rowControlGap: { row: 8, compact: 6 },
-  /** px by which a one-line key's text ink may sit off its vertical middle. */
+  /** px by which a one-line key's text ink may sit off its vertical middle (the middle of its drawn ground). */
   buttonTextCentered: 1,
   /** px between a one-line key's text and its left and right edges: keys lower than 32, the 28-31 band included, and
-   *  keys 32 and up (keys without text are exempt). */
+   *  keys 32 and up (keys without text are exempt); height and edges are those of its drawn ground. */
   buttonTextPad: { low: 10, tall: 12 },
   /** px from every text of a card, a key whose text stands on two or more lines or that draws a picture with its text,
    *  to the card's edges: ink above and below, the visible text box at the sides. */
@@ -42,7 +44,7 @@ const RULES = {
 type Rule = keyof typeof RULES;
 
 /** Measured properties that keep a rule from a key. */
-type Property = 'coversRow' | 'oneGlyph' | 'card' | 'axisMark';
+type Property = 'coversRow' | 'oneGlyph' | 'card' | 'axisMark' | 'edgeOn';
 /** `part` says which keys the property picks, in words. */
 type Exception = { part: string; rule: Rule; reason: string; property: Property };
 /** Height from which a key needs the tall text padding. */
@@ -58,7 +60,10 @@ const EXCEPTIONS: Exception[] = [
   // The rule cannot apply by its own words.
   { part: 'a key that covers its row (full height, the row\'s only control, no text of the row off the key)', property: 'coversRow', rule: 'rowControlGap', reason: 'the row is itself one key: no control stands inside a row' },
   { part: 'a key whose only text is one character hidden from screen readers (an icon drawn as a glyph: i, +, ↩)', property: 'oneGlyph', rule: 'buttonTextPad', reason: 'no label to pad; the glyph is still held to the centre' },
+  { part: 'a face of a 3D part turned edge-on: its own box at least 24 each way, turned by a 3D transform in a preserve-3d parent until it is drawn less than 4 px across', property: 'edgeOn', rule: 'hitArea', reason: 'seen edge-on it is a sliver, not a target; turned toward the screen it is measured at the size it is drawn' },
 ];
+/** px across below which a turned face is seen edge-on. */
+const EDGE_ON = 4;
 
 const SHARED_ROWS = ['SRow', 'Row', 'OptionRow', 'ClipRow', 'DarkRow', 'DeviceRow', 'DocRow', 'ExpandRow', 'MailRow', 'PalRow', 'ParamRow', 'PhraseRow'];
 const ROW_WORDS = ['row', 'rows', 'line', 'item', 'trow', 'srow', 'crow'];
@@ -105,6 +110,8 @@ type BtnM = {
   h: number;
   w: number;
   zoom?: number;
+  /** The painted box inside the key that `text` and `ink` are measured against, when the key paints nothing on its own box. */
+  ground?: { part: string; h: number; w: number };
   text: Box | null;
   /** The text is one character hidden from screen readers: an icon drawn as a glyph. */
   glyph: boolean;
@@ -116,15 +123,16 @@ type BtnM = {
   centered: boolean | null;
 };
 /** `axis`, for a data mark on a time axis: how far its hit area reaches from its middle toward each end of the axis, and how far
- *  the nearest mark of its track is on that side (null: none). */
-type Hit = { name: string; w: number; h: number; axis?: { reach: [number, number]; next: [number | null, number | null] } };
+ *  the nearest mark of its track is on that side (null: none). `edgeOn`, for a face of a 3D part drawn less than EDGE_ON px
+ *  across: its own untransformed size. */
+type Hit = { name: string; w: number; h: number; axis?: { reach: [number, number]; next: [number | null, number | null] }; edgeOn?: { w: number; h: number } };
 type Measured = { rows: RowM[]; buttons: BtnM[]; hits: Hit[]; clickable: number };
 type Violation = { rule: Rule; where: string; measured: string; need: string };
 type Excused = Violation & { by: number };
 type PageReport = { route: string; viewport: string; lang: string; theme: string; rows: RowM[]; buttons: BtnM[]; clickable: number; violations: Violation[]; excused: Excused[]; textless: string[] };
 
 /** Runs in the page: rows, keys and undersized click targets. */
-function measure(arg: { shared: string[]; words: string[]; controls: string; hitMin: number; step: number }): Measured {
+function measure(arg: { shared: string[]; words: string[]; controls: string; hitMin: number; step: number; edgeOn: number }): Measured {
   const r1 = (n: number) => Math.round(n * 10) / 10;
   const drawn = (e: Element) => {
     if (!e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
@@ -316,6 +324,74 @@ function measure(arg: { shared: string[]; words: string[]; controls: string; hit
     }
     return false;
   };
+  const seen = (c: string) => !/^transparent$|^rgba\(.*, 0\)$|\/ 0\)$/.test(c);
+  /** Whether a box with style `cs` paints a ground: a fill, a background image, a border or a shadow. */
+  const paints = (cs: CSSStyleDeclaration) =>
+    cs.backgroundImage !== 'none' ||
+    seen(cs.backgroundColor) ||
+    cs.boxShadow !== 'none' ||
+    (['Top', 'Right', 'Bottom', 'Left'] as const).some((s) => parseFloat(cs[`border${s}Width`]) > 0 && cs[`border${s}Style`] !== 'none' && seen(cs[`border${s}Color`]));
+  /** The box `e`'s ::before or ::after is drawn in, read from a span styled as it (the pseudo-element hidden meanwhile). */
+  const pseudoRect = (e: Element, at: 'before' | 'after') => {
+    const cs = getComputedStyle(e, `::${at}`);
+    const span = document.createElement('span');
+    for (const prop of cs) span.style.setProperty(prop, cs.getPropertyValue(prop));
+    span.style.setProperty('content', 'normal');
+    span.textContent = [...cs.content.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((x) => x[1]!.replace(/\\(.)/g, '$1')).join('');
+    document.head.append(hide);
+    e.setAttribute('data-ef-pseudo', at);
+    if (at === 'before') e.prepend(span);
+    else e.append(span);
+    const r = span.getBoundingClientRect();
+    span.remove();
+    e.removeAttribute('data-ef-pseudo');
+    hide.remove();
+    return r;
+  };
+  /** The part of `g`'s box left drawn by the boxes above it that clip what overflows them. */
+  const unclipped = (g: Element): Box => {
+    const r = g.getBoundingClientRect();
+    const box = { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+    for (let a = g.parentElement; a; a = a.parentElement) {
+      const cs = getComputedStyle(a);
+      const ab = a.getBoundingClientRect();
+      if (cs.overflowX !== 'visible') {
+        box.left = Math.max(box.left, ab.left + a.clientLeft);
+        box.right = Math.min(box.right, ab.left + a.clientLeft + a.clientWidth);
+      }
+      if (cs.overflowY !== 'visible') {
+        box.top = Math.max(box.top, ab.top + a.clientTop);
+        box.bottom = Math.min(box.bottom, ab.top + a.clientTop + a.clientHeight);
+      }
+    }
+    return box;
+  };
+  /** The box a key is seen as when it paints nothing on its own box (nor a ::before/::after that holds its text): the largest
+   *  drawn box inside it that paints a ground and holds all of its text (`text` at the sides, its ink above and below), as far as
+   *  it is not clipped; null when the key paints its own or nothing inside it does. */
+  const groundOf = (b: Element, text: Box) => {
+    const holds = (r: Box) => r.left <= text.left + 0.5 && r.right >= text.right - 0.5 && r.top <= text.top + 0.5 && r.bottom >= text.bottom - 0.5;
+    if (paints(getComputedStyle(b))) return null;
+    for (const at of ['before', 'after'] as const) {
+      const cs = getComputedStyle(b, `::${at}`);
+      if (cs.content !== 'none' && cs.display !== 'none' && paints(cs) && holds(pseudoRect(b, at))) return null;
+    }
+    let best: { e: Element; box: Box } | null = null;
+    let area = 0;
+    for (const g of b.querySelectorAll('*')) {
+      if (g.closest('svg') || !drawn(g) || !paints(getComputedStyle(g))) continue;
+      const r = unclipped(g);
+      const size = (r.right - r.left) * (r.bottom - r.top);
+      if (holds(r) && size > area) {
+        best = { e: g, box: r };
+        area = size;
+      }
+    }
+    // A painted box as large as the key (a capsule's face) draws the key's own box.
+    const kb = b.getBoundingClientRect();
+    const r = best?.box;
+    return r && [r.top - kb.top, r.bottom - kb.bottom, r.left - kb.left, r.right - kb.right].some((d) => Math.abs(d) > 0.5) ? best : null;
+  };
   /** The zoom a canvas board draws `e` at: the scale of every transform between `e` and the board; 1 outside a board. */
   const zoomOf = (e: Element) => {
     const board = e.closest('[data-stub="Canvas"]');
@@ -451,8 +527,10 @@ function measure(arg: { shared: string[]; words: string[]; controls: string; hit
     const under = (p: Element) => !!p.closest(arg.controls) && host!.contains(p.closest(arg.controls));
     const t = own ?? (host && textBox(host, under, bb));
     const z = zoomOf(b);
-    const text = t && { top: r1((t.box.top - bb.top) / z), bottom: r1((bb.bottom - t.box.bottom) / z), left: r1((t.box.left - bb.left) / z), right: r1((bb.right - t.box.right) / z) };
-    const ink = t && { top: r1((t.inkTop - bb.top) / z), bottom: r1((bb.bottom - t.inkBottom) / z) };
+    const ground = own && groundOf(b, { ...own.box, top: own.inkTop, bottom: own.inkBottom });
+    const gb = ground?.box ?? bb;
+    const text = t && { top: r1((t.box.top - gb.top) / z), bottom: r1((gb.bottom - t.box.bottom) / z), left: r1((t.box.left - gb.left) / z), right: r1((gb.right - t.box.right) / z) };
+    const ink = t && { top: r1((t.inkTop - gb.top) / z), bottom: r1((gb.bottom - t.inkBottom) / z) };
     const picturedBy = (x: NonNullable<typeof t>, box: DOMRect) => pictured(own ? b : host!, { ...x.box, inkTop: x.inkTop, inkBottom: x.inkBottom }, box);
     // Whether it is a card is read in its own frame: a tilt above it draws the pieces of one line at different heights.
     const form =
@@ -469,6 +547,7 @@ function measure(arg: { shared: string[]; words: string[]; controls: string; hit
       h: r1(bb.height / z),
       w: r1(bb.width / z),
       ...(z !== 1 && { zoom: Math.round(z * 1000) / 1000 }),
+      ...(ground && { ground: { part: partOf(ground.e), h: r1((gb.bottom - gb.top) / z), w: r1((gb.right - gb.left) / z) } }),
       text,
       glyph: !!t?.glyph,
       lines: form?.lines ?? 0,
@@ -523,13 +602,28 @@ function measure(arg: { shared: string[]; words: string[]; controls: string; hit
       return r.left + r.width / 2;
     };
     const others = onAxis(e) ? [...e.parentElement!.children].filter((x) => x !== e && onAxis(x) && shown(x)).map((x) => mid(x) - mid(e)) : null;
+    // A face of a 3D part turned edge-on: drawn as a sliver, its own box full size.
+    const face = e as HTMLElement;
+    const edgeOn =
+      Math.min(b.width, b.height) / z < arg.edgeOn &&
+      getComputedStyle(e).transform.startsWith('matrix3d') &&
+      !!e.parentElement &&
+      getComputedStyle(e.parentElement).transformStyle === 'preserve-3d' &&
+      face.offsetWidth >= arg.hitMin &&
+      face.offsetHeight >= arg.hitMin;
     const h = hitBox(e, b, arg.hitMin * z);
     if (h.w / z >= arg.hitMin && h.h / z >= arg.hitMin) continue;
     const near = (side: number) => {
       const d = others!.map((x) => x * side).filter((x) => x >= 0);
       return d.length ? r1(Math.min(...d) / z) : null;
     };
-    hits.push({ name: say(e), w: r1(h.w / z), h: r1(h.h / z), ...(others && { axis: { reach: [r1(h.reach[0] / z), r1(h.reach[1] / z)], next: [near(-1), near(1)] } }) });
+    hits.push({
+      name: say(e),
+      w: r1(h.w / z),
+      h: r1(h.h / z),
+      ...(others && { axis: { reach: [r1(h.reach[0] / z), r1(h.reach[1] / z)], next: [near(-1), near(1)] } }),
+      ...(edgeOn && { edgeOn: { w: face.offsetWidth, h: face.offsetHeight } }),
+    });
   }
   return { rows, buttons, hits, clickable };
 }
@@ -567,7 +661,7 @@ function violations(m: Measured): { faults: Violation[]; excused: Excused[]; tex
       const v: Violation = { rule: 'buttonTextCentered', where: b.name, measured: `${card ?? ''}ink top ${b.ink.top} / bottom ${b.ink.bottom}`, need: `differ ≤ ${RULES.buttonTextCentered}` };
       file(v, card != null ? byProperty('card', 'buttonTextCentered') : null);
     }
-    const pad = Math.round(b.h) >= TALL_KEY ? RULES.buttonTextPad.tall : RULES.buttonTextPad.low;
+    const pad = Math.round(b.ground?.h ?? b.h) >= TALL_KEY ? RULES.buttonTextPad.tall : RULES.buttonTextPad.low;
     if (b.text.left < pad || b.text.right < pad) {
       const v: Violation = { rule: 'buttonTextPad', where: b.name, measured: `${card ?? ''}left ${b.text.left} / right ${b.text.right}`, need: `≥ ${pad} each` };
       file(v, card != null ? byProperty('card', 'buttonTextPad') : b.glyph ? byProperty('oneGlyph', 'buttonTextPad') : null);
@@ -575,6 +669,10 @@ function violations(m: Measured): { faults: Violation[]; excused: Excused[]; tex
   }
   for (const h of m.hits) {
     const v: Violation = { rule: 'hitArea', where: h.name, measured: `${h.w}×${h.h}`, need: `≥ ${RULES.hitArea}×${RULES.hitArea}` };
+    if (h.edgeOn) {
+      file({ ...v, measured: `${v.measured}; edge-on face, own box ${h.edgeOn.w}×${h.edgeOn.h}` }, byProperty('edgeOn', 'hitArea'));
+      continue;
+    }
     const a = h.axis;
     if (!a || h.h < RULES.hitArea || !a.next.some((d) => d != null && d < RULES.hitArea)) {
       faults.push(v);
@@ -616,7 +714,7 @@ for (const [win, route] of cases) {
           await open(page, url, w, h);
           if (win === 'main') await expect(page.locator('main').first()).toBeVisible();
           else await expect(page.locator('[data-surface-root]').first()).toBeAttached();
-          const m = await page.evaluate(measure, { shared: SHARED_ROWS, words: ROW_WORDS, controls: CONTROLS, hitMin: RULES.hitArea, step: HIT_STEP });
+          const m = await page.evaluate(measure, { shared: SHARED_ROWS, words: ROW_WORDS, controls: CONTROLS, hitMin: RULES.hitArea, step: HIT_STEP, edgeOn: EDGE_ON });
           expect(m.rows.length + m.buttons.length + m.clickable, 'rows, keys and click targets measured').toBeGreaterThan(0);
           const { faults: v, excused, textless } = violations(m);
           if (OUT) {
