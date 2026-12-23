@@ -144,12 +144,14 @@ def archive(path):
     if len(found) == 1:return found[0]
     # Each model file is read once, by its ZIP entry, and scored in every encoding: one at a time is held.
     models = [{opened.args[0]: own for own, opened in s.files.values() if own.lower().endswith(MODELS)} for s in found]; counts = [0]*len(found)
-    for item, own in models[0].items():
-        try:data = found[0].read(own, functools.partial(z.open, item))
+    # An encoding may read an entry's name as hidden or as a folder that another reads as a model.
+    for item in dict.fromkeys(item for m in models for item in m):
+        owns = [m.get(item) for m in models]
+        try:data = found[0].read(next(filter(None, owns)), functools.partial(z.open, item))
         except ValueError:continue
         # The import has taken none of them yet.
         found[0].sizes.clear()
-        for k, s in enumerate(found):counts[k] += matched(s, models[k][item], data)
+        for k, s in enumerate(found):counts[k] += owns[k] is not None and matched(s, owns[k], data)
         del data
     return found[counts.index(max(counts))]
 

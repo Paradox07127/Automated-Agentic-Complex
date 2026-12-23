@@ -19,9 +19,9 @@ import math
 import os
 import queue
 import secrets
-import shutil
 import signal
 import socket
+import stat
 import struct
 import sys
 import tempfile
@@ -60,18 +60,69 @@ ALLOWED_EXTS = {'.mp4', '.mov', '.webm', '.mkv', '.avi'}
 MAX_PIXELS = 3840 * 2160
 UPLOAD_PREFIX = 'mocap-upload-'  # of each run's folder for its upload copies in the temporary directory
 UPLOAD_LOCK = 'lock'  # in a run's folder, held by the run while it serves
-UNOWNED_S = 24 * 3600  # age past which a start removes a folder or file with the prefix that has no lock
+UPLOAD_MARK = 'owner'  # in a run's folder, written with UPLOAD_OWNER once the lock is in place
+UPLOAD_OWNER = b'mocap service upload folder\n'
 
 
-def _abandoned(path):
-    """Whether no running service keeps path, named with UPLOAD_PREFIX; raises OSError when that cannot be told."""
-    lock = path / UPLOAD_LOCK
-    if not lock.exists():  # a folder a run is making, or an upload an earlier version left loose
-        return time.time() - path.lstat().st_mtime > UNOWNED_S
+def _ours(entry):
+    """Whether entry, in a run's folder, is a file a run writes there."""
+    name = entry.name
+    return entry.is_file(follow_symlinks=False) and (
+        name in (UPLOAD_LOCK, UPLOAD_MARK) or name.startswith(UPLOAD_PREFIX) and os.path.splitext(name)[1] in ALLOWED_EXTS)
+
+
+# Where the system can, a folder is checked and emptied through one descriptor opened without following a link, so a
+# link or another folder put at its name between the check and the removal is not touched.
+_BY_FD = {os.open, os.unlink} <= os.supports_dir_fd and os.scandir in os.supports_fd
+
+
+def _open_folder(path):
+    """A handle on path when it is a real folder, not a link or junction; raises OSError otherwise."""
+    if _BY_FD:
+        return os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    st = os.lstat(path)
+    if not stat.S_ISDIR(st.st_mode) or getattr(st, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise NotADirectoryError(path)
+    return os.fspath(path)
+
+
+def _close_folder(folder):
+    if isinstance(folder, int):
+        os.close(folder)
+
+
+def _in(folder, name):
+    return (name, {'dir_fd': folder}) if isinstance(folder, int) else (os.path.join(folder, name), {})
+
+
+def _open_in(folder, name):
+    path, kw = _in(folder, name)
+    return open(os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
+                        | getattr(os, 'O_BINARY', 0), **kw), 'rb')
+
+
+def _unlink_in(folder, name):
+    path, kw = _in(folder, name)
+    os.unlink(path, **kw)
+
+
+def _list(folder):
+    with os.scandir(folder) as entries:
+        return list(entries)
+
+
+def _abandoned(folder):
+    """Whether folder, a handle on a folder named with UPLOAD_PREFIX, is a run's folder that no running service holds and
+    that holds only files a run writes; raises OSError when that cannot be told."""
+    if not all(map(_ours, _list(folder))):
+        return False
+    with _open_in(folder, UPLOAD_MARK) as f:
+        if f.read(len(UPLOAD_OWNER) + 1) != UPLOAD_OWNER:
+            return False
     if fcntl is None:  # Windows refuses to delete a file a running service holds open
-        lock.unlink()
+        _unlink_in(folder, UPLOAD_LOCK)
         return True
-    with open(lock, 'rb') as f:
+    with _open_in(folder, UPLOAD_LOCK) as f:
         try:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
@@ -79,14 +130,67 @@ def _abandoned(path):
     return True
 
 
-def _drop_own_uploads(folder, lock):
-    """On Windows, which refuses to delete an open file, a copy the backend still has open stays, with the lock, for the
-    next start to remove."""
-    shutil.rmtree(folder, ignore_errors=True)
-    lock.close()
-    with contextlib.suppress(OSError):  # gone already, except on Windows
-        if os.listdir(folder) == [UPLOAD_LOCK]:
-            shutil.rmtree(folder)
+def _drop_copies(folder):
+    """Unlinks the upload copies in folder that can be; the lock and the mark stay."""
+    for entry in _list(folder):
+        if _ours(entry) and entry.name not in (UPLOAD_LOCK, UPLOAD_MARK):
+            with contextlib.suppress(OSError):  # an open copy, on Windows
+                _unlink_in(folder, entry.name)
+
+
+def _drop_rest(path, folder):
+    """When folder at path holds no more than the lock and the mark, unlinks them, the mark last, and then the folder."""
+    rest = _list(folder)
+    if not all(map(_ours, rest)) or not {entry.name for entry in rest} <= {UPLOAD_LOCK, UPLOAD_MARK}:
+        return
+    for name in sorted((entry.name for entry in rest), key=lambda name: name == UPLOAD_MARK):
+        _unlink_in(folder, name)
+    if isinstance(folder, int) and not os.path.samestat(os.lstat(path), os.fstat(folder)):
+        return  # another folder took its name
+    os.rmdir(path)
+
+
+def _drop_abandoned_uploads(root):
+    """Removes the folders under root that runs killed or cut off mid-analysis left; another service may share root."""
+    for path in Path(root).glob(f'{UPLOAD_PREFIX}*'):
+        with contextlib.suppress(OSError):
+            folder = _open_folder(path)
+            try:
+                if _abandoned(folder):
+                    _drop_copies(folder)
+                    _drop_rest(path, folder)
+            finally:
+                _close_folder(folder)
+
+
+def _open_upload_folder(root):
+    """Makes this run's folder for upload copies under root; returns it and its lock, held until the run ends."""
+    folder = tempfile.mkdtemp(prefix=UPLOAD_PREFIX, dir=root)
+    if fcntl is None:
+        lock = open(os.path.join(folder, UPLOAD_LOCK), 'xb')
+    else:  # locked before it takes its name, so no start finds it unlocked
+        fd, name = tempfile.mkstemp(dir=folder)
+        lock = os.fdopen(fd, 'wb')
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        os.replace(name, os.path.join(folder, UPLOAD_LOCK))
+    Path(folder, UPLOAD_MARK).write_bytes(UPLOAD_OWNER)
+    return folder, lock
+
+
+def _drop_own_uploads(path, lock):
+    """On Windows, which refuses to delete an open file, a copy the backend still has open stays, with the lock and the
+    mark, for the next start to remove."""
+    try:
+        with contextlib.suppress(OSError):
+            folder = _open_folder(path)
+            try:
+                _drop_copies(folder)
+                lock.close()
+                _drop_rest(path, folder)
+            finally:
+                _close_folder(folder)
+    finally:
+        lock.close()
 
 
 def _loopback(host):
@@ -562,19 +666,8 @@ def main(argv=None):
         device=args.device,
     )
     worker = Worker(router)
-    # Left by a run that was killed or lost power mid-analysis; another service may share the temporary directory.
-    for path in Path(tempfile.gettempdir()).glob(f'{UPLOAD_PREFIX}*'):
-        with contextlib.suppress(OSError):
-            if _abandoned(path):
-                shutil.rmtree(path) if path.is_dir() else path.unlink()
-    folder = tempfile.mkdtemp(prefix=UPLOAD_PREFIX)
-    if fcntl is None:
-        lock = open(os.path.join(folder, UPLOAD_LOCK), 'xb')
-    else:  # locked before it takes its name, so no start finds it unlocked
-        fd, name = tempfile.mkstemp(dir=folder)
-        lock = os.fdopen(fd, 'wb')
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        os.replace(name, os.path.join(folder, UPLOAD_LOCK))
+    _drop_abandoned_uploads(tempfile.gettempdir())
+    folder, lock = _open_upload_folder(tempfile.gettempdir())
     if args.parent_pid is not None:
         threading.Thread(target=exit_with, args=(args.parent_pid, (folder, lock)), daemon=True).start()
     srv = Server((args.host, args.port), make_handler(worker, token, folder))

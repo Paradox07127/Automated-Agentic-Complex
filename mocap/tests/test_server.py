@@ -170,17 +170,89 @@ class MocapServerTests(unittest.TestCase):
             client.join(10)
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(tempfile, 'tempdir', tmp), \
                 mock.patch.object(MockMocapBackend, 'analyze', analyze):
-            killed = Path(tmp, f'{server.UPLOAD_PREFIX}killed')  # a run that was killed mid-analysis: no one holds its lock
-            killed.mkdir()
-            (killed / server.UPLOAD_LOCK).touch()
-            (killed / f'{server.UPLOAD_PREFIX}a.mp4').write_bytes(b'video')
-            day_ago = time.time() - server.UNOWNED_S - 60
+            killed, lock = server._open_upload_folder(tmp)  # a run that was killed mid-analysis: no one holds its lock
+            lock.close()
+            Path(killed, f'{server.UPLOAD_PREFIX}a.mp4').write_bytes(b'video')
+            day_ago = time.time() - 25 * 3600
             for name, when in ((f'{server.UPLOAD_PREFIX}old.mp4', day_ago), (f'{server.UPLOAD_PREFIX}new.mp4', time.time()),
                                ('abc.mp4', day_ago), ('upload.mov', time.time())):
                 Path(tmp, name).write_bytes(b'video')
                 os.utime(Path(tmp, name), (when, when))
             self._serve_main(then=upload_while_another_service_starts)
-            self.assertEqual(sorted(os.listdir(tmp)), ['abc.mp4', f'{server.UPLOAD_PREFIX}new.mp4', 'upload.mov'])
+            self.assertEqual(sorted(os.listdir(tmp)), ['abc.mp4', f'{server.UPLOAD_PREFIX}new.mp4',
+                                                       f'{server.UPLOAD_PREFIX}old.mp4', 'upload.mov'])
+
+    @unittest.skipIf(os.name == 'nt', 'a link to a folder needs a privilege on Windows')
+    def test_a_folder_swapped_for_a_link_loses_nothing_behind_the_link(self):
+        with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as theirs:
+            for name in ('doc.txt', server.UPLOAD_MARK, server.UPLOAD_LOCK, server.UPLOAD_PREFIX + 'clip.mp4'):
+                Path(theirs, name).write_bytes(b'theirs')
+            kept = sorted(os.listdir(theirs))
+            # At exit: this run's own folder was moved away and its name now links to someone's folder.
+            folder, lock = server._open_upload_folder(root)
+            os.rename(folder, folder + '.moved')
+            os.symlink(theirs, folder)
+            server._drop_own_uploads(folder, lock)
+            self.assertEqual(sorted(os.listdir(theirs)), kept)
+            # At a start: a left folder is swapped for the link after it was judged this run's.
+            os.unlink(folder)
+            shutil.rmtree(folder + '.moved')
+            left, lock = server._open_upload_folder(root)
+            lock.close()
+            judged = server._abandoned
+
+            def swap(handle):
+                found = judged(handle)
+                os.rename(left, left + '.moved')
+                os.symlink(theirs, left)
+                return found
+            with mock.patch.object(server, '_abandoned', swap):
+                server._drop_abandoned_uploads(root)
+            self.assertEqual(sorted(os.listdir(theirs)), kept)
+            self.assertTrue(os.path.islink(left))
+
+    def test_a_start_removes_only_upload_folders_a_run_made_and_left(self):
+        def tree(root):
+            return {str(p.relative_to(root)): p.read_bytes() if p.is_file() else None for p in Path(root).rglob('*')}
+
+        def made(root, *names, release=True):
+            folder, lock = server._open_upload_folder(root)
+            self.addCleanup(lock.close)
+            for name in names:
+                Path(folder, name).write_bytes(b'video')
+            if release:
+                lock.close()
+            return Path(folder).name
+        with tempfile.TemporaryDirectory() as root:
+            two_days_ago = time.time() - 48 * 3600
+            project = Path(root, f'{server.UPLOAD_PREFIX}project')  # a user's folder that happens to take the prefix
+            project.mkdir()
+            (project / 'notes.txt').write_text('mine', encoding='utf-8')
+            (project / 'video.mp4').write_bytes(b'mine')
+            os.utime(project, (two_days_ago, two_days_ago))
+            unlocked = Path(root, f'{server.UPLOAD_PREFIX}x')  # holds a file named lock that no one holds
+            unlocked.mkdir()
+            (unlocked / server.UPLOAD_LOCK).touch()
+            (unlocked / 'notes.txt').write_text('mine', encoding='utf-8')
+            unmarked = Path(root, f'{server.UPLOAD_PREFIX}older')  # only names a run writes, but no mark
+            unmarked.mkdir()
+            (unmarked / server.UPLOAD_LOCK).touch()
+            (unmarked / f'{server.UPLOAD_PREFIX}a.mp4').write_bytes(b'video')
+            left = made(root, f'{server.UPLOAD_PREFIX}a.mp4', f'{server.UPLOAD_PREFIX}b.mov')
+            held = made(root, f'{server.UPLOAD_PREFIX}a.mp4', release=False)
+            extra = made(root, f'{server.UPLOAD_PREFIX}a.mp4', 'notes.txt')
+            Path(root, made(root), server.UPLOAD_MARK).write_bytes(b'someone else\n')
+            loose = Path(root, f'{server.UPLOAD_PREFIX}old.mp4')  # cannot be told from a user's file of that name
+            loose.write_bytes(b'video')
+            os.utime(loose, (two_days_ago, two_days_ago))
+            before = tree(root)
+            self.assertTrue(any(name.startswith(left + os.sep) for name in before))
+
+            server._drop_abandoned_uploads(root)
+
+            self.assertEqual(tree(root), {name: data for name, data in before.items()
+                                          if name != left and not name.startswith(left + os.sep)})
+            self.assertTrue(Path(root, held).is_dir() and Path(root, extra).is_dir() and project.is_dir())
 
     def test_a_stop_signal_removes_the_upload_being_analyzed(self):
         servers, seen, done = [], [], threading.Event()

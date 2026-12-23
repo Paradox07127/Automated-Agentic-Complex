@@ -167,6 +167,11 @@ class PmxImport(unittest.TestCase):
                 data = packed([(b'a.gltf', ('{"images": [{"uri": "%s"}]}' % picture).encode()), (picture.encode(encoding), png(CLOTH))])
                 self.assertTrue(self.opened(encoding+'.zip', data).holds(picture))
 
+    def test_a_zip_with_a_model_that_only_some_encodings_read_lists_it(self):
+        # cp932 reads b'\x81\\' as one letter; gbk reads b'\xb1\x81' as one, then a separator and a hidden name.
+        found = self.opened('a.zip', packed([(b'main.pmx', Figure().bytes()), (b'\xb1\x81\\.x.pmx', Figure().bytes())]))
+        self.assertEqual(found.models, ['main.pmx', 'ｱ―.x.pmx'])
+
     def test_an_archive_is_opened_once_and_each_model_read_once(self):
         held = Figure().bytes(); data = packed([('模型/a.pmx'.encode('gbk'), held), ('模型/b.pmx'.encode('gbk'), held)]); path = self.folder/'a.zip'; path.write_bytes(data); real = zipfile.ZipFile
         with mock.patch.object(real, 'open', autospec=True, side_effect=real.open) as read, mock.patch.object(source.zipfile, 'ZipFile', wraps=real) as opened:
