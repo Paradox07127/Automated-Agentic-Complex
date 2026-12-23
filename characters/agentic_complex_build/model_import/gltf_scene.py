@@ -5,11 +5,6 @@ from ..motion_import import gltf
 from . import images
 from .model import Bone, Collider, Material, Mesh, Spring, bad_model
 
-COMPONENTS = {**{k: v[0] for k, v in gltf.COMPONENTS.items()}, 5125: '<u4'}
-# The decoded bytes of all of a file's accessors together.
-MAX_DECODED = 2*1024**3
-# The component types an index may have.
-UNSIGNED = 5121, 5123, 5125
 # The vertices whose matrices are blended at a time.
 BATCH = 65536
 # glTF's wrap mode of a texture that repeats, the only one a character's textures have.
@@ -45,7 +40,6 @@ def linked(source):
     for m in doc.get('materials', []):named('textures', *(t['index'] for t in maps(m) if t))
     for t in doc.get('textures', []):named('images', t.get('source'))
     for i in doc.get('images', []):named('bufferViews', i.get('bufferView'))
-    for a in doc.get('accessors', []):named('bufferViews', a.get('bufferView'), *(a['sparse'][k]['bufferView'] for k in ('indices', 'values') if 'sparse' in a))
     for t in doc.get('textures', []):named('samplers', t.get('sampler'))
     for v in doc.get('bufferViews', []):
         sizes(v.get('byteOffset', 0), v['byteLength'])
@@ -65,34 +59,6 @@ def staged(doc):
 
 def stored(source, i):
     view = source['json']['bufferViews'][i]; start = view.get('byteOffset', 0); return memoryview(source['buffers'][view['buffer']])[start:start+view['byteLength']]
-
-
-class Accessors:
-    """Sparse accessors and unnormalized integers, which gltf.accessor (motion data) refuses."""
-
-    def __init__(self, source):self.source, self.doc, self.left, self.counted = source, source['json'], MAX_DECODED, set()
-
-    def view(self, index, offset, dtype, width, count):
-        data = stored(self.source, index); item = np.dtype(dtype).itemsize; stride = self.doc['bufferViews'][index].get('byteStride', item*width); sizes(offset, stride)
-        if not count:return np.zeros((0, width), dtype)
-        if stride < item*width or offset+stride*(count-1)+item*width > len(data):raise bad_model('accessor')
-        return np.ndarray((count, width), dtype, data, offset, (stride, item)).copy()
-
-    def read(self, i, width, count=None, whole=False):
-        """(count, width) of accessor i, normalized integers as fractions; with `whole` it must hold indices."""
-        a = self.doc['accessors'][i]; kind, n = a['componentType'], a['count']; dtype = COMPONENTS[kind]; sizes(n)
-        # Primitives may share an accessor; the budget holds it once.
-        if i not in self.counted:self.counted.add(i); self.left -= n*width*8
-        if gltf.WIDTHS[a['type']] != width or count not in (None, n) or whole and (kind not in UNSIGNED or a.get('normalized')) or a.get('normalized') and kind in (5125, 5126):raise bad_model('accessor')
-        if n*width*8 > gltf.MAX_BYTES or self.left < 0:raise bad_model('accessor')
-        values = self.view(a['bufferView'], a.get('byteOffset', 0), dtype, width, n) if 'bufferView' in a else np.zeros((n, width), dtype)
-        if 'sparse' in a:
-            s = a['sparse']; at, new = s['indices'], s['values']; sizes(s['count'])
-            if s['count'] > n or at['componentType'] not in UNSIGNED:raise bad_model('accessor')
-            rows = self.view(at['bufferView'], at.get('byteOffset', 0), COMPONENTS[at['componentType']], 1, s['count'])[:, 0]
-            if len(rows) and rows.max() >= n:raise bad_model('accessor')
-            values[rows] = self.view(new['bufferView'], new.get('byteOffset', 0), dtype, width, s['count'])
-        return np.maximum(values/np.iinfo(values.dtype).max, -1) if a.get('normalized') else values
 
 
 def maps(material):
@@ -214,7 +180,7 @@ class Scene:
     order: node -> bone index.  drawn: node -> the indices of its meshes.  world: each node's rest matrix in the file's axes."""
 
     def __init__(self, source, turn):
-        doc = self.doc = source['json']; self.turn = turn; accessors = Accessors(source); read = accessors.read; parent = gltf.parents(doc); self.world = gltf.world(doc, {}, 1)[0]; self.left_out = left_out(source)
+        doc = self.doc = source['json']; self.turn = turn; accessors = gltf.Accessors(source); read = accessors.read; parent = gltf.parents(doc); self.world = gltf.world(doc, {}, 1)[0]; self.left_out = left_out(source)
         # Parents first.
         sequence = gltf._order(doc['nodes'], parent); self.order = np.empty(len(parent), int); self.order[sequence] = np.arange(len(parent))
         self.bones = [Bone(title(doc['nodes'][i], str(i)), int(self.order[parent[i]]) if parent[i] >= 0 else -1, turn@self.world[i][:3, 3]) for i in sequence]

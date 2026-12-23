@@ -11,6 +11,7 @@ import numpy as np
 
 from ..mmd.rotation import as_matrix
 from . import images
+from .bone_names import ancestors
 from .model import REQUIRED, Bone, Collider, Constraint, Expression, Info, Material, Mesh, Model, Spring, bad_model, check
 from .parts import linear
 
@@ -231,15 +232,6 @@ def humanoid(bones, weight):
         # Without a bone 0 the thumb's bone 1 may be the one in the palm.
         if np.linalg.norm(bones[base].head-bones[wrist].head) < .5*np.linalg.norm(bones[knuckle].head-bones[wrist].head):
             out[side+'ThumbMetacarpal'], out[side+'ThumbProximal'] = base, tip; del out[side+'ThumbDistal']
-    return out
-
-
-def ancestors(parent, b):
-    """The bones above b, nearest first."""
-    out = []
-    while (b := parent[b]) >= 0:
-        out.append(b)
-        if len(out) > len(parent):raise bad_model('skeleton', b)
     return out
 
 

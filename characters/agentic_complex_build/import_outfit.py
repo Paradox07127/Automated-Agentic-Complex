@@ -13,7 +13,7 @@ import numpy as np
 
 from character import pack_rows
 from character_library import read_json, write_json
-import native_bundle
+import package_format
 import vulkan_outfit
 from . import eff_mod, efmi_geometry, efmi_mod, mesh_codec, mod_settings, outfit_compose, texture_dhash, texture_mips
 from .package_copy import Entries, slug, unique
@@ -911,7 +911,7 @@ def write_package(package, copy, appearance, cloned, hidden, fields, progress):
     progress('compose', 1); progress('write', 0)
     for name, document in ((copy.source_name, copy.source), (copy.graph_name, copy.graph), (copy.palette_name, palette), (copy.pack_name, pack)):
         copy.write(name, document)
-    frame_ref = copy.entry.get(native_bundle.VULKAN[0])
+    frame_ref = copy.entry.get(package_format.VULKAN[0])
     if frame_ref:
         table = vulkan_outfit.extend((copy.root/frame_ref['file']).read_bytes(), copy.source, copy.graph, palette, pack, copy.rig, copy.read_blob, copy.put)
         (copy.stage/frame_ref['file']).parent.mkdir(parents=True, exist_ok=True); (copy.stage/frame_ref['file']).write_bytes(table)

@@ -48,8 +48,8 @@ describe('动作编排 › 时间轴', () => {
     const edges = MOTION_GRAPH.edges;
     // ponder_end rests on relax_a by way of the bridge relax_in_a.
     MOTION_GRAPH.edges = edges
-      .filter((e) => e.id !== 'edge:ponder_end>idle_a')
-      .map((e) => (e.id === 'edge:ponder_end>relax_in_a' ? { ...e, blend_s: 0.5 } : e.id === 'edge:relax_in_a>relax_a' ? { ...e, blend_s: 0.6 } : e));
+      .filter((e) => `${e.from}>${e.to}` !== 'ponder_end>idle_a')
+      .map((e) => (`${e.from}>${e.to}` === 'ponder_end>relax_in_a' ? { ...e, blend_s: 0.5 } : `${e.from}>${e.to}` === 'relax_in_a>relax_a' ? { ...e, blend_s: 0.6 } : e));
     try {
       await open();
       await click(btn('播放')!);

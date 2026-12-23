@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -115,6 +116,17 @@ class MocapRetargetTests(unittest.TestCase):
         pose = secondary_fit.sample_clip(root, meta, rest, np.arange(frames) / 30, list(range(len(nodes))))
         Q, T = self.rt.rig.unity_pose(pose[..., 3:7], pose[..., :3])
         return self.rt.rig.fk(Q, T)
+
+    def test_a_new_cache_replaces_every_older_kind_of_the_same_character_only(self):
+        old = [self.cache / (self.pkg.id + '@0.9.0' + suffix) for suffix in ('.secondary.json', '.reference.json')]
+        other = [self.cache / ('someone@0.9.0' + suffix) for suffix in ('.secondary.json', '.reference.json')]
+        for path in old + other: path.write_text('{}', encoding='utf-8')
+        for path in self.cache.glob(secondary_fit.cache_stem(self.pkg) + '*'): path.unlink()
+        with mock.patch.multiple(secondary_fit, dataset=lambda root: None, fit_data=lambda data: dict(groups=[])):
+            secondary_fit.load(self.pkg, self.cache)
+        self.assertFalse([path for path in old if path.exists()])
+        self.assertTrue(all(path.exists() for path in other))
+        self.assertEqual(len(list(self.cache.iterdir())), 3)
 
     def test_hand_switch_gates_body_keypoints_in_clips_and_live_frames(self):
         with np.load(io.BytesIO(_synthetic_mhr70())) as data:

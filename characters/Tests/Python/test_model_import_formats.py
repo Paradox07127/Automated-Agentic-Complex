@@ -9,6 +9,7 @@ import numpy as np
 
 from test_model_import import BODY, SKIN, write_vrm
 from agentic_complex_build.model_import import formats, humanoid
+from agentic_complex_build.motion_import.humanoid_map import VRM_TO_CANONICAL, map_skeleton
 
 LIMBS = ('UpperArm', 'LowerArm', 'Hand', 'UpperLeg', 'LowerLeg', 'Foot')
 # System -> (hips, spine and head; the names of LIMBS, * where the side goes; the sides).
@@ -79,6 +80,13 @@ class Formats(unittest.TestCase):
             with self.subTest(system):
                 names = named(system); model = self.glb(names); self.stands(model); bones = model.bones; own = np.array([b.name in names.values() for b in bones])
                 self.assertEqual(humanoid.body(bones, own, np.ones(len(bones)))[::2], (system, [])); self.assertEqual({s: bones[model.humanoid[s]].name for s in names}, names)
+
+    def test_a_motion_of_each_system_is_mapped(self):
+        slots = list(BODY); parents = [slots.index(BODY[s][0]) if BODY[s][0] else -1 for s in slots]
+        for system in NAMES:
+            with self.subTest(system):
+                names = named(system); bones = [names.get(s, f'b{i}') for i, s in enumerate(slots)]; mapping, spine, _ = map_skeleton(bones, parents)
+                self.assertEqual({k: bones[i] for k, i in mapping.items()}, {VRM_TO_CANONICAL[s]: n for s, n in names.items() if s != 'spine'}); self.assertEqual([bones[i] for i in spine], [names['spine']])
 
     def test_a_skeleton_without_names_is_told_by_its_shape(self):
         for legacy in (False, True):self.stands(self.glb({}, legacy))

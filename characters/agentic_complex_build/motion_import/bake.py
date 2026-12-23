@@ -3,12 +3,12 @@ from dataclasses import replace
 
 import numpy as np
 
-from ..import_generated import contact_intervals, despike, lock_schedule
+from ..import_generated import contact_intervals, despike, lock_ankles
 from ..import_vmd import install_clips, package_rig, taken_names
 from ..mmd import rotation
 from ..mmd.native_rig import NativeRig, package_humanoid
 from ..mmd.retarget import SIDES
-from ..mmd.rig_math import Retarget, bone, spread_twists, swing, twists, units
+from ..mmd.rig_math import Retarget, bone, spread_twists, swing, twists
 from ..package_copy import slug, unique
 from .take import CANONICAL, CANONICAL_PARENTS, FPS, audio_track, report_document, resample
 
@@ -75,15 +75,7 @@ class HumanoidToRig:
         contacts = take.contacts
         if contacts is None: contacts = derive_contacts(free, FPS)
         intervals = {side: contact_intervals(contacts[:, k]) for k, side in enumerate('LR')}
-        overshoot = 0.0
-        # Not lock_ankles: its hint leaves out the knee's part along the hip-ankle line, which turns legs of imported files.
-        for side in 'LR' if foot_lock else '':
-            th, ca, fo, to = self.leg[side]; schedule = lock_schedule(intervals[side], F)
-            weight = np.array([x for x, _ in schedule]); frames = np.flatnonzero(weight); first = [schedule[f][1][0] for f in frames]
-            w = worlds[frames]; fwd = w[:, to, :3, 3]-w[:, fo, :3, 3]; fwd[:, 1] = 0
-            goal = (1-weight[frames, None])*free[side][frames]+weight[frames, None]*free[side][first]
-            hint = (w[:, ca, :3, 3]-w[:, th, :3, 3])+.05*units(fwd)
-            overshoot = max(overshoot, r.solve_limb_frames(Q, T, (th, ca, fo), goal, endR=r.rotations(w[:, fo]), hints=hint, frames=frames))
+        overshoot = lock_ankles(r, Q, T, worlds, self.leg, intervals) if foot_lock else 0.0
         spread_twists(r, self.twist, Q)
         return Q, T, dict(frames=F, contact_intervals={side: len(intervals[side]) for side in 'LR'},
             solve_limb_overshoot_max_m=float(overshoot), twist_nodes=self.twist_nodes, finger_nodes=self.finger_nodes,
@@ -135,7 +127,7 @@ def import_take(package, take, stage, *, title, bgm=None, bgm_start=None, foot_l
             tracks={'body': {'retarget': 'humanoid-bone-direction', 'unmapped': list(take.unmapped),
                              'fingers': 'retargeted' if fingers else 'rest', 'foot_lock': foot_lock},
                     'face': None, 'camera': None, 'audio': audio_track(music_info, action)},
-            warnings=[w for w in dict.fromkeys(take.warnings) if not (fingers and w == 'fingers_rest')])
+            warnings=take.warnings + ([] if fingers else ['fingers_rest']))
     progress('write', 0)
     document = install_clips(package, stage, [clip], take.format+'-'+identity, report)
     progress('write', 1)

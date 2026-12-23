@@ -200,7 +200,6 @@
     "unknown_chain": "The Operator pack has no motion chain starting with {{x}}",
     "bad_index": "Invalid position: the first segment of a motion chain can’t be replaced or have clips inserted before it",
     "bad_hold": "A hold applies only to loop segments and can’t be below 0",
-    "bad_blend": "The blend time must be between 0 and 2 s",
     "source_return": "What follows {{x}} is set by the clip’s own return motion and can’t be changed here",
     "cycle": "The motion chain starting with {{x}} would loop back on itself",
     "no_return": "The motion chain starting with {{x}} can’t get back to its starting stance at the end",

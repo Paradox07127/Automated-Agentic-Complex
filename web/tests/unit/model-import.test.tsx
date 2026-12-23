@@ -8,6 +8,7 @@ import type { HeldFile, HeldModel, PackageCandidate } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { useConversion } from '../../src/features/character/conversion';
+import { motionDone } from '../../src/pages/character/labels';
 import { usePackageImport, type ImportOptions } from '../../src/pages/character/PackageImport';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { setNavRouter } from '../../src/shell/nav';
@@ -126,6 +127,15 @@ it('imports an appearance for the character it was confirmed for, and does not d
   await waitFor(() => expect(toast.mock.calls.map(([text]) => text)).toContain('已导入「雨衣」'));
   expect(toast).toHaveBeenCalledWith('切换外观未完成：当前角色已切换', { severity: 'warning' });
   expect(wear).not.toHaveBeenCalled();
+});
+
+it('says in words what of a motion it left out or filled in', async () => {
+  const action = { id: 'vrma_wave', title: '挥手', durationS: 2, hasBgm: false, format: 'vrma', warnings: ['expressions_not_applied', 'toe_synthesized', 'ignored_file: readme.txt'] };
+  const { toast } = await open(held({ kind: 'motion', file: 'wave.vrma', model: null }), () => ({ ok: true, action }));
+  await press(key('导入'));
+  await waitFor(() => expect(toast).toHaveBeenCalledWith('已导入「挥手」（VRMA）。动作中的表情未应用；动作文件缺少部分骨骼，已按相邻骨骼推算；有 1 个文件没有用上：「readme.txt」'));
+  action.warnings = [];
+  expect(motionDone(action)).toBe('已导入「挥手」（VRMA）');
 });
 
 it("reads the roster again and offers no second try when the installed model's sync is unconfirmed", async () => {

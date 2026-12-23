@@ -1,11 +1,10 @@
 // `avatar.motionChain.*` types: a structure proposal for agentd's `motion_tool.py chain` command, re-exported by protocol.ts.
 
-/** One edit, applied in order. `index` counts segments from 0 and is ≥ 1; null in `set` removes the field; `hold` only on a loop. */
+/** One edit, applied in order. `index` counts segments from 0 and is ≥ 1; `hold` only on a loop. */
 export type ChainEdit =
-  | { op: 'set'; clip: string; next?: string | null; exit?: string | null; hold?: number | null }
+  | { op: 'set'; clip: string; hold: number }
   | { op: 'replace'; chain: string; index: number; clip: string }
-  | { op: 'insert'; chain: string; index: number; clip: string }
-  | { op: 'blend'; clip: string; seconds: number };
+  | { op: 'insert'; chain: string; index: number; clip: string };
 
 /** Puts every chain back as the pack ships it, keeping the imports; the only edit of its proposal. */
 export interface ChainRestore {

@@ -73,8 +73,7 @@ def load(path, take=0, options=None):
     used = sorted(set(mapping.values()) | set(chain)); column = {k: c for c, k in enumerate(used)}
     G = G[:, used]; xyz = G[..., :3, 3]; R = rotations(G) @ np.swapaxes(rotations(G[:1]), -1, -2)
     columns = {name: column[k] for name, k in mapping.items()}; fingers = finger_arrays(columns, xyz, R)
-    xyz, R, warnings = canonical_arrays(columns, [column[k] for k in chain], xyz, R)
-    warnings += ['unmapped_bones'] if unmapped else []
+    xyz, R = canonical_arrays(columns, [column[k] for k in chain], xyz, R)
     return MotionTake(format='fbx', source_name=Path(path).name, frame_rate=float(FPS),
                       neutral=xyz[0], xyz=xyz[1:], R=R[1:], take=take, takes=takes, source_frames=len(G) - 1,
-                      fingers=fingers, unmapped=unmapped, warnings=warnings + ['fingers_rest'])
+                      fingers=fingers, unmapped=unmapped)

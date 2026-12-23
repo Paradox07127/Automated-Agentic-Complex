@@ -4,7 +4,7 @@ import type { MockRoute } from './types';
 
 const STAND = { start: 'stand', end: 'stand' };
 const SEATED = { start: 'sit', end: 'sit' };
-const edge = (from: string, to: string, kind: string, gap: number | null, blend_s = 0.25) => ({ id: `edge:${from}>${to}`, from, to, kind, gap, blend_s });
+const edge = (from: string, to: string, kind: string, gap: number | null, blend_s = 0.25) => ({ from, to, kind, gap, blend_s });
 
 const THINK = 'think_a';
 const IDLE = 'idle_a';
@@ -28,13 +28,12 @@ export const MOTION_GRAPH = {
   character: 'si',
   package_key: 'si@1.0.0#0',
   crossfade_s: 0.25,
-  runtime: { excluded_families: { value: [], source: 'ActorMotionPolicy.excludedFamilies' } },
   groups: [
-    { id: 'base', title: '基础站姿与桥接', parent: null },
-    { id: 'session.thinking', title: '思考', parent: 'session' },
-    { id: 'click', title: '点击与进场', parent: null },
-    { id: 'idle', title: '空闲各档', parent: null },
-    { id: 'seat', title: '坐到窗边', parent: null },
+    { id: 'base', title: '基础站姿与桥接' },
+    { id: 'session.thinking', title: '思考' },
+    { id: 'click', title: '点击与进场' },
+    { id: 'idle', title: '空闲各档' },
+    { id: 'seat', title: '坐到窗边' },
   ],
   clips: [
     {

@@ -9,10 +9,9 @@ sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[2]/'agent/agentd'
 from resource_store import clone_or_copy, digest
 from character import pack_rows
 import neutral_package, package_format
+from package_format import VULKAN, file_names
 
 class BundleError(ValueError): pass
-# The Windows frame table: entry field, path in the folder that holds graph/; its blob records name files of that folder.
-VULKAN=('vulkan_frame','vulkan/frame.bin')
 DEFINITION='character.json'
 # Import reports, which their readers find by name (provenance/outfit-<appearance>.json, motion_import.edit.imported_report).
 REPORTS={'endfield-outfit-import/v1','endfield-vmd-import/v1','endfield-motion-import/v1'}
@@ -252,14 +251,6 @@ def build(recipe_path,output):
         (staging/'bundle.json').write_bytes(json_bytes(manifest));verify(staging);staging.rename(output);return output
     except BaseException:
         shutil.rmtree(staging);raise
-
-def file_names(value):
-    """Each string "file" of a dict under value, rows nested in a row included."""
-    if isinstance(value,dict):
-        if isinstance(value.get('file'),str):yield value['file']
-        for child in value.values():yield from file_names(child)
-    elif isinstance(value,list):
-        for child in value:yield from file_names(child)
 
 def reached(root,manifest,indexed):
     """The paths of indexed (those of the files under root but bundle.json) that manifest (root's bundle.json) and, in an extracted

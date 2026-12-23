@@ -43,15 +43,13 @@ def load(path, take=0, options=None):
     used = sorted(set(bones.values())); column = {k: c for c, k in enumerate(used)}
     xyz, R = gltf.neutral_first(doc, trs, F, used)
     columns = {name: column[k] for name, k in bones.items()}; fingers = vrm_fingers(columns, xyz, R)
-    xyz, R, synthesized = vrm_arrays(columns, xyz, R)
+    xyz, R = vrm_arrays(columns, xyz, R)
     expressions = []
     for kind in ('preset', 'custom'):
         for name, entry in ((extension.get('expressions') or {}).get(kind) or {}).items():
             x = np.asarray(trs[_node(entry, len(nodes))]['translation'], float)[:, 0]
-            if np.any((x < 0) | (x > 1)) and 'expression_clamped' not in warnings: warnings.append('expression_clamped')
             expressions.append(Expression(kind + ':' + name, np.clip(x, 0, 1)))
     if expressions: warnings.append('expressions_not_applied')
-    if extension.get('lookAt') is not None: warnings.append('look_at_ignored')
     return MotionTake(format='vrma', source_name=Path(path).name, frame_rate=float(FPS),
                       neutral=xyz[0], xyz=xyz[1:], R=R[1:], take=take, takes=takes, source_frames=F, fingers=fingers,
-                      expressions=tuple(expressions), warnings=synthesized + warnings + ['fingers_rest'])
+                      expressions=tuple(expressions), warnings=warnings)

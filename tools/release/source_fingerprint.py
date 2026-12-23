@@ -14,7 +14,7 @@ RENDERER = 'private/renderer'
 RENDERER_LIBRARIES = [f'{RENDERER}/core/src', f'{RENDERER}/core/include', f'{RENDERER}/core/third_party',
     f'{RENDERER}/common/src', f'{RENDERER}/common/include', f'{RENDERER}/common/third_party']
 CONTENT_SOURCES = ('characters/agentic_complex_build/import_vmd.py', 'characters/agentic_complex_build/common.py',
-    'characters/agentic_complex_build/stance.py', 'characters/packaging/container.py', 'characters/packaging/native_bundle.py', 'characters/packaging/neutral_package.py',
+    'characters/agentic_complex_build/stance.py', 'characters/packaging/container.py',
     'characters/packaging/package_format.py', 'characters/packaging/vulkan_outfit.py',
     'characters/agentic_complex_build/import_generated.py', 'characters/agentic_complex_build/secondary_fit.py',
     'characters/agentic_complex_build/keys_v2.py', 'characters/agentic_complex_build/native_library.py', 'characters/agentic_complex_build/live_motion.py',

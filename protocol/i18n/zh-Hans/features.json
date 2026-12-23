@@ -317,7 +317,8 @@
       "bone_moves_ignored": "动作中骨骼的缩放或位移未应用",
       "look_at_ignored": "动作中的视线未应用",
       "fingers_rest": "动作不含手指动作，手指保持自然姿势",
-      "other": "动作中有一项内容未能按原样导入"
+      "other": "动作中有一项内容未能按原样导入",
+      "ignored_file": "有 {{count}} 个文件没有用上：{{files}}"
     },
     "motionImport": {
       "too_many_actions": "动作表已满（192 条），请先删除不用的动作再导入",

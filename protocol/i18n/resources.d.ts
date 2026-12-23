@@ -748,7 +748,7 @@ export interface Resources {
     },
     "motionImport": {
       "done": "已导入「{{title}}」（{{format}}）",
-      "doneWithNotes_other": "已导入「{{title}}」（{{format}}），有 {{count}} 条提示"
+      "doneWithNotes": "已导入「{{title}}」（{{format}}）。{{words}}"
     },
     "outfitImport": {
       "done": "已导入「{{name}}」",
@@ -3926,7 +3926,8 @@ export interface Resources {
         "bone_moves_ignored": "动作中骨骼的缩放或位移未应用",
         "look_at_ignored": "动作中的视线未应用",
         "fingers_rest": "动作不含手指动作，手指保持自然姿势",
-        "other": "动作中有一项内容未能按原样导入"
+        "other": "动作中有一项内容未能按原样导入",
+        "ignored_file": "有 {{count}} 个文件没有用上：{{files}}"
       },
       "motionImport": {
         "too_many_actions": "动作表已满（192 条），请先删除不用的动作再导入",
@@ -5420,7 +5421,6 @@ export interface Resources {
       "unknown_chain": "角色包中不存在以 {{x}} 起始的动作链",
       "bad_index": "位置无效：动作链首段不可替换或前置插入",
       "bad_hold": "保持时长仅适用于循环段，且不可小于 0",
-      "bad_blend": "混合时长须位于 0–2 s 之间",
       "source_return": "{{x}} 的后续衔接由片段自带回位动作决定，不可在此修改",
       "cycle": "以 {{x}} 起始的动作链会形成自身闭环",
       "no_return": "以 {{x}} 起始的动作链末端无法回到起始站姿",

@@ -16,7 +16,9 @@ from .take import FPS, Expression, MotionTake, bad_source, frame_count, is_int
 
 MAX_BYTES = 256 * 1024**2
 MAX_SAMPLES = 4_000_000  # frames x nodes
-COMPONENTS = {5120: ('i1', 127), 5121: ('u1', 255), 5122: ('<i2', 32767), 5123: ('<u2', 65535), 5126: ('<f4', None)}
+MAX_DECODED = 2 * 1024**3  # of a file's accessors together
+COMPONENTS = {5120: 'i1', 5121: 'u1', 5122: '<i2', 5123: '<u2', 5125: '<u4', 5126: '<f4'}
+UNSIGNED = 5121, 5123, 5125  # the component types an index may have
 WIDTHS = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
 PATHS = ('translation', 'rotation', 'scale', 'weights')
 
@@ -106,41 +108,46 @@ def packed(path, folder):
     return out
 
 
-def accessor(doc, buffers, i):
-    """(count,) for SCALAR, else (count, width), as float64; normalized integers per the glTF 2.0 formulas."""
-    accessors = doc.get('accessors', [])
-    if not is_int(i) or not 0 <= i < len(accessors): raise bad_source('accessor')
-    a = accessors[i]
-    if not isinstance(a, dict): raise bad_source('accessor')
-    if 'sparse' in a: raise bad_source('sparse_accessor')
-    if a.get('componentType') not in COMPONENTS or a.get('type') not in WIDTHS: raise bad_source('accessor')
-    dtype, scale = COMPONENTS[a['componentType']]; width = WIDTHS[a['type']]; count = a.get('count')
-    if not is_int(count) or count < 0: raise bad_source('accessor')
-    if (scale is not None) != bool(a.get('normalized', False)): raise bad_source('accessor')
-    item = np.dtype(dtype).itemsize
-    if 'bufferView' not in a:
-        if count * width * 8 > MAX_BYTES: raise bad_source('accessor')
-        values = np.zeros((count, width))
-    else:
-        views = doc.get('bufferViews', [])
-        bv_index = a['bufferView']
-        if not is_int(bv_index) or not 0 <= bv_index < len(views): raise bad_source('accessor')
-        view = views[bv_index]
-        buf_index = view.get('buffer')
-        if not is_int(buf_index) or not 0 <= buf_index < len(buffers): raise bad_source('accessor')
-        data = buffers[buf_index]
-        start = view.get('byteOffset', 0); length = view.get('byteLength'); offset = a.get('byteOffset', 0)
-        stride = view.get('byteStride', item * width)
-        if any(not is_int(x) or x < 0 for x in (start, length, offset, stride)): raise bad_source('accessor')
-        if stride < item * width: raise bad_source('accessor')
-        if start + length > len(data) or (count and offset + stride * (count - 1) + item * width > length):
-            raise bad_source('accessor')
-        if count * width * 8 > MAX_BYTES: raise bad_source('accessor')
-        values = np.ndarray((count, width), dtype, memoryview(data)[start:start + length], offset,
-                            (stride, item)).astype(float)
-        if scale is not None: values = np.maximum(values / scale, -1.0)
-    if not np.all(np.isfinite(values)): raise bad_source('accessor')
-    return values[:, 0] if width == 1 else values
+def _row(rows, i):
+    """Row i of a document's list, i a number from the file."""
+    if not is_int(i) or not 0 <= i < len(rows): raise bad_source('accessor')
+    return rows[i]
+
+
+def _sizes(*numbers):
+    if any(not is_int(n) or n < 0 for n in numbers): raise bad_source('accessor')
+
+
+class Accessors:
+    """The data of a document's accessors; what it holds decoded, each accessor once, is bounded by MAX_DECODED."""
+
+    def __init__(self, source): self.doc, self.buffers, self.left, self.counted = source['json'], source['buffers'], MAX_DECODED, set()
+
+    def view(self, index, offset, dtype, width, count):
+        view = _row(self.doc.get('bufferViews', []), index); data = _row(self.buffers, view.get('buffer')); item = np.dtype(dtype).itemsize
+        start, length, stride = view.get('byteOffset', 0), view.get('byteLength'), view.get('byteStride', item * width)
+        _sizes(start, length, offset, stride)
+        if not count: return np.zeros((0, width), dtype)
+        if stride < item * width or start + length > len(data) or offset + stride * (count - 1) + item * width > length: raise bad_source('accessor')
+        return np.ndarray((count, width), dtype, memoryview(data)[start:start + length], offset, (stride, item)).copy()
+
+    def read(self, i, width=None, count=None, whole=False):
+        """(count, width) of accessor i, normalized integers as fractions per the glTF 2.0 formulas; with `whole` it must hold indices."""
+        a = _row(self.doc.get('accessors', []), i); kind, n, own = a.get('componentType'), a.get('count'), WIDTHS.get(a.get('type')); _sizes(n)
+        if kind not in COMPONENTS or own is None or width not in (None, own) or count not in (None, n): raise bad_source('accessor')
+        if whole and (kind not in UNSIGNED or a.get('normalized')) or a.get('normalized') and kind in (5125, 5126): raise bad_source('accessor')
+        # Primitives may share an accessor; the budget holds it once.
+        if i not in self.counted: self.counted.add(i); self.left -= n * own * 8
+        if n * own * 8 > MAX_BYTES or self.left < 0: raise bad_source('accessor')
+        dtype = COMPONENTS[kind]
+        values = self.view(a['bufferView'], a.get('byteOffset', 0), dtype, own, n) if 'bufferView' in a else np.zeros((n, own), dtype)
+        if 'sparse' in a:
+            s = a['sparse']; at, new = s['indices'], s['values']; _sizes(s['count'])
+            if s['count'] > n or at['componentType'] not in UNSIGNED: raise bad_source('accessor')
+            rows = self.view(at['bufferView'], at.get('byteOffset', 0), COMPONENTS[at['componentType']], 1, s['count'])[:, 0]
+            if len(rows) and rows.max() >= n: raise bad_source('accessor')
+            values[rows] = self.view(new['bufferView'], new.get('byteOffset', 0), dtype, own, s['count'])
+        return np.maximum(values / np.iinfo(values.dtype).max, -1) if a.get('normalized') else values
 
 
 def _span(doc, animation):
@@ -160,8 +167,7 @@ def animations(doc):
     return out
 
 
-def _turns(q):
-    """(..., 4) quaternions made unit; bad_source for one of no length."""
+def _unit(q):
     norm = np.linalg.norm(q, axis=-1, keepdims=True)
     if np.any(norm <= 1e-12): raise bad_source('rotation')
     return q / norm
@@ -175,8 +181,7 @@ def _rest(node):
         M = M.reshape(4, 4).T  # column-major in the file
         scale = np.linalg.norm(M[:3, :3], axis=0)
         if np.any(scale <= 1e-12): raise bad_source('node_transform')
-        R = M[:3, :3] / scale
-        det = np.linalg.det(R)
+        R = M[:3, :3] / scale; det = np.linalg.det(R)
         if abs(det) <= 1e-12: raise bad_source('node_transform')
         if det < 0: scale[0] = -scale[0]; R[:, 0] = -R[:, 0]
         return M[:3, 3], rotation.from_matrix(R), scale
@@ -196,21 +201,21 @@ def _interpolate(keys, values, times, mode, turns):
     if mode == 'STEP' or count == 1:
         index = np.clip(np.searchsorted(keys, times, side='right') - 1, 0, count - 1)
         out = (values[:, 1] if mode == 'CUBICSPLINE' else values)[index]
-        return _turns(out) if turns else out
+        return _unit(out) if turns else out
     k = np.clip(np.searchsorted(keys, times, side='right') - 1, 0, count - 2)
     step = keys[k + 1] - keys[k]; s = np.clip((times - keys[k]) / step, 0, 1)[:, None]
     if mode == 'LINEAR':
         a, b = values[k], values[k + 1]
-        return rotation.slerp_quat(_turns(a), _turns(b), s) if turns else a + s * (b - a)
+        return rotation.slerp_quat(_unit(a), _unit(b), s) if turns else a + s * (b - a)
     s2, s3 = s * s, s * s * s; step = step[:, None]
     out = ((2 * s3 - 3 * s2 + 1) * values[k, 1] + step * (s3 - 2 * s2 + s) * values[k, 2]
            + (3 * s2 - 2 * s3) * values[k + 1, 1] + step * (s3 - s2) * values[k + 1, 0])
-    return _turns(out) if turns else out
+    return _unit(out) if turns else out
 
 
-def sample(doc, buffers, anim_index, fps=FPS):
+def sample(source, anim_index, fps=FPS):
     """Every node's TRS at fps from the animation's first key to its last; unanimated channels hold the node default."""
-    animation = doc['animations'][anim_index]; nodes = doc.get('nodes', [])
+    doc = source['json']; read = Accessors(source).read; animation = doc['animations'][anim_index]; nodes = doc.get('nodes', [])
     start, end = _span(doc, animation); F = frame_count(end - start, fps)
     if F * max(len(nodes), 1) > MAX_SAMPLES: raise bad_source('too_many_samples')
     times = start + np.arange(F) / fps; times[-1] = end
@@ -223,9 +228,10 @@ def sample(doc, buffers, anim_index, fps=FPS):
         if not is_int(node) or not 0 <= node < len(nodes): raise bad_source('sampler')
         sampler = animation['samplers'][channel['sampler']]; mode = sampler.get('interpolation', 'LINEAR')
         if mode not in ('STEP', 'LINEAR', 'CUBICSPLINE'): raise bad_source('sampler')
-        keys = accessor(doc, buffers, sampler['input']); values = accessor(doc, buffers, sampler['output'])
+        keys = read(sampler['input'], 1)[:, 0].astype(float); values = read(sampler['output']).astype(float)
+        if not np.isfinite(keys).all() or not np.isfinite(values).all(): raise bad_source('accessor')
         parts = 3 if mode == 'CUBICSPLINE' else 1
-        if keys.ndim != 1 or not len(keys) or np.any(np.diff(keys) <= 0) or values.size % (len(keys) * parts):
+        if not len(keys) or np.any(np.diff(keys) <= 0) or values.size % (len(keys) * parts):
             raise bad_source('sampler')
         width = values.size // (len(keys) * parts)
         if path != 'weights' and width != (4 if path == 'rotation' else 3): raise bad_source('sampler')
@@ -262,7 +268,7 @@ def world(doc, trs, frames):
     for k in order:
         t, q, s = (trs[k][p] for p in ('translation', 'rotation', 'scale')) if k in trs else _rest(nodes[k])
         local = np.zeros((frames, 4, 4))
-        local[:, :3, :3] = rotation.as_matrix(_turns(np.broadcast_to(q, (frames, 4)))) * np.broadcast_to(s, (frames, 3))[:, None, :]
+        local[:, :3, :3] = rotation.as_matrix(np.broadcast_to(q, (frames, 4))) * np.broadcast_to(s, (frames, 3))[:, None, :]
         local[:, :3, 3] = np.broadcast_to(t, (frames, 3)); local[:, 3, 3] = 1
         G[:, k] = G[:, parent[k]] @ local if parent[k] >= 0 else local
     return G
@@ -281,7 +287,7 @@ def open_take(path, take):
     source = read(path); doc = source['json']; takes = len(doc.get('animations', []))
     if not takes: raise ValueError('no_animation')
     if not 0 <= take < takes: raise bad_source('take')
-    return doc, sample(doc, source['buffers'], take), takes
+    return doc, sample(source, take), takes
 
 
 def neutral_first(doc, trs, frames, nodes):
@@ -299,17 +305,17 @@ def load(path, take=0, options=None):
     used = sorted(set(mapping.values()) | set(chain)); column = {k: c for c, k in enumerate(used)}
     xyz, R = neutral_first(doc, s['trs'], len(s['times']), used)
     columns = {name: column[k] for name, k in mapping.items()}; fingers = finger_arrays(columns, xyz, R)
-    xyz, R, warnings = canonical_arrays(columns, [column[k] for k in chain], xyz, R)
+    xyz, R = canonical_arrays(columns, [column[k] for k in chain], xyz, R)
     expressions = []
     for node, values in s['weights'].items():
         mesh = nodes[node].get('mesh')
         targets = doc['meshes'][mesh].get('extras', {}).get('targetNames', []) if mesh is not None else []
         for i in range(values.shape[1]):
             expressions.append(Expression('%s#%s' % (names[node], targets[i] if i < len(targets) else i), values[:, i]))
-    warnings += (['unmapped_bones'] if unmapped else []) + (['expressions_not_applied'] if expressions else [])
     return MotionTake(format='gltf', source_name=Path(path).name, frame_rate=float(FPS),
                       neutral=xyz[0], xyz=xyz[1:], R=R[1:], take=take, takes=takes, source_frames=len(s['times']),
-                      fingers=fingers, expressions=tuple(expressions), unmapped=unmapped, warnings=warnings + ['fingers_rest'])
+                      fingers=fingers, expressions=tuple(expressions), unmapped=unmapped,
+                      warnings=['expressions_not_applied'] if expressions else [])
 
 
 def probe(path, take=0):

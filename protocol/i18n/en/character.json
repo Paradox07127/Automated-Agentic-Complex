@@ -29,8 +29,7 @@
   },
   "motionImport": {
     "done": "Imported “{{title}}” ({{format}})",
-    "doneWithNotes_one": "Imported “{{title}}” ({{format}}), with {{count}} note",
-    "doneWithNotes_other": "Imported “{{title}}” ({{format}}), with {{count}} notes"
+    "doneWithNotes": "Imported “{{title}}” ({{format}}). {{words}}"
   },
   "outfitImport": {
     "done": "Imported “{{name}}”",

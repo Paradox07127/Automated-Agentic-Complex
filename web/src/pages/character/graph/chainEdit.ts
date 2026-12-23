@@ -26,8 +26,8 @@ export function poseGap(g: MotionGraph, ix: GraphIndex, from: string, to: string
 }
 
 /** The hold the proposal gives a clip; undefined when it does not set one. */
-export function holdOf(edits: ChainEdit[], clip: string): number | null | undefined {
-  const e = edits.find((x) => x.op === 'set' && x.clip === clip && 'hold' in x);
+export function holdOf(edits: ChainEdit[], clip: string): number | undefined {
+  const e = edits.find((x) => x.op === 'set' && x.clip === clip);
   return e?.op === 'set' ? e.hold : undefined;
 }
 
@@ -42,7 +42,7 @@ export function proposedSegs(g: MotionGraph, ix: GraphIndex, key: string, edits:
     const c = ix.clips.get(clip);
     const seg = own.find((s) => s.clip === clip) ?? { clip, length_s: c?.length_s ?? null, loop: !!c?.loop, blend_in_s: c?.blend_in_s ?? null };
     const hold = holdOf(edits, clip);
-    return hold === undefined ? seg : { ...seg, hold_range_s: hold === null ? null : [hold, hold] };
+    return hold === undefined ? seg : { ...seg, hold_range_s: [hold, hold] };
   });
 }
 
@@ -85,7 +85,7 @@ export function candidates(g: MotionGraph, ix: GraphIndex, clips: string[], inde
 export function addEdit(edits: ChainEdit[], e: ChainEdit): ChainEdit[] {
   if (e.op === 'set') {
     const at = edits.findIndex((x) => x.op === 'set' && x.clip === e.clip);
-    return at < 0 ? [...edits, e] : edits.map((x, i) => (i === at ? { ...x, ...e } : x));
+    return at < 0 ? [...edits, e] : edits.map((x, i) => (i === at ? e : x));
   }
   if (e.op === 'replace') {
     const at = edits.findLastIndex((x) => (x.op === 'replace' || x.op === 'insert') && x.chain === e.chain);

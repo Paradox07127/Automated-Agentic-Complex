@@ -16,7 +16,7 @@ stb_image (c) 2017 Sean Barrett. MIT or public domain.
 bc7enc (c) 2020 Richard Geldreich, Jr. MIT or public domain.
   characters/agentic_complex_build/model_import/native/bc7enc.c, bc7enc.h; licence in BC7ENC-LICENSE beside them.
 VRM Add-on for Blender, its bone name tables. Copyright (c) 2018 iCyP, Copyright (c) 2022 saturday06. MIT.
-  characters/agentic_complex_build/model_import/humanoid.py.
+  characters/agentic_complex_build/model_import/bone_names.py.
 LZFSE, its decoder. Copyright (c) 2015-2016, Apple Inc. BSD 3-Clause.
   characters/agentic_complex_build/motion_import/native/lzfse/; licence in LICENSE there.
 GPT-SoVITS-mlx (https://github.com/baicai-1145/GPT-SoVITS-mlx), adapted. MIT.

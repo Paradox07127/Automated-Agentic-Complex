@@ -91,10 +91,10 @@ uv pip install --python .local/venvs/pipeline/bin/python3 \
 
 ## 重定向
 
-- 源动作按骨名映射到规范关节（`take.CANONICAL`，含 `HandTip`）。认不出的骨记进 `unmapped`，告警 `unmapped_bones`；缺腿等必需骨报 `unmapped_skeleton: <规范名>`。
+- 源动作按骨名映射到规范关节（`take.CANONICAL`，含 `HandTip`）。认不出的骨记进 `unmapped`；缺腿等必需骨报 `unmapped_skeleton: <规范名>`。
 - 中性姿势：BVH 是全部通道为 0 时的 OFFSET 层级（全局旋转为单位阵）；glTF、VRMA 是每个节点的缺省 TRS（VRMA 扩展要求它是 VRM T-pose）。旋转都取相对中性姿势的全局旋转。
 - 不猜单位、不转轴：源文件的长度单位和上方向原样保留。烘焙只用骨骼方向和相对旋转，所以厘米/米、Y 上/Z 上的同一段动作烘出同样的姿势。
-- 缺的关节按中性姿势合成，与单位无关：缺 `Shoulder` 取 `Chest` 与 `Arm` 的中点（`shoulder_synthesized`）；缺 `HandTip` 取 `Hand + 0.4×(Hand − ForeArm)`（`hand_tip_synthesized`）；缺 `ToeBase` 沿面朝方向前伸腿长的 0.12（`toe_synthesized`）。缺 `Neck1`、VRM 缺 `chest`、Hips 直连脖子时，按 `humanoid_map.SPINE_HEIGHTS` 在 Hips→Head 的连线上补出脊柱和脖子，旋转取下方那根真实骨（`synthesized_bones: <规范名,…>`）。缺四肢、Hips 或 Head 仍报 `unmapped_skeleton`。
+- 缺的关节按中性姿势合成，与单位无关：缺 `Shoulder` 取 `Chest` 与 `Arm` 的中点；缺 `HandTip` 取 `Hand + 0.4×(Hand − ForeArm)`；缺 `ToeBase` 沿面朝方向前伸腿长的 0.12。缺 `Neck1`、VRM 缺 `chest`、Hips 直连脖子时，按 `humanoid_map.SPINE_HEIGHTS` 在 Hips→Head 的连线上补出脊柱和脖子，旋转取下方那根真实骨。缺四肢、Hips 或 Head 仍报 `unmapped_skeleton`。
 - 触地在目标骨架空间（米、Y 上）判定，再锁脚；`--no-foot-lock` 关闭。
 - glTF 里的镜像节点（行列式小于 0）报 `bad_source: mirrored_node`。
 
@@ -106,7 +106,6 @@ uv pip install --python .local/venvs/pipeline/bin/python3 \
 - ZIP 文件 512 MiB；一个 ZIP 或一个文件夹最多 256 个文件、合计 1 GiB。
 - 文件大小：VMD、BVH 64 MiB，glTF/GLB/VRMA 256 MiB，背景音乐 256 MiB。
 - 采样数：BVH、glTF 的帧数 × 关节/节点数不超过 4,000,000；BVH 最多 512 个关节。
-- glTF 不收 sparse accessor（`bad_source: sparse_accessor`）。
 
 覆盖：
 
@@ -114,7 +113,7 @@ uv pip install --python .local/venvs/pipeline/bin/python3 \
 - 手指：VMD 照常重定向（`fingers: "retargeted"`）。其他格式的手指骨能映射时也重定向；映射不到时保持 rest（`fingers: "rest"`，告警 `fingers_rest`）。
 - 表情：VMD 的表情（身体 VMD 自带的，或 `--morph` 给的口型 VMD）进 `tracks.face`。glTF morph 权重和 VRMA 表情只解析，列在 `source.expressions`，不进包（告警 `expressions_not_applied`）。
 - 相机：VMD 相机进 `tracks.camera`，只能经 App 导入；离线入口没有相机旗标，其他格式不导入相机。
-- VRMA 的 `lookAt` 忽略（告警 `look_at_ignored`）；VRMA 非 hips 的平移和所有缩放通道忽略（`translation_ignored`、`scale_ignored`）。
+- VRMA 的 `lookAt` 忽略；VRMA 非 hips 的平移和所有缩放通道忽略（`translation_ignored`、`scale_ignored`）。
 
 ## VMD 导入
 

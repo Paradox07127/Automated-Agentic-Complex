@@ -29,8 +29,6 @@ MESHOPTIMIZER_LICENSE = RENDERER_SOURCES / 'common/third_party/meshoptimizer/LIC
 DEFAULT_ID = 'local.agenticcomplex.companion'
 DEFAULT_PORT = 48800
 DEFAULT_APP_VERSION = '0.2.0'
-# native_bundle.py's own repo-root import path; the staged copy imports resource_store from agentd.
-NATIVE_BUNDLE_ROOT = "sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[2]/'agent/agentd'))\n"
 # Parts of the standalone CPython prefix agentd never loads: bin/python3.12 links no libpython, and nothing imports Tk.
 PYTHON_SKIPPED = ('include', 'share', 'lib/pkgconfig', 'lib/libpython3.12.dylib', 'bin/python3-config', 'bin/python3.12-config',
                   *('lib/python3.12/' + name for name in ('site-packages', 'test', 'tkinter', 'idlelib', 'turtledemo', 'ensurepip',
@@ -137,11 +135,7 @@ def stage_content(content):
     content.mkdir(parents=True)
     (content / '__init__.py').write_text('"""VMD importer shipped in the app; the caller provides its import roots."""\n', encoding='utf-8')
     for relative in CONTENT_SOURCES:
-        text = (ROOT / relative).read_text(encoding='utf-8')
-        if Path(relative).name == 'native_bundle.py':
-            if text.count(NATIVE_BUNDLE_ROOT) != 1: raise ValueError('native_bundle.py no longer has its repo-root import line')
-            text = text.replace(NATIVE_BUNDLE_ROOT, '')
-        (content / Path(relative).name).write_text(text, encoding='utf-8')
+        shutil.copy2(ROOT / relative, content / Path(relative).name)
     for package in CONTENT_PACKAGES:
         target = content / Path(package).name; target.mkdir(parents=True)
         for path in sorted((ROOT / package).iterdir()):

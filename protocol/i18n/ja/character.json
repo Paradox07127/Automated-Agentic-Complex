@@ -29,7 +29,7 @@
   },
   "motionImport": {
     "done": "「{{title}}」（{{format}}）をインポートしました",
-    "doneWithNotes_other": "「{{title}}」（{{format}}）をインポートしました。注意点が {{count}} 件あります"
+    "doneWithNotes": "「{{title}}」（{{format}}）をインポートしました。{{words}}"
   },
   "outfitImport": {
     "done": "「{{name}}」をインポートしました",

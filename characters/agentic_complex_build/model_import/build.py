@@ -12,7 +12,6 @@ from .. import eff_mod, import_outfit, outfit_compose, package_copy
 from ..common import need
 from . import chains, clips, cloth, cutout, face, kit, parts, shade, skeleton
 from character_library import container, read_json
-import native_bundle
 import package_format
 import vulkan_outfit
 
@@ -303,7 +302,7 @@ def reached(root):
             if name == 'character.json':doc = doc['components']; bundle = doc['render']['native_bundle']['file']
             # The bundle's files inventory lists the base's entries, the dropped ones too.
             elif name == bundle:doc.pop('files', None)
-            queue += native_bundle.file_names(doc)
+            queue += package_format.file_names(doc)
         elif name.endswith('frame.bin'):queue += package_format.blob_names((root/name).read_bytes())
     return found
 

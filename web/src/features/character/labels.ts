@@ -55,13 +55,22 @@ const MOTION_WARNING_AS: Record<string, string> = {
   scale_ignored: 'bone_moves_ignored', translation_ignored: 'bone_moves_ignored', expression_clamped: 'expressions_not_applied',
 };
 
-/** An import report's warnings (motion_import: `code` or `code: names`) in words, each once. */
-export const motionWarnings = (warnings: readonly string[]): string[] => [
-  ...new Set(warnings.map((w) => {
-    const code = w.split(':')[0]!;
-    return MOTION_WARNING[MOTION_WARNING_AS[code] ?? code] ?? MOTION_WARNING.other!;
-  })),
-];
+export const quoted = (names: readonly string[]) => i18next.t('features:character.quoted', { names: names.join(i18next.t('features:character.quoteJoin')) });
+
+const UNUSED_FILE = 'ignored_file:';
+
+/** An import report's warnings (motion_import: `code` or `code: names`) in words, each once; the files not used in one sentence. */
+export const motionWarnings = (warnings: readonly string[]): string[] => {
+  const unused = warnings.filter((w) => w.startsWith(UNUSED_FILE)).map((w) => w.slice(UNUSED_FILE.length).trim());
+  const files = quoted(unused.slice(0, 3)) + (unused.length > 3 ? '…' : '');
+  return [
+    ...new Set(warnings.filter((w) => !w.startsWith(UNUSED_FILE)).map((w) => {
+      const code = w.split(':')[0]!;
+      return MOTION_WARNING[MOTION_WARNING_AS[code] ?? code] ?? MOTION_WARNING.other!;
+    })),
+    ...(unused.length > 0 ? [i18next.t('features:character.motionWarning.ignored_file', { count: unused.length, files })] : []),
+  ];
+};
 
 const MOTION_FORMAT: Record<string, string> = { vmd: 'VMD', bvh: 'BVH', gltf: 'glTF', vrma: 'VRMA', fbx: 'FBX' };
 

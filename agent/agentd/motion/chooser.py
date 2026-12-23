@@ -392,7 +392,8 @@ class Pack:
         return w * 2 if mood is not None and mood in (e.get("moods") or []) else w
 
     def base_pool(self, key):
-        if key in self.contexts:
+        # A click plays the event's own pool, never a motion library row of its name.
+        if key in self.contexts and key != "click.single":
             return [(c, self.weight(c, key)) for c in self.contexts[key]]
         if key.startswith("idle.t"):
             return list(self.tiers[int(key[len("idle.t"):]) - 1].pool)
@@ -798,9 +799,6 @@ class MotionChooser:
 
     def pool(self, event, posture=None):
         p = self.pack
-        if event == "click.single":
-            rows = self.pool_overrides.get(event) or p.events[event].pool
-            return [(c, w) for c, w in rows if w > 0 and self.open(c, posture)]
         key = p.event_key(event, "stand")
         return [(c, w) for c, w in zip(*self._pool(key, posture=posture)) if w > 0] if key else []
 

@@ -61,7 +61,7 @@ export interface MotionGraph {
   character: string;
   /** The pack's default blend in seconds. */
   crossfade_s?: number;
-  groups: Array<{ id: string; title: string; parent: string | null }>;
+  groups: Array<{ id: string; title: string }>;
   clips: GraphClip[];
   edges: GraphEdge[];
   /** Chain key (its first clip) → its segments in play order. */

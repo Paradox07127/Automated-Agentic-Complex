@@ -170,7 +170,7 @@ class MotionToolTests(unittest.TestCase):
         for n, (module, name, character, command) in enumerate(cases):
             with self.subTest(command=command[0]):
                 if command[0] == "chain":
-                    command = [*command, self.proposal(library, dict(op="blend", clip="idle", seconds=0.5))]
+                    command = [*command, self.proposal(library, dict(op="set", clip="idle", hold=0.5))]
                 with racing(module, name, character, n):
                     code, errors = self.main(library, *command, character=character)
                 self.assertEqual(code, 2)

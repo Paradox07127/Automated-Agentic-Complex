@@ -146,7 +146,7 @@ import sys
 import types
 root = Path(sys.argv[1]).resolve()
 sys.path[:0] = [str(root), str(root / 'content'), str(root / 'agentd')]
-names = ['motion_tool', 'native_bundle', 'content.import_vmd', 'character_library']
+names = ['motion_tool', 'content.import_vmd', 'character_library']
 if importlib.util.find_spec('numpy'):
     names += ['content.mmd.retarget', 'content.live_motion', 'content.mocap_retarget', 'content.motion_import.take',
               'content.model_import.formats', 'content.model_import.build']

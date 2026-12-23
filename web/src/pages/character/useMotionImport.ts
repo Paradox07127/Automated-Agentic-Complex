@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { getBridge } from '../../bridge';
 import { bridgeFailure } from '../../domain/errorText';
 import i18next from '../../i18n';
-import { motionFormatLabel, motionImportReason } from '../../features/character/labels';
+import { motionImportReason } from '../../features/character/labels';
+import { motionDone } from './labels';
 
 export interface MotionImport {
   running: boolean;
@@ -23,9 +24,7 @@ export function useMotionImport(onImported: () => void): MotionImport {
         (r) => {
           setRunning(false);
           if (r.ok) {
-            const n = r.action.warnings.length;
-            const opts = { title: r.action.title, format: motionFormatLabel(r.action.format) };
-            setNote({ ok: true, text: n ? i18next.t('character:motionImport.doneWithNotes', { ...opts, count: n }) : i18next.t('character:motionImport.done', opts) });
+            setNote({ ok: true, text: motionDone(r.action) });
             onImported();
           } else if (r.reason === 'cancelled') setNote(null);
           else {

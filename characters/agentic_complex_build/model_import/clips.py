@@ -42,7 +42,7 @@ def sampled(raw, times, nodes, wanted, wrap=(0, 0)):
     for row, v in zip(table, keys_v2.sample(keys, at[kept], table['count'], wrap, times)):pose[int(row['node'])][row['attribute']][:, row['component']] = v
     out = {}
     for i, (position, rotation, scale) in pose.items():
-        m = np.tile(np.eye(4), (len(times), 1, 1)); m[:, :3, :3] = as_matrix(rotation/np.linalg.norm(rotation, axis=1, keepdims=True))*scale[:, None]; m[:, :3, 3] = position; out[i] = m
+        m = np.tile(np.eye(4), (len(times), 1, 1)); m[:, :3, :3] = as_matrix(rotation)*scale[:, None]; m[:, :3, 3] = position; out[i] = m
     return out, turned
 
 

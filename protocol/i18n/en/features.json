@@ -319,7 +319,8 @@
       "bone_moves_ignored": "Bone scaling or shifts in the motion were not applied",
       "look_at_ignored": "The gaze in the motion was not applied",
       "fingers_rest": "The motion has no finger movement; the fingers keep a natural pose",
-      "other": "One part of the motion could not be imported as it was"
+      "other": "One part of the motion could not be imported as it was",
+      "ignored_file": "Files not used ({{count}}): {{files}}"
     },
     "motionImport": {
       "too_many_actions": "The motion table is full (192); delete motions you don’t use, then import again",

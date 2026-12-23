@@ -47,6 +47,20 @@ def groups_pack(root):
 
 
 class MotionGroupsRouteTest(test_spatial.ServerCase):
+    def test_the_click_pool_is_the_one_a_click_draws_from(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = groups_pack(root)
+        test_spatial.edit(pack, "animation/intent-motion-map.json", lambda m: m["motion_library"].update(
+            blink={"reviewed": True, "contexts": ["click.single"], "weight": 1}))
+        chooser = MotionChooser(pack)
+        self.server.character = "hero"
+        self.server.spatial.use_motion(chooser)
+        _, body = self.request("GET", "/characters/hero/motion-groups")
+        shown = [row["clip"] for row in body["pools"]["click.single"]["pack"]]
+        self.assertEqual(shown, [clip for clip, _ in chooser.pool("click.single")])
+        self.assertNotIn("blink", shown)
+
     def test_the_body_fits_the_c6_schema(self):
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root)

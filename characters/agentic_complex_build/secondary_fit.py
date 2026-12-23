@@ -336,13 +336,13 @@ def cache_stem(package):
 
 
 def load(package, cache_dir):
-    """package's model, cached in cache_dir; fitting a new one removes the character's other secondary caches."""
+    """package's model, cached in cache_dir; fitting a new one removes the character's other caches."""
     cache = Path(cache_dir)
     path = cache/(cache_stem(package)+'.secondary-v2.npz')
     if not path.exists():
         cache.mkdir(parents=True, exist_ok=True)
         save(fit_data(dataset(package.root)), path)
-        for old in cache.glob(package.id+'@*.secondary-v2.npz'):
+        for old in cache.glob(package.id+'@*'):
             if old != path:
                 old.unlink(missing_ok=True)
     with np.load(path, allow_pickle=False) as data:

@@ -10,9 +10,10 @@ import numpy as np
 
 from ..motion_import import gltf
 from . import humanoid, images
-from .gltf_scene import Accessors, Scene, linked, materials, staged, stored
+from .bone_names import ancestors
+from .gltf_scene import Scene, linked, materials, staged, stored
 from .model import Info, Model, bad_model, check
-from .pmx import ancestors, beside
+from .pmx import beside
 from .source import plain
 
 # The extensions a file may say it cannot be read without.
@@ -111,7 +112,7 @@ def upright(m):
 
 def bind(source, skins):
     """Bring a document's joints to the places its skins are bound at: its nodes may hold a pose of a motion."""
-    doc = source['json']; read = Accessors(source).read; parent = gltf.parents(doc); world = gltf.world(doc, {}, 1)[0]; order = gltf._order(doc['nodes'], parent); rank = {n: k for k, n in enumerate(order)}; at = {}
+    doc = source['json']; read = gltf.Accessors(source).read; parent = gltf.parents(doc); world = gltf.world(doc, {}, 1)[0]; order = gltf._order(doc['nodes'], parent); rank = {n: k for k, n in enumerate(order)}; at = {}
     for skin in skins:
         joints = skin['joints']; space = np.array(skin['space'], float).reshape(4, 4).T if 'space' in skin else None
         if not joints:raise bad_model('joint', 'skin')

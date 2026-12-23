@@ -29,7 +29,7 @@
   },
   "motionImport": {
     "done": "已导入「{{title}}」（{{format}}）",
-    "doneWithNotes_other": "已导入「{{title}}」（{{format}}），有 {{count}} 条提示"
+    "doneWithNotes": "已导入「{{title}}」（{{format}}）。{{words}}"
   },
   "outfitImport": {
     "done": "已导入「{{name}}」",

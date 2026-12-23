@@ -21,6 +21,8 @@ import sys
 MAGIC = b'EFWVKP01'
 VERSION = 6
 NONE = 0xFFFFFFFF
+# The frame table's field of a bundle entry and its path in the folder that holds graph/; its blob records name files of that folder.
+VULKAN = ('vulkan_frame', 'vulkan/frame.bin')
 
 # type -> (struct code, C++ type)
 TYPES = {'u8': ('B', 'uint8_t'), 'u32': ('I', 'uint32_t'), 'i32': ('i', 'int32_t'), 'f32': ('f', 'float'), 'u64': ('Q', 'uint64_t')}
@@ -232,6 +234,15 @@ def blob_names(data):
     bad = sorted(n for n in names if not blob_name_ok(n))
     if bad:raise ValueError('frame table blob names leave the character directory: %s' % ', '.join(bad))
     return names
+
+
+def file_names(value):
+    """Each string "file" of a dict under value, rows nested in a row included."""
+    if isinstance(value, dict):
+        if isinstance(value.get('file'), str):yield value['file']
+        for child in value.values():yield from file_names(child)
+    elif isinstance(value, list):
+        for child in value:yield from file_names(child)
 
 
 def enumerator(name):return 'k'+''.join(p[:1].upper()+p[1:] for p in name.split('_'))

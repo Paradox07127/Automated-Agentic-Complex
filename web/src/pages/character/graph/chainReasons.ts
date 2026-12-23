@@ -11,7 +11,6 @@ const REASON_CODES = [
   'unknown_chain',
   'bad_index',
   'bad_hold',
-  'bad_blend',
   'source_return',
   'cycle',
   'no_return',
