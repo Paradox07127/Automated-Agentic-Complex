@@ -1,4 +1,4 @@
-"""Build the product's Velopack Setup template and give it to a copy of the pinned vpk; the shared installation stays."""
+"""Build the product's Velopack Setup and Update.exe and give them to a copy of the pinned vpk; the shared installation stays."""
 from contextlib import contextmanager
 import hashlib
 import json
@@ -16,6 +16,8 @@ RUSTUP_URL = 'https://static.rust-lang.org/rustup/archive/1.28.2/x86_64-pc-windo
 RUSTUP_SHA256 = '88d8258dcf6ae4f7a80c7d1088e1f36fa7025a1cfd1343731b4ee6f385121fc0'
 RUST_VERSION = '1.100.0'
 TARGET = 'x86_64-pc-windows-msvc'
+# What is built, and the vpk template it takes the place of.
+TEMPLATES = {'setup.exe': 'setup_x64.exe', 'update.exe': 'update_x64.exe'}
 
 
 def digest(path):
@@ -57,11 +59,11 @@ def build_locked(cache):
     ).hexdigest()[:16]
     checkout = cache / f'velopack-{version}'
     stamp = cache / 'setup-source.txt'
-    output = cache / 'setup.exe'
-    if output.is_file() and stamp.is_file() and stamp.read_text(encoding='ascii') == source_stamp:
-        return output
+    outputs = [cache / name for name in TEMPLATES]
+    if all(output.is_file() for output in outputs) and stamp.is_file() and stamp.read_text(encoding='ascii') == source_stamp:
+        return outputs
 
-    print(f'Building the Windows Setup template from Velopack {version}', flush=True)
+    print(f'Building the Windows Setup and Update.exe from Velopack {version}', flush=True)
     archive = cache / f'velopack-{version}.tar.gz'
     download(f'https://codeload.github.com/velopack/velopack/tar.gz/refs/tags/{version}',
              archive, lock['windows_setup_source_sha256'])
@@ -85,13 +87,16 @@ def build_locked(cache):
         # skip every path when invoked from a subdirectory of that worktree.
         subprocess.run(['git', 'init', '--quiet'], cwd=prepared, check=True)
         subprocess.run(['git', 'apply', '--whitespace=nowarn', str(patch)], cwd=prepared, check=True)
+        for name in ('Cargo.toml', 'Cargo.lock'):  # what Update.exe shows as its version
+            text = (prepared / name).read_text(encoding='utf-8')
+            (prepared / name).write_text(text.replace('"0.0.0-local"', f'"{version}"'), encoding='utf-8', newline='\n')
         commands = prepared / 'src/bins/src/commands'
         shutil.copy2(options, commands / 'setup_options.rs')
         if checkout.exists():
             shutil.rmtree(checkout)
         prepared.replace(checkout)
     subprocess.run([str(cargo), '+' + RUST_VERSION, 'build', '--locked', '--release', '--target', TARGET,
-                    '-p', 'velopack_bins', '--bin', 'setup', '--features', 'windows'],
+                    '-p', 'velopack_bins', '--bin', 'setup', '--bin', 'update', '--features', 'windows'],
                    cwd=checkout, env=env, check=True, timeout=1200)
     # The tests make folders in TEMP, and Setup refuses most folders under LocalAppData, where TEMP usually is.
     test_temp = cache / 'test-temp'
@@ -99,11 +104,13 @@ def build_locked(cache):
     subprocess.run([str(cargo), '+' + RUST_VERSION, 'test', '--locked', '--target', TARGET,
                     '-p', 'velopack_bins', '--lib', '--features', 'windows', 'setup_options'],
                    cwd=checkout, env=dict(env, TEMP=str(test_temp), TMP=str(test_temp)), check=True, timeout=1200)
-    temporary_output = output.with_suffix('.tmp')
-    shutil.copy2(cache / 'target-msvc' / TARGET / 'release/setup.exe', temporary_output)
-    temporary_output.replace(output)
+    stamp.unlink(missing_ok=True)
+    for output in outputs:
+        temporary_output = output.with_suffix('.tmp')
+        shutil.copy2(cache / 'target-msvc' / TARGET / 'release' / output.name, temporary_output)
+        temporary_output.replace(output)
     stamp.write_text(source_stamp, encoding='ascii')
-    return output
+    return outputs
 
 
 @contextmanager
@@ -113,19 +120,19 @@ def tool_with_setup(vpk, cache):
     version = lock['version']
     framework = lock['dotnet_sdk']['version'].split('.')[0]
     package_root = vpk.parent / f'.store/vpk/{version}/vpk/{version}'
-    template = Path('vendor/setup_x64.exe')
     tool = Path(f'tools/net{framework}.0/any')
     entrypoint = tool / 'vpk.dll'
-    if not (package_root / entrypoint).is_file() or not (package_root / template).is_file():
+    if not all((package_root / path).is_file() for path in (entrypoint, *(f'vendor/{name}' for name in TEMPLATES.values()))):
         raise FileNotFoundError(f'The locked vpk tool installation is incomplete: {package_root}')
     dotnet_root = os.environ.get('DOTNET_ROOT')
     dotnet = str(Path(dotnet_root) / 'dotnet.exe') if dotnet_root else 'dotnet.exe'
-    setup = build(cache)
+    outputs = build(cache)
     with tempfile.TemporaryDirectory(prefix='vpk-', dir=cache) as temporary:
         isolated = Path(temporary) / 'tool'
         shutil.copytree(package_root / tool, isolated / tool)
         shutil.copytree(package_root / 'vendor', isolated / 'vendor')
-        shutil.copy2(setup, isolated / template)
+        for output in outputs:
+            shutil.copy2(output, isolated / 'vendor' / TEMPLATES[output.name])
         # The dotnet tool shim can keep pointing at the original installation.
         # Start the copied CLI directly so its own vendor directory is used.
         yield (dotnet, str(isolated / entrypoint))

@@ -281,16 +281,75 @@ index f242e5c..fbb179d 100644
      Ok(())
  }
 diff --git a/src/bins/src/commands/uninstall.rs b/src/bins/src/commands/uninstall.rs
+index 8689daf..6a7c5b3 100644
 --- a/src/bins/src/commands/uninstall.rs
 +++ b/src/bins/src/commands/uninstall.rs
-@@ -28,6 +28,7 @@ pub fn uninstall(locator: &VelopackLocator, delete_self: bool) -> Result<()> {
-
+@@ -27,7 +27,11 @@ pub fn uninstall(locator: &VelopackLocator, delete_self: bool) -> Result<()> {
+     windows::remove_all_shortcuts_for_root_dir(&root_path);
+ 
      info!("Removing directory '{:?}'", root_path);
-     let _ = remove_dir_all::remove_dir_contents(&root_path);
+-    let _ = remove_dir_all::remove_dir_contents(&root_path);
++    let held = super::install::setup_options::remove_program(&root_path, &locator.get_manifest()).unwrap_or_else(|e| {
++        error!("Unable to read the program directory ({}).", e);
++        vec![]
++    });
 +    super::install::setup_options::remove_old_roots(&root_path, &locator.get_manifest());
-
+ 
      let temp_dir = std::env::temp_dir();
      let temp_dir = temp_dir.join(format!("velopack_{}", locator.get_manifest_id()));
+@@ -44,7 +48,7 @@ pub fn uninstall(locator: &VelopackLocator, delete_self: bool) -> Result<()> {
+     dialogs::show_uninstall_complete(&app_title);
+ 
+     if delete_self {
+-        if let Err(e) = windows::register_intent_to_delete_self(3, &root_path) {
++        if let Err(e) = windows::register_intent_to_delete_self(3, &root_path, &held) {
+             warn!("Unable to schedule self delete ({}).", e);
+         }
+     }
+diff --git a/src/bins/src/shared/util_windows.rs b/src/bins/src/shared/util_windows.rs
+index c8cdb73..70a552b 100644
+--- a/src/bins/src/shared/util_windows.rs
++++ b/src/bins/src/shared/util_windows.rs
+@@ -90,6 +90,12 @@ fn _force_stop_package<P: AsRef<Path>>(root_dir: P) -> Result<()> {
+     let processes = unsafe { get_processes_running_in_directory(dir)? };
+     let my_pid = std::process::id();
+     for (pid, path, handle) in processes.iter() {
++        // A portable copy's root is the folder it was unpacked into, where other programs may be too.
++        if !crate::windows::is_sub_path(path, dir.join("current")).unwrap_or(false)
++            && !path.as_os_str().eq_ignore_ascii_case(dir.join("Update.exe"))
++        {
++            continue;
++        }
+         if *pid == my_pid {
+             warn!("Skipping killing self: {} ({})", path.display(), pid);
+             continue;
+diff --git a/src/bins/src/windows/self_delete.rs b/src/bins/src/windows/self_delete.rs
+index b883944..bb98b77 100644
+--- a/src/bins/src/windows/self_delete.rs
++++ b/src/bins/src/windows/self_delete.rs
+@@ -1,15 +1,18 @@
+ use anyhow::Result;
+ use std::{
+     os::windows::process::CommandExt,
+-    path::Path,
++    path::{Path, PathBuf},
+     process::{Command as Process, Stdio},
+ };
+ 
+-pub fn register_intent_to_delete_self(delay_seconds: usize, root_dir: &Path) -> Result<()> {
++/// Deletes `held`, then the directory itself if nothing else is in it.
++pub fn register_intent_to_delete_self(delay_seconds: usize, root_dir: &Path, held: &[PathBuf]) -> Result<()> {
+     info!("Scheduling removal of install directory...");
+-    let root_str = root_dir.to_string_lossy().to_string();
++    let held: String = held.iter().map(|path| {
++        format!("{} \"{}\" & ", if path.is_dir() { "rmdir /s /q" } else { "del /f /q" }, path.display())
++    }).collect();
+     // ping waits ~1s between echos; unlike choice/timeout it does not need console input, which we don't pass on
+-    let command = format!("ping -n {} 127.0.0.1 >nul & rmdir /s /q \"{}\"", delay_seconds + 1, root_str);
++    let command = format!("ping -n {} 127.0.0.1 >nul & {}rmdir \"{}\"", delay_seconds + 1, held, root_dir.display());
+     info!("Running: cmd.exe /C {}", command);
+ 
+     let parent_dir = root_dir.parent().unwrap_or(root_dir);
 diff --git a/src/bins/src/windows/shortcuts.rs b/src/bins/src/windows/shortcuts.rs
 index f0e7e39..0b3d0ae 100644
 --- a/src/bins/src/windows/shortcuts.rs

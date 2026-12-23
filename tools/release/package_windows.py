@@ -189,8 +189,8 @@ def vpk_pack(vpk, package, releases, version, title, icon, channel):
     earlier one, which vpk download fetches first from the previous release, the portable zip and the feed files), unsigned; return each
     file's name, bytes and sha256."""
     argv = ['pack', '--packId', PACK_ID, '--packVersion', version, '--packDir', str(package), '--mainExe', EXECUTABLE,
-            # Without --runtime vpk marks the package x86.
-            '--packTitle', title, '--runtime', 'win-x64', '--channel', 'win-x64-' + channel, '--outputDir', str(releases),
+            # Without --runtime vpk marks the package x86; --packAuthors is the publisher Windows Settings shows, else the package id.
+            '--packTitle', title, '--packAuthors', title, '--runtime', 'win-x64', '--channel', 'win-x64-' + channel, '--outputDir', str(releases),
             '--shortcuts', 'StartMenuRoot', '--aumid', SHORTCUT_APP_ID,
             *(['--icon', str(icon)] if icon else []),
             # No check for a newer vpk and no live console widgets in a build log.

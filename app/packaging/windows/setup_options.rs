@@ -3,7 +3,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use std::{
     env,
     ffi::{OsStr, OsString},
-    fs::{self, File, OpenOptions},
+    fs::{self, File, Metadata, OpenOptions},
     os::windows::{ffi::{OsStrExt, OsStringExt}, fs::MetadataExt},
     path::{Component, Path, PathBuf, Prefix},
 };
@@ -225,8 +225,38 @@ fn owned_install(root: &Path, id: &str) -> Result<Option<VelopackLocator>> {
         return Ok(None);
     }
     matching_install(root, id).map(Some).ok_or_else(|| anyhow!("{}\n{}", words(
-        "This folder already contains files. Choose an empty folder, or remove the existing installation through Windows Settings.",
-        "此文件夹已有文件。请选择空文件夹，或通过 Windows 设置卸载已有安装。"), root.display()))
+        "This folder already contains files. Choose an empty folder or move them elsewhere; remove an existing installation through Windows Settings first.",
+        "此文件夹已有文件。请选择空文件夹，或把这些文件移走；如有旧安装，先在 Windows 设置里卸载。"), root.display()))
+}
+
+/// Whether an install leaves an entry of this name in its root as a folder, and as a file.
+fn installed_names(name: &OsStr, app: &Manifest) -> (bool, bool) {
+    let named = |names: &[&str]| names.iter().any(|ours| name.eq_ignore_ascii_case(ours));
+    (named(&["current", "packages", "staging"]), named(&["Update.exe", ".portable", &app.main_exe]))
+}
+
+fn is_link(metadata: &Metadata) -> bool {
+    metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0
+}
+
+/// Deletes what an install leaves in the root and returns what of it is held: the running Update.exe. Anything else in the
+/// root is the user's and stays.
+pub fn remove_program(root: &Path, app: &Manifest) -> Result<Vec<PathBuf>> {
+    let mut held = vec![];
+    for entry in fs::read_dir(root)? {
+        let entry = entry?;
+        let (path, metadata, (folder, file)) = (entry.path(), entry.metadata()?, installed_names(&entry.file_name(), app));
+        let removed = match (is_link(&metadata), metadata.is_dir()) {
+            (false, true) if folder => remove_dir_all::remove_dir_all(&path),
+            (false, false) if file => fs::remove_file(&path),
+            _ => continue,
+        };
+        if let Err(error) = removed {
+            warn!("Not removed yet: {:?}: {}", path, error);
+            held.push(path);
+        }
+    }
+    Ok(held)
 }
 
 /// The entries of the folder that an install does not leave in it: other names, and its names with another type or as links,
@@ -241,9 +271,8 @@ fn foreign_entries(root: &Path, app: &Manifest) -> Result<Vec<String>> {
     for entry in entries {
         let entry = entry?;
         let (name, metadata) = (entry.file_name(), entry.metadata()?);
-        let named = |names: &[&str]| names.iter().any(|ours| name.eq_ignore_ascii_case(ours));
-        let (folder, file) = (named(&["current", "packages", "staging"]), named(&["Update.exe", &app.main_exe]));
-        let link = metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0;
+        let (folder, file) = installed_names(&name, app);
+        let link = is_link(&metadata);
         if link || !(metadata.is_dir() && folder || metadata.is_file() && file) {
             let name = name.to_string_lossy();
             foreign.push(if link { format!("{name} ({})", words("link", "链接")) }
@@ -515,6 +544,7 @@ pub fn plan(pkg: &BundleZip, app: &Manifest, requested: Option<&PathBuf>) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::windows::fs::OpenOptionsExt;
 
     #[test]
     fn only_a_registered_folder_of_the_program_alone_is_repaired() {
@@ -600,6 +630,36 @@ mod tests {
         assert!(many_lines[2..12].iter().all(|line| line.starts_with("mine-")) && many_lines[12].contains(" 2 "));
         assert!(!unproven_result.unwrap() && unproven_refused);
         assert_eq!(kept, [true; 3]);
+    }
+
+    #[test]
+    fn an_uninstall_deletes_the_program_and_nothing_else_in_its_folder() {
+        let parent = env::temp_dir().join(format!("setup-uninstall-{}", shared::random_string(16)));
+        let app = Manifest { main_exe: "Agentic Complex.exe".into(), ..Default::default() };
+        let (root, target) = (parent.join("AgenticComplex"), parent.join("target"));
+        for dir in ["current", "packages", "my photos"].map(|name| root.join(name)).iter().chain([&target]) {
+            fs::create_dir_all(dir).unwrap();
+            fs::write(dir.join("a.txt"), "a").unwrap();
+        }
+        for name in ["Update.exe", "Agentic Complex.exe", "notes.txt"] {
+            fs::write(root.join(name), "").unwrap();
+        }
+        let junction = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(root.join("staging")).arg(&target)
+            .output().unwrap();
+        let running = OpenOptions::new().read(true).share_mode(1).open(root.join("Update.exe")).unwrap();
+        let held = remove_program(&root, &app);
+        drop(running);
+        let after = remove_program(&root, &app);
+        let mut left: Vec<String> = fs::read_dir(&root).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        left.sort();
+        let kept = [root.join("my photos").join("a.txt"), target.join("a.txt")].map(|path| path.is_file());
+        let _ = fs::remove_dir(root.join("staging"));
+        fs::remove_dir_all(&parent).unwrap();
+        assert!(junction.status.success());
+        assert_eq!(held.unwrap(), [root.join("Update.exe")]);
+        assert!(after.unwrap().is_empty());
+        assert_eq!(left, ["my photos", "notes.txt", "staging"]);
+        assert_eq!(kept, [true; 2]);
     }
 
     #[test]
