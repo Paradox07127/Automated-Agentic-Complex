@@ -182,14 +182,14 @@ class Blacklist:
         if host and _hides_host(rules, host):
             return True
         title = window.get("title") or ""
-        if any(p.search(title) for p in rules["titles"]):
+        if _hides_text(rules, title):
             return True
         return rules["mode"] == "allow" and not host and window.get("bundle_id") not in rules["allow_bundles"] \
             and not (isinstance(app, str) and app and app.casefold() in rules["allow_names"])
 
     def hides_text(self, text, rules=None):
         rules = self.rules() if rules is None else rules
-        return bool(rules.get("all")) or any(p.search(text or "") for p in rules["titles"])
+        return bool(rules.get("all")) or _hides_text(rules, text or "")
 
     def hides_domain(self, host):
         return _hides_host(self.rules(), host)
@@ -216,7 +216,16 @@ def entry_hides(field, value, window):
     if field == "domains":
         name, domain = normal_host(window.get("url_host") or ""), value.casefold()
         return bool(name) and host_matches(name, (domain,))
-    return re.search(value, window.get("title") or "") is not None
+    return _matches(re.compile(value), window.get("title") or "")
+
+
+def _matches(pattern, text):
+    """A rule may name a Windows path with either slash, and one backslash in a pattern means something else."""
+    return pattern.pattern in text or any(map(pattern.search, {text, text.replace("\\", "/")}))
+
+
+def _hides_text(rules, text):
+    return any(_matches(p, text) for p in rules["titles"])
 
 
 def host_matches(name, domains):

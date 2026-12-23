@@ -2,7 +2,7 @@
 """Lands worktree branches on main in batches.
 
 Usage: land.py [--checkout <worktree>] [--tries N]
-A run rebases its worktree on main, queues a request in <main checkout>/.local/land-queue/ and waits for the `land` lock.
+A run rebases its worktree on main unless it holds main already, queues a request in <main checkout>/.local/land-queue/ and waits for the `land` lock.
 The run that gets it stacks up to BATCH requests in .claude/worktrees/land-batch, runs the dev gate there with its output
 in .local/gate-logs/land-<branch>-<time>.log, and on GATE PASS fast-forwards main. A red stack retries its failed suites,
 then bisects prefixes with them; a prefix lands only after a --changed run of its own, and a request is blamed only when
@@ -408,8 +408,10 @@ def main(argv=None):
               f'commit them with `git add -f` or delete them:\n' + ''.join(f'{name}\n' for name in missed),
               end='', file=sys.stderr)
         return 4
-    rebase = git(worktree, 'rebase', 'main')
-    if rebase.returncode:
+    # A branch that already holds main keeps its merges: a rebase would replay their solved conflicts.
+    holds = git(worktree, 'merge-base', '--is-ancestor', 'main', 'HEAD').returncode == 0
+    rebase = None if holds else git(worktree, 'rebase', 'main')
+    if rebase and rebase.returncode:
         files = git(worktree, 'diff', '--name-only', '--diff-filter=U').stdout.split()
         print(f'LAND CONFLICT: `git rebase main` stopped in {worktree}', file=sys.stderr)
         print(rebase.stdout + rebase.stderr, end='', file=sys.stderr)
