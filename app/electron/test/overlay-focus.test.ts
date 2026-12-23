@@ -55,7 +55,7 @@ function hwnd(n: number): Buffer {
 
 /** The Windows addon's foreground calls, each `giveForeground` recorded in `calls`. */
 function foregroundAddon(calls: string[]) {
-  return { pipe: { watchForeground: () => true, giveForeground: (w: number) => { calls.push(`give ${w}`); return true; } } };
+  return { win: { watchForeground: () => true, giveForeground: (w: number) => { calls.push(`give ${w}`); return true; } } };
 }
 
 test('overlay: on Windows the wheel that took key gives the foreground back to the other app\'s window as it hides, so no hidden panel of ours keeps it; on the Mac nothing', (t) => {

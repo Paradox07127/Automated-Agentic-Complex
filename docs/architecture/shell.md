@@ -83,7 +83,7 @@ macOS 上左键点菜单栏图标开关控制台，右键或按住 Option 左键
 
 macOS 上主窗口的角色页的预览由桌面渲染器进程（`MacOS/AgenticComplexMetalAvatar`）提供，经 Mach port rendezvous 与 Electron 主进程连接：主进程用 `<bundle id>.preview.<pid>` 注册（check in）端口名，渲染器从 `--agentic-complex-preview-rendezvous` 参数取得这个名字并查找它；帧是 IOSurface。预览不需要把渲染器放进 Electron.app，开发控制台起的外壳与打包版走同一条路径。渲染器没起来或连接断开时，角色页预览报「预览服务断开了」，页面退回静态立绘。
 
-主进程把每帧的 IOSurface 用 `sharedTexture.importSharedTexture` 导入，经 `sendSharedTexture` 交给主窗口，preload 把它画进页面报的矩形。窗口隐藏、最小化或页面隐藏预览时发 `pause`，回来时发 `resume`。Windows 上预览走命名管道（`src/main/preview/pipe.ts`），帧是 NT 句柄。
+主进程把每帧的 IOSurface 用 `sharedTexture.importSharedTexture` 导入，经 `sendSharedTexture` 交给主窗口，preload 把它画进页面报的矩形。窗口隐藏、最小化或页面隐藏预览时发 `pause`，回来时发 `resume`。Windows 上预览走渲染器的 C3 连接（`src/main/preview/pipe.ts`），帧是 NT 句柄。
 
 预览按桌面的渲染比例画；离开屏幕 20 秒后释放连接，服务断开而页面仍在显示时每秒重连一次，最多 20 次。
 
@@ -233,7 +233,7 @@ SIGTERM 和 SIGINT 每次收到都调 `app.quit()`，和托盘的「退出」走
 - 「屏幕录制或共享时隐藏」（`hide_on_screen_capture`）在 Windows 上也默认开，改了要重启渲染器。
 - 不带 `--config` 时的默认目录：支持目录 `%APPDATA%\local.agenticcomplex.companion`，agentd 状态目录 `%LOCALAPPDATA%\Agentic Complex\agentd`，页面日志 `%LOCALAPPDATA%\Agentic Complex\Logs`。
 - Windows helper 用 Win32/UI Automation 实现全部 op 类别，包括按住说话（`ops_voice.cpp`）、电脑控制（`ops_control.cpp`）、辅助功能读取（`ops_uia.cpp`）和 OCR（`ops_ocr.cpp`）。
-- 角色页预览走 `native/win/preview.cpp` 的命名管道；安装器和更新由 Velopack（`vpk pack`）生成，不签名。
+- 角色页预览走 C3 的 `preview` 消息，帧是共享纹理，句柄由 `native/win/preview.cpp` 复制过来；安装器和更新由 Velopack（`vpk pack`）生成，不签名。
 
 ## 给 helper 加 op
 

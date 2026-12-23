@@ -83,7 +83,7 @@ On macOS a left click on the menu bar icon opens or closes the console; a right 
 
 On macOS the main window's character page preview is served by the desktop renderer process (`MacOS/AgenticComplexMetalAvatar`) over a Mach port rendezvous with the Electron main process. The main process checks in `<bundle id>.preview.<pid>`; the renderer gets the name in `--agentic-complex-preview-rendezvous` and looks it up. Frames are IOSurfaces. The renderer does not need to be placed inside Electron.app, so a shell started by the Dev Console takes the same path as the packaged app. When the renderer is not running or the connection drops, the character page preview reports 预览服务断开了 (preview service disconnected) and the page falls back to a still portrait.
 
-The main process imports each frame's IOSurface with `sharedTexture.importSharedTexture` and passes it to the main window through `sendSharedTexture`; the preload draws it into the rectangle the page reports. A hidden or minimized window, or a page that hides the preview, sends `pause`; coming back sends `resume`. On Windows the preview goes over a named pipe (`src/main/preview/pipe.ts`), and frames are NT handles.
+The main process imports each frame's IOSurface with `sharedTexture.importSharedTexture` and passes it to the main window through `sendSharedTexture`; the preload draws it into the rectangle the page reports. A hidden or minimized window, or a page that hides the preview, sends `pause`; coming back sends `resume`. On Windows the preview goes over the renderer's C3 link (`src/main/preview/pipe.ts`), and frames are NT handles.
 
 The preview draws at the desktop's render scale. It releases the connection 20 s after it leaves the screen; when the service drops while the page still shows it, it reconnects every second, at most 20 times.
 
@@ -233,7 +233,7 @@ Each SIGTERM and SIGINT calls `app.quit()`, the same path as the tray's 退出 (
 - 屏幕录制或共享时隐藏 (Hide While Screen Recording or Sharing, `hide_on_screen_capture`) defaults to on on Windows too; changing it restarts the renderer.
 - Default directories without `--config`: support directory `%APPDATA%\local.agenticcomplex.companion`, agentd state directory `%LOCALAPPDATA%\Agentic Complex\agentd`, page logs `%LOCALAPPDATA%\Agentic Complex\Logs`.
 - The Windows helper implements every op family with Win32 and UI Automation, including push-to-talk (`ops_voice.cpp`), computer control (`ops_control.cpp`), accessibility reads (`ops_uia.cpp`) and OCR (`ops_ocr.cpp`).
-- The character page preview goes through the named pipe of `native/win/preview.cpp`; Velopack (`vpk pack`) makes the installer and updates; nothing is signed.
+- The character page preview goes over C3 as `preview` messages; its frames are shared textures whose handles `native/win/preview.cpp` duplicates; Velopack (`vpk pack`) makes the installer and updates; nothing is signed.
 
 ## Adding a helper op
 

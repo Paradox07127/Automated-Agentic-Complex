@@ -1,21 +1,14 @@
-// The preview's transport on Windows: NDJSON over the named pipe the addon (native/win/preview.cpp) creates, the hello's adapter
-// checked against the GPU process's before `connected`. To the session it is what the macOS addon is.
-import { isObject, parseJson } from '../../common/json.ts';
-import { LineReader } from '../line-reader.ts';
-import type { PreviewSurface } from './session.ts';
-import type { PreviewAddon } from './window.ts';
+// The preview's transport on Windows: C3 `preview` messages over the desktop renderer's link, the hello's adapter checked against
+// the GPU process's before `connected`. To the session it is what the macOS addon is.
+import { isObject } from '../../common/json.ts';
+import type { HostLink } from '../renderer/link.ts';
+import type { PreviewSurface, PreviewTransport } from './session.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** native/win/preview.cpp. Handles are numbers: this process's, or the efw's in `duplicate`. */
-export interface PipeAddon {
-  /** Creates the pipe `name` (one instance, this user only, no remote clients) and the I/O thread that hands each read of a
-   *  connection to `onData`, then null once it ends (EOF or an error) and the pipe waits for the next; false when the pipe
-   *  cannot be created. Once. */
-  listen(name: string, onData: (connection: number, data: Buffer | null) => void): boolean;
-  /** Writes `line` and a newline on `connection`; false when it is not the current one or the write is not through in 100 ms. */
-  write(connection: number, line: string): boolean;
-  /** `OpenProcess(PROCESS_DUP_HANDLE)` of `connection`'s client (`GetNamedPipeClientProcessId`); null when it fails. */
-  openClient(connection: number): number | null;
+export interface WinAddon {
+  /** `OpenProcess(PROCESS_DUP_HANDLE)`; null when it fails. */
+  openProcess(pid: number): number | null;
   /** `handle` of `process` duplicated into this process; null when it fails. */
   duplicate(process: number, handle: number): number | null;
   close(handle: number): void;
@@ -40,13 +33,10 @@ export interface Adapter {
 
 export type GpuDevice = Pick<Adapter, 'vendorId' | 'deviceId' | 'subSysId' | 'revision'>;
 
-export const MAX_LINE = 8192;
 /** Sends kept before a usable hello: the efw takes seconds to start, and the page sends `view` and `load` at once. */
 const MAX_PENDING = 16;
 const SLOTS = 3;
 const DXGI_FORMAT_B8G8R8A8_UNORM = 87;
-const CONNECTED = JSON.stringify({ event: 'connected' });
-const DISCONNECTED = JSON.stringify({ event: 'disconnected' });
 
 type Json = Record<string, unknown>;
 const isSize = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 240 && (v as number) <= 4096;
@@ -78,104 +68,80 @@ interface Ring {
   handles: number[];
 }
 
-/** The efw whose hello came last, until its connection ends. */
+/** The efw whose hello came last, until its link ends. */
 interface Peer {
-  connection: number;
   process: number | null;
   ring: Ring | null;
   adapter: 'checking' | 'same' | 'other';
 }
 
 interface PipeTransportOptions {
-  addon: PipeAddon;
-  name: string;
+  addon: WinAddon;
+  link: Pick<HostLink, 'on' | 'send' | 'hello'>;
   /** The GPU process's device once it has reported one (`gpu-info-update`); null without one. */
   gpu(): Promise<GpuDevice | null>;
   log(line: string): void;
 }
 
-export class PipeTransport implements PreviewAddon {
+export class PipeTransport implements PreviewTransport<PreviewSurface> {
   private readonly options: PipeTransportOptions;
-  private listening: boolean | null = null;
-  private reader: LineReader | null = null;
-  private readerConnection = 0;
   private peer: Peer | null = null;
   private receiver: ((message: Json, surface: PreviewSurface | null, sequence: number) => void) | null = null;
   private started = false;
-  private pending: string[] = [];
+  private pending: Json[] = [];
   /** Bumped by start and stop; a disconnect of an older connection is not delivered. */
   private generation = 0;
 
   constructor(options: PipeTransportOptions) {
     this.options = options;
-  }
-
-  /** The pipe's name, made on the first call; null when it cannot be made, and no preview then. */
-  rendezvous(): string | null {
-    this.listening ??= this.options.addon.listen(this.options.name, (connection, data) => this.data(connection, data));
-    return this.listening ? this.options.name : null;
+    options.link.on((e) => {
+      if (e.kind === 'message' && e.message.type === 'preview') this.message(e.message.message);
+      else if (e.kind === 'lost') this.lost();
+    });
   }
 
   start(onMessage: (message: Json, surface: PreviewSurface | null, sequence: number) => void): void {
-    this.rendezvous();
     this.generation += 1;
     this.receiver = onMessage;
     this.started = true;
     this.pending = [];
-    if (this.peer?.adapter === 'same') this.options.addon.write(this.peer.connection, CONNECTED);
+    if (this.peer?.adapter === 'same') this.write({ event: 'connected' });
     else if (this.peer?.adapter === 'other') this.endStarted('preview_adapter_mismatch');
   }
 
-  send(json: string): boolean {
-    const bytes = Buffer.byteLength(json);
-    if (!this.started || bytes < 1 || bytes > MAX_LINE) return false;
-    if (this.peer?.adapter === 'same') return this.options.addon.write(this.peer.connection, json);
+  send(message: Json): boolean {
+    if (!this.started) return false;
+    if (this.peer?.adapter === 'same') return this.write(message);
     if (this.pending.length === MAX_PENDING) return false;
-    this.pending.push(json);
+    this.pending.push(message);
     return true;
   }
 
   stop(): void {
     this.generation += 1;
-    if (this.started && this.peer?.adapter === 'same') this.options.addon.write(this.peer.connection, DISCONNECTED);
+    if (this.started && this.peer?.adapter === 'same') this.write({ event: 'disconnected' });
     this.started = false;
     this.pending = [];
     // The efw frees the ring on `disconnected`; the handles here would keep its textures.
     if (this.peer) this.closeRing(this.peer);
   }
 
-  private data(connection: number, data: Buffer | null): void {
-    if (data === null) {
-      if (this.peer?.connection !== connection) return;
-      this.forget();
-      this.endStarted();
-      return;
-    }
-    if (connection !== this.readerConnection) {
-      this.reader = new LineReader(MAX_LINE, (text) => this.line(connection, text));
-      this.readerConnection = connection;
-    }
-    this.reader!.push(data);
+  private write(message: Json): boolean {
+    return this.options.link.send({ v: 1, type: 'preview', message });
   }
 
-  private line(connection: number, text: string): void {
-    const message = parseJson(text);
-    if (!isObject(message)) return;
-    if (message.event === 'hello') return this.hello(connection, message);
+  private message(message: Json): void {
+    if (message.event === 'hello') return this.hello(message);
     const peer = this.peer;
-    if (!this.started || peer?.connection !== connection || peer.adapter !== 'same') return;
+    if (!this.started || peer?.adapter !== 'same') return;
     if (message.event === 'ring') return this.ring(peer, message);
     if (message.event === 'frame') return this.frame(peer, message);
     this.receiver!(message, null, 0);
   }
 
-  private hello(connection: number, message: Json): void {
-    // A hello over a live efw is a new one: that one's connection is over.
-    if (this.peer !== null) {
-      this.forget();
-      this.endStarted();
-    }
-    const peer: Peer = { connection, process: this.options.addon.openClient(connection), ring: null, adapter: 'checking' };
+  private hello(message: Json): void {
+    this.lost();
+    const peer: Peer = { process: this.options.addon.openProcess(this.options.link.hello!.pid), ring: null, adapter: 'checking' };
     this.peer = peer;
     const mismatch = (gpu: string) => {
       peer.adapter = 'other';
@@ -192,8 +158,8 @@ export class PipeTransport implements PreviewAddon {
       peer.adapter = 'same';
       this.options.log(`character preview adapter luid=${String(message.luid)} gpu=${cardIds(gpu)} (the GPU process's and the efw's)`);
       if (!this.started) return;
-      this.options.addon.write(connection, CONNECTED);
-      for (const json of this.pending) this.options.addon.write(connection, json);
+      this.write({ event: 'connected' });
+      for (const kept of this.pending) this.write(kept);
       this.pending = [];
     }, (e: unknown) => {
       if (this.peer === peer) mismatch(`unknown: ${errorText(e)}`);
@@ -232,11 +198,14 @@ export class PipeTransport implements PreviewAddon {
     peer.ring = null;
   }
 
-  private forget(): void {
-    const peer = this.peer!;
+  /** The efw is gone. */
+  private lost(): void {
+    const peer = this.peer;
+    if (peer === null) return;
     this.closeRing(peer);
     if (peer.process !== null) this.options.addon.close(peer.process);
     this.peer = null;
+    this.endStarted();
   }
 
   /** The started connection ends with one `disconnected`, `reason` the page's when it is not the service's going away. */
