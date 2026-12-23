@@ -657,7 +657,8 @@ class StackView:
         seq, last = feed.seq, self._clock()
         self.refresh(feed)
         while True:
-            feed.wait(seq, 1.0 if self._entries else SAFETY_READ)  # only a card can run out before the next event
+            # only a card can run out before the next event or safety read
+            feed.wait(seq, 1.0 if self._entries else max(0, last + SAFETY_READ - self._clock()))
             if stopped.is_set():
                 return
             read = False

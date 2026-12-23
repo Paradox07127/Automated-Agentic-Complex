@@ -100,9 +100,8 @@ class AnnounceMixin:
                 if self.desk is not None:
                     with FAILURES("desk.tick"):
                         self.desk.tick()
-                if self.avatar["visible"]:  # a package changed while she is hidden waits until she is shown
-                    with FAILURES("motion_package"):
-                        self._motion_package_due()
+                with FAILURES("motion_package"):
+                    self._motion_package_due()
                 self._focus_due()
             if controller is not None:
                 controller.refresh_presentation()
