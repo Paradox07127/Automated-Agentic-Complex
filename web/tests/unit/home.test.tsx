@@ -3,6 +3,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge, type DesktopState } from '../../src/bridge';
+import type { DiagStateResponse } from '../../src/bridge/agentd-routes.generated';
 import { createQueryClient } from '../../src/data/queryClient';
 import i18n from '../../src/i18n';
 import { APPROVALS, pick, QUESTIONS } from '../../src/mock/fixtures';
@@ -121,8 +122,34 @@ it('with the plug-ins off the home reads nothing of the user’s work', async ()
   const request = vi.spyOn(getBridge().agentd, 'request');
   await mountRead();
   const paths = request.mock.calls.map(([, path]) => path.split('?')[0]);
-  expect(paths).toContain('/health');
   expect(paths).not.toContain('/agent/snapshot');
+});
+
+it('names the app in front within a minute of a change, and says the backend is lost with no plug-in on', async () => {
+  setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), false])));
+  const { app, agentd } = getBridge();
+  const snap = await app.runtime();
+  let push = (_: typeof snap) => {};
+  vi.spyOn(app, 'onRuntime').mockImplementation((cb) => ((push = cb), cb(snap), () => {}));
+  const real = agentd.request;
+  let front = 'Figma';
+  vi.spyOn(agentd, 'request').mockImplementation(async (method, path, body) => {
+    const res = await real(method, path, body);
+    if (path !== '/diag/state') return res;
+    const state = res.body as DiagStateResponse;
+    return { ...res, body: { ...state, context: { ...state.context, window: { ...state.context.window!, app: front } } } };
+  });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+  mount();
+  await act(() => vi.advanceTimersByTimeAsync(100));
+  const card = () => document.querySelector('[data-stub="CharCard"]')!.textContent;
+  expect(card()).toContain('Figma');
+  front = 'Blender';
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  expect(card()).toContain('Blender');
+  act(() => push({ ...snap, agentd_connection: 'offline' }));
+  expect(screen.getByRole('group', { name: '组件状态' }).textContent).toContain(i18n.t('home:status.conn.lost'));
+  vi.useRealTimers();
 });
 
 describe('home quit', () => {
