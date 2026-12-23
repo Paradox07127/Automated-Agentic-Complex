@@ -36,7 +36,7 @@ export type VoiceHint =
   | { kind: 'micDenied' };
 
 /** The recording hint's words for `key`. */
-const words = (key: 'tooShort' | 'nothingHeard' | 'notSent' | 'micAllowed' | 'recognitionFailed' | 'notStarted' | 'micLost' | 'micSilent' | 'micDenied'
+const words = (key: 'tooShort' | 'nothingHeard' | 'notSent' | 'micAllowed' | 'recognitionFailed' | 'notStarted' | 'micLost' | 'micDenied'
   | 'modelNeeded' | 'downloading' | 'unavailable' | 'busy' | 'stopped') => i18n.t(`appCommon:pushToTalk.hint.${key}`);
 
 /** Why a press recorded nothing. */
@@ -260,8 +260,7 @@ export class PushToTalk {
       if (text.trim() !== '') this.maybePrewarm(this.ports.now());
     },
     silence: (heard) => {
-      if (!this.tapping) this.drop(words('micSilent'), 'mic_silent');
-      else if (heard) this.released();
+      if (heard) this.released();
       else this.drop(words('nothingHeard'), 'tap unheard');
     },
     lost: () => this.drop(words('micLost'), 'mic_lost'),

@@ -182,7 +182,6 @@ Outcome hit_read(IUIAutomation* automation, HWND hwnd, DWORD pid, POINT p) {
             Info i = uia::info(element.Get());
             chain.push(json::object({
                 {"role", json::str(uia::role(i.type))},
-                {"native_role", json::str(uia::native_role(i.type))},
                 {"subrole", uia::subrole(i)},
                 {"frame", uia::frame(i)},
             }));
@@ -363,7 +362,6 @@ Outcome text_read(IUIAutomation* automation, const TextParams& p, const Request&
             {"id", json::integer(static_cast<int64_t>(id))},
             {"parent", json::integer(item.parent == tree::kNone ? -1 : static_cast<int64_t>(lines.line_of[item.parent]))},
             {"role", json::str(n.role)},
-            {"native_role", json::str(uia::native_role(item.type))},
             {"label", label.empty() ? json::null() : json::str(label)},
             {"value", n.value.empty() ? json::null() : json::str(uia::first_scalars(n.value, kTextValueScalars))},
             {"selection", id == focused_line ? kept_selection : json::null()},

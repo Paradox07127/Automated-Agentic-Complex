@@ -285,8 +285,7 @@ Outcome clipboard_read(const json::Value& params) {
     for (int attempt = 0; attempt < 10 && !(open = OpenClipboard(nullptr) != 0); ++attempt) Sleep(20);
     if (!open) return failure("internal", "another program holds the clipboard open", true);
     json::Value items = json::array();
-    bool concealed = clipboard_concealed();
-    if (!concealed) {
+    if (!clipboard_concealed()) {
         json::Value types = json::array();
         for (UINT format = EnumClipboardFormats(0); format; format = EnumClipboardFormats(format)) {
             types.push(json::str(format_name(format)));
@@ -313,11 +312,7 @@ Outcome clipboard_read(const json::Value& params) {
         }
     }
     CloseClipboard();
-    return success(json::object({
-        {"items", std::move(items)},
-        {"concealed", json::boolean(concealed)},
-        {"truncated", json::boolean(false)},
-    }));
+    return success(json::object({{"items", std::move(items)}}));
 }
 
 Outcome apps_running(const json::Value& params) {
@@ -507,7 +502,6 @@ Outcome process_usage(const json::Value& params) {
         usage.push(json::object({
             {"pid", json::integer(pid.i)},
             {"cpu_time_ns", json::integer(static_cast<int64_t>(use->cpu_ns))},
-            {"resident_bytes", json::integer(static_cast<int64_t>(use->working_set))},
         }));
     }
     return success(json::object({{"usage", std::move(usage)}}));

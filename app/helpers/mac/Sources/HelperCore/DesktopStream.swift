@@ -87,7 +87,7 @@ final class DesktopStream: @unchecked Sendable {
         }
         if let failure = startFailure(begun, limit: startLimit, gone: .failure(code: "display_gone", message: "a display in \(ids) is not there")) { throw failure }
         guard case let .success(excluded)? = begun else { throw .cancelled }
-        return .success(["displays": ids, "excluded": excluded, "capturer_pid": Int(getpid())])
+        return .success(["displays": ids, "excluded": excluded])
     }
 
     func stop(_ params: [String: Any]) -> Outcome {

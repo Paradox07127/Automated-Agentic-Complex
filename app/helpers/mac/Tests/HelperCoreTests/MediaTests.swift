@@ -78,13 +78,6 @@ final class MediaTests: XCTestCase {
         XCTAssertNil(quiet.add(level: 0.004, seconds: 7.9))
         XCTAssertEqual(quiet.add(level: 0.004, seconds: 0.1), false)
         XCTAssertNil(quiet.add(level: 0.3, seconds: 1))
-
-        var heardStream = SilenceWatch(endSilence: 0.8, noSpeech: 8)
-        XCTAssertNil(heardStream.add(level: 0.2, seconds: 0.3))
-        XCTAssertEqual(heardStream.endStream(), true)
-        XCTAssertNil(heardStream.endStream(), "endStream answers once")
-        XCTAssertNil(heardStream.add(level: 0, seconds: 5))
-
     }
 
     /// Hot-swapping the audio input format swaps the converter and keeps silence state and analyzer output across the transition.
@@ -136,27 +129,25 @@ final class MediaTests: XCTestCase {
         XCTAssertTrue(received.names.allSatisfy { $0 == "16000:1600" }, "\(received.names)")
     }
 
-    /// A lost selected device must not submit the recording as ordinary silence.
+    /// A lost input, asked for or the default, never ends the recording as ordinary silence, which would send half a sentence.
     @available(macOS 26, *)
-    private func checkLostInput(selected: Bool, beforeAnswer: Bool) throws {
+    private func checkLostInput(selected: Bool, timed: Bool, beforeAnswer: Bool) throws {
         let session = beforeAnswer ? "v-early" : "v-started"
         let recording = try XCTUnwrap(Mic.reserve(session))
         defer { Mic.release(recording) }
         try Mic.open(recording) { Mic.Audio() }
         if !beforeAnswer { Mic.answered(["session": session]) }
 
-        let event = selected ? "mic.lost" : "mic.silence"
-        let sent = expectation(description: "\(event) for \(session)")
+        let sent = expectation(description: "mic.lost for \(session)")
         let got = Recorder()
         Events.connect { name, data, live in
             guard name.hasPrefix("mic."), live() else { return }
-            let heard = data["heard"].map { " \($0)" } ?? ""
-            got.add("\(name) \(data["session"]!)\(heard)")
-            if name == event { sent.fulfill() }
+            got.add("\(name) \(data["session"]!)")
+            if name == "mic.lost" { sent.fulfill() }
         }
         defer { Events.connect { _, _, _ in } }
         let feed = Mic.feeder(recording, converter: nil, input: nil, levels: false,
-                              watch: SilenceWatch(endSilence: 0.8, noSpeech: 8))
+                              watch: timed ? SilenceWatch(endSilence: 0.8, noSpeech: 8) : nil)
         if !beforeAnswer {
             let loud = try buffer(1600, level: 0.25, Tone.format)
             for _ in 0..<4 { feed(loud) }
@@ -171,16 +162,17 @@ final class MediaTests: XCTestCase {
             Mic.answered(["session": session])
         }
         wait(for: [sent], timeout: 1)
-        if selected { Thread.sleep(forTimeInterval: 0.1) }
-        let expected = selected ? "mic.lost \(session)" : "mic.silence \(session) \(!beforeAnswer)"
-        XCTAssertEqual(got.names, [expected])
+        Thread.sleep(forTimeInterval: 0.1)
+        XCTAssertEqual(got.names, ["mic.lost \(session)"])
         XCTAssertTrue(recording.lock.withLock { recording.running }, "mic.stop still closes the session")
     }
 
     @available(macOS 26, *)
-    func testReconfigureFailureEndsSilenceWatchCleanly() throws {
-        try checkLostInput(selected: false, beforeAnswer: false)
-        try checkLostInput(selected: false, beforeAnswer: true)
+    func testALostInputSendsMicLostAndNoSilence() throws {
+        try checkLostInput(selected: false, timed: true, beforeAnswer: false)
+        try checkLostInput(selected: false, timed: false, beforeAnswer: false)
+        try checkLostInput(selected: true, timed: true, beforeAnswer: false)
+        try checkLostInput(selected: false, timed: true, beforeAnswer: true)
     }
 
     /// A reopen takes the input mic.start was asked for and no other; without one asked it follows the default.
@@ -193,12 +185,6 @@ final class MediaTests: XCTestCase {
         XCTAssertThrowsError(try MicInputs.reopen("usb", from: [builtIn]), "the asked input is gone") {
             XCTAssertTrue($0 is MicInputs.Gone, "\($0)")
         }
-    }
-
-    @available(macOS 26, *)
-    func testReconfigureWithTheAskedInputGoneSendsMicLost() throws {
-        try checkLostInput(selected: true, beforeAnswer: false)
-        try checkLostInput(selected: true, beforeAnswer: true)
     }
 
     /// Wall-clock stall ticks advance the silence watch when tap callbacks stop arriving.

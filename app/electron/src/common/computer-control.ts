@@ -2,7 +2,7 @@
 // the platform helper.
 import spec from '../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
 import type { HelperResults } from './ops.generated.ts';
-import { hideAlso, hides, isBrowser, PRIVATE_KEY, PUTTY_KEY, type RawWindow, type Rect, redactText } from './attention.ts';
+import { hideAlso, isBrowser, PRIVATE_KEY, PUTTY_KEY, type RawWindow, type Rect, redactText } from './attention.ts';
 import { readGate, type ReadState } from './capture-rules.ts';
 import { i18n, tKey } from './i18n.ts';
 import { cut } from './json.ts';
@@ -318,12 +318,10 @@ export type ControlReadState = Extract<ReadState, { purpose: 'control' }>;
  *  observation would still read it. `title` undefined: no window is chosen yet; `hides` reads an empty title as it reads
  *  none, so only the app's rules hold. */
 export function controlRefusal(app: RunningApp, title: string | null | undefined, secureInput: boolean, s: ControlReadState): ControlError | null {
-  const window = { app: app.name, bundleId: app.appId, pid: app.pid, windowId: null, title: title === undefined ? '' : title, urlHost: null };
-  // A packaged app's id is its AUMID: an exclusion by its exe name, the id form of a plain program, holds for it too.
-  const byExe = app.exe !== null && hides({ ...s.rules, mode: 'deny' }, { ...window, bundleId: app.exe.toLowerCase() }, s.ownPids);
+  const window = { app: app.name, bundleId: app.appId, exe: app.exe, pid: app.pid, windowId: null, title: title === undefined ? '' : title, urlHost: null };
   // Browsers are refused before their private state would matter: a packaged one by its exe name too.
   const browser = app.exe !== null && isBrowser(app.exe.toLowerCase()) ? { ...window, bundleId: app.exe.toLowerCase() } : window;
-  switch (readGate({ window: browser, incognito: false, secureInput }, s).refusal ?? (byExe ? 'blacklisted' : null)) {
+  switch (readGate({ window: browser, incognito: false, secureInput }, s).refusal) {
     case null: return null;
     case 'disabled': return new ControlError('disabled', 'readOff');
     case 'browser_driver_required': return new ControlError('browser_driver_required', 'browserUnsupported');

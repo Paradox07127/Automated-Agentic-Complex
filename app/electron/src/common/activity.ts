@@ -63,7 +63,7 @@ export function decodeElement(raw: unknown, pid: number, app: string | null, bun
   if (!o) return null;
   const role = str(o.role), subrole = str(o.subrole), label = str(o.label);
   return {
-    key: str(o.element_key) ?? JSON.stringify([pid, role, str(o.native_role), subrole, label]), pid, app, bundleId, role, subrole, label,
+    key: str(o.element_key) ?? JSON.stringify([pid, role, subrole, label]), pid, app, bundleId, role, subrole, label,
     valueLength: int(o.value_length), windowTitle: str(o.window_title), doc: str(o.doc), selectedText: str(o.selected_text),
     value: str(o.value),
   };
@@ -173,7 +173,7 @@ const LABEL_MAX = 120;
 export function captureWindow(e: ActivityEvent, front: AttentionWindow | null, frontIncognito: boolean | null,
   secureInput: boolean): CaptureWindow {
   const same = (front?.pid ?? null) === e.pid && (e.window === null || e.window === (front?.title ?? null));
-  const window: AttentionWindow = { app: e.app, bundleId: e.bundle_id, pid: e.pid, windowId: null,
+  const window: AttentionWindow = { app: e.app, bundleId: e.bundle_id, exe: front?.pid === e.pid ? front.exe : null, pid: e.pid, windowId: null,
     title: e.window ?? (same ? front?.title ?? null : null), urlHost: same ? front?.urlHost ?? null : null };
   return { window, incognito: same ? frontIncognito : (mayBePrivate(e.bundle_id) ? null : false), secureInput };
 }

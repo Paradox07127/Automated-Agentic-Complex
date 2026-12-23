@@ -58,7 +58,7 @@ test('lookRefusal: a packaged Windows browser is refused as for its picture; ano
 // ---- Observations
 
 test('axObservation: password nodes and what hangs under them are left out; the text and node texts are redacted when redact_sensitive is on', () => {
-  const node = (id: number, parent: number, role: string, over: { label?: string; value?: string } = {}) => ({ id, parent, role, native_role: role, ...over });
+  const node = (id: number, parent: number, role: string, over: { label?: string; value?: string } = {}) => ({ id, parent, role, ...over });
   const windowText = {
     snapshot_id: 'snap-1', matched: true, text: 'write to a@b.com',
     nodes: [node(0, -1, 'AXWindow'), node(1, 0, 'AXStaticText', { value: 'write to a@b.com' }), node(2, 0, 'AXTextField', { label: 'Password' }),

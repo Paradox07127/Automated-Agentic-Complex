@@ -109,6 +109,17 @@ class DesktopTaskTests(unittest.TestCase):
                          ['desktop_observe', 'desktop_observe', 'desktop_act', 'desktop_observe', 'desktop_act'])
         self.assertEqual(self.bridge.calls[4][1], {'snapshot_id': 's4', 'action': 'click', 'x': 200, 'y': 75})
 
+    def test_a_picture_withheld_for_a_password_control_leaves_the_run_to_the_controls(self):
+        class Secure(Bridge):
+            def window(self, **fields):
+                return super().window(**({'image_withheld': 'secure_input'} if fields.pop('image', None) else {}), **fields)
+        result = self.run_task(('screenshot', {}), ('click', {'x': 1, 'y': 1}), ('press', {'element_id': 'e0'}), ('done', {'result': 'x'}),
+                               bridge=Secure())
+        self.assertEqual(result['code'], 'completed')
+        self.assertEqual(self.session.results[1][1]['error']['code'], 'element_required')
+        self.assertIn('password control', json.dumps(self.session.results[1][1]))
+        self.assertEqual(self.bridge.calls[-1][1], {'snapshot_id': 's2', 'action': 'press', 'element_id': 'e0'})
+
     def test_a_stop_during_an_action_still_ends_the_run_at_once(self):
         class Stopped(Bridge):
             def __call__(self, name, args, **kwargs):

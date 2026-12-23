@@ -18,12 +18,12 @@ const err = (code: string): FakeAnswer => ({ ok: false, error: { code, message: 
 type Answer = FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer | Promise<FakeAnswer>);
 
 const TEXTEDIT = { pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit' };
-const UNWATCH = { watch_id: 'shared', pid: null, notifications: [] };
+const UNWATCH = { pid: null, notifications: [] };
 const frontOf = (front: Record<string, unknown> | null) => ok({ ts: 0, locked: false, front: front && { ...front, window: null } });
 
 /** The helper's `ax_element` of TextEdit's text area. */
 const element = (over: Record<string, unknown> = {}) => ({
-  role: 'AXTextArea', native_role: 'AXTextArea', subrole: null, label: 'Body', value_length: 10, window_title: 'notes.txt',
+  role: 'AXTextArea', subrole: null, label: 'Body', value_length: 10, window_title: 'notes.txt',
   doc: '/Users/u/notes.txt', ...over,
 });
 
@@ -85,7 +85,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     /** Half-second ticks for `seconds`. */
     async run(seconds: number) { for (let i = 0; i < seconds * 2; i += 1) { clock += 500; fire?.(); await settle(20); } },
     notify(notification: string, el: unknown = element(), pid = 702, over: Record<string, unknown> = {}) {
-      axWatch.event('ax.notification', { watch_id: 'shared', pid, notification, element: el, ...over });
+      axWatch.event('ax.notification', { pid, notification, element: el, ...over });
     },
     watches: () => requests.filter(([op]) => op === 'ax.watch').map(([, p]) => p),
     kinds: () => posts.flat().map((e) => e.kind),
@@ -241,4 +241,14 @@ test('a batch on its way when a pause comes is not sent again after it, though i
   sent.resolve(503);
   await t.run(6);
   assert.ok(t.posts.length > 1 && !t.posts.slice(1).flat().some((e) => e.label === 'Before'));
+});
+
+test('a packaged app excluded by its program file name is not watched, and none of its events goes out', async () => {
+  const appId = 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App';
+  const t = setup({ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: ['notepad.exe'] }),
+    helper: { 'attention.sample': ok({ front: { pid: 702, name: 'Notepad', app_id: appId, exe: 'Notepad.exe' } }) } });
+  await t.start();
+  t.notify('focus');
+  await t.run(6);
+  assert.deepEqual([t.watches().filter((w) => w.pid !== null), t.posts], [[], []]);
 });

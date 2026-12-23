@@ -1,5 +1,5 @@
 {"v":1,"id":1,"op":"hello","params":{"protocol":1,"client":"electron","client_version":"0.1.0"}}
-{"v":1,"id":1,"ok":true,"result":{"protocol":1,"platform":"macos","helper_version":"0.1.0","os_version":"macOS 26.1","arch":"arm64","pid":4242,"ops":["hello","cancel","shutdown","input.watch","input.actions","ax.window_text","ax.window_tree"],"events":["input.activity","input.action"]}}
+{"v":1,"id":1,"ok":true,"result":{"protocol":1,"platform":"macos","pid":4242,"ops":["hello","cancel","shutdown","input.watch","input.actions","ax.window_text","ax.window_tree"],"events":["input.activity","input.action"]}}
 {"v":1,"id":2,"op":"ax.window_tree","params":{"pid":702}}
 {"v":1,"id":2,"ok":true,"result":{"matched":true,"tree_id":"t-1","mode":"full","text":"0 window notes.txt\n\t1 toolbar\n\t\t2 button Save\n\t\t3 button Share (disabled)\n\t4 text area editor, Value: Shopping list\\nmilk","lines":5,"truncated":false,"secure":true}}
 {"v":1,"id":3,"op":"ax.window_tree","params":{"pid":702,"previous":"t-1"}}
@@ -14,10 +14,10 @@
 {"v":1,"id":7,"ok":false,"error":{"code":"ax_timeout","message":"the app did not answer within 250 ms","retryable":true}}
 {"v":1,"id":8,"op":"input.actions","params":{"enabled":true}}
 {"v":1,"id":8,"ok":true,"result":{"watching":true}}
-{"v":1,"event":"input.action","seq":1,"data":{"kind":"click","pid":702,"target":{"role":"AXButton","native_role":"AXButton","subrole":null,"label":"Save","value_length":null,"window_title":"notes.txt","doc":"/Users/me/notes.txt","element_key":"5d02e1"}}}
-{"v":1,"event":"input.action","seq":2,"data":{"kind":"shortcut","pid":702,"keys":"shift+cmd+p","target":{"role":"AXTextArea","native_role":"AXTextArea","subrole":null,"label":"editor","value_length":29,"window_title":"notes.txt","doc":"/Users/me/notes.txt","element_key":"a81f3c"}}}
+{"v":1,"event":"input.action","seq":1,"data":{"kind":"click","pid":702,"target":{"role":"AXButton","subrole":null,"label":"Save","value_length":null,"window_title":"notes.txt","doc":"/Users/me/notes.txt","element_key":"5d02e1"}}}
+{"v":1,"event":"input.action","seq":2,"data":{"kind":"shortcut","pid":702,"keys":"shift+cmd+p","target":{"role":"AXTextArea","subrole":null,"label":"editor","value_length":29,"window_title":"notes.txt","doc":"/Users/me/notes.txt","element_key":"a81f3c"}}}
 {"v":1,"event":"input.action","seq":3,"data":{"kind":"submit","pid":702,"keys":"return","target":null}}
-{"v":1,"event":"input.action","seq":4,"data":{"kind":"context_menu","pid":611,"target":{"role":"AXRow","native_role":"AXRow","subrole":"AXOutlineRow","label":null,"value_length":null,"window_title":"Inbox","doc":null,"element_key":"77b0aa"}}}
+{"v":1,"event":"input.action","seq":4,"data":{"kind":"context_menu","pid":611,"target":{"role":"AXRow","subrole":"AXOutlineRow","label":null,"value_length":null,"window_title":"Inbox","doc":null,"element_key":"77b0aa"}}}
 {"v":1,"id":9,"op":"input.actions","params":{"enabled":false}}
 {"v":1,"id":9,"ok":true,"result":{"watching":false}}
 {"v":1,"id":10,"op":"shutdown","params":{}}

@@ -238,8 +238,8 @@ def media_checks(exe, checks):
                       'mic.level reports the tone', f'{len(levels)} levels, {levels[:2]}')
         checks.expect(code(ask('mic.stop', {'session': 'm-2'})) == 'not_recording', 'mic.stop of another session leaves this one', '')
         got = ask('mic.stop', {'session': 'm-1', 'discard': True})
-        checks.expect(got.get('result', {}).get('text') == '' and got['result']['duration_ms'] >= 900,
-                      'mic.stop with discard answers no text and the duration', f'answer {shape(got)!r:.200}')
+        checks.expect(got.get('result', {}).get('text') == '',
+                      'mic.stop with discard answers no text', f'answer {shape(got)!r:.200}')
         checks.expect(helper.events_named('mic.level', 0.3) == [], 'no mic.level after mic.stop', '')
         ready = ask('speech.model', {'locale': 'en-US'}).get('result', {}).get('state') == 'ready'
         got = ask('mic.start', {'session': 'm-4', 'locale': 'en-US'})
@@ -268,8 +268,7 @@ def stream_checks(exe, checks):
     replay's own window: frames after the answer, one of a change, none after the stop, stream.ended once the window closes.
     Frames are checked for their size only and dropped."""
     if not granted('screenRecording'):
-        print('note: no Screen Recording grant; the captures are not checked', flush=True)
-        return
+        return checks.skip('no Screen Recording grant; the captures are not checked')
     with test_window() as (window, pid, wid, tell), session(exe, checks, 'stream session') as helper:
         def listed(op, params):
             for _ in range(20):
@@ -287,8 +286,8 @@ def stream_checks(exe, checks):
         got = helper.ask('stream.start', {'pid': os.getpid(), 'window_id': wid})
         checks.expect(code(got) == 'window_gone', 'stream.start of a window another process owns', f'answer {got!r:.200}')
         got = listed('stream.start', {'pid': pid, 'window_id': wid, 'max_side': 160})
-        checks.expect(got.get('result') == {'window_id': wid, 'capturer_pid': helper.proc.pid, 'replaced': False},
-                      'stream.start of the replay window, the helper capturing', f'answer {got!r:.200}')
+        checks.expect(got.get('result') == {'window_id': wid, 'replaced': False},
+                      'stream.start of the replay window', f'answer {got!r:.200}')
         frames = helper.events_named('stream.frame', 2.5)
         frame = frames[0] if frames else {}
         size = win.image_size(base64.b64decode(frame.get('jpeg', '')), 'jpeg')
@@ -433,8 +432,7 @@ def window_checks(exe, checks, trusted):
     selection and insert_text replacing it, the empty diff against an unchanged snapshot and the
     one changed line against an ended one, the lines without text, target_changed once the window moved, an act cancelled during its cooldown and one whose window moved during it. Needs the Accessibility grant; prints a note and checks nothing without."""
     if not trusted:
-        print('note: no Accessibility grant; the control ops on the replay window are not checked', flush=True)
-        return
+        return checks.skip('no Accessibility grant; the control ops on the replay window are not checked')
     window = subprocess.Popen([str(TEST_WINDOW)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
 
     def window_line():
@@ -653,14 +651,12 @@ def window_checks(exe, checks, trusted):
 
 def ax_watch_checks(exe, checks, trusted):
     """ax.watch on the replay's own window (ac-helper-testwindow, whose app reports its text field as the focus without
-    taking the keyboard): the focus and the window read as it subscribes, element_key, read_value, manual_accessibility,
+    taking the keyboard): the focus and the window read as it subscribes, element_key, read_value,
     no text of a focus inside the password field and the text of the same one inside the field (and ax.focused's selection
-    of each), two watch ids and the default one side by side, source_key of the focused element and of another one, the window of a
-    title notification, and stopping one watch id. Needs the Accessibility grant; prints a note and checks nothing
-    without."""
+    of each), a start that takes the running watch's place, source_key of the focused element and of another one, the window of a
+    title notification, and the stop. Skipped without the Accessibility grant."""
     if not trusted:
-        print('note: no Accessibility grant; ax.watch on the replay window is not checked', flush=True)
-        return
+        return checks.skip('no Accessibility grant; ax.watch on the replay window is not checked')
     window = subprocess.Popen([str(TEST_WINDOW)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
 
     def window_line():
@@ -689,25 +685,22 @@ def ax_watch_checks(exe, checks, trusted):
         def notified(kind, wait=1.0):
             return [e for e in helper.events_named('ax.notification', wait) if e['notification'] == kind]
 
-        got = ask('ax.watch', {'pid': pid, 'notifications': ['focus', 'window', 'title', 'value'], 'watch_id': 'activity',
-                               'read_value': True, 'manual_accessibility': True})
+        got = ask('ax.watch', {'pid': pid, 'notifications': ['focus', 'window', 'title', 'value'], 'read_value': True})
         result = got.get('result', {})
         element = result.get('element') or {}
         key = element.get('element_key')
-        checks.expect(result.get('watching') is True and result.get('watch_id') == 'activity' and element.get('role') == 'AXTextField'
+        checks.expect(result.get('watching') is True and element.get('role') == 'AXTextField'
                       and isinstance(key, str) and element.get('value') == 'c12 replay' and element.get('value_length') == 10
-                      and (result.get('window') or {}).get('title') == 'c12 replay'
-                      and isinstance(result.get('manual_accessibility'), bool),
+                      and (result.get('window') or {}).get('title') == 'c12 replay',
                       'ax.watch reads the focused field, its text and the window of the replay window as it subscribes',
                       f'answer {shape(got)!r:.300}')
         inner, focused = {}, {}
         for parent in ('secret', 'field'):
             tell(f'focus inner {parent}')
-            got = ask('ax.watch', {'pid': pid, 'notifications': ['focus'], 'watch_id': 'inner', 'read_value': True})
+            got = ask('ax.watch', {'pid': pid, 'notifications': ['focus'], 'read_value': True})
             inner[parent] = got.get('result', {}).get('element') or {}
             focused[parent] = ask('ax.focused', {'pid': pid, 'check_selection': True}).get('result', {}).get('focus') or {}
         tell('focus field')
-        ask('ax.watch', {'pid': None, 'notifications': [], 'watch_id': 'inner'})
         hidden, shown = inner['secret'], inner['field']
         checks.expect(hidden.get('role') == 'AXTextField' and 'value' in hidden and hidden.get('value') is None
                       and hidden.get('value_length') is None and hidden.get('label') is None
@@ -720,23 +713,17 @@ def ax_watch_checks(exe, checks, trusted):
                       and shown.get('role') == 'AXTextField' and shown.get('selection_empty') is False,
                       'ax.focused reads no selection of a focus inside a password field, and reads it inside a plain field',
                       f'inside the password field {shape(hidden)!r:.200}, inside the field {shape(shown)!r:.200}')
-        got = ask('ax.watch', {'pid': pid, 'notifications': ['value'], 'watch_id': 'context'})
-        result = got.get('result', {})
-        checks.expect(result.get('watch_id') == 'context' and (result.get('element') or {}).get('element_key') == key
-                      and 'value' not in (result.get('element') or {}) and 'manual_accessibility' not in result,
-                      'a second watch id subscribes beside the first, without the text', f'answer {shape(got)!r:.300}')
-        got = ask('ax.watch', {'pid': pid, 'notifications': ['title']})
-        checks.expect(got.get('result', {}).get('watching') is True and 'watch_id' not in got.get('result', {}),
-                      'the default subscription subscribes beside them without a watch id', f'answer {shape(got)!r:.300}')
+        got = ask('ax.watch', {'pid': pid, 'notifications': ['value']})
+        element = got.get('result', {}).get('element') or {}
+        checks.expect(element.get('element_key') == key and 'value' not in element,
+                      'ax.watch without read_value gives no text', f'answer {shape(got)!r:.300}')
+        ask('ax.watch', {'pid': pid, 'notifications': ['title', 'value'], 'read_value': True})
         tell('value typed')
-        by_id = {e.get('watch_id'): e for e in notified('value')}
-        activity, context = by_id.get('activity', {}), by_id.get('context', {})
-        checks.expect(set(by_id) == {'activity', 'context'} and (activity.get('element') or {}).get('value') == 'typed'
-                      and activity.get('source_key') == key == context.get('source_key')
-                      and (context.get('element') or {}).get('element_key') == key and 'value' not in (context.get('element') or {})
-                      and 'window' not in activity,
-                      'a value change of the focused field reaches both watch ids, its text only where asked',
-                      f'watch ids {sorted(map(str, by_id))}, {shape(activity)!r:.200}')
+        events = notified('value')
+        checks.expect(events and all((e.get('element') or {}).get('value') == 'typed' and e.get('source_key') == key
+                                     and 'window' not in e for e in events),
+                      'a value change of the focused field carries its text, from the last watch started alone',
+                      f'{shape(events)!r:.300}')
         tell('other')
         events = notified('value')
         checks.expect(len(events) >= 2 and all(e.get('source_key') not in (None, key) and (e.get('element') or {}).get('element_key') == key
@@ -744,27 +731,17 @@ def ax_watch_checks(exe, checks, trusted):
                       'a value change of another element names it in source_key', f'{len(events)} events')
         tell('title renamed')
         events = notified('title')
-        checks.expect({e.get('watch_id') for e in events} == {'activity', None}
-                      and all((e.get('window') or {}).get('title') == 'renamed' for e in events),
-                      'a title change carries the focused window to the watches that asked for it', f'{shape(events)!r:.300}')
-        got = ask('ax.watch', {'pid': None, 'notifications': [], 'watch_id': 'context'})
-        checks.expect(got.get('result') == {'watching': False, 'pid': None, 'watch_id': 'context'},
-                      'ax.watch null with a watch id stops that one', f'answer {got!r:.200}')
-        tell('value again')
-        events = notified('value')
-        checks.expect(len(events) >= 1 and {e.get('watch_id') for e in events} == {'activity'},
-                      'the other subscriptions stay', f'watch ids {[e.get("watch_id") for e in events]}')
-        ask('ax.watch', {'pid': None, 'notifications': [], 'watch_id': 'activity'})
+        checks.expect(events and all((e.get('window') or {}).get('title') == 'renamed' for e in events),
+                      'a title change carries the focused window', f'{shape(events)!r:.300}')
         got = ask('ax.watch', {'pid': None, 'notifications': []})
         tell('title quiet')
         checks.expect(got.get('result') == {'watching': False, 'pid': None} and notified('title', 0.5) == [],
-                      'no notification once every subscription stopped', f'answer {got!r:.200}')
-        # A stop of one watch id sent while its start waits on the window's app, stopped so that each AX message to it
+                      'no notification once the watch stopped', f'answer {got!r:.200}')
+        # A stop sent while a start waits on the window's app, stopped so that each AX message to it
         # waits out its timeout: the stop, sent last, wins.
         os.kill(window.pid, signal.SIGSTOP)
         try:
-            for params in ({'pid': pid, 'notifications': ['title'], 'watch_id': 'race'},
-                           {'pid': None, 'notifications': [], 'watch_id': 'race'}):
+            for params in ({'pid': pid, 'notifications': ['title']}, {'pid': None, 'notifications': []}):
                 n += 1
                 line = json.dumps({'v': PROTOCOL, 'id': n, 'op': 'ax.watch', 'params': params}, separators=(',', ':'))
                 helper.transcript.append(line + '\n')
@@ -775,8 +752,8 @@ def ax_watch_checks(exe, checks, trusted):
             os.kill(window.pid, signal.SIGCONT)
         answers.append(helper.answer(4))
         tell('title raced')
-        events = [e for e in notified('title', 0.5) if e.get('watch_id') == 'race']
-        checks.expect(all(answers) and events == [], 'a stop sent while a start of the same watch id subscribes leaves it stopped',
+        events = notified('title', 0.5)
+        checks.expect(all(answers) and events == [], 'a stop sent while a start subscribes leaves it stopped',
                       f'{len(events)} events of the stopped watch')
     finally:
         status = helper.exit_code()
@@ -793,8 +770,7 @@ def window_text_checks(exe, checks, trusted):
     level gives the field's line without its value; a window whose app stopped answering answers ax_timeout after one
     message timed out. Needs the Accessibility grant; prints a note and checks nothing without."""
     if not trusted:
-        print('note: no Accessibility grant; ax.window_text on the replay window is not checked', flush=True)
-        return
+        return checks.skip('no Accessibility grant; ax.window_text on the replay window is not checked')
     window = subprocess.Popen([str(TEST_WINDOW)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
 
     def window_line():
@@ -865,8 +841,7 @@ def own_input_checks(exe, checks, trusted):
     process in own_pids the covered click is. Both windows sit above resident desktop overlays (ac-helper-testwindow
     raised). Needs the Accessibility grant; prints a note and checks nothing without."""
     if not trusted:
-        print('note: no Accessibility grant; input.watch own on the replay window is not checked', flush=True)
-        return
+        return checks.skip('no Accessibility grant; input.watch own on the replay window is not checked')
     started = []
 
     def start(*args):
@@ -943,8 +918,7 @@ def inner_action_checks(exe, checks, trusted):
     overlays) posts the press on an empty strip whose AX hit test answers that element, so the keyboard stays where it is.
     Needs the Accessibility grant; prints a note and checks nothing without."""
     if not trusted:
-        print('note: no Accessibility grant; input.actions inside the password field is not checked', flush=True)
-        return
+        return checks.skip('no Accessibility grant; input.actions inside the password field is not checked')
     window = subprocess.Popen([str(TEST_WINDOW), 'raised'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
                               encoding='utf-8', errors='replace')
 
@@ -1039,7 +1013,7 @@ def main(argv=None):
         raise
     finally:
         shutil.rmtree(CONTROL_DIR[0], ignore_errors=True)
-    print(f'HELPER-MAC: {checks.total} checks, {checks.failed} failed')
+    print(f'HELPER-MAC: {checks.total} checks, {checks.skipped} skipped, {checks.failed} failed')
     return 1 if checks.failed else 0
 
 

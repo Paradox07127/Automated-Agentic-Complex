@@ -37,7 +37,7 @@ enum AXOps {
             ? reader.range(element, kAXSelectedTextRangeAttribute).flatMap { $0.location >= 0 && $0.location != NSNotFound && $0.length >= 0 ? $0 : nil } : nil
         let caret = editable ? range.flatMap { caretBounds(element, field: frame, at: $0.location, reader: reader) } : nil
         var focus: [String: Any] = [
-            "pid": Int(reader.pid), "role": JSON.optional(id.role), "native_role": JSON.optional(id.role), "subrole": JSON.optional(id.subrole),
+            "pid": Int(reader.pid), "role": JSON.optional(id.role), "subrole": JSON.optional(id.subrole),
             "frame": rectJSON(frame), "caret": caret.map(rectJSON) ?? NSNull(), "editable": editable,
             "element_key": String(CFHash(element)),
         ]
@@ -145,7 +145,7 @@ enum AXOps {
         var chain: [[String: Any]] = [], next = reader.hit(p)
         while let element = next {
             let d = reader.describe(element)
-            chain.append(["role": JSON.optional(d.role), "native_role": JSON.optional(d.role), "subrole": JSON.optional(d.subrole),
+            chain.append(["role": JSON.optional(d.role), "subrole": JSON.optional(d.subrole),
                           "frame": d.frame.map(rectJSON) ?? NSNull()])
             next = chain.count < 4 ? reader.parent(element) : nil
         }

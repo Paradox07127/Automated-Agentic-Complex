@@ -35,13 +35,10 @@ export interface ActivityPorts {
 const NOTIFICATIONS = ['focus', 'window', 'title', 'value', 'selection'];
 /** The recorder's subscription on the shared `ax.watch`, beside the screen context's. */
 const WATCH_ID = 'activity';
-/** Electron and Chromium apps build their AX tree only when asked. */
-const MANUAL_ACCESSIBILITY = new Set(['com.microsoft.VSCode', 'com.todesktop.230313mzl4w4u92', 'com.openai.codex',
-  'com.anthropic.claudefordesktop', 'md.obsidian']);
 const TICK_MS = 500;
 const POST_SECONDS = 5;
 
-interface Front { pid: number; name: string | null; app_id: string | null }
+interface Front { pid: number; name: string | null; app_id: string | null; exe?: string | null }
 
 export class ActivityRecorder {
   private readonly ports: ActivityPorts;
@@ -151,7 +148,7 @@ export class ActivityRecorder {
   private async attach(front: Front | null, generation = ++this.generation): Promise<void> {
     if (!this.running || generation !== this.generation) return;
     this.detach();
-    if (!front || hides(this.ports.blacklist(), { app: front.name, bundleId: front.app_id, pid: front.pid, windowId: null,
+    if (!front || hides(this.ports.blacklist(), { app: front.name, bundleId: front.app_id, exe: front.exe, pid: front.pid, windowId: null,
       title: null, urlHost: null }, this.ports.ownPids())) {
       // Also a watch asked for by an attach this one overtook, which never set `watched`.
       await this.unwatch();
@@ -296,7 +293,6 @@ export class ActivityRecorder {
       notifications: NOTIFICATIONS,
       readSelectedText: selected,
       readValue: selected,
-      manualAccessibility: front.app_id !== null && MANUAL_ACCESSIBILITY.has(front.app_id),
       onNotification: (data) => this.handle(data),
     }).then((r) => r ?? { ok: false as const, error: { code: 'unavailable', message: 'axWatch' } });
   }

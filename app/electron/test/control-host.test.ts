@@ -72,8 +72,8 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
       tree: typeof p.previous === 'string' ? '' : text ? 'e0 window notes.txt\n\te1 text field To = write to a@b.com' : 'e0 window\n\te1 text field',
       mode: typeof p.previous === 'string' ? 'diff' : 'full', lines: 2, truncated: false,
       elements: [
-        { element_id: 'e0', role: 'AXWindow', native_role: 'AXWindow', enabled: true, actions: [] },
-        { element_id: 'e1', role: 'AXTextField', native_role: 'AXTextField', enabled: true, actions: ['AXPress'],
+        { element_id: 'e0', role: 'AXWindow', enabled: true, actions: [] },
+        { element_id: 'e1', role: 'AXTextField', enabled: true, actions: ['AXPress'],
           bounds: { x: 10, y: 10, width: 100, height: 20 } },
       ],
       focused: 'e1', selected_text: text ? 'a@b.com' : null, pointer: null,
@@ -204,14 +204,15 @@ test('with 附带截图 off an observe that asks for the image gives the control
   } finally { h.cleanup(); }
 });
 
-test('images from an incomplete or sensitive control read cannot reach the model', async () => {
+test('images from an incomplete or sensitive control read cannot reach the model, which still gets the controls', async () => {
   const h = await setup();
+  const walk = h.helper['control.observe'] as (p: Record<string, unknown>) => FakeAnswer & { ok: true };
   try {
     for (const sensitive of [true, undefined]) {
-      h.helper['control.observe'] = () => ok({ snapshot_id: 'blocked', image_sensitive: sensitive,
+      h.helper['control.observe'] = (p) => ok({ ...walk(p).result, image_sensitive: sensitive,
         image: { format: 'png', data: 'synthetic-private-pixels' } });
       const result = await h.ask('desktop_observe', { ...TARGET, include_image: true });
-      assert.equal(result.error?.code, 'secure_input');
+      assert.deepEqual([result.result?.image, result.result?.image_withheld, (result.result?.elements as unknown[]).length], [undefined, 'secure_input', 2]);
       assert.ok(!JSON.stringify(result).includes('synthetic-private-pixels'));
     }
   } finally { h.cleanup(); }
@@ -227,6 +228,7 @@ function sharing() {
 test('with 附带截图 off a window she is sharing gives its picture, cut at that window\'s own frame, and only when asked', async () => {
   const shared = sharing();
   const h = await setup({ plugins: { read: true, act: true, images: false }, sharedCrop: shared.crop });
+  const walk = h.helper['control.observe'] as (p: Record<string, unknown>) => FakeAnswer & { ok: true };
   try {
     assert.equal((await h.ask('desktop_observe', TARGET)).result?.image, undefined);
     assert.deepEqual(shared.asked, []);
@@ -236,9 +238,9 @@ test('with 附带截图 off a window she is sharing gives its picture, cut at th
     const frame = { bundleId: 'com.apple.TextEdit', pid: 702, windowId: 640, launchedAt: 1000, frame: WINDOWS[0].bounds };
     assert.ok(shared.asked.length > 0 && shared.asked.every((target) => isDeepStrictEqual(target, frame)), JSON.stringify(shared.asked));
     for (const sensitive of [true, undefined]) {
-      h.helper['control.observe'] = () => ok({ snapshot_id: 'blocked', image_sensitive: sensitive });
+      h.helper['control.observe'] = (p) => ok({ ...walk(p).result, image_sensitive: sensitive });
       const refused = await h.ask('desktop_observe', { ...TARGET, include_image: true });
-      assert.equal(refused.error?.code, 'secure_input');
+      assert.equal(refused.result?.image_withheld, 'secure_input');
       assert.ok(!JSON.stringify(refused).includes('shared-crop-pixels'));
     }
   } finally { h.cleanup(); }
@@ -289,7 +291,7 @@ test('a shared window whose picture changed during the control walk goes out onl
     for (const second of [true, undefined]) {
       sensitive = [false, second];
       const refused = await look();
-      assert.equal(refused.error?.code, 'secure_input', String(second));
+      assert.equal(refused.result?.image_withheld, 'secure_input', String(second));
       assert.ok(!JSON.stringify(refused).includes('-pixels'));
     }
     sensitive = [false, false];
@@ -344,7 +346,6 @@ test('a live writer excludes another session until release, without blocking its
     const first = await h.observe({ ...TARGET, streaming: true });
     const sent = await h.ask('desktop_act', { snapshot_id: first, ...PRESS });
     assert.ok(sent.result?.action_id);
-    assert.equal(h.sent('control.act')[0][1].action_id, sent.result?.action_id);
     const second = await h.observe({ ...TARGET, streaming: true }, other);
     assert.equal((await h.ask('desktop_act', { snapshot_id: second, ...PRESS }, other)).error?.code, 'desktop_busy');
     assert.equal(h.sent('control.act').length, 1);

@@ -171,11 +171,11 @@ final class StreamTests: XCTestCase {
         for k in 0..<1280 * 800 * 4 { context.data!.storeBytes(of: UInt8.random(in: 0...255, using: &random), toByteOffset: k, as: UInt8.self) }
         let noise = try XCTUnwrap(context.makeImage())
         let full = try XCTUnwrap(FrameEncoding.jpeg(noise, maxSide: 1280, quality: 0.9))
-        XCTAssertTrue(full.image.width == 1280 && full.image.height == 800 && !full.downscaled)
-        let lower = try XCTUnwrap(FrameEncoding.jpeg(noise, maxSide: 1280, quality: 0.9, maxBytes: full.image.data.count * 2 / 3))
-        XCTAssertTrue(lower.downscaled && lower.image.data.count <= full.image.data.count * 2 / 3)
-        let smaller = try XCTUnwrap(FrameEncoding.jpeg(noise, maxSide: 1280, quality: 0.9, maxBytes: full.image.data.count / 8))
-        XCTAssertTrue(smaller.downscaled && smaller.image.width < 1280 && smaller.image.data.count <= full.image.data.count / 8)
+        XCTAssertTrue(full.width == 1280 && full.height == 800)
+        let lower = try XCTUnwrap(FrameEncoding.jpeg(noise, maxSide: 1280, quality: 0.9, maxBytes: full.data.count * 2 / 3))
+        XCTAssertTrue(lower.width == 1280 && lower.data.count <= full.data.count * 2 / 3)
+        let smaller = try XCTUnwrap(FrameEncoding.jpeg(noise, maxSide: 1280, quality: 0.9, maxBytes: full.data.count / 8))
+        XCTAssertTrue(smaller.width < 1280 && smaller.data.count <= full.data.count / 8)
         XCTAssertNil(FrameEncoding.jpeg(noise, maxSide: 1280, quality: 0.9, maxBytes: 100))
     }
 
@@ -337,7 +337,6 @@ final class StreamTests: XCTestCase {
         let result = try XCTUnwrap(started(stream, ["displays": [1], "exclude": [700, 701], "max_fps": 30]))
         XCTAssertEqual(result["displays"] as? [Int], [1])
         XCTAssertEqual(result["excluded"] as? [Int], [700], "a window that is not on screen is not reported left out")
-        XCTAssertEqual(result["capturer_pid"] as? Int, Int(getpid()))
         captures[0].show(try sample())
         XCTAssertTrue(events.wait(for: 1, 1))
         let frame = try XCTUnwrap(events.all.first?.data)

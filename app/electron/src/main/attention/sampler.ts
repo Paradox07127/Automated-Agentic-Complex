@@ -2,10 +2,9 @@
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 import {
   attentionPayload, type AttentionSample, AttentionSleepState, type BlacklistRules, browserAsks, browserState, CallMic, CaptureTracker,
-  coarseBeat, composeSample, hides, InputActivity, type HelperY, type PresenceEdge, PresenceEdges, type RawAttention, type Rect,
+  coarseBeat, composeSample, InputActivity, type HelperY, type PresenceEdge, PresenceEdges, type RawAttention, type Rect,
   Reflex, type ReflexState, sampleKnown,
 } from '../../common/attention.ts';
-import { decodeApps } from '../../common/computer-control.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import { helperFindsVideo, screenModeDecidesFullscreen } from '../platform/index.ts';
 import type { C12Screen } from '../../common/ops.generated.ts';
@@ -21,8 +20,6 @@ const MEDIA_MAX_AGE_MS = 2 * SIGNALS_MS;
 const COARSE_FAILS_PAUSE = 3;
 /** A read of the helper sent sooner than this after a presence edge may predate it, so it does not overrule it. */
 const SETTLE_MS = 2000;
-/** A packaged app's id is its AUMID (`PackageFamilyName!AppId`), which names no program file. */
-const packaged = (appId: string | null): boolean => appId !== null && appId.includes('!');
 type MediaSignals = Pick<RawAttention, 'audio_clients' | 'camera_active' | 'mic_active' | 'video_pids' | 'front_gpu_busy' | 'capture_indicator'>;
 const SLEEP_EDGES = new Map<unknown, { system: boolean } | { display: boolean }>([['sleep', { system: true }], ['wake', { system: false }],
   ['display_sleep', { display: true }], ['display_wake', { display: false }]]);
@@ -142,8 +139,6 @@ export class AttentionSampler {
   private videoActive = false;
   private cachedScreens: C12Screen[] | null = null;
   private cachedTab: { key: string; at: number; reply: HelperAnswer<'browser.front_tab'> } | null = null;
-  /** `apps.running`'s program file name of the packaged front app `appId` in process `pid`; `exe` null when it gave none. */
-  private frontExe: { pid: number; appId: string; exe: string | null } | null = null;
 
   constructor(ports: AttentionPorts) {
     this.ports = ports;
@@ -210,7 +205,6 @@ export class AttentionSampler {
     this.beatGeneration += 1;
     this.cachedScreens = null;
     this.cachedTab = null;
-    this.frontExe = null;
     this.workspaceSample = null;
     this.mediaSample = null;
     this.workspaceDirty = true;
@@ -370,15 +364,13 @@ export class AttentionSampler {
     }
   }
 
-  /** blacklist.json's rules for `s`'s payload: a packaged front app is hidden too when an exclusion names its program file,
-   *  as computer use holds it, or when that file is not known. */
+  /** blacklist.json's rules for `s`'s payload: a packaged front app whose program file is not known is hidden too, since an
+   *  exclusion may name that file. */
   private rulesFor(s: AttentionSample): BlacklistRules {
     // An incognito window is hidden whatever blacklist.json says, as capturer.ts refuses it.
     const rules = { ...this.ports.blacklist(), incognito: true }, front = s.front;
-    if (!front || !packaged(front.bundleId)) return rules;
-    const exe = this.frontExe?.pid === front.pid && this.frontExe.appId === front.bundleId ? this.frontExe.exe : null;
-    const byExe = exe === null || hides({ ...rules, mode: 'deny' }, { ...front, bundleId: exe.toLowerCase() }, this.ports.ownPids());
-    return byExe ? { ...rules, bundles: new Set([...rules.bundles, front.bundleId!]) } : rules;
+    if (!front?.bundleId?.includes('!') || front.exe != null) return rules;
+    return { ...rules, bundles: new Set([...rules.bundles, front.bundleId]) };
   }
 
   private tick(heartbeat = false): void {
@@ -503,9 +495,8 @@ export class AttentionSampler {
     const cachedTab = tabKey !== null && this.cachedTab?.key === tabKey ? this.cachedTab : null;
     const freshTab = cachedTab !== null && nowMs - cachedTab.at < 5000 ? cachedTab.reply : null;
     const needScreens = !!front?.window && this.cachedScreens === null;
-    const needExe = aware && front !== null && packaged(bundleId) && !(this.frontExe?.pid === front.pid && this.frontExe.appId === bundleId);
     // A beat that reads no window asks for the tab only when the answer it kept is too old: a page can change under the same title.
-    const [tab, screens, apps] = await Promise.all([
+    const [tab, screens] = await Promise.all([
       tabKey === null ? Promise.resolve(null) : freshTab !== null || (!full && cachedTab === null) ? Promise.resolve(freshTab)
         : this.ports.helper.request('browser.front_tab', { app_id: bundleId }).then((r) => {
           if (r.ok && r.result.incognito !== true && revision === this.workspaceRevision) this.cachedTab = { key: tabKey, at: nowMs, reply: r };
@@ -518,10 +509,8 @@ export class AttentionSampler {
           return r;
         }),
       needScreens ? this.ports.helper.request('screens.list') : Promise.resolve(null),
-      needExe ? this.ports.helper.request('apps.running', { pid: front!.pid }) : Promise.resolve(null),
     ]);
     if (screens?.ok) this.cachedScreens = screens.result.screens;
-    if (apps?.ok) this.frontExe = { pid: front!.pid, appId: bundleId!, exe: decodeApps(apps.result).find((a) => a.pid === front!.pid)?.exe ?? null };
     const frames = front?.window ? (this.cachedScreens ?? []) : [];
     const mainHeight = frames.find((s) => s.primary)?.frame.height ?? null;
     // The Settings switch `sense_input_counts`: off leaves `input` out and does not record it;

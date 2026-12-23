@@ -17,7 +17,7 @@ enum WindowText {
             guard let id = line.id else { continue }
             while let last = open.last, last.depth >= line.depth { open.removeLast() }
             let node = nodes[id]
-            out.append(["id": id, "parent": open.last?.id ?? -1, "role": node.role, "native_role": node.role,
+            out.append(["id": id, "parent": open.last?.id ?? -1, "role": node.role,
                         "label": JSON.optional(AXRules.label([node.title, node.description])),
                         "value": JSON.optional(node.value.map { WindowTree.cut($0, lineText.valueScalars) }),
                         "selection": JSON.optional(id == focused ? selection : nil), "bounds": node.frame.map(rectJSON) ?? NSNull()])

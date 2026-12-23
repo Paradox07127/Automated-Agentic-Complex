@@ -133,8 +133,8 @@ enum FrameEncoding {
     static let maxBytes = (C12Ops.maxLineBytes - 65536) / 4 * 3
 
     /// `image` as a JPEG within `maxSide` at `quality`; while over `maxBytes` encoded again at quality 0.5 and 0.3, then
-    /// at half the size each time, and downscaled then. Nil when it cannot be encoded or no long side of 160 fits.
-    static func jpeg(_ image: CGImage, maxSide: Int, quality: Double, maxBytes: Int = maxBytes) -> (image: Capture.Encoded, downscaled: Bool)? {
+    /// at half the size each time. Nil when it cannot be encoded or no long side of 160 fits.
+    static func jpeg(_ image: CGImage, maxSide: Int, quality: Double, maxBytes: Int = maxBytes) -> Capture.Encoded? {
         var steps = [(side: maxSide, quality: quality)]
         for lower in [0.5, 0.3] where lower < quality { steps.append((maxSide, lower)) }
         var side = min(maxSide, max(image.width, image.height)) / 2
@@ -142,9 +142,9 @@ enum FrameEncoding {
             steps.append((side, min(quality, 0.3)))
             side /= 2
         }
-        for (k, step) in steps.enumerated() {
+        for step in steps {
             guard let encoded = Capture.encode(image, jpeg: true, maxLongSide: step.side, quality: step.quality) else { return nil }
-            if encoded.data.count <= maxBytes { return (encoded, k > 0) }
+            if encoded.data.count <= maxBytes { return encoded }
         }
         return nil
     }
@@ -320,7 +320,7 @@ final class WindowStream: @unchecked Sendable {
             made.resume()
             timer = made
         }
-        return .success(["window_id": id, "capturer_pid": Int(getpid()), "replaced": replaced])
+        return .success(["window_id": id, "replaced": replaced])
     }
 
     func stop(_ params: [String: Any]) -> Outcome {
@@ -394,12 +394,11 @@ final class WindowStream: @unchecked Sendable {
                 return true
             }
         }
-        guard let (jpeg, downscaled) = FrameEncoding.jpeg(frame.sample.image, maxSide: target.options.maxSide, quality: target.options.quality) else {
+        guard let jpeg = FrameEncoding.jpeg(frame.sample.image, maxSide: target.options.maxSide, quality: target.options.quality) else {
             return logError("dropped a stream frame that no JPEG fits a line for")
         }
         target.pacer.last = (now, frame.grid)
-        emit("stream.frame", frame.json(change).merging(["width": jpeg.width, "height": jpeg.height, "jpeg": jpeg.data.base64EncodedString(),
-                                                         "downscaled": downscaled]) { $1 })
+        emit("stream.frame", frame.json(change).merging(["width": jpeg.width, "height": jpeg.height, "jpeg": jpeg.data.base64EncodedString()]) { $1 })
     }
 
     /// On `queue`: the window went or the capture stopped by itself; stream.ended goes and the capture stops.

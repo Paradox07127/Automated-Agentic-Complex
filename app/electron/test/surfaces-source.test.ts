@@ -170,7 +170,7 @@ test('Windows: with a helperY that keeps the y, the probe point and the pass_thr
   s.hello();
   s.message({ type: 'window_frame', frame: { x: 100, y: 100, w: 400, h: 600 } });
   s.message({ type: 'hit_capsules', space: 'window', capsules: [{ a: [200, 100], b: [200, 400], r: 60 }] });
-  s.setChain([{ role: 'AXButton', native_role: 'AXButton', subrole: null, frame: { x: 240, y: 370, width: 120, height: 30 } }]);
+  s.setChain([{ role: 'AXButton', subrole: null, frame: { x: 240, y: 370, width: 120, height: 30 } }]);
   s.setCursor({ x: 300, y: 505 });
   await s.step(17);
   assert.deepEqual(s.requests.find(([op]) => op === 'ax.hit_chain')?.[1], { point: { x: 300, y: 505 }, exclude_pids: [77, 4100] });

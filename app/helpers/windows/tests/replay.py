@@ -737,6 +737,8 @@ def keys(checks, scratch, desktop):
         checks.expect(got == [], 'the agent\'s own keys and clicks are not the user\'s', got)
         got = play('27 -27 mouse', watch)
         checks.expect(got == ['input.activity key escape', 'input.activity mouse_down'], 'the user\'s Escape and click are reported', got)
+        got = play('65 -65 27 -27 mouse', ('input.watch', {'enabled': True, 'escape': True, 'presses_only': True}))
+        checks.expect(got == ['input.activity mouse_down'], 'presses_only leaves the user\'s keys out', got)
         # Return 13, left Windows 91, right Alt 165. L, pressed at the lock screen, would make a shortcut with the Windows key.
         got = [e for e in play('13 -13 91 lock 76 -76', actions, ('input.watch', {'enabled': True})) if 'action' in e]
         checks.expect(got == ['input.action submit return'], 'keys held at a session lock are forgotten', got)
@@ -765,7 +767,8 @@ def windows(checks, scratch, desktop):
                       helper.events)
         bring_front(second.hwnd)
         front = helper.ask('attention.sample', include_titles=True)['front']
-        checks.expect(front['pid'] == me and front['window'].get('title') == second.title, 'attention.sample reads the window in front',
+        checks.expect(front['pid'] == me and front['window'].get('title') == second.title
+                      and front['exe'] == front['window']['exe'] == Path(sys.executable).name, 'attention.sample reads the window in front',
                       front)
         checks.expect(order() == [second.hwnd, first.hwnd], 'windows.list is front to back', order())
 

@@ -26,7 +26,7 @@ process.stdin.on('data', (chunk) => {
     buffer = buffer.slice(n + 1);
     const { id, op, params } = JSON.parse(line);
     if (op === 'hello') {
-      send({ id, ok: true, result: { protocol: 1, platform: 'macos', helper_version: 'fake', os_version: 'x', arch: 'arm64', pid: process.pid,
+      send({ id, ok: true, result: { protocol: 1, platform: 'macos', os_version: 'x', arch: 'arm64', pid: process.pid,
         ops: ['ptt.register', 'ptt.unregister', 'speech.model', 'speech.fetch', 'mic.start', 'mic.stop'],
         events: ['ptt.down', 'ptt.up', 'mic.level', 'speech.partial'] } });
     } else if (op === 'ptt.register') {
@@ -38,7 +38,7 @@ process.stdin.on('data', (chunk) => {
     } else if (op === 'speech.model') {
       send({ id, ok: true, result: { state: 'ready', bytes: null, source: 'apple' } });
     } else if (op === 'mic.start') {
-      send({ id, ok: true, result: { session: params.session, locale: params.locale, sample_rate: 48000, device: null } });
+      send({ id, ok: true, result: { session: params.session, locale: params.locale, device: null } });
       event('mic.level', { session: params.session, rms: 0.05 });
       event('speech.partial', { session: params.session, text: '明天 下午' });
       setTimeout(() => event('ptt.up', {}), 400);

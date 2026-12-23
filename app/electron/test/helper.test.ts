@@ -32,7 +32,7 @@ process.stdin.on('data', (chunk) => {
     const { id, op, params } = JSON.parse(line);
     if (op === 'hello') {
       if (mode === 'mismatch') { send({ id, ok: false, error: { code: 'protocol_mismatch', message: 'no' } }); process.exit(3); }
-      send({ id, ok: true, result: { protocol: 1, platform: 'macos', helper_version: 'fake', os_version: 'x', arch: 'arm64',
+      send({ id, ok: true, result: { protocol: 1, platform: 'macos', os_version: 'x', arch: 'arm64',
         pid: process.pid, ops: ['hello', 'cancel', 'shutdown', 'screens.list', 'windows.list', 'workspace.watch', 'presence.watch', 'ax.watch',
         'ptt.register'], events: [] } });
     } else if (op === 'screens.list') send({ id, ok: true, result: { screens: [] } });
@@ -129,7 +129,7 @@ test('a crash fails the requests in flight with helper_exited and restarts after
   }
 });
 
-test('after a restart the watches in effect are asked for again, one per watch_id, before the helper counts as running', async () => {
+test('after a restart the watches in effect are asked for again before the helper counts as running', async () => {
   // The real timeouts: at 0.1 a replayed ax.watch has 200 ms, and a loaded machine answers later, which adds a cancel.
   const s = setup('', 1);
   try {
@@ -137,11 +137,9 @@ test('after a restart the watches in effect are asked for again, one per watch_i
     assert.ok(await until(10, () => s.helper.state.kind === 'running'));
     const watches = [
       ['workspace.watch', { enabled: true }], ['presence.watch', { enabled: true }], ['presence.watch', { enabled: false }],
-      ['ax.watch', { pid: 702, notifications: ['focus'], watch_id: 'activity' }],
-      ['ax.watch', { pid: 702, notifications: ['value'], watch_id: 'context' }],
-      ['ax.watch', { pid: 703, notifications: ['focus', 'value'], watch_id: 'activity' }],
-      ['ax.watch', { pid: 999, notifications: ['focus'], watch_id: 'activity' }],
-      ['ax.watch', { pid: 702, notifications: ['focus'] }], ['ax.watch', { pid: null, notifications: [] }],
+      ['ax.watch', { pid: 702, notifications: ['focus'] }],
+      ['ax.watch', { pid: 703, notifications: ['focus', 'value'] }],
+      ['ax.watch', { pid: 999, notifications: ['focus'] }],
       ['ptt.register', { combo: 'right_option' }],
     ] as const;
     for (const [op, params] of watches) await s.helper.request(op, params);
@@ -149,34 +147,36 @@ test('after a restart the watches in effect are asked for again, one per watch_i
     await s.helper.request('apps.running');
     assert.ok(await until(10, () => s.launches() === 2 && s.helper.state.kind === 'running'), s.states.join(' '));
     // The fake helper logs what it reads a little after the supervisor has written it.
-    await until(2, () => s.received().length >= before + 5);
+    await until(2, () => s.received().length >= before + 4);
     assert.deepEqual(s.received().slice(before + 1).map((r) => [r.op, r.params]), [
       ['hello', { protocol: 1, client: 'electron', client_version: 'test' }],
       ['workspace.watch', { enabled: true }],
-      ['ax.watch', { pid: 703, notifications: ['focus', 'value'], watch_id: 'activity' }],
-      ['ax.watch', { pid: 702, notifications: ['value'], watch_id: 'context' }],
+      ['ax.watch', { pid: 703, notifications: ['focus', 'value'] }],
     ]);
   } finally {
     await s.done();
   }
 });
 
-test('input.watch is on while any watcher wants it: one stopping leaves it on, also after a restart; the last one turns it off', async () => {
+test('input.watch is on while any watcher wants it, also after a restart, and asks for presses alone while the mouse watcher is the only one', async () => {
   const s = setup();
-  const watches = () => s.received().filter((r) => r.op === 'input.watch').map((r) => r.params.enabled);
+  const watches = () => s.received().filter((r) => r.op === 'input.watch').map((r) => (r.params.presses_only ? 'presses' : r.params.enabled));
   try {
     s.helper.start();
     assert.ok(await until(10, () => s.helper.state.kind === 'running'));
     await s.helper.request('input.watch', { enabled: true }, undefined, 'mouse');
     await s.helper.request('input.watch', { enabled: true }, undefined, 'control');
-    assert.equal((await s.helper.request('input.watch', { enabled: false }, undefined, 'mouse')).ok, true);
-    assert.deepEqual(watches(), [true, true]);
+    await s.helper.request('input.watch', { enabled: true, escape: true }, undefined, 'live');
+    assert.equal((await s.helper.request('input.watch', { enabled: false }, undefined, 'live')).ok, true);
+    assert.deepEqual(watches(), ['presses', true, true]);
+    await s.helper.request('input.watch', { enabled: false }, undefined, 'control');
+    assert.deepEqual(watches(), ['presses', true, true, 'presses']);
     await s.helper.request('apps.running');
     assert.ok(await until(10, () => s.launches() === 2 && s.helper.state.kind === 'running'), s.states.join(' '));
-    await until(2, () => watches().length === 3);
-    assert.deepEqual(watches(), [true, true, true]);
-    await s.helper.request('input.watch', { enabled: false }, undefined, 'control');
-    assert.deepEqual(watches(), [true, true, true, false]);
+    await until(2, () => watches().length === 5);
+    assert.deepEqual(watches().slice(4), ['presses']);
+    await s.helper.request('input.watch', { enabled: false }, undefined, 'mouse');
+    assert.deepEqual(watches().slice(5), [false]);
   } finally {
     await s.done();
   }

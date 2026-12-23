@@ -41,7 +41,8 @@
         "alpha": {"type": "number"},
         "title": {"type": ["string", "null"]},
         "app_name": {"type": ["string", "null"]},
-        "app_id": {"type": ["string", "null"]}
+        "app_id": {"type": ["string", "null"]},
+        "exe": {"type": ["string", "null"], "description": "Windows only, as front's: the program's file name, null when unknown. app_id is not one for a packaged app."}
       },
       "required": ["window_id", "pid", "bounds"]
     },
@@ -51,6 +52,7 @@
         "pid": {"type": "integer", "minimum": 1},
         "name": {"type": ["string", "null"]},
         "app_id": {"type": ["string", "null"]},
+        "exe": {"type": ["string", "null"]},
         "window": {"$ref": "#/types/window", "type": ["object", "null"]},
         "category": {"type": ["string", "null"]},
         "focused_window_title": {"type": ["string", "null"]}
@@ -106,7 +108,6 @@
       "properties": {
         "pid": {"type": "integer", "minimum": 1},
         "role": {"type": ["string", "null"]},
-        "native_role": {"type": ["string", "null"]},
         "subrole": {"type": ["string", "null"]},
         "frame": {"$ref": "#/types/rect"},
         "caret": {"$ref": "#/types/rect", "type": ["object", "null"]},
@@ -115,17 +116,16 @@
         "selection_empty": {"type": "boolean"},
         "caret_offset": {"type": "integer", "minimum": 0}
       },
-      "required": ["pid", "role", "native_role", "subrole", "frame", "caret", "editable"]
+      "required": ["pid", "role", "subrole", "frame", "caret", "editable"]
     },
     "ax_hit": {
       "type": "object",
       "properties": {
         "role": {"type": ["string", "null"]},
-        "native_role": {"type": ["string", "null"]},
         "subrole": {"type": ["string", "null"]},
         "frame": {"$ref": "#/types/rect", "type": ["object", "null"]}
       },
-      "required": ["role", "native_role", "subrole", "frame"]
+      "required": ["role", "subrole", "frame"]
     },
     "ax_node": {
       "type": "object",
@@ -133,13 +133,12 @@
         "id": {"type": "integer", "minimum": 0},
         "parent": {"type": "integer"},
         "role": {"type": "string"},
-        "native_role": {"type": "string"},
         "label": {"type": ["string", "null"]},
         "value": {"type": ["string", "null"]},
         "selection": {"type": ["string", "null"]},
         "bounds": {"$ref": "#/types/rect", "type": ["object", "null"]}
       },
-      "required": ["id", "parent", "role", "native_role"]
+      "required": ["id", "parent", "role"]
     },
     "coverage": {
       "type": "object",
@@ -156,7 +155,6 @@
       "type": "object",
       "properties": {
         "role": {"type": ["string", "null"]},
-        "native_role": {"type": ["string", "null"]},
         "subrole": {"type": ["string", "null"]},
         "label": {"type": ["string", "null"]},
         "value_length": {"type": ["integer", "null"], "minimum": 0},
@@ -166,7 +164,7 @@
         "element_key": {"type": "string"},
         "value": {"type": ["string", "null"]}
       },
-      "required": ["role", "native_role", "subrole", "label", "value_length", "window_title"]
+      "required": ["role", "subrole", "label", "value_length", "window_title"]
     },
     "ax_window": {
       "type": "object",
@@ -185,7 +183,7 @@
     },
     "ocr_line": {
       "type": "object",
-      "properties": {"text": {"type": "string"}, "bounds": {"$ref": "#/types/rect"}, "confidence": {"type": ["number", "null"]}},
+      "properties": {"text": {"type": "string"}, "bounds": {"$ref": "#/types/rect"}},
       "required": ["text", "bounds"]
     },
     "control_target": {
@@ -204,12 +202,11 @@
       "properties": {
         "element_id": {"type": "string", "minLength": 1},
         "role": {"type": "string"},
-        "native_role": {"type": "string"},
         "enabled": {"type": "boolean"},
         "actions": {"type": "array", "items": {"type": "string"}},
         "bounds": {"$ref": "#/types/rect"}
       },
-      "required": ["element_id", "role", "native_role", "enabled", "actions"]
+      "required": ["element_id", "role", "enabled", "actions"]
     },
     "clip_item": {
       "type": "object",
@@ -225,10 +222,9 @@
       "type": "object",
       "properties": {
         "pid": {"type": "integer", "minimum": 1},
-        "cpu_time_ns": {"type": "integer", "minimum": 0},
-        "resident_bytes": {"type": "integer", "minimum": 0}
+        "cpu_time_ns": {"type": "integer", "minimum": 0}
       },
-      "required": ["pid", "cpu_time_ns", "resident_bytes"]
+      "required": ["pid", "cpu_time_ns"]
     },
     "system_gpu": {
       "type": "object",
@@ -273,14 +269,11 @@
         "properties": {
           "protocol": {"type": "integer", "minimum": 1},
           "platform": {"type": "string", "enum": ["macos", "windows"]},
-          "helper_version": {"type": "string"},
-          "os_version": {"type": "string"},
-          "arch": {"type": "string"},
           "pid": {"type": "integer", "minimum": 1},
           "ops": {"type": "array", "items": {"type": "string"}},
           "events": {"type": "array", "items": {"type": "string"}}
         },
-        "required": ["protocol", "platform", "helper_version", "os_version", "arch", "pid", "ops", "events"]
+        "required": ["protocol", "platform", "pid", "ops", "events"]
       },
       "errors": ["protocol_mismatch"]
     },
@@ -400,9 +393,7 @@
           "locked": {"type": "boolean"},
           "secure_input": {"type": ["boolean", "null"]},
           "focus_role": {"type": ["string", "null"]},
-          "focus_native_role": {"type": ["string", "null"]},
           "focus_window_role": {"type": ["string", "null"]},
-          "focus_window_native_role": {"type": ["string", "null"]},
           "focus_window_subrole": {"type": ["string", "null"]},
           "camera_active": {"type": ["boolean", "null"]},
           "mic_active": {"type": ["boolean", "null"]},
@@ -423,9 +414,7 @@
           "locked",
           "secure_input",
           "focus_role",
-          "focus_native_role",
           "focus_window_role",
-          "focus_window_native_role",
           "focus_window_subrole",
           "camera_active",
           "mic_active",
@@ -480,13 +469,14 @@
     "input.watch": {
       "platforms": ["macos", "windows"],
       "timeout_ms": 2000,
-      "description": "escape on an enable turns the Escape reports of input.activity on or off; an enable without it keeps them as they were, and a stop turns them off.",
+      "description": "escape on an enable turns the Escape reports of input.activity on or off; an enable without it keeps them as they were, and a stop turns them off. presses_only leaves out every kind but mouse_down and mouse_up; an enable with another value switches the running watch.",
       "params": {
         "type": "object",
         "properties": {
           "enabled": {"type": "boolean"},
           "own_pids": {"type": "array", "items": {"type": "integer", "minimum": 1}},
-          "escape": {"type": "boolean"}
+          "escape": {"type": "boolean"},
+          "presses_only": {"type": "boolean"}
         },
         "required": ["enabled"]
       },
@@ -633,7 +623,7 @@
     "ax.watch": {
       "platforms": ["macos", "windows"],
       "timeout_ms": 2000,
-      "description": "同一 watch_id 再发 ax.watch（pid 为 null 的停止也一样）时，旧订阅照常发事件，直到新请求过了提交点才撤下；新请求出错或被取消时旧订阅不变。",
+      "description": "再发 ax.watch（pid 为 null 的停止也一样）时，旧订阅照常发事件，直到新请求过了提交点才撤下；新请求出错或被取消时旧订阅不变。",
       "params": {
         "type": "object",
         "properties": {
@@ -643,9 +633,7 @@
             "items": {"type": "string", "enum": ["focus", "window", "title", "value", "selection", "geometry"]}
           },
           "read_selected_text": {"type": "boolean"},
-          "read_value": {"type": "boolean"},
-          "manual_accessibility": {"type": "boolean"},
-          "watch_id": {"type": "string", "minLength": 1}
+          "read_value": {"type": "boolean"}
         },
         "required": ["pid", "notifications"]
       },
@@ -654,10 +642,8 @@
         "properties": {
           "watching": {"type": "boolean"},
           "pid": {"type": ["integer", "null"], "minimum": 1},
-          "watch_id": {"type": "string", "minLength": 1},
           "element": {"$ref": "#/types/ax_element", "type": ["object", "null"]},
           "window": {"$ref": "#/types/ax_window", "type": ["object", "null"]},
-          "manual_accessibility": {"type": "boolean"},
           "subscribed": {"type": "array", "items": {"type": "string"}}
         },
         "required": ["watching", "pid"]
@@ -673,8 +659,7 @@
         "properties": {
           "window_id": {"type": "integer", "minimum": 1},
           "format": {"type": "string", "enum": ["png", "jpeg"]},
-          "max_long_side": {"type": "integer", "minimum": 1},
-          "max_bytes": {"type": "integer", "minimum": 1}
+          "max_long_side": {"type": "integer", "minimum": 1}
         },
         "required": ["window_id"]
       },
@@ -704,7 +689,7 @@
     "stream.start": {
       "platforms": ["macos", "windows"],
       "timeout_ms": 8000,
-      "description": "One resident capture of window window_id of process pid, without the cursor, its long side scaled to max_side (default and most: limits max_side), as stream.frame JPEGs or, when video is true, independently decodable hardware H.264 stream.video access units at quality (0 to 1, default quality_percent) and at most max_fps a second (above 0, default and most: limits max_fps); out of range is bad_request. The first frame of a target always goes; later ones only when one or more cells in a grid_width-cell-wide luma grid moved more than cell_delta (of 255) from the last frame sent, a frame held back by max_fps going once its time comes. A frame whose JPEG with its base64 would not fit max_line_bytes is encoded again at a lower quality, then smaller, with downscaled true. One stream per helper: a start while one runs moves it onto the new window (replaced true). bad_request, permission_denied and a window_gone of a window that is not listed for pid leave a running stream as it was; a start that fails once capturing begins leaves none, and one that has not begun capturing within start_ms answers timeout (on macOS a second ScreenCaptureKit recorder in another process can hang it). capturer_pid is the process the system shows as recording, the helper itself. The stream stops at stream.stop, at shutdown and when its window goes, which stream.ended tells. No frame is written to disk. A video start on a machine with no usable H.264 encoder (a virtual machine, a Windows N edition without the media pack) answers no_encoder before it answers success, and leaves no stream; a start without video never answers it.",
+      "description": "One resident capture of window window_id of process pid, without the cursor, its long side scaled to max_side (default and most: limits max_side), as stream.frame JPEGs or, when video is true, independently decodable hardware H.264 stream.video access units at quality (0 to 1, default quality_percent) and at most max_fps a second (above 0, default and most: limits max_fps); out of range is bad_request. The first frame of a target always goes; later ones only when one or more cells in a grid_width-cell-wide luma grid moved more than cell_delta (of 255) from the last frame sent, a frame held back by max_fps going once its time comes. A frame whose JPEG with its base64 would not fit max_line_bytes is encoded again at a lower quality, then smaller. One stream per helper: a start while one runs moves it onto the new window (replaced true). bad_request, permission_denied and a window_gone of a window that is not listed for pid leave a running stream as it was; a start that fails once capturing begins leaves none, and one that has not begun capturing within start_ms answers timeout (on macOS a second ScreenCaptureKit recorder in another process can hang it). The stream stops at stream.stop, at shutdown and when its window goes, which stream.ended tells. No frame is written to disk. A video start on a machine with no usable H.264 encoder (a virtual machine, a Windows N edition without the media pack) answers no_encoder before it answers success, and leaves no stream; a start without video never answers it.",
       "params": {
         "type": "object",
         "properties": {
@@ -722,10 +707,9 @@
         "type": "object",
         "properties": {
           "window_id": {"type": "integer", "minimum": 1},
-          "capturer_pid": {"type": "integer", "minimum": 1},
           "replaced": {"type": "boolean"}
         },
-        "required": ["window_id", "capturer_pid", "replaced"]
+        "required": ["window_id", "replaced"]
       },
       "errors": ["permission_denied", "window_gone", "capture_failed", "no_encoder"],
       "events": ["stream.frame", "stream.video", "stream.ended"]
@@ -758,10 +742,9 @@
         "type": "object",
         "properties": {
           "displays": {"type": "array", "items": {"type": "integer", "minimum": 1}},
-          "excluded": {"type": "array", "items": {"type": "integer", "minimum": 1}},
-          "capturer_pid": {"type": "integer", "minimum": 1}
+          "excluded": {"type": "array", "items": {"type": "integer", "minimum": 1}}
         },
-        "required": ["displays", "excluded", "capturer_pid"]
+        "required": ["displays", "excluded"]
       },
       "errors": ["permission_denied", "display_gone", "capture_failed"],
       "events": ["desktop.video", "desktop.ended"]
@@ -801,7 +784,7 @@
     "mic.start": {
       "platforms": ["macos", "windows"],
       "timeout_ms": 120000,
-      "description": "device is a mic.devices id; absent, or naming an input that is not there, records the system's default input. When the input device names goes while recording, mic.lost comes in place of mic.silence and no other input is taken; the session records nothing more until mic.stop. Without device the recording follows the system's default input as it changes. The result's device is the id of the input recorded, null when none is (a test input). end_silence_ms: once speech was heard, a silence this long sends mic.silence with heard true; no_speech_ms: no speech heard this long from the start sends mic.silence with heard false. Each comes at most once and leaves the session recording until mic.stop; Windows hears speech with its recognizer's voice activity detector, so only with transcribe. live_preview requests prompt partial results for an editable draft. Windows already decodes partials on a timer, macOS opts into fast reporting for this recording only.",
+      "description": "device is a mic.devices id; absent, or naming an input that is not there, records the system's default input. Without device the recording follows the system's default input as it changes. When recording cannot go on, because the input device names went or no default input is left, mic.lost comes, no other input is taken and the session records nothing more until mic.stop. The result's device is the id of the input recorded, null when none is (a test input). end_silence_ms: once speech was heard, a silence this long sends mic.silence with heard true; no_speech_ms: no speech heard this long from the start sends mic.silence with heard false. mic.silence comes only for a session that asked for one of the two, at most once, and leaves the session recording until mic.stop; Windows hears speech with its recognizer's voice activity detector, so only with transcribe. live_preview requests prompt partial results for an editable draft. Windows already decodes partials on a timer, macOS opts into fast reporting for this recording only.",
       "params": {
         "type": "object",
         "properties": {
@@ -821,10 +804,9 @@
         "properties": {
           "session": {"type": "string", "minLength": 1},
           "locale": {"type": "string"},
-          "sample_rate": {"type": "integer", "minimum": 1},
           "device": {"type": ["string", "null"]}
         },
-        "required": ["session", "locale", "sample_rate", "device"]
+        "required": ["session", "locale", "device"]
       },
       "errors": ["permission_denied", "mic_busy", "no_audio_device", "locale_unsupported", "asr_unavailable", "model_missing"],
       "events": ["mic.level", "speech.partial", "mic.silence", "mic.lost"]
@@ -841,10 +823,9 @@
         "type": "object",
         "properties": {
           "session": {"type": "string", "minLength": 1},
-          "text": {"type": "string"},
-          "duration_ms": {"type": "integer", "minimum": 0}
+          "text": {"type": "string"}
         },
-        "required": ["session", "text", "duration_ms"]
+        "required": ["session", "text"]
       },
       "errors": ["not_recording"]
     },
@@ -1042,13 +1023,12 @@
           },
           "modifiers": {"type": "array", "items": {"type": "string", "enum": ["cmd", "ctrl", "alt", "shift"]}},
           "streaming": {"type": "boolean"},
-          "action_id": {"type": "string", "minLength": 1},
           "start": {"type": "integer", "minimum": 0},
           "length": {"type": "integer", "minimum": 0}
         },
         "required": ["snapshot_id", "action"]
       },
-      "limits": {"text_bytes": 4096, "gap_ms": 250, "drag_ms": 200, "drag_steps": 8},
+      "limits": {"text_bytes": 4096, "drag_ms": 200, "drag_steps": 8},
       "result": {
         "type": "object",
         "properties": {"effect": {"type": "string", "enum": ["confirmed", "unverifiable"]}},
@@ -1180,11 +1160,9 @@
       "result": {
         "type": "object",
         "properties": {
-          "items": {"type": "array", "items": {"$ref": "#/types/clip_item"}},
-          "concealed": {"type": "boolean"},
-          "truncated": {"type": "boolean"}
+          "items": {"type": "array", "items": {"$ref": "#/types/clip_item"}}
         },
-        "required": ["items", "concealed", "truncated"]
+        "required": ["items"]
       },
       "errors": []
     },
@@ -1347,8 +1325,7 @@
           "notification": {"type": "string", "enum": ["focus", "window", "title", "value", "selection", "geometry"]},
           "element": {"$ref": "#/types/ax_element", "type": ["object", "null"]},
           "source_key": {"type": "string"},
-          "window": {"$ref": "#/types/ax_window", "type": ["object", "null"]},
-          "watch_id": {"type": "string", "minLength": 1}
+          "window": {"$ref": "#/types/ax_window", "type": ["object", "null"]}
         },
         "required": ["pid", "notification", "element"]
       }
@@ -1447,10 +1424,9 @@
           "captured_at": {"type": "number"},
           "change_ratio": {"type": "number"},
           "jpeg": {"type": "string", "contentEncoding": "base64"},
-          "downscaled": {"type": "boolean"},
           "capture_ms": {"type": "number"}
         },
-        "required": ["seq", "window_id", "width", "height", "bounds", "captured_at", "change_ratio", "jpeg", "downscaled"]
+        "required": ["seq", "window_id", "width", "height", "bounds", "captured_at", "change_ratio", "jpeg"]
       }
     },
     "desktop.video": {

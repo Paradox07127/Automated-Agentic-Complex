@@ -26,7 +26,7 @@ function trees() {
 }
 
 /** The helper's `ax_element` of TextEdit's Save button. */
-const button = { role: 'AXButton', native_role: 'AXButton', subrole: null, label: 'Save', value_length: null, window_title: 'notes.txt' };
+const button = { role: 'AXButton', subrole: null, label: 'Save', value_length: null, window_title: 'notes.txt' };
 
 function sample(over: Partial<AttentionSample> = {}): AttentionSample {
   return {

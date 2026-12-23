@@ -139,7 +139,6 @@ final class AttentionTests: XCTestCase {
         XCTAssertEqual(shown?.map { ($0["file"] ?? $0["url"] ?? $0["text"]) as? String }, ["/tmp/a b.txt", "https://example.com/x", "plain"])
         let hidden = read([["public.utf8-plain-text": "visible"], ["public.utf8-plain-text": "secret", "org.nspasteboard.ConcealedType": ""]])
         XCTAssertEqual((hidden["items"] as? [Any])?.count, 0)
-        XCTAssertEqual(hidden["concealed"] as? Bool, true)
     }
 
     /// A folder's name cannot end the string of terminal.focus' script and run as AppleScript.

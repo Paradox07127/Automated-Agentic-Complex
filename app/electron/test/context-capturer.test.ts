@@ -42,7 +42,7 @@ const TEXTEDIT_FRONT = { pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit
 /** An `ax.window_text` reply. */
 const axText = (text: string, over: Record<string, unknown> = {}) => ok({
   snapshot_id: 'snap', matched: true, text,
-  nodes: [{ id: 0, parent: -1, role: 'AXStaticText', native_role: 'AXStaticText', value: text, bounds: { x: 1, y: 2, width: 300, height: 20 } }],
+  nodes: [{ id: 0, parent: -1, role: 'AXStaticText', value: text, bounds: { x: 1, y: 2, width: 300, height: 20 } }],
   coverage: { status: 'complete', scope: 'visible_window', reasons: [], captured_nodes: 1, captured_chars: [...text].length },
   ...over,
 });
@@ -66,7 +66,7 @@ function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; bla
     'permissions.status': ok({ accessibility: 'granted', screenRecording: 'granted', microphone: 'denied', automation: 'notDetermined',
       inputMonitoring: 'denied' }),
     'ax.window_text': axText('hello'),
-    'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid, watch_id: p.watch_id }),
+    'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid }),
     'capture.window': ok({ image: { format: 'jpeg', width: 800, height: 600, data: 'SlBFRw==' }, scale: 2 }),
     'ocr.recognize': ok({ text: 'seen', languages: ['zh-Hans', 'en-US'],
       lines: [{ text: 'seen', bounds: { x: 0.1, y: 0.1, width: 0.2, height: 0.1 }, confidence: 1 }] }),
@@ -115,7 +115,7 @@ function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; bla
     /** One attention beat, then whatever it unblocked. */
     beat: async (s: AttentionSample = sample()) => { c.update(s); await settle(30); },
     /** The helper's `ax.notification` on the shared watch. */
-    notify: (data: Record<string, unknown>) => axWatch.event('ax.notification', { watch_id: 'shared', ...data }),
+    notify: (data: Record<string, unknown>) => axWatch.event('ax.notification', { ...data }),
     advance: async (ms: number) => {
       clock += ms;
       for (const t of timers.filter((x) => x.live && x.at <= clock)) {
@@ -397,7 +397,7 @@ test('automatic: while agentd\'s answer says paused the watch stops and nothing 
   const s = await running();
   s.state.user = { ...NO_ANSWER, paused: true };
   await s.beat();
-  assert.deepEqual(s.requests.at(-1), ['ax.watch', { watch_id: 'shared', pid: null, notifications: [] }]);
+  assert.deepEqual(s.requests.at(-1), ['ax.watch', { pid: null, notifications: [] }]);
   s.notify({ pid: 702, notification: 'value' });
   await s.advance(5000);
   await s.beat(sample({ front: win({ windowId: 641, title: 'other.txt' }) }));
@@ -461,7 +461,7 @@ test('automatic: a refused watch is asked again every 5 s, not on each beat, and
     assert.equal(watches(), asked);
     await s.advance(4999);
     assert.equal(watches(), asked, 'not before the wait');
-    if (asked === 3) s.helper['ax.watch'] = (p) => ok({ watching: p.pid !== null, pid: p.pid, watch_id: p.watch_id });
+    if (asked === 3) s.helper['ax.watch'] = (p) => ok({ watching: p.pid !== null, pid: p.pid });
     await s.advance(1);
   }
   assert.equal(watches(), 4);
@@ -679,32 +679,28 @@ test('selection: secure input, incognito and the blacklist refuse before reading
   }
 });
 
-/** A Store-packaged Notepad window, and `apps.running`'s answer for its process with the program file at `path`. */
+/** A Store-packaged Notepad window. */
 const NOTEPAD = { ...TEXTEDIT, title: 'a.txt', app_name: '记事本', app_id: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App' };
-const NOTEPAD_EXE = 'C:\\Program Files\\WindowsApps\\Microsoft.WindowsNotepad_11.2410.21.0_x64__8wekyb3d8bbwe\\Notepad\\Notepad.exe';
-const appsRunning = (path: string) => ok({ apps: [{ pid: NOTEPAD.pid, name: NOTEPAD.app_name, app_id: NOTEPAD.app_id, path, launched_at: 1, regular: true }] });
 
 test('selection: a packaged app excluded by its program file name is refused as computer use refuses it; one of unknown program file is not read', async () => {
   const read = { kind: 'read', read: { source: 'selection', text: 'hello', truncated: false } };
   const excluded = { kind: 'refused', message: '当前窗口位于排除名单内，未读取内容' };
   const unknown = { kind: 'refused', message: '无法确认该浏览器窗口是否为无痕模式，未读取内容' };
-  for (const [mode, bundles, apps, decision] of [
-    ['deny', ['notepad.exe'], appsRunning(NOTEPAD_EXE), excluded],
-    ['allow', ['notepad.exe'], appsRunning(NOTEPAD_EXE), excluded],
-    ['deny', ['wordpad.exe'], appsRunning(NOTEPAD_EXE), read],
-    ['deny', [], appsRunning(NOTEPAD_EXE), read],
-    ['deny', ['notepad.exe'], err('unsupported'), unknown],
-    ['deny', [], ok({ apps: [] }), unknown],
-    ['deny', [], appsRunning('C:\\Program Files\\WindowsApps\\Microsoft.WindowsNotepad\\Notepad'), unknown],
+  for (const [mode, bundles, exe, decision] of [
+    ['deny', ['notepad.exe'], 'Notepad.exe', excluded],
+    ['allow', ['notepad.exe'], 'Notepad.exe', excluded],
+    ['deny', ['wordpad.exe'], 'Notepad.exe', read],
+    ['deny', ['notepad.exe'], null, unknown],
   ] as const) {
+    const notepad = { ...NOTEPAD, exe };
     // Allow mode reads the window by its app name, which the allow list holds.
     const blacklist = parseBlacklist({ mode, bundle_ids: bundles, allow: { app_names: [NOTEPAD.app_name] } });
-    const s = setup({ blacklist, helper: { 'windows.list': list(NOTEPAD), 'ax.selected_text': ok({ text: 'hello' }), 'apps.running': apps,
-      'attention.sample': ok({ ts: 0, locked: false, secure_input: false, focus_clear: true, front: { pid: NOTEPAD.pid, name: NOTEPAD.app_name, app_id: NOTEPAD.app_id, window: NOTEPAD } }) } });
-    const beat = sample({ front: win({ app: NOTEPAD.app_name, bundleId: NOTEPAD.app_id, pid: NOTEPAD.pid, windowId: NOTEPAD.window_id, title: NOTEPAD.title }), frontIncognito: null });
+    const s = setup({ blacklist, helper: { 'windows.list': list(notepad), 'ax.selected_text': ok({ text: 'hello' }),
+      'attention.sample': ok({ ts: 0, locked: false, secure_input: false, focus_clear: true, front: { pid: NOTEPAD.pid, name: NOTEPAD.app_name, app_id: NOTEPAD.app_id, exe, window: notepad } }) } });
+    const beat = sample({ front: win({ app: NOTEPAD.app_name, bundleId: NOTEPAD.app_id, exe, pid: NOTEPAD.pid, windowId: NOTEPAD.window_id, title: NOTEPAD.title }), frontIncognito: null });
     const answer = s.c.readSelection();
     for (let i = 0; i < 3; i++) await s.beat(beat);
-    const at = `${mode} ${JSON.stringify(bundles)} ${JSON.stringify(apps)}`;
+    const at = `${mode} ${JSON.stringify(bundles)} ${exe}`;
     assert.deepEqual((await answer).decision, decision, at);
     assert.equal(s.ops().includes('ax.selected_text'), decision === read, at);
   }

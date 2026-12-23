@@ -176,7 +176,7 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, known
   for (const [i, w] of windows.entries()) {
     const focused = w.windowId === front?.windowId && w.pid === front.pid;
     const gate = readGate({ window: { windowId: w.windowId, pid: w.pid, app: w.appName, title: w.title,
-      bundleId: w.appId, urlHost: focused ? tab.host : null }, secureInput: false,
+      bundleId: w.appId, exe: w.exe, urlHost: focused ? tab.host : null }, secureInput: false,
       incognito: focused ? tab.incognito : mayBePrivate(w.appId) ? null : false },
     { purpose: 'live', rules, ownPids: own, screenOff: false, paused: false, redact: false });
     if (gate.refusal || (!w.appId && !w.appName)) {

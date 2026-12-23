@@ -57,7 +57,7 @@ function setup(o: { sharedVoice?: () => SharedVoicePress | null; name?: string; 
     'permissions.status': ok({ microphone: 'granted' }),
     'speech.model': ok({ state: 'ready', bytes: null, source: 'apple' }),
     'speech.fetch': (p) => ok({ session: p.session }),
-    'mic.start': (p) => ok({ session: p.session, locale: 'zh-CN', sample_rate: 48000 }),
+    'mic.start': (p) => ok({ session: p.session, locale: 'zh-CN' }),
     'mic.stop': (p) => ok({ session: p.session, text: '  明天 下午\n三点 开会 ', duration_ms: 900 }),
     ...o.helper,
   };
@@ -249,6 +249,17 @@ test('a hold sends the window in front at its press, though another came to the 
   assert.deepEqual([said.text, said.look_window], ['明天下午三点开会', { window_id: 77, pid: 501 }]);
 });
 
+test('按一下说话: a voice too quiet for the helper\'s level still sends the words it recognised', async () => {
+  const s = setup();
+  await s.up();
+  s.ptt.tap();
+  await s.advance(1400);
+  const { session } = s.requests.find(([op]) => op === 'mic.start')![1];
+  await s.event('speech.partial', { session, text: '明天下午' });
+  await s.event('mic.silence', { session, heard: false });
+  assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 1);
+});
+
 test('按一下说话: a tap records at once, holds Esc, and silence after speech sends it', async () => {
   const s = setup({ name: 'right_option' });
   await s.up();
@@ -263,7 +274,7 @@ test('按一下说话: a tap records at once, holds Esc, and silence after speec
   assert.deepEqual([s.escape.calls, s.ptt.held, s.last()], [['hold', 'release'], false, { phase: 'sent', partial: '明天下午三点开会' }]);
 });
 
-const hint = (key: 'tooShort' | 'nothingHeard' | 'notSent' | 'micLost' | 'micSilent' | 'unavailable' | 'busy' | 'stopped') =>
+const hint = (key: 'tooShort' | 'nothingHeard' | 'notSent' | 'micLost' | 'unavailable' | 'busy' | 'stopped') =>
   i18n.t(`appCommon:pushToTalk.hint.${key}`);
 
 test('a recording ended by anything but the user\'s release closes the microphone at once and sends nothing', async () => {
@@ -272,8 +283,7 @@ test('a recording ended by anything but the user\'s release closes the microphon
   const ends: [string, (keyof typeof start)[], (s: S, session: unknown) => unknown, string | null][] = [
     ['Esc', ['tap'], (s) => s.escape.pressed!(), null],
     ['no speech', ['tap'], (s, session) => s.event('mic.silence', { session, heard: false }), hint('nothingHeard')],
-    ['microphone gone', ['hold', 'tap'], (s, session) => s.event('mic.lost', { session }), hint('micLost')],
-    ['microphone silent', ['hold', 'talk'], (s, session) => s.event('mic.silence', { session, heard: true }), hint('micSilent')],
+    ['microphone gone', ['hold', 'talk', 'tap'], (s, session) => s.event('mic.lost', { session }), hint('micLost')],
     ['voice off', ['hold', 'talk', 'tap'], (s) => s.ptt.agentd(false), null],
   ];
   for (const [why, ways, end, shown] of ends) {
@@ -312,7 +322,7 @@ test('a release while the microphone starts stops it once it runs; a press again
   await s.up();
   await s.hold(500);
   assert.ok(!s.ops().includes('mic.stop'));
-  started.resolve(ok({ session: 's', locale: 'zh-CN', sample_rate: 48000 }));
+  started.resolve(ok({ session: 's', locale: 'zh-CN' }));
   await s.settle(20);
   assert.ok(s.ops().includes('mic.stop'), 'stopped as soon as it started');
   assert.equal(s.posts.at(-1)![0], 'POST /say');
@@ -322,7 +332,7 @@ test('a release while the microphone starts stops it once it runs; a press again
   await again.up();
   await again.hold(300);
   await again.event('ptt.down');
-  started.resolve(ok({ session: 's', locale: 'zh-CN', sample_rate: 48000 }));
+  started.resolve(ok({ session: 's', locale: 'zh-CN' }));
   await again.settle(20);
   assert.ok(!again.ops().includes('mic.stop'), 'held again');
   assert.equal(again.last()?.phase, 'listening');
@@ -419,7 +429,7 @@ test('a press whose page closes, loads again or crashes ends as cancelled: the m
       if (way === 'talk') s.ptt.talk('start', page);
       await s.advance(900);
       page.emit(name, ...args);
-      opening.resolve(ok({ session: 'ptt-1', locale: 'zh-CN', sample_rate: 48000 }));
+      opening.resolve(ok({ session: 'ptt-1', locale: 'zh-CN' }));
       await s.settle(20);
       assert.deepEqual([s.micOpen.size, s.ptt.held], [0, false], at);
       if (heard) assert.deepEqual(await answered(heard), { why: hint('stopped') }, at);

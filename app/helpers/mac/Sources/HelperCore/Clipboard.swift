@@ -19,7 +19,7 @@ enum Clipboard {
     static func read(_ pasteboard: NSPasteboard, _ params: [String: Any]) -> [String: Any] {
         let all = pasteboard.pasteboardItems ?? []
         if all.contains(where: { !skippedTypes.isDisjoint(with: $0.types.map(\.rawValue)) }) {
-            return ["items": [Any](), "concealed": true, "truncated": false]
+            return ["items": [Any]()]
         }
         let limit = flag(params, "first_only") ? 1 : Int.max
         let items: [[String: Any]] = all.prefix(limit).map { item in
@@ -35,6 +35,6 @@ enum Clipboard {
             }
             return entry
         }
-        return ["items": items, "concealed": false, "truncated": false]
+        return ["items": items]
     }
 }

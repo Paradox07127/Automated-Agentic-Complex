@@ -528,7 +528,7 @@ double grid_change(const Grid& now, const Grid& before) {
 
 // Lower qualities, then half the size each time, until it fits kImageBytes; false below a long side of 160.
 bool stream_jpeg(IWICImagingFactory* factory, const Pixels& sized, float quality, std::vector<BYTE>& bytes,
-                 UINT& width, UINT& height, bool& downscaled) {
+                 UINT& width, UINT& height) {
     struct Step {
         UINT side;
         float quality;
@@ -540,21 +540,20 @@ bool stream_jpeg(IWICImagingFactory* factory, const Pixels& sized, float quality
     }
     for (UINT side = long_side / 2; side >= 160; side /= 2) steps.push_back({side, std::min(quality, 0.3f)});
     ComPtr<IWICBitmap> source;
-    for (size_t k = 0; k < steps.size(); ++k) {
+    for (const Step& step : steps) {
         Pixels smaller;
         const Pixels* pixels = &sized;
-        if (steps[k].side != long_side) {
+        if (step.side != long_side) {
             UINT w = sized.width, h = sized.height;
-            fit_side(w, h, steps[k].side);
+            fit_side(w, h, step.side);
             if (!source && !bitmap_of(factory, sized, &source)) return false;
             if (!fit(factory, source.Get(), w, h, smaller)) return false;
             pixels = &smaller;
         }
-        if (!encode(factory, *pixels, true, bytes, steps[k].quality)) return false;
+        if (!encode(factory, *pixels, true, bytes, step.quality)) return false;
         if (bytes.size() <= kImageBytes) {
             width = pixels->width;
             height = pixels->height;
-            downscaled = k > 0;
             return true;
         }
     }
@@ -736,7 +735,6 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
                 bool seen = window_seen(s->hwnd, before, before_pid);
                 std::vector<BYTE> bytes;
                 UINT encoded_width = width, encoded_height = height;
-                bool downscaled = false;
                 if (s->video && (!encoder.encode(sized.data.data(), width, height, s->quality, s->stop, bytes)
                     || bytes.size() > kImageBytes)) return stream_ended(s, "failed");
                 RECT bounds{};
@@ -750,7 +748,7 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
                     bounds.right - bounds.left != before.right - before.left ||
                     bounds.bottom - bounds.top != before.bottom - before.top) {
                     sent_any = false;
-                } else if (s->video || stream_jpeg(factory.Get(), sized, s->quality, bytes, encoded_width, encoded_height, downscaled)) {
+                } else if (s->video || stream_jpeg(factory.Get(), sized, s->quality, bytes, encoded_width, encoded_height)) {
                     json::Value data = json::object({
                         {"seq", json::integer(++g_stream_seq)},
                         {"window_id", win32::handle_id(s->hwnd)},
@@ -763,7 +761,6 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
                         {"change_ratio", json::number(change)},
                     });
                     data.set(s->video ? "avc" : "jpeg", json::str(base64(bytes)));
-                    if (!s->video) data.set("downscaled", json::boolean(downscaled));
                     send_event(s->video ? "stream.video" : "stream.frame", std::move(data), s->live);
                     sent_any = true;
                     last_grid = std::move(grid);
@@ -801,10 +798,9 @@ Outcome capture_window(const json::Value& params) {
         !encode(factory.Get(), sized, jpeg, bytes)) {
         return failure("capture_failed", "the frame could not be scaled or encoded");
     }
-    const json::Value* max_bytes = params.get("max_bytes");
-    if (static_cast<int64_t>(bytes.size()) > (max_bytes ? max_bytes->i : static_cast<int64_t>(kImageBytes))) {
+    if (bytes.size() > kImageBytes) {
         return failure("too_large", "the encoded image has " + std::to_string(bytes.size()) + " bytes, over " +
-                                        (max_bytes ? "max_bytes" : "the default max_bytes"));
+                                        std::to_string(kImageBytes));
     }
     json::Value image = json::object({
         {"format", json::str(jpeg ? "jpeg" : "png")},
@@ -874,7 +870,6 @@ Outcome stream_start(const json::Value& params) {
     }
     Outcome out = success(json::object({
         {"window_id", win32::handle_id(hwnd)},
-        {"capturer_pid", json::integer(GetCurrentProcessId())},
         {"replaced", json::boolean(old != nullptr)},
     }));
     // Under the session lock, right after the answer.

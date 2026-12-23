@@ -171,7 +171,7 @@ final class SessionTests: XCTestCase {
             "desktop.start": Handler(committing: { _, request in
                 Thread.sleep(forTimeInterval: 0.2)
                 recorded.add("start")
-                return request.commit() ? .success(["displays": [1], "excluded": [], "capturer_pid": 1]) : .cancelled
+                return request.commit() ? .success(["displays": [1], "excluded": []]) : .cancelled
             }, answered: { _ in recorded.add("start answered") }, queue: start.queue),
             "desktop.stop": Handler(run: { _ in
                 recorded.add("stop")

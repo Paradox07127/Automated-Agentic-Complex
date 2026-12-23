@@ -20,8 +20,6 @@
 
 namespace {
 
-constexpr const char* kHelperVersion = "0.1.0";
-
 HANDLE g_stdout = nullptr;
 // Held while writing to stdout and while using g_running and g_ready: one answer each, none after the shutdown's.
 std::mutex g_lock;
@@ -69,21 +67,6 @@ void answer(int64_t id, const Outcome& out) {
     ExitProcess(2);
 }
 
-std::string os_version() {
-    using RtlGetVersionFn = LONG(WINAPI*)(PRTL_OSVERSIONINFOW);
-    RTL_OSVERSIONINFOW info{};
-    info.dwOSVersionInfoSize = sizeof info;
-    auto get = reinterpret_cast<RtlGetVersionFn>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"));
-    get(&info);
-    return (info.dwBuildNumber >= 22000 ? "Windows 11 " : "Windows 10 ") + std::to_string(info.dwBuildNumber);
-}
-
-std::string arch() {
-    USHORT process = 0, native = 0;
-    IsWow64Process2(GetCurrentProcess(), &process, &native);
-    return native == IMAGE_FILE_MACHINE_ARM64 ? "arm64" : "x64";
-}
-
 // Callers hold g_lock.
 void hello(int64_t id, const json::Value& params) {
     int64_t asked = params.get("protocol")->i;
@@ -102,9 +85,6 @@ void hello(int64_t id, const json::Value& params) {
     json::Value result = json::object({
         {"protocol", json::integer(c12_generated::protocol_version)},
         {"platform", json::str("windows")},
-        {"helper_version", json::str(kHelperVersion)},
-        {"os_version", json::str(os_version())},
-        {"arch", json::str(arch())},
         {"pid", json::integer(GetCurrentProcessId())},
         {"ops", std::move(ops)},
     });

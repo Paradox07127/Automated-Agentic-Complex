@@ -79,9 +79,6 @@ enum Capture {
         guard let encoded = encode(image, jpeg: jpeg, maxLongSide: JSON.int(params["max_long_side"])) else {
             throw .failure(code: "capture_failed", message: "the image could not be encoded")
         }
-        if let most = JSON.int(params["max_bytes"]), encoded.data.count > most {
-            throw .failure(code: "too_large", message: "the encoded image has \(encoded.data.count) bytes, over max_bytes")
-        }
         return .success(["image": encoded.json(jpeg ? "jpeg" : "png"), "scale": scale])
     }
 
