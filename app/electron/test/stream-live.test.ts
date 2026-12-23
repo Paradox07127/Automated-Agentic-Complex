@@ -610,6 +610,32 @@ test('a machine with no video encoder streams the window as JPEG frames, also wh
   }
 });
 
+test('a pause between a video start and its no-encoder answer, or its failing before a frame, starts no JPEG stream', async () => {
+  for (const code of ['no_encoder', 'ended']) {
+    const { h, stream } = harness({ state: { ...ON, video: true }, frames: { share: () => () => {},
+      windowVideo: () => ({ image: async () => ({ data: 'DECODED', width: 4, height: 3, at: 0, change: 1 }), close: () => {} }) } });
+    const answer = Promise.withResolvers<FakeAnswer>();
+    h.answers['stream.start'] = (() => answer.promise) as unknown as () => FakeAnswer;
+    stream.helper(true);
+    stream.agentd(true);
+    await settle(5);
+    stream.sampled(sample(640));
+    await settle(5);
+    // Observation pauses; the next sample, which would stop the stream, has not come yet.
+    h.paused = true;
+    answer.resolve(code === 'no_encoder' ? { ok: false, error: { code, message: 'none' } }
+      : { ok: true, result: { window_id: 640, capturer_pid: 99, replaced: false } });
+    await settle(5);
+    if (code === 'ended') stream.event('stream.ended', { window_id: 640, reason: 'failed' });
+    await settle(5);
+    assert.equal(h.calls.filter(([op]) => op === 'stream.start').length, 1, code);
+    stream.event('stream.frame', frame(640));
+    await settle(5);
+    assert.equal(h.frames.length, 0, code);
+    stream.agentd(false);
+  }
+});
+
 test('losing the helper retires a grant even if the supervisor restarts immediately', async () => {
   const { h, stream } = await streaming();
   assert.equal(stream.ownCaptureRecent(), true);

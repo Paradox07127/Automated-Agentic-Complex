@@ -31,6 +31,9 @@ function fakeHelper(answers: Record<string, FakeAnswer>) {
   };
 }
 
+/** config.json's `plugins` with 屏幕识读 on. */
+const READING = { screen_reading: true };
+
 function fakeDesktop() {
   const calls: string[] = [];
   return {
@@ -154,7 +157,7 @@ test('dragRelease: with Option down, the layer-0 window under the release point,
     'windows.at_point': { ok: true, result: { window: { window_id: 7, pid: 42, bounds: {}, layer: 0, alpha: 1, title: 'Doc', app_name: 'Pages', app_id: 'com.apple.Pages' } } },
   });
   const desktop = fakeDesktop();
-  const ports = { helper, settings: () => ({ share_window_text: true }), helperY: appKitY, mainHeight: () => 1000, desktop: () => desktop };
+  const ports = { helper, settings: () => ({ share_window_text: true, plugins: READING }), helperY: appKitY, mainHeight: () => 1000, desktop: () => desktop };
   await dragRelease(ports, { x: 300, y: 200 }, [11, 12]);
   assert.deepEqual(helper.asked, [{ op: 'input.modifiers', params: undefined },
     { op: 'windows.at_point', params: { point: { x: 300, y: 800 }, exclude_pids: [11, 12], layer0_only: true, include_titles: true } }]);
@@ -179,7 +182,7 @@ test('dragRelease: with text sharing off or level status no window is asked for,
     assert.ok(!off.asked.some((a) => a.params?.include_titles === true), JSON.stringify(settings));
     assert.deepEqual(off.calls, ['notice 未开启窗口文本读取，可在「功能 › 屏幕感知」中启用']);
   }
-  const on = await run({ share_window_text: true });
+  const on = await run({ share_window_text: true, plugins: READING });
   assert.equal(on.asked[1]!.params!.include_titles, true);
   assert.deepEqual(on.calls, ['quickInput {"kind":"window","windowId":7,"pid":42,"title":"Secret plan","app":"Pages","bundleId":"com.apple.Pages"}']);
 });
@@ -201,10 +204,10 @@ test('dragRelease: no Option asks for no window; text sharing off or level statu
     await dragRelease(s.ports, { x: 1, y: 1 }, []);
     assert.deepEqual(s.desktop.calls, ['notice 未开启窗口文本读取，可在「功能 › 屏幕感知」中启用']);
   }
-  const none = up(true, null, { share_window_text: true });
+  const none = up(true, null, { share_window_text: true, plugins: READING });
   await dragRelease(none.ports, { x: 1, y: 1 }, []);
   assert.deepEqual(none.desktop.calls, ['notice 当前位置没有可读取的窗口']);
-  const untitled = up(true, window, { share_window_text: true });
+  const untitled = up(true, window, { share_window_text: true, plugins: READING });
   await dragRelease(untitled.ports, { x: 1, y: 1 }, []);
   assert.deepEqual(untitled.desktop.calls, ['quickInput {"kind":"window","windowId":1,"pid":2,"title":null,"app":null,"bundleId":null}']);
   const failed = fakeHelper({ 'input.modifiers': { ok: false, error: { code: 'helper_exited', message: 'gone' } } });
@@ -213,4 +216,16 @@ test('dragRelease: no Option asks for no window; text sharing off or level statu
     desktop: () => quiet }, { x: 1, y: 1 }, []);
   assert.deepEqual(failed.asked.map((a) => a.op), ['input.modifiers']);
   assert.deepEqual(quiet.calls, []);
+});
+
+test('dragRelease: with 屏幕识读 off or unset no window is asked for, so no title is read, and the notice says it is off', async () => {
+  for (const plugins of [undefined, {}, { screen_reading: false, computer_use: true }]) {
+    const helper = fakeHelper({ 'input.modifiers': { ok: true, result: { alt: true, shift: false, control: false, meta: false } },
+      'windows.at_point': { ok: true, result: { window: { window_id: 7, pid: 42, bounds: {}, layer: 0, alpha: 1, title: 'Secret plan' } } } });
+    const desktop = fakeDesktop();
+    await dragRelease({ helper, settings: () => ({ share_window_text: true, plugins }), helperY: appKitY, mainHeight: () => 900,
+      desktop: () => desktop }, { x: 1, y: 1 }, []);
+    assert.deepEqual(helper.asked.map((a) => a.op), ['input.modifiers'], JSON.stringify(plugins));
+    assert.deepEqual(desktop.calls, ['notice 「屏幕识读」与「电脑操作」均未开启：请在「功能」页开启其中至少一项'], JSON.stringify(plugins));
+  }
 });

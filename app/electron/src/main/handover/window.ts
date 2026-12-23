@@ -2,7 +2,10 @@
 // window attached, or a notice says why not. Option is read through `input.modifiers`, the window through `windows.at_point`.
 import type { HelperY } from '../../common/attention.ts';
 import { pointWindow, type WindowCommand, windowHandover } from '../../common/handover.ts';
+import { i18n } from '../../common/i18n.ts';
+import { isObject } from '../../common/json.ts';
 import type { Point } from '../../common/placement.ts';
+import { DEFAULT_PLUGINS } from '../../common/plugins.ts';
 import { allowsRequest, contextPolicy } from '../../common/screen-context.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
 
@@ -22,6 +25,13 @@ export interface WindowPorts {
 export async function dragRelease(o: WindowPorts, at: Point, excludedPids: readonly number[]): Promise<void> {
   const modifiers = await o.helper.request('input.modifiers');
   const optionDown = modifiers.ok && modifiers.result.alt === true;
+  // agentd refuses a request with a window attached while 屏幕识读 is off: no title is read for one.
+  const plugins = o.settings().plugins;
+  const reading = isObject(plugins) && typeof plugins.screen_reading === 'boolean' ? plugins.screen_reading : DEFAULT_PLUGINS.screen_reading;
+  if (optionDown && allowsRequest(contextPolicy(o.settings()), 'text') && !reading) {
+    o.desktop()?.notice(i18n.t('appMain:controlError.readOff'));
+    return;
+  }
   let window = null;
   // Consent before the read: with window text off no other app's title is asked for.
   if (optionDown && allowsRequest(contextPolicy(o.settings()), 'text')) {

@@ -800,9 +800,17 @@ export class LiveStream {
    *  agentd has of the view stays, as no frame of the failed stream reached it. */
   private asJpeg(target: Target): Promise<void> {
     this.video = false;
-    target.stopped = false;
     this.decoder?.close();
     this.decoder = null;
+    if (target !== this.target) return Promise.resolve();
+    // A pause, a lock or another front window since the video start reaches sync() only with the next sample.
+    const front = this.front();
+    if (!this.allowed() || front?.pid !== target.pid || front.windowId !== target.windowId) {
+      this.stopStream();
+      this.sync();
+      return Promise.resolve();
+    }
+    target.stopped = false;
     return this.openStream(target);
   }
 

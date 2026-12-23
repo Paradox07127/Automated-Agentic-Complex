@@ -213,6 +213,8 @@ async function motionMasks(p: Ports): Promise<Rect[]> {
 
 /** The longer side of a picture for the body model, which reads the person at 288 px. */
 const MOTION_SIDE = 640;
+/** The most pictures read for one while what the masks hide keeps moving. */
+const MOTION_READS = 5;
 
 const WINDOW_SOURCE = /^window:(\d+)(?::|$)/;
 
@@ -412,7 +414,7 @@ export class FrameHub {
   }
 
   async startMotion(stream: string, id: string) {
-    if (this.p.paused()) throw new Error('paused');
+    if (this.p.paused() || this.p.front()?.locked || this.p.front()?.asleep) throw new Error('paused');
     const ticket = { id, stream, at: 0, time: 0, tile: null as SourceTile | null };
     this.motion = ticket;
     try {
@@ -462,18 +464,22 @@ export class FrameHub {
     if (this.p.paused()) throw new Error('paused');
     // Another consumer that came or went while the track was opening has it opened again; that one's failure is its own.
     await this.opening.catch(() => {});
-    let masks = ticket.tile ? await motionMasks(this.p) : [];
-    for (;;) {
+    const tile = ticket.tile?.bounds;
+    const shown = async () => tile ? (await motionMasks(this.p)).filter(r => overlaps(r, tile)) : [];
+    let masks = await shown();
+    for (let read = 1; ; read++) {
       if (ticket !== this.motion) throw new Error('stream_ended');
-      const picture = await this.p.reader.motion({ ...request, masks, bounds: ticket.tile?.bounds ?? null });
+      if (this.p.paused()) throw new Error('paused');
+      const picture = await this.p.reader.motion({ ...request, masks, bounds: tile ?? null });
       if (ticket !== this.motion || this.p.paused()) throw new Error('stream_ended');
-      if (!ticket.tile) return picture;
-      // What the masks hide may have moved before the frame was taken: a picture drawn under masks no longer in force is dropped.
-      const now = await motionMasks(this.p);
+      if (!tile) return picture;
+      // What the masks hide may have moved before the frame was taken: a picture is kept only when its masks covered it
+      // both before and after; else the next is drawn under the masks of now, and from the third on under all seen.
+      const now = await shown();
       if (ticket !== this.motion || this.p.paused()) throw new Error('stream_ended');
-      if (JSON.stringify(now) === JSON.stringify(masks)) return picture;
-      if (request.again) throw new Error('capture_failed');
-      masks = now;
+      if (now.every(r => masks.reduce((rest, m) => rest.flatMap(x => minus(x, m)), [r]).length === 0)) return picture;
+      if (request.again || read === MOTION_READS) throw new Error('capture_failed');
+      masks = read === 1 ? now : [...masks, ...now];
     }
   }
 

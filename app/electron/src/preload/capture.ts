@@ -8,12 +8,12 @@ import { coverFor, desktopLayout, extent, MEDIA_REPLY, MEDIA_REQUEST, noteCover,
 interface Feed {
   fps: number;
   open(): boolean;
-  /** Null while there is no picture to draw. A pushed picture carries its capture time. */
-  picture(): { source: CanvasImageSource; width: number; height: number; at?: number } | null;
+  /** Null while there is no picture to draw. */
+  picture(): { source: CanvasImageSource; width: number; height: number; at: number } | null;
   close(): void;
   push?(frame: VideoPicture | null): Promise<void>;
-  /** A pushed feed: when its picture was captured, or when it opened before the first. */
-  captured?(): number;
+  /** When its picture was captured; a pushed feed's, when it opened before the first. */
+  captured(): number;
 }
 const video = new VideoTrack();
 let sharing: number | null = null;
@@ -32,6 +32,8 @@ function open(id: string, fps: number): Promise<MediaStream> {
 
 /** The number of the latest `sources` request; a track opened for an earlier one, which the shell gave up waiting for, is stopped. */
 let asked = 0;
+/** How much older than now a display track's picture is read as: three frames, and at least this. */
+const TRACK_LAG_MS = 100;
 async function sources(ids: string[], fps: number, owner: number | null, motion: string | null): Promise<void> {
   const mine = ++asked;
   if (sharing !== owner) {
@@ -63,9 +65,11 @@ async function sources(ids: string[], fps: number, owner: number | null, motion:
       await video.play();
       if (!video.videoWidth || !stream.active) throw new Error('no_frames');
       if (mine !== asked) throw new Error('stream_ended');
-      feeds.set(id, { fps, open: () => stream.active,
+      // The <video> shows a frame some time after it was captured, and does not say when: read it as that much older.
+      const captured = () => Date.now() - Math.max(TRACK_LAG_MS, 3000 / fps);
+      feeds.set(id, { fps, open: () => stream.active, captured,
         picture: () => !stream.active || stream.getVideoTracks()[0]?.muted || video.readyState < 2 ? null
-          : { source: video, width: video.videoWidth, height: video.videoHeight },
+          : { source: video, width: video.videoWidth, height: video.videoHeight, at: captured() },
         close: () => {
           stream.getTracks().forEach(t => t.stop());
           video.srcObject = null;
@@ -184,14 +188,13 @@ async function draw(request: RenderRequest | VideoPicture): Promise<Picture | nu
     if (!picture) throw new Error('no_frames');
     return picture;
   });
-  const now = Date.now(), oldest = Math.min(now, ...[...feeds.values()].map(f => f.captured?.() ?? now));
+  const now = Date.now(), oldest = Math.min(now, ...[...feeds.values()].map(f => f.captured()));
   const history = noteCover(covers.get(purpose) ?? [], masks, allowed, now, oldest);
   covers.set(purpose, history);
-  // A pushed picture taken before the masks moved may show what they now hide: it keeps the old masks too. A control read
-  // has no masks of its own: it keeps those of the desktop when they moved since, and never adds to the desktop's history.
-  const times = pictures.map(p => p.at), own = coverFor(history, times, now), desktopHistory = covers.get('desktop') ?? [];
-  const under = purpose === 'control' && (desktopHistory.at(-1)?.since ?? -Infinity) > own.at
-    ? coverFor(desktopHistory, times, now) : { masks: [], allowed: [] };
+  // A picture taken before the masks moved may show what they now hide: it keeps the old masks too. A control read
+  // has no masks of its own: it keeps every one of the desktop's in force since the picture, and never adds to the desktop's history.
+  const times = pictures.map(p => p.at), own = coverFor(history, times, now);
+  const under = purpose === 'control' ? coverFor(covers.get('desktop') ?? [], times, now) : { masks: [], allowed: [] };
   const at = own.at, hidden = [...own.masks, ...under.masks], shown = [...own.allowed, ...under.allowed];
   const bounds = tiles.map(t => t.bounds);
   const area = crop ?? extent(bounds);
