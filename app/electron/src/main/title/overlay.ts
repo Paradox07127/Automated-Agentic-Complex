@@ -1,7 +1,6 @@
-// 雷霆大字: the new character's name in big white text over the middle of the screen she stands on while a character switch
-// runs, in the game's white big area-title layout, from the switch's start until the avatar shows her: shown at least TITLE_MIN_MS,
-// gone TITLE_MAX_MS after it opened at the latest. `stack.html#/title` shows it in a transparent overlay that clicks pass through and that never
-// activates the app; the page has no bridge, its name and English name come in its URL. Frames are in the placement space.
+// 雷霆大字: the new character's name in the game's white big area-title layout over the screen she stands on, from a character
+// switch's start until the avatar shows her. `stack.html#/title` shows it in a transparent overlay; the page has no bridge, its
+// name and English name come in its URL. Frames are in the placement space.
 import type { BrowserWindow, Rectangle } from 'electron';
 import { characterEntry } from '../../common/character.ts';
 import type { Rect, ScreenInfo } from '../../common/placement.ts';
@@ -24,7 +23,7 @@ export interface TitleOverlayOptions {
 }
 
 /** The least time the title stays once it has shown, so a quick switch does not flash it. */
-export const TITLE_MIN_MS = 1200;
+const TITLE_MIN_MS = 1200;
 /** The most time the title stays from opening, so a page that never loads or a switch that hangs does not keep it up. */
 export const TITLE_MAX_MS = 12000;
 

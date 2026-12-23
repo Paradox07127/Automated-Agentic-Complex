@@ -6,7 +6,7 @@ export interface DictationPorts {
   request: HelperPort['request'];
   locale(): Promise<string>;
   device(): string;
-  missing(locale: string, model: Record<string, unknown>): void;
+  missing(locale: string, model: { bytes: number | null; source: string }): void;
 }
 
 interface Take {

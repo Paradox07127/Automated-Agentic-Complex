@@ -1,21 +1,14 @@
-// The main process's half of C12 (protocol/C12-platform-helper): NDJSON requests to the platform helper, their answers
-// and the helper's events, the per-op timeouts with `cancel`, and the checks that make the helper count as broken.
+// The main process's half of C12 (protocol/C12-platform-helper): NDJSON requests to the platform helper, their answers and
+// timeouts, and the helper's events.
 import spec from '../../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
-import { isObject } from '../../common/json.ts';
+import { isObject, parseJson } from '../../common/json.ts';
 import type { HelperAnswer, HelperError, HelperFailure } from '../../common/push-to-talk.ts';
 import { isHelperResult, type HelperOp } from './ops.generated.ts';
 
 export const PROTOCOL = spec.protocol;
 export const MAX_LINE_BYTES = spec.max_line_bytes;
 
-export interface HelperEvent { event: string; seq: number; data: Record<string, unknown> }
-
-const OPS = spec.ops as Record<string, { timeout_ms: number }>;
-
-/** The op's `timeout_ms` of ops.json; ops this build does not know get the longest session op's. */
-export function timeoutMs(op: string): number {
-  return OPS[op]?.timeout_ms ?? OPS.hello!.timeout_ms;
-}
+export interface HelperEvent { event: string; data: Record<string, unknown> }
 
 /** The main process's own errors, which never come from the helper. */
 export function localError(code: 'helper_exited' | 'helper_timeout' | 'protocol_error', message: string): HelperFailure {
@@ -41,8 +34,6 @@ export interface ConnectionOptions {
 export class HelperConnection {
   private readonly options: ConnectionOptions;
   private lastId = 0;
-  /** The last event's seq; the helper counts from 1. */
-  private lastSeq = 0;
   private readonly pending = new Map<number, { op: string; resolve: (r: Reply) => void; timer: ReturnType<typeof setTimeout> }>();
   /** Requests that timed out or were given up; their late answers are dropped. */
   private readonly abandoned = new Set<number>();
@@ -62,10 +53,6 @@ export class HelperConnection {
     this.events = new Set(events);
   }
 
-  get inFlight(): number {
-    return this.pending.size;
-  }
-
   /** `signal`'s abort sends `cancel` for this request; the request still settles with the helper's own answer to it. */
   request<K extends HelperOp>(op: K, params: Record<string, unknown> = {}, signal?: AbortSignal): Promise<HelperAnswer<K>> {
     if (this.broken) return Promise.resolve(localError('helper_exited', 'the helper is not running'));
@@ -77,7 +64,7 @@ export class HelperConnection {
     }
     // answer() lets through only a result that fits op's.
     return new Promise<Reply>((resolve) => {
-      const timer = setTimeout(() => this.timedOut(id), timeoutMs(op) * (op === 'hello' ? 1 : this.options.timeScale ?? 1));
+      const timer = setTimeout(() => this.timedOut(id), spec.ops[op].timeout_ms * (op === 'hello' ? 1 : this.options.timeScale ?? 1));
       const cancel = () => void this.request('cancel', { target: id });
       signal?.addEventListener('abort', cancel, { once: true });
       this.pending.set(id, { op, timer, resolve: (r) => {
@@ -118,22 +105,14 @@ export class HelperConnection {
   }
 
   private line(line: string): void {
-    if (line.trim() === '') return;
-    let message: unknown;
-    try {
-      message = JSON.parse(line);
-    } catch {
-      return this.fail('a line is not JSON');
-    }
+    const message = parseJson(line);
     if (!isObject(message) || message.v !== PROTOCOL) return this.fail(`a message has no "v": ${PROTOCOL}`);
-    if ('ok' in message && !('event' in message) && !('op' in message)) return this.answer(message);
-    if ('event' in message && !('ok' in message) && !('op' in message)) {
-      const { event, seq, data } = message;
+    if ('ok' in message) return this.answer(message);
+    if ('event' in message) {
+      const { event, data } = message;
       if (typeof event !== 'string' || !this.events.has(event)) return this.fail('an event that hello did not list');
-      if (!Number.isInteger(seq) || !isObject(data)) return this.fail('an event without seq or data');
-      if ((seq as number) <= this.lastSeq) return this.fail('an event whose seq does not increase');
-      this.lastSeq = seq as number;
-      this.options.onEvent?.({ event, seq: seq as number, data });
+      if (!isObject(data)) return this.fail('an event without data');
+      this.options.onEvent?.({ event, data });
       return;
     }
     this.fail('a message that is neither an answer nor an event');

@@ -1,5 +1,5 @@
 // C6 replies the main process decodes, its port to agentd, C9's ui-runtime.json, and the `GET /feed` event-stream parser.
-import { isObject } from './json.ts';
+import { isObject, parseJson } from './json.ts';
 
 /** agentd's C6 API as main/agentd/client.ts's AgentdClient serves it: `path` includes the query, `json` undefined sends no
  *  body. Each throws when agentd cannot be reached, as `request` does; a non-2xx reply is returned. */
@@ -36,8 +36,7 @@ export function decodeState(v: unknown): AgentdState {
   if (!isObject(v)) throw new Error('/state: expected an object');
   const character = v.character ?? null;
   if (character !== null && typeof character !== 'string') throw new Error('/state: character is not a string');
-  const switching = isObject(v.switching) && typeof v.switching.to === 'string' ? v.switching.to : null;
-  return { character, switchingTo: switching };
+  return { character, switchingTo: isObject(v.switching) && typeof v.switching.to === 'string' ? v.switching.to : null };
 }
 
 export interface SSEEvent {
@@ -64,10 +63,7 @@ export class SSEParser {
       return e;
     }
     if (line.startsWith(':')) return undefined;
-    const colon = line.indexOf(':');
-    const field = colon < 0 ? line : line.slice(0, colon);
-    let value = colon < 0 ? '' : line.slice(colon + 1);
-    if (value.startsWith(' ')) value = value.slice(1);
+    const [, field, value] = /^([^:]*):? ?(.*)$/s.exec(line)!;
     if (field === 'event') this.event = value;
     else if (field === 'data') this.data.push(value);
     else if (field === 'id' && !value.includes('\0')) this.lastId = value;
@@ -79,14 +75,6 @@ export class SSEParser {
  *  undefined for other events. agentd sends neither with an `id`, and replays nothing before that seq. */
 export function feedStreamEdge(e: SSEEvent, cursorSent: boolean): string | undefined {
   if (!(e.event === 'reset' || (e.event === 'stream' && !cursorSent))) return undefined;
-  let o: unknown;
-  try {
-    o = JSON.parse(e.data);
-  } catch {
-    return undefined;
-  }
-  if (!isObject(o) || typeof o.stream_epoch !== 'string' || typeof o.latest_seq !== 'number' || !Number.isInteger(o.latest_seq)) {
-    return undefined;
-  }
-  return `${o.stream_epoch}-${o.latest_seq}`;
+  const o = parseJson(e.data);
+  return isObject(o) && typeof o.stream_epoch === 'string' && Number.isInteger(o.latest_seq) ? `${o.stream_epoch}-${o.latest_seq}` : undefined;
 }

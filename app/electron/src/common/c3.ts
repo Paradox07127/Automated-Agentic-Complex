@@ -2,7 +2,7 @@
 // and sends, the Companion's hello and the heartbeat watchdog. Sockets and processes are src/main's.
 import errors from '../../../../protocol/errors/errors.json' with { type: 'json' };
 import type { A2c, C2a } from './c3.generated.ts';
-import { isObject } from './json.ts';
+import { isObject, parseJson, utf8Bytes } from './json.ts';
 import { current } from './settings.ts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
@@ -55,25 +55,17 @@ export type ActionPlayed = A2c['action_played'];
  */
 export const COMPANION_CAPABILITIES = ['capsules_global', 'watchdog', 'actions', 'keep_clear', 'action_loop', 'layers', 'mod_settings'];
 
-const encoder = new TextEncoder();
-
 /** The message as one line with its `\n`; throws when it would exceed MAX_LINE bytes. */
 export function encodeLine(message: { type: string }): string {
   const line = `${JSON.stringify(message)}\n`;
-  if (encoder.encode(line).length > MAX_LINE) throw new Error(`C3 line over ${MAX_LINE} bytes: ${message.type}`);
+  if (utf8Bytes(line) > MAX_LINE) throw new Error(`C3 line over ${MAX_LINE} bytes: ${message.type}`);
   return line;
 }
 
 /** A line (without its `\n`) as a message; null when it is not a JSON object with `v` 1 and a string `type`. */
 export function decodeLine(line: string): C3Message | null {
-  let value: unknown;
-  try {
-    value = JSON.parse(line);
-  } catch {
-    return null;
-  }
-  if (!isObject(value)) return null;
-  return value.v === 1 && typeof value.type === 'string' ? value as C3Message : null;
+  const value = parseJson(line);
+  return isObject(value) && value.v === 1 && typeof value.type === 'string' ? value as C3Message : null;
 }
 
 export class LineTooLong extends Error {
@@ -323,5 +315,4 @@ export const MOTION_OVERRIDES = { chains: 512, pools: 64, poolEntries: 64, blend
 
 export type MotionOverridesReceipt = Omit<Body<A2c['motion_overrides']>, 'truncated'> & { truncated: boolean };
 
-export const REACTION_TRIGGERS = ['pat', 'pinch', 'greet'] as const;
-export type ReactionTrigger = typeof REACTION_TRIGGERS[number];
+export type ReactionTrigger = 'pat' | 'pinch' | 'greet';

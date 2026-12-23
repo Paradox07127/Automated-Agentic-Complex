@@ -15,22 +15,18 @@ const TIMEOUT_MS = 15_000;
 export interface HotkeyRecorderOptions {
   /** The C12 platform helper; null without one, which records no right Option. */
   helper: HelperPort | null;
-  clock?: { after(ms: number, fn: () => void): () => void };
   /** macOS's helper knows no right Ctrl alone. */
   platform: ShellPlatform;
   /** The keys the helper holds (PushToTalk.pause): `on` while a recording runs, `on` false once it ends. */
-  pause?(on: boolean): void;
+  pause(on: boolean): void;
 }
 
 export class HotkeyRecorder {
   private readonly o: HotkeyRecorderOptions;
-  private readonly platform: ShellPlatform;
-  private session: { id: number; finish(name: string | null): void } | null = null;
-  private lastId = 0;
+  private finish: ((name: string | null) => void) | null = null;
 
   constructor(o: HotkeyRecorderOptions) {
     this.o = o;
-    this.platform = o.platform;
   }
 
   /** The config.json name of the next hot key; null on Esc, after 15 s, when another recording starts, when the page goes
@@ -38,21 +34,14 @@ export class HotkeyRecorder {
   record(rightOption: boolean, contents: Pick<WebContents, 'on' | 'off' | 'isDestroyed'> | null): Promise<string | null> {
     this.cancel();
     if (!contents || contents.isDestroyed()) return Promise.resolve(null);
-    this.lastId += 1;
-    const id = this.lastId;
-    const after = this.o.clock?.after ?? ((ms, fn) => {
-      const t = setTimeout(fn, ms);
-      return () => clearTimeout(t);
-    });
     return new Promise((resolve) => {
       let pending: string | null = null;
-      let stopTimer = () => {};
       const finish = (name: string | null) => {
-        if (this.session?.id !== id) return;
-        this.session = null;
+        if (this.finish !== finish) return;
+        this.finish = null;
         pauseHotkeys(false);
-        this.o.pause?.(false);
-        stopTimer();
+        this.o.pause(false);
+        clearTimeout(timer);
         if (!contents.isDestroyed()) {
           contents.off('before-input-event', onInput);
           contents.off('did-start-navigation', onNavigation);
@@ -68,7 +57,7 @@ export class HotkeyRecorder {
         if (!alt && !shift && !control && !meta) finish(name);
       };
       const lone = (code: string) => (code === 'AltRight' ? 'right_option'
-        : code === 'ControlRight' && loneRightControl(this.platform) ? 'right_control' : null);
+        : code === 'ControlRight' && loneRightControl(this.o.platform) ? 'right_control' : null);
       /** True keeps the event from the page. */
       const feed = (input: KeyInput): boolean => {
         const name = rightOption ? lone(input.code) : null;
@@ -99,19 +88,19 @@ export class HotkeyRecorder {
         if (d.isMainFrame && !d.isSameDocument) finish(null);
       };
       const gone = () => finish(null);
-      this.session = { id, finish };
+      this.finish = finish;
       pauseHotkeys(true);
-      this.o.pause?.(true);
+      this.o.pause(true);
       contents.on('before-input-event', onInput);
       contents.on('did-start-navigation', onNavigation);
       contents.on('render-process-gone', gone);
       contents.on('destroyed', gone);
-      stopTimer = after(TIMEOUT_MS, () => finish(null));
+      const timer = setTimeout(gone, TIMEOUT_MS);
     });
   }
 
   /** Ends the recording in progress with null. */
   cancel(): void {
-    this.session?.finish(null);
+    this.finish?.(null);
   }
 }

@@ -1,37 +1,26 @@
-// Computer control's rules: what the plug-ins allow, the snapshots an act may point at, the socket
-// request and answer shapes, and what each request asks of the platform helper. Times are Unix seconds.
+// Computer control's rules: what the plug-ins allow, the socket request and answer shapes, and what each request asks of
+// the platform helper.
 import spec from '../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
+import type { HelperResults } from '../main/helper/ops.generated.ts';
 import { hideAlso, hides, isBrowser, PRIVATE_KEY, PUTTY_KEY, type RawWindow, type Rect, redactText } from './attention.ts';
 import { readGate, type ReadState } from './capture-rules.ts';
 import { i18n, tKey } from './i18n.ts';
-import { utf8Bytes } from './json.ts';
-import type { HelperAnswer } from './push-to-talk.ts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
-import { UI_LANGUAGES } from '../../../../protocol/i18n/language.mts';
 
 export type ControlPermission = 'observation' | 'text' | 'image' | 'control';
-export const PERMISSIONS: readonly ControlPermission[] = ['observation', 'text', 'image', 'control'];
 
 /** What config.json allows now: `read` (observe, read values) while screen_reading or computer_use is on, `act` while
  *  computer_use is on, `images` (a window's picture beside its controls) while share_screenshots is on. Turning a plug-in on is the user's consent; no window is asked for again. */
 export interface ControlEnabled { read: boolean; act: boolean; images: boolean }
 
-/** The scopes `computerUse.state` reports as given. */
-const allowedScopes = (on: ControlEnabled): ControlPermission[] =>
-  PERMISSIONS.filter((p) => (p === 'control' ? on.act : on.read && (p !== 'image' || on.images)));
-
 /** One exact window of one process generation, with its geometry. */
 export interface ControlTarget { bundleId: string; pid: number; windowId: number; launchedAt: number; frame: Rect }
 
-export function sameTarget(a: ControlTarget | null | undefined, b: ControlTarget | null | undefined): boolean {
-  if (!a || !b) return a === b;
-  return a.bundleId === b.bundleId && a.pid === b.pid && a.windowId === b.windowId && a.launchedAt === b.launchedAt;
-}
+export const sameTarget = (a: ControlTarget, b: ControlTarget): boolean =>
+  a.bundleId === b.bundleId && a.pid === b.pid && a.windowId === b.windowId && a.launchedAt === b.launchedAt;
 
-export function sameFrame(a: ControlTarget | null | undefined, b: ControlTarget | null | undefined): boolean {
-  if (!a || !b) return a === b;
-  return a.frame.x === b.frame.x && a.frame.y === b.frame.y && a.frame.width === b.frame.width && a.frame.height === b.frame.height;
-}
+export const sameFrame = ({ frame: a }: ControlTarget, { frame: b }: ControlTarget): boolean =>
+  a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 
 /** A desktop tool's refusal: `message` is the Chinese text the agent reads, with the helper's own reason after it when it
  *  gave one; `shown()` the Chinese text alone in the display language. */
@@ -39,7 +28,7 @@ export class ControlError extends Error {
   readonly code: string;
   /** The helper's own code, when the helper refused (`helperFailure`). */
   readonly helperCode: string | null;
-  /** The helper's own English reason, at most `HELPER_DETAIL` characters. */
+  /** The helper's own English reason. */
   readonly detail: string | null;
   private readonly key: string;
   private readonly params: Record<string, string>;
@@ -61,39 +50,8 @@ export class ControlError extends Error {
 /** The card's words in place of the agent's for the refusals that name its arguments or tell it what to do next. */
 const SHOWN: Record<string, string> = {
   windowLookalike: 'control.sameWindows', windowAmbiguous: 'control.failed', targetRunningApp: 'control.failed', targetRequired: 'control.failed',
-  deltaInteger: 'control.failed', positiveInteger: 'control.failed', selectUnsupported: 'control.failed', userStopped: 'controlError.actionStopped',
+  selectUnsupported: 'control.failed', userStopped: 'controlError.actionStopped',
 };
-
-/** How long a snapshot stays valid, and how many are kept. */
-export const SNAPSHOT = { seconds: 60, kept: 16 } as const;
-
-/** The observations an act or a verify may point at: each of one session and one exact window, valid for `SNAPSHOT.seconds`
- *  and until `invalidate` takes it (an act, the user's input, a Stop). Ids are the helper's snapshot ids. */
-export class ControlSnapshots {
-  private snapshots = new Map<string, { session: string; target: ControlTarget; at: number }>();
-
-  add(session: string, target: ControlTarget, now: number, id: string): void {
-    for (const [key, s] of this.snapshots) if (now - s.at >= SNAPSHOT.seconds) this.snapshots.delete(key);
-    if (this.snapshots.size >= SNAPSHOT.kept) {
-      const oldest = [...this.snapshots].reduce((a, b) => (b[1].at < a[1].at ? b : a))[0];
-      this.snapshots.delete(oldest);
-    }
-    this.snapshots.set(id, { session, target, at: now });
-  }
-
-  validate(id: string, session: string, target: ControlTarget, now: number): void {
-    const s = this.snapshots.get(id);
-    if (!s || s.session !== session) throw new ControlError('stale_snapshot', 'observationInvalid');
-    if (!(now - s.at < SNAPSHOT.seconds) || now < s.at || !sameTarget(s.target, target)) {
-      throw new ControlError('stale_snapshot', 'observationStale');
-    }
-  }
-
-  /** Ends the snapshots `which` picks, all of them by default. */
-  invalidate(which: (s: { session: string; target: ControlTarget }) => boolean = () => true): void {
-    for (const [id, s] of this.snapshots) if (which(s)) this.snapshots.delete(id);
-  }
-}
 
 // ---- The stack card's state
 
@@ -112,35 +70,16 @@ export interface ComputerUseActivity {
   scopeChips: string[];
 }
 
-export function initialActivity(): ComputerUseActivity {
-  return { phase: 'ready', active: false, targetApp: null, action: defaultAction(), scopeChips: [] };
-}
-
 /** Protocol.ts `ComputerUseState` of `computerUse.state` and `computerUse.onState`. */
-export function computerUseState(s: ComputerUseActivity, on: ControlEnabled): { granted: ControlPermission[]; active: boolean } {
-  return { granted: allowedScopes(on), active: s.active };
+export function computerUseState(active: boolean, on: ControlEnabled): { granted: ControlPermission[]; active: boolean } {
+  return { granted: [...(on.read ? ['observation', 'text'] as const : []), ...(on.read && on.images ? ['image'] as const : []),
+    ...(on.act ? ['control'] as const : [])], active };
 }
 
-/** The card's words. */
-export const MESSAGES = {
-  get stopped() { return i18n.t('appCommon:computerControl.messages.stopped'); },
-  get closed() { return i18n.t('appCommon:computerControl.messages.closed'); },
-  get intervened() { return i18n.t('appCommon:computerControl.messages.intervened'); },
-  get disabled() { return i18n.t('appCommon:computerControl.messages.disabled'); },
-};
-
-/** Display redaction, not an assertion that every secret is recognized; whitespace runs become
- *  one space, and past `limit` code points the text is cut and ends in an ellipsis. */
-function displayText(raw: string, limit: number): string {
-  const safe = redactText([...raw].slice(0, 2048).join('')).split(/\s+/u).filter((s) => s !== '').join(' ');
-  const points = [...safe];
+/** Text for the card, its secrets masked: whitespace runs become one space, and past `limit` code points it ends in an ellipsis. */
+export function displayText(raw: string, limit: number): string {
+  const safe = redactText(raw).replace(/\s+/gu, ' ').trim(), points = [...safe];
   return points.length > limit ? `${points.slice(0, limit).join('')}…` : safe;
-}
-
-/** What the stack card and `computerUse.onState` are given. */
-export function displayState(s: ComputerUseActivity): ComputerUseActivity {
-  return { ...s, targetApp: s.targetApp === null ? null : displayText(s.targetApp, 48), action: displayText(s.action, 180),
-    scopeChips: s.scopeChips.slice(0, 4).map((c) => displayText(c, 24)) };
 }
 
 // ---- The socket's requests and answers (docs/architecture/tool-gateway.md)
@@ -149,83 +88,41 @@ const PIPE_PREFIX = '\\\\.\\pipe\\';
 
 /** Path of the 0600 per-launch auth token file for `endpoint`: beside a Unix socket (`<base>.token`),
  *  or under `<localAppData>\Agentic Complex\run\<pipeName>.token` for a Windows named pipe. */
-export function controlTokenPath(endpoint: string, localAppData?: string): string {
+export function controlTokenPath(endpoint: string, localAppData: string): string {
   if (endpoint.slice(0, PIPE_PREFIX.length).toLowerCase() === PIPE_PREFIX) {
     const pipeName = endpoint.slice(PIPE_PREFIX.length);
-    const base = (localAppData ?? '').replace(/[\\/]+$/, '');
+    const base = localAppData.replace(/[\\/]+$/, '');
     return `${base}\\Agentic Complex\\run\\${pipeName}.token`;
   }
   return endpoint.endsWith('.sock') ? `${endpoint.slice(0, -5)}.token` : `${endpoint}.token`;
 }
 
-/** A `control.request` event's request (the helper took its token off): the fields the host reads. */
+/** A `control.request` event's request (the helper took its token off). agentd checked `params` against its tool's schema
+ *  (tool_gateway/computer_use.py `validate`). */
 export interface ControlRequest {
   id: unknown;
-  method: string | null;
-  sessionId: string | null;
+  method: string;
+  sessionId: string;
   params: Record<string, unknown>;
 }
 
-/** A request object as the socket handler reads it; null when it is not an object (the socket closes without an answer). */
+/** null without a method or a session. */
 export function decodeRequest(raw: unknown): ControlRequest | null {
   const o = asObject(raw);
-  if (!o) return null;
-  return { id: o.id ?? null, method: typeof o.method === 'string' ? o.method : null,
-    sessionId: typeof o.session_id === 'string' ? o.session_id : null, params: asObject(o.params) ?? {} };
+  if (typeof o?.method !== 'string' || typeof o.session_id !== 'string' || o.session_id === '') return null;
+  return { id: o.id, method: o.method, sessionId: o.session_id, params: asObject(o.params) ?? {} };
 }
 
-/** A session id the host takes: non-empty, at most 128 UTF-8 bytes. */
-export function validSession(s: string | null): s is string {
-  return s !== null && s !== '' && utf8Bytes(s) <= 128;
-}
+export type ControlResponse = { id: unknown; result: Record<string, unknown> } | { id: unknown; error: { code: string; message: string; dispatched?: false } };
 
-export type ControlResponse = Record<string, unknown>;
+export const okResponse = (id: unknown, result: Record<string, unknown>): ControlResponse => ({ id, result });
 
-export const okResponse = (id: unknown, result: Record<string, unknown>): ControlResponse => ({ id: id ?? null, result });
+export const errorResponse = (id: unknown, code: string, message: string): ControlResponse => ({ id, error: { code, message } });
 
-/** `retryable` is written only on the answers that set it. */
-export function errorResponse(id: unknown, code: string, message: string, retryable?: boolean): ControlResponse {
-  return { id: id ?? null, error: { code, message, ...(retryable !== undefined && { retryable }) } };
-}
-
-/** A JSON number that is not a boolean. */
-const num = (v: unknown): number | null => (typeof v === 'number' ? v : null);
-
-/** Absent is null; anything but a whole number in 1…max is `invalid_target`. */
-export function requestedInteger(raw: Record<string, unknown>, key: string, max: number): number | null {
-  if (!(key in raw) || raw[key] === null) return null;
-  const n = num(raw[key]);
-  if (n === null || !Number.isFinite(n) || !Number.isInteger(n) || n <= 0 || n > max) {
-    throw new ControlError('invalid_target', 'positiveInteger', { key });
-  }
-  return n;
-}
-
-export const PID_MAX = 2 ** 31 - 1;
-export const WINDOW_ID_MAX = 2 ** 32 - 1;
-
-export function coordinate(v: unknown): number | null {
-  const n = num(v);
-  return n !== null && Number.isFinite(n) && Math.abs(n) <= 100000 ? n : null;
-}
-
-/** The scroll's delta_y clamped to ±600, or `invalid_scroll`. */
-function scrollDelta(v: unknown): number {
-  const n = num(v);
-  if (n === null || !Number.isFinite(n) || !Number.isInteger(n) || Math.abs(n) > 10000) {
-    throw new ControlError('invalid_scroll', 'deltaInteger');
-  }
-  return Math.max(-600, Math.min(600, n));
-}
-
-const ACT = spec.ops['control.act'].params.properties;
 /** `desktop_act`'s actions, control.act's: both helpers send their mouse and key input tagged so their input watch skips it. */
-export const ACTIONS: readonly string[] = ACT.action.enum;
+export const ACTIONS: readonly string[] = spec.ops['control.act'].params.properties.action.enum;
 /** The actions at a point of the window, which need the window where it was observed. */
 export const POINT_ACTIONS: readonly string[] = ['click', 'scroll', 'right_click', 'double_click', 'drag'];
-/** `key`'s key names and modifiers. Which combinations the helpers refuse is ops.json's `refused_keys`. */
-export const KEYS: readonly string[] = ACT.key.enum;
-export const MODIFIERS: readonly string[] = ACT.modifiers.items.enum;
 /** After an act the window is read at once and then every `SETTLE_STEP_MS` until two reads in a row match, for at most
  *  `SETTLE_MAX_MS`, or `SETTLE_BUSY_MAX_MS` while the last read shows a busy indicator (`showsBusy`). */
 export const SETTLE_STEP_MS = 300;
@@ -235,74 +132,36 @@ export const SETTLE_BUSY_MAX_MS = 5000;
 export const AX_RETRY_MS = 2200;
 /** Independent deadlines. A later move must never shorten the quiet time of a click. */
 export const USER_QUIET_MS = { move: 180, key: 600, click: 800 } as const;
-const TEXT_BYTES = 4096;
 export const DRIVER = 'agentic-complex-native-ax-v1';
 
-/** `control.act`'s params for a checked `desktop_act`; throws the code a refusal before acting gives. */
-export function actParams(snapshotId: string, params: Record<string, unknown>, frame: Rect, elementKnown: boolean): Record<string, unknown> {
-  const action = params.action;
-  if (typeof action !== 'string') throw new ControlError('invalid_action', 'actionMissing');
-  const element = typeof params.element_id === 'string' && elementKnown ? params.element_id : null;
-  const point = (x: unknown, y: unknown): { x: number; y: number } => {
-    const px = coordinate(x), py = coordinate(y);
-    if (px === null || py === null || px < 0 || py < 0 || px >= frame.width || py >= frame.height) {
-      throw new ControlError('invalid_point', 'pointOutside');
-    }
-    return { x: px, y: py };
-  };
-  /** An optional element_id: absent, or one of the snapshot. */
-  const optionalElement = (): Record<string, unknown> => {
-    if (params.element_id !== undefined && element === null) throw new ControlError('element_required', 'elementGone');
-    return element === null ? {} : { element_id: element };
-  };
-  switch (action) {
-    case 'press':
-      if (element === null) throw new ControlError('element_required', 'clickNeedsElement');
-      return { snapshot_id: snapshotId, action, element_id: element };
-    case 'set_value': case 'type': {
-      const text = params.text;
-      if (element === null || typeof text !== 'string' || utf8Bytes(text) > TEXT_BYTES) {
-        throw new ControlError('invalid_text', 'textNeedsElement');
+/** The most a scroll moves, either way. */
+const SCROLL_MAX = 600;
+
+/** `control.act`'s params for a `desktop_act` on a snapshot whose window has `frame`; `elementKnown`: its element_id is one of
+ *  the snapshot. Throws for an element or a point the window has not got. */
+export function actParams(snapshotId: string, action: string, params: Record<string, unknown>, frame: Rect, elementKnown: boolean): Record<string, unknown> {
+  const act = { snapshot_id: snapshotId, action };
+  if (POINT_ACTIONS.includes(action)) {
+    const point = (x: unknown, y: unknown) => {
+      if (typeof x !== 'number' || typeof y !== 'number' || !(x >= 0 && y >= 0 && x < frame.width && y < frame.height)) {
+        throw new ControlError('invalid_point', 'pointOutside');
       }
-      return { snapshot_id: snapshotId, action, element_id: element, text };
-    }
-    case 'click': case 'right_click': case 'double_click':
-      return { snapshot_id: snapshotId, action, ...point(params.x, params.y) };
-    case 'scroll':
-      return { snapshot_id: snapshotId, action, ...point(params.x, params.y), delta_y: scrollDelta(params.delta_y) };
-    case 'drag': {
-      const to = point(params.to_x, params.to_y);
-      return { snapshot_id: snapshotId, action, ...point(params.x, params.y), to_x: to.x, to_y: to.y };
-    }
-    case 'key': {
-      const { key } = params, modifiers = params.modifiers ?? [];
-      if (typeof key !== 'string' || !KEYS.includes(key) || !Array.isArray(modifiers)
-        || !modifiers.every((m) => typeof m === 'string' && MODIFIERS.includes(m)) || new Set(modifiers).size !== modifiers.length) {
-        throw new ControlError('invalid_key', 'keyInvalid');
-      }
-      return { snapshot_id: snapshotId, action, key, modifiers, ...optionalElement() };
-    }
-    case 'insert_text': {
-      const text = params.text;
-      if (typeof text !== 'string' || text === '' || utf8Bytes(text) > TEXT_BYTES) {
-        throw new ControlError('invalid_text', 'textInvalid');
-      }
-      return { snapshot_id: snapshotId, action, text, ...optionalElement() };
-    }
-    case 'select': {
-      if (element === null) throw new ControlError('element_required', 'elementGone');
-      const { text, start, length } = params;
-      const count = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 0;
-      if (text !== undefined && start === undefined && length === undefined && typeof text === 'string' && text !== ''
-        && utf8Bytes(text) <= TEXT_BYTES) {
-        return { snapshot_id: snapshotId, action, element_id: element, text };
-      }
-      if (text === undefined && count(start) && count(length)) return { snapshot_id: snapshotId, action, element_id: element, start, length };
-      throw new ControlError('invalid_range', 'rangeInvalid');
-    }
-    default:
-      throw new ControlError('unsupported', 'actionUnsupported');
+      return { x, y };
+    };
+    const at = { ...act, ...point(params.x, params.y) };
+    if (action === 'scroll') return { ...at, delta_y: Math.max(-SCROLL_MAX, Math.min(SCROLL_MAX, params.delta_y as number)) };
+    if (action !== 'drag') return at;
+    const to = point(params.to_x, params.to_y);
+    return { ...at, to_x: to.x, to_y: to.y };
   }
+  const { element_id, text, key, modifiers = [], start, length } = params;
+  if (!elementKnown) {
+    if (action === 'press') throw new ControlError('element_required', 'clickNeedsElement');
+    if (action === 'set_value' || action === 'type') throw new ControlError('invalid_text', 'textNeedsElement');
+    if (action === 'select' || element_id !== undefined) throw new ControlError('element_required', 'elementGone');
+  }
+  return { ...act, ...(element_id !== undefined && { element_id }), ...(text !== undefined && { text }),
+    ...(action === 'key' && { key, modifiers }), ...(start !== undefined && { start, length }) };
 }
 
 /** The helper's error codes as agentd's; anything else is its catch-all `native_error`. */
@@ -334,17 +193,10 @@ const HELPER_CODES: Record<string, [string, string]> = {
   // layout_changed stays `native_error`: part of the text may have gone out.
 };
 
-/** Characters of the helper's reason the agent is given. */
-const HELPER_DETAIL = 200;
-
 /** `message`: the helper's error message, its own fixed English words that never hold what it read. */
-export function helperFailure(code: string, message?: unknown): ControlError {
-  const known = HELPER_CODES[code];
-  const detail = typeof message === 'string' && message.trim() !== '' ? [...message.trim()].slice(0, HELPER_DETAIL).join('') : null;
-  if (!known) return new ControlError('native_error', 'nativeFailed', {}, code, detail);
-  // A text not yet in every language reads as its code's own.
-  const key = UI_LANGUAGES.every((lng) => i18n.exists(`appMain:controlError.${known[1]}`, { lng })) ? known[1] : HELPER_CODES[known[0]][1];
-  return new ControlError(known[0], key, {}, code, detail);
+export function helperFailure(code: string, message: string): ControlError {
+  const [known, key] = HELPER_CODES[code] ?? ['native_error', 'nativeFailed'];
+  return new ControlError(known, key, {}, code, message.trim() || null);
 }
 
 export function targetJSON(t: ControlTarget): Record<string, unknown> {
@@ -355,17 +207,11 @@ export function targetJSON(t: ControlTarget): Record<string, unknown> {
 /** Redacted, at most 512 characters. */
 export const safeText = (s: string): string => [...redactText(s)].slice(0, 512).join('');
 
-/** `control.observe`'s elements as `desktop_observe` gives them: the line's id, role, state and place, no text. */
-export function observedElements(raw: unknown): Record<string, unknown>[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.map(asObject).filter((e): e is Record<string, unknown> => e !== null && typeof e.element_id === 'string').map((e) => ({
-    element_id: e.element_id, role: e.role, enabled: e.enabled ?? true,
-    ...(asObject(e.bounds) && { bounds: e.bounds }),
-    actions: Array.isArray(e.actions) ? e.actions.filter((a) => a === 'AXPress') : [],
-  }));
-}
+type Observed = HelperResults['control.observe'];
 
-const nullableText = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+/** `control.observe`'s elements as `desktop_observe` gives them: the line's id, role, state and place, no text. */
+export const observedElements = (r: Observed) => r.elements.map(({ element_id, role, enabled, bounds, actions }) =>
+  ({ element_id, role, enabled, ...(bounds && { bounds }), actions: actions.filter((a) => a === 'AXPress') }));
 
 const lineHead = (line: string): string => /^[~+-]?\t*(?:\d+ )?/.exec(line)![0];
 
@@ -406,20 +252,14 @@ function keyBlocksMasked(tree: string): string[] {
 }
 
 /** `control.observe`'s text tree and what the user points at, as `desktop_observe` gives them; text redacted and only when asked. */
-export function observedTree(r: Record<string, unknown>, text: boolean): Record<string, unknown> {
-  const selected = text ? nullableText(r.selected_text) : null;
-  return {
-    // Redacted line by line and not cut: safeText's 512 characters would drop most lines, and a redaction that ran across
-    // a line's start would take its number, which control.act addresses it by.
-    tree: typeof r.tree === 'string' ? keyBlocksMasked(r.tree).map(redactedLine).join('\n') : '',
-    mode: r.mode === 'diff' ? 'diff' : 'full',
-    lines: Number.isInteger(r.lines) && (r.lines as number) >= 0 ? r.lines : 0,
-    truncated: r.truncated === true,
-    focused: nullableText(r.focused),
-    selected_text: selected === null ? null : safeText(selected),
-    pointer: nullableText(r.pointer),
-  };
-}
+export const observedTree = (r: Observed, text: boolean) => ({
+  // Redacted line by line and not cut: safeText's 512 characters would drop most lines, and a redaction that ran across
+  // a line's start would take its number, which control.act addresses it by.
+  tree: keyBlocksMasked(r.tree).map(redactedLine).join('\n'),
+  mode: r.mode, lines: r.lines, truncated: r.truncated, focused: r.focused,
+  selected_text: text && r.selected_text !== null ? safeText(r.selected_text) : null,
+  pointer: r.pointer,
+});
 
 /** A tree line that is a progress or busy indicator (the helpers' AXProgressIndicator and AXBusyIndicator, Windows' ProgressBar),
  *  other than one a diff gives as gone. In a diff an indicator that was already there and did not change has no line. */
@@ -435,14 +275,10 @@ export const sameRead = (a: Record<string, unknown>, b: Record<string, unknown>)
  *  hold; `regular`: it has a window the taskbar shows, or a Dock icon. */
 export interface RunningApp { pid: number; name: string | null; appId: string; exe: string | null; launchedAt: number; regular: boolean }
 
-export function decodeApps(result: Record<string, unknown>): RunningApp[] {
-  const apps = Array.isArray(result.apps) ? result.apps.map(asObject) : [];
-  return apps.filter((a): a is Record<string, unknown> => a !== null && Number.isInteger(a.pid)).map((a) => ({
-    pid: a.pid as number, name: typeof a.name === 'string' ? a.name : null, appId: typeof a.app_id === 'string' ? a.app_id : '',
-    exe: typeof a.path === 'string' ? /[^\\]+\.exe$/iu.exec(a.path)?.[0] ?? null : null,
-    launchedAt: typeof a.launched_at === 'number' ? a.launched_at : 0, regular: a.regular === true,
-  }));
-}
+export const decodeApps = (result: HelperResults['apps.running']): RunningApp[] => result.apps.map((a) => ({
+  pid: a.pid, name: a.name, appId: a.app_id ?? '', exe: /[^\\]+\.exe$/iu.exec(a.path ?? '')?.[0] ?? null,
+  launchedAt: a.launched_at ?? 0, regular: a.regular === true,
+}));
 
 /** The apps `named` means, by app id, exe name or the name the user sees, in any case (`loose`); `exact`: those of them with
  *  the app id as given. */
@@ -475,11 +311,6 @@ export function lookalikes(listed: readonly RawWindow[], windowId: number): RawW
 
 /** What control's reads are judged by besides the window: capture-rules' ReadState for `control`. */
 export type ControlReadState = Extract<ReadState, { purpose: 'control' }>;
-
-/** The screen as `attention.sample` gives it; a helper that does not answer counts as secure input. */
-export function controlScreen(r: HelperAnswer<'attention.sample'>): { secureInput: boolean; locked: boolean } {
-  return { secureInput: !r.ok || r.result.secure_input !== false || typeof r.result.locked !== 'boolean', locked: r.ok && r.result.locked === true };
-}
 
 /** readGate for reading `app`'s window titled `title`, as the refusal agentd is given. `title` is the window's CG title,
  *  null when it cannot be read (no Screen Recording): while any title rule exists such a window is refused, since the AX

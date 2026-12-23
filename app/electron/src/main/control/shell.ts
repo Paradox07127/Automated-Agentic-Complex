@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { controlEndpoint } from '../../common/agentd.ts';
-import type { ComputerUseActivity, ControlEnabled } from '../../common/computer-control.ts';
+import type { ControlEnabled } from '../../common/computer-control.ts';
 import type { Config } from '../../common/config.ts';
 import type { BlacklistFile } from '../attention/blacklist.ts';
 import { shellPlatform } from '../platform/index.ts';
@@ -26,7 +26,7 @@ export interface ShellControlOptions {
   panelFocused: ControlPorts['panelFocused'];
   log(line: string): void;
   /** Each published state, for the stack card and `desktop.onState`. */
-  onState?(state: ComputerUseActivity): void;
+  onState: ControlPorts['onState'];
 }
 
 /** The `screen_reading` and `computer_use` plug-ins and `share_screenshots` as the host reads them: config.json is loaded
@@ -35,23 +35,16 @@ export function savedPlugins(path: string, saved: ShellControlOptions['saved']):
   const OFF: ControlEnabled = { read: false, act: false, images: false };
   let stamp: string | null = null, enabled = OFF;
   return () => {
-    let now: string;
     try {
-      const st = statSync(path, { bigint: true });
-      now = `${st.mtimeNs}:${st.size}:${st.ino}`;
+      const st = statSync(path, { bigint: true }), now = `${st.mtimeNs}:${st.size}:${st.ino}`;
+      if (now !== stamp) {
+        const { plugins, shareScreenshots } = saved(path);
+        enabled = { read: plugins.screen_reading || plugins.computer_use, act: plugins.computer_use, images: shareScreenshots };
+        stamp = now;
+      }
     } catch {
       stamp = null;
       enabled = OFF;
-      return enabled;
-    }
-    if (now !== stamp) {
-      try {
-        const { plugins, shareScreenshots } = saved(path);
-        enabled = { read: plugins.screen_reading || plugins.computer_use, act: plugins.computer_use, images: shareScreenshots };
-      } catch {
-        enabled = OFF;
-      }
-      stamp = now;
     }
     return enabled;
   };
@@ -60,11 +53,9 @@ export function savedPlugins(path: string, saved: ShellControlOptions['saved']):
 /** Idle until the helper's first hello, which asks for the endpoint; null with `--no-attention` and no `--control`. */
 export function shellControl(o: ShellControlOptions): ControlHost | null {
   if (o.argv.includes('--no-attention') && !o.argv.includes('--control')) return null;
-  const host = new ControlHost({
+  return new ControlHost({
     helper: o.helper, sharedCrop: o.sharedCrop, endpoint: controlEndpoint(o.supportDir, shellPlatform(), process.getuid?.() ?? 0), enabled: savedPlugins(o.configPath, o.saved),
     blacklist: () => o.blacklist.rules(), ownPids: o.ownPids, panelFocused: o.panelFocused, now: Date.now,
-    sleep: (ms, signal) => delay(ms, undefined, { signal }).catch(() => {}), newId: () => randomUUID(), log: o.log,
+    sleep: (ms, signal) => delay(ms, undefined, { signal }).catch(() => {}), newId: randomUUID, log: o.log, onState: o.onState,
   });
-  if (o.onState) host.onState = o.onState;
-  return host;
 }

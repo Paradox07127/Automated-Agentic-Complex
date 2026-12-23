@@ -33,66 +33,33 @@ export function installBridge(boot: Boot, invoke: (op: string, args: unknown[]) 
   }
   const streams = new Map<number, Subscription>();
   let lastStream = 0;
-  function stream(op: string) {
-    const name = op.slice(0, op.indexOf('.'));
-    const unsubscribe = op.replace(/subscribe$/, 'unsubscribe');
-    return (onEvent: Subscription['onEvent'], onReload: () => void) => {
-      const id = ++lastStream;
-      streams.set(id, { stream: name, onEvent, onReload });
-      call(op, [id]).catch(() => { streams.delete(id); });
-      return () => {
-        if (!streams.delete(id)) return;
-        call(unsubscribe, [id]).catch(() => {});
-      };
+  /** Subscribes `op` to events of `stream` under a new id; the returned function ends it with `unsubscribe`. */
+  function open(op: string, unsubscribe: string, stream: string, onEvent: Subscription['onEvent'], onReload = () => {}) {
+    const id = ++lastStream;
+    streams.set(id, { stream, onEvent, onReload });
+    call(op, [id]).catch(() => { streams.delete(id); });
+    return () => {
+      if (streams.delete(id)) call(unsubscribe, [id]).catch(() => {});
     };
+  }
+  function stream(op: string) {
+    return (onEvent: Subscription['onEvent'], onReload: () => void) =>
+      open(op, op.replace(/subscribe$/, 'unsubscribe'), op.slice(0, op.indexOf('.')), onEvent, onReload);
   }
   // `on<Name>(cb)`: each event's data is the JSON object for `cb`. `stack.onCards` hands `{error}` to its `onError`.
   function watcher(op: string) {
-    return (cb: (value: unknown) => void, onError?: (e: unknown) => void) => {
-      const id = ++lastStream;
-      const onEvent = (e: { data: string }) => {
-        const value = JSON.parse(e.data);
-        if (op === 'stack.onCards' && value && value.error) { if (onError) onError(value.error); }
-        else cb(value);
-      };
-      streams.set(id, { stream: op, onEvent, onReload: () => {} });
-      call(op, [id]).catch(() => { streams.delete(id); });
-      return () => {
-        if (!streams.delete(id)) return;
-        call('events.unsubscribe', [id]).catch(() => {});
-      };
-    };
+    return (cb: (value: unknown) => void, onError?: (e: unknown) => void) => open(op, 'events.unsubscribe', op, (e) => {
+      const value = JSON.parse(e.data);
+      if (op === 'stack.onCards' && value && value.error) { if (onError) onError(value.error); }
+      else cb(value);
+    });
   }
-  const routeListeners = new Set<(route: string) => void>();
-  let routeStreamId: number | null = null;
-  function routes(onRoute: (route: string) => void) {
-    routeListeners.add(onRoute);
-    if (routeStreamId === null) {
-      const id = routeStreamId = ++lastStream;
-      streams.set(id, {
-        stream: 'route',
-        onEvent: (e) => { for (const cb of [...routeListeners]) cb(e.data); },
-        onReload: () => {},
-      });
-      call('window.onRoute', [id]).catch(() => {
-        if (routeStreamId === id) routeStreamId = null;
-        streams.delete(id);
-      });
-    }
-    return () => {
-      routeListeners.delete(onRoute);
-      if (routeListeners.size === 0 && routeStreamId !== null) {
-        const id = routeStreamId;
-        routeStreamId = null;
-        if (streams.delete(id)) call('events.unsubscribe', [id]).catch(() => {});
-      }
-    };
-  }
+  const routes = (onRoute: (route: string) => void) => open('window.onRoute', 'events.unsubscribe', 'route', (e) => onRoute(e.data));
   listen((id, name, kind, payload) => {
     const s = streams.get(id);
     if (!s || s.stream !== name) return;
-    if (kind === 'event') s.onEvent({ event: payload.event, id: payload.id, data: payload.data });
-    else if (kind === 'reload') s.onReload();
+    if (kind === 'event') s.onEvent(payload);
+    else s.onReload();
   });
   function method(op: string): unknown {
     if (streamOps.has(op)) return stream(op);

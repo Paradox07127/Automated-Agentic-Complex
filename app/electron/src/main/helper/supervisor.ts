@@ -23,7 +23,7 @@ const ON_OFF_WATCHES = new Set(['workspace.watch', 'presence.watch', 'input.watc
 /** The watch a request starts or stops, one per op and `ax.watch` `watch_id`; null for other ops. */
 function watchOf(op: string, params: Record<string, unknown>): { key: string; on: boolean } | null {
   if (ON_OFF_WATCHES.has(op)) return { key: op, on: params.enabled === true };
-  if (op === 'ax.watch') return { key: `ax.watch#${typeof params.watch_id === 'string' ? params.watch_id : ''}`, on: params.pid != null };
+  if (op === 'ax.watch') return { key: `ax.watch#${params.watch_id ?? ''}`, on: params.pid != null };
   return null;
 }
 
@@ -78,9 +78,7 @@ export class HelperSupervisor {
     this.scale = options.timeScale ?? 1;
   }
 
-  get state(): ChildState {
-    return this.current;
-  }
+  get state(): ChildState { return this.current; }
 
   get pid(): number | undefined {
     return this.current.kind === 'running' ? this.child?.pid : undefined;
@@ -113,21 +111,14 @@ export class HelperSupervisor {
     // A stop holds even when no helper runs or its answer never comes; a start counts once the helper confirms it, or
     // when no helper is there to answer it: the next one is asked for it.
     if (watch !== null && !watch.on) this.watches.delete(watch.key);
-    if (this.current.kind !== 'running' || !this.connection) {
-      if (watch?.on) this.watches.set(watch.key, { op, params });
-      return Promise.resolve(localError('helper_exited', 'the helper is not running'));
-    }
-    const reply = this.connection.request(op, params, signal);
+    const reply = this.current.kind === 'running' && this.connection ? this.connection.request(op, params, signal)
+      : Promise.resolve(localError('helper_exited', 'the helper is not running'));
     void reply.then((r) => {
       if (!r.ok && r.error.code === 'permission_denied') {
         recordError(this.options.supportDir, { component: 'helper', code: 'permission_denied', message: `${grantOf(op)} ${op}`, req: op });
       }
+      if (watch?.on && (r.ok || r.error.code === 'helper_exited') && this.watchSeq.get(watch.key) === seq) this.watches.set(watch.key, { op, params });
     });
-    if (watch?.on) {
-      void reply.then((r) => {
-        if ((r.ok || r.error.code === 'helper_exited') && this.watchSeq.get(watch.key) === seq) this.watches.set(watch.key, { op, params });
-      });
-    }
     return reply;
   }
 

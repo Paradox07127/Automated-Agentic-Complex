@@ -1,43 +1,33 @@
-// Shared `workspace.watch` registration and `workspace.changed` fan-out across shell subscribers.
+// One `workspace.watch` on the helper and its `workspace.changed` events for every shell subscriber.
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 
 type WorkspaceListener = (data: Record<string, unknown>) => void;
 
 export class WorkspaceWatch {
-  private readonly helperRef: HelperPort;
+  private readonly helper: HelperPort;
   private readonly listeners = new Set<WorkspaceListener>();
-  private lastOk: HelperAnswer<'workspace.watch'> | null = null;
-  private pending: Promise<HelperAnswer<'workspace.watch'>> | null = null;
+  /** The watch asked for; null before the first ask and after a refused one, which the next `ensure` repeats. */
+  private asked: Promise<HelperAnswer<'workspace.watch'>> | null = null;
 
   constructor(helper: HelperPort) {
-    this.helperRef = helper;
+    this.helper = helper;
   }
 
-  /** Ensures `workspace.watch` is registered once on the helper; retries on subsequent calls if a prior attempt failed. */
   ensure(): Promise<HelperAnswer<'workspace.watch'>> {
-    if (this.lastOk !== null) return Promise.resolve(this.lastOk);
-    if (this.pending !== null) return this.pending;
-    const req = this.helperRef.request('workspace.watch', { enabled: true }).then((r) => {
-      if (r.ok) this.lastOk = r;
+    return this.asked ??= this.helper.request('workspace.watch', { enabled: true }).then((r) => {
+      if (!r.ok) this.asked = null;
       return r;
-    }).finally(() => {
-      if (this.pending === req) this.pending = null;
     });
-    this.pending = req;
-    return req;
   }
 
-  /** Subscribes to `workspace.changed` event payloads; returns an unsubscribe callback. */
+  /** Subscribes to `workspace.changed` payloads; returns the unsubscribe. */
   subscribe(listener: WorkspaceListener): () => void {
     this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
+    return () => { this.listeners.delete(listener); };
   }
 
-  /** Fans out a helper `workspace.changed` event to all active subscribers. */
+  /** A helper event. */
   event(name: string, data: Record<string, unknown>): void {
-    if (name !== 'workspace.changed') return;
-    for (const listener of [...this.listeners]) listener(data);
+    if (name === 'workspace.changed') for (const listener of [...this.listeners]) listener(data);
   }
 }
