@@ -7,6 +7,6 @@ const DND = [
 ];
 
 export const PresetFieldDemos: Array<{ name: string; props: PresetFieldProps }> = [
-  { name: 'preset', props: { label: '免打扰时长', presets: DND, value: '60', min: 1, max: 1440, int: true, unit: '分钟' } },
-  { name: 'custom', props: { label: '免打扰时长', presets: DND, value: 95, min: 1, max: 1440, int: true, unit: '分钟' } },
+  { name: 'preset', props: { label: '免打扰时长', presets: DND, value: '60', min: 1, max: 1440, int: true } },
+  { name: 'custom', props: { label: '免打扰时长', presets: DND, value: 95, min: 1, max: 1440, int: true } },
 ];

@@ -1,4 +1,3 @@
-/* The game's key cap (.g-key): 18 high, a dark key with a light 1 px edge, rounded 3 px, bold capitals at 10 px. */
 .cap {
   display: inline-flex;
   flex: none;
@@ -28,7 +27,6 @@
   font-size: var(--ef-fs-caption);
 }
 
-/* On paper (the palette's foot): a light key, dark letters, a grey edge. */
 .kbd[data-paper] {
   --bg: var(--ef-kit-key-paper);
   border-color: var(--ef-kit-key-paper-rim);
@@ -41,7 +39,6 @@
   color: color-mix(in srgb, var(--ef-kit-key-ink) 55%, transparent);
 }
 
-/* Key legend: hints 14 apart, each one's keys joined into one strip, then what they do. */
 .bar {
   display: flex;
   gap: 14px;
@@ -66,7 +63,6 @@
   gap: 1px;
 }
 
-/* On paper (.k-pal .ft): hints 16 apart, each key 4 px from the next and from its words. */
 .bar:has(.kbd[data-paper]) {
   gap: var(--ef-sp-16);
 }

@@ -1,4 +1,3 @@
-/* Radial fill: an arc of --fill x 360deg from --fill-from, cut out of a ring. */
 @property --fill {
   syntax: '<number>';
   inherits: false;

@@ -75,7 +75,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The rule starts 6 px after the title and ends 50 px short of the end; the head's actions follow it. */
 .right {
   display: inline-flex;
   flex: 1;
@@ -96,7 +95,6 @@
   background: var(--sec-rule);
 }
 
-/* Panel head (.cr-hd): 30 high, the bar and title as far in as the group title's, a small plain count, the rule running to the end. */
 .head[data-variant='panel'] {
   --sec-bar: var(--ef-set-title-bar);
   flex: 1;
@@ -125,7 +123,6 @@
   padding-right: 0;
 }
 
-/* The micro label follows the actions; the room for the end ticks moves past it. */
 .head:has(> [data-stub='MicroLabel']) .right {
   padding-right: 0;
 }

@@ -22,7 +22,7 @@ function DiagTabs() {
   const tab: Tab = asTab(useParam('tab')) ?? (item === 'usage' ? 'flow' : item === 'state' ? 'state' : 'overview');
   const setTab = useCallback((id: Tab) => go({ page: 'diag', ...(id === 'overview' ? {} : { tab: id }) }), [go]);
   const tabs = (marks: Partial<Record<Tab, string>> = {}) => (
-    <Tabs label={t('tabs.label')} keys={false} value={tab} tabs={TABS.map((x) => ({ id: x.id, label: tabLabel(x.id), icon: x.icon, mark: marks[x.id], gap: x.id === 'turns' }))} onChange={(id) => setTab(asTab(id) ?? 'overview')} />
+    <Tabs label={t('tabs.label')} value={tab} tabs={TABS.map((x) => ({ id: x.id, label: tabLabel(x.id), icon: x.icon, mark: marks[x.id], gap: x.id === 'turns' }))} onChange={(id) => setTab(asTab(id) ?? 'overview')} />
   );
 
   useEffect(() => {

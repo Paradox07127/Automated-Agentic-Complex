@@ -3,47 +3,28 @@ import { useTranslation } from 'react-i18next';
 import { Btn } from './Btn';
 import { Field, type FieldProps } from './Field';
 import { tidy } from './fieldParts';
-import { useControlled } from './useControlled';
 import styles from './NumberField.module.css';
 
-/** 数字框：Field 的白胶囊，单位写在框内，末端 − / +；可输入范围内任意值，超出夹到边上，不是数字的回到原值；
- *  方向键走一步、Shift 加方向键走十步；`nullable` 的行清空即「不限」。失焦或回车时保存。 */
 export interface NumberFieldProps {
-  /** 读屏名称 */
   label: string;
   /** 当前值；null 为空（nullable 时读作「不限」） */
   value: number | null;
-  /** 下限，默认不限 */
   min?: number;
-  /** 上限，默认不限 */
   max?: number;
-  /** − / + 和方向键的步长，默认 1 */
   step?: number;
-  /** 只收整数 */
   int?: boolean;
   /** 清空保存为 null，占位字「不限」 */
   nullable?: boolean;
-  /** 框内文字前，如 $ */
   prefix?: string;
-  /** 框内文字后的单位，如 分钟 */
   unit?: string;
-  /** 不在输入时怎么写这个数（「128k」「$2.50」）；输入时写原数 */
   format?: (value: number) => string;
-  /** − / + 和方向键落在 step 的整数倍上，手输的数也取整到最近的倍数 */
   snap?: boolean;
-  /** 和 snap 一起用：手输的数只夹到范围，不取整 */
   freeInput?: boolean;
-  /** 值还没读到：照旧步进器写 min */
   unread?: boolean;
-  /** 打开时聚焦输入（「自定义」刚选中时） */
   autoFocus?: boolean;
-  /** 框高，同 Field 的 size */
   size?: FieldProps['size'];
-  /** 禁用 */
   disabled?: boolean;
-  /** 禁用原因，框下写 */
   disabledReason?: string;
-  /** 保存 */
   onChange?: (value: number | null) => void;
 }
 
@@ -57,15 +38,14 @@ function parse(text: string): number {
 
 export function NumberField({ label, value, min = -Infinity, max = Infinity, step = 1, int, nullable, prefix, unit, format, snap, freeInput, unread, autoFocus, size, disabled, disabledReason, onChange }: NumberFieldProps) {
   const { t } = useTranslation('ui');
-  const [shown, set] = useControlled(value == null && unread ? min : value, onChange);
+  const shown = value == null && unread ? min : value;
   const [draft, setDraft] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
   const text = draft ?? (shown == null ? '' : format && !focused ? format(shown) : String(shown));
 
   const put = (v: number | null) => {
     setDraft(null);
-    if (Object.is(v, shown)) return;
-    set(v);
+    if (v !== shown) onChange?.(v);
   };
   const clamp = (v: number) => Math.min(max, Math.max(min, int ? Math.round(v) : tidy(v)));
   const commit = () => {

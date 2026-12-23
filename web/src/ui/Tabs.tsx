@@ -1,125 +1,80 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../design/gameClips.generated';
 import { isKitGlyph, KitGlyph, type KitGlyphName } from './game/KitGlyph';
 import { Icon, type IconName } from './Icon';
 import { pageKeysOff } from './overlay';
 import { startClip } from './ToggleClip';
-import { useControlled } from './useControlled';
 import styles from './Tabs.module.css';
-import stepStyles from './TabsSteps.module.css';
 
-/**
- * 页内二级页签：未选灰字，选中项是白色点纹板加两侧光晕、深色字；Q / E 换页签（两端不画键帽），←→ Home End 切换。
- * 给了 icon 的页签和 steps 变体都是顶栏的图标格：78×50 的格在斜纹条上 1 px 间隔，选中黄块宽出两侧各 3 px、下垂 6 px。
- */
 export interface TabsProps {
-  /** 页签；给了 icon 的页签图标在上、名字写在图标下 */
   tabs: Array<{
     id: string;
     label: string;
-    /** 线框图标名，或游戏图标的贴图名（设置页签用游戏图标） */
-    icon?: IconName | KitGlyphName;
-    /** 图标页签右上的红点和它的原因（缺权限、未就绪）；悬停图标或名字时提示原因 */
+    icon: IconName | KitGlyphName;
+    /** 右上红点的原因（缺权限、未就绪）；给了才有红点 */
     mark?: string | undefined;
-    /** 图标页签右下的草稿方块 */
     draft?: boolean;
-    /** 这一格开始新的一组：前面留宽间隔，画一条更长更实的分隔线 */
     gap?: boolean;
-    /** 读屏名称，默认 label */
     ariaLabel?: string;
-    /** 页面导览指向这一格时的锚点（data-guide） */
-    guide?: string | undefined;
   }>;
-  /** steps：步骤格（首次设置） */
   variant?: 'steps';
-
-  /** 当前页签 id */
   value: string;
-  /** 读屏名称 */
   label?: string;
-  /** 响应 Q/E 换页签，默认 true */
-  keys?: boolean;
-  /** Q / E 到两端时绕回另一端，默认 true（steps 变体默认 false）；false 时停在两端 */
-  loop?: boolean;
-  /** 切换 */
   onChange?: (id: string) => void;
 }
 
-/** tabSelectOut: the tab just left folds its plate for this long. */
-const LEAVE_MS = 333;
-
-export function Tabs({ tabs, value, label, keys = true, variant, loop = variant !== 'steps', onChange }: TabsProps) {
+export function Tabs({ tabs, value, label, variant, onChange }: TabsProps) {
   const { t: tr } = useTranslation('ui');
-  const [current, setCurrent] = useControlled(value, onChange);
-  const sel = tabs.findIndex((t) => t.id === current);
+  const sel = tabs.findIndex((t) => t.id === value);
   const index = Math.max(0, sel);
   const root = useRef<HTMLDivElement>(null);
-  const [shown, setShown] = useState(current);
-  const [leaving, setLeaving] = useState<string | null>(null);
-  if (shown !== current) {
-    setShown(current);
-    setLeaving(shown);
-  }
-  useEffect(() => {
-    if (leaving === null) return;
-    const t = setTimeout(() => setLeaving(null), LEAVE_MS);
-    return () => clearTimeout(t);
-  }, [leaving]);
+  const steps = variant === 'steps';
 
-  // Icon cells: tabSelectOut on the cell left, tabSelectIn on the cell picked.
-  const prev = useRef(current);
+  const prev = useRef(value);
   useLayoutEffect(() => {
     const old = prev.current;
-    if (old === current) return;
-    prev.current = current;
-    const cell = (id: string) => root.current?.querySelector(`[data-icon][data-tab="${id}"]`);
+    if (old === value) return;
+    prev.current = value;
+    const cell = (id: string) => root.current?.querySelector<HTMLElement>(`[data-tab="${id}"]`);
     startClip(gameClips.tabSelectOut, cell(old));
-    startClip(gameClips.tabSelectIn, cell(current));
-    // Q / E (here, the command bar or a page) pick without focusing; focus left on a tab moves with the pick so it never rings a tab that is not selected.
-    if (root.current?.contains(document.activeElement)) root.current.querySelector<HTMLElement>(`[data-tab="${current}"]`)?.focus();
-  }, [current]);
+    startClip(gameClips.tabSelectIn, cell(value));
+    // Q / E pick without focusing; focus left on a tab moves with the pick so it never rings a tab that is not selected.
+    if (root.current?.contains(document.activeElement)) cell(value)?.focus();
+  }, [value]);
 
   const go = (i: number) => {
-    const n = tabs.length;
-    if (n === 0) return;
-    const id = tabs[(i + n) % n]!.id;
-    if (id !== current) setCurrent(id);
+    const id = tabs[i]?.id;
+    if (id !== undefined && id !== value) onChange?.(id);
   };
 
-  // Q / E switch tabs from anywhere on the page, except while typing or while an overlay is open.
-  const latest = useRef({ index, go, loop, n: tabs.length });
-  latest.current = { index, go, loop, n: tabs.length };
+  const latest = useRef({ index, go });
+  latest.current = { index, go };
   useEffect(() => {
-    if (!keys) return;
+    if (!steps) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
       const k = e.key.toLowerCase();
-      if (k !== 'q' && k !== 'e') return;
-      if (pageKeysOff(e)) return;
+      if ((k !== 'q' && k !== 'e') || pageKeysOff(e)) return;
       e.preventDefault();
-      const { index: at, go: to, loop: wrap, n } = latest.current;
-      const next = at + (k === 'q' ? -1 : 1);
-      if (!wrap && (next < 0 || next >= n)) return;
-      to(next);
+      latest.current.go(latest.current.index + (k === 'q' ? -1 : 1));
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [keys]);
+  }, [steps]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const step: Record<string, number> = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 };
+    const n = tabs.length;
+    const step: Record<string, number> = { ArrowRight: (index + 1) % n, ArrowLeft: (index - 1 + n) % n, Home: 0, End: n - 1 };
     if (!(e.key in step)) return;
     e.preventDefault();
     go(step[e.key]!);
   };
 
   return (
-    <div ref={root} role="tablist" className={variant === 'steps' ? `${styles.tabs} ${stepStyles.steps}` : styles.tabs} data-stub="Tabs" data-variant={variant} aria-label={label} onKeyDown={onKeyDown}>
+    <div ref={root} role="tablist" className={styles.tabs} data-stub="Tabs" data-variant={variant} aria-label={label} onKeyDown={onKeyDown}>
       {tabs.map((t, i) => {
-        // The tab's own title stays the bare name: the command bar writes it after the page's name.
-        const cell = t.icon != null || variant != null;
-        const why = cell && t.mark ? tr('tabs.markTitle', { label: t.label, mark: t.mark }) : undefined;
+        const why = t.mark && tr('tabs.markTitle', { label: t.label, mark: t.mark });
         return (
           <button
             key={t.id}
@@ -129,27 +84,21 @@ export function Tabs({ tabs, value, label, keys = true, variant, loop = variant 
             aria-selected={i === sel}
             aria-label={t.ariaLabel}
             tabIndex={i === index ? 0 : -1}
-            data-leaving={(i !== index && t.id === leaving) || undefined}
-            data-icon={cell ? '' : undefined}
             data-tab={t.id}
             data-gap={t.gap || undefined}
-            data-guide={t.guide}
-            title={cell ? t.label : undefined}
+            // The bare name: the command bar writes it after the page's name.
+            title={t.label}
             onClick={() => go(i)}
           >
-            {cell && (
-              <>
-                <span className={styles.slc} data-g={i === sel ? 'slc' : 'flash'} aria-hidden="true" />
-                <span className={styles.ic} data-g={i === sel ? 'slcIcon' : 'icon'} title={why}>
-                  {t.icon && (isKitGlyph(t.icon) ? <KitGlyph name={t.icon} size={24} /> : <Icon name={t.icon} size={24} />)}
-                </span>
-              </>
-            )}
+            <span className={styles.slc} data-g={i === sel ? 'slc' : 'flash'} aria-hidden="true" />
+            <span className={styles.ic} data-g={i === sel ? 'slcIcon' : 'icon'} title={why}>
+              {isKitGlyph(t.icon) ? <KitGlyph name={t.icon} size={24} /> : <Icon name={t.icon} size={24} />}
+            </span>
             <span className={styles.name} title={why}>
               {t.label}
             </span>
-            {cell && t.draft && <span className={styles.draft}>{tr('tabs.draft')}</span>}
-            {cell && t.mark && <span className={styles.mark} title={t.mark} role="img" aria-label={t.mark} />}
+            {t.draft && <span className={styles.draft}>{tr('tabs.draft')}</span>}
+            {t.mark && <span className={styles.mark} title={t.mark} role="img" aria-label={t.mark} />}
           </button>
         );
       })}

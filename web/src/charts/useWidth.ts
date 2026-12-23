@@ -6,7 +6,7 @@ export function useWidth<T extends HTMLElement>(fallback: number) {
   const [width, setWidth] = useState(fallback);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
+    if (!el) return;
     const measure = () => {
       const w = Math.round(el.clientWidth);
       if (w > 0) setWidth(w);

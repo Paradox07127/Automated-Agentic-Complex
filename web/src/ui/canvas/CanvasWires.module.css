@@ -8,8 +8,6 @@
   pointer-events: none;
 }
 
-/* off: grey dashes; lit: solid accent, or its tone; missing: red dashes that march toward the gap while its node or the wire
-   is selected; hard: long orange dashes. */
 .wire {
   fill: none;
   stroke: var(--ef-g-state-closed);
@@ -49,8 +47,6 @@
   stroke-width: 3;
 }
 
-/* editor: a trigger's signal is a thin white dash; a pose wire is 2 px in its pose colour; the path on show (accent) is
-   bold yellow with a glow. */
 :global([data-look='editor']) .wire {
   stroke: var(--ef-cv-white);
   stroke-width: 1.3;

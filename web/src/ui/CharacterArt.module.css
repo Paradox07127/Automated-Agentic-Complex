@@ -1,4 +1,3 @@
-/* .ef-frame: two corners cut (top-left and bottom-right, --ef-cut-panel*2), hatch shadow behind it (offset down-right). */
 .frame {
   --cut: min(calc(var(--ef-cut-panel) * 2), calc(var(--art-min, 240px) * 0.25));
   --off: min(8px, calc(var(--art-min, 240px) * 0.1));
@@ -72,7 +71,6 @@
   clip-path: var(--poly);
 }
 
-/* Her name's first letter, where there is a name. */
 .empty[data-initial]::before {
   content: attr(data-initial);
   /* The glyph's ink sits high in its line: room above centres it in the portrait. */

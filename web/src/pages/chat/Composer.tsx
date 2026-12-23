@@ -453,7 +453,6 @@ export function Composer(p: ComposerProps) {
           label={t('composer.message')}
           look="capsule"
           autoGrow
-          maxRows={5}
           value={d.text}
           placeholder={p.busy ? t('composer.waitOperator') : t('composer.placeholder')}
           onChange={(text) => edit({ text })}

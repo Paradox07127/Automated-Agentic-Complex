@@ -1,17 +1,11 @@
 import type { HTMLAttributes, KeyboardEvent } from 'react';
 import styles from './RadioDot.module.css';
 
-/** 单选圆点：选中时中心一个实心点，role=radio，点击或空格选中；已选中的再点不再触发。 */
 export interface RadioDotProps {
-  /** 是否选中 */
   checked: boolean;
-  /** 读屏名称 */
   label: string;
-  /** 18 / 14，默认 md；表格行里用 sm */
   size?: 'md' | 'sm';
-  /** paper：白纸上的细圈（提问卡选项 .t-opt::before）：透明底、#777 圈，选中墨色圈加墨色实心点 */
   tone?: 'paper';
-  /** 禁用 */
   disabled?: boolean;
   /** 选中；不给时圆点不进 Tab 顺序，由外层（如表格行）负责点选 */
   onSelect?: () => void;
@@ -51,11 +45,9 @@ export function RadioDot({ checked, label, size = 'md', tone, disabled, onSelect
 const STEP: Readonly<Record<string, 1 | -1>> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
 interface RadioDotGroupProps extends HTMLAttributes<HTMLSpanElement> {
-  /** 读屏组名 */
   label: string;
 }
 
-/** 一组单选圆点：role=radiogroup，方向键聚焦并选中前一个 / 后一个（首尾相接）；Tab 停点由各圆点的 tabStop 给出。 */
 export function RadioDotGroup({ label, children, ...rest }: RadioDotGroupProps) {
   const move = (e: KeyboardEvent<HTMLSpanElement>) => {
     const step = STEP[e.key];

@@ -33,31 +33,8 @@ th.cell {
   border-bottom-color: var(--ef-text-1);
 }
 
-.cell[data-num] {
-  font-family: var(--ef-font-ui);
-  font-stretch: var(--ef-wide);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
-}
-
 .cell[data-mono] {
   font: var(--ef-t-mono);
-}
-
-.menu {
-  width: 40px;
-  padding: 0 var(--ef-sp-4);
-  border-bottom: var(--ef-lw-hair) solid var(--ef-line);
-  text-align: right;
-}
-
-th.menu {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--ui-table-bg, var(--ef-base));
-  border-bottom-color: var(--ef-text-1);
 }
 
 .row {
@@ -68,7 +45,6 @@ th.menu {
   background: var(--ef-base);
 }
 
-/* 4px trace bar inset on the row's left edge, painted as a background. */
 .row:is(:hover, [aria-selected='true']) > :first-child {
   background: linear-gradient(var(--ef-trace), var(--ef-trace)) left / var(--ef-lw-category) 100% no-repeat;
 }

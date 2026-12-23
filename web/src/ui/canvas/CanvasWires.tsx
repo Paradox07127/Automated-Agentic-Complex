@@ -6,15 +6,11 @@ import styles from './CanvasWires.module.css';
 /** One SVG layer of wires, each ending on its port, and each wire's slot (a label) at its midpoint. */
 export interface CanvasWiresProps {
   wires: CanvasWireGeom[];
-  /** Slot content by wire id (`from>to`). */
   slots?: ReadonlyMap<string, ReactNode>;
-  /** Wire ids drawn bold for the selected node. */
   hot: ReadonlySet<string>;
-  /** The selected wire's id. */
   picked?: string | null;
 }
 
-/** Slot centre: the wire's midpoint, the slot centred on it. */
 export const slotAt = (w: Pick<CanvasWireGeom, 'mid'>) => `${at(w.mid)} translate(-50%, -50%)`;
 
 /** A lit wire takes its tone; every other state has one colour. */

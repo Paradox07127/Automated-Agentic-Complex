@@ -52,7 +52,6 @@
   font-style: normal;
 }
 
-/* editor: a chain frame, square and dashed; the title strip sits on its top edge. */
 :global([data-look='editor']) .group {
   border: var(--ef-lw-hair) dashed color-mix(in srgb, var(--ef-cv-ink) 30%, transparent);
   border-radius: 0;

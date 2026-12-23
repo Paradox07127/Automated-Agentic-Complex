@@ -1,4 +1,3 @@
-/* Empty state: a hairline frame filled with hatch, the sentence on a paper block in the middle, then the action. */
 .empty {
   display: flex;
   flex-direction: column;
@@ -65,7 +64,6 @@
   font-weight: var(--ef-fw-medium);
 }
 
-/* Inline: one row of a list, left aligned, at a row's height. */
 .empty[data-inline] {
   flex-direction: row;
   flex-wrap: wrap;

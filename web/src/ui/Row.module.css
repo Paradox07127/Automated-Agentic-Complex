@@ -1,6 +1,3 @@
-/* Record row = a task row (.g-mcell): a 52 px dark plate, square at the left and round at the right, with a hairline edge, the
-   category strip down the left edge at rest; selection is the light band with a category twill, grown in from the right,
-   and a lit strip in the category colour spilling past the left edge. */
 .row {
   --row-cat: var(--ef-trace);
   position: relative;
@@ -40,7 +37,6 @@
   --row-cat: var(--ef-badge-dot);
 }
 
-/* Category strip (4 px, full height). */
 .row::before {
   content: '';
   position: absolute;
@@ -54,7 +50,6 @@
   pointer-events: none;
 }
 
-/* Twill in the category colour at the left of the selected band, fading out to the right. */
 .row::after {
   content: '';
   position: absolute;
@@ -78,14 +73,11 @@
   mask: url('/art/common/mission-twill.png') left center / 94px 100% no-repeat;
 }
 
-/* Light theme: the resting row is an opaque deep plate with a darker icon cell, its own data-theme dark giving the ink; the
-   selected one is the white plate (mission-row-sel). */
 :global([data-theme='light']) .row {
   --row-plate: var(--ef-k-plate-deep);
   --row-plate-hover: var(--ef-k-plate-deep-hover);
 }
 
-/* The icon cell ends at the icon block's rule: 14 px padding, 40 px icon, 10 px gap. */
 :global([data-theme='light']) .row:has(.ico) {
   --row-plate: linear-gradient(90deg, var(--ef-k-plate-ico) 64px, var(--ef-k-plate-deep) 64px);
   --row-plate-hover: linear-gradient(90deg, var(--ef-k-plate-ico-hover) 64px, var(--ef-k-plate-deep-hover) 64px);
@@ -137,7 +129,6 @@
   outline-offset: 2px;
 }
 
-/* Selected (.g-mcell.on): the plate turns 50 % white inside a white 1 px frame. */
 .row[aria-pressed='true'] {
   background: var(--ef-mission-row-sel);
   --row-line: var(--ef-hud-ink);
@@ -235,7 +226,6 @@
   transition: transform 200ms var(--ef-ease-g-enter);
 }
 
-/* Icon block (.ico): 40 px, a 25 % white hairline at its right 10 px past it; dark rule on the selected band. */
 .ico {
   display: grid;
   flex: none;
@@ -281,7 +271,6 @@
   -webkit-line-clamp: 2;
 }
 
-/* Needs a look: a yellow block before the title. */
 .row[data-attention] .title::before {
   content: '';
   display: inline-block;

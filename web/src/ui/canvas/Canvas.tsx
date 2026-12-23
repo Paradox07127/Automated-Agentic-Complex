@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
 import { Icon } from '../Icon';
-import { useControlled } from '../useControlled';
 import { CanvasGroup, placeFrame, type CanvasGroupProps } from './CanvasGroup';
 import { CanvasJoin, joinAt } from './CanvasJoin';
 import { CanvasMinimap } from './CanvasMinimap';
@@ -57,7 +56,6 @@ export interface CanvasLegendItem {
 
 /** Free canvas of nodes, wires, any-one joins and group frames; pan, zoom, drag. Positions and the view belong to the caller. */
 export interface CanvasProps {
-  /** Accessible name of the canvas. */
   label: string;
   /** Node boxes (world px), state and content; tab order is this order. */
   nodes: CanvasNodeSpec[];
@@ -67,23 +65,22 @@ export interface CanvasProps {
   /** Pan and zoom; when not given the canvas fits every node once it knows its size, and reports that view. */
   view?: CanvasView;
   /** The view at the end of a pan, a wheel or pinch burst, a zoom step or 看全部. */
-  onView?: (view: CanvasView) => void;
-  selected?: string | null;
-  onSelect?: (id: string | null) => void;
-  /** The selected wire, `from>to`; drawn bolder. */
+  onView: (view: CanvasView) => void;
+  selected: string | null;
+  onSelect: (id: string | null) => void;
   selectedWire?: string | null;
   onSelectWire?: (id: string | null) => void;
   /** While a node is selected, the wires that do not touch it step back. */
   focusWires?: boolean;
   /** Something dragged in from outside was dropped at `point` (world); the canvas lights up while it is dragged over. */
   onDropItem?: (point: CanvasPoint, data: DataTransfer) => void;
-  /** New positions: one node at the end of a drag or per arrow key, every node on 整理. Without it the canvas keeps them. */
-  onMove?: (moves: Record<string, CanvasPoint>) => void;
+  /** New positions: one node at the end of a drag or per arrow key, every node on 整理. */
+  onMove: (moves: Record<string, CanvasPoint>) => void;
   /** Default positions, for 整理; without it there is no 整理. */
   arrange?: () => Record<string, CanvasPoint>;
-  legend?: CanvasLegendItem[];
+  legend: CanvasLegendItem[];
   /** Ground texture under the world, moving with it; drawn only with the game's sprites. dots: the node editor's dot grid; hatch: the tech tree's diagonal lines. */
-  ground?: 'dots' | 'hatch';
+  ground: 'dots' | 'hatch';
   /**
    * tree (default): rounded group areas, a legend capsule and a zoom bar under the minimap at the bottom right. editor:
    * dashed chain frames, the zoom as chips at the top left, a flat legend bar, the minimap alone at the bottom right.
@@ -172,9 +169,9 @@ export function Canvas({
   groups = NONE,
   view,
   onView,
-  selected,
+  selected: sel,
   onSelect,
-  selectedWire,
+  selectedWire: wireSel = null,
   onSelectWire,
   focusWires = false,
   onDropItem,
@@ -193,9 +190,6 @@ export function Canvas({
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [legendH, setLegendH] = useState(0);
   const [panning, setPanning] = useState(false);
-  const [own, setOwn] = useState<Record<string, CanvasPoint>>({});
-  const [sel, setSel] = useControlled(selected ?? null, onSelect);
-  const [wireSel, setWireSel] = useControlled(selectedWire ?? null, onSelectWire);
   const [dropping, setDropping] = useState(false);
 
   // The view on screen: the caller's, moved live by a gesture that reports when it ends.
@@ -218,32 +212,29 @@ export function Canvas({
   };
   const commitView = (v: CanvasView) => {
     setView(v);
-    report.current?.(v);
+    report.current(v);
   };
 
-  const placed = useMemo(() => (onMove ? nodes : nodes.map((n) => (own[n.id] ? { ...n, ...own[n.id] } : n))), [nodes, own, onMove]);
-  const move = (m: Record<string, CanvasPoint>) => (onMove ? onMove(m) : setOwn((o) => ({ ...o, ...m })));
   const pad = FRAME_PAD[look];
-  const geo = useMemo(() => layout(placed, joins, wires, groups, pad), [placed, joins, wires, groups, pad]);
+  const geo = useMemo(() => layout(nodes, joins, wires, groups, pad), [nodes, joins, wires, groups, pad]);
   const hot = useMemo(() => hotWires(geo.wires, joins, sel), [geo, joins, sel]);
   const slots = useMemo(() => new Map(wires.flatMap((w) => (w.slot == null ? [] : [[`${w.from}>${w.to}`, w.slot] as const]))), [wires]);
-  const everything = () => [...placed, ...geo.frames.values()];
-  const showLegend = !!legend && legend.length > 0;
-  const fitAll = () => fitView(everything(), legendH > 0 ? { w: size.w, h: size.h - legendH - LEGEND_GAP } : size);
+  const everything = () => [...nodes, ...geo.frames.values()];
+  const fitAll = () => fitView(everything(), { w: size.w, h: size.h - legendH - LEGEND_GAP });
 
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
     const measure = () => {
       setSize({ w: el.clientWidth, h: el.clientHeight });
-      setLegendH(legendRef.current?.offsetHeight ?? 0);
+      setLegendH(legendRef.current!.offsetHeight);
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
-    if (legendRef.current) ro.observe(legendRef.current);
+    ro.observe(legendRef.current!);
     return () => ro.disconnect();
-  }, [showLegend]);
+  }, []);
 
   // No view from the caller: show everything once the size is known.
   useEffect(() => {
@@ -269,7 +260,7 @@ export function Canvas({
         setView({ ...v, x: v.x - e.deltaX * unit, y: v.y - e.deltaY * unit });
       }
       clearTimeout(idle);
-      idle = setTimeout(() => report.current?.(liveRef.current), WHEEL_IDLE);
+      idle = setTimeout(() => report.current(liveRef.current), WHEEL_IDLE);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => {
@@ -292,7 +283,7 @@ export function Canvas({
     const nodeEl = t.closest<HTMLElement>('[data-node]');
     pointerFocus.current = true;
     const base = { pointer: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false };
-    const n = nodeEl && placed.find((p) => p.id === nodeEl.dataset.node);
+    const n = nodeEl && nodes.find((p) => p.id === nodeEl.dataset.node);
     if (nodeEl && n) {
       nodeEl.setPointerCapture(e.pointerId);
       drag.current = { kind: 'node', ...base, id: n.id, from: { x: n.x, y: n.y }, last: { x: n.x, y: n.y } };
@@ -313,7 +304,7 @@ export function Canvas({
       if (Math.hypot(dx, dy) < 3) return;
       d.moved = true;
       if (d.kind === 'pan') setPanning(true);
-      if (d.kind === 'node' && worldRef.current) d.paint = painter(worldRef.current, d.id, placed, joins, groups, geo, pad);
+      if (d.kind === 'node' && worldRef.current) d.paint = painter(worldRef.current, d.id, nodes, joins, groups, geo, pad);
     }
     if (d.kind === 'node') {
       const z = liveRef.current.zoom;
@@ -334,14 +325,14 @@ export function Canvas({
       // Put the rendered geometry back first: if the caller keeps the old position, nothing re-renders to undo the drag.
       d.paint?.(null);
       justDragged.current = true;
-      move({ [d.id]: d.last });
+      onMove({ [d.id]: d.last });
     } else if (d.kind === 'pan') {
       setPanning(false);
-      if (d.moved) report.current?.(liveRef.current);
-      else if (d.wire) setWireSel(d.wire);
+      if (d.moved) report.current(liveRef.current);
+      else if (d.wire) onSelectWire?.(d.wire);
       else {
-        setSel(null);
-        setWireSel(null);
+        onSelect(null);
+        onSelectWire?.(null);
       }
     }
   };
@@ -350,7 +341,7 @@ export function Canvas({
     // A pointer click (detail ≥ 1) on a wire was handled on pointerup; detail 0 is an assistive or keyboard click.
     const hit = (e.target as Element).closest<SVGElement>('[data-hit]');
     if (hit) {
-      if (e.detail === 0) setWireSel(hit.dataset.wire ?? null);
+      if (e.detail === 0) onSelectWire?.(hit.dataset.wire ?? null);
       return;
     }
     const n = (e.target as Element).closest<HTMLElement>('[data-node]');
@@ -359,29 +350,29 @@ export function Canvas({
       justDragged.current = false;
       return;
     }
-    setSel(n.dataset.node ?? null);
+    onSelect(n.dataset.node ?? null);
   };
 
   const key = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape' && (sel != null || wireSel != null)) {
       e.stopPropagation();
-      if (sel != null) setSel(null);
-      if (wireSel != null) setWireSel(null);
+      if (sel != null) onSelect(null);
+      if (wireSel != null) onSelectWire?.(null);
       return;
     }
     const hit = (e.target as Element).closest<SVGElement>('[data-hit]');
     if (hit && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
-      setWireSel(hit.dataset.wire ?? null);
+      onSelectWire?.(hit.dataset.wire ?? null);
       return;
     }
     const n = (e.target as Element).closest<HTMLElement>('[data-node]');
     const step = KEYS[e.key];
-    const cur = placed.find((p) => p.id === n?.dataset.node);
+    const cur = nodes.find((p) => p.id === n?.dataset.node);
     if (!step || !cur || cur.id !== sel) return;
     e.preventDefault();
     const to = { x: cur.x + step[0], y: cur.y + step[1] };
-    move({ [cur.id]: to });
+    onMove({ [cur.id]: to });
     if (size.w === 0) return;
     const v = revealView(liveRef.current, { ...to, w: cur.w, h: cur.h }, size);
     if (v !== liveRef.current) commitView(v);
@@ -417,7 +408,7 @@ export function Canvas({
     commitView(zoomAt(v, Math.round(v.zoom * 10 + s) / 10, { x: size.w / 2, y: size.h / 2 }));
   };
 
-  const zoomBar = <CanvasZoomBar look={look} zoom={shown.zoom} onZoom={zoomStep} onArrange={arrange && (() => move(arrange()))} onFit={() => commitView(fitAll())} />;
+  const zoomBar = <CanvasZoomBar look={look} zoom={shown.zoom} onZoom={zoomStep} onArrange={arrange && (() => onMove(arrange()))} onFit={() => commitView(fitAll())} />;
 
   const world = useMemo(
     () => (
@@ -431,13 +422,13 @@ export function Canvas({
           const at = geo.joins.get(j.id);
           return at ? <CanvasJoin key={j.id} id={j.id} label={j.label} center={at.at} lit={at.lit} /> : null;
         })}
-        {placed.map((n) => (
+        {nodes.map((n) => (
           <CanvasNode key={n.id} {...n} selected={n.id === sel} />
         ))}
         <CanvasWireHits wires={geo.wires} picked={wireSel} />
       </>
     ),
-    [groups, geo, slots, hot, wireSel, joins, placed, sel],
+    [groups, geo, slots, hot, wireSel, joins, nodes, sel],
   );
 
   return (
@@ -463,18 +454,18 @@ export function Canvas({
       onDragLeave={dragLeave}
       onDrop={drop}
     >
-      {ground && <i className={styles.ground} data-ground={ground} aria-hidden="true" style={{ '--gx': `${shown.x}px`, '--gy': `${shown.y}px`, '--gz': shown.zoom } as CSSProperties} />}
+      <i className={styles.ground} data-ground={ground} aria-hidden="true" style={{ '--gx': `${shown.x}px`, '--gy': `${shown.y}px`, '--gz': shown.zoom } as CSSProperties} />
       <div ref={worldRef} className={styles.world} data-world="" data-dim={(focusWires && sel != null && geo.boxes.has(sel)) || undefined} style={{ transform: `translate(${shown.x}px, ${shown.y}px) scale(${shown.zoom})` }}>
         {world}
       </div>
-      {legend && legend.length > 0 && <Legend items={legend} box={legendRef} />}
+      <Legend items={legend} box={legendRef} />
       {look === 'editor' && (
         <div className={styles.ctl} data-dock="">
           {zoomBar}
         </div>
       )}
       <div className={styles.dock} data-dock="">
-        <CanvasMinimap look={look} items={placed} view={shown} size={size} selected={sel} />
+        <CanvasMinimap look={look} items={nodes} view={shown} size={size} selected={sel} />
         {look === 'tree' && zoomBar}
       </div>
     </div>

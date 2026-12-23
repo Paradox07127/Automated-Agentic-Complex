@@ -1,4 +1,3 @@
-/* tree: one 30 px capsule; its keys are 24 px high with 10 px beside the glyph or the words. */
 .bar {
   display: flex;
   align-items: center;
@@ -46,7 +45,6 @@
   background: var(--ef-hud-ink-rail);
 }
 
-/* editor: two 22 px chips, the zoom and 整图. */
 .chips {
   display: flex;
   gap: var(--ef-sp-4);
@@ -73,7 +71,6 @@
   font: var(--ef-fw-bold) var(--ef-fs-11h) / 1 var(--ef-font-num);
 }
 
-/* 1 px more room above lowers the Chinese and Japanese words' ink to the middle. */
 .chips > button {
   position: relative;
   padding-top: 1px;

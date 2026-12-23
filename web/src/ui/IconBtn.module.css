@@ -1,6 +1,4 @@
-/* Icon button: a dark pill, 50x27 at md; the close action is the bare X in a round hit area. */
 .btn {
-  /* Pressed shade #000@0.357, shared with Btn. */
   --press: rgba(0, 0, 0, 0.357);
   /* Not --fill: RadialFill registers --fill globally as a <number>, which voids a colour. */
   --plate: var(--ef-btn-dark);
@@ -77,7 +75,6 @@
   background-color: var(--ef-overlay-hover);
 }
 
-/* Round badge: a 24 px circle at any size. */
 .btn[data-shape='round'] {
   width: 24px;
   height: 24px;
@@ -89,7 +86,6 @@
   border-radius: 50%;
 }
 
-/* Disc (the game's small round icon key): 27 px at any size, a near-black face with a faint light edge. */
 .btn[data-shape='disc'] {
   --plate: var(--ef-g-state-ink);
   width: 27px;

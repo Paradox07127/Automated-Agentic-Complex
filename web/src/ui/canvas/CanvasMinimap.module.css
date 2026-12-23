@@ -25,7 +25,6 @@
   background: var(--ef-g-reddot);
 }
 
-/* editor: grey blocks; the selected node yellow, a gap red. */
 .map[data-look='editor'] .item {
   background: color-mix(in srgb, var(--ef-cv-ink) 42%, transparent);
 }

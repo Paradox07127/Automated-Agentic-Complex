@@ -139,7 +139,6 @@
   cursor: not-allowed;
 }
 
-/* TextArea: the same box with rounded corners; slots sit on the last line. */
 .field[data-multi] .box {
   align-items: flex-end;
   height: auto;
@@ -156,39 +155,17 @@
   min-height: 30px;
 }
 
-.field[data-multi][data-size='sm'] .box {
-  border-radius: 12px;
-}
-
-.field[data-multi][data-size='sm'] .input {
-  padding: 3px 0;
-}
-
-.field[data-multi][data-size='sm'] .slot {
-  min-height: 22px;
-}
-
-/* Capsule TextArea: the same capsule, round at one line (radius half its 30 px), a rounded box as it grows. */
 .field[data-multi][data-look='capsule'] .box {
   height: auto;
   min-height: 30px;
 }
 
-.field[data-multi][data-look='capsule'][data-size='sm'] .box {
-  min-height: var(--ef-h-sm);
-  border-radius: calc(var(--ef-h-sm) / 2);
-}
-
-/* One line high, growing with its text up to --max-rows lines, then scrolling inside. */
+/* One line high, growing with its text up to five 20 px lines and 10 px of padding, then scrolling inside. */
 .field[data-multi][data-autogrow] textarea {
   overflow-y: auto;
   resize: none;
   field-sizing: content;
-  max-height: calc(var(--max-rows) * 20px + 10px);
-}
-
-.field[data-multi][data-autogrow][data-size='sm'] textarea {
-  max-height: calc(var(--max-rows) * 16px + 6px);
+  max-height: 110px;
 }
 
 .note {

@@ -23,12 +23,13 @@ export function runsEnd(runs: readonly Animation[]): Promise<void> {
   return Promise.all(runs.map((a) => a.finished.catch(() => undefined))).then(() => undefined);
 }
 
-/** toggleToLeft (to 开) / toggleToRight (to 关) whenever the state flips; nothing on mount. */
-export function useToggleClip(ref: RefObject<HTMLElement | null>, on: boolean): void {
+/** Plays `toOn` or `toOff` (the 开 and 关 slide by default) whenever the state flips; nothing on mount. */
+export function useToggleClip(ref: RefObject<HTMLElement | null>, on: boolean, toOn: GameClip = gameClips.toggleToLeft, toOff: GameClip | null = gameClips.toggleToRight): void {
   const last = useRef(on);
   useLayoutEffect(() => {
     if (last.current === on) return;
     last.current = on;
-    startClip(on ? gameClips.toggleToLeft : gameClips.toggleToRight, ref.current);
-  }, [on, ref]);
+    const clip = on ? toOn : toOff;
+    if (clip) startClip(clip, ref.current);
+  }, [on, ref, toOn, toOff]);
 }

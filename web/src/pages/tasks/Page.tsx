@@ -422,7 +422,7 @@ export function TasksPage() {
       </span>
       <EdgeDeco />
       <PageHeaderSlot
-        tabs={<Tabs label={t('page.tabs.label')} keys={false} value={tab} onChange={setTab} tabs={tabList.map((x) => (x.id === 'run' && waiting ? { ...x, mark: t('page.tabs.waiting') } : x))} />}
+        tabs={<Tabs label={t('page.tabs.label')} value={tab} onChange={setTab} tabs={tabList.map((x) => (x.id === 'run' && waiting ? { ...x, mark: t('page.tabs.waiting') } : x))} />}
       />
       {empty && !draft ? (
         <div className={`${blank.empty} ${blank.whole}`}>

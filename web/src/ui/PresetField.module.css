@@ -1,4 +1,3 @@
-/* PresetField: the presets' capsule track, then the number box beside it while 自定义 is chosen. */
 .preset {
   display: inline-flex;
   flex-wrap: wrap;

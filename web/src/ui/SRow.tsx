@@ -1,50 +1,31 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CompactCtx, useCompact } from './compact';
 import { InfoTip } from './InfoTip';
 import styles from './SRow.module.css';
 
 export { useCompact } from './compact';
 
-/** 设置行（设置页、首次设置、角色 › 设定共用）：底板随主题；标题、ⓘ、标记，一行说明，右列控件；能被设置搜索按 id 定位。其余 `data-*` 原样放到行上。
- *  在 SRowFootScope 里时说明不占行，指向、聚焦或选中这一行时由同一范围里的 SRowFoot 显示。 */
 export interface SRowProps {
-  /** 设置 id，作为锚点和搜索目标 */
   id: string;
-  /** 标题 */
   title: string;
-  /** 常显的一行副标题，在 SRowFootScope 里也留在行里 */
   subtitle?: ReactNode;
-  /** 说明，只显示 1 行，超出省略 */
   desc?: ReactNode;
-  /** 说明的语义色 */
   descTone?: 'attention' | 'bad' | 'ok' | undefined;
-  /** 说明收进标题旁的 ⓘ，不占一行 */
   tip?: string | undefined;
-  /** 标题后的标记（删数据、待重启、DEV） */
   marks?: ReactNode;
-  /** 右列控件 */
   control: ReactNode;
-  /** 上一行的子行，缩进 */
   indent?: boolean | undefined;
-  /** 标题和控件顶端对齐，给说明里放列表的行 */
   tall?: boolean | undefined;
-  /** 控件可折成第二行 */
   wrap?: boolean | undefined;
-  /** dark：角色面板里的行（任一主题都是深色平底板、14.5 字） */
   tone?: 'dark' | undefined;
-  /** 选中（键盘或页面当前指着的行）：黄框；在 SRowFootScope 里指向的行也画黄框 */
   selected?: boolean | undefined;
-  /** 禁用 */
   disabled?: boolean | undefined;
-  /** 禁用原因，悬停整行时显示 */
   disabledReason?: string | undefined;
   className?: string | undefined;
-  /** 行下方的附加内容（依赖链、列表） */
   children?: ReactNode;
   [data: `data-${string}`]: string | boolean | undefined;
 }
 
-/** What a row hands to the foot line. */
 interface FootNote {
   id: string;
   title: string;
@@ -58,9 +39,7 @@ type Report = (from: From, id: string, note: FootNote | null) => void;
 const ReportCtx = createContext<Report | null>(null);
 const NoteCtx = createContext<FootNote | null>(null);
 
-/** 设置行说明的范围：里面的 SRow 不在行里画说明，指向、聚焦或选中时交给同一范围里的 SRowFoot。 */
 export interface SRowFootScopeProps {
-  /** 设置行和放 SRowFoot 的底部条 */
   children: ReactNode;
 }
 
@@ -91,9 +70,7 @@ export function SRowFootScope({ children }: SRowFootScopeProps) {
   );
 }
 
-/** 窄栏里的设置行（功能详情栏 .fc-row）：38 高、白 7% 平底板、12.5 字、左 10 右 8 内边距、行距 3；没指定尺寸的控件取最小档。 */
 export interface SRowCompactScopeProps {
-  /** 设置行 */
   children: ReactNode;
 }
 
@@ -101,7 +78,6 @@ export function SRowCompactScope({ children }: SRowCompactScopeProps) {
   return <CompactCtx.Provider value>{children}</CompactCtx.Provider>;
 }
 
-/** 页面底部的说明行：显示正被指向、聚焦或选中的设置行的标题和说明；没有时留空。读屏从行本身读说明，这里跳过。 */
 export function SRowFoot() {
   const note = useContext(NoteCtx);
   return (
@@ -144,10 +120,6 @@ export function SRow({ id, title, subtitle, desc, descTone, tip, marks, control,
     at.current[how] = false;
     if (!at.current.hover && !at.current.focus) report?.('point', id, null);
   };
-  const enter = report ? () => start('hover') : undefined;
-  const leave = report ? () => end('hover') : undefined;
-  const focus = report ? () => start('focus') : undefined;
-  const blur = report ? (e: FocusEvent<HTMLDivElement>) => !e.currentTarget.contains(e.relatedTarget) && end('focus') : undefined;
 
   return (
     <div
@@ -166,10 +138,10 @@ export function SRow({ id, title, subtitle, desc, descTone, tip, marks, control,
       data-foot={scope ? '' : undefined}
       data-compact={compact || undefined}
       data-theme={tone}
-      onMouseEnter={enter}
-      onMouseLeave={leave}
-      onFocus={focus}
-      onBlur={blur}
+      onMouseEnter={() => start('hover')}
+      onMouseLeave={() => end('hover')}
+      onFocus={() => start('focus')}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && end('focus')}
     >
       <div className={styles.lab}>
         <div className={styles.tt}>

@@ -5,40 +5,23 @@ import { useExitFade } from './overlay';
 import { SecHead, type SecHeadProps } from './SecHead';
 import styles from './Fold.module.css';
 
-/**
- * 折叠段（.cr-fold）：34 高深色条，标签 + 计数 + 收起时的一行小字，右端 ▼；默认收起，里面有出错或等你处理的条目时自动打开。
- * 内容不超过 3 行时直接摊开、不给折叠键。Enter / 空格切换，→ 展开，← 收起；Esc 不管折叠。SRowCompactScope 里是窄栏设置行的样子（38 高、白 7%、左 10）。
- */
 export interface FoldProps {
   /** 给了就按「页面 + id」把开合记在 sessionStorage（本次运行内有效）；受控时不记 */
   id?: string;
-  /** 标签 */
   label: string;
-  /** 标签后的计数，例如 6 或 3/5 */
   count?: number | string;
-  /** 折叠键后紧跟的 ⓘ 说明（InfoTip 只收文字）；点它不开合 */
   info?: string;
   /** 受控：给了就按它开合，不再读写 sessionStorage */
   open?: boolean;
-  /** 开合键被按下，参数是要变成的开合 */
   onToggle?: (open: boolean) => void;
-  /** head 变体：标题右侧的通栏细线，默认 true */
   rule?: boolean;
-  /** 收起时标签后的一行摘要 */
   summary?: ReactNode;
-  /** 默认展开 */
   defaultOpen?: boolean;
-  /** 有出错或等你处理的条目：打开，之后变成 true 时也打开 */
   autoOpen?: boolean;
-  /** 内容的行数；不超过 3 行时直接摊开，没有折叠键 */
   rows?: number;
-  /** 标题行右端的操作，不跟着开合；row 变体里标签太长时让它截短带省略号，悬停看全文 */
   right?: ReactNode;
-  /** head：分组标题（SecHead 的样子）当折叠头 */
   variant?: 'row' | 'head';
-  /** head 变体：编号 */
   head?: Pick<SecHeadProps, 'no'>;
-  /** 展开后的内容 */
   children: ReactNode;
 }
 

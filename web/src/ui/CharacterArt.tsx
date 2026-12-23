@@ -13,17 +13,12 @@ function markArt(): void {
 }
 markArt();
 
-/** 角色头像 / 立绘：有图时铺满裁切（头像顶对齐）；没有或读不出来时是游戏的空缩略图：灰色渐变底（样机衣柜格 .cr-fit .th）中间是名字的首字；没给名字时是一枚干员档案图标（charinfo_icon）。 */
 export interface CharacterArtProps {
   /** `CharacterEntry.head` / `.portrait` */
   src?: string | undefined;
-  /** 角色名：没有图时写它的首字 */
   name?: string | undefined;
-  /** 头像或立绘 */
   kind: 'head' | 'portrait';
-  /** 宽 */
   w: number;
-  /** 高 */
   h: number;
 }
 

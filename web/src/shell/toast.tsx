@@ -41,17 +41,10 @@ export function ToastHost() {
   const items = useQueue((s) => s.items);
   if (items.length === 0) return null;
   return (
-    <>
-      {(['normal', 'system'] as const).map((kind) => {
-        const list = items.filter((x) => (x.kind ?? 'normal') === kind);
-        return list.length === 0 ? null : (
-          <div key={kind} className={styles.host} data-kind={kind} aria-live="polite">
-            {list.map(({ id, undo: _undo, ...t }) => (
-              <Toast key={id} {...t} onClose={() => dismiss(id)} />
-            ))}
-          </div>
-        );
-      })}
-    </>
+    <div className={styles.host} aria-live="polite">
+      {items.map(({ id, undo: _undo, ...t }) => (
+        <Toast key={id} {...t} onClose={() => dismiss(id)} />
+      ))}
+    </div>
   );
 }

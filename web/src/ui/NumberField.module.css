@@ -1,4 +1,3 @@
-/* NumberField: Field's capsule as wide as the control column allows, the unit and − / + inside its right end. */
 .num {
   display: inline-flex;
   flex: 1 1 auto;

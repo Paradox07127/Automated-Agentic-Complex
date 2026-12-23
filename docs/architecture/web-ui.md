@@ -97,7 +97,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 
 ### `charts/`
 
-- 作用：图表组件 `BracketMeter`、`ChartBox`、`ChartState`、`LineChart`、`NodeChain`。内部件有表格切换（`ChartTable.tsx`）、形状标记（`StateMark.tsx`）和比例尺，另有 `useWidth`。
+- 作用：图表组件 `BracketMeter`、`ChartState`、`LineChart`、`NodeChain`。内部件有比例尺（`scale.ts`）和 `useWidth`。
 - 入口：库，从 `charts/index.ts` 导入。`useWidth` 不在 `index.ts` 里，`pages/diag` 从 `charts/useWidth` 直接导入。
 - 数据：只用 props。
 - 测试：单测 `linechart-marks`；组件目录里的 `*.demos.tsx`。
@@ -114,14 +114,14 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 - 作用：设计令牌和全局 CSS。`tokens.json` 是来源，`gen-tokens.ts` 生成 `tokens.css`（提交，不手改）。`base.css` 用 `@font-face` 引入 HarmonyOS Sans。另有 `keyboardFocus.ts` 和 `gameClips.generated.ts`。
 - 入口：`main.tsx` 和 `stack.tsx` 最先导入 `tokens.css` 和 `base.css`。`npm run gen:tokens` 重新生成 `tokens.css`。
 - 数据：只有静态文件。
-- 测试：单测 `tokens`；`light-parts` 读 `tokens.css`；`game-kit`、`fx-idle` 导入 `gameClips.generated.ts`；e2e `part-states` 查焦点环。
+- 测试：`light-parts` 读 `tokens.css`；`game-kit`、`fx-idle` 导入 `gameClips.generated.ts`；e2e `part-states` 查焦点环。
 
 ### `domain/`
 
 - 作用：共享的领域层：状态联合类型、实体类型、线上格式适配（`adapt/`、`wire/`）、时间和数字格式、错误和回复失败的文字、语音状态、待处理项和日程。
 - 入口：库，从 `domain/index.ts` 导入。
 - 数据：不发请求。适配器对应 agentd 的返回形状，如 `/attention/summary`、`/character/runtime`、`/trace/turns`、`/approvals`、`/agent/interactions`。`voiceReasons.generated.ts` 是生成的。
-- 测试：单测 `domain`、`domain-adapt`、`format-tokens`、`markers`、`voice-state`、`wire-units`、`request-bodies`。
+- 测试：单测 `domain`、`domain-adapt`、`markers`、`voice-state`、`wire-units`、`request-bodies`。
 
 ### `features/approval/`
 
@@ -268,7 +268,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 - 作用：游戏式的手表菜单：她的状态、第一条审批、待处理数、通往主要页面的大按键、动作和页面按键、时钟条和横幅。
 - 入口：`main.html#/home`；`order` 5，快捷键 `⌘0`。
 - 数据：agentd `/health`；第一条审批和待处理数来自 `pages/overview/useOverview`（`/agent/snapshot`），审批经 `useOverviewActions` 决定；`/character/state` 经 `pages/character/api.ts`；桥 `agentd.connection`、`desktop.onState`、`capabilities.avatar`；`data/memory`、`data/releaseMail`、`data/roster`、`data/runtimeSnapshot`。
-- 测试：单测 `home`、`home-idle`、`home-list`、`home-onboarding-fixes`、`home-right-list-perf`、`fx-idle`；e2e `home`、`today`、`inbox`；`e2e:smoke`。
+- 测试：单测 `home`、`home-list`、`home-onboarding-fixes`、`home-right-list-perf`、`fx-idle`；e2e `home`、`today`、`inbox`；`e2e:smoke`。
 
 ### `pages/inbox/`（信箱）
 
@@ -454,7 +454,7 @@ scripts/    i18n.mjs  check-boundary.mjs  check-shared-parts.mjs  route-contract
 - 作用：基础组件（`ui/index.ts`，如 `Btn`、`Dialog`、`Field`、`Menu`、`Select`、`Table`、`Tabs`、`Toast`）。子目录 `ui/game` 是游戏式部件，`ui/canvas` 是画布、节点、连线、小地图和缩放条，`ui/fx` 是 `GlowLayer`、`MaskSweep`、`RadialFill`、`Stage3D` 和动效，`ui/kit` 是游戏件贴图。另有钩子 `useRegion`、`useControlled`、`useCountdown` 和折叠块 `Fold`。
 - 入口：库，从 `ui/index.ts`、`ui/game/index.ts`、`ui/canvas/index.ts`、`ui/fx/index.ts` 导入。多数部件有 `<Name>.demos.tsx`，在组件目录里查看（非 `app` 构建）；`PageIssues`、`GridHatch`、`Slab`、`StateGlyph` 没有。
 - 数据：不调 agentd，也不调桥。`Fold` 把展开状态存在 sessionStorage `ef.fold:<页面><id>`。`CharacterArt.tsx` 设 `html[data-art]`，`ui/kit/sprites.ts` 设 `html[data-kit]`。
-- 测试：单测 `ui-controls`、`ui-overlays`、`region`、`pop`、`orbit-pad`、`canvas-geometry`、`canvas-interaction`、`game-kit`、`game-kit-css`、`game-stepper`、`kit-load`、`light-parts`、`shared-frame`、`toast-undo`、`settings-controls`、`catalog`（组件目录列出 `ui/game` 的示例）；e2e `base-components`、`part-states`、`light-text`、`narrow-shared-ui`；`npm run check:parts`。
+- 测试：单测 `ui-controls`、`ui-overlays`、`region`、`pop`、`orbit-pad`、`canvas-interaction`、`game-kit`、`game-kit-css`、`game-stepper`、`kit-load`、`light-parts`、`shared-frame`、`toast-undo`、`settings-controls`、`catalog`（组件目录列出 `ui/game` 的示例）；e2e `base-components`、`part-states`、`light-text`、`narrow-shared-ui`；`npm run check:parts`。
 
 ## 加页面
 

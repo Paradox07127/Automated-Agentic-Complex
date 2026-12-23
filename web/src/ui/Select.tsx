@@ -4,32 +4,23 @@ import { useCompact } from './compact';
 import { Icon } from './Icon';
 import { ExitFade } from './overlay';
 import { placePopup, usePopupLayer } from './popup';
-import { useControlled } from './useControlled';
 import styles from './Select.module.css';
 
 /** The plate reaches 4 px past the caption on each side; the list is as wide. */
 const PLATE_OUT = 4;
 const LIST_MAX = 235;
 
-/** 下拉：浅色胶囊，展开时灰色列表板从上方包住胶囊；有风险的项加 ▲；不能选的灰掉，悬停说原因；最多显示 7 项。 */
 export interface SelectProps {
-  /** 当前值 */
   value: string;
-  /** 选项 */
   options: Array<{ value: string; label: string; risky?: boolean; /** 不能选的原因 */ off?: string | undefined }>;
-  /** 读屏名称 */
   label: string;
-  /** 值前面的灰字前缀，如「排序」；只给眼睛看，读屏名仍是 label */
   prefix?: string;
-  /** 强制展开（演示、截图） */
   open?: boolean;
-  /** 禁用 */
   disabled?: boolean;
   /** 宽度 px，默认填满控件列；dark 款默认按字宽 */
   width?: number;
   /** light 浅色胶囊（默认）；dark 深色小胶囊（顶栏上的图名，.mg-gname）：28 高、#2c2c2c 底、浅灰细描边、14 px 白字、小三角 */
   look?: 'light' | 'dark';
-  /** 选择 */
   onChange?: (value: string) => void;
 }
 
@@ -38,10 +29,9 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
   const compact = useCompact();
   // md 27 high; in an SRowCompactScope xs: 22 high, 12 px text, as wide as its words within 96–150 (.fc-dd).
   const size = compact ? 'xs' : 'md';
-  const [current, setCurrent] = useControlled(value, onChange);
   const [openState, setOpen] = useState(false);
   const open = !!forced || openState;
-  const selIndex = Math.max(0, options.findIndex((o) => o.value === current));
+  const selIndex = Math.max(0, options.findIndex((o) => o.value === value));
   const [active, setActive] = useState(selIndex);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -95,7 +85,7 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
   const choose = (i: number) => {
     const o = options[i];
     if (!o || o.off !== undefined) return;
-    setCurrent(o.value);
+    onChange?.(o.value);
     close(true);
   };
 
@@ -137,7 +127,7 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
         aria-expanded={open}
         aria-controls={open ? `${id}-list` : undefined}
         aria-label={label}
-        title={text(current)}
+        title={text(value)}
         disabled={disabled}
         onClick={() => (openState ? close(false) : show())}
         onKeyDown={onTriggerKey}
@@ -147,7 +137,7 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
             {prefix}
           </span>
         )}
-        <span className={styles.value}>{text(current)}</span>
+        <span className={styles.value}>{text(value)}</span>
         <span className={styles.tri} aria-hidden="true" />
       </button>
       {open && inline !== undefined && portal(
@@ -172,7 +162,7 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
               data-index={i}
               role="option"
               className={styles.opt}
-              aria-selected={o.value === current}
+              aria-selected={o.value === value}
               aria-disabled={o.off !== undefined || undefined}
               title={o.off}
               data-active={i === active || undefined}
@@ -185,7 +175,7 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
                   ▲<span className={styles.riskText}>{t('select.risky')}</span>
                 </span>
               )}
-              {o.value === current && <Icon name="check" size={12} />}
+              {o.value === value && <Icon name="check" size={12} />}
             </li>
           ))}
         </ul>,

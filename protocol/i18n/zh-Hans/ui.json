@@ -86,9 +86,6 @@
     "on": "开",
     "off": "关"
   },
-  "table": {
-    "actions": "操作"
-  },
   "tabs": {
     "draft": "草稿",
     "markTitle": "{{label}}：{{mark}}"

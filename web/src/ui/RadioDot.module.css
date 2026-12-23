@@ -1,4 +1,3 @@
-/* Radio dot: a ring on the segment track colour; checked takes the knob colour with a centre dot. */
 .dot {
   position: relative;
   display: inline-block;
@@ -43,7 +42,6 @@
   background: radial-gradient(circle, var(--ef-kit-radio-on) 45%, transparent 50%);
 }
 
-/* Hovered, an open dot gets a soft halo in its ring colour; pressed, it sinks 1 px. */
 .dot:hover:not([aria-disabled='true'], [aria-checked='true']) {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ef-seg-track-text) 22%, transparent);
 }

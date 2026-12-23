@@ -2,13 +2,9 @@ import { stateVisual, type VisualStateKey, type VisualTone } from '../domain';
 import pill from './Pill.module.css';
 import styles from './StatusTag.module.css';
 
-/** 状态标签：Pill 的胶囊画法，颜色按状态（等你黄、进行中蓝、警示橙、失败红、其余灰）+ 文字，统一从 domain 的 stateVisual 取。 */
 export interface StatusTagProps {
-  /** 状态值 */
   state: VisualStateKey;
-  /** 覆盖默认文字，例如「◆ 等你批准 · 2 张」 */
   label?: string;
-  /** 只显示形状，文字仅供读屏 */
   iconOnly?: boolean;
 }
 

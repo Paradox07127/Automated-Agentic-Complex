@@ -2,9 +2,7 @@ import type { ReactNode } from 'react';
 import { Icon } from './Icon';
 import styles from './Receipt.module.css';
 
-/** 完成回执：一行「✓ 已批准」，替换掉处理完的操作，绿勾。 */
 export interface ReceiptProps {
-  /** 回执文字，如「已批准」「已回答：周五」 */
   children: ReactNode;
 }
 

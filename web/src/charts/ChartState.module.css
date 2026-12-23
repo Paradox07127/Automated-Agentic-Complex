@@ -24,3 +24,9 @@
   color: var(--ef-text-2);
   font: var(--ef-t-meta);
 }
+
+.glyph {
+  display: block;
+  flex: none;
+  color: var(--ef-text-3);
+}

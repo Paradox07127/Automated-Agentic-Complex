@@ -57,7 +57,6 @@
     border-color var(--ef-dur-g-btn-hover) linear;
 }
 
-/* Contour lines, 172 × 36 at the right end of the fill, cut by the capsule's right half. */
 .contour {
   position: absolute;
   top: 0;
@@ -158,7 +157,6 @@
   color: inherit;
 }
 
-/* Sizes. lg: the main action, 150 wide at least. */
 .lg {
   gap: var(--ef-sp-18);
   min-width: 150px;
@@ -184,7 +182,6 @@
   font-size: var(--ef-fs-body);
 }
 
-/* The small faces are low enough that 2 px of the room above already centres the ink. */
 .sm .label {
   padding-top: var(--ef-sp-2);
 }
@@ -199,8 +196,6 @@
   padding-top: var(--ef-sp-2);
 }
 
-/* Mini text key at a dark row's end (.cr-trk .out): one line of 12 px in 70 % white, 4 px each side; dense makes it the
-   22 px square 11 px glyph key (.cr-trk .mv) in 80 % white. */
 .mini {
   justify-content: center;
   gap: 0;
@@ -241,7 +236,6 @@
   margin: 0 var(--ef-sp-6) 0 calc(-1 * var(--ef-sp-2));
 }
 
-/* Variants: primary yellow, secondary dark, ghost white, danger red. */
 .ghost {
   --btn-fill: var(--ef-kit-cap-white);
 }
@@ -431,7 +425,6 @@
   animation: none;
 }
 
-/* Pressed toggle (aria-pressed) or an open menu button (aria-expanded): the capsule sinks 1 px right and down and drops its shadow. */
 .press[aria-pressed='true'],
 .press[aria-expanded='true'] {
   --btn-shadow: 0 0 transparent;

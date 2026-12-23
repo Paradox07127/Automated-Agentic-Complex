@@ -83,7 +83,7 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
             <>
               {waits && (
                 <span className={styles.marks}>
-                  <EffectTag target="character" pending />
+                  <EffectTag />
                 </span>
               )}
               {DEV_ROWS.has(id) && <DevMark />}

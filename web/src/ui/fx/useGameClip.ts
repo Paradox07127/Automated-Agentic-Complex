@@ -18,7 +18,6 @@ interface GameClipControls {
   pause(): void;
   /** Writes where the clip ended into each node's own style and drops its animations. */
   settle(): void;
-  /** The current run. */
   readonly finished: Promise<void>;
 }
 
@@ -54,7 +53,6 @@ export function delayClip(clip: GameClip, ms: number): GameClip {
   return out;
 }
 
-/** A track's keyframes as Web Animations keyframes. */
 export function keyframes(track: GameClip['tracks'][number]): Keyframe[] {
   return track.keyframes.map((k) => ({ offset: k.offset, easing: k.easing, [track.property]: k.value }));
 }

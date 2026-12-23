@@ -1,4 +1,3 @@
-/* Direction ball: the two readouts, then a disc lit from the dot, faint stops, a hollow ring at the default and the knob-coloured dot. */
 .pad {
   --orb: 84px;
 
@@ -18,7 +17,6 @@
 }
 
 /* A reading and its typing box take one width, so the disc does not move when the box opens. */
-/* 10 px room on the left, the 6 px more taken back by the margin; 2 px above centres the ink. */
 .value,
 .edit {
   width: 58px;
@@ -90,7 +88,6 @@
   outline-offset: 3px;
 }
 
-/* An equator and a meridian squeezed into ellipses: the ball's curve. */
 .rim {
   position: absolute;
   inset: 0;
@@ -101,20 +98,12 @@
   pointer-events: none;
 }
 
-.stop,
 .home,
 .dot {
   position: absolute;
   border-radius: 50%;
   transform: translate(-50%, -50%);
   pointer-events: none;
-}
-
-.stop {
-  width: 4px;
-  height: 4px;
-  background: var(--ef-seg-track-text);
-  opacity: 0.45;
 }
 
 .home {

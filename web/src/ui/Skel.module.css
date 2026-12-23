@@ -1,4 +1,3 @@
-/* Chip blocks with a lighter band sweeping across; fills the height its region reserves and follows the section's shape: rows, cards, a chart frame or one block. */
 .skel {
   display: flex;
   flex: 1;
@@ -62,7 +61,6 @@
   gap: var(--ef-sp-8);
 }
 
-/* A card outline with a title bar and two text lines. */
 .card {
   flex: 1 1 180px;
   min-height: 64px;

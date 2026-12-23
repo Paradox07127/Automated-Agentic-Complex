@@ -3,58 +3,37 @@ import i18next from '../i18n';
 import { useCompact } from './compact';
 import { Icon, type IconName } from './Icon';
 import { Kbd } from './Kbd';
-import { useReasonTip } from './ReasonTip';
+import { useTip } from './InfoTip';
 import styles from './Btn.module.css';
 
-/**
- * 按钮（游戏胶囊键）：primary 黄=确认，secondary 深=取消，ghost 白=前往或次要，danger 红=不可恢复；
- * text 无胶囊。lg / deck / md 带左短线、右侧等高线和右端圆形图标尾；sm / xs 是小胶囊。primary 每个视图只放 1 个；危险批准只能用鼠标点。
- */
 export interface BtnProps {
-  /**
-   * 变体，默认 ghost（浅色胶囊，无图标位）。
-   * link：行内文字链，正文色、黄下划线，没有胶囊；只有 sm 一种高（24）。
-   */
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'text' | 'link';
-  /** lg 高 38（主操作，最小宽 150）/ deck 34（面板里的操作台）/ md 32（页脚，默认；SRowCompactScope 里默认 xs）/ sm 27 / xs 24（窄行里）/ mini 22（只给 text：深色行行尾的小字键，如演出列表的「移出」；dense 时是 22 见方的 ◀ ▶） */
   size?: 'lg' | 'deck' | 'md' | 'sm' | 'xs' | 'mini';
   /** 最小宽 px：样机给一排操作定宽时用（如任务页的 200） */
   minWidth?: number;
   /** 只对 sm、mini：sm 去掉左右内边距（窄条里并排平分宽度的键）；mini 成 22 见方、11 px 的符号键（◀ ▶） */
   dense?: boolean;
-  /** 文字前的图标 */
   icon?: IconName;
   /** 右端圆形图标尾：check 确认、close 取消、chev 前往（游戏的三种后缀贴图）；不给时 lg / deck / md 的 primary 用勾、secondary 用箭头；sm / xs 只有给了才带；false 不带（功能详情的「关闭」） */
   tail?: IconName | false;
-  /** 打开别的页面或系统：lg / deck / md 是前往图标尾，sm / xs 是文字后空一格写 »（和文字是一段字） */
   go?: boolean;
-  /** 读屏名称；文字只是符号时给 */
   label?: string;
-  /** 键帽文字，例如 esc、⏎ */
   kbd?: string;
-  /** 加载中：底上斜纹滑动（text、link 没有胶囊，斜纹铺在字下），点击无效 */
   loading?: boolean;
   /** 切换类按钮的按下态：写 aria-pressed，向右下沉 1 px、没有阴影 */
   pressed?: boolean;
-  /** 禁用 */
   disabled?: boolean;
   /** 禁用原因（禁用时必给）：悬停和聚焦时用 ⓘ 同款浮层说明，同 IconBtn */
   disabledReason?: string;
-  /** 可用时的悬停提示：文字没说清点了去哪时给 */
   tip?: string;
   /** 只能用鼠标点（危险批准）：不响应 ⏎ 和空格 */
   mouseOnly?: boolean;
-  /** -1：不进 Tab 顺序（旁边的输入框已能用键盘做同一件事） */
   tabIndex?: number;
-  /** 点击 */
   onClick?: () => void;
-  /** 按钮文字 */
   children: ReactNode;
-  /** 打开菜单或弹层的按钮（Menu 的触发键）：写到 button 上 */
   'aria-haspopup'?: AriaAttributes['aria-haspopup'];
   'aria-expanded'?: boolean;
   'aria-controls'?: string;
-  /** 指向 button */
   ref?: Ref<HTMLButtonElement>;
 }
 
@@ -71,7 +50,7 @@ export function Btn({ variant: v = 'ghost', size: asked, minWidth, dense, icon, 
   const [hint, setHint] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   useImperativeHandle(ref, () => btn.current as HTMLButtonElement);
-  const reason = useReasonTip(btn, (disabled && disabledReason) || undefined);
+  const reason = useTip(btn, (disabled && disabledReason) || undefined);
   const compact = useCompact();
   const size = v === 'link' ? 'xs' : (asked ?? (compact ? 'xs' : 'md'));
   const long = LONG.has(size);
@@ -116,7 +95,8 @@ export function Btn({ variant: v = 'ghost', size: asked, minWidth, dense, icon, 
       aria-pressed={pressed}
       aria-disabled={disabled || undefined}
       aria-busy={loading || undefined}
-      {...reason.props}
+      {...reason.hover}
+      {...reason.focus}
       title={disabled ? undefined : mouseOnly ? mouseOnlyHint() : tip}
       onClick={() => {
         if (!inactive) onClick?.();

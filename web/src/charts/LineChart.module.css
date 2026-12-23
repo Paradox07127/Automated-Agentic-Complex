@@ -1,6 +1,9 @@
-/* Chart frame and SVG strokes: solid thin grid and axes, dashed only for the limit line, hatch for gaps inside a plot. */
 .box {
+  --v3-ink-1: var(--ef-text-1);
+  --v3-ink-2: var(--ef-text-2);
+  --v3-bg: var(--ef-base);
   position: relative;
+  width: 100%;
   min-width: 0;
   max-width: 100%;
 }
@@ -113,7 +116,6 @@
   opacity: 0.3;
 }
 
-/* Legend under the chart. */
 .lg {
   display: flex;
   flex-wrap: wrap;
@@ -126,15 +128,9 @@
 
 .lg i {
   display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: var(--ef-sp-6);
-  vertical-align: 0;
-}
-
-.lg i.ln {
   width: 10px;
   height: 2px;
+  margin-right: var(--ef-sp-6);
   vertical-align: 3px;
 }
 
@@ -145,4 +141,79 @@
 .num {
   font-family: var(--ef-font-ui);
   font-variant-numeric: tabular-nums;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.tableIcon {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ef-text-3);
+  opacity: 0.5;
+}
+
+:hover > .tableIcon,
+.tableIcon:focus-visible,
+.tableIcon[aria-pressed='true'] {
+  opacity: 1;
+}
+
+.tableIcon:hover {
+  background: var(--ef-chip);
+  color: var(--ef-text-1);
+}
+
+.tableIcon[aria-pressed='true'] {
+  color: var(--ef-text-1);
+}
+
+.tableWrap {
+  max-height: 220px;
+  overflow: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 2px;
+  font: var(--ef-t-table);
+  font-variant-numeric: tabular-nums;
+}
+
+.table th {
+  padding: var(--ef-sp-4) var(--ef-sp-8);
+  background: var(--ef-chip);
+  color: var(--ef-text-2);
+  font-weight: var(--ef-fw-medium);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table td {
+  padding: var(--ef-sp-4) var(--ef-sp-8);
+  background: var(--ef-raised);
+  color: var(--ef-raised-fg);
+  white-space: nowrap;
+}
+
+.table .right {
+  text-align: right;
 }

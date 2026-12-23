@@ -48,7 +48,6 @@
   margin-left: auto;
 }
 
-/* In a narrow column the fold row is drawn as the settings rows there (SRow data-compact). */
 .fold[data-compact] .line {
   min-height: var(--ef-row-min-compact);
   margin-bottom: var(--ef-sp-3);
@@ -67,7 +66,6 @@
   padding-block: var(--ef-row-pad-y);
 }
 
-/* In a light page, as SRow's light plate and rim. */
 :global([data-theme='light']) .fold[data-compact] .line {
   background: var(--ef-plate-top);
   box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-slab-rim);
@@ -92,7 +90,6 @@
   padding: var(--ef-sp-3) 0;
 }
 
-/* Three rows or fewer: shown flat, the head is a plain label. */
 .head[data-flat] {
   cursor: default;
 }
@@ -117,7 +114,6 @@
   transition: transform var(--ef-dur-base) var(--ef-ease-g-enter);
 }
 
-/* ▼ (.cr-fold::after): a 10×6 triangle in 80 % white. */
 .caret {
   flex: none;
   margin-left: auto;

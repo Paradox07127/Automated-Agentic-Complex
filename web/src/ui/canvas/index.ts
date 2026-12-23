@@ -1,4 +1,3 @@
-// Node canvas shared by the feature canvas and the motion editor. Demos sit in Canvas*.demos.tsx, outside the barrel.
 export * from './Canvas';
 export * from './CanvasMinimap';
 export * from './CanvasZoomBar';

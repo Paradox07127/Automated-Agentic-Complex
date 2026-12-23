@@ -1,23 +1,16 @@
-import { useTranslation } from 'react-i18next';
 import styles from './Fraction.module.css';
 
-/** 步骤读数「3/5」：主值 15 tnum，分母缩小变灰；未知写「—」。 */
 export interface FractionProps {
-  /** 分子，null 显示「—」 */
-  value: number | null;
-  /** 分母；没有总数时只写分子 */
-  total?: number | null;
-  /** 读屏前缀，例如「步骤」 */
+  value: number;
+  total: number;
   label?: string;
 }
 
 export function Fraction({ value, total, label }: FractionProps) {
-  const { t } = useTranslation();
-  const spoken = `${label ? `${label} ` : ''}${value ?? t('status.unknown')}${total != null ? ` / ${total}` : ''}`;
   return (
-    <span className={styles.frac} data-stub="Fraction" data-unknown={value == null || undefined} role="img" aria-label={spoken}>
-      {value ?? '—'}
-      {total != null && <small className={styles.den}>/{total}</small>}
+    <span className={styles.frac} data-stub="Fraction" role="img" aria-label={`${label ? `${label} ` : ''}${value} / ${total}`}>
+      {value}
+      <small className={styles.den}>/{total}</small>
     </span>
   );
 }

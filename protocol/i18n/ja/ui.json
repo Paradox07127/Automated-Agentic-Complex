@@ -86,9 +86,6 @@
     "on": "ON",
     "off": "OFF"
   },
-  "table": {
-    "actions": "操作"
-  },
   "tabs": {
     "draft": "下書き",
     "markTitle": "{{label}}：{{mark}}"

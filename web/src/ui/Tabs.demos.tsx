@@ -1,14 +1,11 @@
 import type { TabsProps } from './Tabs';
 
 export const TabsDemos: Array<{ name: string; props: TabsProps }> = [
-  { name: 'tasks', props: { label: '任务视图', value: 'pending', tabs: [{ id: 'pending', label: '待处理' }, { id: 'all', label: '全部任务' }, { id: 'goals', label: '目标' }] } },
-  { name: 'no-keys', props: { label: '诊断视图', value: 'timeline', keys: false, tabs: [{ id: 'health', label: '健康' }, { id: 'timeline', label: '时间线' }, { id: 'logs', label: '日志' }] } },
   {
     name: 'icons',
     props: {
       label: '设置分组',
       value: 'general',
-      keys: false,
       tabs: [
         { id: 'general', label: '通用', icon: 'settings' },
         { id: 'char', label: '角色与桌面', icon: 'user' },
@@ -17,7 +14,6 @@ export const TabsDemos: Array<{ name: string; props: TabsProps }> = [
       ],
     },
   },
-  { name: 'icon', props: { label: '回看页签', value: 'turns', keys: false, tabs: [{ id: 'turns', label: '对话轮次', icon: 'history' }, { id: 'lanes', label: '事件线', icon: 'hub' }, { id: 'logs', label: '日志', icon: 'file' }] } },
   {
     name: 'groups',
     props: {
@@ -37,7 +33,6 @@ export const TabsDemos: Array<{ name: string; props: TabsProps }> = [
     props: {
       label: '步骤',
       value: 'chat',
-      keys: false,
       variant: 'steps',
       tabs: [
         { id: 'pick', label: '角色', icon: 'user' },

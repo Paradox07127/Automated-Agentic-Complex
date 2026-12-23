@@ -1,4 +1,3 @@
-/* ErrBar's notice plate at a fixed height; the flag is the severity icon. */
 .banner {
   composes: plate from './ErrBar.module.css';
   flex: none;

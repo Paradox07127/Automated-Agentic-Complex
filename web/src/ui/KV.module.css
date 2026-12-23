@@ -1,4 +1,3 @@
-/* Key on an ink tag block, value on chip, flush; key column sized to the longest key (capped), values wrap. */
 .kv {
   display: grid;
   grid-template-columns: minmax(64px, max-content) minmax(0, 1fr);
@@ -21,7 +20,6 @@
   background: var(--ef-tag-bg);
   color: var(--ef-tag-fg);
   font: var(--ef-t-meta);
-  /* Line the 18px key up with the 20px value line. */
   padding-top: var(--ef-sp-4);
 }
 
@@ -99,7 +97,6 @@
   text-align: right;
 }
 
-/* A text value (.g-pill): 20 px, 16 px each side, 25 % white, 13 px. */
 .kv[data-look='row'] .value[data-pill] {
   height: 20px;
   padding: 0 var(--ef-sp-16);

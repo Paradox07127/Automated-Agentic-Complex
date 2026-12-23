@@ -65,7 +65,6 @@
   cursor: default;
 }
 
-/* tree: a 30 px capsule along the bottom left. */
 .legend {
   position: absolute;
   left: var(--ef-sp-20);
@@ -152,7 +151,6 @@
   background: var(--ef-hud-ink-rail);
 }
 
-/* editor: the zoom chips at the top left, a flat 22 px legend bar at the bottom left, the minimap alone at the bottom right. */
 .ctl {
   position: absolute;
   left: var(--ef-sp-10);

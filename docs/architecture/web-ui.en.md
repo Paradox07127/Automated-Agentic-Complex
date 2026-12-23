@@ -97,7 +97,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `charts/`
 
-- Does: chart components `BracketMeter`, `ChartBox`, `ChartState`, `LineChart`, `NodeChain`. The internal parts are the table toggle (`ChartTable.tsx`), the shape marks (`StateMark.tsx`) and the scales; there is also `useWidth`.
+- Does: chart components `BracketMeter`, `ChartState`, `LineChart`, `NodeChain`. The internal parts are the scales (`scale.ts`) and `useWidth`.
 - Entry: library, imported from `charts/index.ts`. `useWidth` is not in `index.ts`; `pages/diag` imports it directly from `charts/useWidth`.
 - Data: props only.
 - Tests: unit `linechart-marks`; the `*.demos.tsx` files in the catalog.
@@ -114,14 +114,14 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: design tokens and global CSS. `tokens.json` is the source, and `gen-tokens.ts` writes `tokens.css` (committed, never edited by hand). `base.css` loads HarmonyOS Sans with `@font-face`. It also holds `keyboardFocus.ts` and `gameClips.generated.ts`.
 - Entry: `main.tsx` and `stack.tsx` import `tokens.css` and `base.css` first. `npm run gen:tokens` writes `tokens.css` again.
 - Data: static files only.
-- Tests: unit `tokens`; `light-parts` reads `tokens.css`; `game-kit` and `fx-idle` import `gameClips.generated.ts`; e2e `part-states` checks the focus ring.
+- Tests: `light-parts` reads `tokens.css`; `game-kit` and `fx-idle` import `gameClips.generated.ts`; e2e `part-states` checks the focus ring.
 
 ### `domain/`
 
 - Does: the shared domain layer: state unions, entity types, wire adapters (`adapt/`, `wire/`), time and number formats, error and reply failure text, voice state, pending items and schedules.
 - Entry: library, imported from `domain/index.ts`.
 - Data: sends no requests. The adapters match agentd's reply shapes, such as `/attention/summary`, `/character/runtime`, `/trace/turns`, `/approvals` and `/agent/interactions`. `voiceReasons.generated.ts` is generated.
-- Tests: unit `domain`, `domain-adapt`, `format-tokens`, `markers`, `voice-state`, `wire-units`, `request-bodies`.
+- Tests: unit `domain`, `domain-adapt`, `markers`, `voice-state`, `wire-units`, `request-bodies`.
 
 ### `features/approval/`
 
@@ -268,7 +268,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 - Does: the game-style watch menu: her status, the first approval, pending counts, big keys to the main pages, action and page keys, the clock strip and the banner.
 - Entry: `main.html#/home`; `order` 5, hotkey `⌘0`.
 - Data: agentd `/health`; the first approval and the pending counts come from `pages/overview/useOverview` (`/agent/snapshot`), and `useOverviewActions` decides the approval; `/character/state` through `pages/character/api.ts`; bridge `agentd.connection`, `desktop.onState`, `capabilities.avatar`; `data/memory`, `data/releaseMail`, `data/roster`, `data/runtimeSnapshot`.
-- Tests: unit `home`, `home-idle`, `home-list`, `home-onboarding-fixes`, `home-right-list-perf`, `fx-idle`; e2e `home`, `today`, `inbox`; `e2e:smoke`.
+- Tests: unit `home`, `home-list`, `home-onboarding-fixes`, `home-right-list-perf`, `fx-idle`; e2e `home`, `today`, `inbox`; `e2e:smoke`.
 
 ### `pages/inbox/` (Inbox)
 
@@ -454,7 +454,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 - Does: base components (`ui/index.ts`, such as `Btn`, `Dialog`, `Field`, `Menu`, `Select`, `Table`, `Tabs`, `Toast`). `ui/game` holds game-style parts; `ui/canvas` holds the canvas, nodes, wires, minimap and zoom bar; `ui/fx` holds `GlowLayer`, `MaskSweep`, `RadialFill`, `Stage3D` and motion; `ui/kit` holds the game sprites. It also has the hooks `useRegion`, `useControlled`, `useCountdown` and the fold block `Fold`.
 - Entry: library, imported from `ui/index.ts`, `ui/game/index.ts`, `ui/canvas/index.ts` and `ui/fx/index.ts`. Most parts have a `<Name>.demos.tsx` that the catalog shows (builds other than `app`); `PageIssues`, `GridHatch`, `Slab` and `StateGlyph` have none.
 - Data: calls neither agentd nor the bridge. `Fold` keeps its open state in sessionStorage `ef.fold:<page><id>`. `CharacterArt.tsx` sets `html[data-art]`, and `ui/kit/sprites.ts` sets `html[data-kit]`.
-- Tests: unit `ui-controls`, `ui-overlays`, `region`, `pop`, `orbit-pad`, `canvas-geometry`, `canvas-interaction`, `game-kit`, `game-kit-css`, `game-stepper`, `kit-load`, `light-parts`, `shared-frame`, `toast-undo`, `settings-controls`, `catalog` (the catalog lists the `ui/game` demos); e2e `base-components`, `part-states`, `light-text`, `narrow-shared-ui`; `npm run check:parts`.
+- Tests: unit `ui-controls`, `ui-overlays`, `region`, `pop`, `orbit-pad`, `canvas-interaction`, `game-kit`, `game-kit-css`, `game-stepper`, `kit-load`, `light-parts`, `shared-frame`, `toast-undo`, `settings-controls`, `catalog` (the catalog lists the `ui/game` demos); e2e `base-components`, `part-states`, `light-text`, `narrow-shared-ui`; `npm run check:parts`.
 
 ## Adding a page
 

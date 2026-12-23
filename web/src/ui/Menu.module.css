@@ -3,7 +3,6 @@
   display: inline-flex;
 }
 
-/* Narrowed (a filter off its default): a small yellow block on the trigger's top-right corner, the chips' selected colour. */
 .wrap[data-narrowed]::after {
   content: '';
   position: absolute;
@@ -16,13 +15,11 @@
   pointer-events: none;
 }
 
-/* Clear of the trigger's focus ring. */
 .wrap[data-narrowed]:has(> :focus-visible)::after {
   top: -5px;
   right: -5px;
 }
 
-/* look="bar": the top bar's page name, a flat dark capsule. */
 .trigger {
   --bg: var(--ef-chip);
   display: inline-flex;
@@ -247,7 +244,6 @@
   font-weight: var(--ef-fw-regular);
 }
 
-/* current: where the user is now, a selected row with the accent bar. */
 .item[aria-current],
 .item[aria-current]:hover,
 .item[aria-current]:focus-visible {

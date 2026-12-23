@@ -8,22 +8,12 @@ import { ExitFade } from './overlay';
 import { placePopup, usePopupLayer } from './popup';
 import styles from './Menu.module.css';
 
-/** Modifier keys held when an item was chosen (⌥ for an item's alternate action). */
-interface MenuMods {
-  altKey: boolean;
-  shiftKey: boolean;
-  metaKey: boolean;
-  ctrlKey: boolean;
-}
-
-const modsOf = (e: MenuMods): MenuMods => ({ altKey: e.altKey, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey });
-
 /** One menu entry; radio (with checked) is one choice of several and closes the menu, checked alone toggles and keeps it open; icon is drawn before the label;
  *  off marks an entry whose capability is switched off (grey, ⊗, the reason as its description) that can still be chosen;
  *  desc is a line of what it is for, after the label (an off entry's reason takes its place, without the ⊗);
  *  current marks the entry for where the user is now. */
 export type MenuItem =
-  | { kind: 'item'; label: string; icon?: IconName; hint?: string; danger?: boolean; checked?: boolean; radio?: boolean; disabled?: boolean; reason?: string; off?: string; desc?: string; current?: boolean; onSelect?: (mods: MenuMods) => void }
+  | { kind: 'item'; label: string; icon?: IconName; hint?: string; danger?: boolean; checked?: boolean; radio?: boolean; disabled?: boolean; reason?: string; off?: string; desc?: string; current?: boolean; onSelect?: () => void }
   | { kind: 'sep' }
   | { kind: 'head'; label: string };
 
@@ -31,19 +21,12 @@ type MenuEntry = Extract<MenuItem, { kind: 'item' }>;
 
 const actionableOf = (items: MenuItem[]) => items.map((it, i) => (it.kind === 'item' ? i : -1)).filter((i) => i >= 0);
 
-/** 菜单（右键菜单和「管理 ▾」共用）：项可带快捷提示、危险色、勾选、禁用原因。 */
 export interface MenuProps {
-  /** 触发按钮文字或读屏名称 */
   label: string;
-  /** 菜单项 */
   items: MenuItem[];
-  /** 用图标按钮触发 */
   icon?: IconName;
-  /** 对齐，默认 left */
   align?: 'left' | 'right';
-  /** 有非默认的筛选：触发键带黄色小块 */
   narrowed?: boolean;
-  /** bar：顶栏页面名的深色扁平签（只给外壳顶栏用）；默认深色胶囊 Btn */
   look?: 'bar';
 }
 
@@ -61,7 +44,6 @@ function OffMark() {
   );
 }
 
-/** The role=menu box both menus share: its items, the arrow keys with Home and End, and the focused item kept in view. */
 function MenuList({
   label,
   items,
@@ -77,11 +59,8 @@ function MenuList({
   items: MenuItem[];
   focusOn: number | null;
   setFocusOn: (i: number | null) => void;
-  /** Placed: focus may move into it. */
   ready: boolean;
-  /** After an enabled item's onSelect ran. */
   onPicked: (it: MenuEntry) => void;
-  /** Keys other than the arrows, Home and End. */
   onKey: (e: KeyboardEvent<HTMLDivElement>) => void;
   ref: RefObject<HTMLDivElement | null>;
   id?: string;
@@ -143,9 +122,9 @@ function MenuList({
             aria-current={it.current || undefined}
             aria-description={it.desc ? undefined : it.off}
             title={it.disabled ? it.reason : it.off}
-            onClick={(e) => {
+            onClick={() => {
               if (it.disabled) return;
-              it.onSelect?.(modsOf(e));
+              it.onSelect?.();
               onPicked(it);
             }}
             onMouseEnter={() => setFocusOn(i)}
@@ -292,9 +271,7 @@ export function Menu({ label, items, icon, align = 'left', narrowed, look }: Men
   );
 }
 
-/** 右键菜单：开在指针处、没有触发按钮，由父组件持有开关；按外面、Esc、改窗口大小、滚动、窗口失焦都调 onClose。 */
 interface ContextMenuProps {
-  /** 菜单的读屏名称 */
   label: string;
   items: MenuItem[];
   /** 指针坐标（视口像素）；null 时不显示 */

@@ -2,33 +2,20 @@ import { useEffect, useRef, type CSSProperties, type KeyboardEvent } from 'react
 import { useTranslation } from 'react-i18next';
 import { useCompact } from './compact';
 import { tidy, TypeIn, type TypeInHandle } from './fieldParts';
-import { useControlled } from './useControlled';
 import styles from './Slider.module.css';
 
-/** 滑条：4 px 细槽，填充到当前值，38×6 白横条把手骑在当前值上，默认值处画刻度；方向键走一步、Shift 加方向键走十步，聚焦时滚轮每格走一步（触控板每滑 100 px 一步）；
- *  右侧读数点开（或在滑条上直接打数字）可输入范围内任意值，不按步长取整。 */
 export interface SliderProps {
-  /** 当前值 */
   value: number;
-  /** 最小值 */
   min: number;
-  /** 最大值 */
   max: number;
-  /** 读屏名称 */
   label: string;
-  /** 步长，默认 1：拖动、方向键和滚轮按它走 */
   step?: number;
-  /** 默认值刻度 */
   defaultValue?: number;
-  /** 读数单位，例如 % */
   unit?: string;
   /** 读数固定的小数位数；不给则按值原样 */
   digits?: number;
-  /** 禁用 */
   disabled?: boolean;
-  /** 禁用时说明原因 */
   disabledReason?: string;
-  /** 变更 */
   onChange?: (value: number) => void;
 }
 
@@ -45,13 +32,12 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
   const compact = useCompact();
   // The track is 190 px wide, 120 in an SRowCompactScope.
   const width = compact ? 120 : undefined;
-  const [current, setCurrent] = useControlled(value, onChange);
   const typeIn = useRef<TypeInHandle>(null);
   const range = useRef<HTMLInputElement>(null);
   const clamp = (v: number) => Math.min(max, Math.max(min, tidy(v)));
   const by = (steps: number) => {
-    const next = clamp(current + steps * step);
-    if (next !== current) setCurrent(next);
+    const next = clamp(value + steps * step);
+    if (next !== value) onChange?.(next);
   };
   const latest = useRef(by);
   latest.current = by;
@@ -90,15 +76,15 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
       by(move * (e.shiftKey ? 10 : 1));
     } else if (e.key === 'Home' || e.key === 'End') {
       e.preventDefault();
-      setCurrent(e.key === 'Home' ? min : max);
+      onChange?.(e.key === 'Home' ? min : max);
     } else if (/^[0-9.-]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       typeIn.current?.(e.key);
     }
   };
 
-  const shown = digits == null ? String(current) : current.toFixed(digits);
-  const style = { '--fill-n': frac(current, min, max), '--tick-n': defaultValue != null ? frac(defaultValue, min, max) : undefined, '--track-w': width ? `${width}px` : undefined } as CSSProperties;
+  const shown = digits == null ? String(value) : value.toFixed(digits);
+  const style = { '--fill-n': frac(value, min, max), '--tick-n': defaultValue != null ? frac(defaultValue, min, max) : undefined, '--track-w': width ? `${width}px` : undefined } as CSSProperties;
 
   return (
     <div className={styles.slider} data-stub="Slider" data-default={defaultValue} data-disabled={disabled || undefined} title={disabled ? disabledReason : undefined} style={style}>
@@ -111,14 +97,14 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
           min={min}
           max={max}
           step={step}
-          value={current}
+          value={value}
           disabled={disabled}
-          aria-valuenow={current}
+          aria-valuenow={value}
           aria-valuetext={`${shown}${unit ?? ''}`}
           // The tick under the range takes no pointer, so a title on it never shows.
           aria-description={defaultValue != null ? t('slider.defaultMark', { value: `${defaultValue}${unit ?? ''}` }) : undefined}
           onKeyDown={onKeyDown}
-          onChange={(e) => setCurrent(Number(e.currentTarget.value))}
+          onChange={(e) => onChange?.(Number(e.currentTarget.value))}
         />
         <i className={styles.bar} aria-hidden="true" />
         <i className={styles.knob} data-depth="" aria-hidden="true" />
@@ -126,7 +112,7 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
       </span>
       <TypeIn
         ref={typeIn}
-        value={current}
+        value={value}
         text={`${shown}${unit ?? ''}`}
         label={label}
         min={min}
@@ -134,7 +120,7 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
         disabled={disabled}
         className={styles.readout}
         editClassName={styles.edit}
-        onCommit={(n) => setCurrent(clamp(n))}
+        onCommit={(n) => onChange?.(clamp(n))}
         onDone={() => range.current?.focus()}
       >
         {`${shown}${unit ?? ''}`}

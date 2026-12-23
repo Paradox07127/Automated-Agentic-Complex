@@ -3,21 +3,13 @@ import { createPortal } from 'react-dom';
 import { MODAL_ROOT_ID, useExitFade } from './overlay';
 import styles from './Dialog.module.css';
 
-/** 居中对话框：模糊遮罩上一条通栏白带，内容宽 560，标题和正文居中，底栏按钮骑在白带下沿；没有关闭键，底栏里要有取消；焦点陷阱，Esc 关闭，关闭后焦点回到触发处。 */
 export interface DialogProps {
-  /** 是否打开 */
   open: boolean;
-  /** 标题 */
   title: string;
-  /** 正文，过长时在正文区滚动 */
   children?: ReactNode;
-  /** 底栏按钮，次要在前、主操作在后 */
   footer?: ReactNode;
-  /** Esc 或点遮罩 */
   onClose?: () => void;
-  /** 主操作是删除这类危险操作：顶上三色条换成红条 */
   danger?: boolean;
-  /** 不可撤销的确认：白带顶上一条红色警示条，写这句话 */
   alarm?: string;
 }
 
@@ -27,7 +19,7 @@ function tabStops(panel: HTMLElement): HTMLElement[] {
   return Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((control) => control.tabIndex >= 0);
 }
 
-// WebKit does not focus a clicked button, so activeElement at open time can be <body>; remember the pressed control instead.
+// The control pressed last: a field that blurred itself on Enter leaves activeElement at <body> when an overlay opens.
 // Weakly: a control whose page has gone would otherwise keep that page's whole tree.
 let lastPressed: WeakRef<HTMLElement> | null = null;
 document.addEventListener(
@@ -70,7 +62,6 @@ export function useOverlayFocus(panel: RefObject<HTMLElement | null>, onClose: (
       openStack.splice(openStack.indexOf(self), 1);
       if (prev?.isConnected) prev.focus();
     };
-    // Mount-only: focus once when the overlay opens.
   }, []);
 
   // React's and the DOM's key events alike: Sheet listens natively.
@@ -81,7 +72,6 @@ export function useOverlayFocus(panel: RefObject<HTMLElement | null>, onClose: (
     const list = tabStops(panel.current);
     e.preventDefault();
     if (list.length === 0) return;
-    // Move focus ourselves on every Tab: WebKit's default order skips buttons and would leave the overlay.
     // A control reached by pointer can be outside the tab stops. Continue from its position in the DOM.
     if (e.shiftKey) list.reverse();
     const direction = e.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;

@@ -211,7 +211,7 @@ function SwitchOverlay({ sw, currentName, onRetry, onDismiss }: { sw: Exclude<Sw
       {!failed && <LoadBar fraction={0} indeterminate tone="dark" bare />}
       {nodes.length > 0 && (
         <div className={styles.chain}>
-          <NodeChain label={t('heads.switchTo', { name: sw.target.name })} nodes={nodes} size="compact" />
+          <NodeChain label={t('heads.switchTo', { name: sw.target.name })} nodes={nodes} />
         </div>
       )}
       {failed && (

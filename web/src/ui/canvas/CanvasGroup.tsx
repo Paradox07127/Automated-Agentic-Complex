@@ -12,7 +12,6 @@ export interface CanvasGroupProps {
   /** Node ids inside; the frame is sized round them (groupFrame). */
   members: string[];
   title: ReactNode;
-  /** e.g. 2/4. */
   count?: ReactNode;
   /** Colour of the strip before the title; yellow when not given. */
   tone?: CanvasTone;

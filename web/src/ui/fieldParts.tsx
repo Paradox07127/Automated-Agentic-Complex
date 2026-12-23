@@ -1,31 +1,10 @@
-import { useId, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from './Field.module.css';
 
-/** Field and TextArea's shared outer frame: the line under the box says why it is disabled, or what is wrong. */
 /** Drops float noise such as 0.30000000000000004. */
 export const tidy = (v: number) => Number(v.toFixed(6));
 
-export function useFieldNote({ disabled, disabledReason, invalid, error }: { disabled?: boolean; disabledReason?: string; invalid?: boolean; error?: string }) {
-  const id = useId();
-  const err = invalid && error ? error : undefined;
-  const why = !err && disabled && disabledReason ? disabledReason : undefined;
-  const text = err ?? why;
-  return {
-    aria: {
-      'aria-invalid': invalid || undefined,
-      'aria-describedby': text ? id : undefined,
-      'aria-errormessage': err ? id : undefined,
-    },
-    note: text ? (
-      <span id={id} className={styles.note} data-kind={err ? 'error' : 'why'}>
-        {text}
-      </span>
-    ) : null,
-  };
-}
-
-/** A prefix or suffix slot inside the box. */
 export function Slot({ children }: { children?: ReactNode }) {
   return children == null ? null : <span className={styles.slot}>{children}</span>;
 }
@@ -48,24 +27,17 @@ export function TypeIn({
   ref,
   children,
 }: {
-  /** The box's first text */
   value: number;
-  /** The reading as read aloud */
   text: string;
   label: string;
   min: number;
   max: number;
   disabled?: boolean;
-  /** The reading button */
   className?: string;
-  /** The number box */
   editClassName?: string;
-  /** A finite number as typed, not yet kept in range */
   onCommit: (n: number) => void;
-  /** After Enter or Escape */
   onDone?: () => void;
   ref?: Ref<TypeInHandle>;
-  /** The reading */
   children: ReactNode;
 }) {
   const { t } = useTranslation('ui');

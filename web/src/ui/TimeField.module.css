@@ -1,4 +1,3 @@
-/* TimeField: Field's capsule holding HH : MM as two focusable parts and a ▾ that opens the hour and minute columns. */
 .time {
   position: relative;
   display: inline-flex;
@@ -11,8 +10,7 @@
 }
 
 .seg,
-.colon,
-.fixed {
+.colon {
   color: var(--ef-field-text);
   font: var(--ef-fw-medium) var(--ef-fs-text) / var(--ef-lh-row) var(--ef-font-num);
   font-variant-numeric: tabular-nums;
@@ -29,21 +27,15 @@
   background: var(--ef-dropdown-field);
 }
 
-/* The part the keys go to: the dropdown's chosen plate. */
 .seg:focus {
   background: var(--ef-dropdown-sel);
   color: var(--ef-dropdown-sel-text);
-}
-
-.fixed {
-  color: var(--ef-paper-text-2);
 }
 
 .time [data-stub='Btn'] {
   --btn-fg: var(--ef-field-text);
 }
 
-/* Select's arrow, 10x5, pointing up while open. */
 .tri {
   display: block;
   width: 10px;
@@ -62,7 +54,7 @@
   cursor: not-allowed;
 }
 
-.time[data-disabled] :is(.seg, .colon, .fixed) {
+.time[data-disabled] :is(.seg, .colon) {
   color: var(--ef-paper-text-2);
   cursor: not-allowed;
 }
@@ -99,10 +91,6 @@
   list-style: none;
   outline: none;
   scrollbar-width: thin;
-}
-
-.pop:has(> .col:only-child) .col {
-  width: 72px;
 }
 
 .col:focus-visible {

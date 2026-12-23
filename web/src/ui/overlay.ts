@@ -10,7 +10,6 @@ const OVERLAY = '[role="dialog"], [role="alertdialog"], [aria-modal="true"], [ro
 /** Longer than any `[data-closing]` exit. */
 const EXIT_MAX_MS = 1000;
 
-/** Whether keys sent to `t` are typed into a field. */
 export function isTyping(t: EventTarget | null): boolean {
   return t instanceof Element && t.closest(FIELD) != null;
 }

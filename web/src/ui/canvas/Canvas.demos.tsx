@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import { Icon, type IconName } from '../Icon';
 import type { CanvasNodeSpec, CanvasProps, CanvasWire } from './Canvas';
 import type { CanvasGroupProps } from './CanvasGroup';
-import type { CanvasNodeState, CanvasPoint, CanvasPort } from './geometry';
+import type { CanvasNodeState, CanvasPort } from './geometry';
 
 // Feature canvas: the board's 15 features, 6 groups and 2 any-one joins (notes/tools/ui-board/iter-1218/features_canvas.py).
 const A = 34;
@@ -83,7 +83,11 @@ const featureGroups: Array<[string, string, CanvasGroupProps['tone'], string[], 
 ];
 const homeOf = (nodes: CanvasNodeSpec[]) => () => Object.fromEntries(nodes.map((n) => [n.id, { x: n.x, y: n.y }]));
 
+const noop = () => undefined;
+const quiet = { onView: noop, onSelect: noop, onMove: noop };
+
 const features: CanvasProps = {
+  ...quiet,
   label: '功能',
   nodes: featureNodes,
   groups: featureGroups.map(([id, title, tone, members, dashed]) => ({
@@ -249,6 +253,7 @@ const motionWires: CanvasWire[] = [
 ];
 
 const motion: CanvasProps = {
+  ...quiet,
   label: '动作编排',
   nodes: motionNodes,
   wires: motionWires,
@@ -272,52 +277,8 @@ const motion: CanvasProps = {
   ],
 };
 
-// Fifty nodes and eighty wires: the drag budget case.
-const COLS = 10;
-const STATES: CanvasNodeState[] = ['lit', 'off', 'off', 'lock'];
-const fiftyNodes: CanvasNodeSpec[] = Array.from({ length: 50 }, (_, i) => {
-  const state = STATES[i % STATES.length]!;
-  const p: CanvasPoint = { x: (i % COLS) * 220, y: Math.floor(i / COLS) * 130 + 40 };
-  return { id: `n${i}`, ...p, w: 160, h: 56, state, label: `节点 ${i + 1}`, children: <Feature name={`节点 ${i + 1}`} icon="grid" state={state} what="第二行说明" /> };
-});
-const fiftyWires: CanvasWire[] = [
-  ...fiftyNodes.flatMap((n, i) => (i % COLS < COLS - 1 ? [{ from: n.id, to: `n${i + 1}` }] : [])),
-  ...fiftyNodes.flatMap((n, i) => (i % COLS < COLS - 1 && i < 40 ? [{ from: n.id, to: `n${i + 11}` }] : [])),
-]
-  .slice(0, 80)
-  .map((w) => ({ ...w, state: stateOf50(w.from), label: `${w.from} › ${w.to}` }));
-function stateOf50(id: string) {
-  return fiftyNodes.find((n) => n.id === id)?.state === 'lit' ? ('lit' as const) : ('off' as const);
-}
-
-const fifty: CanvasProps = {
-  label: '五十个节点',
-  nodes: fiftyNodes,
-  wires: fiftyWires,
-  groups: Array.from({ length: 5 }, (_, r) => ({ id: `row${r}`, title: `第 ${r + 1} 行`, members: fiftyNodes.slice(r * COLS, r * COLS + COLS).map((n) => n.id) })),
-  arrange: homeOf(fiftyNodes),
-};
-
-// Motion wires coloured by pose: stand blue, sit green; a return that jumps 46 cm is hard.
-const POSE: Record<string, 'blue' | 'green'> = { 'n5:o': 'green', 'b2:o': 'green' };
-const posedWires: CanvasWire[] = motionWires.map((w) => {
-  if (w.from === 'n4:o') return { ...w, label: '转个圈 › 回到放松站姿，会硬切' };
-  if (w.from.endsWith(':o') && w.from[0] !== 't' && w.state !== 'missing') return { ...w, state: 'lit', tone: POSE[w.from] ?? 'blue' };
-  return w;
-});
-const posed: CanvasProps = {
-  ...motion,
-  wires: posedWires,
-  selected: null,
-};
-
 export const CanvasDemos: Array<{ name: string; props: CanvasProps }> = [
   { name: 'features', props: features },
   { name: 'motion', props: motion },
-  { name: 'fifty', props: fifty },
-  { name: 'posed', props: posed },
-  { name: 'posed-picked', props: { ...posed, selectedWire: 'n4:o>r2:i' } },
   { name: 'wire-picked', props: { ...features, selected: null, selectedWire: 'read>u1' } },
-  { name: 'unfocused', props: { ...features, focusWires: false } },
-  { name: 'drop', props: { ...features, selected: null, onDropItem: () => undefined } },
 ];

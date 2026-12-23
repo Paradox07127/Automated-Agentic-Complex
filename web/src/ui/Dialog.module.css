@@ -5,9 +5,7 @@
   --popup-blur: 6px;
   /* Shadow under the band: black, about 0.62 at the edge, fading out over 74 px. */
   --popup-shadow: rgb(0 0 0 / 0.62);
-  /* Halo: faint white above and below the band. */
   --popup-halo: rgb(255 255 255 / 0.34);
-  /* The one fill of the band, the collars around the keys and tables in the body. */
   --popup-fill: var(--ef-popup-band);
   position: absolute;
   inset: 0;
@@ -25,7 +23,6 @@
   animation: fade calc(var(--ef-dur-g-panel-in) * 0.4) var(--ef-ease-g-fade) both;
 }
 
-/* With the game's sprites the band is the kit's off-white. */
 :global(html[data-kit]) .scrim {
   --popup-fill: var(--ef-k-band);
 }
@@ -41,7 +38,6 @@
   animation: none;
 }
 
-/* As tall as the band: 196 px at least, the text centred in what the keys leave. */
 .panel {
   position: relative;
   display: flex;
@@ -59,7 +55,6 @@
   padding-bottom: 36px;
 }
 
-/* Full scrim width (the scrim's padding included); it opens from the right. */
 .band {
   position: absolute;
   z-index: -1;
@@ -137,7 +132,6 @@
   background: var(--ef-danger-vivid);
 }
 
-/* Alarm (an irreversible confirmation): a red strip across the band's top in place of the tri-colour strip. */
 .panel[data-alarm] {
   padding-top: calc(36px + var(--ef-h-sm));
 }
@@ -246,7 +240,6 @@
   outline-offset: 1px;
 }
 
-/* The keys ride the band's bottom edge, 8 px outside it, each in a collar of the band's fill. */
 .foot {
   display: flex;
   flex: none;
@@ -359,7 +352,6 @@
   }
 }
 
-/* Title and body share the free height: centred together above the keys. */
 .head {
   flex: none;
   margin-top: auto;
@@ -390,7 +382,6 @@
   animation: flicker calc(var(--ef-dur-g-flicker-step) * 3) steps(1, end) calc(var(--ef-dur-g-panel-in) * 0.56) both;
 }
 
-/* One line sits centred; a longer text fills the width and reads from the left. */
 .body > p {
   width: fit-content;
   margin-inline: auto;
@@ -409,7 +400,6 @@
   margin-bottom: 0;
 }
 
-/* Entrance text flicker: 0→1→0→1 in equal steps. */
 @keyframes flicker {
   0% {
     opacity: 0;

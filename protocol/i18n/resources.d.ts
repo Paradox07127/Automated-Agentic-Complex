@@ -1762,9 +1762,6 @@ export interface Resources {
       "clause": "，",
       "group": "；"
     },
-    "box": {
-      "empty": "{{label}}：无可用数据"
-    },
     "state": {
       "dataAt": "<num>{{time}}</num> 的数据"
     },
@@ -1777,13 +1774,10 @@ export interface Resources {
       "baseline": "基线 {{value}}"
     },
     "line": {
-      "label": "折线",
       "aria": "{{label}}：{{series}}",
-      "stats": "{{label}} 最新 {{last}}，最高 {{max}}，最低 {{min}}",
-      "limit": "上限"
+      "stats": "{{label}} 最新 {{last}}，最高 {{max}}，最低 {{min}}"
     },
     "node": {
-      "unreachable": "不可达",
       "text": "{{label}}：{{state}}",
       "textSub": "{{label}}：{{state}}，{{sub}}"
     }
@@ -11367,9 +11361,6 @@ export interface Resources {
     "switch": {
       "on": "开",
       "off": "关"
-    },
-    "table": {
-      "actions": "操作"
     },
     "tabs": {
       "draft": "草稿",

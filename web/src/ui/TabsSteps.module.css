@@ -1,4 +1,0 @@
-/* Step cells keep their width, a four-character name included. */
-.steps > [role='tab'] {
-  flex: none;
-}

@@ -6,9 +6,6 @@ import { placePopup, usePopupLayer } from './popup';
 import fieldStyles from './Field.module.css';
 import styles from './TimeField.module.css';
 
-/** 时刻的精度：`hour` 只有「时」段（后端只收整点），`minute` 时、分两段。 */
-export type TimePrecision = 'hour' | 'minute';
-
 type Part = 'h' | 'm';
 type Parts = { h: number | null; m: number | null };
 
@@ -18,32 +15,25 @@ const LIMIT: Record<Part, number> = { h: 23, m: 59 };
 const FIRST_MAX: Record<Part, number> = { h: 2, m: 5 };
 const split = (v: number | null): Parts => (v == null ? { h: null, m: null } : { h: Math.floor(v / 60), m: v % 60 });
 
-/** `7`, `0730`, `7:30` (also `7.30`, `7：30`) as minutes after midnight; null for no time, or for minutes on an hour-only row. */
-export function parseTime(text: string, precision: TimePrecision = 'minute'): number | null {
+/** `7`, `0730`, `7:30` (also `7.30`, `7：30`) as minutes after midnight; null for no time. */
+export function parseTime(text: string): number | null {
   const t = text.trim();
   const m = /^(\d{1,2})(?:[:：.](\d{1,2}))?$/.exec(t) ?? /^(\d{1,2})(\d{2})$/.exec(t);
   if (!m) return null;
   const h = Number(m[1]);
   const min = m[2] === undefined ? 0 : Number(m[2]);
-  if (h > 23 || min > 59 || (precision === 'hour' && min !== 0)) return null;
+  if (h > 23 || min > 59) return null;
   return h * 60 + min;
 }
 
-/** `HH:MM` of minutes after midnight. */
 export const timeText = (v: number) => `${pad(Math.floor(v / 60))}:${pad(v % 60)}`;
 
-/** 时刻：时、分两段，可直接键入（「7」「0730」「7:30」都认），方向键（Shift 走十）和滚轮逐段调，▾ 打开时、分两列挑选；
- *  失焦、回车或挑完时保存。 */
 export interface TimeFieldProps {
-  /** 读屏名称 */
   label: string;
   /** 当前时刻，0 点起的分钟数；null 为未填 */
   value: number | null;
-  /** hour：只有「时」段；默认 minute */
-  precision?: TimePrecision;
   /** 不可选的时刻（如时段的另一端），分钟数 */
   exclude?: number;
-  /** 禁用 */
   disabled?: boolean;
   /** 保存，0 点起的分钟数 */
   onChange?: (value: number) => void;
@@ -51,9 +41,8 @@ export interface TimeFieldProps {
   onInput?: (value: number) => void;
 }
 
-export function TimeField({ label, value, precision = 'minute', exclude, disabled, onChange, onInput }: TimeFieldProps) {
+export function TimeField({ label, value, exclude, disabled, onChange, onInput }: TimeFieldProps) {
   const { t } = useTranslation('ui');
-  const minute = precision === 'minute';
   const [draft, setDraftState] = useState<Parts | null>(null);
   // onInput may have written the draft into `value`; canceling gives the form back this time from before the edit.
   const before = useRef<number | null>(null);
@@ -61,7 +50,7 @@ export function TimeField({ label, value, precision = 'minute', exclude, disable
     if (draft === null && next !== null) before.current = value;
     if (next === null) before.current = null;
     setDraftState(next);
-    if (next?.h != null) onInput?.(next.h * 60 + (minute ? (next.m ?? 0) : 0));
+    if (next?.h != null) onInput?.(next.h * 60 + (next.m ?? 0));
   };
   const parts = draft ?? split(value);
   const [open, setOpen] = useState(false);
@@ -85,7 +74,7 @@ export function TimeField({ label, value, precision = 'minute', exclude, disable
     setDraft(null);
     typed.current = '';
     if (disabled || next.h == null) return;
-    const v = next.h * 60 + (minute ? (next.m ?? 0) : 0);
+    const v = next.h * 60 + (next.m ?? 0);
     if (v !== value && v !== exclude) onChange?.(v);
   };
   const close = (save: boolean, next?: Parts) => {
@@ -151,7 +140,6 @@ export function TimeField({ label, value, precision = 'minute', exclude, disable
     for (const sel of pop.current?.querySelectorAll('[aria-selected="true"]') ?? []) sel.scrollIntoView({ block: 'center' });
   }, [open, parts.h, parts.m]);
 
-  /** Focus leaving the field and its picker saves what was typed. */
   const leave = (e: FocusEvent) => {
     const to = e.relatedTarget as Node | null;
     if (to && (root.current?.contains(to) || pop.current?.contains(to))) return;
@@ -167,7 +155,7 @@ export function TimeField({ label, value, precision = 'minute', exclude, disable
     const done = s.length === 2 || n > FIRST_MAX[part];
     typed.current = done ? '' : s;
     setDraft(next);
-    if (done && part === 'h' && minute) seg.m.current?.focus();
+    if (done && part === 'h') seg.m.current?.focus();
   };
 
   const onPartKey = (part: Part) => (e: KeyboardEvent<HTMLSpanElement>) => {
@@ -177,7 +165,7 @@ export function TimeField({ label, value, precision = 'minute', exclude, disable
     if (k === 'ArrowUp' || k === 'ArrowDown') bump(part, (k === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1));
     else if (k === 'Home' || k === 'End') setDraft({ ...parts, [part]: k === 'Home' ? 0 : LIMIT[part] });
     else if (/^[0-9]$/.test(k)) type(part, k);
-    else if ((k === ':' || k === '：' || k === '.' || k === 'ArrowRight') && part === 'h' && minute) {
+    else if ((k === ':' || k === '：' || k === '.' || k === 'ArrowRight') && part === 'h') {
       typed.current = '';
       seg.m.current?.focus();
     } else if (k === 'ArrowLeft' && part === 'm') seg.h.current?.focus();
@@ -191,7 +179,7 @@ export function TimeField({ label, value, precision = 'minute', exclude, disable
 
   const onPaste = (e: ClipboardEvent) => {
     e.preventDefault();
-    const v = parseTime(e.clipboardData.getData('text'), precision);
+    const v = parseTime(e.clipboardData.getData('text'));
     typed.current = '';
     if (v !== null) setDraft(split(v));
   };
@@ -219,10 +207,10 @@ export function TimeField({ label, value, precision = 'minute', exclude, disable
     </span>
   );
 
-  const hours = Array.from({ length: 24 }, (_, h) => h).filter((h) => minute || exclude === undefined || h * 60 !== exclude);
+  const hours = Array.from({ length: 24 }, (_, h) => h);
   const minutes = Array.from({ length: 60 }, (_, m) => m).filter((m) => exclude === undefined || parts.h == null || parts.h * 60 + m !== exclude);
   /** A picked hour that would make the time the other end moves the minute on by one: the field never shows a time it cannot save. */
-  const avoid = (next: Parts): Parts => (minute && next.h != null && next.h * 60 + (next.m ?? 0) === exclude ? { ...next, m: ((next.m ?? 0) + 1) % 60 } : next);
+  const avoid = (next: Parts): Parts => (next.h != null && next.h * 60 + (next.m ?? 0) === exclude ? { ...next, m: ((next.m ?? 0) + 1) % 60 } : next);
   const listKey = (p: Part, values: number[]) => (e: KeyboardEvent<HTMLUListElement>) => {
     const cur = parts[p] ?? values[0]!;
     // A typed value the list leaves out sits between its neighbours.
@@ -263,32 +251,26 @@ export function TimeField({ label, value, precision = 'minute', exclude, disable
           aria-selected={parts[p] === n}
           onClick={() => {
             const next = { ...parts, [p]: n };
-            if (p === 'm' || !minute) {
+            if (p === 'm') {
               close(true, next);
               seg.h.current?.focus();
             } else setDraft(avoid(next));
           }}
         >
-          {minute ? pad(n) : `${pad(n)}:00`}
+          {pad(n)}
         </li>
       ))}
     </ul>
   );
 
   return (
-    <span ref={root} className={styles.time} data-stub="TimeField" data-precision={precision} data-disabled={disabled || undefined} role="group" aria-label={label} onBlur={leave}>
+    <span ref={root} className={styles.time} data-stub="TimeField" data-disabled={disabled || undefined} role="group" aria-label={label} onBlur={leave}>
       <span ref={box} className={`${fieldStyles.box} ${styles.box}`}>
         {part('h')}
         <span className={styles.colon} aria-hidden="true">
           :
         </span>
-        {minute ? (
-          part('m')
-        ) : (
-          <span className={styles.fixed} aria-hidden="true">
-            00
-          </span>
-        )}
+        {part('m')}
         <Btn variant="text" size="sm" dense label={t('timeField.pick', { label })} aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={() => (open ? close(true) : setOpen(true))}>
           <span className={styles.tri} data-open={open || undefined} aria-hidden="true" />
         </Btn>
@@ -304,7 +286,7 @@ export function TimeField({ label, value, precision = 'minute', exclude, disable
           style={inline ? undefined : layer?.place}
         >
           {column('h', hours, hourList)}
-          {minute && column('m', minutes)}
+          {column('m', minutes)}
         </div>,
       )}
       {open && inline !== undefined && <ExitFade of={pop} />}

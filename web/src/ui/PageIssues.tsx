@@ -2,11 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useId, useMemo, useR
 import { useTranslation } from 'react-i18next';
 import { ErrBar } from './ErrBar';
 
-/** One failed read a section hands to the page top. */
 interface PageIssue {
-  /** 读的是什么，例如「会话」 */
   what: string;
-  /** 原因 */
   reason: string;
   /** 下面旧数据的时间（epoch ms） */
   at?: number;
@@ -22,9 +19,7 @@ const IssuesCtx = createContext<Ctx | null>(null);
 /** The data time each page banner shows: per failure reason, and the page's own offline banner under `null`. */
 const BannerAtCtx = createContext<ReadonlyMap<string | null, number>>(new Map());
 
-/** 页级错误去重：同一原因在页顶只出一条 ErrBar，区块里只留时间签；断开时页顶不写，交给外壳横幅。 */
 export interface PageIssuesProps {
-  /** 后台服务未运行：区块只加时间签 */
   offline?: boolean;
   /** 断开时页面自己的横幅写的数据时间（epoch ms） */
   at?: number;
@@ -78,7 +73,6 @@ export function PageIssues({ offline = false, at, children }: PageIssuesProps) {
 /** The data time the page banner shows for a failure with `reason`, or for the offline banner with null. */
 export const useBannerAt = (reason: string | null) => useContext(BannerAtCtx).get(reason);
 
-/** The surrounding PageIssues, or null outside one. */
 export const usePageIssues = () => useContext(IssuesCtx);
 
 /** Hands `issue` to the page top while it is set; true when a PageIssues shows it there. */

@@ -23,12 +23,10 @@
   padding: var(--ef-sp-4) var(--ef-sp-12);
 }
 
-/* The words flicker on in three frames once the plate is in (the game's entry text flicker). */
 .bar > :is(.msg, .stale, .text) {
   animation: bar-flicker calc(var(--ef-dur-g-flicker-step) * 3) linear var(--ef-dur-g-cell-in) both;
 }
 
-/* ■ failed, ▲ warning, in ink on the flag. */
 .glyph {
   composes: flag;
   box-sizing: content-box;

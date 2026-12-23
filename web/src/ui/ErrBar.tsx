@@ -7,21 +7,14 @@ import { Btn } from './Btn';
 import styles from './ErrBar.module.css';
 import { GLYPH } from './Toast';
 
-/** 出错条：浅一级底色加 1 px 墨色框，文字前一个黄色小旗（失败 ■ 或注意 ▲），写原因、数据时间和重试。 */
 export interface ErrBarProps {
-  /** 原因 */
   message: string;
-  /** 默认 danger */
   tone?: 'danger' | 'warning';
   /** 下面数据的时间（epoch ms），显示「下面是 hh:mm 的数据」；不是今天的连日期一起写 */
   staleAt?: number;
-  /** 重试 */
   onRetry?: () => void;
-  /** 附加操作 */
   extra?: ReactNode;
-  /** 原因下面的第二行：细节文字 */
   detail?: ReactNode;
-  /** 右端的按钮区 */
   actions?: ReactNode;
 }
 

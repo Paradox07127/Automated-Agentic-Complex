@@ -80,7 +80,7 @@ export function Resources({ samples, renderWhy, details, onProc, onLogs }: Resou
               yMax={66}
               h={CHART_H}
               area
-              limit={[
+              limits={[
                 { v: 60, label: t('render.targetAt', { value: 60 }), name: t('render.targetLine') },
                 { v: 30, label: t('render.lowAt', { value: 30 }), tone: 'danger', name: t('render.lowLine') },
               ]}
@@ -104,7 +104,7 @@ export function Resources({ samples, renderWhy, details, onProc, onLogs }: Resou
               yMin={0}
               yMax={30}
               h={CHART_H}
-              limit={{ v: FRAME_BUDGET_MS, label: t('render.budgetAt', { value: FRAME_BUDGET_MS }), tone: 'warning', name: t('render.budgetLine') }}
+              limits={[{ v: FRAME_BUDGET_MS, label: t('render.budgetAt', { value: FRAME_BUDGET_MS }), tone: 'warning', name: t('render.budgetLine') }]}
               fmtY={(v) => (v == null ? '—' : `${v.toFixed(1)} ms`)}
               fmtT={hms}
               st={none ? 'empty' : 'ok'}

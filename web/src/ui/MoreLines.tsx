@@ -1,14 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import styles from './MoreLines.module.css';
 
-/** 「全部 N 行」：代码、命令、差异、原文先显示前几行，下面一整条键展开全部，再点收起。只在放不下时给。 */
 export interface MoreLinesProps {
-  /** 全部的行数 */
   total: number;
-  /** 已展开全部 */
   open: boolean;
   onToggle: () => void;
-  /** 它展开的那块的 id */
   controls?: string;
 }
 

@@ -8,23 +8,14 @@ import { Spinner } from './Spinner';
 import { useRegion, type RegionSource } from './useRegion';
 import styles from './Region.module.css';
 
-/** 区块占位：首次加载、读得慢、刷新中、空、出错有旧数据、出错没有数据、断开，同一套画法和文案。 */
 export interface RegionProps<T> {
-  /** react-query 结果，或者同样形状的对象 */
   q: RegionSource<T>;
-  /** 错误文案里的对象名，例如「会话」 */
   what: string;
-  /** 和正常态一样高：预计行数或像素高 */
   reserve?: { rows: number } | { height: number };
-  /** 加载时画卡片骨架；默认按 reserve：给行数画行，给高度画整块 */
   skel?: 'cards';
-  /** 判空，默认空数组算空 */
   isEmpty?: (data: T) => boolean;
-  /** 空态：一行原因，最多一个动作；默认「还没有<what>」 */
   empty?: { text: string; action?: ReactNode };
-  /** 重试，默认 q.refetch */
   onRetry?: () => void;
-  /** 有数据时的内容 */
   children: (data: T) => ReactNode;
 }
 

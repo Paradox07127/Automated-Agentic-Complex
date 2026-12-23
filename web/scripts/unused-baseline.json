@@ -24,11 +24,6 @@
  "src/bridge/settings.ts: DeletionPreview",
  "src/bridge/settings.ts: SettingsSnapshot",
  "src/bridge/stackCards.ts: StackHistoryEntry",
- "src/charts/ChartBox.tsx: Chart",
- "src/charts/LineChart.tsx: LineLimit",
- "src/charts/index.ts: ChartBox",
- "src/charts/index.ts: ChartCommonProps",
- "src/charts/index.ts: useChart",
  "src/data/episodes.ts: readEpisodes",
  "src/data/releaseMail.ts: CODEX_UPDATES_KEY",
  "src/data/tasksBase.ts: classify",
@@ -58,11 +53,5 @@
  "src/shell/ErrorPage.tsx: errorText",
  "src/shell/headerSlot.tsx: UpLevel",
  "src/shell/hotkeys.ts: HotkeyId",
- "src/ui/canvas/geometry.ts: ZOOM_MAX",
- "src/ui/canvas/geometry.ts: ZOOM_MIN",
- "src/ui/canvas/geometry.ts: joinPoint",
- "src/ui/canvas/geometry.ts: portPoint",
- "src/ui/canvas/geometry.ts: wireMid",
- "src/ui/canvas/geometry.ts: wirePath",
  "tests/fixtures/catalog/catalog.ts: CatalogDemo"
 ]

@@ -1,4 +1,3 @@
-/** Shared motion helpers of the game effect kit (ui/fx). */
 import { isStill } from '../still';
 
 /** Jump to end states instead of animating: still screenshots, the reduce-motion switch, or the system setting. */

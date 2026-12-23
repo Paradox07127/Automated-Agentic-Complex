@@ -22,7 +22,6 @@ export type CanvasTone = 'accent' | 'blue' | 'green' | 'orange' | 'violet' | 'wh
 export interface CanvasPort {
   /** Name the wires refer to as `node:port`. */
   id: string;
-  /** Hover title. */
   label?: string;
   tone?: CanvasTone;
   /** Centre, world px below the node's top; spaced evenly down the side when not given. */
@@ -37,7 +36,6 @@ export type CanvasWireState = 'lit' | 'off' | 'missing' | 'hard';
 
 export type CanvasNodeState = 'lit' | 'off' | 'lock';
 
-/** What the geometry needs of a node. */
 export interface CanvasNodeBox extends CanvasRect {
   id: string;
   /** Left (in) and right (out) ports, top to bottom; one of each when not given. */
@@ -65,21 +63,19 @@ interface CanvasGroupMembers {
   members: string[];
 }
 
-export const ZOOM_MIN = 0.1;
-export const ZOOM_MAX = 2;
-/** Half the diamond's box. */
+const ZOOM_MIN = 0.1;
+const ZOOM_MAX = 2;
 export const JOIN_HALF = 10;
 const DEFAULT_PORTS: { in: CanvasPort[]; out: CanvasPort[] } = { in: [{ id: 'in' }], out: [{ id: 'out' }] };
 
 export const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
 
-/** Node id of an end `node:port`. */
 const nodeOf = (end: string) => end.split(':')[0] ?? end;
 
 export const portsOf = (box: CanvasNodeBox) => ({ in: box.ports ? (box.ports.in ?? []) : DEFAULT_PORTS.in, out: box.ports ? (box.ports.out ?? []) : DEFAULT_PORTS.out });
 
 /** Centre of port `index` of `count` on one side: `y` below the top, else spaced evenly down the node. */
-export function portPoint(box: CanvasRect, side: 'in' | 'out', index: number, count: number, y?: number): CanvasPoint {
+function portPoint(box: CanvasRect, side: 'in' | 'out', index: number, count: number, y?: number): CanvasPoint {
   return { x: side === 'in' ? box.x : box.x + box.w, y: box.y + (y ?? (box.h * (index + 1)) / (count + 1)) };
 }
 
@@ -99,13 +95,12 @@ function wireHandles(a: CanvasPoint, b: CanvasPoint): [CanvasPoint, CanvasPoint]
   ];
 }
 
-export function wirePath(a: CanvasPoint, b: CanvasPoint): string {
+function wirePath(a: CanvasPoint, b: CanvasPoint): string {
   const [c1, c2] = wireHandles(a, b);
   return `M${a.x},${a.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${b.x},${b.y}`;
 }
 
-/** The curve's point at t = 0.5. */
-export function wireMid(a: CanvasPoint, b: CanvasPoint): CanvasPoint {
+function wireMid(a: CanvasPoint, b: CanvasPoint): CanvasPoint {
   const [c1, c2] = wireHandles(a, b);
   return { x: (a.x + 3 * c1.x + 3 * c2.x + b.x) / 8, y: (a.y + 3 * c1.y + 3 * c2.y + b.y) / 8 };
 }
@@ -113,7 +108,7 @@ export function wireMid(a: CanvasPoint, b: CanvasPoint): CanvasPoint {
 const midY = (r: CanvasRect) => r.y + r.h / 2;
 
 /** Diamond centre: `dx` left of the leftmost output; level with a single output, else midway over all ends. */
-export function joinPoint(ins: CanvasRect[], outs: CanvasRect[], dx = -44): CanvasPoint {
+function joinPoint(ins: CanvasRect[], outs: CanvasRect[], dx = -44): CanvasPoint {
   const x = Math.min(...outs.map((b) => b.x)) + dx;
   const ys = [...ins, ...outs].map(midY);
   const y = outs.length === 1 ? midY(outs[0]!) : (Math.min(...ys) + Math.max(...ys)) / 2;
@@ -130,7 +125,7 @@ export interface CanvasFramePad {
 /** tree: an area frame with its title inside; editor: a chain frame with a 20 px title strip on its top edge. */
 export const FRAME_PAD: Record<'tree' | 'editor', CanvasFramePad> = { tree: { side: 14, top: 34, bottom: 14 }, editor: { side: 12, top: 28, bottom: 16 } };
 
-export function groupFrame(members: CanvasRect[], pad: CanvasFramePad = FRAME_PAD.tree): CanvasRect {
+export function groupFrame(members: CanvasRect[], pad: CanvasFramePad): CanvasRect {
   const x = Math.min(...members.map((b) => b.x)) - pad.side;
   const y = Math.min(...members.map((b) => b.y)) - pad.top;
   const r = Math.max(...members.map((b) => b.x + b.w)) + pad.side;
@@ -145,7 +140,6 @@ export function boundsOf(rects: CanvasRect[]): CanvasRect {
   return { x, y, w: Math.max(...rects.map((b) => b.x + b.w)) - x, h: Math.max(...rects.map((b) => b.y + b.h)) - y };
 }
 
-/** The view that puts `b` in the middle of `size` at `zoom`. */
 const centre = (b: CanvasRect, size: { w: number; h: number }, zoom: number): CanvasView => ({
   x: (size.w - b.w * zoom) / 2 - b.x * zoom,
   y: (size.h - b.h * zoom) / 2 - b.y * zoom,
@@ -162,7 +156,7 @@ export function fitView(rects: CanvasRect[], size: { w: number; h: number }, pad
 }
 
 /** fitView without the zoom limits, for the minimap. */
-export function fitBox(rects: CanvasRect[], size: { w: number; h: number }, pad = 4): CanvasView {
+export function fitBox(rects: CanvasRect[], size: { w: number; h: number }, pad: number): CanvasView {
   const b = boundsOf(rects);
   return centre(b, size, fitScale(b, size, pad));
 }
@@ -204,7 +198,6 @@ export interface CanvasLayout {
   frames: Map<string, CanvasRect>;
 }
 
-/** Whether the node of `end`, or the join `end`, is lit. */
 const isLit = (nodes: ReadonlyMap<string, CanvasNodeBox>, joins: ReadonlyMap<string, { lit: boolean }>, end: string) => nodes.get(nodeOf(end))?.state === 'lit' || joins.get(end)?.lit === true;
 
 interface Resolved {
@@ -214,7 +207,7 @@ interface Resolved {
 }
 
 /** Node and diamond boxes, joins in list order so a join may take an earlier one as an input. */
-export function resolve(nodes: CanvasNodeBox[], joins: CanvasJoinEnds[] = []): Resolved {
+export function resolve(nodes: CanvasNodeBox[], joins: CanvasJoinEnds[]): Resolved {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const boxes = new Map<string, CanvasRect>(nodes.map((n) => [n.id, { x: n.x, y: n.y, w: n.w, h: n.h }]));
   const out = new Map<string, { at: CanvasPoint; lit: boolean }>();
@@ -261,7 +254,6 @@ function wireList(joins: CanvasJoinEnds[], wires: CanvasWireSpec[], r: Resolved)
   return [...fromJoins, ...wires.map((w) => ({ from: w.from, to: w.to, state: w.state ?? 'off', tone: w.tone, label: w.label }))];
 }
 
-/** Path and midpoint of one wire; null when an end is unknown. */
 export function wireGeom(w: ListedWire, r: Resolved): CanvasWireGeom | null {
   const a = endPoint(r, w.from, 'out');
   const b = endPoint(r, w.to, 'in');
@@ -269,8 +261,7 @@ export function wireGeom(w: ListedWire, r: Resolved): CanvasWireGeom | null {
   return { ...w, id: `${w.from}>${w.to}`, d: wirePath(a, b), mid: wireMid(a, b) };
 }
 
-/** Full geometry for one render. */
-export function layout(nodes: CanvasNodeBox[], joins: CanvasJoinEnds[] = [], wires: CanvasWireSpec[] = [], groups: CanvasGroupMembers[] = [], pad: CanvasFramePad = FRAME_PAD.tree): CanvasLayout {
+export function layout(nodes: CanvasNodeBox[], joins: CanvasJoinEnds[], wires: CanvasWireSpec[], groups: CanvasGroupMembers[], pad: CanvasFramePad = FRAME_PAD.tree): CanvasLayout {
   const r = resolve(nodes, joins);
   const frames = new Map<string, CanvasRect>();
   for (const g of groups) {
@@ -299,7 +290,7 @@ export function hotWires(wires: CanvasWireEnds[], joins: CanvasJoinEnds[], selec
 }
 
 /** What moves with node `id`: joins it feeds or is fed by (and joins downstream of those), their wires and its own, and its groups. */
-export function related(id: string, wires: CanvasWireEnds[], joins: CanvasJoinEnds[], groups: CanvasGroupMembers[] = []) {
+export function related(id: string, wires: CanvasWireEnds[], joins: CanvasJoinEnds[], groups: CanvasGroupMembers[]) {
   const moved = new Set([id]);
   const js = new Set<string>();
   for (const j of joins) {

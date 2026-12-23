@@ -1,15 +1,12 @@
 .root {
-  --fc: var(--ef-state-ok);
+  --fc: var(--ef-chart-s1);
   display: inline-flex;
   align-items: center;
   gap: 3px;
   flex: none;
+  padding-right: 9px;
   vertical-align: middle;
   color: var(--ef-text-1);
-}
-
-.root[data-level='level'] {
-  --fc: var(--ef-chart-s1);
 }
 
 .root[data-level='negative'] {
@@ -29,7 +26,6 @@
   background: var(--ef-chart-track);
 }
 
-/* 1×6 tick every 20 %, cut into the track with the page colour. */
 .track::after {
   content: '';
   position: absolute;
@@ -43,11 +39,9 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 0;
   background: var(--fc);
 }
 
-/* Diverging baseline: a full-height tick at the track midpoint. */
 .center {
   position: absolute;
   top: -3px;
@@ -58,15 +52,6 @@
   background: var(--ef-text-1);
 }
 
-.under {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -3px;
-  width: 3px;
-  background: var(--fc);
-}
-
 .notch {
   position: absolute;
   top: -3px;
@@ -75,12 +60,4 @@
   width: 1px;
   margin-left: -0.5px;
   background: var(--ef-text-2);
-}
-
-.readout {
-  margin-left: var(--ef-sp-6);
-  color: var(--ef-chart-value);
-  font: var(--ef-fw-medium) var(--ef-fs-caption) / 1 var(--ef-font-ui);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }

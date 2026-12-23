@@ -1,14 +1,10 @@
 /* Panel: raised plate, 1px line, square, a heavy ink tab along the left of the top edge; the number tag sits under the tab. */
 .plate {
   position: relative;
-  padding: var(--ef-sp-16);
+  padding: 36px var(--ef-sp-16) var(--ef-sp-16);
   border: var(--ef-lw-hair) solid var(--ef-line);
   background: var(--ef-raised);
   color: var(--ef-text-1);
-}
-
-.plate[data-numbered] {
-  padding-top: 36px;
 }
 
 .plate::before {

@@ -3,7 +3,6 @@ import { failureText, type CallErrorShape } from '../domain/errorText';
 import i18next from '../i18n';
 import { usePageIssues } from './PageIssues';
 
-/** What a region reads: a react-query result fits as is. */
 export interface RegionSource<T> {
   status: 'pending' | 'error' | 'success';
   data: T | undefined;
@@ -12,8 +11,6 @@ export interface RegionSource<T> {
   /** When the data shown was read (epoch ms). */
   dataUpdatedAt?: number;
   refetch?: () => unknown;
-  /** When the first load began (epoch ms); defaults to when the region first saw it. */
-  startedAt?: number;
 }
 
 /**
@@ -25,11 +22,9 @@ type RegionState = 'wait' | 'loading' | 'slow' | 'ok' | 'refreshing' | 'empty' |
 interface RegionView<T> {
   state: RegionState;
   data: T | undefined;
-  /** Why the read failed, as a sentence. */
   reason: string;
   /** Time of the data shown (epoch ms). */
   at: number | undefined;
-  /** Whole seconds a first load has waited. */
   waited: number;
 }
 
@@ -53,7 +48,7 @@ export function useRegion<T>(q: RegionSource<T>, isEmpty: (d: T) => boolean = em
   const first = q.data === undefined && q.status !== 'error';
   const start = useRef<number | null>(null);
   if (!first) start.current = null;
-  else if (start.current == null) start.current = q.startedAt ?? Date.now();
+  else if (start.current == null) start.current = Date.now();
   const t0 = start.current;
   const [now, setNow] = useState(() => Date.now());
 

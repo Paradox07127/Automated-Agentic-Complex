@@ -1,4 +1,3 @@
-/* Toast lists: normal toasts stack from 30 px below the top centre, system toasts sit lower at 212.5 / 1080 of the height. */
 .host {
   position: fixed;
   top: 30px;
@@ -11,10 +10,6 @@
   padding: 0 12.5px;
   transform: translateX(-50%);
   pointer-events: none;
-}
-
-.host[data-kind='system'] {
-  top: 19.7%;
 }
 
 .host > * {

@@ -1,4 +1,3 @@
-/* .ef-chip: small chip-filled capsule with a count; selected = yellow fill. */
 .chips {
   display: flex;
   flex-wrap: wrap;

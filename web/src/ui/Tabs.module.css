@@ -1,39 +1,33 @@
-/* Second-level tabs: grey bold names; the current tab is a white dotted plate with a soft glow spilling out at its sides. */
 .tabs {
+  --strip-fade: linear-gradient(90deg, transparent, currentColor 64px, currentColor calc(100% - 64px), transparent);
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
-  isolation: isolate;
+  padding-right: var(--ef-sp-1);
+}
+
+.tabs[data-variant='steps'] > .tab {
+  flex: none;
 }
 
 .tab {
   position: relative;
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--ef-sp-6);
-  min-width: 99px;
-  height: 34px;
-  padding: 0 var(--ef-sp-16);
+  min-width: 78px;
+  height: 50px;
+  margin-left: var(--ef-sp-1);
+  padding: 0 var(--ef-sp-8) var(--ef-sp-2);
   border: 0;
-  border-radius: 0;
   background: transparent;
-  color: var(--ef-tab2-text);
-  font: var(--ef-fw-semibold) var(--ef-fs-body) / 1 var(--ef-font-ui);
-  letter-spacing: -0.055em;
-  white-space: nowrap;
+  color: var(--ef-kit-tab-ink);
   cursor: pointer;
   transition:
     color var(--ef-dur-g-btn) var(--ef-ease-g-fade),
     background-color var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
-}
-
-.tab:hover:not([aria-selected='true']) {
-  background: var(--ef-chip);
-  color: var(--ef-text-1);
-}
-
-.tab:active:not([aria-selected='true']) {
-  background: var(--ef-surface-3);
 }
 
 .tab:focus-visible {
@@ -41,183 +35,25 @@
   outline-offset: -2px;
 }
 
-/* The plate is 113.5 wide on a 99 pitch, so it overhangs both neighbours without moving them. */
-.tab[aria-selected='true'] {
-  min-width: 113.5px;
-  margin: 0 -7.25px;
-  padding: 0 calc(var(--ef-sp-16) + 7.25px);
-  color: var(--ef-tab2-sel-text);
-  font-size: var(--ef-fs-title-2);
-  letter-spacing: 0.03em;
-}
-
-.name {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ef-sp-6);
-}
-
-/* The plate; the tab just left keeps it while it folds away. */
-.tab:is([aria-selected='true'], [data-leaving])::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  background-color: var(--ef-tab2-sel-bg);
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--ef-tab2-sel-text) 9%, transparent) 0.6px, transparent 0.8px);
-  background-size: 3px 3px;
-  transform-origin: top;
-  pointer-events: none;
-}
-
-/* Selected tab with art (recipe tab2-selected): the white plate with its baked dots; the light theme's dark plate keeps the CSS dots. */
-:global(html[data-art][data-theme='dark']) .tab:is([aria-selected='true'], [data-leaving])::before {
-  background-image: url('/art/common/tab2-selected.png');
-  background-position: center;
-  background-size: calc(100% + 2.5px) 36px;
-  background-repeat: no-repeat;
-}
-
-.tab[aria-selected='true']::after {
-  content: '';
-  position: absolute;
-  z-index: -2;
-  top: 0;
-  left: 50%;
-  width: calc(100% + 103.5px);
-  height: 29px;
-  background: radial-gradient(ellipse 50% 100% at 50% 0, color-mix(in srgb, var(--ef-tab2-sel-bg) 78%, transparent), transparent);
-  transform: translateX(-50%);
-  transform-origin: top;
-  pointer-events: none;
-}
-
-/* Timing of tabSelectIn / tabSelectOut (the game's icon tabs; the shapes here differ): the plate drops open
-   in 100 ms and the name fades in from 5 px above; the tab left flashes its plate while folding it up in 100 ms,
-   and its name rises 5 px into place. */
-.tab[aria-selected='true']::before,
-.tab[aria-selected='true']::after {
-  animation: plate-open 100ms cubic-bezier(0.29, 0, 0, 1) both;
-}
-
-.tab[aria-selected='true'] .name {
-  animation:
-    name-fade 167ms var(--ef-ease-g-fade) both,
-    name-down 333ms var(--ef-ease-g-enter) both;
-}
-
-.tab[data-leaving]::before {
-  animation:
-    plate-fold 100ms var(--ef-ease-g-enter) both,
-    plate-flash 100ms var(--ef-ease-g-fade) both;
-}
-
-.tab[data-leaving] .name {
-  animation:
-    name-fade 167ms var(--ef-ease-g-fade) both,
-    name-up 333ms var(--ef-ease-g-enter) both;
-}
-
-@keyframes plate-open {
-  from {
-    scale: 1 0;
-  }
-}
-
-@keyframes plate-fold {
-  to {
-    scale: 1 0;
-  }
-}
-
-@keyframes plate-flash {
-  0% {
-    opacity: 0;
-  }
-
-  17%,
-  50% {
-    opacity: 1;
-  }
-
-  100% {
-    opacity: 0;
-  }
-}
-
-@keyframes name-fade {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes name-down {
-  from {
-    translate: 0 -5px;
-  }
-}
-
-@keyframes name-up {
-  from {
-    translate: 0 5px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .tab,
-  .tab::before,
-  .tab::after,
-  .name {
+  .tab {
     transition: none;
-    animation: none;
-  }
-
-  .tab[data-leaving]::before {
-    content: none;
   }
 }
 
-:global([data-reduce-motion]) :is(.tab, .name),
-:global([data-reduce-motion]) .tab::before,
-:global([data-reduce-motion]) .tab::after,
-:global(.still) .name,
-:global(.still) .tab::before,
-:global(.still) .tab::after {
+:global([data-reduce-motion]) .tab {
   transition: none;
-  animation: none;
 }
 
-:global([data-reduce-motion]) .tab[data-leaving]::before,
-:global(.still) .tab[data-leaving]::before {
-  content: none;
-}
-
-/* Icon tabs (TabsPC): 78 x 50 cells 1 px apart on the hatched strip, the name under the icon; the selected cell drops the
-   yellow block (tab_slc_pc_03, 3 px past each side, 56 from the strip top) and takes dark ink. */
-.tab[data-icon],
-.tab[data-icon][aria-selected='true'] {
-  flex-direction: column;
-  gap: 0;
-  min-width: 78px;
-  height: 50px;
-  margin: 0 0 0 var(--ef-sp-1);
-  padding: 0 var(--ef-sp-8) var(--ef-sp-2);
-  border-radius: 0;
-  background: transparent;
-  color: var(--ef-kit-tab-ink);
-}
-
-/* Between two cells, as the game's icon strip: a short rule at the left edge, off the lit cell and the one after it. */
-.tab[data-icon]:not([data-gap], [aria-selected='true']) + .tab[data-icon]:not([data-gap], [aria-selected='true']) {
+.tab:not([data-gap], [aria-selected='true']) + .tab:not([data-gap], [aria-selected='true']) {
   background: linear-gradient(var(--ef-line-strong), var(--ef-line-strong)) left center / 1px 16px no-repeat;
 }
 
-/* A new group: a wider gap with a rule in it. */
-.tab[data-icon][data-gap] {
+.tab[data-gap] {
   margin-left: var(--ef-sp-17);
 }
 
-.tab[data-icon][data-gap] > .slc::before {
+.tab[data-gap] > .slc::before {
   content: '';
   position: absolute;
   top: 11px;
@@ -227,16 +63,16 @@
   background: var(--ef-line-strong);
 }
 
-.tab[data-icon]::before,
-.tab[data-icon]::after {
-  content: none !important;
-}
-
-.tab[data-icon]:hover:not([aria-selected='true']) {
+.tab:hover:not([aria-selected='true']) {
   background: var(--ef-kit-tab-hover);
+  color: var(--ef-text-1);
 }
 
-.tab[data-icon][aria-selected='true'] {
+.tab:active:not(:hover, [aria-selected='true']) {
+  background: var(--ef-surface-3);
+}
+
+.tab[aria-selected='true'] {
   z-index: 1;
   background: none;
   cursor: default;
@@ -263,7 +99,7 @@
 }
 
 .tab[aria-selected='true'] > .slc::before {
-  content: none !important;
+  content: none;
 }
 
 :global(html[data-art]) .tab[aria-selected='true'] > .slc {
@@ -276,14 +112,7 @@
 
 /* The icon strip: a faint plate under the game's hatch (tab_bg_1), 1 px past the last cell; both fade out over the end
    cells, as the game's strip does, so the strip has no hard ends on the page ground. */
-.tabs:has(> .tab[data-icon]) {
-  --strip-fade: linear-gradient(90deg, transparent, currentColor 64px, currentColor calc(100% - 64px), transparent);
-  position: relative;
-  isolation: isolate;
-  padding-right: var(--ef-sp-1);
-}
-
-.tabs:has(> .tab[data-icon])::after {
+.tabs::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -294,7 +123,7 @@
   pointer-events: none;
 }
 
-:global(html[data-kit]) .tabs:has(> .tab[data-icon])::before {
+:global(html[data-kit]) .tabs::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -312,17 +141,16 @@
   display: flex;
 }
 
-.tab[data-icon][aria-selected='true'] > :is(.ic, .name) {
+.tab[aria-selected='true'] > :is(.ic, .name) {
   color: var(--ef-tabpc-sel-icon);
 }
 
 /* The board's 11 px names sit at the 12 px floor for Chinese text. */
-.tab[data-icon] .name {
+.tab .name {
   position: relative;
   font: var(--ef-fw-medium) var(--ef-fs-caption) / 1 var(--ef-font-ui);
   letter-spacing: 0;
   white-space: nowrap;
-  animation: none;
 }
 
 /* New-content mark: the orange red_dot with its glow over the cell's top-right corner; a diamond without the sprites. */
@@ -358,7 +186,6 @@
   content: none;
 }
 
-/* Unapplied drafts: a small square, its word kept for screen readers. */
 .draft {
   position: absolute;
   right: 6px;

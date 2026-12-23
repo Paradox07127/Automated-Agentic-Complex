@@ -90,7 +90,7 @@ export function ProcRow({ p, metric, samples, now, uptime, stale, action, highli
           yMax={max}
           h={CHART_H}
           area
-          limit={limit}
+          limits={limit}
           fmtY={fmt}
           fmtT={fmtT}
           st={few ? 'empty' : stale ? 'disconnected' : 'ok'}

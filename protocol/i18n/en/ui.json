@@ -87,9 +87,6 @@
     "on": "On",
     "off": "Off"
   },
-  "table": {
-    "actions": "Actions"
-  },
   "tabs": {
     "draft": "Draft",
     "markTitle": "{{label}}: {{mark}}"

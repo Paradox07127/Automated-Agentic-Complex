@@ -18,7 +18,6 @@
     run var(--ef-dur-g-loop) steps(10) infinite;
 }
 
-/* Opening, after the game's loading plate (snsLoadingIn): it widens from 37% at the left end and fades in. */
 @keyframes spin-in {
   from {
     transform: scaleX(0.374);

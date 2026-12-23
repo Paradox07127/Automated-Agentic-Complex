@@ -1,8 +1,0 @@
-/* Chart colours: series in an ink ramp. */
-.palette {
-  --v3-ink-1: var(--ef-text-1);
-  --v3-ink-2: var(--ef-text-2);
-  /* Lines and small marks can't be chip or hatch: the third ink stays visible on the plot. */
-  --v3-ink-3: var(--ef-line-strong);
-  --v3-bg: var(--ef-base);
-}
