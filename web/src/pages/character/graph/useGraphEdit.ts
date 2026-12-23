@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CHAIN_SCHEMA } from '../../../../../protocol/ui-bridge/motion.mts';
-import { getBridge, type ChainEdit, type ChainProposal, type MotionOverrideAdjusted, type MotionOverrides } from '../../../bridge';
+import { getBridge, type ChainEdit, type ChainPlacement, type ChainProposal, type ChainSet, type MotionOverrideAdjusted, type MotionOverrides } from '../../../bridge';
 import { bridgeFailure, shellReason } from '../../../domain/errorText';
 import i18next from '../../../i18n';
 import type { Toast } from '../../../shell/feedback';
@@ -21,8 +21,9 @@ const adjustedText = (a: MotionOverrideAdjusted) =>
         ? i18next.t('motions:shared.required')
         : i18next.t(`motions:settings.adjusted.${a.reason}`);
 
-/** What was before and after: the whole override set, or every chain edit since the pack's own chains. */
-type Change = { over: [MotionOverrides, MotionOverrides] } | { links: [ChainEdit[], ChainEdit[]] };
+/** What was before and after: the whole override set, or her pack's chain edits. `placed`: the clip a step put in, and the chain
+ *  edits it was put in on, where another clip chosen for its place goes. */
+type Change = { over: [MotionOverrides, MotionOverrides] } | { links: [ChainSet[], ChainSet[]]; placed?: { on: ChainSet[]; edit: ChainPlacement } };
 /** `key`: the value a drag changes; steps without one never join. */
 type Step = Change & { key: string | null; time: number };
 interface History {
@@ -36,16 +37,6 @@ const NO_HISTORY: History = { steps: [], at: 0 };
 export function withValue<K extends keyof MotionOverrides>(o: MotionOverrides, kind: K, key: string, value: MotionOverrides[K][string] | null): MotionOverrides {
   const { [key]: _, ...rest } = o[kind] as Record<string, unknown>;
   return { ...o, [kind]: value === null ? rest : { ...rest, [key]: value } };
-}
-
-/** `edits` with `e`: a replace of the segment the chain's last edit put in takes that edit's clip instead. */
-function withEdit(edits: ChainEdit[], e: ChainEdit): ChainEdit[] {
-  if (e.op === 'replace') {
-    const at = edits.findLastIndex((x) => x.op !== 'set' && x.chain === e.chain);
-    const last = edits[at];
-    if (last && last.op !== 'set' && last.index === e.index) return edits.with(at, { ...last, clip: e.clip });
-  }
-  return [...edits, e];
 }
 
 interface GraphEditDeps {
@@ -77,15 +68,12 @@ export function useGraphEdit(d: GraphEditDeps) {
 
   const pack = useRef(d.g.package_key);
   const own = useRef(new Set([pack.current]));
-  /** The chain edits in effect; null when the pack had some already, which it does not name. */
-  const links = useRef<ChainEdit[] | null>(d.g.chains_edited ? null : []);
   const turn = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => {
     if (busy || own.current.has(d.g.package_key)) return;
     // Something else rewrote the pack: the steps were made on another one.
     pack.current = d.g.package_key;
     own.current = new Set([pack.current]);
-    links.current = d.g.chains_edited ? null : [];
     put(NO_HISTORY);
   }, [busy, d.g.package_key]);
 
@@ -157,22 +145,26 @@ export function useGraphEdit(d: GraphEditDeps) {
       if (turn.current === mine) setBusy(false);
     });
   };
-  const apply = async (edits: ChainProposal['edits'], now: ChainEdit[] | null) => {
-    await getBridge().avatar.motionChain.apply({ schema: CHAIN_SCHEMA, character: d.character, package_key: pack.current, edits });
-    links.current = now;
+  /** Saves one proposal, which is taken whole or not at all. */
+  const apply = async (edits: ChainProposal['edits']) => {
+    const saved = await getBridge().avatar.motionChain.apply({ schema: CHAIN_SCHEMA, character: d.character, package_key: pack.current, edits });
     const g = await deps.current.reread();
-    if (!g) return;
-    pack.current = g.package_key;
-    own.current.add(g.package_key);
+    if (g) {
+      pack.current = g.package_key;
+      own.current.add(g.package_key);
+    }
+    return saved;
   };
-  /** Puts exactly `to` in effect: what it adds, or the pack's own chains and then all of it. */
-  const goTo = async (to: ChainEdit[]) => {
-    const from = links.current;
-    if (from && to.length > from.length && from.every((x, i) => x === to[i])) return apply(to.slice(from.length), to);
-    await apply([{ op: 'restore' }], []);
-    if (to.length > 0) await apply(to, to);
+  const place = async (e: ChainPlacement) => {
+    const made = hist.current.steps.slice(0, hist.current.at).filter((s) => 'links' in s);
+    const last = made.findLast((s) => s.key === null)?.placed;
+    const again = e.op === 'replace' && last?.edit.chain === e.chain && last.edit.index === e.index;
+    const edit = again ? { ...last.edit, clip: e.clip } : e;
+    // Holds set since stay.
+    const base = again && [...last.on.filter((x) => x.hold === undefined), ...made.at(-1)!.links[1].filter((x) => x.hold !== undefined)];
+    const { before, after } = await apply(base ? [{ op: 'restore' }, ...base, edit] : [edit]);
+    push(null, { links: [before, after], placed: { on: base || before, edit } });
   };
-  const record = (key: string | null, from: ChainEdit[] | null, to: ChainEdit[]) => from && push(key, { links: [from, to] });
 
   const blocked = () => {
     if (busy) d.toast(i18next.t('motions:settings.saving'), { severity: 'warning' });
@@ -184,7 +176,7 @@ export function useGraphEdit(d: GraphEditDeps) {
     const step = steps[by > 0 ? at : at - 1]!;
     const side = by > 0 ? 1 : 0;
     if ('over' in step) void saveOver(step.over[side]);
-    else if (!(await inTurn(() => goTo(step.links[side])))) return;
+    else if (!(await inTurn(async () => void (await apply([{ op: 'restore' }, ...step.links[side]]))))) return;
     put({ steps, at: at + by });
   };
 
@@ -203,18 +195,15 @@ export function useGraphEdit(d: GraphEditDeps) {
     edit: async (e: ChainEdit): Promise<boolean> => {
       if (e.op !== 'set' && blocked()) return false;
       return inTurn(async () => {
-        const from = links.current;
-        if (!from) return apply([e], null);
-        const to = withEdit(from, e);
-        await goTo(to);
-        record(e.op === 'set' ? `hold\n${e.clip}` : null, from, to);
+        if (e.op !== 'set') return place(e);
+        const { before, after } = await apply([e]);
+        push(`hold\n${e.clip}`, { links: [before, after] });
       });
     },
     restore: () =>
       inTurn(async () => {
-        const from = links.current;
-        await goTo([]);
-        record(null, from, []);
+        const { before, after } = await apply([{ op: 'restore' }]);
+        push(null, { links: [before, after] });
       }),
     undo: () => void move(-1),
     redo: () => void move(1),

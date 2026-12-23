@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { WEIGHT_NORMAL } from '../../../../../protocol/ui-bridge/motion.mts';
 import { getBridge, type ChainEdit, type MotionOverrides } from '../../../bridge';
 import { motionGroups, type MotionGroups } from '../../../bridge/motionGroups';
 import { EdgeDeco } from '../../../shell/EdgeDeco';
@@ -13,7 +14,7 @@ import { bridgeFailure, shellReason } from '../../../domain/errorText';
 import { failure } from '../api';
 import { go } from '../Side';
 import { indexGraph } from './chainPath';
-import { clipName, groupName, readGraph, type MotionGraph as Graph } from './graph';
+import { clipName, groupName, playsOld, readGraph, type MotionGraph as Graph } from './graph';
 import { GraphInspector, MAX_ENTRIES, type GraphCtx } from './GraphInspector';
 import { DRAG_TYPE, GraphLibrary } from './GraphLibrary';
 import { canvasOf } from './GraphNodes';
@@ -21,7 +22,7 @@ import { GraphTimeline } from './GraphTimeline';
 import { layoutView, triggerName, viewsOf, type GraphRef } from './layout';
 import { chainJoints, type Junction } from './joints';
 import { danceChain, libraryItems, type LibraryItem } from './library';
-import { candidates, inScale, NORMAL, packEntries, poolsOf, type Pool } from './pools';
+import { candidates, packEntries, poolsOf, type Pool } from './pools';
 import { useGraphEdit, withValue } from './useGraphEdit';
 import styles from './MotionGraph.module.css';
 
@@ -94,12 +95,11 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
   const [dropped, setDropped] = useState<ReadonlySet<string>>(() => new Set());
   const [noPlay, setNoPlay] = useState(false);
   const cvRef = useRef<HTMLDivElement>(null);
-  // The set as it is saved next: the chains still in the pack that are off, and every pool in today's scale.
+  // The set as it is saved next: of the chains, those still in the pack that are off.
   const kept = useMemo(
     () => ({
+      ...stored,
       chains: Object.fromEntries(Object.entries(stored.chains).filter(([k, v]) => !v && g.chains[k])),
-      pools: Object.fromEntries(Object.entries(stored.pools).map(([k, v]) => [k, inScale(v)])),
-      blend_in: stored.blend_in,
     }),
     [stored, g],
   );
@@ -205,7 +205,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
       if (entries.some((e) => e.clip === clip)) return toast(t('graph.already', { name: item.name, pool: triggerName(pool, groupTitle) }), { severity: 'warning' });
       if (entries.length >= MAX_ENTRIES) return toast(t('shared.poolFull', { max: MAX_ENTRIES }), { severity: 'warning' });
       if (!candidates(g, ix, pool.posture, entries).includes(clip)) return toast(t('graph.wrongPose', { name: item.name, pool: triggerName(pool, groupTitle) }), { severity: 'warning' });
-      return save.change(null, withValue(over, 'pools', pool.key, [...entries, { clip, weight: NORMAL }]));
+      return save.change(null, withValue(over, 'pools', pool.key, [...entries, { clip, weight: WEIGHT_NORMAL }]));
     }
     toast(t('graph.pickTarget'), { severity: 'warning' });
   };
@@ -220,23 +220,19 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
   const library = useMemo(() => libraryItems(g, ix, pools, groupTitle), [g, ix, pools]);
 
   const playBlock = offline ? t('shared.processNotRunning') : noPlay ? t('settings.noPlay') : chainOfSel == null ? t('graph.playPick') : null;
-  const atStart = useRef(g.chains);
-  const play = () => {
+  const play = async () => {
     if (!chainOfSel) return;
-    // The desktop reads a chain's order when she starts; what she does by herself has the new one at once.
-    if (JSON.stringify(g.chains[chainOfSel]) !== JSON.stringify(atStart.current[chainOfSel])) return toast(t('graph.playLater'), { severity: 'warning' });
-    void getBridge()
-      .avatar.playChain(id, { start: chainOfSel })
-      .then(
-        () => toast(t('settings.playing', { name: nameOf(chainOfSel) })),
-        (e: unknown) => {
-          const f = bridgeFailure(e);
-          if (f.code === 'not_implemented') {
-            setNoPlay(true);
-            toast(t('settings.noPlay'), { severity: 'warning' });
-          } else toast(t('settings.playFailed', { reason: f.code === 'unknown_action' ? t('shared.noChain') : shellReason(e) }), { severity: 'danger' });
-        },
-      );
+    try {
+      if (await playsOld(() => g, () => [chainOfSel])) return toast(t('graph.playLater'), { severity: 'warning' });
+      await getBridge().avatar.playChain(id, { start: chainOfSel });
+      toast(t('settings.playing', { name: nameOf(chainOfSel) }));
+    } catch (e) {
+      const f = bridgeFailure(e);
+      if (f.code === 'not_implemented') {
+        setNoPlay(true);
+        toast(t('settings.noPlay'), { severity: 'warning' });
+      } else toast(t('settings.playFailed', { reason: f.code === 'unknown_action' ? t('shared.noChain') : shellReason(e) }), { severity: 'danger' });
+    }
   };
 
   const leave = () => go({ pane: 'motion' });
@@ -317,7 +313,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
         <IconBtn icon="undo" shape="disc" label={t('graph.undo')} disabled={!save.canUndo || lock != null} disabledReason={lock ?? undefined} onClick={save.undo} />
         <IconBtn icon="redo" shape="disc" label={t('graph.redo')} disabled={!save.canRedo || lock != null} disabledReason={lock ?? undefined} onClick={save.redo} />
         <span className={styles.sp} />
-        {g.chains_edited && (
+        {g.chain_edits.length > 0 && (
           <Btn
             variant="secondary"
             size="sm"
@@ -334,7 +330,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
           </Btn>
           {problems.length > 0 && <CountBadge count={problems.length} label={t('graph.problems', { count: problems.length })} />}
         </span>
-        <Btn variant="ghost" size="sm" disabled={playBlock != null} disabledReason={playBlock ?? undefined} onClick={play}>
+        <Btn variant="ghost" size="sm" disabled={playBlock != null} disabledReason={playBlock ?? undefined} onClick={() => void play()}>
           {t('graph.play')}
         </Btn>
       </div>

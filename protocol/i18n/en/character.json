@@ -563,6 +563,7 @@
     "playing": "Playing on Desktop │ {{label}}",
     "hidden": "Couldn’t play: the Operator is still hidden. Show it from the Operator menu first.",
     "unconfirmed": "Couldn’t play: the Operator didn’t respond. Make sure the Operator is shown, then try again.",
+    "playLater": "This motion was changed in the Motion Editor. The desktop plays the new one after the Operator next starts",
     "stopFailed": "Couldn’t stop: {{reason}}"
   },
   "voiceLines": {

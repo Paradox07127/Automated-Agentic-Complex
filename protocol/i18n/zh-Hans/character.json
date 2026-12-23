@@ -548,6 +548,7 @@
     "playing": "桌面播放中 │ {{label}}",
     "hidden": "播放失败：角色仍处于隐藏状态，请先通过角色菜单显示角色",
     "unconfirmed": "播放失败：角色没有响应，请确认角色已显示后再试",
+    "playLater": "这个动作的编排改过，桌面预览要等角色下次启动才会用新的",
     "stopFailed": "停止失败：{{reason}}"
   },
   "voiceLines": {

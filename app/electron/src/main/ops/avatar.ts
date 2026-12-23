@@ -14,6 +14,7 @@ import {
   loadOverrides, overridesArg, overridesEmpty, storeOverrides,
 } from '../../common/motion-overrides.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
+import type { ChainSet } from '../../../../../web/src/bridge/protocol.ts';
 import type { EventSource } from '../../common/page.ts';
 import { PlaylistPlayer } from '../../common/playlist.ts';
 import { configStore } from '../config-store.ts';
@@ -210,6 +211,9 @@ export function avatarOps(ctx: OpsContext): PageOps {
     return id;
   };
 
+  /** The chain edits her renderer read as it loaded her; null while none was made since. */
+  let chainsAtStart: ChainSet[] | null = null;
+
   return {
     'avatar.details': () => avatarDetails(host()),
     'avatar.setVisible': ([visible]) => {
@@ -389,12 +393,22 @@ export function avatarOps(ctx: OpsContext): PageOps {
           const { last, status, stderr } = await library.runTool('motion_tool.py',
             ['chain', '--library', dirname(library.catalog!), '--character', character, '--proposal', file]);
           if (status !== 0) throw chainFailure(stderr);
-          return chainReply(last) as unknown as OpAnswer<'avatar.motionChain.apply'>;
+          const reply = chainReply(last) as unknown as OpAnswer<'avatar.motionChain.apply'>;
+          if (chainsAtStart === null) {
+            chainsAtStart = reply.before;
+            const off = link.on((e) => {
+              if (e.kind !== 'character' || e.event.kind === 'failed') return;
+              chainsAtStart = null;
+              off();
+            });
+          }
+          return reply;
         } finally {
           rmSync(file, { force: true });
         }
       });
     },
+    'avatar.motionChain.atStart': () => chainsAtStart,
     'avatar.playPlaylist': async ([value]) => {
       const start = asObject(value)?.start ?? 0;
       if (typeof start !== 'number' || !Number.isInteger(start) || start < 0) {

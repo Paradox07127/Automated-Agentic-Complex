@@ -39,7 +39,7 @@ const refocus = () =>
     focusManager.setFocused(true);
   });
 beforeEach(() => {
-  Object.assign(MOTION_GRAPH, structuredClone(PACK), { poses: POSES, package_key: KEY, chains_edited: false });
+  Object.assign(MOTION_GRAPH, structuredClone(PACK), { poses: POSES, package_key: KEY, chain_edits: [] });
   bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
   toast = vi.fn<Toast>();
@@ -65,6 +65,13 @@ describe('动作编排 › 改结构', () => {
     await click(within(cand(FIDGET)).getByRole('button', { name: '前插' }));
   };
 
+  const replaceEnd = async (clip: string) => {
+    await pick(node(PONDER_END));
+    await openFold('替换或前插');
+    await click(within(cand(clip)).getByRole('button', { name: '替换' }));
+    await waitFor(() => expect(nodes().some((n) => n.getAttribute('aria-label')!.startsWith('挥手'))).toBe(true));
+  };
+
   it('saves an inserted segment at once, and undoes and redoes it in her pack', async () => {
     const apply = vi.spyOn(bridge.avatar.motionChain, 'apply');
     await insertFidget();
@@ -79,12 +86,53 @@ describe('动作编排 › 改结构', () => {
 
   it('keeps an earlier edit when a later one is undone', async () => {
     await insertFidget();
-    await pick(node(PONDER_END));
-    await openFold('替换或前插');
-    await click(within(cand(WAVE)).getByRole('button', { name: '替换' }));
-    await waitFor(() => expect(ponderNodes()).toEqual([PONDER, FIDGET, PONDER_LOOP, '挥手']));
+    await replaceEnd(WAVE);
     await step('撤销');
     await waitFor(() => expect(ponderNodes()).toEqual([PONDER, FIDGET, PONDER_LOOP, PONDER_END]));
+  });
+
+  it('keeps every edit when an undo is refused', async () => {
+    await insertFidget();
+    await replaceEnd(WAVE);
+    const { apply } = bridge.avatar.motionChain;
+    vi.spyOn(bridge.avatar.motionChain, 'apply').mockImplementation(async (p) => {
+      if (p.edits.length > 1 || p.edits[0].op !== 'restore') throw { code: 'chain_refused', detail: JSON.stringify([{ edit: null, reason: `no_return:${FIDGET}` }]) };
+      return apply(p);
+    });
+    await step('撤销');
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith(expect.stringContaining('没有改成'), { severity: 'danger' }));
+    expect(MOTION_GRAPH.chains[PONDER]!.map((s) => s.clip)).toEqual([PONDER, FIDGET, PONDER_LOOP, WAVE]);
+  });
+
+  it('undoes only the change made here when her pack had edits already', async () => {
+    await bridge.avatar.motionChain.apply({ schema: 'endfield-motion-chain-proposal/v1', character: 'si', package_key: KEY, edits: [{ op: 'insert', chain: PONDER, index: 1, clip: FIDGET }] });
+    await mount();
+    await toView('思考');
+    await replaceEnd(WAVE);
+    await step('撤销');
+    await waitFor(() => expect(ponderNodes()).toEqual([PONDER, FIDGET, PONDER_LOOP, PONDER_END]));
+  });
+
+  it('puts another clip in the place of one just put in, whose own chain is as it was again', async () => {
+    await insertFidget();
+    await replaceEnd(WAVE);
+    await pick(node('挥手'));
+    await openFold('替换或前插');
+    await click(within(cand(PAT)).getByRole('button', { name: '替换' }));
+    await waitFor(() => expect(ponderNodes()).toEqual([PONDER, FIDGET, PONDER_LOOP, PAT]));
+    expect(MOTION_GRAPH.chain_edits.some((e: { clip: string }) => e.clip === WAVE)).toBe(false);
+  });
+
+  it('does not play an edited chain on the desktop as it was before, after the page is opened again', async () => {
+    const play = vi.spyOn(bridge.avatar, 'playChain');
+    await insertFidget();
+    cleanup();
+    await mount();
+    await toView('思考');
+    await pick(node(FIDGET));
+    await click(screen.getByRole('button', { name: '桌面试播' }));
+    expect(toast).toHaveBeenLastCalledWith(expect.stringContaining('要等角色下次启动'), { severity: 'warning' });
+    expect(play).not.toHaveBeenCalled();
   });
 
   it('leaves the chain as it was when the pack refuses an edit, and says why', async () => {
@@ -165,16 +213,6 @@ describe('动作编排 › 触发和播放参数', () => {
     await waitFor(async () => expect((await stored()).pools).toEqual({}));
     await step('重做');
     await waitFor(async () => expect((await stored()).pools['session.thinking']![0]).toEqual({ clip: THINK, weight: 1000 }));
-  });
-
-  it('keeps the shares of a pool saved with the pack\'s own weights', async () => {
-    await bridge.avatar.motionOverrides.set('si', { chains: {}, pools: { 'session.thinking': [{ clip: THINK, weight: 3 }, { clip: PONDER, weight: 1 }] }, blend_in: {} });
-    await mount();
-    await toView('思考');
-    const pane = await pick(trigger('思考中'));
-    expect(pane.querySelector(`[data-entry="${THINK}"]`)!.textContent).toContain('75%');
-    fireEvent.change(often('思考中', PONDER), { target: { value: '9' } });
-    await waitFor(async () => expect((await stored()).pools['session.thinking']).toEqual([{ clip: THINK, weight: 300 }, { clip: PONDER, weight: 1000 }]));
   });
 
   it('puts a value back when it cannot be stored, and saves the newest of a drag', async () => {

@@ -329,7 +329,7 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual(chains_left, 1, "the exit to the dance is left out, the hold is carried")
         self.assertEqual(read_json(package.root / MOTION_MAP)["clips"]["idle"], {"hold_seconds": 2.5})
 
-    def test_restore_takes_back_the_structure_edits_and_keeps_the_imports(self):
+    def test_restore_takes_back_the_structure_edits_and_keeps_the_imports_and_puts_an_earlier_state_back(self):
         import motion_tool
         library, motion = self.installed()
         action = motion("import", "--source", self.vmd())["action"]["id"]
@@ -338,11 +338,16 @@ class MotionToolTests(unittest.TestCase):
             return {path.relative_to(overlay).as_posix(): json.loads(path.read_bytes()) for path in overlay.rglob("*.json")}
         imported = documents()
         clip = next(row["clips"][0] for row in imported["animation/actions.json"]["actions"] if row["id"] == action)
-        chain = lambda edit: self.assertEqual(self.main(library, "chain", "--proposal", self.proposal(library, edit))[0], 0)  # noqa: E731
-        chain(dict(op="set", clip="idle", next=clip))
-        self.assertNotEqual(documents(), imported)
-        chain(dict(op="restore"))
+        chain = lambda *edits: self.main(library, "chain", "--proposal", self.proposal(library, *edits))[0]  # noqa: E731
+        self.assertEqual(chain(dict(op="set", clip="idle", next=clip)), 0)
+        edited, state = documents(), library.package("fixture").chain_edits()
+        self.assertNotEqual(edited, imported)
+        self.assertEqual(chain(dict(op="restore"), dict(op="set", clip="gone", next=clip)), 2)
+        self.assertEqual(documents(), edited)
+        self.assertEqual(chain(dict(op="restore")), 0)
         self.assertEqual(documents(), imported)
+        self.assertEqual(chain(dict(op="restore"), *state), 0)
+        self.assertEqual(documents(), edited)
 
 
 if __name__ == "__main__": unittest.main()

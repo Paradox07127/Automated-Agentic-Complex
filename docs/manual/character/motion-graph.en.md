@@ -67,7 +67,7 @@ Click the line between two boxes to see how many centimeters the poses differ: u
 
 - **A chain**: click any of its boxes and press play on the timeline below. The "Stage preview" on the left plays it.
 - **A clip**: click "Preview alone".
-- **On the desktop**: click "Try on Desktop" at the top. A chain you just replaced, inserted into or gave a new hold can be tried this way only after the Operator next starts; when she does it on her own, it is already the new one.
+- **On the desktop**: click "Try on Desktop" at the top. A chain you replaced a clip in, inserted into or gave a new hold since the Operator started can be tried this way only after she next starts; when she does it on her own, it is already the new one.
 
 ## Go back
 
@@ -78,8 +78,8 @@ Use "Undo" and "Redo" at the top, step by step; each step is stored at once too.
 
 **To undo everything**: click "Restore" at the top. It undoes all replace, insert and hold changes at once; how often motions come, triggers, Blend in and switches stay as they are, and imported motions are kept too. The button appears only after one of these three was changed.
 
-> [!WARNING]
-> If the Operator pack already had replace, insert or hold changes from before, new changes of this kind can't be undone step by step, only with "Restore". When you install another version of the Operator pack, they also go back to what the Operator pack had. The import says so first.
+> [!NOTE]
+> When you install another version of the Operator pack, replace, insert and hold changes are carried over. The ones the new version can't take are left out, and the app says how many.
 
 ## A change wasn't accepted
 

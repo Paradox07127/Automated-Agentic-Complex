@@ -629,8 +629,7 @@ def chain(args):
     package = find(library, args.character)
     try: proposal = read_json(args.proposal)
     except PackageError as error: fail("bad_proposal", error)
-    chain_edit = motion_import(".chain_edit")
-    if args.check: return chain_edit.check(package, proposal)
+    chain_edit, before = motion_import(".chain_edit"), package.chain_edits()
     with import_lock(library) as stages:
         with publishing(library, package, stages) as (staged, stage):
             if isinstance(proposal, dict) and proposal.get("package_key") == package.key_text:
@@ -639,7 +638,8 @@ def chain(args):
             except chain_edit.Refused as error:
                 reason = error.problems[0]["reason"]
                 fail(reason if reason in ("stale", "bad_proposal") else "chain_refused", json.dumps(error.problems, ensure_ascii=False))
-    return dict(ok=True, character=package.id, version=package.version)
+            after = staged.chain_edits()
+    return dict(ok=True, character=package.id, version=package.version, before=before, after=after)
 
 
 def list_motions(args):
@@ -688,7 +688,7 @@ def main():
     command("mmd-list", "library", ids=())
     for name in ("mmd-detail", "remove"): command(name, "library", ids=("character", "action"))
     command("rename", "library", ids=("character", "action", "title"))
-    command("chain", "library", "proposal").add_argument("--check", action="store_true")
+    command("chain", "library", "proposal")
     args = parser.parse_args()
     try:
         print(json.dumps({"import": run, "list": list_motions, "rename": edit, "remove": edit,

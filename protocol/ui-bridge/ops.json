@@ -62,6 +62,7 @@
     "avatar.motionOverrides.set": {"on": ["main"]},
     "avatar.playChain": {"on": ["main"]},
     "avatar.motionChain.apply": {"on": ["main"]},
+    "avatar.motionChain.atStart": {"on": ["main"]},
     "avatar.modSettings.get": {"on": ["main"]},
     "avatar.modSettings.set": {"on": ["main"]},
     "avatar.onStats": {"on": ["main", "stack"], "kind": "watch"},

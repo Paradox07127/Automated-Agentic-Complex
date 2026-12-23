@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { WEIGHT_NORMAL } from '../../../../../protocol/ui-bridge/motion.mts';
 import { getBridge, type ChainEdit, type MotionOverrides, type MotionPoolEntry } from '../../../bridge';
 import type { MotionGroups } from '../../../bridge/motionGroups';
 import type { Toast } from '../../../shell/feedback';
@@ -12,7 +13,7 @@ import { cm, endName } from './GraphNodes';
 import { chainJoints, ghosts, type Junction } from './joints';
 import { stanceWord, triggerName, triggerWhen, type GraphRef, type GraphWire } from './layout';
 import { isDance } from './library';
-import { asWeight, candidates as poolCandidates, NORMAL, OFTEN, oftenOf, packEntries, weightOf, type Pool } from './pools';
+import { asWeight, candidates as poolCandidates, OFTEN, oftenOf, packEntries, weightOf, type Pool } from './pools';
 import { rangeText, secText } from './timing';
 import { withValue } from './useGraphEdit';
 import { failed } from '../operatorScene';
@@ -206,7 +207,7 @@ function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
           prefix={full ? t('shared.poolFull', { max: MAX_ENTRIES }) : more.length === 0 ? t('pool.noCandidates') : t('pool.add')}
           options={more.map((k) => ({ value: k, label: c.nameOf(k) }))}
           disabled={c.lock != null || full || more.length === 0}
-          onChange={(k) => put([...entries, { clip: k, weight: NORMAL }])}
+          onChange={(k) => put([...entries, { clip: k, weight: WEIGHT_NORMAL }])}
         />
       )}
       {pending.length > 0 && (

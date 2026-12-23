@@ -12,6 +12,7 @@ import { registry } from '../src/main/ops/index.ts';
 import { ActionFailure } from '../src/main/renderer/link.ts';
 import { opsContext, supervisor } from './ops-context.ts';
 
+const HOLD = { op: 'set', clip: 'A_think_loop', hold: 3 };
 const CEDAR = { cedar: { chains: {}, pools: {}, blend_in: {} } };
 const OVERRIDES = {
   chains: { A_chain_start: false }, pools: { 'session.thinking': [{ clip: 'A_think_start', weight: 2 }] },
@@ -20,12 +21,14 @@ const OVERRIDES = {
 
 /** Character `si` on a renderer that takes motion settings unless `refuses`. */
 async function shell(run: (f: { dir: string; sent: unknown[]; held: boolean[]; refuses: { with: Error | null }; switcher: { busy: boolean; held: boolean };
-  call(op: string, ...args: unknown[]): Promise<unknown>; stored(): unknown }) => Promise<void>) {
+  loaded(): void; call(op: string, ...args: unknown[]): Promise<unknown>; stored(): unknown }) => Promise<void>) {
   const dir = mkdtempSync(join(tmpdir(), 'motion-')), config = join(dir, 'config.json');
   writeFileSync(config, JSON.stringify({ mute: false, motion_overrides: CEDAR }));
+  let runs = 0;
+  const hears = new Set<(e: unknown) => void>();
   const sent: unknown[] = [], held: boolean[] = [], refuses = { with: null as Error | null };
   const switcher = { busy: false, held: false, current: null, hold: () => null, switchOutcome: async () => assert.fail('unused') };
-  const link = { hello: { capabilities: ['actions', 'ack', 'motion_overrides'] }, currentCharacter: 'si', on: () => () => {},
+  const link = { hello: { capabilities: ['actions', 'ack', 'motion_overrides'] }, currentCharacter: 'si', on: (heard: (e: unknown) => void) => { hears.add(heard); return () => hears.delete(heard); },
     setMotionOverrides: async (_character: string, overrides: unknown) => {
       sent.push(overrides);
       if (refuses.with) throw refuses.with;
@@ -34,10 +37,10 @@ async function shell(run: (f: { dir: string; sent: unknown[]; held: boolean[]; r
   const ops = registry(opsContext(dir, { avatar: link, switcher,
     supervisor: supervisor({ restartAvatar: () => { held.push(switcher.held); Object.assign(link, { hello: { ...link.hello } }); } }),
     library: { catalog: join(dir, 'library', 'current.json'), launched: '', hookCommand: '', rosterChanged: () => {}, recoverRole: async () => null, unloadable: () => null,
-      runTool: async () => { held.push(switcher.held); return { last: '{"ok":true,"character":"si","version":"1.2.43"}', status: 0, stderr: '' }; } } }));
+      runTool: async () => { held.push(switcher.held); return { last: JSON.stringify({ ok: true, before: runs++ ? [HOLD] : [], after: [HOLD] }), status: 0, stderr: '' }; } } }));
   const page = new PageSession(() => {});
   try {
-    await run({ dir, sent, held, refuses, switcher,
+    await run({ dir, sent, held, refuses, switcher, loaded: () => { for (const heard of [...hears]) heard({ kind: 'character', event: { kind: 'current', id: 'si' } }); },
       call: async (op, ...args) => {
         const reply = await handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
         return reply.ok ? reply.value : reply.error.code;
@@ -59,12 +62,12 @@ test('a motion save keeps the whole set beside the other characters\', sends it,
   await shell(async (f) => {
     assert.deepEqual(await f.call('avatar.motionOverrides.set', 'si', OVERRIDES), { applied: { chains: 1, pools: 1, blend_in: 1 }, adjusted: [] });
     assert.deepEqual(f.sent, [OVERRIDES]);
-    assert.deepEqual(f.stored(), { ...CEDAR, si: OVERRIDES });
+    assert.deepEqual(f.stored(), { ...CEDAR, si: { ...OVERRIDES, normal: 100 } });
     assert.deepEqual(await f.call('avatar.motionOverrides.get', 'si'), OVERRIDES);
     f.refuses.with = new ActionFailure('busy', '角色正忙');
     const next = { ...OVERRIDES, chains: {} };
     assert.equal(await f.call('avatar.motionOverrides.set', 'si', next), 'stored_not_applied');
-    assert.deepEqual(f.stored(), { ...CEDAR, si: next });
+    assert.deepEqual(f.stored(), { ...CEDAR, si: { ...next, normal: 100 } });
   });
 });
 
@@ -78,20 +81,35 @@ test('a motion save for a character no longer current, or one that cannot be wri
   });
 });
 
-test('a stored set whose notes no longer parse still loads its switches, pools and blend times', async () => {
+test('a set saved with the pack\'s own weights keeps its shares in the scale a motion is added at', async () => {
   await shell(async (f) => {
-    writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ motion_overrides: { si: { ...OVERRIDES, notes: 'x' } } }));
-    assert.deepEqual(await f.call('avatar.motionOverrides.get', 'si'), OVERRIDES);
+    writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ motion_overrides: { si: { ...OVERRIDES, pools: { idle: [10, 20, 30].map((weight) => ({ clip: `A_${weight}`, weight })) } } } }));
+    const scaled = { ...OVERRIDES, pools: { idle: [10, 20, 30].map((weight) => ({ clip: `A_${weight}`, weight: weight * 100 })) } };
+    assert.deepEqual(await f.call('avatar.motionOverrides.get', 'si'), scaled);
+    await f.call('avatar.motionOverrides.set', 'si', scaled);
+    assert.deepEqual(await f.call('avatar.motionOverrides.get', 'si'), scaled);
   });
 });
 
 test('a chain edit leaves her on the desktop, no character switch runs while it rewrites her package, and no edit starts during a switch', async () => {
-  const proposal = { schema: 'endfield-motion-chain-proposal/v1', character: 'si', package_key: 'si@1.2.42#1', edits: [{ op: 'set', clip: 'A_think_loop', hold: 3 }] };
+  const proposal = { schema: 'endfield-motion-chain-proposal/v1', character: 'si', package_key: 'si@1.2.42#1', edits: [HOLD] };
   await shell(async (f) => {
-    assert.deepEqual(await f.call('avatar.motionChain.apply', proposal), { ok: true, character: 'si', version: '1.2.43' });
+    assert.deepEqual(await f.call('avatar.motionChain.apply', proposal), { ok: true, before: [], after: [HOLD] });
     assert.deepEqual([f.held, f.switcher.held], [[true], false]);
     f.switcher.busy = true;
     assert.equal(await f.call('avatar.motionChain.apply', proposal), 'busy');
     assert.equal(f.held.length, 1);
+  });
+});
+
+test('the edits her renderer started with are known until it loads her again', async () => {
+  const proposal = { schema: 'endfield-motion-chain-proposal/v1', character: 'si', package_key: 'si@1.2.42#1', edits: [HOLD] };
+  await shell(async (f) => {
+    assert.equal(await f.call('avatar.motionChain.atStart'), null);
+    await f.call('avatar.motionChain.apply', proposal);
+    await f.call('avatar.motionChain.apply', proposal);
+    assert.deepEqual(await f.call('avatar.motionChain.atStart'), []);
+    f.loaded();
+    assert.equal(await f.call('avatar.motionChain.atStart'), null);
   });
 });

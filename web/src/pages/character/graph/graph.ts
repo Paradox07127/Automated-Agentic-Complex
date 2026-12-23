@@ -1,3 +1,4 @@
+import { getBridge, type ChainSet } from '../../../bridge';
 import { AgentdCallError, get } from '../../../bridge/agentd';
 import { labelTable } from '../../../features/labelTable';
 import i18next from '../../../i18n';
@@ -69,7 +70,8 @@ export interface MotionGraph {
   poses?: Record<string, GraphPose>;
   /** The installed pack's `<id>@<version>#<overlay revision>`, which a structure proposal names. */
   package_key: string;
-  chains_edited?: boolean;
+  /** The user's edits of the chains, against what the pack ships. */
+  chain_edits: ChainSet[];
 }
 
 /** The blend in seconds of a pack that names no `crossfade_s`. */
@@ -83,6 +85,15 @@ export async function readGraph(character: string): Promise<MotionGraph | null> 
     if (e instanceof AgentdCallError && e.code === 'motion_graph_missing') return null;
     throw e;
   }
+}
+
+/** Whether the desktop plays a chain that `starts` names as it was: she reads the links when she starts and keeps them. */
+export async function playsOld(read: () => MotionGraph | Promise<MotionGraph | null>, starts: (g: MotionGraph) => string[]): Promise<boolean> {
+  const was = await getBridge().avatar.motionChain.atStart();
+  const g = was && (await read());
+  if (!g) return false;
+  const links = (edits: ChainSet[], clip: string) => JSON.stringify(edits.filter((e) => e.clip === clip));
+  return starts(g).some((k) => g.chains[k]?.some((s) => links(was, s.clip) !== links(g.chain_edits, s.clip)));
 }
 
 /** Uses that make a clip part of the base stances: the avatar answers `required` when such a chain is turned off. */

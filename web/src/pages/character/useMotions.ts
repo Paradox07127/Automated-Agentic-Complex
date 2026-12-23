@@ -5,6 +5,7 @@ import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
 import { bridgeFailure, failureLine, shellReason } from '../../domain/errorText';
 import { PLAY_REFUSED, playRefusedSeverity, playStopped } from '../../features/character/labels';
+import { playsOld, readGraph, type MotionGraph } from './graph/graph';
 import { ADJUSTED, SECTIONS } from './labels';
 import type { MotionGroup } from './MotionTable';
 import type { StageStatus } from './Stage';
@@ -155,6 +156,8 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
           return;
         }
       }
+      const starts = (g: MotionGraph) => g.clips.filter((c) => c.uses.some((u) => u.type === 'action' && u.key === a.id)).map((c) => c.name);
+      if (await playsOld(() => readGraph(of), starts)) return o.toast(i18next.t('character:preview.playLater'), { severity: 'warning' });
       await avatar.playAction(a.id, speed, { loop });
       // The page went, or another character came, while the host was still starting it: nobody here could stop that loop.
       if (gone.current || shown.current !== of) {

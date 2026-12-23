@@ -10,7 +10,7 @@ export function chainFailure(stderr: string): BridgeFailure {
   return new BridgeFailure(failure.reason, failure.detail);
 }
 
-/** The tool's reply, `{ok: true, character, version}`. A BridgeFailure for a line that is not JSON, since the caller answers any
+/** The tool's reply, `{ok: true, character, version, before, after}`. A BridgeFailure for a line that is not JSON, since the caller answers any
  *  other error `failed`. */
 export function chainReply(line: string): Record<string, unknown> {
   const reply = parseJson(line);

@@ -1,12 +1,27 @@
 // `avatar.motionChain.*` types: a structure proposal for agentd's `motion_tool.py chain` command, re-exported by protocol.ts.
 
-/** One edit, applied in order. `index` counts segments from 0 and is ≥ 1; `hold` only on a loop. */
-export type ChainEdit =
-  | { op: 'set'; clip: string; hold: number }
-  | { op: 'replace'; chain: string; index: number; clip: string }
-  | { op: 'insert'; chain: string; index: number; clip: string };
+/** A clip's own links and hold; `hold` in seconds, only on a loop, null for none. */
+export interface ChainSet {
+  op: 'set';
+  clip: string;
+  next?: string | null;
+  exit?: string | null;
+  hold?: number | null;
+}
 
-/** Puts every chain back as the pack ships it, keeping the imports; the only edit of its proposal. */
+/** `index` counts segments from 0 and is ≥ 1. */
+export interface ChainPlacement {
+  op: 'replace' | 'insert';
+  chain: string;
+  index: number;
+  clip: string;
+}
+
+/** One edit, applied in order. */
+export type ChainEdit = ChainSet | ChainPlacement;
+
+/** Puts every chain back as the pack ships it, keeping the imports; only the first edit of its proposal. The sets right after it
+ *  are a state the pack was in. */
 interface ChainRestore {
   op: 'restore';
 }
@@ -16,14 +31,13 @@ export interface ChainProposal {
   schema: 'endfield-motion-chain-proposal/v1';
   character: string;
   package_key: string;
-  edits: ChainEdit[] | [ChainRestore];
+  edits: ChainEdit[] | [ChainRestore, ...ChainEdit[]];
 }
 
-/** `avatar.motionChain.apply`: the pack's new version. */
+/** `avatar.motionChain.apply`: the user's edits of the chains against what the pack ships, before and after. */
 interface ChainApplied {
-  ok: true;
-  character: string;
-  version: string;
+  before: ChainSet[];
+  after: ChainSet[];
 }
 
 export interface MotionChainOps {
@@ -32,4 +46,6 @@ export interface MotionChainOps {
    * `chain_refused` (detail: a JSON list of problems, each `reason` maybe with `:<clip>` or `:<a>><b>`), `busy`, `validate_failed`, `internal`, `invalid_args` or `not_implemented`.
    */
   apply(p: ChainProposal): Promise<ChainApplied>;
+  /** The edits her desktop renderer read as it loaded her; null while none was made since. */
+  atStart(): Promise<ChainSet[] | null>;
 }
