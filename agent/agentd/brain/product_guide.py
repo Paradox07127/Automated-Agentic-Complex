@@ -1,5 +1,5 @@
-"""Product guide tools: character self-knowledge, offline/online docs search & read, redacted diagnostics,
-safe UI action cards, and confirmation-gated configuration proposals."""
+"""Product guide tools: what the app can do, its docs, redacted diagnostics, UI action cards and confirmed settings."""
+from collections import Counter
 import json
 from pathlib import Path
 import re
@@ -18,12 +18,11 @@ from models import capabilities, plugin_state
 from personal.history import terms
 from tool_gateway.registry import tool, tool_error
 
-VALID_PLUGIN_IDS = frozenset(entry["id"] for entry in PLUGINS)
-VALID_PAGES = frozenset(("home", "chat", "overview", "tasks", "memory", "character", "diag", "settings", "features", "inbox"))
-VALID_CODEX_TABS = frozenset(("notice", "manual", "trouble"))
-VALID_ACTION_KINDS = frozenset(("open_page", "start_tour", "open_codex", "ask_followup"))
+VALID_PAGES = ("character", "chat", "diag", "features", "home", "inbox", "memory", "overview", "settings", "tasks")
+TARGET_KEYS = ("group", "pane", "item", "tab", "view", "focus")  # with page, what a target names
+VALID_CODEX_TABS = ("notice", "manual", "trouble")
 VALID_VOICE_PROVIDERS = ("breeze_cpp", "breeze_api", "gsv_cpp", "gsv_api", "openai_speech", "gsv_remote")
-SAFE_SCALAR_SETTINGS = frozenset(("voice_provider", "companion_mode", "quiet_enabled", "reply_language", "mute"))
+SWITCH_SETTINGS = ("companion_mode", "quiet_enabled", "mute")
 MAX_ACTIONS_PER_TURN = 4
 MAX_ERROR_RECORDS = 15
 
@@ -42,19 +41,13 @@ CONFIG_CARD_TITLE = {
 
 
 def tool_definitions():
-    """The 6 product_guide tool definitions in model format."""
     target_schema = {
         "type": "object",
         "additionalProperties": False,
         "required": ["page"],
         "properties": {
-            "page": {"type": "string", "enum": sorted(VALID_PAGES)},
-            "group": {"type": "string", "minLength": 1, "maxLength": 64},
-            "pane": {"type": "string", "minLength": 1, "maxLength": 64},
-            "item": {"type": "string", "minLength": 1, "maxLength": 64},
-            "tab": {"type": "string", "minLength": 1, "maxLength": 64},
-            "view": {"type": "string", "minLength": 1, "maxLength": 64},
-            "focus": {"type": "string", "minLength": 1, "maxLength": 64},
+            "page": {"type": "string", "enum": list(VALID_PAGES)},
+            **{key: {"type": "string", "minLength": 1, "maxLength": 64} for key in TARGET_KEYS},
         },
     }
     action_schema = {
@@ -72,7 +65,7 @@ def tool_definitions():
                        "description": "Manual document id from app_docs_search; opens the article in the app."},
             "guide_id": {"type": "string", "minLength": 1, "maxLength": 128,
                          "description": "Deployment/tuning guide id (e.g. tts-deploy, motion-import, browser-extension); opens the guide on the website."},
-            "tab": {"type": "string", "enum": ["notice", "manual", "trouble"],
+            "tab": {"type": "string", "enum": list(VALID_CODEX_TABS),
                     "description": "Tab of the announcement window: notice (news), manual, or trouble (recent errors and common problems)."},
             "prompt": {"type": "string", "minLength": 1, "maxLength": 300,
                        "description": "Suggested follow-up user message for ask_followup."},
@@ -139,278 +132,163 @@ def tool_definitions():
     ]
 
 
-def _force_egress(egress):
-    """Always use an active redacting EgressPolicy for diagnostics, even if user disabled live redaction."""
-    if egress is not None and getattr(egress, "_redact", True):
-        return egress
-    return EgressPolicy(redact=True)
-
-
 def sanitize_diagnostics(egress, value):
-    """Recursively strip any secret-named dict keys and apply redact_look to every string."""
-    policy = _force_egress(egress)
+    """value without its secret-named keys and with every string redacted, even while the user turned redaction off."""
+    if egress is None or not egress._redact:
+        egress = EgressPolicy()
 
     def walk(node):
         if isinstance(node, str):
-            return redact_look(policy, node)
+            return redact_look(egress, node)
         if isinstance(node, list):
             return [walk(item) for item in node]
         if isinstance(node, dict):
-            cleaned = {}
-            for key, item in node.items():
-                if isinstance(key, str) and _SECRET_KEY_RE.search(key):
-                    continue
-                cleaned[key] = walk(item)
-            return cleaned
+            return {key: walk(item) for key, item in node.items() if not _SECRET_KEY_RE.search(key)}
         return node
 
     return walk(value)
 
 
-def _plugin_reason(state_row):
-    state = state_row["state"]
+def _plugin_reason(row):
+    state = row["state"]
     if state == "usable":
         return None
-    if state == "off":
-        return "off"
     if state == "missing_prerequisite":
-        return "missing_prerequisite:" + ",".join(state_row["requires_unmet"])
+        return "missing_prerequisite:" + ",".join(row["requires_unmet"])
     if state == "missing_account":
-        account = state_row.get("account") or {}
-        return account.get("error") or "missing_account"
+        return (row.get("account") or {}).get("error") or state
     if state == "missing_service":
-        for name, svc in (state_row.get("services") or {}).items():
-            if svc.get("state") in ("off", "unavailable", "degraded"):
-                return f"{name}:{svc.get('reason') or svc.get('state')}"
-        return "missing_service"
+        return next((f"{name}:{svc.get('reason') or svc['state']}" for name, svc in (row.get("services") or {}).items()
+                     if svc.get("state") in ("off", "unavailable", "degraded")), state)
     return state
 
 
 def read_capabilities(server):
-    """Build structured self-knowledge snapshot for app_capabilities_read (never exposes keys/tokens)."""
-    cap = capabilities.collect(server)
+    """The app's switches, model, voice and OS; never keys or tokens."""
+    items = capabilities.collect(server)["items"]
     plugin_rows = []
     for entry in PLUGINS:
-        state_row = plugin_state.plugin(server, entry)
+        row = plugin_state.plugin(server, entry)
         plugin_rows.append({
             "id": entry["id"],
             "on": plugins.switched(entry["id"]),
-            "state": state_row["state"],
-            "reason": _plugin_reason(state_row),
+            "state": row["state"],
+            "reason": _plugin_reason(row),
             "requires": list(entry["requires"]),
             "permissions": list(entry["permissions"]),
             "cost": entry["cost"],
             "required_services": list(entry["required_services"]),
         })
-
     agent = getattr(server, "character_agent", None)
-    if agent is not None:
-        cfg = agent.settings.snapshot()
-        agent_cap = agent.capability()
-        runtime = {
-            "kernel": cfg.get("backend"),
-            "provider": cfg.get("provider") or None,
-            "model": cfg.get("model") or None,
-            "ready": agent_cap.get("state") == "configured",
-            "error_code": agent_cap.get("reason") if agent_cap.get("state") != "configured" else None,
-        }
-    else:
-        gen = cap["items"].get("generation", {})
-        runtime = {
-            "kernel": None,
-            "provider": None,
-            "model": None,
-            "ready": gen.get("state") in ("ready", "configured"),
-            "error_code": gen.get("reason") if gen.get("state") not in ("ready", "configured") else None,
-        }
-
-    voice_cap = cap["items"].get("voice", {"state": "unavailable", "reason": "unknown"})
+    config = {} if agent is None else agent.settings.snapshot()
+    model = items["generation"] if agent is None else agent.capability()
+    ready = model["state"] == "configured" or agent is None and model["state"] == "ready"
+    voice = items["voice"]
     bindings = getattr(server, "bindings", None)
-    voice_provider = getattr(bindings, "voice_provider", None) or getattr(server, "voice_kind", None)
-    voice = {
-        "provider": voice_provider,
-        "state": voice_cap.get("state"),
-        "ready": voice_cap.get("state") == "ready",
-        "reason": voice_cap.get("reason"),
-        "muted": bool(getattr(server, "muted", False)),
-    }
     return {
         "plugins": plugin_rows,
-        "runtime": runtime,
-        "voice": voice,
+        "runtime": {
+            "kernel": config.get("backend"),
+            "provider": config.get("provider") or None,
+            "model": config.get("model") or None,
+            "ready": ready,
+            "error_code": None if ready else model.get("reason"),
+        },
+        "voice": {
+            "provider": getattr(bindings, "voice_provider", None) or getattr(server, "voice_kind", None),
+            "state": voice["state"],
+            "ready": voice["state"] == "ready",
+            "reason": voice.get("reason"),
+            "muted": bool(getattr(server, "muted", False)),
+        },
         "os": OS_NAME,
     }
 
 
 def _excerpt(body, query_lower, query_terms, width=180):
     compact = re.sub(r"\s+", " ", body).strip()
-    if not compact:
-        return ""
     lower = compact.lower()
-    pos = lower.find(query_lower) if query_lower else -1
-    if pos < 0:
-        for token in query_terms:
-            pos = lower.find(token)
-            if pos >= 0:
-                break
-    if pos < 0:
-        return compact[:width] + ("…" if len(compact) > width else "")
+    pos = next((at for word in (query_lower, *query_terms) if (at := lower.find(word)) >= 0), 0)
     start = max(0, pos - 40)
-    end = min(len(compact), start + width)
-    prefix = "…" if start > 0 else ""
-    suffix = "…" if end < len(compact) else ""
-    return prefix + compact[start:end] + suffix
+    end = start + width
+    return ("…" if start else "") + compact[start:end] + ("…" if end < len(compact) else "")
 
 
 def search_docs(codex_sync, query, category="all", limit=5):
-    """Search unified docs corpus using CJK bigram + ASCII token scoring."""
-    query = query.strip()
-    if not query:
+    """The best matches by CJK bigram and ASCII token scoring."""
+    query_lower = query.strip().lower()
+    if not query_lower:
         return {"hits": [], "total": 0}
-    query_lower = query.lower()
     query_terms = list(dict.fromkeys(terms(query)))
-    docs = codex_sync.all_docs()
     scored = []
-    for doc in docs:
-        if category != "all" and doc.get("category") != category:
+    for doc in codex_sync.all_docs():
+        if category not in ("all", doc["category"]):
             continue
-        title = doc.get("title") or ""
-        body = doc.get("body") or ""
-        title_lower = title.lower()
-        body_lower = body.lower()
-        meta_blob = " ".join(part for part in (
-            doc.get("id") or "",
-            doc.get("group") or "",
-            doc.get("plugin") or "",
-            " ".join(doc.get("keywords") or ()),
-            " ".join(doc.get("related") or ()),
-        ) if part).lower()
-
-        title_terms = set(terms(title))
-        meta_terms = set(terms(meta_blob))
-        body_term_list = terms(body)
-        body_terms = set(body_term_list)
-
-        score = 0
-        if query_lower in title_lower:
-            score += 15
-        if query_lower in meta_blob:
-            score += 10
-        if query_lower in body_lower:
-            score += 5
+        title, body = doc["title"].lower(), doc["body"].lower()
+        meta = " ".join(part for part in (doc["id"], doc["group"], doc["plugin"], *doc["keywords"], *doc["related"])
+                        if part).lower()
+        body_terms = Counter(terms(doc["body"]))
+        score = 15 * (query_lower in title) + 10 * (query_lower in meta) + 5 * (query_lower in body)
         for token in query_terms:
-            if token in title_terms or token in title_lower:
-                score += 6
-            if token in meta_terms or token in meta_blob:
-                score += 4
+            score += 6 * (token in title) + 4 * (token in meta)
             if token in body_terms:
-                score += 1 + min(3, body_term_list.count(token)) // 2
-
+                score += 1 + min(3, body_terms[token]) // 2
         if score > 0:
-            scored.append((score, doc.get("order", 999), doc["id"], doc))
-
-    scored.sort(key=lambda row: (-row[0], row[1], row[2]))
-    hits = []
-    for _, _, _, doc in scored[:limit]:
-        hits.append({
-            "id": doc["id"],
-            "title": doc["title"],
-            "category": doc["category"],
-            "group": doc.get("group"),
-            "plugin": doc.get("plugin"),
-            "target": doc.get("target"),
-            "tour": doc.get("tour"),
-            "excerpt": _excerpt(doc.get("body") or "", query_lower, query_terms),
-        })
+            scored.append((-score, doc["order"], doc["id"], doc))
+    scored.sort(key=lambda row: row[:3])
+    hits = [{**{key: doc[key] for key in ("id", "title", "category", "group", "plugin", "target", "tour")},
+             "excerpt": _excerpt(doc["body"], query_lower, query_terms)} for *_, doc in scored[:limit]]
     return {"hits": hits, "total": len(scored)}
 
 
-def _extract_section(body, section_query):
-    needle = section_query.strip().lower()
-    if not needle:
+def _extract_section(body, section):
+    """The first section whose heading holds section, up to the next heading of its level; body without one."""
+    needle = section.strip().lower()
+    headings = list(_HEADING_RE.finditer(body))
+    found = next((i for i, match in enumerate(headings) if needle in match.group(2).lower()), None)
+    if not needle or found is None:
         return body
-    matches = list(_HEADING_RE.finditer(body))
-    for idx, match in enumerate(matches):
-        level = len(match.group(1))
-        heading = match.group(2).strip().lower()
-        if needle in heading:
-            start = match.start()
-            end = len(body)
-            for later in matches[idx + 1:]:
-                if len(later.group(1)) <= level:
-                    end = later.start()
-                    break
-            return body[start:end].strip()
-    return body
+    start = headings[found]
+    end = next((later.start() for later in headings[found + 1:] if len(later.group(1)) <= len(start.group(1))),
+               len(body))
+    return body[start.start():end].strip()
 
 
 def read_doc(codex_sync, doc_id, section=None, max_chars=3500):
-    """Read one document (or section) by doc_id from the unified corpus."""
-    docs = codex_sync.all_docs()
-    by_id = {doc["id"]: doc for doc in docs}
+    by_id = {doc["id"]: doc for doc in codex_sync.all_docs()}
     doc = by_id.get(doc_id) or by_id.get(f"guide:{doc_id}")
     if doc is None:
         return tool_error("doc_not_found")
-    body = doc.get("body") or ""
-    if section:
-        body = _extract_section(body, section)
+    body = _extract_section(doc["body"], section) if section else doc["body"]
     truncated = len(body) > max_chars
     return {
-        "id": doc["id"],
-        "title": doc["title"],
-        "category": doc["category"],
-        "plugin": doc.get("plugin"),
-        "target": doc.get("target"),
-        "tour": doc.get("tour"),
-        "related": list(doc.get("related") or []),
+        **{key: doc[key] for key in ("id", "title", "category", "plugin", "target", "tour", "related")},
         "body": body[:max_chars],
         "truncated": truncated,
         "sections": [match.group(2).strip() for match in _HEADING_RE.finditer(body)] if truncated else [],
     }
 
 
-def _error_log_paths(server):
-    candidates = []
-    explicit = getattr(server, "error_log_path", None)
-    if explicit:
-        candidates.append(Path(explicit))
-    privacy_config = getattr(server, "privacy_config", None)
-    if privacy_config:
-        candidates.append(Path(privacy_config).parent / "logs" / ERROR_FILE)
-    state_dir = getattr(server, "state_dir", None)
-    if state_dir:
-        candidates.append(Path(state_dir) / "logs" / ERROR_FILE)
-    return candidates
-
-
-def _read_recent_errors(server, limit=MAX_ERROR_RECORDS):
-    for path in _error_log_paths(server):
-        if not path.is_file():
-            continue
+def _read_recent_errors(server):
+    # main() writes the log beside the token file, which the app keeps with config.json
+    config, state_dir = getattr(server, "privacy_config", None), getattr(server, "state_dir", None)
+    roots = (Path(config).parent if config else None, state_dir)
+    path = next((path for root in roots if root and (path := Path(root) / "logs" / ERROR_FILE).is_file()), None)
+    if path is None:
+        return []
+    records = []
+    for raw in path.read_text(encoding="utf-8", errors="replace").splitlines()[-MAX_ERROR_RECORDS:]:
         try:
-            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-        except OSError:
+            parsed = json.loads(raw)
+        except ValueError:  # a line cut by a crash
             continue
-        records = []
-        for raw in lines[-limit:]:
-            raw = raw.strip()
-            if not raw:
-                continue
-            try:
-                parsed = json.loads(raw)
-            except ValueError:
-                continue
-            if isinstance(parsed, dict):
-                records.append({
-                    k: parsed[k] for k in ("t", "component", "code", "message", "detail", "req", "count")
-                    if k in parsed
-                })
-        return records
-    return []
+        if isinstance(parsed, dict):
+            records.append({k: parsed[k] for k in ("t", "component", "code", "message", "detail", "req", "count")
+                            if k in parsed})
+    return records
 
 
 def read_diagnostics(server, egress, scope="summary"):
-    """Read redacted diagnostics across runtime, errors, permissions and services."""
     caps = read_capabilities(server)
     result = {"scope": scope, "os": OS_NAME}
 
@@ -426,15 +304,13 @@ def read_diagnostics(server, egress, scope="summary"):
         ]
 
     if scope in ("summary", "errors", "all"):
-        result["errors"] = _read_recent_errors(server, limit=MAX_ERROR_RECORDS)
+        result["errors"] = _read_recent_errors(server)
 
     if scope in ("summary", "permissions", "all"):
         consent = getattr(server, "consent", None)
-        perms = consent.snapshot()[0] if consent is not None else {}
-        obs = server.observation_state() if hasattr(server, "observation_state") else {}
         result["permissions"] = {
-            "sharing": perms,
-            "observation": obs,
+            "sharing": {} if consent is None else consent.snapshot()[0],
+            "observation": server.observation_state(),
         }
 
     if scope in ("summary", "services", "all"):
@@ -447,220 +323,128 @@ def read_diagnostics(server, egress, scope="summary"):
     return sanitize_diagnostics(egress, result)
 
 
-def validate_guide_actions(raw_actions):
-    """Strictly validate a list of UI action cards; returns normalized list or raises ValueError."""
-    if not isinstance(raw_actions, list) or not 1 <= len(raw_actions) <= MAX_ACTIONS_PER_TURN:
-        raise ValueError("invalid_guide_action")
-    cleaned = []
-    for item in raw_actions:
-        if not isinstance(item, dict):
-            raise ValueError("invalid_guide_action")
-        kind = item.get("kind")
-        label = item.get("label")
-        if kind not in VALID_ACTION_KINDS or not isinstance(label, str):
-            raise ValueError("invalid_guide_action")
-        label = label.strip()
-        if not 1 <= len(label) <= 40 or _SCRIPT_RE.search(label):
-            raise ValueError("invalid_guide_action")
+def _action(item):
+    """One UI action card as it is shown, or None for an invalid one."""
+    if not isinstance(item, dict) or not _plain(item.get("label"), 40):
+        return None
+    kind = item.get("kind")
+    given = {key: value for key, value in item.items() if key not in ("kind", "label")}
+    if kind == "open_page":
+        target = given.get("target")
+        valid = set(given) == {"target"} and isinstance(target, dict) and target.get("page") in VALID_PAGES \
+            and set(target) <= {"page", *TARGET_KEYS} \
+            and all(isinstance(value, str) and _TARGET_VALUE_RE.fullmatch(value) for value in target.values())
+    elif kind == "start_tour":
+        valid = set(given) == {"tour_id"} and isinstance(given["tour_id"], str) \
+            and _TOUR_ID_RE.fullmatch(given["tour_id"])
+    elif kind == "open_codex":
+        known = set(given) <= {"doc_id", "guide_id", "tab"}
+        given = {key: value for key, value in given.items() if value is not None}
+        valid = given and known and given.get("tab", "notice") in VALID_CODEX_TABS \
+            and all(isinstance(given[key], str) and _SLUG_RE.fullmatch(given[key]) and not _SCRIPT_RE.search(given[key])
+                    for key in ("doc_id", "guide_id") if key in given)
+    else:
+        valid = kind == "ask_followup" and set(given) == {"prompt"} and _plain(given["prompt"], 300)
+        given = {"prompt": given["prompt"].strip()} if valid else given
+    return {"kind": kind, "label": item["label"].strip(), **given} if valid else None
 
-        if kind == "open_page":
-            if set(item) - {"kind", "label", "target"}:
-                raise ValueError("invalid_guide_action")
-            target = item.get("target")
-            if not isinstance(target, dict) or target.get("page") not in VALID_PAGES:
-                raise ValueError("invalid_guide_action")
-            if not set(target) <= {"page", "group", "pane", "item", "tab", "view", "focus"}:
-                raise ValueError("invalid_guide_action")
-            norm_target = {"page": target["page"]}
-            for key, val in target.items():
-                if key == "page":
-                    continue
-                if not isinstance(val, str) or not _TARGET_VALUE_RE.fullmatch(val):
-                    raise ValueError("invalid_guide_action")
-                norm_target[key] = val
-            cleaned.append({"kind": kind, "label": label, "target": norm_target})
-        elif kind == "start_tour":
-            if set(item) - {"kind", "label", "tour_id"}:
-                raise ValueError("invalid_guide_action")
-            tour_id = item.get("tour_id")
-            if not isinstance(tour_id, str) or not _TOUR_ID_RE.fullmatch(tour_id):
-                raise ValueError("invalid_guide_action")
-            cleaned.append({"kind": kind, "label": label, "tour_id": tour_id})
-        elif kind == "open_codex":
-            if set(item) - {"kind", "label", "doc_id", "guide_id", "tab"}:
-                raise ValueError("invalid_guide_action")
-            doc_id = item.get("doc_id")
-            guide_id = item.get("guide_id")
-            tab = item.get("tab")
-            if doc_id is None and guide_id is None and tab is None:
-                raise ValueError("invalid_guide_action")
-            entry = {"kind": kind, "label": label}
-            if doc_id is not None:
-                if not isinstance(doc_id, str) or not _SLUG_RE.fullmatch(doc_id) or _SCRIPT_RE.search(doc_id):
-                    raise ValueError("invalid_guide_action")
-                entry["doc_id"] = doc_id
-            if guide_id is not None:
-                if not isinstance(guide_id, str) or not _SLUG_RE.fullmatch(guide_id) or _SCRIPT_RE.search(guide_id):
-                    raise ValueError("invalid_guide_action")
-                entry["guide_id"] = guide_id
-            if tab is not None:
-                if tab not in VALID_CODEX_TABS:
-                    raise ValueError("invalid_guide_action")
-                entry["tab"] = tab
-            cleaned.append(entry)
-        elif kind == "ask_followup":
-            if set(item) - {"kind", "label", "prompt"}:
-                raise ValueError("invalid_guide_action")
-            prompt = item.get("prompt")
-            if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 300 or _SCRIPT_RE.search(prompt):
-                raise ValueError("invalid_guide_action")
-            cleaned.append({"kind": kind, "label": label, "prompt": prompt.strip()})
-    return cleaned
+
+def _plain(text, most):
+    return isinstance(text, str) and 1 <= len(text.strip()) <= most and not _SCRIPT_RE.search(text)
+
+
+def validate_guide_actions(raw_actions):
+    """The UI action cards as they are shown; ValueError when one is invalid."""
+    cards = [_action(item) for item in raw_actions] if isinstance(raw_actions, list) else []
+    if not 1 <= len(cards) <= MAX_ACTIONS_PER_TURN or None in cards:
+        raise ValueError("invalid_guide_action")
+    return cards
 
 
 def _has_forbidden_key(obj):
     if isinstance(obj, dict):
-        for key, value in obj.items():
-            if isinstance(key, str) and _SECRET_KEY_RE.search(key):
-                return True
-            if _has_forbidden_key(value):
-                return True
-    elif isinstance(obj, list):
-        return any(_has_forbidden_key(item) for item in obj)
-    return False
+        return any(_SECRET_KEY_RE.search(key) or _has_forbidden_key(value) for key, value in obj.items())
+    return isinstance(obj, list) and any(map(_has_forbidden_key, obj))
 
 
 def _expand_plugin_prereqs(changes):
-    """When turning a plugin ON, automatically include any missing required prerequisites."""
+    """changes with the missing prerequisites of each plug-in it turns on."""
     expanded = dict(changes)
-    pending = [key.removeprefix("plugins.") for key, val in changes.items()
-               if key.startswith("plugins.") and val is True]
-    seen = set()
-    while pending:
-        pid = pending.pop(0)
-        if pid in seen:
-            continue
-        seen.add(pid)
-        for req in plugins.REQUIRES.get(pid, ()):
-            parts = req.split("|")
-            satisfied = any(
-                expanded.get(f"plugins.{part}") is True
-                or (f"plugins.{part}" not in expanded and plugins.switched(part))
-                for part in parts
-            )
-            if not satisfied:
-                chosen = parts[0]
-                expanded[f"plugins.{chosen}"] = True
-                pending.append(chosen)
+    pending = [key.removeprefix("plugins.") for key, value in changes.items() if key.startswith("plugins.") and value]
+    for plugin_id in pending:
+        for required in plugins.REQUIRES.get(plugin_id, ()):
+            options = required.split("|")
+            if not any(expanded.get(f"plugins.{option}", plugins.switched(option)) for option in options):
+                expanded[f"plugins.{options[0]}"] = True
+                pending.append(options[0])
     return expanded
 
 
+def _forbidden(message):
+    return {"error": {"code": "secret_or_forbidden_setting", "retryable": False, "message": message}}
+
+
 def validate_config_changes(changes):
-    """Validate changes against the explicit safe allowlist and hard security guard.
-    Returns (expanded_changes, error_dict_or_None)."""
+    """(the changes with their prerequisites, None), or (None, the error): only the listed settings, never a secret."""
     if not isinstance(changes, dict) or not 1 <= len(changes) <= 10:
         return None, tool_error("invalid_config_value")
     if _has_forbidden_key(changes):
-        return None, {
-            "error": {
-                "code": "secret_or_forbidden_setting",
-                "retryable": False,
-                "message": "Credentials, keys, tokens and secrets cannot be modified through chat. "
-                           "Use app_guide_action with kind='open_page' to focus the credential input on the settings page instead.",
-            }
-        }
+        return None, _forbidden("Credentials, keys, tokens and secrets cannot be modified through chat. "
+                                "Use app_guide_action with kind='open_page' to focus the credential input on the "
+                                "settings page instead.")
     for key, value in changes.items():
-        if not isinstance(key, str):
-            return None, tool_error("invalid_config_value")
         if key.startswith("plugins."):
-            plugin_id = key.removeprefix("plugins.")
-            if plugin_id not in VALID_PLUGIN_IDS:
-                return None, {
-                    "error": {
-                        "code": "secret_or_forbidden_setting",
-                        "retryable": False,
-                        "message": f"Unknown or unsupported setting '{key}'. "
-                                   "Use app_guide_action with kind='open_page' to guide the user instead.",
-                    }
-                }
-            if type(value) is not bool:
-                return None, tool_error("invalid_config_value")
-        elif key in SAFE_SCALAR_SETTINGS:
-            if key == "voice_provider":
-                if value not in VALID_VOICE_PROVIDERS:
-                    return None, tool_error("invalid_config_value")
-            elif key == "reply_language":
-                if value not in REPLY_LANGUAGES:
-                    return None, tool_error("invalid_config_value")
-            elif type(value) is not bool:
-                return None, tool_error("invalid_config_value")
+            if key.removeprefix("plugins.") not in {entry["id"] for entry in PLUGINS}:
+                return None, _forbidden(f"Unknown or unsupported setting '{key}'. "
+                                        "Use app_guide_action with kind='open_page' to guide the user instead.")
+            valid = type(value) is bool
+        elif key in SWITCH_SETTINGS:
+            valid = type(value) is bool
+        elif key in ("voice_provider", "reply_language"):
+            valid = value in (VALID_VOICE_PROVIDERS if key == "voice_provider" else REPLY_LANGUAGES)
         else:
-            return None, {
-                "error": {
-                    "code": "secret_or_forbidden_setting",
-                    "retryable": False,
-                    "message": f"Setting '{key}' cannot be modified via chat. "
-                               "Use app_guide_action with kind='open_page' to open the relevant settings page instead.",
-                }
-            }
+            return None, _forbidden(f"Setting '{key}' cannot be modified via chat. "
+                                    "Use app_guide_action with kind='open_page' to open the relevant settings page "
+                                    "instead.")
+        if not valid:
+            return None, tool_error("invalid_config_value")
     return _expand_plugin_prereqs(changes), None
 
 
 def _write_config_json(path, plugin_updates, scalar_updates):
-    """Merge safe plugin and scalar keys into config.json; raises config_file.ConfigUnreadable when it cannot be read."""
+    """Merges the settings into config.json; config_file.ConfigUnreadable when it cannot be read."""
     def merged(body):
         if plugin_updates:
-            current_plugins = dict(body.get("plugins")) if isinstance(body.get("plugins"), dict) else {}
-            current_plugins.update(plugin_updates)
-            body["plugins"] = current_plugins
+            kept = body.get("plugins")
+            body["plugins"] = {**(kept if isinstance(kept, dict) else {}), **plugin_updates}
         body.update(scalar_updates)
 
     config_file.update(path, merged)
 
 
 def apply_config_changes(controller, changes):
-    """Apply validated safe changes after user approval; returns {applied, restart_needed, changes}."""
+    """Applies the changes the user approved."""
     server = controller.server
-    restart_needed = False
-    plugin_updates = {}
-    file_scalars = {}
-
-    for key, value in changes.items():
-        if key.startswith("plugins."):
-            plugin_id = key.removeprefix("plugins.")
-            plugin_updates[plugin_id] = value
-            restart_needed = True
-        elif key == "voice_provider":
-            file_scalars["voice_provider"] = value
-            restart_needed = True
-        elif key == "companion_mode":
-            server.gate.set_companion(value)
-        elif key == "quiet_enabled":
-            _, ranges = server.gate.quiet_settings
-            server.gate.set_quiet(value, ranges)
-        elif key == "reply_language":
-            controller.configure({"reply_language": value})
-        elif key == "mute":
-            server.set_mute(value)
-            file_scalars["mute"] = value
-
-    if (plugin_updates or file_scalars) and getattr(server, "privacy_config", None):
-        _write_config_json(server.privacy_config, plugin_updates, file_scalars)
-
-    changed_keys = list(changes.keys())
-    feed = getattr(server, "feed", None)
-    if feed is not None and changed_keys:
-        feed.publish("settings_changed", {"keys": changed_keys, "restart_needed": restart_needed})
-
-    return {
-        "applied": True,
-        "restart_needed": restart_needed,
-        "changes": dict(changes),
-    }
+    plugin_updates = {key.removeprefix("plugins."): value for key, value in changes.items()
+                      if key.startswith("plugins.")}
+    if "companion_mode" in changes:
+        server.gate.set_companion(changes["companion_mode"])
+    if "quiet_enabled" in changes:
+        server.gate.set_quiet(changes["quiet_enabled"], server.gate.quiet_settings[1])
+    if "reply_language" in changes:
+        controller.configure({"reply_language": changes["reply_language"]})
+    if "mute" in changes:
+        server.set_mute(changes["mute"])
+    scalars = {key: changes[key] for key in ("voice_provider", "mute") if key in changes}
+    if (plugin_updates or scalars) and getattr(server, "privacy_config", None):
+        _write_config_json(server.privacy_config, plugin_updates, scalars)
+    restart_needed = bool(plugin_updates) or "voice_provider" in changes
+    server.feed.publish("settings_changed", {"keys": list(changes), "restart_needed": restart_needed})
+    return {"applied": True, "restart_needed": restart_needed, "changes": changes}
 
 
 class ProductGuideTurn:
-    """Per-turn product guide tool handler attached to a foreground or read-only character run."""
+    """The product guide tools of one foreground or read-only character run."""
 
     def __init__(self, controller, run_id, character_id, scope_id=None):
         self.controller = controller
@@ -680,7 +464,7 @@ class ProductGuideTurn:
     def call(self, name, args, tool_call_id=None):
         if not self.current():
             return tool_error("run_cancelled")
-        schemas = {d["name"]: d["input_schema"] for d in self.tool_definitions()}
+        schemas = {d["name"]: d["input_schema"] for d in tool_definitions()}
         if name not in schemas:
             return tool_error("unknown_product_guide_tool")
         if not isinstance(args, dict):
@@ -704,25 +488,18 @@ class ProductGuideTurn:
             }
 
         if name == "app_config_propose":
-            if set(args) != {"changes", "reason"} or not isinstance(args.get("reason"), str) or not 1 <= len(args["reason"].strip()) <= 200:
+            if set(args) != {"changes", "reason"} or not isinstance(args["reason"], str) \
+                    or not 1 <= len(args["reason"].strip()) <= 200:
                 return tool_error("invalid_config_value")
             expanded, err = validate_config_changes(args["changes"])
             if err is not None:
                 return err
-            reason = args["reason"].strip()
             language = self.controller.semantic.reply()
             summary = ", ".join(f"{k}={v}" for k, v in expanded.items())
-            title = localized(CONFIG_CARD_TITLE, language).format(summary[:120])
-            outcome = approved(
-                self.controller.interactions,
-                self.run_id,
-                title,
-                {"changes": expanded, "reason": reason},
-                valid=self.current,
-                character_id=self.character_id,
-                scope_id=self.scope_id,
-                language=language,
-            )
+            outcome = approved(self.controller.interactions, self.run_id,
+                               localized(CONFIG_CARD_TITLE, language).format(summary[:120]),
+                               {"changes": expanded, "reason": args["reason"].strip()}, valid=self.current,
+                               character_id=self.character_id, scope_id=self.scope_id, language=language)
             if outcome != "allowed":
                 return tool_error(REFUSED[outcome])
             return apply_config_changes(self.controller, expanded)
@@ -734,27 +511,8 @@ class ProductGuideTurn:
 
         if name == "app_capabilities_read":
             return read_capabilities(self.server)
-
         if name == "app_docs_search":
-            codex = get_codex_sync(self.server)
-            return search_docs(
-                codex,
-                args["query"],
-                category=args.get("category", "all"),
-                limit=args.get("limit", 5),
-            )
-
+            return search_docs(get_codex_sync(self.server), **args)
         if name == "app_docs_read":
-            codex = get_codex_sync(self.server)
-            return read_doc(
-                codex,
-                args["doc_id"],
-                section=args.get("section"),
-                max_chars=args.get("max_chars", 3500),
-            )
-
-        if name == "app_diagnostics_read":
-            egress = getattr(self.server, "egress", None)
-            return read_diagnostics(self.server, egress, scope=args.get("scope", "summary"))
-
-        return tool_error("unknown_product_guide_tool")
+            return read_doc(get_codex_sync(self.server), **args)
+        return read_diagnostics(self.server, getattr(self.server, "egress", None), **args)

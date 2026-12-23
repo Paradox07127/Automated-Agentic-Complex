@@ -269,7 +269,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 说话开始时，正在播的一次性片段先播完，再换说话的基础姿态；说话手势在叠加层照常播。
 - 她坐着、扶着窗沿或在短距离走动时，回复的全身动作不演，这一轮的提示也不要求模型写 `[motion:]`。
 - 她的身体能不能用，以渲染器的 `body_state` 为准：`blocks` 含 `body_locked:give_way` 时，凡要她身体的提议都按 `give_way` 拒；选段器的取景在 `blocks` 含 `framing_fixed` 时为半身，否则（包括没有 `body_state` 时）为全身；她原地转身（holder `turn`）时选段器的片段照常下发。
-- 渲染器回报的 `unsupported`、她是否在说话、是否在让路，各由 Spatial 判断一次，Director 经 `BodyPort` 询问。
+- 渲染器回报的 `unsupported`、她是否在说话、是否在让路，各由 Spatial 判断一次，Director 直接问 Spatial。
 
 ## 权限与生命周期
 

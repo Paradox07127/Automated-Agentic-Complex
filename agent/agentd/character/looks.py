@@ -1,6 +1,4 @@
-"""avatar_outfits_list and avatar_outfit: she changes her own worn appearance, layers or mod switches. Companion carries
-out each `/feed` `looks` event with the calls its menu makes, so it remembers the choice the same way, and answers with
-POST /avatar/looks/receipts; the tool waits for that receipt."""
+"""avatar_outfits_list and avatar_outfit: she changes her own worn look; Companion carries each `looks` event out."""
 from collections import OrderedDict
 import secrets
 import threading
@@ -101,15 +99,12 @@ def _refusal(change, listed):
 
 
 def _receipt_ok(body):
-    """What the receipt's request schema cannot say: ids of 1-64 characters, a reason of at most 200 and at most 64
-    values; appearance is null while no character is shown."""
+    """What the receipt's request schema cannot say; appearance is null while no character is shown."""
     return _id(body["request_id"]) and len(body.get("reason", "")) <= 200 \
         and (body["appearance"] is None or _id(body["appearance"])) and _values(body["values"])
 
 
 class Looks:
-    """The requests this process sent, the look the last receipt reported, and the waits for receipts."""
-
     def __init__(self, server):
         self.server = server
         self._cv = threading.Condition()
@@ -119,12 +114,11 @@ class Looks:
         self._current = None  # {character, appearance, values}
 
     def outfits(self):
-        """avatar_outfits_list's reply for the current character."""
         server = self.server
         try:
             package = server.characters.package(server.character)
             pack, table = mod_settings_routes.read(package)
-        except PackageError as error:  # an installed file changed since install
+        except PackageError as error:
             return {"error": {"code": str(error)}}
         except ValueError:
             return {"error": {"code": "unknown_character"}}
@@ -138,7 +132,6 @@ class Looks:
                 if current is not None and current["character"] == package.id else None}
 
     def change(self, args):
-        """avatar_outfit: checks args against the list, publishes one `looks` event and waits WAIT_S for its receipt."""
         change = _change(args)
         if change is None:
             return {"error": {"code": "invalid_arguments"}}

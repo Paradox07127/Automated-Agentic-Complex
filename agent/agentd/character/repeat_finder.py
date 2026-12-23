@@ -16,10 +16,8 @@ Return only JSON: {"found":true,"what":"...","kind":"schedule" or "skill","caden
 
 
 def find(summaries, semantic, *, egress, reply=None, valid=lambda: True):
-    """One "repeat" semantic run over summaries: the checked finding, or None. reply: the reply language's code;
-    valid: False once the summaries may no longer be sent, which cancels the queued run."""
+    """The checked finding, or None; valid: False once the summaries may no longer be sent."""
     most = room(30, reply)
-    # Same goal and object is all the finder judges, so each summary goes without its did, outcome and steps.
     material = json.dumps([{'id': row['id'], 'day': row['day'], 'title': row['title'],
                             'task': row['body'].get('task_hint', ''), 'goal': row['body'].get('goal', '')[:GOAL]}
                            for row in summaries], ensure_ascii=False)

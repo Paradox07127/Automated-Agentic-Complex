@@ -77,9 +77,8 @@ class Quiet(Routine):
         if name is None:
             return None
         act = ACTS.get(name, FILLER_ACT)
-        with self._lock:
-            self.wanted = None
-            self._start(name, act._replace(duration=(act.duration[1],) * 2), now)
+        self.wanted = None
+        self._start(name, act._replace(duration=(act.duration[1],) * 2), now)
         return name, act, act.duration[1]
 
 

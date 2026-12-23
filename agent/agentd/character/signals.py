@@ -23,10 +23,10 @@ REPEAT_RECHECK = 300  # seconds between evidence counts once a day is short of t
 HOLD = 120  # seconds a signal held for typing waits for the pause; then it is dropped
 RUNNING = ('running_tool', 'thinking', 'compacting', 'subagent')
 CATEGORIES = {'task_stalled': 'task', 'repeat': 'repeat'}  # reason -> its once-a-day category
-# How much each signal matters, against the 主动程度 bar (Gate.bar).
+# against Gate.bar
 VALUES = {'approval_wait': .8, 'own_approval': .8, 'check_failed': .7, 'session_error': .7, 'run_quiet': .6, 'turn_done': .5,
           'task_stalled': .55, 'repeat': .5}
-# Error code -> reason, by reply language code; "harness" (None) takes the Chinese ones.
+# by reply language code; "harness" (None) takes the Chinese ones, here and below
 ERRORS = {'zh-Hans': {'rate_limit': '请求被限流', 'rate_limit_error': '请求被限流',
                       'authentication_failed': '认证失败', 'authentication_error': '认证失败',
                       'api_error': '接口出错', 'api': '接口出错', 'server_error': '服务出错',
@@ -43,7 +43,6 @@ ERRORS = {'zh-Hans': {'rate_limit': '请求被限流', 'rate_limit_error': '请�
                  'api_error': 'API でエラーが出た', 'api': 'API でエラーが出た', 'server_error': 'サービスでエラーが出た',
                  'billing_error': '利用枠が足りない', 'overloaded_error': 'サービスが混んでいる',
                  'network_error': 'ネットワークでエラーが出た', 'timeout': 'リクエストがタイムアウトした'}}
-# The session and task lines by reply language code; "harness" (None) takes the Chinese ones.
 LINES = {'zh-Hans': {'check_exit': '{agent} 的 {label} 未通过（退出码 {exit}）',
                      'check_one': '{agent} 的 {label} 失败 {n} 项，均为 {suite}',
                      'check_some': '{agent} 的 {label} 失败 {n} 项：{suites} 等', 'check_n': '{agent} 的 {label} 失败 {n} 项',
@@ -90,7 +89,6 @@ LINES = {'zh-Hans': {'check_exit': '{agent} 的 {label} 未通过（退出码 {e
                 'quiet': '{agent} の {target} が {minutes} 分動いていない', 'quiet_offer': '止まっていないか見てみようか？',
                 'quiet_reply': '{project} のあのセッションが止まっていないか見て',
                 'stalled': '「{title}」が一日止まっている。前回は：{step}', 'stalled_bare': '「{title}」が一日止まっている'}}
-# The repeat line by reply language code; "harness" (None) takes the Chinese one.
 REPEAT = {'zh-Hans': '这周你有 {days} 天都在{what}', 'en': 'This week, on {days} days, you were {what}',
           'ja': '今週は {days} 日、「{what}」をしていたね'}
 MARKDOWN = re.compile(r'^#+\s*|\*+|`+|__')  # heading, emphasis and code markers of an assistant message
@@ -103,9 +101,7 @@ class Signals:
                  allowed=lambda row: True, pending=lambda: [], clock=time.time, worklog=None,
                  semantic, report_time=REPORT_TIME, egress, spawn=_thread,
                  work_allowed=lambda row: True, absent=lambda: False, look=lambda app: None):
-        """presence() -> user_now's presence, whose present run a stalled task waits for; absent() -> user_now has an
-        absence open; a signal that comes then waits for returned(). look(app): her glance at app, which a
-        computer-use call of the user's own session acts on."""
+        """absent(): user_now has an absence open. look(app): her glance at app, which a computer-use call acts on."""
         self.gate, self.thoughts, self.registry = gate, thoughts, registry
         self.sessions, self.presence, self.allowed, self.pending, self.clock = sessions, presence, allowed, pending, clock
         self.absent, self.look = absent, look
@@ -119,20 +115,20 @@ class Signals:
         self.egress = egress
         self.spawn, self.work_allowed = spawn, work_allowed
         self._task_at = self._present_since = self._repeat_day = None
-        self._repeat_checked = None  # clock time of the last evidence count that found too few days
+        self._repeat_checked = None  # clock time
         self._category_days = {}
         self._repeat_running = False
         self._generation = 0  # each reset() adds 1, so a repeat found before it is dropped
         self._seed()
 
     def _seed(self):
-        """The once-a-day categories come back from the signal thoughts proactive_log kept."""
+        """The once-a-day categories come back from the kept signal thoughts."""
         for trigger, _, _, at in self.thoughts.log.thoughts_from('signal.'):
             reason = trigger.removeprefix('signal.')
             self._category_days[CATEGORIES.get(reason, reason)] = datetime.date.fromtimestamp(at)
 
     def reset(self):
-        """POST /reset: the turns, the held signal and what the day counts remember go."""
+        """POST /reset."""
         with self._lock:
             self._generation += 1
             self._turns.clear()
@@ -192,8 +188,7 @@ class Signals:
             agent = APPS.get(row['source'], row['source'])
             handled = False
             check = turn['check']
-            language = self._language()
-            lines = localized(LINES, language)
+            lines = self._lines()
             if event.kind in ('stop', 'stop_failure') and check and (check['failed'] or check['exit'] not in (0, None)):
                 n, label, suites = check['failed'] or None, check['label'], check['suites']
                 if n is None:
@@ -210,7 +205,7 @@ class Signals:
                                      subject=(row['display_session'], label, tuple(sorted(check['names']))))
             if not handled and state == 'error' and was != 'error':
                 target = row.get('last_tool_target') or event.tool_target or event.tool_name or lines['tool']
-                detail = localized(ERRORS, language).get(turn['error'], lines['error_default']) \
+                detail = localized(ERRORS, self.semantic.reply()).get(turn['error'], lines['error_default']) \
                     if event.kind == 'stop_failure' else lines['error_tools'].format(target=target)
                 project = self._session_name(row, event.ts)
                 handled = self._emit('session_error', row, lines['error'].format(agent=agent, project=project, detail=detail),
@@ -242,10 +237,10 @@ class Signals:
             if self._held_at is not None and now - self._held_at >= HOLD:
                 self._held = self._held_at = None
             if self._held is not None and self._held_at is not None and not self.gate.typing and not self.absent():
-                self._release(now, live, pending)
+                self._release(now, rows, pending)
             held_key = None if self._held is None else (self._held[1]['source'], self._held[1]['session_id'])
             self._turns = {key: turn for key, turn in self._turns.items() if key in live or key == held_key}
-            lines = localized(LINES, self._language())
+            lines = self._lines()
             for row in rows:
                 if self._own(row['session_id']) or not self.allowed(row):
                     self._turns.pop((row['source'], row['session_id']), None)
@@ -271,7 +266,7 @@ class Signals:
                 self._repeat(now)
 
     def returned(self):
-        """user_now's return: the signal held for the absence goes out, or waits for the user to stop typing."""
+        """user_now's return: the signal held for the absence goes out."""
         with self._lock:
             if self._held is None or self._held_at is not None:
                 return
@@ -279,10 +274,9 @@ class Signals:
             if self.gate.typing:
                 self._held_at = now
                 return
-            rows = self.registry.snapshot(now)['sessions']
-            self._release(now, {(r['source'], r['session_id']): r for r in rows}, {r['request_id'] for r in self.pending()})
+            self._release(now, self.registry.snapshot(now)['sessions'], {r['request_id'] for r in self.pending()})
 
-    def _release(self, now, live, pending):
+    def _release(self, now, rows, pending):
         """The held signal goes out if it still holds; the caller holds the lock."""
         args = self._held
         self._held = self._held_at = None
@@ -291,7 +285,7 @@ class Signals:
         turn = self._turns.get(key)
         if turn is not None:
             turn['sent'].discard(reason)
-        current = live.get(key)
+        current = next((r for r in rows if (r['source'], r['session_id']) == key), None)
         valid = reason not in ('approval_wait', 'run_quiet')
         if reason == 'approval_wait':
             valid = current is not None and current['effective_state'] == 'awaiting_approval' \
@@ -306,37 +300,41 @@ class Signals:
             self._emit(*args, now=now)
 
     def own_approval(self, request_id, title):
-        """Her own run's new approval card as one thought naming what it asks; the card is its subject."""
-        now = self.clock()
-        moment = datetime.datetime.fromtimestamp(now)
+        moment = datetime.datetime.fromtimestamp(self.clock())
         candidate = repr(('own_approval', request_id))
         with self._lock:
-            refused = self.gate.check('session', moment, 'P2', subject=candidate, value=VALUES['own_approval']) \
-                or self.gate.check('thought', moment, 'P2')
+            refused = self._refused('session', 'own_approval', candidate, moment)
             if refused is not None:
                 self.gate.refuse('session', 'P2', refused, subject=candidate)
                 return
-            thought_id = secrets.token_hex(6)
-            if not self.gate.admit('session', 'P2', moment, key=thought_id, commit=False, subject=candidate,
-                                   value=VALUES['own_approval'])[0]:
-                return
-            self.gate.voiced(thought_id)
-            lines = localized(LINES, self._language())
+            lines = self._lines()
             text = lines['own_approval'].format(title=title if isinstance(title, str) and title else lines['task'])
-            self.thoughts.post({'id': thought_id, 'text': text, 'reason': 'signal.own_approval'})
+            self._post('session', 'own_approval', candidate, moment, text=text)
+
+    def _refused(self, category, reason, candidate, moment):
+        return self.gate.check(category, moment, 'P2', subject=candidate, value=VALUES[reason]) \
+            or self.gate.check('thought', moment, 'P2')
+
+    def _post(self, category, reason, candidate, moment, **data):
+        thought_id = secrets.token_hex(6)
+        if not self.gate.admit(category, 'P2', moment, key=thought_id, commit=False, subject=candidate,
+                               value=VALUES[reason])[0]:
+            return False
+        self.gate.voiced(thought_id)
+        self.thoughts.post({'id': thought_id, 'reason': f'signal.{reason}', **data})
+        return True
 
     def _session_name(self, row, now):
-        """row's name as the turn context gives it: numbered among the registry's sessions."""
         return session_names(self.registry.snapshot(now)['sessions'])[row['display_session']]
 
     def _approval_text(self, row, now):
-        lines = localized(LINES, self._language())
+        lines = self._lines()
         target = row.get('tool_target') or row.get('last_tool_target') or lines['task']
         return lines['approval'].format(agent=APPS.get(row['source'], row['source']), target=target,
                                         minutes=max(1, int((now - row['since']) / 60)))
 
-    def _language(self):
-        return self.semantic.reply()
+    def _lines(self):
+        return localized(LINES, self.semantic.reply())
 
     def _version(self):
         return self.worklog.character(), self.worklog.generation
@@ -347,7 +345,7 @@ class Signals:
             {'source': summary.get('agent') or 'worklog', 'session_id': sid, 'cwd': summary.get('cwd')})
 
     def _task_eligible(self, card, now, rows):
-        """Whether card is a stalled task: active, allowed, untouched for a day while the user has been present."""
+        """Whether card is a stalled task: untouched for a day while the user has been present."""
         if card['status'] != 'active' or not self.work_allowed(card):
             return False
         linked = self.worklog.sessions_for_task(card['id'])
@@ -359,15 +357,14 @@ class Signals:
             and not any((s.get('agent'), s['session_key']) in running for s in linked)
 
     def _tasks(self, now, rows):
-        language = self._language()
-        lines = localized(LINES, language)
+        lines = self._lines()
         for card in self.worklog.tasks(('active',)):
             if not self._task_eligible(card, now, rows):
                 continue
             title, step = card['title'], card['next_step']
             row = {'category': 'task', 'source': 'task', 'session_id': card['id'],
                    'display_session': f"task:{card['id']}", 'observed_at': now, 'card': card, 'version': self._version()}
-            offer, reply = reminder_offer(title, step, now, language=language) or (None, None)
+            offer, reply = reminder_offer(title, step, now, language=self.semantic.reply()) or (None, None)
             self._emit('task_stalled', row, lines['stalled' if step else 'stalled_bare'].format(title=title, step=step),
                        offer, reply, now=now)
 
@@ -421,7 +418,7 @@ class Signals:
             row = {'category': 'repeat', 'source': 'repeat', 'session_id': what,
                    'display_session': f'repeat:{what}', 'observed_at': now, 'version': version, 'evidence': evidence}
             # Reminders repeat only daily: a weekday or unclear routine gets no reminder chip.
-            offer, reply = found['cadence'] == 'daily' and reminder_offer(what, '', now, repeat='daily',
+            offer, reply = found['cadence'] == 'daily' and reminder_offer(what, '', now, daily=True,
                                                                           language=language) or (None, None)
             text = localized(REPEAT, language).format(days=days, what=what)
             with self._lock:
@@ -432,8 +429,7 @@ class Signals:
                 self._repeat_running = False
 
     def _emit(self, reason, row, text, offer=None, reply=None, subject=None, *, now=None):
-        """A signal thought is a gate candidate on its session (or task, or routine) and reason, or on subject when
-        given: said once before the user's next turn, and never again once dismissed."""
+        """Whether a signal went out or is held; subject: what it is about, by default its session and reason."""
         now = self.clock() if now is None else now
         category = row.get('category', 'session')
         if not self.allowed(row) or (self._own(row['session_id']) if category == 'session'
@@ -449,10 +445,9 @@ class Signals:
         moment = datetime.datetime.fromtimestamp(now)
         away = self.absent()
         typing = not away and self.gate.typing
-        # An absence's offstage, or the user typing, holds the signal; its release rechecks.
+        # an absence or typing holds the signal; its release rechecks
         held = ('offstage',) if away else ('typing', 'quiet') if typing else ()
-        refused = self.gate.check(category, moment, 'P2', subject=candidate, value=VALUES[reason]) \
-            or self.gate.check('thought', moment, 'P2')
+        refused = self._refused(category, reason, candidate, moment)
         if refused in held:  # the gate names a hold before dismissed, said or low_value: such a signal is not held
             refused = self.gate.own_reason(category, 'P2', candidate, VALUES[reason])
         if refused is not None:
@@ -471,14 +466,9 @@ class Signals:
                 self._held = (reason, row, text, offer, reply, subject)
                 self._held_at = None if away else now
             return True
-        thought_id = secrets.token_hex(6)
-        if not self.gate.admit(category, 'P2', moment, key=thought_id, commit=False, subject=candidate,
-                               value=VALUES[reason])[0]:
+        if not self._post(category, reason, candidate, moment, text=text, offer=offer, reply=reply,
+                          session_id=row['display_session'] if category == 'session' else None):
             return False
-        self.gate.voiced(thought_id)
-        self.thoughts.post({'id': thought_id, 'text': text, 'offer': offer, 'reply': reply,
-                            'reason': f'signal.{reason}',
-                            'session_id': row['display_session'] if category == 'session' else None})
         self._count += 1
         if turn is not None:
             turn['sent'].add(reason)

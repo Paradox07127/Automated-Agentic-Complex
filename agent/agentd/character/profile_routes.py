@@ -1,11 +1,10 @@
-"""GET /characters/<id>/profile: the official profile items and personnel records of a package's game-data/profile.json."""
+"""GET /characters/<id>/profile, from the package's game-data/profile.json."""
 from character_library import PackageError
 from route_registry import CHARACTER_PROFILE_PATH
 
 
 def read(package):
-    """{fields, records} of the package's game data; both empty for a package without it.
-    Raises PackageError when the installed file cannot be read."""
+    """{fields, records}, both empty without game data; PackageError when the file cannot be read."""
     if package.game_ref is None:
         return dict(fields=[], records=[])
     game = package.game_data()
@@ -27,7 +26,7 @@ def route(h, method, path):
         return True
     try:
         profile = read(package)
-    except PackageError as error:  # an installed file cannot be read
+    except PackageError as error:
         h.json(409, {"error": str(error)})
         return True
     h.json(200, profile)

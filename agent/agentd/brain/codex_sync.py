@@ -2,26 +2,21 @@
 from datetime import date
 from http.client import HTTPException
 import json
-import os
 from pathlib import Path
 import re
 import threading
 import time
-from urllib.error import HTTPError, URLError
-from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 from fsutil import atomic_write_json
 from infra.localtime import wall
 
-DEFAULT_DOCS_URL = "https://paradox07127.github.io/Automated-Agentic-Complex"
+DOCS_URL = "https://paradox07127.github.io/Automated-Agentic-Complex"  # protocol/ids.json urls.docs_site
 CACHE_FILE = "codex-cache.json"
 COOLDOWN_S = 6 * 3600
 MANIFEST_MAX_BYTES = 128 * 1024
 BUNDLE_MAX_BYTES = 2 * 1024 * 1024
 MAX_NOTICES = 50
-MAX_BODY_CHARS = 64_000
-MAX_TITLE_CHARS = 200
 
 _SCRIPT_PATTERN = re.compile(
     r"<\s*script\b[^>]*>[\s\S]*?<\s*/\s*script\s*>|<\s*script\s+[a-z]+\s*=|javascript\s*:|<[a-z][^>]*\bon[a-z]+\s*=",
@@ -29,8 +24,10 @@ _SCRIPT_PATTERN = re.compile(
 )
 _HEADING_RE = re.compile(r"^#\s+(.+?)\s*$", re.M)
 _FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*\n?", re.S)
-_NOTICE_LEVELS = frozenset(("info", "warning", "tip"))
-_NOTICE_TAGS = frozenset(("RELEASE", "GUIDE", "SYSTEM"))
+_NOTICE_CHOICES = {"level": ("info", "warning", "tip"), "tag": ("RELEASE", "GUIDE", "SYSTEM")}
+# optional text of a notice -> the most characters it may have
+_NOTICE_TEXTS = {"min_version": 128, "max_version": 128, "docId": 128, "guideId": 128, "titleEn": 200, "summary": 500,
+                 "summaryEn": 500, "bodyEn": 4000, "banner": 200, "bannerEn": 200}
 _NOTICE_KEYS = frozenset((
     "id", "title", "titleEn", "summary", "summaryEn", "body", "bodyEn",
     "banner", "bannerEn", "level", "tag", "date", "min_version", "max_version", "docId", "guideId", "target", "url",
@@ -39,78 +36,17 @@ _TARGET_KEYS = frozenset(("page", "group", "pane", "item", "tab", "view", "focus
 
 
 class FetchTooLargeError(ValueError):
-    """Raised when an HTTP response exceeds the allowed byte ceiling."""
+    pass
 
 
-def default_docs_url(repo_root=None):
-    """Resolve the online docs URL from protocol/ids.json `urls.docs_site` or derive from `urls.update_repo`."""
-    candidates = []
-    if repo_root is not None:
-        candidates.append(Path(repo_root) / "protocol" / "ids.json")
-    here = Path(__file__).resolve()
-    # Repo checkout: agent/agentd/brain/codex_sync.py -> parents[3] is repo root.
-    if len(here.parents) > 3:
-        candidates.append(here.parents[3] / "protocol" / "ids.json")
-    candidates.append(here.parents[1] / "protocol" / "ids.json")
-    for path in candidates:
-        if not path.is_file():
-            continue
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        urls = data.get("urls") if isinstance(data, dict) else None
-        if not isinstance(urls, dict):
-            continue
-        site = urls.get("docs_site")
-        if isinstance(site, str) and site.startswith("https://"):
-            return site.rstrip("/")
-        repo = urls.get("update_repo")
-        if isinstance(repo, str):
-            parsed = urlparse(repo)
-            parts = [p for p in parsed.path.split("/") if p]
-            if parsed.hostname == "github.com" and len(parts) >= 2:
-                owner, name = parts[0].lower(), parts[1].removesuffix(".git")
-                return f"https://{owner}.github.io/{name}"
-    return DEFAULT_DOCS_URL
-
-
-def resolve_docs_dir(docs_dir=None):
-    """Locate the offline docs directory: explicit override, staged packaged agentd/docs, or repo docs/."""
-    if docs_dir is not None:
-        return Path(docs_dir)
-    here = Path(__file__).resolve()
-    # Packaged agentd stages docs into agentd/docs beside brain/.
-    packaged = here.parents[1] / "docs"
-    if (packaged / "manual" / "index.json").is_file():
-        return packaged
-    if len(here.parents) > 3:
-        repo_docs = here.parents[3] / "docs"
-        if (repo_docs / "manual" / "index.json").is_file():
-            return repo_docs
-    return packaged if packaged.is_dir() else (here.parents[3] / "docs" if len(here.parents) > 3 else packaged)
-
-
-def _safe_str(value, max_len=MAX_BODY_CHARS, *, allow_empty=True):
-    if not isinstance(value, str):
-        return False
-    if not allow_empty and not value.strip():
-        return False
-    if len(value) > max_len:
-        return False
-    if _SCRIPT_PATTERN.search(value):
-        return False
-    return True
+def _safe_str(value, max_len, *, allow_empty=False):
+    return isinstance(value, str) and (allow_empty or bool(value.strip())) and len(value) <= max_len \
+        and not _SCRIPT_PATTERN.search(value)
 
 
 def _safe_target(value):
-    if value is None:
-        return True
-    if not isinstance(value, dict) or not set(value) <= _TARGET_KEYS:
-        return False
-    if "page" not in value or not _safe_str(value["page"], 32, allow_empty=False):
-        return False
-    return all(_safe_str(v, 64, allow_empty=False) for v in value.values())
+    return value is None or isinstance(value, dict) and set(value) <= _TARGET_KEYS \
+        and _safe_str(value.get("page"), 32) and all(_safe_str(v, 64) for v in value.values())
 
 
 def _calendar_date(value):
@@ -121,335 +57,165 @@ def _calendar_date(value):
 
 
 def validate_bundle(data):
-    """The version and notices of an online bundle, without the keys only a newer app knows; raises ValueError on invalid
-    structure or unsafe content."""
+    """The version and notices of an online bundle, without the keys only a newer app knows; ValueError on any other."""
     if not isinstance(data, dict):
         raise ValueError("invalid_bundle")
-    version = data.get("version")
-    if not _safe_str(version, 64, allow_empty=False):
+    if not _safe_str(data.get("version"), 64):
         raise ValueError("invalid_bundle_version")
     notices = data.get("notices", [])
     if not isinstance(notices, list) or len(notices) > MAX_NOTICES:
         raise ValueError("invalid_bundle_notices")
-
-    clean_notices = []
     for item in notices:
         if not isinstance(item, dict):
             raise ValueError("invalid_notice_item")
-        if not (_safe_str(item.get("id"), 64, allow_empty=False)
-                and _safe_str(item.get("title"), MAX_TITLE_CHARS, allow_empty=False)
-                and _safe_str(item.get("body"), 4000, allow_empty=False)):
+        if not all(_safe_str(item.get(key), limit) for key, limit in (("id", 64), ("title", 200), ("body", 4000))):
             raise ValueError("invalid_notice_fields")
         if not _calendar_date(item.get("date")):
             raise ValueError("invalid_notice_date")
-        level, tag = item.get("level"), item.get("tag")
-        if level is not None and not (isinstance(level, str) and level in _NOTICE_LEVELS):
-            raise ValueError("invalid_notice_level")
-        if tag is not None and not (isinstance(tag, str) and tag in _NOTICE_TAGS):
-            raise ValueError("invalid_notice_tag")
-        for key in ("min_version", "max_version", "docId", "guideId"):
-            if key in item and item[key] is not None and not _safe_str(item[key], 128):
+        for key, choices in _NOTICE_CHOICES.items():
+            if item.get(key) is not None and item[key] not in choices:
                 raise ValueError(f"invalid_notice_{key}")
-        for key, limit in (("titleEn", MAX_TITLE_CHARS), ("summary", 500), ("summaryEn", 500), ("bodyEn", 4000),
-                           ("banner", MAX_TITLE_CHARS), ("bannerEn", MAX_TITLE_CHARS)):
-            if key in item and item[key] is not None and not _safe_str(item[key], limit):
+        for key, limit in _NOTICE_TEXTS.items():
+            if item.get(key) is not None and not _safe_str(item[key], limit, allow_empty=True):
                 raise ValueError(f"invalid_notice_{key}")
-        if "url" in item and item["url"] is not None:
-            url = item["url"]
-            if not _safe_str(url, 512, allow_empty=False) or not url.startswith("https://"):
-                raise ValueError("invalid_notice_url")
+        url = item.get("url")
+        if url is not None and not (_safe_str(url, 512) and url.startswith("https://")):
+            raise ValueError("invalid_notice_url")
         if not _safe_target(item.get("target")):
             raise ValueError("invalid_notice_target")
-        clean_notices.append({key: item[key] for key in item if key in _NOTICE_KEYS})
-
-    return {"version": version.strip(), "notices": clean_notices}
-
-
-def _parse_frontmatter(raw):
-    match = _FRONTMATTER_RE.match(raw)
-    if not match:
-        return {}, raw.strip()
-    meta = {}
-    for line in match.group(1).splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or ":" not in line:
-            continue
-        key, value = line.split(":", 1)
-        key, value = key.strip(), value.strip()
-        if key == "target":
-            try:
-                parsed = json.loads(value)
-                if isinstance(parsed, dict):
-                    meta[key] = parsed
-            except ValueError:
-                pass
-        elif key == "order":
-            try:
-                meta[key] = int(value)
-            except ValueError:
-                pass
-        elif key == "related":
-            meta[key] = [part.strip() for part in value.split(",") if part.strip()]
-        elif key == "keywords":
-            meta[key] = [part.strip() for part in value.split(",") if part.strip()]
-        else:
-            meta[key] = value
-    return meta, raw[match.end():].strip()
+    return {"version": data["version"].strip(),
+            "notices": [{key: item[key] for key in item if key in _NOTICE_KEYS} for item in notices]}
 
 
-def _extract_title(body, fallback):
-    match = _HEADING_RE.search(body)
-    return match.group(1).strip() if match else fallback
+def _document(path, category, group, prefix=""):
+    raw = path.read_text(encoding="utf-8")
+    head, meta = _FRONTMATTER_RE.match(raw), {}
+    for line in head.group(1).splitlines() if head else ():
+        key, colon, value = (part.strip() for part in line.partition(":"))
+        if colon and not key.startswith("#"):
+            if key in ("related", "keywords"):
+                value = [part.strip() for part in value.split(",") if part.strip()]
+            meta[key] = json.loads(value) if key == "target" else int(value) if key == "order" else value
+    body = raw[head.end():].strip() if head else raw.strip()
+    heading = _HEADING_RE.search(body)
+    return {"id": meta.get("id") or prefix + path.stem, "category": category, "group": meta.get("group") or group,
+            "title": meta.get("title") or (heading.group(1) if heading else path.stem), "order": meta.get("order", 999),
+            "plugin": meta.get("plugin"), "target": meta.get("target"), "tour": meta.get("tour"),
+            "related": meta.get("related", []), "keywords": meta.get("keywords", []), "body": body}
 
 
 def load_builtin_corpus(docs_dir=None):
-    """Load built-in offline documentation from docs/manual/, docs/guides/, docs/product.md, docs/troubleshooting.md."""
-    root = resolve_docs_dir(docs_dir)
-    groups = []
-    entries = []
-    guides = []
-
-    manual_dir = root / "manual"
-    index_path = manual_dir / "index.json"
-    if index_path.is_file():
-        try:
-            index_data = json.loads(index_path.read_text(encoding="utf-8"))
-            if isinstance(index_data, dict) and isinstance(index_data.get("groups"), list):
-                groups = [g for g in index_data["groups"] if isinstance(g, dict) and "id" in g and "label" in g]
-        except (OSError, ValueError):
-            pass
-
-    if manual_dir.is_dir():
-        for md_path in sorted(manual_dir.rglob("*.md")):
-            if md_path.name.lower() == "readme.md":
-                continue
-            try:
-                raw = md_path.read_text(encoding="utf-8")
-            except OSError:
-                continue
-            meta, body = _parse_frontmatter(raw)
-            # A page's English file carries the Chinese page's head: its id gets the ".en" a guide's English file has.
-            english = md_path.name.lower().endswith(".en.md")
-            doc_id = (meta.get("id") or md_path.name[:-6 if english else -3]) + (".en" if english else "")
-            group = meta.get("group") or md_path.parent.name
-            title = meta.get("title") or _extract_title(body, doc_id)
-            entries.append({
-                "id": doc_id,
-                "title": title,
-                "category": "manual",
-                "group": group,
-                "order": meta.get("order", 999),
-                "plugin": meta.get("plugin"),
-                "target": meta.get("target"),
-                "tour": meta.get("tour"),
-                "related": meta.get("related", []),
-                "keywords": meta.get("keywords", []),
-                "body": body,
-                "source": "builtin",
-            })
-
-    guides_dir = root / "guides"
-    if guides_dir.is_dir():
-        for md_path in sorted(guides_dir.glob("*.md")):
-            try:
-                raw = md_path.read_text(encoding="utf-8")
-            except OSError:
-                continue
-            meta, body = _parse_frontmatter(raw)
-            stem = md_path.name[:-3]  # preserves e.g. "browser-extension.en"
-            doc_id = meta.get("id") or f"guide:{stem}"
-            title = meta.get("title") or _extract_title(body, stem)
-            guides.append({
-                "id": doc_id,
-                "title": title,
-                "category": "guides",
-                "group": "guides",
-                "order": meta.get("order", 999),
-                "plugin": meta.get("plugin"),
-                "target": meta.get("target"),
-                "tour": meta.get("tour"),
-                "related": meta.get("related", []),
-                "keywords": meta.get("keywords", []),
-                "body": body,
-                "source": "builtin",
-            })
-
-    for filename, doc_id, category in (
-        ("product.md", "product", "guides"),
-        ("product.en.md", "product.en", "guides"),
-        ("troubleshooting.md", "troubleshooting", "troubleshooting"),
-        ("troubleshooting.en.md", "troubleshooting.en", "troubleshooting"),
-    ):
-        path = root / filename
-        if not path.is_file():
-            continue
-        try:
-            raw = path.read_text(encoding="utf-8")
-        except OSError:
-            continue
-        meta, body = _parse_frontmatter(raw)
-        title = meta.get("title") or _extract_title(body, doc_id)
-        guides.append({
-            "id": doc_id,
-            "title": title,
-            "category": category,
-            "group": category,
-            "order": meta.get("order", 999),
-            "plugin": meta.get("plugin"),
-            "target": meta.get("target"),
-            "tour": meta.get("tour"),
-            "related": meta.get("related", []),
-            "keywords": meta.get("keywords", []),
-            "body": body,
-            "source": "builtin",
-        })
-
-    return {"groups": groups, "entries": entries, "guides": guides, "notices": []}
+    """The documents of docs/manual/, docs/guides/, docs/product.md and docs/troubleshooting.md."""
+    here = Path(__file__).resolve()
+    staged = here.parents[1] / "docs"  # where the packaged app has them
+    root = Path(docs_dir or (staged if (staged / "manual" / "index.json").is_file() else here.parents[3] / "docs"))
+    docs = []
+    for path in sorted((root / "manual").rglob("*.md")):
+        if path.name.lower() != "readme.md":
+            doc = _document(path, "manual", path.parent.name)
+            # A page's English file carries the Chinese page's head.
+            if path.stem.endswith(".en") and not doc["id"].endswith(".en"):
+                doc["id"] += ".en"
+            docs.append(doc)
+    docs += [_document(path, "guides", "guides", "guide:") for path in sorted((root / "guides").glob("*.md"))]
+    for name, category in (("product", "guides"), ("troubleshooting", "troubleshooting")):
+        docs += [_document(path, category, category) for path in sorted(root.glob(f"{name}*.md"), reverse=True)]
+    return docs
 
 
-def _http_fetch(url, max_bytes, timeout):
-    """Fetch url bytes with a strict response size cap; raises FetchTooLargeError or network errors."""
+def http_fetch(url, max_bytes, timeout):
+    """url's bytes; FetchTooLargeError over max_bytes, OSError or HTTPException when the network fails."""
     req = Request(url, headers={"User-Agent": "AgenticComplex-CodexSync/1.0", "Accept": "application/json"})
     with urlopen(req, timeout=timeout) as resp:
-        declared = resp.headers.get("Content-Length")
-        if declared is not None:
-            try:
-                if int(declared) > max_bytes:
-                    raise FetchTooLargeError("response_too_large")
-            except ValueError:
-                pass
-        chunks = []
-        total = 0
-        while True:
-            chunk = resp.read(min(32768, max_bytes - total + 1))
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > max_bytes:
-                raise FetchTooLargeError("response_too_large")
-            chunks.append(chunk)
-        return b"".join(chunks)
+        body = resp.read(max_bytes + 1)
+    if len(body) > max_bytes:
+        raise FetchTooLargeError("response_too_large")
+    return body
+
+
+def _manifest_version(data):
+    if not isinstance(data, dict) or not _safe_str(data.get("version"), 64):
+        raise ValueError("invalid_manifest_schema")
+    return data["version"].strip()
 
 
 class CodexSync:
-    """The built-in docs, and the website's notices with explicit on-demand online sync."""
-
-    def __init__(self, state_dir, docs_url=None, *, docs_dir=None, clock=time.time, fetcher=None):
-        self.state_dir = Path(state_dir) if state_dir is not None else None
-        self.docs_url = (docs_url or default_docs_url()).rstrip("/")
+    def __init__(self, state_dir, docs_url=DOCS_URL, *, docs_dir=None, clock=time.time, fetcher=http_fetch):
+        self.cache_path = None if state_dir is None else Path(state_dir) / CACHE_FILE
+        self.docs_url = docs_url
         self.docs_dir = docs_dir
         self._clock = clock
-        self._fetcher = fetcher or _http_fetch
+        self._fetcher = fetcher
         self._lock = threading.RLock()
-        self._checked_at = None  # epoch seconds of last sync attempt
+        self._checked_at = None  # epoch seconds
         self._remote_version = None
-        self._builtin_cache = None
-
-    @property
-    def cache_path(self):
-        return None if self.state_dir is None else self.state_dir / CACHE_FILE
+        self._docs = None
 
     def _read_cache(self):
-        path = self.cache_path
-        if path is None or not path.is_file():
-            return None
         try:
-            raw = path.read_bytes()
-            if len(raw) > BUNDLE_MAX_BYTES:
-                return None
-            return validate_bundle(json.loads(raw.decode("utf-8")))
-        except (OSError, ValueError, UnicodeError):
+            raw = b"" if self.cache_path is None else self.cache_path.read_bytes()
+            return validate_bundle(json.loads(raw)) if 0 < len(raw) <= BUNDLE_MAX_BYTES else None
+        except (OSError, ValueError):
             return None
 
     def all_docs(self):
-        """Flat list of all docs (manual entries + guides + troubleshooting) shipped with this build."""
+        """The documents shipped with this build."""
         with self._lock:
-            if self._builtin_cache is None:
-                self._builtin_cache = load_builtin_corpus(self.docs_dir)
-            return [*self._builtin_cache["entries"], *self._builtin_cache["guides"]]
+            if self._docs is None:
+                self._docs = load_builtin_corpus(self.docs_dir)
+            return self._docs
 
     def status(self):
-        """Offline status snapshot; never performs network I/O."""
+        """Never uses the network."""
         with self._lock:
-            cached = self._read_cache()
-            checked_at = wall(self._checked_at) if self._checked_at is not None else None
-            cached_version = cached["version"] if cached is not None else None
-            has_update = bool(self._remote_version and self._remote_version != cached_version)
+            cached = self._read_cache() or {"version": None, "notices": []}
             return {
-                "cached_version": cached_version,
-                "checked_at": checked_at,
-                "notices": list(cached["notices"]) if cached is not None else [],
-                "has_update": has_update,
-                "source": "cache" if cached is not None else "builtin",
+                "cached_version": cached["version"],
+                "checked_at": None if self._checked_at is None else wall(self._checked_at),
+                "notices": cached["notices"],
+                "has_update": self._remote_version is not None and self._remote_version != cached["version"],
+                "source": "builtin" if cached["version"] is None else "cache",
             }
 
     def sync(self, force=False, timeout=5.0):
-        """On-demand online sync with 6-hour cooldown unless force=True. Never raises on network failure."""
+        """On-demand, at most every COOLDOWN_S unless force; never raises on a network failure."""
         with self._lock:
-            now = self._clock()
-            if not force and self._checked_at is not None and (now - self._checked_at) < COOLDOWN_S:
+            if not force and self._checked_at is not None and self._clock() - self._checked_at < COOLDOWN_S:
                 return {"ok": True, "updated": False, "skipped": True, "reason": "cooldown", **self.status()}
-            cached = self._read_cache()
-            cached_version = cached["version"] if cached is not None else None
-
-        # Fetch manifest outside the lock so readers are never blocked by network I/O.
-        manifest_url = f"{self.docs_url}/manifest.json"
+        # Fetched outside the lock so readers never wait for the network.
+        step = "manifest"
         try:
-            raw_manifest = self._fetcher(manifest_url, MANIFEST_MAX_BYTES, timeout)
+            version = self._remote_version = _manifest_version(
+                json.loads(self._fetcher(f"{self.docs_url}/manifest.json", MANIFEST_MAX_BYTES, timeout)))
+            updated = (self._read_cache() or {}).get("version") != version
+            if updated:
+                step = "bundle"
+                bundle = validate_bundle(
+                    json.loads(self._fetcher(f"{self.docs_url}/codex-bundle.json", BUNDLE_MAX_BYTES, timeout)))
         except FetchTooLargeError:
-            return {"ok": False, "offline": False, "reason": "manifest_too_large", **self.status()}
-        except (HTTPError, URLError, TimeoutError, OSError, HTTPException) as exc:
-            return {"ok": False, "offline": True, "reason": type(exc).__name__, **self.status()}
+            return self._failed(f"{step}_too_large")
+        except (OSError, HTTPException) as error:
+            return self._failed(type(error).__name__, offline=True)
+        except ValueError as error:
+            decoding = isinstance(error, (json.JSONDecodeError, UnicodeDecodeError))
+            return self._failed("invalid_manifest_json" if decoding and step == "manifest" else str(error))
+        if updated:
+            self._remote_version = bundle["version"]
+            if self.cache_path is not None:
+                try:
+                    atomic_write_json(self.cache_path, bundle)
+                except OSError:
+                    return self._failed("cache_write_failed")
+        # Only now: a failed bundle is fetched again without waiting out the cooldown.
+        self._checked_at = self._clock()
+        return {"ok": True, "updated": updated, "skipped": False, **self.status()}
 
-        try:
-            manifest = json.loads(raw_manifest.decode("utf-8"))
-        except (ValueError, UnicodeError):
-            return {"ok": False, "offline": False, "reason": "invalid_manifest_json", **self.status()}
-
-        if not isinstance(manifest, dict) or not _safe_str(manifest.get("version"), 64, allow_empty=False):
-            return {"ok": False, "offline": False, "reason": "invalid_manifest_schema", **self.status()}
-
-        remote_version = manifest["version"].strip()
-        # The cooldown starts only once the cache holds the remote version, so a failed bundle is fetched again.
-        with self._lock:
-            self._remote_version = remote_version
-
-        if cached_version == remote_version and cached is not None:
-            with self._lock:
-                self._checked_at = self._clock()
-            return {"ok": True, "updated": False, "skipped": False, **self.status()}
-
-        bundle_url = f"{self.docs_url}/codex-bundle.json"
-        try:
-            raw_bundle = self._fetcher(bundle_url, BUNDLE_MAX_BYTES, timeout)
-        except FetchTooLargeError:
-            return {"ok": False, "offline": False, "reason": "bundle_too_large", **self.status()}
-        except (HTTPError, URLError, TimeoutError, OSError, HTTPException) as exc:
-            return {"ok": False, "offline": True, "reason": type(exc).__name__, **self.status()}
-
-        try:
-            bundle_data = json.loads(raw_bundle.decode("utf-8"))
-            validated = validate_bundle(bundle_data)
-        except (ValueError, UnicodeError) as exc:
-            return {"ok": False, "offline": False, "reason": str(exc) or "invalid_bundle_schema", **self.status()}
-
-        if self.cache_path is not None:
-            try:
-                self.cache_path.parent.mkdir(parents=True, exist_ok=True)
-                atomic_write_json(self.cache_path, validated)
-            except OSError:
-                return {"ok": False, "offline": False, "reason": "cache_write_failed", **self.status()}
-
-        with self._lock:
-            self._checked_at = self._clock()
-            self._remote_version = validated["version"]
-        return {"ok": True, "updated": True, "skipped": False, **self.status()}
+    def _failed(self, reason, offline=False):
+        return {"ok": False, "offline": offline, "reason": reason, **self.status()}
 
 
 def get_codex_sync(server):
-    """Return server's CodexSync instance, lazily initializing it from server.state_dir."""
     sync = getattr(server, "codex_sync", None)
     if sync is None:
-        sync = CodexSync(getattr(server, "state_dir", None))
-        server.codex_sync = sync
+        sync = server.codex_sync = CodexSync(getattr(server, "state_dir", None))
     return sync

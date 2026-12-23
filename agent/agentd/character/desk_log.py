@@ -1,4 +1,4 @@
-"""Her touches, greetings and desk spans for the daily brief (personal.brief_day); times are epoch seconds."""
+"""Her touches, greetings and desk spans for the daily brief; times are epoch seconds."""
 import threading
 import time
 
@@ -19,7 +19,7 @@ class DeskLog:
         self._ticked = self._purged = None
 
     def count(self, kind):
-        """One of COUNTED, now."""
+        """kind: one of COUNTED."""
         if not plugins.on("daily_brief"):
             return
         with self.lock:
@@ -29,8 +29,7 @@ class DeskLog:
             self.db.commit()
 
     def span(self, kind, on):
-        """Starts the span of kind (one of SPANS) when on and none runs; ends the running one when not on or while the
-        daily brief is off."""
+        """Starts or ends the span of kind, one of SPANS."""
         on = on and plugins.on("daily_brief")
         with self.lock:
             now, running = self.clock(), kind in self._running
@@ -44,8 +43,7 @@ class DeskLog:
             self.db.commit()
 
     def tick(self):
-        """Moves each running span's until to now, at most every TICK seconds; one whose row a reset deleted starts
-        again now."""
+        """Moves each running span's until to now; one whose row a reset deleted starts again."""
         if not plugins.on("daily_brief"):
             return
         with self.lock:
@@ -59,9 +57,7 @@ class DeskLog:
             self.db.commit()
 
     def reset(self, clear):
-        """POST /reset: clear() deletes the rows under the lock; each running span keeps running without a row (a later
-        insert could take a deleted row's id), and the tick TICK seconds later starts it again: an earlier one would
-        write a row before /reset has counted the tables it emptied."""
+        """Running spans go on without a row until the next tick: a later insert could take a deleted row's id."""
         with self.lock:
             clear()
             self._running = dict.fromkeys(self._running)

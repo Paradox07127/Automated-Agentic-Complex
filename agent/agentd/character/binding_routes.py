@@ -7,7 +7,7 @@ EDITABLE = ("user_title", "identity", "personality", "relationship", "tone_rules
 
 
 def _overrides(body):
-    """What the PUT body's request schema cannot say: it names motion or persona, and no text override is empty."""
+    """It names motion or persona, and no text override is empty."""
     persona = body.get("persona")
     return bool(body) and all(value != "" for value in (persona["overrides"] if persona else {}).values())
 

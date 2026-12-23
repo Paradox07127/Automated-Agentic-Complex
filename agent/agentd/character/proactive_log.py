@@ -21,7 +21,7 @@ class ProactiveLog:
                             (id, channel, trigger, subject, text, offer, reply, at))
 
     def said(self, text, reply_to=None, now=None):
-        """reply_to {kind, id}: the line or thought the user answers; only that one is marked."""
+        """reply_to {kind, id}: the only line or thought it marks."""
         if reply_to is None:
             return
         now = time.time() if now is None else now
@@ -32,13 +32,12 @@ class ProactiveLog:
                             (text, now, reply_to["kind"], reply_to["id"]))
 
     def text(self, kind, id):
-        """The shown text of the line or thought `id`, or None."""
         with self._lock:
             row = self.db.execute("SELECT text FROM proactive_log WHERE channel = ? AND id = ?", (kind, id)).fetchone()
         return row and row[0]
 
     def entry(self, id):
-        """(channel, outcome) of the line or thought `id`, or None."""
+        """(channel, outcome), or None."""
         with self._lock:
             return self.db.execute("SELECT channel, outcome FROM proactive_log WHERE id = ?", (id,)).fetchone()
 
@@ -48,18 +47,18 @@ class ProactiveLog:
                             (now, id))
 
     def thoughts_from(self, prefix):
-        """(trigger, subject, text, shown_at) of the thought rows whose trigger starts with prefix, oldest first."""
+        """(trigger, subject, text, shown_at) of the thoughts whose trigger starts with prefix, oldest first."""
         with self._lock:
             return self.db.execute("SELECT trigger, subject, text, shown_at FROM proactive_log WHERE channel = 'thought'"
                                    " AND trigger LIKE ? ORDER BY shown_at", (prefix + '%',)).fetchall()
 
     def forget_texts(self, channel):
-        """The words of channel's entries go; when and why each was shown, and its outcome, stay."""
+        """The words of channel's entries go; when, why and the outcome stay."""
         with self._lock, self.db:
             self.db.execute("UPDATE proactive_log SET text = '', offer = NULL, reply = NULL WHERE channel = ?", (channel,))
 
     def recent(self, channel, count):
-        """(shown_at, text) of the `count` newest entries of channel, newest first."""
+        """(shown_at, text) of the newest entries of channel, newest first."""
         with self._lock:
             return self.db.execute("SELECT shown_at, text FROM proactive_log WHERE channel = ? AND text IS NOT NULL AND text != ''"
                                    " ORDER BY shown_at DESC LIMIT ?", (channel, count)).fetchall()
@@ -72,10 +71,10 @@ class ProactiveLog:
     def stats(self, days, now=None):
         now = time.time() if now is None else now
         with self._lock:
-            rows = self.db.execute("SELECT trigger, COUNT(*), SUM(CASE WHEN outcome = 'replied' THEN 1 ELSE 0 END),"
-                                   " SUM(CASE WHEN outcome = 'accepted' THEN 1 ELSE 0 END),"
-                                   " SUM(CASE WHEN outcome IS NOT NULL AND outcome NOT IN ('replied', 'accepted', 'ignored')"
-                                   " THEN 1 ELSE 0 END) FROM proactive_log WHERE shown_at >= ? AND shown_at <= ?"
+            rows = self.db.execute("SELECT trigger, COUNT(*), COUNT(*) FILTER (WHERE outcome = 'replied'),"
+                                   " COUNT(*) FILTER (WHERE outcome = 'accepted'),"
+                                   " COUNT(*) FILTER (WHERE outcome NOT IN ('replied', 'accepted', 'ignored'))"
+                                   " FROM proactive_log WHERE shown_at >= ? AND shown_at <= ?"
                                    " GROUP BY trigger", (now - days * 86400, now)).fetchall()
         return {trigger: dict(zip(("shown", "replied", "accepted", "feedback"), counts))
                 for trigger, *counts in rows}

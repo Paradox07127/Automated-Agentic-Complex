@@ -806,8 +806,10 @@ def main(secret_store=None):
                              summary=server.day_session_summary if plugins.on("daily_brief") else None,
                              arc=server.day_arc if plugins.on("daily_brief") else None, on_change=server.ritual_check,
                              greeted=server.returning.welcomed_on)
-    work = (lambda cwds: thought_work(server, lambda row: work_row_allowed(server, row), cwds)) \
-        if server.worklog else None
+
+    def work(cwds):
+        return thought_work(server, lambda row: work_row_allowed(server, row), cwds) if server.worklog else ""
+
     if awareness and light:
         server.proactive = Proactive(attention, server.gate, server.feed.publish,
                                      lambda: server.live.active() or server.busy(),

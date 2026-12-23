@@ -336,7 +336,7 @@ class LifecycleMixin:
             if self.sessions is not None:
                 self.sessions.stop_all(max(0.0, deadline - time.monotonic()))
             self.broker.forget()
-            self.focus.reset()  # before the trace clears: user_now traces the timer's end
+            self.focus.stop()  # before the trace clears: user_now traces the timer's end
             self.gate.focus = False
             self.user_now.set_overrides(focus_timer=False)
             with self._announce_lock:

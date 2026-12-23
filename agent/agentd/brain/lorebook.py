@@ -1,16 +1,16 @@
-"""Keyword lorebook:setting entries in our own words, injected for the turns that mention them.
-
-Each entry: id, keys, text, tier, source_ref, game_version and optional aliases,
-priority (higher first), sticky (turns it stays after a match) and cooldown (turns after a sticky stay before a match
-starts another; a match itself always injects the entry, and without sticky cooldown does nothing).
-Keys and aliases with ASCII letters or digits require ASCII word boundaries; others match substrings."""
+"""Keyword lorebook: setting entries injected for the turns that mention them; ASCII keys match whole words only."""
 import json
 import re
 
 
+def _pattern(key):
+    pattern = re.escape(key)
+    return re.compile(rf"(?<![a-z0-9]){pattern}(?![a-z0-9])" if re.search(r"[a-z0-9]", key) else pattern)
+
+
 class Lorebook:
     def __init__(self, file):
-        """file: the lore document, a Traversable (a package entry or a pathlib.Path)."""
+        """file: the lore document, a Traversable."""
         data = json.loads(file.read_text(encoding="utf-8"))
         self.budget = data["budget_tokens"]
         for e in data["entries"]:
@@ -25,35 +25,27 @@ class Lorebook:
                     raise ValueError(f"lore entry {e['id']}: key or alias shorter than 2 characters: {key!r}")
         # Stable sort keeps file order among equal priorities.
         self.entries = sorted(data["entries"], key=lambda e: -e.get("priority", 0))
+        self._triggers = {e["id"]: [(f"{prefix}:{key}", _pattern(key.lower())) for field, prefix in
+                                    (("keys", "key"), ("aliases", "alias")) for key in e.get(field, [])]
+                          for e in self.entries}
         self.turn = -1
         self._active_until = {}  # id -> last turn a trigger keeps it in
         self._blocked_until = {}  # id -> first turn a match may start another sticky stay
 
     def select(self, text):
-        """Entries with tiers and hit reasons, highest priority first, within the token budget."""
+        """Entries with tiers and hit reasons, highest priority first, within the token budget; each call is a turn."""
         self.turn += 1
         text, chosen, used = text.lower(), [], 0
         for e in self.entries:
-            reason = None
-            for field, prefix in (("keys", "key"), ("aliases", "alias")):
-                for key in e.get(field, []):
-                    pattern = re.escape(key.lower())
-                    if re.search(r"[A-Za-z0-9]", key):
-                        pattern = rf"(?<![a-z0-9]){pattern}(?![a-z0-9])"
-                    if re.search(pattern, text):
-                        reason = f"{prefix}:{key}"
-                        break
-                if reason is not None:
-                    break
-            triggered = reason is not None
-            if not triggered and self.turn > self._active_until.get(e["id"], -1):
+            reason = next((reason for reason, pattern in self._triggers[e["id"]] if pattern.search(text)), None)
+            if reason is None and self.turn > self._active_until.get(e["id"], -1):
                 continue
             cost = len(e["text"])  # one token per character over-counts Chinese, so the budget holds
             if used + cost > self.budget:
                 continue
             used += cost
             chosen.append({"id": e["id"], "tier": e["tier"], "text": e["text"], "reason": reason or "sticky"})
-            if triggered:
+            if reason is not None:
                 sticky = e.get("sticky", 0)
                 if sticky > 0 and self.turn >= self._blocked_until.get(e["id"], 0):
                     self._active_until[e["id"]] = self.turn + sticky

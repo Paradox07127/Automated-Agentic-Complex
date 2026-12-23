@@ -1,5 +1,4 @@
-"""The language the character replies in: code picks it from the setting, her voice and the user's own words, the model
-is told by tag."""
+"""The language the character replies in: code picks it, the model is told by tag."""
 import re
 
 SUPPORTED = {"zh-Hans": "Simplified Chinese", "en": "English", "ja": "Japanese"}
@@ -64,16 +63,14 @@ def mismatch(code, text):
 
 
 class ReplyLanguage:
-    """The language "auto" replies in: her voice's while she speaks with one, else the one pinned from the user's
-    messages, which starts in the app's display language. voice() -> the language (zh, en, ja) of the voice she speaks
-    with now, None while she has none."""
+    """voice() -> the language (zh, en, ja) of the voice she speaks with now, None while she has none."""
 
     def __init__(self, display="zh-Hans", voice=lambda: None):
         self.pinned = display
         self.voice = voice
 
     def follow(self, display):
-        """The user changed the display language: "auto" replies in it until their words pin another."""
+        """The user changed the display language."""
         self.pinned = display
 
     def observe(self, setting, user_text):

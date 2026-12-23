@@ -1,6 +1,4 @@
-"""Rows of a character's presentation.json. A row names a document by `file` alone, its entry name from the package root:
-pack[section]['data'] lists the documents of <section>/, and the single rows animation.palette_contract, render.config and
-render.manifest name one each. Every reader of a row goes through this module."""
+"""Rows of a character's presentation.json, each naming a document by `file`, its entry name from the package root."""
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 
@@ -26,7 +24,7 @@ def single(pack, section, key):
 
 
 def resolve(root, name):
-    """root/name, which must be a file under root: root the package root, a Traversable (a PackagePath or a directory)."""
+    """root/name, which must be a file under root, a Traversable."""
     if PurePosixPath(name).is_absolute() or PureWindowsPath(name).drive or '\\' in name or '\0' in name \
             or any(part in ('', '.', '..') for part in name.split('/')):raise ValueError('pack_file_escapes:%s' % name)
     found = root / name
@@ -37,7 +35,7 @@ def resolve(root, name):
 
 
 def find(root, pack, section, name):
-    """resolve(root, <section>/name) when the pack lists that entry under section, else None."""
+    """resolve(root, <section>/name) when the pack lists it, else None."""
     return resolve(root, '%s/%s' % (section, name)) if listed(pack, section, name) else None
 
 

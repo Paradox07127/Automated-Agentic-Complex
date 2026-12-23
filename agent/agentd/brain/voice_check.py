@@ -17,7 +17,7 @@ _SENTENCE = re.compile(r".*?(?:[。！？!?…]+[」』）)\"']*|\.+(?=\s|$)|$)[
 
 
 def _prose(text):
-    """Yield (line, inside_code) for each line; fence lines count as code."""
+    """(line, inside code) for each line; fence lines count as code."""
     fenced = False
     for line in text.split("\n"):
         bare = line.lstrip()
@@ -35,7 +35,7 @@ def out_of_voice(text):
 
 
 def for_replay(text):
-    """Strip AI self-reference sentences from non-code lines while preserving Markdown headings and lists."""
+    """text without the AI self-reference sentences of its non-code lines."""
     out = []
     for line, code in _prose(text):
         if code:

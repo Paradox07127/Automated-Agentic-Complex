@@ -1,4 +1,4 @@
-"""Fast judge:state text + questions -> answers with probabilities; every call logged."""
+"""Fast judge: state text + questions -> answers with probabilities; every call logged."""
 import secrets
 import threading
 import time
@@ -8,7 +8,7 @@ from infra.store import PrunedLog
 
 
 def trace_failure_reason(error):
-    """Never copy arbitrary exception text to trace; it may contain user data or credentials."""
+    """Never copies arbitrary exception text to the trace; it may contain user data or credentials."""
     code = str(error)
     return code if code in TRACE_FAILURE_REASONS else "decision_failed"
 
@@ -26,26 +26,15 @@ def _valid(q, answer):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and lo <= value <= hi
 
 
-def validate_answers(questions, answers):
-    if not (isinstance(answers, list) and len(answers) == len(questions)
-            and all(isinstance(answer,dict) and _valid(question,answer) for question,answer in zip(questions,answers))):
-        raise ValueError('invalid_answers')
-    return answers
-
-
 class RulesBackend:
-    """rules: question id -> fn(state, question) -> (value, prob), one for each question asked."""
+    """rules: question id -> fn(state, question) -> (value, prob)."""
     name = "rules"
 
     def __init__(self, rules):
         self.rules = rules
 
     def answer(self, state, questions, valid):
-        answers = []
-        for q in questions:
-            value, prob = self.rules[q["id"]](state, q)
-            answers.append({"id": q["id"], "value": value, "prob": prob})
-        return answers
+        return [dict(zip(("value", "prob"), self.rules[q["id"]](state, q)), id=q["id"]) for q in questions]
 
 
 class Judge:
@@ -59,16 +48,16 @@ class Judge:
         self.on_decision = None  # callable(kind, attrs, key, status="ok")
 
     def ask(self, state, questions, key=None, valid=lambda: True):
-        """key: groups the judge.decided event with what it is for; None uses the judge_id.
-        None when the backend fails or answers out of form: the caller skips its decision; the log keeps the error
-        and the trace a failed judge.decided."""
+        """The answers, or None when the backend fails or answers out of form: the caller skips its decision."""
         with self._lock:
             log_epoch = self._log_epoch
         start = time.monotonic()
         backend, error, failure_reason = self.backend, None, None
         try:
             answers = backend.answer(state, questions, valid)
-            validate_answers(questions, answers)
+            if not (isinstance(answers, list) and len(answers) == len(questions)
+                    and all(isinstance(a, dict) and _valid(q, a) for q, a in zip(questions, answers))):
+                raise ValueError("invalid_answers")
         except Exception as e:  # any backend failure skips the decision
             failure_reason, answers = trace_failure_reason(e), []
             error = f"{type(e).__name__}: {failure_reason}"
@@ -79,22 +68,19 @@ class Judge:
         self._write({"ts": self.clock(), "judge_id": result["judge_id"], "backend": backend.name,
                      "latency_ms": result["latency_ms"], "state": state, "questions": questions,
                      "answers": result["answers"], "error": error}, log_epoch)
-        if self.on_decision is not None:  # answers only: the question text stays in the judge log
-            attrs = {"backend": backend.name, "answers": result["answers"],
-                     "judge_id": result["judge_id"], "latency_ms": result["latency_ms"]}
-            if failure_reason is None:
-                self.on_decision("judge.decided", attrs, key or result["judge_id"])
-            else:
-                self.on_decision("judge.decided", {**attrs, "failure_reason": failure_reason},
-                                 key or result["judge_id"], status="failed")
+        if self.on_decision is not None:  # the question text stays in the judge log
+            attrs = {k: result[k] for k in ("backend", "answers", "judge_id", "latency_ms")}
+            if failure_reason is not None:
+                attrs["failure_reason"] = failure_reason
+            self.on_decision("judge.decided", attrs, key or result["judge_id"],
+                             status="ok" if failure_reason is None else "failed")
         return None if failure_reason is not None else result
 
-    def feedback(self, judge_id, label, source="user"):
-        """Labels come only from user behaviour or a human."""
-        self._write({"ts": self.clock(), "judge_id": judge_id, "feedback": label, "source": source})
+    def feedback(self, judge_id, label):
+        self._write({"ts": self.clock(), "judge_id": judge_id, "feedback": label, "source": "user"})
 
     def truncate_log(self):
-        """The log file emptied; False without one."""
+        """False without a log file."""
         with self._lock:
             if not self.log.truncate():
                 return False
@@ -123,7 +109,7 @@ class Judge:
             metadata = list(windows(row))
             key = {"bundle_ids": "bundle_id", "app_names": "app", "domains": "url_host",
                    "title_patterns": "title"}.get(field)
-            # A row naming no window (the proactive judge's state holds no title, app or text) stays.
+            # a row naming no window stays
             keep = not any(hides(window) or key is not None and key not in window for window in metadata)
             if not keep:
                 removed.add(row.get("judge_id"))

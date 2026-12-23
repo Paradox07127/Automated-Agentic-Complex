@@ -1,19 +1,15 @@
-"""Behavior: her mood, the results she reacts to, and the label of what her body does, which her face, bubble and desktop
-presence show (C1 `activity`, `mood`, closed sets). The Director (character/director.py) decides the activity."""
+"""Behavior: her mood, the results she reacts to, and the label of what her body does (C1 `activity`, `mood`)."""
 import secrets
 import threading
 import time
 
 ACTIVITIES = ("idle", "relax", "fidget", "think", "wait", "react", "yawn", "sleep", "fly", "guard")
-# How a pack's clip name ends when it starts a chain that points with the arm held out forward at shoulder height; no
-# pack table marks a point. The Director's guide level plays the first such clip the loaded pack has, as its chain runs.
+# how a pack's clip name ends when it starts a chain that points with the arm held out forward
 POINTS = ("_state_pointfront_start", "_state_point3_start", "_state_pointsword_start")
 RECORD_AGAIN = 1800.0  # seconds after which an unchanged behavior.ticked is recorded again
 EVENT_FRESH = 60.0  # seconds a result may still cause a react
 HAPPY = {"dispatch_done", "session_done", "job_done"}
-# (category, macOS bundle ids, Windows app ids) of one app or family; only the category reaches the model, never the
-# app's window title. A bundle id also matches the ids under it (`com.jetbrains` covers `com.jetbrains.pycharm`). A
-# Windows app id is the helper's app_id lower-cased: an exe name, or a packaged app's AUMID by its package name.
+# (category, macOS bundle ids and the ids under them, Windows exe or AUMID package names); only it reaches the model
 APPS = (
     ("coding", ("com.microsoft.VSCode", "com.microsoft.VSCodeInsiders"), ("code.exe", "code - insiders.exe")),
     ("coding", ("com.todesktop.230313mzl4w4u92",), ("cursor.exe",)),
@@ -103,13 +99,11 @@ APPS = (
 )
 CATEGORIES = {bundle: kind for kind, bundles, _ in APPS for bundle in bundles}
 WINDOWS_CATEGORIES = {app_id: kind for kind, _, app_ids in APPS for app_id in app_ids}
-# System popups that take the front without the user choosing them (notifications, Universal Control, the Windows
-# shell's notification and quick settings hosts), by bundle id or Windows app id as in APPS.
+# system popups that take the front without the user choosing them
 OVERLAYS = {"com.apple.notificationcenterui", "com.apple.UserNotificationCenter", "com.apple.universalcontrol",
             "com.apple.controlcenter", "shellexperiencehost.exe", "microsoft.windows.shellexperiencehost",
             "shellhost.exe"}
-# Last part of the app's LSApplicationCategoryType (C6 front.category) -> category, for bundles CATEGORIES lacks;
-# any `games` or `*-games` is "game".
+# last part of LSApplicationCategoryType -> category, for bundles CATEGORIES lacks
 APP_CATEGORIES = {"developer-tools": "coding", "video": "media", "entertainment": "media", "music": "media",
                   "graphics-design": "canvas", "photography": "canvas", "social-networking": "chat",
                   "utilities": "system", "reference": "reading", "books": "reading", "news": "reading"}
@@ -142,26 +136,23 @@ def overlay(window):
 
 
 class Behavior:
-    def __init__(self, emit, on_decision, clock=time.time, state=None, routine=None):
-        """emit(activity, mood) publishes the label; on_decision(kind, attrs, key) records behavior.ticked; state: her
-        CharacterState, None leaves it out; routine: her Routine, which a session's done offers a tea break."""
+    def __init__(self, emit, on_decision, *, state, routine, clock=time.time):
+        """emit(activity, mood) publishes the label; on_decision(kind, attrs, key) records behavior.ticked."""
         self.emit, self.on_decision, self.clock, self.state, self.routine = emit, on_decision, clock, state, routine
         self._events = []  # (kind, ts) of each result not yet reacted to, oldest first
-        self._recorded, self._recorded_at = None, None  # the last behavior.ticked attrs on_decision took, and when
+        self._recorded, self._recorded_at = None, None
         self._lock = threading.Lock()
 
     def event(self, kind):
-        """A result: dispatch_done | dispatch_failed | session_failed from an announce, session_done | session_error
-        when the focus session ends, job_done | job_failed when one of her own jobs ends; each call is one end and
-        calls for its own react."""
+        """kind: (dispatch|job)_(done|failed) or session_(done|failed|error)."""
         with self._lock:
             now = self.clock()
             self._events.append((kind, now))
-            if kind == "session_done" and self.routine is not None:
+            if kind == "session_done":
                 self.routine.after_celebration(now)
 
     def reaction(self, now):
-        """The mood of the react the oldest result still fresh calls for, happy or sad, taken; None for none."""
+        """The mood of the react the oldest fresh result calls for, taken; None for none."""
         with self._lock:
             self._events = [e for e in self._events if now - e[1] <= EVENT_FRESH]
             if not self._events:
@@ -170,28 +161,17 @@ class Behavior:
             return "happy" if kind in HAPPY else "sad"
 
     def mood(self):
-        """Her sustained mood: happy while her mood is well above its baseline, else sleepy while her energy is under
-        SLEEPY, else low while her mood is well below its baseline, else normal; only a failure's react is sad."""
-        if self.state is None:
-            return "normal"
         self.state.advance(self.clock())
         return self.state.mood_label("normal")
 
     def show(self, activity, mood, reason, cause, previous):
-        """The Director's activity, as it changes: her state hears it, her face and bubble get it with mood, and
-        behavior.ticked records it with reason (hard_rule or rules), its cause and the activity before."""
         with self._lock:
-            if self.state is not None:
-                self.state.on_event("activity", activity=activity)
+            self.state.on_event("activity", activity=activity)
             self.emit(activity, mood)
-            self._report({"chosen": activity, "mood": mood, "reason": reason, "cause": cause,
-                          "previous": previous})
-
-    def _report(self, attrs):
-        if self.state is not None:
-            attrs["state"] = self.state.labels()
-        now = self.clock()
-        if attrs == self._recorded and now - self._recorded_at < RECORD_AGAIN:
-            return
-        self.on_decision("behavior.ticked", attrs, secrets.token_hex(8))
-        self._recorded, self._recorded_at = attrs, now
+            attrs = {"chosen": activity, "mood": mood, "reason": reason, "cause": cause, "previous": previous,
+                     "state": self.state.labels()}
+            now = self.clock()
+            if attrs == self._recorded and now - self._recorded_at < RECORD_AGAIN:
+                return
+            self.on_decision("behavior.ticked", attrs, secrets.token_hex(8))
+            self._recorded, self._recorded_at = attrs, now

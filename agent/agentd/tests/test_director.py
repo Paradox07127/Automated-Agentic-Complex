@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import shutil
 import tempfile
+from types import SimpleNamespace
 import unittest
 import unittest.mock
 
@@ -11,6 +12,7 @@ import support  # noqa: F401
 from character import director  # noqa: E402
 from character.behavior import Behavior  # noqa: E402
 from character.guide import Guide  # noqa: E402
+from daemon.agentd_server import StateView  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
 from test_guide import FakeClient, FakeTimer, observed  # noqa: E402
@@ -28,7 +30,9 @@ class DirectedCase(SpatialCase):
                  "presence": "active", "presence_s": 30.0, "focus": False, "own_job": False, "scene": None,
                  "meeting": False, "fullscreen": False, "typing": False}
         self.spatial.director.facts = lambda: dict(facts)
-        self.spatial.director.behavior = Behavior(self.registry.set_activity, lambda *_: None, clock=lambda: self.now)
+        self.spatial.director.behavior = Behavior(
+            self.registry.set_activity, lambda *_: None, clock=lambda: self.now, routine=self.routine,
+            state=StateView(SimpleNamespace(state=None, state_affects=True)))
 
     def run_clock(self, seconds):
         for _ in range(round(seconds / spatial.MOTION_WAKE)):

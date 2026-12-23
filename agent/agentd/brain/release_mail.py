@@ -1,37 +1,24 @@
-"""Release mail: the app's GitHub releases, fetched on demand, and the ids of the mails and notices the user has read."""
+"""Release mail: the app's GitHub releases, fetched on demand, and the ids of what the user has read."""
 from http.client import HTTPException
 import json
 from pathlib import Path
 import threading
 import time
-from urllib.parse import urlparse
 
-from brain.codex_sync import _http_fetch
+from brain.codex_sync import http_fetch
 from fsutil import atomic_write_json, read_json
 from infra.localtime import wall
 
-# The packaged app ships no protocol/ids.json.
-DEFAULT_REPO_URL = "https://github.com/Paradox07127/Automated-Agentic-Complex"
+REPO_URL = "https://github.com/Paradox07127/Automated-Agentic-Complex"  # protocol/ids.json urls.update_repo
 MAIL_FILE = "release-mail.json"
 COOLDOWN_S = 3600
 RELEASES_MAX_BYTES = 2 * 1024 * 1024
 MAX_READ = 500
 
 
-def default_repo_url():
-    """`urls.update_repo` of protocol/ids.json, else DEFAULT_REPO_URL."""
-    here = Path(__file__).resolve()
-    for root in (*here.parents[3:4], here.parents[1]):
-        try:
-            return read_json(root / "protocol" / "ids.json")["urls"]["update_repo"]
-        except (OSError, ValueError, KeyError):
-            continue
-    return DEFAULT_REPO_URL
-
-
 def _releases(raw):
-    """The releases of GitHub's answer without the drafts, newest first; raises ValueError on any other answer."""
-    answer = json.loads(raw.decode("utf-8"))
+    """The releases of GitHub's answer without the drafts, newest first; ValueError on any other answer."""
+    answer = json.loads(raw)
     if not isinstance(answer, list):
         raise ValueError("invalid_releases")
     try:
@@ -48,19 +35,16 @@ def _with_read(read, ids):
 
 
 class ReleaseMail:
-    """The saved releases and read ids in one JSON file; only sync() uses the network."""
-
-    def __init__(self, state_dir, repo_url=None, *, clock=time.time, fetcher=None):
+    def __init__(self, state_dir, repo_url=REPO_URL, *, clock=time.time, fetcher=http_fetch):
         self._path = None if state_dir is None else Path(state_dir) / MAIL_FILE
-        owner, name = urlparse(repo_url or default_repo_url()).path.strip("/").removesuffix(".git").split("/")
-        self._url = f"https://api.github.com/repos/{owner}/{name}/releases?per_page=30"
+        self._url = repo_url.replace("https://github.com/", "https://api.github.com/repos/") + "/releases?per_page=30"
         self._clock = clock
-        self._fetcher = fetcher or _http_fetch
+        self._fetcher = fetcher
         self._lock = threading.Lock()
         self._sync_lock = threading.Lock()
 
     def _load(self):
-        """The saved state; OSError or ValueError when the file is there but does not read, so nothing writes over it."""
+        """OSError or ValueError when the file is there but does not read, so nothing writes over it."""
         saved = {}
         if self._path is not None:
             try:
@@ -76,7 +60,6 @@ class ReleaseMail:
             atomic_write_json(self._path, state)
 
     def view(self):
-        """The saved mail as GET /release-mail answers it."""
         with self._lock:
             try:
                 state = self._load()
@@ -86,7 +69,6 @@ class ReleaseMail:
         return {**state, "checked_at": None if checked_at is None else wall(checked_at)}
 
     def mark_read(self, ids):
-        """Adds ids to the read ones; returns them all, oldest first."""
         with self._lock:
             state = self._load()
             state["read"] = _with_read(state["read"], ids)
@@ -105,7 +87,7 @@ class ReleaseMail:
             # A check time ahead of the clock does not count: the clock was set back.
             if not force and checked_at is not None and 0 <= self._clock() - checked_at < COOLDOWN_S:
                 return self._answer(ok=True)
-            # Fetched outside the lock so readers never wait for the network.
+            # outside _lock, so readers never wait for the network
             try:
                 releases = _releases(self._fetcher(self._url, RELEASES_MAX_BYTES, timeout))
             except (OSError, HTTPException):
@@ -117,7 +99,8 @@ class ReleaseMail:
                     state = self._load()
                     if state["checked_at"] is None:
                         newest = [next((r for r in releases if r["prerelease"] is kind), None) for kind in (False, True)]
-                        state["read"] = _with_read(state["read"], [f"release:{r['tag']}" for r in reversed(releases) if r not in newest])
+                        state["read"] = _with_read(state["read"], [f"release:{r['tag']}" for r in reversed(releases)
+                                                                   if r not in newest])
                     state.update(releases=releases, checked_at=self._clock())
                     self._save(state)
                     saved = True
@@ -130,7 +113,6 @@ class ReleaseMail:
 
 
 def get_release_mail(server):
-    """The server's ReleaseMail, made from server.state_dir at its first use."""
     mail = getattr(server, "release_mail", None)
     if mail is None:
         # setdefault: two first requests at once must share one lock.

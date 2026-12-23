@@ -16,6 +16,6 @@ class ReminderOfferTest(unittest.TestCase):
         for hour, due_day in ((8, 2), (9, 3), (18, 3)):
             with self.subTest(hour=hour):
                 now = datetime.datetime(2026, 11, 2, hour).timestamp()
-                _, reply = offer('整理日报', '', now, repeat='daily')
+                _, reply = offer('整理日报', '', now, daily=True)
                 self.assertEqual(parse_reminder(reply, now),
                                  (datetime.datetime(2026, 11, due_day, 9).timestamp(), '整理日报', 'daily'))

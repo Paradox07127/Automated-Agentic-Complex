@@ -1,6 +1,4 @@
-"""Character data by id.The app passes a character library (Repository with a catalog); without one,
-development and tests read $AGENTD_DEV_CATALOG, else there is no library and no character.
-The id is also the TTS service's character unless the card's tts block says otherwise."""
+"""Character data by id; the id is also the TTS service's character unless the card's tts block says otherwise."""
 from contextlib import suppress
 import copy
 import hashlib
@@ -31,9 +29,9 @@ def _stamps(paths):
 
 
 class Repository:
-    """A server-scoped character library; without a catalog, DEV_CATALOG's, and without that none: no characters."""
+    """The catalog's characters; without a catalog, DEV_CATALOG's, and without that none."""
     def __init__(self, catalog=None):
-        # The one conversion: every library and package path below derives from it.
+        # every library and package path below derives from it
         catalog = catalog or DEV_CATALOG
         self.catalog = None if catalog is None else Path(long_path(Path(catalog).resolve()))
         self._refresh_lock = threading.Lock()
@@ -41,18 +39,18 @@ class Repository:
         self._unavailable = {}
         self._checks = {}
         self._verified = None  # (paths, stamps): the catalog, package files and overlays the last refresh read
-        self._cards = {}  # (Package.key, card entry) -> (Package.key, parsed card, original bytes)
+        self._cards = {}  # (Package.key, card entry) -> (parsed card, original bytes)
         self._default = None
 
-    def _refresh(self):
-        if self.catalog is None:
-            return
+    def _current(self):
         verified = self._verified
-        if verified is not None and _stamps(verified[0]) == verified[1]:
+        return verified is not None and _stamps(verified[0]) == verified[1]
+
+    def _refresh(self):
+        if self.catalog is None or self._current():
             return
         with self._refresh_lock:
-            verified = self._verified
-            if verified is None or _stamps(verified[0]) != verified[1]:
+            if not self._current():
                 try:
                     self._reload()
                 finally:
@@ -124,22 +122,19 @@ class Repository:
         return cid in self._packages or cid in self._unavailable
 
     def startup(self, requested=None):
-        """Validate the exact startup choice. An owned damaged role leaves the runtime without a character."""
+        """The exact startup choice; an owned damaged role leaves the runtime without a character."""
         self._refresh()
         cid = self.default() if requested is None else requested or None
-        if cid is None:
-            return None
-        if cid in self._unavailable:
+        if cid is None or cid in self._unavailable:
             return None
         self.load_card(cid)
         return cid
 
     def package(self, cid):
         self._refresh()
-        unavailable = self._unavailable.get(cid)
-        if unavailable is not None:
+        if cid in self._unavailable:
             from character_library import PackageError
-            raise PackageError(unavailable)
+            raise PackageError(self._unavailable[cid])
         package = self._packages.get(cid)
         if package is None: raise ValueError(f"unknown character {cid!r}")
         return package
@@ -152,14 +147,9 @@ class Repository:
         package = self.package(cid)
         return package.resolve(package.lore_ref)
 
-    def _read_card(self, cid):
-        """Parsed card from cache, parsed again (and validated) only when its package's key changed."""
-        return self._read_package_card(self.package(cid))[1]
-
     def _read_package_card(self, package, *, preparing=False):
-        cards = self._cards
         key = (package.key, package.card_ref["file"])
-        cached = cards.get(key)
+        cached = self._cards.get(key)
         if cached is None:
             data = package.resolve(package.card_ref).read_bytes()
             card = json.loads(data.decode("utf-8"))
@@ -174,36 +164,38 @@ class Repository:
                             code in SUPPORTED and isinstance(text, str) and text.strip() for code, text in entry.items()):
                         raise ValueError(f"persona card lines.{event}[{index}] must map reply languages to non-empty text")
             validate_i18n(card)
-            cached = (package.key, card, data)
+            cached = (card, data)
             # A reader that already holds a retired generation must not put it back in the cache.
             if preparing or self._packages.get(package.id) is package:
-                cards[key] = cached
+                self._cards[key] = cached
         return cached
 
     def load_card(self, cid):
         """A copy of the parsed card."""
-        return copy.deepcopy(self._read_card(cid))
+        return copy.deepcopy(self._read_package_card(self.package(cid))[0])
 
     def named_cards(self):
-        """Read the cards used for name lookup, omitting locally unavailable cards in the running service."""
+        """The cards used for name lookup, without the unavailable ones."""
         cards = {}
         for cid in self.ids():
             if cid in self._unavailable:
                 continue
             try:
-                cards[cid] = self._read_card(cid)
+                cards[cid] = self._read_package_card(self.package(cid))[0]
             except (ValueError, FileNotFoundError, NotADirectoryError):
                 if cid not in self._unavailable:
                     raise
         return cards
 
     def names(self):
-        """All base and i18n character names, from the parsed cards without a copy."""
+        """All base and i18n character names."""
         return list(dict.fromkeys(name for card in self.named_cards().values() for name in
                                   [card["name"], *(entry["name"] for entry in card.get("i18n", {}).values() if "name" in entry)]))
+
     def revision(self, cid):
-        """Hash the same card bytes used by the parser for the history revision."""
-        return hashlib.sha256(self._read_package_card(self.package(cid))[2]).hexdigest()[:12]
+        """Hash of the card bytes, for the history revision."""
+        return hashlib.sha256(self._read_package_card(self.package(cid))[1]).hexdigest()[:12]
+
     def voice(self, cid):
         voice = self.package(cid).components.get("voice")
         return (voice["character"], voice["language"]) if voice else None

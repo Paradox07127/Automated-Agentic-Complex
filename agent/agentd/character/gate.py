@@ -1,6 +1,4 @@
-"""Proactive speech gate: P0 always passes. Every other line is a candidate (category, subject, value): it passes when
-the user is available, its subject was not said since the user's last turn and was not dismissed, and its value
-clears the bar of the 主动程度 preset. A refused candidate waits for the context event that would change the answer."""
+"""Proactive speech gate: P0 always passes; others need an available user, a new subject and value over the bar."""
 import collections
 import datetime
 import json
@@ -9,7 +7,7 @@ import threading
 
 from character.interactions import PRESETS
 
-# The context event each refusal waits for; the gate wakes the candidate on it, never on a timer.
+# the context event each refusal waits for, never a timer
 WAITS_FOR = {"disabled": "proactive_on", "companion_off": "companion_on", "muted": "unmuted",
              "meeting": "meeting_ends", "offstage": "stage_normal", "quiet": "stage_normal", "focus": "focus_ends",
              "user_speaking": "user_speech_ends", "typing": "typing_stops", "fullscreen": "fullscreen_ends",
@@ -22,8 +20,7 @@ AVAILABLE_STAGES = ("normal", "engaged")
 
 
 class _Fact:
-    """A context fact the gate reads; a change to a value for which free(value) holds wakes the candidates waiting
-    for event."""
+    """A context fact; a change to a value for which free(value) holds wakes the candidates waiting for event."""
 
     def __init__(self, event, free, initial=False):
         self.event, self.free, self.initial = event, free, initial
@@ -45,42 +42,44 @@ def _off(value):
     return not value
 
 
-class Gate:
-    """Local datetimes select quiet hours and the day's count."""
+def _put(kept, key, value):
+    """kept[key] = value as the newest of at most KEPT."""
+    kept.pop(key, None)
+    kept[key] = value
+    while len(kept) > KEPT:
+        kept.popitem(last=False)
 
+
+class Gate:
     COMPANION = ("comment", "stuck")
     enabled = _Fact("proactive_on", bool)
-    # user_now's meeting (or sharing), fullscreen, user_speaking and typing as of the latest coarse beat
+    # user_now's, as of the latest coarse beat
     user_speaking = _Fact("user_speech_ends", _off)
     fullscreen = _Fact("fullscreen_ends", _off)
     meeting = _Fact("meeting_ends", _off)
     typing = _Fact("typing_stops", _off)
     meeting_manual = _Fact("meeting_ends", _off)  # PUT /observation/meeting; coarse beats set only meeting
-    stage = _Fact("stage_normal", lambda stage: stage in AVAILABLE_STAGES, "normal")  # user_now's stage
+    stage = _Fact("stage_normal", lambda stage: stage in AVAILABLE_STAGES, "normal")
     focus = _Fact("focus_ends", _off)  # a focus session runs: only P0 and P1 pass
 
     def __init__(self, enabled=False, state_scale=None, interaction=PRESETS["balanced"], db=None, db_lock=None,
                  spawn=None):
-        """state_scale: None, or a callable giving her state's divisor on a comment's value; below 1 counts as 1.
-        interaction: the InteractionPreset.
-        db: a store connection the day's count and refusals (gate_day), the muted categories (gate_mute) and the
-        raised bars (proactive_settings) are kept in; None keeps them in memory only. spawn(fn) runs a woken
-        candidate's retry; None runs it on a thread of its own, as the setter that woke it may hold a lock it takes."""
+        """db None: in memory. spawn(fn) runs a woken retry, by default on a thread: its waker may hold a lock."""
         self._waiting = collections.OrderedDict()  # (category, subject) -> (event it waits for, retry or None)
-        self._settings_lock = threading.Lock()  # one decision reads one setting and one set of subjects
+        self._settings_lock = threading.RLock()
         self.spawn = spawn or (lambda fn: threading.Thread(target=fn, daemon=True).start())
-        self._speaking = False  # what the last refresh() was told
+        self._speaking = False
         self.interaction = interaction
         self.enabled = enabled and self.interaction.proactive_speech
         # (on, [[start, end], ...]): local minutes of the day 0-1439; a range may cross midnight
-        self._quiet = (False, [[22 * 60, 8 * 60]])
+        self.quiet_settings = (False, [[22 * 60, 8 * 60]])
         self.muted = frozenset()  # categories the user turned off; their P0 and P1 lines still pass
         self._said = collections.OrderedDict()  # (category, subject) said since the user's last turn -> key
         self._lines = collections.OrderedDict()  # key -> (category, subject) of an admitted candidate
         self._dismissed = collections.OrderedDict()  # (category, subject) the user dismissed or asked less of
         self._raised = {}  # category -> what 少说点 added to its bar
         self._day, self._count = None, 0
-        self._blocked = 0  # non-P0 lines refused on self._day
+        self._blocked = 0
         self.state_scale = state_scale
         self.on_decision = None  # callable(kind, attrs, key)
         self.db = db
@@ -99,7 +98,17 @@ class Gate:
             if "companion_mode" in stored:
                 self._companion = stored["companion_mode"] == "true"
             if "quiet_minute_ranges" in stored:  # set_quiet writes both keys; a store without the ranges reads as unset
-                self._quiet = (stored["quiet_enabled"] == "true", json.loads(stored["quiet_minute_ranges"]))
+                self.quiet_settings = stored["quiet_enabled"] == "true", json.loads(stored["quiet_minute_ranges"])
+
+    def _store(self, *statements):
+        """Runs each (sql, rows) in one transaction."""
+        if self.db is not None:
+            with self._db_lock, self.db:
+                for sql, rows in statements:
+                    self.db.executemany(sql, rows)
+
+    def _set(self, **settings):
+        self._store(("INSERT OR REPLACE INTO proactive_settings (key, value) VALUES (?, ?)", list(settings.items())))
 
     @property
     def companion(self):
@@ -107,87 +116,59 @@ class Gate:
         return self.enabled if self._companion is None else self._companion
 
     def set_companion(self, on):
-        with self._db_lock:
-            if self.db is not None:
-                with self.db:
-                    self.db.execute("INSERT OR REPLACE INTO proactive_settings (key, value) VALUES ('companion_mode', ?)",
-                                    ("true" if on else "false",))
-            self._companion = on
+        self._set(companion_mode="true" if on else "false")
+        self._companion = on
         if on:
             self.wake("companion_on")
 
     @property
-    def quiet_settings(self):
-        """(quiet hours on, their ranges) as stored, else off with [[1320, 480]] (22:00-08:00)."""
-        return self._quiet
-
-    @property
     def quiet(self):
-        """The ranges that hold lines now: the stored ones while quiet hours are on, else []."""
+        """The ranges that hold lines now."""
         on, ranges = self.quiet_settings
         return ranges if on else []
 
     def set_quiet(self, on, ranges):
-        with self._db_lock:
-            if self.db is not None:
-                with self.db:
-                    self.db.executemany("INSERT OR REPLACE INTO proactive_settings (key, value) VALUES (?, ?)",
-                                        [("quiet_enabled", "true" if on else "false"),
-                                         ("quiet_minute_ranges", json.dumps(ranges))])
-            self._quiet = (on, ranges)
+        self._set(quiet_enabled="true" if on else "false", quiet_minute_ranges=json.dumps(ranges))
+        self.quiet_settings = on, ranges
         self.refresh()
 
     def set_interaction(self, enabled, interaction):
-        """Proactive speech and the interaction preset, as the constructor takes them."""
         with self._settings_lock:
             self.interaction = interaction
         self.enabled = enabled and interaction.proactive_speech
         self.wake("subject_changes")  # a lower bar may now admit what it refused
 
     def set_muted(self, categories):
-        """The categories whose P2 and lower lines are refused from now on, replacing the ones before."""
         muted = frozenset(categories)
-        with self._db_lock:
-            if self.db is not None:
-                with self.db:
-                    self.db.execute("DELETE FROM gate_mute")
-                    self.db.executemany("INSERT INTO gate_mute (kind) VALUES (?)", [(kind,) for kind in sorted(muted)])
-            self.muted = muted
+        self._store(("DELETE FROM gate_mute", [()]),
+                    ("INSERT INTO gate_mute (kind) VALUES (?)", [(kind,) for kind in sorted(muted)]))
+        self.muted = muted
         self.wake("unmuted")
 
     def bar(self, category):
-        """The value a P2 candidate of category must reach: the preset's, raised by 少说点."""
+        """The value a P2 candidate of category must reach."""
         return min(1.0, self.interaction.threshold + self._raised.get(category, 0.0))
 
     def admit(self, category, level, now=None, key=None, commit=True, subject=None, value=1.0, retry=None):
-        """Return (True, None) and count it, or (False, reason) and count only the refusal (non-P0).
-        subject: what the line is about (hashable), which once voiced is not said again before the user's next
-        turn; None: no novelty rule. value: how much the line matters now, 0-1, against bar(category) for P2 and
-        lower. key: groups this decision with the events of what it is for, and names the line for voiced() and
-        feedback(); None gives it its own. commit False: an admitted line is counted, and its subject taken, later
-        by commit() and voiced(). A refused candidate is held until the event WAITS_FOR names; retry() then runs
-        once, through spawn."""
+        """(True, None), or (False, reason) with retry held; commit False: commit() and voiced() count it."""
         now = now or datetime.datetime.now()
         key = key or secrets.token_hex(8)
         with self._settings_lock:
-            reason = None if level == "P0" else self._settled_reason(category, now, level, subject, value)
-            if reason is None and level != "P0":
-                self._remember(category, subject, key)
-                if commit:
-                    self._commit_locked(now)
-                    self._take(key)
+            reason = None if level == "P0" else self.check(category, now, level, subject, value)
             if reason is not None:
                 self._hold(category, subject, reason, retry)
-                if self._day != now.date():
-                    self._day, self._count, self._blocked = now.date(), 0, 0
-                self._blocked += 1
-                self._save()
+                self._tally(now, blocked=1)
+            elif level != "P0":
+                _put(self._lines, key, (category, subject))
+                self._waiting.pop((category, subject), None)
+                if commit:
+                    self.commit(now)
+                    self.voiced(key)
         self.report(category, level, reason, key)
         return reason is None, reason
 
     def refuse(self, category, level, reason, key=None, subject=None, retry=None):
-        """A candidate its source refused for a reason the gate does not read (busy, cannot_interrupt): held and
-        recorded as admit() holds and records its own refusals; counts nothing. An admission of key is undone."""
+        """A candidate its source refused; an admission of key is undone."""
         with self._settings_lock:
             taken = self._lines.pop(key, None) if key is not None else None
             if taken is not None and self._said.get(taken) == key:
@@ -196,7 +177,7 @@ class Gate:
         self.report(category, level, reason, key)
 
     def report(self, category, level, reason, key=None):
-        """Records a decision on a line of category, refused for reason or (None) admitted; counts nothing."""
+        """Records a decision on a line, refused for reason or (None) admitted; counts nothing."""
         if self.on_decision is not None:
             attrs = {"kind": category, "level": level, "speak": reason is None, "reason": reason}
             if reason in WAITS_FOR:
@@ -204,24 +185,24 @@ class Gate:
             self.on_decision("gate.decided", attrs, key or secrets.token_hex(8))
 
     def commit(self, now=None):
-        """Add a voiced non-P0 line to the day's count."""
-        now = now or datetime.datetime.now()
+        """Adds a voiced non-P0 line to the day's count."""
         with self._settings_lock:
-            self._commit_locked(now)
+            self._tally(now or datetime.datetime.now(), count=1)
 
     def voiced(self, key):
-        """The line or thought admitted as key was voiced or shown: its subject is said until the user's next turn."""
+        """The line admitted as key was voiced: its subject is said until the user's next turn."""
         with self._settings_lock:
-            self._take(key)
+            line = self._lines.get(key)
+            if line is not None and line[1] is not None:
+                _put(self._said, line, key)
 
     def waiting(self, category, subject):
-        """The event a refused candidate on subject waits for, or None; its source does not offer it again before."""
+        """The event a refused candidate on subject waits for, or None."""
         with self._settings_lock:
             held = self._waiting.get((category, subject))
         return held and held[0]
 
     def wake(self, event):
-        """event happened: the candidates waiting for it are let go and their retries run."""
         with self._settings_lock:
             woken = [key for key, (waits, _) in self._waiting.items() if waits == event]
             retries = [self._waiting.pop(key)[1] for key in woken]
@@ -230,8 +211,7 @@ class Gate:
                 self.spawn(retry)
 
     def refresh(self, speaking=None, now=None):
-        """Facts no setter reports, read on the caller's beat: quiet hours ended, and (speaking False after a beat
-        that was told True) her speech ended."""
+        """Facts no setter reports: quiet hours ended, and her speech ended."""
         if not self._in_quiet_hours(now or datetime.datetime.now()):
             self.wake("quiet_hours_end")
         if speaking is not None:
@@ -240,134 +220,85 @@ class Gate:
                 self.wake("speech_ends")
 
     def seen_speaking(self):
-        """A source saw her mouth busy between two beats: the next refresh(speaking=False) is the end of that speech."""
+        """Her mouth was busy between two beats: the next refresh(speaking=False) ends that speech."""
         self._speaking = True
 
     def user_turn(self):
-        """The user spoke to her: what was said before may be said again."""
         with self._settings_lock:
             self._said.clear()
         self.wake("user_turn")
 
     def reset(self):
-        """POST /reset: no subject counts as said and no line admitted before is known."""
         with self._settings_lock:
             self._said.clear()
             self._lines.clear()
 
     def feedback(self, key, value):
-        """The user's answer to the admitted line or thought key: dismissed, dont_disturb and less dismiss its
-        subject; less raises its category's bar by LESS_STEP and useful lowers it again."""
+        """The user's answer to the admitted line key."""
         with self._settings_lock:
             line = self._lines.get(key)
             if line is None:
                 return
             category, subject = line
             if value in ("dismissed", "dont_disturb", "less") and subject is not None:
-                self._dismissed[line] = True
-                while len(self._dismissed) > KEPT:
-                    self._dismissed.popitem(last=False)
+                _put(self._dismissed, line, True)
             if value in ("less", "useful"):
                 raised = self._raised.get(category, 0.0) + (LESS_STEP if value == "less" else -LESS_STEP)
                 self._raised[category] = raised = round(min(1.0, max(0.0, raised)), 6)
-                with self._db_lock:
-                    if self.db is not None:
-                        with self.db:
-                            self.db.execute("INSERT OR REPLACE INTO proactive_settings (key, value) VALUES (?, ?)",
-                                            (f"bar.{category}", repr(raised)))
+                self._set(**{f"bar.{category}": repr(raised)})
         if value == "useful":
             self.wake("subject_changes")
 
     def diag(self, now=None):
-        """GET /diag/state's gate block. waiting: held(); today and blocked_today: the lines counted and refused
-        on now's date."""
         now = now or datetime.datetime.now()
         with self._settings_lock:
             today, count, blocked = self._day == now.date(), self._count, self._blocked
+            waiting = {}  # category -> the events its candidates wait for
+            for (category, _), (event, _) in self._waiting.items():
+                waiting.setdefault(category, []).append(event)
         return {"enabled": self.enabled, "companion_mode": bool(self.companion),
                 "quiet_hours": self.quiet, "quiet_now": self._in_quiet_hours(now),
                 "meeting": self.meeting or self.meeting_manual, "focus": self.focus, "typing": self.typing,
                 "stage": self.stage, "fullscreen": self.fullscreen, "user_speaking": self.user_speaking,
-                "threshold": self.interaction.threshold, "waiting": self.held(),
+                "threshold": self.interaction.threshold, "waiting": waiting,
                 "today": count if today else 0, "blocked_today": blocked if today else 0}
 
-    def held(self):
-        """{category: [the events its waiting candidates wait for]}."""
-        with self._settings_lock:
-            out = {}
-            for (category, _), (waits, _) in self._waiting.items():
-                out.setdefault(category, []).append(waits)
-        return out
-
-    def _remember(self, category, subject, key):
-        self._lines[key] = (category, subject)
-        while len(self._lines) > KEPT:
-            self._lines.popitem(last=False)
-        self._waiting.pop((category, subject), None)
-
-    def _take(self, key):
-        line = self._lines.get(key)
-        if line is not None and line[1] is not None:
-            self._said[line] = key
-            while len(self._said) > KEPT:
-                self._said.popitem(last=False)
-
     def _hold(self, category, subject, reason, retry):
-        """A candidate refused for what it is (said, dismissed, low_value) or while she is hidden is not retried: its
-        source offers it again, if it still comes up, once the event lets it go."""
-        self._waiting.pop((category, subject), None)
-        self._waiting[(category, subject)] = (WAITS_FOR.get(reason, "subject_changes"),
-                                              None if reason in NOT_RETRIED else retry)
-        while len(self._waiting) > KEPT:
-            self._waiting.popitem(last=False)
+        _put(self._waiting, (category, subject), (WAITS_FOR.get(reason, "subject_changes"),
+                                                  None if reason in NOT_RETRIED else retry))
 
-    def _commit_locked(self, now):
+    def _tally(self, now, count=0, blocked=0):
+        """Counts the day's lines and refusals; the store keeps 7 days of them."""
         if self._day != now.date():
             self._day, self._count, self._blocked = now.date(), 0, 0
-        self._count += 1
-        self._save()
-
-    def _save(self):
-        """Writes self._day's row and drops the rows of days before the 7 that end on it."""
-        if self.db is None:
-            return
-        with self._db_lock, self.db:
-            self.db.execute("INSERT OR REPLACE INTO gate_day (day, count, blocked) VALUES (?, ?, ?)",
-                            (self._day.isoformat(), self._count, self._blocked))
-            self.db.execute("DELETE FROM gate_day WHERE day < ?",
-                            ((self._day - datetime.timedelta(days=6)).isoformat(),))
+        self._count, self._blocked = self._count + count, self._blocked + blocked
+        self._store(("INSERT OR REPLACE INTO gate_day (day, count, blocked) VALUES (?, ?, ?)",
+                     [(self._day.isoformat(), self._count, self._blocked)]),
+                    ("DELETE FROM gate_day WHERE day < ?", [((self._day - datetime.timedelta(days=6)).isoformat(),)]))
 
     def check(self, category, now=None, level=None, subject=None, value=1.0):
-        """The reason a non-P0 admit at level would give now, or None; counts, holds and reports nothing."""
+        """The reason a non-P0 admit would give now, or None; changes nothing."""
         with self._settings_lock:
-            return self._settled_reason(category, now or datetime.datetime.now(), level, subject, value)
+            if not self.enabled:
+                return "disabled"
+            if category in self.COMPANION and not self.companion:
+                return "companion_off"
+            if category in self.muted and level != "P1":
+                return "muted"
+            reason = self.user_reason(level)
+            if reason is not None:
+                return reason
+            if self._in_quiet_hours(now or datetime.datetime.now()):
+                return "quiet_hours"
+            return self.own_reason(category, level, subject, value)
 
     def _in_quiet_hours(self, now):
         minute = now.hour * 60 + now.minute
         return any((start <= minute or minute < end) if start > end else start <= minute < end
                    for start, end in self.quiet)
 
-    def _settled_reason(self, category, now, level, subject, value):
-        if not self.enabled:
-            return "disabled"
-        if category in self.COMPANION and not self.companion:
-            return "companion_off"
-        if category in self.muted and level != "P1":
-            return "muted"
-        reason = self._user_reason(level)
-        if reason is not None:
-            return reason
-        if self._in_quiet_hours(now):
-            return "quiet_hours"
-        return self._own_reason(category, level, subject, value)
-
     def user_reason(self, level=None):
-        """The reason a non-P0 candidate at level is refused for what the user is doing or where she stands (meeting,
-        stage, focus, speaking, typing, fullscreen), or None; counts, holds and reports nothing."""
-        with self._settings_lock:
-            return self._user_reason(level)
-
-    def _user_reason(self, level):
+        """The reason for what the user is doing or where she stands, or None."""
         if self.meeting or self.meeting_manual:
             return "meeting"
         if self.stage in ("offstage", "quiet"):
@@ -383,15 +314,10 @@ class Gate:
         return None
 
     def own_reason(self, category, level=None, subject=None, value=1.0):
-        """The reason a non-P0 candidate is refused for what it is (dismissed, said, low_value), whatever the user
-        is doing, or None; counts, holds and reports nothing."""
-        with self._settings_lock:
-            return self._own_reason(category, level, subject, value)
-
-    def _own_reason(self, category, level, subject, value):
-        if subject is not None and (category, subject) in self._dismissed:
+        """The reason for what the candidate is (dismissed, said, low_value), or None."""
+        if (category, subject) in self._dismissed:
             return "dismissed"
-        if subject is not None and (category, subject) in self._said:
+        if (category, subject) in self._said:
             return "said"
         if level != "P1":
             if category == "comment" and self.state_scale is not None:

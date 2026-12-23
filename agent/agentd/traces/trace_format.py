@@ -170,7 +170,7 @@ KINDS = {
     "signal.changed": {"source": _enum(*SIGNAL_SOURCES), "key": _str, "value": _signal_value,
                        "revision": lambda v: v is None or _int(v)},
     "stage.changed": {"from": _enum(*STAGES), "to": _enum(*STAGES), "revision": _int},
-    # the Director's level (director.LEVELS) changed; from is null at the first poll
+    # the Director's level (Director._level) changed; from is null at the first poll
     "director.level": {"from": _opt_str, "to": _str, "reason": _str},
     # a proactive line's glance at the focus window (daemon/turns.py _glance); yaw: her body's, null when not computed
     "glance": {"phase": _enum("start", "over", "skipped"), "window_id": lambda v: v is None or _int(v),

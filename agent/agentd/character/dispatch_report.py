@@ -7,7 +7,7 @@ REPORTED = ("dispatch_done", "dispatch_review", "dispatch_failed")
 
 
 def build(task: dict, announcement: dict, user: str) -> tuple[str, str, dict]:
-    """Return the read-only report instruction, observed material and feed reason; user: the card's user_title."""
+    """(instruction, observed material, feed reason); user: the card's user_title."""
     result = {"dispatch_done": "verified", "dispatch_review": "waiting for their confirmation",
               "dispatch_failed": "failed"}[announcement['kind']]
     instruction = cue("dispatch_report",
@@ -24,7 +24,7 @@ def build(task: dict, announcement: dict, user: str) -> tuple[str, str, dict]:
 
 
 def build_job(job: dict, handoff: str | None, delivery: dict, user: str) -> tuple[str, str, dict]:
-    """The same for a background job she handed off in a conversation; handoff: what she said then, if known."""
+    """The same for a background job she handed off; handoff: what she said then, if known."""
     result = {'succeeded': 'verified', 'needs_review': 'waiting for their confirmation', 'failed': 'failed'}[job['state']]
     instruction = cue("job_report",
                       f"The work you handed to the background earlier for {user} is done; result: {result}. Their "

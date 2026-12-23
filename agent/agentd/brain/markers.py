@@ -1,12 +1,10 @@
-"""Streaming parser for inline [intent:x] / [emotion:x] / [point:...] / [motion:text|seconds] markers; only whitelisted values pass (C3).
-A motion marker may hold up to MOTION_PARTS motions done in a row: [motion:text|seconds > text|seconds].
-A Markdown link [label](target) passes as its label."""
+"""Streaming parser for inline [intent:x] / [emotion:x] / [point:...] / [motion:text|seconds > ...] markers (C3)."""
 import re
 
 # C1 intent enum.
 INTENTS = {"none", "idle", "listen", "think", "greet", "acknowledge", "explain",
            "offer", "uncertain", "reassure", "celebrate", "apologize"}
-# The feeling of a line, shared with the renderer's face.
+# shared with the renderer's face
 EMOTIONS = {"happy", "sad", "angry", "surprised", "afraid", "shy", "worried", "puzzled", "serious", "confident",
             "sulky", "disdain", "hurt", "sleepy", "calm"}
 # Longest bracket run treated as a possible marker; longer ones are plain text.
@@ -22,13 +20,13 @@ _ELEMENT = re.compile(r"^#(\d{1,4})$")  # a line number of the window's control 
 _WINDOW = re.compile(r"^[A-Za-z0-9_-]+$")
 _MOTION = re.compile(r"^([ -~]{3,160})\|(\d+(?:\.\d+)?)$")  # printable ASCII text, then seconds
 MOTION_SECONDS = (1, 6)
-# Inline sounds: a voice that makes them reads each as that sound; nobody reads them. Other bracketed text is text.
+# a voice that makes them reads each as that sound; nobody reads them
 SOUNDS = ("[笑]", "[叹气]", "[咳嗽]", "[清嗓子]", "(laugh)", "(sigh)", "(cough)", "(clears throat)")
 SOUND = re.compile("|".join(map(re.escape, SOUNDS)))
 
 
 def _target_end(after):
-    """Index of the ")" closing the "(" that after starts with, past nested pairs and backslash escapes; -1 while open."""
+    """Index of the ")" closing the "(" that after starts with, past nested pairs and escapes; -1 while open."""
     depth, at = 0, 0
     while at < len(after):
         if after[at] == "\\":
@@ -50,8 +48,7 @@ def unsounded(text):
 
 
 class Unsounded:
-    """feed(text) / close() -> the text fed so far without its inline sounds, as the user reads it; one inside `code`
-    or a ``` block stays. A tail that may still become a sound or a longer run of backticks waits for the next piece."""
+    """feed(text) / close() -> the text so far without its inline sounds, as the user reads it."""
 
     def __init__(self):
         self._held = ""
@@ -89,17 +86,14 @@ class Unsounded:
 
 
 class MarkerStream:
-    """feed(chunk) / close() -> (text, intents, points, emotions); markers are removed from the text.
-    motions: the [(prompt, seconds)] of each valid motion marker fed so far, in order.
-    dropped: {kind, reason} of each control marker dropped so far, in order; reason is unknown, invalid or cut_off.
-    elements: (offset in all the text returned so far, element id) of each [point:#n] marker, in order."""
+    """feed(chunk) / close() -> (text without markers, intents, points, emotions)."""
 
     def __init__(self):
         self._pending = ""
         self._returned = 0  # characters of text returned so far
-        self.motions = []
-        self.dropped = []
-        self.elements = []
+        self.motions = []  # the [(prompt, seconds)] of each valid motion marker, in order
+        self.dropped = []  # {kind, reason: unknown, invalid or cut_off} of each marker dropped, in order
+        self.elements = []  # (offset in all the text returned, element id) of each [point:#n], in order
 
     def feed(self, chunk):
         out = self._feed(chunk)
@@ -149,8 +143,7 @@ class MarkerStream:
 
     def close(self):
         text, self._pending = self._pending, ""
-        # A control marker the stream cut off, in its name too, is never shown or voiced; other unclosed brackets are
-        # her text.
+        # a control marker the stream cut off, in its name too, is never shown or voiced
         cut = _CUT.match(text)
         kind = cut.group(1) if cut else next((k for k in _KINDS if len(text) > 1 and f"[{k}:".startswith(text)), None)
         if kind:

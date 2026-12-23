@@ -27,7 +27,6 @@ _COURTESY = re.compile(r"(?:吧|\bplease|ください)$", re.IGNORECASE)
 
 
 def _strip_end(text):
-    """text without its trailing whitespace and ending punctuation."""
     end = len(text)
     while end and (text[end - 1].isspace() or text[end - 1] in _ENDS):
         end -= 1

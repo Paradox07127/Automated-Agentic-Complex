@@ -1,7 +1,4 @@
-"""Closed interaction presets: background model cadence, speech gate and autonomous motion only.
-
-Direct requests, local reflexes, stop/drag handling, output token limits and model selection do not change.
-"""
+"""Interaction presets: background model cadence, speech gate and autonomous motion only."""
 from dataclasses import asdict, dataclass
 from types import MappingProxyType
 

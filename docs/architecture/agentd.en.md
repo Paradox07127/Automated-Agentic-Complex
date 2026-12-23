@@ -269,7 +269,7 @@ Her body's motions come from the chooser (idle layer, small motions, transitions
 - When she starts to speak, a one-shot that plays finishes before her base pose changes; speech gestures play on the overlay as before.
 - While she sits, holds a window edge or makes a short walk, a reply's whole-body motion does not play, and that turn's prompt does not ask the model for `[motion:]`.
 - Whether her body can be used follows the renderer's `body_state`: while its `blocks` have `body_locked:give_way`, every proposal that needs her body is refused `give_way`; the chooser frames her bust while `blocks` have `framing_fixed`, else (also without a `body_state`) full; while she turns in place (holder `turn`) the chooser's clips go out as usual.
-- The renderer's `unsupported` answers, whether she speaks and whether she gives way are each judged once, in Spatial; the Director asks through `BodyPort`.
+- The renderer's `unsupported` answers, whether she speaks and whether she gives way are each judged once, in Spatial; the Director asks it.
 
 ## Consent and lifecycle
 

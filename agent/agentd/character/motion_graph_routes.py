@@ -1,6 +1,4 @@
-"""GET /characters/<id>/motion-graph: the installed pack's animation/motion-graph.json plus the package's key_text and
-chains_edited.
-GET /characters/<id>/motion-groups: an installed character's proposed pool members (motion.groups.propose)."""
+"""GET /characters/<id>/motion-graph and /motion-groups."""
 from character_library import PackageError, read_json
 from motion.chooser import Pack
 from motion.groups import propose
@@ -26,15 +24,14 @@ def route(h, method, path):
 
 
 def _graph(h, package):
-    """package's motion graph document; None once the 404 (none, or a text-only package) or 409 (it cannot be read)
-    reply is written."""
+    """package's motion graph document; None once a 404 or 409 is written."""
     graph = package.root / "animation" / "motion-graph.json" if package.native_entry is not None else None
     if graph is None or not graph.is_file():
         h.json(404, {"error": "motion_graph_missing"})
         return None
     try:
         return read_json(graph)
-    except PackageError as error:  # an installed file cannot be read
+    except PackageError as error:
         h.json(409, {"error": str(error)})
         return None
 

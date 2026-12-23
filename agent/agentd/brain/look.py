@@ -75,7 +75,6 @@ def preview(server, body):
 
 
 def check(value):
-    """validate_output of a look run."""
     text, actions = value.get("text"), value.get("actions")
     if not isinstance(text, str) or not text.strip() or len(text) > REPLY_MAX:
         raise ValueError("invalid_look_text")
@@ -85,7 +84,7 @@ def check(value):
 
 
 def ask(semantic, egress, body):
-    """(status, reply) of POST /say/look: one 'look' run over what the user kept, masked again here."""
+    """(status, reply) of POST /say/look: what the user kept is masked again here."""
     items = body["items"]
     if not body["code"] or len({i["id"] for i in items}) != len(items):
         return 400, {"error": "invalid_request"}

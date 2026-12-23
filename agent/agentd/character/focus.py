@@ -1,5 +1,4 @@
-"""The focus session the user starts (「陪我专注 25 分钟」): while it runs the gate lets only P0 and P1 through and she
-works; at its end she suggests a break with a recap of counts only. A restart inside its window keeps it."""
+"""The focus session the user starts (「陪我专注 25 分钟」); a restart inside its window keeps it."""
 import contextlib
 import os
 import threading
@@ -11,7 +10,7 @@ from fsutil import atomic_write_json, read_json
 
 MINUTES = range(1, 481)
 COUNTS = ("sessions", "approvals", "reminders")
-# The recap's words by reply language code; "harness" (None) takes the Chinese ones.
+# by reply language code; "harness" (None) takes the Chinese ones
 RECAP = {"zh-Hans": {"sessions": "完成了 {} 个 agent 会话", "approvals": "处理了 {} 张审批", "reminders": "送达了 {} 条提醒",
                      "app": "{} {} 分钟", "and": "，", "then": "；", "apps": "、", "done": "：{}",
                      "line": "这次专注了 {ran} 分钟{done}。休息 5 分钟？",
@@ -38,8 +37,7 @@ UNSHOWN = {"media", "video", "game"}  # the recap names no leisure minutes: no g
 
 class Focus:
     def __init__(self, path=None, clock=time.time, language=lambda: None):
-        """path: the state dir's file the running session is kept in; None keeps it in memory only.
-        language() -> the reply language code the recap is written in, None under "harness"."""
+        """path: where the running session is kept, None for memory only; language() -> the recap's language code."""
         self.path, self.clock, self.language = path, clock, language
         self.lock = threading.Lock()
         self.session = None  # {start, end, minutes, started_by, counts, categories: {category: seconds}}
@@ -49,8 +47,7 @@ class Focus:
         self._settle()
 
     def _settle(self):
-        """Reads the file while it is yet to be read: a session still in its window runs on; one past reading moves
-        to the first free name of focus.json.unreadable, -2, -3 …"""
+        """Reads the file until it could be opened; damaged content moves to a free name beside it."""
         if not self._unread:
             return
         with self.lock:
@@ -95,14 +92,9 @@ class Focus:
             return self.public()
 
     def stop(self):
-        """Ends the session now: the ended session with end set to now, or None when none runs."""
+        """The session ended now, or None when none runs."""
         with self.lock:
             return self._end(self.clock())
-
-    def reset(self):
-        """POST /reset: the running session ends without a recap and its file goes."""
-        with self.lock:
-            self._end(self.clock())
 
     def due(self):
         """The ended session once its time is up, else None."""
@@ -119,7 +111,7 @@ class Focus:
                 self._save()
 
     def beat(self, category, ts, active):
-        """A heartbeat taken while observation is on: the time since the last active one goes to that one's category."""
+        """The time since the last active heartbeat goes to that one's category."""
         with self.lock:
             if self.session is None:
                 return
@@ -132,20 +124,17 @@ class Focus:
                     self._save()
 
     def public(self):
-        """GET /focus: {started_at, until, minutes, started_by}, or None."""
         self._settle()
         session = self.session
         return None if session is None else {"started_at": session["start"], "until": session["end"],
                                              "minutes": session["minutes"], "started_by": session["started_by"]}
 
     def presence(self):
-        """/desktop/presence: {until, minutes}, or None."""
         self._settle()
         session = self.session
         return None if session is None else {"until": session["end"], "minutes": session["minutes"]}
 
     def recap(self, session):
-        """focus_done's headline: how long it ran, what got done and app-category minutes, then a break."""
         words = localized(RECAP, self.language())
         parts = [words[kind].format(session["counts"][kind]) for kind in COUNTS if session["counts"][kind]]
         minutes = sorted(((round(s / 60), c) for c, s in session["categories"].items() if c not in UNSHOWN),
