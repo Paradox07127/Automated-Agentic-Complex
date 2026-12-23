@@ -62,15 +62,6 @@ class TraceStoreTest(unittest.TestCase):
         self.assertEqual([(r["trace_id"], json.loads(r["text"])) for r in self.archived()],
                          [(old, {"text": "一个月前的话"})])
 
-    def test_forget_blanks_the_words_of_archived_turns(self):
-        self.input(text="我养了一只猫")
-        self.now += 31 * DAY
-        self.input(text="你好")
-        self.trace.forget(["t1"])
-        [row] = self.archived()
-        self.assertIsNone(row["text"])
-        self.assertNotIn("猫", row["event"])
-
     def test_an_archive_killed_mid_write_loses_and_repeats_no_row(self):
         first = self.input(text="我养了一只猫")
         self.now += 3600

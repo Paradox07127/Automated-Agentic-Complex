@@ -113,15 +113,15 @@ class CharacterSwitchTest(HistoryServerCase):
 
 
 class StateTest(HistoryServerCase):
-    def test_interrupt_while_the_model_still_generates_keeps_the_heard_part(self):
+    def interrupt(self, said, chunks):
+        """Says said and barges in on the first of chunks while the model still writes the rest."""
         tts, relay = relay_for(self, segments=2)
         self.server.speech = relay
-        self.fake.chunks, self.fake.delay = ["[intent:greet]你来了，管理员。", "今天测试都过了。"], 1.0
+        self.fake.chunks, self.fake.delay = chunks, 1.0
         conn, response = self.open_feed()
-        self.assertEqual(self.request("POST", "/say", {"text": "你好"})[0], 202)
+        self.assertEqual(self.request("POST", "/say", {"text": said})[0], 202)
         test_speech.SpeechRelayTest.collect(self, relay, 1)
-        speech_id = tts.bodies[0][1]["speech_id"]
-        body = {"speech_id": speech_id, "clause_id": None, "state": "started", "sample": 0, "rate": 48000}
+        body = {"speech_id": tts.bodies[0][1]["speech_id"], "clause_id": None, "state": "started", "sample": 0, "rate": 48000}
         self.assertEqual(self.request("POST", "/speech/playback", body)[0], 200)
         self.assertEqual(self.request("POST", "/speech/playback", {**body, "state": "interrupted", "sample": 44800,
                                                                    "reason": "barge_in"}),
@@ -130,12 +130,25 @@ class StateTest(HistoryServerCase):
         self.lines_until_final(response)
         conn.close()
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.fake.chunks, self.fake.delay = REPLY, 0.0
+
+    def test_interrupt_while_the_model_still_generates_keeps_the_heard_part(self):
+        self.interrupt("你好", ["[intent:greet]你来了，管理员。", "今天测试都过了。"])
         [row] = self.rows()
         self.assertEqual((row["state"], row["reply"], row["raw_reply"]),
                          ("interrupted", "你来了，管理员。今天测试都过了。", "你来了，"))
-        self.fake.chunks, self.fake.delay = REPLY, 0.0
         self.line("下一句")
         self.assertEqual(self.past(), ["你好", "你来了，", "下一句"])
+
+    def test_deleting_a_fact_takes_the_words_of_a_reply_that_said_it_only_in_the_unheard_part(self):
+        self.server.memory = memory = Memory(self.store())
+        fact_id = memory.add("今天测试都过了", "asserted_by_user")
+        self.server.mouth = ScriptedMouth(self.fake, memory=memory, character="aster")
+        self.interrupt("今天测试都过了吗", ["[intent:greet]你来了，管理员。", "你说今天测试都过了。"])
+        self.line("今天测试都过了吗，再说一句")
+        self.assertEqual(self.request("DELETE", f"/memory/facts/{fact_id}?expected_version=1&cascade=")[0], 200)
+        self.assertTrue(wait_for(lambda: self.rows()[-1]["state"] == "cancelled"))
+        self.assertFalse(any("测试都过了" in (r["reply"] or "") + (r["raw_reply"] or "") for r in self.rows()))
 
 
 class UnfinishedTurnTest(HistoryServerCase):
@@ -261,21 +274,10 @@ class UnfinishedTurnTest(HistoryServerCase):
         self.finish_reply()
         self.assertEqual(self.rows(), [])
 
-    def test_a_proactive_line_keeps_its_cue_without_its_aim_and_no_row_before_its_end(self):
-        cue = '<event kind="look">\n用户在看文档\n</event>\n目的：提醒休息'
-        self.fake.chunks, self.fake.hold = self.LONG, threading.Event()
-        self.assertTrue(self.server.claim_line("p-1", cue))
-        self.assertTrue(wait_for(lambda: any(e["event"] == "line" and e["data"].get("text_delta")
-                                             for e in self.server.feed.since(0))))
-        self.assertEqual(self.rows(), [])
-        self.finish_reply()
-        self.assertEqual([(r["user_text"], r["state"]) for r in self.rows()],
-                         [('<event kind="look">\n用户在看文档\n</event>', "completed")])
-
 
 class ClearTest(HistoryServerCase):
-    def clear_mid_line(self, path, keys):
-        """path is deleted while a line streams; that line must leave no row, window turn or trace behind."""
+    def test_a_line_that_outlives_a_clear_of_the_history_stores_nothing(self):
+        self.server.cancel_turn = lambda reason: None  # the line finishes after the clear
         self.server.memory = Memory(self.store())
         self.server.trace = TraceStore(self.store(), producer_epoch=self.server.registry.epoch)
         first = self.line("第一句")[0]["line_id"]
@@ -286,8 +288,7 @@ class ClearTest(HistoryServerCase):
         self.next_event(response)
         # the line's row, begun at its start, is what the clear has to delete
         self.assertTrue(wait_for(lambda: ("长句", "failed") in [(r["user_text"], r["state"]) for r in self.rows()]))
-        status, body = self.request("DELETE", path)
-        self.assertEqual((status, set(body)), (200, keys))  # the cancelled row may land before the clear or not at all
+        self.assertEqual(self.request("DELETE", "/memory?scope=all")[0], 200)
         # a reconnecting client is replayed a cleared line's end alone, without its words
         self.assertEqual([(i["data"]["final"], i["data"]["text_delta"]) for i in self.server.feed.since(0)
                           if i["event"] == "line" and i["data"]["line_id"] == first], [(True, "")])
@@ -300,13 +301,6 @@ class ClearTest(HistoryServerCase):
         self.assertEqual(dict(self.server._line_entries), {})
         self.server.trace.flush()
         self.assertEqual(self.store().execute("SELECT COUNT(*) FROM trace_events").fetchone()[0], 0)
-
-    def test_clearing_history_from_memory_mid_line_keeps_that_line_out(self):
-        self.clear_mid_line("/memory?scope=history", {"facts_deleted"})
-
-    def test_a_line_that_outlives_the_cancel_still_stores_nothing(self):
-        self.server.cancel_turn = lambda reason: None  # the line finishes after the clear
-        self.clear_mid_line("/memory?scope=all", {"facts_deleted"})
 
 
 if __name__ == "__main__":

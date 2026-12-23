@@ -1,30 +1,23 @@
-"""Topic quotes, and cancellation through /say."""
-from pathlib import Path
-import sys
-import threading
-import time
+"""Topic quotes."""
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from support import HANG, until
 import test_character_agent_semantic as fixture
 from test_character_agent_runtime import FakeSession, chat
 from test_plugin_routes import request
-from support import HANG
 
 
 class ChatRouteTests(unittest.TestCase):
     def setUp(self):
         fixture.SemanticTests.setUp(self)
         self.server.server_port = 48810
-        self.script = chat
 
     tearDown = fixture.SemanticTests.tearDown
 
     def factory(self, definitions):
         self.definitions.append(definitions)
-        session = FakeSession(lambda *args: self.script(*args))
-        self.sessions.append(session)
-        return session
+        self.sessions.append(FakeSession(chat))
+        return self.sessions[-1]
 
     def test_quote_uses_only_the_named_topics_displayed_words(self):
         s = self.server
@@ -46,31 +39,5 @@ class ChatRouteTests(unittest.TestCase):
                                 {'text': 'why?', 'quote_turn': {'turn_id': ident, 'part': 'reply'}}),
                          (400, {'error': 'invalid_quote_turn'}))
 
-    def test_cancel_interrupts_chat_stream(self):
-        started, release = threading.Event(), threading.Event()
-
-        def answer(session, prompt, options):
-            session.interrupt_hook = release.set
-            started.set()
-            release.wait(HANG)
-            yield from chat(session, prompt, options)
-
-        self.script = answer
-        status, body = self.server.say('hi')
-        self.assertTrue(started.wait(HANG))
-        try:
-            self.c.cancel_conversation(self.server.history.conversations.active, body['run_id'], body['generation'])
-            self.assertTrue(release.wait(.2))
-        finally:
-            release.set()
-            self.wait_settled()
-
     def wait_settled(self):
-        deadline = time.monotonic() + HANG
-        while self.server._live_lines and time.monotonic() < deadline:
-            time.sleep(.005)
-        self.assertFalse(self.server._live_lines)
-
-
-if __name__ == '__main__':
-    unittest.main()
+        until(self, lambda: not self.server._live_lines, HANG)

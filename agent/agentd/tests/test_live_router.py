@@ -50,39 +50,27 @@ class FakeSocket:
         self._events.put(None)
 
 
-def done(*calls, status="completed", input_tokens=10, output_tokens=2):
-    """response.done with one `route` function call per argument string."""
+def done(arguments):
+    """response.done with a `route` function call."""
     return {"type": "response.done", "response": {
-        "status": status, "output": [{"type": "function_call", "name": "route", "arguments": a} for a in calls],
-        "usage": {"input_tokens": input_tokens, "output_tokens": output_tokens,
-                  "input_token_details": {"cached_tokens": 4}}}}
+        "status": "completed", "output": [{"type": "function_call", "name": "route", "arguments": arguments}],
+        "usage": {"input_tokens": 10, "output_tokens": 2, "input_token_details": {"cached_tokens": 4}}}}
 
 
 class RouterTest(unittest.TestCase):
-    def router(self, *replies):
-        """A Router whose n-th connection answers with replies[n] (or the last one)."""
-        self.sockets, self.models = [], []
-
-        def connect(key, model):
-            self.models.append(model)
-            self.sockets.append(FakeSocket(replies[min(len(self.sockets), len(replies) - 1)]))
-            return self.sockets[-1]
-
-        made = router.Router("key", connect=connect)
-        self.addCleanup(made.close)
-        return made
-
     def test_an_error_or_timeout_is_no_answer_and_the_next_call_reconnects(self):
         right = lambda event: [done('{"route": "ask", "view": false}')]
         for broken in (lambda event: [{"type": "error", "error": {"code": "server_error"}}], lambda event: []):
             with self.subTest(broken=broken):
-                made = self.router(broken, right)
+                sockets = [FakeSocket(broken), FakeSocket(right)]
+                opened = iter(sockets)
+                made = router.Router("key", connect=lambda key, model: next(opened))
+                self.addCleanup(made.close)
                 started = time.monotonic()
                 self.assertIsNone(made.route("继续", "idle", timeout=.3))
                 self.assertLess(time.monotonic() - started, 1)
-                self.assertTrue(support.wait_for(self.sockets[0].closed.is_set))
+                self.assertTrue(support.wait_for(sockets[0].closed.is_set))
                 self.assertEqual(made.route("现在几点了", "idle"), {"route": "ask", "view": False})
-                self.assertEqual(len(self.sockets), 2)
                 self.assertEqual(made.usage()["router_requests"], 2)
 
     def test_a_connection_ready_only_after_the_budget_sends_no_billable_request(self):
@@ -139,13 +127,7 @@ class SessionRoutingTest(unittest.TestCase):
         s.session = s.live.start()[1]["session_id"]
         if frame:
             s.frame(1)
-        self.steps = []
-        s.live.trace = lambda kind, tid, status, attrs: self.steps.append(attrs)
         return s
-
-    def turn(self, s):
-        self.assertTrue(support.wait_for(lambda: s.live._live.turn is not None), s.events)
-        return s.live._live.turn
 
     def test_a_request_that_forbids_looking_takes_no_view_whatever_the_router_says(self):
         fake = FakeRouter({"route": "ask", "view": True})
@@ -161,9 +143,9 @@ class SessionRoutingTest(unittest.TestCase):
         s = self.stream(fake)
         s.actions = {"1": "Next"}
         s.request("别点，告诉我 Next 在哪", "auto")
-        turn = self.turn(s)
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn is not None), s.events)
         self.assertEqual(len(fake.calls), 1)
-        self.assertNotEqual(turn.mode, "act")
+        self.assertNotEqual(s.live._live.turn.mode, "act")
         s.emit("click", "Next")
         s.done()
         self.assertEqual(s.dispatches, [])

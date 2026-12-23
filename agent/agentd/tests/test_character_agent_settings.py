@@ -1,15 +1,13 @@
 """Runtime choice and credential-source tests; never inspect real account state."""
 from pathlib import Path
-import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from support import assert_private
 from character_agent.services.settings import RuntimeSettings
 from fsutil import atomic_write_text
 from infra.secrets import ModelError
-from support import assert_private
 
 
 class SettingsTests(unittest.TestCase):
@@ -51,5 +49,3 @@ class SettingsTests(unittest.TestCase):
             loaded.save({'model': 'other'})
         self.assertEqual((loaded.error, loaded.snapshot()['model']), (None, 'kept'))
         self.assertEqual(path.read_text(encoding='utf-8'), '{"model": "kept"}')
-
-if __name__ == '__main__': unittest.main()

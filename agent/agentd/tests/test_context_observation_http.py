@@ -137,30 +137,13 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
              for ident in self.RUNS}
         return got,{ident:('','') if ident in taken else ('SAID '+ident,'TITLE '+ident) for ident in self.RUNS}
 
-    def test_deleting_the_last_minutes_takes_back_only_what_was_seen_in_them_and_the_runs_since_that_read_it(self):
-        self.server.episodes=Episodes(self.db,lock=self.server.memory.lock)
-        self.observed();self.stored_runs()
-        self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
-        self.assertEqual(self.left(),self.OLD_OBSERVED)
-        # The last line ended before the span: what it was made from is older than what went.
-        self.assertEqual(*self.runs('recent-reader'))
-
-    def test_clearing_all_observations_takes_back_every_run_that_read_one_or_used_the_scene(self):
-        self.server.episodes=Episodes(self.db,lock=self.server.memory.lock)
-        self.observed();self.stored_runs()
-        self.assertEqual(self.request('DELETE','/attention')[0],200)
-        self.assertEqual(self.left(),self.NOTHING_OBSERVED)
-        self.assertEqual(*self.runs('old-reader','recent-reader','last-line'))
-
-    def test_with_the_features_that_read_them_off_deleting_observations_takes_their_episodes_index_and_reports(self):
+    def test_deleting_observations_takes_their_episodes_index_and_reports_with_the_features_that_read_them_on_or_off(self):
         briefs=self.controller.observation_briefs
-        for case in ('services off','no controller'):
+        for case in ('on','services off','no controller'):
             with self.subTest(case):
-                with self.db:
-                    for table in ('observation_content','observation_frames','observation_analyses','episodes','episodes_fts','observation_briefs'):
-                        self.db.execute('DELETE FROM '+table)
                 self.server.character_agent,self.controller.observation_briefs=self.controller,briefs;self.observed()
-                self.server.episodes=self.controller.observations=self.controller.observation_briefs=None
+                self.server.episodes=Episodes(self.db,lock=self.server.memory.lock)
+                if case!='on':self.server.episodes=self.controller.observations=self.controller.observation_briefs=None
                 if case=='no controller':self.server.character_agent=None
                 self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
                 self.assertEqual(self.left(),self.OLD_OBSERVED)
@@ -187,11 +170,15 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
                 self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
                 self.assertEqual(self.left()['reports'],[('b-old','REPORT old'),('b-recent',None)])
 
-    def test_with_no_character_agent_deleting_observations_takes_back_the_runs_that_read_them(self):
+    def test_deleting_observations_takes_back_the_runs_that_read_them_with_the_character_agent_on_or_off(self):
         self.stored_runs()
         with self.db:
             self.db.execute("INSERT INTO memory_agent_runs VALUES('memory-run','codex','native','birch',?,NULL,'completed','v1','digest','{\"evidence\":\"SEEN\"}',NULL)",(time.time(),))
-        self.server.character_agent,self.server.state_dir=None,self.root
+        self.server.state_dir=self.root
+        # The last line ended before the span: what it was made from is older than what went.
+        self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
+        self.assertEqual(*self.runs('recent-reader'))
+        self.server.character_agent=None
         self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
         self.assertEqual(*self.runs('recent-reader'))
         self.assertEqual(self.db.execute('SELECT detail FROM memory_agent_runs').fetchall(),[(None,)])

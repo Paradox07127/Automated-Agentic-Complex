@@ -1,11 +1,10 @@
 """agentd-error.jsonl: the envelope and its folding, route errors, failed turns, speech failures and missing grants."""
 import json
 import unittest
-import unittest.mock
 
 import support
 from daemon.agentd_server import AgentdServer
-from daemon.error_record import ErrorLog
+from daemon.error_record import ErrorLog, exception_detail
 import test_trace_server
 
 HOOK, UI = "hook-token", support.UI
@@ -15,13 +14,8 @@ def records(lines):
     return [json.loads(line) for line in lines]
 
 
-class ErrorLogTest(unittest.TestCase):
-    def setUp(self):
-        self.lines, self.now = [], 1000.0
-        self.log = ErrorLog(self.lines.append, clock=lambda: self.now)
-
+class ExceptionDetailTest(unittest.TestCase):
     def test_exception_detail_redacts_secrets(self):
-        from daemon.error_record import exception_detail
         try:
             raise RuntimeError("failed with Authorization: Bearer sk-ant-secret12345678901234567890 for user@example.com")
         except RuntimeError as exc:
@@ -85,7 +79,3 @@ class TurnErrorTest(test_trace_server.TraceServerCase):
                           "turn_id": said["line_id"], "trace_id": turn["trace_id"]})
         self.assertNotIn("你好", self.lines[0])
         self.assertNotIn("read timed out", self.lines[0])
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -71,7 +71,3 @@ class DaySummaryTest(unittest.TestCase):
         shown = json.dumps(summary, ensure_ascii=False)
         for secret in ("rm -rf", "secret", "run ", "Bash", "worker"):
             self.assertNotIn(secret, shown)
-
-
-if __name__ == "__main__":
-    unittest.main()

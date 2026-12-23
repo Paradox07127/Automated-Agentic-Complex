@@ -1,17 +1,12 @@
 """A stop takes back the picture its line asked for, wherever the stop lands: no upload after it is accepted."""
 from pathlib import Path
-import sys
 import threading
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from support import wait_for  # noqa: E402
-import test_capture  # noqa: E402
-import test_guide  # noqa: E402
-from daemon.speech_control import CUTS  # noqa: E402
-
-KIND = "stop" if "stop" in CUTS else "client_cancel"
+from support import wait_for
+import test_capture
+import test_guide
 
 
 class LookAfterStopTest(test_guide.GuideTurnTest):
@@ -31,7 +26,7 @@ class LookAfterStopTest(test_guide.GuideTurnTest):
 
         def look(*args, **options):
             status, looked = real(*args, **options)
-            stop = threading.Thread(target=server.cancel_turn, args=(KIND,))
+            stop = threading.Thread(target=server.cancel_turn, args=("stop",))
             stop.start()
             stops.append(stop)
             stop.join(0.05)  # the stop waits for the turn lock the request is made under
@@ -50,7 +45,3 @@ class LookAfterStopTest(test_guide.GuideTurnTest):
 def load_tests(loader, tests, pattern):  # the case here, not the ones GuideTurnTest brings along
     return unittest.TestSuite(LookAfterStopTest(name) for name in loader.getTestCaseNames(LookAfterStopTest)
                               if name not in loader.getTestCaseNames(test_guide.GuideTurnTest))
-
-
-if __name__ == "__main__":
-    unittest.main()

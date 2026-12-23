@@ -2,7 +2,6 @@ import http.client
 import io
 import json
 from pathlib import Path
-import re
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -16,41 +15,11 @@ from route_registry import REGISTRY  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 import daemon.main as agentd_main  # noqa: E402
 from support import serve_in_thread  # noqa: E402
+from test_route_registry import concretise  # noqa: E402
 # Loaded here, not by the first /agent/ request: under gate load that import alone outlasts the 2 s reply timeouts.
 import character_agent.routes.http  # noqa: E402,F401
 
 TOKENS = {"hook_token": "hook-token", "ui_token": "ui-token", "events_token": "events-token"}
-ROUTES = tuple((r.method, r.path, r.tokens) for r in REGISTRY)
-
-
-def route_path(path):
-    if isinstance(path, str):
-        return path
-
-    def sample(parts):
-        value = ""
-        for kind, arg in parts:
-            if kind is re._constants.LITERAL:
-                value += chr(arg)
-            elif kind is re._constants.NOT_LITERAL:
-                value += "a" if arg != ord("a") else "b"
-            elif kind is re._constants.IN:
-                first, item = arg[0]
-                value += chr(item[0] if first is re._constants.RANGE else item) \
-                    if first in (re._constants.RANGE, re._constants.LITERAL) else "1"
-            elif kind is re._constants.SUBPATTERN:
-                value += sample(arg[3])
-            elif kind is re._constants.BRANCH:
-                value += sample(arg[1][0])
-            elif kind is re._constants.MAX_REPEAT:
-                value += sample(arg[2]) * arg[0]
-            elif kind is not re._constants.AT:
-                raise AssertionError(kind)
-        return value
-
-    value = sample(re._parser.parse(path.pattern, path.flags))
-    assert path.fullmatch(value), value
-    return value
 
 
 # Client read bound: catches a server that waits for a body it must not read (it would hang until
@@ -82,8 +51,8 @@ class HttpGuardTest(unittest.TestCase):
         return response.status, json.loads(response.read())
 
     def test_every_table_entry_requires_its_listed_tokens(self):
-        for method, path, allowed in ROUTES:
-            path = route_path(path)
+        for route in REGISTRY:
+            method, path, allowed = route.method, concretise((route.templates or (route.path,))[0]), route.tokens
             if path == "/health":
                 self.assertEqual((method, allowed), ("GET", ()))
                 continue
@@ -91,6 +60,9 @@ class HttpGuardTest(unittest.TestCase):
             for token in (None, *(value for name, value in TOKENS.items() if name not in allowed)):
                 with self.subTest(method=method, path=path, token=token):
                     self.assertEqual(self.request(method, path, token), (401, {"error": "unauthorized"}))
+
+    def test_a_reset_asks_for_a_native_confirmation(self):
+        self.assertEqual([r.ui_class for r in REGISTRY if r.path == "/reset"], ["confirm_native"])
 
     def test_host_must_be_loopback_and_use_the_server_port(self):
         for host in (f"evil.example:{self.port}", f"127.0.0.1:{self.port + 1}", None):

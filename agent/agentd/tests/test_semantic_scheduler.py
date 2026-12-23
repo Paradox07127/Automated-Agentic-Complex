@@ -1,11 +1,8 @@
 """Offline admission, replay, scheduling and private generation regressions."""
 import contextlib
-from pathlib import Path
-import sys
 import time
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import test_character_agent_semantic as fixtures
 from infra.store import open_store
 from models.usage import UsageMeter, HOUR_CAP
@@ -50,10 +47,8 @@ class SemanticAdmissionTests(unittest.TestCase):
         self.reply = {'description':'一个终端窗口'}
         with self.assertRaisesRegex(ValueError,'usage_cap'):
             SemanticVision(self.c.semantic).describe(b'png')
+        self.assertFalse(self.sessions)
         self.assertEqual(SemanticVision(self.c.semantic).describe(b'png',user=True),'一个终端窗口')
         self.assertEqual(self.db.execute("SELECT purpose,outcome,counted FROM semantic_attempts"
                                          " WHERE outcome='usage_cap' OR purpose='user_vision'").fetchall(),
                          [('observation_vision','usage_cap',0),('user_vision','succeeded',0)])
-
-
-if __name__=='__main__': unittest.main()

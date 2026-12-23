@@ -3,28 +3,20 @@ import datetime
 import json
 from pathlib import Path
 import sys
-import tempfile
-import threading
-from types import SimpleNamespace as NS
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_agent.services.worklog import WorkLogService
-from infra.store import open_store
-from models.usage import UsageMeter
 from observation.blacklist import Blacklist
-from personal.worklog import WorkLog
 from support import deny_blacklist
+import test_worklog_l2
+from test_worklog_l2 import Client
 
 T0 = datetime.datetime(2026, 11, 4, 10, 0).timestamp()
 MIN = 60
 
 
-class Observations:
+class Observations(test_worklog_l2.Observations):
     """The part of ObservationService the work log reads: hook frames of the store that pass consent."""
-    def __init__(self, db, lock):
-        self.db, self.lock, self.character = db, lock, "aster"
-        self.server = NS(consent=NS(snapshot=lambda: ({}, 0)), attention=None)  # the frames' epoch, 0
-        self.count = 0
+    count = 0
 
     def add(self, at, role, content, session="s1", tool=None, cwd="/Users/u/Endfield"):
         self.count += 1
@@ -40,12 +32,6 @@ class Observations:
         self.db.commit()
         return ident
 
-    def allowed(self, requires=()):
-        return True
-
-    def _allowed_row(self, row):
-        return True
-
     def get(self, ident):
         row = self.db.execute("SELECT f.id,f.at,f.requires,f.metadata,c.text FROM observation_frames f"
                               " JOIN observation_content c ON c.hash=f.content_hash WHERE f.id=?", (ident,)).fetchone()
@@ -55,55 +41,14 @@ class Observations:
                 "text": row[4]}
 
 
-class Client:
-    """SemanticService.run as the work log sees it: each run's purpose, instructions and material; replies in order."""
-
-    def __init__(self, replies):
-        self.replies, self.calls = list(replies), []
-
-    def run(self, purpose, instructions, evidence, **_):
-        material = json.dumps(evidence["material"], ensure_ascii=False)
-        self.calls.append({"purpose": purpose, "system": instructions,
-                           "messages": [{"content": "<material>\n" + material + "\n</material>"}]})
-        reply = self.replies.pop(0)
-        if isinstance(reply, Exception):
-            raise reply
-        try:
-            value = json.loads(reply) if isinstance(reply, str) else reply
-        except ValueError:
-            raise ValueError("invalid_semantic_json") from None
-        return {"run_id": "semantic-1", "value": value, "backend": "codex", "model": 'claude-haiku-5-5'}
-
-
-def unavailable(*_args, **_kwargs):
-    """A run whose test queue is not set: the kernel is busy, so the work log asks nothing more this tick."""
-    raise ValueError("semantic_busy")
-
-
 def summary(**fields):
     return {"title": "修 HostLink 断线重连", "goal": "断线后自动恢复会话", "goal_authority": "user_said", "did": [],
             "outcome": "swift test 通过", "status": "done", "next_steps": [],
             "task_hint": "HostLink 断线", "project": "Endfield", **fields}
 
 
-class WorkLogL1Test(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.db = open_store(Path(self.tmp.name) / "agentd.sqlite")
-        self.addCleanup(self.db.close)
-        self.lock = threading.RLock()
-        self.now = T0
-        self.obs = Observations(self.db, self.lock)
-        self.paused = False
-        self.hidden = False
-        memory = NS(db=self.db, lock=self.lock, paused=lambda: self.paused)
-        self.server = NS(memory=memory, character="aster", usage=UsageMeter(self.db, clock=lambda: self.now),
-                         models=None, attention=None, spatial=NS(stage=lambda: "normal"),
-                         screen_paused=lambda: self.hidden)
-        self.server.worklog = WorkLog(self.db, lambda: self.server.character, lock=self.lock, clock=lambda: self.now)
-        controller = NS(semantic=NS(run=lambda purpose, *args, **kwargs: getattr(getattr(self.service, "client" if purpose == "worklog_fast" else "deep", None), "run", unavailable)(purpose, *args, **kwargs), reply=lambda: "zh-Hans"), server=self.server, observations=self.obs, knowledge=lambda: NS(sanitize=lambda value, part="knowledge": value))
-        self.service = WorkLogService(controller, clock=lambda: self.now)
+class WorkLogL1Test(test_worklog_l2.WorkLogCase):
+    observations = Observations
 
     def session(self, start=T0, session="s1"):
         prompt = self.obs.add(start, "prompt_submit", {"prompt": "请修好 HostLink 断线重连，我喜欢先写测试"}, session)
@@ -119,7 +64,6 @@ class WorkLogL1Test(unittest.TestCase):
 
     def test_open_segments_wait_and_paused_memory_does_nothing(self):
         self.session()
-        self.service.client = Client([])
         self.now = T0 + 10 * MIN
         self.service.tick(self.now)
         self.assertEqual(self.rows(), [])

@@ -1,21 +1,16 @@
 """Own-session approvals open a card, and the user's answer reaches Codex."""
 from pathlib import Path
-import sys
 import tempfile
 import threading
-import time
 import unittest
 from unittest.mock import Mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from infra.store import open_store  # noqa: E402
-from sessions.approvals import ApprovalBroker  # noqa: E402
-from tool_gateway.computer_use import SERVER_NAME  # noqa: E402
-from sessions.own import SessionRun  # noqa: E402
-from sessions.own import CodexProcess, OwnSession, SessionManager  # noqa: E402
-from test_computer_use import SOCKET_DIR, Native  # noqa: E402
+from support import until
+from infra.store import open_store
+from sessions.approvals import ApprovalBroker
+from tool_gateway.computer_use import SERVER_NAME
+from sessions.own import CodexProcess, OwnSession, SessionManager, SessionRun
+from test_computer_use import SOCKET_DIR, Native
 
 GRANTED = {"enabled": True, "reading": True, "stopped": False}
 
@@ -58,10 +53,7 @@ class OwnApprovalPolicyTest(unittest.TestCase):
         """Run _approval and decide the card it opens."""
         thread = threading.Thread(target=self.process._approval, args=(message, self.session.run), daemon=True)
         thread.start()
-        deadline = time.monotonic() + 5
-        while not self.broker.pending() and time.monotonic() < deadline:
-            time.sleep(.01)
-        card = self.broker.pending()[0]
+        [card] = until(self, self.broker.pending)
         self.assertTrue(self.broker.decide(card["request_id"], card["generation"], decision, None)[0])
         thread.join(5)
         return card
@@ -101,7 +93,3 @@ class OwnApprovalPolicyTest(unittest.TestCase):
                          {"id": 8, "error": {"code": -32601, "message": "unsupported"}})
         self.assertEqual(self.broker.pending(), [])
         self.assertEqual(self.native.requests, [])
-
-
-if __name__ == "__main__":
-    unittest.main()

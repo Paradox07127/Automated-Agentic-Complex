@@ -1,15 +1,13 @@
 """Product HTTP, role delivery and harness switching, using isolated domain state."""
 import json
 from pathlib import Path
-import sys
 import threading
 import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from support import until, HANG, dev_character, model_services  # noqa: E402
+from support import until, HANG, dev_character, model_services
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent.integration import CharacterAgentController
@@ -122,8 +120,7 @@ class IntegrationTests(IntegrationFixture):
             def cards():
                 stack.refresh()
                 return [c for c in stack.view()['cards'] if c['kind'] == 'question']
-            until(self, cards, timeout=3)
-            [card] = cards()
+            [card] = until(self, cards, timeout=3)
             self.assertEqual(card['item']['interaction_kind'], 'approval')
             self.assertEqual((card['item']['title'], json.loads(card['item']['preview_text'])['raw_input']),
                              ('忘记记忆', {'内容': '报告先给结论'}))
@@ -171,25 +168,27 @@ class IntegrationTests(IntegrationFixture):
             yield from chat(session, prompt, options)
         self.script = script
         submitted, _ = self.line('在后台查一下资料，先询问用途')
-        deadline = time.monotonic() + 3
-        while time.monotonic() < deadline:
-            rows = self.request('GET', '/agent/interactions')[1]['requests']
-            if rows: return submitted, self.server.character_agent.jobs.store.list()[0], rows[0]
-            time.sleep(.01)
-        self.fail('background question not reached')
+        [question] = until(self, lambda: self.request('GET', '/agent/interactions')[1]['requests'], 3)
+        return submitted, self.controller.jobs.store.list()[0], question
 
     def test_delete_conversation_removes_owned_background_text_and_preserves_other_jobs(self):
-        conversation = self.server.history.conversations.get(self.server.history.conversations.active)
+        active = self.server.history.conversations.active
         submitted, job, interaction = self.background_question()
+        self.assertIsNotNone(self.controller.store.load_checkpoint(run_id=job['run_id']))
+        self.controller.store.item({'run_id': job['run_id'], 'item_id': 'said', 'seq': 1, 'kind': 'assistant_text',
+                                    'status': 'completed', 'summary': 'private', 'text': 'private'})
         self.assertEqual(self.request('POST', '/conversations', {})[0], 201)
         other = self.controller.jobs.store.submit('保留', {'user_request': 'other-private-text'})
-        conversation = self.server.history.conversations.get(conversation['id'])
+        conversation = self.server.history.conversations.get(active)
         code, body = self.request('DELETE', '/conversations/' + conversation['id'], {'expected_version': conversation['revision']})
         self.assertEqual(code, 200, body)
         self.assertIsNone(self.controller.jobs.store.get(job['job_id'], private=True))
         self.assertIsNone(self.controller.interactions.get(interaction['request_id']))
-        self.assertIsNone(self.controller.store.get(job['run_id']))
-        self.assertIsNone(self.controller.store.get(submitted['run_id']))
+        runs = self.controller.store.db
+        for (table,) in runs.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall():
+            if 'run_id' in [column[1] for column in runs.execute(f'PRAGMA table_info({table})')]:
+                self.assertEqual(runs.execute(f'SELECT COUNT(*) FROM {table} WHERE run_id IN (?,?)',
+                                              (job['run_id'], submitted['run_id'])).fetchone()[0], 0, table)
         self.assertIsNotNone(self.controller.jobs.store.get(other['job_id']))
         for table in ('personal_job_events', 'personal_job_leases'):
             self.assertEqual(self.db.execute('SELECT COUNT(*) FROM ' + table + ' WHERE job_id=?', (job['job_id'],)).fetchone()[0], 0)
@@ -233,11 +232,19 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual((item['text'], item['summary']), ('', None))
         self.assertEqual(self.server.tasks.get('character-observed-run')['title'], '')
 
+    def read_fact(self):
+        """(a stored fact, the dependencies of a run that read it)"""
+        fact = self.server.memory.add('旧资料', 'asserted_by_user')
+        return fact, [{'source': 'memory', 'id': fact, 'version': self.server.memory.versions(fact)[-1]['version']}]
+
+    def take_back(self, fact):
+        self.server.memory.correct(fact, '更正资料')
+        self.server._memories_changed([fact])
+
     def test_taken_back_words_leave_no_task_or_job_title_in_any_reader(self):
         from api.stack import ServerSources
         from observation.desktop_presence import snapshot
-        fact = self.server.memory.add('旧资料', 'asserted_by_user')
-        used = [{'source': 'memory', 'id': fact, 'version': self.server.memory.versions(fact)[-1]['version']}]
+        fact, used = self.read_fact()
         store, jobs, active = self.controller.store, self.controller.jobs.store, self.server.history.conversations.active
         def run(ident, title=None, dependencies=()):
             task_id = 'character-' + ident if title else None
@@ -265,8 +272,7 @@ class IntegrationTests(IntegrationFixture):
                               'status': 'done', 'status_authority': 'tool_verified', 'progress': 'Answered: ' + title,
                               'next_step': '', 'blockers': [], 'first_at': 1., 'last_at': 2., 'requires': []})
         seq = self.server.feed.seq
-        self.server.memory.correct(fact, '更正资料')
-        self.server._memories_changed([fact])
+        self.take_back(fact)
         # Pages already open are told to read the blanked rows again.
         told = {(e['event'], e['data'].get('task_id') or e['data'].get('job_id')) for e in self.server.feed.since(seq)}
         self.assertLessEqual({('task', 'character-taken-back'), ('task', 'character-' + dispatched['run_id']),
@@ -292,8 +298,7 @@ class IntegrationTests(IntegrationFixture):
         self.assertIn('- Visible job (needs_review)', prompt)
 
     def test_taken_back_words_keep_a_work_card_title_the_user_wrote(self):
-        fact = self.server.memory.add('旧资料', 'asserted_by_user')
-        used = [{'source': 'memory', 'id': fact, 'version': self.server.memory.versions(fact)[-1]['version']}]
+        fact, used = self.read_fact()
         store, active, work = self.controller.store, self.server.history.conversations.active, self.server.stored_worklog()
         for ident in ('retitled', 'untouched', 'goal only'):
             task_id = 'character-' + ident
@@ -306,8 +311,7 @@ class IntegrationTests(IntegrationFixture):
                                      'last_at': 2., 'requires': []})
             edit = {'retitled': {'title': '我自己起的名字'}, 'goal only': {'goal': '我的目标'}}.get(ident)
             if edit: work.edit_task(card, work.task(card)['revision'], **edit)
-        self.server.memory.correct(fact, '更正资料')
-        self.server._memories_changed([fact])
+        self.take_back(fact)
         cards = {ident: (work.task('task-role-character-' + ident)['title'], work.task('task-role-character-' + ident)['progress'])
                  for ident in ('retitled', 'untouched', 'goal only')}
         self.assertEqual(cards, {'retitled': ('我自己起的名字', ''), 'untouched': ('', ''), 'goal only': ('', '')})
@@ -351,12 +355,9 @@ class IntegrationTests(IntegrationFixture):
             got = {name: deliveries.get(row['delivery_id']) for name, row in made.items()}
             return {name: (row['title'], row['summary'], row['redacted']) for name, row in got.items()}, \
                 {row['delivery_id'] for row in deliveries.pending()}, got
-        fact = self.server.memory.add('旧资料', 'asserted_by_user')
-        def correct():
-            self.server.memory.correct(fact, '更正资料')
-            self.server._memories_changed([fact])
+        fact, read = self.read_fact()
         for prefix, used, revoke in (
-                ('fact', [{'source': 'memory', 'id': fact, 'version': self.server.memory.versions(fact)[-1]['version']}], correct),
+                ('fact', read, lambda: self.take_back(fact)),
                 ('seen', [{'source': 'observations'}], lambda: self.controller.cancel('context_changed'))):
             with self.subTest(prefix):
                 rows, pending, got = take_back(prefix, used, revoke)
@@ -370,46 +371,24 @@ class IntegrationTests(IntegrationFixture):
                 self.assertEqual(pending & {row['delivery_id'] for row in got.values()},
                                  {got['fresh']['delivery_id'], got['kept']['delivery_id']})
 
-    def dispatched_jobs(self):
-        """A run that read a fact and one that did not, each dispatching a queued job and a finished one that
-        said something; returns (the fact, the jobs by name)."""
-        fact = self.server.memory.add('旧资料', 'asserted_by_user')
-        used = [{'source': 'memory', 'id': fact, 'version': self.server.memory.versions(fact)[-1]['version']}]
-        store, jobs, active = self.controller.store, self.controller.jobs.store, self.server.history.conversations.active
-        made = {}
-        for parent, dependencies in (('dispatcher', used), ('other', [])):
-            store.begin(parent, active, self.server.character, 0)
-            store.finish(parent, 'completed', dependencies=dependencies)
-            for state in ('queued', 'needs_review'):
-                name = parent + ' ' + state
-                payload = {'user_request': 'ASK ' + name, 'instruction': 'ORDER ' + name, 'source_run_id': parent}
-                row = made[name] = jobs.submit('TITLE ' + name, payload, conversation_id=active, source_turn_id=parent)
-                if state == 'queued': continue
-                jobs.settle(row['job_id'], state, {'reply': 'REPLY ' + name}, from_states=('queued',))
-                store.begin(row['run_id'], active, self.server.character, 0)
-                store.item({'run_id': row['run_id'], 'item_id': 'said', 'seq': 1, 'kind': 'assistant_text', 'status': 'completed',
-                            'summary': 'SAID ' + name, 'text': 'SAID ' + name})
-                store.finish(row['run_id'], 'completed')
-        return fact, made
-
-    def job_words(self, made):
-        """job name -> (state, title, reply, instruction, request, its run's words)"""
-        rows = {name: self.controller.jobs.store.get(row['job_id'], private=True) for name, row in made.items()}
-        return {name: (row['state'], row['title'], (row['result'] or {}).get('reply'), row['payload']['instruction'],
-                       row['payload']['user_request'], ''.join(i['text'] for i in self.controller.store.items(row['run_id'])))
-                for name, row in rows.items()}
-
     def test_taken_back_words_stop_the_jobs_they_dispatched_and_leave_none_of_their_words(self):
-        fact, made = self.dispatched_jobs()
-        self.server.memory.correct(fact, '更正资料')
-        self.server._memories_changed([fact])
-        words = self.job_words(made)
-        self.assertEqual(words.pop('dispatcher queued'), ('interrupted', '', '', '', '', ''))
-        self.assertEqual(words.pop('dispatcher needs_review'), ('needs_review', '', '', '', '', ''))
-        # What another run dispatched is not the taken-back words'.
-        self.assertEqual(words, {'other queued': ('queued', 'TITLE other queued', None, 'ORDER other queued', 'ASK other queued', ''),
-                                 'other needs_review': ('needs_review', 'TITLE other needs_review', 'REPLY other needs_review',
-                                                        'ORDER other needs_review', 'ASK other needs_review', 'SAID other needs_review')})
+        fact, used = self.read_fact()
+        store, jobs, active = self.controller.store, self.controller.jobs.store, self.server.history.conversations.active
+        store.begin('dispatcher', active, self.server.character, 0)
+        store.finish('dispatcher', 'completed', dependencies=used)
+        queued, done = (jobs.submit('PRIVATE TITLE', {'user_request': 'PRIVATE ASK', 'instruction': 'PRIVATE ORDER',
+                                                      'source_run_id': 'dispatcher'}, conversation_id=active,
+                                    source_turn_id='dispatcher') for _ in range(2))
+        jobs.settle(done['job_id'], 'needs_review', {'reply': 'PRIVATE REPLY'}, from_states=('queued',))
+        store.begin(done['run_id'], active, self.server.character, 0)
+        store.item({'run_id': done['run_id'], 'item_id': 'said', 'seq': 1, 'kind': 'assistant_text', 'status': 'completed',
+                    'summary': 'PRIVATE WORDS', 'text': 'PRIVATE WORDS'})
+        store.finish(done['run_id'], 'completed')
+        words = lambda: str([jobs.get(row['job_id'], private=True) for row in (queued, done)] + store.items(done['run_id']))  # noqa: E731
+        for part in ('TITLE', 'ASK', 'ORDER', 'REPLY', 'WORDS'): self.assertIn('PRIVATE ' + part, words())
+        self.take_back(fact)
+        self.assertEqual([jobs.get(row['job_id'])['state'] for row in (queued, done)], ['interrupted', 'needs_review'])
+        self.assertNotIn('PRIVATE', words())
 
     def parent_background(self):
         release, started = threading.Event(), threading.Event()
@@ -449,10 +428,7 @@ class IntegrationTests(IntegrationFixture):
         folder = self.root / 'token=folder-secret-1234'; folder.mkdir()
         scope = self.controller.workspace.create_scope([str(folder)], str(self.root / 'outputs'))['scope_id']
         job = self.controller.submit_job('核对', '核对资料', '计划：用 sk-abcdefghijklmnopqrstuvwx 登录', scope)
-        deadline = time.monotonic() + 3
-        while time.monotonic() < deadline and self.controller.jobs.store.get(job['job_id'])['state'] in ('running', 'queued'):
-            time.sleep(.01)
-        self.assertTrue(seen)
+        until(self, lambda: seen and self.controller.jobs.store.get(job['job_id'])['state'] not in ('running', 'queued'), 3)
         self.assertIn('计划：用 [已遮蔽:密钥] 登录', seen[0])
         self.assertNotIn('sk-abcdefghijklmnopqrstuvwx', seen[0]); self.assertNotIn('folder-secret-1234', seen[0])
 
@@ -530,19 +506,11 @@ class IntegrationTests(IntegrationFixture):
         self.script = script
         status, submitted = self.request('POST','/say',{'text':'整理费用，先询问用途'})
         self.assertEqual(status,202)
-        deadline=time.monotonic()+3
-        while time.monotonic()<deadline:
-            rows=self.request('GET','/agent/interactions')[1]['requests']
-            if rows and not self.controller.busy():break
-            time.sleep(.01)
-        item=rows[0];self.assertEqual(item['run_id'],submitted['run_id'])
+        [item]=until(self,lambda:not self.controller.busy() and self.request('GET','/agent/interactions')[1]['requests'],3)
+        self.assertEqual(item['run_id'],submitted['run_id'])
         self.assertEqual(self.controller.store.get(submitted['run_id'])['state'],'waiting_user')
         self.assertEqual(self.request('POST','/agent/interactions/'+item['request_id']+'/answer',{'expected_version':1,'answers':{'use':['差旅报销']}})[0],200)
-        while time.monotonic()<deadline:
-            rows=self.controller.store.list()
-            if any(row['run_id'] != submitted['run_id'] and row['state']=='completed' for row in rows):break
-            time.sleep(.01)
-        self.assertTrue(any(row['run_id'] != submitted['run_id'] and row['state']=='completed' for row in rows))
+        until(self,lambda:any(row['run_id'] != submitted['run_id'] and row['state']=='completed' for row in self.controller.store.list()),3)
         self.assertEqual(self.request('GET','/agent/interactions')[1]['requests'],[])
         for turn in history_rows(self.server.history):
             self.assertNotIn('报告用途？', turn['user_text'])
@@ -719,6 +687,44 @@ class IntegrationTests(IntegrationFixture):
                 until(self, lambda: not self.server._live_lines and not self.controller.busy(), timeout=3)
                 self.assertEqual(self.said(body['line_id']), '第一段。')
 
+    def test_saved_or_unreadable_configuration_is_never_replaced(self):
+        found = {'backend': 'codex', 'runtime_source': 'local_cli', 'path': '/synthetic/codex', 'version': 'test',
+                 'entry_supported': True, 'boundary_verified': True, 'authenticated': True}
+        self.controller.engine.discovery = SimpleNamespace(
+            scan=lambda refresh=False, *, wait=True: {'runtimes': [found], 'scanned_at': 0})
+        self.controller.engine.session_factory_override = None  # with one, nothing is chosen by itself
+        self.controller.settings.save({'backend': 'codex', 'runtime_source': 'local', 'auth_source': 'api_key'})
+        # No bundled Pi: the checkout's own .local runtime must not decide.
+        with patch('character_agent.harness.pi_config.resolve_pi_runtime', return_value=(str(self.root / 'node'), str(self.root / 'pi'))):
+            status = self.controller.engine.public()
+            self.assertEqual((status['backend'], status['auth_source'], status['auto_selected']), ('codex', 'api_key', False))
+            (self.root / 'character-runtime.json').write_text('{broken', encoding='utf-8')
+            self.controller.engine.settings = RuntimeSettings(self.root)
+            status = self.controller.engine.public()
+        self.assertEqual((status['backend'], status['runtime_source'], status['auto_selected']), ('pi', 'bundled', False))
+
+    def expired_default_scope(self):
+        scope = self.controller.workspace.create_scope(output_root=str(self.root / 'out'), files=[str(self.inputs)])
+        self.controller.settings.save({**self.controller.settings.snapshot(), 'scope_id': scope['scope_id']})
+        self.controller.workspace.clock = lambda: scope['expires_at'] + 1
+        return scope
+
+    def test_expired_default_scope_does_not_block_conversation_or_extend_permission(self):
+        scope = self.expired_default_scope()
+        body, _ = self.line('你好，今天想聊一会儿')
+        self.assertEqual(body['scope_warning'], 'scope_expired')
+        self.assertIsNone(self.controller.store.get(body['run_id'])['scope_id'])
+        self.assertEqual(self.controller.workspace.get_scope(scope['scope_id'])['expires_at'], scope['expires_at'])
+        with self.assertRaisesRegex(ValueError, 'scope_expired'):
+            self.controller.workspace.validate_scope(scope['scope_id'])
+
+    def test_explicit_expired_scope_is_refused_before_model_request(self):
+        scope = self.expired_default_scope()
+        self.assertEqual(self.request('POST', '/say', {'text': '请整理这些资料', 'scope_id': scope['scope_id']})[0], 409)
+        self.assertEqual(self.sessions, [])
+        self.assertEqual(self.controller.store.list(), [])
+
+
 class ScopedCancelTests(unittest.TestCase):
     def setUp(self):
         from test_character_agent_semantic import SemanticTests
@@ -741,11 +747,7 @@ class ScopedCancelTests(unittest.TestCase):
         return FakeSession(work)
 
     def wait(self, predicate):
-        until = time.monotonic() + 3
-        while time.monotonic() < until:
-            if predicate(): return
-            time.sleep(.01)
-        self.fail('condition not reached')
+        until(self, predicate, 3)
 
     def request(self, path, body, method='POST'):
         from importlib import import_module
@@ -921,9 +923,7 @@ class JobReportTests(IntegrationFixture):
         super().tearDown()
 
     def settled(self):
-        deadline = time.monotonic() + HANG
-        while self.server._live_lines and time.monotonic() < deadline: time.sleep(.005)
-        self.assertFalse(self.server._live_lines)
+        until(self, lambda: not self.server._live_lines, HANG)
 
     def handed_off(self):
         def work(session, prompt, options):
@@ -937,12 +937,8 @@ class JobReportTests(IntegrationFixture):
         self.script = work
         conversation = self.server.history.conversations.active
         body, _ = self.line('帮我在后台整理一下资料')
-        deadline = time.monotonic() + 3
-        while time.monotonic() < deadline:
-            jobs = self.controller.jobs.store.list(private=True)
-            if jobs and jobs[0]['state'] not in ('queued', 'running'): break
-            time.sleep(.01)
-        [job] = self.controller.jobs.store.list(private=True)
+        [job] = until(self, lambda: [j for j in self.controller.jobs.store.list(private=True)
+                                     if j['state'] not in ('queued', 'running')], 3)
         self.assertIn(job['state'], ('succeeded', 'needs_review'))
         self.assertEqual((job['conversation_id'], job['payload']['source_run_id']), (conversation, body['run_id']))
         return conversation, job
@@ -970,10 +966,6 @@ class JobReportTests(IntegrationFixture):
         self.assertEqual(sorted(j['job_id'] for j in self.controller.jobs.store.list()),
                          sorted([first[1]['job_id'], other[1]['job_id']]))
 
-    def told(self, job):
-        delivery = self.controller.deliveries.produce(job['run_id'])
-        return self.controller.deliveries.was_told(delivery['delivery_id'])
-
     def test_a_told_job_is_not_told_again_after_a_restart(self):
         _, job = self.handed_off()
         self.server._schedules_due(None)
@@ -983,103 +975,17 @@ class JobReportTests(IntegrationFixture):
             self.server._schedules_due(None)
         claim.assert_not_called()
 
-    def report_while(self, close):
-        """A finished job's tick with the gate closed by close(): (its job, the TTS calls of its line, the /feed
-        kinds and data published from the handoff on)."""
+    def test_a_finished_job_is_shown_not_said_with_proactive_speech_off(self):
         published = []
         publish = self.server.feed.publish
         self.server.feed.publish = lambda kind, data: published.append((kind, data)) or publish(kind, data)
         _, job = self.handed_off()
         self.server.speech = test_server.FakeRelay()
-        close()
+        self.server.gate.enabled = False
         self.server._schedules_due(None)
         self.settled()
-        spoken = [call for call in self.server.speech.calls if call[0] == 'speak' and call[1] == 'job-report-' + job['job_id']]
-        return job, spoken, published
-
-    def assert_shown_not_said(self, close):
-        job, spoken, published = self.report_while(close)
-        self.assertEqual(spoken, [])
+        self.assertEqual([call for call in self.server.speech.calls if call[0] == 'speak'], [])
         self.assertFalse([data for kind, data in published if kind == 'line' and data['line_id'] == 'job-report-' + job['job_id']])
         self.assertTrue([data for kind, data in published if kind == 'delivery' and data['run_id'] == job['run_id']])
-        self.assertFalse(self.told(job))
-
-    def test_a_finished_job_is_shown_not_said_with_proactive_speech_off(self):
-        self.assert_shown_not_said(lambda: setattr(self.server.gate, 'enabled', False))
-
-class RuntimeAutoSelectTests(test_server.FeedServerCase):
-    def setUp(self):
-        super().setUp()
-        self.root = Path(self.tmp.name) / 'personal'; self.root.mkdir()
-        self.db = open_store(self.root / 'domain.sqlite')
-        s = self.server
-        domain_lock = threading.RLock()
-        s.history, s.memory, s.tasks = History(self.db, lock=domain_lock, character_id=s.character), Memory(self.db, lock=domain_lock), TaskLedger(self.db, lock=domain_lock)
-        s.egress = EgressPolicy()
-        model_services(s, self.root, self.db, domain_lock)
-        s.mouth = Mouth(**dev_character())
-        self.rows = []
-        self.controller = s.character_agent = CharacterAgentController(s, self.root)
-        self.controller.engine.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': self.rows, 'scanned_at': 0})
-        # Bundled pi is absent unless a test installs it: the checkout's own .local runtime must not decide.
-        self.pi_node, self.pi_runtime = self.root / 'node', self.root / 'pi-runtime'
-        pi = patch('character_agent.harness.pi_config.resolve_pi_runtime', return_value=(str(self.pi_node), str(self.pi_runtime)))
-        pi.start(); self.addCleanup(pi.stop)
-
-    def tearDown(self):
-        super().tearDown()
-        self.db.close()
-
-    @staticmethod
-    def found(backend, source, authenticated):
-        return {'backend': backend, 'runtime_source': source, 'path': '/synthetic/' + source + '/' + backend,
-                'version': 'test', 'entry_supported': True, 'boundary_verified': True,
-                'authenticated': authenticated}
-
-    def test_saved_or_unreadable_configuration_is_never_replaced(self):
-        self.rows = [self.found('codex', 'local_cli', True)]
-        saved = self.controller.settings.save({'backend': 'codex', 'runtime_source': 'local', 'auth_source': 'api_key'})
-        status = self.controller.engine.public()
-        # The reply's routes add readiness to the saved ones.
-        self.assertEqual({k: status[k] for k in saved if k != 'routes'}, {k: v for k, v in saved.items() if k != 'routes'})
-        self.assertIs(status['auto_selected'], False)
-        (self.root / 'character-runtime.json').write_text('{broken', encoding='utf-8')
-        self.controller.engine.settings = RuntimeSettings(self.root)
-        status = self.controller.engine.public()
-        self.assertEqual((status['backend'], status['runtime_source'], status['auto_selected']),
-                         ('pi', 'bundled', False))
-
-class IntegrationLifecycleTests(unittest.TestCase):
-    def setUp(self):
-        self.fixture = IntegrationTests()
-        self.fixture.setUp()
-
-    def tearDown(self):
-        self.fixture.tearDown()
-        self.fixture.doCleanups()
-
-    def _expired_default_scope(self):
-        f = self.fixture
-        scope = f.controller.workspace.create_scope(output_root=str(f.root / 'out'), files=[str(f.inputs)])
-        f.controller.settings.save({**f.controller.settings.snapshot(), 'scope_id': scope['scope_id']})
-        f.controller.workspace.clock = lambda: scope['expires_at'] + 1
-        return scope
-
-    def test_expired_default_scope_does_not_block_conversation_or_extend_permission(self):
-        f = self.fixture
-        scope = self._expired_default_scope()
-        body, _ = f.line('你好，今天想聊一会儿')
-        self.assertEqual(body['scope_warning'], 'scope_expired')
-        self.assertIsNone(f.controller.store.get(body['run_id'])['scope_id'])
-        self.assertEqual(f.controller.workspace.get_scope(scope['scope_id'])['expires_at'], scope['expires_at'])
-        with self.assertRaisesRegex(ValueError, 'scope_expired'):
-            f.controller.workspace.validate_scope(scope['scope_id'])
-
-    def test_explicit_expired_scope_is_refused_before_model_request(self):
-        f = self.fixture
-        scope = self._expired_default_scope()
-        code, body = f.request('POST', '/say', {'text': '请整理这些资料', 'scope_id': scope['scope_id']})
-        self.assertEqual(code, 409, body)
-        self.assertEqual(body['error'], 'scope_expired')
-        self.assertEqual(f.sessions, [])
-        self.assertEqual(f.controller.store.list(), [])
+        delivery = self.controller.deliveries.produce(job['run_id'])
+        self.assertFalse(self.controller.deliveries.was_told(delivery['delivery_id']))

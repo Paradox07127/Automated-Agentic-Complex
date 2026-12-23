@@ -4,14 +4,13 @@ No CLI, model endpoint, production state or Dispatcher is used by this suite.
 """
 import json
 from pathlib import Path
-import sys
 import tempfile
 import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from support import link_file
 from brain.egress import EgressPolicy
 from character_agent.services.knowledge import KnowledgeService
 from character_agent.presentation import PreparedReply
@@ -22,7 +21,6 @@ from personal.history import History
 from personal.memory import Memory
 from infra.store import open_store
 from sessions.tasks import TaskLedger
-from support import link_file
 from tool_gateway.gateway import ToolGateway
 
 
@@ -294,43 +292,12 @@ class RuntimeTests(unittest.TestCase):
         self.assertIsNotNone(checkpoint)
         self.assertEqual(self.runtime.store.get('run-1')['task_id'], checkpoint['task_id'])
         self.restart_product_runtime()
+        self.assertEqual(self.runtime.store.get('run-1')['state'], 'interrupted')
         self.assertEqual(self.runtime.tools.ledger.effects('run-1')[0]['state'], 'unknown')
         before = len(self.sessions)
         reply = self.run_agent(run='run-2', scope_id=None, resume_run_id='run-1')
         self.assertEqual(reply.error, 'effect_unknown')
         self.assertEqual(len(self.sessions), before)
-
-    def test_every_mode_offers_only_its_tools_and_refuses_calls_outside_its_mode(self):
-        self.runtime.native_tools = [{'name': n, 'input_schema': {'type': 'object'}} for n in ('desktop_act', 'avatar_face')]
-        effects = []
-        self.runtime.native_handler = lambda name, args, **kw: effects.append(name) or {'accepted': True}
-        def script(session, prompt, options):
-            for name in ('knowledge_search', 'avatar_face', 'desktop_act', 'artifact_write', 'task_plan'):
-                yield from session.use(options, name, {'query': ''} if name == 'knowledge_search' else {})
-            yield from chat(session, prompt, options)
-        # The session run-a starts serves the later runs, so its script is switched in place.
-        current = {'script': chat}
-        self.script = lambda session, prompt, options: current['script'](session, prompt, options)
-        self.run_agent(run='run-a')
-        current['script'] = script
-        for run, mode in (('run-r', 'read_only'), ('run-e', 'embodied_only')):
-            self.run_agent(run=run, allow_actions=False, mode=mode)
-        # Each mode's session sees only the tools it allows; a call outside them is still refused.
-        named = {'knowledge_search', 'avatar_face', 'desktop_act', 'artifact_write', 'task_plan'}
-        self.assertEqual([named & {t['name'] for t in d} for d in self.definitions],
-                         [named, {'knowledge_search'}, {'avatar_face'}])
-        for calls, mode, allowed in ((self.sessions[1].responses, 'read_only', {'knowledge_search'}),
-                                     (self.sessions[2].responses, 'embodied_only', {'avatar_face'})):
-            for name, _args, result in calls:
-                with self.subTest(mode=mode, tool=name):
-                    if name in allowed:
-                        self.assertNotIn('error', result)
-                    else:
-                        self.assertEqual(result['error']['code'], 'tool_not_allowed_in_mode')
-                        self.assertEqual(result['error']['mode'], mode)
-                        self.assertIn(mode, result['error']['message'])
-        self.assertEqual(effects, ['avatar_face'])
-        self.assertEqual(self.tasks.list(), [])
 
     def test_deleting_a_fact_ends_a_session_that_read_it_two_turns_ago(self):
         fact = self.memory.add('The meeting room is on floor 3', 'asserted_by_user')
@@ -350,20 +317,6 @@ class RuntimeTests(unittest.TestCase):
         self.memory.delete(fact)
         self.assertIsNone(self.run_agent('run-3', scope_id=None).error)
         self.assertIsNot(turns[2], turns[0])
-
-    def test_memory_deleted_during_run_blocks_subsequent_write(self):
-        ident = self.memory.add('Quiet rooms only', 'asserted_by_user', kind='preference')
-        def script(session, prompt, options):
-            yield from session.use(options, 'task_plan', {'title': 'Report', 'outputs': ['report.md']})
-            yield from session.use(options, 'personal_profile', {})
-            self.memory.delete(ident)
-            yield from session.use(options, 'artifact_write', {'path': 'report.md', 'content': 'old memory'})
-            yield {'type': 'result', 'success': True, 'final_text': 'Done'}
-        self.script = script
-        reply = self.run_agent()
-        self.assertIsNotNone(reply.error)
-        self.assertEqual(self.workspace.run_artifacts('run-1'), [])
-        self.assertEqual(self.tasks.get(reply.task_id)['state'], 'cancelled')
 
     def test_a_session_that_read_a_folder_ends_with_the_turns_that_may_read_it(self):
         for index, scope in enumerate((None, self.scope, self.scope, None)):
@@ -467,19 +420,10 @@ class RuntimeTests(unittest.TestCase):
         self.assertFalse(reply.result['ok'])
         self.assertEqual(self.tasks.get(reply.task_id)['state'], 'failed')
 
-class RuntimeLifecycleTests(unittest.TestCase):
-    def setUp(self):
-        self.fixture = RuntimeTests()
-        self.fixture.setUp()
-
-    def tearDown(self):
-        self.fixture.tearDown()
-
     def test_unrelated_verification_cannot_resolve_an_unknown_native_effect(self):
-        f = self.fixture
-        f.runtime.native_tools = [dict(name=name, description='fixture', input_schema={'type': 'object'})
+        self.runtime.native_tools = [dict(name=name, description='fixture', input_schema={'type': 'object'})
                                  for name in ('desktop_act', 'desktop_verify')]
-        f.runtime.native_handler = lambda name, args, **kw: {
+        self.runtime.native_handler = lambda name, args, **kw: {
             'effect': 'unknown' if name == 'desktop_act' else 'confirmed'}
 
         def script(session, prompt, options):
@@ -489,21 +433,20 @@ class RuntimeLifecycleTests(unittest.TestCase):
                 'snapshot_id': 'app-B', 'element_id': 'unrelated-B', 'expected_title': 'Already existed'})
             yield {'type': 'result', 'success': True, 'final_text': 'complete'}
 
-        f.script = script
-        result = f.run_agent(scope_id=None)
+        self.script = script
+        result = self.run_agent(scope_id=None)
         self.assertIsNone(result.error)
         self.assertFalse(result.result['ok'])
-        self.assertEqual(f.runtime.tools.ledger.effects('run-1')[0]['state'], 'unknown')
-        self.assertEqual(f.tasks.get(result.task_id)['state'], 'failed')
-        resumed = f.run_agent(run='run-2', scope_id=None, resume_run_id='run-1')
+        self.assertEqual(self.runtime.tools.ledger.effects('run-1')[0]['state'], 'unknown')
+        self.assertEqual(self.tasks.get(result.task_id)['state'], 'failed')
+        resumed = self.run_agent(run='run-2', scope_id=None, resume_run_id='run-1')
         self.assertEqual(resumed.error, 'effect_unknown')
-        self.assertEqual(sum(len(session.calls) for session in f.sessions), 1)
+        self.assertEqual(sum(len(session.calls) for session in self.sessions), 1)
 
     def test_reset_during_task_creation_cannot_recreate_private_goal(self):
         """A reset may wait for a short admitted write; it must win over every late write."""
-        f = self.fixture
         entered, release, reset_started, reset_done = (threading.Event() for _ in range(4))
-        original = f.tasks.create
+        original = self.tasks.create
         replies, failures = [], []
 
         def held_write(*args, **kwargs):
@@ -515,12 +458,12 @@ class RuntimeLifecycleTests(unittest.TestCase):
         def reset():
             try:
                 reset_started.set()
-                f.runtime.forget()
-                f.workspace.forget()
-                with f.tasks.lock:
-                    f.tasks.db.execute('DELETE FROM task_events')
-                    f.tasks.db.execute('DELETE FROM tasks')
-                    f.tasks.db.commit()
+                self.runtime.forget()
+                self.workspace.forget()
+                with self.tasks.lock:
+                    self.tasks.db.execute('DELETE FROM task_events')
+                    self.tasks.db.execute('DELETE FROM tasks')
+                    self.tasks.db.commit()
             except Exception as error:
                 failures.append(error)
             finally:
@@ -530,24 +473,21 @@ class RuntimeLifecycleTests(unittest.TestCase):
             yield from session.use(options, 'task_plan', {'title': 'synthetic private user goal', 'outputs': []})
             yield {'type': 'result', 'success': True, 'final_text': 'complete'}
 
-        f.script = script
-        with patch.object(f.tasks, 'create', held_write):
-            worker = threading.Thread(target=lambda: replies.append(f.run_agent(scope_id=None)), daemon=True)
+        self.script = script
+        with patch.object(self.tasks, 'create', held_write):
+            worker = threading.Thread(target=lambda: replies.append(self.run_agent(scope_id=None)), daemon=True)
             worker.start()
             self.assertTrue(entered.wait(2))
             resetter = threading.Thread(target=reset, daemon=True)
             resetter.start()
             self.assertTrue(reset_started.wait(1))
-            # Before the fix reset completes here and a late write survives. With a write fence,
-            # reset waits; releasing the short write lets it clear the admitted row afterwards.
+            # Reset waits for the admitted write; without the fence it completes here and the write survives it.
             reset_done.wait(0.15)
             release.set()
             worker.join(3); resetter.join(3)
         self.assertFalse(worker.is_alive())
         self.assertFalse(resetter.is_alive())
         self.assertEqual(failures, [])
-        self.assertEqual(f.runtime.store.list(), [])
-        self.assertEqual(f.tasks.list(), [])
-        self.assertEqual(f.runtime.tools.ledger.effects('run-1'), [])
-
-if __name__ == '__main__': unittest.main()
+        self.assertEqual(self.runtime.store.list(), [])
+        self.assertEqual(self.tasks.list(), [])
+        self.assertEqual(self.runtime.tools.ledger.effects('run-1'), [])

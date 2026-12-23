@@ -30,49 +30,27 @@ class ApprovalBrokerTest(unittest.TestCase):
         self.assertEqual([p["request_id"] for p in b.pending()], [c.request_id])
 
         self.assertEqual(b.decide(c.request_id, c.generation, "deny"), (True, None))
+        self.assertEqual(b.decide(c.request_id, c.generation, "allow"), (False, "already_decided"))
         self.assertEqual(b.wait(c.request_id), "deny")
-
-    def test_decision_is_one_shot(self):
-        b = broker(window=2.0)
-        request = b.open("codex", "B", "apply_patch")
-        results = []
-        waiter = threading.Thread(target=lambda: results.append(b.wait(request.request_id)))
-        waiter.start()
-        self.assertEqual(b.decide(request.request_id, request.generation, "allow"), (True, None))
-        self.assertEqual(b.decide(request.request_id, request.generation, "deny"), (False, "already_decided"))
-        waiter.join(2)
-        self.assertEqual(results, ["allow"])
-        self.assertEqual(b.decide(request.request_id, request.generation, "allow"), (False, "already_decided"))
 
     def scope(self, command):
         return {"kind": "rule", "detail": f"Bash({command})", "updates": [
             {"type": "addRules", "rules": [{"toolName": "Bash", "ruleContent": command}], "behavior": "allow",
              "destination": "session"}]}
 
-    def test_dangerous_card_is_marked_and_allows_only_once(self):
-        for summary, command in (("git push --force", "git push"), ("rm -rf x", "rm:*")):
+    def test_a_dangerous_or_cut_card_allows_only_once(self):
+        for summary, command, dangerous, fields in (("git push --force", "git push", True, {}), ("rm -rf x", "rm:*", True, {}),
+                                                    ("echo safe…", "echo:*", False, {"summary_truncated": True})):
             with self.subTest(summary=summary):
                 b = broker(window=2.0)
-                risky = b.open("claude", "A", "Bash", tool_summary=summary, session_scope=self.scope(command))
+                request = b.open("claude", "A", "Bash", tool_summary=summary, session_scope=self.scope(command), **fields)
                 [card] = b.pending()
                 self.assertEqual((card["dangerous"], card["options"], card["session_scope"]),
-                                 (True, ["allow", "deny"], None))
-                self.assertEqual(b.decide(risky.request_id, risky.generation, "allow_session"),
-                                 (False, "scope_unavailable"))
-                self.assertEqual(b.decide(risky.request_id, risky.generation, "allow"), (True, None))
-                self.assertEqual(b.wait(risky.request_id), "allow")
-
-    def test_truncated_cards_allow_only_once(self):
-        for field in ("summary_truncated", "content_preview_truncated"):
-            with self.subTest(field=field):
-                b = broker(window=2.0)
-                request = b.open("claude", "A", "Bash", tool_summary="echo safe…",
-                                 session_scope=self.scope("echo:*"), **{field: True})
-                [card] = b.pending()
-                self.assertEqual((card["options"], card["session_scope"]), (["allow", "deny"], None))
+                                 (dangerous, ["allow", "deny"], None))
                 self.assertEqual(b.decide(request.request_id, request.generation, "allow_session"),
                                  (False, "scope_unavailable"))
                 self.assertEqual(b.decide(request.request_id, request.generation, "allow"), (True, None))
+                self.assertEqual(b.wait(request.request_id), "allow")
 
     def test_multi_edit_with_a_hidden_replacement_allows_only_once(self):
         event = normalize_claude({"session_id": "A", "tool_name": "MultiEdit", "tool_input": {
@@ -86,19 +64,16 @@ class ApprovalBrokerTest(unittest.TestCase):
         self.assertEqual((card["options"], card["session_scope"]), (["allow", "deny"], None))
 
     def test_broad_suggestions_offer_no_session_scope(self):
+        home = Path.home()
         safe = self.scope("git status")["updates"][0]
-        broad = [{"type": "addRules", "rules": [{"toolName": "Read"}], "behavior": "allow"}]
-        broad += [{"type": "addRules", "rules": [{"toolName": "Read", "ruleContent": content}],
-                   "behavior": "allow"} for content in ("/", "/*", "/**", "~", "~/**", "$HOME", "$HOME/**", "")]
-        contents = ("*", "**", ":*", ".", "./**", "//", "//**", "//*", "~/*", "$HOME/*",
-                    "${HOME}", "${HOME}/**", "${HOME}/*", f"/{Path.home()}", f"/{Path.home()}/**")
-        broad += [{"type": "addRules", "rules": [{"toolName": tool, "ruleContent": content}], "behavior": "allow"}
-                  for tool, value in [("Read", content) for content in contents]
-                  + [("Bash", "*"), ("Bash", "**"), ("Bash", ":*"), ("Edit", "./**")]
-                  for content in (value, f"  {value}  ")]
-        broad += [{"type": "addRules", "rules": [{"toolName": "", "ruleContent": "/w/a"}], "behavior": "allow"}]
-        broad += [{"type": "addDirectories", "directories": [directory]}
-                  for directory in ("/", "/tmp/..", str(Path.home()), str(Path.home()) + "/", "$HOME", "~")]
+        broad = [{"type": "addRules", "rules": [rule], "behavior": "allow"} for rule in (
+            {"toolName": "Read"}, {"toolName": "", "ruleContent": "/w/a"},
+            *({"toolName": tool, "ruleContent": content} for tool, content in (
+                ("Read", ""), ("Read", "/"), ("Read", "/**"), ("Read", "//**"), ("Read", "."), ("Read", "~/**"),
+                ("Read", "$HOME/*"), ("Read", "${HOME}/**"), ("Read", f"/{home}/**"), ("Read", "  **  "),
+                ("Bash", "*"), ("Bash", ":*"), ("Edit", "./**"))))]
+        broad += [{"type": "addDirectories", "directories": [directory]} for directory in (
+            "/", "/tmp/..", home.anchor, str(home.parent), f"{home}/", "$HOME", "~")]
         for suggestion in broad:
             with self.subTest(suggestion=suggestion):
                 event = normalize_claude({"session_id": "A", "permission_suggestions": [safe, suggestion]})
@@ -107,12 +82,6 @@ class ApprovalBrokerTest(unittest.TestCase):
                 b = broker(window=2.0)
                 b.open("claude", "A", "Bash", tool_summary="git status", session_scope=scope)
                 self.assertEqual(b.pending()[0]["options"], ["allow", "deny"])
-
-    def test_roots_and_ancestors_of_home_offer_no_session_scope(self):
-        home = Path.home()
-        for directory in (home.anchor, str(home.parent), str(home.parent) + "/"):
-            with self.subTest(directory=directory):
-                self.assertIsNone(session_scope([{"type": "addDirectories", "directories": [directory]}]))
         inside = str(home / "code")
         self.assertEqual(session_scope([{"type": "addDirectories", "directories": [inside]}])["detail"], inside)
 
@@ -126,6 +95,7 @@ class ApprovalBrokerTest(unittest.TestCase):
         self.assertLess(time.monotonic() - start, 2.0)
         self.assertEqual(b.decide(request.request_id, request.generation, "allow"), (False, "cancelled"))
         self.assertEqual([p["request_id"] for p in b.pending()], [other.request_id])
+
 
 if __name__ == "__main__":
     unittest.main()

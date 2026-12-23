@@ -44,16 +44,11 @@ class SignalsTest(unittest.TestCase):
         return self.hook('Stop', sid)
 
     def test_category_and_thought_mutes_and_context_gates(self):
-        for mute in ('session', 'thought'):
-            with self.subTest(mute=mute):
+        for name, hold in (('session', lambda: self.gate.set_muted({'session'})), ('thought', lambda: self.gate.set_muted({'thought'})),
+                           *((flag, lambda flag=flag: setattr(self.gate, flag, True)) for flag in ('focus', 'meeting', 'fullscreen'))):
+            with self.subTest(name):
                 self.setUp()
-                self.gate.set_muted({mute})
-                self.failed()
-                self.assertEqual(self.posts, [])
-        for flag in ('focus', 'meeting', 'fullscreen'):
-            with self.subTest(flag=flag):
-                self.setUp()
-                setattr(self.gate, flag, True)
+                hold()
                 self.failed()
                 self.assertEqual(self.posts, [])
 

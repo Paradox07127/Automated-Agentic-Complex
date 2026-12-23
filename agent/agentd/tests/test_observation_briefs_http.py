@@ -2,11 +2,10 @@
 import datetime as dt
 import json
 from pathlib import Path
-import sys
 import threading
 from zoneinfo import ZoneInfo
 
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from support import HANG, add_episode, wait_for
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
 from infra.canonical_json import dump
@@ -15,7 +14,6 @@ from personal.episodes import Episodes
 from personal.history import History
 from personal.memory import Memory
 from infra.store import open_store
-from support import HANG, add_episode, wait_for
 import test_server
 from test_character_agent_runtime import FakeSession
 
@@ -103,6 +101,3 @@ class BriefHTTPTests(BriefHTTPFixture):
         self.assertTrue(next(a for a in self.service.attempts() if a['id']==first)['can_retry'])
         self.assertEqual(self.request('POST','/observation/briefs',{'period':'daily','date':'2026-10-30','retry':True})[0],202)
         self.assertTrue(wait_for(lambda: states()[first]=='completed',timeout=HANG))
-
-    def states(self):
-        return dict(self.db.execute('SELECT id,state FROM observation_briefs').fetchall())

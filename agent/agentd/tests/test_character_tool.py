@@ -27,7 +27,3 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(library.package("fixture").version, "1.1.0")
         result = json.loads(reply.stdout.splitlines()[-1])
         self.assertEqual((result["not_carried_over"], result["chain_edits_not_carried_over"]), ([], 0), "none left out is said, not omitted")
-
-
-if __name__ == "__main__":
-    unittest.main()

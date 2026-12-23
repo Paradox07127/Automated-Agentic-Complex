@@ -43,6 +43,3 @@ class DiscoveryTests(unittest.TestCase):
             started = time.monotonic()
             self.assertIsNone(runtime_version(claude, "claude", timeout=1))
             self.assertLess(time.monotonic() - started, 3)
-
-if __name__ == "__main__":
-    unittest.main()

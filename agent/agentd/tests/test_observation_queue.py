@@ -1,15 +1,12 @@
 """What cites a hidden frame goes with it, and a held understanding follows consent, the lists and the character."""
-from pathlib import Path
-import sys
 import time
 import unittest
 
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from support import deny_blacklist
 import test_continuous_observation as base
 from infra.canonical_json import dump
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
-from support import deny_blacklist
 
 
 class ObservationQueueTests(unittest.TestCase):
@@ -69,7 +66,3 @@ class ObservationQueueTests(unittest.TestCase):
         self.understood()
         self.server.character='birch'
         self.assertEqual(self.tasks(),[]);self.assertEqual(self.o.understanding()['character_id'],'birch')
-
-
-if __name__=='__main__':
-    unittest.main()

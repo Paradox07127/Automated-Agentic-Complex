@@ -37,14 +37,25 @@ def beat(ts, front, idle=0.0, mouse=None, **extra):
             "focus_role": None, "secure_input": False, **extra}
 
 
+def raw(ts, kind="value", **extra):
+    return {"ts": ts, "kind": kind, "app": "Code", "bundle_id": "com.microsoft.VSCode", "window": "server.py",
+            "url_host": None, "doc": "/w/server.py", "role": "AXTextArea", "subrole": None, "label": "编辑器",
+            "value": "写一半的句子", "value_len": 6, "shrink": 0, "edits": 1, **extra}
+
+
 class AttentionTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(self.tmp.cleanup)
         self.now = T0
-        self.store = AttentionStore(Path(self.tmp.name) / "attention.sqlite",
-                                    Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")), clock=lambda: self.now)
-        self.addCleanup(self.store.close)
+        self.blacklist = Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json"))
+        self.store = self.open("attention.sqlite")
+
+    def open(self, name):
+        self.path = Path(self.tmp.name) / name
+        store = AttentionStore(self.path, self.blacklist, clock=lambda: self.now)
+        self.addCleanup(store.close)
+        return store
 
     def feed(self, start, seconds, front, step=1.0, **kw):
         t = start
@@ -70,11 +81,15 @@ class AttentionTest(unittest.TestCase):
         # Once AFK is seen, the time since the last input counts as AFK too.
         self.assertLessEqual(self.items()["Safari"], 21.0)
 
-    def test_secure_input_drops_the_title(self):
+    def test_secure_input_drops_the_title_and_the_typed_text(self):
         self.feed(T0, 3, SAFARI, secure_input=True)
+        self.store.ingest_events([raw(T0 + 3)])
         [event] = self.store.events("window")
         self.assertNotIn("title", event["data"])
         self.assertEqual(event["data"]["app"], "Safari")
+        self.store.ingest(beat(T0 + 4, CODE))
+        self.store.ingest_events([raw(T0 + 4)])
+        self.assertEqual([e["value"] for e in self.store.recent_events(T0)], [None, "写一半的句子"])
 
     def test_url_host_never_keeps_a_path(self):
         self.feed(T0, 3, {**SAFARI, "url_host": "github.com/me/secret"})
@@ -142,192 +157,71 @@ class AttentionTest(unittest.TestCase):
         self.assertEqual(self.store.current_page()["text"], "fresh after wake")
 
     def test_beats_and_browser_messages_from_before_a_clear_are_not_stored(self):
-        self.now = T0 + 10
-        self.store.clear_tables()
-        self.store.ingest(beat(T0 + 9, SAFARI))
-        self.store.ingest_browser({"type": "heartbeat", "ts": T0 + 9, "url_host": "github.com", "title": "PR"})
-        self.store.ingest_browser({"type": "page", "ts": T0 + 9, "url_host": "github.com", "title": "PR", "text": "正文"})
-        self.assertEqual((self.store.events("window"), self.store.events("browser"), attention_context(self.store)), ([], [], []))
-
-
-class InputRingTest(unittest.TestCase):
-    """Input counts, mic apps and front audio stay in a 300 s memory ring, never in SQLite."""
-
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
-        self.addCleanup(self.tmp.cleanup)
-        self.now = T0
-        self.path = Path(self.tmp.name) / "attention.sqlite"
-        self.store = AttentionStore(self.path, Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")),
-                                    clock=lambda: self.now)
-        self.addCleanup(self.store.close)
-
-    def sensed(self, ts):
-        self.now = ts
-        self.store.ingest(beat(ts, {**CODE, "category": "public.app-category.developer-tools"},
-                               input={"keys_10s": 31, "key_idle_s": 0.4, "moves_10s": 7},
-                               front_audio_out=True))
-
-    def test_input_never_reaches_sqlite(self):
-        for i in range(3):
-            self.sensed(T0 + i)
-        self.assertEqual(self.store.inputs(300)[-1],
-                         {"ts": T0 + 2, "input": {"keys_10s": 31, "key_idle_s": 0.4, "moves_10s": 7},
-                          "front_audio_out": True,
-                          "category": "public.app-category.developer-tools"})
-        self.store.close()
-        db = sqlite3.connect(str(self.path))
-        self.addCleanup(db.close)
-        stored = json.dumps([db.execute(f"SELECT * FROM {t}").fetchall() for t in ("events", "context")])
-        # the declared category stays in the ring; only the app category it resolves to is kept
-        for word in ("keys_10s", "key_idle_s", "moves_10s", "input", "front_audio_out", "app-category", "developer-tools"):
-            self.assertNotIn(word, stored)
-        self.assertIn("server.py", stored)
-        self.store = AttentionStore(self.path, Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")))
-        self.addCleanup(self.store.close)
-        self.assertEqual(self.store.inputs(300), [])
-
-
-def raw(ts, kind="value", **extra):
-    return {"ts": ts, "kind": kind, "app": "Code", "bundle_id": "com.microsoft.VSCode", "window": "server.py",
-            "url_host": None, "doc": "/w/server.py", "role": "AXTextArea", "subrole": None, "label": "编辑器",
-            "value": "写一半的句子", "value_len": 6, "shrink": 0, "edits": 1, **extra}
-
-
-class RawEventsTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
-        self.addCleanup(self.tmp.cleanup)
-        self.now = T0
-        self.blacklist = Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json"))
-        self.store = AttentionStore(Path(self.tmp.name) / "attention.sqlite", self.blacklist, clock=lambda: self.now)
-        self.addCleanup(self.store.close)
-
-    def rows(self):
-        return self.store.db.execute("SELECT ts, kind, value FROM events_raw ORDER BY ts, id").fetchall()
-
-    def test_clear_typed_text_drops_values_only(self):
-        self.store.ingest_events([raw(T0), raw(T0 + 1, "prompt", app="claude", value="帮我看看")])
-        self.store.clear_typed_text()
-        row, prompt = self.store.recent_events(T0)
-        self.assertEqual((row["kind"], row["value"], row["value_len"], row["label"]), ("value", None, 6, "编辑器"))
-        self.assertEqual((prompt["kind"], prompt["value"]), ("prompt", None))
-
-    def test_a_batch_checked_before_clear_typed_text_keeps_no_text(self):
-        generation = self.store.typed_generation
-        self.store.clear_typed_text()
-        events = [raw(T0), raw(T0 + 1, "prompt", app="claude", value="帮我看看")]
-        self.assertEqual(self.store.ingest_events(events, typed_generation=generation), (2, 0))
-        self.assertEqual(self.rows(), [(T0, "value", None), (T0 + 1, "prompt", None)])
-        generation = self.store.typed_generation
-        self.assertEqual(self.store.ingest_events(events, typed_generation=generation), (2, 0))
-        self.assertEqual(self.rows(), [(T0, "value", None), (T0, "value", "写一半的句子"),
-                                       (T0 + 1, "prompt", None), (T0 + 1, "prompt", "帮我看看")])
-
-    def test_events_from_before_a_delete_are_not_stored_after_it(self):
         for delete in (lambda: self.store.delete_since(T0), self.store.clear_tables):
             with self.subTest(delete=delete):
                 self.now = T0 + 10
                 delete()
-                self.assertEqual(self.store.ingest_events([raw(T0 + 5), raw(T0 + 10), raw(T0 + 11)]), (1, 2))
-                self.assertEqual([r[0] for r in self.rows()], [T0 + 11])
-                self.store.clear_tables()
+                self.store.ingest(beat(T0 + 9, SAFARI))
+                self.store.ingest_browser({"type": "heartbeat", "ts": T0 + 9, "url_host": "github.com", "title": "PR"})
+                self.store.ingest_browser({"type": "page", "ts": T0 + 9, "url_host": "github.com", "title": "PR", "text": "正文"})
+                self.assertEqual(self.store.ingest_events([raw(T0 + 9), raw(T0 + 11)]), (1, 1))
+                self.assertEqual((self.store.events("window"), self.store.events("browser"), attention_context(self.store)),
+                                 ([], [], []))
 
-    def test_value_is_not_kept_while_secure_input_is_on(self):
-        self.store.ingest(beat(T0, CODE, secure_input=True))
-        self.store.ingest_events([raw(T0)])
-        self.store.ingest(beat(T0 + 1, CODE))
-        self.store.ingest_events([raw(T0 + 1)])
-        self.assertEqual(self.rows(), [(T0, "value", None), (T0 + 1, "value", "写一半的句子")])
-
-
-class SecureDeleteTest(unittest.TestCase):
-    MARKER = "mc7-marker-" + "7c41d2" * 8
-
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
-        self.addCleanup(self.tmp.cleanup)
-        self.path = Path(self.tmp.name) / "attention.sqlite"
-        self.blacklist = Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json"))
-        self.store = AttentionStore(self.path, self.blacklist, clock=lambda: T0)
-        self.addCleanup(lambda: self.store.close())
-
-    def fill(self, n=20):
-        self.store.ingest_events([raw(T0 + i, value=self.MARKER) for i in range(n)])
-
-    def on_disk(self):
-        files = [self.path, Path(f"{self.path}-wal"), Path(f"{self.path}-journal")]
-        return b"".join(f.read_bytes() for f in files if f.exists())
+    def test_input_never_reaches_sqlite(self):
+        sensed = {"input": {"keys_10s": 31, "key_idle_s": 0.4, "moves_10s": 7}, "front_audio_out": True}
+        self.feed(T0, 2, {**CODE, "category": "public.app-category.developer-tools"}, **sensed)
+        self.assertEqual(self.store.inputs(300)[-1],
+                         {"ts": T0 + 2, **sensed, "category": "public.app-category.developer-tools"})
+        self.store.close()
+        db = sqlite3.connect(str(self.path))
+        self.addCleanup(db.close)
+        stored = json.dumps([db.execute(f"SELECT * FROM {t}").fetchall() for t in ("events", "context")])
+        # the declared category stays in memory; only the app category it resolves to is kept
+        for word in ("keys_10s", "key_idle_s", "moves_10s", "input", "front_audio_out", "app-category", "developer-tools"):
+            self.assertNotIn(word, stored)
+        self.assertIn("server.py", stored)
 
     def test_what_a_delete_a_reader_blocked_removes_leaves_the_disk_once_the_reader_goes(self):
-        def context(store):
-            store.db.execute("INSERT INTO context (ts, kind, url_host, title, text) VALUES (?, 'page', 'a.example', '页',"
-                             " ?)", (T0, self.MARKER))
-            store.db.commit()
-        deletes = {"delete_since": (self.fill, lambda s: s.delete_since(T0)),
-                   "delete_hidden": (self.fill, lambda s: s.delete_hidden(lambda data: True)),
-                   "clear_tables": (self.fill, lambda s: s.clear_tables()),
-                   "clear_browser_text": (lambda: context(self.store), lambda s: s.clear_browser_text()),
-                   "clear_typed_text": (self.fill, lambda s: s.clear_typed_text()),
-                   "clear_agent_sessions": (lambda: self.store.ingest_events(
-                       [raw(T0 + i, kind="agent", value=self.MARKER) for i in range(20)]),
-                       lambda s: s.clear_agent_sessions())}
-        for name, (fill, delete) in deletes.items():
+        marker = "mc7-marker-" + "7c41d2" * 8
+
+        def fill(kind="value"):
+            self.store.ingest_events([raw(T0 + i, kind=kind, value=marker) for i in range(20)])
+
+        def context():
+            self.store.db.execute("INSERT INTO context (ts, kind, url_host, title, text) VALUES (?, 'page', 'a.example', '页',"
+                                  " ?)", (T0, marker))
+            self.store.db.commit()
+        deletes = {"delete_since": (fill, lambda s: s.delete_since(T0)),
+                   "delete_hidden": (fill, lambda s: s.delete_hidden(lambda data: True)),
+                   "clear_tables": (fill, lambda s: s.clear_tables()),
+                   "clear_browser_text": (context, lambda s: s.clear_browser_text()),
+                   "clear_typed_text": (fill, lambda s: s.clear_typed_text()),
+                   "clear_agent_sessions": (lambda: fill("agent"), lambda s: s.clear_agent_sessions())}
+        for name, (write, delete) in deletes.items():
             with self.subTest(name):
-                self.path = Path(self.tmp.name) / f"{name}.sqlite"
-                self.store = AttentionStore(self.path, self.blacklist, clock=lambda: T0)
-                self.addCleanup(self.store.close)
+                self.store = self.open(f"{name}.sqlite")
                 self.store.db.execute("PRAGMA busy_timeout=50")
-                fill()
+                write()
                 reader = sqlite3.connect(self.path)
                 reader.execute("BEGIN")
                 reader.execute("SELECT COUNT(*) FROM events_raw").fetchone()  # its snapshot holds the marker
                 delete(self.store)
-                self.assertTrue(self.MARKER.encode() in Path(f"{self.path}-wal").read_bytes(),
-                                "the reader did not block the checkpoint")
+                wal = Path(f"{self.path}-wal")
+                self.assertTrue(marker.encode() in wal.read_bytes(), "the reader did not block the checkpoint")
                 reader.close()
                 self.store.db._idle_checkpoint()  # what the checkpoint thread runs once the retry falls due
-                self.assertFalse(self.MARKER.encode() in self.on_disk(), "left in the -wal or the main file")
-
-
-class RollupTest(unittest.TestCase):
-    """The daily brief's day x hour rollup: active seconds by app category, her stances, and the clips she played."""
-
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
-        self.addCleanup(self.tmp.cleanup)
-        self.now = T0
-        self.store = self.open()
-        self.addCleanup(lambda: self.store.close())
-        switches = patch.dict(plugins.resolved, daily_brief=True)
-        switches.start()
-        self.addCleanup(switches.stop)
-        self.hour = datetime.fromtimestamp(T0).replace(minute=0, second=0, microsecond=0).timestamp() + 3600
-        self.day = datetime.fromtimestamp(self.hour).date().isoformat()
-
-    def open(self):
-        return AttentionStore(Path(self.tmp.name) / "attention.sqlite",
-                              Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")), clock=lambda: self.now)
-
-    def feed(self, start, seconds, front, **kw):
-        for n in range(int(seconds) + 1):
-            self.now = start + n
-            self.store.ingest(beat(start + n, front, **kw))
-
-    def hours(self, first=None, last=None):
-        return self.store.rollup(first or self.day, last or self.day)[0]
-
-    def at(self, key, hour=None):
-        when = datetime.fromtimestamp(self.hour if hour is None else hour)
-        return self.hours(when.date().isoformat(), when.date().isoformat()).get((when.date().isoformat(), when.hour, key))
+                on_disk = b"".join(f.read_bytes() for f in (self.path, wal) if f.exists())
+                self.assertFalse(marker.encode() in on_disk, "left in the -wal or the main file")
 
     def test_nothing_is_tallied_while_the_daily_brief_is_off(self):
-        plugins.resolved["daily_brief"] = False
-        self.feed(self.hour, 10, CODE)
-        self.store.her(self.hour, "sit")
-        self.store.her(self.hour + 10, "sit")
-        self.store.clip(self.hour, "wave", 1.0)
-        self.assertEqual(self.store.rollup(self.day, self.day), ({}, {}))
+        with patch.dict(plugins.resolved, daily_brief=False):
+            self.feed(T0, 10, CODE)
+            self.store.her(T0, "sit")
+            self.store.her(T0 + 10, "sit")
+            self.store.clip(T0, "wave", 1.0)
+            day = datetime.fromtimestamp(T0).date().isoformat()
+            self.assertEqual(self.store.rollup(day, day), ({}, {}))
 
 
 MARK = re.compile(r"zq[bcdfghjkmnpqrstvwxz]{10}")  # what test_clear_properties.marker makes

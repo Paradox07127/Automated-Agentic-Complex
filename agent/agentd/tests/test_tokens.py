@@ -27,40 +27,33 @@ class SecretPathTests(unittest.TestCase):
             with self.assertRaises(TokenError):
                 read_token(path)
 
-    def test_symlink_is_neither_read_nor_truncated(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            target = Path(tmp) / "other"
-            target.write_text("keep me", encoding="utf-8")
-            target.chmod(0o600)
-            link = Path(tmp) / "hook.token"
-            link_file(self, link, target)
-            for action in (lambda: read_token(link), lambda: write_secret(link, "replaced")):
-                with self.assertRaises((OSError, TokenError)):
-                    action()
-                self.assertEqual(target.read_text(encoding="utf-8"), "keep me")
+    def refused(self, path):
+        for action in (lambda: read_token(path), lambda: write_secret(path, "replaced")):
+            with self.assertRaises((OSError, TokenError)):
+                action()
 
-    def test_non_regular_secret_and_hardlink_are_rejected(self):
+    def linked(self, link):
+        """A link made by link(target, path) to a secret is refused, and the secret stays."""
         with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp) / "folder"
-            folder.mkdir()
-            target = Path(tmp) / "target"
+            target, path = Path(tmp) / "other", Path(tmp) / "hook.token"
             write_secret(target, "keep me")
-            link = Path(tmp) / "link"
-            os.link(target, link)
-            for path in (folder, link):
-                for action in (lambda: read_token(path), lambda: write_secret(path, "replaced")):
-                    with self.assertRaises((OSError, TokenError)):
-                        action()
+            link(target, path)
+            self.refused(path)
             self.assertEqual(target.read_text(encoding="utf-8"), "keep me")
 
-    @needs_modes
-    def test_a_fifo_is_rejected(self):
+    def test_a_hardlink_or_folder_is_neither_read_nor_written(self):
+        self.linked(os.link)
         with tempfile.TemporaryDirectory() as tmp:
-            fifo = Path(tmp) / "fifo"
-            os.mkfifo(fifo)
-            for action in (lambda: read_token(fifo), lambda: write_secret(fifo, "replaced")):
-                with self.assertRaises((OSError, TokenError)):
-                    action()
+            self.refused(tmp)
+
+    def test_a_symlink_is_neither_read_nor_written(self):
+        self.linked(lambda target, path: link_file(self, path, target))
+
+    @needs_modes
+    def test_a_fifo_is_neither_read_nor_written(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.mkfifo(Path(tmp) / "fifo")
+            self.refused(Path(tmp) / "fifo")
 
     def test_state_directory_is_private_and_not_a_link(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -74,4 +67,3 @@ class SecretPathTests(unittest.TestCase):
             link_dir(link, state)
             with self.assertRaises((OSError, TokenError)):
                 ensure_state_dir(link)
-

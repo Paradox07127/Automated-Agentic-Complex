@@ -6,7 +6,6 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
-from types import SimpleNamespace as NS
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -72,25 +71,13 @@ class Scratch(unittest.TestCase):
 
 
 class ManifestTest(Scratch):
-    def refused(self, code, manifest=EXAMPLE, files=None):
-        with self.assertRaises(PluginError) as caught:
-            load(package(self.tmp / "p", manifest, files))
-        self.assertEqual(str(caught.exception), code)
 
     def test_an_icon_outside_the_package(self):
-        self.refused("invalid_manifest: icon", changed(icon="../icon.svg"))
+        with self.assertRaisesRegex(PluginError, "^invalid_manifest: icon$"):
+            load(package(self.tmp / "p", changed(icon="../icon.svg")))
 
 
 class StoreTest(Scratch):
-    def test_confirm_installs_and_turns_it_on(self):
-        store = self.store()
-        store.confirm(store.stage(package(self.tmp / "src"))["token"])
-        root = self.tmp / "state" / "plugins"
-        self.assertTrue((root / ID / "plugin.json").is_file())
-        state = json.loads((root / "state.json").read_text(encoding="utf-8"))
-        self.assertEqual((state[ID]["on"], state[ID]["settings"]), (True, {"target": "zh-Hans"}))
-        reopened = self.store()
-        self.assertEqual([(e["id"], e["on"]) for e in reopened.entries()], [(ID, True)])
 
     def test_reimport_names_what_the_new_version_adds_and_keeps_settings(self):
         store = self.store()

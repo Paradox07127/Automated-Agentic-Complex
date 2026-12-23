@@ -213,7 +213,12 @@ class C6SchemaTest(unittest.TestCase):
     seeded_arrays = {
         "agent-goals.json": ("goals",),
         "agent-interactions.json": ("requests",),
+        "agent-deliveries.json": ("deliveries",),
+        "agent-run-items.json": ("items",),
+        "agent-runs.json": ("runs",),
+        "agent-scopes.json": ("scopes",),
         "agent-tasks.json": ("tasks",),
+        "approvals.json": ("approvals",),
         "attention-summary.json": ("items",),
         "commitments.json": ("commitments",),
         "conversations.json": ("conversations",),
@@ -236,10 +241,14 @@ class C6SchemaTest(unittest.TestCase):
         "observation-state.json": ("tasks", "observed_facts"),
         "plugins-table.json": ("plugins",),
         "schedules.json": ("schedules",),
+        "session-lines.json": ("lines",),
+        "sessions.json": ("sessions",),
         "state.json": ("sessions",),
         "task-understanding.json": ("hypotheses",),
         "tasks.json": ("tasks",),
         "trace-events.json": ("events",),
+        "trace-events-page.json": ("events",),
+        "trace-turn.json": ("events",),
         "trace-turns.json": ("turns",),
     }
 
@@ -558,6 +567,11 @@ class C6SchemaTest(unittest.TestCase):
         server, now = self.server, time.time()
         self.params.update(run_id="native-extract", brief_id=server.character_agent.observation_briefs.list()[0]["id"])
         self.dir = Path(self.tmp.name)
+        server.sessions.add_line(next(iter(server.sessions.sessions.values())), "assistant", "分组已核对")
+        server.character_agent.store.item({"run_id": "run-1", "item_id": "item-1", "seq": 1, "kind": "assistant_text",
+                                           "status": "completed", "text": "周报已整理"})
+        server.character_agent.workspace.create_scope([self.tmp.name])
+        server.trace.emit("gate.decided", self.params["trace_id"], turn_id="tr1", turn_generation=1, attrs={"decision": "speak"})
         blacklist = Blacklist(deny_blacklist(self.dir / "blacklist.json"))
         attention = server.attention = AttentionStore(self.dir / "attention.sqlite", blacklist)
         self.addCleanup(attention.close)

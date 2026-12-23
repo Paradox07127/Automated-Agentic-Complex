@@ -8,13 +8,11 @@ import unittest
 from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from api.memory import MemoryMixin
 from character_agent.services.memory_pipeline import MemoryPipeline
 from infra.store import open_store
 from personal.episodes import Episodes
 from personal.history import History
 from personal.memory import Memory
-from route_registry import REGISTRY
 
 
 class CandidateTests(unittest.TestCase):
@@ -28,52 +26,29 @@ class CandidateTests(unittest.TestCase):
         self.server = SimpleNamespace(memory=self.memory, feed=Mock())
         self.pipeline = MemoryPipeline(SimpleNamespace(server=self.server), clock=lambda: self.now)
 
-    def extract(self, ident, confidence=.9, text='喜欢简洁的报告'):
+    def extract(self, ident, *memories):
+        """What a batch of one line keeps of memories, each (kind, text, the words of the line it quotes)."""
         sources = [{'source_id':ident, 'version':'v1', 'kind':'conversation', 'at':self.now,
-                    'user':'可以把报告写简洁一些吗？', 'assistant':'', 'requires':[]}]
+                    'user':'可以把报告写简洁一些吗？周五前交初稿', 'assistant':'', 'requires':[]}]
         value = {'no_new_knowledge':False, 'title':'报告格式', 'summary':'讨论报告长度',
                  'projects':[{'subject':'报告', 'goal':'调整长度', 'evidence':[ident]}],
-                 'memories':[{'scope':'shared', 'kind':'preference', 'text':text, 'confidence':confidence,
-                              'evidence':[{'source_id':ident, 'quote':sources[0]['user']}]}]}
+                 'memories':[{'scope':'shared', 'kind':kind, 'text':text, 'confidence':.9,
+                              'evidence':[{'source_id':ident, 'quote':quote}]} for kind, text, quote in memories]}
         findings = self.pipeline.validate(value, sources)
         run = {'run_id':ident, 'value':value, 'journal':SimpleNamespace(commit_extraction=lambda *_:'committed')}
-        return self.pipeline.commit(run, sources, findings, lambda:True)
+        return self.pipeline.commit(run, sources, findings, lambda:True)['memories']
 
-    def test_reject_route_blocks_normalized_reproposal(self):
-        [fact] = self.extract('first', text='喜欢 Markdown 简洁报告')['memories']
-        path = '/memory/facts/' + fact['fact_id'] + '/reject'
-        route = next((r for r in REGISTRY if r.method == 'POST' and not isinstance(r.path, str)
-                      and r.path.fullmatch(path)), None)
-        self.assertIsNotNone(route, 'candidate rejection needs a registered write route')
-        handler = MemoryMixin()
-        handler.server = self.server
-        handler.path = path
-        handler.json = Mock()
-        handler.route_match = route.path.fullmatch(path)
-        handler._memory_post(body={'expected_version':0})
-        self.assertEqual(handler.json.call_args.args, (409, {'error':'version_conflict', 'current_version':1}))
-        self.assertEqual(len(self.memory.candidates()), 1)
-        handler._memory_post(body={'expected_version':1})
-        self.assertEqual(handler.json.call_args.args, (200, {'rejected':True}))
+    def test_a_rejected_candidate_is_not_proposed_again_in_another_spelling(self):
+        [fact] = self.extract('first', ('preference', '喜欢 Markdown 简洁报告', '可以把报告写简洁一些吗？'))
+        self.memory.reject(fact['fact_id'], expected_version=1)
+        self.assertFalse(self.extract('again', ('preference', '  喜欢 ＭＡＲＫＤＯＷＮ   简洁报告  ', '可以把报告写简洁一些吗？')))
         self.assertFalse(self.memory.candidates())
-        with self.assertRaises(KeyError): self.memory.correct(fact['fact_id'], None)
-        self.assertFalse(self.extract('again', text='  喜欢 ＭＡＲＫＤＯＷＮ   简洁报告  ')['memories'])
-        self.assertEqual(self.db.execute("SELECT state FROM facts WHERE fact_id=?", (fact['fact_id'],)).fetchone()[0], 'rejected')
 
     def test_deleting_a_batch_fact_keeps_a_confirmed_fact_the_batch_only_reinforced(self):
         confirmed = self.memory.add('喜欢简洁的报告', 'confirmed_by_user', kind='preference', manual=True)
-        sources = [{'source_id':'batch', 'version':'v1', 'kind':'conversation', 'at':self.now,
-                    'user':'可以把报告写简洁一些吗？周五前交初稿', 'assistant':'', 'requires':[]}]
-        value = {'no_new_knowledge':False, 'title':'报告格式', 'summary':'讨论报告长度',
-                 'projects':[{'subject':'报告', 'goal':'调整长度', 'evidence':['batch']}],
-                 'memories':[{'scope':'shared', 'kind':'preference', 'text':'喜欢简洁的报告', 'confidence':.9,
-                              'evidence':[{'source_id':'batch', 'quote':'可以把报告写简洁一些吗？'}]},
-                             {'scope':'shared', 'kind':'agreement', 'text':'周五前交初稿', 'confidence':.9,
-                              'evidence':[{'source_id':'batch', 'quote':'周五前交初稿'}]}]}
-        run = {'run_id':'batch', 'value':value, 'journal':SimpleNamespace(commit_extraction=lambda *_:'committed')}
-        commits = self.pipeline.commit(run, sources, self.pipeline.validate(value, sources), lambda:True)['memories']
-        other = next(m['fact_id'] for m in commits if m['fact_id'] != confirmed)
-        self.memory.delete(other)
+        commits = self.extract('batch', ('preference', '喜欢简洁的报告', '可以把报告写简洁一些吗？'),
+                               ('agreement', '周五前交初稿', '周五前交初稿'))
+        self.memory.delete(next(m['fact_id'] for m in commits if m['fact_id'] != confirmed))
         self.assertEqual(self.db.execute("SELECT state,text FROM facts WHERE fact_id=? ORDER BY version DESC",
                                          (confirmed,)).fetchone(), ('active', '喜欢简洁的报告'))
 

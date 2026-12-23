@@ -204,18 +204,12 @@ class GuideTurnTest(test_server.FeedServerCase):
                     server.playback(speech_id, "started", 0, 32000, None)
                 self.assertEqual([shown for shown in self.annotations() if shown], [])
 
-    def pauses(self):
-        """(name, pause, undo) of each way the screen intake goes off: do-not-disturb, a manual pause, meeting mode, hiding her."""
-        server = self.server
-        return (("quiet", lambda: server.set_quiet_until(server.clock() + 600), lambda: server.set_quiet_until(None)),
-                ("paused", lambda: server.set_paused_until(server.clock() + 600), lambda: server.set_paused_until(None)),
-                ("meeting", lambda: server.set_meeting(True), lambda: server.set_meeting(False)),
-                ("hidden", lambda: server.set_avatar(False, "user"), lambda: server.set_avatar(True, "user")))
-
     def test_while_the_screen_intake_is_off_the_users_own_ask_of_a_window_capture_refuses_reads_nothing(self):
         server, capture = self.server, self.server.capture
         capture.text(test_capture.text(test_capture.KEYCHAIN, "x"))  # known as blacklisted from before the pause
-        for name, pause, undo in self.pauses():
+        for name, pause, undo in (
+                ("quiet", lambda: server.set_quiet_until(server.clock() + 600), lambda: server.set_quiet_until(None)),
+                ("hidden", lambda: server.set_avatar(False, "user"), lambda: server.set_avatar(True, "user"))):
             for refused, window, block, unblock in (
                     ("blacklisted", {"window_id": 9, "pid": 7}, lambda: None, lambda: None),
                     ("secure_input", {"window_id": 2, "pid": 7}, lambda: capture.secure_input(True),

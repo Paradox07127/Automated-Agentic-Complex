@@ -203,22 +203,32 @@ class LiveRoutesTest(unittest.TestCase):
             self.assertEqual(session.texts, [line["text"]])
             audio.assert_not_called()
 
-    def test_hiding_stops_the_stream_and_refuses_reopening_while_hidden(self):
+    def test_each_privacy_or_owner_change_ends_the_session_and_the_log_holds_no_request(self):
+        support.enable_plugins(self, "screen_live", "computer_use")
         self.provide("scripted")
         self.server.avatar["visible"] = True
-        self.assertEqual(self.request("POST", "/live/start")[0], 200)
-        self.server.set_avatar(False, "user")
-        self.assertTrue(self.opened[0].closed.is_set())
-        self.assertEqual(self.request("POST", "/live/start"), (409, {"error": "paused"}))
-        self.assertEqual(len(self.opened), 1)
-
-    def test_agentd_shutting_down_ends_the_session_on(self):
-        self.provide("scripted")
-        self.server.avatar["visible"] = True
-        self.assertEqual(self.request("POST", "/live/start")[0], 200)
-        self.server.shutdown_cleanly()
-        self.assertTrue(self.opened[0].closed.is_set())
-        self.assertEqual(self.server.live.state()["ended"], "stopped")
+        asked = "斑马七十二号是什么"
+        for name, ending in (("key", lambda: self.request("POST", "/live/key", {"api_key": "fixture-only-key"})),
+                             ("pause", lambda: self.server.set_paused_until(self.server.clock() + 600)),
+                             ("meeting", lambda: self.server.set_meeting(True)),
+                             ("privacy", lambda: self.server.sync_privacy({"screenshots"})),
+                             ("character", self.server._switch_cut),
+                             ("hidden", lambda: self.server.set_avatar(False, "user")),
+                             ("shutdown", self.server.shutdown_cleanly)):
+            with self.subTest(name):
+                self.server.set_paused_until(None)
+                self.server.set_meeting(False)
+                self.server.set_avatar(True, "user")
+                status, body = self.request("POST", "/live/start")
+                self.assertEqual(status, 200, body)
+                with self.assertLogs(None, "INFO") as logged:
+                    self.request("POST", "/live/input", dict(session_id=body["session_id"], phase="text", mode="ask", text=asked))
+                    ending()
+                    self.assertTrue(self.opened[-1].closed.is_set())
+                self.assertFalse(self.server.live.state()["on"])
+                self.assertNotIn(asked, "\n".join(r.getMessage() for r in logged.records))
+                if name == "hidden":
+                    self.assertEqual(self.request("POST", "/live/start"), (409, {"error": "paused"}))
 
 
 if __name__ == "__main__":

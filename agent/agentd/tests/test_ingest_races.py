@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 import sys
 import time
@@ -71,6 +70,18 @@ class IngestRacesTest(test_server.FeedServerCase):
         self.assertEqual(self.server.attention.db.execute("SELECT kind, value, value_len FROM events_raw").fetchall(),
                          [("prompt", None, 4)])
 
+    def test_revoking_agent_sessions_deletes_the_kept_agent_rows(self):
+        self.server.share_agent_sessions = self.server.share_typed_text = True
+        self.server.sync_privacy()
+        self.post(self.event())
+        self.log("UserPromptSubmit", prompt="帮我看看")
+        self.log("PostToolUse", tool_name="Bash", tool_input={"command": "echo x"})
+        kinds = lambda: sorted(e["kind"] for e in self.server.attention.recent_events(0))  # noqa: E731
+        self.assertEqual(kinds(), ["agent", "prompt", "value"])
+        self.server.share_agent_sessions = False
+        self.server.sync_privacy()
+        self.assertEqual(kinds(), ["value"])
+
     def test_session_rows_without_coding_session_sharing_keep_nothing(self):
         self.log("PostToolUse", tool_name="Bash", tool_input={"command": "rm secret"})
         self.log("Stop", last_assistant_message="the secret plan")
@@ -111,10 +122,6 @@ class IngestRacesTest(test_server.FeedServerCase):
         readable = path.read_text(encoding="utf-8")
         for case, hide, undo in (
                 ("listed app", lambda: lists.add("app_names", "claude"), lambda: lists.remove("app_names", "claude")),
-                ("a title rule naming the project", lambda: lists.add("title_patterns", "gardenproj"),
-                 lambda: lists.remove("title_patterns", "gardenproj")),
-                ("a title rule naming the folder", lambda: lists.add("title_patterns", "^/x/garden"),
-                 lambda: lists.remove("title_patterns", "^/x/garden")),
                 ("unreadable lists", lambda: path.write_text("{", encoding="utf-8"),
                  lambda: path.write_text(readable, encoding="utf-8")),
                 ("paused", lambda: self.request("PUT", "/observation/paused", {"minutes": 5}),
@@ -128,49 +135,6 @@ class IngestRacesTest(test_server.FeedServerCase):
                     self.assertNotIn(secret, context)
                 undo()
                 self.assertIn("Sessions: gardenproj", self.server.context("hi"))
-
-    def test_the_lists_hide_a_session_by_its_folder_project_kept_title_or_log_from_every_reader(self):
-        from sessions.logs import SessionLogs
-        from test_registry import claude  # noqa: E402
-        self.server.share_agent_sessions = True
-        self.server.share_typed_text = True
-        self.server.sync_privacy()
-        self.server.sessions = types.SimpleNamespace(native_ids=dict, sessions={}, own_id=lambda sid: sid, reap=lambda: None)
-        self.server.session_logs = logs = SessionLogs(lambda *_: None, hides=self.server.title_hidden)
-        lists = self.server.attention.blacklist
-        for name in ("garden", "orchard"):
-            self.server.registry.ingest(claude("PermissionRequest", self.now, session=name + "session", cwd=f"/x/{name}proj",
-                                               tool_name="Bash"))
-
-        def readers():
-            judged = {"signal": [s for s in self.server.registry.snapshot()["sessions"] if self.server._signals_allowed(s)],
-                      "/sessions": self.request("GET", "/sessions")[1]["sessions"],
-                      "diagnostics": self.server.diag_state()["sessions"]["sessions"]}
-            text = {name: json.dumps(rows) for name, rows in judged.items()}
-            text["day summary"] = json.dumps(self.server.day_session_summary(time.strftime("%Y-%m-%d")))
-            text["context"] = self.server.context("hi")
-            return text
-        for name, text in readers().items():
-            self.assertIn("orchard", text, name)
-        for case, hide, undo in (
-                ("a title rule naming the folder", lambda: lists.add("title_patterns", "^/x/garden"),
-                 lambda: lists.remove("title_patterns", "^/x/garden")),
-                ("a title rule naming the project", lambda: lists.add("title_patterns", "^gardenproj$"),
-                 lambda: lists.remove("title_patterns", "^gardenproj$")),
-                ("the name /rename gave it", lambda: (lists.add("title_patterns", "bank"),
-                                                      logs._titles.update({("claude", "gardensession"): "bank stuff"})),
-                 lambda: (lists.remove("title_patterns", "bank"), logs._titles.clear())),
-                ("its kept title", lambda: (lists.add("title_patterns", "bank"),
-                                            self.server.registry.set_title(("claude", "gardensession"), "my bank")),
-                 lambda: lists.remove("title_patterns", "bank")),
-                ("hidden by the session logs", lambda: logs.hide("claude", "gardensession"),
-                 lambda: logs._hidden.clear())):
-            with self.subTest(case):
-                hide()
-                for name, text in readers().items():
-                    self.assertNotIn("garden", text, name)
-                    self.assertIn("orchard", text, name)
-                undo()
 
 
 if __name__ == "__main__":

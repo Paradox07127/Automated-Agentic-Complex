@@ -55,7 +55,9 @@ class CommitmentServerTest(unittest.TestCase):
         """The commitment items of the feed, without their feed seq."""
         return [{k: v for k, v in data.items() if k != "seq"} for data in self.feed("commitment")]
 
-    def test_a_due_reminder_is_said_and_fulfilled(self):
+    def test_a_due_reminder_is_said_past_the_usual_give_way_conditions_and_fulfilled(self):
+        gate = self.server.gate
+        gate.meeting_manual = gate.typing = gate.fullscreen = gate.focus = True
         item = self.server.commitments.add("喝水", self.now + 600)
         self.server._commitments_due()
         self.assertEqual(self.feed("announce"), [])
@@ -69,18 +71,21 @@ class CommitmentServerTest(unittest.TestCase):
         self.assertEqual(self.changes(), [{"action": "fulfilled", "commitment": done}])
 
     def test_a_shown_only_due_reminder_is_fulfilled_once_its_card_is_seen(self):
-        for mode in ("muted", "voice_off", "hidden", "no_speech", "closing"):
+        for mode in ("muted", "voice_off", "hidden", "no_speech", "closing", "locked"):
             with self.subTest(mode=mode):
                 self.server.muted = mode == "muted"
                 self.server.character_voice_enabled = mode != "voice_off"
                 self.server.avatar["visible"] = mode != "hidden"
                 self.server.speech = None if mode == "no_speech" else test_server.FakeRelay()
                 self.server.closing = mode == "closing"
+                if mode == "locked":
+                    self.server.user_now.coarse({"ts": self.now, "idle_s": 0, "edge": "lock"})
                 item = self.server.commitments.add("喝水", self.now)
                 self.server._commitments_due()
                 self.server._commitments_due()
                 [due] = [a for a in self.feed("announce") if a["origin"] == item["id"]]
                 self.assertEqual((due["kind"], due["headline"]), ("reminder_due", "日程提醒：喝水"))
+                self.assertEqual(self.server.speech.calls if self.server.speech else [], [])
                 [kept] = [c for c in self.server.commitments.list() if c["id"] == item["id"]]
                 self.assertEqual(kept["state"], "triggered")
                 own = lambda: [c for c in self.changes() if c["commitment"]["id"] == item["id"]]  # noqa: E731
@@ -92,24 +97,6 @@ class CommitmentServerTest(unittest.TestCase):
                 self.assertEqual(own()[-1], {"action": "fulfilled", "commitment": done})
                 self.server.recover_commitments()
                 self.assertEqual([a for a in self.feed("announce") if a["kind"] == "reminder_missed"], [])
-
-    def test_snooze_from_triggered_announces_again_only_at_the_new_time(self):
-        item = self.server.commitments.add("喝水", self.now)
-        self.server.muted = True
-        self.server._commitments_due()
-        status, body = self.request("POST", f"/commitments/{item['id']}/snooze", {"minutes": 10})
-        self.assertEqual(status, 200)
-        snoozed = body["commitment"]
-        self.assertEqual((snoozed["state"], snoozed["due_at"]), ("armed", self.now + 600))
-        self.assertEqual(self.changes(), [{"action": "snoozed", "commitment": snoozed}])
-        self.server.muted = False
-        self.now += 599
-        self.server._commitments_due()
-        self.assertEqual(len(self.feed("announce")), 1)
-        self.now += 1
-        self.server._commitments_due()
-        self.assertEqual([a["headline"] for a in self.feed("announce")], ["日程提醒：喝水", "日程提醒：喝水"])
-        self.assertEqual(self.server.commitments.list()[0]["state"], "fulfilled")
 
     def test_a_due_reminder_and_a_decision_trace_on_one_store_lock_both_finish(self):
         """The reminder tick and a decision trace share the store's lock; neither may wait on the other's."""
@@ -202,7 +189,7 @@ class CommitmentServerTest(unittest.TestCase):
                 [kept] = [c for c in self.server.commitments.list() if c["id"] == item["id"]]
                 self.assertEqual(kept["state"], "missed" if mode == "missed" else "fulfilled")
 
-    def test_a_snoozed_daily_reminder_keeps_its_own_time_in_the_answer_until_it_goes_on(self):
+    def test_a_snoozed_daily_reminder_is_said_only_at_the_new_time_and_keeps_its_own_time(self):
         item = self.server.commitments.add("吃药", self.now, repeat="daily")
         self.server.muted = True
         self.server._commitments_due()
@@ -214,8 +201,12 @@ class CommitmentServerTest(unittest.TestCase):
         status, body = self.request("GET", "/commitments")
         self.assertEqual((status, body["commitments"]), (200, [snoozed]))
         self.server.muted = False
-        self.now += 900
+        self.now += 899
         self.server._commitments_due()
+        self.assertEqual(len(self.feed("announce")), 1)
+        self.now += 1
+        self.server._commitments_due()
+        self.assertEqual([a["headline"] for a in self.feed("announce")], ["日程提醒：吃药", "日程提醒：吃药"])
         [again] = self.server.commitments.list()
         self.assertEqual((again["state"], again["due_at"], again["series_at"]), ("armed", item["due_at"] + 86400, None))
         self.assertEqual(self.changes()[-1], {"action": "rescheduled", "commitment": again})
@@ -273,29 +264,6 @@ class CommitmentServerTest(unittest.TestCase):
         self.server._commitments_due()
         self.assertEqual(len(self.server.speech.calls), 1)
         self.assertFalse(self.server._commitments_waiting())
-
-    def test_a_due_reminder_is_not_voiced_while_the_screen_is_locked_and_waits_for_its_card(self):
-        self.server.user_now.coarse({"ts": self.now, "idle_s": 0, "edge": "lock"})
-        item = self.server.commitments.add("喝水", self.now)
-        self.server._commitments_due()
-        [due] = self.feed("announce")
-        self.assertEqual((due["kind"], due["level"], due["speak"], due["gate"]), ("reminder_due", "P0", False, "offstage"))
-        self.assertEqual(self.server.speech.calls, [])
-        self.assertEqual([c["state"] for c in self.server.commitments.list()], ["triggered"])
-        self.assertEqual(self.changes(), [])
-        self.now += 60
-        self.server.user_now.coarse({"ts": self.now, "idle_s": 0, "edge": "unlock"})
-        status, body = self.request("POST", f"/commitments/{item['id']}/seen", {"revision": 2})
-        self.assertEqual((status, body["commitment"]["state"]), (200, "fulfilled"))
-
-    def test_an_unlocked_due_reminder_is_voiced_past_the_usual_give_way_conditions(self):
-        gate = self.server.gate
-        gate.meeting_manual = gate.typing = gate.fullscreen = gate.focus = True
-        self.server.commitments.add("喝水", self.now)
-        self.server._commitments_due()
-        [due] = self.feed("announce")
-        self.assertEqual((due["kind"], due["speak"]), ("reminder_due", True))
-        self.assertEqual([c["state"] for c in self.server.commitments.list()], ["fulfilled"])
 
     def test_a_cancelled_reminder_is_not_said_when_due(self):
         item = self.server.commitments.add("喝水", self.now + 600)

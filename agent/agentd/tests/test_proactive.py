@@ -8,17 +8,16 @@ import time
 import types
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from support import deny_blacklist, HANG, NO_LOG, NO_SESSIONS
 
-from observation.attention import AttentionStore  # noqa: E402
-from observation.blacklist import DEFAULTS, Blacklist  # noqa: E402
-from support import deny_blacklist, HANG, NO_LOG, NO_SESSIONS  # noqa: E402
-from character.gate import Gate  # noqa: E402
-from character.judge import Judge  # noqa: E402
-from character.proactive import DWELL, Proactive  # noqa: E402
-from daemon.named_sessions import named_sessions  # noqa: E402
-import test_server  # noqa: E402
-import test_turn  # noqa: E402
+from observation.attention import AttentionStore
+from observation.blacklist import DEFAULTS, Blacklist
+from character.gate import Gate
+from character.judge import Judge
+from character.proactive import DWELL, Proactive
+from daemon.named_sessions import named_sessions
+import test_server
+import test_turn
 
 T0 = 1792300000.0
 CODE = {"app": "Code", "bundle_id": "com.microsoft.VSCode", "pid": 11, "window_id": 2, "title": "SECRET-TITLE"}
@@ -45,14 +44,6 @@ class WantBackend:
 
 
 class ProactiveTest(unittest.TestCase):
-    def test_companion_off_dwell_calls_no_judge_and_sends_no_nudge(self):
-        self.gate = self.p.gate = Gate(enabled=True)
-        self.gate.set_companion(False)
-        self.run_for(DWELL + 65, CODE)
-        self.assertEqual(self.backend.states, [])
-        self.assertEqual(self.nudges("comment"), [])
-        self.assertEqual(self.lines, [])
-
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(self.tmp.cleanup)
@@ -94,6 +85,14 @@ class ProactiveTest(unittest.TestCase):
 
     def nudges(self, kind):
         return [data for event, data in self.published if event == "nudge" and data["kind"] == kind]
+
+    def test_companion_off_dwell_calls_no_judge_and_sends_no_nudge(self):
+        self.gate = self.p.gate = Gate(enabled=True)
+        self.gate.set_companion(False)
+        self.run_for(DWELL + 65, CODE)
+        self.assertEqual(self.backend.states, [])
+        self.assertEqual(self.nudges("comment"), [])
+        self.assertEqual(self.lines, [])
 
     def test_no_judge_for_a_blacklisted_window(self):
         self.run_for(DWELL + 5, WECHAT)
@@ -156,17 +155,16 @@ class ProactiveServerTest(test_server.FeedServerCase):
         self.server.character_agent = test_server.KernelLines(self.server)
         self.server.gate = Gate(enabled=True)
         self.server.gate.set_companion(True)
-        self.server.proactive = Proactive(self.server.attention, self.server.gate, self.server.feed.publish,
-                                          self.server.busy, claim=self.server.claim_line, activity=lambda: None,
-                                          sessions=self.server.registry.snapshot, log=NO_LOG,
-                                          judge=Judge(WantBackend()))
+
+    def proactive(self, **changes):
+        """The server's Proactive as main() builds it, but for changes, on this thread."""
+        self.server.proactive = Proactive(self.server.attention, self.server.gate, self.server.feed.publish, self.server.busy,
+                                          **{"claim": self.server.claim_line, "activity": lambda: None, "log": NO_LOG,
+                                             "sessions": self.server.registry.snapshot, "spawn": lambda f: f(), **changes})
 
     def test_the_judge_state_carries_no_raw_sensing_value(self):
         backend = WantBackend(want=False)
-        self.server.proactive = Proactive(self.server.attention, self.server.gate, self.server.feed.publish,
-                                          self.server.busy, claim=self.server.claim_line,
-                                          sessions=self.server.registry.snapshot, log=NO_LOG, judge=Judge(backend),
-                                          spawn=lambda f: f(), activity=lambda: {**self.server.activity(), "can_interrupt": True})
+        self.proactive(judge=Judge(backend), activity=lambda: {**self.server.activity(), "can_interrupt": True})
         now = time.time()
         for i in range(DWELL + 2):
             self.assertEqual(self.request("POST", "/context/attention",
@@ -177,10 +175,7 @@ class ProactiveServerTest(test_server.FeedServerCase):
             self.assertNotIn(raw, sent)
 
     def test_meeting_mode_silences_comments_until_it_is_off(self):
-        self.server.proactive = Proactive(self.server.attention, self.server.gate, self.server.feed.publish,
-                                          self.server.busy, claim=self.server.claim_line, activity=lambda: None,
-                                          sessions=self.server.registry.snapshot, log=NO_LOG,
-                                          judge=Judge(WantBackend()), spawn=lambda f: f())
+        self.proactive(judge=Judge(WantBackend()))
         comments = lambda: [(i["data"]["speak"], i["data"]["gate"]) for i in self.server.feed.since(0)  # noqa: E731
                             if i["event"] == "nudge" and i["data"]["kind"] == "comment"]
         self.assertEqual(self.request("PUT", "/observation/meeting", {"on": True}), (200, {"meeting": True}))
@@ -213,9 +208,7 @@ class ProactiveServerTest(test_server.FeedServerCase):
             thread.join(5)
         self.assertEqual(sorted(ok for _, ok in claimed), [False, True])
         [winner] = [line_id for line_id, ok in claimed if ok]
-        deadline = time.monotonic() + HANG
-        while self.server._live_lines and time.monotonic() < deadline:
-            time.sleep(0.01)
+        self.assertTrue(test_turn.wait_for(lambda: not self.server._live_lines, HANG))
         lines = [i["data"] for i in self.server.feed.since(0) if i["event"] == "line"]
         self.assertEqual({line["line_id"] for line in lines}, {winner})
         self.assertFalse(any(line["cancelled"] for line in lines))
@@ -254,9 +247,7 @@ class ProactiveServerTest(test_server.FeedServerCase):
             self.claims.append((text, material))
             return claim(line_id, text, recheck, reason, material=material)
 
-        self.server.proactive = Proactive(self.server.attention, self.server.gate, self.server.feed.publish,
-                                          self.server.busy, claim=claimed, activity=lambda: None,
-                                          sessions=lambda: named_sessions(self.server), log=NO_LOG, spawn=lambda f: f())
+        self.proactive(claim=claimed, sessions=lambda: named_sessions(self.server))
 
     def test_a_back_line_names_no_coding_session_the_blacklist_hides(self):
         self.away()
@@ -282,7 +273,3 @@ class ProactiveServerTest(test_server.FeedServerCase):
                 hide()
                 self.server.proactive.back(1200.0)
                 self.assertEqual(self.claims, [], "nothing to say: no session she may name, no scene before leaving")
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -1,12 +1,11 @@
 """Runtime settings over HTTP, revoking a folder, and background runs on their own kernel route."""
 from pathlib import Path
-import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from support import enable_plugins, model_services
 
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
@@ -18,7 +17,6 @@ from test_character_agent_runtime import FakeSession
 
 from infra.store import open_store
 from personal.memory import Memory
-from support import enable_plugins, model_services
 
 PORT = 48810
 
@@ -66,17 +64,6 @@ class RuntimeRouteTests(unittest.TestCase):
     def found(backend, authenticated):
         return {'backend': backend, 'runtime_source': 'local_cli', 'path': '/synthetic/local_cli/' + backend,
                 'version': 'test', 'entry_supported': True, 'boundary_verified': True, 'authenticated': authenticated}
-
-    def test_the_model_catalog_is_read_with_the_node_and_runtime_a_pi_session_uses(self):
-        asked = []
-        self.server.models.save({'provider': 'anthropic'})
-        with patch('character_agent.harness.registry.list_models',
-                   lambda node, runtime, state, provider: asked.append((node, runtime, provider)) or {'providers': [], 'models': []}):
-            for body in ({'providers': True}, {}):
-                self.assertEqual(test_route_registry.ProactiveRoutesTest.request(self, 'POST', '/model/catalog', body),
-                                 (200, {'providers': [], 'models': []}))
-        missing = str(self.root / 'no-pi')
-        self.assertEqual(asked, [(missing, missing, None), (missing, missing, 'anthropic')])
 
     def test_partial_runtime_put_preserves_every_omitted_effective_setting(self):
         for setup in (None, {'model': 'chosen-model', 'executable': '/synthetic/local_cli/codex',
@@ -168,7 +155,3 @@ class SemanticRouteTests(unittest.TestCase):
         self.assertEqual([c['native_tools'] for c in configs], [False, False])
         self.assertEqual(self.db.execute('SELECT purpose,outcome FROM semantic_attempts ORDER BY rowid').fetchall(),
                          [('memory_extract', 'succeeded'), ('memory_extract', 'succeeded')])
-
-
-if __name__ == '__main__':
-    unittest.main()

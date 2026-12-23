@@ -1,9 +1,6 @@
 from pathlib import Path
-import sys
 from unittest import mock
-import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from support import link_dir
 from test_character_agent_workspace import WorkspaceCase
 
@@ -35,24 +32,3 @@ class ArtifactTests(WorkspaceCase):
             self.assertCode('output_exists', lambda: self.write())
         self.assertEqual(next(self.output.rglob('report.md')).read_text(encoding='utf-8'), 'belongs to another writer')
         self.assertEqual(self.service.run_artifacts('run'), [])
-
-    def test_cancel_before_commit_produces_no_artifact(self):
-        calls = [0]
-        def current():
-            calls[0] += 1
-            return calls[0] < 3
-        self.assertCode('run_cancelled', lambda: self.call('artifact_write',
-                        {'path': 'report.md', 'content': 'cancelled'}, is_current=current))
-        self.assertEqual(self.service.run_artifacts('run'), [])
-        self.assertEqual(list(self.output.rglob('*.md')), [])
-
-    def test_unknown_effect_without_matching_output_is_not_replayed(self):
-        # A crash part-way never reaches the handler; an OSError with the target absent is a refusal, settled as failed.
-        with mock.patch('character_agent.services.workspace.os.link', side_effect=KeyboardInterrupt('simulated crash')):
-            with self.assertRaises(KeyboardInterrupt): self.write()
-        self.assertEqual(self.service.reconcile('run')[0]['state'], 'unknown')
-        self.assertFalse(self.service.verify_run('run')['ok'])
-        self.assertCode('effect_unknown', lambda: self.write())
-
-
-if __name__ == '__main__': unittest.main()

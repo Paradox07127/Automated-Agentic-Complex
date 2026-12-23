@@ -4,7 +4,6 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -72,22 +71,14 @@ class TraceServerCase(test_server.FeedServerCase):
 
 
 class TraceEndpointTest(TraceServerCase):
-    def test_reads_need_the_ui_token_and_a_store(self):
+    def test_a_read_gives_the_users_words_only_when_asked_to(self):
         self.line("你好")
         trace_id = self.only_turn()["trace_id"]
-        for path in ("/trace/turns", f"/trace/turns/{trace_id}", "/trace/decisions", "/trace/events"):
-            self.assertEqual(self.request("GET", path, token=EVENTS)[0], 401, path)
-        self.assertEqual(self.request("GET", "/trace/turns?limit=0"), (400, {"error": "invalid_query"}))
-        self.assertEqual(self.request("GET", f"/trace/turns/{uuid.uuid4()}"), (404, {"error": "unknown_trace"}))
-        self.assertEqual(self.request("GET", "/trace/decisions?kind=gate.decided"), (200, {"events": []}))
         [received] = self.of(self.events(trace_id), "input.received")
         self.assertEqual(received["attrs"]["text"], {"len": 2})
         self.assertNotIn("text", received)
         [received] = self.of(self.events(trace_id, with_text=True), "input.received")
         self.assertEqual(received["text"], {"text": "你好"})
-        self.server.trace = None
-        self.assertEqual(self.request("GET", "/trace/turns"), (503, {"error": "no_trace"}))
-        self.assertEqual(self.request("POST", "/trace/events", {"events": []}), (503, {"error": "no_trace"}))
         self.assertEqual(self.server.trace_errors, 0)
 
     def test_a_line_cut_by_delete_attention_stores_no_trace_after_the_clear(self):

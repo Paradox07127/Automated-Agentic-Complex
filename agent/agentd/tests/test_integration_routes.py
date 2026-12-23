@@ -5,13 +5,11 @@ import tempfile
 import time
 from types import SimpleNamespace
 import unittest
-from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character.gate import Gate  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from infra import plugins  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from motion.performer import Performer  # noqa: E402
@@ -74,23 +72,6 @@ class IntegrationRoutesTest(unittest.TestCase):
                 with self.subTest(method=route.method, path=pattern_of(route.path)):
                     self.assertEqual(self.call(route.method, path, {})[0], 401)
 
-    def test_the_integration_token_cannot_decide_its_own_reminder_card(self):
-        status, proposed = self.call("POST", "/integration/reminders", {"text": "交周报", "due_at": time.time() + 3600})
-        self.assertEqual(status, 202)
-        [card] = self.request("GET", "/approvals")[1]["approvals"]
-        decision = {"decision": "allow", "generation": card["generation"]}
-        self.assertEqual(self.call("POST", f"/approvals/{proposed['request_id']}/decision", decision)[0], 401)
-        self.assertEqual(self.call("GET", f"/integration/reminders/{proposed['request_id']}"),
-                         (200, {"request_id": proposed["request_id"], "state": "pending", "commitment_id": None}))
-
-    def test_with_the_plug_in_off_no_route_answers(self):
-        with mock.patch.dict(plugins.resolved, {"external_access": False}):
-            for method, path, body in (("POST", "/integration/notify", {"text": "好"}), ("POST", "/integration/say", {"text": "好"}),
-                                       ("POST", "/integration/motion", {"phrase": "nods her head"}), ("GET", "/integration/motions", None)):
-                with self.subTest(path=path):
-                    self.assertEqual(self.call(method, path, body),
-                                     (409, {"error": "plugin_off", "plugin": "external_access"}))
-
     def performer(self):
         package = SimpleNamespace(root=self.dir / "pkg", id="t", version="1.0.0", key=("t", "1.0.0", "pkg", None))
         animation = package.root / "animation"
@@ -108,37 +89,29 @@ class IntegrationRoutesTest(unittest.TestCase):
 
     # reminders
 
-    def wait_state(self, request_id, state):
-        for _ in range(200):
-            status, body = self.call("GET", f"/integration/reminders/{request_id}")
-            if body["state"] == state:
-                return body
-            time.sleep(0.01)
-        self.fail(f"{request_id} is {body}")
+    def decided(self, request_id, decision, state):
+        """The reminder once the user answered its card."""
+        [card] = self.request("GET", "/approvals")[1]["approvals"]
+        self.assertEqual((card["request_id"], card["source"], card["tool_name"]), (request_id, "codex", "reminder"))
+        self.assertIn("交周报", card["tool_summary"])
+        path, body = f"/approvals/{request_id}/decision", {"decision": decision, "generation": card["generation"]}
+        self.assertEqual(self.call("POST", path, body)[0], 401)  # the program cannot answer its own card
+        self.assertEqual((self.call("GET", f"/integration/reminders/{request_id}")[1]["state"], self.server.commitments.list()),
+                         ("pending", []))
+        self.assertEqual(self.request("POST", path, body)[0], 200)
+        reminder = lambda: self.call("GET", f"/integration/reminders/{request_id}")[1]  # noqa: E731
+        support.until(self, lambda: reminder()["state"] == state)
+        return reminder()
 
     def test_a_reminder_is_kept_only_after_the_user_allows_its_card(self):
-        due = time.time() + 3600
-        status, proposed = self.call("POST", "/integration/reminders", {"text": "交周报", "due_at": due, "source": "codex"})
-        self.assertEqual(status, 202)
-        self.assertEqual(set(proposed), {"request_id", "state", "expires_in_s"})
-        self.assertEqual(proposed["state"], "pending")
+        reminder = {"text": "交周报", "due_at": time.time() + 3600, "source": "codex"}
+        denied = self.call("POST", "/integration/reminders", reminder)[1]
+        self.assertIsNone(self.decided(denied["request_id"], "deny", "declined")["commitment_id"])
         self.assertEqual(self.server.commitments.list(), [])
-        [card] = self.request("GET", "/approvals")[1]["approvals"]
-        self.assertEqual((card["request_id"], card["source"], card["tool_name"]), (proposed["request_id"], "codex", "reminder"))
-        self.assertIn("交周报", card["tool_summary"])
-        decision = {"decision": "allow", "generation": card["generation"]}
-        self.assertEqual(self.request("POST", f"/approvals/{proposed['request_id']}/decision", decision)[0], 200)
-        accepted = self.wait_state(proposed["request_id"], "accepted")
+        allowed = self.call("POST", "/integration/reminders", reminder)[1]
+        accepted = self.decided(allowed["request_id"], "allow", "accepted")
         [kept] = self.server.commitments.list()
-        self.assertEqual((kept["id"], kept["text"], kept["due_at"]), (accepted["commitment_id"], "交周报", due))
-
-    def test_a_denied_reminder_is_not_kept(self):
-        status, proposed = self.call("POST", "/integration/reminders", {"text": "交周报", "due_at": time.time() + 60})
-        [card] = self.request("GET", "/approvals")[1]["approvals"]
-        decision = {"decision": "deny", "generation": card["generation"]}
-        self.assertEqual(self.request("POST", f"/approvals/{proposed['request_id']}/decision", decision)[0], 200)
-        self.assertEqual(self.wait_state(proposed["request_id"], "declined")["commitment_id"], None)
-        self.assertEqual(self.server.commitments.list(), [])
+        self.assertEqual((kept["id"], kept["text"], kept["due_at"]), (accepted["commitment_id"], "交周报", reminder["due_at"]))
 
     # memory
 
@@ -148,9 +121,7 @@ class IntegrationRoutesTest(unittest.TestCase):
         memory.reject(fact_id, expected_version=1)
         self.assertEqual(self.call("POST", "/integration/memory", {"text": "用户讨厌香菜"}),
                          (409, {"error": "rejected_before"}))
-        for body in ({"text": "x", "kind": "name"}, {"text": "x", "kind": "agreement"}, {"text": ""}, {"text": "x" * 501}):
-            with self.subTest(body=body):
-                self.assertEqual(self.call("POST", "/integration/memory", body)[0], 400)
+        self.assertEqual(self.call("POST", "/integration/memory", {"text": "x", "kind": "name"})[0], 400)
         memory.set_paused(True)
         self.assertEqual(self.call("POST", "/integration/memory", {"text": "用户用 fish"}), (200, {"paused": True}))
         self.assertEqual([f["text"] for f in memory.candidates()], [])

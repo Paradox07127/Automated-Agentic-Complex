@@ -106,22 +106,6 @@ class StackViewTest(unittest.TestCase):
         self.assertEqual((view.view()["history"], view.view()["notes"]), ([], []))
         self.assertEqual([i["data"]["cards"] for i in feed.since(0) if i["event"] == "stack"][-1], [])
 
-    def test_a_decided_approval_keeps_its_preview_out_of_history(self):
-        self.sources.rows["questions"] = [{"request_id": "q" * 32, "kind": "approval", "state": "pending", "revision": 1,
-                                          "created_at": 990.0, "expires_at": 0,
-                                          "data": {"questions": [{"id": "decision", "question": "忘记记忆",
-                                                                  "options": [{"label": "允许"}, {"label": "拒绝"}]}],
-                                                   "preview_text": '{"内容": "我住在杭州"}'}}]
-        self.view.refresh()
-        self.assertIn("我住在杭州", self.cards()["q" * 32]["item"]["preview_text"])
-        self.sources.rows["questions"] = []  # allowed: the fact it names is deleted
-        self.view.refresh()
-        self.now = 1010.0
-        self.view.sweep()
-        [entry] = self.view.view()["history"]
-        self.assertEqual((entry["title"], entry["card"]["item"]["title"]), ("忘记记忆", "忘记记忆"))
-        self.assertNotIn("我住在杭州", json.dumps(self.view.view(), ensure_ascii=False))
-
     def test_a_question_no_longer_listed_takes_its_preview_off_its_card_and_every_stack_event_the_feed_replays(self):
         feed = Feed()
         view = StackView(feed.publish, self.sources, lambda: self.settings, clock=lambda: self.now)
@@ -144,6 +128,10 @@ class StackViewTest(unittest.TestCase):
         self.assertEqual(view.view()["cards"][-1]["item"]["preview_text"], "另一条预览")
         self.assertEqual([c["item"].get("preview_text") for c in feed.since(0)[-1]["data"]["cards"]],
                          [None, None, "另一条预览"])
+        self.now = 1020.0
+        view.sweep(feed)
+        history = json.dumps(view.view()["history"], ensure_ascii=False)
+        self.assertEqual(("忘记记忆" in history, "我住在杭州" in history), (True, False))
 
     def test_a_cleared_runs_delivery_sent_to_a_system_notification_is_withdrawn_and_anothers_stays(self):
         feed = Feed()

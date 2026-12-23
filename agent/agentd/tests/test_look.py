@@ -100,7 +100,3 @@ class LookRouteTest(unittest.TestCase):
                     self.assertEqual(request(self.server, "POST", path, body),
                                      (409, {"error": "plugin_off", "plugin": "light_ai"}))
         self.assertEqual(self.server.character_agent.semantic.calls, [])
-
-
-if __name__ == "__main__":
-    unittest.main()

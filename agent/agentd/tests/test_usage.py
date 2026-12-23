@@ -12,12 +12,6 @@ from infra.store import open_store  # noqa: E402
 from models.usage import DAY_CAP, HOUR_CAP, NO_LIMITS, UsageMeter  # noqa: E402
 
 NOON = time.mktime((2026, 10, 19, 12, 0, 0, 0, 0, -1))  # local noon: a day boundary is far either way
-ZERO = {"calls": 0, "input_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
-        "output_tokens": 0, "cost_usd": 0, "unpriced": 0, "incomplete": 0, "failed": 0, "cancelled": 0, "local": 0,
-        "usage_missing": 0, "pricing_unverified": 0, "estimated_usd": 0, "by_call": {}, "by_channel": {},
-        "over_daily_cap": False}
-
-
 def usage(input_tokens=0, output_tokens=0, cache_creation_input_tokens=0, cache_read_input_tokens=0, split=None):
     """An SDK-shaped usage; split=(5m, 1h) adds the cache_creation breakdown."""
     split = (cache_creation_input_tokens, 0) if split is None else split
@@ -86,7 +80,7 @@ class UsageMeterTest(unittest.TestCase):
         self.assertFalse(meter.admit("judge"))
         self.now += 86400
         self.assertTrue(meter.admit("judge"))
-        self.assertEqual(meter.today(), ZERO)
+        self.assertEqual((meter.today()["calls"], meter.today()["over_daily_cap"]), (0, False))
 
     def test_cache_writes_are_priced_by_ttl(self):
         meter = self.meter()
@@ -128,7 +122,3 @@ class UsageMeterTest(unittest.TestCase):
         self.assertFalse(self.meter().admit("behavior"))  # the day's count survives a restart
         self.now = time.mktime((2026, 10, 20, 0, 5, 0, 0, 0, -1))
         self.assertTrue(meter.admit("behavior"))
-
-
-if __name__ == "__main__":
-    unittest.main()

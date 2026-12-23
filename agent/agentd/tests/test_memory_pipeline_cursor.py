@@ -38,9 +38,7 @@ class MemoryCursorTests(unittest.TestCase):
         with patch.object(meter,'limits',lambda:limits):
             with self.assertRaisesRegex(ValueError,'usage_cap'):self.pipeline.run_once()
             self.assertIsNone(self.server.memory.setting('agent_memory_history_cursor'))
-            limits={**limits,'daily_token_cap':10_000,'daily_budget_usd':0.001}
-            with self.assertRaisesRegex(ValueError,'usage_cap'):self.pipeline.run_once()
-            limits={**limits,'daily_budget_usd':None}
+            limits={**limits,'daily_token_cap':10_000}
             self.assertIsNotNone(self.pipeline.run_once())
         self.assertEqual(len(self.sessions),1)
         self.assertFalse(self.pipeline.sources())

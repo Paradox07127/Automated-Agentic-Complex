@@ -23,11 +23,11 @@ WORK = {"workspace_dir": tempfile.gettempdir(), "native_tools": True}
 def sha(path): return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def index(path, rows=1):
+def index(path):
     path.parent.mkdir(parents=True,exist_ok=True)
     db=sqlite3.connect(path)
     db.execute('CREATE TABLE threads(id TEXT, rollout_path TEXT, cwd TEXT, source TEXT)')
-    for i in range(rows):db.execute('INSERT INTO threads VALUES (?,?,?,?)',(str(i),'/native/sessions/canary','/native','cli'))
+    db.execute('INSERT INTO threads VALUES (?,?,?,?)',('0','/native/sessions/canary','/native','cli'))
     db.commit();db.close()
 
 
@@ -60,8 +60,8 @@ class RunnerCleanupTests(unittest.TestCase):
         join_reapers()
         self.tmp.cleanup()
 
-    def session(self, backend, ident):
-        actor = self.runner / backend / 'jobs' / ident
+    def session(self, ident):
+        actor = self.runner / 'codex/jobs' / ident
         session = ManagedCodexSession(CodexConfig(actor, 'fixture-model', 'fixture-key', cli_path=str(self.root / 'codex'), **WORK))
         session.RUNNER = self.script
         self.sessions.append(session)
@@ -73,16 +73,15 @@ class RunnerCleanupTests(unittest.TestCase):
         os.utime(path, (stamp, stamp))
 
     def test_active_actor_survives_other_close_and_startup_sweep(self):
-        backend = 'codex'
-        active, actor = self.session(backend, 'active')
+        active, actor = self.session('active')
         database = actor / 'sqlite/state_5.sqlite'
         index(database)
         before = database.read_bytes()
         self.stale(actor)
-        other, closed = self.session(backend, 'other')
+        other, closed = self.session('other')
         other.close()
         join_reapers()
-        stale = self.runner / backend / 'jobs/stale'
+        stale = self.runner / 'codex/jobs/stale'
         stale.mkdir()
         self.stale(stale)
         result = subprocess.run([sys.executable, '-B', '-I', '-c',
@@ -104,17 +103,13 @@ class RunnerCleanupTests(unittest.TestCase):
         outside.mkdir()
         canary = outside / 'keep.txt'
         canary.write_text('keep', encoding='utf-8')
-        backend = 'codex'
         for operation in ('close', 'sweep'):
             with self.subTest(operation=operation):
-                session, actor = self.session(backend, operation)
+                session, actor = self.session(operation)
                 link_dir(actor / 'outside', outside)
-                if operation == 'close':
-                    session.close()
-                    join_reapers()
-                else:
-                    session.close()
-                    join_reapers()
+                session.close()
+                join_reapers()
+                if operation == 'sweep':
                     actor.mkdir(parents=True, exist_ok=True)
                     (actor / 'outside').unlink(missing_ok=True)
                     link_dir(actor / 'outside', outside)

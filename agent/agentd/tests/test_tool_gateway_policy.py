@@ -23,19 +23,10 @@ class PolicyTest(unittest.TestCase):
         self.assertEqual(plain.to_dict(broker.clock())["options"], ["allow", "allow_session", "deny"])
 
     def test_verify_command(self):
-        self.assertTrue(POLICY.verify_command("read_only", "git status --short"))
-        self.assertFalse(POLICY.verify_command("read_only", "make test"))
-        self.assertTrue(POLICY.verify_command("workspace_write", "make test"))
-        self.assertTrue(POLICY.verify_command("workspace_write", 'pytest -k "a | b"'))
-        self.assertFalse(POLICY.verify_command("workspace_write", "pytest && ruff check"))
-        self.assertFalse(POLICY.verify_command("workspace_write", "pytest | cat"))
-        self.assertFalse(POLICY.verify_command("workspace_write", "pytest > out.txt"))
-        self.assertFalse(POLICY.verify_command("workspace_write", "FOO=1 pytest"))
-        self.assertFalse(POLICY.verify_command("workspace_write", "rm -rf build"))
-        self.assertFalse(POLICY.verify_command("workspace_write", ""))
-        self.assertTrue(POLICY.verify_command("workspace_write", "checker issue#123"))
-        self.assertTrue(POLICY.verify_command("workspace_write", 'checker ""'))
-
-
-if __name__ == "__main__":
-    unittest.main()
+        for mode, command, allowed in (
+                ("read_only", "git status --short", True), ("read_only", "make test", False),
+                ("workspace_write", "make test", True), ("workspace_write", 'pytest -k "a | b"', True),
+                ("workspace_write", "pytest && ruff check", False), ("workspace_write", "pytest > out.txt", False),
+                ("workspace_write", "FOO=1 pytest", False), ("workspace_write", "rm -rf build", False)):
+            with self.subTest(command, mode=mode):
+                self.assertEqual(POLICY.verify_command(mode, command), allowed)

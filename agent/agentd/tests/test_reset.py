@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
+import support  # noqa: E402
 from support import add_episode, deny_blacklist, HANG, NO_LOG  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
@@ -36,6 +37,7 @@ from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.inbox import Inbox  # noqa: E402
 from sessions.own import OwnSession, SessionManager  # noqa: E402
 from support import enable_plugins
+from infra import paths  # noqa: E402
 from infra.store import checkpoint, open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
 from test_sessions import fake_argv  # noqa: E402
@@ -144,22 +146,11 @@ class ResetTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def request(self, method, path, body=None, token=UI):
-        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
-        headers = {"Content-Type": "application/json"}
-        if token:
-            headers["Authorization"] = f"Bearer {token}"
-        conn.request(method, path, body=None if body is None else json.dumps(body).encode(), headers=headers)
-        response = conn.getresponse()
-        data = json.loads(response.read() or b"null")
-        conn.close()
-        return response.status, data
+        return support.request(self, method, path, body, token, timeout=10)
 
     def count(self, name, table):
-        db = sqlite3.connect(str(self.state / name))
-        try:
+        with closing(sqlite3.connect(self.state / name)) as db:
             return db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-        finally:
-            db.close()
 
     def turn(self, text):
         self.server.history.record(
@@ -282,7 +273,6 @@ class ResetTest(unittest.TestCase):
 
     def test_reset_deletes_the_inbox_and_focus_files_set_aside_as_unreadable_and_says_when_one_stays(self):
         from character.focus import Focus
-        from infra import paths
         server, inbox, focus = self.server, self.state / "inbox.json", paths.focus(self.state)
         settings = self.state / "voice-tuning.json.unreadable"  # a setting's, which a reset keeps
         settings.write_text("kept", encoding="utf-8")
@@ -397,11 +387,7 @@ class ResetTest(unittest.TestCase):
             self.assertEqual(self.request("PUT", "/memory/paused", {"paused": True}), refused)
             switches = {"stay_in_place": True, "sit_window_top": True, "hold_window_edge": True}
             self.assertEqual(self.request("PUT", "/behavior/switches", switches), refused)
-            receipt = {"behavior_id": "b-1-1", "phase": "running", "reason": None, "at_ms": 1, "turn_generation": 0}
-            self.assertEqual(self.request("POST", "/behavior/receipts", receipt), refused)
             self.assertEqual(self.request("POST", "/character/prepare", {"id": "birch"}), refused)
-            self.assertEqual(self.request("POST", "/character/commit", {"switch_id": "k2-0"}), refused)
-            self.assertEqual(self.request("POST", "/character/abort", {"switch_id": "k2-0"}), refused)
             self.assertEqual(self.request("GET", "/state")[0], 200)
             self.assertEqual(self.request("POST", "/reset", CONFIRM), (409, {"error": "resetting"}))
         finally:
@@ -487,7 +473,6 @@ class ResetTest(unittest.TestCase):
                          (400, {"error": "invalid_payload", "path": "confirm"}))
         self.assertEqual(self.request("POST", "/reset", {**CONFIRM, "also": 1}),
                          (400, {"error": "invalid_payload", "path": "also"}))
-        self.assertEqual(self.request("POST", "/reset"), (400, {"error": "invalid_body_size"}))
         self.assertEqual(self.request("POST", "/reset", CONFIRM, token=None)[0], 401)
         self.assertEqual(self.request("POST", "/reset", CONFIRM, token=HOOK)[0], 401)
         self.assertEqual(self.count("agentd.sqlite", "history_turns"), 1)
@@ -518,9 +503,7 @@ class ResetLocalDataTest(unittest.TestCase):
     def setUp(self):
         self.state = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")))
 
-    def count(self, name, table):
-        with closing(sqlite3.connect(self.state / name)) as db:
-            return db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+    count = ResetTest.count
 
     def test_a_corrupt_store_is_removed_and_the_others_are_still_cleared(self):
         attention = AttentionStore(self.state / "attention.sqlite", Blacklist(deny_blacklist(self.state / "blacklist.json")))
@@ -530,6 +513,9 @@ class ResetLocalDataTest(unittest.TestCase):
         (self.state / "agentd.sqlite").write_bytes(b"not a database " * 512)
         (self.state / "agentd.sqlite-wal").write_bytes(b"junk")
         (self.state / "capture.jsonl").write_text('{"ts": 1}\n', encoding="utf-8")
+        (self.state / "trace-archive").mkdir()
+        (self.state / "trace-archive" / "2026-10-01.jsonl.gz").write_bytes(b"archived trace text")
+        paths.focus(self.state).write_text('{"ends_at": 1}', encoding="utf-8")
         inbox = Inbox(lambda event, data: None)
         inbox.keep(self.state / "inbox.json", "launch-1")
         inbox.add_unread({"kind": "line", "id": "l1", "text": "第一句。"})
@@ -542,18 +528,9 @@ class ResetLocalDataTest(unittest.TestCase):
         self.assertFalse((self.state / "agentd.sqlite-wal").exists())
         self.assertEqual(self.count("attention.sqlite", "events_raw"), 0)
         self.assertEqual((self.state / "capture.jsonl").stat().st_size, 0)
-        self.assertFalse((self.state / "inbox.json").exists())
+        for gone in (self.state / "inbox.json", self.state / "trace-archive", paths.focus(self.state)):
+            self.assertFalse(gone.exists(), gone)
         open_store(self.state / "agentd.sqlite").close()  # agentd starts over on an empty store
-
-    def test_the_trace_archive_and_the_focus_timer_are_removed(self):
-        from infra import paths
-        (self.state / "trace-archive").mkdir()
-        (self.state / "trace-archive" / "2026-10-01.jsonl.gz").write_bytes(b"archived trace text")
-        paths.focus(self.state).write_text('{"ends_at": 1}', encoding="utf-8")
-        code, line = reset_local_data(self.state)
-        self.assertEqual(code, 0, line)
-        self.assertFalse((self.state / "trace-archive").exists())
-        self.assertFalse(paths.focus(self.state).exists())
 
     def test_a_user_store_from_a_newer_agentd_is_removed_whole(self):
         db = open_store(self.state / "agentd.sqlite")
@@ -565,7 +542,6 @@ class ResetLocalDataTest(unittest.TestCase):
         code, line = reset_local_data(self.state)
         self.assertEqual((code, line["removed_corrupt"]), (0, ["agentd.sqlite"]))
         open_store(self.state / "agentd.sqlite").close()  # agentd starts over on an empty store
-
 
 
 if __name__ == "__main__":

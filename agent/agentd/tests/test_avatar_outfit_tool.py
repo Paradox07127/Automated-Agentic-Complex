@@ -1,19 +1,13 @@
 """avatar_outfits_list and avatar_outfit: she changes her own worn appearance, layers or mod switches through Companion,
 which answers each `/feed` `looks` event with POST /avatar/looks/receipts."""
 import json
-from pathlib import Path
-import sys
 import threading
-import time
-import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from brain.characters import Repository  # noqa: E402
-from character_library import Library  # noqa: E402
-import support  # noqa: E402
-import test_character_agent_integration as integration  # noqa: E402
-from mod_settings_fixture import TABLE, modded  # noqa: E402
+import support
+from brain.characters import Repository
+from character_library import Library
+import test_character_agent_integration as integration
+from mod_settings_fixture import TABLE, modded
 
 LAYERS = [{"id": "cape", "name": "披风", "meshes": ["body"], "appearances": ["default", "mod_a"]}]
 
@@ -47,10 +41,7 @@ class AvatarOutfitToolTest(integration.IntegrationFixture):
         result = {}
         thread = threading.Thread(target=lambda: result.update(value=self.native("avatar_outfit", args)), daemon=True)
         thread.start()
-        deadline = time.monotonic() + 5
-        while not self.looks():
-            if time.monotonic() > deadline: self.fail("no looks event")
-            time.sleep(.01)
+        support.until(self, self.looks)
         def joined():
             thread.join(5)
             self.assertFalse(thread.is_alive())
@@ -70,7 +61,3 @@ class AvatarOutfitToolTest(integration.IntegrationFixture):
         self.assertEqual(len(self.looks()), 1)
         self.assertEqual(self.native("avatar_outfits_list", {})["current"], {"appearance": "mod_a", "values": {"coat": 1, "color": 0}})
         self.assertEqual(self.request("POST", "/avatar/looks/receipts", receipt), (200, {"applied": False}))
-
-
-if __name__ == "__main__":
-    unittest.main()

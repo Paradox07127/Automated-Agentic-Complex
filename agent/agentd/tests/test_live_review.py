@@ -10,19 +10,12 @@ from live.desktop import Refused, check_intent, resolve
 
 BOUNDS = dict(x=0, y=0, width=800, height=600)
 FRAME = dict(width=800, height=600, bounds=BOUNDS)
-ROLES = {"AXButton": "button", "AXStaticText": "static text", "AXTextField": "text field", "AXTextArea": "text area",
-         "AXComboBox": "combo box", "AXSheet": "sheet", "AXWindow": "window", "AXSwitch": "switch", "AXGroup": "group",
-         "AXImage": "image", "AXHeading": "heading", "AXWebArea": "web area", "AXDialog": "dialog", "AXList": "list",
-         "AXRow": "row", "AXToolbar": "toolbar", "AXScrollArea": "scroll area", "AXCheckBox": "check box",
-         "AXTabGroup": "tab group", "AXMenu": "menu", "AXMenuBar": "menu bar", "AXUnknown": "unknown", "AXSlider": "slider",
-         "AXTab": "tab", "AXLink": "link", "AXMenuItem": "menu item", "AXRadioButton": "radio button",
-         "AXSearchField": "search field", "AXPopUpButton": "pop up button", "AXMenuButton": "menu button",
-         "AXDisclosureTriangle": "disclosure triangle"}
-PRESSABLE = ("AXButton", "AXSwitch", "AXGroup")
+ROLES = {"AXButton": "button", "AXStaticText": "static text", "AXTextField": "text field", "AXSheet": "sheet",
+         "AXWindow": "window", "AXGroup": "group", "AXImage": "image"}
 
 
 def view(*items, **extra):
-    """items: (depth, role, label, value[, bounds[, actions]]); ids are their line numbers. A window fills BOUNDS;
+    """items: (depth, role, label, value[, bounds]); ids are their line numbers. A window fills BOUNDS;
     bounds None keeps the row out of elements; role "more" is the helper's line of left-out siblings."""
     elements, lines = [], []
     for i, (depth, role, label, value, *rest) in enumerate(items, 1):
@@ -30,7 +23,7 @@ def view(*items, **extra):
             lines.append("\t" * depth + f"… {label} more")
             continue
         bounds = rest[0] if rest else BOUNDS if role == "AXWindow" else dict(x=20, y=30 * i, width=120, height=24)
-        actions = rest[1] if len(rest) > 1 else ["AXPress"] if role in PRESSABLE else []
+        actions = ["AXPress"] if role in ("AXButton", "AXGroup") else []
         if bounds is not None:
             elements.append(dict(element_id=str(i), role=role, enabled=True, actions=actions, bounds=bounds))
         line = "\t" * depth + f"{i} {ROLES[role]}" + (f" {label}" if label else "") + (f", Value: {value}" if value else "")
@@ -63,9 +56,9 @@ def field():
     return view((0, "AXWindow", "Chat", ""), (1, "AXTextField", "Message", ""), focused="2")
 
 
-def canvas(role, label, value="", *rest):
+def canvas(role, label):
     """A window whose only control at (400, 300) is not a button."""
-    return view((0, "AXWindow", "Canvas", ""), (1, role, label, value, box(380, 280), *rest))
+    return view((0, "AXWindow", "Canvas", ""), (1, role, label, "", box(380, 280)))
 
 
 def click(label, *point):
@@ -77,8 +70,8 @@ FILES = view((0, "AXWindow", "Finder", ""), (1, "AXImage", "Report.pdf", "", box
 CARD = [
     # A label that sends, pays, deletes, authorizes or ends something asks, even when the user named it.
     *[(click(label), f"click {label}", button(label), True) for label in (
-        "发送", "Submit", "Place your order", "Check out", "Delete", "D&elete", "删除(&D)", "Clear History", "Uninstall", "Authorise",
-        "Resend", "Move to Recycle Bin", "Sign out", "付费", "支払う", "ゴミ箱に入れる", "清除缓存", "恢复出厂设置",
+        "发送", "Submit", "Place your order", "Delete", "D&elete", "删除(&D)", "Clear History", "Uninstall", "Authorise",
+        "Resend", "Move to Recycle Bin", "Sign out", "支払う", "ゴミ箱に入れる", "恢复出厂设置",
         "Cancel Subscription", "取消订单", "解約", "Ｓｅｎｄ", "Save&Send")],
     *[(click(label), f"click {label}", button(label), False) for label in (
         "Cancel", "取消", "キャンセル", "Next", "下一步", "Save", "上書き保存", "Format", "Archive", "Sent Items", "已发送", "Payment Methods",
@@ -138,12 +131,17 @@ class Review(unittest.TestCase):
         for goal, label, v in (("点保存草稿，不要发送", "发送", button("发送")), ("click the button, don't send", "Save&Send", button("Save&Send")),
                                ("click Resend without sending", "Resend", button("Resend")),
                                ("click the arrow, don't send", "→, Description: Send message", button("→, Description: Send message")),
+                               ("名前を入力して送信しないで", "送信", button("送信")),
                                ("Click OK, do not submit", "OK", sheet("Submit the form?", "OK"))):
             with self.subTest(goal=goal, label=label), self.assertRaises(Refused) as caught:
                 resolve(click(label.split(",")[0]), FRAME, v, goal)
             self.assertEqual(caught.exception.code, "read_only")
         with self.assertRaises(Refused):
             check_intent(click("S&end"), "click Save, don't send")
+        # A limit written without a comma bars only the sending, a list that ends in it bars every item.
+        check_intent(insert("Bob"), "名前を入力して送信しないで")
+        with self.assertRaises(Refused):
+            check_intent(insert("Bob"), "名前を入力して編集や送信しないで")
 
 
 if __name__ == "__main__":

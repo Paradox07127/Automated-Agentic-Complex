@@ -1,21 +1,19 @@
 from pathlib import Path
-import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from support import NO_LOG
 
-from brain.egress import EgressPolicy  # noqa: E402
-from character.proactive_log import ProactiveLog  # noqa: E402
-from infra.store import open_store  # noqa: E402
-from personal.memory import Memory  # noqa: E402
-from daemon.agentd_server import AgentdServer  # noqa: E402
-from character.gate import Gate  # noqa: E402
-from character.thoughts import Thoughts  # noqa: E402
-from test_server import FakeMouth, FakeRelay, KernelLines  # noqa: E402
-from test_thoughts import FakeSemantic  # noqa: E402
-from support import NO_LOG  # noqa: E402
+from brain.egress import EgressPolicy
+from character.proactive_log import ProactiveLog
+from infra.store import open_store
+from personal.memory import Memory
+from daemon.agentd_server import AgentdServer
+from character.gate import Gate
+from character.thoughts import Thoughts
+from test_server import FakeMouth, FakeRelay, KernelLines
+from test_thoughts import FakeSemantic
 
 
 class ProactiveLoggingTest(unittest.TestCase):
@@ -86,7 +84,3 @@ class ThoughtVoiceTest(unittest.TestCase):
                 hold()
                 self.think()
                 self.assertEqual(self.server.speech.calls, [])
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -2,7 +2,6 @@ import http.client
 import json
 import os
 from pathlib import Path
-import signal
 import stat
 import sys
 import tempfile
@@ -11,14 +10,13 @@ import time
 import unittest
 import unittest.mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from support import deny_blacklist, enable_plugins, exists, kill, serve_in_thread, until
 
-from sessions.approvals import ApprovalBroker  # noqa: E402
-from daemon.agentd_server import AgentdServer  # noqa: E402
-from sessions.own import IDLE_AFTER, OwnSession, SessionManager, child_env  # noqa: E402
-from infra.store import open_store  # noqa: E402
-from sessions.tasks import TaskLedger  # noqa: E402
-from support import deny_blacklist, enable_plugins, serve_in_thread  # noqa: E402
+from sessions.approvals import ApprovalBroker
+from daemon.agentd_server import AgentdServer
+from sessions.own import IDLE_AFTER, OwnSession, SessionManager, child_env
+from infra.store import open_store
+from sessions.tasks import TaskLedger
 
 HOOK, UI = "hook-token", "ui-token"
 FAKES = Path(__file__).resolve().parent / "fakes"
@@ -174,13 +172,7 @@ class SessionsTest(unittest.TestCase):
         return response.status, data
 
     def wait(self, predicate, timeout=8.0):
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            value = predicate()
-            if value:
-                return value
-            time.sleep(0.02)
-        self.fail("timed out")
+        return until(self, predicate, timeout)
 
     def announcements(self):
         return [i["data"] for i in self.server.feed.since(0) if i["event"] == "announce"]
@@ -420,29 +412,16 @@ class CloseTest(unittest.TestCase):
         self.addCleanup(manager.store.close)
         for i in range(count):
             manager.create("claude", self.tmp.name, f"任务{i}")
-        deadline = time.monotonic() + 10
-        while len(files := [f for f in self.pids.iterdir() if f.name.isdigit()]) < count:
-            self.assertLess(time.monotonic(), deadline, "backends did not start")
-            time.sleep(0.02)
-        pids = [int(pid) for f in files for pid in f.read_text(encoding="utf-8").split()]
-        self.addCleanup(self.kill, pids)
-        return manager, pids
-
-    @staticmethod
-    def kill(pids):
+        files = lambda: [f for f in self.pids.iterdir() if f.name.isdigit()]  # noqa: E731
+        until(self, lambda: len(files()) == count, 10, "backends did not start")
+        pids = [int(pid) for f in files() for pid in f.read_text(encoding="utf-8").split()]
         for pid in pids:
-            try:
-                if exists(pid):
-                    os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))  # Windows ends it at once on SIGTERM
-            except OSError:
-                pass
+            self.addCleanup(kill, pid)
+        return manager, pids
 
     def assertGone(self, pids, within=1.0):
         # An orphaned grandchild is reaped by launchd, not at once.
-        deadline = time.monotonic() + within
-        while (alive := [pid for pid in pids if exists(pid)]) and time.monotonic() < deadline:
-            time.sleep(0.02)
-        self.assertEqual(alive, [])
+        until(self, lambda: not any(map(exists, pids)), within)
 
     def test_children_that_ignore_sigterm_are_killed_within_one_shared_timeout(self):
         manager, pids = self.started("ignore_term", 2)
@@ -459,26 +438,3 @@ class CloseTest(unittest.TestCase):
         late = manager.create("claude", self.tmp.name, "关了之后")
         self.assertEqual(manager.message(late.session_id, "还在吗"), "closed")
         self.assertIsNone(late.backend)
-
-
-def exists(pid):
-    if sys.platform == "win32":  # os.kill(pid, 0) would end the process there
-        import ctypes
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel32.OpenProcess.restype = ctypes.c_void_p
-        handle = kernel32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
-        if not handle:
-            return False
-        try:
-            return kernel32.WaitForSingleObject(ctypes.c_void_p(handle), 0) == 0x102  # WAIT_TIMEOUT: still running
-        finally:
-            kernel32.CloseHandle(ctypes.c_void_p(handle))
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
-
-
-if __name__ == "__main__":
-    unittest.main()

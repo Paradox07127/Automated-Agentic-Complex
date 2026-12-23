@@ -16,7 +16,3 @@ class ConversionTests(unittest.TestCase):
     def test_unc_path_gets_the_unc_prefix(self):
         self.assertEqual(windows_long_path("\\\\server\\share\\lib\\card.json"), "\\\\?\\UNC\\server\\share\\lib\\card.json")
         self.assertEqual(windows_plain_path("\\\\?\\UNC\\server\\share\\lib\\card.json"), "\\\\server\\share\\lib\\card.json")
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -17,12 +17,11 @@ import c1_files  # noqa: E402
 from character.routine import ACTS, FILLER_ACT, Routine  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from daemon.error_record import ErrorLog  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
 from observation.spatial import Spatial  # noqa: E402
 from test_server import EVENTS, HOOK, UI  # noqa: E402
-from test_motion_chooser import prefs_pack  # noqa: E402
+from test_motion_chooser import add_clips, edit, prefs_pack  # noqa: E402
 
 T0 = 1760900000.0
 COMPLETED_BY = ("speech_end", "session_state", "focus_change")  # these exits complete; the rest cancel
@@ -199,17 +198,14 @@ class SwitchTest(SpatialCase):
         self.assertValid()
         return self.sent
 
-    def test_stay_in_place_never_walks_or_climbs(self):
-        sent = self.ticks({**SWITCHES, "stay_in_place": True})
-        self.assertGreater(len(sent), 100)
-        self.assertFalse({m["type"] for m in sent} & set(c1.MOVING))
-
-    def test_each_switch_off_rules_out_its_type(self):
-        sent = self.ticks({**SWITCHES, "sit_window_top": False})
-        self.assertFalse([m for m in sent if m["type"] == "climb_window_top" or m["type"] == "sit" and m["target"]])
-        self.assertTrue(any(m["type"] == "sit" for m in sent))  # a sit on the ground stays
-        sent = self.ticks({**SWITCHES, "hold_window_edge": False})
-        self.assertNotIn("hold_window_edge", {m["type"] for m in sent})
+    def test_each_switch_rules_out_its_types(self):
+        for switch, banned in (("stay_in_place", lambda m: m["type"] in c1.MOVING),
+                               ("sit_window_top", lambda m: m["type"] == "climb_window_top" or m["type"] == "sit" and m["target"]),
+                               ("hold_window_edge", lambda m: m["type"] == "hold_window_edge")):
+            with self.subTest(switch):
+                sent = self.ticks({**SWITCHES, switch: not SWITCHES[switch]})
+                self.assertGreater(len(sent), 100)
+                self.assertFalse([m for m in sent if banned(m)])
 
     def test_a_character_switch_cancels_every_running_behavior(self):
         self.use(Prefer("left"))
@@ -372,43 +368,18 @@ class ChooserTest(SpatialCase):
 
 
 class RestartTest(SpatialCase):
-    """agentd restarts while the renderer plays on; the next agentd keeps the state-dir file of the last."""
-    run_clock, performs, flush = ChooserTest.run_clock, ChooserTest.performs, ChooserTest.flush
-
-    def setUp(self):
-        super().setUp()
+    def test_a_damaged_file_reads_as_a_first_start(self):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp)
-        self.path = Path(tmp) / "spatial.json"
-        self.stage, self.at = "normal", {}
-        self.start(7)
-
-    def start(self, epoch):
-        """An agentd's Spatial on the demo pack and the file."""
-        self.registry, self.seen, self.sent, self.log = Registry(epoch=epoch), 0, [], []
-        self.spatial = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: self.generation, epoch,
-                               clock=lambda: self.now, rng=self.rng,
-                               routine=Quiet())
-        self.spatial.stage = lambda: self.stage
-        self.spatial.use_motion(MotionChooser(PACK))
-        self.spatial.keep(self.path)
-
-    def restart(self, after):
-        """A new agentd `after` seconds later; the fake renderer plays on."""
-        self.now += after
-        self.start(8)
-
-    def test_a_damaged_file_reads_as_a_first_start(self):
-        base = {"pack": "demo", "clip": "relax_loop", "until_ms": 10 ** 12}
-        for saved in ('{"revision": 4, "lev', '[]', {"level": "normal", "base": None},
-                      {"revision": "4", "level": "normal", "base": None}, {"revision": 4, "level": None, "base": None},
-                      {"revision": 4, "level": "normal"}, {"revision": 4, "level": "normal", "base": "relax_loop"},
-                      {"revision": 4, "level": "normal", "base": {**base, "clip": None}},
-                      {"revision": 4, "level": "normal", "base": {"pack": "demo", "clip": "relax_loop"}}):
+        path = Path(tmp) / "spatial.json"
+        for saved in ('{"revision": 4, "lev', '[]', '{"revision": "4", "level": "normal", "base": null}',
+                      '{"revision": 4, "level": "normal", "base": {"pack": "demo", "clip": "relax_loop"}}'):
             with self.subTest(saved=saved):
-                self.path.write_text(saved if isinstance(saved, str) else json.dumps(saved), encoding="utf-8")
+                self.setUp()
+                path.write_text(saved, encoding="utf-8")
+                self.spatial.use_motion(MotionChooser(PACK))
                 with self.assertLogs("observation.spatial", "WARNING"):
-                    self.restart(1)
+                    self.spatial.keep(path)
                 self.assertEqual(self.spatial.stage_level(), {"level": "normal", "revision": 0})
 
 
@@ -440,11 +411,8 @@ class MotionPrefsServerTest(ServerCase):
         self.assertEqual((chooser.switches["touch_tap"], chooser.disabled_chains), (False, {"shrug"}))
         reactions = self.snapshot()["reactions"]
         self.assertEqual((reactions["click"], reactions["hover"]), (whole_body("nod"), whole_body("glance")))
-        recorded = []
-        self.server.errors = ErrorLog(recorded.append)
         self.assertEqual(self.request("PUT", self.PATH, {**self.body, "character_id": "aster"}),
                          (409, {"error": "character_changed"}))
-        self.assertEqual(recorded, [], "prefs for another character are no agentd error")
         self.server.motion_chooser = lambda cid: MotionChooser(self.pack)
         status, body = self.request("POST", "/character/prepare", {"id": "aster"})
         self.assertEqual(status, 200)
@@ -456,33 +424,19 @@ class MotionPrefsServerTest(ServerCase):
 
 
 HELD_THINK = {  # a held think loop that leaves through its end once the request is over
-    "think1_start": (1.0, False, {"next": "think1_loop", "interruptible": True}),
-    "think1_loop": (2.0, True, {"hold_policy": "while_requested", "interruptible": True, "exit": "think1_end"}),
-    "think1_end": (1.0, False, {"next": None})}
+    "think1_start": (1.0, False, "stand", "stand", {"next": "think1_loop", "interruptible": True}),
+    "think1_loop": (2.0, True, "stand", "stand", {"hold_policy": "while_requested", "interruptible": True, "exit": "think1_end"}),
+    "think1_end": (1.0, False, "stand", "stand", {"next": None})}
 
 
 def think_pack(root):
     """The demo pack in root whose session.thinking starts HELD_THINK's chain."""
     pack = Path(root) / "think"
     shutil.copytree(PACK, pack)
-
-    def edit(name, change):
-        path = pack / name
-        doc = json.loads(path.read_text(encoding="utf-8"))
-        change(doc)
-        path.write_text(json.dumps(doc), encoding="utf-8")
-
-    def motion_map(m):
-        m["clips"].update({name: row[2] for name, row in HELD_THINK.items()})
-        m["events"]["session.thinking"]["pool"] = [{"clip": "think1_start"}]
-    edit("presentation.json", lambda d: d.update(id="think"))
-    edit("actor/manifest.json", lambda d: d["clips"].extend(
-        {"name": n, "length": r[0], "loop": r[1]} for n, r in HELD_THINK.items()))
-    edit("animation/palette-contract.json", lambda d: d["clips"].extend(
-        {"name": n, "loop": r[1]} for n, r in HELD_THINK.items()))
-    edit("animation/intent-motion-map.json", motion_map)
-    edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
-        {n: {"stance_start": "stand", "stance_end": "stand"} for n in HELD_THINK}))
+    add_clips(pack, HELD_THINK)
+    edit(pack, "presentation.json", lambda d: d.update(id="think"))
+    edit(pack, "animation/intent-motion-map.json",
+         lambda m: m["events"]["session.thinking"].update(pool=[{"clip": "think1_start"}]))
     return pack
 
 

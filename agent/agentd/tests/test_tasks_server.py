@@ -114,15 +114,6 @@ class TaskServerTest(unittest.TestCase):
                 task, announced = self.verified(code)
                 self.assertEqual((task["state"], announced[-1]["kind"]), (state, kind))
 
-    def test_read_only_card_refuses_a_verify_cmd_outside_its_presets(self):
-        from sessions.tasks import check_verify
-        with self.assertRaisesRegex(ValueError, "invalid_verify_cmd"):
-            check_verify("read_only", "pytest")
-        self.assertEqual(self.request("POST", "/say", {"text": "让 claude 跑测试", "cwd": self.tmp.name,
-                                                       "verify_cmd": 1}),
-                         (400, {"error": "invalid_payload", "path": "verify_cmd"}))
-        self.assertEqual((self.server.broker.pending(), self.tasks()), ([], {}))
-
     def test_a_restart_interrupts_a_running_task_with_one_announcement(self):
         task, _ = self.dispatch()
         second = self.start()

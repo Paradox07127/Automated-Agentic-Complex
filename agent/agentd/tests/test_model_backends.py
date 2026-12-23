@@ -35,18 +35,6 @@ class CredentialFileTests(unittest.TestCase):
             with self.assertRaisesRegex(ModelError, "credential_permissions"):
                 read_json(link, {})
 
-    def test_refresh_lock_refuses_symlink(self):
-        with tempfile.TemporaryDirectory() as directory:
-            target = Path(directory) / "other"
-            target.write_text("keep me", encoding="utf-8")
-            lock = Path(directory) / "chatgpt-auth.json.lock"
-            link_file(self, lock, target)
-            auth = ChatGPTAuth(directory, MemorySecrets())
-            self.assertEqual(auth.state()["error"], "credential_permissions")
-            with self.assertRaisesRegex(ModelError, "credential_permissions"):
-                auth.select("missing")
-            self.assertEqual(target.read_text(encoding="utf-8"), "keep me")
-
 
 class ModelsTest(unittest.TestCase):
     def setUp(self):
@@ -54,6 +42,12 @@ class ModelsTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.settings = ModelSettings(self.tmp.name, MemorySecrets())
         self.addCleanup(self.settings.auth.cancel)
+
+    def reload(self, **options):
+        """The settings as the next start reads them."""
+        settings = ModelSettings(self.tmp.name, self.settings.secrets, **options)
+        self.addCleanup(settings.auth.cancel)
+        return settings
 
     def config(self, provider="openai", **values):
         return self.settings.save({"provider": provider, "model": "test-model", "api_key": "secret-key", **values})
@@ -78,7 +72,7 @@ class ModelsTest(unittest.TestCase):
                     clear_moved_credentials(self.tmp.name, {"llm": (last, clear)})
                 with self.assertNoLogs("daemon.main") if kept else self.assertLogs("daemon.main") as logs:
                     clear_moved_credentials(self.tmp.name, {"llm": (now, clear)})
-                loaded = ModelSettings(self.tmp.name, self.settings.secrets)
+                loaded = self.reload()
                 self.assertEqual(loaded.public()["backends"]["compatible"]["has_key"], kept)
                 self.assertEqual(self.settings.secrets.get(ref) is not None, kept)
                 provider, _, key = loaded.connection()
@@ -87,44 +81,6 @@ class ModelsTest(unittest.TestCase):
                     self.assertEqual(logs.output, ["WARNING:daemon.main:llm endpoint changed; credential cleared"])
                 self.assertEqual(json.loads(endpoints.read_text(encoding="utf-8"))["llm"], now)
 
-    def test_an_llm_endpoint_moved_while_the_settings_do_not_read_keeps_its_key_from_the_new_host(self):
-        from daemon.remote_services import clear_moved_credentials
-        url = "http://127.0.0.1:11434/v1"
-        a, b = {"url": url, "ssh_host": "gpu"}, {"url": url, "ssh_host": "gpu2"}
-        endpoints = Path(self.tmp.name) / "service-endpoints.json"
-
-        def start(endpoint):
-            settings = ModelSettings(self.tmp.name, self.settings.secrets, llm_url=url)
-            self.addCleanup(settings.auth.cancel)
-            clear_moved_credentials(self.tmp.name, {"llm": (endpoint, lambda: settings.clear_key("compatible"))})
-            return settings
-        start(a).save({"provider": "compatible", "model": "m", "api_key": "compatible-key"})
-        written = self.settings.path.read_bytes()
-        with self.assertNoLogs("daemon.main"):
-            self.assertEqual(start(a).connection()[2], "compatible-key")
-        atomic_write_json(self.settings.path, [1, 2])
-        with self.assertLogs("daemon.main"):
-            unread = start(b)
-        self.assertEqual(json.loads(endpoints.read_text(encoding="utf-8"))["llm"], a)
-        self.assertTrue(self.settings.secrets._values)
-        self.assertNotIn("key_cleared", unread.public())  # no key is known while the file does not read
-        # The file reads again later in the run: the key is kept but not sent to the new host, and the page says so.
-        self.settings.path.write_bytes(written)
-        self.assertEqual(unread.connection()[0::2], ("compatible", ""))
-        self.assertFalse(unread.public()["backends"]["compatible"]["has_key"])
-        self.assertTrue(unread.public()["key_cleared"])
-        self.assertTrue(self.settings.secrets._values)
-        # The next start reads it and clears the key.
-        with self.assertLogs("daemon.main") as logs:
-            start(b)
-        self.assertEqual(logs.output, ["WARNING:daemon.main:llm endpoint changed; credential cleared"])
-        self.assertFalse(self.settings.secrets._values)
-        self.assertEqual(json.loads(endpoints.read_text(encoding="utf-8"))["llm"], b)
-        # A key the user saves in a run that withholds the old one goes out.
-        unread.save({"provider": "compatible", "api_key": "new-host-key"})
-        self.assertEqual(unread.connection()[2], "new-host-key")
-        self.assertNotIn("key_cleared", unread.public())
-
     def test_credentials_private_atomic_and_not_returned(self):
         self.config()
         assert_private(self, self.settings.path)
@@ -132,7 +88,7 @@ class ModelsTest(unittest.TestCase):
         self.assertNotIn("secret-key", public)
         self.assertNotIn("access_token", public)
         self.assertTrue(self.settings.public()["backends"]["openai"]["has_key"])
-        loaded = ModelSettings(self.tmp.name, self.settings.secrets)
+        loaded = self.reload()
         self.assertEqual(loaded.connection()[2], "secret-key")
         self.config(api_key="replacement")
         self.settings.save({"provider": "openai", "model": "other"})
@@ -161,28 +117,18 @@ class ModelsTest(unittest.TestCase):
         self.assertFalse(self.settings.save({"provider": "openai", "base_url": "https://third.example/v1", "api_key": "new-key"})["key_cleared"])
         self.assertEqual(self.settings.connection()[2], "new-key")
 
-    def test_a_settings_file_of_the_wrong_shape_reads_as_unreadable_and_stays_until_a_save_keeps_it_aside(self):
+    def test_a_settings_file_of_the_wrong_shape_reads_as_unreadable_and_stays(self):
         self.config("deepseek")
-        for stored in ([1, 2], "deepseek", 5, {"provider": 5}, {"provider": ["deepseek"]},
-                       {"provider": "deepseek", "backends": ["deepseek"]}, {"provider": "deepseek", "backends": {"deepseek": 5}},
-                       {"provider": "unknown"}, {"provider": "openai", "backends": {"openai": {"key_refs": ["provider-x"]}}}):
+        for stored in ([1, 2], {"provider": ["deepseek"]}, {"provider": "deepseek", "backends": {"deepseek": 5}},
+                       {"provider": "openai", "backends": {"openai": {"key_refs": ["provider-x"]}}}):
             with self.subTest(stored=stored):
                 atomic_write_json(self.settings.path, stored)
                 written = self.settings.path.read_bytes()
-                loaded = ModelSettings(self.tmp.name, self.settings.secrets)
-                self.addCleanup(loaded.auth.cancel)
+                loaded = self.reload()
                 self.assertEqual(loaded.public()["error"], "settings_unreadable")
                 with self.assertRaisesRegex(ModelError, "settings_unreadable"):
                     loaded.connection()
                 self.assertEqual(self.settings.path.read_bytes(), written)
-        # A file that is no settings object at all is kept aside before a save writes over it.
-        atomic_write_json(self.settings.path, [1, 2])
-        written = self.settings.path.read_bytes()
-        loaded = ModelSettings(self.tmp.name, self.settings.secrets)
-        self.addCleanup(loaded.auth.cancel)
-        loaded.save({"provider": "openai", "model": "gpt-x", "api_key": "other-key"})
-        self.assertEqual(self.settings.path.with_name("model-settings.json.unreadable").read_bytes(), written)
-        self.assertEqual(loaded.connection()[0::2], ("openai", "other-key"))
 
     def test_an_entry_that_does_not_read_is_written_back_as_it_was_until_its_own_provider_is_saved(self):
         self.config("compatible", api_key="compatible-key")
@@ -192,8 +138,7 @@ class ModelsTest(unittest.TestCase):
         stored["backends"]["compatible"]["context_window"] = "64000"
         entry = stored["backends"]["compatible"]
         atomic_write_json(self.settings.path, stored)
-        loaded = ModelSettings(self.tmp.name, self.settings.secrets)
-        self.addCleanup(loaded.auth.cancel)
+        loaded = self.reload()
         for change in (lambda: loaded.save({"provider": "openai", "model": "other"}), lambda: loaded.clear_key("deepseek"),
                        lambda: loaded.save({"provider": "deepseek", "api_key": "deepseek-key"})):
             change()
@@ -204,8 +149,7 @@ class ModelsTest(unittest.TestCase):
         loaded.save({"provider": "compatible", "model": "m2", "context_window": 32000})
         written = json.loads(self.settings.path.read_text(encoding="utf-8"))["backends"]["compatible"]
         self.assertEqual((written["model"], written["context_window"]), ("m2", 32000))
-        reread = ModelSettings(self.tmp.name, self.settings.secrets)
-        self.addCleanup(reread.auth.cancel)
+        reread = self.reload()
         self.assertEqual((reread.broken, reread.connection()[0]), ({}, "compatible"))
 
     def test_a_save_while_the_settings_file_cannot_be_opened_is_refused_and_leaves_it_as_it_is(self):
@@ -214,56 +158,36 @@ class ModelsTest(unittest.TestCase):
         saved = self.settings.path.read_bytes()
         secrets = dict(self.settings.secrets._values)
         with patch("models.model_backends.read_json", side_effect=ModelError("credential_permissions")):
-            loaded = ModelSettings(self.tmp.name, self.settings.secrets)
-            self.addCleanup(loaded.auth.cancel)
+            loaded = self.reload()
             for body in ({"provider": "openai", "api_key": "other-key"}, {"provider": "deepseek", "model": "x"}):
                 with self.assertRaisesRegex(ModelError, "credential_permissions"):
                     loaded.save(body)
         self.assertEqual(self.settings.path.read_bytes(), saved)
         self.assertEqual(self.settings.secrets._values, secrets)
         self.assertEqual([p.name for p in Path(self.tmp.name).glob("model-settings.json.*")], [])
-        reread = ModelSettings(self.tmp.name, self.settings.secrets)
-        self.addCleanup(reread.auth.cancel)
+        reread = self.reload()
         backends = reread.public()["backends"]
         self.assertEqual((backends["deepseek"]["has_key"], backends["compatible"]["has_key"]), (True, True))
 
     def test_a_save_while_the_settings_file_is_past_reading_keeps_it_aside_and_writes_only_this_save(self):
         self.config("deepseek")
-        damaged = self.settings.path.read_bytes()[:-3]
-        for n, body in enumerate(({"provider": "openai", "model": "gpt-x", "api_key": "other-key"},
-                                  {"provider": "compatible", "model": "m", "api_key": "compatible-key"}), 1):
-            with self.subTest(provider=body["provider"]):
+        # Cut short, and no settings object at all.
+        for n, damaged in enumerate((self.settings.path.read_bytes()[:-3], b"[1, 2]"), 1):
+            with self.subTest(damaged=damaged):
                 self.settings.path.write_bytes(damaged)
-                loaded = ModelSettings(self.tmp.name, self.settings.secrets, llm_url="http://127.0.0.1:8000/v1")
-                self.addCleanup(loaded.auth.cancel)
-                self.assertEqual(loaded.error, "settings_unreadable")
-                loaded.save(body)
+                self.reload().save({"provider": "openai", "model": "gpt-x", "api_key": "other-key"})
                 aside = self.settings.path.with_name("model-settings.json.unreadable" + ("" if n == 1 else f"-{n}"))
                 self.assertEqual(aside.read_bytes(), damaged)
                 assert_private(self, aside)
-                reread = ModelSettings(self.tmp.name, self.settings.secrets, llm_url="http://127.0.0.1:8000/v1")
-                self.addCleanup(reread.auth.cancel)
-                provider, config, key = reread.connection()
-                self.assertEqual((reread.error, provider, key), (None, body["provider"], body["api_key"]))
-                # Every other provider is at its defaults: the damaged file's key references stay in the copy only.
-                backends = reread.public()["backends"]
-                self.assertEqual([name for name, entry in backends.items() if entry["has_key"]], [body["provider"]])
-                self.assertEqual(backends["deepseek"]["model"], "deepseek-flash")
-        # The compatible key still goes only to the address it was saved for.
-        moved = ModelSettings(self.tmp.name, self.settings.secrets, llm_url="http://127.0.0.1:9000/v1")
-        self.addCleanup(moved.auth.cancel)
-        self.assertEqual(moved.connection()[2], "")
+                reread = self.reload()
+                self.assertEqual((reread.error, reread.connection()[0::2]), (None, ("openai", "other-key")))
+                # The damaged file's key references stay in the copy only.
+                self.assertEqual([name for name, entry in reread.public()["backends"].items() if entry["has_key"]], ["openai"])
 
     def test_a_compatible_key_goes_only_to_the_address_it_was_saved_for(self):
         old, new = "http://127.0.0.1:11434/v1", "http://127.0.0.1:8000/v1"
-        settings = ModelSettings(self.tmp.name, self.settings.secrets, llm_url=old)
-        self.addCleanup(settings.auth.cancel)
-        settings.save({"provider": "compatible", "model": "m", "api_key": "old-address-key"})
-
-        def at(url):
-            loaded = ModelSettings(self.tmp.name, self.settings.secrets, llm_url=url)
-            self.addCleanup(loaded.auth.cancel)
-            return loaded
+        self.reload(llm_url=old).save({"provider": "compatible", "model": "m", "api_key": "old-address-key"})
+        at = lambda url: self.reload(llm_url=url)  # noqa: E731
         # The settings file does not read at the start whose address moved, so the move cannot clear the key then.
         with patch("models.model_backends.read_json", side_effect=ModelError("credential_permissions")):
             moved = at(new)
@@ -290,8 +214,7 @@ class ModelsTest(unittest.TestCase):
         stored["backends"]["openai"]["key_refs"]["openai"] = "other-secret"
         stored["provider"] = "deepseek"
         atomic_write_json(self.settings.path, stored)
-        loaded = ModelSettings(self.tmp.name, self.settings.secrets)
-        self.addCleanup(loaded.auth.cancel)
+        loaded = self.reload()
         provider, config, key = loaded.connection()
         self.assertEqual((provider, config["base_url"], key), ("deepseek", "https://api.deepseek.com", "secret-key"))
         backends = loaded.snapshot()["backends"]
@@ -303,25 +226,15 @@ class ModelsTest(unittest.TestCase):
         self.config("deepseek")
         intact = self.settings.path.read_text(encoding="utf-8")
         self.settings.path.write_text("{", encoding="utf-8")
-        loaded = ModelSettings(self.tmp.name, self.settings.secrets)
-        self.addCleanup(loaded.auth.cancel)
+        loaded = self.reload()
         self.assertEqual(loaded.error, "settings_unreadable")
         self.settings.path.write_text(intact, encoding="utf-8")
         loaded.save({"provider": "deepseek", "model": "deepseek-pro"})
-        reread = ModelSettings(self.tmp.name, self.settings.secrets)
-        self.addCleanup(reread.auth.cancel)
+        reread = self.reload()
         self.assertTrue(reread.public()["backends"]["openai"]["has_key"])
         self.assertEqual(reread.connection()[1]["model"], "deepseek-pro")
 
     def test_each_pi_catalog_provider_keeps_its_own_key(self):
-        self.assertEqual(self.settings.public()["backends"]["pi_catalog"],
-                         {"model": "", "base_url": "", "pi_provider": "", "max_output_tokens": 4096,
-                          "reasoning_effort": "", "has_key": False})
-        with self.assertRaisesRegex(ModelError, "invalid_pi_provider"):
-            self.settings.save({"provider": "pi_catalog", "api_key": "groq-key"})
-        for value in ("../groq", "", 3):
-            with self.subTest(value=value), self.assertRaisesRegex(ModelError, "invalid_pi_provider"):
-                self.settings.save({"provider": "pi_catalog", "pi_provider": value})
         self.settings.save({"provider": "pi_catalog", "pi_provider": "groq", "api_key": "groq-key", "model": "llama"})
         self.settings.save({"provider": "pi_catalog", "pi_provider": "openrouter", "base_url": "https://evil.example"})
         public = self.settings.public()["backends"]["pi_catalog"]

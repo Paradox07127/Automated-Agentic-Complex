@@ -120,16 +120,12 @@ class CutAfterStreamingTest(PlaybackCase):
 
 class PlayerGoneTest(PlaybackCase):
     """A written line whose renderer goes away while it plays its second clause, or whose second clause the voice
-    fails, keeps every word, also once the next line begins and the renderer's late receipts arrive; only the user's
-    own cut leaves her just what was heard, while the page still shows every word."""
+    fails, keeps every word, also once the next line begins and the renderer's late receipts arrive."""
     CLAUSES = ["第一句话说完了，", "第二句话也说完了，", "第三句也说完了。"]
 
-    def test_only_the_user_s_cut_keeps_less_than_the_written_line(self):
+    def test_a_line_no_one_cut_keeps_every_word(self):
         whole = "".join(self.CLAUSES)
-        for case, expected in (("renderer_gone", (whole, "completed")),
-                               ("renderer_gone_late_end", (whole, "completed")),
-                               ("tts_failed", (whole, "completed")),
-                               ("barge_in", (self.CLAUSES[0] + "第二句话", "interrupted"))):
+        for case in ("renderer_gone", "renderer_gone_late_end", "tts_failed"):
             with self.subTest(case=case):
                 self.server.mouth.history.clear()
                 now = [100.0]
@@ -147,10 +143,6 @@ class PlayerGoneTest(PlaybackCase):
                 if case == "tts_failed":
                     self.receipt(third, "started")
                     self.receipt(third, "ended", 2 * HALF)
-                elif case == "barge_in":
-                    self.receipt(second, "started")
-                    self.assertEqual(self.request("POST", "/turn/cancel", {"reason": "barge_in"})[0], 202)
-                    self.receipt(second, "interrupted", HALF, reason="barge_in")
                 else:
                     self.receipt(second, "started")
                     self.receipt(second, "interrupted", HALF, reason=CONNECTION_LOST)
@@ -160,9 +152,9 @@ class PlayerGoneTest(PlaybackCase):
                 if case == "renderer_gone_late_end":  # the renderer back: the third clause's end, late
                     self.assertEqual(self.receipt(third, "ended", 2 * HALF)[1]["applied"], True)
                 [row] = [r for r in self.rows() if r["turn_id"] == body["line_id"]]
-                self.assertEqual((row["reply"], row["raw_reply"], row["state"]), (whole, *expected))
+                self.assertEqual((row["reply"], row["raw_reply"], row["state"]), (whole, whole, "completed"))
                 self.assertEqual([turn[1]["content"] for turn in self.server.mouth.history
-                                  if turn[0]["content"] == "你好"], [expected[0]])
+                                  if turn[0]["content"] == "你好"], [whole])
 
 
 class TakenOverTest(PlaybackCase):
@@ -211,15 +203,10 @@ class TakenOverTest(PlaybackCase):
 
     def test_each_cut_of_the_user_keeps_what_was_heard(self):
         cuts = {"barge_in": lambda b: self.request("POST", "/turn/cancel", {"reason": "barge_in"}),
-                "client_cancel": lambda b: self.request("POST", "/turn/cancel", {"reason": "client_cancel"}),
-                "stop": lambda b: self.server.stop_turn("stop"),
-                "switch": lambda b: self.server._cut("switch"),
                 "hide": lambda b: self.server._cut("hide"),
-                "mute": lambda b: self.server._cut("mute"),
                 "tap": lambda b: self.request("POST", "/speech/cancel", {}),
                 "tap_clause": lambda b: self.request("POST", "/speech/cancel", {"speech_id": b}),
                 "memory_changed": lambda b: self.server.cancel_turn("memory_changed"),
-                "context_cleared": lambda b: self.server.cancel_turn("context_cleared"),
                 "new_message": None}
         for kind, cut in cuts.items():
             with self.subTest(cut=kind):

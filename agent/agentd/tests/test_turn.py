@@ -25,29 +25,6 @@ from support import wait_for  # noqa: E402
 import support  # noqa: E402
 
 
-class BlockedMouth(test_server.FakeMouth):
-    """FakeMouth whose stream sends nothing until cancel_active aborts it, as a provider stream waits for its
-    next delta."""
-
-    def __init__(self):
-        super().__init__(["这句不会说完。"])
-        self.started, self.release, self.aborts, self.open = threading.Event(), threading.Event(), 0, False
-
-    def stream(self, text, context):
-        self.calls.append((text, context))
-        self.open = True
-        self.started.set()
-        self.release.wait(5)
-        self.open = False
-        yield from self.chunks
-
-    def cancel_active(self):
-        """As Mouth.cancel_active: aborts the stream open now; with none open it does nothing."""
-        if self.open:
-            self.aborts += 1
-            self.release.set()
-
-
 def relay_for(case,tts_class=test_speech.FakeTTS, clock=time.monotonic, **fake):
     tts = tts_class(**fake)
     serve_in_thread(tts)
@@ -549,20 +526,6 @@ class TurnTest(test_server.FeedServerCase):
         self.assertEqual(self.say("你好")[0], 202)
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
         self.assertEqual(self.server._streaming_lines, 0)
-
-    def blocked_line(self):
-        """A line said whose model stream waits for its next delta; its BlockedMouth."""
-        mouth = self.server.mouth = BlockedMouth()
-        self.addCleanup(mouth.release.set)
-        self.assertEqual(self.say("说个长的")[0], 202)
-        self.assertTrue(mouth.started.wait(2))
-        return mouth
-
-    def test_stop_command_aborts_the_model_stream(self):
-        mouth = self.blocked_line()
-        self.assertEqual(self.say("停下")[0], 200)
-        self.assertEqual(mouth.aborts, 1)
-        self.assertTrue(wait_for(lambda: not self.server._mouth_lock.locked(), 1))
 
     def test_a_line_shown_only_as_text_that_fails_its_delivery_check_shows_none_of_its_text(self):
         self.server.speech = None

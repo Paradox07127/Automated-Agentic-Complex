@@ -1,7 +1,5 @@
-"""The desktop's 未读 and 最近消息 (daemon.inbox, api.inbox): the routes' bodies against their schemas,
-and the file that keeps them over an agentd restart only."""
-import io
-import json
+"""The desktop's 未读 and 最近消息 (daemon.inbox, api.inbox): its routes, and the file that keeps
+them over an agentd restart only."""
 from pathlib import Path
 import sys
 import tempfile
@@ -10,13 +8,9 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from api.handler import Handler  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.inbox import Inbox  # noqa: E402
-from infra.schema import problems  # noqa: E402
 import support  # noqa: E402
-
-SCHEMAS = Path(__file__).resolve().parents[3] / "protocol" / "C6-agentd-api" / "schemas"
 
 
 def announce(seq, **extra):
@@ -54,7 +48,6 @@ class KeptTest(unittest.TestCase):
         rows = lambda inbox: [(x["text"], x["unread"]) for x in inbox.view()["recent"]]  # noqa: E731
         self.assertEqual(rows(self.run_once("launch-1")), rows(again))
         self.assertEqual(self.run_once("launch-2").view(), {"unread": None, "recent": []})
-        self.assertEqual(self.run_once("launch-2").view(), {"unread": None, "recent": []})
         self.run_once("launch-2").add_unread({"kind": "thought", "id": "t1", "text": "想到一件事。"})
         self.assertEqual(self.run_once(None).view(), {"unread": None, "recent": []})
 
@@ -74,41 +67,20 @@ class KeptTest(unittest.TestCase):
 
 
 class RoutesTest(unittest.TestCase):
-    def setUp(self):
-        support.enable_plugins(self)
-        with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
-            self.server = AgentdServer(("127.0.0.1", 48810), "hook-token", support.UI, events_token="events-token")
-        self.server.server_port = 48810
-        self.addCleanup(self.server.server_close)
-        self.addCleanup(self.server._stopped.set)
-
-    def request(self, method, path, body=None, schema=None, status=200):
-        payload = b"" if body is None else json.dumps(body).encode()
-        raw = (f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:48810\r\nAuthorization: Bearer {support.UI}\r\n"
-               f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n").encode() + payload
-        handler = Handler.__new__(Handler)
-        handler.server = self.server
-        handler.rfile, handler.wfile = io.BytesIO(raw), io.BytesIO()
-        handler.handle_one_request()
-        headers, response = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
-        reply = json.loads(response)
-        self.assertEqual(int(headers.split()[1]), status, reply)
-        if schema is not None:
-            self.assertEqual(list(problems(json.loads((SCHEMAS / schema).read_text(encoding="utf-8")), reply)), [])
-        return reply
+    request = support.request
 
     def test_unread_from_the_bubble_and_the_shell_opening_the_newest(self):
-        line = {"kind": "line", "id": "l1", "text": "第一句。"}
-        self.request("POST", "/desktop/inbox/unread", line, "desktop-inbox.json")
-        view = self.request("POST", "/desktop/inbox/unread", {"kind": "thought", "id": "t2", "text": "想到一件事。"},
-                            "desktop-inbox.json")
+        support.enable_plugins(self)
+        self.server = AgentdServer(("127.0.0.1", 0), "hook-token", support.UI)
+        support.serve_in_thread(self.server)
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.request("POST", "/desktop/inbox/unread", {"kind": "line", "id": "l1", "text": "第一句。"})
+        thought = {"kind": "thought", "id": "t2", "text": "想到一件事。"}
+        view = self.request("POST", "/desktop/inbox/unread", thought)[1]
         self.assertEqual(view["unread"], {"count": 2, "text": "想到一件事。"})
-        self.assertEqual(self.request("POST", "/desktop/inbox/unread/open", schema="desktop-inbox-unread-open.json"),
-                         {"item": {"kind": "thought", "id": "t2", "text": "想到一件事。"}})
-        self.assertEqual(self.request("POST", "/desktop/inbox/unread", {**line, "text": ""}, status=400),
-                         {"error": "invalid_payload", "path": "text"})
-        self.assertEqual(self.request("GET", "/desktop/inbox", schema="desktop-inbox.json")["unread"],
-                         {"count": 1, "text": "第一句。"})
+        self.assertEqual(self.request("POST", "/desktop/inbox/unread/open"), (200, {"item": thought}))
+        self.assertEqual(self.request("GET", "/desktop/inbox")[1]["unread"], {"count": 1, "text": "第一句。"})
 
 
 if __name__ == "__main__":

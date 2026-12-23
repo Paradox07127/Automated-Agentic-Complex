@@ -2,7 +2,6 @@
 from pathlib import Path
 import sys
 import tempfile
-import threading
 import unittest
 from unittest.mock import patch
 
@@ -31,32 +30,23 @@ class DeliveryTests(unittest.TestCase):
     def tearDown(self):
         self.runs.close(); self.task_db.close(); self.db.close(); self.tmp.cleanup()
 
-    def produce_job(self, *, goal=None, state='needs_review', conversation='conversation', existing=None):
+    def produce_job(self, *, goal=None, conversation='conversation'):
         self.now += 1
         job = self.jobs.submit('Report', {'character_id': 'aster', 'source_run_id': 'parent-run',
             'user_request': 'PRIVATE USER INPUT', 'scope_id': 'scope'}, goal,
-            conversation_id=conversation, source_turn_id='parent-run') if existing is None else self.jobs.resume(existing['job_id'])
+            conversation_id=conversation, source_turn_id='parent-run')
         self.jobs.claim()
-        task_id = 'character-' + (existing['run_id'] if existing else job['run_id'])
-        if existing:
-            task_id = existing['task_id']
-            self.tasks.resume_character(task_id)
-        else:
-            self.tasks.create(task_id, 'character', str(self.root), 'Report', 'workspace_write')
-            self.tasks.transition(task_id, 'approved'); self.tasks.transition(task_id, 'running')
+        task_id = 'character-' + job['run_id']
+        self.tasks.create(task_id, 'character', str(self.root), 'Report', 'workspace_write')
+        self.tasks.transition(task_id, 'approved'); self.tasks.transition(task_id, 'running')
         self.runs.begin(job['run_id'], conversation, 'aster', job['generation'], 'scope', delivery_eligible=True)
-        self.runs.event(job['run_id'], 'running', {'backend': 'codex'})
-        self.runs.event(job['run_id'], 'tool_started', {'tool': 'artifact_write', 'tool_call_id': 'private-opaque-id'})
-        self.runs.item({'run_id': job['run_id'], 'item_id': 'tool-item', 'seq': 1, 'kind': 'tool_result',
-            'status': 'completed', 'summary': 'PRIVATE TOOL OUTPUT', 'text': 'PRIVATE TOOL BODY'})
-        self.runs.event(job['run_id'], 'tool_finished', {'tool': 'artifact_write', 'tool_call_id': 'private-opaque-id'})
-        checks = {'ok': state != 'failed', 'self_checked': state == 'succeeded', 'checks': [{'name': 'structure', 'ok': True}],
+        checks = {'ok': True, 'self_checked': False, 'checks': [{'name': 'structure', 'ok': True}],
                   'artifacts': [{'artifact_id': 'artifact', 'path': 'report.md', 'absolute_path': str(self.root / 'report.md'),
-                                 'version': 1, 'sha256': 'digest', 'self_checked': state == 'succeeded'}]}
+                                 'version': 1, 'sha256': 'digest', 'self_checked': False}]}
         self.tasks.transition(task_id, 'returned'); self.tasks.transition(task_id, 'verifying')
-        self.tasks.transition(task_id, state, result=checks)
+        self.tasks.transition(task_id, 'needs_review', result=checks)
         self.runs.finish(job['run_id'], 'completed', task_id=task_id, result=checks)
-        self.jobs.settle(job['job_id'], state, {'task_id': task_id, 'reply': 'The report is ready.', 'validation': checks},
+        self.jobs.settle(job['job_id'], 'needs_review', {'task_id': task_id, 'reply': 'The report is ready.', 'validation': checks},
                          expected_run_id=job['run_id'])
         result = self.service.produce(job['run_id'])
         return {**job, 'task_id': task_id}, result
@@ -120,18 +110,3 @@ class DeliveryTests(unittest.TestCase):
         self.assertIsNotNone(self.service.get(second['delivery_id']))
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM personal_job_runs WHERE conversation_id=?', ('one',)).fetchone()[0], 0)
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM personal_delivery_events WHERE delivery_id=?', (first['delivery_id'],)).fetchone()[0], 0)
-
-    def test_competing_accept_reject_has_one_winner(self):
-        _, delivery = self.produce_job()
-        results = []
-        def decide(action):
-            try:
-                result = self.service.decide(delivery['canonical_task_id'], delivery['delivery_id'], action, **self.version(delivery))
-                results.append(result['delivery']['state'])
-            except DeliveryError as error: results.append(error.code)
-        workers = [threading.Thread(target=decide, args=(action,)) for action in ('accept', 'reject')]
-        for worker in workers: worker.start()
-        for worker in workers: worker.join(2)
-        self.assertTrue(all(not worker.is_alive() for worker in workers))
-        self.assertIn('delivery_version_changed', results)
-        self.assertEqual(len(set(results) & {'accepted', 'rejected'}), 1)

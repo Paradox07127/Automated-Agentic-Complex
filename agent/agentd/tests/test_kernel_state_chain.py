@@ -5,7 +5,7 @@ import sys
 from types import SimpleNamespace
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from test_acp_backend import ACP, AcpHarnessCase
 from brain.egress import EgressPolicy
 from character_agent.harness.pi_config import PiConfig
 from character_agent.harness.pi_transport import ManagedPiSession
@@ -21,7 +21,6 @@ from personal.history import History
 from personal.memory import Memory
 from sessions.tasks import TaskLedger
 from tool_gateway.gateway import ToolGateway
-from test_acp_backend import ACP, AcpHarnessCase
 from test_claude_runner import fake_cli
 from test_character_agent_pi import HAS_SDK, NODE, RUNTIME, FixtureModel
 
@@ -136,7 +135,3 @@ class PiChainTest(Chain, unittest.TestCase):
 
     def test_the_streamed_answer_reaches_the_run(self):
         self.assert_answered('finished')
-
-
-if __name__ == '__main__':
-    unittest.main()

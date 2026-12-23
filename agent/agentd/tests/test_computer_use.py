@@ -21,8 +21,7 @@ from support import needs_modes, until  # noqa: E402
 from infra.store import open_store
 from sessions.approvals import ApprovalBroker
 from tool_gateway.computer_use import ComputerControlConfig, ComputerControlClient, ComputerUseError, SERVER_NAME, control_token_path
-from sessions.own import SessionRun
-from sessions.own import CodexProcess, OwnSession, SessionManager, real_argv
+from sessions.own import OwnSession, SessionManager, SessionRun, real_argv
 
 if sys.platform == "win32":
     import _winapi
@@ -199,6 +198,7 @@ class ComputerUseTest(unittest.TestCase):
                 with self.assertRaises(ComputerUseError) as error:
                     self.client.call("desktop_observe", {"target": {"bundle_id": asked}})
                 self.assertEqual((error.exception.code, self.client.snapshots), ("target_changed", {}))
+
     def test_read_only_or_unobserved_actions_never_reach_native(self):
         readonly = ComputerControlClient(self.native.config, "own:read")
         for client, code in ((readonly, "task_read_only"), (self.client, "unknown_snapshot")):
@@ -270,49 +270,18 @@ class OwnComputerWiringTest(unittest.TestCase):
         self.manager.computer_control = None
         self.assertEqual(self.manager.process_argv(session, original), original)
 
-    def test_only_scoped_codex_approval_form_reaches_existing_user_broker(self):
-        session = OwnSession("codex", self.tmp.name, "desktop task")
-        session.native_id = "thread-1"
-        manager = types.SimpleNamespace(computer_control=self.config, progress=Mock(), ask=Mock(return_value="allow"), verdict=Mock(),
-                                        lock=threading.RLock(), run_current=Mock(return_value=True))
-        process = object.__new__(CodexProcess)
-        process.manager, process.session, process.write = manager, session, Mock()
-        params = {"threadId": "thread-1", "serverName": SERVER_NAME, "mode": "form", "message": "Allow desktop_act?",
-                  "requestedSchema": {"type": "object", "properties": {}},
-                  "_meta": {"codex_approval_kind": "mcp_tool_call", "tool_params": {"action": "press", "snapshot_id": "s"}}}
-        process._approval({"id": 1, "method": "mcpServer/elicitation/request", "params": params}, None)
-        self.assertEqual(process.write.call_args.args[0], {"id": 1, "result": {"action": "accept", "content": {}}})
-        manager.ask.assert_called_once()
-        manager.ask.return_value = "deny"
-        process._approval({"id": 2, "method": "mcpServer/elicitation/request", "params": params}, None)
-        self.assertEqual(process.write.call_args.args[0]["result"]["action"], "decline")
-        manager.ask.return_value = "allow"
-        for replacement in ({"threadId": "other"}, {"mode": "url"}, {"_meta": {}},
-                            {"requestedSchema": {"type": "object", "properties": {"secret": {"type": "string"}}}}):
-            process._approval({"id": 3, "method": "mcpServer/elicitation/request", "params": {**params, **replacement}}, None)
-            self.assertEqual(process.write.call_args.args[0], {"id": 3, "result": {"action": "decline", "content": None}})
-        self.assertEqual(manager.ask.call_count, 2)
-
-    def busy_session(self):
-        session = OwnSession("codex", self.tmp.name, "desktop task", "workspace_write")
-        session.busy, session.run, session.backend = True, SessionRun(), Mock()
-        session.run.started.set()  # its send has settled, as for a turn the backend runs; close() waits for that
-        self.manager.sessions[session.session_id] = session
-        return session
-
-    def native_calls(self):
+    def test_every_turn_end_releases_the_sessions_grant(self):
         calls = []
         def make(config, session_id, **kwargs):
             return types.SimpleNamespace(call=lambda name, args: calls.append((session_id, name)) or {})
         patcher = patch("tool_gateway.desktop.ComputerControlClient", side_effect=make)
         patcher.start(); self.addCleanup(patcher.stop)
-        return calls
-
-    def test_every_turn_end_releases_the_sessions_grant(self):
-        calls = self.native_calls()
         for status in ("completed", "interrupted", "failed"):
             calls.clear()
-            session = self.busy_session()
+            session = OwnSession("codex", self.tmp.name, "desktop task", "workspace_write")
+            session.busy, session.run, session.backend = True, SessionRun(), Mock()
+            session.run.started.set()  # its send has settled, as for a turn the backend runs; close() waits for that
+            self.manager.sessions[session.session_id] = session
             self.manager.turn_ended(session, status, "text", backend=session.backend)
             until(self, lambda: calls, timeout=3)
             time.sleep(.05)

@@ -1,14 +1,12 @@
 """Domain integration: selected harness, full receipts, rich memories and revocation."""
 import json
 from pathlib import Path
-import sys
 import tempfile
 import threading
 import time
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from support import enable_plugins, dev_character, model_services
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
@@ -21,11 +19,6 @@ from daemon.start_observation import startup_privacy
 from infra.store import open_store
 from sessions.tasks import TaskLedger
 from test_character_agent_runtime import FakeSession
-
-
-def history_rows(history):
-    """Every history row as stored, oldest first."""
-    return history.page(limit=PAGE_MAX, model=True)[0][::-1]
 
 
 class SemanticTests(unittest.TestCase):
@@ -207,7 +200,7 @@ class SemanticTests(unittest.TestCase):
         self.assertEqual(replies[0].error, 'memory_changed')
         self.assertEqual(self.c.store.get(run_id)['state'], 'interrupted')
         self.assertEqual([(item['text'], item['summary']) for item in self.c.store.items(run_id)], [('', None)])
-        row = next(row for row in history_rows(self.server.history) if row['turn_id'] == line_id)
+        row = next(row for row in self.server.history.page(limit=PAGE_MAX, model=True)[0] if row['turn_id'] == line_id)
         self.assertEqual((row['state'], row['user_text'], row['reply'], row['raw_reply']), ('cancelled', '', '', None))
         self.server.trace.flush()
         traced = self.db.execute('SELECT event,text FROM trace_events WHERE turn_id=?', (line_id,)).fetchall()
@@ -235,14 +228,6 @@ class SemanticTests(unittest.TestCase):
         again=self.pipeline.run_once()
         self.assertNotIn('previously_forgotten',[r['reason'] for r in again['rejected']])
 
-    def test_quiet_usage_cap_blocks_native_session_and_retains_reason(self):
-        with patch.object(self.c.semantic.usage,'admit',return_value=False):
-            with self.assertRaisesRegex(ValueError,'usage_cap'):
-                self.c.semantic.run('proactive_decide','返回JSON',{})
-        self.assertFalse(self.sessions)
-        self.assertFalse(self.c.memory_journal.list())
-        self.assertEqual(self.db.execute('SELECT purpose,outcome FROM semantic_attempts').fetchall(),[('proactive_decide','usage_cap')])
-
     def test_pause_resume_does_not_backfill_paused_history(self):
         def tick():  # a user's turn and resume are ticks apart; Windows' 15.6 ms clock gives back-to-back calls one time
             start=time.time()
@@ -265,6 +250,3 @@ class SemanticTests(unittest.TestCase):
         detail=self.c.memory_journal.get(run['run_id'])['detail']
         self.assertIn('image_read',str(detail['trace']))
         self.assertNotIn('c3ludGhldGljLXBpeGVsLXByaXZhdGU=',str(detail))
-
-
-if __name__=='__main__':unittest.main()

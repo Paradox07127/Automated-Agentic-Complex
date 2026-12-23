@@ -67,7 +67,3 @@ class DangerTest(unittest.TestCase):
         card = ApprovalBroker(hook_timeout=10, margin=1).open("codex", "A", "fileChange", tool_summary="update .ssh/config",
                                                               targets=[".ssh/config"], cwd="/Users/me")
         self.assertEqual((card.verdict.dangerous, card.verdict.rule), (True, "sensitive_path"))
-
-
-if __name__ == "__main__":
-    unittest.main()

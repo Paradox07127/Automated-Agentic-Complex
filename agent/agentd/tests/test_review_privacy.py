@@ -6,7 +6,6 @@ import sys
 import tempfile
 import time
 import unittest
-import unittest.mock
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -116,23 +115,18 @@ class PrivacyWipeTest(unittest.TestCase):
 
     def test_a_blacklisted_app_leaves_no_bytes_of_its_episodes(self):
         marker = "episode-marker-" + "6c1f58" * 8
-        db = open_store(self.db)
-        self.addCleanup(db.close)
-        episodes = self.server.episodes = Episodes(db)
-        now = time.time()
-        for n in range(20):
-            add_episode(episodes, now - 600 * (n + 1), now - 600 * n, "写代码", marker, apps=["x.Marker"])
-        self.assertIn(marker.encode(), self.db.read_bytes() + Path(f"{self.db}-wal").read_bytes())
-        body = {"field": "bundle_ids", "value": "x.Marker", "delete_existing": True}
+        episodes, _ = self.episodes_with(marker)
+        body = {"field": "app_names", "value": "Xcode", "delete_existing": True}
         self.assertEqual(self.request("POST", "/blacklist", body)[0], 200)
-        self.assertEqual(episodes.between(0, now), [])
+        self.assertEqual(episodes.between(0, time.time()), [])
         self.assert_gone(marker)
 
-    def consent(self, page_text, typed_text):
+    def consent(self, typed_text):
         config = self.state / "config.json"
-        config.write_text(json.dumps({"share_page_text": page_text, "share_typed_text": typed_text}), encoding="utf-8")
+        config.write_text(json.dumps({"share_page_text": True, "share_typed_text": typed_text}), encoding="utf-8")
         self.server.share_page_text = self.server.share_typed_text = True
         self.server.privacy_config = str(config)
+        self.server.sync_privacy()
 
     def episodes_with(self, *markers, typed=False):
         """20 episodes per marker, its description; the store, with the ids of each marker's episodes."""
@@ -151,11 +145,9 @@ class PrivacyWipeTest(unittest.TestCase):
 
     def test_revoking_typed_text_takes_only_the_episodes_with_typed_text(self):
         typed, plain = "typedmarker" + "81c3e2" * 8, "plainmarker" + "0b9f47" * 8
-        self.consent(True, True)
-        self.server.sync_privacy()
+        self.consent(True)
         episodes, (_, kept) = self.episodes_with(typed, plain, typed=True)
-        self.consent(True, False)
-        self.server.sync_privacy()
+        self.consent(False)
         self.assertEqual(sorted(e["id"] for e in episodes.between(0, time.time())), kept)
         self.assert_gone(typed)
 

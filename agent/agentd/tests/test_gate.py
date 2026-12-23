@@ -18,19 +18,6 @@ class GateTest(unittest.TestCase):
         gate.set_companion(True)
         return gate
 
-    def test_quiet_hours_on_hold_lines_in_any_range(self):
-        g = self.gate()
-        g.set_quiet(True, [[22 * 60, 8 * 60], [12 * 60, 13 * 60]])
-        self.assertEqual(g.quiet, [[22 * 60, 8 * 60], [12 * 60, 13 * 60]])
-        for hour, minute, reason in ((23, 0, "quiet_hours"), (7, 59, "quiet_hours"), (8, 0, None),
-                                     (12, 30, "quiet_hours"), (13, 0, None), (15, 0, None)):
-            with self.subTest(hour=hour, minute=minute):
-                self.assertEqual(g.check("comment", NOON.replace(hour=hour, minute=minute)), reason)
-        self.assertEqual(g.admit("approval", "P0", NOON.replace(hour=23)), (True, None))
-        g.set_quiet(False, [[22 * 60, 8 * 60], [12 * 60, 13 * 60]])
-        self.assertEqual(g.quiet, [])
-        self.assertIsNone(g.check("comment", NOON.replace(hour=23)))
-
     def test_a_dismissed_subject_is_not_offered_again_and_less_raises_the_bar_of_its_category(self):
         g = self.gate()
         self.assertTrue(g.admit("comment", "P2", NOON, key="line-1", subject="build", value=.6)[0])
@@ -64,53 +51,46 @@ class GateTest(unittest.TestCase):
         g.focus = g.meeting_manual = False
         self.assertEqual(g.admit("comment", "P2", NOON), (True, None))
 
-    def test_muted_kind_is_blocked_until_unmuted(self):
-        g = self.gate()
-        g.set_muted({"comment"})
-        self.assertEqual(g.admit("comment", "P2", NOON), (False, "muted"))
-        self.assertEqual(g.check("comment", NOON), "muted")
-        self.assertEqual(g.admit("back", "P2", NOON), (True, None))
-        self.assertEqual(g.admit("comment", "P1", NOON), (True, None))
-        self.assertEqual(g.admit("comment", "P0", NOON), (True, None))
-        g.set_muted(set())
-        self.assertEqual(g.admit("comment", "P2", NOON), (True, None))
 
-
-class GateDayStoreTest(unittest.TestCase):
-    """The day's count and refusals are a spent budget: they outlive a restart, the cooldowns do not."""
-
+class GateStoreTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / "agentd.sqlite"
 
-    def gate(self):
+    def restarted(self):
         db = open_store(self.path)
         self.addCleanup(db.close)
         return Gate(enabled=True, db=db)
 
-    def test_mutes_survive_a_restart(self):
-        self.gate().set_muted({"comment", "stuck"})
-        again = self.gate()
-        self.assertEqual(again.muted, {"comment", "stuck"})
-        again.set_muted({"stuck"})
-        self.assertEqual(self.gate().muted, {"stuck"})
+    def test_a_muted_kind_is_held_back_until_unmuted_also_after_a_restart(self):
+        self.restarted().set_muted({"comment"})
+        g = self.restarted()
+        g.set_companion(True)
+        self.assertEqual(g.admit("comment", "P2", NOON), (False, "muted"))
+        self.assertEqual(g.check("comment", NOON), "muted")
+        self.assertEqual(g.admit("back", "P2", NOON), (True, None))
+        self.assertEqual(g.admit("comment", "P1", NOON), (True, None))
+        g.set_muted(set())
+        self.assertIsNone(self.restarted().check("comment", NOON))
 
-    def test_quiet_hours_are_stored_and_survive_a_restart(self):
-        g = self.gate()
-        self.assertEqual(g.quiet_settings, (False, [[22 * 60, 8 * 60]]))
-        self.assertIsNone(g.check("comment", NOON.replace(hour=22)))
-        g.set_quiet(True, [[23 * 60, 7 * 60], [12 * 60, 13 * 60]])
-        other = self.gate()
-        self.assertEqual(other.quiet_settings, (True, [[23 * 60, 7 * 60], [12 * 60, 13 * 60]]))
-        self.assertIsNone(other.check("comment", NOON.replace(hour=22)))
-        self.assertEqual(other.check("comment", NOON.replace(hour=6)), "quiet_hours")
-        self.assertIsNone(other.check("comment", NOON.replace(hour=7)))
-        self.assertEqual(other.check("comment", NOON.replace(hour=12)), "quiet_hours")
-        g.set_quiet(False, [[23 * 60, 7 * 60]])
-        again = self.gate()
-        self.assertEqual((again.quiet_settings, again.quiet), ((False, [[23 * 60, 7 * 60]]), []))
-        self.assertIsNone(again.check("comment", NOON.replace(hour=23)))
+    def test_quiet_hours_hold_lines_in_each_range_also_after_a_restart(self):
+        g = self.restarted()
+        self.assertIsNone(g.check("comment", NOON.replace(hour=23)))  # off at first
+        ranges = [[22 * 60, 8 * 60], [12 * 60, 13 * 60]]
+        g.set_quiet(True, ranges)
+        g = self.restarted()
+        g.set_companion(True)
+        self.assertEqual(g.quiet_settings, (True, ranges))
+        for hour, minute, reason in ((23, 0, "quiet_hours"), (7, 59, "quiet_hours"), (8, 0, None),
+                                     (12, 30, "quiet_hours"), (13, 0, None)):
+            with self.subTest(hour=hour, minute=minute):
+                self.assertEqual(g.check("comment", NOON.replace(hour=hour, minute=minute)), reason)
+        self.assertEqual(g.admit("approval", "P0", NOON.replace(hour=23)), (True, None))
+        g.set_quiet(False, ranges)
+        g = self.restarted()
+        self.assertEqual(g.quiet_settings, (False, ranges))
+        self.assertIsNone(g.check("comment", NOON.replace(hour=23)))
 
 
 if __name__ == "__main__":

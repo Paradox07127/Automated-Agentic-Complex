@@ -1,13 +1,9 @@
-from pathlib import Path
-import sys
 import threading
-import time
-import unittest
 from unittest.mock import Mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import test_character_agent_integration as integration  # noqa: E402
-from tool_gateway.computer_use import ComputerControlConfig  # noqa: E402
+from support import until
+import test_character_agent_integration as integration
+from tool_gateway.computer_use import ComputerControlConfig
 
 DESKTOP = ['desktop_status', 'desktop_observe', 'desktop_act', 'desktop_verify', 'desktop_cancel']
 EMBODIED = ['avatar_face', 'avatar_facing_status', 'avatar_motions_list', 'avatar_motion', 'avatar_move', 'avatar_outfits_list', 'avatar_outfit']
@@ -29,13 +25,6 @@ class RegistryOfferTests(integration.IntegrationFixture):
                                 {'remember': True, 'reset': None, 'history': None}, side=True)
         self.assertEqual(acting & names(), set())
         job = self.controller.submit_job('核对', '核对资料', '只核对资料', scope)
-        deadline = time.monotonic() + 3
-        while self.controller.jobs.store.get(job['job_id'])['state'] in ('queued', 'running'):
-            if time.monotonic() > deadline: self.fail('background job did not finish')
-            time.sleep(.01)
+        until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] not in ('queued', 'running'), 3)
         self.assertEqual(acting & names(), set())
         self.controller.jobs.close()
-
-
-if __name__ == '__main__':
-    unittest.main()

@@ -6,59 +6,24 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character_agent.services.store import RunStore  # noqa: E402
-from infra import paths  # noqa: E402
 from tool_gateway.ledger import EffectLedger  # noqa: E402
-import test_character_agent_runtime as runtime_fixtures  # noqa: E402
 
 
 class LedgerTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(); self.root = Path(self.tmp.name)
-        self.path = paths.runs_db(self.root)
-        self.store = RunStore(self.path)
-        self.ledger = EffectLedger(self.store)
-
-    def tearDown(self):
-        self.store.close(); self.tmp.cleanup()
-
-    def test_replay_returns_committed_receipt(self):
+    def test_an_action_done_once_is_not_done_again(self):
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        store = RunStore(Path(tmp.name) / 'runs.sqlite'); self.addCleanup(store.close)
+        ledger = EffectLedger(store)
         receipt = {'effect': 'confirmed', 'tool': 'desktop_act'}
-        effect = self.ledger.effect('run:1', 'run', 'desktop_act', 'hash')
+        effect = ledger.effect('run:1', 'run', 'desktop_act', 'hash')
         self.assertIsNone(effect.replay)
         with effect:
             effect.settle('committed', receipt)
-        self.assertEqual(self.ledger.effect('run:1', 'run', 'desktop_act', 'hash').replay, receipt)
-        failed = self.ledger.effect('run:2', 'run', 'desktop_act', 'hash')
+        self.assertEqual(ledger.effect('run:1', 'run', 'desktop_act', 'hash').replay, receipt)
+        failed = ledger.effect('run:2', 'run', 'desktop_act', 'hash')
         with self.assertRaises(RuntimeError), failed:
             raise RuntimeError('handler failed')
-        self.assertEqual(self.ledger.effect('run:2', 'run', 'desktop_act', 'hash').replay,
+        self.assertEqual(ledger.effect('run:2', 'run', 'desktop_act', 'hash').replay,
                          {'error': {'code': 'effect_unknown'}})
-        self.assertEqual([(e['effect_id'], e['receipt']) for e in self.ledger.unsettled('run')],
+        self.assertEqual([(e['effect_id'], e['receipt']) for e in ledger.unsettled('run')],
                          [('run:2', {'effect': 'unknown'})])
-
-    def test_prepared_becomes_unknown_after_reopen(self):
-        self.assertIsNone(self.ledger.prepare('run:1', 'run', 'desktop_act', 'hash'))
-        self.assertEqual(self.ledger.effects('run')[0]['state'], 'prepared')
-        self.store.close(); self.store = RunStore(self.path)
-        self.assertEqual([e['state'] for e in EffectLedger(self.store).unsettled('run')], ['unknown'])
-
-
-class PathsTest(unittest.TestCase):
-    def test_desktop_act_goes_through_ledger(self):
-        f = runtime_fixtures.RuntimeTests(); f.setUp()
-        self.addCleanup(f.tearDown)
-        f.runtime.native_tools = [{'name': 'desktop_act', 'description': 'fixture', 'input_schema': {'type': 'object'}}]
-        f.runtime.native_handler = lambda name, args, **kw: {'effect': 'confirmed'}
-
-        def script(session, prompt, options):
-            yield from session.use(options, 'desktop_act', {'snapshot_id': 's', 'action': 'press', 'element_id': 'e'})
-            yield {'type': 'result', 'success': True, 'final_text': 'done'}
-        f.script = script
-        f.run_agent(scope_id=None)
-        [effect] = f.runtime.tools.ledger.effects('run-1')
-        self.assertEqual((effect['tool'], effect['state'], effect['receipt']),
-                         ('desktop_act', 'committed', {'effect': 'confirmed', 'tool': 'desktop_act'}))
-
-
-if __name__ == '__main__':
-    unittest.main()

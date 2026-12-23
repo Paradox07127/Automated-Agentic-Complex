@@ -99,8 +99,3 @@ class ToolTargetTest(unittest.TestCase):
         self.assertEqual(self.target("WebFetch", {"url": "https://api.github.com/repos/x?token=sk-SECRET"}),
                          "api.github.com")
         self.assertIsNone(self.target("WebFetch", {"url": "not a url"}))
-
-
-
-if __name__ == "__main__":
-    unittest.main()

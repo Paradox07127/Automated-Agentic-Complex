@@ -99,8 +99,6 @@ class MemoryServerCase(test_server.FeedServerCase):
 
 
 class LocalLogsTest(MemoryServerCase):
-    """POST /blacklist and DELETE /observation filter the capture log and both judge logs."""
-
     def setUp(self):
         from character.judge import Judge, RulesBackend
         from character.proactive import Proactive
@@ -115,28 +113,21 @@ class LocalLogsTest(MemoryServerCase):
                                           sessions=self.server.registry.snapshot, log=NO_LOG,
                                           judge=Judge(RulesBackend({}), root / "proactive-judge.jsonl"))
 
-    def seed_logs(self):
-        now = time.time()
-        rows = [{"ts": now - 3601, "state": {"window": {"app": "Notes", "bundle_id": "com.apple.Notes"}}},
-                {"ts": now - 100, "state": {"window": test_capture.CODE}, "questions": [{"text": "Code window material"}]}]
-        for name in ("capture-judge.jsonl", "proactive-judge.jsonl"):
-            (self.root / name).write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
-        (self.root / "capture.jsonl").write_text("".join(json.dumps({"ts": row["ts"], "window_id": i}) + "\n"
-                                                        for i, row in enumerate(rows)), encoding="utf-8")
-        return rows
-
     def test_blacklist_always_filters_logs(self):
+        rows = [{"ts": time.time() - 3601, "state": {"window": {"app": "Notes", "bundle_id": "com.apple.Notes"}}},
+                {"ts": time.time() - 100, "state": {"window": test_capture.CODE}}]
+        logs = [self.root / name for name in ("capture-judge.jsonl", "proactive-judge.jsonl")]
         for delete_existing in (False, True):
             with self.subTest(delete_existing=delete_existing):
-                self.seed_logs()
+                for log in logs:
+                    log.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
                 self.assertEqual(self.request("POST", "/blacklist", {"field": "bundle_ids", "value": test_capture.CODE["bundle_id"],
                                                                     "delete_existing": delete_existing})[0], 200)
-                for name in ("capture-judge.jsonl", "proactive-judge.jsonl"):
-                    self.assertNotIn("Code", (self.root / name).read_text(encoding="utf-8"))
-                    self.assertIn("Notes", (self.root / name).read_text(encoding="utf-8"))
+                for log in logs:
+                    self.assertNotIn("Code", log.read_text(encoding="utf-8"))
+                    self.assertIn("Notes", log.read_text(encoding="utf-8"))
 
     def test_a_name_from_the_start_menu_hides_its_program_too(self):
-        self.seed_logs()
         with patch("api.observation.start_menu_programs", lambda name: ["code.exe"] if name == "Editor" else []):
             self.assertEqual(self.request("POST", "/blacklist", {"field": "app_names", "value": "Editor", "delete_existing": False})[0], 200)
             self.assertEqual(self.request("POST", "/blacklist", {"field": "app_names", "value": "Notes", "delete_existing": False})[0], 200)
@@ -148,7 +139,7 @@ class LocalLogsTest(MemoryServerCase):
 
 class RememberTest(MemoryServerCase):
     def test_a_no_memory_line_leaves_no_row_and_no_words_in_the_trace(self):
-        self.server.trace = TraceStore(open_store(self.db), producer_epoch=self.server.registry.epoch)
+        self.use_trace()
         said = "nomem-marker-7c1f今天好累"
         conn, response = self.open_feed()
         status, body = self.request("POST", "/say", {"text": said, "no_memory": True})
@@ -196,48 +187,43 @@ class ManualFactTest(MemoryServerCase):
         self.assertNotIn("x", {f["text"] for f in self.facts()})
 
 
-
 class ChangedSourceTest(MemoryServerCase):
-    def test_deleting_a_fact_takes_back_every_turn_that_said_it_and_empties_them(self):
+    SAID = (CAT, "我养了一只橘猫，再说一句")
+
+    def said(self):
+        """A fact and the lines of the two turns that said it."""
         fact_id = self.memory.add("我养了一只橘猫", "asserted_by_user")
         self.use_mouth(["[intent:greet]你养了一只橘猫", "啊。"])
-        older, _ = self.line(CAT)
-        latest, _ = self.line("我养了一只橘猫，再说一句")
+        return fact_id, [self.line(text)[0]["line_id"] for text in self.SAID]
+
+    def test_deleting_a_fact_takes_back_every_turn_that_said_it_and_empties_them(self):
+        fact_id, lines = self.said()
         self.request("DELETE", f"/memory/facts/{fact_id}?expected_version=1&cascade=")
-        for said in (older, latest):
-            row = self.row(said["line_id"])
-            self.assertEqual((row["state"], row["user_text"], row["reply"], row["raw_reply"]),
-                             ("cancelled", "", "", None))
-        self.assertEqual((self.in_window(CAT), self.in_window("我养了一只橘猫，再说一句")), (False, False))
+        for row in map(self.row, lines):
+            self.assertEqual((row["state"], row["user_text"], row["reply"], row["raw_reply"]), ("cancelled", "", "", None))
+        self.assertEqual([self.in_window(text) for text in self.SAID], [False, False])
 
     def test_with_chat_off_a_deleted_fact_and_the_cleared_history_still_take_the_stored_turns(self):
-        fact_id = self.memory.add("我养了一只橘猫", "asserted_by_user")
-        self.use_mouth(["[intent:greet]你养了一只橘猫", "啊。"])
-        said, _ = self.line(CAT)
+        fact_id, lines = self.said()
         self.server.history = self.server.mouth = None  # agentd started with chat off opens neither
         self.request("DELETE", f"/memory/facts/{fact_id}?expected_version=1&cascade=")
-        row = self.row(said["line_id"])
-        self.assertEqual((row["state"], row["user_text"], row["reply"]), ("cancelled", "", ""))
-        self.assertEqual(self.server.stored_history().page()[0][0]["turn_id"], said["line_id"])
+        for row in map(self.row, lines):
+            self.assertEqual((row["state"], row["user_text"], row["reply"]), ("cancelled", "", ""))
         self.assertEqual(self.request("DELETE", "/memory?scope=history"), (200, {"facts_deleted": 0}))
         with closing(open_store(self.db)) as db:
             self.assertEqual(history_rows(History(db, character_id=None)), [])
 
     def test_correcting_a_fact_takes_back_every_turn_that_said_it(self):
         self.use_trace()
-        fact_id = self.memory.add("我养了一只橘猫", "asserted_by_user")
-        self.use_mouth(["[intent:greet]你养了一只橘猫", "啊。"])
-        older, _ = self.line(CAT)
-        latest, _ = self.line("我养了一只橘猫，再说一句")
+        fact_id, lines = self.said()
         self.assertEqual(self.request("PATCH", f"/memory/facts/{fact_id}", {"expected_version": 1, "text": "我养了一只狗", "cascade": []}),
                          (200, {"version": 2}))
-        self.assertEqual([(self.row(s["line_id"])["state"], self.row(s["line_id"])["user_text"])
-                          for s in (older, latest)], [("cancelled", CAT), ("cancelled", "我养了一只橘猫，再说一句")])
-        self.assertEqual((self.in_window(CAT), self.in_window("我养了一只橘猫，再说一句")), (False, False))
+        self.assertEqual([(row["state"], row["user_text"]) for row in map(self.row, lines)],
+                         [("cancelled", text) for text in self.SAID])
+        self.assertEqual([self.in_window(text) for text in self.SAID], [False, False])
         # As the history rows: a correction keeps the words of the turns in their trace.
-        self.assertEqual([[json.loads(text) for kind, _, text in self.traced(s["line_id"]) if kind == "input.received"]
-                          for s in (older, latest)], [[{"text": CAT}], [{"text": "我养了一只橘猫，再说一句"}]])
-
+        self.assertEqual([[json.loads(text) for kind, _, text in self.traced(line) if kind == "input.received"]
+                          for line in lines], [[{"text": text}] for text in self.SAID])
 
 
 class UninstallCleanupTest(MemoryServerCase):
@@ -276,11 +262,6 @@ class UninstallCleanupTest(MemoryServerCase):
     def fact_ids(self):
         return {f["fact_id"] for f in self.facts()}
 
-    def uninstall_rows(self):
-        state = self.state.db.execute("SELECT DISTINCT character_id FROM character_state ORDER BY 1").fetchall()
-        logs = self.state.db.execute("SELECT DISTINCT character_id FROM character_state_log ORDER BY 1").fetchall()
-        return self.fact_ids(), state, logs
-
     def test_cleanup_requires_a_persisted_valid_catalog_after_a_pre_replace_failure(self):
         intent = str(uuid4())
         path = f"{self.scope}&character=shared&intent={intent}"
@@ -293,7 +274,6 @@ class UninstallCleanupTest(MemoryServerCase):
                 raise OSError(errno.ENOSPC, "catalog replace refused")
             write(destination, text, mode=mode)
 
-        before = self.uninstall_rows()
         with patch.object(character_library.fsutil, "atomic_write_text", side_effect=refuse_replace):
             with self.assertRaisesRegex(OSError, "catalog replace refused"):
                 self.library.remove("shared", (self.server.state_dir, intent))
@@ -313,13 +293,15 @@ class UninstallCleanupTest(MemoryServerCase):
                 status, body = self.request("DELETE", self.scope)
                 self.assertEqual((status, [item["stage"] for item in body["cleanups"]]), (200, ["facts"]))
                 self.assertEqual(receipt.read_bytes(), original)
-                self.assertEqual(self.uninstall_rows(), before)
+                self.assertEqual(self.fact_ids(), {"private", "profile", "aster", "global"})
 
         catalog.write_bytes(previous)
         self.library.remove("shared", (self.server.state_dir, intent))
         status, body = self.request("DELETE", path)
         self.assertEqual((status, body["stage"]), (200, "complete"))
-        self.assertEqual(self.uninstall_rows(), ({"profile", "aster", "global"}, [("aster",)], [("aster",)]))
+        self.assertEqual(self.fact_ids(), {"profile", "aster", "global"})
+        for table in ("character_state", "character_state_log"):
+            self.assertEqual(self.state.db.execute(f"SELECT DISTINCT character_id FROM {table}").fetchall(), [("aster",)])
 
     def test_cleanup_deletes_the_removed_characters_tried_motions_only(self):
         tried = self.server.state_dir / TRIED_DIR
@@ -384,7 +366,6 @@ class UninstallCleanupTest(MemoryServerCase):
         self.assertEqual(self.request('DELETE', archive + '&owner=shared')[0], 400)
         self.assertEqual(self.request('DELETE', archive), (200, {'facts_deleted': 1}))
         self.assertEqual(self.fact_ids(), {'profile', 'aster', 'global'})
-
 
 
 class DerivedFactsTest(MemoryServerCase):

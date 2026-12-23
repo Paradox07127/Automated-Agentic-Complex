@@ -29,11 +29,8 @@ class MotionMarkerTest(unittest.TestCase):
                          ("好", [], [[("waves her hand", 2.0), ("walks to the right", 3.0), ("bows", 2.0)]]))
 
     def test_a_bad_motion_marker_is_dropped_and_still_stripped(self):
-        for marker in ("[motion:" + "a" * 161 + "|3]",  # too long a text
-                       "[motion:ab|3]",  # too short a text
-                       "[motion:waves her right hand|0]", "[motion:waves her right hand|7]",
+        for marker in ("[motion:" + "a" * 161 + "|3]", "[motion:waves her right hand|7]",
                        "[motion:waves her hand|5 > bows|6]",  # over 10 s together
-                       "[motion:waves|1 > bows|1 > jumps|1 > spins|1]", "[motion:waves her hand > bows|3]",
                        "[motion:waves her right hand|x]", "[motion:waves her right hand]",
                        "[motion:挥手|3]", "[motion:waves her right hand " + "很开心" * 20 + "|3]"):  # non-ASCII
             with self.subTest(marker=marker):

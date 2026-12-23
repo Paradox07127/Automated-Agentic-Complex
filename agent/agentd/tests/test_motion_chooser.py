@@ -51,38 +51,53 @@ ROWS = {"animation": [{"id": "idle_nod", "section": "idle", "clips": ["nod"]},
 CHAINS = ("nod", "shrug", "stretch", "wave", "think_loop", "to_relax", "sit_enter")
 
 
+def edit(pack, name, change):
+    """Rewrites the JSON file name of pack after change(document)."""
+    path = pack / name
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    change(doc)
+    path.write_text(json.dumps(doc), encoding="utf-8")
+
+
+def add_clips(pack, clips):
+    """Adds clips to pack: name -> (length, loop, stance start, stance end, intent-motion-map row or None, ...)."""
+    edit(pack, "actor/manifest.json", lambda d: d["clips"].extend(
+        {"name": n, "length": r[0], "loop": r[1]} for n, r in clips.items()))
+    edit(pack, "animation/palette-contract.json", lambda d: d["clips"].extend(
+        {"name": n, "loop": r[1]} for n, r in clips.items()))
+    edit(pack, "interaction/motion-metadata.json", lambda d: d["clips"].update(
+        {n: {"stance_start": r[2], "stance_end": r[3]} for n, r in clips.items()}))
+    edit(pack, "animation/intent-motion-map.json", lambda d: d["clips"].update(
+        {n: r[4] for n, r in clips.items() if r[4] is not None}))
+
+
 def prefs_pack(root):
     """The demo pack in root with action rows, a motion graph, `crouch` (it starts on the floor, which `kneel` on the
     graph's edges from the idle bases reaches) in the idle tier and a `user.hover` pool of `glance`."""
     pack = Path(root) / "prefs"
     shutil.copytree(PACK, pack)
-
-    def edit(name, change):
-        path = pack / name
-        doc = json.loads(path.read_text(encoding="utf-8"))
-        change(doc)
-        path.write_text(json.dumps(doc), encoding="utf-8")
+    added = {"crouch": (1.0, False, "floor", "stand", {"interruptible": True}),
+             "glance": (1.0, False, "stand", "stand", {"interruptible": True}),
+             "kneel": (1.0, False, "stand", "floor", None)}
+    add_clips(pack, added)
 
     def motion_map(m):
-        m["clips"].update(crouch={"interruptible": True}, glance={"interruptible": True})
         m["idle_tiers"][0]["pool"].append({"clip": "crouch"})
         m["events"]["user.hover"] = {"pool": [{"clip": "glance"}], "interrupt": "user"}
-    added = [{"name": c, "length": 1.0, "loop": False} for c in ("crouch", "glance", "kneel")]
-    edit("actor/manifest.json", lambda d: d["clips"].extend(added))
-    edit("animation/palette-contract.json",
-         lambda d: d["clips"].extend({"name": c["name"], "loop": False} for c in added))
-    edit("animation/intent-motion-map.json", motion_map)
-    edit("animation/pose-families.json", lambda d: d["clips"].update({c["name"]: d["clips"]["nod"] for c in added}))
-    edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
-        crouch={"stance_start": "floor", "stance_end": "stand"}, glance={"stance_start": "stand", "stance_end": "stand"},
-        kneel={"stance_start": "stand", "stance_end": "floor"}))
+    edit(pack, "animation/intent-motion-map.json", motion_map)
+    edit(pack, "animation/pose-families.json", lambda d: d["clips"].update({c: d["clips"]["nod"] for c in added}))
     for section, section_rows in ROWS.items():
-        edit(f"{section}/actions.json", lambda d, r=section_rows: d.update(actions=r))
+        edit(pack, f"{section}/actions.json", lambda d, r=section_rows: d.update(actions=r))
     edges = [{"from": b, "to": "kneel", "kind": "start", "blend_s": 0.25} for b in ("base_loop", "relax_loop")]
     (pack / "animation" / "motion-graph.json").write_text(json.dumps(
         {"schema": "endfield-motion-graph/v1", "chains": {c: {} for c in CHAINS}, "clips": [],
          "edges": edges}), encoding="utf-8")
     return pack
+
+
+def poses(clips):
+    """The pose family rows of clips, each a clip's last column."""
+    return {n: dict(zip(("start", "end", "start_cm", "end_cm"), r[-1])) for n, r in clips.items()}
 
 
 FAMILY_CLIPS = {  # name -> (length, loop, stance start, stance end, intent-motion-map row, pose family row)
@@ -101,32 +116,14 @@ def families_pack(root):
     the seat in its own family and a seated idle tier of sit_read, a seated loop 63.8 cm from the seat's loop."""
     pack = Path(root) / "families"
     shutil.copytree(PACK, pack)
-
-    def edit(name, change):
-        path = pack / name
-        doc = json.loads(path.read_text(encoding="utf-8"))
-        change(doc)
-        path.write_text(json.dumps(doc), encoding="utf-8")
-
-    def motion_map(m):
-        m["clips"].update({name: row[4] for name, row in FAMILY_CLIPS.items()})
-        m["idle_tiers"].append({"after_s": [2, 3], "interval_s": [2, 3], "stance": "sit",
-                                "pool": [{"clip": "sit_read"}]})
-    edit("actor/manifest.json", lambda d: d["clips"].extend(
-        {"name": n, "length": r[0], "loop": r[1]} for n, r in FAMILY_CLIPS.items()))
-    edit("animation/palette-contract.json", lambda d: d["clips"].extend(
-        {"name": n, "loop": r[1]} for n, r in FAMILY_CLIPS.items()))
-    edit("animation/intent-motion-map.json", motion_map)
-    edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
-        {n: {"stance_start": r[2], "stance_end": r[3]} for n, r in FAMILY_CLIPS.items()}))
-    rows = {n: r[5] for n, r in FAMILY_CLIPS.items()}
-    rows.update({c: ("dialog", "dialog", 0, 0) for c in ("nod", "tap", "wave")},
-                sit_enter=("dialog", "sit", 0, 0), sit_loop=("sit", "sit", 0, 0))
+    add_clips(pack, FAMILY_CLIPS)
+    edit(pack, "animation/intent-motion-map.json", lambda m: m["idle_tiers"].append(
+        {"after_s": [2, 3], "interval_s": [2, 3], "stance": "sit", "pool": [{"clip": "sit_read"}]}))
+    rows = {**dict.fromkeys(("nod", "tap", "wave"), [("dialog", "dialog", 0, 0)]), "sit_enter": [("dialog", "sit", 0, 0)],
+            "sit_loop": [("sit", "sit", 0, 0)], **FAMILY_CLIPS}
     (pack / "animation" / "pose-families.json").write_text(json.dumps({
         "bases": {"dialog": "base_loop", "relax": "relax_loop"}, "hub": "dialog", "bridges": {},
-        "family_gaps_cm": {"dialog": {"relax": 10.0}, "relax": {"dialog": 10.0}},
-        "clips": {c: {"start": r[0], "end": r[1], "start_cm": r[2], "end_cm": r[3]} for c, r in rows.items()}}),
-        encoding="utf-8")
+        "family_gaps_cm": {"dialog": {"relax": 10.0}, "relax": {"dialog": 10.0}}, "clips": poses(rows)}), encoding="utf-8")
     return pack
 
 
@@ -149,89 +146,54 @@ class PoseFamilyTest(unittest.TestCase):
 
 
 
-TRANSITIONS = {  # name -> (length, loop, pose family row): a third base family and clips that move between families
-    "far_loop": (2.0, True, ("far", "far", 0, 0)),
-    "lean_in": (1.0, False, ("dialog", "relax", 0, 0)),
-    "lean_out": (1.0, False, ("relax", "dialog", 0, 0)),
-    "far_in": (1.0, False, ("dialog", "far", 0, 0)),
-}
-
-
-def transitions_pack(root):
-    """families_pack with the base family `far` (far_loop) and a motion graph whose edges carry her between families:
-    base_loop -> lean_in (to relax), relax_loop -> lean_out (to the dialog hub), base_loop -> far_in (to far), and
-    relax_loop -> base_loop, a blend over their 10 cm gap; nothing leaves far."""
-    pack = families_pack(root)
-
-    def edit(name, change):
-        path = pack / name
-        doc = json.loads(path.read_text(encoding="utf-8"))
-        change(doc)
-        path.write_text(json.dumps(doc), encoding="utf-8")
-
-    def families(doc):
-        doc["bases"]["far"] = "far_loop"
-        doc["family_gaps_cm"] = {"dialog": {"relax": 10.0, "far": 30.0}, "relax": {"dialog": 10.0, "far": 30.0},
-                                 "far": {"dialog": 30.0, "relax": 30.0}}
-        doc["clips"].update({n: dict(zip(("start", "end", "start_cm", "end_cm"), r[2])) for n, r in TRANSITIONS.items()})
-    edit("actor/manifest.json", lambda d: d["clips"].extend(
-        {"name": n, "length": r[0], "loop": r[1]} for n, r in TRANSITIONS.items()))
-    edit("animation/palette-contract.json", lambda d: d["clips"].extend(
-        {"name": n, "loop": r[1]} for n, r in TRANSITIONS.items()))
-    edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
-        {n: {"stance_start": "stand", "stance_end": "stand"} for n in TRANSITIONS}))
-    edit("animation/pose-families.json", families)
-    edges = [("base_loop", "lean_in", "base", 0.4, 0.0), ("relax_loop", "lean_out", "end", 0.3, 0.0),
-             ("base_loop", "far_in", "start", 0.2, 0.0), ("relax_loop", "base_loop", "base", 0.6, 10.0)]
-    (pack / "animation" / "motion-graph.json").write_text(json.dumps({"chains": {}, "clips": [], "edges": [
-        {"from": a, "to": b, "kind": kind, "blend_s": blend, "runtime_gap_cm": gap} for a, b, kind, blend, gap in edges]}),
-        encoding="utf-8")
-    return pack
-
-
 SEEDS = (*range(40), 1664)  # 1664: a request waits while a path's bridge plays
 STEPS = 60  # inputs of each sequence
 SETTLE = 20 * 60  # quiet frames after them, in which what waits for her free body starts
 EVENTS = ("user.greet", "click.single", "session.done", "pat.head", "look.left", "session.thinking")
 
 
-HELD_CLIPS = {  # name -> (length, loop, intent-motion-map row, motion metadata row)
-    "doze_start": (1.0, False, {"next": "doze_loop", "exit": "doze_end"}, {}),
-    "doze_loop": (2.0, True, {"hold_policy": "while_requested", "exit": "doze_end"}, {}),
-    "doze_end": (1.0, False, {}, {}),
-    "rise": (1.5, False, {"next": "base_loop"}, {"transition_from": "relax_loop"}),
+RELAX = ("relax", "relax", 0, 0)
+ACTING_CLIPS = {  # as FAMILY_CLIPS: a third base family, clips that move between families and a held chain
+    "far_loop": (2.0, True, "stand", "stand", None, ("far", "far", 0, 0)),
+    "lean_in": (1.0, False, "stand", "stand", None, ("dialog", "relax", 0, 0)),
+    "lean_out": (1.0, False, "stand", "stand", None, ("relax", "dialog", 0, 0)),
+    "far_in": (1.0, False, "stand", "stand", None, ("dialog", "far", 0, 0)),
+    "doze_start": (1.0, False, "stand", "stand", {"next": "doze_loop", "exit": "doze_end"}, RELAX),
+    "doze_loop": (2.0, True, "stand", "stand", {"hold_policy": "while_requested", "exit": "doze_end"}, RELAX),
+    "doze_end": (1.0, False, "stand", "stand", {}, RELAX),
+    "rise": (1.5, False, "stand", "stand", {"next": "base_loop"}, ("relax", "dialog", 0, 0)),
 }
 
 
 def acting_pack(root):
-    """transitions_pack where the session's thinking and the relax activity draw the muse chain (a start, a loop and an
-    end clip), the session's tool and the doze activity the doze chain (a start, a loop held while asked for and its
-    exit, all in the relax family), rise a directed move from relax_loop to base_loop, and the intent `uncertain` maps
-    to sit_sp, a seated clip that no leg from standing reaches."""
-    pack = transitions_pack(root)
+    """families_pack with the base family `far` (far_loop) and a motion graph whose edges carry her between families:
+    base_loop -> lean_in (to relax), relax_loop -> lean_out (to the dialog hub), base_loop -> far_in (to far), and
+    relax_loop -> base_loop, a blend over their 10 cm gap; nothing leaves far. The session's thinking and the relax
+    activity draw the muse chain (a start, a loop and an end clip), the session's tool and the doze activity the doze
+    chain (a start, a loop held while asked for and its exit, all in the relax family), rise is a directed move from
+    relax_loop to base_loop, and the intent `uncertain` maps to sit_sp, a seated clip that no leg from standing reaches."""
+    pack = families_pack(root)
+    add_clips(pack, ACTING_CLIPS)
 
-    def edit(name, change):
-        path = pack / name
-        doc = json.loads(path.read_text(encoding="utf-8"))
-        change(doc)
-        path.write_text(json.dumps(doc), encoding="utf-8")
+    def families(doc):
+        doc["bases"]["far"] = "far_loop"
+        doc["family_gaps_cm"] = {"dialog": {"relax": 10.0, "far": 30.0}, "relax": {"dialog": 10.0, "far": 30.0},
+                                 "far": {"dialog": 30.0, "relax": 30.0}}
+        doc["clips"].update(poses(ACTING_CLIPS))
 
     def motion_map(m):
         m["events"]["session.thinking"] = {"pool": [{"clip": "muse_start"}], "interrupt": "mid"}
         m["events"]["session.tool"] = {"pool": [{"clip": "doze_start"}], "interrupt": "mid"}
         m["activities"] = {"relax": {"*": ["muse_start"]}, "doze": {"*": ["doze_start"]}}
         m["clips"]["sit_sp"]["intents"] = ["uncertain"]
-        m["clips"].update({n: r[2] for n, r in HELD_CLIPS.items()})
-    edit("animation/intent-motion-map.json", motion_map)
-    edit("actor/manifest.json", lambda d: d["clips"].extend(
-        {"name": n, "length": r[0], "loop": r[1]} for n, r in HELD_CLIPS.items()))
-    edit("animation/palette-contract.json", lambda d: d["clips"].extend(
-        {"name": n, "loop": r[1]} for n, r in HELD_CLIPS.items()))
-    edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
-        {n: {"stance_start": "stand", "stance_end": "stand", **r[3]} for n, r in HELD_CLIPS.items()}))
-    edit("animation/pose-families.json", lambda d: d["clips"].update(
-        {n: {"start": "relax", "end": "dialog" if n == "rise" else "relax", "start_cm": 0, "end_cm": 0}
-         for n in HELD_CLIPS}))
+    edit(pack, "animation/pose-families.json", families)
+    edit(pack, "animation/intent-motion-map.json", motion_map)
+    edit(pack, "interaction/motion-metadata.json", lambda d: d["clips"]["rise"].update(transition_from="relax_loop"))
+    edges = [("base_loop", "lean_in", "base", 0.4, 0.0), ("relax_loop", "lean_out", "end", 0.3, 0.0),
+             ("base_loop", "far_in", "start", 0.2, 0.0), ("relax_loop", "base_loop", "base", 0.6, 10.0)]
+    (pack / "animation" / "motion-graph.json").write_text(json.dumps({"chains": {}, "clips": [], "edges": [
+        {"from": a, "to": b, "kind": kind, "blend_s": blend, "runtime_gap_cm": gap} for a, b, kind, blend, gap in edges]}),
+        encoding="utf-8")
     return pack
 
 
@@ -448,16 +410,13 @@ class MotionSettingsTest(unittest.TestCase):
 
     def test_bust_framing_skips_travel_including_its_lead_in_until_full(self):
         root = prefs_pack(self.root / "travel")
-        metadata = root / "interaction/motion-metadata.json"
-        rows = json.loads(metadata.read_text(encoding="utf-8"))
-        rows["clips"]["glance"]["stance_end"] = "air"
-        rows["clips"]["crouch"].update(stance_start="stand", stance_end="move")
-        rows["clips"]["nod"].update(stance_end="move", root_motion={"yaw": [0, 90], "x": [0, 0], "z": [0, 0]})
-        metadata.write_text(json.dumps(rows), encoding="utf-8")
-        mapping = root / "animation/intent-motion-map.json"
-        rows = json.loads(mapping.read_text(encoding="utf-8"))
-        rows["clips"]["shrug"]["next"] = "glance"
-        mapping.write_text(json.dumps(rows), encoding="utf-8")
+
+        def metadata(d):
+            d["clips"]["glance"]["stance_end"] = "air"
+            d["clips"]["crouch"].update(stance_start="stand", stance_end="move")
+            d["clips"]["nod"].update(stance_end="move", root_motion={"yaw": [0, 90], "x": [0, 0], "z": [0, 0]})
+        edit(root, "interaction/motion-metadata.json", metadata)
+        edit(root, "animation/intent-motion-map.json", lambda d: d["clips"]["shrug"].update(next="glance"))
         chooser = MotionChooser(root)
         chooser.set_framing("bust")
         clips = self.clips(chooser)

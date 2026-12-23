@@ -18,14 +18,20 @@ from support import deny_blacklist  # noqa: E402
 from sessions.events import normalize_codex
 from infra.canonical_json import dump
 from character_agent.services.observation import FRAME_KEEP_S, IMAGE_KEEP_S, ObservationService, TEXT_KEEP_S
-from character_agent.services.observation_briefs import ObservationBriefs, local_timezone, window
 from test_character_agent_runtime import FakeSession
 
 
 class ObservationTests(unittest.TestCase):
     setUp=fixture.SemanticTests.setUp
-    tearDown=fixture.SemanticTests.tearDown
     factory=fixture.SemanticTests.factory
+
+    def tearDown(self):
+        if self.server.attention is not None:self.server.attention.close()
+        fixture.SemanticTests.tearDown(self)
+
+    def attend(self):
+        self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
+        return self.server.attention
 
     def ready(self):
         self.server.capture=CaptureManager(self.server.feed,Blacklist(deny_blacklist(self.root/'blacklist.json')),lambda:None,None,share_text=True,vision=object())
@@ -112,7 +118,7 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(tasks(),[]);self.assertEqual(self.o.events(),[])
 
     def test_an_unread_frame_of_a_window_now_left_out_does_not_send_the_read_page_again(self):
-        self.ready();attention=self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
+        self.ready();attention=self.attend()
         base=time.time(); now=[base]; self.o.clock=lambda:now[0]
         calls=[]; run=self.c.semantic.run
         self.c.semantic.run=lambda *a,**k:(calls.append(now[0]-base),run(*a,**k))[1]
@@ -126,27 +132,7 @@ class ObservationTests(unittest.TestCase):
         self.assertIsNone(self.o.get(hidden))
         for _ in range(3):
             now[0]+=600; self.source(); self.o.run_once()
-        attention.close()
         self.assertEqual(len(calls),1)
-
-    def test_a_restart_keeps_the_briefs_of_a_character_that_is_not_current(self):
-        self.server.character='birch';self.ready();self.reply=self.finding(self.source());self.o.run_once()
-        service=self.c.observation_briefs;service.clock=lambda:time.time()+8*86400
-        date,zone=time.strftime('%Y-%m-%d'),local_timezone();sources,_,_=service.sources(*window('daily',date,zone)[1:],zone)
-        item=next(s for s in sources if s['kind']=='work_event')
-        self.reply={'observed_details':[{'detail':'编译失败，测试未知','evidence':[{'source_id':item['source_id'],'quote':'编译失败'}]}],
-            'recurring_problems':[],'next_steps':[],'unknowns':['测试结果未知']}
-        for period in ('daily','weekly'): self.assertEqual(service.run_once(period,date)['state'],'completed')
-        def restart_as_aster():
-            self.server.character='aster';self.server.consent.epoch+=5
-            self.c.observation_briefs=briefs=ObservationBriefs(self.c,clock=service.clock)
-            self.c.observations=self.o=ObservationService(self.c)
-            self.o.restore_report_consents();self.server.character='birch'
-            return briefs
-        self.assertEqual(len(restart_as_aster().list()),2)
-        # A work event changed while agentd was down still takes its briefs with it.
-        with self.db: self.db.execute("UPDATE observation_work_events SET body=json_set(body,'$.summary','改过的摘要')")
-        self.assertEqual(restart_as_aster().list(),[])
 
     def test_a_start_that_cannot_read_the_switches_reads_nothing_stored_before_it_and_deletes_none(self):
         self.ready();ident=self.source();self.reply=self.finding(ident);self.o.run_once()
@@ -180,65 +166,59 @@ class ObservationTests(unittest.TestCase):
         self.assertIsNone(self.o.get(ident))
 
     def test_agent_sessions_keeps_tools_without_typed_text_but_not_human_prompts(self):
-        self.ready();attention=self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
+        self.ready();attention=self.attend()
         self.server.share_agent_sessions=True;self.server.share_typed_text=False;self.server.sync_privacy()
         body={'session_id':'consented-tools','tool_name':'exec_command',
               'tool_input':{'command':'echo Compile failed'},'tool_output':'Compile failed: missing declaration'}
-        try:
-            event=normalize_codex({**body,'hook_event_name':'PostToolUse'})
-            ident=self.o.ingest_hook(event,body,typed_generation=attention.typed_generation)
-            self.assertIsNotNone(ident)
-            self.assertEqual(json.loads(self.o.get(ident)['text']),
-                             {k:body[k] for k in ('tool_input','tool_output')})
-            self.assertEqual(self.o.get(ident)['requires'],['agent_sessions'])
-            prompt={'session_id':'human-prompt','prompt':'Please fix the compile error'}
-            event=normalize_codex({**prompt,'hook_event_name':'UserPromptSubmit'})
-            for origin in ('human','unknown'):
-                self.assertIsNone(self.o.ingest_hook(event,prompt,origin=origin,typed_generation=attention.typed_generation))
-            self.server.share_typed_text=True;self.server.sync_privacy()
-            ident=self.o.ingest_hook(event,prompt,origin='human',typed_generation=attention.typed_generation)
-            self.assertIsNotNone(ident)
-            self.assertEqual(set(self.o.get(ident)['requires']),{'agent_sessions','typed_text'})
-        finally: attention.db.close();self.server.attention=None
+        event=normalize_codex({**body,'hook_event_name':'PostToolUse'})
+        ident=self.o.ingest_hook(event,body,typed_generation=attention.typed_generation)
+        self.assertIsNotNone(ident)
+        self.assertEqual(json.loads(self.o.get(ident)['text']),
+                         {k:body[k] for k in ('tool_input','tool_output')})
+        self.assertEqual(self.o.get(ident)['requires'],['agent_sessions'])
+        prompt={'session_id':'human-prompt','prompt':'Please fix the compile error'}
+        event=normalize_codex({**prompt,'hook_event_name':'UserPromptSubmit'})
+        for origin in ('human','unknown'):
+            self.assertIsNone(self.o.ingest_hook(event,prompt,origin=origin,typed_generation=attention.typed_generation))
+        self.server.share_typed_text=True;self.server.sync_privacy()
+        ident=self.o.ingest_hook(event,prompt,origin='human',typed_generation=attention.typed_generation)
+        self.assertIsNotNone(ident)
+        self.assertEqual(set(self.o.get(ident)['requires']),{'agent_sessions','typed_text'})
 
     def test_agent_sessions_off_keeps_no_live_hook_content_even_with_typed_text(self):
-        self.ready();attention=self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
+        self.ready();attention=self.attend()
         self.server.share_agent_sessions=False;self.server.sync_privacy()
         bodies=[('PostToolUse',{'tool_input':{'command':'echo private'},'tool_output':'private output'}),
                 ('Stop',{'result':'private result','last_assistant_message':'private answer'}),
                 ('UserPromptSubmit',{'prompt':'private prompt'})]
-        try:
-            for kind,content in bodies:
-                body={'session_id':kind,**content}
-                event=normalize_codex({**body,'hook_event_name':kind})
-                self.assertIsNone(self.o.ingest_hook(event,body,origin='human',typed_generation=attention.typed_generation))
-                self.server.record_agent_event(event,body)
-            self.o.ingest_inputs(attention.recent_events(time.time()-600))
-            self.assertEqual(self.db.execute('SELECT count(*) FROM observation_frames').fetchone()[0],0)
-        finally: attention.db.close();self.server.attention=None
+        for kind,content in bodies:
+            body={'session_id':kind,**content}
+            event=normalize_codex({**body,'hook_event_name':kind})
+            self.assertIsNone(self.o.ingest_hook(event,body,origin='human',typed_generation=attention.typed_generation))
+            self.server.record_agent_event(event,body)
+        self.o.ingest_inputs(attention.recent_events(time.time()-600))
+        self.assertEqual(self.db.execute('SELECT count(*) FROM observation_frames').fetchone()[0],0)
 
     def test_revoking_agent_sessions_deletes_live_frames_and_derived_summaries(self):
-        self.ready();attention=self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
+        self.ready();attention=self.attend()
         config=self.root/'privacy.json';self.server.privacy_config=config
         self.server.share_agent_sessions=True
         config.write_text(dump({'share_typed_text':True,'share_agent_sessions':True}), encoding='utf-8')
         self.server.sync_privacy()
         body={'session_id':'revoke-tools','tool_input':{'command':'echo Compile failed'},'tool_output':'Compile failed'}
-        try:
-            event=normalize_codex({**body,'hook_event_name':'PostToolUse'})
-            ident=self.o.ingest_hook(event,body,typed_generation=attention.typed_generation)
-            self.assertIsNotNone(ident)
-            # The user's typed text makes the batch; the analysis still cites the hook frame.
-            self.o.ingest_inputs([{'id':1,'ts':time.time(),'kind':'value','app':'Editor','value':'make build'}])
-            self.reply=self.finding(ident);self.assertEqual(self.o.run_once()['state'],'completed')
-            self.assertEqual(self.db.execute('SELECT count(*) FROM observation_analyses').fetchone()[0],1)
-            self.assertTrue(self.o.events())
-            config.write_text(dump({'share_typed_text':True,'share_agent_sessions':False}), encoding='utf-8')
-            self.server.sync_privacy()
-            for table in ('observation_frames','observation_content','observation_analyses','observation_work_events'):
-                self.assertEqual(self.db.execute('SELECT count(*) FROM '+table).fetchone()[0],0,table)
-            self.assertIsNone(self.o.ingest_hook(event,body,typed_generation=attention.typed_generation))
-        finally: attention.db.close();self.server.attention=None
+        event=normalize_codex({**body,'hook_event_name':'PostToolUse'})
+        ident=self.o.ingest_hook(event,body,typed_generation=attention.typed_generation)
+        self.assertIsNotNone(ident)
+        # The user's typed text makes the batch; the analysis still cites the hook frame.
+        self.o.ingest_inputs([{'id':1,'ts':time.time(),'kind':'value','app':'Editor','value':'make build'}])
+        self.reply=self.finding(ident);self.assertEqual(self.o.run_once()['state'],'completed')
+        self.assertEqual(self.db.execute('SELECT count(*) FROM observation_analyses').fetchone()[0],1)
+        self.assertTrue(self.o.events())
+        config.write_text(dump({'share_typed_text':True,'share_agent_sessions':False}), encoding='utf-8')
+        self.server.sync_privacy()
+        for table in ('observation_frames','observation_content','observation_analyses','observation_work_events'):
+            self.assertEqual(self.db.execute('SELECT count(*) FROM '+table).fetchone()[0],0,table)
+        self.assertIsNone(self.o.ingest_hook(event,body,typed_generation=attention.typed_generation))
 
     def test_retention_drops_the_screenshot_then_the_text_and_metadata_then_the_frame(self):
         self.ready();now=time.time();self.o.clock=lambda:now

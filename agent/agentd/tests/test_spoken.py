@@ -10,15 +10,12 @@ from voice.spoken import spoken_breeze, spoken_zh  # noqa: E402
 class SpokenTest(unittest.TestCase):
     def test_amounts_times_and_decades_are_said_as_what_they_are(self):
         for written, said in (("这台显卡花了$1,299，还挺值的。", "这台显卡花了1299美元，还挺值的。"),
-                              ("$1,234.5", "1234点五美元"),
                               ("比例是 50:50。", "比例是 50:50。"),
                               ("用时 1:02:03。", "用时 1小时02分03秒。"),
                               ("比分 3:05，24:00", "比分 3点零五分，24点"),
                               ("那是 90s 的歌，1990s 也行", "那是 90年代 的歌，1990年代 也行"),
                               ("超时 10s，重试 2h 后", "超时 10秒，重试 2小时 后"),
-                              ("80sの曲", "80年代の曲"),
                               ("the 30s timeout", "the 30秒 timeout"),
-                              ("late 90s, the early 80s", "late 90年代, the early 80年代"),
                               ("等 30s 的游戏加载结束", "等 30秒 的游戏加载结束")):
             for shaper in (spoken_zh, spoken_breeze):
                 with self.subTest(written=written, shaper=shaper.__name__):

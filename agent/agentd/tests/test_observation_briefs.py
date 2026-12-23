@@ -1,19 +1,16 @@
 """Product stores + selected adapter + evidence, lifecycle and budget boundaries."""
 import datetime as dt
 import os
-from pathlib import Path
-import sys
 import threading
 import unittest
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from support import add_episode, deny_blacklist
 from character_agent.services.observation_briefs import ObservationBriefs, window
 from infra.store import DataLifecycle
 from observation.blacklist import Blacklist
 import test_character_agent_semantic as semantic_fixture
-from support import add_episode, deny_blacklist
 
 
 class BriefTests(unittest.TestCase):
@@ -148,6 +145,3 @@ class BriefTests(unittest.TestCase):
             # Unstick a self-deadlocked worker so tearDown can close the store.
             if worker.is_alive(): lock.release(); worker.join(2)
         self.assertEqual([r['state'] for r in done],['completed'],'run_once hung on memory.lock')
-
-
-if __name__=='__main__': unittest.main()

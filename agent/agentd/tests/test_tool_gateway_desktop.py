@@ -1,16 +1,13 @@
 """A run's hold on the desktop ends when it is cancelled, stopped or left idle."""
-from pathlib import Path
-import sys
 import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from support import until  # noqa: E402
-from tool_gateway.computer_use import ComputerUseError  # noqa: E402
-from tool_gateway import desktop  # noqa: E402
-from tool_gateway.gateway import SessionKey  # noqa: E402
+from support import until
+from tool_gateway.computer_use import ComputerUseError
+from tool_gateway import desktop
+from tool_gateway.gateway import SessionKey
 
 
 def fake_bridge(test, *, refuse=()):
@@ -168,7 +165,3 @@ class SharedStopTests(unittest.TestCase):
                 for run_id in (f'f-{reason}', f's-{reason}', f'g-{reason}'):
                     self.leases.release(run_id, 'run_end')
                 self.timers.fire()
-
-
-if __name__ == '__main__':
-    unittest.main()

@@ -24,15 +24,15 @@ def greeting_pack(root):
     """The demo pack with wave mapped to the greet intent and nod to acknowledge, under root."""
     pack = Path(root) / "greeting"
     shutil.copytree(test_spatial.PACK, pack)
-    path = pack / "animation" / "intent-motion-map.json"
-    table = json.loads(path.read_text(encoding="utf-8"))
-    table["clips"]["wave"]["intents"] = ["greet"]
-    table["clips"]["nod"]["intents"] = ["acknowledge"]
-    path.write_text(json.dumps(table), encoding="utf-8")
+
+    def motion_map(m):
+        m["clips"]["wave"]["intents"] = ["greet"]
+        m["clips"]["nod"]["intents"] = ["acknowledge"]
+    test_spatial.edit(pack, "animation/intent-motion-map.json", motion_map)
     return pack
 
 
-class ReturnCase(test_spatial.SpatialCase):
+class RowTest(test_spatial.SpatialCase):
     """A chooser on a Spatial whose renderer can face; the user leaves and comes back on its clock."""
 
     def setUp(self):
@@ -61,53 +61,20 @@ class ReturnCase(test_spatial.SpatialCase):
             self.now += spatial.MOTION_WAKE
             self.spatial.motion_step()
             self.flush()
-
-    def jump(self, to):
-        """The clock jumps to `to`; the fake renderer expires what ran out meanwhile."""
-        self.now = to
-        for behavior_id, message in list(self.unity.items()):
-            if message["expires_at_ms"] <= self.now * 1000:
-                self.receipt(behavior_id, "expired")
-
-    def leave(self):
+    def test_ten_minutes_or_more_with_work_ended_welcomes_then_reports_once_the_welcome_played(self):
         self.stage = "offstage"
-        self.left = self.now
         self.run_clock(1)
-
-    def done(self, run):
-        """A role run's done while she is away."""
-        self.jump(self.now + 5)
-        self.registry.set_role_focus({**test_spatial.role("done"), "run_id": run}, generation=self.generation)
-        self.flush()
-
-    def back(self, away_s):
-        """The user comes back away_s after leaving; returns what the return sent, as (type, clip), from then until
-        the clock ran 10 s."""
-        self.jump(self.left + away_s)
-        self.stage = "engaged"
-        mark = len(self.sent)
+        self.registry.set_role_focus(test_spatial.role("done"), generation=self.generation)  # a run ends while they are away
+        self.step(1800)
+        self.stage, mark = "engaged", len(self.sent)
         self.returning.returned({"revision": 1, "ts": self.now, "name": "user.return",
-                                 "data": {"absence_id": "a-1", "away_s": away_s}}, lambda: None)
+                                 "data": {"absence_id": "a-1", "away_s": 1800}}, lambda: None)
         self.flush()
         self.run_clock(10)
-        self.played = [m for m in self.sent[mark:] if m["trigger"]["source"] == "user"]
-        return [(m["type"], (m.get("clip") or {}).get("id")) for m in self.played]
-
-
-class RowTest(ReturnCase):
-    def test_ten_minutes_or_more_with_work_ended_welcomes_then_reports_once_the_welcome_played(self):
-        self.leave()
-        self.done("r1")
-        self.assertEqual(self.back(1800), [("perform", "wave"), ("perform", "point")])
-        wave, point = self.played
+        wave, point = [m for m in self.sent[mark:] if m["trigger"]["source"] == "user"]
+        self.assertEqual([(m["type"], m["clip"]["id"]) for m in (wave, point)], [("perform", "wave"), ("perform", "point")])
         self.assertGreaterEqual(self.at[point["behavior_id"]] - self.at[wave["behavior_id"]], WAVE - CROSSFADE - 0.01)
         self.assertEqual(point["replaces"], wave["behavior_id"])
-        self.assertEqual(self.spatial.diag()["return"], {"row": "welcome_report", "away_s": 1800, "ended": 1,
-                                       "played": ["welcome", "report"], "why": None})
-        mark = len(self.sent)
-        self.run_clock(30)  # over: her own clips again, idle tiers too
-        events = [m["trigger"]["event"] for m in self.sent[mark:] if m["type"] == "perform"]
-        self.assertIn("idle.t1", events)
         self.assertValid()
 
 

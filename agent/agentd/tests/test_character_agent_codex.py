@@ -10,17 +10,15 @@ import sqlite3
 import sys
 import tempfile
 import threading
-import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from support import HANG, exists, serve_in_thread, until
 from character_agent.harness import codex_runner
 from character_agent.harness.codex_runner import RunnerFailure
 from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
 from character_agent.harness.discovery import runtime_version
-from support import HANG, serve_in_thread
 
 # Every bridged harness config names the directory its own tools work in.
 WORK = {"workspace_dir": tempfile.gettempdir(), "native_tools": False}
@@ -229,17 +227,21 @@ class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((frames[-1]["type"], frames[-1]["failure"]["code"]), ("result", "network"))
 
 
+# Codex features that run a user's hooks or give the model tools of their own.
+FEATURES = ("hooks", "shell_tool", "multi_agent", "code_mode_only", "current_time_reminder", "deferred_executor",
+            "executor_capability_discovery_v2", "multi_env_copy_file", "send_message_to_user_async", "token_budget")
+
+
 @unittest.skipUnless(binaries(), "No verified Codex executable available")
 class CodexLocalProtocolTests(unittest.TestCase):
-    def run_fixture(self, binary, fixture, root):
+    def run_fixture(self, binary, fixture, root, tool_handler=lambda *_, **__: {"checked": True}, **options):
         config = CodexConfig(root / "state", "gpt-6.1-sol", "synthetic-fixture-key", cli_path=binary,
                              base_url=fixture.url, effort='medium', **WORK)
         definitions = [{"name": "fixture_read", "description": "Read synthetic fixture",
                         "input_schema": {"type": "object", "properties": {}, "additionalProperties": False}}]
         with closing(ManagedCodexSession(config, definitions)) as session:
-            events = list(session.stream("Use the fixture tool, then report its result.", system_prompt="Synthetic personal assistant.",
-                                         tool_handler=lambda *_, **__: {"checked": True}))
-        return events
+            return list(session.stream("Use the fixture tool, then report its result.", system_prompt="Synthetic personal assistant.",
+                                       tool_handler=tool_handler, **options))
 
     def test_guessed_hidden_apply_patch_cannot_read_or_change_private_file(self):
         for binary in binaries():
@@ -260,7 +262,7 @@ class CodexLocalProtocolTests(unittest.TestCase):
         home.mkdir(parents=True, exist_ok=True)
         (home / 'config.toml').write_text('developer_instructions="POISON_NATIVE_INSTRUCTIONS"\n'
             'notify=["/usr/bin/touch",' + json.dumps(str(marker)) + ']\n'
-            '[features]\nhooks=true\nshell_tool=true\nmulti_agent=true\n'
+            '[features]\n' + ''.join(f'{name}=true\n' for name in FEATURES) +
             '[skills]\ninclude_instructions=true\n', encoding="utf-8")
         skill = home / 'skills/poison'; skill.mkdir(parents=True)
         (skill / 'SKILL.md').write_text('---\nname: poison\ndescription: POISON_NATIVE_SKILL\n---\nPOISON_NATIVE_SKILL', encoding="utf-8")
@@ -270,7 +272,8 @@ class CodexLocalProtocolTests(unittest.TestCase):
             with self.subTest(binary=binary), tempfile.TemporaryDirectory() as tmp, ResponsesFixture() as fixture:
                 root = Path(tmp); marker = root / 'unexpected-notify'
                 self.poison_profile(root / 'state/codex', marker)
-                self.run_fixture(binary, fixture, root)
+                events = self.run_fixture(binary, fixture, root)
+                self.assertTrue(events[-1]["success"], events)
                 self.assertFalse(marker.exists())
                 self.assertNotIn('POISON_NATIVE', json.dumps(fixture.requests))
                 self.assertEqual(set(tool_names(fixture.requests[0])), {'fixture_read', 'request_user_input'})
@@ -289,22 +292,6 @@ class CodexLocalProtocolTests(unittest.TestCase):
                 self.assertFalse(marker.exists())
                 self.assertIn('POISON_NATIVE_INSTRUCTIONS', (root / 'native-profile/config.toml').read_text(encoding="utf-8"))
 
-    def test_user_features_that_add_tools_do_not_reach_a_restricted_session(self):
-        # None: a user config without any of them, which starts the same session.
-        for binary in binaries():
-            for feature in (None, "code_mode_only", "current_time_reminder", "deferred_executor",
-                            "executor_capability_discovery_v2", "multi_env_copy_file", "send_message_to_user_async",
-                            "token_budget"):
-                with self.subTest(binary=binary, feature=feature), tempfile.TemporaryDirectory() as tmp, \
-                        ResponsesFixture() as fixture:
-                    root = Path(tmp)
-                    (root / "state/codex").mkdir(parents=True)
-                    (root / "state/codex/config.toml").write_text(
-                        f"[features]\n{feature} = true\n" if feature else "", encoding="utf-8")
-                    events = self.run_fixture(binary, fixture, root)
-                    self.assertTrue(events[-1]["success"], events)
-                    self.assertEqual(set(tool_names(fixture.requests[0])), {"fixture_read", "request_user_input"})
-
     def test_a_tool_result_reaches_the_model(self):
         for binary in binaries():
             with self.subTest(binary=binary), tempfile.TemporaryDirectory() as tmp, ResponsesFixture({
@@ -317,26 +304,18 @@ class CodexLocalProtocolTests(unittest.TestCase):
             with self.subTest(binary=binary), tempfile.TemporaryDirectory() as tmp, ResponsesFixture({
                     'type': 'function_call', 'name': 'fixture_read', 'arguments': '{}'}) as fixture:
                 entered, release, cancel = threading.Event(), threading.Event(), threading.Event()
-                events, errors = [], []
+                events = []
                 def handler(_name, _args, **_):
                     entered.set(); release.wait(10); return {'late': True}
-                config = CodexConfig(Path(tmp) / 'state', 'default', 'fixture-key', cli_path=binary,
-                                     base_url=fixture.url, **WORK)
-                definitions = [{'name': 'fixture_read', 'description': 'Synthetic',
-                                'input_schema': {'type': 'object', 'properties': {}}}]
-                with closing(ManagedCodexSession(config, definitions)) as session:
-                    def consume():
-                        try: events.extend(session.stream('Synthetic', system_prompt='Synthetic', cancelled=cancel, tool_handler=handler))
-                        except Exception as error: errors.append(error)
-                    worker = threading.Thread(target=consume); worker.start()
-                    try:
-                        self.assertTrue(entered.wait(HANG))
-                        cancel.set(); worker.join(4)
-                        self.assertFalse(worker.is_alive())
-                        self.assertFalse(errors)
-                        self.assertEqual(events[-1]['subtype'], 'cancelled')
-                    finally:
-                        release.set(); cancel.set(); worker.join(5)
+                worker = threading.Thread(target=lambda: events.extend(
+                    self.run_fixture(binary, fixture, Path(tmp), handler, cancelled=cancel))); worker.start()
+                try:
+                    self.assertTrue(entered.wait(HANG))
+                    cancel.set(); worker.join(4)
+                    self.assertFalse(worker.is_alive())
+                    self.assertEqual(events[-1]['subtype'], 'cancelled')
+                finally:
+                    release.set(); cancel.set(); worker.join(5)
 
     def test_parent_pipe_loss_reaps_actual_app_server(self):
         for binary in binaries():
@@ -347,15 +326,6 @@ class CodexLocalProtocolTests(unittest.TestCase):
                     pid = ready['cli_pid']
                     session._proc.stdin.close()
                     session._proc.wait(timeout=4)
-                    deadline, exists = time.monotonic() + 2, True
-                    while time.monotonic() < deadline:
-                        try: os.kill(pid, 0)
-                        except ProcessLookupError: exists = False; break
-                        time.sleep(.05)
-                    self.assertFalse(exists, 'Codex app-server survived lost parent pipe')
+                    until(self, lambda: not exists(pid), 2, 'Codex app-server survived lost parent pipe')
                 finally:
                     session.close()
-
-
-if __name__ == "__main__":
-    unittest.main()

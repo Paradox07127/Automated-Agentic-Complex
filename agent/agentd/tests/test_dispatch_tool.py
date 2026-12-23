@@ -98,28 +98,19 @@ class DispatchToolTests(unittest.TestCase):
             self.assertEqual(DispatchTurn._directory(str(project)), str(project))
 
     def test_invalid_cwds_and_secret_symlinks_are_rejected(self):
-        from sessions.danger import secret_path
-        home = Path.home()
-        self.assertEqual(self.dispatch(cwd=str(home)).get('error', {}).get('code'), 'invalid_cwd')
-        proj_ssh = self.root / 'project' / '.ssh'; proj_ssh.mkdir(parents=True)
-        self.assertFalse(secret_path(str(proj_ssh / 'known_hosts')))
-        secret = self.root / '.ssh'; secret.mkdir()
-        link = self.root / 'safe-link'; link.symlink_to(secret, target_is_directory=True)
-        regular = self.root / 'plain.txt'; regular.write_text('x', encoding='utf-8')
-        with unittest.mock.patch.dict(os.environ, {'HOME': str(self.root), 'USERPROFILE': str(self.root)}):
-            for cwd in ('relative/path', '/', str(self.root), str(secret), str(link), str(regular), str(self.root / 'missing')):
+        gcloud = self.root / '.config' / 'gcloud'
+        for folder in (self.root / '.ssh', gcloud / 'configurations'):
+            folder.mkdir(parents=True)
+        for link, target in (('safe-link', '.ssh'), ('cloud-link', '.config/gcloud')):
+            (self.root / link).symlink_to(self.root / target, target_is_directory=True)
+        (self.root / 'plain.txt').write_text('x', encoding='utf-8')
+        names = ('', '.ssh', 'safe-link', 'plain.txt', 'missing', '.config/gcloud', '.config/gcloud/configurations',
+                 '.CONFIG/GCloud', 'cloud-link')
+        with patch.dict(os.environ, {'HOME': str(self.root), 'USERPROFILE': str(self.root)}):
+            for cwd in ('relative/path', '/', *(str(self.root / name) for name in names)):
                 with self.subTest(cwd=cwd):
                     self.assertEqual(self.dispatch(cwd=cwd).get('error', {}).get('code'), 'invalid_cwd')
         self.assertEqual(self.server.broker.pending(), [])
-
-    def test_a_multi_part_secret_directory_and_a_link_to_it_are_rejected(self):
-        gcloud = self.root / '.config' / 'gcloud'; gcloud.mkdir(parents=True)
-        inner = gcloud / 'configurations'; inner.mkdir()
-        link = self.root / 'cloud-link'; link.symlink_to(gcloud, target_is_directory=True)
-        with unittest.mock.patch.dict(os.environ, {'HOME': str(self.root), 'USERPROFILE': str(self.root)}):
-            for cwd in (str(gcloud), str(inner), str(self.root / '.CONFIG' / 'GCloud'), str(link)):
-                with self.subTest(cwd=cwd):
-                    self.assertEqual(self.dispatch(cwd=cwd).get('error', {}).get('code'), 'invalid_cwd')
 
     def test_resolving_the_project_does_not_hold_the_approval_lock_against_a_hook(self):
         # A PermissionRequest hook holds registry.cv and then takes broker.cv.

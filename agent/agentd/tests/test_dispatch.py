@@ -58,14 +58,6 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(len(waiters), 2)
         self.assertEqual(self.sessions.created, [])
 
-    def test_allow_starts_an_own_session(self):
-        self.dispatcher().propose("codex", "/repo", "查一下测试怎么跑")
-        [card] = self.broker.pending()
-        self.broker.decide(card["request_id"], card["generation"], "allow")
-        self.assertTrue(self.sessions.done.wait(2))
-        self.assertEqual(self.sessions.created, [("codex", "/repo", "查一下测试怎么跑")])
-        self.assertEqual(self.sessions.modes, ["read_only"])
-
     def test_custom_verify_cmd_can_be_proposed_and_enforced_by_chosen_mode(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -83,11 +75,12 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(dispatcher.tasks.get(req_ws.request_id)["verify_cmd"], "pytest")
         self.sessions.done.clear()
         req_ro = dispatcher.propose("codex", "/repo", "y", verify_cmd="pytest")
-        self.broker.decide(req_ro.request_id, req_ro.generation, "allow", mode="read_only")
+        self.broker.decide(req_ro.request_id, req_ro.generation, "allow")
         self.assertTrue(self.sessions.done.wait(2))
         task_ro = dispatcher.tasks.get(req_ro.request_id)
         self.assertIsNone(task_ro["verify_cmd"])
         self.assertEqual(task_ro["result"], {"reason": "verify_rejected"})
+        self.assertEqual(self.sessions.modes, ["workspace_write", "read_only"])  # an allow that names no mode writes nothing
 
 
 if __name__ == "__main__":

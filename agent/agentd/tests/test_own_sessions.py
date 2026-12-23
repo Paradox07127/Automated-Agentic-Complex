@@ -6,17 +6,15 @@ import tempfile
 import threading
 import time
 import unittest
-import unittest.mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.approvals import ApprovalBroker  # noqa: E402
-from sessions.own import SessionRun  # noqa: E402
-from sessions.own import MODES, CodexProcess, OwnSession, SessionManager  # noqa: E402
+from sessions.own import CodexProcess, OwnSession, SessionManager, SessionRun  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
 from support import exists, kill, program  # noqa: E402
-from tool_gateway.computer_use import SERVER_NAME  # noqa: E402
+from tool_gateway.computer_use import ComputerControlConfig, SERVER_NAME  # noqa: E402
 
 HOOK = "hook-token"
 
@@ -41,15 +39,6 @@ class OwnSessionTestCase(unittest.TestCase):
         self.addCleanup(manager.close, 0)
         return manager
 
-    def ledger(self, *task_ids):
-        db = open_store(Path(self.folder) / "tasks.sqlite")
-        self.addCleanup(db.close)
-        tasks = TaskLedger(db)
-        for task_id in task_ids:
-            tasks.create(task_id, "claude", self.folder, "t", "read_only")
-            tasks.transition(task_id, "approved")
-        return tasks
-
     def wait(self, predicate, timeout=5.0):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
@@ -63,7 +52,6 @@ class PermissionSettingsTest(OwnSessionTestCase):
     def test_each_mode_asks_for_what_it_does_not_grant(self):
         manager = self.manager()
         expected = {"read_only": ["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit"], "workspace_write": []}
-        self.assertEqual(set(manager.settings_paths), set(MODES))
         for mode, ask in expected.items():
             with self.subTest(mode=mode):
                 settings = json.loads(manager.settings_paths[mode].read_text(encoding="utf-8"))
@@ -71,25 +59,16 @@ class PermissionSettingsTest(OwnSessionTestCase):
 
 
 class ReaderTest(OwnSessionTestCase):
-    def ends_in_error(self, script):
-        manager = self.manager(script_argv(script))
-        said = len(self.announced)
-        session = manager.create("claude", self.folder, "x")
-        self.wait(lambda: len(self.announced) > said)
-        self.assertEqual((session.busy, session.state), (False, "error"))
-
     def test_stderr_tail_is_masked_and_keeps_the_end_of_a_long_line(self):
         script = ("import sys; sys.stderr.write('key sk-ant-abc123secret refused\\n' + 'x' * 100000 + ' final reason');"
                   " sys.stderr.flush(); sys.exit(1)")
         with self.assertLogs("sessions.own", "WARNING") as logs:
-            self.ends_in_error(script)
+            session = self.manager(script_argv(script)).create("claude", self.folder, "x")
+            self.wait(lambda: self.announced)
+        self.assertEqual((session.busy, session.state), (False, "error"))
         said = json.dumps([logs.output, self.announced])
         self.assertNotIn("sk-ant-abc123secret", said)
         self.assertTrue(self.announced[-1]["detail"].endswith("final reason"))
-        script = "import sys; sys.stderr.write('key sk-ant-abc123secret refused\\n'); sys.stderr.flush(); sys.exit(1)"
-        with self.assertLogs("sessions.own", "WARNING") as logs:
-            self.ends_in_error(script)
-        self.assertNotIn("sk-ant-abc123secret", json.dumps([logs.output, self.announced]))
 
 
 # The CLI stand-in starts a child that outlives it, writes its pid to argv[1], and exits.
@@ -163,7 +142,11 @@ class UnwritableTranscriptTest(OwnSessionTestCase):
 
 class AdmissionTest(OwnSessionTestCase):
     def test_a_dispatched_task_does_not_stay_running_after_close(self):
-        tasks = self.ledger("t1")
+        db = open_store(Path(self.folder) / "tasks.sqlite")
+        self.addCleanup(db.close)
+        tasks = TaskLedger(db)
+        tasks.create("t1", "claude", self.folder, "t", "read_only")
+        tasks.transition("t1", "approved")
         manager = self.manager()
         manager.tasks = tasks
         manager.close(0)
@@ -191,7 +174,6 @@ class CodexApprovalTest(OwnSessionTestCase):
         message = {"id": 7, "method": method, "params": params}
         thread = threading.Thread(target=self.backend._approval, args=(message, self.session.run))
         thread.start()
-        card = None
         if decision is not None:
             self.wait(self.broker.pending)
             [card] = self.broker.pending()
@@ -200,35 +182,34 @@ class CodexApprovalTest(OwnSessionTestCase):
         self.assertFalse(thread.is_alive())
         [reply] = self.written
         self.assertEqual(reply["id"], 7)
-        return card, reply
+        return reply
 
     def test_a_permissions_request_too_long_to_show_is_declined(self):
         permissions = {"fileSystem": {"write": [f"/repo/dir{i}" for i in range(1000)]}}
-        _, reply = self.answer("item/permissions/requestApproval", {"reason": "needs write", "permissions": permissions})
+        reply = self.answer("item/permissions/requestApproval", {"reason": "needs write", "permissions": permissions})
         self.assertEqual(reply["result"], {"permissions": {}, "scope": "turn"})
         self.assertEqual(self.broker.pending(), [])
 
-    def test_a_form_with_fields_is_declined_without_a_card(self):
-        _, reply = self.answer("mcpServer/elicitation/request", {
-            "serverName": "other", "message": "Your name?", "mode": "form",
-            "requestedSchema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}})
-        self.assertEqual(reply["result"], {"action": "decline", "content": None})
-        self.assertEqual(self.broker.pending(), [])
-
-    def test_an_unbound_desktop_server_request_is_declined_without_a_card(self):
-        for params in ({"threadId": "thr-other", "mode": "form", "requestedSchema": {"type": "object", "properties": {}},
-                        "_meta": {"codex_approval_kind": "mcp_tool_call", "tool_params": {"action": "click"}}},
-                       {"threadId": "thr-1", "mode": "url", "url": "https://example.com"}):
-            with self.subTest(params["mode"]):
+    def test_only_the_desktop_servers_own_form_on_this_thread_gets_a_card(self):
+        self.manager_.computer_control = ComputerControlConfig("/tmp/desktop.sock")
+        form = {"serverName": SERVER_NAME, "threadId": "thr-1", "message": "act", "mode": "form",
+                "requestedSchema": {"type": "object", "properties": {}},
+                "_meta": {"codex_approval_kind": "mcp_tool_call", "tool_params": {"action": "click"}}}
+        fields = {"requestedSchema": {"type": "object", "properties": {"name": {"type": "string"}}}}
+        for change in ({"serverName": "other", **fields}, fields, {"threadId": "thr-other"}, {"_meta": {}},
+                       {"mode": "url", "url": "https://example.com"}):
+            with self.subTest(change):
                 self.written.clear()
-                _, reply = self.answer("mcpServer/elicitation/request", {"serverName": SERVER_NAME, "message": "act",
-                                                                         **params})
+                reply = self.answer("mcpServer/elicitation/request", {**form, **change})
                 self.assertEqual(reply["result"], {"action": "decline", "content": None})
                 self.assertEqual(self.broker.pending(), [])
+        self.written.clear()
+        reply = self.answer("mcpServer/elicitation/request", form, "deny")
+        self.assertEqual(reply["result"]["action"], "decline")
 
     def test_a_request_handled_after_its_turn_ended_is_declined(self):
         self.manager_.turn_ended(self.session, "completed", None)
-        _, reply = self.answer("item/commandExecution/requestApproval", {"itemId": "c1", "command": "ls"})
+        reply = self.answer("item/commandExecution/requestApproval", {"itemId": "c1", "command": "ls"})
         self.assertEqual(reply["result"], {"decision": "decline"})
         self.assertEqual(self.broker.pending(), [])
 

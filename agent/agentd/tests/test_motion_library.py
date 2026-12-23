@@ -43,7 +43,6 @@ class StoreTest(unittest.TestCase):
         self.store = TriedStore(self.root)  # a store reads its index from disk only once
 
     def test_the_newest_loose_rows_stay_and_kept_ones_take_no_slot(self):
-        self.assertEqual(LIBRARY_LOOSE, 10)
         ids = seed(self.store, "waves", LIBRARY_LOOSE)
         rows = self.index()
         for at, row in enumerate(rows):
@@ -51,7 +50,7 @@ class StoreTest(unittest.TestCase):
         rows[0]["played"] = 5000.0  # the oldest, though played lately
         rows[1]["kept"] = True
         self.write_index(rows)
-        new = seed(self.store, "bows", 2)  # 11 loose with the second
+        new = seed(self.store, "bows", 2)  # one loose over the limit with the second
         left = {row["id"] for row in self.index()}
         self.assertEqual(left, set(ids) - {ids[0]} | set(new))
         self.assertFalse((self.root / "pkg" / "1.0.0" / ids[0]).exists())

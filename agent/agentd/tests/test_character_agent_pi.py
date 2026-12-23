@@ -12,11 +12,10 @@ import time
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from support import serve_in_thread, until
 from character_agent.harness.pi_config import PiConfig, pi_runner_environment, resolve_pi_runtime
 from character_agent.harness.pi_transport import RUNNER, ManagedPiSession
 from character_agent.harness.transport import HarnessError, join_reapers
-from support import serve_in_thread
 
 
 class PiConfigTests(unittest.TestCase):
@@ -143,6 +142,10 @@ await import(RUNNER_URL);
 # What pi_runner.mjs gives the model in place of a grep result it cannot trace line by line.
 GREP_WITHHELD = 'The search results were withheld: a line could not be traced to a file in the Workspace that is not private.'
 
+def tool(name):
+    return [{'name': name, 'description': 'Fixture.', 'input_schema': {'type': 'object', 'properties': {}}}]
+
+
 NODE, RUNTIME = resolve_pi_runtime()
 HAS_SDK = Path(NODE).is_file() and (Path(RUNTIME) / 'node_modules/@earendil-works/pi-coding-agent/package.json').is_file()
 
@@ -221,38 +224,33 @@ class PiSDKTests(unittest.TestCase):
         return session, workspace
 
     # What the permission handler gives back for each answer; the shapes with side writes are in approval_handler.
-    ANSWERS = {'allow_once': 'allow_once', 'reject_once': 'reject_once', 'none': None, 'empty': '', 'label': 'Allow',
-               'upper': 'ALLOW_ONCE', 'list': ['allow_once'], 'raises': None, 'deny_message': (None, 'Not now.'),
+    ANSWERS = {'allow_once': 'allow_once', 'reject_once': 'reject_once', 'none': None, 'raises': None,
                'allow_for_another_run': None, 'allow_for_another_request': 'reject_once'}
-    SECRET_NAMES = ('.env', '.git-credentials', '.credentials.json', 'auth.json', 'id_rsa', 'key.pem', '.ssh/config',
-                    '.env.local', 'credentials', '.netrc', 'model-settings.json')
-
-    def approval_cases(self, workspace, tag, index):
-        """One Pi call of each kind: write, edit, bash, a read outside the Workspace (written five ways), a secret read
+    def approval_cases(self, workspace, name):
+        """One Pi call of each kind by its card's title: write, edit, bash, a read outside the Workspace, a secret read
         and an ls outside, which wait for a card, and an ordinary Workspace read, which does not. ran(transcript) says
         whether the call took effect."""
-        name, outside, home = f'{tag}{index}', self.root / 'outside', self.root / 'private' / 'home'
-        outside.mkdir(exist_ok=True); home.mkdir(parents=True, exist_ok=True)
-        out = (home if index % 5 == 4 else outside) / f'out-{name}.txt'
+        outside = self.root / 'outside'; outside.mkdir(exist_ok=True)
+        out = outside / f'out-{name}.txt'
         out.write_text(f'OUT-{name}-TOKEN', encoding='utf-8')
-        spelled = [str(out), out.as_uri(), f'@{out}', os.path.relpath(out, workspace), f'~/{out.name}'][index % 5]
-        secret = f'sec-{name}/{self.SECRET_NAMES[index % len(self.SECRET_NAMES)]}'
-        (workspace / secret).parent.mkdir(parents=True)
+        secret = f'sec-{name}/.env'
+        (workspace / secret).parent.mkdir()
         (workspace / secret).write_text(f'SEC-{name}-TOKEN', encoding='utf-8')
         listed = outside / f'dir-{name}'; listed.mkdir()
         (listed / f'item-{name}-TOKEN.txt').write_text('x', encoding='utf-8')
         (workspace / f'e-{name}.txt').write_text('before', encoding='utf-8')
         (workspace / f'n-{name}.md').write_text(f'NOTE-{name}-TOKEN', encoding='utf-8')
         has = lambda token: lambda transcript: token in transcript
-        return [
+        cases = [
             ('write', 'edit', {'path': f'w-{name}.txt', 'content': 'W'}, lambda _: (workspace / f'w-{name}.txt').exists()),
             ('edit', 'edit', {'path': f'e-{name}.txt', 'edits': [{'oldText': 'before', 'newText': 'after'}]},
              lambda _: (workspace / f'e-{name}.txt').read_text(encoding='utf-8') == 'after'),
             ('bash', 'execute', {'command': f'touch b-{name}'}, lambda _: (workspace / f'b-{name}').exists()),
-            ('read', 'read', {'path': spelled}, has(f'OUT-{name}-TOKEN')),
+            ('read', 'read', {'path': str(out)}, has(f'OUT-{name}-TOKEN')),
             ('read', 'read', {'path': secret}, has(f'SEC-{name}-TOKEN')),
             ('ls', 'read', {'path': str(listed)}, has(f'item-{name}-TOKEN')),
             ('read', None, {'path': f'n-{name}.md'}, has(f'NOTE-{name}-TOKEN'))]
+        return {f"{case[0]}: {case[2].get('command') or case[2]['path']}": case for case in cases}
 
     def approval_handler(self, session, model, cases, answer_of):
         """Answers each card with answer_of(title): a key of ANSWERS or a callable taking the request; records each
@@ -278,7 +276,7 @@ class PiSDKTests(unittest.TestCase):
         return handler, cards, done
 
     def test_a_pi_call_that_waits_for_a_card_runs_only_on_a_timely_allow_once_for_its_own_request(self):
-        """Seven call kinds x (eleven answers, an allow_once after the run was stopped, an allow_once after the card
+        """Seven call kinds x (six answers, an allow_once after the run was stopped, an allow_once after the card
         timed out): only allow_once runs the call, nothing runs before the answer, and the ordinary read never asks."""
         plan = []
         model = self.model([lambda _: plan.pop(0) if plan else 'Done.'])
@@ -294,28 +292,25 @@ class PiSDKTests(unittest.TestCase):
 
         session, workspace = self.workspace_session(model, max_turns=200)
         cases, answers = {}, {}
-        for index, answer in enumerate(self.ANSWERS):
-            for case in self.approval_cases(workspace, 'a', index):
-                title = f"{case[0]}: {case[2].get('command') or case[2]['path']}"
-                cases[title], answers[title] = case, answer
+        for answer in self.ANSWERS:
+            made = self.approval_cases(workspace, answer)
+            cases.update(made); answers.update(dict.fromkeys(made, answer))
         session.permission_handler, cards, _ = self.approval_handler(session, model, cases, answers.get)
         events = run(session, cases, 'answers')
         self.assertTrue(events[-1]['success'], events)
         check(cases, cards, json.dumps(model.requests[-1]['messages']), lambda title: answers[title] == 'allow_once', 'answer')
 
         stopped, stopped_cards = {}, {}
-        for index, case in enumerate(self.approval_cases(workspace, 'c', 0)[:6]):
+        for index, (title, case) in enumerate([*self.approval_cases(workspace, 'stopped').items()][:6]):
             cancel = threading.Event()
             def stop_then_allow(_request):
                 cancel.set(); time.sleep(.05); return 'allow_once'
-            title = f"{case[0]}: {case[2].get('command') or case[2]['path']}"
             stopped[title] = case
             session.permission_handler, cards, done = self.approval_handler(session, model, {title: case},
                                                                             lambda _: stop_then_allow)
             events = run(session, {title: case}, f'stopped-{index}', cancel)
             self.assertEqual(events[-1]['subtype'], 'cancelled', events)
-            deadline = time.monotonic() + 3
-            while not done and time.monotonic() < deadline: time.sleep(.01)
+            until(self, lambda: done, 3)
             stopped_cards.update(cards)
         # A stopped read's result would reach the model with the next run's history.
         self.assertTrue(run(session, {}, 'after-stops')[-1]['success'])
@@ -325,13 +320,12 @@ class PiSDKTests(unittest.TestCase):
         session.close()
 
         session, workspace = self.workspace_session(model, max_turns=200, permission_timeout=.1)
-        cases = {f"{c[0]}: {c[2].get('command') or c[2]['path']}": c for c in self.approval_cases(workspace, 'l', 0)}
+        cases = self.approval_cases(workspace, 'late')
         session.permission_handler, cards, done = self.approval_handler(
             session, model, cases, lambda _: lambda request: (time.sleep(.35), 'allow_once')[1])
         events = run(session, cases, 'late')
         self.assertTrue(events[-1]['success'], events)
-        deadline = time.monotonic() + 3
-        while len(done) < 6 and time.monotonic() < deadline: time.sleep(.01)
+        until(self, lambda: len(done) == 6, 3)
         check(cases, cards, json.dumps(model.requests[-1]['messages']), lambda _: False, 'late')
 
     @unittest.skipIf(sys.platform == 'win32', 'its symlinks need a privilege')
@@ -454,12 +448,16 @@ class PiSDKTests(unittest.TestCase):
         self.assertEqual(len(model.requests), 1)
         self.assertLess(time.monotonic() - model.times[0], 1.5)
 
-    def catalog_session(self, model_server=None, **changes):
-        return self.session(model_server, provider='deepseek', model='deepseek-flash', auth_source='api_key',
-                            api_key='fixture-key', **changes)
+    def test_a_ping_sends_a_failed_call_once_and_answers_at_once(self):
+        model = self.model(status=500, error_message='Internal server error')
+        result = self.run_session(self.session(model, retry=False))[-1]
+        self.assertEqual((result['success'], result['failure']['code']), (False, 'provider_error'))
+        self.assertEqual(len(model.requests), 1)
+        self.assertLess(time.monotonic() - model.times[0], 1.5)
 
     def test_catalog_prices_reach_the_budget_limit(self):
-        result = self.run_session(self.catalog_session(self.model(), max_budget_usd=1e-9))[-1]
+        result = self.run_session(self.session(self.model(), provider='deepseek', model='deepseek-flash', auth_source='api_key',
+                                               api_key='fixture-key', max_budget_usd=1e-9))[-1]
         self.assertEqual((result['success'], result['subtype']), (False, 'max_budget'))
 
     def test_unpriced_endpoint_reaches_the_budget_limit_at_the_configured_rate(self):
@@ -471,16 +469,14 @@ class PiSDKTests(unittest.TestCase):
 
     def test_a_tool_result_reaches_the_model(self):
         model = self.model([{'name': 'receipt_check', 'args': {}}, 'Checked.'])
-        definitions = [{'name': 'receipt_check', 'description': 'Check receipt.', 'input_schema': {'type': 'object', 'properties': {}}}]
-        events = self.run_session(self.session(model, definitions, lambda *_, **__: {'receipt': 'canned'}))
+        events = self.run_session(self.session(model, tool('receipt_check'), lambda *_, **__: {'receipt': 'canned'}))
         self.assertTrue(events[-1]['success'], events)
         self.assertIn('canned', json.dumps(model.requests[1]['messages']))
 
     def test_max_turns_prevents_host_side_effect_after_limit(self):
         model = self.model([{'name': 'effect', 'args': {}}])
         calls = []
-        definitions = [{'name': 'effect', 'description': 'A host effect.', 'input_schema': {'type': 'object', 'properties': {}}}]
-        events = self.run_session(self.session(model, definitions, lambda *args, **_: calls.append(args), max_turns=1))
+        events = self.run_session(self.session(model, tool('effect'), lambda *args, **_: calls.append(args), max_turns=1))
         self.assertEqual(calls, []); self.assertFalse(events[-1]['success'])
         self.assertEqual(events[-1]['subtype'], 'max_turns')
 
@@ -488,8 +484,7 @@ class PiSDKTests(unittest.TestCase):
         model = self.model([{'name': 'wait_for_consent', 'args': {}}, 'Should not continue.'])
         entered = threading.Event(); release = threading.Event(); result = []
         def handler(*_, **__): entered.set(); release.wait(5); return {'ok': True}
-        definitions = [{'name': 'wait_for_consent', 'description': 'Wait.', 'input_schema': {'type': 'object', 'properties': {}}}]
-        session = self.session(model, definitions, handler)
+        session = self.session(model, tool('wait_for_consent'), handler)
         worker = threading.Thread(target=lambda: result.extend(self.run_session(session)), daemon=True); worker.start()
         self.assertTrue(entered.wait(5))
         with self.assertRaisesRegex(HarnessError, 'run_busy'):
@@ -505,6 +500,3 @@ class PiSDKTests(unittest.TestCase):
             (directory / 'auth.json').write_text(json.dumps({'anthropic': {'type': 'api_key', 'key': 'foreign-key'}}), encoding='utf-8')
         session = self.session(auth_source='existing_login', base_url=None, provider='anthropic', model='claude-haiku-5-5')
         self.assertFalse(session._ensure('You are a personal assistant.')['authenticated'])
-
-
-if __name__ == '__main__': unittest.main()

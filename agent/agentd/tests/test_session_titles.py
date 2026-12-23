@@ -1,4 +1,4 @@
-"""A coding session's title from its logs: the name the user gave it, else its first human prompt, readable or none."""
+"""What a coding session's log may give: its title, and nothing once sharing is off, hidden or being reset."""
 from datetime import datetime, timezone
 import itertools
 import json
@@ -142,6 +142,25 @@ class SessionLogTitleTest(unittest.TestCase):
         self.server.sync_privacy()
         self.write(path, claude("f", "next prompt"))
         self.assertEqual(self.titles(), {"claude:f": "next prompt"})
+
+    def test_an_event_read_as_sharing_is_turned_off_does_not_go_in(self):
+        def revoked_first(event, body):
+            self.server.share_agent_sessions = False
+            self.server.sync_privacy()
+            self.server.observe_agent_event(event, body, logged=True)
+        self.logs.stop()
+        self.server.session_logs = self.logs = SessionLogs(revoked_first, clock=lambda: self.now, spawn=lambda target: None)
+        self.addCleanup(self.logs.stop)
+        self.server.sync_session_logs()
+        self.logs.poll_once()
+        self.write(self.claude_dir / "s.jsonl", claude("s", "late"))
+        self.assertFalse(self.logs.running)
+        self.assertEqual(self.server.registry.sessions, {})
+
+    def test_nothing_a_log_gains_goes_in_during_a_reset(self):
+        self.server.resetting = True
+        self.write(self.claude_dir / "s.jsonl", claude("s", "during reset"))
+        self.assertEqual(self.server.registry.sessions, {})
 
 
 if __name__ == "__main__":

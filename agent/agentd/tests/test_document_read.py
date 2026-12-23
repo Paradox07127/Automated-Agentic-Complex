@@ -46,10 +46,8 @@ class DocumentReadTests(unittest.TestCase):
         self.assertEqual((result['format'], result['title'], result['count']), ('docx', 'Trip plan', 1))
         self.assertIn('Pack the tent.', result['sections'][0]['text'])
 
-    def test_only_the_dropped_file_of_its_directory_is_readable(self):
+    def test_a_path_beside_the_dropped_file_or_out_of_the_folder_is_refused(self):
         self.assertRefused('path_not_allowed', self.drop_scope, path=str(self.drops / 'beside.pdf'))
-
-    def test_a_path_that_climbs_out_of_the_folder_is_refused(self):
         self.assertRefused('path_not_allowed', self.folder_scope, path='../outside/secret.pptx')
         self.assertRefused('path_not_allowed', self.folder_scope, path=str(self.folder / '..' / 'outside' / 'secret.pptx'))
         self.assertRefused('path_not_allowed', self.folder_scope, path=str(self.outside / 'secret.pptx'))

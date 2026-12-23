@@ -114,7 +114,7 @@ class SummarizerTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(tmp.cleanup)
         self.config = Path(tmp.name) / "config.json"
-        self.config.write_text(json.dumps({"observe_activity": True, "share_actions": True}), encoding="utf-8")
+        self.share_actions(True)
         now = T0 + 15 * SEGMENT_S + summary.SETTLE_S  # segment 14 ended SETTLE_S ago; segment 15 is open
         self.blacklist = Blacklist(deny_blacklist(Path(tmp.name) / "b.json"))
         self.timeline = Timeline(Path(tmp.name) / "timeline.sqlite", self.blacklist, clock=lambda: now)
@@ -152,11 +152,17 @@ class SummarizerTest(unittest.TestCase):
         self.assertEqual(set(self.server.asked), {"observation_summary"})
         self.assertNotIn(T0 - SEGMENT_S, self.timeline.summarized())  # too few records
 
-    def test_nothing_is_asked_while_observation_is_paused(self):
+    def share_actions(self, on):
+        self.config.write_text(json.dumps({"observe_activity": True, "share_actions": on}), encoding="utf-8")
+
+    def test_nothing_is_asked_while_observation_is_paused_or_the_timeline_is_off(self):
         self.segments(T0, T0 + 15 * SEGMENT_S)
         self.server.paused = True
         self.assertEqual(self.drained(), 0)
         self.server.paused = False
+        self.share_actions(False)
+        self.assertEqual(self.drained(), 0)
+        self.share_actions(True)
         self.assertEqual(self.drained(), 1)  # control; segment 15 is still open
         self.assertEqual(self.timeline.summarized(), {T0})
 
@@ -183,26 +189,12 @@ class SummarizerTest(unittest.TestCase):
         self.assertEqual(self.drained(), 2)  # the next turn makes it again from what the revoke left
         self.assertEqual(self.timeline.summarized(), {T0})
 
-    def waiting_call_sends(self, change):
-        """What reaches the model when change runs while the segment's call waits for its turn."""
+    def test_records_deleted_while_the_summary_waits_are_not_sent(self):
         self.segments(T0)
-        self.server.during = change
+        self.server.during = lambda: self.timeline.clear(since=T0)
         self.summarizer.tick()
         self.summarizer.thread.join()
-        self.assertEqual(self.timeline.summarized(), set())
-        self.assertEqual(self.summarizer.failures, {})
-        return self.server.sent
-
-    def test_records_deleted_while_the_summary_waits_are_not_sent(self):
-        self.assertEqual(self.waiting_call_sends(lambda: self.timeline.clear(since=T0)), [])
-
-    def test_records_kept_with_the_timeline_off_are_not_summarized(self):
-        self.segments(T0)
-        self.config.write_text(json.dumps({"observe_activity": True, "share_actions": False}), encoding="utf-8")
-        self.assertEqual(self.drained(), 0)
-        self.config.write_text(json.dumps({"observe_activity": True, "share_actions": True}), encoding="utf-8")
-        self.assertEqual(self.drained(), 1)  # control
-        self.assertEqual(self.timeline.summarized(), {T0})
+        self.assertEqual((self.server.sent, self.timeline.summarized(), self.summarizer.failures), ([], set(), {}))
 
 
 if __name__ == "__main__":

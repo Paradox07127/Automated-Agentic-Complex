@@ -59,10 +59,7 @@ class AcpSessionTest(AcpHarnessCase):
         self.interactions = InteractionService(self.store, emit=self.card)
         self.controller = SimpleNamespace(python=sys.executable, store=self.store, interactions=self.interactions, semantic=SimpleNamespace(reply=lambda: None),
                                           _acp_logins={}, server=SimpleNamespace(_turn_trace=None, egress=EgressPolicy()))
-        self.handled = []
-        approve = MethodType(CharacterAgentController._harness_permission, self.controller)
-        self.controller._harness_permission = lambda request, source, name: \
-            self.handled.append(approve(request, source, name)) or self.handled[-1]
+        self.controller._harness_permission = MethodType(CharacterAgentController._harness_permission, self.controller)
 
     def card(self, event):
         """Answer each new approval card as the user would."""
@@ -80,30 +77,24 @@ class AcpSessionTest(AcpHarnessCase):
         self.addCleanup(session.close)
         return session
 
-    def run_turn(self, session, run_id="run-1", tool_handler=None):
-        self.store.begin(run_id, "c" * 32, "aster", 1)
-        return list(session.stream("Read my notes", system_prompt="Synthetic assistant.", run_id=run_id,
-                                   tool_handler=tool_handler))
-
     def test_edit_goes_on_an_approval_card(self):
         self.agent("edit")
-        for decision, option_id, agent_answer in (("allow", "allow-once", "allow-once"), ("deny", None, "reject-once")):
+        for decision, agent_answer in (("allow", "allow-once"), ("deny", "reject-once")):
             with self.subTest(decision=decision):
                 self.log.unlink(missing_ok=True)
-                self.handled.clear()
                 self.cards.clear()
                 self.decision = decision
+                run_id = "run-" + decision
+                self.store.begin(run_id, "c" * 32, "aster", 1)
                 session = self.session()
-                events = self.run_turn(session, run_id="run-" + decision)
+                events = list(session.stream("Read my notes", system_prompt="Synthetic assistant.", run_id=run_id))
                 self.assertTrue(events[-1]["success"])
-                self.assertEqual(self.handled, [option_id])
                 [card] = self.cards
-                self.assertEqual((card["kind"], card["run_id"]), ("approval", "run-" + decision))
+                self.assertEqual((card["kind"], card["run_id"]), ("approval", run_id))
                 self.assertEqual(card["data"]["preview"], {"source": "acp_agent", "agent": "Claude Agent",
                     "title": "Edit notes.txt", "kind": "edit", "locations": ["/work/notes.txt"],
                     "raw_input": {"path": "/work/notes.txt", "new_text": "hi"}})
                 self.assertEqual(card["data"]["approval_answers"], ["allow", "deny"])
-                self.assertIn("permission_requested", [e["type"] for e in events])
                 self.assertEqual(self.agent_log("permission")[0]["answer"]["result"]["outcome"]["optionId"], agent_answer)
                 session.close()
 

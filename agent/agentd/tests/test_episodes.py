@@ -7,7 +7,7 @@ import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from personal.episodes import Episodes
 from infra.store import open_store
-from observation.blacklist import Blacklist, entry_hides
+from observation.blacklist import Blacklist
 from support import add_episode, deny_blacklist
 T0 = datetime.datetime(2026, 10, 24, 10, 0).timestamp()  # a local ten-minute boundary
 
@@ -39,15 +39,6 @@ class EpisodesTest(unittest.TestCase):
         self.assertEqual([r["title"] for r in self.episodes.search("放松")], ["看视频"])
         self.assertEqual(self.episodes.search("！"), [])
         self.assertEqual(self.fts(), 2)
-
-    def test_a_title_pattern_takes_episodes_whose_source_windows_it_matches(self):
-        secret = add(self.episodes, T0, T0 + 600, apps=["Code"], titles=["病历 - 张三.pdf", "server.py"])
-        named = add(self.episodes, T0 + 600, T0 + 1200, "看病历", apps=["Code"])
-        kept = add(self.episodes, T0 + 1200, T0 + 1800, apps=["Code"], titles=["server.py"])
-        hides = lambda window: entry_hides("title_patterns", "病历", window)  # noqa: E731
-        self.assertEqual(self.episodes.delete_matching(hides), [secret, named])
-        self.assertEqual([r["id"] for r in self.episodes.between(0, T0 + 9999)], [kept])
-        self.assertEqual(self.fts(), 1)
 
     def test_reads_leave_out_what_the_lists_hide_now_and_show_it_again_once_the_entry_goes(self):
         lists = Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json"))

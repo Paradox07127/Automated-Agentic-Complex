@@ -61,6 +61,17 @@ def probe():
         asked.append(purpose)
         return ask(service, purpose, *args, **kwargs)
 
+    def stored():
+        """{table: rows} of what the screen plug-ins keep, in the files that exist."""
+        counts = {}
+        for path, tables in ((paths.agentd_db(state), ("observation_frames", "observation_content")),
+                             (paths.attention_db(state), ("events", "context", "events_raw")),
+                             (paths.timeline_db(state), ("timeline",))):
+            if path.is_file():
+                with closing(sqlite3.connect(path)) as db:
+                    counts.update({t: db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in tables})
+        return counts
+
     observed = threading.Event()
 
     def candidates(_discovery):
@@ -118,15 +129,6 @@ def probe():
                 server.memory.db.execute("SELECT count(*) FROM observation_frames").fetchone()[0]
             snapshot["episodes"] = sorted(e["title"] for e in server.episodes.between(0, time.time()))
         if clear := os.environ.get("TEST_CLEAR"):
-            def left():
-                counts = {}
-                for path, tables in ((paths.agentd_db(state), ("observation_frames", "observation_content")),
-                                     (paths.attention_db(state), ("events", "context", "events_raw")),
-                                     (paths.timeline_db(state), ("timeline",))):
-                    if path.is_file():
-                        with closing(sqlite3.connect(path)) as db:
-                            counts.update({t: db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in tables})
-                return counts
             if clear == "store":
                 png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + (16).to_bytes(4, "big") * 2 + b"pixels"
                 assert agent.observations.ingest_image(7, "request", png, {"app": "Canvas"}, consent="background_screenshots")
@@ -139,22 +141,14 @@ def probe():
                     server.timeline.db.execute("INSERT INTO timeline (ts, kind) VALUES (?, 'key')", (time.time(),))
                     server.timeline.db.commit()
             else:
-                snapshot["before"] = left()
+                snapshot["before"] = stored()
                 for path in ("/observation?range=15m", "/attention"):
                     assert request(server, "DELETE", path)[0] == 200
-                snapshot["left"] = left()
+                snapshot["left"] = stored()
         if settle := os.environ.get("TEST_SETTLE"):
             # As the shell does once agentd is ready: whether she is shown.
             assert request(server, "PUT", "/avatar/visibility", {"visible": settle == "shown", "reason": "user"})[0] == 200
 
-            def kept():
-                counts = {}
-                for path, tables in ((paths.agentd_db(state), ("observation_frames", "observation_content")),
-                                     (paths.attention_db(state), ("events", "events_raw", "context"))):
-                    if path.is_file():
-                        with closing(sqlite3.connect(path)) as db:
-                            counts.update({t: db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in tables})
-                return counts
             now = time.time()
             if plugins.on("screen_awareness"):  # a window's text kept from before, due for interpretation once she is shown
                 observations = agent.observations
@@ -165,7 +159,7 @@ def probe():
                                             "(SELECT content_hash FROM observation_frames WHERE id=?)", (frame,))
                     observations.db.commit()
             # The shell's screen intake for each screen plug-in that runs: heartbeats and a window's text.
-            before, intake = kept(), []
+            before, intake = stored(), []
             if plugins.on("screen_awareness"):
                 intake += [request(server, "POST", "/context/attention", {
                     "ts": now - 3 + i, "front": {"app": "Editor", "bundle_id": "x.Editor", "pid": 1, "window_id": 7,
@@ -176,7 +170,7 @@ def probe():
                 intake.append(request(server, "POST", "/context/text", {"window_id": 7, "app": "Editor", "bundle_id": "x.Editor",
                                                                        "title": "notes", "text": "tea at nine", "source": "ax"}))
             time.sleep(1.2)  # the ticker's beats and the workers' first rounds
-            snapshot.update(intake=intake, kept=[before, kept()])
+            snapshot.update(intake=intake, kept=[before, stored()])
             snapshot["asked"] = asked
         print("snapshot " + json.dumps(snapshot), flush=True)
         observed.set()

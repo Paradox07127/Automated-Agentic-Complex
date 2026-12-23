@@ -15,25 +15,21 @@ BODY = {"x": 150, "y": 350, "w": 100, "h": 300}  # y up: her feet at 350
 DAY = 86400.0
 
 
-def situation(**over):
-    return {"fullscreen": False, "user_speaking": False, "speaking": False, "voicing": False, "line_id": None,
-            "typing": False, "session": None, "state": "idle", "needs_user": False, "related": [], "window_id": 101,
-            "activity": "editing_code", "idle_s": 1.0, **over}
+SITUATION = {"fullscreen": False, "user_speaking": False, "speaking": False, "voicing": False, "line_id": None,
+             "typing": False, "session": None, "state": "idle", "needs_user": False, "related": [], "window_id": 101,
+             "activity": "editing_code", "idle_s": 1.0}
 
 
-def window(wid, x, y, w, h, order=0, generation=1, display=1, edges=None):
-    if edges is None:
-        edges = [{"side": "top", "segments": [[x, x + w]]}, {"side": "left", "segments": [[y, y + h]]},
-                 {"side": "right", "segments": [[y, y + h]]}]
-    return {"window_id": wid, "generation": generation, "display_id": display, "order": order,
+def window(wid, x, y, w, h, order=0):
+    edges = [{"side": "top", "segments": [[x, x + w]]}, {"side": "left", "segments": [[y, y + h]]},
+             {"side": "right", "segments": [[y, y + h]]}]
+    return {"window_id": wid, "generation": 1, "display_id": 1, "order": order,
             "frame": {"x": x, "y": y, "w": w, "h": h}, "edges": edges}
 
 
-def scene(windows, her="free", body=BODY, front=None, window_drag=False, play=True, attached_visible=None, display=1,
-          y_down=False, pointed=()):
-    return {"display_id": display, "y_down": y_down, "play": play, "body": dict(body), "visual": dict(body), "her": her,
-            "attached_visible": attached_visible, "window_drag": window_drag, "front": front, "windows": windows,
-            "pointed": list(pointed)}
+def scene(windows, body=BODY):
+    return {"display_id": 1, "y_down": False, "play": True, "body": dict(body), "visual": dict(body), "her": "free",
+            "attached_visible": None, "window_drag": False, "front": None, "windows": windows, "pointed": []}
 
 
 COVER = window(640, 100, 0, 200, 800)  # over all of her, no side within her reach, its left side 1.66 widths' walk away
@@ -48,11 +44,11 @@ def at(middle):
 
 class WindowSceneCase(unittest.TestCase):
     def setUp(self):
-        self.now, self.s = 0.0, situation()
+        self.now = 0.0
         self.registry = Registry(epoch=7)
         rng = random.Random(3)
         # The wall clock a day ahead of the fake one: the routine reads its local hour, and Windows' localtime refuses a negative time.
-        self.sp = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: 1, 7, clock=lambda: DAY + self.now,
+        self.sp = Spatial(lambda: dict(SITUATION), self.registry.publish_event, lambda: 1, 7, clock=lambda: DAY + self.now,
                           monotonic=lambda: self.now, rng=rng,
                           routine=Routine(rng=rng))
         self.sp.begin()
@@ -61,34 +57,22 @@ class WindowSceneCase(unittest.TestCase):
     def switches(self, **over):
         self.sp.set_switches({**spatial.DEFAULT_SWITCHES, **over})
 
-    def typing(self, on):
-        self.s["typing"] = on
-        self.sp.poll()
-
     def post(self, at, s):
         self.now, self.seq = at, self.seq + 1
         reply = self.sp.window_scene.post(self.seq, s, "companion")
         self.assertEqual(reply["seq"], self.seq)
         return reply
 
-    def walk_in(self, windows, start, edge, sign, **kw):
-        """She walks toward the window side at x `edge` from its `sign` side (1: right of it): out of its reach at
-        start - 0.2, within it at start - 0.1, at BODY at `start`; the three replies."""
-        return [self.post(start - 0.2, scene(windows, body=at(edge + sign * 100), **kw)),
-                self.post(start - 0.1, scene(windows, body=at(edge + sign * 60), **kw)),
-                self.post(start, scene(windows, **kw))]
+    def walk_in(self, start=0.0):
+        """She walks toward REAR's left side: out of its reach at start - 0.2, within it at start - 0.1, at BODY at
+        `start`; the three replies."""
+        return [self.post(start - 0.2, scene([REAR], body=at(140))), self.post(start - 0.1, scene([REAR], body=at(180))),
+                self.post(start, scene([REAR]))]
 
-    def over(self, w, start=0.0, steps=11, **kw):
-        """`w` raised over her in front of REAR at `start` and the same read every 0.1 s: the replies by step."""
-        replies = [self.post(start, scene([w, REAR_UNDER], **kw))]
-        for n in range(1, steps):
-            replies.append(self.post(start + n * 0.1, scene([w, REAR_UNDER], **kw)))
-        return replies
-
-    def cover(self, w, start=0.0, steps=11, **kw):
-        """She walks a short way behind REAR, then `w` covers all of her: the replies by step."""
-        self.walk_in([REAR], start - 1, 240, -1, **kw)
-        return self.over(w, start, steps, **kw)
+    def cover(self):
+        """She walks a short way behind REAR, then COVER is raised over all of her: the replies every 0.1 s."""
+        self.walk_in(-1)
+        return [self.post(n * 0.1, scene([COVER, REAR_UNDER])) for n in range(4)]
 
     def answer(self, phase, at=0.35, window_id=640, kind="give_way"):
         """The renderer reports a body action at `at`."""
@@ -103,7 +87,7 @@ class FullCoverTest(WindowSceneCase):
         self.assertEqual([(r["why"], r["mask"], r["covered"]) for r in replies], [("rest", [], None)] * 12)
 
     def test_a_started_give_way_keeps_her_behind_until_she_is_visible(self):
-        replies = self.cover(COVER, steps=4)
+        replies = self.cover()
         self.assertEqual(replies[3]["covered"]["window_id"], 640)
         self.answer("started")
         for at_s in (0.5, 1.0, 1.5, 2.0):
@@ -118,7 +102,7 @@ class FullCoverTest(WindowSceneCase):
         for phases in (["refused"], ["started", "ended"]):
             with self.subTest(phases=phases):
                 self.setUp()
-                self.cover(COVER, steps=4)
+                self.cover()
                 self.answer("refused", window_id=700)
                 self.answer("refused", kind="turn")
                 self.assertEqual(self.post(0.4, scene([COVER, REAR]))["why"], "full_cover_give_way",
@@ -141,12 +125,12 @@ class SeqTest(WindowSceneCase):
 
 class DepthTest(WindowSceneCase):
     def test_walking_toward_a_side_sets_the_depth_before_she_crosses_it(self):
-        replies = self.walk_in([REAR], 0.0, 240, -1)
+        replies = self.walk_in()
         self.assertEqual([(r["why"], r["mask"]) for r in replies], [("rest", []), ("behind", []), ("behind", [500])],
                          "within reach of its side she is behind it before any of her overlaps it")
 
     def test_she_turns_back_short_of_deep_and_walking_out_clears_the_depth(self):
-        self.walk_in([REAR], 0.0, 240, -1)
+        self.walk_in()
         half = self.post(0.1, scene([REAR], body=at(240)))
         self.assertEqual((half["why"], half["mask"], half["covered"]), ("behind", [500], None))
         deep = self.post(0.2, scene([REAR], body=at(270)))  # 0.8 of her behind it
@@ -172,7 +156,7 @@ class DepthTest(WindowSceneCase):
             reply = self.post(0.1 * (n + 1), scene([REAR], body=zoomed(middle, s)))
             self.assertEqual((reply["why"], reply["mask"]), ("rest", []), (middle, s))
         self.setUp()
-        self.walk_in([REAR], 0.0, 240, -1)
+        self.walk_in()
         self.assertEqual(self.post(0.1, scene([REAR]))["mask"], [500], "she walked behind it in full framing")
         self.switches(bust_framing=True)
         bust = [self.post(0.2 + n * 0.1, scene([REAR])) for n in range(3)]

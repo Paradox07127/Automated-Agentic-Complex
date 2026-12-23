@@ -153,7 +153,3 @@ class SessionTests(PiConnectionCase):
             config = {k: v for k, v in record["frame"].get("config", {}).items() if k not in ("user_agent_dir", "skill_dirs")}
             self.assertNotIn(pi_home, json.dumps({**record, "frame": {**record["frame"], "config": config}}))
             self.assertNotEqual(record["env"]["HOME"], str(Path.home()))
-
-
-if __name__ == "__main__":
-    unittest.main()

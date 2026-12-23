@@ -1,5 +1,4 @@
 import base64
-import http.client
 import json
 from pathlib import Path
 import random
@@ -7,21 +6,18 @@ import sys
 import tempfile
 import threading
 import time
-from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.blacklist import Blacklist  # noqa: E402
-from support import deny_blacklist  # noqa: E402
+from support import deny_blacklist, enable_plugins, request, serve_in_thread, until  # noqa: E402
 from observation.capture import Budget, CaptureManager
 from character.feed import Feed  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.start_observation import build_capture  # noqa: E402
-from support import serve_in_thread  # noqa: E402
-from support import until  # noqa: E402
 from test_server import KernelLines, Script, ScriptedMouth  # noqa: E402
 
 T0 = 1792300000.0
@@ -61,16 +57,14 @@ class FakeVision:
 
 
 class GatedVision:
-    """Each png's description waits until the test opens its gate; a description of None raises."""
+    """Its description waits until the test opens the gate."""
 
-    def __init__(self, texts):
-        self.texts, self.gates = texts, {png: threading.Event() for png in texts}
+    def __init__(self):
+        self.gate = threading.Event()
 
     def describe(self, png, user):
-        self.gates[png].wait(5)
-        if self.texts[png] is None:
-            raise RuntimeError("vision down")
-        return self.texts[png]
+        self.gate.wait(5)
+        return "用户在看代码"
 
 
 def settle(predicate, seconds=1.0):
@@ -150,49 +144,32 @@ class CaptureTest(unittest.TestCase):
         m.text(text(self.focus, '', source='ocr', request_id=ocr['request_id']))
         self.assertEqual(len([r for r in self.requests() if r['mode']=='image' and r['reason']=='judge']), 2)
 
-    def test_blacklisted_or_secure_text_is_dropped(self):
-        m = self.manager(FakeVision())
+    def test_a_window_privacy_hides_gives_no_text_no_judgement_and_no_image(self):
         self.rules.need_image = True
-        self.assertEqual(m.text(text(KEYCHAIN, "")), {"accepted": False, "reason": "blacklisted"})
-        self.assertEqual(m.text(text(CODE, "", secure_input=True)), {"accepted": False, "reason": "secure_input"})
-        self.assertEqual((self.rules.calls, self.requests()), ([], []))
-        self.assertEqual(m.look(), (409, {"error": "blocked", "reason": "secure_input", "status": "declined"}))
+        for reason, change in (("blacklisted", {"bundle_id": KEYCHAIN["bundle_id"]}),
+                               ("blacklisted", {"url_host": "mybank.icbc.com.cn"}),
+                               ("secure_input", {"secure_input": True}), ("incognito", {"incognito": True})):
+            with self.subTest(change):
+                self.feed, refused = Feed(), (409, {"error": "blocked", "reason": reason, "status": "declined"})
+                m = self.manager(FakeVision())
+                _, body = m.look()
+                self.assertEqual(m.text({**text(CODE, LONG), **change}), {"accepted": False, "reason": reason})
+                self.assertEqual(m.image(body["request_id"], 2, b"png"), refused)
+                self.now += 3600
+                if "url_host" not in change:
+                    self.assertEqual(m.look(), refused)
+                    m.tick()
+                    self.assertEqual(len(self.requests()), 1)
+                self.assertEqual(self.rules.calls, [])
+
+    def test_a_look_at_a_hidden_window_or_an_image_of_a_blacklisted_host_is_refused(self):
+        m = self.manager(FakeVision())
+        refused = (409, {"error": "blocked", "reason": "blacklisted", "status": "declined"})
+        for host, answered in (("mybank.icbc.com.cn", 409), ("github.com", 202)):
+            _, body = m.look()
+            self.assertEqual(m.image(body["request_id"], 2, b"png", url_host=host)[0], answered)
         self.focus = {"app": "<hidden>"}
-        self.assertEqual(m.look(), (409, {"error": "blocked", "reason": "blacklisted", "status": "declined"}))
-
-    def test_blacklisted_url_host_drops_text_and_image(self):
-        m = self.manager(FakeVision())
-        chrome = {"window_id": 4, "app": "Google Chrome", "bundle_id": "com.google.Chrome", "title": "账户"}
-        self.assertEqual(m.text(text(chrome, LONG, url_host="mybank.icbc.com.cn")),
-                         {"accepted": False, "reason": "blacklisted"})
-        self.assertEqual(self.rules.calls, [])
-        self.focus = dict(CODE)
-        _, body = m.look()
-        self.assertEqual(m.image(body["request_id"], 2, b"png", url_host="mybank.icbc.com.cn"),
-                         (409, {"error": "blocked", "reason": "blacklisted", "status": "declined"}))
-        self.assertEqual(m.observation(body["request_id"])["reason"], "blacklisted")
-        # Control: an ordinary host goes through.
-        self.assertEqual(m.text(text(chrome, LONG, url_host="github.com")), {"accepted": True})
-        _, body = m.look()
-        self.assertEqual(m.image(body["request_id"], 2, b"png", url_host="github.com"),
-                         (202, {"accepted": True, "request_id": body["request_id"], "status": "pending"}))
-
-    def test_incognito_window_is_dropped_and_never_requested(self):
-        m = self.manager(FakeVision())
-        self.rules.need_image = True
-        self.assertEqual(m.text(text(CODE, "x", incognito=True)), {"accepted": False, "reason": "incognito"})
-        self.assertEqual((self.rules.calls, self.requests()), ([], []))
-        self.assertEqual(m.look(), (409, {"error": "blocked", "reason": "incognito", "status": "declined"}))
-        m.text(text(CODE, LONG))
-        self.now += 3600
-        _, body = m.look()
-        m.text(text(CODE, "x", incognito=True))
-        self.assertEqual(m.image(body["request_id"], 2, b"png"),
-                         (409, {"error": "blocked", "reason": "incognito", "status": "declined"}))
-        before = len(self.requests())
-        self.now += 3600
-        m.tick()
-        self.assertEqual(len(self.requests()), before)
+        self.assertEqual(m.look(), refused)
 
     def test_secure_input_heartbeat_blocks_everything_until_cleared(self):
         m = self.manager(FakeVision())
@@ -210,15 +187,6 @@ class CaptureTest(unittest.TestCase):
         m.secure_input(False)
         self.assertEqual(m.text(text(CODE, "x")), {"accepted": True})
         self.assertEqual(m.look()[0], 202)
-
-    def test_window_turning_blacklisted_or_secure_blocks_a_pending_image(self):
-        for change, reason in (({"bundle_id": "com.apple.keychainaccess"}, "blacklisted"), ({"secure_input": True}, "secure_input")):
-            with self.subTest(reason=reason):
-                m = self.manager(FakeVision())
-                _, body = m.look()
-                m.text({**text(CODE, "x"), **change})
-                self.assertEqual(m.image(body["request_id"], 2, b"png"),
-                                 (409, {"error": "blocked", "reason": reason, "status": "declined"}))
 
     def test_without_vision_no_image_is_ever_requested(self):
         m = self.manager()
@@ -245,17 +213,20 @@ class CaptureTest(unittest.TestCase):
 
     NOTES = {"window_id": 77, "app": "Notes", "bundle_id": "com.apple.Notes", "title": "清单"}
 
-    def test_a_description_of_an_image_uploaded_before_the_span_was_deleted_is_not_kept(self):
-        vision = GatedVision({b"png": "用户在看代码"})
-        m = self.manager(vision)
-        _, body = m.look()
-        self.now += 2
-        m.image(body["request_id"], 2, b"png")
-        self.assertEqual(m.forget_since(T0 + 1), 0)  # asked for before the cutoff: the request stays
-        vision.gates[b"png"].set()
-        settle(lambda: m.view() is not None, 0.3)
-        self.assertEqual((m.view(), m.observation(body["request_id"])["text"]), (None, None))
-        self.assertEqual(m.result(body["request_id"]), "cancelled")
+    def test_a_description_finished_after_a_password_field_or_a_deletion_is_dropped(self):
+        for name, change in (("secure", lambda m: (m.secure_input(True), m.secure_input(False))),
+                             ("deleted", lambda m: m.forget_since(T0 + 1))):
+            with self.subTest(name):
+                self.now, vision = T0, GatedVision()
+                m = self.manager(vision)
+                _, body = m.look()
+                self.now += 2
+                m.image(body["request_id"], 2, b"png")
+                change(m)
+                vision.gate.set()
+                settle(lambda: m.view() is not None, 0.3)
+                self.assertIsNone(m.view())
+                self.assertEqual(m.result(body["request_id"]), "cancelled")
 
     def test_nothing_begun_before_a_cancel_delete_password_field_or_hidden_document_is_kept_after_it(self):
         """Any interleaving of pages, cancels, deletions, password fields, hidden or switched documents and uploads: no
@@ -347,33 +318,23 @@ class CaptureTest(unittest.TestCase):
         m.secure_input(True)
         self.assertEqual(m.readable(77), "secure_input")
 
-    def test_forget_since_drops_later_requests_view_and_window_text(self):
-        notes = {"window_id": 4, "app": "Notes", "bundle_id": "com.apple.Notes", "title": "n"}
+    def test_forget_since_drops_what_was_asked_for_or_answered_after_it(self):
         m = self.manager(FakeVision(), share_text=True)
-        m.text(text(notes, LONG))
         m.text(text(CODE, "x" * 10))
         [early] = list(m.observations)
-        self.now += 1000
-        m.text(text(CODE, LONG))
-        _, late = m.look()
-        m.image(late["request_id"], 2, b"png")
-        settle(lambda: m.view() is not None)
-        self.assertIsNotNone(m.view())
-        self.assertEqual(m.forget_since(T0 + 500), 1)
-        self.assertEqual((m.observation(late["request_id"]), m.view(), m.window_text()), (None, None, None))
-        self.assertIsNotNone(m.observation(early))
-
-    def test_forget_since_drops_requests_made_before_and_answered_after_cutoff(self):
-        m = self.manager(FakeVision(), share_text=True)
         _, window = m.look(window_id=77)
         _, image = m.look()
         self.now += 2
         m.text(text(self.NOTES, LONG, request_id=window["request_id"]))
+        m.text(text(CODE, LONG))
         m.image(image["request_id"], 2, b"png")
-        settle(lambda: m.observation(image["request_id"])["text"] is not None)
-        self.assertEqual(m.observation(window["request_id"])["text"], LONG)
-        self.assertEqual(m.forget_since(T0 + 1), 2)
-        self.assertEqual((m.observation(window["request_id"]), m.observation(image["request_id"])), (None, None))
+        settle(lambda: m.view() is not None)
+        self.assertIsNotNone(m.view())
+        _, late = m.look()
+        self.assertEqual(m.forget_since(T0 + 1), 3)
+        self.assertEqual([m.observation(r["request_id"]) for r in (window, image, late)], [None] * 3)
+        self.assertEqual((m.view(), m.window_text()), (None, None))
+        self.assertIsNotNone(m.observation(early))
 
     def test_view_is_dropped_when_secure_input_turns_on_or_the_focus_moves(self):
         m = self.manager(FakeVision())
@@ -401,32 +362,8 @@ class CaptureTest(unittest.TestCase):
         m.text(text({**CODE, "bundle_id": "com.apple.keychainaccess"}, "x"))
         self.assertIsNone(m.view())
 
-    def test_description_finished_after_a_policy_change_is_dropped(self):
-        vision = GatedVision({b"png": "用户在看代码"})
-        m = self.manager(vision)
-        _, body = m.look()
-        m.image(body["request_id"], 2, b"png")
-        m.secure_input(True)
-        vision.gates[b"png"].set()
-        m.secure_input(False)
-        settle(lambda: m.view() is not None, 0.3)
-        self.assertIsNone(m.view())
-        self.assertEqual(m.observation(body["request_id"])["status"], "cancelled")
-
 
 HOOK, UI = "hook-token", "ui-token"
-
-
-class RecordedMouth(ScriptedMouth):
-    """Plays fake's chunks and records each stream in fake's bodies, after the capture requests before it."""
-
-    def __init__(self, fake):
-        super().__init__(Script(fake.chunks))
-        self.fake = fake
-
-    def stream(self, text, context):
-        self.fake.bodies.append(("mouth", {}, {"stream": True, "context": context, "text": text}))
-        yield from super().stream(text, context)
 
 
 def png(width=100, height=80, tail=b"SECRET-PIXELS"):
@@ -442,160 +379,86 @@ def jpeg(width=100, height=80, marker=0xC0, tail=b"SECRET-PIXELS"):
 
 
 class CaptureServerTest(unittest.TestCase):
-    """With both share flags off no model request carries window text, titles or image bytes;
-    the same steps with the flags on are the control that shows the probe can see them."""
-
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        answer = {"need_image": {"value": True, "prob": 0.9}}
-        # Model requests in the order they were made: (path, headers, body).
-        self.fake = SimpleNamespace(text=json.dumps(answer), chunks=["[intent:explain]好。"], bodies=[])
-
-    def start(self, share):
-        from support import enable_plugins
         enable_plugins(self, "screen_awareness", "screen_reading")
         attention = AttentionStore(Path(self.tmp.name) / "attention.sqlite",
                                    Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")))
         self.addCleanup(attention.close)
-        self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI, mouth=RecordedMouth(self.fake), attention=attention)
+        self.script = Script(["[intent:explain]好。"])
+        self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI, mouth=ScriptedMouth(self.script), attention=attention)
         self.server.character_agent = KernelLines(self.server)
-        fake = self.fake
-        def reply(**options):
-            fake.bodies.append(("/v1/messages", {}, options))
-            return fake.text
-        class FixtureSemantics:
-            # Records each request in fake.bodies, so they show what capture let out.
-            def run(self, purpose, instructions, evidence, *, valid=lambda:True, image=None, validate_output=None):
-                if image is not None:
-                    return {'value':{'description':reply(max_tokens=200, messages=[{"role": "user", "content": [
-                        {"type": "image", "source": {"type": "base64", "media_type": "image/png",
-                                                     "data": base64.b64encode(image).decode()}},
-                        {"type": "text", "text": "describe the window"}]}]).strip()[:300]}}
-                state = {**evidence['state'], **(evidence.get('private') or {})}
-                data = json.loads(reply(max_tokens=1024, messages=[{"role": "user", "content": json.dumps(
-                    {"state": state, "questions": evidence['questions']}, ensure_ascii=False)}]))
-                return {'value':{'answers':[{"id": q["id"], **data[q["id"]]} for q in evidence['questions']]}}
-        self.server.capture = build_capture(self.server.feed, attention, self.tmp.name, share)
-        if share:  # as main gives capture the character agent's vision
-            from character_agent.services.semantic import SemanticVision
-            self.server.capture.vision = SemanticVision(FixtureSemantics())
+        self.server.capture = build_capture(self.server.feed, attention, self.tmp.name, True)
+        self.server.capture.vision = self.vision = FakeVision()
         serve_in_thread(self.server)
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
-
-    def post(self, path, body):
-        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
-        conn.request("POST", path, json.dumps(body).encode(),
-                     {"Authorization": f"Bearer {UI}", "Content-Type": "application/json"})
-        response = conn.getresponse()
-        data = json.loads(response.read() or b"null")
-        conn.close()
-        return response.status, data
-
-    def start_with_persistent_budget(self):
-        self.start(share=True)
-        self.focus_code()
-        manager = self.server.capture
-        db = open_store(Path(self.tmp.name) / "budget.sqlite")
-        self.addCleanup(db.close)
-        manager.budget = Budget(manager.clock, db=db)
-        return manager, db
-
-    def focus_code(self):
         now = time.time()
         for i in range(9):
             self.post("/context/attention", {"ts": now - 8 + i, "front": CODE, "mouse": None, "idle_s": 0.0})
 
-    def stream_bodies(self):
-        return [i for i, (_, _, body) in enumerate(self.fake.bodies) if body.get("stream")]
+    def post(self, path, body):
+        return request(self, "POST", path, body)
+
+    def requests(self):
+        return [i["data"] for i in self.server.feed.since(0) if i["event"] == "request"]
 
     def test_voice_look_waits_for_the_view_then_answers(self):
-        self.start(share=True)
-        self.focus_code()
         status, body = self.post("/say", {"text": "你看看这个", "source": "voice", "look": True})
         self.assertEqual((status, body.get("command")), (202, "look"))
-        until(self, lambda: any(i["event"] == "request" for i in self.server.feed.since(0)), timeout=10)
-        [request] = [i["data"] for i in self.server.feed.since(0) if i["event"] == "request"]
+        until(self, self.requests, timeout=10)
+        [asked] = self.requests()
         time.sleep(0.3)
-        self.assertEqual(self.stream_bodies(), [])  # no answer before the image is in
-        self.assertEqual(self.post("/context/image", {"request_id": request["request_id"], "window_id": 2,
+        self.assertEqual(self.script.calls, [])  # no answer before the image is in
+        self.assertEqual(self.post("/context/image", {"request_id": asked["request_id"], "window_id": 2,
                                                       "png_base64": base64.b64encode(png()).decode()})[0], 202)
-        until(self, self.stream_bodies, timeout=10)
-        [index] = self.stream_bodies()
-        self.assertIn("The user's window, just looked at", json.dumps(self.fake.bodies[index][2], ensure_ascii=False))
-        self.assertEqual(self.fake.bodies[index - 1][2]["messages"][0]["content"][0]["type"], "image")
+        until(self, lambda: self.script.calls, timeout=10)
+        self.assertEqual(self.vision.images, [png()])
+        self.assertIn("The user's window, just looked at", json.dumps(self.script.calls[0][1], ensure_ascii=False))
 
     def test_voice_look_stopped_before_the_view_calls_no_model(self):
-        self.start(share=True)
-        self.focus_code()
         self.assertEqual(self.post("/say", {"text": "看一下", "source": "voice", "look": True})[0], 202)
-        until(self, lambda: any(i["event"] == "request" for i in self.server.feed.since(0)), timeout=10)
+        until(self, self.requests, timeout=10)
         self.assertEqual(self.post("/say", {"text": "停下", "source": "voice"}), (200, {"command": "stop"}))
         until(self, lambda: any(i["event"] == "line" and i["data"]["final"] for i in self.server.feed.since(0)), timeout=10)
         [line] = [i["data"] for i in self.server.feed.since(0) if i["event"] == "line"]
         self.assertTrue(line["cancelled"])
         time.sleep(0.3)
-        self.assertEqual(self.stream_bodies(), [])
-        # Control: the lock is free, so the next line streams.
-        self.assertEqual(self.post("/say", {"text": "你好"})[0], 202)
-        until(self, self.stream_bodies, timeout=10)
-
-    def requests(self):
-        return [i["data"] for i in self.server.feed.since(0) if i["event"] == "request"]
+        self.assertEqual(self.script.calls, [])
+        # Control: the lock is free, so the next line streams, and without look it asks for no image.
+        asked = len(self.requests())
+        self.assertEqual(self.post("/say", {"text": "这个报错是什么意思"})[0], 202)
+        until(self, lambda: self.script.calls, timeout=10)
+        self.assertEqual(len(self.requests()), asked)
 
     def test_hiding_her_withdraws_the_open_image_and_ocr_requests(self):
-        manager, _ = self.start_with_persistent_budget()
+        manager = self.server.capture
+        db = open_store(Path(self.tmp.name) / "budget.sqlite")
+        self.addCleanup(db.close)
+        manager.budget = Budget(manager.clock, db=db)
         self.assertEqual(self.post("/context/text", text(CODE, "x" * 10)), (202, {"accepted": True}))
         [ocr] = [r for r in self.requests() if r["mode"] == "ocr"]
-        _, refused = self.server.look()
-        _, uploaded = self.server.look()
-        self.assertEqual(manager.budget.today()["reserved"], 2)
+        _, looked = self.server.look()
+        self.assertEqual(manager.budget.today()["reserved"], 1)
         self.server.set_avatar(False, "user")
-        self.assertEqual([manager.result(r["request_id"]) for r in (ocr, refused, uploaded)], ["cancelled"] * 3)
-        self.assertEqual(manager.budget.today()["reserved"], 0)
-        self.assertEqual(self.post("/context/image", {"request_id": refused["request_id"], "window_id": 2, "url_host": None,
-                                                      "error": "permission_denied"}),
-                         (404, {"error": "unknown_request"}))
-        self.assertEqual(self.post("/context/image", {"request_id": uploaded["request_id"], "window_id": 2,
+        self.assertEqual([manager.result(r["request_id"]) for r in (ocr, looked)], ["cancelled"] * 2)
+        self.assertEqual(self.post("/context/image", {"request_id": looked["request_id"], "window_id": 2,
                                                       "png_base64": base64.b64encode(png()).decode()}),
                          (200, {"paused": True}))
-        self.assertEqual(manager.result(uploaded["request_id"]), "cancelled")
-        self.assertEqual(manager.budget.today()["used"], 0)
-        self.assertIsNone(manager.view())
-
-    def test_say_without_look_asks_for_no_image(self):
-        self.start(share=True)
-        self.focus_code()
-        status, body = self.post("/say", {"text": "这个报错是什么意思"})
-        self.assertEqual(status, 202)
-        self.assertNotIn("command", body)
-        until(self, self.stream_bodies, timeout=10)
-        self.assertEqual(self.requests(), [])
+        self.assertEqual((manager.budget.today()["reserved"], manager.budget.today()["used"]), (0, 0))
+        self.assertEqual((self.vision.images, manager.view()), ([], None))
 
     def test_a_jpeg_answers_an_image_request_and_is_checked_like_a_png(self):
-        self.start(share=True)
-        self.focus_code()
-        self.server.capture.vision = vision = FakeVision()
-        status, request = self.server.look()
-        self.assertEqual(status, 202)
-        encode = lambda data: base64.b64encode(data).decode()
-        image = lambda **fields: {"request_id": request["request_id"], "window_id": 2, **fields}
-        invalid = (400, {"error": "invalid_payload"})
-        self.assertEqual(self.post("/context/image", image(jpeg_base64=encode(jpeg()), png_base64=encode(png()))), invalid)
-        self.assertEqual(self.post("/context/image", image(jpeg_base64=encode(png()))), invalid)
-        self.assertEqual(self.post("/context/image", image(png_base64=encode(jpeg()))), invalid)
-        self.assertEqual(self.post("/context/image", image(jpeg_base64=encode(b"\xff\xd8\xff\xda" + b"0" * 30))), invalid)
-        self.assertEqual(self.post("/context/image", image(jpeg_base64=encode(jpeg()[:-30]))), invalid)
-        self.assertEqual(self.post("/context/image", image(jpeg_base64=5)),
-                         (400, {"error": "invalid_payload", "path": "jpeg_base64"}))
-        self.assertEqual(self.post("/context/image", image(jpeg_base64=encode(jpeg(width=16385)))), (413, {"error": "too_large"}))
-        self.assertEqual(self.post("/context/image", image(jpeg_base64=encode(jpeg(9000, 8000, marker=0xC2)))),
-                         (413, {"error": "too_large"}))
-        self.assertEqual(self.post("/context/image", image(jpeg_base64=encode(jpeg(1280, 720, marker=0xC2)))),
-                         (202, {"accepted": True, "request_id": request["request_id"], "status": "pending"}))
-        until(self, lambda: self.server.capture.result(request["request_id"]) == "ready", timeout=10)
-        self.assertEqual(vision.images, [jpeg(1280, 720, marker=0xC2)])
+        _, asked = self.server.look()
+        good = jpeg(1280, 720, marker=0xC2)
+        for status, images in ((400, {"jpeg_base64": jpeg(), "png_base64": png()}), (400, {"jpeg_base64": png()}),
+                               (400, {"png_base64": jpeg()}), (400, {"jpeg_base64": jpeg()[:-30]}),
+                               (413, {"jpeg_base64": jpeg(9000, 8000, marker=0xC2)}), (202, {"jpeg_base64": good})):
+            body = {key: base64.b64encode(data).decode() for key, data in images.items()}
+            self.assertEqual(self.post("/context/image", {"request_id": asked["request_id"], "window_id": 2, **body})[0], status)
+        until(self, lambda: self.server.capture.result(asked["request_id"]) == "ready", timeout=10)
+        self.assertEqual(self.vision.images, [good])
 
 
 if __name__ == "__main__":

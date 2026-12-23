@@ -1,13 +1,11 @@
 from pathlib import Path
-import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from support import local
 
-from character.character_state import CharacterState  # noqa: E402
-from infra.store import open_store  # noqa: E402
-from support import local  # noqa: E402
+from character.character_state import CharacterState
+from infra.store import open_store
 
 
 class CharacterStateTest(unittest.TestCase):
@@ -29,7 +27,3 @@ class CharacterStateTest(unittest.TestCase):
         self.assertEqual([i["at"] for i in state.history()], [self.now - 60, self.now])
         state.clear()
         self.assertEqual(state.history(), [])
-
-
-if __name__ == "__main__":
-    unittest.main()

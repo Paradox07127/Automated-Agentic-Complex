@@ -76,9 +76,32 @@ class InstallerCase(unittest.TestCase):
                 code = e.code
         return code, out.getvalue(), err.getvalue()
 
-    def write_json(self, path, data, mode=0o644):
+    def agentd(self, reply):
+        """(url, requests seen) of an agentd that answers each hook with reply."""
+        seen = []
+
+        class Recorder(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                seen.append((self.path, self.headers["Authorization"], body["session_id"],
+                             type(body["agentd_started_at"])))
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(reply)))
+                self.end_headers()
+                self.wfile.write(reply)
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Recorder)
+        serve_in_thread(server)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return f"http://127.0.0.1:{server.server_port}", seen
+
+    def write_json(self, path, data):
         path.write_text(json.dumps(data, indent=4) + "\n", encoding="utf-8")
-        path.chmod(mode)
+        path.chmod(0o644)
         return path.read_bytes()
 
     def read_json(self, path):
@@ -149,28 +172,9 @@ class ClaudeInstallTest(InstallerCase):
     @unittest.skipIf(sys.platform == "win32", "the sh form of the command; WindowsHookRunTest runs the PowerShell form")
     def test_hook_command_runs_with_spaces_and_non_ascii_in_its_path_and_prints_the_decision(self):
         """The command line, run by sh, posts to agentd with the token and the start time and prints its reply."""
-        seen = []
         decision = json.dumps({"hookSpecificOutput": {"hookEventName": "PermissionRequest",
                                                       "decision": {"behavior": "allow"}}}).encode()
-
-        class Recorder(http.server.BaseHTTPRequestHandler):
-            def do_POST(self):
-                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                seen.append((self.path, self.headers["Authorization"], body["session_id"],
-                             type(body["agentd_started_at"])))
-                self.send_response(200)
-                self.send_header("Content-Length", str(len(decision)))
-                self.end_headers()
-                self.wfile.write(decision)
-
-            def log_message(self, *args):
-                pass
-
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Recorder)
-        serve_in_thread(server)
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        url = f"http://127.0.0.1:{server.server_port}"
+        url, seen = self.agentd(decision)
         self.forwarder = self.root / "Agentic Complex 角色" / "codex_hook_forward.py"
         self.forwarder.parent.mkdir()
         shutil.copy(AGENTD / "codex_hook_forward.py", self.forwarder)
@@ -204,24 +208,7 @@ def windows_hook_cmd(python, flags, script):
 @unittest.skipUnless(sys.platform == "win32", "runs PowerShell the way Claude Code runs a hook")
 class WindowsHookRunTest(InstallerCase):
     def test_the_command_posts_to_agentd_from_a_support_dir_with_a_space_and_non_ascii(self):
-        seen = []
-
-        class Recorder(http.server.BaseHTTPRequestHandler):
-            def do_POST(self):
-                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                seen.append((self.path, self.headers["Authorization"], body["session_id"]))
-                self.send_response(200)
-                self.send_header("Content-Length", "2")
-                self.end_headers()
-                self.wfile.write(b"{}")
-
-            def log_message(self, *args):
-                pass
-
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Recorder)
-        serve_in_thread(server)
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
+        url, seen = self.agentd(b"{}")
         support = self.root / "Agentic Complex 测试"
         forwarder = support / "agentd" / "codex_hook_forward.py"
         forwarder.parent.mkdir(parents=True)
@@ -232,7 +219,7 @@ class WindowsHookRunTest(InstallerCase):
         self.token = support / "agentd-state" / "hook.token"
         self.token.parent.mkdir()
         self.token.write_text("tok-123\n", encoding="utf-8")
-        self.assertEqual(self.run_tool("--hook-script", str(script), url=f"http://127.0.0.1:{server.server_port}")[0], 0)
+        self.assertEqual(self.run_tool("--hook-script", str(script), url=url)[0], 0)
         [claude] = self.read_json(self.settings)["hooks"]["PermissionRequest"][0]["hooks"]
         self.assertEqual(claude["shell"], "powershell")
         # Claude Code with "shell": "powershell": pwsh.exe when present, else powershell.exe.
@@ -249,7 +236,7 @@ class WindowsHookRunTest(InstallerCase):
                       file=sys.stderr)
                 # PowerShell passes the forwarder's reply on as a line.
                 self.assertEqual((done.returncode, done.stdout.strip(), done.stderr), (0, b"{}", b""))
-                self.assertEqual(seen, [("/hook/claude", "Bearer tok-123", "S")])
+                self.assertEqual(seen, [("/hook/claude", "Bearer tok-123", "S", float)])
 
 
 if __name__ == "__main__":

@@ -17,7 +17,3 @@ class MocapClientSecurityTests(unittest.TestCase):
         self.assertIsNone(cross.get_header("Authorization"))
         same = handler.redirect_request(req, None, 302, "Found", {}, "https://a.example/v2/health")
         self.assertEqual(same.get_header("Authorization"), "Bearer secret")
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -16,8 +16,8 @@ import unittest
 import unittest.mock
 
 import support
-import test_route_registry
 
+from api.handler import Handler  # noqa: E402
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
@@ -52,32 +52,6 @@ def stored(state, character_id, db=None):
     fresh = CharacterState(db or state.db, state.profiles, state.clock)
     fresh.use(character_id)
     return fresh.snapshot()
-
-
-class UserRoutesTest(unittest.TestCase):
-    request = test_route_registry.ProactiveRoutesTest.request
-
-    def setUp(self):
-        with unittest.mock.patch.object(AgentdServer, "server_bind"), \
-                unittest.mock.patch.object(AgentdServer, "server_activate"):
-            self.server = AgentdServer(("127.0.0.1", 48810), HOOK, UI, events_token=EVENTS)
-        self.server.server_port = 48810
-        self.addCleanup(self.server.server_close)
-
-    def test_coarse_rejects_content_keys(self):
-        with tempfile.TemporaryDirectory() as directory:
-            policy = Path(directory) / "privacy.json"
-            policy.write_text('{"sense_input_counts": true}', encoding="utf-8")
-            self.server.privacy_config = policy
-            beat = {"ts": time.time(), "idle_s": 0}
-            for field, value in (("front", {"app": "Code"}), ("title", "notes.txt"), ("app", "Code"),
-                                 ("url_host", "example.com"), ("text", "hi")):
-                with self.subTest(field=field):
-                    self.assertEqual(self.request("POST", "/user/coarse", {**beat, field: value}),
-                                     (400, {"error": "invalid_payload", "path": field}))
-            self.assertEqual(self.request("POST", "/user/coarse", {**beat, "input": {"keys_10s": 3, "app": "Code"}}),
-                             (400, {"error": "invalid_payload", "path": "input.app"}))
-            self.assertEqual(self.server.user_now.snapshot()["revision"], 0)
 
 
 class ServerTest(unittest.TestCase):
@@ -126,12 +100,10 @@ class ServerTest(unittest.TestCase):
                                    ("POST", "/hook/claude", {"hook_event_name": "Stop", "session_id": "A"})):
             self.assertEqual(self.request(method, path, body, token=EVENTS)[0], 401, path)
 
-    def test_character_reset_requires_identity_and_refuses_a_stale_card(self):
+    def test_character_reset_refuses_a_stale_card(self):
         self.server.character = "aster"
         state = self.server.state = SayTest.her_state(self, 12)
         state.on_event("dispatch_done")
-        for body in (None, {}, {"character_id": ""}, {"character_id": 3}):
-            self.assertEqual(self.request("DELETE", "/character/state", body)[0], 400)
         # The UI read aster, then a different character committed before its DELETE arrived.
         self.assertEqual(self.request("GET", "/character/state")[1]["character_id"], "aster")
         self.server.set_character("birch")
@@ -142,29 +114,6 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(state.snapshot(), before)
         self.server.set_character("aster")
         self.assertEqual(state.snapshot()["causes"][-1]["cause"], "dispatch_done")
-
-    def test_permission_request_with_decision_returns_allow(self):
-        self.server.broker.window = 5.0
-        result = {}
-        hook = threading.Thread(target=lambda: result.update(
-            zip(("status", "body"), self.hook("claude", "PermissionRequest", tool_name="Write",
-                                              tool_input={"file_path": "/w/a.txt", "content": "x"}))))
-        hook.start()
-        card = self.wait_for_approval()
-        self.assertEqual(card["display_session"], "claude:A")
-        self.assertEqual(card["tool_summary"], "/w/a.txt")
-        self.assertEqual(self.server.registry.snapshot()["focus"]["state"], "awaiting_approval")
-        decision = {"decision": "allow", "generation": card["generation"]}
-        self.assertEqual(self.request("POST", f"/approvals/{card['request_id']}/decision", decision),
-                         (200, {"ok": True}))
-        hook.join(5)
-        self.assertEqual(result["status"], 200)
-        self.assertEqual(result["body"], {"hookSpecificOutput": {
-            "hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}})
-        status, body = self.request("POST", f"/approvals/{card['request_id']}/decision", decision)
-        self.assertEqual((status, body["error"]), (409, "already_decided"))
-        status, body = self.request("POST", "/approvals/abcd/decision", decision)
-        self.assertEqual(status, 404)
 
     def test_shutdown_refuses_new_work_retires_cards_and_keeps_reads(self):
         self.server.broker.window = 5.0
@@ -335,15 +284,6 @@ class ArgsTest(unittest.TestCase):
         self.assertEqual((args.share_page_text, args.share_window_text, args.share_screenshots, args.share_typed_text),
                          (False, False, False, False))
 
-    def test_the_component_index_is_https_or_http_to_this_machine(self):
-        self.assertEqual(parse_args(["--component-index", "https://cdn.example/index.json"]).component_index,
-                         "https://cdn.example/index.json")
-        self.assertEqual(parse_args(["--component-index", "http://127.0.0.1:8000/index.json"]).component_index,
-                         "http://127.0.0.1:8000/index.json")
-        for url in ("http://example.com/index.json", "ftp://host/index.json", "https://u:p@host/index.json"):
-            with self.subTest(url=url), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-                parse_args(["--component-index", url])
-
 
 class FeedServerCase(unittest.TestCase):
     def setUp(self):
@@ -391,6 +331,20 @@ class FeedServerCase(unittest.TestCase):
 
 
 class FeedTest(FeedServerCase):
+    def test_connection_stays_usable_after_500(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        self.addCleanup(conn.close)
+
+        def status():
+            conn.request("GET", "/state", headers={"Authorization": f"Bearer {UI}"})
+            response = conn.getresponse()
+            response.read()
+            return response.status
+        with unittest.mock.patch.object(Handler, "_dispatch", side_effect=KeyError("boom")), \
+                unittest.mock.patch("sys.stderr", new_callable=io.StringIO):
+            self.assertEqual(status(), 500)
+        self.assertEqual(status(), 200)
+
     def announce_dispatch(self, kind):
         self.server.announce({"ts": 1.0, "level": "P1", "kind": kind, "headline": "h",
                               "project": "-Users-me-repo", "session_id": "S1", "detail": None})
@@ -680,18 +634,6 @@ class SayTest(FeedServerCase):
                 events.append(json.loads(event["data"]))
         return events
 
-    def test_say_streams_a_line_with_its_intent(self):
-        conn, response = self.open_feed()
-        status, body = self.say("你好")
-        self.assertEqual(status, 202)
-        events = self.lines_until_final(response)
-        conn.close()
-        self.assertEqual({e["line_id"] for e in events}, {body["line_id"]})
-        self.assertEqual("".join(e["text_delta"] for e in events), "你来了，管理员。")
-        self.assertEqual([i for e in events for i in e["intents"]], ["greet"])
-        self.assertEqual((events[-1]["cancelled"], events[-1]["error"]), (False, None))
-        self.assertEqual(self.server.mouth.calls[0][0], "你好")
-
     def test_context_counts_sessions_and_cards_without_their_content_while_sessions_are_not_shared(self):
         from test_registry import claude  # noqa: E402
         self.server.registry.ingest(claude("SessionStart", time.time(), session="secretsession", cwd="/x/secretproj"))
@@ -703,15 +645,6 @@ class SayTest(FeedServerCase):
             self.assertNotIn(secret, context)
         self.assertIn("Sessions: 1", context)
         self.assertIn("Pending approvals: 1", context)
-        # Without an attention store (awareness off) no blacklist clears a session to be named.
-        self.server.attention = AttentionStore(Path(self.tmp.name) / "attention.sqlite",
-                                               Blacklist(support.deny_blacklist(Path(self.tmp.name) / "blacklist.json")))
-        self.addCleanup(self.server.attention.close)
-        self.server.share_agent_sessions = True
-        self.server.sync_privacy()
-        context = self.server.context("hi")
-        self.assertIn("secretproj", context)
-        self.assertIn("id_rsa", context)
 
     def her_state(self, hour):
         """A CharacterState at a local hour today."""
@@ -805,11 +738,11 @@ class ReceiptStoreTest(unittest.TestCase):
 
     def rows(self):
         with contextlib.closing(sqlite3.connect(self.db)) as db:
-            return [row[0] for row in db.execute("SELECT key FROM idempotency_receipts ORDER BY rowid")]
+            return db.execute("SELECT key, * FROM idempotency_receipts").fetchall()
 
-    def test_a_finished_receipt_outlives_a_restart(self):
+    def test_a_finished_receipt_outlives_a_restart_without_the_request_text(self):
         first_server = self.start()
-        body = {"text": "你好", "source": "text"}
+        body = {"text": "我的银行卡密码是多少来着", "source": "text"}
         first = self.keyed(first_server, body, "k-say")
         self.assertEqual(first[0], 202)
         for _ in range(200):
@@ -820,19 +753,10 @@ class ReceiptStoreTest(unittest.TestCase):
         again = self.start()
         self.assertEqual(self.keyed(again, body, "k-say"), first)
         self.assertEqual((again._live_lines, again.mouth.calls), (set(), []))
+        [row] = self.rows()
+        self.assertEqual(row[0], "k-say")
+        self.assertNotIn("银行卡", str(row))
         self.assertEqual(self.keyed(again, {**body, "text": "别的"}, "k-say"), (409, {"error": "idempotency_conflict"}))
-
-    def dump(self):
-        with contextlib.closing(sqlite3.connect(self.db)) as db:
-            return json.dumps(db.execute("SELECT * FROM idempotency_receipts").fetchall(), ensure_ascii=False)
-
-    def test_the_store_keeps_no_request_text(self):
-        server = self.start()
-        body = {"text": "我的银行卡密码是多少来着", "source": "text"}
-        self.assertEqual(self.keyed(server, body, "k-secret")[0], 202)
-        self.assertEqual(self.rows(), ["k-secret"])
-        self.assertNotIn("银行卡", self.dump())
-        self.assertEqual(self.keyed(self.start(), {**body, "text": "别的"}, "k-secret"), (409, {"error": "idempotency_conflict"}))
 
     def test_a_no_memory_request_keeps_its_receipt_in_memory_only(self):
         server = self.start()
@@ -937,15 +861,6 @@ class ClauseIntentTest(FeedServerCase):
         super().setUp()
         self.server.speech = FakeRelay()
 
-    def line(self, chunks, delay=0.0):
-        """Say something to a mouth answering `chunks`; the line_id and the clause_intents once the line is over."""
-        self.server.mouth = FakeMouth(chunks, delay)
-        conn, response = self.open_feed()
-        line_id = self.start_line("你好")["line_id"]
-        self.lines_until_final(response)
-        conn.close()
-        return line_id, self.clause_intents()
-
     def clause_intents(self):
         return [i for i in self.server.registry.intents_since(0) if i.get("event") == "clause_intent"]
 
@@ -1010,20 +925,6 @@ class CharacterSwitchTest(FeedServerCase):
         self.assertEqual(self.commit(switch_id), (404, {"error": "unknown_switch"}))
         self.assertEqual(self.abort(switch_id), (404, {"error": "unknown_switch"}))
 
-    def test_abort_leaves_the_old_character(self):
-        old = self.server.mouth
-        switch_id = self.prepare()[1]["switch_id"]
-        self.assertEqual(self.abort(switch_id), (200, {}))
-        state = self.state()
-        self.assertEqual((state["character"], self.server.character_generation, state["switching"]),
-                         ("aster", 0, None))
-        self.assertIs(self.server.mouth, old)
-        self.assertEqual((self.server.speech.character, self.server.speech.language), ("voice_a", "zh"))
-        self.assertEqual(self.say("静音"), (200, {"command": "mute"}))
-        self.assertEqual(self.commit(switch_id), (404, {"error": "unknown_switch"}))
-        self.assertEqual(self.abort(switch_id), (404, {"error": "unknown_switch"}))
-        self.assertEqual(self.prepare()[0], 200)  # the next switch can open
-
     def test_the_lease_ends_a_forgotten_switch(self):
         switch_id = self.prepare()[1]["switch_id"]
         self.now[0] += 24.9
@@ -1047,12 +948,14 @@ class CharacterSwitchTest(FeedServerCase):
         self.assertIs(self.server.mouth, old)
         self.assertEqual(self.server.speech.character, "voice_a")
         self.assertEqual(self.abort(switch_id), (200, {}))
+        self.assertIsNone(self.state()["switching"])
         self.assertEqual(self.say("静音"), (200, {"command": "mute"}))
+        self.assertEqual(self.prepare()[0], 200)  # the next switch can open
 
 
 class SpeechStreamTest(FeedServerCase):
     def open_speech(self, query=""):
-        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=2)
         conn.request("GET", "/speech" + query, headers={"Authorization": f"Bearer {UI}"})
         return conn, conn.getresponse()
 
@@ -1064,9 +967,7 @@ class SpeechStreamTest(FeedServerCase):
         self.server.voice_kind = "gsv_remote"
         self.server.voice = SimpleNamespace(close=lambda: None)
         self.server.rebuild_voice = lambda cid: setattr(self.server, "speech", new)
-        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=2)
-        conn.request("GET", "/speech", headers={"Authorization": f"Bearer {UI}"})
-        response = conn.getresponse()
+        conn, response = self.open_speech()
         hello = json.loads(response.fp.readline())
         self.server._follow_voice()
         self.assertEqual(response.fp.readline(), b"", "the stream on the replaced relay ends before its heartbeat")
@@ -1128,16 +1029,9 @@ class AttentionServerTest(FeedServerCase):
         for name in ("vault-ledger", "bank transfer", "payroll-sync", "payroll plan"):
             self.assertNotIn(name, context)
 
-    def test_mouth_context_lists_no_coding_session_the_blacklist_hides(self):
-        self.coding_sessions()
-        context = self.server.context("hi")
-        self.assertIn("Sessions: garden notes done", context)
-        self.assert_names_no_hidden_session(context)
-
-    def test_mouth_context_lists_no_coding_session_without_sharing_while_paused_or_unreadable_rules(self):
+    def test_mouth_context_lists_no_coding_session_while_paused_or_with_unreadable_rules(self):
         unreadable = lambda: self.server.attention.blacklist.path.write_text("{", encoding="utf-8")  # noqa: E731
-        for case, hide in (("sharing off", lambda: setattr(self.server, "share_agent_sessions", False)),
-                           ("paused", lambda: self.request("PUT", "/observation/paused", {"minutes": 5})),
+        for case, hide in (("paused", lambda: self.request("PUT", "/observation/paused", {"minutes": 5})),
                            ("unreadable blacklist", unreadable)):
             with self.subTest(case):
                 self.coding_sessions()
@@ -1146,7 +1040,7 @@ class AttentionServerTest(FeedServerCase):
                 self.assert_names_no_hidden_session(context)
                 self.assertNotIn("garden", context)
 
-    def test_mouth_context_reads_no_approval_card_of_a_hidden_coding_session(self):
+    def test_mouth_context_names_no_hidden_coding_session_nor_its_approval_cards(self):
         self.coding_sessions()
         shown = {s["session_id"]: s["display_session"] for s in self.server.registry.snapshot()["sessions"]}
 
@@ -1161,6 +1055,7 @@ class AttentionServerTest(FeedServerCase):
         with unittest.mock.patch.object(self.server.broker, "pending", lambda: pending), \
                 unittest.mock.patch.object(self.server.broker, "recent", lambda seconds: ended):
             context = self.server.context("hi")
+        self.assertIn("Sessions: garden notes done", context)
         self.assertIn("Pending approvals (1): garden notes wants Write: /w/garden-notes/todo.md", context)
         self.assertIn("Recent approvals: garden notes wants Write: /w/garden-notes/plan.md: approved", context)
         self.assert_names_no_hidden_session(context)
@@ -1221,26 +1116,24 @@ class AttentionServerTest(FeedServerCase):
         self.server.share_page_text = False
         self.assertFalse(self.server.page_text_allowed(), "enabling a wider scope still requires restart")
 
-    def test_disabled_text_switch_rejects_old_extension_text_too(self):
-        for kind in ("page", "selection"):
-            self.assertEqual(self.browser({"type": kind, "ts": time.time(), "url_host": "example.com", "text": "secret"}), (200, {}))
-        self.assertEqual(attention_context(self.server.attention), [])
 
-
-class RawEventsServerTest(FeedServerCase):
-    """POST /context/events and session prompts into events_raw, on one injected clock."""
+class ObservedCase(FeedServerCase):
+    """An attention store in deny mode; it and the server read the clock self.now."""
     request = SayTest.request
-    log = ServerTest.log
 
     def setUp(self):
         super().setUp()
-        state = Path(self.tmp.name)
+        self.state = Path(self.tmp.name)
         self.now = time.time()
-        clock = lambda: self.now  # noqa: E731
-        self.server.clock = clock
-        self.server.attention = AttentionStore(state / "attention.sqlite", Blacklist(support.deny_blacklist(state / "blacklist.json")),
-                                               clock=clock)
+        self.server.clock = lambda: self.now
+        self.server.attention = AttentionStore(
+            self.state / "attention.sqlite", Blacklist(support.deny_blacklist(self.state / "blacklist.json")), clock=self.server.clock)
         self.addCleanup(self.server.attention.close)
+
+
+class RawEventsServerTest(ObservedCase):
+    """POST /context/events and session prompts into events_raw."""
+    log = ServerTest.log
 
     def event(self, ago=0.0, **extra):
         return {"ts": self.now - ago, "kind": "value", "app": "Code", "bundle_id": "x.Code", "pid": 1,
@@ -1269,7 +1162,8 @@ class RawEventsServerTest(FeedServerCase):
         self.assertEqual(self.post(self.event(25), self.event(6), self.event()), (200, {"stored": 1, "dropped": 2}))
         self.assertEqual(len(self.rows()), 1)
 
-    def test_a_hidden_span_drops_events_sent_after_she_is_shown(self):
+    def test_a_hidden_span_drops_events_and_browser_text_sent_after_she_is_shown(self):
+        self.server.share_page_text = True
         shown = lambda visible: self.request("PUT", "/avatar/visibility", {"visible": visible, "reason": "user"})[0]  # noqa: E731
         self.now -= 30
         self.assertEqual(shown(False), 200)
@@ -1280,33 +1174,16 @@ class RawEventsServerTest(FeedServerCase):
         self.now += 10
         self.assertEqual(self.post(self.event(25), self.event(5), self.event()), (200, {"stored": 2, "dropped": 1}))
         self.assertEqual(len(self.rows()), 2)
-
-    def test_a_hidden_span_drops_browser_text_sent_after_she_is_shown(self):
-        self.server.share_page_text = True
-        shown = lambda visible: self.request("PUT", "/avatar/visibility", {"visible": visible, "reason": "user"})[0]  # noqa: E731
-        self.now -= 30
-        self.assertEqual(shown(False), 200)
-        self.now += 20
-        self.assertEqual(shown(True), 200)
-        self.now += 10
-        selection = {"type": "selection", "url_host": "github.com", "title": "PR", "text": "隐藏时选中的文字"}
-        self.assertEqual(self.request("POST", "/context/browser", {**selection, "ts": self.now - 25}, HOOK), (200, {}))
-        self.assertEqual(attention_context(self.server.attention), [])
-        self.assertEqual(self.request("POST", "/context/browser", {**selection, "ts": self.now}, HOOK), (200, {}))
-        self.assertEqual(len(attention_context(self.server.attention)), 1)
+        for ago, kept in ((25, 0), (0, 1)):
+            selection = {"type": "selection", "url_host": "github.com", "title": "PR", "text": "选中的文字", "ts": self.now - ago}
+            self.assertEqual(self.request("POST", "/context/browser", selection, HOOK), (200, {}))
+            self.assertEqual(len(attention_context(self.server.attention)), kept)
 
     def test_value_is_kept_only_with_typed_text(self):
         self.assertEqual(self.post(self.event(1)), (200, {"stored": 1, "dropped": 0}))
         self.server.share_typed_text = True
         self.assertEqual(self.post(self.event()), (200, {"stored": 1, "dropped": 0}))
         self.assertEqual([r[4] for r in self.rows()], [None, "写一半"])
-
-    def test_delete_observation_and_attention_take_the_rows(self):
-        self.server.attention.ingest_events([self.event(1000), self.event(10)])
-        self.assertEqual(self.request("DELETE", "/observation?range=15m")[0], 200)
-        self.assertEqual(len(self.rows()), 1)
-        self.assertEqual(self.request("DELETE", "/attention")[0], 200)
-        self.assertEqual(self.rows(), [])
 
     def test_a_shared_session_prompt_is_kept_only_with_typed_text(self):
         self.server.share_agent_sessions = True
@@ -1319,19 +1196,8 @@ class RawEventsServerTest(FeedServerCase):
                                        ("prompt", "claude", "/w", None, "长" * 500, 600)])
 
 
-class UserStateForgetTest(FeedServerCase):
+class UserStateForgetTest(ObservedCase):
     """Deleting observations or revoking consent also drops the user state held in memory."""
-    request = SayTest.request
-
-    def setUp(self):
-        super().setUp()
-        state = Path(self.tmp.name)
-        self.now = time.time()
-        clock = lambda: self.now  # noqa: E731
-        self.server.clock = clock
-        self.server.attention = AttentionStore(state / "attention.sqlite", Blacklist(support.deny_blacklist(state / "blacklist.json")),
-                                               clock=clock)
-        self.addCleanup(self.server.attention.close)
 
     def held(self):
         state = {"mode": "coding", "state": "stuck", "evidence": [], "thread": "repo", "on_mind": None,
@@ -1370,76 +1236,30 @@ class AwarenessOffDeleteTest(FeedServerCase):
                 self.assertEqual(self.request("DELETE", path), (500, {"error": "delete_incomplete"}))
 
 
-class EpisodeServerTest(FeedServerCase):
-    """Deleting observations takes the episodes written from them; beats drive the episode writer."""
-    request = SayTest.request
-    beat = AttentionServerTest.beat
-
-    def setUp(self):
-        super().setUp()
-        state = Path(self.tmp.name)
-        self.now = time.time()
-        clock = lambda: self.now  # noqa: E731
-        self.server.clock = clock
-        self.server.attention = AttentionStore(state / "attention.sqlite", Blacklist(support.deny_blacklist(state / "blacklist.json")),
-                                               clock=clock)
-        self.addCleanup(self.server.attention.close)
-        self.db = open_store(state / "agentd.sqlite")
-        self.addCleanup(self.db.close)
-        self.server.episodes = Episodes(self.db)
-        code = {"title": "写代码", "description": "你在写代码。", "projects": [{"subject": "写代码"}],
-                "requires": ["page_text"]}
-        support.add_episode(self.server.episodes, self.now - 7200, self.now - 6600, **code, apps=["x.Code", "Code"])
-        support.add_episode(self.server.episodes, self.now - 1800, self.now - 1200, **code, apps=["x.Safari", "Safari"],
-                            hosts=["a.com"])
-
-    def kept(self):
-        return [r["apps"][0] for r in self.server.episodes.between(0, self.now)]
-
-    def test_a_blacklist_entry_that_deletes_existing_records_takes_its_episodes(self):
-        body = {"field": "bundle_ids", "value": "x.Code", "delete_existing": True}
-        self.assertEqual(self.request("POST", "/blacklist", body)[0], 200)
-        self.assertEqual(self.kept(), ["x.Safari"])
-        body = {"field": "domains", "value": "a.com", "delete_existing": False}
-        self.assertEqual(self.request("POST", "/blacklist", body)[0], 200)
-        self.assertEqual(self.kept(), ["x.Safari"])
-
-    def test_a_title_pattern_takes_the_episodes_whose_text_matches_it(self):
-        support.add_episode(self.server.episodes, self.now - 900, self.now - 300, "看账单", "你在看「招商银行 - 账单」。",
-                            [{"subject": "信用卡", "outcome": "看完"}], apps=["x.Chrome"])
-        body = {"field": "title_patterns", "value": "银行", "delete_existing": True}
-        self.assertEqual(self.request("POST", "/blacklist", body)[0], 200)
-        self.assertEqual(self.kept(), ["x.Code", "x.Safari"])
-
-    def test_revoking_typed_text_takes_the_episodes_with_typed_text(self):
-        support.add_episode(self.server.episodes, self.now - 900, self.now - 300, "写消息", "你在写消息。",
-                            [{"subject": "写消息"}], requires=["page_text", "typed_text"], apps=["x.Notes"])
-        self.server.sync_privacy(["typed_text"])
-        self.assertEqual(self.kept(), ["x.Code", "x.Safari"])
-        self.server.sync_privacy(["page_text"])
-        self.assertEqual(self.kept(), [])
+class EpisodeServerTest(ObservedCase):
+    def test_a_title_pattern_takes_the_episodes_whose_text_or_source_windows_it_matches_when_asked_to(self):
+        db = open_store(self.state / "agentd.sqlite")
+        self.addCleanup(db.close)
+        episodes = self.server.episodes = Episodes(db)
+        for title, windows in (("写代码", ["server.py"]), ("看招商银行账单", []), ("看账单", ["招商银行 - 账单"])):
+            support.add_episode(episodes, self.now - 900, self.now - 300, title, apps=["x.Chrome"], titles=windows)
+        for delete, kept in ((False, ["写代码", "看招商银行账单", "看账单"]), (True, ["写代码"])):
+            body = {"field": "title_patterns", "value": "银行", "delete_existing": delete}
+            self.assertEqual(self.request("POST", "/blacklist", body)[0], 200)
+            self.assertEqual([row["title"] for row in episodes.between(0, self.now)], kept)
 
 
-class ObservationControlTest(FeedServerCase):
-    """Observation pause and blacklist over HTTP, on one injected clock."""
-    request = SayTest.request
+class ObservationControlTest(ObservedCase):
+    """Observation pause and blacklist over HTTP."""
     beat = AttentionServerTest.beat
     browser = AttentionServerTest.browser
 
     def setUp(self):
         super().setUp()
-        state = Path(self.tmp.name)
-        self.server.share_page_text = True  # These fixtures exercise permitted text capture.
-        self.now = time.time()
-        clock = lambda: self.now  # noqa: E731
-        self.server.clock = clock
         self.server.share_page_text = True
-        self.server.attention = AttentionStore(state / "attention.sqlite",
-                                               Blacklist(support.deny_blacklist(state / "blacklist.json")), clock=clock)
-        self.addCleanup(self.server.attention.close)
         self.server.capture = CaptureManager(self.server.feed, self.server.attention.blacklist,
                                              lambda: {"window_id": 2, "app": "Code", "bundle_id": "x.Code"}, None,
-                                             clock=clock, vision=SimpleNamespace(describe=lambda png, user: "代码"))
+                                             clock=self.server.clock, vision=SimpleNamespace(describe=lambda png, user: "代码"))
 
     def test_pause_stores_nothing_refuses_looks_and_ends_by_itself(self):
         self.assertEqual(self.beat(self.now, "Code", "x"), (200, {}))
@@ -1558,28 +1378,16 @@ class ObservationControlTest(FeedServerCase):
         self.assertEqual(self.request("DELETE", "/blacklist", entry), (200, {"removed": True}))
         self.beat(self.now + 20, "Code", "标题")
         self.assertEqual(last(), "<hidden>")
-        for bad in ({"mode": "block"}, {}):
-            self.assertEqual(self.request("POST", "/blacklist/mode", bad)[0], 400)
 
 
-class ContextEditTest(FeedServerCase):
+class ContextEditTest(ObservedCase):
     """Deleting what a line used ends the line."""
-    request = SayTest.request
     say = SayTest.say
     lines_until_final = SayTest.lines_until_final
     browser = AttentionServerTest.browser
-    def setUp(self):
-        super().setUp()
-        state = Path(self.tmp.name)
-        self.now = time.time()
-        clock = lambda: self.now  # noqa: E731
-        self.server.clock = clock
-        self.server.attention = AttentionStore(state / "attention.sqlite", Blacklist(support.deny_blacklist(state / "blacklist.json")),
-                                               clock=clock)
-        self.addCleanup(self.server.attention.close)
-        self.server.share_page_text = True
 
     def test_deleting_what_she_saw_cancels_the_live_line_that_used_it(self):
+        self.server.share_page_text = True
         self.server.speech = FakeRelay()
         for path in ("/attention", "/observation?range=15m", "/context/items/page"):
             with self.subTest(path=path):

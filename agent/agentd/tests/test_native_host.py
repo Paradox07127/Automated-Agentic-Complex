@@ -21,16 +21,10 @@ from observation.blacklist import Blacklist  # noqa: E402
 import native_host  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from support import deny_blacklist, enable_plugins, serve_in_thread  # noqa: E402
+from test_server import attention_context  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 ORIGIN = "chrome-extension://oahafcajijleoficnkbfaedkmnkhnief/"
-
-
-def attention_context(attention):
-    """The context rows of an AttentionStore, oldest first."""
-    with attention.lock:
-        rows = attention.db.execute("SELECT ts, kind, url_host, title, text FROM context ORDER BY ts").fetchall()
-    return [dict(zip(("ts", "kind", "url_host", "title", "text"), row)) for row in rows]
 
 
 def frame(obj):

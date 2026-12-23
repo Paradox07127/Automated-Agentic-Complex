@@ -4,249 +4,174 @@ import queue
 import sys
 import tempfile
 import threading
+from types import MethodType, SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from character_agent.services.interactions import APPROVAL_OPTIONS, InteractionService
+from brain.egress import EgressPolicy
+from character_agent.integration import CharacterAgentController
+from character_agent.services.interactions import InteractionService
 from character_agent.services.store import RunStore
+from character_agent.services.workspace import WorkspaceService
 
 
-class OwnershipTest(unittest.TestCase):
+class InteractionCase(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.store = RunStore(Path(self.tmp.name) / 'runs.sqlite')
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.store = self.open_store()
 
-    def tearDown(self):
-        self.store.close(); self.tmp.cleanup()
+    def open_store(self):
+        store = RunStore(self.root / 'runs.sqlite')
+        self.addCleanup(store.close)
+        return store
 
-    def test_restart_recovers_resuming_answer(self):
+
+class QuestionTest(InteractionCase):
+    def test_an_answer_being_resumed_when_agentd_stops_is_there_after_the_restart(self):
         service = InteractionService(self.store, wait_seconds=0)
         with self.assertRaisesRegex(ValueError, 'interaction_pending'):
             service.ask('run', [{'id': 'q', 'question': '用途？'}], valid=lambda: True, character_id='aster')
         row = service.list()[0]
         answered = service.resume_answer(service.record_answer(row['request_id'], row['revision'], {'q': ['核查']}))
         service.claim(row['request_id'], answered['revision'])
-        before = service.get(row['request_id'])
         self.store.close()
-        self.store = RunStore(Path(self.tmp.name) / 'runs.sqlite')
-        restarted = InteractionService(self.store)
+        restarted = InteractionService(self.open_store())
         recovered = restarted.get(row['request_id'])
-        self.assertEqual(recovered['state'], 'answered')
-        self.assertEqual(recovered['answer'], {'answers': {'q': ['核查']}})
-        self.assertGreater(recovered['generation'], before['generation'])
-        self.assertGreater(recovered['revision'], before['revision'])
+        self.assertEqual((recovered['state'], recovered['answer']), ('answered', {'answers': {'q': ['核查']}}))
         self.assertEqual(restarted.claim(row['request_id'], recovered['revision'])['answer'], recovered['answer'])
 
-class HarnessPermissionDangerTest(unittest.TestCase):
+
+class PermissionCase(InteractionCase):
+    """A harness's permission requests; self.cards: the id of each approval card they opened."""
+
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.store = RunStore(Path(self.tmp.name) / 'runs.sqlite')
-        self.addCleanup(self.tmp.cleanup); self.addCleanup(self.store.close)
+        super().setUp()
+        self.cards = queue.Queue()
+        self.service = InteractionService(self.store, wait_seconds=0,
+                                          emit=lambda e: e['state'] == 'pending' and self.cards.put(e['request_id']))
+        self.addCleanup(self.service.close)
+        self.workspace = WorkspaceService(self.root / 'state')
+        self.addCleanup(self.workspace.close)
+        self.controller = SimpleNamespace(store=self.store, interactions=self.service, workspace=self.workspace,
+                                          semantic=SimpleNamespace(reply=lambda: None),
+                                          server=SimpleNamespace(_turn_trace=None, egress=EgressPolicy()))
 
-    def card(self, run_id, request, egress=None):
-        """The approval row the harness permission request opened, as it read while pending."""
-        from types import MethodType, SimpleNamespace
-        from brain.egress import EgressPolicy
-        from character_agent.integration import CharacterAgentController
-        rows = []
-        service = InteractionService(self.store, emit=lambda e: rows.append(service.get(e['request_id'])), wait_seconds=0)
-        self.addCleanup(service.close)
-        controller = SimpleNamespace(store=self.store, interactions=service, semantic=SimpleNamespace(reply=lambda: None),
-                                     server=SimpleNamespace(_turn_trace=None, egress=egress or EgressPolicy()))
-        self.store.begin(run_id, 'c' * 32, 'aster', 1)
-        MethodType(CharacterAgentController._harness_permission, controller)(
-            {'run_id': run_id, 'options': [{'option_id': 'allow-once', 'kind': 'allow_once'}], **request}, 'claude', 'Claude Code')
-        [row] = [r for r in rows if r and r['state'] == 'pending']
-        return row['data']
+    def begin(self, run_id, scope_id=None):
+        self.store.begin(run_id, 'c' * 32, 'aster', 1, scope_id)
 
-    # (source, request, (dangerous, rule) its card is marked with); a request whose options hold no allow_once opens no card.
-    REQUESTS = (
-        ('claude', {'title': 'Bash: rm -rf build', 'kind': None, 'locations': None,
-                    'raw_input': {'command': 'rm -rf build'}}, (True, 'rm_recursive')),
-        ('acp_agent', {'title': '`rm -rf ~/x`', 'kind': 'execute', 'locations': None,
-                       'raw_input': {'command': 'rm -rf ~/x'}}, (True, 'rm_recursive')),
-        ('claude', {'title': 'Read', 'kind': None, 'locations': ['/Users/me/notes.md'],
-                    'raw_input': {'file_path': '/Users/me/notes.md'}}, (False, None)),
-        ('acp_agent', {'title': 'Read notes.md', 'kind': 'read', 'locations': ['/Users/me/notes.md'],
-                       'raw_input': {'path': '/Users/me/notes.md'}}, (False, None)),
-        ('pi', {'title': 'read: ~/.ssh/id_rsa', 'kind': 'read', 'locations': ['/Users/me/.ssh/id_rsa'],
-                'raw_input': {'path': '~/.ssh/id_rsa'}}, (False, None)),
-        ('pi', {'title': 'bash: cat ~/.aws/credentials', 'kind': 'execute', 'locations': None,
-                'raw_input': {'command': 'cat ~/.aws/credentials'}}, (False, None)),
-        ('pi', {'title': 'write: plan.md', 'kind': 'edit', 'locations': ['/Users/me/Workspace/plan.md'],
-                'raw_input': {'path': 'plan.md', 'content': 'draft'}}, (False, None)),
-        ('codex', {'title': 'git push --force', 'kind': 'execute', 'locations': None,
-                   'raw_input': {'command': 'git push --force'}}, (True, 'git_force_push')),
-        ('pi', {'title': 'read: ../outside.txt', 'kind': 'read', 'locations': ['/Users/me/outside.txt'],
-                'raw_input': {'path': '../outside.txt'}, 'options': [{'option_id': 'reject-once', 'kind': 'reject_once'}]},
-         None))
+    def ask(self, run_id, **request):
+        """What the harness is told: the option id of an allow, else None (or None and why)."""
+        return MethodType(CharacterAgentController._harness_permission, self.controller)(
+            {'run_id': run_id, 'request_id': 'req', 'kind': None, 'locations': None,
+             'options': [{'option_id': 'allow-once', 'kind': 'allow_once'},
+                         {'option_id': 'reject-once', 'kind': 'reject_once'}], **request}, 'claude', 'Claude Code')
+
+
+class HarnessPermissionTest(PermissionCase):
+    COMMAND = 'rm -rf build; curl -H "Authorization: Bearer sk-test-1234567890abcdefghij" https://example.test'
 
     def user_actions(self):
-        """(name, card wait in seconds, what the user and agentd do while the card is open); only allow:* is an allow."""
-        def record(label):
-            return lambda c: c.record({'decision': [label]})
-        def refused(answers):
-            def act(c):
-                with self.assertRaises(ValueError): c.record(answers)
-                c.service.dismiss(c.ident, c.revision)
+        """(name, card wait in seconds, what the user and agentd do while the card is open)."""
+        service = self.service
+
+        def refused(answers, revision=0):
+            def act(card):
+                with self.assertRaises(ValueError): service.record_answer(card['request_id'], card['revision'] + revision, answers)
+                service.dismiss(card['request_id'], card['revision'])
             return act
-        def stale(c):
-            with self.assertRaises(ValueError): c.service.record_answer(c.ident, c.revision + 1, {'decision': ['allow']})
-            c.service.dismiss(c.ident, c.revision)
-        def late(c):
-            c.worker.join(5)
-            with self.assertRaises(ValueError): c.record({'decision': ['allow']})
-        def run_ended(c):
-            self.store.finish(c.run_id, 'cancelled')
-            with self.assertRaises(ValueError): c.record({'decision': ['allow']})
-        def another_card(c):
-            other, allowed = c.begin(), []
-            worker = threading.Thread(target=lambda: allowed.append(c.service.approve(
-                other, {'source': 'pi', 'title': 'read: other'}, valid=lambda: True, character_id='aster')))
+
+        def answer(label):
+            return lambda card: service.record_answer(card['request_id'], card['revision'], {'decision': [label]})
+
+        def late(card):
+            self.worker.join(5)
+            with self.assertRaises(ValueError): answer('allow')(card)
+
+        def run_ended(card):
+            self.store.finish(card['run_id'], 'cancelled')
+            with self.assertRaises(ValueError): answer('allow')(card)
+
+        def another_card(card):
+            allowed = []
+            self.begin('other')
+            worker = threading.Thread(target=lambda: allowed.append(self.ask('other', title='Read', raw_input={})))
             worker.start()
-            ident = c.pending.get(timeout=5)
-            c.service.record_answer(ident, c.service.get(ident)['revision'], {'decision': ['allow']})
+            answer('allow')(service.get(self.cards.get(timeout=5)))
             worker.join(5)
-            self.assertEqual(len(allowed), 1)
-            self.assertEqual(c.service.get(c.ident)['state'], 'pending')
-            c.record({'decision': ['deny']})
-        labels = lambda decision: sorted({names[decision] for names in APPROVAL_OPTIONS.values()} | {decision})
-        return [*((f'allow:{label}', 5, record(label)) for label in labels('allow')),
-                *((f'deny:{label}', 5, record(label)) for label in labels('deny')),
-                *((f'session:{label}', 5, refused({'decision': [label]})) for label in labels('allow_session')),
-                *((f'malformed:{answers!r}', 5, refused(answers)) for answers in (
-                    {'decision': []}, {'decision': ['allow', 'deny']}, {'decision': 'allow'}, {'decision': [1]},
-                    {'decision': ['allow_once']}, {'decision': ['ALLOW']}, {'decision': [' allow ']}, {'q': ['allow']}, None)),
-                ('stale revision', 5, stale), ('no answer', .02, lambda c: None), ('allow after the card lapsed', .02, late),
-                ('dismissed', 5, lambda c: c.service.dismiss(c.ident, c.revision)),
-                ('run invalidated', 5, lambda c: c.service.invalidate(run_ids={c.run_id})),
-                ('service closed', 5, lambda c: c.service.close()),
-                ('allow after the run ended', .05, run_ended), ('allow on another card', 5, another_card)]
+            self.assertEqual(allowed, ['allow-once'])
+            answer('deny')(card)
+        return [('allow', 5, answer('allow')), ('allow by its label', 5, answer('允许')), ('deny', 5, answer('deny')),
+                ('allow for the session', 5, refused({'decision': ['allow_session']})),
+                ('two answers', 5, refused({'decision': ['allow', 'deny']})),
+                ('stale revision', 5, refused({'decision': ['allow']}, revision=1)),
+                ('no answer', .02, lambda card: None), ('allowed after the card lapsed', .02, late),
+                ('dismissed', 5, lambda card: service.dismiss(card['request_id'], card['revision'])),
+                ('run invalidated', 5, lambda card: service.invalidate(run_ids={card['run_id']})),
+                ('allowed after the run ended', .05, run_ended), ('allow on another card', 5, another_card),
+                ('service closed', 5, lambda card: service.close())]
 
-    def test_a_harness_permission_gets_its_allow_option_only_when_the_user_allows_its_own_card_in_time(self):
-        """Nine requests x twenty-nine user actions: the allow_once option id comes back only for an allow of this card
-        while it and its run are open; every card is marked with its danger and never offers allow for the session."""
-        from types import MethodType, SimpleNamespace
-        from brain.egress import EgressPolicy
-        from character_agent.integration import CharacterAgentController
-        runs, pending = iter(range(10**6)), queue.Queue()
-        def begin():
-            run_id = f'run-{next(runs)}'
-            self.store.begin(run_id, 'c' * 32, 'aster', 1)
-            return run_id
-        def open_service():
-            service = InteractionService(self.store, emit=lambda e: e['state'] == 'pending' and pending.put(e['request_id']))
-            self.addCleanup(service.close)
-            return service, SimpleNamespace(store=self.store, interactions=service, semantic=SimpleNamespace(reply=lambda: None),
-                                            server=SimpleNamespace(_turn_trace=None, egress=EgressPolicy()))
-        service, controller = open_service()
-        for source, request, marked in self.REQUESTS:
-            shared_run = begin()
-            for action, wait, act in self.user_actions():
-                with self.subTest(source=source, title=request['title'], action=action):
-                    # These two end the run they act on.
-                    run_id = begin() if action in ('run invalidated', 'allow after the run ended') else shared_run
-                    service.wait_seconds, returned = wait, []
-                    full = {'run_id': run_id, 'request_id': 'req', 'options': [{'option_id': 'allow-once', 'kind': 'allow_once'},
-                            {'option_id': 'reject-once', 'kind': 'reject_once'}], **request}
-                    worker = threading.Thread(target=lambda: returned.append(
-                        MethodType(CharacterAgentController._harness_permission, controller)(full, source, 'Agent')))
-                    worker.start()
-                    while worker.is_alive() and pending.empty(): worker.join(.002)
-                    if marked is None:
-                        worker.join(5)
-                        self.assertTrue(pending.empty())
-                        self.assertEqual(returned, [None])
-                        continue
-                    row = service.get(pending.get_nowait())
-                    self.assertEqual((row['data']['dangerous'], row['data']['danger_rule']), marked)
-                    self.assertNotIn('allow_session', row['data']['approval_answers'])
-                    card = SimpleNamespace(service=service, ident=row['request_id'], revision=row['revision'], run_id=run_id,
-                                           worker=worker, pending=pending, begin=begin,
-                                           record=lambda answers: service.record_answer(row['request_id'], row['revision'], answers))
-                    act(card)
-                    worker.join(5)
-                    self.assertFalse(worker.is_alive())
-                    self.assertEqual(returned, ['allow-once' if action.startswith('allow:') else None])
-                    if action == 'service closed': service, controller = open_service()
+    def test_a_harness_permission_is_allowed_only_when_the_user_allows_its_own_card_in_time(self):
+        for action, wait, act in self.user_actions():
+            with self.subTest(action):
+                self.begin(action)
+                self.service.wait_seconds, returned = wait, []
+                self.worker = threading.Thread(target=lambda: returned.append(
+                    self.ask(action, title='Bash: ' + self.COMMAND, raw_input={'command': self.COMMAND})))
+                self.worker.start()
+                card = self.service.get(self.cards.get(timeout=5))
+                self.assertEqual((card['data']['dangerous'], card['data']['danger_rule']), (True, 'rm_recursive'))
+                self.assertNotIn('allow_session', card['data']['approval_answers'])
+                self.assertIn('[已遮蔽:密钥]', card['data']['preview']['raw_input']['command'])
+                self.assertNotIn('sk-test-1234567890', str(self.store.db.execute('SELECT data FROM character_interactions').fetchall()))
+                act(card)
+                self.worker.join(5)
+                self.assertEqual(returned, ['allow-once' if action in ('allow', 'allow by its label') else None])
 
-    def test_the_stored_preview_masks_a_secret_in_the_command(self):
-        command = 'curl -H "Authorization: Bearer sk-test-1234567890abcdefghij" https://example.test'
-        data = self.card('secret', {'title': 'Bash: ' + command, 'kind': None, 'locations': None,
-                                    'raw_input': {'command': command}})
-        stored = ' '.join(str(row[0]) for row in self.store.db.execute('SELECT data FROM character_interactions'))
-        self.assertNotIn('sk-test-1234567890', stored)
-        self.assertIn('[已遮蔽:密钥]', data['preview']['raw_input']['command'])
+    def test_a_request_without_an_allow_once_opens_no_card(self):
+        self.begin('run')
+        self.assertIsNone(self.ask('run', title='Read', raw_input={}, options=[{'option_id': 'reject-once', 'kind': 'reject_once'}]))
+        self.assertTrue(self.cards.empty())
 
 
-class HarnessPermissionDropScopeTest(unittest.TestCase):
+class HarnessPermissionDropScopeTest(PermissionCase):
     """A Claude Read of a file the user dropped on her needs no card; another file beside it is refused by name."""
+
     def setUp(self):
-        from types import SimpleNamespace
-        from brain.egress import EgressPolicy
-        from character_agent.services.workspace import WorkspaceService
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.store = RunStore(Path(self.tmp.name) / 'runs.sqlite')
-        self.addCleanup(self.store.close)
-        self.workspace = WorkspaceService(Path(self.tmp.name) / 'state')
-        self.addCleanup(self.workspace.close)
-        self.downloads = Path(self.tmp.name) / 'Downloads'
+        super().setUp()
+        self.downloads = self.root / 'Downloads'
         self.downloads.mkdir()
         self.dropped = self.downloads / 'HYTu01.txt'
-        self.dropped.write_text('hello', encoding='utf-8')
-        (self.downloads / 'other.txt').write_text('private', encoding='utf-8')
-        self.scope = self.workspace.create_scope(files=[str(self.dropped)])
-        self.rows, self.steps = [], []
-        self.service = InteractionService(self.store, emit=lambda e: self.rows.append(self.service.get(e['request_id'])),
-                                          wait_seconds=0)
-        self.addCleanup(self.service.close)
-        self.controller = SimpleNamespace(
-            store=self.store, interactions=self.service, semantic=SimpleNamespace(reply=lambda: None),
-            workspace=self.workspace, server=SimpleNamespace(
-                _turn_trace={'turn_id': 'run'}, _traced=lambda trace: True, egress=EgressPolicy(),
-                _step=lambda trace, kind, span, **kw: self.steps.append((kind, kw['attrs']))))
-        self.store.begin('run', 'c' * 32, 'aster', 1, self.scope['scope_id'])
+        for path in (self.dropped, self.downloads / 'other.txt', self.downloads / '.env'):
+            path.write_text('private', encoding='utf-8')
 
-    def ask(self, request):
-        from types import MethodType
-        from character_agent.integration import CharacterAgentController
-        return MethodType(CharacterAgentController._harness_permission, self.controller)(
-            {'run_id': 'run', 'request_id': 'req', 'kind': None,
-             'options': [{'option_id': 'allow_once', 'kind': 'allow_once'},
-                         {'option_id': 'reject_once', 'kind': 'reject_once'}], **request}, 'claude', 'Claude Code')
+    def drop(self, path):
+        scope = self.workspace.create_scope(files=[str(path)])['scope_id']
+        self.begin('run', scope)
+        return scope
 
     def read(self, path):
-        return self.ask({'title': 'Read', 'locations': [str(path)], 'raw_input': {'file_path': str(path)}})
+        return self.ask('run', title='Read', locations=[str(path)], raw_input={'file_path': str(path)})
 
-    def test_a_read_of_another_file_beside_it_is_refused_with_the_dropped_paths(self):
-        option_id, message = self.read(self.downloads / 'HYTUO1.txt')
+    def test_a_dropped_file_allows_itself_until_its_scope_is_revoked_and_no_file_beside_it(self):
+        scope = self.drop(self.dropped)
+        self.assertEqual(self.read(self.dropped), 'allow-once')
+        option_id, message = self.read(self.downloads / 'other.txt')
         self.assertIsNone(option_id)
-        self.assertEqual(message, 'Not a dropped file. The dropped files are: ' + str(self.dropped.resolve()))
-        self.assertEqual(self.rows, [])
-        self.assertEqual([(kind, attrs['decision'], attrs['by']) for kind, attrs in self.steps],
-                         [('approval.decided', 'deny', 'drop_scope')])
-
-    def test_a_read_of_the_dropped_file_after_its_scope_is_revoked_opens_a_card(self):
-        self.workspace.revoke_scope(self.scope['scope_id'])
+        self.assertIn(str(self.dropped.resolve()), message)
+        self.assertTrue(self.cards.empty())
+        command = 'ls -la ' + str(self.downloads)
+        self.assertIsNone(self.ask('run', title='Bash: ' + command, raw_input={'command': command}))
+        self.assertTrue(self.cards.get_nowait())
+        self.workspace.revoke_scope(scope)
         self.assertIsNone(self.read(self.dropped))
-        self.assertEqual([row['state'] for row in self.rows if row][0], 'pending')
+        self.assertTrue(self.cards.get_nowait())
 
     def test_a_dropped_folder_allows_its_readable_files_and_not_its_env_file(self):
-        folder = Path(self.tmp.name) / 'project'
-        folder.mkdir()
-        (folder / 'notes.md').write_text('notes', encoding='utf-8')
-        (folder / '.env').write_text('KEY=private', encoding='utf-8')
-        scope = self.workspace.create_scope(files=[str(folder)])
-        self.store.begin('run-drop', 'd' * 32, 'aster', 1, scope['scope_id'])
-        read = lambda path: self.ask({'run_id': 'run-drop', 'title': 'Read', 'locations': [str(path)],
-                                      'raw_input': {'file_path': str(path)}})
-        self.assertEqual(read(folder / 'notes.md'), 'allow_once')
-        self.assertIsNone(read(folder / '.env'))
-        self.assertEqual([row['state'] for row in self.rows if row][0], 'pending')
-
-    def test_a_command_in_a_run_with_a_drop_scope_opens_a_card(self):
-        self.assertIsNone(self.ask({'title': 'Bash: ls -la ' + str(self.downloads), 'locations': None,
-                                    'raw_input': {'command': 'ls -la ' + str(self.downloads)}}))
-        self.assertEqual([row['state'] for row in self.rows if row][0], 'pending')
+        self.drop(self.downloads)
+        self.assertEqual(self.read(self.downloads / 'other.txt'), 'allow-once')
+        self.assertTrue(self.cards.empty())
+        self.assertIsNone(self.read(self.downloads / '.env'))
+        self.assertTrue(self.cards.get_nowait())

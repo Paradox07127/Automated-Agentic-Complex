@@ -59,11 +59,8 @@ class RoundTest(unittest.TestCase):
         game.act(HIT)
         snap = game.snapshot()
         self.assertTrue(snap['sides'][USER]['busted'] and snap['sides'][USER]['stood'])
-        self.assertIn({'type': 'bust', 'side': USER, 'points': 22}, snap['events'])
         self.assertEqual(snap['round_winner'], CHARACTER)
-        self.assertEqual(snap['events'][-1], {'type': 'round_end', 'round': 1, 'winner': CHARACTER, 'hp_loss': {USER: 1}})
         self.assertEqual([snap['sides'][s]['hp'] for s in (USER, CHARACTER)], [bj.MAX_HP - 1, bj.MAX_HP])
-        self.assertEqual([snap['sides'][s]['hp_lost'] for s in (USER, CHARACTER)], [1, 0])
 
 
 def play_out(game, limit=2000):

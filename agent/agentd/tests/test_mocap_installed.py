@@ -85,7 +85,3 @@ class ServerTest(unittest.TestCase):
         with patch("mocap.installed._free_port", lambda: impostor.server_port, create=True), self.server.running() as url:
             self.assertIsNotNone(url)
             self.assertNotIn("impostor", json.load(urllib.request.urlopen(url + "/v1/health", timeout=5)))
-
-
-if __name__ == "__main__":
-    unittest.main()

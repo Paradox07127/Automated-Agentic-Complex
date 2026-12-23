@@ -3,19 +3,15 @@ the evening report and knowledge_search."""
 import datetime
 from pathlib import Path
 import sys
-import tempfile
 import threading
-from types import SimpleNamespace as NS
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_agent.services.worklog import WorkLogService
-from infra.store import open_store
-from models.usage import UsageMeter
 from observation.blacklist import Blacklist
 from personal.worklog import WorkLog
 from support import deny_blacklist
-from test_worklog_l2 import Client, Observations, card, summary, unavailable
+import test_worklog_l2
+from test_worklog_l2 import Client, card, summary
 
 MIN = 60
 HOUR = 3600
@@ -30,24 +26,9 @@ def reply(headline="修 HostLink 断线，换了 agentd 端口", projects=None, 
             "open_loops": list(open_loops)}
 
 
-class WorkLogL3Test(unittest.TestCase):
+class WorkLogL3Test(test_worklog_l2.WorkLogCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.db = open_store(Path(self.tmp.name) / "agentd.sqlite")
-        self.addCleanup(self.db.close)
-        self.lock = threading.RLock()
-        self.now = T0
-        memory = NS(db=self.db, lock=self.lock, paused=lambda: False)
-        self.server = NS(memory=memory, character="aster", usage=UsageMeter(self.db, clock=lambda: self.now),
-                         models=None, attention=None, spatial=NS(stage=lambda: "normal"),
-                         screen_paused=lambda: False)
-        self.server.worklog = WorkLog(self.db, lambda: self.server.character, lock=self.lock, clock=lambda: self.now)
-        controller = NS(semantic=NS(run=lambda purpose, *args, **kwargs: getattr(getattr(self.service, "client" if purpose == "worklog_fast" else "deep", None), "run", unavailable)(purpose, *args, **kwargs), reply=lambda: "zh-Hans"), server=self.server, observations=Observations(self.db, self.lock),
-                        knowledge=lambda: NS(sanitize=lambda value, part="knowledge", observed=None: value))
-        self.service = WorkLogService(controller, clock=lambda: self.now)
-        self.service.client = Client([])
-        self.log = self.service.log
+        super().setUp()
         self.task = self.log.upsert_task(card("修 HostLink 断线"))
 
     def l1(self, key, start, title, status="ongoing", requires=("agent_sessions",), assigned=True):

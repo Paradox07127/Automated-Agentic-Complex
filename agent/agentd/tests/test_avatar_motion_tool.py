@@ -1,18 +1,13 @@
 """avatar_motion plays only a listed action the user left on."""
 import json
-from pathlib import Path
-import sys
 from types import SimpleNamespace
-import unittest
-from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from infra.secrets import MemorySecrets  # noqa: E402
-from infra.store import open_store  # noqa: E402
-from motion.performer import Performer  # noqa: E402
-from motion.settings import MotionSettings  # noqa: E402
-from traces.trace_store import TraceStore  # noqa: E402
-import test_character_agent_integration as integration  # noqa: E402
+import test_character_agent_integration as integration
+from infra.secrets import MemorySecrets
+from infra.store import open_store
+from motion.performer import Performer
+from motion.settings import MotionSettings
+from traces.trace_store import TraceStore
 
 ROWS = [
     {"id": "wave", "name": "Wave", "description": "waves her hand", "section": "talk", "tags": ["greet"], "clips": ["a"]},
@@ -44,25 +39,12 @@ class AvatarMotionToolTest(integration.IntegrationFixture):
         self.addCleanup(setattr, self.server.spatial, "chooser", self.server.spatial.chooser)
         self.server.spatial.chooser = SimpleNamespace(pack=SimpleNamespace(missing={"gone"}, seat_use=None, lengths={}),
                                                       switches={"wave": True, "nod": False, "gone": False})
-        for name in ("start", "gesture", "_work", "_perform", "request"):
-            guard = patch.object(Performer, name, side_effect=AssertionError(f"Performer.{name} was called"))
-            guard.start()
-            self.addCleanup(guard.stop)
-
-    def native(self, name, args, run_id="turn-motion"):
-        return self.controller._native(name, args, run_id=run_id, is_current=lambda: True)
-
-    def behaviors(self):
-        return [e for e in self.server.registry.intents if e.get("event") == "behavior"]
 
     def test_an_unlisted_or_switched_off_id_publishes_nothing(self):
         for action_id, reason in (("bow", "unknown_action"), ("dance", "unknown_action"), ("lost", "unknown_action"),
                                   ("gone", "unknown_action"), ("nod", "switched_off")):
             with self.subTest(action_id=action_id):
-                self.assertEqual(self.native("avatar_motion", {"action_id": action_id, "reason": "试试"}),
+                self.assertEqual(self.controller._native("avatar_motion", {"action_id": action_id, "reason": "试试"},
+                                                         run_id="turn-motion", is_current=lambda: True),
                                  {"accepted": False, "reason": reason})
-        self.assertEqual(self.behaviors(), [])
-
-
-if __name__ == "__main__":
-    unittest.main()
+        self.assertEqual([e for e in self.server.registry.intents if e.get("event") == "behavior"], [])

@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
+from sessions.logs import SessionLogs  # noqa: E402
 import test_server  # noqa: E402
 from test_registry import claude  # noqa: E402
 
@@ -41,7 +42,9 @@ class HiddenSessionReaders(test_server.FeedServerCase):
     def readers(self):
         from character_agent.services.dispatch_tool import DispatchTurn
         from observation.desktop_presence import _session_rows
-        text = {"/sessions": json.dumps(self.request("GET", "/sessions")[1]["sessions"]),
+        text = {"signal": json.dumps([s for s in self.server.registry.snapshot()["sessions"] if self.server._signals_allowed(s)]),
+                "day summary": json.dumps(self.server.day_session_summary(time.strftime("%Y-%m-%d"))),
+                "/sessions": json.dumps(self.request("GET", "/sessions")[1]["sessions"]),
                 "diagnostics": json.dumps(self.server.diag_state()["sessions"]["sessions"]),
                 "context": self.server.context("hi"),
                 "desktop presence": json.dumps(_session_rows(self.server, "en")[0])}
@@ -68,10 +71,23 @@ class HiddenSessionReaders(test_server.FeedServerCase):
             self.assertNotIn("garden", text, name); self.assertNotIn("orchard", text, name)
 
     def test_a_rule_that_names_one_session_s_folder_hides_it_from_every_reader_and_leaves_the_other(self):
-        self.watched().add("title_patterns", "gardenproj")
-        self.assertEqual(self.shown(), set())
-        self.assertIn("orchard", self.readers()["/sessions"])
-        self.assertIn("orchard", self.readers()["desktop presence"])
+        lists, titles = self.watched(), self.server.registry
+        self.server.session_logs = logs = SessionLogs(lambda *_: None, hides=self.server.title_hidden)
+        garden = ("claude", "gardensession")
+        for case, rule, hide, undo in (
+                ("its folder", "/x/garden", lambda: None, lambda: None),
+                ("its project", "^gardenproj$", lambda: None, lambda: None),
+                ("the name /rename gave it", "bank", lambda: logs._titles.update({garden: "bank stuff"}), logs._titles.clear),
+                ("its kept title", "bank", lambda: titles.set_title(garden, "my bank"), lambda: None),
+                ("hidden by the session logs", None, lambda: logs.hide(*garden), logs._hidden.clear)):
+            with self.subTest(case):
+                hide()
+                if rule: lists.add("title_patterns", rule)
+                for name, text in self.readers().items():
+                    self.assertNotIn("garden", text, name)
+                    self.assertIn("orchard", text, name)
+                if rule: lists.remove("title_patterns", rule)
+                undo()
 
     def test_a_hidden_session_that_has_the_focus_or_has_ended_is_named_by_no_reader(self):
         self.watched().add("title_patterns", "gardenproj")

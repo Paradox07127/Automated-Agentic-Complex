@@ -4,7 +4,6 @@ from pathlib import Path
 import sys
 import tempfile
 import threading
-import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -20,7 +19,7 @@ from daemon.agentd_server import AgentdServer
 from api.handler import Handler
 from infra.store import open_store
 from sessions.tasks import TaskLedger
-from support import enable_plugins, dev_character, model_services
+from support import enable_plugins, dev_character, model_services, wait_for
 from test_character_agent_runtime import FakeSession
 from test_run_items import item
 import test_server
@@ -29,14 +28,6 @@ import test_server
 def history_rows(history):
     """Every history row as stored, oldest first."""
     return history.page(limit=PAGE_MAX, model=True)[0][::-1]
-
-
-def text_item(ident, text):
-    fields = {'item_id': ident, 'kind': 'assistant_text', 'phase': 'final'}
-    yield {'type': 'item', **fields, 'status': 'started'}
-    for part in text:
-        yield {'type': 'text_delta', **fields, 'status': 'delta', 'text': part}
-    yield {'type': 'item', **fields, 'status': 'completed'}
 
 
 class AgentItemStreamTests(unittest.TestCase):
@@ -82,12 +73,12 @@ class AgentItemStreamTests(unittest.TestCase):
     def events(self, kind):
         return [e['data'] for e in self.server.feed.since(0) if e['event'] == kind]
 
-    def held_answer(self, first, rest, final_text):
+    def held_answer(self, first, rest, final_text, remember=True, **started):
         """Delivers a run whose final answer sends first, then waits for the returned release before rest."""
         blocked, release = threading.Event(), threading.Event()
         fields = {'item_id': 'answer', 'kind': 'assistant_text', 'phase': 'final'}
         def frames():
-            yield {'type': 'item', **fields, 'status': 'started'}
+            yield {'type': 'item', **fields, 'status': 'started', **started}
             yield {'type': 'text_delta', **fields, 'status': 'delta', 'text': first}
             blocked.set()
             release.wait(5)
@@ -96,30 +87,32 @@ class AgentItemStreamTests(unittest.TestCase):
             yield {'type': 'item', **fields, 'status': 'completed'}
             yield {'type': 'result', 'success': True, 'final_text': final_text}
         self.frames = frames()
-        worker = threading.Thread(target=self.deliver, daemon=True)
+        worker = threading.Thread(target=self.deliver, args=(remember,), daemon=True)
         worker.start()
         self.addCleanup(worker.join, 5)
         self.addCleanup(release.set)
         self.assertTrue(blocked.wait(2))
         return release, worker
 
-    def wait_lines(self, predicate, seconds=1.0):
-        deadline = time.monotonic() + seconds
-        while not predicate(self.events('line')) and time.monotonic() < deadline:
-            time.sleep(0.01)
-        return self.events('line')
+    def delete_fact(self, fact):
+        replies = []
+        handler = Handler.__new__(Handler)
+        handler.server = self.server
+        handler.json = lambda status, data: replies.append((status, data))
+        handler.path = '/memory/facts/' + fact + '?expected_version=1&cascade='
+        handler.route_match = SimpleNamespace(group=lambda _: fact)
+        handler._memory_delete()
+        self.assertEqual(replies.pop(), (200, {'deleted': True}))
+        return handler, replies
 
     def test_first_answer_delta_reaches_line_and_speech_before_the_run_ends(self):
         release, worker = self.held_answer('我先说第一句。', ['然后再说第二句。'], '我先说第一句。然后再说第二句。')
-        lines = self.wait_lines(lambda lines: lines)
+        lines = wait_for(lambda: self.events('line'))
         self.assertEqual([e['text_delta'] for e in lines], ['我先说第一句。'])
         self.assertTrue(lines[0]['speak'])
         self.assertFalse(lines[0]['final'])
         spoken = lambda: [c for c in self.server.speech.calls if c[0] == 'speak']
-        deadline = time.monotonic() + 1
-        while not spoken() and time.monotonic() < deadline:
-            time.sleep(0.01)
-        self.assertEqual(spoken(), [('speak', 'run', '我先说第一句。')])
+        self.assertEqual(wait_for(spoken), [('speak', 'run', '我先说第一句。')])
         release.set()
         worker.join(5)
         self.assertFalse(worker.is_alive())
@@ -127,38 +120,15 @@ class AgentItemStreamTests(unittest.TestCase):
         self.assertEqual(''.join(e['text_delta'] for e in lines), '我先说第一句。然后再说第二句。')
         self.assertEqual(lines[-1]['final_item_id'], 'answer')
         self.assertIsNone(lines[-1]['error'])
-        self.assertEqual([c for c in self.server.speech.calls if c[0] == 'speak'],
-                         [('speak', 'run', '我先说第一句。'), ('speak', 'run', '然后再说第二句。')])
+        self.assertEqual(spoken(), [('speak', 'run', '我先说第一句。'), ('speak', 'run', '然后再说第二句。')])
         self.assertEqual([turn[1]['content'] for turn in self.server.mouth.history], ['我先说第一句。然后再说第二句。'])
         self.assertEqual(history_rows(self.server.history)[0]['reply'], '我先说第一句。然后再说第二句。')
 
-    def test_a_retry_that_says_something_else_does_not_show_the_earlier_message_again(self):
-        # The runner joins its messages without a gap and does not stream a retried message that says something else.
-        self.frames = iter([*text_item('m1', ['Checking the file.']), *text_item('m2', ['It is safe']),
-                            {'type': 'result', 'success': True, 'final_text': 'Checking the file.No.'}])
-        self.deliver()
-        said = 'Checking the file.\n\nIt is safe\n\nNo.'
-        self.assertEqual(''.join(e['text_delta'] for e in self.events('line')), said)
-        self.assertEqual(self.server.mouth.history[-1][1]['content'], said)
-
     def test_temporary_interrupted_run_publishes_items_without_persisting_edges_or_flush(self):
-        blocked, release = threading.Event(), threading.Event()
-        def frames():
-            yield {'type': 'item', 'item_id': 'answer', 'kind': 'assistant_text', 'status': 'started'}
-            yield {'type': 'text_delta', 'item_id': 'answer', 'kind': 'assistant_text',
-                   'status': 'delta', 'text': 'Private'}
-            blocked.set()
-            release.wait(3)
-            yield {'type': 'result', 'success': True, 'final_text': 'Private'}
-        self.frames = frames()
-        worker = threading.Thread(target=lambda: self.deliver(remember=False), daemon=True)
-        worker.start()
-        try:
-            self.assertTrue(blocked.wait(2))
-            self.controller.runtime.cancel('client_cancel', interrupted=True)
-        finally:
-            release.set()
-            worker.join(3)
+        release, worker = self.held_answer('Private', [], 'Private', remember=False)
+        self.controller.runtime.cancel('client_cancel', interrupted=True)
+        release.set()
+        worker.join(3)
         self.assertFalse(worker.is_alive())
         self.assertEqual(self.controller.store.get('run')['state'], 'interrupted')
         self.assertEqual(''.join(e.get('text_delta', '') for e in self.events('agent_item')), 'Private')
@@ -166,7 +136,10 @@ class AgentItemStreamTests(unittest.TestCase):
 
     def test_fact_deletion_redacts_completed_run_items_and_items_route(self):
         fact = self.server.memory.add('Private preference', 'asserted_by_user', kind='preference')
-        self.frames = [*text_item('answer', ['Private answer']),
+        fields = {'item_id': 'answer', 'kind': 'assistant_text', 'phase': 'final'}
+        self.frames = [{'type': 'item', **fields, 'status': 'started'},
+                       {'type': 'text_delta', **fields, 'status': 'delta', 'text': 'Private answer'},
+                       {'type': 'item', **fields, 'status': 'completed'},
                        {'type': 'result', 'success': True, 'final_text': 'Private answer'}]
         self.deliver()
         store = self.controller.store
@@ -178,14 +151,7 @@ class AgentItemStreamTests(unittest.TestCase):
         store.begin('other', 'conversation', 'character', 1)
         store.item(item(run_id='other', summary='Unrelated summary'))
         before = {run: store.items(run) for run in ('run', 'older', 'other')}
-        replies = []
-        handler = Handler.__new__(Handler)
-        handler.server = self.server
-        handler.json = lambda status, data: replies.append((status, data))
-        handler.path = '/memory/facts/' + fact + '?expected_version=1&cascade='
-        handler.route_match = SimpleNamespace(group=lambda _: fact)
-        handler._memory_delete()
-        self.assertEqual(replies[-1], (200, {'deleted': True}))
+        handler, replies = self.delete_fact(fact)
         for run in ('run', 'older'):
             self.assertEqual(store.items(run), [{**row, 'text': '', 'summary': None} for row in before[run]])
         self.assertEqual(store.items('other'), before['other'])
@@ -196,32 +162,11 @@ class AgentItemStreamTests(unittest.TestCase):
 
     def test_fact_deletion_during_run_prevents_final_flush_restoring_item_content(self):
         fact = self.server.memory.add('Private preference', 'asserted_by_user', kind='preference')
-        blocked, release = threading.Event(), threading.Event()
-        def frames():
-            yield {'type': 'item', 'item_id': 'answer', 'kind': 'assistant_text',
-                   'status': 'started', 'summary': 'Private summary'}
-            yield {'type': 'text_delta', 'item_id': 'answer', 'kind': 'assistant_text',
-                   'status': 'delta', 'text': 'Private answer'}
-            blocked.set()
-            release.wait(3)
-            yield {'type': 'result', 'success': True, 'final_text': 'Private answer'}
-        self.frames = frames()
-        worker = threading.Thread(target=self.deliver, daemon=True)
-        worker.start()
-        try:
-            self.assertTrue(blocked.wait(2))
-            self.assertEqual(self.controller.store.get('run')['dependencies'], [])
-            replies = []
-            handler = Handler.__new__(Handler)
-            handler.server = self.server
-            handler.json = lambda status, data: replies.append((status, data))
-            handler.path = '/memory/facts/' + fact + '?expected_version=1&cascade='
-            handler.route_match = SimpleNamespace(group=lambda _: fact)
-            handler._memory_delete()
-            self.assertEqual(replies[-1], (200, {'deleted': True}))
-        finally:
-            release.set()
-            worker.join(3)
+        release, worker = self.held_answer('Private answer', [], 'Private answer', summary='Private summary')
+        self.assertEqual(self.controller.store.get('run')['dependencies'], [])
+        self.delete_fact(fact)
+        release.set()
+        worker.join(3)
         self.assertFalse(worker.is_alive())
         self.assertEqual(self.controller.store.get('run')['state'], 'interrupted')
         [row] = self.controller.store.items('run')

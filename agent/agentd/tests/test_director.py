@@ -229,7 +229,3 @@ class AskedRiseTest(DirectedCase):
         self.assertNotIn("asked", sent)
         self.assertEqual(self.heard, [("running", None)])
         self.assertValid()
-
-
-if __name__ == "__main__":
-    unittest.main()

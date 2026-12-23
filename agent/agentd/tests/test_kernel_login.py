@@ -1,14 +1,12 @@
 """In-app kernel sign-in against fake codex and claude executables."""
 import json
 from pathlib import Path
-import sys
 import tempfile
 import time
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from support import program, until
 from character_agent.services.kernel_login import KernelLogin
-from support import program
 
 
 # One script plays both CLIs. `mode` beside it: ok or hang. "signed" in the profile directory is the login.
@@ -75,10 +73,7 @@ class KernelLoginTest(unittest.TestCase):
         return [json.loads(line) for line in (self.bin / "calls").read_text(encoding="utf-8").splitlines()]
 
     def finished(self):
-        deadline = time.monotonic() + 15
-        while self.login.public()["pending"] is not None:
-            self.assertLess(time.monotonic(), deadline, "sign-in did not finish")
-            time.sleep(0.05)
+        until(self, lambda: self.login.public()["pending"] is None, 15, "sign-in did not finish")
         return self.login.public()
 
     def test_codex_signs_in_to_the_apps_own_keyring_profile_and_shows_the_account(self):
@@ -113,7 +108,3 @@ class KernelLoginTest(unittest.TestCase):
         self.login.cancel()
         self.assertIsNone(self.finished()["error"])
         self.assertLess(time.monotonic() - started, 10)
-
-
-if __name__ == "__main__":
-    unittest.main()

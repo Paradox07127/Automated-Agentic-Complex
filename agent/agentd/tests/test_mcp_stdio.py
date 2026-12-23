@@ -38,7 +38,3 @@ class ServeStdioTest(unittest.TestCase):
                                    {"jsonrpc": "2.0", "id": 4, "error": {"code": -32602, "message": "bad arguments"}},
                                    {"jsonrpc": "2.0", "id": 5, "error": {"code": -32603, "message": "Internal error"}}])
         self.assertIn("handler bug", logs.output[0])
-
-
-if __name__ == "__main__":
-    unittest.main()

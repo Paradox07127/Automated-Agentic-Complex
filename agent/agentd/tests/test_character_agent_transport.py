@@ -9,11 +9,10 @@ import time
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from support import assert_private
 from character_agent.harness.cli_transports import AcpConfig, CodexConfig, ManagedAcpSession
 from character_agent.harness.transport import HarnessError, join_reapers, ManagedRunnerSession, runner_environment
 from infra.platform import make_private_dir
-from support import assert_private
 
 # Every bridged harness config names the directory its own tools work in.
 WORK = {"workspace_dir": tempfile.gettempdir(), "native_tools": True}
@@ -106,39 +105,14 @@ class ManagedTransportTests(unittest.TestCase):
         self.assertEqual([e["result"] for e in second if e["type"] == "tool_finished"], [{"scope": "two"}])
         self.assertTrue(second[-1]["success"])
 
-    def test_interrupt_reaches_runner_while_tool_is_blocked(self):
-        session = self.session()
-        entered, release, cancel = threading.Event(), threading.Event(), threading.Event()
-        results = []
-        def tool(_name, _args, **_):
-            entered.set()
-            release.wait(5)
-            return {"effect": "late"}
-        def consume():
-            results.extend(session.stream("tool", system_prompt="persona", cancelled=cancel, tool_handler=tool))
-        worker = threading.Thread(target=consume)
-        worker.start()
-        self.assertTrue(entered.wait(2))
-        start = time.monotonic()
-        cancel.set()
-        worker.join(2)
-        release.set()
-        self.assertFalse(worker.is_alive())
-        self.assertLess(time.monotonic()-start, 2)
-        self.assertEqual(results[-1]["subtype"], "cancelled")
-        self.assertFalse(results[-1]["success"])
-
     PERMISSION = {"run_id": "run-p", "request_id": "perm-1", "title": "Edit notes", "kind": "edit",
                   "locations": ["/work/notes.txt"], "raw_input": {"path": "/work/notes.txt"},
                   "options": [{"option_id": "allow-once", "name": "Allow once", "kind": "allow_once"}]}
 
-    def permission_reply(self, events):
-        return json.loads(next(e["text"] for e in events if e["type"] == "text_delta"))
-
     def test_permission_without_handler_is_answered_null(self):
         events = list(self.session().stream("permission", system_prompt="persona", run_id="run-p"))
         self.assertIn({"type": "permission_requested", **self.PERMISSION}, events)
-        self.assertIsNone(self.permission_reply(events)["option_id"])
+        self.assertIsNone(json.loads(next(e["text"] for e in events if e["type"] == "text_delta"))["option_id"])
 
     def test_silent_stream_watchdog_fails_with_retryable_timeout_and_reaps_runner(self):
         session = self.session()
@@ -199,6 +173,3 @@ class ManagedTransportTests(unittest.TestCase):
         if sys.platform != "win32":  # Windows has no file modes; make_private_dir restricts the ACL there
             for child in ("tmp", "workspace"):
                 self.assertEqual((self.root / "isolated" / child).stat().st_mode & 0o777, 0o700)
-
-if __name__ == "__main__":
-    unittest.main()

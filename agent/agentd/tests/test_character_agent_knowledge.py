@@ -2,11 +2,10 @@
 import datetime
 import json
 from pathlib import Path
-import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from support import add_episode
 
 from brain.egress import EgressPolicy
 from character_agent.services.knowledge import KnowledgeService
@@ -15,7 +14,6 @@ from personal.episodes import Episodes
 from personal.history import History
 from personal.memory import Memory
 from infra.store import open_store
-from support import add_episode
 
 
 class KnowledgeTests(unittest.TestCase):
@@ -170,6 +168,3 @@ class KnowledgeTests(unittest.TestCase):
         result = service.call("knowledge_search", {})
         self.assertEqual([r["id"] for r in result["items"]], [allowed])
         self.assertEqual(service.call("knowledge_read", {"source": "memory", "id": hidden})["error"]["code"], "source_unavailable")
-
-if __name__ == "__main__":
-    unittest.main()

@@ -109,7 +109,3 @@ class PrivatePathAliasTests(unittest.TestCase):
                 self.assertFalse(workspace._is_env_file(PurePosixPath(path)))
         self.assertTrue(workspace._is_env_file(PurePosixPath("/repo/.env")))
         self.assertTrue(danger.secret_path("/Users/me/.ssh/config"))
-
-
-if __name__ == "__main__":
-    unittest.main()

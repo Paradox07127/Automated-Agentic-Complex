@@ -1,107 +1,60 @@
 """GET /characters/<id>/motion-groups on the demo pack with hand-made clips."""
-import io
 import json
 from pathlib import Path
 import shutil
-import sys
 import tempfile
 import unittest
-from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from api.handler import Handler  # noqa: E402
-from daemon.agentd_server import AgentdServer  # noqa: E402
+import support
 from motion.chooser import MotionChooser  # noqa: E402
-import support  # noqa: E402
-from test_c6_fixtures import schema  # noqa: E402
 from infra.schema import problems  # noqa: E402
+from test_c6_fixtures import schema  # noqa: E402
+import test_spatial  # noqa: E402
 
-PACK = Path(__file__).resolve().parent / "fixtures" / "motion-chooser" / "demo"
-# name -> (length, loop, stance start, stance end, next, the graph group)
-ADDED = {
-    "hero_battle_stance": (2.0, True, "stand", "stand", None, "unwired"),  # an exclusion rule
-    "hero_dialog_single_bow": (2.0, False, "stand", "stand", None, "unwired"),  # a token rule
-    "hero_dialog_single_kneel": (2.0, False, "stand", "floor", None, "unwired"),  # a token rule, no return
-    "hero_dialog_single_sitnod": (2.0, False, "sit", "sit", None, "unwired"),  # a token rule, to the sit tier
-    "sway_loop": (3.0, True, "stand", "stand", None, "unwired"),  # a loop in the idle stance
-    "blink": (1.0, False, "stand", "stand", None, "unwired"),  # a short standing one-shot
-    "pose_start": (1.0, False, "stand", "stand", "pose_hold", "unwired"),  # a start/loop/end chain
-    "pose_hold": (2.0, True, "stand", "stand", "pose_end", "unwired"),
-    "pose_end": (1.0, False, "stand", "stand", None, "unwired"),
-    "long_kneel": (6.0, False, "stand", "stand", None, "unwired"),  # no rule
-    "hero_surprise": (6.0, False, "stand", "stand", None, "unwired"),  # a meaning word, reaction keys
-    "hero_sit_think": (3.0, True, "sit", "sit", None, "unwired"),  # meaning words on a seated clip
-    "hero_battle_wave": (2.0, False, "stand", "stand", None, "unwired"),  # a meaning word an exclusion rule beats
+HOLD = {"interruptible": True}
+ADDED = {  # test_motion_chooser.add_clips' rows, one for each kind of group the route answers
+    "hero_battle_stance": (2.0, True, "stand", "stand", HOLD),  # an exclusion rule
+    "hero_dialog_single_kneel": (2.0, False, "stand", "floor", HOLD),  # a token rule, no return
+    "hero_dialog_single_sitnod": (2.0, False, "sit", "sit", HOLD),  # a token rule, to the sit tier
+    "sway_loop": (3.0, True, "stand", "stand", HOLD),  # a loop in the idle stance
+    "blink": (1.0, False, "stand", "stand", HOLD),  # a short standing one-shot
+    "pose_start": (1.0, False, "stand", "stand", {**HOLD, "next": "pose_hold"}),  # a start/loop/end chain
+    "pose_hold": (2.0, True, "stand", "stand", {**HOLD, "next": "pose_end", "hold_seconds": 2.0}),
+    "pose_end": (1.0, False, "stand", "stand", HOLD),
+    "long_kneel": (6.0, False, "stand", "stand", HOLD),  # no rule
+    "hero_surprise": (6.0, False, "stand", "stand", HOLD),  # a meaning word, reaction keys
+    "hero_battle_wave": (2.0, False, "stand", "stand", HOLD),  # a meaning word an exclusion rule beats
 }
-DEMO_GROUPS = {"base_loop": "base", "relax_loop": "base", "to_relax": "base", "point": "speech", "sit_enter": "seat",
-               "sit_loop": "seat", "think_loop": "session.thinking", "pat_react": "click", "look_left": "click",
-               "tap": "click", "wave": "click", "cheer": "session.done"}
 
 
 def groups_pack(root):
-    """The demo pack in root as `hero`, with the ADDED clips, a sit idle tier of sit_loop and a hand-made motion graph."""
+    """The demo pack in root as `hero`, with the ADDED clips, a sit idle tier of sit_loop and a motion graph they are
+    not wired in."""
     pack = Path(root) / "hero"
-    shutil.copytree(PACK, pack)
-
-    def edit(name, change):
-        path = pack / name
-        doc = json.loads(path.read_text(encoding="utf-8"))
-        change(doc)
-        path.write_text(json.dumps(doc), encoding="utf-8")
-
-    def motion_map(m):
-        for name, (_, _, _, _, nxt, _) in ADDED.items():
-            m["clips"][name] = {"interruptible": True, **({"next": nxt} if nxt else {})}
-        m["clips"]["pose_hold"]["hold_seconds"] = 2.0
-        m["idle_tiers"].append({"after_s": [5, 10], "stance": "sit", "pool": [{"clip": "sit_loop"}]})
-    edit("actor/manifest.json", lambda d: d["clips"].extend(
-        {"name": n, "length": r[0], "loop": r[1]} for n, r in ADDED.items()))
-    edit("animation/palette-contract.json", lambda d: d["clips"].extend(
-        {"name": n, "loop": r[1]} for n, r in ADDED.items()))
-    edit("animation/intent-motion-map.json", motion_map)
-    edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
-        {n: {"stance_start": r[2], "stance_end": r[3]} for n, r in ADDED.items()}))
-    edit("presentation.json", lambda d: d.update(id="hero"))
-    manifest = json.loads((pack / "actor" / "manifest.json").read_text(encoding="utf-8"))["clips"]
-    groups = dict(DEMO_GROUPS, **{n: r[5] for n, r in ADDED.items()})
-    members = {"relax_loop", "pose_hold", "pose_end"}
-    graph = {"schema": "endfield-motion-graph/v1", "character": "hero", "edges": [],
-             "clips": [{"name": c["name"], "group": groups.get(c["name"], "idle"), "loop": c["loop"],
-                        "length_s": c["length"]} for c in manifest],
-             "chains": {c["name"]: [{"clip": c["name"]}] for c in manifest if c["name"] not in members}}
-    (pack / "animation" / "motion-graph.json").write_text(json.dumps(graph), encoding="utf-8")
+    shutil.copytree(test_spatial.PACK, pack)
+    test_spatial.add_clips(pack, ADDED)
+    test_spatial.edit(pack, "presentation.json", lambda d: d.update(id="hero"))
+    test_spatial.edit(pack, "animation/intent-motion-map.json", lambda m: m["idle_tiers"].append(
+        {"after_s": [5, 10], "stance": "sit", "pool": [{"clip": "sit_loop"}]}))
+    clips = json.loads((pack / "actor/manifest.json").read_text(encoding="utf-8"))["clips"]
+    (pack / "animation/motion-graph.json").write_text(json.dumps({
+        "schema": "endfield-motion-graph/v1", "character": "hero", "edges": [],
+        "clips": [{"name": c["name"], "group": "unwired" if c["name"] in ADDED else "idle", "loop": c["loop"],
+                   "length_s": c["length"]} for c in clips],
+        "chains": {c["name"]: [{"clip": c["name"]}] for c in clips if c["name"] not in ("relax_loop", "pose_hold", "pose_end")}}),
+        encoding="utf-8")
     return pack
 
 
-class MotionGroupsRouteTest(unittest.TestCase):
-    def setUp(self):
+class MotionGroupsRouteTest(test_spatial.ServerCase):
+    def test_the_body_fits_the_c6_schema(self):
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root)
-        pack = groups_pack(root)
-        with mock.patch.object(AgentdServer, "server_bind"), mock.patch.object(AgentdServer, "server_activate"):
-            self.server = AgentdServer(("127.0.0.1", 48810), "hook-token", support.UI, events_token="events-token")
-        self.addCleanup(self.server.server_close)
-        self.server.server_port = 48810
         self.server.character = "hero"
-        self.server.spatial.use_motion(MotionChooser(pack))
-
-    def request(self, path, token=support.UI):
-        auth = "" if token is None else f"Authorization: Bearer {token}\r\n"
-        handler = Handler.__new__(Handler)
-        handler.server = self.server
-        handler.rfile = io.BytesIO(f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:48810\r\n{auth}\r\n".encode())
-        handler.wfile = io.BytesIO()
-        handler.handle_one_request()
-        headers, body = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
-        return int(headers.split()[1]), json.loads(body)
-
-    def test_the_body_fits_the_c6_schema_and_only_the_ui_token_reads_it(self):
-        body = self.request("/characters/hero/motion-groups")[1]
-        self.assertEqual(list(problems(schema("motion-groups.json"), body)), [])
-        for token in (None, "events-token", "hook-token"):
-            self.assertEqual(self.request("/characters/hero/motion-groups", token), (401, {"error": "unauthorized"}), token)
+        self.server.spatial.use_motion(MotionChooser(groups_pack(root)))
+        status, body = self.request("GET", "/characters/hero/motion-groups")
+        self.assertEqual((status, list(problems(schema("motion-groups.json"), body))), (200, []))
+        self.assertLessEqual(set(ADDED), set(json.dumps(body).split('"')))
 
 
 if __name__ == "__main__":

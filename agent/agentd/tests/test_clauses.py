@@ -7,46 +7,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from voice.clauses import ClauseSplitter  # noqa: E402
 
 
-def whole(text, language="zh"):
-    splitter = ClauseSplitter(language)
-    return splitter.feed(text) + splitter.close()
-
-
-def char_by_char(text, language="zh"):
-    splitter = ClauseSplitter(language)
-    out = []
-    for char in text:
-        out += splitter.feed(char)
-    return out + splitter.close()
-
-
-def in_pieces(text, language="zh", size=7):
-    splitter = ClauseSplitter(language)
-    out = []
-    for start in range(0, len(text), size):
-        out += splitter.feed(text[start:start + size])
-    return out + splitter.close()
-
-
-class ClauseSplitterTest(unittest.TestCase):
-    def test_a_grouped_number_or_a_time_stays_in_one_clause(self):
-        for split in (whole, char_by_char):
-            with self.subTest(split.__name__):
-                self.assertEqual(split("目前一共有1,024个测试通过。"), ["目前一共有1,024个测试通过。"])
-                self.assertEqual(split("我们约在下午3:30见面吧。"), ["我们约在下午3:30见面吧。"])
-                self.assertEqual(split("一共有三个测试, 然后再说。"), ["一共有三个测试, ", "然后再说。"])
-
-
 def every_cut(test, text, expected):
     """The clauses of `text` are `expected` however the stream cuts it."""
-    test.assertEqual(whole(text), expected)
-    test.assertEqual(char_by_char(text), expected)
-    for size in range(2, 9):
+    for size in (*range(1, 9), len(text)):
         with test.subTest(size=size):
-            test.assertEqual(in_pieces(text, size=size), expected)
+            splitter = ClauseSplitter("zh")
+            clauses = [clause for start in range(0, len(text), size) for clause in splitter.feed(text[start:start + size])]
+            test.assertEqual(clauses + splitter.close(), expected)
 
 
-class MarkdownIsNotSpokenTest(unittest.TestCase):
+class ClauseTest(unittest.TestCase):
+    def test_a_grouped_number_or_a_time_stays_in_one_clause(self):
+        every_cut(self, "目前一共有1,024个测试通过。", ["目前一共有1,024个测试通过。"])
+        every_cut(self, "我们约在下午3:30见面吧。", ["我们约在下午3:30见面吧。"])
+        every_cut(self, "一共有三个测试, 然后再说。", ["一共有三个测试, ", "然后再说。"])
+
     def test_a_code_fence_is_not_spoken_and_does_not_count_to_the_limit(self):
         code = "```python\n" + "total = add(1, 2);\n" * 30 + "```"
         every_cut(self, "我们先看这段代码：" + code + "\n这样就行了。",

@@ -1,4 +1,5 @@
 """The user's imported dances and chain edits through motion_tool; motion_fixture builds the motion package other tests import into."""
+import contextlib
 import importlib.util
 import io
 import json
@@ -7,6 +8,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import wave
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -95,6 +97,34 @@ class MotionToolTests(unittest.TestCase):
         return library, lambda command, *args, character="fixture": self.success(tool_command(
             "motion_tool.py", command, "--library", library.root, "--character", character, *args))
 
+    def main(self, library, command, *args, character="fixture"):
+        """(exit code, stderr) of motion_tool run in this process, where a test can patch it; the package's graph is empty."""
+        import motion_tool
+        argv = ["motion_tool.py", command, "--library", library.root, "--character", character, *args]
+        with self.no_graph(), mock.patch.object(sys, "argv", [str(arg) for arg in argv]), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as errors:
+            return motion_tool.main(), errors.getvalue()
+
+    def no_graph(self):
+        import motion_tool
+        return mock.patch.object(motion_tool.motion_import(".chain_edit"), "pack_graph", lambda *a, **k: dict(chains={}))
+
+    def proposal(self, library, *edits):
+        """A proposal file of chain edits to fixture's package as it is now."""
+        path = self.root / "proposal.json"
+        path.write_text(json.dumps(dict(schema="endfield-motion-chain-proposal/v1", character="fixture",
+                                        package_key=library.package("fixture").key_text, edits=edits)), encoding="utf-8")
+        return path
+
+    def newer(self, **options):
+        """The package file of fixture's version 9.0.0."""
+        from support import pack
+        newer = self.root / "newer"
+        motion_fixture(newer, **options)
+        definition = json.loads((newer / "character.json").read_bytes())
+        (newer / "character.json").write_text(json.dumps(dict(definition, version="9.0.0")), encoding="utf-8")
+        return pack(newer)
+
     @needs_numpy
     def test_a_bvh_with_the_name_of_a_vmd_keeps_the_vmds_music_through_its_import_and_removal(self):
         import motion_tool
@@ -115,14 +145,11 @@ class MotionToolTests(unittest.TestCase):
 
     @needs_numpy
     def test_a_motion_change_built_before_another_publish_is_refused_and_the_other_overlay_stays(self):
-        import contextlib
-        from unittest import mock
         from character_library import write_json
         import motion_tool
         library, motion = self.installed(others=["second"])
         first = motion("import", "--source", self.vmd())["action"]["id"]
         pipeline, edit, chain_edit = (motion_tool.motion_import(suffix) for suffix in (".pipeline", ".edit", ".chain_edit"))
-        proposal = self.root / "proposal.json"
         def racing(module, name, character, n):
             """module.name, after which another tool publishes character's overlay with a file of its own at its top, where
             the overlay directory's mtime, its key, changes."""
@@ -137,25 +164,21 @@ class MotionToolTests(unittest.TestCase):
             return mock.patch.object(module, name, run)
         cases = [(edit, "edit_package", "fixture", ["rename", "--action", first, "--title", "renamed"]),
                  (edit, "edit_package", "fixture", ["mmd-media", "--action", first, "--no-bgm"]),
-                 (chain_edit, "chain_package", "fixture", ["chain", "--proposal", proposal]),
+                 (chain_edit, "chain_package", "fixture", ["chain", "--proposal"]),
                  (pipeline, "import_file", "second", ["mmd-sync"]),
                  (pipeline, "import_file", "fixture", ["import", "--source", self.vmd(seconds=2)])]
         for n, (module, name, character, command) in enumerate(cases):
             with self.subTest(command=command[0]):
-                proposal.write_text(json.dumps(dict(schema="endfield-motion-chain-proposal/v1", character="fixture",
-                    package_key=library.package("fixture").key_text, edits=[dict(op="blend", clip="idle", seconds=0.5)])), encoding="utf-8")
-                argv = ["motion_tool.py", command[0], "--library", library.root, "--character", character, *command[1:]]
-                errors = io.StringIO()
-                with racing(module, name, character, n), mock.patch.object(chain_edit, "pack_graph", lambda *a, **k: dict(chains={})), \
-                        mock.patch.object(sys, "argv", [str(arg) for arg in argv]), contextlib.redirect_stderr(errors):
-                    self.assertEqual(motion_tool.main(), 2)
-                self.assertIn("upgrade_base_changed", errors.getvalue())
+                if command[0] == "chain":
+                    command = [*command, self.proposal(library, dict(op="blend", clip="idle", seconds=0.5))]
+                with racing(module, name, character, n):
+                    code, errors = self.main(library, *command, character=character)
+                self.assertEqual(code, 2)
+                self.assertIn("upgrade_base_changed", errors)
                 self.assertTrue((library.package(character).root / ("race-%d.json" % n)).is_file())
 
     @needs_numpy
     def test_a_vmd_import_cut_after_its_publish_keeps_its_dance_and_one_failing_before_leaves_no_entry(self):
-        import contextlib
-        from unittest import mock
         import motion_tool
         library, motion = self.installed()
         original = motion_tool.Library.publish_overlay
@@ -165,10 +188,8 @@ class MotionToolTests(unittest.TestCase):
                 raise OSError("cut")
             return publish
         def imported(source, published):
-            argv = ["motion_tool.py", "import", "--library", library.root, "--character", "fixture", "--source", source]
-            with mock.patch.object(motion_tool.Library, "publish_overlay", cut(published)), \
-                    mock.patch.object(sys, "argv", [str(a) for a in argv]), contextlib.redirect_stderr(io.StringIO()):
-                self.assertEqual(motion_tool.main(), 2)
+            with mock.patch.object(motion_tool.Library, "publish_overlay", cut(published)):
+                self.assertEqual(self.main(library, "import", "--source", source)[0], 2)
         entries = lambda: [e["id"] for e in motion_tool.load_mmd(library)["entries"] if e["removed_at"] is None]
         rows = lambda: set(motion_tool.mmd_rows(library.package("fixture")))
         imported(self.vmd(name="early.vmd"), published=False)
@@ -189,30 +210,18 @@ class MotionToolTests(unittest.TestCase):
 
     @needs_numpy
     def test_a_new_version_takes_the_chain_edits_its_clips_can_take(self):
-        import contextlib
-        from unittest import mock
         import motion_tool
         from character_library import MOTION_MAP, read_json
-        from support import pack
         from test_vmd_import import authored_rig
         library, motion = self.installed()
         dance = motion("import", "--source", self.vmd())["action"]["id"]
         clip = next(row["clips"][0] for row in read_json(motion_tool.pack_folder(library.package("fixture"))[1] / "animation/actions.json")["actions"]
                     if row["id"] == dance)
-        chain_edit = motion_tool.motion_import(".chain_edit")
-        proposal = self.root / "proposal.json"
-        proposal.write_text(json.dumps(dict(schema=chain_edit.SCHEMA, character="fixture", package_key=library.package("fixture").key_text,
-                                            edits=[dict(op="set", clip="idle", hold=2.5, exit=clip)])), encoding="utf-8")
-        argv = ["motion_tool.py", "chain", "--library", library.root, "--character", "fixture", "--proposal", proposal]
-        newer = self.root / "newer"
-        motion_fixture(newer, rig=authored_rig()); definition = json.loads((newer / "character.json").read_bytes())
-        (newer / "character.json").write_text(json.dumps(dict(definition, version="9.0.0")), encoding="utf-8")
-        with mock.patch.object(chain_edit, "pack_graph", lambda *a, **k: dict(chains={})):
-            with mock.patch.object(sys, "argv", [str(a) for a in argv]), contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(motion_tool.main(), 0)
-            # The dance is the shared library's, which mmd-sync bakes into the new version later: the exit to it stays behind.
-            with contextlib.redirect_stderr(io.StringIO()) as errors:
-                _, _, chains_left = library.install(pack(newer), replace=True)
+        edits = self.proposal(library, dict(op="set", clip="idle", hold=2.5, exit=clip))
+        self.assertEqual(self.main(library, "chain", "--proposal", edits)[0], 0)
+        # The dance is the shared library's, which mmd-sync bakes into the new version later: the exit to it stays behind.
+        with self.no_graph(), contextlib.redirect_stderr(io.StringIO()) as errors:
+            _, _, chains_left = library.install(self.newer(rig=authored_rig()), replace=True)
         package = library.package("fixture")
         self.assertEqual(package.version, "9.0.0")
         self.assertEqual(errors.getvalue(), "fixture: chain edits of idle not carried over\n")
@@ -220,27 +229,16 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual(read_json(package.root / MOTION_MAP)["clips"]["idle"], {"hold_seconds": 2.5})
 
     def test_restore_takes_back_the_structure_edits_and_keeps_the_imports(self):
-        from unittest import mock
         import motion_tool
-        from support import pack
         library, motion = self.installed()
         action = motion("import", "--source", self.vmd())["action"]["id"]
         def documents():
             overlay = library.package("fixture").overlay
             return {path.relative_to(overlay).as_posix(): json.loads(path.read_bytes()) for path in overlay.rglob("*.json")}
-        imported, proposal = documents(), self.root / "proposal.json"
+        imported = documents()
         clip = next(row["clips"][0] for row in imported["animation/actions.json"]["actions"] if row["id"] == action)
-        chain_edit = motion_tool.motion_import(".chain_edit")
-        def chain(*edits):
-            proposal.write_text(json.dumps(dict(schema=chain_edit.SCHEMA, character="fixture",
-                package_key=library.package("fixture").key_text, edits=list(edits))), encoding="utf-8")
-            argv = ["motion_tool.py", "chain", "--library", library.root, "--character", "fixture", "--proposal", proposal]
-            with mock.patch.object(chain_edit, "pack_graph", lambda *a, **k: dict(chains={})), mock.patch.object(sys, "argv", [str(a) for a in argv]):
-                self.assertEqual(motion_tool.main(), 0)
-        newer = self.root / "newer"
-        motion_fixture(newer); definition = json.loads((newer / "character.json").read_bytes())
-        (newer / "character.json").write_text(json.dumps(dict(definition, version="9.0.0")), encoding="utf-8")
-        newer, same = pack(newer), library.package("fixture").path
+        chain = lambda edit: self.assertEqual(self.main(library, "chain", "--proposal", self.proposal(library, edit))[0], 0)  # noqa: E731
+        newer, same = self.newer(), library.package("fixture").path
         flags = lambda: (bool(library.package("fixture").chain_edits()), library.check(newer)["chains_lost"],  # noqa: E731
                          library.check(same)["chains_lost"])
         self.assertEqual(flags(), (False, False, False))

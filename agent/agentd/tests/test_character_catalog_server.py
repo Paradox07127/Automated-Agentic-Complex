@@ -1,7 +1,6 @@
 """New silent role and old voiced roles share the real character switch server paths."""
 from pathlib import Path
 import tempfile
-import unittest
 
 import support
 from test_character_library import fixture
@@ -42,6 +41,3 @@ class CatalogSwitchTest(helpers.FeedServerCase):
         self.assertEqual((self.server.speech.character, self.server.speech.language), ("aster", "zh"))
         self.server.set_character("birch")
         self.assertEqual(self.server.speech.character, "birch")
-
-
-if __name__ == "__main__": unittest.main()

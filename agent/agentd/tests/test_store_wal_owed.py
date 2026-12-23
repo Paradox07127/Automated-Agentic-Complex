@@ -41,6 +41,5 @@ class WalRetryExtraTest(unittest.TestCase):
         self.assertNotIn(marker.encode(), wal.read_bytes() if wal.exists() else b"", "left in the -wal after relaunch")
 
 
-
 if __name__ == "__main__":
     unittest.main()

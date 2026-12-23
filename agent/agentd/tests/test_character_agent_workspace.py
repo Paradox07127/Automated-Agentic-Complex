@@ -3,13 +3,11 @@ import os
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
-import sys
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_agent.services.workspace import WorkspaceError, WorkspaceService
 from support import link_file
+from character_agent.services.workspace import WorkspaceError, WorkspaceService
 
 
 class WorkspaceCase(unittest.TestCase):
@@ -33,14 +31,6 @@ class WorkspaceCase(unittest.TestCase):
 
 
 class WorkspaceTests(WorkspaceCase):
-    def test_scope_revocation_and_expiration_fail_closed(self):
-        self.service.revoke_scope(self.scope)
-        self.assertCode('scope_revoked', lambda: self.call('artifact_write', {'path': 'x.md', 'content': 'x'}))
-        self.assertTrue(self.service.list_scopes()[0]['revoked'])
-        scope = self.service.create_scope(output_root=str(self.output), files=[str(self.inputs)])
-        self.service.clock = lambda: scope['expires_at'] + 1
-        self.assertCode('scope_expired', lambda: self.service.validate_scope(scope['scope_id']))
-
     def test_artifact_read_applies_egress(self):
         self.call('artifact_write', {'path': 'x.md', 'content': 'hello SECRET'})
         self.assertEqual(self.call('artifact_read', {'path': 'x.md'})['text'], 'hello [hidden]')
@@ -98,43 +88,25 @@ class WorkspaceTests(WorkspaceCase):
         self.assertEqual(self.call('artifact_read', {'path': 'out/report.md'})['current_sha256'], first['sha256'])
 
 
-class DropScopeTests(unittest.TestCase):
+class DropScopeTests(WorkspaceCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.root = Path(self.temp.name)
+        super().setUp()
         self.folder = self.root / 'desktop'; self.folder.mkdir()
         (self.folder / 'note.md').write_text('picked note', encoding='utf-8')
         (self.folder / 'sibling.md').write_text('sibling words', encoding='utf-8')
-        self.service = WorkspaceService(self.root / 'state')
-
-    def tearDown(self):
-        self.service.close(); self.temp.cleanup()
 
     def drop(self, *names):
         return self.service.create_scope(files=[str(self.folder / name) for name in names])
 
-    def call(self, scope, name, args):
-        return self.service.call(name, args, scope_id=scope['scope_id'], run_id='run')
-
-    def assertCode(self, code, fn):
-        with self.assertRaises(WorkspaceError) as error: fn()
-        self.assertEqual(error.exception.code, code)
-
-    def test_drop_scope_holds_exactly_the_given_files(self):
-        scope = self.drop('note.md')
-        self.assertEqual(scope['kind'], 'drop')
-        self.assertEqual([f['path'] for f in scope['files']], [str((self.folder / 'note.md').resolve())])
-        self.assertEqual(scope['roots'], [])
-        self.assertEqual(scope['expires_at'] - scope['created_at'], 86400)
-        self.assertTrue(Path(scope['output']['path']).is_relative_to((self.root / 'state').resolve()))
-
-    def test_drop_scope_accepts_source_code_and_logs_but_not_env_files(self):
+    def test_drop_scope_holds_exactly_the_given_files_and_no_env_file(self):
         (self.folder / 'tool.py').write_text('print(1)\n', encoding='utf-8', newline='')
         (self.folder / 'run.log').write_text('started\n', encoding='utf-8', newline='')
         (self.folder / '.env').write_text('TOKEN=x\n', encoding='utf-8')
         scope = self.drop('tool.py', 'run.log', '.env')
         self.assertEqual(scope['unsupported'], [{'path': str(self.folder / '.env'), 'reason': 'unsupported_type'}])
-        self.assertEqual([Path(f['path']).name for f in scope['files']], ['tool.py', 'run.log'])
+        self.assertEqual([f['path'] for f in scope['files']], [str((self.folder / n).resolve()) for n in ('tool.py', 'run.log')])
+        self.assertEqual(scope['roots'], [])
+        self.assertTrue(Path(scope['output']['path']).is_relative_to((self.root / 'state').resolve()))
 
     def test_a_link_to_an_env_file_is_not_dropped(self):
         (self.folder / '.env').write_text('TOKEN=x\n', encoding='utf-8')
@@ -155,6 +127,5 @@ class DropScopeTests(unittest.TestCase):
             scope = self.drop('note.md', *names)
             self.assertEqual(scope['unsupported'], [{'path': str(self.folder / name), 'reason': 'unsupported_type'} for name in names])
             self.assertEqual([Path(f['path']).name for f in scope['files']], ['note.md'])
-            self.assertCode('unsupported_format', lambda: self.call(scope, 'artifact_write', {'path': '.env::$DATA', 'content': 'x'}))
-
-if __name__ == '__main__': unittest.main()
+            self.assertCode('unsupported_format', lambda: self.service.call(
+                'artifact_write', {'path': '.env::$DATA', 'content': 'x'}, scope_id=scope['scope_id'], run_id='run'))

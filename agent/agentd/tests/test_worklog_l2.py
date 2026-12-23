@@ -53,11 +53,6 @@ class Client:
         return {"run_id": "semantic-1", "value": value, "backend": "codex", "model": 'claude-sonnet-5-5'}
 
 
-def unavailable(*_args, **_kwargs):
-    """A run whose test queue is not set: the kernel is busy, so the work log asks nothing more this tick."""
-    raise ValueError("semantic_busy")
-
-
 def summary(title, status="ongoing"):
     return {"title": title, "goal": "", "goal_authority": "", "did": [], "outcome": "", "status": status,
             "next_steps": [], "task_hint": title, "project": "Endfield"}
@@ -76,24 +71,38 @@ def reply(assign=(), new_tasks=(), updates=(), merge=()):
             "updates": list(updates), "merge": [{"from": a, "into": b} for a, b in merge]}
 
 
-class WorkLogL2Test(unittest.TestCase):
+class WorkLogCase(unittest.TestCase):
+    """A WorkLogService on its own store: no model call is answered until a test sets client (L1) or deep (L2, L3)."""
+    observations, start = Observations, T0
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.db = open_store(Path(self.tmp.name) / "agentd.sqlite")
         self.addCleanup(self.db.close)
         self.lock = threading.RLock()
-        self.now = T0 + 3 * HOUR
-        memory = NS(db=self.db, lock=self.lock, paused=lambda: False)
+        self.now, self.paused, self.hidden = self.start, False, False
+        self.obs = self.observations(self.db, self.lock)
+        memory = NS(db=self.db, lock=self.lock, paused=lambda: self.paused)
         self.server = NS(memory=memory, character="aster", usage=UsageMeter(self.db, clock=lambda: self.now),
                          models=None, attention=None, spatial=NS(stage=lambda: "normal"),
-                         screen_paused=lambda: False)
+                         screen_paused=lambda: self.hidden)
         self.server.worklog = WorkLog(self.db, lambda: self.server.character, lock=self.lock, clock=lambda: self.now)
-        controller = NS(semantic=NS(run=lambda purpose, *args, **kwargs: getattr(getattr(self.service, "client" if purpose == "worklog_fast" else "deep", None), "run", unavailable)(purpose, *args, **kwargs), reply=lambda: "zh-Hans"), server=self.server, observations=Observations(self.db, self.lock),
+
+        def run(purpose, *args, **kwargs):
+            client = self.service.client if purpose == "worklog_fast" else self.service.deep
+            if client is None:  # the kernel is busy: the work log asks nothing more this tick
+                raise ValueError("semantic_busy")
+            return client.run(purpose, *args, **kwargs)
+        controller = NS(semantic=NS(run=run, reply=lambda: "zh-Hans"), server=self.server, observations=self.obs,
                         knowledge=lambda: NS(sanitize=lambda value, part="knowledge", observed=None: value))
         self.service = WorkLogService(controller, clock=lambda: self.now)
-        self.service.client = Client([])
+        self.service.client, self.service.deep = Client([]), None
         self.log = self.service.log
+
+
+class WorkLogL2Test(WorkLogCase):
+    start = T0 + 3 * HOUR
 
     def l1(self, key, start, title, status="ongoing", goal_authority="", **body):
         ident = self.log.add_segment("agent_session", key, start, start + 10 * MIN, input_sha256="h",

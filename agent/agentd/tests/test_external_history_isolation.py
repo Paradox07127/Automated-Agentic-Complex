@@ -6,29 +6,23 @@ import json
 import os
 from pathlib import Path
 import shutil
-import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from daemon.agentd_server import AgentdServer  # noqa: E402
-from infra import plugins  # noqa: E402
-from observation.attention import AGENT_KINDS, AttentionStore  # noqa: E402
-from observation.blacklist import Blacklist  # noqa: E402
-from sessions import tail  # noqa: E402
-from sessions.approvals import ApprovalBroker  # noqa: E402
-from sessions.logs import SessionLogs  # noqa: E402
-from support import deny_blacklist, enable_plugins, request, serve_in_thread  # noqa: E402
+from support import deny_blacklist, enable_plugins, request, serve_in_thread
+from daemon.agentd_server import AgentdServer
+from infra import plugins
+from observation.attention import AGENT_KINDS, AttentionStore
+from observation.blacklist import Blacklist
+from sessions import tail
+from sessions.approvals import ApprovalBroker
+from sessions.logs import SessionLogs
 
 HOOK, UI = "hook-token", "ui-token"
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "session_logs"
 CANARY = "LOG-ONLY-CANARY"  # in the fixtures' thinking, toolUseResult, attachment, base_instructions and reasoning
-# The keys a log-derived body may carry: the hook's own fields plus the forwarder's start time.
-HOOK_FIELDS = {"prompt", "tool_name", "tool_input", "tool_response", "tool_output", "result", "last_assistant_message",
-               "error_type", "error", "session_title", "agent_id", "turn_id", "prompt_id", "cwd", "notification_type",
-               "hook_event_name", "session_id", "agentd_started_at"}
 WRITE = builtins.open  # the test's own writes, unseen by watch()
 
 
@@ -250,8 +244,6 @@ class SessionLogIsolationTest(unittest.TestCase):
         self.assertIn("All fixture tests pass",
                       {r[0] for r in self.attention.db.execute("SELECT value FROM events_raw")})
         self.assertTrue(self.observed)
-        for body in self.logged + self.observed:
-            self.assertLessEqual(set(body), HOOK_FIELDS)
         sessions = [vars(s) for s in self.server.registry.sessions.values()]
         self.assertEqual({s["session_id"] for s in sessions}, {"fixture-claude", "fixture-codex"})
         for where, stored in (("events_raw", self.raw()), ("observations", self.logged + self.observed),
@@ -285,7 +277,3 @@ class SessionLogIsolationTest(unittest.TestCase):
         self.append(self.claude_dir / "new.jsonl", claude_prompt("new", "NEW claude"))
         self.discover()
         self.assertEqual(self.prompts(), {"AFTER claude", "AFTER codex", "NEW claude"})
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -114,7 +114,3 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(replies[1]["serverInfo"]["name"], "agentic_complex")
         self.assertEqual(replies[2]["tools"], TOOLS)
         self.assertEqual(replies[3]["content"], [{"type": "text", "text": 'fixture_read:{"path": "\\u00fc"}'}])
-
-
-if __name__ == "__main__":
-    unittest.main()

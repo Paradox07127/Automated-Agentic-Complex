@@ -1,18 +1,16 @@
 """settings_update: a few of the user's settings, each change applied directly."""
 from pathlib import Path
-import sys
 import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from support import enable_plugins
 from brain.language import ReplyLanguage
 from character_agent.services.orchestration import OrchestrationTurn
 from daemon.agentd_server import AgentdServer
 from infra.store import open_store
 from personal.memory import Memory
-from support import enable_plugins
 
 
 class SettingsToolTests(unittest.TestCase):
@@ -66,7 +64,3 @@ class SettingsToolTests(unittest.TestCase):
                 self.assertIn('error', self.turn().call('settings_update', args))
         self.assertEqual(self.state(), before)
         self.controller.configure.assert_not_called()
-
-
-if __name__ == '__main__':
-    unittest.main()

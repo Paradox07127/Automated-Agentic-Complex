@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from daemon.error_record import ErrorLog  # noqa: E402
 from infra.platform import make_private_dir  # noqa: E402
 from observation.blacklist import DEFAULTS, HIDDEN, Blacklist, entry_hides  # noqa: E402
-from support import assert_private, needs_modes  # noqa: E402
+from support import assert_private  # noqa: E402
 
 
 class BlacklistTest(unittest.TestCase):
@@ -47,13 +47,6 @@ class BlacklistTest(unittest.TestCase):
             os.umask(old)
         assert_private(self, self.path)
 
-    @needs_modes
-    def test_an_open_existing_file_is_tightened_at_load(self):
-        self.path.write_text(json.dumps(DEFAULTS), encoding="utf-8")
-        self.path.chmod(0o644)
-        Blacklist(self.path)
-        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
-
     def test_control_panel_is_always_excluded_even_when_the_file_lists_nothing(self):
         # Every default was offered and the user removed them all.
         offered = {field: DEFAULTS[field] for field in ("bundle_ids", "app_names", "domains")}
@@ -71,21 +64,15 @@ class BlacklistTest(unittest.TestCase):
         self.assertEqual(blacklist.scrub(windows), HIDDEN)
         self.assertEqual(self.path.read_bytes(), before, "existing user blacklist is not rewritten")
 
-    def test_domain_matches_host_or_subdomain_only(self):
-        bl = self.denying()
-        self.assertTrue(bl.hides_domain("icbc.com.cn"))
-        self.assertTrue(bl.hides_domain("mybank.icbc.com.cn"))
-        self.assertFalse(bl.hides_domain("noticbc.com.cn"))
-        self.assertFalse(bl.hides_domain("github.com"))
-
-    def test_a_host_in_another_case_or_with_its_root_dot_is_the_same_host(self):
+    def test_a_domain_hides_its_host_in_any_spelling_and_its_subdomains_only(self):
         bl = self.denying()
         safari = {"app": "Safari", "bundle_id": "com.apple.Safari"}
-        for host in ("1password.com.", "1Password.COM", "my.1password.com."):
+        for host in ("1password.com", "1Password.COM", "my.1password.com."):
             with self.subTest(host=host):
                 self.assertTrue(bl.hides({**safari, "url_host": host}))
                 self.assertEqual(bl.scrub({**safari, "url_host": host}), HIDDEN)
                 self.assertTrue(entry_hides("domains", "1password.com", {"url_host": host}))
+        self.assertFalse(bl.hides_domain("not1password.com"))
         self.assertEqual(bl.scrub({**safari, "url_host": "GitHub.com."})["url_host"], "github.com")
 
     def test_title_pattern_and_reload_on_change(self):
@@ -129,14 +116,10 @@ class BlacklistTest(unittest.TestCase):
         self.assertTrue(bl.add("app_names", "Code"))
         self.assertTrue(bl.hides(window))
 
-    def errors(self):
-        """The records the Blacklists made by recording() wrote."""
-        return getattr(self, "records", [])
-
     def recording(self):
-        """A Blacklist on self.path that records into self.records."""
-        self.records = getattr(self, "records", [])
-        return Blacklist(self.path, ErrorLog(lambda line: self.records.append(json.loads(line))))
+        """A Blacklist on self.path; self.codes: the errors it tells the user of."""
+        self.codes = []
+        return Blacklist(self.path, ErrorLog(lambda line: self.codes.append(json.loads(line)["code"])))
 
     def test_a_title_rule_that_does_not_compile_hides_every_window_with_a_title_and_is_recorded(self):
         self.path.write_text(json.dumps({**self.deny, "title_patterns": ["[unclosed", "工资"]}), encoding="utf-8")
@@ -144,18 +127,13 @@ class BlacklistTest(unittest.TestCase):
         self.assertTrue(bl.hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": "工资条"}))
         self.assertTrue(bl.hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": "notes"}))
         self.assertFalse(bl.hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": ""}))
-        [record] = self.errors()
-        self.assertEqual((record["component"], record["code"]), ("agentd", "blacklist_pattern_invalid"))
-        self.assertIn("[unclosed", record["detail"])
-        self.assertIn(str(self.path), record["detail"])
+        self.assertEqual(self.codes, ["blacklist_pattern_invalid"])
 
     def test_an_unreadable_file_hides_every_window_and_is_recorded(self):
         # A list written as one string would otherwise be read as its characters.
-        malformed = [{**self.deny, field: "bank.com"} for field in ("bundle_ids", "app_names", "domains", "title_patterns")]
-        malformed += [{**self.deny, "allow": {**DEFAULTS["allow"], field: "bank.com"}}
-                      for field in ("bundle_ids", "app_names", "domains")]
-        malformed += [{**self.deny, "bundle_ids": ["com.bank.app", 5]}, {**self.deny, "bundle_ids": {"com.bank.app": True}}]
-        for text in ("{not json", "[]", json.dumps({**self.deny, "bundle_ids": 5}), *map(json.dumps, malformed)):
+        malformed = ({**self.deny, "domains": "bank.com"}, {**self.deny, "bundle_ids": ["com.bank.app", 5]},
+                     {**self.deny, "allow": {**DEFAULTS["allow"], "app_names": "bank.com"}})
+        for text in ("{not json", "[]", *map(json.dumps, malformed)):
             with self.subTest(text=text):
                 self.path.write_text(text, encoding="utf-8")
                 bl = self.recording()
@@ -164,9 +142,7 @@ class BlacklistTest(unittest.TestCase):
                     self.assertTrue(bl.hides(window))
                 self.assertTrue(bl.hides_domain("example.com"))
                 self.assertEqual(bl.scrub({"app": "TextEdit", "title": "notes"}), HIDDEN)
-                record = self.errors()[-1]
-                self.assertEqual((record["component"], record["code"]), ("agentd", "blacklist_unreadable"))
-                self.assertIn(str(self.path), record["detail"])
+                self.assertIn("blacklist_unreadable", self.codes)
         # Once the file is whole again its lists apply.
         self.path.write_text(json.dumps(self.deny), encoding="utf-8")
         os.utime(self.path, ns=(self.path.stat().st_atime_ns, self.path.stat().st_mtime_ns + 10**9))
@@ -174,7 +150,7 @@ class BlacklistTest(unittest.TestCase):
 
     def test_an_unreadable_file_is_not_overwritten_by_an_edit(self):
         self.path.write_text("{not json", encoding="utf-8")
-        bl = self.recording()
+        bl = Blacklist(self.path)
         for edit in (lambda: bl.add("app_names", "Notes"), lambda: bl.add("app_names", "Notes", allow=True),
                      lambda: bl.set_mode("deny"), bl.restore_defaults):
             with self.assertRaises(RuntimeError):

@@ -222,7 +222,3 @@ class TimelineServerTest(unittest.TestCase):
         [stored] = self.stored()
         self.assertIsNone(stored["tree"])
         self.assertEqual(timeline.summarized(), set())
-
-
-if __name__ == "__main__":
-    unittest.main()

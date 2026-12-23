@@ -108,30 +108,23 @@ class BriefDayTest(unittest.TestCase):
         self.assertEqual(body['items']['mask']['today'], 3)
         self.assertEqual(body['masked'], [{'key': 'email', 'count': 2}, {'key': 'key', 'count': 1}])
 
-    def range(self, first, last):
-        self.handler.path = f'/brief/range?from={first}&to={last}'
-        return self.handler._brief_range_get()
-
     def test_without_screen_awareness_the_day_keeps_her_stances_and_clips_and_no_screen_data(self):
         plugins.resolved.update(daily_brief=True)
-        self.server.attention = None
-        for n in range(0, 601, 60):
-            self.attention.her(self.clock(8) + n, 'sit')
-        self.attention.clip(self.clock(8), 'wave', 2.0)
-        body = self.brief()
-        self.assertEqual((body['her']['states']['sit'], body['her']['state_hours']['sit'][8]), (10, 10))
-        self.assertEqual([(c['key'], c['plays']) for c in body['her']['clips']], [('wave', 1)])
-        self.assertFalse(body['focus']['enabled'] or body['items']['fg']['enabled'])
-        _, week = self.range(self.day, self.day)
-        self.assertEqual((week['states']['sit'], week['apps'], week['days'][0]['recorded']), (10, [], True))
-
-    def test_the_range_shows_no_screen_time_with_screen_awareness_off(self):
-        plugins.resolved.update(daily_brief=True)
         code = {'app': 'Code', 'bundle_id': 'com.microsoft.VSCode', 'pid': 1, 'window_id': 2, 'title': 'x'}
-        for n in range(61):
+        for n in range(601):
             self.attention.ingest({'ts': self.clock(8) + n, 'front': code, 'mouse': None, 'idle_s': 0.0,
                                    'locked': False, 'asleep': False, 'secure_input': False})
-        self.at = self.now
-        _, body = self.range(self.day, self.day)
-        self.assertEqual((body['categories'], body['days'][0]['active_min'], body['days'][0]['total']['active_min']),
-                         ([], [0] * 24, 0))
+            if n % 60 == 0:
+                self.attention.her(self.clock(8) + n, 'sit')
+        self.attention.clip(self.clock(8), 'wave', 2.0)
+        self.handler.path = f'/brief/range?from={self.day}&to={self.day}'
+        for attention in (self.attention, None):  # None: how a start with the plug-in off leaves it
+            with self.subTest(attention=attention):
+                self.server.attention = attention
+                body = self.brief()
+                self.assertEqual((body['her']['states']['sit'], body['her']['state_hours']['sit'][8]), (10, 10))
+                self.assertEqual([(c['key'], c['plays']) for c in body['her']['clips']], [('wave', 1)])
+                self.assertFalse(body['focus']['enabled'] or body['items']['fg']['enabled'])
+                _, week = self.handler._brief_range_get()
+                self.assertEqual((week['states']['sit'], week['apps'], week['categories'], week['days'][0]['recorded'],
+                                  week['days'][0]['total']['active_min']), (10, [], [], True, 0))

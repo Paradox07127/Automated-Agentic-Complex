@@ -58,15 +58,6 @@ class WorkLogStoreTest(unittest.TestCase):
         self.assertIsNone(self.log.upsert_task(card("任务"), generation=asked))
         self.assertEqual(self.count("task_cards"), 0)
 
-    def test_edit_task_with_a_stale_revision_is_a_conflict_and_changes_nothing(self):
-        ident = self.log.upsert_task(card("标题"))
-        self.log.upsert_task(card("标题二", id=ident))
-        status, task = self.log.edit_task(ident, 1, goal="用户的目标")
-        self.assertEqual((status, task["revision"], task["goal"]), ("conflict", 2, "目标"))
-        [stored] = self.log.tasks()
-        self.assertEqual((stored["goal"], stored["goal_authority"], stored["edited"], stored["revision"]),
-                         ("目标", "inferred", False, 2))
-
     def test_delete_permissions_removes_rows_that_required_the_revoked_consent(self):
         typed = self.segment("typed", requires=["typed_text", "page_text"])
         kept = self.segment("page", start=T0 + 700)

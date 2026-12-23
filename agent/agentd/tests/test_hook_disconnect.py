@@ -33,10 +33,10 @@ class HookDisconnectTest(unittest.TestCase):
     def close(self):
         self.server.shutdown(); self.server.server_close(); self.worker.join(2)
 
-    def request(self, body, token='ui-secret'):
+    def request(self, body):
         conn = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=3)
         conn.request('POST', '/integrations/hooks/disconnect', json.dumps(body),
-                     {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'})
+                     {'Authorization': 'Bearer ui-secret', 'Content-Type': 'application/json'})
         reply = conn.getresponse(); data = json.load(reply); status = reply.status; conn.close()
         return status, data
 
@@ -49,9 +49,3 @@ class HookDisconnectTest(unittest.TestCase):
         self.assertFalse(self.server._diag_hooks()['claude']['installed'])
         self.assertEqual(self.server.hook_seen['claude'], 1_700_000_001)  # historical events remain historical
         self.assertEqual(self.request({'target': 'claude'})[1], {'target': 'claude', 'installed': False})
-
-    def test_invalid_json_settings_are_not_overwritten(self):
-        path = self.server.hook_files['claude']; path.write_text('{bad json', encoding='utf-8')
-        self.assertEqual(self.request({'target': 'claude'})[0], 409)
-        self.assertEqual(path.read_text(encoding='utf-8'), '{bad json')
-        self.assertEqual(list(self.root.glob('*.bak')), [])

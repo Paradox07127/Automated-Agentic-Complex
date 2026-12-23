@@ -39,6 +39,12 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
         self.events.clear()
         return frame, self.client.writes.pop()
 
+    async def declined(self, method, params, result):
+        """The request is answered with result, and no card asks the user."""
+        await self.client.answer({'id': 1, 'method': method, 'params': {'threadId': 'thread', 'turnId': 'turn', **params}})
+        self.assertFalse(self.events)
+        self.assertEqual(self.client.writes.pop(), {'id': 1, 'result': result})
+
     async def test_native_approvals_reach_the_user_card(self):
         self.runner.config['native_tools'] = True
         frame, reply = await self.approval(20, 'item/commandExecution/requestApproval',
@@ -48,12 +54,10 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
         _, reply = await self.approval(21, 'item/fileChange/requestApproval', {'reason': 'edit'}, 'reject_once')
         self.assertEqual(reply, {'id': 21, 'result': {'decision': 'decline'}})
         grant = {'network': {'enabled': True}}
-        _, reply = await self.approval(22, 'item/permissions/requestApproval',
-                                       {'cwd': '/work', 'permissions': grant}, 'allow_once')
-        self.assertEqual(reply, {'id': 22, 'result': {'permissions': grant, 'scope': 'turn'}})
-        _, reply = await self.approval(23, 'item/permissions/requestApproval',
-                                       {'cwd': '/work', 'permissions': grant}, None)
-        self.assertEqual(reply, {'id': 23, 'result': {'permissions': {}, 'scope': 'turn'}})
+        for answer, given in (('allow_once', grant), (None, {})):
+            _, reply = await self.approval(22, 'item/permissions/requestApproval',
+                                           {'cwd': '/work', 'permissions': grant}, answer)
+            self.assertEqual(reply, {'id': 22, 'result': {'permissions': given, 'scope': 'turn'}})
 
     async def test_unanswered_native_approval_declines(self):
         self.runner.config.update(native_tools=True, permission_timeout=.01)
@@ -79,31 +83,21 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_form_with_fields_or_a_url_declines_without_a_card(self):
         self.runner.config['native_tools'] = True
         form = {'type': 'object', 'properties': {'name': {'type': 'string'}}, 'required': ['name']}
-        for ident, params in ((44, {'requestedSchema': form}),
-                              (45, {'mode': 'url', 'url': 'https://example.com', 'elicitationId': 'e'})):
+        for params in ({'requestedSchema': form}, {'mode': 'url', 'url': 'https://example.com', 'elicitationId': 'e'}):
             with self.subTest(mode=params.get('mode', 'form')):
-                await self.client.answer({'id': ident, 'method': 'mcpServer/elicitation/request',
-                                          'params': {'threadId': 'thread', 'turnId': 'turn', **self.elicitation(**params)}})
-                self.assertFalse(self.events)
-                self.assertEqual(self.client.writes.pop(), {'id': ident, 'result': {'action': 'decline', 'content': None}})
+                await self.declined('mcpServer/elicitation/request', self.elicitation(**params), {'action': 'decline', 'content': None})
 
     async def test_an_elicitation_out_of_the_running_turn_declines_without_a_card(self):
-        self.runner.config['native_tools'] = True
-        for ident, case in enumerate(('thread', 'turn', 'inactive', 'cancelled', 'restricted'), 46):
+        for case in ('thread', 'turn', 'inactive', 'cancelled', 'restricted'):
             with self.subTest(case=case):
                 self.runner.config['native_tools'] = case != 'restricted'
                 self.runner.active = None if case == 'inactive' else {'id': 'run', 'cancelled': case == 'cancelled'}
-                params = {'threadId': 'other' if case == 'thread' else 'thread',
-                          'turnId': 'other' if case == 'turn' else 'turn', **self.elicitation()}
-                await self.client.answer({'id': ident, 'method': 'mcpServer/elicitation/request', 'params': params})
-                self.assertFalse(self.events)
-                self.assertEqual(self.client.writes.pop(), {'id': ident, 'result': {'action': 'decline', 'content': None}})
+                other = {case + 'Id': 'other'} if case in ('thread', 'turn') else {}
+                await self.declined('mcpServer/elicitation/request', self.elicitation(**other), {'action': 'decline', 'content': None})
 
     async def test_semantic_tasks_decline_approvals_without_asking(self):
-        await self.client.answer({'id': 25, 'method': 'item/commandExecution/requestApproval', 'params': {
-            'threadId': 'thread', 'turnId': 'turn', 'itemId': 'item', 'startedAtMs': 0, 'command': 'ls'}})
-        self.assertFalse(self.events)
-        self.assertEqual(self.client.writes, [{'id': 25, 'result': {'decision': 'decline'}}])
+        await self.declined('item/commandExecution/requestApproval', {'itemId': 'item', 'startedAtMs': 0, 'command': 'ls'},
+                            {'decision': 'decline'})
 
 
 if __name__ == '__main__': unittest.main()

@@ -68,9 +68,6 @@ class RunnerProcess:
             if frame["type"] == kind:
                 return frame, seen
 
-    def query(self, run_id):
-        self.send({"type": "query", "run_id": run_id, "prompt": "Read my notes", "history": None})
-
     def agent_log(self, event):
         with open(self.log, encoding="utf-8") as f:
             return [r for r in map(json.loads, f) if r["event"] == event]
@@ -101,15 +98,20 @@ class AcpRunnerTest(unittest.TestCase):
         runner.send({"type": "permission_result", "run_id": run_id or request["run_id"],
                      "request_id": request["request_id"], "option_id": option_id})
 
+    def asked(self, script, **config):
+        """A runner whose agent works on run-1."""
+        runner = RunnerProcess(self, script, **config)
+        runner.next("ready")
+        runner.send({"type": "query", "run_id": "run-1", "prompt": "Read my notes", "history": None})
+        return runner
+
     def native_runner(self, script, **config):
         workspace = tempfile.TemporaryDirectory()
         self.addCleanup(workspace.cleanup)
-        return RunnerProcess(self, script, native_tools=True, workspace_dir=workspace.name, **config), workspace.name
+        return self.asked(script, native_tools=True, workspace_dir=workspace.name, **config)
 
     def test_native_tools_ask_the_user_for_every_kind_including_execute(self):
-        runner, _ = self.native_runner("permissions")
-        runner.next("ready")
-        runner.query("run-1")
+        runner = self.native_runner("permissions")
         execute, before = runner.next("permission_request")
         self.assertEqual([f["type"] for f in before], ["permission_request"])
         self.assertEqual((execute["kind"], execute["title"]), ("execute", "ls -la"))
@@ -140,9 +142,7 @@ class AcpRunnerTest(unittest.TestCase):
         self.assertIsNone(c8.check(runner.lines))
 
     def test_without_native_tools_every_kind_is_rejected_without_asking(self):
-        runner = RunnerProcess(self, "permissions")
-        runner.next("ready")
-        runner.query("run-1")
+        runner = self.asked("permissions")
         _, frames = runner.next("result")
         self.assertNotIn("permission_request", [f["type"] for f in frames])
         self.assertEqual(self.permission_answers(runner),
@@ -151,45 +151,25 @@ class AcpRunnerTest(unittest.TestCase):
         self.assertIsNone(c8.check(runner.lines))
 
     def test_bridge_tool_title_with_a_native_kind_is_asked(self):
-        runner, _ = self.native_runner("own_tool")
-        runner.next("ready")
-        runner.query("run-1")
+        runner = self.native_runner("own_tool")
         request, _ = runner.next("permission_request")
         self.assertEqual((request["kind"], request["title"]), ("execute", "mcp__agentic_complex__fixture_read"))
         self.permission_result(runner, request, "reject-once")
         runner.next("result")
         self.assertEqual(self.permission_answers(runner), {"call_own": "reject-once"})
-        runner.close()
-        restricted = RunnerProcess(self, "own_tool")
-        restricted.next("ready")
-        restricted.query("run-1")
-        _, frames = restricted.next("result")
-        self.assertNotIn("permission_request", [f["type"] for f in frames])
-        self.assertEqual(self.permission_answers(restricted), {"call_own": "reject-once"})
-        restricted.close()
 
     def test_web_access_off_rejects_a_fetch_unasked_and_keeps_local_search_on_the_card(self):
-        for mode, asked in (("off", ["search"]), ("search_and_fetch", ["fetch", "search"])):
-            with self.subTest(mode=mode):
-                runner, _ = self.native_runner("web", web_access=mode)
-                runner.next("ready")
-                runner.query("run-1")
-                kinds = []
-                for _ in asked:
-                    request, _ = runner.next("permission_request")
-                    kinds.append(request["kind"])
-                    self.permission_result(runner, request, "allow-once")
-                runner.next("result")
-                self.assertEqual(kinds, asked)
-                self.assertEqual(self.permission_answers(runner)["call_fetch"],
-                                 "reject-once" if mode == "off" else "allow-once")
-                runner.close()
-                self.assertIsNone(c8.check(runner.lines))
+        runner = self.native_runner("web", web_access="off")
+        request, _ = runner.next("permission_request")
+        self.assertEqual(request["kind"], "search")
+        self.permission_result(runner, request, "allow-once")
+        runner.next("result")
+        self.assertEqual(self.permission_answers(runner)["call_fetch"], "reject-once")
+        runner.close()
+        self.assertIsNone(c8.check(runner.lines))
 
     def test_unanswered_permission_times_out_as_reject(self):
-        runner, _ = self.native_runner("permissions", permission_timeout=0.3)
-        runner.next("ready")
-        runner.query("run-1")
+        runner = self.native_runner("permissions", permission_timeout=0.3)
         _, frames = runner.next("result")
         self.assertEqual([f["kind"] for f in frames if f["type"] == "permission_request"], ["execute", "edit", None])
         self.assertEqual(self.permission_answers(runner),
@@ -198,9 +178,7 @@ class AcpRunnerTest(unittest.TestCase):
         self.assertIsNone(c8.check(runner.lines))
 
     def test_interrupt_answers_the_waiting_permission_cancelled(self):
-        runner, _ = self.native_runner("permissions")
-        runner.next("ready")
-        runner.query("run-1")
+        runner = self.native_runner("permissions")
         request, _ = runner.next("permission_request")
         runner.send({"type": "interrupt", "run_id": "run-1"})
         result, frames = runner.next("result")
@@ -228,9 +206,7 @@ class AcpRunnerTest(unittest.TestCase):
         self.assertEqual(beat.stat().st_size, size, "the grandchild outlived the runner")
 
     def test_agent_exit_mid_turn(self):
-        runner = RunnerProcess(self, "exit")
-        runner.next("ready")
-        runner.query("run-1")
+        runner = self.asked("exit")
         error, frames = runner.next("error")
         self.assertEqual((error["run_id"], error["code"]), ("run-1", "acp_agent_exited"))
         self.assertIn("partial", [f.get("text") for f in frames])

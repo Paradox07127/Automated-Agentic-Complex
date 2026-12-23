@@ -6,12 +6,11 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from support import add_episode
 from character_agent.services.memory_service import MemoryJournal
 from personal.episodes import Episodes
 from personal.memory import Memory
 from infra.store import open_store
-from support import add_episode
 
 
 class RoleMemoryTests(unittest.TestCase):
@@ -124,6 +123,3 @@ class RoleMemoryTests(unittest.TestCase):
         self.assertEqual(self.add(t)['error']['code'], 'memory_write_not_allowed')
         t.finish('cancelled')
         self.assertIsNone(self.journal.get('cancelled')['detail'])
-
-
-if __name__ == '__main__': unittest.main()

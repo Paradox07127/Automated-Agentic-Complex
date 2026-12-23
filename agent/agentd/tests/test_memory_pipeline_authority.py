@@ -17,10 +17,11 @@ class MemoryAuthorityTests(unittest.TestCase):
     source = semantic_fixture.SemanticTests.source
     findings = semantic_fixture.SemanticTests.findings
 
-    def supersede(self, old, said):
-        self.source(text=said)
-        self.reply = self.findings(said)
-        self.reply['memories'][0].update(kind='fact', supersedes=old)
+    def extracted(self, old, quote, text=None, said=None, reply=''):
+        """What the pipeline keeps of a line whose extraction replaces old with quote (or text)."""
+        self.source(text=said or quote, reply=reply)
+        self.reply = self.findings(quote)
+        self.reply['memories'][0].update(kind='fact', text=text or quote, supersedes=old)
         return self.pipeline.run_once()
 
     def versions(self, ident):
@@ -30,27 +31,21 @@ class MemoryAuthorityTests(unittest.TestCase):
         memory = self.server.memory
         old = memory.add('我住在上海', 'asserted_by_user', kind='fact')
         memory.set_mark(old, 'locked', True)
-        result = self.supersede(old, '我搬到北京住了')
+        result = self.extracted(old, '我搬到北京住了')
         self.assertEqual((result['memories'], [r['reason'] for r in result['rejected']]), ([], ['memory_locked']))
         self.assertEqual(self.versions(old), [(1, '我住在上海', 'active')])
 
     def test_an_inference_does_not_supersede_what_the_user_said(self):
         memory = self.server.memory
         old = memory.add('我住在上海', 'asserted_by_user', kind='fact')
-        self.source(reply='听起来你搬到北京了')
-        self.reply = self.findings('听起来你搬到北京了')
-        self.reply['memories'][0].update(kind='fact', supersedes=old)
-        [fact] = self.pipeline.run_once()['memories']
+        [fact] = self.extracted(old, '听起来你搬到北京了', said='今天好忙', reply='听起来你搬到北京了')['memories']
         self.assertNotEqual(fact['fact_id'], old)
         self.assertEqual(self.versions(old), [(1, '我住在上海', 'active')])
 
     def test_a_rewording_around_a_quoted_word_is_not_the_users_own_words(self):
         memory = self.server.memory
         old = memory.add('I love Python', 'asserted_by_user', kind='fact')
-        self.source(text='Python again today')
-        self.reply = self.findings('Python')
-        self.reply['memories'][0].update(kind='fact', text='The user hates Python', supersedes=old)
-        [fact] = self.pipeline.run_once()['memories']
+        [fact] = self.extracted(old, 'Python', text='The user hates Python', said='Python again today')['memories']
         self.assertEqual((fact['source'], fact['state']), ('inferred_hypothesis', 'candidate'))
         self.assertNotEqual(fact['fact_id'], old)
         self.assertEqual(self.versions(old), [(1, 'I love Python', 'active')])

@@ -350,9 +350,6 @@ class LiveSessionTest(unittest.TestCase):
         self.assertFalse(self.live.state()["on"])
         self.assertEqual(self.live.frame(2, "anBlZw==", 640, 400, 7, BOUNDS, 0.0, 0.5), (409, {"error": "no_session"}))
 
-    def presence(self):
-        return self.live.input({"session_id": self.live.state()["session_id"], "phase": "presence", "mode": "ask"}, None)
-
     def test_an_idle_session_goes_dormant_sends_nothing_and_wakes_on_presence(self):
         self.frame(1)
         self.later(IDLE_SECONDS - 1)
@@ -367,7 +364,8 @@ class LiveSessionTest(unittest.TestCase):
         self.later(IDLE_SECONDS * 10)
         self.live.expire()
         self.assertEqual((self.session.frames, self.session.texts, self.live.state()["on"]), ([], [], True))
-        self.assertEqual(self.presence()[0], 200)
+        presence = {"session_id": self.live.state()["session_id"], "phase": "presence", "mode": "ask"}
+        self.assertEqual(self.live.input(presence, None)[0], 200)
         state = self.live.state()
         self.assertEqual((state["on"], state["phase"]), (True, "waiting"))
         self.assertNotIn("dormant", state)
@@ -410,39 +408,29 @@ class LiveSessionTest(unittest.TestCase):
             whole = path.read_text(encoding="utf-8")
             # A blacklist that cannot be read refuses every frame until it is whole again.
             path.write_text("{bad", encoding="utf-8")
-            status, body = self.live.frame(1, "anBlZw==", 640, 400, 7, BOUNDS, 1765800001.0, 0.5)
-            self.assertEqual((status, body), (200, {"taken": False, "reason": "blacklisted"}))
+            self.assertEqual(self.frame(1), "blacklisted")
             path.write_text(whole, encoding="utf-8")
             # Window-level blocker callback (e.g. from attention/capture) refuses the frame.
             self.live._window_blocked = lambda wid: "blacklisted" if wid == 99 else None
-            status, body = self.live.frame(2, "anBlZw==", 640, 400, 99, BOUNDS, 1765800002.0, 0.5)
-            self.assertEqual((status, body), (200, {"taken": False, "reason": "blacklisted"}))
-            self.assertEqual(self.session.frames, [])
+            self.assertEqual(self.frame(2, window_id=99), "blacklisted")
             # Secure input refuses frames regardless of window_id.
             self.live._secure_input = lambda: True
-            status, body = self.live.frame(3, "anBlZw==", 640, 400, 7, BOUNDS, 1765800003.0, 0.5)
-            self.assertEqual((status, body), (200, {"taken": False, "reason": "secure_input"}))
+            self.assertEqual(self.frame(3), "secure_input")
             self.assertEqual(self.session.frames, [])
             # Once clear, a normal frame is accepted.
             self.live._secure_input = lambda: False
-            status, body = self.live.frame(4, "anBlZw==", 640, 400, 7, BOUNDS, 1765800004.0, 0.5)
-            self.assertEqual((status, body), (200, {"taken": True, "reason": None}))
+            self.assertIsNone(self.frame(4))
             self.assertEqual(self.session.frames, [4])
 
 
 class QueuedRequestTest(unittest.TestCase):
     """A request typed while she acts waits for her work; a stop drops both."""
 
-    def stream(self, router=None):
+    def stream(self):
         import test_live_commands as fixtures
         s = fixtures.DesktopStream()
         self.addCleanup(s.doCleanups)
         s.setUp()
-        if router is not None:
-            s.live.stop()
-            s.live._router = lambda key: router
-            s.session = s.live.start()[1]["session_id"]
-            s.frame(1)
         return s
 
     def acting(self, s):
@@ -475,8 +463,7 @@ class ReconnectTest(unittest.TestCase):
     """A connection lost while she works opens again once, and the request it cut goes on from what was dispatched."""
     GOAL = "点击保存草稿"
 
-    def stream(self, router=None):
-        return QueuedRequestTest.stream(self, router)
+    stream = QueuedRequestTest.stream
 
     def connections(self, s, gate=None):
         """The provider sessions s opens from now on, in order; gate: each open waits until it is set."""
@@ -506,16 +493,6 @@ class ReconnectTest(unittest.TestCase):
     def receipts(session):
         return [(r["op"], r["sent"], r["verified"]) for r in getattr(session, "receipts", [])]
 
-    def resumed(self, s, opened):
-        """The new connection, once the request went to it."""
-        self.assertTrue(support.wait_for(lambda: opened and opened[0].texts == [self.GOAL]))
-        self.assertTrue(s.live.state()["on"])
-        return opened[0]
-
-    def finish(self, s, session):
-        session.emit(Say("", True, 1, s.live._live.revision))
-        self.assertTrue(support.wait_for(lambda: s.live._live.turn is None or s.live._live.turn.goal != self.GOAL))
-
     def test_a_step_sent_but_not_verified_goes_to_the_new_connection_and_not_out_again(self):
         s = self.stream()
         opened = self.connections(s)
@@ -523,10 +500,13 @@ class ReconnectTest(unittest.TestCase):
         self.click(s.provider, s)
         self.assertTrue(support.wait_for(lambda: self.receipts(s.provider) == [("click", True, False)]))
         s.provider.emit(Ended("connection_lost"), wait=False)
-        fresh = self.resumed(s, opened)
+        self.assertTrue(support.wait_for(lambda: opened and opened[0].texts == [self.GOAL]))
+        self.assertTrue(s.live.state()["on"])
+        fresh = opened[0]
         self.assertEqual(self.receipts(fresh), [("click", True, False)])
         self.click(fresh, s)
-        self.finish(s, fresh)
+        fresh.emit(Say("", True, 1, s.live._live.revision))
+        self.assertTrue(support.wait_for(lambda: s.live._live.turn is None))
         self.assertEqual(s.dispatches, ["1"])
 
     def test_a_pause_at_the_loss_or_a_pause_or_new_capture_meanwhile_ends_the_session(self):

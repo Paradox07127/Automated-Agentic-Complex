@@ -1,6 +1,5 @@
 """The kernel session and desktop bridge are scripted fakes; no model or desktop input is used."""
 import base64
-import importlib
 import json
 from pathlib import Path
 import sys
@@ -10,6 +9,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tool_gateway import computer_toolset
 
 TARGET = {'pid': 123, 'window_id': 7}
 CONFIG = {'backend': 'codex', 'auth_source': 'existing_login', 'timeout_seconds': 900, 'max_turns': 24}
@@ -75,8 +75,6 @@ class Session:
 
 
 class DesktopTaskTests(unittest.TestCase):
-    def module(self):
-        return importlib.import_module('tool_gateway.computer_toolset')
 
     def run_task(self, *script, args=None, bridge=None, current=lambda: True, text='', loop=False, after=None, kernel=Session):
         self.bridge = bridge or Bridge()
@@ -85,7 +83,7 @@ class DesktopTaskTests(unittest.TestCase):
         def factory(definitions, config):
             self.factory_calls.append((definitions, config))
             return self.session
-        return self.module().run_desktop_task(self.bridge, args or {'target': TARGET, 'goal': 'Open the tab'},
+        return computer_toolset.run_desktop_task(self.bridge, args or {'target': TARGET, 'goal': 'Open the tab'},
             config=CONFIG, session_factory=factory, is_current=current, report=self.trace.append)
 
     def test_the_computer_use_plug_in_declares_all_a_task_sends_the_model(self):
@@ -124,8 +122,8 @@ class DesktopTaskTests(unittest.TestCase):
 
     def test_step_limit_stops_a_looping_kernel(self):
         result = self.run_task(('screenshot', {}), loop=True)
-        self.assertEqual((result['code'], result['actions']), ('action_limit', self.module().MAX_STEPS))
-        self.assertEqual(len(self.bridge.calls), 1 + self.module().MAX_STEPS, 'the read before the kernel starts is no step')
+        self.assertEqual((result['code'], result['actions']), ('action_limit', computer_toolset.MAX_STEPS))
+        self.assertEqual(len(self.bridge.calls), 1 + computer_toolset.MAX_STEPS, 'the read before the kernel starts is no step')
         self.assertTrue(self.session.cancelled_seen)
         result = self.run_task(('screenshot', {}), loop=True, args={'target': TARGET, 'goal': 'look', 'max_actions': 2})
         self.assertEqual((result['code'], result['actions'], len(self.bridge.calls)), ('action_limit', 2, 3))

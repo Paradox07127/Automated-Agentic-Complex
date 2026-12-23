@@ -60,7 +60,3 @@ class PluginStateTest(unittest.TestCase):
             ready = collect(server(live_key=NS(read=lambda: "live-only"), character_agent=None))["screen_live"]
             self.assertEqual(ready["state"], "usable")
             self.assertNotIn("live-only", str(ready))
-
-
-if __name__ == "__main__":
-    unittest.main()

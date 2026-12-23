@@ -1,15 +1,10 @@
 """GET /characters/<id>/mod-settings answers the settings of the installed pack's interaction/mod-settings.json."""
 import copy
-from pathlib import Path
-import sys
-import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+import support
 
 from brain.characters import Repository
 from character_library import Library
-import support
 from test_character_binding import BindingCase
 from mod_settings_fixture import TABLE, modded
 
@@ -35,7 +30,3 @@ class ModSettingsRouteTest(BindingCase):
         self.assertEqual(self.request("GET", "/characters/fixture/mod-settings"),
                          (200, {"character": "fixture", "package_key": key, "schema": "endfield-mod-settings/v1",
                                 "appearances": {"mod_a": {"settings": SETTINGS}, "mod_b": {"settings": []}}}))
-
-
-if __name__ == "__main__":
-    unittest.main()

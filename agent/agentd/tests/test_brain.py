@@ -1,13 +1,10 @@
-from pathlib import Path
-import sys
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import support  # noqa: E402,F401  (builds the dev library's package files)
+import support  # noqa: F401  (builds the dev library's package files)
 
-from brain.characters import Repository  # noqa: E402
-from brain.markers import MarkerStream  # noqa: E402
-from brain.parser import parse_command as parse  # noqa: E402
+from brain.characters import Repository
+from brain.markers import MarkerStream
+from brain.parser import parse_command as parse
 
 NAMES = Repository().names()
 
@@ -53,7 +50,3 @@ class ParseCommandTest(unittest.TestCase):
         for text in ("我不想停下来", "批准一下吧", "你能拒绝我吗", "", "停止任务", "Stop the task.", "pleased to meet you",
                      "I don't want to stop", "how do I mute Slack?", "止まらないで"):
             self.assertIsNone(parse_command(text), text)
-
-
-if __name__ == "__main__":
-    unittest.main()

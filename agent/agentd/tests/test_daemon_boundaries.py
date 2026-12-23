@@ -1,5 +1,4 @@
 """Consent, deletion and event ordering at the daemon's handler boundaries."""
-import io
 import json
 import time
 import unittest
@@ -132,11 +131,3 @@ class DaemonBoundariesTest(unittest.TestCase):
             settle()
         self.assertEqual(s.commitments.list(), [])
         self.assertNotIn('commitment', [item['event'] for item in s.feed.since(0)])
-
-    def events(self):
-        h = self.handler('/events')
-        h.send_header = h.send_response = h.end_headers = Mock()
-        h.wfile = io.BytesIO()
-        with patch.object(self.server.registry, 'wait_for_intent', side_effect=BrokenPipeError):
-            h._events()
-        return h.wfile.getvalue().decode()
