@@ -2,7 +2,7 @@
 import {
   SERVICE_IDS, SERVICE_MODES, type ServiceId, type ServiceMode, type ServiceRecord, type ShellPlatform,
 } from '../../../../protocol/ui-bridge/shell.mts';
-import { isLoopback, serviceProblem, urlProblem } from '../../../../protocol/ui-bridge/services.mts';
+import { isLoopback, serviceProblem, urlProblem, VOICES } from '../../../../protocol/ui-bridge/services.mts';
 import { i18n } from './i18n.ts';
 import { isObject, oneOf } from './json.ts';
 import { DEFAULT_PLUGINS, isPluginId, type Plugins } from './plugins.ts';
@@ -31,12 +31,9 @@ export const SERVICE_DEFAULTS: Readonly<Record<ServiceId, ServiceRecord>> = {
 
 export const isServiceId = (v: unknown): v is ServiceId => SERVICE_IDS.includes(v as ServiceId);
 
-const VOICE_SERVICE: Readonly<Record<VoiceProvider, ServiceId | null>> = {
-  gsv_cpp: null, breeze_cpp: null, breeze_api: 'tts_breeze', gsv_api: 'tts_api', openai_speech: 'tts_openai',
-};
-const VOICE_SERVICES = Object.values(VOICE_SERVICE).filter((id) => id !== null);
 /** Whether service `id` is in use: of the voice records only the one `provider` speaks through is. */
-export const serviceInUse = (id: ServiceId, provider: VoiceProvider): boolean => !VOICE_SERVICES.includes(id) || VOICE_SERVICE[provider] === id;
+export const serviceInUse = (id: ServiceId, provider: string): boolean =>
+  Object.values(VOICES).every((v) => v.service !== id || v.provider === provider);
 
 /** The port written in `url`; null when there is none or it does not parse. */
 export function servicePort(url: string): number | null {

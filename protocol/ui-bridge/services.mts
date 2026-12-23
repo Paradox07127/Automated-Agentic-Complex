@@ -37,3 +37,16 @@ export function serviceProblem(id: ServiceId, r: ServiceRecord): [field: 'url' |
   if (!isLoopback(u) || u.port === '') return ['url', 'loopback'];
   return r.command[0] ? null : ['command', 'command'];
 }
+
+export type VoiceInterface = 'breeze' | 'gsv' | 'openai';
+
+/** Each voice interface's service, the `voice_provider` that speaks through it, and the built-in engine's one where it has one. */
+export const VOICES: Readonly<Record<VoiceInterface, { service: Extract<ServiceId, `tts_${string}`>; provider: string; builtin?: string }>> = {
+  breeze: { service: 'tts_breeze', provider: 'breeze_api', builtin: 'breeze_cpp' },
+  gsv: { service: 'tts_api', provider: 'gsv_api', builtin: 'gsv_cpp' },
+  openai: { service: 'tts_openai', provider: 'openai_speech' },
+};
+
+/** The interface `voice_provider` belongs to; null for no provider. */
+export const voiceInterface = (provider: unknown): VoiceInterface | null =>
+  typeof provider !== 'string' ? null : (Object.keys(VOICES) as VoiceInterface[]).find((i) => [VOICES[i].provider, VOICES[i].builtin].includes(provider)) ?? null;

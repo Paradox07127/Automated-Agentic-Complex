@@ -9,7 +9,8 @@ import { openHelp } from '../../../features/help';
 import type { RuntimeChildState, RuntimeService } from '../../../bridge/runtimeSnapshot';
 import type { VisualStateKey } from '../../../domain/states';
 import { pluginKey, usePlugins } from '../../../shell/plugins';
-import { voiceInterface, voiceLamp, VOICE_INTERFACES, type VoiceInterface } from '../../../domain/voiceState';
+import { voiceInterface, type VoiceInterface, VOICES } from '../../../../../protocol/ui-bridge/services.mts';
+import { voiceLamp, VOICE_INTERFACES } from '../../../domain/voiceState';
 import { Btn, Field, Fold, IconBtn, Select, StatusTag, Switch, useCompact } from '../../../ui';
 import { GameSeg } from '../../../ui/game';
 import { useSettings } from '../ctx';
@@ -70,13 +71,6 @@ const inCard = (row: string, id: ServiceId) => row === serviceRow(id) || row.sta
 
 /** The voice card's row; the service cards below it are `serviceRow`'s. */
 const VOICE_ROW = 'svc_tts';
-type VoiceService = 'tts_api' | 'tts_openai' | 'tts_breeze';
-/** Each voice interface's service, the provider that speaks through it, and the built-in engine's provider where it has one. */
-const VOICES: Record<VoiceInterface, { service: VoiceService; provider: string; builtin?: string }> = {
-  breeze: { service: 'tts_breeze', provider: 'breeze_api', builtin: 'breeze_cpp' },
-  gsv: { service: 'tts_api', provider: 'gsv_api', builtin: 'gsv_cpp' },
-  openai: { service: 'tts_openai', provider: 'openai_speech' },
-};
 const LAST_RUN = 'ef.settings.voiceRunMode';
 const lastRuns = (): Partial<Record<VoiceInterface, string>> => JSON.parse(localStorage.getItem(LAST_RUN) ?? '{}') as Partial<Record<VoiceInterface, string>>;
 /** Built-in GPT-SoVITS' graphics memory while it speaks on Windows (plan §3.6); not measured on macOS yet. */

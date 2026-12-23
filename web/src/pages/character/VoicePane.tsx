@@ -5,7 +5,8 @@ import { previewVoice, put, readBreezeReferences, readBreezeVoice, readCharacter
 import { useNative } from '../../data/settings';
 import { bridgeFailure, settingsReadFail } from '../../domain/errorText';
 import { speechGain } from '../../domain/pcm';
-import { ttsText, voiceInterface, voiceUnsupported, VOICE_PROVIDERS } from '../../domain/voiceState';
+import { voiceInterface } from '../../../../protocol/ui-bridge/services.mts';
+import { ttsText, voiceUnsupported, VOICE_PROVIDERS } from '../../domain/voiceState';
 import type { WireCharacterVoice, WireCharacterVoiceSave, WireGsvApiVoice, WireOpenaiVoice, WireVoiceTuning } from '../../domain/wire';
 import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
