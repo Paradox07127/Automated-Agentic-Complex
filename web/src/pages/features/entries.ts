@@ -3,7 +3,7 @@ import type { PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.gen
 import { keyText } from '../../bridge/platformText';
 import i18next, { tKey } from '../../i18n';
 import { localized, type UserPlugin } from '../../shell/pluginTable';
-import type { FeatureIconName } from '../../ui/game';
+import type { KitGlyphName } from '../../ui/game';
 import type { RuntimeView } from '../settings/ctx';
 
 export interface FeatureEntry {
@@ -39,14 +39,14 @@ export function entriesOf(e: FeatureEntry): Array<{ place: string; what: string 
 }
 
 /** The game sprite drawn for each line icon of the table, and its size on a node (the details' block draws it a third larger). */
-const SPRITE: Readonly<Record<string, [FeatureIconName, number]>> = {
+const SPRITE: Readonly<Record<string, [KitGlyphName, number]>> = {
   'g-chat': ['sns_icon_chat', 24],
   voice: ['icon_profile_voice', 34],
   look: ['icon_explore', 24],
   search: ['icon_magnifier', 20],
-  history: ['btn_hubdata', 24],
+  history: ['hubdata', 24],
   file: ['icon_dialogue', 24],
-  'g-task': ['mission_icon', 24],
+  'g-task': ['mission', 24],
   kernel: ['btn_techtree', 24],
   hand: ['icon_mouseinfo', 30],
   hub: ['charfomation_icon', 24],
@@ -58,7 +58,7 @@ const SPRITE: Readonly<Record<string, [FeatureIconName, number]>> = {
 };
 
 /** A user plug-in's picture is no game sprite: FeatureIcon draws it from `src`, and the magnifier stands for one without. */
-export const iconOf = (icon: string | null): [FeatureIconName, number] => SPRITE[icon ?? ''] ?? ['icon_magnifier', 20];
+export const iconOf = (icon: string | null): [KitGlyphName, number] => SPRITE[icon ?? ''] ?? ['icon_magnifier', 20];
 
 const builtin = (id: string) => !id.includes('.');
 

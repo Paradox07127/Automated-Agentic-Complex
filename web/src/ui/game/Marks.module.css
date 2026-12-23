@@ -30,13 +30,12 @@
 .newTag::before {
   content: '';
   position: absolute;
-  inset: var(--new-out, 0);
+  inset: var(--new-out, -2px);
   z-index: -1;
   background: var(--ef-kit-new);
 }
 
 :global(html[data-kit]) .newTag::before {
-  inset: var(--new-out, -2px);
   mask: url('/game-ui/kit/new_bg.png') center / 100% 100% no-repeat;
 }
 

@@ -46,20 +46,16 @@
   font: var(--ef-t-meta);
 }
 
-/* doc's barcode: 22 % white, 40×7 tiles repeated along an 88×8 strip; drawn as stripes without the game's sprites. */
-.head[data-look='doc']::after {
+/* doc's barcode: 22 % white, 40×7 tiles repeated along an 88×8 strip. */
+:global(html[data-kit]) .head[data-look='doc']::after {
   content: '';
   flex: none;
   width: 88px;
   height: 8px;
   margin-left: auto;
-  background: repeating-linear-gradient(90deg, var(--ef-k-w22) 0 2px, transparent 2px 4px);
-  pointer-events: none;
-}
-
-:global(html[data-kit]) .head[data-look='doc']::after {
   background: var(--ef-k-w22);
   mask: url('/game-ui/kit/deco_num03.png') right / 40px 7px repeat-x;
+  pointer-events: none;
 }
 
 .head[data-look='bar'] {

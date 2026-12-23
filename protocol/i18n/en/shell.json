@@ -117,8 +117,6 @@
     "nav": "Main navigation",
     "home": "Back to Home",
     "up": "Back to {{to}}",
-    "scrollPrev": "Scroll tabs left",
-    "scrollNext": "Scroll tabs right",
     "searchAll": "Search everything",
     "use": {
       "search": "Find pages, features, tasks, memory and actions here",

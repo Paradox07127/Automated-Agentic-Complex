@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Icon } from '../Icon';
+import { KitGlyph } from './KitGlyph';
 import { PickBox } from './PickBar';
 import styles from './PkgRow.module.css';
 
@@ -46,9 +46,7 @@ export function PkgRow({ head, mark, name, en, version, sub, own, tags, size, ac
     <>
       <span className={styles.hd}>
         {bad ? (
-          <i className={styles.warn} aria-hidden="true">
-            <Icon name="warn" size={24} />
-          </i>
+          <KitGlyph name="icon_settings_warning" size={28} />
         ) : (
           head
         )}

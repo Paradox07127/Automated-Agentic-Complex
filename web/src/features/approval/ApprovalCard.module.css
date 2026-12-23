@@ -92,6 +92,11 @@
   word-break: break-all;
 }
 
+.agent {
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / var(--ef-lh-mono) var(--ef-font-num);
+  color: var(--ef-text-1);
+}
+
 .chk {
   display: inline-flex;
   align-items: center;

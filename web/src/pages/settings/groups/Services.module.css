@@ -36,7 +36,7 @@
 
 .pid {
   color: var(--ef-text-3);
-  font: 12px/16px var(--ef-font-mono);
+  font: 12px/16px var(--ef-font-num);
 }
 
 /* The supervisor's reason a run failed, under the head. */

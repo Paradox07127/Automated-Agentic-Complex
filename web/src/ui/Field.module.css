@@ -47,7 +47,6 @@
 }
 
 .field[data-mono] .input {
-  font-family: var(--ef-font-mono);
   font-size: var(--ef-fs-body);
 }
 

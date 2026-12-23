@@ -96,7 +96,7 @@
   border-top-color: var(--ef-k-b12);
 }
 
-/* No conversation at all: one centered empty state over NotSelected's backdrop mask. */
+/* No conversation at all: one centered empty state. */
 .empty {
   position: relative;
   display: flex;
@@ -107,21 +107,5 @@
 
 .tips {
   position: relative;
-}
-
-.emptyMask {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(200deg, var(--ef-g-sns-empty) 25%, transparent 65%);
-  pointer-events: none;
-}
-
-:global(html[data-art]) .emptyMask {
-  background: var(--ef-g-sns-empty);
-  mask: url('/art/pages/chat/sns-empty-mask.png') 0 0 / 100% 100% no-repeat;
-}
-
-:global([data-theme='light']) .emptyMask {
-  display: none;
 }
 

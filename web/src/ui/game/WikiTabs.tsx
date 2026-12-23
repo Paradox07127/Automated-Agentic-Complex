@@ -57,7 +57,7 @@ export function WikiTabs({ tabs, value, label, onChange }: WikiTabsProps) {
             onClick={() => onChange(t.id)}
           >
             {t.sprite && !t.dormant ? (
-              <KitGlyph name={t.sprite} size={18} plain={<Icon name={t.icon} size={16} />} />
+              <KitGlyph name={t.sprite} size={18} />
             ) : (
               <span className={styles.ic} aria-hidden="true">
                 <Icon name={t.dormant ? 'lock' : t.icon} size={16} />

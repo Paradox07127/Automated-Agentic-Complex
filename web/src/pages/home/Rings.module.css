@@ -1,4 +1,4 @@
-/* Watch rings, drawn in CSS from the game's layout; WatchDeco swaps in the game's sprites where the app carries them. Alphas are the game's. */
+/* Watch rings, placed from the game's layout; WatchDeco draws their sprites. Alphas are the game's. */
 .rings {
   --ink: var(--ef-g-watch-ink);
   position: absolute;
@@ -22,53 +22,38 @@
 
 .ring {
   position: absolute;
-  box-sizing: border-box;
-  border: 1px solid var(--c);
-  border-radius: 50%;
 }
 
 .out {
-  --c: var(--ink);
   opacity: 0.196;
 }
 
 /* Dot_Bottom: a dotted disc. */
 .grid {
-  --c: var(--ink);
-  border: 0;
-  background: radial-gradient(circle, var(--c) 0 1.2px, transparent 1.7px) center / 28px 28px;
   opacity: 0.2;
-  mask: radial-gradient(closest-side, #000 92%, transparent);
 }
 
 /* The dark band around the map. */
 .main {
   --c: var(--ef-g-watch-band);
-  border: 0;
-  background: radial-gradient(closest-side, transparent 85.5%, var(--c) 86.5% 97%, transparent 98%);
   opacity: 0.4;
 }
 
 .blue {
   --c: var(--ef-g-watch-cyan);
-  border: 2px dashed var(--c);
   opacity: 0.102;
 }
 
 /* RingFoMesh: the mesh plane's tiled ring, as a dashed band. */
 .mesh {
-  --c: var(--ink);
+  border-radius: 50%;
   opacity: 0.22;
-  border: 0;
-  background: repeating-conic-gradient(var(--c) 0 1.5deg, transparent 1.5deg 5deg);
+  background: repeating-conic-gradient(var(--ink) 0 1.5deg, transparent 1.5deg 5deg);
   mask: radial-gradient(closest-side, transparent 95%, #000 96% 100%);
 }
 
 .dot {
   position: absolute;
-  box-sizing: border-box;
-  border: 1.5px solid var(--ef-g-yellow);
-  border-radius: 50%;
   opacity: 0.706;
 }
 
@@ -94,21 +79,8 @@
 
 /* DecoOut: curved side frames, the left one mirrored. */
 .frame {
-  --c: var(--ink);
   position: absolute;
   opacity: 0.149;
-  box-sizing: border-box;
-  border: 1.5px solid var(--c);
-  border-left: 0;
-  border-radius: 0 100% 100% 0 / 0 50% 50% 0;
-}
-
-.frame::before {
-  content: '';
-  position: absolute;
-  inset: 34px 26px 34px 0;
-  border-right: 1.5px solid var(--c);
-  border-radius: 0 100% 100% 0 / 0 50% 50% 0;
 }
 
 .frameL {
@@ -117,8 +89,6 @@
 
 .tri {
   position: absolute;
-  background: var(--ef-g-yellow);
-  clip-path: polygon(evenodd, 0 0, 100% 0, 50% 87%, 0 0, 16% 9%, 84% 9%, 50% 70%, 16% 9%);
 }
 
 /* The inner ring's ticks (group alpha 0.9): the block over its 0.118 ghost; two blocks are cut by a vertical fill. */
@@ -131,7 +101,6 @@
 .tickLine {
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at 575.6px 417.7px, transparent 607px, var(--c) 607.5px 614px, transparent 614.5px);
 }
 
 .tickGhost {
@@ -153,9 +122,6 @@
 /* EndfieldText under the main ring, its bloom added on top. */
 .wordmark {
   position: absolute;
-  background:
-    linear-gradient(var(--ink), var(--ink)) 0 50% / 38% 2px no-repeat,
-    linear-gradient(var(--ink), var(--ink)) 100% 50% / 38% 2px no-repeat;
 }
 
 .bloom {
@@ -168,11 +134,6 @@
 /* EndfieldLogo: the small split ring at the centre. */
 .logo {
   position: absolute;
-  box-sizing: border-box;
-  border: 2.5px solid var(--ink);
-  border-right-color: transparent;
-  border-left-color: transparent;
-  border-radius: 50%;
   opacity: 0.298;
   transform: rotate(-89.7deg);
 }
@@ -214,9 +175,6 @@
 
 .cross {
   position: absolute;
-  background:
-    linear-gradient(var(--ink), var(--ink)) center / 100% 1px no-repeat,
-    linear-gradient(var(--ink), var(--ink)) center / 1px 100% no-repeat;
 }
 
 /* The bloom at half the game's alpha: CSS adds the light without the game's tone mapping. */

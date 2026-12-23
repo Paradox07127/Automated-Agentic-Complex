@@ -29,8 +29,8 @@
 - 间距只用 4 / 8 / 12 / 16 / 24 / 32 / 48：页边距 24，区块之间 32，区块内 16，行内 12，控件之间 8；2、6、20、40、64 只留给描边和图表内部。
 - 面板直角、1px `line-subtle` 描边、不嵌套。阴影只给浮层（对话框、菜单、提示、下拉、桌面浮层），页内一律用描边。
 - `#FFF100`（`--ef-accent`）只做主按钮和页签选中；键盘焦点环是 `base.css` 里的一条双线（`--ef-focus`：深色底黄色，浅色底墨色），底色两种主题都一样的部件只改这个变量；每个视图最多 1 个黄色主按钮。按钮是胶囊形，其余面板直角。
-- 贴图：装饰贴图只写在 `:global(html[data-art])` 下，引用 `url('/art/common/<key>.png')`。页面同源带 `art/` 时，外壳交出页面前给 `<html>` 加 `data-art`（`ui-scheme.ts`）；没有美术的构建（包括公开版）显示 CSS 替身。要着色的单色贴图用 `mask` 加颜色令牌。
-- 游戏件贴图：白色模板在页面同源的 `game-ui/kit/` 下。带 `game-ui/` 时，外壳交出页面前给 `<html>` 加 `data-kit`；浏览器里的预览由 `vite.config.ts` 加。只有 `src/ui/**` 能写 `html[data-kit]` 和 `/game-ui/kit/`，页面只经 ui 部件用贴图；没有贴图时部件用自己的 CSS 画法。
+- 贴图：零件只有一套外观，就是游戏贴图的外观。形状、尺寸和颜色写在基本规则里；引用 `url('/game-ui/kit/<名字>.png')` 的声明写在 `:global(html[data-kit])` 下，带贴图的构建里 `<html>` 有这个属性。没有贴图的构建（包括公开版）里零件是平面方块，图标由 `KitGlyph` 换成线条图标。要着色的单色贴图用 `mask` 加颜色令牌。
+- 游戏件贴图：白色模板在页面同源的 `game-ui/kit/` 下。带 `game-ui/` 时，外壳交出页面前给 `<html>` 加 `data-kit`；浏览器里的预览由 `vite.config.ts` 加。只有 `src/ui/**` 能写 `html[data-kit]` 和 `/game-ui/kit/`，页面只经 ui 部件用贴图；没有贴图时部件是平面方块。
 
 ## 文字用量
 
@@ -485,7 +485,7 @@ export const routes: MockRoute[] = [
 
 ## 字体许可
 
-界面只打包一种字体：HarmonyOS Sans SC（可变字体，wght 40–900），文件原样放在 `src/assets/fonts/harmonyos-sans/`，由 `src/design/base.css` 的 `@font-face` 引入；`src/design/tokens.css` 的各个 `--ef-font-*` 都先用它，再退到 PingFang SC 和系统字体。许可是 HarmonyOS Sans Fonts License Agreement，原文是 `public/licenses/HarmonyOS-Sans-LICENSE.txt`，随构建产物一起发布。字体随构建打包，不走在线字体服务。
+界面只打包一种字体：HarmonyOS Sans SC（可变字体，wght 40–900），文件原样放在 `src/assets/fonts/harmonyos-sans/`，由 `src/design/base.css` 的 `@font-face` 引入；`src/design/tokens.css` 的 `--ef-font-*` 先用它，再退到 PingFang SC 和系统字体；`--ef-font-mono`（代码、命令、改动对比、日志、路径和 id）先用系统自带的等宽字体（Menlo、Consolas），其中的中文仍用 HarmonyOS Sans SC。许可是 HarmonyOS Sans Fonts License Agreement，原文是 `public/licenses/HarmonyOS-Sans-LICENSE.txt`，随构建产物一起发布。字体随构建打包，不走在线字体服务。
 
 ## 路由契约
 

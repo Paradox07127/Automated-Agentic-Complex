@@ -68,7 +68,6 @@ export interface WatchKeyProps {
   big?: boolean;
   /** 底板从键面下露出的方向和距离（键自己的 px，x 右 y 下）；悬停、聚焦时收近一半 */
   shift: readonly [number, number];
-  contour?: boolean;
   /** 有游戏贴图时左侧第几号大键的底图（1–4，自上而下）；不给是方键 */
   plate?: 1 | 2 | 3 | 4;
   glyph?: keyof typeof GLYPH;
@@ -90,7 +89,7 @@ const KEY_DEPTH = 24;
 /** The plate's distance under the face: close, so the shift (`shift`) alone sets how much of it shows, as in the game. */
 const PLATE_UNDER = 6;
 
-export function WatchKey({ box, pts, mid, big, shift, contour = big, plate, glyph, icon, title, hotkey, dormant, dot, clip, out, g, onClick }: WatchKeyProps) {
+export function WatchKey({ box, pts, mid, big, shift, plate, glyph, icon, title, hotkey, dormant, dot, clip, out, g, onClick }: WatchKeyProps) {
   const hover = useClipHover<HTMLButtonElement>(gameClips.keyboardBtnHover);
   const [mx, my] = mid ?? [box.width / 2, box.height / 2];
   const place = placeAt(box);
@@ -116,8 +115,6 @@ export function WatchKey({ box, pts, mid, big, shift, contour = big, plate, glyp
           depth={KEY_DEPTH}
           under={PLATE_UNDER}
           tone="light"
-          contour={contour}
-          frame
           shift={shift}
           skin={plate ? (`key${plate}` satisfies SlabSkin) : 'square'}
           g="face"
@@ -125,7 +122,7 @@ export function WatchKey({ box, pts, mid, big, shift, contour = big, plate, glyp
           <span className={styles.face} style={{ left: mx, top: my }} aria-hidden="true">
             <span className={styles.icon} data-g="icon">
               {/* The game's locked cell: a padlock about a fifth of the key's width. */}
-              {dormant ? <Icon name="lock" size={big ? 24 : 20} /> : glyph ? <KitGlyph name={GLYPH[glyph]} size={32} plain={<Icon name={icon} size={32} />} /> : <Icon name={icon} size={32} />}
+              {dormant ? <Icon name="lock" size={big ? 24 : 20} /> : glyph ? <KitGlyph name={GLYPH[glyph]} size={32} /> : <Icon name={icon} size={32} />}
             </span>
             <span className={styles.name} data-g="label">
               {title}

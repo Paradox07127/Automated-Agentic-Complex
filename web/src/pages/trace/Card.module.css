@@ -53,15 +53,12 @@
   gap: 8px;
   padding: 1px 8px;
   background: var(--ef-surface-1);
-  font: 12px / 20px var(--ef-font-mono);
+  font: 12px / 20px var(--ef-font-num);
   white-space: nowrap;
 }
 
-.rl > span:nth-child(2) {
-  font-family: var(--ef-font-sans);
-}
-
 .rl > span:last-child {
+  font-family: var(--ef-font-mono);
   overflow: hidden;
   text-overflow: ellipsis;
 }

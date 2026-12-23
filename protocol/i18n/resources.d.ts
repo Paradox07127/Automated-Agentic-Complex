@@ -8958,8 +8958,6 @@ export interface Resources {
       "nav": "主导航",
       "home": "回主页",
       "up": "返回{{to}}",
-      "scrollPrev": "向左滚动页签",
-      "scrollNext": "向右滚动页签",
       "searchAll": "搜索全部",
       "use": {
         "search": "可搜索页面、功能、任务、记忆与操作",

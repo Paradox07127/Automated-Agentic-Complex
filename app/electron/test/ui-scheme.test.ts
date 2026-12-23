@@ -28,14 +28,14 @@ test('the pages get their own files whole, under a policy that lets no other scr
   }
 });
 
-test('a page is marked for the game sprites and the art its origin carries, from their own directories or its own, and for none it lacks', async () => {
+test('a page is marked for the game sprites its origin carries, from their own directory or its own, and not without them', async () => {
   const pages = (name: string, dirs: string[]) => {
     const at = join(tmp, name);
     for (const dir of ['', ...dirs]) mkdirSync(join(at, dir), { recursive: true });
     writeFileSync(join(at, 'stack.html'), '<!doctype html>\n<html lang="zh-CN"><title>页</title></html>');
     return at;
   };
-  for (const [serve, marks] of [[uiServer(pages('bare', [])), ''], [uiServer(pages('packaged', ['art', 'game-ui'])), ' data-kit="" data-art=""'],
+  for (const [serve, marks] of [[uiServer(pages('bare', [])), ''], [uiServer(pages('packaged', ['art', 'game-ui'])), ' data-kit=""'],
     [uiServer(pages('repo', []), null, null, art), ' data-kit=""'], [uiServer(pages('gone', []), join(tmp, 'none'), null, join(tmp, 'none')), '']] as const) {
     const r = await serve('agentic-complex-ui://app/stack.html'), body = Buffer.from(await r.arrayBuffer());
     assert.equal(body.toString(), `<!doctype html>\n<html${marks} lang="zh-CN"><title>页</title></html>`);

@@ -116,7 +116,7 @@
 
 /* On 对话轮次 the live lamp is the top's only readout: it keeps its own width and the tabs scroll first. */
 :global(nav:has([data-slot='tabs'] [data-tab='turns'][aria-selected='true']) [data-slot='status']) {
-  contain: none;
+  container-type: normal;
 }
 
 /* In the window's header, outside the page container. */

@@ -7,15 +7,14 @@
   align-items: center;
   justify-content: center;
   gap: 3.5px;
-  min-width: 360px;
   max-width: 100%;
   min-height: 19px;
-  padding: var(--ef-sp-2) 43px 1px 39px;
+  padding: 0 43px 0 39px;
   background:
-    linear-gradient(var(--ef-toast-text), var(--ef-toast-text)) left 8px top 3px / 2px 2px no-repeat,
-    linear-gradient(var(--ef-toast-text), var(--ef-toast-text)) right 8px top 3px / 2px 2px no-repeat,
-    linear-gradient(var(--ef-toast-text), var(--ef-toast-text)) left 8px bottom 3px / 2px 2px no-repeat,
-    linear-gradient(var(--ef-toast-text), var(--ef-toast-text)) right 8px bottom 3px / 2px 2px no-repeat,
+    linear-gradient(var(--ef-toast-text), var(--ef-toast-text)) left 3px top 2px / 2px 2px no-repeat,
+    linear-gradient(var(--ef-toast-text), var(--ef-toast-text)) right 3px top 2px / 2px 2px no-repeat,
+    linear-gradient(var(--ef-toast-text), var(--ef-toast-text)) left 3px bottom 2px / 2px 2px no-repeat,
+    linear-gradient(var(--ef-toast-text), var(--ef-toast-text)) right 3px bottom 2px / 2px 2px no-repeat,
     var(--toast-plate);
   color: var(--ef-toast-text);
   font: var(--ef-fw-regular) var(--ef-fs-body) / 1.45 var(--ef-font-sans);
@@ -23,32 +22,7 @@
   backdrop-filter: blur(6px);
 }
 
-/* Recipe toast-plate, sliced 47 / 16 at half scale, over the darkened plate; it brings its own dots. */
-:global(html[data-art]) .toast {
-  background: var(--toast-plate);
-}
-
-:global(html[data-art]) .toast::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-image: url('/art/pages/common/toast-plate.png') 17 48 17 49 fill / 8.5px 24px 8.5px 24.5px;
-}
-
-/* With the game's sprites: a dot 3 px in from each end, 2 px from the top and the bottom, and the frame's small square
-   14 px in at the left, in the text colour. */
-:global(html[data-kit]) .toast {
-  min-width: 0;
-  padding-block: 0;
-  background:
-    linear-gradient(var(--ef-toast-text), var(--ef-toast-text)) left 3px top 2px / 2px 2px no-repeat,
-    linear-gradient(var(--ef-toast-text), var(--ef-toast-text)) right 3px top 2px / 2px 2px no-repeat,
-    linear-gradient(var(--ef-toast-text), var(--ef-toast-text)) left 3px bottom 2px / 2px 2px no-repeat,
-    linear-gradient(var(--ef-toast-text), var(--ef-toast-text)) right 3px bottom 2px / 2px 2px no-repeat,
-    var(--toast-plate);
-}
-
+/* The frame's small square, 14 px in at the left, in the text colour. */
 :global(html[data-kit]) .toast::before {
   content: '';
   position: absolute;
@@ -56,7 +30,6 @@
   left: 14px;
   width: 12px;
   height: 12px;
-  border-image: none;
   background: var(--ef-toast-text);
   mask: url('/game-ui/kit/deco_toast_frame.png') center / 100% 100% no-repeat;
   pointer-events: none;
