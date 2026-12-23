@@ -43,7 +43,7 @@ process.stdin.on('data', (chunk) => {
     } else if (op === 'mic.start') {
       send({ id, ok: true, result: { session: params.session, locale: params.locale, device: null } });
       event('mic.level', { session: params.session, rms: 0.05 });
-      setTimeout(() => event('speech.started', { session: params.session }), 200);
+      setTimeout(() => event('speech.started', { session: params.session, began_at: Date.now() / 1000 }), 200);
       setTimeout(() => event('ptt.up', {}), 400);
     } else if (op === 'mic.stop') {
       send({ id, ok: true, result: { session: params.session, text: '明天 下午三点', duration_ms: 400 } });

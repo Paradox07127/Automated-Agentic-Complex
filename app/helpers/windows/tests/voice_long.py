@@ -74,14 +74,17 @@ def long_recording(checks, wav):
 
 def without_preview(checks, wav):
     with replay.session(checks, 'no live_preview', AC_HELPER_MODELS_DIR=str(replay.MODELS), AC_HELPER_MIC_WAV=wav) as helper:
+        asked = time.time()
         helper.ask('mic.start', session='chat', locale='zh-CN', end_silence_ms=1500)
+        answered = time.time()
         ended = helper.event('mic.silence', 15)
         text = helper.ask('mic.stop', session='chat').get('text', '')
         partials = [e for e in helper.events if e['event'] == 'speech.partial']
         checks.expect(ended == {'session': 'chat', 'heard': True} and all(word in text for word in FIRST[2]) and not partials,
                       'without live_preview mic.stop answers the sentence and no speech.partial comes', f'{ascii(text)}, {len(partials)} partials')
         started = [e['data'] for e in helper.events if e['event'] == 'speech.started']
-        checks.expect(started == [{'session': 'chat'}], 'one speech.started tells the first speech', started)
+        checks.expect([e['session'] for e in started] == ['chat'] and asked <= started[0]['began_at'] <= answered + 1,
+                      'one speech.started tells the first speech, by when it began', f'{started}, asked {asked}, answered {answered}')
 
 
 def main():

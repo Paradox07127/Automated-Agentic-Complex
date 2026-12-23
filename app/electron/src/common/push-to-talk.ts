@@ -234,6 +234,8 @@ export class PushToTalk {
   private asks: Promise<unknown> = Promise.resolve();
   /** Stops asking for the hold of her voice again; null while she is not held. */
   private endRenewal: (() => void) | null = null;
+  /** Unix ms from which this press's recording is without her voice; speech from before may be hers. */
+  private silentAt = Infinity;
   /** This press has stopped her. */
   private barged = false;
   /** The locale and size of the model the ask shows. */
@@ -261,7 +263,7 @@ export class PushToTalk {
   /** Shared with the collaboration bar. */
   readonly recorder: Recorder;
   private readonly sink: TakeSink = {
-    heard: () => this.bargeIn(),
+    heard: (began) => { if (began >= this.silentAt) this.bargeIn(); },
     silence: (heard) => {
       if (heard) this.released();
       else this.drop(words('nothingHeard'), 'tap unheard');
@@ -673,9 +675,12 @@ export class PushToTalk {
       this.endRenewal = this.ports.after(HOLD_RENEW_MS, renew);
       return this.ask('/speech/hold', { on: true });
     };
+    this.silentAt = Infinity;
     void renew().then(({ status }) => {
-      if (status === 200) this.ports.stopSpeech();
-      else if (this.endRenewal !== null) this.bargeIn();
+      if (status === 200) {
+        this.ports.stopSpeech();
+        this.silentAt = this.ports.now();
+      } else if (this.endRenewal !== null) this.bargeIn();
     });
   }
 

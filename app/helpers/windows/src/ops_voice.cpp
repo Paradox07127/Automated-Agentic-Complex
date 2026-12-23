@@ -293,6 +293,8 @@ public:
 
     size_t fed() const { return fed_; }
     bool heard() const { return heard_; }
+    // The sample at which the speech heard first starts.
+    size_t began() const { return began_; }
     // The samples of silence since the speech heard last; 0 while speech goes on.
     size_t quiet() const { return quiet_; }
 
@@ -305,6 +307,7 @@ public:
             pending_.insert(pending_.end(), samples + at, samples + at + n);
             bool was = speaking_;
             speaking_ = api_.vad_detected(vad_) != 0;
+            if (speaking_ && !heard_) began_ = fed_ - std::min(fed_, kSpeechLead);
             heard_ = heard_ || speaking_;
             // The VAD ends speech kMinSilenceSeconds into the silence after it.
             if (speaking_) quiet_ = 0;
@@ -356,6 +359,7 @@ private:
     const SherpaOnnxVoiceActivityDetector* vad_;
     size_t fed_ = 0;
     size_t quiet_ = 0;
+    size_t began_ = 0;
     bool heard_ = false;          // the VAD has found speech
     bool speaking_ = false;       // the VAD is inside speech
     std::vector<float> pending_;  // the speech going on, else the last kSpeechLead samples
@@ -685,9 +689,11 @@ void hear(std::shared_ptr<Session> s) {
         }
         if (s->stream_lost) break;  // mic.stop decodes what is left in audio
         audio.clear();
+        FILETIME taken{};
         {
             std::lock_guard<std::mutex> hold(s->lock);
             audio.swap(s->audio);
+            GetSystemTimePreciseAsFileTime(&taken);
         }
         if (!audio.empty()) {
             sampled = GetTickCount64();
@@ -698,7 +704,9 @@ void hear(std::shared_ptr<Session> s) {
             segments.feed(audio.data(), audio.size());
             if (segments.heard() && !started) {
                 started = true;
-                send_event("speech.started", json::object({{"session", json::str(s->id)}}), s->live);
+                const double ago = static_cast<double>(segments.fed() - segments.began()) / kSampleRate;
+                send_event("speech.started", json::object({{"session", json::str(s->id)},
+                                                           {"began_at", json::number(win32::unix_seconds(taken) - ago)}}), s->live);
             }
             send_silence(*s, segments);
         }

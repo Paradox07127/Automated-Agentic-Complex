@@ -122,6 +122,7 @@ function setup(o: { sharedVoice?: () => SharedVoicePress | null; name?: string; 
   });
   const s = {
     ptt, requests, signals, posts, headers, hints, her, notices, refusals, settle, escape, micOpen,
+    now: () => clock,
     ops: () => requests.map(([op]) => op),
     last: () => pushToTalkState(hints.at(-1) ?? null),
     async advance(ms: number) {
@@ -489,11 +490,18 @@ test('a press silences her once the microphone can open, and only speech or a sh
     }, held],
     ['spoken', {}, async (s) => {
       await s.event('ptt.down');
-      await s.event('speech.started', { session: start(s) });
+      await s.event('speech.started', { session: start(s), began_at: s.now() / 1000 });
       assert.equal(toHer(s), `hold stop ${cancelled}`);
       await s.advance(9000);
       await s.event('ptt.up');
     }, `hold stop ${cancelled} say`],
+    ['her own last words recorded while agentd was slow to hold her', { helper: unheard }, async (s) => {
+      const began = s.now() - 1;
+      await s.event('ptt.down');
+      await s.event('speech.started', { session: start(s), began_at: began / 1000 });
+      await s.advance(900);
+      await s.event('ptt.up');
+    }, held],
     ['spoken, by a helper that tells no speech', {}, (s) => s.hold(900), `hold stop ${cancelled} say`],
     ['a short press of right Option alone', { name: 'right_option' }, (s) => s.hold(100), cancelled],
     ['a short press of a combination', { helper: unheard }, (s) => s.hold(100), `hold stop ${cancelled}`],

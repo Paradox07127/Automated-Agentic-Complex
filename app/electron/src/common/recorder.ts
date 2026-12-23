@@ -21,8 +21,8 @@ export interface TakeSink {
   level?(level: number): void;
   /** The settled words and those still changing together, only to a take with `preview`. */
   partial?(text: string): void;
-  /** The first speech in the take, at most once. */
-  heard?(): void;
+  /** The first speech in the take, at most once; `began`: about when, Unix ms. */
+  heard?(began: number): void;
   /** A tap's end by silence, after speech or without any. */
   silence(heard: boolean): void;
   /** The microphone went. */
@@ -103,7 +103,7 @@ export class Recorder {
     else if (name === 'speech.partial') t.sink.partial?.(data.text as string);
     else if (name === 'speech.started') {
       t.said = true;
-      t.sink.heard?.();
+      t.sink.heard?.((data.began_at as number) * 1000);
     // The first speech may come while the helper's `heard` false is on its way.
     } else if (name === 'mic.silence') t.sink.silence(data.heard as boolean || t.said);
     else if (name === 'mic.lost') t.sink.lost();

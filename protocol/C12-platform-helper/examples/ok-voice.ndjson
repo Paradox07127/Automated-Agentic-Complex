@@ -46,7 +46,7 @@
 {"v":1,"id":17,"ok":true,"result":{"unregistered":true}}
 {"v":1,"id":18,"op":"mic.start","params":{"session":"t-1","locale":"zh-CN","level_events":true,"end_silence_ms":800,"no_speech_ms":8000}}
 {"v":1,"id":18,"ok":true,"result":{"session":"t-1","locale":"zh-CN","device":"BuiltInMicrophoneDevice"}}
-{"v":1,"event":"speech.started","seq":15,"data":{"session":"t-1"}}
+{"v":1,"event":"speech.started","seq":15,"data":{"session":"t-1","began_at":1797325200.25}}
 {"v":1,"event":"mic.silence","seq":16,"data":{"session":"t-1","heard":true}}
 {"v":1,"id":19,"op":"mic.stop","params":{"session":"t-1"}}
 {"v":1,"id":19,"ok":true,"result":{"session":"t-1","text":"明天几点开会"}}
