@@ -227,8 +227,9 @@ export interface AgenticComplexBridge {
     subscribe(onEvent: (e: StreamEvent) => void, onReload: () => void): Unsubscribe;
   };
   supervisor: {
-    /** Also each service that has a state, and agentd's voice engine (`voice`) and its text sidecar (`voiceText`) while running. */
-    state(): Promise<Record<SupervisorTarget, ProcessState> & Partial<Record<ServiceId | 'voice' | 'voiceText', ProcessState>>>;
+    /** Also each service that has a state, and agentd's voice engine (`voice`) and its text sidecar (`voiceText`) while running.
+     *  `{ history: false }` leaves out each process's `history`. */
+    state(options?: { history?: boolean }): Promise<Record<SupervisorTarget, ProcessState> & Partial<Record<ServiceId | 'voice' | 'voiceText', ProcessState>>>;
     restart(target: SupervisorTarget | 'all'): Promise<void>;
     /** The machine's CPU, memory and GPU now, and the app's processes' share; main surface only, rejects without the helper. */
     usage(): Promise<SystemUsage>;

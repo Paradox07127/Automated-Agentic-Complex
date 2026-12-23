@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
+import type { AgenticComplexBridge } from '../../bridge/protocol';
 import { get, seg } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import { pushDiagState, useDiagState } from '../../data/diag';
@@ -14,6 +15,25 @@ import { AGENTD_CONNECTION_KEY, useAgentdConnection } from '../../data/agentdCon
 
 const opts = { staleTime: Number.POSITIVE_INFINITY } as const;
 
+type Supervisor = Awaited<ReturnType<AgenticComplexBridge['supervisor']['state']>>;
+/** The shell's own spacing and span of a process's `history`. */
+const HISTORY_EVERY_MS = 10_000;
+const HISTORY_KEEP_MS = 30 * 60_000;
+
+/** `['diag', 'supervisor']`'s read: the first brings the shell's readings; later ones go without and add their own to those. */
+export async function readSupervisor(qc: QueryClient): Promise<Supervisor> {
+  const prev = qc.getQueryData<Supervisor>(['diag', 'supervisor']);
+  if (!prev) return getBridge().supervisor.state();
+  const next = await getBridge().supervisor.state({ history: false });
+  const at = Date.now();
+  return Object.fromEntries(Object.entries(next).map(([k, s]) => {
+    const rows = (prev[k as keyof Supervisor]?.history ?? []).filter((r) => r.at > at - HISTORY_KEEP_MS);
+    const last = rows.at(-1);
+    const add = (s.cpuPercent != null || s.memoryMB != null) && !(last && at - last.at < HISTORY_EVERY_MS);
+    return [k, { ...s, history: add ? [...rows, { at, cpuPercent: s.cpuPercent ?? null, memoryMB: s.memoryMB ?? null }] : rows }];
+  })) as Supervisor;
+}
+
 /** `/diag/state`, read again on mount, and `at`: when it arrived on the page clock (agentd sends no clock of its own). */
 export function useDiagSnap(enabled: boolean) {
   const q = useDiagState({ enabled, ...opts, refetchOnMount: 'always' });
@@ -26,7 +46,8 @@ export function useDiagSnap(enabled: boolean) {
 /** Bridge-side readings the page needs besides `/diag/state`; each push of the diag stream re-reads those `tab` shows. */
 export function useSideReads(enabled: boolean, tab: DiagTab) {
   const bridge = getBridge();
-  const supervisor = useQuery({ queryKey: ['diag', 'supervisor'], queryFn: () => bridge.supervisor.state(), enabled, ...opts });
+  const qc = useQueryClient();
+  const supervisor = useQuery({ queryKey: ['diag', 'supervisor'], queryFn: () => readSupervisor(qc), enabled, ...opts });
   const connection = useAgentdConnection(enabled);
   const caps = useQuery({ queryKey: ['diag', 'capabilities'], queryFn: () => get<WireCapabilities>('/capabilities'), enabled, ...opts });
   const avatar = useQuery({ queryKey: ['diag', 'avatar'], queryFn: () => bridge.avatar.details(), enabled: enabled && bridge.capabilities.avatar && (tab === 'overview' || tab === 'render'), ...opts });

@@ -369,7 +369,9 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       subscribe: () => none,
     },
     supervisor: {
-      state: async () => ({ ...processes, ...voiceProcesses }),
+      state: async (options) => (options?.history === false
+        ? Object.fromEntries(Object.entries({ ...processes, ...voiceProcesses }).map(([k, { history: _history, ...s }]) => [k, s])) as typeof processes
+        : { ...processes, ...voiceProcesses }),
       restart: done,
       usage: async () => fakeUsage(board),
     },

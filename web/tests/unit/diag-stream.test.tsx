@@ -70,6 +70,39 @@ it('a streamed state on a tab that shows neither the permissions nor the rendere
   expect([perms.mock.calls.length, details.mock.calls.length]).toEqual([0, 0]);
 });
 
+it('supervisor.state brings the shell\'s readings once; a re-read goes without them and adds its own, keeping 30 minutes', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const t0 = Date.parse('2026-12-22T10:00:00+08:00');
+  vi.setSystemTime(t0);
+  let push: (e: StreamEvent) => void = () => {};
+  const fake = createFakeBridge({ surface: 'main' });
+  const old = { at: t0 - 29 * 60_000, cpuPercent: 1, memoryMB: 100 };
+  const recent = { at: t0 - 20_000, cpuPercent: 2, memoryMB: 110 };
+  const state = vi.fn(async (o?: { history?: boolean }) => ({
+    agentd: { state: 'running', pid: 1, cpuPercent: 3, memoryMB: 120, ...(o?.history !== false && { history: [old, recent] }) },
+    avatar: { state: 'stopped', pid: null, cpuPercent: null, memoryMB: null, ...(o?.history !== false && { history: [] }) },
+  }) as Awaited<ReturnType<AgenticComplexBridge['supervisor']['state']>>);
+  window.agenticComplex = { ...fake, supervisor: { ...fake.supervisor, state }, diag: { subscribe: (on) => ((push = on), () => {}) } };
+  const client = createQueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  const { result } = renderHook(() => (useDiagStream(true, () => {}), useSideReads(true, 'proc')), { wrapper });
+  await waitFor(() => expect(result.current.supervisor.isSuccess).toBe(true));
+  const reread = async (at: number, reads: number) => {
+    vi.setSystemTime(at);
+    act(() => push({ event: 'state', id: 'b-1', data: JSON.stringify(DIAG_STATE) } as StreamEvent));
+    await waitFor(() => expect(state).toHaveBeenCalledTimes(reads));
+    await waitFor(() => expect(result.current.supervisor.isFetching).toBe(false));
+  };
+  await reread(t0 + 2 * 60_000, 2);
+  expect(state.mock.calls).toEqual([[], [{ history: false }]]);
+  const now = { at: t0 + 2 * 60_000, cpuPercent: 3, memoryMB: 120 };
+  expect(result.current.supervisor.data?.agentd.history).toEqual([recent, now]);
+  expect(result.current.supervisor.data?.avatar.history).toEqual([]);
+  // As the shell keeps them: at least 10 s apart.
+  await reread(t0 + 2 * 60_000 + 2000, 3);
+  expect(result.current.supervisor.data?.agentd.history).toEqual([recent, now]);
+});
+
 it('/diag/state read again with the same answer draws once, not again when the read starts', async () => {
   const fake = createFakeBridge({ surface: 'main' });
   let answer: (() => void) | null = null;
