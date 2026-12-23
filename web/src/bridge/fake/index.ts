@@ -579,9 +579,9 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     mmd: imports.mmd,
     files: {
       // A Breeze reference clip picks `clip=` of the page URL (mock/breezeVoice.ts refuses by its name), else take.wav.
-      pickFile: async (o) => (o.purpose === 'voice_reference' ? { handle: 'demo-clip', displayName: hashQuery().get('clip') ?? 'take.wav' }
-        : o.purpose === 'plugin_package' ? { handle: 'demo-plugin', displayName: 'polite-rewrite.acplugin' }
-        : o.purpose === 'voice_model' ? { handle: 'demo-model', displayName: 'breeze-Q4_K_M.gguf' } : null),
+      pickFile: async (o) => (o.purpose === 'voice_reference' ? { handle: 'demo-clip', displayName: hashQuery().get('clip') ?? 'take.wav', size: 480_044 }
+        : o.purpose === 'plugin_package' ? { handle: 'demo-plugin', displayName: 'polite-rewrite.acplugin', size: 24_576 }
+        : o.purpose === 'voice_model' ? { handle: 'demo-model', displayName: 'breeze-Q4_K_M.gguf', size: 1_073_741_824 } : null),
       pickFolder: async () => null,
       saveAgentdExport: async () => false,
     },

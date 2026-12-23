@@ -85,6 +85,9 @@ const videoTypeOk = (name: string) => {
   return dot <= 0 || VIDEO_EXTS.includes(name.slice(dot + 1).toLowerCase());
 };
 
+// agentd's MAX_VIDEO_BYTES (agent/agentd/mocap/service.py).
+const MAX_VIDEO_MB = 256;
+
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code ?? '';
 
 /** A failed call's toast: `key` is the whole sentence, the renderer's answer its reason. */
@@ -310,6 +313,12 @@ export function MocapTry(p: MocapTryProps) {
           if (!live.current || !picked) return;
           if (!videoTypeOk(picked.displayName)) {
             p.toast(t('mocap.pickFailed', { reason: mocapReason('unsupported_video_format') }), { severity: 'danger' });
+            return;
+          }
+          // A size the shell could not read is left for the service to judge.
+          const size = picked.size ?? null;
+          if (size === 0 || (size != null && size > MAX_VIDEO_MB * 1024 * 1024)) {
+            p.toast(t('mocap.pickFailed', { reason: size === 0 ? t('mocap.videoEmpty') : t('mocap.videoTooLarge', { limit: MAX_VIDEO_MB }) }), { severity: 'danger' });
             return;
           }
           setVideo(picked);

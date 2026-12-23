@@ -170,6 +170,8 @@ export type StackDecision = { kind: 'download' };
 export interface PickedHandle {
   readonly handle: string;
   readonly displayName: string;
+  /** A picked file's bytes; null when the shell could not read it. A picked folder has none. */
+  readonly size?: number | null;
 }
 
 export interface Rect {

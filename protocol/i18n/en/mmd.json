@@ -176,6 +176,8 @@
       "weights_missing": "The mocap service has no model weights"
     },
     "pickFailed": "Could not select the video file: {{reason}}",
+    "videoEmpty": "The file is empty (0 bytes). Choose a video that plays",
+    "videoTooLarge": "The file is larger than the {{limit}} MB limit. Trim or compress it, then choose it again",
     "playFailed": "Could not play the mocap clip: {{reason}}",
     "stopFailed": "Could not stop live follow: {{reason}}",
     "noStage": "The stage preview isn’t shown, so the clip can’t play",

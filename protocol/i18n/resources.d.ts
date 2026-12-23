@@ -5192,6 +5192,8 @@ export interface Resources {
         "weights_missing": "动捕服务缺少模型权重"
       },
       "pickFailed": "选择视频文件失败：{{reason}}",
+      "videoEmpty": "文件是空的（0 字节），请换一个能正常播放的视频",
+      "videoTooLarge": "文件超过 {{limit}} MB 的上限，请先剪短或压缩后再选择",
       "playFailed": "播放动捕片段失败：{{reason}}",
       "stopFailed": "停止实时跟跳失败：{{reason}}",
       "noStage": "舞台预览未显示，无法播放",

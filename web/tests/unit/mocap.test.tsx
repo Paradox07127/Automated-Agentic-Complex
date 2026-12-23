@@ -173,6 +173,34 @@ describe('视频动捕', () => {
     expect(isDisabled(screen.getByRole('button', { name: /开始提取/ }))).toBe(true);
   });
 
+  it.each([
+    [0, '选择视频文件失败：文件是空的（0 字节），请换一个能正常播放的视频'],
+    [300 * 1024 * 1024, '选择视频文件失败：文件超过 256 MB 的上限，请先剪短或压缩后再选择'],
+  ])('does not take a picked video of %i bytes, which the service refuses, and says why at once', async (size, message) => {
+    mocapService('url');
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
+    const srcGroup = await screen.findByRole('radiogroup', { name: '视频来源' });
+    await click(within(srcGroup).getByRole('radio', { name: '本地视频' }));
+    vi.spyOn(bridge.files, 'pickFile').mockResolvedValue({ handle: 'h-odd', displayName: 'odd.mp4', size });
+    await click(screen.getByRole('button', { name: '选择视频…' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(message, { severity: 'danger' }));
+    expect(screen.queryByText('odd.mp4')).toBeNull();
+    expect(screen.getByText('未选择视频')).toBeTruthy();
+    expect(isDisabled(screen.getByRole('button', { name: /开始提取/ }))).toBe(true);
+  });
+
+  it('takes a picked video whose size the shell could not read', async () => {
+    mocapService('url');
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
+    const srcGroup = await screen.findByRole('radiogroup', { name: '视频来源' });
+    await click(within(srcGroup).getByRole('radio', { name: '本地视频' }));
+    vi.spyOn(bridge.files, 'pickFile').mockResolvedValue({ handle: 'h-unread', displayName: 'unread.mp4', size: null });
+    await click(screen.getByRole('button', { name: '选择视频…' }));
+    await screen.findByText('unread.mp4');
+    expect(isDisabled(screen.getByRole('button', { name: /开始提取/ }))).toBe(false);
+    expect(toast).not.toHaveBeenCalled();
+  });
+
   it('greys 播放 and 再提取 of a made clip once the plug-in is turned off', async () => {
     mocapService('url');
     vi.spyOn(bridge.mocap, 'captureVideo').mockResolvedValue(CLIP);
