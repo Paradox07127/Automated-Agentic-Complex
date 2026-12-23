@@ -1,17 +1,16 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { MotionOverrides, MotionPoolEntry } from '../../../bridge';
+import { getBridge, type MotionOverrides, type MotionPoolEntry } from '../../../bridge';
 import type { MotionGroups } from '../../../bridge/motionGroups';
-import { getBridge } from '../../../bridge';
 import type { Toast } from '../../../shell/feedback';
 import { Btn, Fold, Icon, IconBtn, KV, Pill, SecHead, Select, Slider, Switch } from '../../../ui';
 import { GameSeg, MiniStep, ParamRow, Stepper } from '../../../ui/game';
 import { BLEND_MAX, candidates, fixBlend, holdOf, poseGap, proposedSegs, worst } from './chainEdit';
-import { baseLabel, chainPath, gapBand, lengthText, type GraphIndex } from './chainPath';
+import { baseLabel, gapBand, lengthText, type GraphIndex } from './chainPath';
 import { setBlend, setChain, setPool, withEdit, type GraphDraft } from './draft';
-import { DEFAULT_CROSSFADE_S, shortName, type ChainRow, type MotionGraph } from './graph';
+import { DEFAULT_CROSSFADE_S, isRequired, shortName, type MotionGraph } from './graph';
 import { cm, endName } from './GraphNodes';
-import { ghosts, junctions, type Junction } from './joints';
+import { chainJoints, ghosts, type Junction } from './joints';
 import { stanceWord, triggerName, triggerWhen, type GraphRef, type GraphWire } from './layout';
 import { isDance } from './library';
 import { asWeight, candidates as poolCandidates, packEntries, type Pool } from './pools';
@@ -23,13 +22,11 @@ export const MAX_ENTRIES = 64;
 /** 单独预览 and 从图里拿掉 split the 224 px under the inspector's padding. */
 const ACT_W = 108;
 
-/** What every part of the inspector reads and changes. */
 export interface GraphCtx {
   g: MotionGraph;
   ix: GraphIndex;
   mg: MotionGroups | undefined;
   pools: Pool[];
-  rows: ChainRow[];
   stored: MotionOverrides;
   draft: GraphDraft;
   /** Why nothing can be changed now; null when it can. */
@@ -38,21 +35,17 @@ export interface GraphCtx {
   /** Proposals hidden on this visit, `${pool}\n${clip}`. */
   dropped: ReadonlySet<string>;
   onDrop: (pool: string, clip: string) => void;
-  /** A chain's name: the action it plays as, else its first clip's. */
-  labelOf: (chain: string) => string;
   nameOf: (clip: string) => string;
   groupTitle: (id: string) => string;
   entriesOf: (p: Pool) => MotionPoolEntry[];
   chainOn: (chain: string) => boolean;
   change: (f: (d: GraphDraft) => GraphDraft) => void;
-  /** Inserts `clip` at `index` of `chain` and selects it. */
   insert: (chain: string, index: number, clip: string) => void;
   toast: Toast;
 }
 
 const BAND_TONE = { 0: 'neutral', 1: 'success', 2: 'neutral', 3: 'warn', 4: 'danger' } as const;
 
-/** The blend into `clip`: the draft's, else the saved one, else `pack`. */
 const blendInto = <P extends number | null>(c: GraphCtx, clip: string, pack: P): number | P =>
   (clip in c.draft.over.blend ? c.draft.over.blend[clip] : c.stored.blend_in[clip]) ?? pack;
 
@@ -80,8 +73,8 @@ function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
   const own = pool.key in c.draft.over.pools ? c.draft.over.pools[pool.key] : c.stored.pools[pool.key];
   const pack = new Map(packEntries(pool).map((e) => [e.clip, e.weight]));
   const total = entries.reduce((s, e) => s + e.weight, 0);
-  const off = c.lock != null || pool.locked != null;
   const lockWhy = c.lock ?? pool.locked ?? undefined;
+  const off = lockWhy != null;
   const put = (next: MotionPoolEntry[] | null) => c.change((d) => setPool(d, c.stored, pool.key, next));
   const more = poolCandidates(c.g, c.ix, pool.posture, entries);
   const full = entries.length >= MAX_ENTRIES;
@@ -106,20 +99,20 @@ function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
         title={t('graph.draws')}
         count={pool.no_repeat ? t('settings.noRepeat', { count: pool.no_repeat }) : undefined}
         right={
-          own != null && !off ? (
+          own != null && !off && (
             <Btn size="xs" icon="refresh" onClick={() => put(null)}>
               {t('common:actions.resetToDefault')}
             </Btn>
-          ) : undefined
+          )
         }
       />
       <div className={styles.list}>
         {entries.map((e, i) => (
           <div key={e.clip} className={styles.entry} data-entry={e.clip}>
-            <span className={styles.ename}>{c.labelOf(e.clip)}</span>
-            <span className={styles.share}>{total > 0 ? Math.round((e.weight / total) * 100) : 0}%</span>
+            <span className={styles.ename}>{c.nameOf(e.clip)}</span>
+            <span className={styles.share}>{Math.round((e.weight / total) * 100)}%</span>
             <Stepper
-              label={t('pool.weight', { name: c.labelOf(e.clip) })}
+              label={t('pool.weight', { name: c.nameOf(e.clip) })}
               value={e.weight}
               min={1}
               max={100000}
@@ -128,15 +121,15 @@ function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
               compact
               changed={pack.get(e.clip) !== e.weight}
               disabled={off}
-              {...(lockWhy ? { disabledReason: lockWhy } : {})}
+              disabledReason={lockWhy}
               onChange={(w) => put(entries.map((x, j) => (j === i ? { ...x, weight: w } : x)))}
             />
             <IconBtn
               icon="del"
               size="sm"
-              label={t('graph.remove', { name: c.labelOf(e.clip) })}
+              label={t('graph.remove', { name: c.nameOf(e.clip) })}
               disabled={off || entries.length <= 1}
-              {...(off || entries.length <= 1 ? { disabledReason: lockWhy ?? t('settings.keepOne') } : {})}
+              disabledReason={lockWhy ?? t('settings.keepOne')}
               onClick={() => put(entries.filter((x) => x.clip !== e.clip))}
             />
           </div>
@@ -147,7 +140,7 @@ function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
           label={t('pool.addLabel', { name: triggerName(pool, c.groupTitle) })}
           value=""
           prefix={full ? t('shared.poolFull', { max: MAX_ENTRIES }) : more.length === 0 ? t('pool.noCandidates') : t('pool.add')}
-          options={more.map((k) => ({ value: k, label: c.labelOf(k) }))}
+          options={more.map((k) => ({ value: k, label: c.nameOf(k) }))}
           disabled={c.lock != null || full || more.length === 0}
           onChange={(k) => put([...entries, { clip: k, weight: 1 }])}
         />
@@ -162,7 +155,7 @@ function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
                   size="sm"
                   variant="ghost"
                   disabled={off || full}
-                  {...(off || full ? { disabledReason: lockWhy ?? t('shared.poolFull', { max: MAX_ENTRIES }) } : {})}
+                  disabledReason={lockWhy ?? t('shared.poolFull', { max: MAX_ENTRIES })}
                   onClick={() => put([...entries, { clip: x.clip, weight: asWeight(x.weight) }])}
                 >
                   {t('groups.accept')}
@@ -184,7 +177,6 @@ function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
   );
 }
 
-/** A joint's band word: 顺 within reach, then looser, 会硬切 past 40 cm; 未测 when unmeasured. */
 function Band({ gap }: { gap: number | null | undefined }) {
   const { t } = useTranslation('motions');
   const b = gapBand(gap);
@@ -200,9 +192,9 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
   const [unit, setUnit] = useState<'sec' | 'loop'>('sec');
   const clip = seg.clip;
   const meta = c.ix.clips.get(clip);
-  const off = c.lock != null;
   const lockWhy = c.lock ?? undefined;
-  const joints = junctions(c.g, c.ix, chain, c.draft.edits);
+  const off = lockWhy != null;
+  const { path, junctions: joints } = chainJoints(c.g, c.ix, chain, c.draft.edits);
   const into = joints.find((j) => j.to === clip);
   const out = joints.find((j) => j.from === clip);
   const pack = (index === 0 ? into?.blend : seg.blend_in_s) ?? c.g.crossfade_s ?? DEFAULT_CROSSFADE_S;
@@ -210,20 +202,16 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
   const held = holdOf(c.draft.edits, clip);
   const range: [number, number] | null = held != null ? [held, held] : (seg.hold_range_s ?? (meta?.hold_s != null ? [meta.hold_s, meta.hold_s] : null));
   const drawers = c.pools.filter((p) => c.entriesOf(p).some((e) => e.clip === chain));
-  const row = c.rows.find((r) => r.key === chain);
-  const on = c.chainOn(chain);
   const origin = meta?.origin ?? 'game';
   const game = origin === 'game';
   const lock = <Icon name="lock" size={12} />;
-  const segs = proposedSegs(c.g, c.ix, chain, c.draft.edits);
-  const now = segs.map((s) => s.clip);
+  const now = proposedSegs(c.g, c.ix, chain, c.draft.edits).map((s) => s.clip);
   const options = index > 0 ? candidates(c.g, c.ix, now, index).filter((o) => !isDance(c.ix.clips.get(o.clip)!)) : [];
   const after = ghosts(c.g, c.ix, now.slice(0, count)).filter((x) => x.at === index && !isDance(c.ix.clips.get(x.clip)!));
-  const roleAt = (i: number) => segs[i] && c.ix.clips.get(segs[i]!.clip) ? (chainPath(c.ix, chain, segs).segs[i]?.role ?? null) : null;
-  // Within the chain a joint names the neighbouring segment by its role; at either end by the stance.
-  const inName = into ? (into.where === 'inner' ? t('graph.fromRole', { role: roleAt(index - 1) ?? '' }) : t('graph.fromBase', { name: endName(into.from, c) })) : null;
-  const outName = out ? (out.where === 'inner' ? t('graph.toRole', { role: roleAt(index + 1) ?? '' }) : t('graph.toBase', { name: endName(out.to, c) })) : null;
-  const len = seg.length_s ?? null;
+  const roleAt = (i: number) => path.segs[i]?.role ?? '';
+  const inName = into && (into.where === 'inner' ? t('graph.fromRole', { role: roleAt(index - 1) }) : t('graph.fromBase', { name: endName(into.from, c) }));
+  const outName = out && (out.where === 'inner' ? t('graph.toRole', { role: roleAt(index + 1) }) : t('graph.toBase', { name: endName(out.to, c) }));
+  const len = seg.length_s;
   const unitOf = (s: number) => (unit === 'loop' && len ? Math.round((s / len) * 10) / 10 : s);
   const max = unit === 'loop' && len ? Math.ceil(10 / len) : 10;
   const outOf = drawers.filter((p) => !p.locked && c.entriesOf(p).length > 1);
@@ -273,7 +261,7 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
                   digits={2}
                   unit=" s"
                   disabled={off}
-                  {...(lockWhy ? { disabledReason: lockWhy } : {})}
+                  disabledReason={lockWhy}
                   onChange={(v) => c.change((d) => setBlend(d, c.stored, clip, fixBlend(v)))}
                 />
               }
@@ -314,7 +302,7 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
                   step={unit === 'loop' ? 1 : 0.5}
                   digits={unit === 'loop' ? 0 : 1}
                   disabled={off || game}
-                  {...(off || game ? { disabledReason: lockWhy ?? t('graph.gameKeeps') } : {})}
+                  disabledReason={lockWhy ?? t('graph.gameKeeps')}
                   onChange={(v) => c.change((d) => withEdit(d, { op: 'set', clip, hold: unit === 'loop' && len ? Math.round(v * len * 10) / 10 : v }))}
                 />
               </div>
@@ -346,8 +334,8 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
         )}
         <h3 className={styles.sec}>{t('graph.joints')}</h3>
         <div>
-          {into && inName && <ParamRow data-param="joint-in" name={inName} value={<b>{cm(into.gap)}</b>} end={<Band gap={into.gap} />} />}
-          {out && outName && <ParamRow data-param="joint-out" name={outName} value={<b>{cm(out.gap)}</b>} end={<Band gap={out.gap} />} />}
+          {into && <ParamRow data-param="joint-in" name={inName} value={<b>{cm(into.gap)}</b>} end={<Band gap={into.gap} />} />}
+          {out && <ParamRow data-param="joint-out" name={outName} value={<b>{cm(out.gap)}</b>} end={<Band gap={out.gap} />} />}
         </div>
         {options.length > 0 && (
           <Fold label={t('graph.swap')} count={options.length}>
@@ -356,10 +344,10 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
                 <div key={o.clip} className={styles.entry} data-cand={o.clip}>
                   <span className={styles.ename}>{c.nameOf(o.clip)}</span>
                   <Gap gap={worst(o) === Infinity ? null : worst(o)} />
-                  <Btn size="sm" variant="ghost" disabled={off} {...(lockWhy ? { disabledReason: lockWhy } : {})} onClick={() => c.change((d) => withEdit(d, { op: 'replace', chain, index, clip: o.clip }))}>
+                  <Btn size="sm" variant="ghost" disabled={off} disabledReason={lockWhy} onClick={() => c.change((d) => withEdit(d, { op: 'replace', chain, index, clip: o.clip }))}>
                     {t('candidates.replace')}
                   </Btn>
-                  <Btn size="sm" variant="ghost" disabled={off} {...(lockWhy ? { disabledReason: lockWhy } : {})} onClick={() => c.insert(chain, index, o.clip)}>
+                  <Btn size="sm" variant="ghost" disabled={off} disabledReason={lockWhy} onClick={() => c.insert(chain, index, o.clip)}>
                     {t('graph.insertBefore')}
                   </Btn>
                 </div>
@@ -374,7 +362,7 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
                 <div key={x.clip} className={styles.entry} data-ghost={x.clip}>
                   <span className={styles.ename}>{c.nameOf(x.clip)}</span>
                   <Gap gap={x.gap} />
-                  <Btn size="sm" variant="ghost" disabled={off} {...(lockWhy ? { disabledReason: lockWhy } : {})} onClick={() => c.insert(chain, x.at + 1, x.clip)}>
+                  <Btn size="sm" variant="ghost" disabled={off} disabledReason={lockWhy} onClick={() => c.insert(chain, x.at + 1, x.clip)}>
                     {t('candidates.insertAfter')}
                   </Btn>
                 </div>
@@ -387,7 +375,6 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
           {drawers.map((p) => {
             const entries = c.entriesOf(p);
             const e = entries.find((x) => x.clip === chain)!;
-            const locked = p.locked != null || off;
             return (
               <ParamRow
                 key={p.key}
@@ -396,12 +383,12 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
                 name={triggerName(p, c.groupTitle)}
                 end={
                   <MiniStep
-                    label={t('graph.weightIn', { name: c.labelOf(chain), pool: triggerName(p, c.groupTitle) })}
+                    label={t('graph.weightIn', { name: c.nameOf(chain), pool: triggerName(p, c.groupTitle) })}
                     value={e.weight}
                     min={1}
                     max={100000}
-                    disabled={locked}
-                    {...(locked ? { disabledReason: lockWhy ?? p.locked! } : {})}
+                    disabled={p.locked != null || off}
+                    disabledReason={lockWhy ?? p.locked ?? undefined}
                     onChange={(w) => c.change((d) => setPool(d, c.stored, p.key, entries.map((x) => (x.clip === chain ? { ...x, weight: w } : x))))}
                   />
                 }
@@ -411,14 +398,14 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
         </div>
         <div className={styles.field}>
           <span className={styles.flabel}>{t('chainDetail.whenDrawn')}</span>
-          {row?.required ? (
+          {isRequired(c.ix, chain) ? (
             <span className={styles.flabel}>{t('shared.required')}</span>
           ) : (
             <Switch
-              label={t('chainDetail.switchLabel', { name: c.labelOf(chain) })}
-              checked={on}
+              label={t('chainDetail.switchLabel', { name: c.nameOf(chain) })}
+              checked={c.chainOn(chain)}
               disabled={off}
-              {...(lockWhy ? { disabledReason: lockWhy } : {})}
+              disabledReason={lockWhy}
               onChange={(v) => c.change((d) => setChain(d, chain, v, c.stored.chains[chain] ?? true))}
             />
           )}
@@ -438,7 +425,7 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
           dense
           minWidth={ACT_W}
           disabled={removeWhy != null}
-          {...(removeWhy ? { disabledReason: removeWhy } : {})}
+          disabledReason={removeWhy}
           onClick={() => c.change((d) => outOf.reduce((x, p) => setPool(x, c.stored, p.key, c.entriesOf(p).filter((e) => e.clip !== chain)), d))}
         >
           {t('graph.removeChain')}
@@ -458,7 +445,6 @@ function GapPane({ c, gap }: { c: GraphCtx; gap: Extract<GraphRef, { kind: 'gap'
     .filter((x) => !isDance(x) && !c.ix.bases.has(x.name) && !inChain.has(x.name) && x.stance?.start === from && x.stance?.end === to)
     .map((x) => ({ clip: x.name, a: poseGap(c.g, c.ix, j.from, x.name), b: poseGap(c.g, c.ix, x.name, j.to) }))
     .sort((p, q) => Math.max(p.a ?? Infinity, p.b ?? Infinity) - Math.max(q.a ?? Infinity, q.b ?? Infinity) || (p.clip < q.clip ? -1 : 1));
-  const off = c.lock != null;
   return (
     <div data-inspector="gap">
       <Head tags={<Pill tone="danger">{t('graph.gap')}</Pill>} title={`${c.nameOf(j.from)} → ${c.nameOf(j.to)}`} sub={`${stanceWord(from)} › ${stanceWord(to)}`} />
@@ -476,7 +462,7 @@ function GapPane({ c, gap }: { c: GraphCtx; gap: Extract<GraphRef, { kind: 'gap'
                 <span className={styles.share}>
                   {cm(f.a)} / {cm(f.b)}
                 </span>
-                <Btn size="sm" variant="ghost" disabled={off} {...(off ? { disabledReason: c.lock! } : {})} onClick={() => c.insert(gap.chain, gap.index, f.clip)}>
+                <Btn size="sm" variant="ghost" disabled={c.lock != null} disabledReason={c.lock ?? undefined} onClick={() => c.insert(gap.chain, gap.index, f.clip)}>
                   {t('graph.insert')}
                 </Btn>
               </div>
@@ -488,7 +474,6 @@ function GapPane({ c, gap }: { c: GraphCtx; gap: Extract<GraphRef, { kind: 'gap'
   );
 }
 
-/** A joint picked by its wire: its two ends, their poses, how far apart they are, and what passes between. */
 function WirePane({ c, chain, j, hard }: { c: GraphCtx; chain: string; j: Junction; hard: boolean }) {
   const { t } = useTranslation('motions');
   const via = j.where === 'exit' && c.ix.bridges.has(j.to) ? j.to : null;
@@ -503,7 +488,7 @@ function WirePane({ c, chain, j, hard }: { c: GraphCtx; chain: string; j: Juncti
           </>
         }
         title={`${endName(j.from, c)} → ${endName(j.to, c)}`}
-        sub={c.labelOf(chain)}
+        sub={c.nameOf(chain)}
       />
       <KV
         look="row"
@@ -545,7 +530,7 @@ export function GraphInspector({ c, sel, wire }: { c: GraphCtx; sel: GraphRef | 
   const blend = b ? blendInto(c, b.via ?? b.base.clip, b.joint.blend) : null;
   return (
     <div data-inspector="back">
-      <Head tags={<Pill tone="paper">{t('graph.returnTag')}</Pill>} title={b ? baseLabel(b.base) : t('strip.noBack')} sub={c.labelOf(sel.chain)} />
+      <Head tags={<Pill tone="paper">{t('graph.returnTag')}</Pill>} title={b ? baseLabel(b.base) : t('strip.noBack')} sub={c.nameOf(sel.chain)} />
       {b && (
         <KV
           look="row"

@@ -1,4 +1,3 @@
-// Times in the motion editor: a trigger's draw times and a chain's running time.
 import i18next from '../../../i18n';
 import type { GraphSeg } from './graph';
 

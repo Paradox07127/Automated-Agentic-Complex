@@ -1,34 +1,28 @@
-// What each node of the motion graph shows inside the shared canvas plate.
 import i18next from '../../../i18n';
 import { labelTable } from '../../../features/labelTable';
 import { GridHatch, KitGlyph } from '../../../ui/game';
 import type { CanvasGroupProps, CanvasNodeSpec, CanvasWire } from '../../../ui/canvas';
-import { baseLabel, lengthText } from './chainPath';
+import { baseLabel, lengthText, type GraphIndex } from './chainPath';
 import type { MotionGraph } from './graph';
 import { stanceWord, triggerName, triggerWhen, type GraphLayout, type GraphNode } from './layout';
-import type { GraphIndex } from './chainPath';
 import { rangeText, secText, segTime } from './timing';
 import styles from './MotionGraph.module.css';
 
-export interface NodeText {
+interface NodeText {
   g: MotionGraph;
   ix: GraphIndex;
-  labelOf: (chain: string) => string;
   nameOf: (clip: string) => string;
   groupTitle: (id: string) => string;
   chainOn: (chain: string) => boolean;
 }
 
-/** A joint's gap in cm to one decimal; unmeasured in words. */
 export const cm = (gap: number | null | undefined) => (gap == null ? i18next.t('motions:shared.unmeasured') : `${Math.round(gap * 10) / 10} cm`);
 
-/** The sprite a clip node's head carries: the dumbbell for a game clip, the eye for an import, the star for one she made. */
 const ORIGIN_ICON = { game: 'icon_profile_barbell', imported: 'icon_explore', generated: 'icon_mail_star' } as const;
 
 const SHORT: Record<string, string> = labelTable(['stand', 'sit', 'floor', 'lie'] as const, (id) => i18next.t(`motions:graph.stanceShort.${id}`));
 const shortStance = (s: string | undefined) => (s == null ? '—' : (SHORT[s] ?? stanceWord(s)));
 
-/** 站 › 坐, each side in its stance colour; `only` shows one stance. */
 export function Poses({ from, to, only }: { from: string | undefined; to?: string | undefined; only?: boolean }) {
   return (
     <span className={styles.pz}>
@@ -42,11 +36,9 @@ export function Poses({ from, to, only }: { from: string | undefined; to?: strin
   );
 }
 
-/** The word a stance's idle loop goes by on its base node: the hub's 主站姿, else how she waits in it. */
 const restWord = (hub: boolean, stance: string | undefined) =>
   hub ? i18next.t('motions:graph.hub') : i18next.t(`motions:graph.restAs.${stance === 'sit' || stance === 'floor' ? stance : 'stand'}`);
 
-/** What a gap asks to be dragged in: a stand-up out of sitting, a sit-down into it, else a transition. */
 const gapWhat = (from: string | undefined, to: string | undefined) => (to === 'stand' && from !== 'stand' ? 'up' : to !== 'stand' && from === 'stand' ? 'down' : 'other');
 
 function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
@@ -171,32 +163,25 @@ function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
   };
 }
 
-/** A joint end's name: a base clip's stance, else the clip's. */
 export const endName = (c: string, x: Pick<NodeText, 'ix' | 'nameOf'>) => {
   const b = x.ix.bases.get(c);
   return b ? baseLabel(b) : x.nameOf(c);
 };
 
-/** The canvas's nodes, wires and chain frames for one laid-out view; the wires of chain `hot` carry their gap. */
 export function canvasOf(l: GraphLayout, x: NodeText, hot: string | null) {
-  // The back pill of the chain on show rings yellow with its path.
   const nodes = l.nodes.map((n) => (n.ref.kind === 'back' && n.ref.chain === hot ? { ...spec(n, x), state: 'lit' as const } : spec(n, x)));
   const wires: CanvasWire[] = l.wires.map((w) => {
     const hard = w.state === 'hard';
     const j = w.junction;
-    const ends = j ? { from: endName(j.from, x), to: endName(j.to, x) } : null;
+    const ends = j && { from: endName(j.from, x), to: endName(j.to, x) };
     const lit = w.chain != null && w.chain === hot && w.state === 'lit';
     return {
       from: w.from,
       to: w.to,
       state: w.state,
-      ...(lit ? { tone: 'accent' as const } : w.tone ? { tone: w.tone } : {}),
-      ...(ends ? { label: i18next.t(hard ? 'motions:graph.wire.hardLabel' : 'motions:graph.wire.label', ends) } : {}),
-      ...(w.gap !== undefined && (hard || lit)
-        ? {
-            slot: hard ? i18next.t('motions:graph.hardSlot', { gap: cm(w.gap) }) : cm(w.gap),
-          }
-        : {}),
+      tone: lit ? ('accent' as const) : w.tone,
+      label: ends && i18next.t(hard ? 'motions:graph.wire.hardLabel' : 'motions:graph.wire.label', ends),
+      slot: hard ? i18next.t('motions:graph.hardSlot', { gap: cm(w.gap) }) : lit ? cm(w.gap) : undefined,
     };
   });
   const groups: CanvasGroupProps[] = l.frames.map((f) => {
@@ -206,12 +191,7 @@ export function canvasOf(l: GraphLayout, x: NodeText, hot: string | null) {
       ? i18next.t('motions:graph.frameTimed', { count: f.segs, time: secText(segs.reduce((t, s) => t + segTime(s), 0)) })
       : i18next.t('motions:graph.frame', { count: f.segs });
     const back = l.nodes.find((n) => n.ref.kind === 'back' && n.ref.chain === f.chain);
-    return {
-      id: f.id,
-      members: back ? [...f.members, back.id] : f.members,
-      title: x.labelOf(f.chain),
-      count,
-    };
+    return { id: f.id, members: back ? [...f.members, back.id] : f.members, title: x.nameOf(f.chain), count };
   });
   return { nodes, wires, groups };
 }

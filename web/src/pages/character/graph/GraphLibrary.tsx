@@ -6,7 +6,6 @@ import { Poses } from './GraphNodes';
 import { filterLibrary, type LibraryFilter, type LibraryGroup, type LibraryItem } from './library';
 import styles from './MotionGraph.module.css';
 
-/** A group shows this many until a search narrows it: the stances all, the triggers four, the clips three. */
 const SHOWN: Record<LibraryGroup, number> = { pose: Infinity, game: 3, imported: 3, generated: 3, trigger: 4 };
 export const DRAG_TYPE = 'application/x-motion-clip';
 
@@ -15,11 +14,9 @@ const ICON = { pose: 'user', game: 'hand', imported: 'upload', generated: 'star'
 
 interface GraphLibraryProps {
   items: LibraryItem[];
-  /** A press: a clip goes into the graph where the selection is; a stance or a trigger is shown. */
   onPick: (item: LibraryItem) => void;
 }
 
-/** 片段库：搜索、全部 / 姿态 / 片段 / 触发，分组列出；片段拖到画布上的缺口、片段或触发上插入，点一下用当前选中。 */
 export function GraphLibrary({ items, onPick }: GraphLibraryProps) {
   const { t } = useTranslation('motions');
   const [filter, setFilter] = useState<LibraryFilter>('all');
@@ -63,8 +60,8 @@ export function GraphLibrary({ items, onPick }: GraphLibraryProps) {
                   icon={ICON[group]}
                   name={x.name}
                   poses={x.clip && group !== 'imported' && group !== 'generated' ? <Poses from={x.clip.stance?.start} to={x.clip.stance?.end} only={group === 'pose'} /> : undefined}
-                  {...(x.segs ? { length: t('graph.segCount', { count: x.segs }) } : x.clip?.length_s != null && group !== 'pose' ? { length: t('graph.libLength', { n: Math.round(x.clip.length_s * 10) / 10 }) } : {})}
-                  {...(!x.pool && group !== 'pose' ? { onDragStart: (e: DragEvent<HTMLButtonElement>) => drag(e, x) } : {})}
+                  length={x.segs ? t('graph.segCount', { count: x.segs }) : x.clip?.length_s != null && group !== 'pose' ? t('graph.libLength', { n: Math.round(x.clip.length_s * 10) / 10 }) : undefined}
+                  onDragStart={!x.pool && group !== 'pose' ? (e) => drag(e, x) : undefined}
                   onClick={() => onPick(x)}
                   data-lib-item={x.id}
                 />

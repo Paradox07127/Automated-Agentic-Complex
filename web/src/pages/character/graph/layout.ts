@@ -1,14 +1,10 @@
-// The motion graph as canvas nodes and wires, one graph group at a time: its triggers on the left, the stances its chains
-// are entered from, each chain as a row of segments, and the stance it comes back to. A posture break between two clips is
-// a gap node the user fills with a transition.
-import type { MotionPoolEntry } from '../../../bridge';
+import type { ChainEdit, MotionPoolEntry } from '../../../bridge';
 import i18next from '../../../i18n';
 import { labelTable } from '../../../features/labelTable';
 import type { CanvasPort, CanvasTone, CanvasWireState } from '../../../ui/canvas';
-import type { ChainEdit } from '../../../bridge';
 import type { Base, ChainPath, GraphIndex } from './chainPath';
 import { groupName, type GraphSeg, type MotionGraph } from './graph';
-import { chainJoints, postureBreaksText, type Junction } from './joints';
+import { chainJoints, type Junction } from './joints';
 import { danceChain } from './library';
 import type { Pool } from './pools';
 import { rangeText } from './timing';
@@ -16,7 +12,6 @@ import { rangeText } from './timing';
 export type GraphRef =
   | { kind: 'trigger'; pool: Pool }
   | { kind: 'base'; base: Base }
-  /** `brokenIn`: a missing transition stands before it. */
   | { kind: 'seg'; chain: string; index: number; count: number; seg: GraphSeg; role: string; brokenIn: boolean }
   /** `index` is where a transition goes in the chain: 0 is before its first segment, which a chain does not take. */
   | { kind: 'gap'; chain: string; junction: Junction; index: number }
@@ -36,23 +31,20 @@ export interface GraphWire {
   from: string;
   to: string;
   state: CanvasWireState;
-  /** The pose it carries, on joined wires. */
-  tone?: CanvasTone;
+  tone?: CanvasTone | undefined;
   /** The joint's measured gap, on pose wires; undefined on trigger wires. */
   gap?: number | null;
-  /** The chain and the joint a pose wire stands for. */
   chain?: string;
-  junction?: Junction;
+  junction?: Junction | undefined;
 }
 
 export interface GraphLayout {
   nodes: GraphNode[];
   wires: GraphWire[];
-  /** One frame per chain of two or more segments. */
   frames: Array<{ id: string; chain: string; members: string[]; segs: number }>;
 }
 
-export const SIZE = {
+const SIZE = {
   trigger: { w: 132, h: 50 },
   base: { w: 144, h: 80 },
   seg: { w: 132, h: 72 },
@@ -72,17 +64,12 @@ const HARD_ROOM = 96;
 const POSE_Y = 44;
 const SIGNAL_Y = 15;
 
-const SIT = new Set(['sit']);
-const FLOOR = new Set(['floor', 'lie']);
-export const toneOf = (stance: string | undefined): CanvasTone | undefined =>
-  stance == null ? undefined : SIT.has(stance) ? 'green' : FLOOR.has(stance) ? 'violet' : 'blue';
+const toneOf = (stance: string | undefined): CanvasTone | undefined =>
+  stance == null ? undefined : stance === 'sit' ? 'green' : stance === 'floor' || stance === 'lie' ? 'violet' : 'blue';
 const STANCE: Record<string, string> = labelTable(['stand', 'sit', 'floor', 'lie', 'boss'] as const, (id) => i18next.t(`motions:loop.stance.${id}`));
 export const stanceWord = (s: string | undefined) => (s == null ? '—' : (STANCE[s] ?? s));
 
-const pose = (id: string, stance: string | undefined, y = POSE_Y): CanvasPort => {
-  const tone = toneOf(stance);
-  return { id, y, label: stanceWord(stance), ...(tone ? { tone } : {}) };
-};
+const pose = (id: string, stance: string | undefined, y = POSE_Y): CanvasPort => ({ id, y, label: stanceWord(stance), tone: toneOf(stance) });
 
 const WHEN: Record<string, string> = labelTable(['sit', 'floor', 'lie', 'boss'] as const, (id) => i18next.t(`motions:loop.when.${id}`));
 
@@ -127,7 +114,6 @@ const ACTIVITY: Record<string, string> = labelTable(['relax', 'sleep', 'yawn', '
 );
 const KIND: Record<string, string> = labelTable(['intent', 'speech'] as const, (id) => i18next.t(`motions:pool.kind.${id}`));
 
-/** A trigger's name: an idle tier's number, or its posture when not standing; else what sets it off, its group's title when it is the group's own pool; a posture's own pool adds its stance. */
 export function triggerName(p: Pool, groupTitle: (id: string) => string): string {
   if (p.kind === 'tier') {
     return p.posture === 'stand'
@@ -147,17 +133,15 @@ export function triggerWhen(p: Pool): string | null {
   return WHEN[p.posture] ?? null;
 }
 
-/** The graph groups that hold a trigger or start a chain, in the graph's order. */
 export function viewsOf(g: MotionGraph, ix: GraphIndex, pools: Pool[]): Array<{ id: string; title: string }> {
-  const used = new Set([...pools.map((p) => p.group), ...Object.keys(g.chains).flatMap((k) => (danceChain(g, k) ? [] : [ix.clips.get(k)?.group ?? '']))]);
+  const used = new Set([...pools.map((p) => p.group), ...Object.keys(g.chains).flatMap((k) => (danceChain(ix, k) ? [] : [ix.clips.get(k)?.group ?? '']))]);
   return g.groups.filter((x) => used.has(x.id)).map((x) => ({ id: x.id, title: groupName(g, x.id) }));
 }
 
-/** The chains of a view: the triggers' entries, then the chains whose first clip is in the group. */
-export function chainsOf(g: MotionGraph, ix: GraphIndex, pools: Pool[], view: string, entriesOf: (p: Pool) => MotionPoolEntry[]): string[] {
+function chainsOf(g: MotionGraph, ix: GraphIndex, pools: Pool[], view: string, entriesOf: (p: Pool) => MotionPoolEntry[]): string[] {
   const out: string[] = [];
   const add = (k: string) => {
-    if (g.chains[k] && !danceChain(g, k) && !out.includes(k)) out.push(k);
+    if (g.chains[k] && !danceChain(ix, k) && !out.includes(k)) out.push(k);
   };
   for (const p of pools.filter((x) => x.group === view)) for (const e of entriesOf(p)) add(e.clip);
   for (const k of Object.keys(g.chains).sort()) if (ix.clips.get(k)?.group === view) add(k);
@@ -169,7 +153,6 @@ const segPorts = (signal: boolean, start: string | undefined, end: string | unde
   out: [pose('o', end)],
 });
 
-/** Lays out `view`: the edits shown as the chains will be, the pools as the draft has them. */
 export function layoutView(
   g: MotionGraph,
   ix: GraphIndex,
@@ -183,10 +166,8 @@ export function layoutView(
   const nodes: GraphNode[] = [];
   const wires: GraphWire[] = [];
   const frames: GraphLayout['frames'] = [];
-  const baseIds = new Map<string, string>();
-  /** The row each stance is first entered from. */
   const baseRow = new Map<string, number>();
-  const rowOf = new Map<string, { r: number; y: number; first: string }>();
+  const rowOf = new Map<string, { r: number; first: string }>();
   const stanceOf = (clip: string) => ix.clips.get(clip)?.stance;
 
   chains.forEach((key, r) => {
@@ -195,8 +176,6 @@ export function layoutView(
     const entry = js.find((j) => j.where === 'entry');
     const inner = js.filter((j) => j.where === 'inner');
     const exit = js.find((j) => j.where === 'exit');
-    const broken = (j: Junction | undefined) => !!j && j.flags.includes(postureBreaksText());
-    const hardAt = (j: Junction | undefined) => !!j && j.gap != null && j.flags.length > 0 && !broken(j);
     let x = X_CHAIN;
     // The end the next wire leaves from, and the pose it carries.
     let tail: string | null = null;
@@ -205,9 +184,8 @@ export function layoutView(
     let afterGap = false;
     const link = (to: string, j: Junction | undefined) => {
       if (!tail) return;
-      const hard = hardAt(j);
-      const tone = tailTone;
-      wires.push({ from: tail, to, state: hard ? 'hard' : 'lit', ...(!hard && tone ? { tone } : {}), gap: j?.gap ?? null, chain: key, ...(j ? { junction: j } : {}) });
+      const hard = j?.fault === 'hard';
+      wires.push({ from: tail, to, state: hard ? 'hard' : 'lit', tone: hard ? undefined : tailTone, gap: j?.gap ?? null, chain: key, junction: j });
     };
     const gap = (j: Junction, index: number) => {
       const id = `gap/${key}/${j.from}/${j.to}`;
@@ -218,16 +196,12 @@ export function layoutView(
       afterGap = true;
       x += COL;
     };
-    const missing = (to: string) => {
-      wires.push({ from: tail!, to, state: 'missing', chain: key });
-    };
+    const missing = (to: string) => wires.push({ from: tail!, to, state: 'missing', chain: key });
 
     if (path.entry[0] && entry) {
       const b = path.entry[0].base;
-      let id = baseIds.get(b.clip);
-      if (!id) {
-        id = `base/${b.clip}`;
-        baseIds.set(b.clip, id);
+      const id = `base/${b.clip}`;
+      if (!baseRow.has(id)) {
         baseRow.set(id, r);
         nodes.push({ id, x: 0, y, ...SIZE.base, ports: { in: [pose('i', stanceOf(b.clip)?.start)], out: [pose('o', stanceOf(b.clip)?.end)] }, ref: { kind: 'base', base: b } });
       }
@@ -238,12 +212,12 @@ export function layoutView(
     const seen = new Map<string, number>();
     path.segs.forEach((s, i) => {
       const j = i === 0 ? entry : inner[i - 1];
-      if (broken(j)) gap(j!, i);
+      if (j?.fault === 'gap') gap(j, i);
       const n = seen.get(s.seg.clip) ?? 0;
       seen.set(s.seg.clip, n + 1);
       const id = `seg/${key}/${s.seg.clip}/${n}`;
       const st = stanceOf(s.seg.clip);
-      if (tail && hardAt(j)) x += HARD_ROOM;
+      if (tail && j?.fault === 'hard') x += HARD_ROOM;
       // A clip of her own played once, entered without a gap, has no third line (GraphNodes): its node is shorter.
       const short = !s.seg.loop && !afterGap && (ix.clips.get(s.seg.clip)?.origin ?? 'game') !== 'game';
       nodes.push({ id, x, y, w: SIZE.seg.w, h: short ? SIZE.seg.h - 8 : SIZE.seg.h, ports: segPorts(i === 0, st?.start, st?.end), ref: { kind: 'seg', chain: key, index: i, count: path.segs.length, seg: s.seg, role: s.role, brokenIn: afterGap } });
@@ -254,11 +228,11 @@ export function layoutView(
       afterGap = false;
       members.push(id);
       x += COL;
-      if (i === 0) rowOf.set(key, { r, y, first: id });
+      if (i === 0) rowOf.set(key, { r, first: id });
     });
-    if (broken(exit)) gap(exit!, path.segs.length);
+    if (exit?.fault === 'gap') gap(exit, path.segs.length);
     const backId = `back/${key}`;
-    if (tail && back && hardAt(exit)) x += HARD_ROOM;
+    if (exit?.fault === 'hard') x += HARD_ROOM;
     nodes.push({ id: backId, x, y: y + POSE_Y - SIZE.back.h / 2, ...SIZE.back, ports: { in: [pose('i', stanceOf(back?.base.clip ?? '')?.start, SIZE.back.h / 2)], out: [] }, ref: { kind: 'back', chain: key, back: back ?? null } });
     if (back) {
       if (afterGap) missing(`${backId}:i`);
@@ -271,7 +245,7 @@ export function layoutView(
   const column: Array<{ row: number; node: GraphNode }> = [];
   triggers.forEach((p) => {
     const id = `trigger/${p.kind}/${p.key}`;
-    const firstRow = entriesOf(p).map((e) => rowOf.get(e.clip)).find((x) => x != null);
+    const firstRow = entriesOf(p).map((e) => rowOf.get(e.clip)).find(Boolean);
     const node: GraphNode = { id, x: 0, y: 0, ...SIZE.trigger, ports: { in: [], out: [{ id: 'o', label: i18next.t('motions:graph.trigger'), y: SIZE.trigger.h / 2 }] }, ref: { kind: 'trigger', pool: p } };
     nodes.push(node);
     column.push({ row: firstRow?.r ?? chains.length, node });

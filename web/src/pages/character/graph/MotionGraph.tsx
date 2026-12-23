@@ -1,10 +1,7 @@
-// 动作编排: the current character's motion graph over the whole window. Triggers, stances and chains on a node canvas,
-// the clip library on the left, the selection's settings on the right; 保存 sends the override set through
-// avatar.motionOverrides and the structure edits through avatar.motionChain.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type MotionOverrides, type MotionPoolEntry } from '../../../bridge';
+import { getBridge, type MotionOverrides } from '../../../bridge';
 import { motionGroups, type MotionGroups } from '../../../bridge/motionGroups';
 import { EdgeDeco } from '../../../shell/EdgeDeco';
 import type { ConfirmSpec, Toast } from '../../../shell/feedback';
@@ -17,10 +14,10 @@ import { failure } from '../api';
 import { shellFailure } from '../labels';
 import { go } from '../Side';
 import { proposedSegs } from './chainEdit';
-import { indexGraph, type GraphIndex } from './chainPath';
+import { indexGraph } from './chainPath';
 import { demo as slot } from './demoSlot';
 import { blendsOf, chainOn, setPool, withEdit, type GraphDraft } from './draft';
-import { chainRows, clipName, groupName, readGraph, type MotionGraph as Graph } from './graph';
+import { clipName, groupName, readGraph, type MotionGraph as Graph } from './graph';
 import { GraphInspector, MAX_ENTRIES, type GraphCtx } from './GraphInspector';
 import { DRAG_TYPE, GraphLibrary } from './GraphLibrary';
 import { canvasOf } from './GraphNodes';
@@ -32,21 +29,17 @@ import { checkGraph, refusals, type GraphProblem } from './problems';
 import { useGraphEdit } from './useGraphEdit';
 import styles from './MotionGraph.module.css';
 
-export interface MotionGraphProps {
-  /** The host's current character. */
+interface MotionGraphProps {
   character: string;
   name: string;
-  /** The host is switching characters: writes pause. */
   switching: boolean;
   offline: boolean;
   toast: Toast;
   ask: (spec: ConfirmSpec) => void;
 }
 
-/** Read once per character: what changes them here sets or invalidates them; a return to the window reads them again. */
 const KEPT = { staleTime: Infinity, refetchOnWindowFocus: 'always' } as const;
 const NO_POSITIONS: Record<string, CanvasPoint> = {};
-/** Each view opens at 100 % from its top-left, where the triggers are. */
 const HOME_VIEW: CanvasView = { x: 12, y: 0, zoom: 1 };
 
 export function MotionGraph(p: MotionGraphProps) {
@@ -68,8 +61,7 @@ function Reader(p: MotionGraphProps) {
   else if (graph.data === null) body = <p className={styles.hint}>{t('settings.noGraph')}</p>;
   // A failed read again keeps the editor and its draft; the error shows over the inspector.
   else if (graph.data && ov.data) {
-    const readError = (graphFailed || ovFailed) && <>{graphFailed}{ovFailed}</>;
-    return <Editor {...p} g={graph.data} stored={ov.data} mg={groups.data} readError={readError} groupsError={groups.isError ? groups.error : null} onRetryGroups={() => void groups.refetch()} />;
+    return <Editor {...p} g={graph.data} stored={ov.data} mg={groups.data} readError={<>{graphFailed}{ovFailed}</>} groupsError={groups.isError ? groups.error : null} onRetryGroups={() => void groups.refetch()} />;
   } else body = graphFailed || ovFailed || <Skel rows={6} label={t('settings.loading')} />;
   return (
     <section className={styles.root} aria-label={t('graph.title')} data-motion-graph="" data-theme="dark">
@@ -92,14 +84,12 @@ interface EditorProps extends MotionGraphProps {
 function Editor({ character: id, name, switching, offline, toast, ask, g, stored, mg, readError, groupsError, onRetryGroups }: EditorProps) {
   const { t } = useTranslation(['motions', 'common']);
   const qc = useQueryClient();
-  const ix: GraphIndex = useMemo(() => indexGraph(g), [g]);
-  const rows = useMemo(() => chainRows(g, ix), [g, ix]);
+  const ix = useMemo(() => indexGraph(g), [g]);
   const pools = useMemo(() => poolsOf(g, mg), [g, mg]);
   const views = useMemo(() => viewsOf(g, ix, pools), [g, ix, pools]);
   const firstView = pools.find((x) => x.kind === 'tier')?.group ?? views[0]?.id ?? '';
   const [view, setView] = useState(firstView);
   const [sel, setSel] = useState<string | null>(null);
-  /** The selected wire, `from>to`. */
   const [wire, setWire] = useState<string | null>(null);
   const [side, setSide] = useState<'inspect' | 'check'>('inspect');
   const [cam, setCam] = useState<CanvasView>(HOME_VIEW);
@@ -111,8 +101,8 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
     character: id,
     stored,
     packageKey: g.package_key,
-    rows,
-    labelOf: (k) => labelOf(k),
+    chains: Object.keys(g.chains),
+    nameOf: (k) => nameOf(k),
     toast,
     ask,
     onStored: (o) => qc.setQueryData(['character', 'motion-overrides', id], o),
@@ -125,46 +115,41 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
   });
   const draft = edit.now;
 
-  const labels = useMemo(() => new Map(rows.map((r) => [r.key, r.label])), [rows]);
-  const labelOf = (k: string) => labels.get(k) ?? clipName(ix, k);
   const nameOf = (c: string) => clipName(ix, c);
   const groupTitle = (x: string) => groupName(g, x);
-  const own = (pool: Pool) => (pool.key in draft.over.pools ? draft.over.pools[pool.key] : stored.pools[pool.key]) ?? null;
-  const entriesOf = (pool: Pool): MotionPoolEntry[] => own(pool) ?? packEntries(pool);
+  const entriesIn = (d: GraphDraft) => (pool: Pool) => (pool.key in d.over.pools ? d.over.pools[pool.key] : stored.pools[pool.key]) ?? packEntries(pool);
+  const entriesOf = entriesIn(draft);
   const on = chainOn(stored, draft);
   const blends = useMemo(() => blendsOf(stored, draft), [stored, draft]);
   const lock = offline ? t('shared.processNotRunning') : switching ? t('shared.switching') : edit.busy ? t('settings.saving') : null;
 
-  const layoutFor = (v: string, d: GraphDraft) =>
-    layoutView(g, ix, pools, v, d.edits, (pool) => (pool.key in d.over.pools ? d.over.pools[pool.key] : stored.pools[pool.key]) ?? packEntries(pool));
+  const layoutFor = (v: string, d: GraphDraft) => layoutView(g, ix, pools, v, d.edits, entriesIn(d));
   const laid = useMemo(() => layoutFor(view, draft), [g, ix, pools, view, draft, stored]);
   const placed = positions[view] ?? NO_POSITIONS;
   const picked = laid.nodes.find((n) => n.id === sel) ?? null;
   const pickedWire = laid.wires.find((w) => `${w.from}>${w.to}` === wire) ?? null;
-  /** The chain the selection belongs to, for 在桌面上试播 and the timeline. */
   const chainOfSel = picked
-    ? picked.ref.kind === 'seg' || picked.ref.kind === 'gap' || picked.ref.kind === 'back'
+    ? 'chain' in picked.ref
       ? picked.ref.chain
       : picked.ref.kind === 'trigger'
         ? (entriesOf(picked.ref.pool).find((e) => g.chains[e.clip])?.clip ?? null)
         : null
     : (pickedWire?.chain ?? null);
 
-  const text = { g, ix, labelOf, nameOf, groupTitle, chainOn: on };
+  const text = { g, ix, nameOf, groupTitle, chainOn: on };
   const drawn = useMemo(() => {
     const c = canvasOf(laid, text, chainOfSel);
-    return { ...c, nodes: c.nodes.map((n) => (placed[n.id] ? { ...n, ...placed[n.id] } : n)) };
-  }, [laid, placed, labels, chainOfSel]);
+    return { ...c, nodes: c.nodes.map((n) => ({ ...n, ...placed[n.id] })) };
+  }, [laid, placed, chainOfSel]);
   const checked = useMemo(() => checkGraph(g, ix, draft.edits), [g, ix, draft.edits]);
   const problems: GraphProblem[] = [...refusals(edit.refused, draft.edits), ...checked.problems];
 
-  /** Shows view `v` with node `pick` selected and in sight. */
   const show = (v: string, pick: (n: GraphNode) => boolean, d: GraphDraft = draft) => {
     const target = layoutFor(v, d).nodes.find(pick);
     const from = v === view ? cam : HOME_VIEW;
     if (v !== view) setView(v);
     if (target && cvRef.current) {
-      const box = { x: target.x, y: target.y, w: target.w, h: target.h, ...(positions[v]?.[target.id] ?? {}) };
+      const box = { x: target.x, y: target.y, w: target.w, h: target.h, ...positions[v]?.[target.id] };
       setCam(revealView(from, box, { w: cvRef.current.clientWidth, h: cvRef.current.clientHeight }));
     } else setCam(from);
     setSel(target?.id ?? null);
@@ -181,7 +166,6 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
     show(chainView(chain), (n) => n.ref.kind === 'seg' && n.ref.chain === chain && n.ref.index === index, next);
   };
 
-  /** A library item pressed, or dropped on node `target`. */
   const place = (item: LibraryItem, target: GraphRef | null) => {
     if (item.pool) return show(item.pool.group, (n) => n.ref.kind === 'trigger' && n.ref.pool.key === item.pool!.key);
     if (item.group === 'pose') {
@@ -210,7 +194,6 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
     toast(t('graph.pickTarget'), { severity: 'warning' });
   };
 
-  /** A library item dropped at world point `p`: onto the node drawn there, if any. */
   const drop = (p: CanvasPoint, data: DataTransfer) => {
     const item = library.find((x) => x.id === data.getData(DRAG_TYPE));
     if (!item) return;
@@ -226,9 +209,8 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
     void getBridge()
       .avatar.playChain(id, { start: chainOfSel })
       .then(
-        () => toast(t('settings.playing', { name: labelOf(chainOfSel) })),
+        () => toast(t('settings.playing', { name: nameOf(chainOfSel) })),
         (e: unknown) => {
-          // The shell writes each refusal's detail in the UI's language (motion-chain.ts chainRejected, chainRefused).
           const f = bridgeFailure(e);
           if (f.code === 'not_implemented') {
             setNoPlay(true);
@@ -261,14 +243,12 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
     ix,
     mg,
     pools,
-    rows,
     stored,
     draft,
     lock,
     adjusted: edit.adjusted,
     dropped,
     onDrop: (pool, clip) => setDropped((s) => new Set(s).add(`${pool}\n${clip}`)),
-    labelOf,
     nameOf,
     groupTitle,
     entriesOf,
@@ -288,8 +268,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
     { mark: 'missing', label: t('graph.gap') },
     { mark: 'lock', label: t('graph.origin.game'), sep: true },
   ];
-  const gaps = problems.filter((x) => x.kind === 'gap').length;
-  const hard = problems.filter((x) => x.kind === 'hard').length;
+  const count = (kind: GraphProblem['kind']) => problems.filter((x) => x.kind === kind).length;
   const jump = (x: GraphProblem) => {
     if (!x.chain) return;
     const j = x.junction;
@@ -323,8 +302,8 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
             setCam(HOME_VIEW);
           }}
         />
-        <IconBtn icon="undo" shape="disc" label={t('graph.undo')} disabled={!edit.canUndo || lock != null} {...(lock ? { disabledReason: lock } : {})} onClick={edit.undo} />
-        <IconBtn icon="redo" shape="disc" label={t('graph.redo')} disabled={!edit.canRedo || lock != null} {...(lock ? { disabledReason: lock } : {})} onClick={edit.redo} />
+        <IconBtn icon="undo" shape="disc" label={t('graph.undo')} disabled={!edit.canUndo || lock != null} disabledReason={lock ?? undefined} onClick={edit.undo} />
+        <IconBtn icon="redo" shape="disc" label={t('graph.redo')} disabled={!edit.canRedo || lock != null} disabledReason={lock ?? undefined} onClick={edit.redo} />
         {edit.n > 0 && (
           <span className={styles.dirty} data-unsaved="">
             <Diamond tone="yellow" size={7} />
@@ -333,13 +312,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
         )}
         <span className={styles.sp} />
         {g.chains_edited && edit.n === 0 && (
-          <Btn
-            variant="secondary"
-            size="sm"
-            disabled={lock != null}
-            {...(lock ? { disabledReason: lock } : {})}
-            onClick={edit.restore}
-          >
+          <Btn variant="secondary" size="sm" disabled={lock != null} disabledReason={lock ?? undefined} onClick={edit.restore}>
             {t('graph.restore.button')}
           </Btn>
         )}
@@ -349,15 +322,15 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
           </Btn>
           {problems.length > 0 && <CountBadge count={problems.length} label={t('graph.problems', { count: problems.length })} />}
         </span>
-        <Btn variant="ghost" size="sm" disabled={playBlock != null} {...(playBlock ? { disabledReason: playBlock } : {})} onClick={play}>
+        <Btn variant="ghost" size="sm" disabled={playBlock != null} disabledReason={playBlock ?? undefined} onClick={play}>
           {t('graph.play')}
         </Btn>
         <Btn
           variant="primary"
           size="lg"
-          loading={edit.busy != null}
+          loading={edit.busy}
           disabled={edit.n === 0 || lock != null}
-          {...(lock ? { disabledReason: lock } : edit.n === 0 ? { disabledReason: t('editBar.noChanges') } : {})}
+          disabledReason={lock ?? t('editBar.noChanges')}
           onClick={() => void edit.save()}
         >
           {t('common:actions.save')}
@@ -389,13 +362,13 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
             }
           }}
           onDropItem={drop}
-          onMove={(m) => setPositions((s) => ({ ...s, [view]: { ...(s[view] ?? {}), ...m } }))}
+          onMove={(m) => setPositions((s) => ({ ...s, [view]: { ...s[view], ...m } }))}
           legend={legend}
           ground="dots"
           look="editor"
         />
       </div>
-      <GraphTimeline character={id} g={g} ix={ix} edits={draft.edits} blends={blends} nodes={laid.nodes} chain={chainOfSel} picked={sel} nameOf={nameOf} labelOf={labelOf} blocked={offline || switching} toast={toast} />
+      <GraphTimeline character={id} g={g} ix={ix} edits={draft.edits} blends={blends} nodes={laid.nodes} chain={chainOfSel} picked={sel} nameOf={nameOf} blocked={offline || switching} toast={toast} />
       <aside className={styles.ins} aria-label={t('graph.inspector')}>
         {readError}
         {groupsError != null && <ErrBar message={t('settings.readGroupsFailed', { reason: failure(groupsError).text })} onRetry={onRetryGroups} />}
@@ -403,13 +376,13 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
           <div data-check-list="">
             <div className={styles.chkHead}>
               <b>{t('graph.check')}</b>
-              <small>{t('graph.checkSum', { gaps, hard })}</small>
+              <small>{t('graph.checkSum', { gaps: count('gap'), hard: count('hard') })}</small>
               <IconBtn icon="close" size="sm" label={t('graph.closeCheck')} onClick={() => setSide('inspect')} />
             </div>
             <div className={styles.list}>
               {problems.map((x, i) => {
                 const title = x.junction ? `${nameOf(x.junction.from)} → ${nameOf(x.junction.to)}` : (x.text ?? '');
-                const sub = x.kind === 'hard' ? t('graph.hardSub', { gap: Math.round((x.junction?.gap ?? 0) * 10) / 10 }) : x.kind === 'gap' ? t('graph.gapSub') : x.chain ? labelOf(x.chain) : undefined;
+                const sub = x.kind === 'hard' ? t('graph.hardSub', { gap: Math.round((x.junction?.gap ?? 0) * 10) / 10 }) : x.kind === 'gap' ? t('graph.gapSub') : x.chain ? nameOf(x.chain) : undefined;
                 return (
                   <Row
                     key={i}

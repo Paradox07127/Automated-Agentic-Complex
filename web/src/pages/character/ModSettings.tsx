@@ -1,7 +1,6 @@
-// 角色页「模组设置」: the current appearance's switches from agentd's table (C6), each change sent through avatar.modSettings.set.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type ModSettingAdjusted, type ModSettingValues } from '../../bridge';
+import { getBridge, type ModSettingValues } from '../../bridge';
 import { Btn, ErrBar, FilterChips, Icon, Kbd, SecHead, SRow, Switch } from '../../ui';
 import { FootBar, Stepper } from '../../ui/game';
 import { useAppTheme } from './useAppTheme';
@@ -18,23 +17,19 @@ import styles from './ModSettings.module.css';
 interface ModSettingsProps {
   character: string;
   appearance: { id: string; name: string };
-  /** The appearance's switches from the table. */
   settings: ModSettingRow[];
   /** Why it is read only (角色未运行, 切换中); null when it is not. */
   ro: string | null;
   toast: Toast;
 }
 
-const adjusted = (r: ModSettingAdjusted['reason']) => i18next.t(`character:mods.adjusted.${r}`);
-
-const why = (e: unknown) => {
+const unreachable = (e: unknown) => {
   const code = bridgeFailure(e).code;
-  return i18next.t(code === 'failed' ? 'character:mods.refused' : code === 'not_implemented' ? 'character:mods.notSupported' : 'features:character.rendererNoResponse');
+  return i18next.t(code === 'not_implemented' ? 'character:mods.notSupported' : 'features:character.rendererNoResponse');
 };
 
 const nameOf = (s: ModSettingRow, v: number) => s.values.find((x) => x.value === v)?.name ?? String(v);
 
-/** Groups in drawing order; a switch without a category, or with one this page does not know, is 其他. */
 const GROUPS: ReadonlyArray<NonNullable<ModSettingRow['category']>> = ['clothing', 'accessory', 'hair', 'color', 'other'];
 const groupOf = (s: ModSettingRow) => (GROUPS.some((c) => c === s.category) ? s.category : 'other');
 
@@ -45,7 +40,6 @@ const shownValue = (s: ModSettingRow) => {
   return s.values.length === 2 && on && off ? { on: on.value, off: off.value } : null;
 };
 
-/** One send: the values it changes, the words for the card, the toast and the rollback, and where the rollback bar goes (a row, a group, or under the card). */
 interface Change {
   values: Record<string, number>;
   what: string;
@@ -54,7 +48,6 @@ interface Change {
   at: string | null;
 }
 
-/** What a press or a click does, on the values of the render it runs in. */
 interface Acts {
   pick: (s: ModSettingRow, v: number) => void;
   reset: (title: string, rows: ModSettingRow[], at: string | null) => void;
@@ -64,7 +57,6 @@ interface Acts {
   send: (c: Change) => void;
 }
 
-/** The category chips, one heading per category over its rows, then the foot bar: the keys, how the preview stands and 全部恢复默认; ↑↓ pick a row, ←→ change it, X goes back to its last value. */
 export function ModSettings({ character, appearance, settings, ro, toast }: ModSettingsProps) {
   const { t } = useTranslation(['character', 'common']);
   const id = appearance.id;
@@ -74,14 +66,11 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
   const [reads, setReads] = useState(0);
   const [marks, setMarks] = useState<{ appearance: string; notes: Record<string, string>; fail: (Change & { text: string }) | null }>();
   const [run, setRun] = useState<{ ids: string[]; what: string } | null>(null);
-  // Each row's value before its last change this session: the other end of 对比.
   const [prev, setPrev] = useState<{ appearance: string; values: Record<string, number> }>();
   const [cur, setCur] = useState<string>();
   const [at, setAt] = useState<string>();
-  // The row itself holds focus (the keys act on it): the row's focus frame.
   const [focused, setFocused] = useState<string | null>(null);
   const compact = useCompact();
-  // Rows on the window's theme, as the settings page draws them; no theme set reads as the dark default.
   const theme = useAppTheme();
   const root = useRef<HTMLDivElement>(null);
   const groupRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -111,7 +100,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
         (e: unknown) => {
           if (!live) return;
           setStored((x) => (x?.character === character ? x : { character, values: {} }));
-          setUnread({ character, why: i18next.t(bridgeFailure(e).code === 'not_implemented' ? 'character:mods.notSupported' : 'features:character.rendererNoResponse') });
+          setUnread({ character, why: unreachable(e) });
         },
       );
     return () => {
@@ -125,15 +114,14 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
   const mark = marks?.appearance === id ? marks : undefined;
   const before = prev?.appearance === id ? prev.values : {};
   const failedRead = unread?.character === character ? unread.why : null;
-  const off = ro != null || failedRead != null;
-  const put = (values: ModSettingValues) => setStored((x) => (x && x.character === character ? { ...x, values: { ...x.values, [id]: values } } : x));
+  const lockWhy = ro ?? failedRead;
+  const off = lockWhy != null;
+  const put = (values: ModSettingValues) => setStored((x) => (x?.character === character ? { ...x, values: { ...x.values, [id]: values } } : x));
 
-  /** Sends the whole set with `c.values` applied; a failure puts the old values back and bars where `c.at` says. */
   const send = (c: Change) => {
     const old = stored.values[id] ?? {};
     const next = Object.fromEntries(settings.map((x) => [x.id, c.values[x.id] ?? value(x)]));
     const moved = settings.filter((x) => next[x.id] !== value(x));
-    const lastPrev = before;
     setPrev({ appearance: id, values: { ...before, ...Object.fromEntries(moved.map((x) => [x.id, value(x)])) } });
     put(next);
     setMarks({ appearance: id, notes: {}, fail: null });
@@ -145,13 +133,13 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
         (res) => {
           put(res.values);
           previewLookChanged();
-          setMarks({ appearance: id, notes: Object.fromEntries(res.adjusted.map((a) => [a.id, adjusted(a.reason)])), fail: null });
+          setMarks({ appearance: id, notes: Object.fromEntries(res.adjusted.map((a) => [a.id, t(`mods.adjusted.${a.reason}`)])), fail: null });
           if (res.adjusted.length === 0) toast(c.done);
         },
         (e: unknown) => {
           put(old);
-          setPrev({ appearance: id, values: lastPrev });
-          setMarks({ appearance: id, notes: {}, fail: { ...c, text: c.fail(why(e)) } });
+          setPrev({ appearance: id, values: before });
+          setMarks({ appearance: id, notes: {}, fail: { ...c, text: c.fail(bridgeFailure(e).code === 'failed' ? t('mods.refused') : unreachable(e)) } });
         },
       )
       .finally(() => {
@@ -183,14 +171,11 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
   };
   const step = (s: ModSettingRow, by: -1 | 1) => {
     const two = shownValue(s);
-    // 显示 is always on the left.
     const x = two ? { value: by < 0 ? two.on : two.off } : s.values[s.values.findIndex((y) => y.value === value(s)) + by];
     if (x && x.value !== value(s) && !off) pick(s, x.value);
   };
-  /** 显示 ↔ 隐藏. */
   const turn = (s: ModSettingRow) => step(s, value(s) === shownValue(s)?.on ? 1 : -1);
   acts.current = off ? null : { pick, reset, flip, step, turn, send };
-  /** Runs `act` now, or after the change being applied answers. */
   const later = (act: (a: Acts) => void) => {
     if (sending.current) queue.current.push({ of: place, act });
     else if (acts.current) act(acts.current);
@@ -248,7 +233,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
           ROLLBACK
         </span>
         <span role="alert">{mark.fail.text}</span>
-        <Btn size="sm" variant="ghost" icon="refresh" disabled={off} disabledReason={ro ?? failedRead ?? ''} onClick={() => mark.fail && later((a) => a.send(mark.fail!))}>
+        <Btn size="sm" variant="ghost" icon="refresh" disabled={off} disabledReason={lockWhy ?? ''} onClick={() => mark.fail && later((a) => a.send(mark.fail!))}>
           {t('mods.retry')}
         </Btn>
       </div>
@@ -287,7 +272,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
               <SecHead
                 title={g.title}
                 right={
-                  <Btn size="sm" variant="ghost" icon="refresh" disabled={off || changed === 0} disabledReason={changed ? (ro ?? failedRead ?? '') : t('mods.atDefault')} onClick={() => later((a) => a.reset(g.title, g.rows, `group:${g.category}`))}>
+                  <Btn size="sm" variant="ghost" icon="refresh" disabled={off || changed === 0} disabledReason={changed ? (lockWhy ?? '') : t('mods.atDefault')} onClick={() => later((a) => a.reset(g.title, g.rows, `group:${g.category}`))}>
                     {t('common:actions.resetToDefault')}
                   </Btn>
                 }
@@ -354,14 +339,14 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
               <span className={head.keys}>
                 <Kbd variant="bar" items={[{ keys: ['↑↓'], label: t('mods.keys.row') }, { keys: ['←→'], label: t('mods.keys.value') }, { keys: ['X'], label: t('mods.keys.compare') }]} />
               </span>
-              <span className={head.sync} role="status" data-sync={ro != null || failedRead ? 'ro' : run ? 'busy' : mark?.fail ? 'fail' : 'ok'}>
+              <span className={head.sync} role="status" data-sync={off ? 'ro' : run ? 'busy' : mark?.fail ? 'fail' : 'ok'}>
                 <i aria-hidden="true" />
                 {sync}
               </span>
             </span>
           }
           actions={
-            <Btn size="sm" variant="secondary" icon="refresh" disabled={off || !anyMoved} disabledReason={anyMoved ? (ro ?? failedRead ?? '') : t('mods.atDefault')} onClick={() => later((a) => a.reset(t('mods.allSwitches'), settings, null))}>
+            <Btn size="sm" variant="secondary" icon="refresh" disabled={off || !anyMoved} disabledReason={anyMoved ? (lockWhy ?? '') : t('mods.atDefault')} onClick={() => later((a) => a.reset(t('mods.allSwitches'), settings, null))}>
               {t('mods.resetAll')}
             </Btn>
           }

@@ -1,5 +1,3 @@
-// 检查镜头：角色页每个分区都能看她。左键（一根手指）拖动转向、俯仰，右键、中键或 Shift + 左键平移，滚轮和触控板捏合在指针处放大缩小；
-// 松手即停。镜头跨分区保留，换人和离开角色页回正。
 import { useEffect, useRef, useState } from 'react';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge, type PreviewView } from '../../bridge';
@@ -31,18 +29,6 @@ const spun = (c: Camera, dx: number, dy: number) => {
   c.tilt = clamp(c.tilt + TURN_PER_PX * dy * devicePixelRatio, -TILT_MAX, TILT_MAX);
 };
 
-export interface Inspect {
-  moved: boolean;
-  reset: () => void;
-  /** The camera's turn and tilt now, in degrees. */
-  turn: number;
-  tilt: number;
-  /** Puts the camera at `turn` and `tilt`, keeping its zoom and pan. */
-  aim: (turn: number, tilt: number) => void;
-  /** Turns the camera as a drag of (dx, dy) px on the grip does. */
-  spin: (dx: number, dy: number) => void;
-}
-
 /** Where `stage` sits in the page's preview layer, as x, y, w, h shares of it inside 0–1; the whole rect without a layer. */
 export function stageFrame(stage: Element): [number, number, number, number] {
   const layer = document.querySelector(PREVIEW_LAYER);
@@ -54,13 +40,7 @@ export function stageFrame(stage: Element): [number, number, number, number] {
   return [x, y, clamp(s.width / l.width, 0, 1 - x), clamp(s.height / l.height, 0, 1 - y)];
 }
 
-/**
- * `grip` takes the drag, the wheel and the pinch that move the live preview's camera about her on `stage`; the view, with the
- * stage's place in the preview layer as its frame, goes to the shell at most once a frame and only when it changed, on every
- * frame of the stage's own transitions too. A new `character` and unmounting send the default view. `moved` is true while the
- * view is not the default one; `reset` returns it there.
- */
-export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, character: string): Inspect {
+export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, character: string) {
   const [moved, setMoved] = useState(false);
   const [look, setLook] = useState({ turn: 0, tilt: 0 });
   const camera = useRef(home());
@@ -145,7 +125,6 @@ export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, 
       c.zoom = zoom;
       changed();
     };
-    const menu = (e: Event) => e.preventDefault();
     const run = (e: Event) => {
       if (e.target !== stage) return;
       moving.add((e as TransitionEvent).propertyName);
@@ -157,31 +136,24 @@ export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, 
       schedule();
     };
     flush();
-    grip.addEventListener('pointerdown', down);
-    grip.addEventListener('pointermove', move);
-    grip.addEventListener('pointerup', up);
-    grip.addEventListener('pointercancel', up);
-    grip.addEventListener('wheel', wheel, { passive: false });
-    grip.addEventListener('contextmenu', menu);
-    stage.addEventListener('transitionrun', run);
-    stage.addEventListener('transitionend', end);
-    stage.addEventListener('transitioncancel', end);
-    window.addEventListener('resize', schedule);
+    const listening = new AbortController();
+    const { signal } = listening;
+    grip.addEventListener('pointerdown', down, { signal });
+    grip.addEventListener('pointermove', move, { signal });
+    grip.addEventListener('pointerup', up, { signal });
+    grip.addEventListener('pointercancel', up, { signal });
+    grip.addEventListener('wheel', wheel, { passive: false, signal });
+    grip.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
+    stage.addEventListener('transitionrun', run, { signal });
+    stage.addEventListener('transitionend', end, { signal });
+    stage.addEventListener('transitioncancel', end, { signal });
+    window.addEventListener('resize', schedule, { signal });
     const ro = new ResizeObserver(schedule);
     ro.observe(stage);
     const layer = document.querySelector(PREVIEW_LAYER);
     if (layer) ro.observe(layer);
     return () => {
-      grip.removeEventListener('pointerdown', down);
-      grip.removeEventListener('pointermove', move);
-      grip.removeEventListener('pointerup', up);
-      grip.removeEventListener('pointercancel', up);
-      grip.removeEventListener('wheel', wheel);
-      grip.removeEventListener('contextmenu', menu);
-      stage.removeEventListener('transitionrun', run);
-      stage.removeEventListener('transitionend', end);
-      stage.removeEventListener('transitioncancel', end);
-      window.removeEventListener('resize', schedule);
+      listening.abort();
       ro.disconnect();
       cancelAnimationFrame(frame);
       reset.current = () => {};
@@ -194,12 +166,12 @@ export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, 
     moved,
     reset: () => reset.current(),
     ...look,
-    aim: (turn, tilt) => {
+    aim: (turn: number, tilt: number) => {
       camera.current.turn = turn;
-      camera.current.tilt = clamp(tilt, -TILT_MAX, TILT_MAX);
+      camera.current.tilt = tilt;
       update.current();
     },
-    spin: (dx, dy) => {
+    spin: (dx: number, dy: number) => {
       spun(camera.current, dx, dy);
       update.current();
     },

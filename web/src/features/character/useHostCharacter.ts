@@ -16,12 +16,10 @@ interface HostCharacter {
   avatar: RuntimeProcess | null;
 }
 
-/** The runtime's avatar process states in which she is not running. */
 export const RUNTIME_DOWN: ReadonlySet<string> = new Set(['stopped', 'backoff', 'port_in_use', 'failed']);
 
 const UNKNOWN: HostCharacter = { current: null, shown: null, known: false, switching: false, avatar: null };
 
-/** The host's current character and avatar process from `app.runtime` and its pushes. `confirm` takes a switch the page saw succeed. */
 export function useHostCharacter(canAvatar: boolean): HostCharacter & { confirm: (id: string) => void } {
   const [snapshot] = useRuntimeSnapshot();
   // A confirmed switch holds until a snapshot newer than the one it was made over.
@@ -32,12 +30,10 @@ export function useHostCharacter(canAvatar: boolean): HostCharacter & { confirm:
   return { ...host, ...(confirmed && confirmed.over === snapshot ? { current: confirmed.id, known: true } : {}), confirm };
 }
 
-/** The roster entry of `host`, else the one the roster calls active, else its first. */
 export const currentOf = (roster: CharacterEntry[] | undefined, host: string | null) => roster?.find((c) => c.id === host) ?? roster?.find((c) => c.active) ?? roster?.[0];
 
 const SYNC_IDLE: MmdSyncState = { running: false, character: null, total: 0, done: 0, failed: 0, stage: null, fraction: 0 };
 
-/** Native bakes the MMD library into her after a switch; when that ends her actions and the library's states may have changed. */
 export function useMmdSync(canAvatar: boolean): MmdSyncState {
   const qc = useQueryClient();
   const [sync, setSync] = useState<MmdSyncState>(SYNC_IDLE);

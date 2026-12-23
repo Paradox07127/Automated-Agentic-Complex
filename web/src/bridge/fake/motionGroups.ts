@@ -45,7 +45,7 @@ const EXCLUDED: MotionGroups['excluded'] = [
 const UNCLASSIFIED = ['hold_a', 'tray_a'];
 
 const pools = Object.values(POOLS);
-export const MOTION_GROUPS: MotionGroups = {
+const MOTION_GROUPS: MotionGroups = {
   character: 'si',
   pools: POOLS,
   excluded: EXCLUDED,

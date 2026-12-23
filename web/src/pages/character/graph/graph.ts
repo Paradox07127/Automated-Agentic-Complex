@@ -1,31 +1,22 @@
-// The motion editor's reading of agentd's `endfield-motion-graph/v1` (pipeline motion_graph.py): groups, chains and each clip's uses.
 import { AgentdCallError, get } from '../../../bridge/agentd';
 import { labelTable } from '../../../features/labelTable';
 import i18next from '../../../i18n';
 import type { GraphIndex } from './chainPath';
 
-export interface GraphUse {
+interface GraphUse {
   type: string;
   key?: string;
   group?: string | null;
   active?: boolean;
-  /** The 手动动作 row's name on `action` uses. */
   name?: string;
-  /** Relative draw weight on pool uses. */
   weight?: number;
-  /** An event pool's posture when not standing. */
   posture?: string;
-  /** An idle tier's posture. */
   stance?: string;
-  /** The base family's hub on `base` uses. */
   hub?: boolean;
-  /** Why the runtime skips it. */
-  reason?: string;
   /** An idle tier's first draw, this many seconds idle (low, high). */
   after_s?: [number, number];
   /** An idle tier's later draws, every this many seconds (low, high). */
   interval_s?: [number, number];
-  /** The pool does not draw any of its last this many again. */
   no_repeat?: number;
 }
 
@@ -34,32 +25,26 @@ export interface GraphClip {
   group: string;
   length_s?: number;
   loop?: boolean;
-  /** Where the clip came from: the game, an import, or her own generation. */
   origin?: 'game' | 'imported' | 'generated';
   uses: GraphUse[];
   stance?: { start?: string; end?: string };
-  /** The pose families its first and last frames match. */
   family?: { start?: string; end?: string };
-  /** The pack's blend into it. */
   blend_in_s?: number;
   /** A held loop's hold in seconds. */
   hold_s?: number;
 }
 
 /** A clip's 17 key-bone points of its first and last frame, aligned, in cm. */
-export interface GraphPose {
+interface GraphPose {
   start: number[][];
   end: number[][];
 }
 
-/** One segment of a chain; `blend_in_s` is the blend into it from the segment before. */
 export interface GraphSeg {
   clip: string;
   length_s?: number | null;
   loop?: boolean;
-  held?: boolean;
   hold_range_s?: [number, number] | null;
-  note?: string | null;
   blend_in_s?: number | null;
 }
 
@@ -84,7 +69,6 @@ export interface MotionGraph {
   poses?: Record<string, GraphPose>;
   /** The installed pack's `<id>@<version>#<overlay revision>`, which a structure proposal names. */
   package_key?: string;
-  /** The user's structure edits changed what a clip leads on to or how long it holds. */
   chains_edited?: boolean;
 }
 
@@ -104,15 +88,8 @@ export async function readGraph(character: string): Promise<MotionGraph | null> 
 /** Uses that make a clip part of the base stances: the avatar answers `required` when such a chain is turned off. */
 const REQUIRED_USES = new Set(['base', 'bridge', 'binding']);
 
-export interface ChainRow {
-  key: string;
-  label: string;
-  /** On in the pack: a clip of the chain has a live use other than another chain's. */
-  def: boolean;
-  required: boolean;
-}
+export const isRequired = (ix: GraphIndex, chain: string) => !!ix.clips.get(chain)?.uses.some((u) => REQUIRED_USES.has(u.type));
 
-/** The groups motion_graph.py builds, by id. */
 const GROUP: Record<string, string> = labelTable(
   [
     'base',
@@ -133,25 +110,10 @@ const GROUP: Record<string, string> = labelTable(
   (id) => i18next.t(`motions:graph.groupName.${id}`),
 );
 
-/** A graph group's title in the display language; the pack's own title for a group the app does not know. */
 export const groupName = (g: MotionGraph, id: string) => GROUP[id] ?? g.groups.find((x) => x.id === id)?.title ?? id;
 
 export const shortName = (clip: string) => clip.replace(/^(SourceUI_)?A_(actor|monster|clip)_[a-z0-9]+_/, '');
 
-/** A clip's name for people: the manual action's name it plays as, else its name without the character prefix. */
 export function clipName(ix: GraphIndex, clip: string): string {
   return ix.clips.get(clip)?.uses.find((u) => u.type === 'action' && u.name)?.name ?? shortName(clip);
-}
-
-/** One row per chain the graph has. */
-export function chainRows(g: MotionGraph, ix: GraphIndex): ChainRow[] {
-  return Object.entries(g.chains).map(([key, segs]) => {
-    const head = ix.clips.get(key);
-    return {
-      key,
-      label: clipName(ix, key),
-      def: segs.some((s) => ix.clips.get(s.clip)?.uses.some((u) => u.active && !(u.type === 'chain' && u.key !== key))),
-      required: !!head?.uses.some((u) => REQUIRED_USES.has(u.type)),
-    };
-  });
 }

@@ -801,7 +801,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
               <>
                 {changed > 0 && (
                   <span className={styles.note}>
-                    <SaveNote offline={false} n={changed} />
+                    <SaveNote n={changed} />
                   </span>
                 )}
                 <Btn size="sm" disabled={saving || changed === 0} disabledReason={t('voice.noChanges')} onClick={drop}>

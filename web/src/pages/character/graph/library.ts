@@ -1,7 +1,4 @@
-// 片段库: the stances, the clips by where they came from, and the triggers, searched and filtered. MMD dances stay out:
-// they play on the dance page only.
-import type { GraphIndex } from './chainPath';
-import { baseLabel } from './chainPath';
+import { baseLabel, type GraphIndex } from './chainPath';
 import { clipName, type GraphClip, type MotionGraph } from './graph';
 import { triggerName } from './layout';
 import type { Pool } from './pools';
@@ -10,12 +7,10 @@ export type LibraryFilter = 'all' | 'pose' | 'clip' | 'trigger';
 export type LibraryGroup = 'pose' | 'game' | 'imported' | 'generated' | 'trigger';
 
 export interface LibraryItem {
-  /** A clip name, or `pool:<key>` for a trigger. */
   id: string;
   group: LibraryGroup;
   name: string;
   clip?: GraphClip;
-  /** A chain of more than one segment listed by its first clip: how many it has. */
   segs?: number;
   pool?: Pool;
 }
@@ -32,10 +27,12 @@ const OF_FILTER: Record<LibraryFilter, LibraryGroup[]> = {
 export const isDance = (c: GraphClip) => c.name.startsWith('imported_vmd_') || c.uses.some((u) => u.type === 'action' && !!u.key?.startsWith('mmd_'));
 
 /** The graph makes every clip nothing reaches a chain of its own, so a dance is one too: the editor leaves it out. */
-export const danceChain = (g: MotionGraph, key: string) => g.clips.some((c) => c.name === key && isDance(c));
+export const danceChain = (ix: GraphIndex, key: string) => {
+  const c = ix.clips.get(key);
+  return !!c && isDance(c);
+};
 
 export function libraryItems(g: MotionGraph, ix: GraphIndex, pools: Pool[], groupTitle: (id: string) => string): LibraryItem[] {
-  const named = (c: GraphClip) => clipName(ix, c.name);
   // A chain's later segments go with its first clip: the library lists the chain once.
   const later = new Set(Object.entries(g.chains).flatMap(([key, segs]) => segs.map((s) => s.clip).filter((c) => c !== key)));
   const clips = g.clips.filter((c) => !isDance(c) && !ix.bases.has(c.name) && !(later.has(c.name) && !g.chains[c.name]));
@@ -43,14 +40,12 @@ export function libraryItems(g: MotionGraph, ix: GraphIndex, pools: Pool[], grou
     ...[...ix.bases.values()].map((b): LibraryItem => ({ id: b.clip, group: 'pose', name: baseLabel(b), clip: ix.clips.get(b.clip)! })),
     ...clips.map((c): LibraryItem => {
       const segs = (g.chains[c.name] ?? []).filter((s) => !ix.bases.has(s.clip)).length;
-      const group = c.origin === 'imported' ? 'imported' : c.origin === 'generated' ? 'generated' : 'game';
-      return { id: c.name, group, name: named(c), clip: c, ...(segs > 1 ? { segs } : {}) };
+      return { id: c.name, group: c.origin ?? 'game', name: clipName(ix, c.name), clip: c, ...(segs > 1 ? { segs } : {}) };
     }),
     ...pools.map((p): LibraryItem => ({ id: `pool:${p.key}`, group: 'trigger', name: triggerName(p, groupTitle), pool: p })),
   ];
 }
 
-/** The items of `filter` whose name or clip holds `query` (any case), by group in library order. */
 export function filterLibrary(items: LibraryItem[], filter: LibraryFilter, query: string): Array<{ group: LibraryGroup; items: LibraryItem[] }> {
   const q = query.trim().toLowerCase();
   const hit = (x: LibraryItem) => q === '' || x.name.toLowerCase().includes(q) || x.id.toLowerCase().includes(q);

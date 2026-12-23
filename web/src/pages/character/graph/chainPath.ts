@@ -1,12 +1,11 @@
-// A chain laid out left to right: the stance it is entered from, its segments, the stances it comes back to, and the gap and blend at each joint.
 import i18next from '../../../i18n';
 import { labelTable } from '../../../features/labelTable';
+import { poseGap } from './chainEdit';
 import { shortName, type GraphClip, type GraphEdge, type GraphSeg, type MotionGraph } from './graph';
 import { secText } from './timing';
 
 /** 1 ≤8 cm, 2 ≤25, 3 ≤40, 4 over 40; 0 unmeasured. */
-export type GapBand = 0 | 1 | 2 | 3 | 4;
-export const gapBand = (gap: number | null | undefined): GapBand =>
+export const gapBand = (gap: number | null | undefined) =>
   gap == null ? 0 : gap <= 8 ? 1 : gap <= 25 ? 2 : gap <= 40 ? 3 : 4;
 
 export interface Base {
@@ -15,29 +14,28 @@ export interface Base {
   hub: boolean;
 }
 
-export interface Joint {
+interface Joint {
   gap: number | null;
   blend: number | null;
 }
 
-export interface PathSeg {
+interface PathSeg {
   seg: GraphSeg;
   role: string;
-  /** The joint into this segment: from the entry stance for the first. */
   joint: Joint | null;
 }
 
 export interface ChainPath {
-  key: string;
   entry: Array<{ base: Base; joint: Joint }>;
   segs: PathSeg[];
-  /** Where it comes to rest; `via` names the bridge it passes on the way. */
   back: Array<{ base: Base; joint: Joint; via: string | null }>;
 }
 
 export interface GraphIndex {
   clips: Map<string, GraphClip>;
   edges: Map<string, GraphEdge>;
+  /** Clip → the edges that leave it. */
+  out: Map<string, GraphEdge[]>;
   /** Base clip → its family. */
   bases: Map<string, Base>;
   /** Bridge clip → the base it ends on. */
@@ -62,7 +60,9 @@ export function indexGraph(g: MotionGraph): GraphIndex {
     const base = to ? byFamily.get(to) : undefined;
     if (base) bridges.set(c.name, base);
   }
-  return { clips, edges, bases, bridges };
+  const out = new Map<string, GraphEdge[]>();
+  for (const e of edges.values()) (out.get(e.from) ?? out.set(e.from, []).get(e.from)!).push(e);
+  return { clips, edges, out, bases, bridges };
 }
 
 function roleId(seg: GraphSeg, i: number, n: number, stance: GraphClip['stance']): 'loop' | 'once' | 'transition' | 'start' | 'end' | 'middle' {
@@ -76,15 +76,19 @@ function roleId(seg: GraphSeg, i: number, n: number, stance: GraphClip['stance']
   return i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle';
 }
 
-const role = (ix: GraphIndex, seg: GraphSeg, i: number, n: number) => i18next.t(`motions:path.role.${roleId(seg, i, n, ix.clips.get(seg.clip)?.stance)}`);
-
 const hubFirst = <T extends { base: Base }>(xs: T[]) => xs.sort((a, b) => Number(b.base.hub) - Number(a.base.hub));
-const joint = (e: GraphEdge | undefined, blend?: number | null): Joint => ({ gap: e?.gap ?? null, blend: e?.blend_s ?? blend ?? null });
+const joint = (e: GraphEdge, blend?: number | null): Joint => ({ gap: e.gap, blend: e.blend_s ?? blend ?? null });
 
-export function chainPath(ix: GraphIndex, key: string, all: GraphSeg[]): ChainPath {
+/** `all` laid out; a joint the graph has no edge for is measured from the poses. */
+export function chainPath(g: MotionGraph, ix: GraphIndex, all: GraphSeg[]): ChainPath {
+  const into = (from: string, to: GraphSeg) => {
+    const e = ix.edges.get(`${from}>${to.clip}`);
+    return e ? joint(e, to.blend_in_s) : { gap: poseGap(g, ix, from, to.clip), blend: to.blend_in_s ?? null };
+  };
   // A chain that ends on a base comes back to that base; it is not a segment of its own.
-  const restsOnBase = all.length > 1 && ix.bases.has(all[all.length - 1]!.clip);
-  const segs = restsOnBase ? all.slice(0, -1) : all;
+  const end = all[all.length - 1]!;
+  const rest = all.length > 1 ? ix.bases.get(end.clip) : undefined;
+  const segs = rest ? all.slice(0, -1) : all;
   const first = segs[0]!.clip;
   const last = segs[segs.length - 1]!.clip;
   const entry = hubFirst(
@@ -93,22 +97,20 @@ export function chainPath(ix: GraphIndex, key: string, all: GraphSeg[]): ChainPa
       return e && base.clip !== first ? [{ base, joint: joint(e) }] : [];
     }),
   );
-  const back = restsOnBase
-    ? [{ base: ix.bases.get(all[all.length - 1]!.clip)!, joint: joint(ix.edges.get(`${last}>${all[all.length - 1]!.clip}`), all[all.length - 1]!.blend_in_s), via: null }]
+  const back = rest
+    ? [{ base: rest, joint: into(last, end), via: null }]
     : hubFirst(
-        [...ix.edges.values()].flatMap((e) => {
-          if (e.from !== last) return [];
+        (ix.out.get(last) ?? []).flatMap((e) => {
           const base = ix.bases.get(e.to) ?? ix.bases.get(ix.bridges.get(e.to) ?? '');
           return base && base.clip !== last ? [{ base, joint: joint(e), via: ix.bases.has(e.to) ? null : e.to }] : [];
         }),
       );
   return {
-    key,
     entry,
     segs: segs.map((seg, i) => ({
       seg,
-      role: role(ix, seg, i, segs.length),
-      joint: i === 0 ? null : joint(ix.edges.get(`${segs[i - 1]!.clip}>${seg.clip}`), seg.blend_in_s),
+      role: i18next.t(`motions:path.role.${roleId(seg, i, segs.length, ix.clips.get(seg.clip)?.stance)}`),
+      joint: i === 0 ? null : into(segs[i - 1]!.clip, seg),
     })),
     back,
   };

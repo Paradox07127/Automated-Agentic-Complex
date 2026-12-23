@@ -1,4 +1,3 @@
-// motion_tool `chain` problem reasons and `avatar.motionChain.apply` refusals, in Chinese.
 import type { ChainProblem } from '../../../bridge';
 import i18next from '../../../i18n';
 import { shellFailure } from '../labels';
@@ -30,10 +29,8 @@ const REASON_CODES = [
 type ReasonCode = (typeof REASON_CODES)[number];
 const isReason = (code: string): code is ReasonCode => (REASON_CODES as readonly string[]).includes(code);
 
-/** Reason code → its text; `x` is the clip after the colon, `y` the second clip of `<a>><b>`. */
 const reasonOf = (code: ReasonCode, x = '', y = '') => i18next.t(`motions:reasons.${code}`, { x, y });
 
-/** A problem's reason in Chinese; an unknown code stays as it is. */
 export function reasonText(reason: string): string {
   const at = reason.indexOf(':');
   const code = at < 0 ? reason : reason.slice(0, at);
@@ -41,7 +38,6 @@ export function reasonText(reason: string): string {
   return isReason(code) ? reasonOf(code, shortName(x), shortName(y)) : reason;
 }
 
-/** `avatar.motionChain.*` rejection codes other than the ones that carry problems. */
 const FAILURES = ['chain_refused', 'busy', 'validate_failed', 'invalid_args', 'not_implemented'] as const;
 const failureOf = (code: string): string | undefined =>
   code === 'stale' || code === 'bad_proposal'
@@ -50,7 +46,6 @@ const failureOf = (code: string): string | undefined =>
       ? i18next.t(`motions:failures.${code as (typeof FAILURES)[number]}`)
       : undefined;
 
-/** The text of a failed check or apply and the problems its detail carries (`stale`, `bad_proposal`, `chain_refused`). */
 export function chainFailure(e: unknown): { text: string; problems: ChainProblem[] } {
   const { code = '', detail } = (e ?? {}) as { code?: string; detail?: string };
   let problems: ChainProblem[] = [];

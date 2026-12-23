@@ -4,7 +4,7 @@ import { getBridge, type ActionProgress, type ActionSpeed, type AvatarAction } f
 import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
 import { bridgeFailure, failureLine } from '../../domain/errorText';
-import { PLAY_REFUSED, playRefusedSeverity, playStopped } from '../../features/character/labels';
+import { hostText, PLAY_REFUSED, playRefusedSeverity, playStopped } from '../../features/character/labels';
 import { ADJUSTED, SECTIONS } from './labels';
 import type { MotionGroup } from './MotionTable';
 import { failureReason } from './operatorScene';
@@ -18,18 +18,16 @@ const saveRefused = (code: string) =>
 /** How long the stage says 桌面播放中 for a motion without a duration. */
 const UNTIMED_MS = 3000;
 
-/** Actions grouped by section in the host's order (unknown keys last), each numbered by its place in the host's list. */
 export function groupMotions(actions: AvatarAction[]): MotionGroup[] {
   const keys = [...new Set(actions.map((a) => a.section ?? ''))].sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
-  const at = new Map(actions.map((a, i) => [a, String(i + 1).padStart(2, '0')]));
+  const at = new Map(actions.map((a, i) => [a, i + 1]));
   return keys.map((key) => ({
     key,
     name: SECTIONS[key]?.name ?? (key || i18next.t('character:sections.other')),
-    rows: actions.filter((a) => (a.section ?? '') === key).map((a) => ({ a, no: at.get(a) ?? '' })),
+    rows: actions.filter((a) => (a.section ?? '') === key).map((a) => ({ a, no: at.get(a)! })),
   }));
 }
 
-/** Why the desktop cannot preview the motion now; null when it can. */
 export function blockedReason(a: AvatarAction | undefined, offline: boolean, switching: boolean): string | null {
   if (offline) return i18next.t('character:shared.notRunning');
   if (switching) return i18next.t('character:shared.switchLock');
@@ -39,14 +37,13 @@ export function blockedReason(a: AvatarAction | undefined, offline: boolean, swi
   return null;
 }
 
-/** The line under the stage beside 桌面预览: why it cannot play (a `warn`), else what holds it or what the desktop plays, else that BGM keeps it at 1×. */
 export function deckLine(why: string | null, blocked: string | null, play: ReturnType<typeof useMotions>['play'], oneSpeed: boolean): StageStatus | null {
   if (why) return { text: why, tone: 'warn' };
   if (blocked) return { text: blocked };
   if (play?.loop) return { text: i18next.t('character:preview.looping', { label: play.label }) };
   const playing = play && i18next.t('character:preview.playing', { label: play.label });
   if (play?.clock && play.durationS != null) return { text: createElement(Fragment, null, playing, createElement(PlayTime, { clock: play.clock, durationS: play.durationS })) };
-  if (play) return { text: `${playing}${play.progress != null && play.durationS != null ? ` ${(play.progress * play.durationS).toFixed(1)} / ${play.durationS.toFixed(1)} s` : ''}` };
+  if (play) return { text: `${playing}${play.progress != null && play.durationS != null ? timeText(play.progress, play.durationS) : ''}` };
   return oneSpeed ? { text: i18next.t('character:preview.bgm') } : null;
 }
 
@@ -56,7 +53,6 @@ export interface PlayClock {
   ms: number;
 }
 
-/** 0–1 of `clock` now, null without one; only the component that calls it draws again, 10 times a second. */
 export function useClock(clock: PlayClock | null | undefined): number | null {
   const [, tick] = useState(0);
   const t0 = clock?.t0;
@@ -69,24 +65,18 @@ export function useClock(clock: PlayClock | null | undefined): number | null {
   return t0 != null && ms != null ? Math.min(1, (Date.now() - t0) / ms) : null;
 }
 
-/** ` 1.2 / 3.0 s` of a timed play. */
-function PlayTime({ clock, durationS }: { clock: PlayClock; durationS: number }) {
-  const progress = useClock(clock) ?? 0;
-  return ` ${(progress * durationS).toFixed(1)} / ${durationS.toFixed(1)} s`;
-}
+const timeText = (progress: number, durationS: number) => ` ${(progress * durationS).toFixed(1)} / ${durationS.toFixed(1)} s`;
+const PlayTime = ({ clock, durationS }: { clock: PlayClock; durationS: number }) => timeText(useClock(clock) ?? 0, durationS);
 
-export interface Play {
+interface Play {
   id: string;
   t0: number;
   speed: number;
-  /** Plays until `stop`: no progress, no end of its own. */
   loop: boolean;
   /** The shell has reported it: its end is the report's, not the clock's. */
   reported?: boolean;
 }
 
-/** `character`'s switch drafts saved as one group (`save`) or one switch saved as it flips (`apply`), and the desktop preview with its progress, the shell's `reported` one when it
- *  sends one, else local; another character starts with none. */
 export function useMotions(o: { character: string; actions: AvatarAction[]; toast: Toast; seed?: Record<string, boolean>; playing?: string | null;
   reported?: ActionProgress | null }) {
   const [draft, setChanged] = useState<Record<string, boolean>>(() => o.seed ?? {});
@@ -94,7 +84,6 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
   const [saved, setSaved] = useState<Record<string, boolean>>({});
   const [savedOver, setSavedOver] = useState(o.actions);
   if (savedOver !== o.actions && Object.keys(saved).length > 0) setSaved({});
-  // A draft switch of an action she no longer has is neither shown nor sent.
   const changed = useMemo(() => Object.fromEntries(Object.entries(draft).filter(([id]) => o.actions.some((a) => a.id === id))), [draft, o.actions]);
   const [play, setPlay] = useState<Play | null>(() => (o.playing ? { id: o.playing, t0: Date.now(), speed: 1, loop: false } : null));
   const [owner, setOwner] = useState(o.character);
@@ -120,7 +109,6 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
   const playing = play ? o.actions.find((a) => a.id === play.id) : undefined;
   const dur = play && !play.loop && playing?.durationS != null ? (playing.durationS * 1000) / play.speed : null;
   const progress = reported ? reported.tS / reported.durationS : null;
-  // Timed here until the shell reports it; `useClock` draws its progress where it shows.
   const clock = play && !reported && !o.playing && dur != null ? { t0: play.t0, ms: dur } : null;
 
   const qc = useContext(QueryClientContext);
@@ -142,7 +130,6 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
     });
   };
 
-  /** `once`: a single switch saved as it flips; it goes back when the save fails and says nothing when it lands as sent. */
   const send = (sent: Record<string, boolean>, once: boolean) => {
     const n = Object.keys(sent).length;
     const k = ++sends.current;
@@ -151,7 +138,6 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
       out.current[id] = (out.current[id] ?? 0) + 1;
     }
     const stale = (id: string) => id in sent && newest.current[id] !== k;
-    // A switch changed again while the save was out stays a change.
     const settle = () => setChanged((c) => Object.fromEntries(Object.entries(c).filter(([id, v]) => sent[id] !== v || stale(id))));
     setSaving((x) => x + 1);
     getBridge()
@@ -166,7 +152,6 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
           setSaved((x) => ({ ...x, ...Object.fromEntries(Object.entries(r.switches).filter(([id]) => !stale(id))) }));
           setSavedOver(o.actions);
           settle();
-          // `saved` goes with this hook: the page under 动作编排 mounts it again over her actions read anew.
           void qc?.invalidateQueries({ queryKey: ['character', 'motions'] });
           const back = r.adjusted.map((a) =>
             i18next.t('character:save.backItem', {
@@ -187,10 +172,7 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
       });
   };
 
-  const save = () => send(changed, false);
-
   const apply = (a: AvatarAction, on: boolean) => {
-    // Kept as a change until its own save answers, even when it is back at the saved value.
     setChanged((c) => ({ ...c, [a.id]: on }));
     send({ [a.id]: on }, true);
   };
@@ -228,9 +210,7 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
       .then(
         () => setPlay(null),
         (e: unknown) =>
-          o.toast(i18next.t('character:preview.stopFailed', {
-            reason: i18next.t(bridgeFailure(e).code === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse'),
-          }), { severity: 'danger' }),
+          o.toast(i18next.t('character:preview.stopFailed', { reason: hostText(e) }), { severity: 'danger' }),
       );
 
   // A loop has no end of its own: leaving the page ends it, so the desktop does not loop on unseen.
@@ -253,11 +233,11 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
     toggle,
     apply,
     undo: () => setChanged({}),
-    save,
+    save: () => send(changed, false),
     saving: saving > 0,
     preview,
     previewing,
     stop,
-    play: play && playing ? { label: playing.label, speed: play.speed, progress: o.playing ? 0.42 : progress, clock, id: playing.id, loop: play.loop, durationS: playing.durationS ?? null } : null,
+    play: play && playing ? { label: playing.label, progress: o.playing ? 0.42 : progress, clock, id: playing.id, loop: play.loop, durationS: playing.durationS ?? null } : null,
   };
 }

@@ -1,5 +1,4 @@
-// Words for the backend keys this page shows.
-import { failureLine, parseFailure } from '../../domain/errorText';
+import { bridgeFailure, failureLine, parseFailure } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { labelTable } from '../labelTable';
 
@@ -9,11 +8,9 @@ const DOING: Record<string, string> = labelTable(
   (id) => i18next.t(`features:character.doing.${id}`),
 );
 
-/** A body activity (character_state.py DOING, else behavior.py ACTIVITIES) in words; null for an unknown key. */
 export const doingWord = (key: string | null | undefined): string | null => (key == null ? null : (DOING[key] ?? BEHAVIOR[key] ?? null));
 
-/** doingWord, with an unknown key as is. */
-export const doing = (key: string | null | undefined): string | null => (key == null ? null : (doingWord(key) ?? key));
+export const doing = (key: string | null | undefined): string | null => doingWord(key) ?? key ?? null;
 
 /** character_state.py `_labels()` codes in words, per attribute. */
 const STATE_WORDS: Record<'energy' | 'mood' | 'engagement', Record<string, string>> = {
@@ -30,13 +27,10 @@ export const BEHAVIOR: Record<string, string> = labelTable(
   (id) => i18next.t(`features:character.behavior.${id}`),
 );
 
-/** A host reason (`<code>` or `<code>: <detail>`) in words from the shared failure table; a code it lacks reads as the
- *  renderer not finishing, with the code. */
 export const hostReason = (reason: string | undefined): string => failureLine(parseFailure(reason), 'renderer');
 
-/** A rejected host call in words: the host lacks the op, or the renderer did not answer. */
 export const hostText = (e: unknown): string =>
-  i18next.t((e as { code?: string } | null)?.code === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse');
+  i18next.t(bridgeFailure(e).code === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse');
 
 /** motion_tool's reason codes for a VMD it did not import. */
 const MOTION_IMPORT_REASON: Record<string, string> = labelTable(
@@ -52,13 +46,11 @@ const MOTION_IMPORT_REASON: Record<string, string> = labelTable(
 export const motionImportReason = (reason: string, detail: string | undefined): string =>
   MOTION_IMPORT_REASON[reason] ?? (reason === 'internal' && detail ? detail : hostReason(reason));
 
-/** motion_tool's format code as written on screen. */
 const MOTION_FORMAT: Record<string, string> = { vmd: 'VMD', bvh: 'BVH', gltf: 'glTF', vrma: 'VRMA', fbx: 'FBX' };
 
 export const motionFormatLabel = (format: string): string =>
   format === 'generated' ? i18next.t('features:character.generatedFormat') : MOTION_FORMAT[format] ?? format.toUpperCase();
 
-/** Why the host refused to play an action. */
 export const PLAY_REFUSED: Record<string, string> = labelTable(
   ['not_playable', 'missing', 'unknown_action', 'wrong_character', 'switching', 'releasing', 'busy', 'not_ready', 'not_implemented'] as const,
   (id) => i18next.t(`features:character.playRefused.${id}`),
@@ -69,5 +61,4 @@ const PLAY_WAIT = new Set(['switching', 'releasing', 'busy', 'not_ready']);
 
 export const playRefusedSeverity = (code: string): 'warning' | 'danger' => (PLAY_WAIT.has(code) ? 'warning' : 'danger');
 
-/** The shell's answer to a play the user stopped while it waited for the renderer: no refusal, nothing to report. */
 export const playStopped = (code: string): boolean => code === 'stopped';

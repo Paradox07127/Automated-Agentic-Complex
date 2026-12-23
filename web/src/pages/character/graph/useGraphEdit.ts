@@ -1,5 +1,3 @@
-// The editor's changes with undo and redo, and 保存: the override set through avatar.motionOverrides.set, then the structure
-// edits checked and, once the user agrees to the rebuild, applied through avatar.motionChain.
 import { useEffect, useRef, useState } from 'react';
 import { CHAIN_SCHEMA } from '../../../../../protocol/ui-bridge/motion.mts';
 import { getBridge, type ChainEdit, type ChainProblem, type ChainProposal, type MotionOverrideAdjusted, type MotionOverrides } from '../../../bridge';
@@ -10,7 +8,6 @@ import { labelTable } from '../../../features/labelTable';
 import { shellFailure } from '../labels';
 import { chainFailure } from './chainReasons';
 import { EMPTY_DRAFT, nextOverrides, unsaved, type GraphDraft } from './draft';
-import type { ChainRow } from './graph';
 
 type Kind = MotionOverrideAdjusted['kind'];
 const HISTORY = 100;
@@ -43,33 +40,27 @@ function oneKey(now: GraphDraft, next: GraphDraft): string | null {
 const onSaved = (list: GraphDraft[], now: GraphDraft) =>
   list.map((x) => ({ ...EMPTY_DRAFT, edits: x.edits })).filter((x, i, all) => x.edits !== (all[i + 1] ?? now).edits);
 
-export interface GraphEditDeps {
+interface GraphEditDeps {
   character: string;
   stored: MotionOverrides;
-  /** The `package_key` of the pack the graph was read from. */
   packageKey: string | undefined;
-  rows: ChainRow[];
-  /** A chain's name in the rebuild prompt. */
-  labelOf: (chain: string) => string;
+  chains: string[];
+  nameOf: (clip: string) => string;
   toast: Toast;
   ask: (spec: ConfirmSpec) => void;
-  /** The override set is stored. */
   onStored: (o: MotionOverrides) => void;
-  /** The pack was rebuilt: read the graph again. */
   onApplied: () => void;
-  /** The structure check or the rebuild found problems: show them. */
   onRefused: () => void;
-  /** Drafts to open on, oldest first, the last one current; read once. */
   opened?: GraphDraft[];
 }
 
 export function useGraphEdit(d: GraphEditDeps) {
   const [h, setH] = useState<History>(() => {
-    const o = d.opened ?? [];
-    return o.length > 0 ? { past: [EMPTY_DRAFT, ...o.slice(0, -1)], now: o[o.length - 1]!, future: [] } : { past: [], now: EMPTY_DRAFT, future: [] };
+    const all = [EMPTY_DRAFT, ...(d.opened ?? [])];
+    return { past: all.slice(0, -1), now: all.at(-1)!, future: [] };
   });
   const [pinned, setPinned] = useState<string | undefined>();
-  const [busy, setBusy] = useState<'save' | 'check' | 'apply' | null>(null);
+  const [busy, setBusy] = useState(false);
   const [adjusted, setAdjusted] = useState<Record<Kind, Record<string, string>>>({ chain: {}, pool: {}, blend_in: {} });
   const [refused, setRefused] = useState<ChainProblem[]>([]);
   const deps = useRef(d);
@@ -99,7 +90,7 @@ export function useGraphEdit(d: GraphEditDeps) {
   // Said when the graph was read again from another pack since the first edit: its positions may no longer be the ones edited.
   const stale = now.edits.length > 0 && pinned !== d.packageKey ? i18next.t('motions:chainEdit.stale') : null;
   const structureBlock = !d.packageKey ? i18next.t('motions:settings.noPackageKey') : stale;
-  const proposal = (edits: ChainEdit[]): ChainProposal => ({ schema: CHAIN_SCHEMA, character: d.character, package_key: pinned ?? '', edits });
+  const proposal = (edits: ChainProposal['edits']): ChainProposal => ({ schema: CHAIN_SCHEMA, character: d.character, package_key: d.packageKey!, edits });
 
   const refuse = (e: unknown) => {
     const f = chainFailure(e);
@@ -108,7 +99,6 @@ export function useGraphEdit(d: GraphEditDeps) {
     if (f.problems.length > 0) deps.current.onRefused();
   };
 
-  /** 恢复角色包原样, once the user agrees. */
   const restore = () =>
     d.ask({
       title: i18next.t('motions:graph.restore.title'),
@@ -116,19 +106,19 @@ export function useGraphEdit(d: GraphEditDeps) {
       danger: true,
       confirmLabel: i18next.t('motions:graph.restore.confirm'),
       onConfirm: () => {
-        setBusy('apply');
+        setBusy(true);
         void getBridge()
-          .avatar.motionChain.apply({ schema: CHAIN_SCHEMA, character: d.character, package_key: d.packageKey!, edits: [{ op: 'restore' }] })
+          .avatar.motionChain.apply(proposal([{ op: 'restore' }]))
           .then(() => {
             deps.current.toast(i18next.t('motions:graph.restore.done'));
             deps.current.onApplied();
           }, refuse)
-          .finally(() => setBusy(null));
+          .finally(() => setBusy(false));
       },
     });
 
   const apply = (edits: ChainEdit[]) => {
-    setBusy('apply');
+    setBusy(true);
     void getBridge()
       .avatar.motionChain.apply(proposal(edits))
       .then((r) => {
@@ -138,45 +128,37 @@ export function useGraphEdit(d: GraphEditDeps) {
         setH((x) => ({ past: [], now: { ...x.now, edits: [] }, future: [] }));
         deps.current.onApplied();
       }, refuse)
-      .finally(() => setBusy(null));
+      .finally(() => setBusy(false));
   };
 
-  /** Checks the structure edits and asks before the rebuild; problems go to 检查. */
   const saveStructure = async (edits: ChainEdit[]) => {
-    let note: string;
-    setBusy('check');
+    setBusy(true);
     try {
-      const check = await getBridge().avatar.motionChain.check(proposal(edits));
+      const check = await getBridge().avatar.motionChain.check(proposal(edits)).finally(() => setBusy(false));
       if (!alive.current) return;
       setRefused(check.problems);
-      if (!check.ok) {
-        deps.current.onRefused();
-        return;
-      }
+      if (!check.ok) return deps.current.onRefused();
       const c = check.graph_changes;
       const chains = [...new Set([...c.chains_changed, ...c.chains_added, ...c.chains_removed])];
-      const names = new Intl.ListFormat(i18next.language, { type: 'conjunction' }).format(chains.map(deps.current.labelOf));
-      note = [
+      const names = new Intl.ListFormat(i18next.language, { type: 'conjunction' }).format(chains.map(deps.current.nameOf));
+      const note = [
         i18next.t('motions:editBar.confirmRebuild', { count: edits.length }),
         ...(chains.length > 0 ? [i18next.t('motions:graph.rebuild.changes', { count: chains.length, names })] : []),
         i18next.t('motions:editBar.confirmWait'),
       ].join('\n');
+      deps.current.ask({
+        title: i18next.t('motions:graph.rebuild.title'),
+        note,
+        confirmLabel: i18next.t('motions:editBar.rebuild'),
+        onConfirm: () => apply(edits),
+      });
     } catch (e) {
       if (alive.current) refuse(e);
-      return;
-    } finally {
-      setBusy(null);
     }
-    deps.current.ask({
-      title: i18next.t('motions:graph.rebuild.title'),
-      note,
-      confirmLabel: i18next.t('motions:editBar.rebuild'),
-      onConfirm: () => apply(edits),
-    });
   };
 
   const saveOverrides = async (stored: MotionOverrides, draft: GraphDraft): Promise<boolean> => {
-    const next = nextOverrides(stored, draft, d.rows);
+    const next = nextOverrides(stored, draft, d.chains);
     const landed = (skipped: MotionOverrideAdjusted[]) => {
       deps.current.onStored(next);
       last.current = null;
@@ -188,12 +170,13 @@ export function useGraphEdit(d: GraphEditDeps) {
       for (const a of skipped) marks[a.kind][a.key] = adjustedText(a);
       setAdjusted(marks);
     };
-    setBusy('save');
+    setBusy(true);
     try {
       const reply = await getBridge().avatar.motionOverrides.set(d.character, next);
       landed(reply.adjusted);
       const n = reply.adjusted.length;
-      d.toast(n > 0 ? i18next.t('motions:settings.savedSkipped', { count: n }) : i18next.t('common:status.saved'), n > 0 ? { severity: 'warning' } : undefined);
+      if (n > 0) d.toast(i18next.t('motions:settings.savedSkipped', { count: n }), { severity: 'warning' });
+      else d.toast(i18next.t('common:status.saved'));
       return true;
     } catch (e) {
       if (bridgeFailure(e).code !== 'stored_not_applied') {
@@ -204,7 +187,7 @@ export function useGraphEdit(d: GraphEditDeps) {
       d.toast(i18next.t('motions:settings.storedNotApplied'), { severity: 'warning' });
       return true;
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   };
 
@@ -214,18 +197,15 @@ export function useGraphEdit(d: GraphEditDeps) {
     busy,
     adjusted,
     refused,
-    structureBlock,
     canUndo: h.past.length > 0,
     canRedo: h.future.length > 0,
     change,
     undo: () => {
-      if (h.past.length === 0) return;
       setRefused([]);
       last.current = null;
       setH({ past: h.past.slice(0, -1), now: h.past[h.past.length - 1]!, future: [now, ...h.future] });
     },
     redo: () => {
-      if (h.future.length === 0) return;
       setRefused([]);
       last.current = null;
       setH({ past: [...h.past, now], now: h.future[0]!, future: h.future.slice(1) });
@@ -235,10 +215,7 @@ export function useGraphEdit(d: GraphEditDeps) {
       const edits = now.edits;
       if (Object.values(now.over).some((x) => Object.keys(x).length > 0) && !(await saveOverrides(d.stored, now))) return;
       if (edits.length === 0 || !alive.current) return;
-      if (structureBlock) {
-        d.toast(structureBlock, { severity: 'warning' });
-        return;
-      }
+      if (structureBlock) return d.toast(structureBlock, { severity: 'warning' });
       await saveStructure(edits);
     },
   };

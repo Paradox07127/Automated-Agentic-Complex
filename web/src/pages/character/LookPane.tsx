@@ -28,43 +28,29 @@ interface LookPaneProps {
   character: string;
   appearances: CharacterAppearance[];
   lookId: string;
-  /** Puts an appearance on her. */
   onWear: (l: CharacterAppearance) => void;
   layers: CharacterLayer[];
   onLayer: (id: string, on: boolean, name: string) => void;
-  /** Shows every layer again. */
   onShowAll: () => void;
-  /** The current appearance's mod switches; absent when it has no table. */
   mods: ModSettingRow[] | undefined;
-  /** agentd could not read the installed switch table (its 409): no appearance has a 模组设置 tab. */
   modsUnreadable: boolean;
-  /** Why the switch table could not be read for another reason, which 模组设置 says; null when it was read. */
   modsFailed: string | null;
-  /** Retries reading the switch table after a failure. */
-  onRetryMods?: () => void;
+  onRetryMods: () => void;
   /** Why it is read only (角色未运行, 切换中); null when it is not. */
   ro: string | null;
   outfit: OutfitImport;
   importing: ImportState;
   toast: Toast;
-  /** 「模组开关」 on the worn imported appearance's plate: opens that tab. */
-  onMods?: () => void;
+  onMods: () => void;
 }
 
 type ModLooks = Readonly<Record<string, ModSettingRow[]>>;
 
 const NONE: ModLooks = {};
 
-const switchesOf = (character: string) =>
-  readModSettings(character).then((t): ModLooks => Object.fromEntries(Object.entries(t.appearances).filter(([, a]) => a.settings.length > 0).map(([id, a]) => [id, a.settings])));
-
 /** agentd answers 409 for any installed file it cannot read: changed, missing, or a disk error. */
 const changedOnDisk = (e: unknown) => e instanceof AgentdCallError && e.status === 409;
 
-/**
- * The mod switches of `character`'s appearances that have any, read once per character from the first time `on`; `reload` reads them again (after an import).
- * `unreadable` is true while the last read met a table agentd could not read; `failed` holds why the last read failed otherwise, until a read lands, else null.
- */
 export function useModTable(character: string, on: boolean): { looks: ModLooks; unreadable: boolean; failed: string | null; reload: () => Promise<ModLooks> } {
   const [read, setRead] = useState<{ character: string; looks: ModLooks; unreadable: boolean }>();
   // A failed read keeps the last table it had: an appearance it lacks offers 模组设置 with why.
@@ -81,24 +67,11 @@ export function useModTable(character: string, on: boolean): { looks: ModLooks; 
     setRead({ character, looks: NONE, unreadable: true });
     setFailedOf(null);
   };
-  // An unreadable table is read again each time `on` comes back.
-  const settled = have && !read.unreadable;
-  useEffect(() => {
-    if (!on || !character || settled) return;
-    let live = true;
-    const n = ++last.current;
-    switchesOf(character).then(
-      (looks) => live && n === last.current && landed(looks),
-      (e: unknown) => live && n === last.current && missed(e),
-    );
-    return () => {
-      live = false;
-    };
-  }, [character, on, settled]);
   const reload = () => {
     const n = ++last.current;
-    return switchesOf(character).then(
-      (looks) => {
+    return readModSettings(character).then(
+      (t): ModLooks => {
+        const looks = Object.fromEntries(Object.entries(t.appearances).filter(([, a]) => a.settings.length > 0).map(([id, a]) => [id, a.settings]));
         if (n === last.current) landed(looks);
         return looks;
       },
@@ -108,10 +81,13 @@ export function useModTable(character: string, on: boolean): { looks: ModLooks; 
       },
     );
   };
+  const settled = have && !read.unreadable;
+  useEffect(() => {
+    if (on && character && !settled) void reload();
+  }, [character, on, settled]);
   return { looks: have ? read.looks : NONE, unreadable: have && read.unreadable, failed: failedOf?.character === character ? failedOf.why : null, reload };
 }
 
-/** The last import, right under the tabs: what it was, how many switches it has, and each warning in words until 收起提示. */
 function Landed({ outfit, switches }: { outfit: OutfitImport; switches: number | undefined }) {
   const { t } = useTranslation('character');
   const l = outfit.landed;
@@ -141,7 +117,6 @@ function Landed({ outfit, switches }: { outfit: OutfitImport; switches: number |
   );
 }
 
-/** An import's warnings in words, numbered. */
 function Warns({ name, warnings }: { name: string; warnings: string[] }) {
   const { t } = useTranslation('character');
   return (
@@ -158,16 +133,12 @@ function Warns({ name, warnings }: { name: string; warnings: string[] }) {
   );
 }
 
-/** 外观的三个页签：服装（衣柜格一按就换上，最后一格和标题右边的键导入外观模组，下面一条是选中那套的说明）、分层、模组开关。 */
 export function LookPane(p: LookPaneProps) {
   const { t } = useTranslation(['character', 'common']);
   const { outfit, importing } = p;
-  // Rows on the window's theme, as the settings page draws them; the training room itself stays light; no theme set reads as the dark default.
   const theme = useAppTheme();
   const [removeLook, setRemoveLook] = useState<CharacterAppearance | null>(null);
-  // The cell pressed last over the worn one: its plate and 删除… stay when putting it on fails.
   const [picked, setPicked] = useState<{ id: string; over: string } | null>(null);
-  // An open 删除 and that cell belong to the character they were opened on.
   const [removeOf, setRemoveOf] = useState(p.character);
   if (removeOf !== p.character) {
     setRemoveOf(p.character);
@@ -176,7 +147,6 @@ export function LookPane(p: LookPaneProps) {
   }
   const [removingId, setRemovingId] = useState<string | null>(null);
   const outfitBusy = outfit.state === 'busy' || outfit.removing;
-  // The landed banner goes on 模组开关 when she wears the new appearance and it has switches, else on 服装.
   const landedOnMod = p.mods != null && outfit.landed?.id === p.lookId;
   const hidden = p.layers.filter((l) => !l.visible).length;
   const keyOff = p.ro ?? (outfit.state === 'busy' ? t('heads.importing') : outfit.removing ? t('look.removing') : importing.running ? t('look.otherImport') : null);
@@ -222,7 +192,7 @@ export function LookPane(p: LookPaneProps) {
                       thumb={l.thumb}
                       label={l.name}
                       source={imported ? 'imported' : 'own'}
-                      {...(imported ? { mark: 'MOD' } : {})}
+                      mark={imported ? 'MOD' : undefined}
                       pending={imported && (p.modsUnreadable || (l.warnings?.length ?? 0) > 0)}
                       pressed={l.id === p.lookId}
                       i={i}
@@ -249,7 +219,7 @@ export function LookPane(p: LookPaneProps) {
                   actions={
                     shownImported && (
                       <>
-                        {shown === worn && p.mods && p.onMods && (
+                        {shown === worn && p.mods && (
                           <Btn size="sm" tail="chev" onClick={p.onMods}>
                             {t('operator.tab.mods')}
                           </Btn>
@@ -261,7 +231,7 @@ export function LookPane(p: LookPaneProps) {
                     )
                   }
                 />
-                {shownImported && shown.warnings && shown.warnings.length > 0 && (
+                {shownImported && !!shown.warnings?.length && (
                   <Fold label={t('look.warnings', { count: shown.warnings.length })}>
                     <Warns name={shown.name} warnings={shown.warnings} />
                   </Fold>
@@ -299,7 +269,7 @@ export function LookPane(p: LookPaneProps) {
           <ModSettings character={p.character} appearance={worn ?? { id: p.lookId, name: p.lookId }} settings={p.mods} ro={p.ro} toast={p.toast} />
         </>
       )}
-      {p.tab === 'mod' && !p.mods && p.modsFailed != null && <ErrBar message={t('look.modsFailed', { error: p.modsFailed })}{...(p.onRetryMods ? { onRetry: p.onRetryMods } : {})} />}
+      {p.tab === 'mod' && !p.mods && p.modsFailed != null && <ErrBar message={t('look.modsFailed', { error: p.modsFailed })} onRetry={p.onRetryMods} />}
       {removeLook && (
         <Dialog
           open

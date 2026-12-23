@@ -7,32 +7,28 @@ import type { GraphIndex } from './chainPath';
 import type { MotionGraph } from './graph';
 import { danceChain } from './library';
 
-export type PoolKind = 'event' | 'tier' | 'activity' | 'intent' | 'speech';
+type PoolKind = 'event' | 'tier' | 'activity' | 'intent' | 'speech';
 
 export interface Pool {
   key: string;
   kind: PoolKind;
   group: string;
-  /** stand, sit, … */
   posture: string;
   /** Why it cannot be overridden; null when it can. */
   locked: string | null;
-  /** The clips the pack draws, with their weights (none on lists without weights). */
   entries: Array<{ clip: string; weight: number | null }>;
   /** An idle tier's first draw and later draws, in seconds idle (low, high). */
-  after_s?: [number, number];
-  interval_s?: [number, number];
-  /** The pool does not draw any of its last this many again. */
-  no_repeat?: number;
+  after_s?: [number, number] | undefined;
+  interval_s?: [number, number] | undefined;
+  no_repeat?: number | undefined;
 }
 
 const KINDS = new Set<string>(['event', 'tier', 'activity', 'intent', 'speech']);
 const LOCKED: Record<string, string> = labelTable(['activity', 'intent', 'speech'] as const, (id) => i18next.t(`motions:pool.locked.${id}`));
 
-export const editable = (kind: PoolKind, key: string) => kind === 'event' || (kind === 'tier' && /^idle\.t\d+$/.test(key));
+const editable = (kind: PoolKind, key: string) => kind === 'event' || (kind === 'tier' && /^idle\.t\d+$/.test(key));
 export const asWeight = (w: number | null | undefined) => Math.min(100000, Math.max(1, Math.round(w ?? 1)));
 
-/** Every pool with a clip the runtime draws, overridable ones first, in group order; with `mg`, also its empty-pack event pools. */
 export function poolsOf(g: MotionGraph, mg?: MotionGroups): Pool[] {
   const pools = new Map<string, Pool>();
   for (const c of g.clips) {
@@ -43,10 +39,7 @@ export function poolsOf(g: MotionGraph, mg?: MotionGroups): Pool[] {
       let p = pools.get(id);
       if (!p) {
         const posture = kind === 'event' ? (u.posture ?? 'stand') : kind === 'tier' ? (u.stance ?? 'stand') : 'stand';
-        p = { key: u.key, kind, group: u.group ?? 'idle', posture, locked: editable(kind, u.key) ? null : (LOCKED[kind] ?? i18next.t('motions:pool.locked.other')), entries: [] };
-        if (u.after_s) p.after_s = u.after_s;
-        if (u.interval_s) p.interval_s = u.interval_s;
-        if (u.no_repeat != null) p.no_repeat = u.no_repeat;
+        p = { key: u.key, kind, group: u.group ?? 'idle', posture, locked: editable(kind, u.key) ? null : (LOCKED[kind] ?? i18next.t('motions:pool.locked.other')), entries: [], after_s: u.after_s, interval_s: u.interval_s, no_repeat: u.no_repeat };
         pools.set(id, p);
       }
       if (!p.entries.some((e) => e.clip === c.name)) p.entries.push({ clip: c.name, weight: u.weight ?? null });
@@ -75,7 +68,6 @@ function emptyPools(mg: MotionGroups, g: MotionGraph, have: Pool[]): Pool[] {
 /** The pack's pool as an override starts it: integer weights 1–100000. */
 export const packEntries = (p: Pool): MotionPoolEntry[] => p.entries.map((e) => ({ clip: e.clip, weight: asWeight(e.weight) }));
 
-/** Chain starts in the pool's posture that it does not hold yet. */
 export function candidates(g: MotionGraph, ix: GraphIndex, posture: string, have: MotionPoolEntry[]): string[] {
-  return Object.keys(g.chains).filter((k) => !danceChain(g, k) && (ix.clips.get(k)?.stance?.start ?? 'stand') === posture && !have.some((e) => e.clip === k));
+  return Object.keys(g.chains).filter((k) => !danceChain(ix, k) && (ix.clips.get(k)?.stance?.start ?? 'stand') === posture && !have.some((e) => e.clip === k));
 }

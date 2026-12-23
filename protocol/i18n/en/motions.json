@@ -67,10 +67,6 @@
   "commit": {
     "offline": "The Operator view isn’t running │ Read-only"
   },
-  "joints": {
-    "hard": "Hard cut",
-    "postureBreaks": "Sit/stand mismatch"
-  },
   "loop": {
     "stance": {
       "stand": "Stand",

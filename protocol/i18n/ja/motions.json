@@ -64,10 +64,6 @@
   "commit": {
     "offline": "オペレーター表示停止中 │ 読み取り専用"
   },
-  "joints": {
-    "hard": "ハードカット",
-    "postureBreaks": "座り/立ちの不一致"
-  },
   "loop": {
     "stance": {
       "stand": "立ち",

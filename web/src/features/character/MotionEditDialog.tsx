@@ -1,4 +1,3 @@
-// 改名 and 删除 of an imported motion, on the 导入 pane and the MMD page.
 import { useTranslation } from 'react-i18next';
 import { Btn, Dialog } from '../../ui';
 import type { MotionLibrary } from './useMotionLibrary';
@@ -12,7 +11,6 @@ const titleOk = (t: string) => {
 
 export type MotionEdit = { kind: 'rename'; id: string; title: string } | { kind: 'remove'; id: string };
 
-/** 改名 or 删除动作 of an imported motion; `removeNote` says what the delete takes away. */
 export function MotionEditDialog({ edit, removeNote, onEdit, library }: { edit: MotionEdit; removeNote: string; onEdit: (e: MotionEdit | null) => void; library: MotionLibrary }) {
   const { t } = useTranslation(['features', 'common']);
   const close = () => onEdit(null);

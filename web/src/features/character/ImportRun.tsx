@@ -6,8 +6,6 @@ import { importPct, importStageLabel } from './useImportState';
 import type { ImportState } from '../../../../protocol/ui-bridge/motion.mts';
 import styles from './ImportRun.module.css';
 
-/** The package import running now: the folder's name, its stage, the percent and the shared loading line; 取消导入 at the end while a
- *  model converts. */
 export function ImportRun({ state }: { state: ImportState }) {
   const { t } = useTranslation(['features', 'character']);
   const { task, stopping } = useConversion();

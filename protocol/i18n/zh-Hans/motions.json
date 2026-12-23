@@ -64,10 +64,6 @@
   "commit": {
     "offline": "角色画面未运行 │ 只读"
   },
-  "joints": {
-    "hard": "存在跳切",
-    "postureBreaks": "姿态不匹配"
-  },
   "loop": {
     "stance": {
       "stand": "站",
