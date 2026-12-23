@@ -47,6 +47,13 @@
   position: relative;
 }
 
+/* 主页's window-drag strip runs over the banner; its 停止 must take the click. */
+.window[data-bare] .main > [data-stub='Banner'] {
+  position: relative;
+  z-index: var(--ef-z-sticky);
+  -webkit-app-region: no-drag;
+}
+
 /* A stage or ground that runs on under the top: the page's own box starts at the window's top and keeps the top's room inside it. */
 .main[data-under-top] {
   padding-top: 0;

@@ -35,3 +35,8 @@ test('home list: in 开发者模式 the wheel reaches the developer views', asyn
   await page.getByRole('button', { name: '对话轮次' }).click();
   await expect(page).toHaveURL(/#\/diag\?.*tab=turns/);
 });
+
+test('the stop key of the computer-use banner takes a click under the window-drag strip', async ({ page }) => {
+  await page.goto('main.html#/home?demo=computer-use');
+  await page.locator('[data-stub="Banner"]').getByRole('button').click({ trial: true, timeout: 5000 });
+});
