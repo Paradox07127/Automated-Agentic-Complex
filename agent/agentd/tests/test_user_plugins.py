@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -18,7 +19,7 @@ from plugins.manifest import MAX_BYTES, PluginError, load
 from plugins.store import UserPlugins
 from test_plugin_routes import request
 from test_plugin_state import running
-from tool_gateway.registry import BUILTIN, offer
+from tool_gateway.registry import BUILTIN, Offer
 
 ID = "alice.screenshot-translate"
 EXAMPLE = {
@@ -293,7 +294,8 @@ class ModeTest(unittest.TestCase):
     def test_a_plug_in_turn_is_offered_no_tool(self):
         trace = {"plugin": f"{ID}.translate", "remember": False}
         self.assertEqual(turn_mode(trace, "text", True, False), "plugin")
-        self.assertEqual(offer("plugin", [{"name": name} for name in BUILTIN]).definitions, [])
+        every = SimpleNamespace(tool_definitions=lambda: [{"name": name} for name in BUILTIN])
+        self.assertEqual(Offer("plugin", [every]).definitions, [])
 
 
 if __name__ == "__main__":

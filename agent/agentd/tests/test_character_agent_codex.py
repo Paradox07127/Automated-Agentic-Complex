@@ -50,9 +50,10 @@ def tool_names(payload):
 
 
 class ResponsesFixture:
-    def __init__(self, action=None):
+    """Answers with the actions in turn, then with a text."""
+    def __init__(self, *actions):
         self.requests = []
-        self.action = action
+        self.actions = [action for action in actions if action is not None]
         fixture = self
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *_):
@@ -61,12 +62,12 @@ class ResponsesFixture:
             def do_POST(self):
                 payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 fixture.requests.append(payload)
-                first = len(fixture.requests) == 1 and fixture.action is not None
+                turn = len(fixture.requests) - 1
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.end_headers()
-                if first:
-                    item = dict(fixture.action, id="item_fixture", call_id="call_fixture")
+                if turn < len(fixture.actions):
+                    item = dict(fixture.actions[turn], id=f"item_fixture_{turn}", call_id=f"call_fixture_{turn}")
                     events = [{"type": "response.output_item.added", "output_index": 0, "item": item},
                               {"type": "response.output_item.done", "output_index": 0, "item": item}]
                 else:
@@ -403,6 +404,30 @@ class CodexLocalProtocolTests(unittest.TestCase):
                     'type': 'function_call', 'name': 'fixture_read', 'arguments': '{}'}) as fixture:
                 self.assertTrue(self.run_fixture(binary, fixture, Path(tmp))[-1]['success'])
                 self.assertIn('checked', json.dumps(fixture.requests[1]['input']))
+
+    def test_a_tool_the_session_does_not_start_with_is_found_by_search_or_given_when_the_model_has_no_search(self):
+        schema = {"type": "object", "properties": {}, "additionalProperties": False}
+        definitions = [{"name": "fixture_read", "description": "Read synthetic fixture", "input_schema": schema},
+                       {"name": "change_outfit", "description": "Change the outfit she wears", "input_schema": schema, "deferred": True}]
+        actions = ({"type": "tool_search_call", "execution": "client", "status": "completed", "arguments": {"query": "outfit"}},
+                   {"type": "function_call", "namespace": "agentic_complex", "name": "change_outfit", "arguments": "{}"})
+        for binary in binaries():
+            for model in ("gpt-6.1-sol", "some-local-model"):
+                listed, calls = model == "gpt-6.1-sol", []
+                with self.subTest(binary=binary, model=model), tempfile.TemporaryDirectory() as tmp, \
+                        ResponsesFixture(*actions if listed else ()) as fixture:
+                    config = CodexConfig(Path(tmp) / "state", model, "synthetic-fixture-key", cli_path=binary,
+                                         base_url=fixture.url, workspace_dir=tmp, native_tools=True)
+                    with closing(ManagedCodexSession(config, definitions)) as session:
+                        events = list(session.stream("Put on something else.", system_prompt="Synthetic.",
+                                                     tool_handler=lambda name, *_, **__: calls.append(name) or {"worn": True}))
+                    self.assertTrue(events[-1]["success"], events)
+                    self.assertEqual("change_outfit" in tool_names(fixture.requests[0]), not listed)
+                    self.assertIn("change_outfit", json.dumps(fixture.requests[0]))
+                    if listed:
+                        self.assertIn("Change the outfit she wears", json.dumps(fixture.requests[1]["input"]))
+                        self.assertEqual(calls, ["change_outfit"])
+                        self.assertIn("worn", json.dumps(fixture.requests[2]["input"]))
 
     def test_an_answer_schema_is_sent_with_the_request(self):
         schema = {"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"], "additionalProperties": False}

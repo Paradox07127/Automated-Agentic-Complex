@@ -18,6 +18,8 @@ CLI_ENV = {"CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1", "CLAUDE_CODE_DISABLE_AUTO_MEM
            "CLAUDE_CODE_RETRY_WATCHDOG": "1", "CLAUDE_CODE_RETRY_WATCHDOG_MAX_WAIT_MS": "160000",
            "CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS": "1"}
 ISOLATED_ENV = {"ENABLE_TOOL_SEARCH": "false"}
+# With its own tools the CLI loads an MCP tool when it is needed, except one marked so.
+ALWAYS_LOAD = {"anthropic/alwaysLoad": True}
 STREAM_ARGS = ("-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                "--no-session-persistence", "--no-chrome")
 ISOLATED_ARGS = ("--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands")
@@ -145,7 +147,8 @@ class ClaudeRunner(BridgedRunner):
         config = self.config
         self.model = config.get("model") or ""
         command, args = await self.start_bridge(
-            self.parse_tools(message["tools"]) + ([PERMISSION_DEFINITION] if self.native else []),
+            [tool if definition.get("deferred") else {**tool, "_meta": ALWAYS_LOAD}
+             for definition, tool in zip(message["tools"], self.parse_tools(message["tools"]))] + ([PERMISSION_DEFINITION] if self.native else []),
             ".agentic-complex-claude-")
         request = {"subtype": "initialize"}
         if message["system_prompt"]:

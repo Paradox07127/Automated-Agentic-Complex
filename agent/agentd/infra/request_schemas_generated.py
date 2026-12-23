@@ -1814,6 +1814,46 @@ REQUEST_SCHEMAS = {'agent-artifact-revert-request.json': {'type': 'object',
                                                 'error': {'type': 'string'}},
                                  'required': ['request_id'],
                                  'additionalProperties': False},
+ 'settings-undo-request.json': {'type': 'object',
+                                'properties': {'changes': {'type': 'object',
+                                                           'properties': {'plugins': {'type': 'object',
+                                                                                      'additionalProperties': {'type': 'boolean'}},
+                                                                          'proactive_speech': {'type': 'boolean'},
+                                                                          'muted': {'type': 'array',
+                                                                                    'maxItems': 32,
+                                                                                    'items': {'type': 'string'}},
+                                                                          'quiet_until': {'type': ['number',
+                                                                                                   'null'],
+                                                                                          'description': 'A '
+                                                                                                         'clock '
+                                                                                                         'time '
+                                                                                                         'in '
+                                                                                                         'epoch '
+                                                                                                         'seconds, '
+                                                                                                         '0 '
+                                                                                                         'for '
+                                                                                                         'off, '
+                                                                                                         'null '
+                                                                                                         'for '
+                                                                                                         'until '
+                                                                                                         'it '
+                                                                                                         'is '
+                                                                                                         'ended.'},
+                                                                          'quiet_enabled': {'type': 'boolean'},
+                                                                          'quiet_ranges': {'type': 'array',
+                                                                                           'maxItems': 8,
+                                                                                           'items': {'type': 'array',
+                                                                                                     'minItems': 2,
+                                                                                                     'maxItems': 2,
+                                                                                                     'items': {'type': 'integer',
+                                                                                                               'minimum': 0,
+                                                                                                               'maximum': 1439}}},
+                                                                          'mute': {'type': 'boolean'},
+                                                                          'voice_provider': {'type': 'string'},
+                                                                          'reply_language': {'type': 'string'}},
+                                                           'additionalProperties': False}},
+                                'required': ['changes'],
+                                'additionalProperties': False},
  'speech-cancel-request.json': {'type': 'object',
                                 'properties': {'speech_id': {'type': 'string'},
                                                'reason': {'enum': ['client_cancel',

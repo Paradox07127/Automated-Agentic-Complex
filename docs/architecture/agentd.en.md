@@ -291,7 +291,7 @@ Her body's motions come from the chooser (idle layer, small motions, transitions
 - `services/`: product domain services (storage, tasks, deliveries, workspace, questions and approvals, memory, knowledge, observation and briefs, semantic tasks, settings, capabilities and embodiment); they depend on no other subdirectory of the package.
 - `harness/`: each AI Engine's config, discovery, isolation, transport, and runner subprocess (including `pi_runner.mjs`); depends only on `services/`.
 - `routes/`: the package's HTTP routes; depend only on `services/`.
-- Root: `integration.py`, `engine.py`, `job_runner.py`, `runtime.py`, `presentation.py`, and `pi-runtime/`, which wire the three layers together.
+- Root: `integration.py`, `engine.py`, `job_runner.py`, `runtime.py`, `run_tools.py`, `presentation.py`, and `pi-runtime/`, which wire the three layers together.
 
 ### Data and execution boundaries
 
@@ -340,7 +340,7 @@ Her body's motions come from the chooser (idle layer, small motions, transitions
 
 ### Memory and generation log
 
-- The main conversation uses `memory_propose`; the product verifies explicit requests, verbatim evidence, and the current version. Automatic extraction, live interpretation, image understanding, and proactive judgements all run on the selected AI Engine through `SemanticService`, with no fallback to a separate model API.
+- The main conversation uses `memory_propose`; the product verifies explicit requests, verbatim evidence, and the current version. Automatic extraction, live interpretation, image understanding, and proactive judgements all run on the selected AI Engine through `SemanticService`, with no fallback to a separate model API. Each kind of work gives the JSON Schema of its answer: Claude Code (`--json-schema`) and Codex (`outputSchema`) keep to it themselves, and for the other engines it goes into the prompt; an answer in the wrong form is asked for once more. Only the user's daily limit and the daily share of each kind of background work limit their usage.
 - A whole user utterance, or the text of an explicit memory request, can become a user assertion, and what she inferred is marked as an inference; both take effect at once. The batch pass during the day writes episodes only, no memories. How the user is called is kept through the `name` kind of `memory_propose`, whose quote must be words of the current message that hold the title.
 - After 04:00 each day, `MemoryPipeline.run_day` gives the model the ten-minute summaries of the previous calendar day and the day's text and voice turns with the current character, together with the existing memories. In one pass it extracts what is worth remembering about the user, and picks one or two matters from the summaries as episodes: a single mention or sighting is enough, and what it keeps takes effect at once. Each memory names the episode, permissions and windows it rests on, and is deleted when the episode is forgotten, a permission is withdrawn or a window is excluded. A day is read once, and only the latest day is caught up.
 - `MemoryTurn.commit_extraction` commits items, facts, source cursors, and log receipts in the same transaction while the caller holds the memory lock; if the record was cleared or invalidated, everything rolls back.

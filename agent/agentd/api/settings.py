@@ -5,6 +5,7 @@ import uuid
 from urllib.parse import parse_qs, urlparse
 
 from api.views import _query_date
+from brain.product_guide import apply_config_changes
 from character.gate import NO_QUIET
 from infra import proxies
 from infra.secrets import ModelError
@@ -165,6 +166,13 @@ class SettingsMixin:
         answer = self.server._settings_saves.pop(body["request_id"], None)
         if answer is not None:
             answer.set_result(body.get("error"))
+        self._no_content()
+
+    def _settings_undo_post(self, body):
+        """Puts back what one reply of hers changed (the undo_settings action below it)."""
+        result = apply_config_changes(self.server.character_agent, body["changes"])
+        if "error" in result:
+            return self.json(409, {"error": result["error"]["code"]})
         self._no_content()
 
     def _proactive_settings_get(self):

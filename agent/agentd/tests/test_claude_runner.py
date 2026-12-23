@@ -41,7 +41,7 @@ def cli_log(log, event):
 class RunnerProcess:
     """One claude_runner process; every frame in both directions is kept in order in `lines`."""
 
-    def __init__(self, test, script, **config):
+    def __init__(self, test, script, tools=TOOLS, **config):
         self.dir = tempfile.TemporaryDirectory()
         test.addCleanup(self.dir.cleanup)
         cli, self.log = fake_cli(self.dir.name, script)
@@ -52,7 +52,7 @@ class RunnerProcess:
         threading.Thread(target=self.read, daemon=True).start()
         self.config = {"cli_path": cli, "state_dir": os.path.join(self.dir.name, "state"), "model": "",
                        **config}
-        self.send({"type": "init", "config": self.config, "system_prompt": SYSTEM_PROMPT, "tools": TOOLS})
+        self.send({"type": "init", "config": self.config, "system_prompt": SYSTEM_PROMPT, "tools": tools})
 
     def read(self):
         for raw in self.proc.stdout:
@@ -135,6 +135,17 @@ class ClaudeRunnerTest(unittest.TestCase):
                 self.assertEqual(json.loads(reply["content"][0]["text"])["behavior"], behavior)
                 self.assertEqual(runner.close(), 0)
                 self.assertIsNone(c8.check(runner.lines))
+
+    def test_a_tool_the_session_starts_with_is_never_left_to_claude_codes_tool_search(self):
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        runner = RunnerProcess(self, "normal", [*TOOLS, {**TOOLS[0], "name": "fixture_rare", "deferred": True}],
+                               native_tools=True, workspace_dir=workspace.name)
+        runner.next("ready")
+        always = cli_log(runner.log, "tools")[0]["always"]
+        self.assertEqual((always["fixture_read"], always["fixture_rare"]), (True, False))
+        runner.close()
+        self.assertIsNone(c8.check(runner.lines))
 
     def test_claude_codes_own_tools_show_as_steps_while_they_run(self):
         workspace = tempfile.TemporaryDirectory()

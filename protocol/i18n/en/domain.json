@@ -151,6 +151,7 @@
       "unsupported_anthropic_endpoint": "API credentials only work with Anthropic’s official URL",
       "secret_store_unavailable": "Can’t access the system credential store",
       "credential_permissions": "Can’t read the local credentials file",
+      "setting_not_saved": "The settings file could not be written; try again",
       "runtime_settings_unreadable": "Can’t read the AI engine settings file",
       "model_no_tools": "This model can’t use tools: the Operator can only chat. Choose another model in AI Engine",
       "local_no_auth_requires_compatible": "“Local, No Key Needed” only works with a compatible API",

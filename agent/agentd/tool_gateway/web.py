@@ -16,11 +16,10 @@ from brain.language import localized
 from character_agent.services import documents
 from character_agent.services.interactions import REFUSED
 from fsutil import atomic_write_json
-from infra.schema import first_problem
 from infra.secrets import setting_secret
 from infra.set_aside import load_json
 from tool_gateway import net_guard
-from tool_gateway.registry import tool, tool_error
+from tool_gateway.registry import ToolSource, tool, tool_error
 
 LOG = logging.getLogger(__name__)
 
@@ -238,7 +237,7 @@ def _page(url):
     return parts.scheme.lower(), parts.netloc.lower(), parts.path or "/", parts.query
 
 
-class WebTurn:
+class WebTurn(ToolSource):
     """observed(text) is the egress for text bound to the model; said: the user's own message this turn."""
 
     def __init__(self, web_access, backend, *, approve, observed, language=None, transport=None, fetch=net_guard.fetch,
@@ -263,11 +262,9 @@ class WebTurn:
         body = self.observed(text).replace("</external_content", "<\\/external_content")
         return f'<external_content source={json.dumps(self.observed(source), ensure_ascii=False)}>\n{body}\n</external_content>'
 
-    def call(self, name, args):
+    def call(self, name, args, call_id=None):
         if name not in self.names:
             return tool_error("tool_not_available")
-        if first_problem((SEARCH_TOOL if name == "web_search" else FETCH_TOOL)["input_schema"], args) is not None:
-            return tool_error("invalid_arguments")
         try:
             return self._search(args) if name == "web_search" else self._fetch(args)
         except WebError as error:

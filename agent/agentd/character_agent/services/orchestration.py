@@ -1,17 +1,12 @@
 import hashlib
 
-from brain import language as reply_language
 from brain.language import localized
-from brain.product_guide import apply_config_changes
-from character.proactive import MUTABLE
 from character_agent.services.dispatch_tool import DispatchTurn
 from character_agent.services.focus_tool import FocusTurn
 from character_agent.services.interactions import REFUSED, approved
 from character_agent.services.reminders import ReminderTurn
-from character_agent.services.workspace import _validate_arguments
-from observation.privacy import QUIET_MAX
 from personal.schedules import validate_trigger
-from tool_gateway.registry import paged, tool
+from tool_gateway.registry import ToolSource, paged, tool
 
 
 SCHEDULE_ACTIONS = {
@@ -37,7 +32,7 @@ def _when(trigger):
     return f"{trigger['kind']} {trigger['at']} ({','.join(map(str, days))})"
 
 
-class OrchestrationTurn:
+class OrchestrationTurn(ToolSource):
     def __init__(self, controller, text, config, character_id, scope_id, source_run_id, *, utterance=None, live_offer=None):
         self.live_offer = live_offer
         self.controller, self.text, self.config = controller, text, dict(config)
@@ -66,53 +61,32 @@ class OrchestrationTurn:
         text = {'type': 'string', 'minLength': 1, 'maxLength': 2000}
         ident = {'type': 'string', 'minLength': 1, 'maxLength': 128}
         page = {'offset': {'type': 'integer', 'minimum': 0, 'maximum': 90}, 'limit': {'type': 'integer', 'minimum': 1, 'maximum': 10}}
-        minute = {'type': 'integer', 'minimum': 0, 'maximum': 1439}
-        settings = {'proactive_speech': {'type': 'boolean', 'description': 'Whether you may speak on your own at all; reminders still come.'},
-                    'quiet_enabled': {'type': 'boolean', 'description': 'Whether do not disturb turns on by itself in quiet_ranges.'},
-                    'quiet_ranges': {'type': 'array', 'maxItems': 8, 'description': 'The whole list of quiet hours as [start, end] '
-                        'local minutes of the day, e.g. [[1350, 435]] for 22:30 to 07:15; start and end differ.',
-                        'items': {'type': 'array', 'minItems': 2, 'maxItems': 2, 'items': minute}},
-                    'muted': {'type': 'array', 'maxItems': len(MUTABLE), 'description': 'The whole list of line kinds you do not say on your own; break: a rest or a drink of water.',
-                        'items': {'type': 'string', 'enum': list(MUTABLE)}},
-                    'quiet_minutes': {'type': 'integer', 'minimum': 0, 'maximum': QUIET_MAX,
-                        'description': 'Do not disturb for this many minutes from now: you neither speak on your own nor watch the '
-                        'screen, and reminders come as silent cards; 0 ends it.'},
-                    'reply_language': {'type': 'string', 'enum': list(reply_language.SETTINGS),
-                        'description': 'auto follows the user\'s language; harness leaves it to the kernel.'}}
         schedule = {'title': {'type': 'string', 'minLength': 1, 'maxLength': 200, 'description': 'Short name shown on the schedules page.'},
                   'instruction': {**text, 'description': 'What each run should do, complete enough to work without this conversation.'},
                   'trigger': {'type': 'object', 'additionalProperties': False, 'required': ['kind'],
-                      'description': 'System local time. daily requires at (HH:MM) and weekdays (Monday=1, Sunday=7); weekly requires weekday and at. session_done: runs when a Claude Code or Codex session you dispatched ends; a session the user started on their own, such as in their terminal, never triggers it. Omit target or project to match any.',
+                      'description': 'System local time. daily needs at and weekdays, weekly needs weekday and at. session_done: when a Claude Code or Codex session you dispatched ends, never one the user started.',
                       'properties': {
                       'kind': {'type': 'string', 'enum': ['daily', 'weekly', 'session_done']},
-                      'at': {'type': 'string', 'description': '24-hour local time HH:MM, e.g. "09:00".'},
-                      'weekdays': {'type': 'array', 'minItems': 1, 'maxItems': 7, 'description': 'daily: days it runs, Monday=1 ... Sunday=7.',
+                      'at': {'type': 'string', 'description': '24-hour HH:MM.'},
+                      'weekdays': {'type': 'array', 'minItems': 1, 'maxItems': 7, 'description': 'Monday=1 ... Sunday=7.',
                           'items': {'type': 'integer', 'minimum': 1, 'maximum': 7}},
-                      'weekday': {'type': 'integer', 'minimum': 1, 'maximum': 7, 'description': 'weekly: the one day it runs, Monday=1.'},
-                      'target': {'type': 'string', 'enum': ['claude', 'codex'], 'description': 'session_done: which agent; omit for either.'},
+                      'weekday': {'type': 'integer', 'minimum': 1, 'maximum': 7, 'description': 'Monday=1.'},
+                      'target': {'type': 'string', 'enum': ['claude', 'codex'], 'description': 'session_done: omit for either.'},
                       'project': {'type': 'string', 'description': 'session_done: project folder name; omit for any.'}}}}
         base = [*ReminderTurn.tool_definitions(), *FocusTurn.tool_definitions(), *(DispatchTurn.tool_definitions() if dispatch else [])]
         if not jobs:
             return base
         return [*base,
-            tool('settings_read', 'Read the settings you may change with settings_update: whether you may speak on your own, '
-                 'quiet hours, muted line kinds with the kinds allowed, whether do not disturb is on and when it ends, and the reply language '
-                 'with the values allowed. Other settings are not readable or changeable here.'),
-            tool('settings_update', 'Change one or more of the settings settings_read returns when the user asks; give only those to change. '
-                 'Applies directly and returns the new settings.', settings),
-            tool('schedule_propose', 'Propose a recurring background task that you will run on your own at a set local time (daily or weekly) '
-                 'or each time a Claude/Codex session finishes, e.g. "every weekday at 9:00 summarise yesterday\'s commits". '
-                 'To notify the user at a time use reminder_create; a long-term wish without a timetable is a memory of kind agreement. '
-                 'Saved disabled by default; set enabled=true to ask the user immediately to confirm enabling it via an approval card.',
-                 {**schedule, 'enabled': {'type': 'boolean', 'description': 'If true, opens an approval card to enable immediately.'}},
+            tool('schedule_propose', 'Propose a recurring background task that you run yourself at a set local time or each time a dispatched session ends. '
+                 'To notify the user at a time use reminder_create; a wish without a timetable is a memory of kind agreement. '
+                 'Saved disabled, unless enabled asks the user on a card to turn it on now.',
+                 {**schedule, 'enabled': {'type': 'boolean'}},
                  ('title', 'instruction', 'trigger')),
             tool('schedules_list', 'Read a bounded page of saved local schedules with their trigger and enabled state, when the user asks what is scheduled. '
                  'Read-only: change one with schedule_update. Follow next_offset for more.', page),
-            tool('schedule_update', 'Enable, disable, edit, delete or run now one saved schedule, with its schedule_id from schedules_list or schedule_propose. '
-                 'Every call shows the user a confirmation card and changes nothing until they allow it; until the result comes back '
-                 'say only that you asked them to confirm, never that it is enabled, changed, deleted or running. '
-                 'edit takes at least one of title, instruction and trigger and replaces only those; other actions take none. '
-                 'Returns the schedule\'s new state, or error user_declined when the user refused, approval_expired when they did not answer the card in time (nothing was done), or user_dismissed when they dismissed it without deciding.',
+            tool('schedule_update', 'Enable, disable, edit, delete or run now one saved schedule. '
+                 'Every call shows the user a confirmation card and changes nothing until they allow it; until the result comes back say only that you asked. '
+                 'edit takes at least one of title, instruction and trigger; other actions take none.',
                  {'schedule_id': {**ident, 'description': 'The schedule\'s schedule_id.'},
                   'action': {'type': 'string', 'enum': ['enable', 'disable', 'edit', 'delete', 'run_now']}, **schedule},
                  ('schedule_id', 'action')),
@@ -155,13 +129,8 @@ class OrchestrationTurn:
         c = self.controller
         if not self.current(): return {'error': {'code': 'run_cancelled'}}
         try:
-            _validate_arguments(args, {d['name']: d['input_schema'] for d in self.tool_definitions()}.get(name, False))
             if name == 'desktop_live':
                 return self.live_offer()
-            if name == 'settings_read':
-                return self._settings_read()
-            if name == 'settings_update':
-                return self._settings_update(args)
             if name in ('schedule_propose', 'schedules_list', 'schedule_update'):
                 store = c.server.schedules_store()
                 if store is None:
@@ -273,35 +242,3 @@ class OrchestrationTurn:
             job = c.server._submit_schedule(store, store.run_now(ident), manual=True)
             return {'schedule': store.get(ident), 'job_id': job['job_id']}
         return {'schedule': store.update(ident, changes, expected={key: item[key] for key in SCHEDULE_SHOWN})}
-
-    def _settings_read(self):
-        c = self.controller
-        gate, observed = c.server.gate, c.server.observation_state()
-        on, ranges = gate.quiet_settings
-        return {'proactive_speech': gate.enabled, 'quiet_enabled': on, 'quiet_ranges': ranges, 'muted': sorted(gate.muted),
-                'mutable_kinds': list(MUTABLE), 'quiet': observed['quiet'], 'quiet_until': observed['quiet_until'],
-                'reply_language': c.settings.snapshot()['reply_language'], 'reply_languages': list(reply_language.SETTINGS)}
-
-    def _settings_update(self, args):
-        c = self.controller
-        if not args:
-            raise ValueError('invalid_settings_update')
-        if any(start == end for start, end in args.get('quiet_ranges', ())):
-            raise ValueError('invalid_quiet_ranges')
-        server = c.server
-        gate = server.gate
-        if 'proactive_speech' in args:
-            result = apply_config_changes(c, {'proactive_speech': args['proactive_speech']})
-            if 'error' in result:
-                return result
-        if 'quiet_enabled' in args or 'quiet_ranges' in args:
-            on, ranges = gate.quiet_settings
-            server.set_quiet_hours(args.get('quiet_enabled', on), args.get('quiet_ranges', ranges))
-        if 'muted' in args:
-            gate.set_muted(args['muted'])
-        if 'quiet_minutes' in args:
-            minutes = args['quiet_minutes']
-            server.set_quiet_until(server.clock() + minutes * 60 if minutes else None)
-        if 'reply_language' in args:
-            c.configure({'reply_language': args['reply_language']})
-        return self._settings_read()

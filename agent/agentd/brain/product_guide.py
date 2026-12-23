@@ -2,21 +2,21 @@ from collections import Counter
 from functools import cache
 import ipaddress
 import json
+import math
 from pathlib import Path
 import re
 
 from brain.egress import EgressPolicy
 from brain.language import SETTINGS as REPLY_LANGUAGES, localized
-from character_agent.services.interactions import REFUSED, approved
-from character_agent.services.workspace import WorkspaceError, _validate_arguments
+from character.proactive import MUTABLE
 from daemon.error_record import FILE as ERROR_FILE
 from infra import plugins
 from infra.platform import OS_NAME
 from infra.plugins_generated import PLUGINS
 from models import capabilities, plugin_state
-from observation.privacy import SPECS
+from observation.privacy import QUIET_MAX, SPECS
 from personal.history import terms
-from tool_gateway.registry import tool, tool_error
+from tool_gateway.registry import ToolSource, tool, tool_error
 
 ADDRESS = "[已遮蔽:地址]"
 _HOME = re.compile(r"(?<![A-Za-z0-9_.~-])/(?:Users|home)/[^/\\\s\"'<>:]+|(?i:\b[A-Z]:[\\/]+Users[\\/]+)[^/\\\s\"'<>:]+")
@@ -26,7 +26,7 @@ _IPV6 = re.compile(r"(?<![\w:.])(?=[0-9A-Fa-f:]*[0-9A-Fa-f])[0-9A-Fa-f:]*:[0-9A-
 VALID_PAGES = ("character", "chat", "diag", "features", "home", "inbox", "memory", "overview", "settings", "tasks")
 TARGET_KEYS = ("group", "pane", "item", "tab", "view", "focus")
 VALID_CODEX_TABS = ("notice", "manual", "trouble")
-SWITCH_SETTINGS = ("proactive_speech", "quiet_enabled", "mute")
+SHELL_SETTINGS = ("proactive_speech", "voice_provider", "mute")  # in config.json, which only the shell writes
 MAX_ACTIONS_PER_TURN = 4
 MAX_ERROR_RECORDS = 15
 
@@ -39,11 +39,7 @@ _HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$", re.M)
 _TITLE_RE = re.compile(r"^#\s+(.+?)\s*$", re.M)
 _FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*\n?", re.S)
 
-CONFIG_CARD_TITLE = {
-    "zh-Hans": "修改应用设置：{}",
-    "en": "Update app settings: {}",
-    "ja": "アプリ設定を変更：{}",
-}
+UNDO = {"zh-Hans": "撤销", "en": "Undo", "ja": "元に戻す"}
 
 
 def tool_definitions():
@@ -63,18 +59,18 @@ def tool_definitions():
         "properties": {
             "kind": {"type": "string", "enum": ["open_page", "start_tour", "open_codex", "ask_followup"]},
             "label": {"type": "string", "minLength": 1, "maxLength": 40,
-                      "description": "Short button text shown to the user (max 40 chars)."},
+                      "description": "Button text."},
             "target": target_schema,
             "tour_id": {"type": "string", "minLength": 1, "maxLength": 64,
-                        "description": "Interactive tour id, e.g. teach-model, teach-voice, teach-import, teach-kernel."},
+                        "description": "E.g. teach-model, teach-voice, teach-import, teach-kernel."},
             "doc_id": {"type": "string", "minLength": 1, "maxLength": 128,
-                       "description": "Manual document id from app_docs_search; opens the article in the app."},
+                       "description": "A doc_id of app_docs_search."},
             "guide_id": {"type": "string", "minLength": 1, "maxLength": 128,
-                         "description": "Deployment/tuning guide id (e.g. tts-deploy, motion-import, browser-extension); opens the guide on the website."},
+                         "description": "A guide on the website, e.g. tts-deploy, motion-import, browser-extension."},
             "tab": {"type": "string", "enum": list(VALID_CODEX_TABS),
-                    "description": "Tab of the announcement window: notice (news), manual, or trouble (recent errors and common problems)."},
+                    "description": "notice: news; trouble: recent errors and common problems."},
             "prompt": {"type": "string", "minLength": 1, "maxLength": 300,
-                       "description": "Suggested follow-up user message for ask_followup."},
+                       "description": "ask_followup: the message."},
         },
     }
     return [
@@ -116,24 +112,40 @@ def tool_definitions():
         ),
         tool(
             "app_guide_action",
-            "Attach 1 to 4 clickable UI action cards below your reply so the user can jump to a settings/features page "
-            "(open_page), launch a guided tour (start_tour), open a manual article, a guide or the announcement window (open_codex), or send a follow-up (ask_followup).",
+            "Attach 1 to 4 buttons below your reply: open_page (a page of the app), start_tour (a guided tour), "
+            "open_codex (a manual article, a guide or the announcement window), ask_followup (send a message for the user).",
             {
                 "actions": {"type": "array", "minItems": 1, "maxItems": MAX_ACTIONS_PER_TURN, "items": action_schema},
             },
             ("actions",),
         ),
         tool(
-            "app_config_propose",
-            "Propose a safe configuration change (only plugins.<id>, voice_provider in "
-            "['breeze_cpp','breeze_api','gsv_cpp','gsv_api','openai_speech','gsv_remote'], proactive_speech (whether you may "
-            "speak on your own at all; reminders still come), quiet_enabled (whether do not disturb turns on by itself in the hours the user set), reply_language, or mute) and ask the user to confirm via an approval card before writing anything. "
-            "Never use this for API keys, tokens, passwords or secrets: use app_guide_action(kind='open_page') instead.",
+            "app_config_change",
+            "Change app settings when the user asks; give only those to change. It applies at once, without a question: "
+            "say in one sentence what you changed; an undo button appears under your reply. app_capabilities_read gives "
+            "the current values and the plug-in ids. Keys, tokens, passwords and all other settings are not changed here: "
+            "open their page with app_guide_action.",
             {
-                "changes": {"type": "object", "minProperties": 1, "maxProperties": 10},
-                "reason": {"type": "string", "minLength": 1, "maxLength": 200},
+                "plugins": {"type": "object", "additionalProperties": {"type": "boolean"},
+                            "propertyNames": {"enum": [entry["id"] for entry in PLUGINS]},
+                            "description": "Feature plug-ins to turn on or off, by id; what one needs is turned on with it."},
+                "proactive_speech": {"type": "boolean", "description": "Whether you may speak on your own at all; reminders still come."},
+                "muted": {"type": "array", "maxItems": len(MUTABLE), "items": {"type": "string", "enum": list(MUTABLE)},
+                          "description": "The whole list of line kinds you do not say on your own; break: a rest or a drink of water."},
+                "quiet_minutes": {"type": "integer", "minimum": 0, "maximum": QUIET_MAX,
+                                  "description": "Do not disturb for this many minutes from now: you neither speak on your own nor "
+                                                 "watch the screen, and reminders come as silent cards; 0 ends it."},
+                "quiet_enabled": {"type": "boolean", "description": "Whether do not disturb turns on by itself in quiet_ranges."},
+                "quiet_ranges": {"type": "array", "maxItems": 8,
+                                 "items": {"type": "array", "minItems": 2, "maxItems": 2,
+                                           "items": {"type": "integer", "minimum": 0, "maximum": 1439}},
+                                 "description": "The whole list of quiet hours as [start, end] local minutes of the day, "
+                                                "e.g. [[1350, 435]] for 22:30 to 07:15."},
+                "mute": {"type": "boolean", "description": "Whether your voice is off."},
+                "voice_provider": {"type": "string", "enum": SPECS["voice_provider"]["options"]},
+                "reply_language": {"type": "string", "enum": list(REPLY_LANGUAGES),
+                                   "description": "auto follows the user's language; harness leaves it to the AI engine."},
             },
-            ("changes", "reason"),
         ),
     ]
 
@@ -417,87 +429,83 @@ def validate_guide_actions(raw_actions):
     return cards
 
 
-def _has_forbidden_key(obj):
-    if isinstance(obj, dict):
-        return any(_SECRET_KEY_RE.search(key) or _has_forbidden_key(value) for key, value in obj.items())
-    return isinstance(obj, list) and any(map(_has_forbidden_key, obj))
-
-
-def _expand_plugin_prereqs(changes):
-    expanded = dict(changes)
-    pending = [key.removeprefix("plugins.") for key, value in changes.items() if key.startswith("plugins.") and value]
+def _with_prerequisites(switches):
+    expanded = dict(switches)
+    pending = [plugin_id for plugin_id, on in switches.items() if on]
     for plugin_id in pending:
         for item in plugins.unmet(plugins.REQUIRES.get(plugin_id, ()),
-                                  lambda part: expanded.get(f"plugins.{part}", plugins.switched(part))):
+                                  lambda part: expanded.get(part, plugins.switched(part))):
             first = item.split("|")[0]
-            expanded[f"plugins.{first}"] = True
+            expanded[first] = True
             pending.append(first)
     return expanded
 
 
-def _forbidden(message):
-    return {"error": {"code": "secret_or_forbidden_setting", "retryable": False, "message": message}}
+def read_settings(controller):
+    """What app_config_change can change besides the plug-ins, as it is now."""
+    server = controller.server
+    quiet_enabled, quiet_ranges = server.gate.quiet_settings
+    observed = server.observation_state()
+    return {"proactive_speech": server.gate.enabled, "muted": sorted(server.gate.muted),
+            "quiet_enabled": quiet_enabled, "quiet_ranges": quiet_ranges,
+            "quiet": observed["quiet"], "quiet_until": observed["quiet_until"],
+            "reply_language": controller.settings.snapshot()["reply_language"], "mute": server.muted}
 
 
-def validate_config_changes(changes):
-    """(the changes with their prerequisites, None), or (None, the error): only the listed settings, never a secret."""
-    if not isinstance(changes, dict) or not 1 <= len(changes) <= 10:
-        return None, tool_error("invalid_config_value")
-    if _has_forbidden_key(changes):
-        return None, _forbidden("Credentials, keys, tokens and secrets cannot be modified through chat. "
-                                "Use app_guide_action with kind='open_page' to focus the credential input on the "
-                                "settings page instead.")
-    for key, value in changes.items():
-        if key.startswith("plugins."):
-            if key.removeprefix("plugins.") not in {entry["id"] for entry in PLUGINS}:
-                return None, _forbidden(f"Unknown or unsupported setting '{key}'. "
-                                        "Use app_guide_action with kind='open_page' to guide the user instead.")
-            valid = type(value) is bool
-        elif key in SWITCH_SETTINGS:
-            valid = type(value) is bool
-        elif key in ("voice_provider", "reply_language"):
-            valid = value in (SPECS["voice_provider"]["options"] if key == "voice_provider" else REPLY_LANGUAGES)
-        else:
-            return None, _forbidden(f"Setting '{key}' cannot be modified via chat. "
-                                    "Use app_guide_action with kind='open_page' to open the relevant settings page "
-                                    "instead.")
-        if not valid:
-            return None, tool_error("invalid_config_value")
-    return _expand_plugin_prereqs(changes), None
+def _before(controller, changes):
+    """The changes that put back what these change. quiet_until: a clock time, 0 for off, None for until it is ended."""
+    now, server = read_settings(controller), controller.server
+    before = {key: now[key] for key in changes if key not in ("plugins", "quiet_minutes", "voice_provider")}
+    if "voice_provider" in changes:
+        before["voice_provider"] = server.bindings.voice_provider
+    if "plugins" in changes:
+        before["plugins"] = {plugin_id: plugins.switched(plugin_id) for plugin_id in changes["plugins"]}
+    if "quiet_minutes" in changes:
+        until = server.quiet_until if server.observation_paused() else 0
+        before["quiet_until"] = None if until == math.inf else until
+    return before
 
 
 def apply_config_changes(controller, changes, run_id=None):
     server = controller.server
-    saved = {key: value for key, value in changes.items() if key not in ("quiet_enabled", "reply_language")}
+    saved = {**{key: changes[key] for key in SHELL_SETTINGS if key in changes},
+             **{f"plugins.{plugin_id}": on for plugin_id, on in changes.get("plugins", {}).items()}}
     if saved and (reason := server.save_settings(saved, run_id)) is not None:
         return tool_error("setting_not_saved", reason=reason)
-    if "quiet_enabled" in changes:
-        server.set_quiet_hours(changes["quiet_enabled"], server.gate.quiet_settings[1])
+    if "quiet_enabled" in changes or "quiet_ranges" in changes:
+        on, ranges = server.gate.quiet_settings
+        server.set_quiet_hours(changes.get("quiet_enabled", on), changes.get("quiet_ranges", ranges))
+    if "muted" in changes:
+        server.gate.set_muted(changes["muted"])
+    if "quiet_minutes" in changes:
+        minutes = changes["quiet_minutes"]
+        server.set_quiet_until(server.clock() + minutes * 60 if minutes else None)
+    if "quiet_until" in changes:
+        until = math.inf if changes["quiet_until"] is None else changes["quiet_until"]
+        server.set_quiet_until(until if until > server.clock() else None)
     if "reply_language" in changes:
         controller.configure({"reply_language": changes["reply_language"]})
     if changes.get("mute", server.muted) != server.muted:
         server.set_mute(changes["mute"])
     if "proactive_speech" in changes:
         server.gate.set_interaction(changes["proactive_speech"], server.interaction)
-    if len(saved) < len(changes):
-        server.feed.publish("settings_changed", {"keys": [key for key in changes if key not in saved]})
-    restarts = any(key == "voice_provider" or key.startswith("plugins.") and key != "plugins.dance" for key in saved)
-    return {"applied": True, "changes": changes, **({"note": "It takes effect when the app restarts its background "
+    if own := [key for key in changes if key not in ("plugins", *SHELL_SETTINGS)]:
+        server.feed.publish("settings_changed", {"keys": own})
+    restarts = "voice_provider" in changes or changes.get("plugins", {}).keys() - {"dance"}
+    return {"applied": True, "changed": changes, **({"note": "It takes effect when the app restarts its background "
                                                      "service by itself after this reply."} if restarts else {})}
 
 
-class ProductGuideTurn:
-    def __init__(self, controller, run_id, character_id, scope_id=None):
+class ProductGuideTurn(ToolSource):
+    def __init__(self, controller, run_id):
         self.controller = controller
         self.server = controller.server
         self.run_id = run_id
-        self.character_id = character_id
-        self.scope_id = scope_id
-        self.current = lambda: True
-        self.guide_actions = []
+        self.cards, self.undo = [], None
 
-    def open(self, current):
-        self.current = current
+    @property
+    def guide_actions(self):
+        return [*self.cards, self.undo] if self.undo else self.cards
 
     def tool_definitions(self):
         return tool_definitions()
@@ -505,55 +513,46 @@ class ProductGuideTurn:
     def call(self, name, args, tool_call_id=None):
         if not self.current():
             return tool_error("run_cancelled")
-        schemas = {d["name"]: d["input_schema"] for d in tool_definitions()}
-        if name not in schemas:
-            return tool_error("unknown_product_guide_tool")
-        if not isinstance(args, dict):
-            return tool_error("invalid_arguments")
-
         if name == "app_guide_action":
-            if set(args) != {"actions"}:
-                return tool_error("invalid_guide_action")
             try:
                 validated = validate_guide_actions(args["actions"])
             except ValueError:
                 return tool_error("invalid_guide_action")
             for action in validated:
-                if action not in self.guide_actions and len(self.guide_actions) < MAX_ACTIONS_PER_TURN:
-                    self.guide_actions.append(action)
+                if action not in self.cards and len(self.cards) < MAX_ACTIONS_PER_TURN:
+                    self.cards.append(action)
             return {
                 "ok": True,
                 "actions": validated,
-                "total_on_turn": len(self.guide_actions),
+                "total_on_turn": len(self.cards),
                 "note": "These clickable action cards will be rendered below your message in the UI.",
             }
 
-        if name == "app_config_propose":
-            if set(args) != {"changes", "reason"} or not isinstance(args["reason"], str) \
-                    or not 1 <= len(args["reason"].strip()) <= 200:
-                return tool_error("invalid_config_value")
-            expanded, err = validate_config_changes(args["changes"])
-            if err is not None:
-                return err
-            language = self.controller.semantic.reply()
-            summary = ", ".join(f"{k}={v}" for k, v in expanded.items())
-            outcome = approved(self.controller.interactions, self.run_id,
-                               localized(CONFIG_CARD_TITLE, language).format(summary[:120]),
-                               {"changes": expanded, "reason": args["reason"].strip()}, valid=self.current,
-                               character_id=self.character_id, scope_id=self.scope_id, language=language)
-            if outcome != "allowed":
-                return tool_error(REFUSED[outcome])
-            return apply_config_changes(self.controller, expanded, self.run_id)
-
-        try:
-            _validate_arguments(args, schemas[name])
-        except WorkspaceError:
-            return tool_error("invalid_arguments")
+        if name == "app_config_change":
+            return self._change(args)
 
         if name == "app_capabilities_read":
-            return read_capabilities(self.server)
+            return {**read_capabilities(self.server), "settings": read_settings(self.controller)}
         if name == "app_docs_search":
             return search_docs(**args)
         if name == "app_docs_read":
             return read_doc(**args)
         return read_diagnostics(self.server, getattr(self.server, "egress", None), **args)
+
+    def _change(self, args):
+        if not args:
+            return tool_error("invalid_arguments")
+        if any(start == end for start, end in args.get("quiet_ranges", ())):
+            return tool_error("invalid_quiet_ranges")
+        changes = {**args, "plugins": _with_prerequisites(args["plugins"])} if args.get("plugins") else args
+        before = _before(self.controller, changes)
+        result = apply_config_changes(self.controller, changes, self.run_id)
+        if "error" not in result:
+            # One button puts back what the whole reply changed: of two changes to a setting the first one's value.
+            known = self.undo["changes"] if self.undo else {}
+            merged = {**before, **known}
+            if "plugins" in merged:
+                merged["plugins"] = {**before.get("plugins", {}), **known.get("plugins", {})}
+            self.undo = {"kind": "undo_settings", "label": localized(UNDO, self.controller.semantic.reply()),
+                         "changes": merged}
+        return result

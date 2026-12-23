@@ -17,6 +17,7 @@ from infra.errors_generated import ERRORS
 from infra.platform import USER_MACHINE
 from infra.schema import TEXT, array_of, closed
 from models.usage import CAPS, PURPOSES
+from tool_gateway.registry import check
 
 LOG = logging.getLogger(__name__)
 
@@ -262,6 +263,9 @@ class SemanticService:
                     # PNG or JPEG, which starts with its SOI marker.
                     media = 'image/jpeg' if image[:2] == b'\xff\xd8' else 'image/png'
                     return {'content':[{'type':'image','mimeType':media,'data':base64.b64encode(image).decode()}]}
+                definition = next((tool for tool in tools if tool['name'] == name), None)
+                if definition is None: return {'error':{'code':'tool_not_available'}}
+                if (error := check(definition, args)) is not None: return error
                 try:
                     value = knowledge.call(name,args)
                     knowledge.record_prompt_uses(ident)

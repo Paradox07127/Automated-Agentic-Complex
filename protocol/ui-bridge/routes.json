@@ -248,6 +248,7 @@
   {"method": "GET", "path": "/settings/reset", "surfaces": ["main"], "response": "settings-reset.json"},
   {"method": "POST", "path": "/settings/reset", "surfaces": ["main"], "response": "settings-reset.json"},
   {"method": "POST", "path": "/settings/changed", "surfaces": [], "response": "settings-changed.json"},
+  {"method": "POST", "path": "/settings/undo", "surfaces": ["main"]},
   {"method": "GET", "path": "/running", "surfaces": [], "response": "running.json"},
   {"method": "POST", "path": "/settings/saved", "surfaces": []},
   {"method": "PUT", "path": "/network/proxies", "surfaces": []},

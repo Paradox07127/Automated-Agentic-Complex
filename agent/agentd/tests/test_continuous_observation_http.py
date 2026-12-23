@@ -22,6 +22,7 @@ from observation.timeline import Timeline
 from personal.episodes import Episodes
 from personal.history import History
 from personal.memory import Memory
+from models.usage import UsageMeter
 from personal.worklog import WorkLog
 from support import HANG, add_episode, budget_store, deny_blacklist, wait_for  # noqa: E402
 from test_character_agent_runtime import FakeSession
@@ -37,6 +38,7 @@ class ObservationHTTPTests(test_server.FeedServerCase):
         self.server.memory=Memory(self.db,lock=lock);self.server.history=History(self.db,lock=lock,character_id='birch')
         self.server.episodes=Episodes(self.db,lock=lock);self.server.egress=EgressPolicy()
         self.server.worklog=WorkLog(self.db,lambda:self.server.character,lock=lock)
+        self.server.usage=UsageMeter(self.db,lock=lock)
         self.server.share_page_text=self.server.share_typed_text=True
         self.started,self.release=threading.Event(),threading.Event()
         def factory(definitions):

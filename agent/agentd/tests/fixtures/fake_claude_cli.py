@@ -154,6 +154,7 @@ def main():
                 state["mcp"].call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                                                  "clientInfo": {"name": "fake-claude", "version": "0.1.0"}})
                 state["tools"] = state["mcp"].call("tools/list")["result"]["tools"]
+                log("tools", always={t["name"]: t.get("_meta", {}).get("anthropic/alwaysLoad", False) for t in state["tools"]})
                 init()
                 response = {"added": ["agentic_complex"], "removed": [], "errors": {}}
             send({"type": "control_response", "response": {"subtype": "success", "request_id": message["request_id"],

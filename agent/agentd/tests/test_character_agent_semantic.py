@@ -192,10 +192,10 @@ class SemanticTests(unittest.TestCase):
                 yield {'type': 'result', 'success': True, 'text': private}
             return FakeSession(work)
         self.c.engine.session_factory_override = factory
-        runtime = self.c._ensure_runtime()
+        runtime, knowledge = self.c._ensure_runtime(), self.c.knowledge()
         worker = threading.Thread(target=lambda: replies.append(runtime.run(run_id=run_id, text='核对已存约定',
             system_prompt='只使用已授权事实', history=[], character_id='aster', generation=self.server.turn_generation,
-            knowledge=self.c.knowledge())), daemon=True)
+            knowledge=knowledge, offer=runtime.offer('actions', knowledge))), daemon=True)
         worker.start()
         try:
             self.assertTrue(read.wait(2))

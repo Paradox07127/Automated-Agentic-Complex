@@ -151,6 +151,7 @@
       "unsupported_anthropic_endpoint": "API 認証情報は Anthropic 公式の URL でのみ使えます",
       "secret_store_unavailable": "システムの認証情報ストアにアクセスできません",
       "credential_permissions": "ローカルの認証情報ファイルを読み込めません",
+      "setting_not_saved": "設定ファイルに書き込めませんでした。もう一度お試しください",
       "runtime_settings_unreadable": "AIエンジンの設定ファイルを読み込めません",
       "model_no_tools": "このモデルはツールを使えません：オペレーターは会話しかできません。AIエンジンで別のモデルを選んでください",
       "local_no_auth_requires_compatible": "「ローカル・キー不要」は互換APIでのみ使えます",

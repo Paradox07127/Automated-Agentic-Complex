@@ -151,6 +151,7 @@
       "unsupported_anthropic_endpoint": "API 凭据仅支持 Anthropic 官方地址",
       "secret_store_unavailable": "系统凭据存储无法访问",
       "credential_permissions": "无法读取本地凭据文件",
+      "setting_not_saved": "没能写进设置文件，请重试",
       "runtime_settings_unreadable": "无法读取 AI 引擎配置文件",
       "model_no_tools": "这个模型不能用工具：{{ta}}只能聊天，去 AI 引擎换一个模型",
       "local_no_auth_requires_compatible": "「本地无需密钥」仅支持兼容 API",

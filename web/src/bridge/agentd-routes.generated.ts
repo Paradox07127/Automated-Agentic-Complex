@@ -1887,7 +1887,7 @@ export interface ConversationsTurnsResponse {
     raw_reply: string | null;
     failure?: { code: string; detail: string | null } | null;
     guide_actions?: Array<{
-      kind: 'open_page' | 'start_tour' | 'open_codex' | 'ask_followup';
+      kind: 'open_page' | 'start_tour' | 'open_codex' | 'ask_followup' | 'undo_settings';
       label: string;
       target?: Record<string, unknown>;
       tour_id?: string;
@@ -1895,6 +1895,7 @@ export interface ConversationsTurnsResponse {
       guide_id?: string;
       tab?: string;
       prompt?: string;
+      changes?: Record<string, unknown>;
     }>;
     learned?: Array<{ id: string; text: string }>;
     quote?: null | { text: string; app: string | null };
@@ -4132,6 +4133,21 @@ export interface BehaviorSwitchesRequest {
 /** protocol/C6-agentd-api/schemas/settings-changed-request.json */
 export interface SettingsChangedRequestRequest { ui_language: 'zh-Hans' | 'en' | 'ja' }
 
+/** protocol/C6-agentd-api/schemas/settings-undo-request.json */
+export interface SettingsUndoRequestRequest {
+  changes: {
+    plugins?: Record<string, boolean>;
+    proactive_speech?: boolean;
+    muted?: string[];
+    quiet_until?: number | null;
+    quiet_enabled?: boolean;
+    quiet_ranges?: Array<number[]>;
+    mute?: boolean;
+    voice_provider?: string;
+    reply_language?: string;
+  };
+}
+
 /** protocol/C6-agentd-api/schemas/settings-saved-request.json */
 export interface SettingsSavedRequestRequest { request_id: string; error?: string }
 
@@ -4445,6 +4461,7 @@ export interface AgentdRequests {
   'PUT /behavior/action_switches': BehaviorActionSwitchesRequestRequest;
   'PUT /behavior/switches': BehaviorSwitchesRequest;
   'POST /settings/changed': SettingsChangedRequestRequest;
+  'POST /settings/undo': SettingsUndoRequestRequest;
   'POST /settings/saved': SettingsSavedRequestRequest;
   'PUT /network/proxies': NetworkProxiesRequestRequest;
   'PUT /avatar/visibility': AvatarVisibilityRequestRequest;

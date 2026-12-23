@@ -192,6 +192,11 @@ class JobRunner:
             self.workspace, tasks=s.tasks, backend=config['backend'], model=self.engine._model(config),
             event_sink=lambda event: self.controller._event(event, work_kind='background', job_id=job['job_id']),
             run_store=self.store, tools=self.tools, effort=config['_turn_effort'], egress=s.egress)
+        offer = runtime.offer('background', knowledge,
+            QuestionTurn(self.interactions, config['interactive_tools'], job["run_id"], cid, p["user_request"], p["scope_id"],
+                         job["job_id"]),
+            self.controller._web_turn(config['web_access'], native_web(config), job['run_id'], cid, p['scope_id'], current,
+                                      s.egress, job_id=job['job_id']))
         with self._lock: self.controller._background_runtimes[job['run_id']] = (job['job_id'], runtime)
         span, started = new_span_id(), time.monotonic()
         s._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent", "kernel": config["backend"]})
@@ -204,11 +209,7 @@ class JobRunner:
                 before_input=self.controller.reply_language.tag(setting), language=self.controller.semantic.reply(),
                 character_id=cid, generation=job['generation'], conversation_id=job['conversation_id'], scope_id=p['scope_id'], cancelled=cancel, is_current=current,
                 expected_outputs=p.get('expected_outputs'), resume_run_id=None if p.get('start_fresh') else resume_id,
-                knowledge=knowledge, mode='background',
-                question_session=QuestionTurn(self.interactions, config['interactive_tools'], job["run_id"], cid,
-                                              p["user_request"], p["scope_id"], job["job_id"]),
-                web_session=self.controller._web_turn(config['web_access'], native_web(config),
-                                           job['run_id'], cid, p['scope_id'], current, s.egress, job_id=job['job_id']),
+                knowledge=knowledge, offer=offer,
                 on_first_token=lambda: s._step(trace, "model.first_token", span),
                 on_tool=lambda *event: s._trace_tool(trace, *event))
             s._step(trace, "model.finished", span, status="failed" if answer.error else "ok",

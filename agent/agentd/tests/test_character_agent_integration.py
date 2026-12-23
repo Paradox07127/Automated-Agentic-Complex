@@ -623,7 +623,7 @@ class IntegrationTests(IntegrationFixture):
         call = self.sessions[1].calls[0]
         self.assertIn('整理资料 TASK', call['prompt'])
         self.assertNotIn('<main_session>', call['system_prompt'])
-        self.assertNotIn('app_config_propose', call['system_prompt'])
+        self.assertNotIn('app_config_change', call['system_prompt'])
         self.assertEqual(results['task_plan']['error']['code'], 'tool_not_allowed_in_mode')
         self.gates['TASK'].set()
         until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
@@ -933,10 +933,10 @@ class ScopedCancelTests(unittest.TestCase):
         return job
 
     def foreground(self, ident='foreground', generation=7, scope_id=None):
-        runtime = self.c._ensure_runtime()
+        runtime, knowledge = self.c._ensure_runtime(), self.c.knowledge()
         worker = threading.Thread(target=lambda: runtime.run(run_id=ident, text='synthetic foreground',
             system_prompt='role', history=[], character_id='aster', generation=generation, conversation_id=self.a,
-            scope_id=scope_id, knowledge=self.c.knowledge()))
+            scope_id=scope_id, knowledge=knowledge, offer=runtime.offer('actions', knowledge)))
         worker.start(); self.addCleanup(lambda: (self.release.set(), worker.join(3)))
         self.wait(lambda: ident in self.sessions)
         return runtime

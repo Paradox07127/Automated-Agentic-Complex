@@ -55,7 +55,7 @@ Only AI Chat, Voice and Dance are on by default. Looking at your screen, doing t
 - A feature that is off does not run in the background and costs no model fees.
 - Chats and memories are stored on your computer. What you say is sent to the model you chose, so that she can answer.
 - She does not read what is in password fields.
-- When she wants to change a setting, she first shows you a confirmation card and acts only after you click it. With [Tasks & Schedules](app:features/plugins.personal_agent) on, when you ask her directly to change whether she speaks up on her own, Do Not Disturb, its hours, or the reply language, she changes it at once and tells you.
+- When you ask her to turn a feature on or off, or to change whether she speaks up on her own, Do Not Disturb, its hours, or the reply language, she changes it at once and tells you, with an **Undo** button under her reply. She can neither see nor change keys and passwords: enter those in Settings yourself.
 
 ## Common questions
 

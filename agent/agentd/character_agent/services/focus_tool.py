@@ -3,7 +3,6 @@ import math
 
 from character.focus import MINUTES
 from tool_gateway.registry import tool
-from character_agent.services.workspace import _validate_arguments
 from infra import plugins
 
 
@@ -37,7 +36,6 @@ class FocusTurn:
 
     def call(self, name, args):
         try:
-            _validate_arguments(args, {t['name']: t['input_schema'] for t in self.tool_definitions()}[name])
             if not self.current():
                 raise ValueError('run_cancelled')
             server = self.controller.server

@@ -8,9 +8,9 @@ import uuid
 
 from character_agent.services.interactions import ASK_TOOL, REFUSED
 from character_agent.services.store import TERMINAL
-from character_agent.services.workspace import WorkspaceError, _relative, _validate_arguments
-from tool_gateway.registry import EFFECT_TOOLS, offer as offer_tools, tool
+from character_agent.run_tools import NativeTools, TaskTools
 from brain.language import localized
+from tool_gateway.registry import Offer
 from infra.canonical_json import digest
 
 
@@ -47,25 +47,6 @@ class AgentReply:
     guide_actions: list = field(default_factory=list)
     prompt_truncated: dict | None = None
 
-
-TASK_TOOL = tool("task_plan",
-    "Record the deliverable files of the user's request before producing them, so the user can follow the task. "
-    "Use it once, at the start of work whose result is one or more files (a report, a sheet, a converted document), not to answer a question. "
-    "title is a short name for the task; outputs lists every file path you will write, and files require an authorized folder for this run. "
-    "It records a plan only: it grants no permission, and each output still has to be written; the task fails without a file the user named.",
-    {"title": {"type": "string", "maxLength": 200},
-     "outputs": {"type": "array", "maxItems": 12, "items": {"type": "string", "maxLength": 256}}}, ("title", "outputs"))
-
-NO_FOLDER = {"error": {"code": "scope_required", "message":
-    "This chat has no folder to work in. Tell the user both ways to give one: attach a file with ＋ beside the chat input, "
-    "or open Features, Tasks & Schedules (功能, 派发任务与定时任务), add a folder and choose Make Default (设为默认)."}}
-PREVIOUS_ARTIFACT_TOOL = tool("artifact_read_previous",
-    "Read an artifact from the earlier run the user explicitly asked to continue; "
-    "path is one of the previous_artifacts listed in the task checkpoint. "
-    "Use it to revise or extend that earlier deliverable, not to read the user's current files. "
-    "It only reads: it never reruns old actions, and an unknown artifact returns an error. "
-    "Write revisions in this run; the old artifact is not this run's result.",
-    {"path": {"type": "string"}}, ("path",))
 
 _UNREAD = object()
 
@@ -184,6 +165,279 @@ def _turn_prompt(text, before_input, context, directives=""):
     return prompt
 
 
+class _Items:
+    """What the model says and does in a run, item by item: stored, and sent on as it grows."""
+
+    def __init__(self, run):
+        self.run, self.seq = run, 0
+        self.rows, self.published, self.restarted, self.native_open = {}, {}, set(), set()
+        self.own_tools = {d['name'] for d in run.offer.definitions}
+
+    def next_seq(self):
+        self.seq += 1
+        return self.seq
+
+    def final_id(self, text):
+        return next((item['item_id'] for item in reversed(list(self.rows.values()))
+            if item['kind'] == 'assistant_text' and item['phase'] != 'commentary' and
+            item['text'].decode('utf-8', errors='ignore') == text), None)
+
+    def _publish(self, item, status):
+        run = self.run
+        if not run.runtime.event_sink:
+            return
+        offset, _ = self.published.get(item['item_id'], (0, None))
+        text = item['text'].decode('utf-8', errors='ignore')
+        frame = {key: item[key] for key in ('run_id', 'item_id', 'kind', 'phase', 'name', 'summary', 'parent_item_id')}
+        frame.update(conversation_id=run.active['conversation_id'], generation=run.active['generation'],
+                     item_seq=item['seq'], status=status, at=time.time())
+        if status == 'delta':
+            if item['kind'] in ('assistant_text', 'reasoning_summary'):
+                if len(text) == offset:
+                    return
+                frame['text_delta'] = text[offset:]
+            self.published[item['item_id']] = (len(text), time.monotonic())
+        run.runtime.event_sink(frame)
+
+    def _unsent(self, item):
+        return len(item['text'].decode('utf-8', errors='ignore')) > self.published.get(item['item_id'], (0, None))[0]
+
+    def _store(self, item):
+        if self.run.remember:
+            self.run.store.item({**item, 'text': item['text'].decode('utf-8', errors='ignore')})
+
+    def take(self, event):
+        ident, status, seq = event['item_id'], event['status'], self.next_seq()
+        summary = event.get('summary')
+        if summary is None and event.get('kind') == 'tool_call' and isinstance(event.get('args'), dict):
+            summary = 'Input fields: ' + ', '.join(event['args'])
+        if summary is None and event.get('kind') == 'tool_result':
+            summary = 'Tool failed' if _tool_failed(event.get('result')) else 'Tool completed'
+        if ident not in self.rows:
+            self.rows[ident] = {'item_id': ident, 'run_id': self.run.run_id, 'seq': seq,
+                'kind': event.get('kind', 'other'), 'phase': None, 'name': None, 'summary': None,
+                'parent_item_id': None, 'text': bytearray()}
+        elif event.get('type') == 'item' and status == 'started' and self.rows[ident]['text']:
+            self.rows[ident]['text'] = bytearray()
+            self.published.pop(ident, None)
+            self.restarted.add(ident)
+        item = self.rows[ident]
+        item['status'] = status
+        for key in ('phase', 'name', 'parent_item_id'):
+            if event.get(key) is not None:
+                item[key] = event[key]
+        if summary is not None:
+            item['summary'] = self.run.runtime.egress.user_text(summary)[:200]
+        self._report_tools(event, item)
+        if status == 'delta' and item['kind'] in ('assistant_text', 'reasoning_summary') and len(item['text']) < 65536:
+            item['text'].extend((event.get('text') or '').encode('utf-8')[:65536 - len(item['text'])])
+        if status in ('started', 'completed'):
+            with self.run.lock:
+                self._store(item)
+        if status == 'completed':
+            if self._unsent(item):
+                self._publish(item, 'delta')
+            self._publish(item, 'completed')
+        elif status == 'started':
+            self._publish(item, 'started')
+        else:
+            last = self.published.get(ident, (0, None))[1]
+            if last is None or time.monotonic() - last >= 0.1:
+                self._publish(item, 'delta')
+
+    def _report_tools(self, event, item):
+        run, status, ident = self.run, event['status'], item['item_id']
+        if event.get('type') == 'item' and item['kind'] == 'tool_call' and item['name'] not in self.own_tools:
+            name = item['name'] or 'unknown'
+            if status == 'started' and ident not in self.native_open:
+                run.active["answering"] = False
+                self.native_open.add(ident)
+                run.emit('tool_started', tool=name, tool_call_id=ident)
+            elif status == 'completed' and ident in self.native_open:
+                self.native_open.discard(ident)
+                failed = not event['ok']
+                run.emit('tool_finished', tool=name, tool_call_id=ident, ok=not failed)
+                if run.on_tool:
+                    run.on_tool('settled', name, ident, 'failed' if failed else 'completed', 'tool_failed' if failed else None)
+        if not run.on_tool:
+            return
+        if item['kind'] == 'tool_call' and status == 'started':
+            run.on_tool('started', item['name'], ident)
+        elif item['kind'] == 'tool_result' and status == 'completed':
+            owner_id = item['parent_item_id'] or ident
+            name = item['name'] or self.rows.get(owner_id, {}).get('name') or 'unknown'
+            value = event.get('result')
+            error = value.get('error') if isinstance(value, dict) else None
+            code = error.get('code') if isinstance(error, dict) else error if isinstance(error, str) else None
+            failed = _tool_failed(value) or event.get('ok') is False
+            run.on_tool('settled', name, owner_id, 'failed' if failed else 'completed',
+                        code or ('tool_failed' if failed else None))
+
+    def close(self):
+        with self.run.lock:
+            for item in self.rows.values():
+                if item['status'] != 'completed':
+                    self._store(item)
+                    if self._unsent(item):
+                        self._publish(item, 'delta')
+
+
+class _Run:
+    """One run as its tool sources see it. Calling it says whether it may still act."""
+
+    def __init__(self, runtime, offer, knowledge, journal, *, run_id, text, scope_id, cancel, is_current, remember, allow_actions,
+                 expected_outputs, resume_run_id, on_tool, active):
+        self.runtime, self.store, self.lock = runtime, runtime.store, runtime._lock
+        self.offer, self.knowledge, self.journal = offer, knowledge, journal
+        self.run_id, self.text, self.scope_id = run_id, text, scope_id
+        self.cancel, self.is_current, self.remember, self.allow_actions = cancel, is_current, remember, allow_actions
+        self.on_tool, self.active = on_tool, active
+        self.expected_outputs, self.resume_run_id = expected_outputs, resume_run_id
+        self.asked = (expected_outputs or {}).get("artifacts", ())
+        self.planned_outputs, self.goal = None, text
+        self.task_id = self.previous = self.pending_tool = None
+        self.earlier = ()  # the runs this one goes on from, oldest first
+        self.unconfirmed = []  # tools of earlier runs whose effect was never confirmed
+        self.begun = self.checkpointed = self.suspended = False
+        self.plan_revision, self.plan_seq, self.plan_title, self.plan_outputs = 0, None, '', {}
+        self.items = _Items(self)
+
+    def __call__(self):
+        return not self.suspended and not self.runtime._closed and not self.cancel.is_set() and self.is_current()
+
+    def emit(self, kind, **metadata):
+        self.runtime._emit(self.run_id, kind, **metadata)
+
+    def publish_plan(self, title, steps, source):
+        steps = [{'text': step['text'][:200], 'status': step['status']} for step in steps[:32]]
+        status = 'completed' if steps and all(step['status'] == 'completed' for step in steps) else 'in_progress'
+        with self.lock:
+            self.plan_revision += 1
+            if self.plan_seq is None:
+                self.plan_seq = self.items.next_seq()
+            if self.remember:
+                self.store.item({'run_id': self.run_id, 'item_id': self.run_id + ':plan', 'seq': self.plan_seq,
+                    'kind': 'plan', 'status': status, 'summary': '\n'.join(step['text'] for step in steps), 'text': '',
+                    'steps': steps})
+            if self.runtime.event_sink:
+                self.runtime.event_sink({'type': 'plan', 'run_id': self.run_id, 'conversation_id': self.active['conversation_id'],
+                    'revision': self.plan_revision, 'title': title, 'steps': steps, 'status': status, 'source': source, 'at': time.time()})
+
+    def advance_plan(self, statuses):
+        changed = {path: status for path, status in statuses.items()
+                   if path in self.plan_outputs and self.plan_outputs[path] != status}
+        if changed:
+            self.plan_outputs.update(changed)
+            self.publish_plan(self.plan_title, [{'text': path, 'status': status} for path, status in self.plan_outputs.items()],
+                              'task_plan')
+
+    def save_checkpoint(self):
+        workspace = self.runtime.workspace
+        with self.lock:
+            if not self.begun or self.task_id is None and self.pending_tool is None and not self.checkpointed \
+                    or not self.allow_actions or not self():
+                return
+            self.checkpointed = True
+            self.store.checkpoint(self.run_id, self.task_id, {"task_id": self.task_id, "goal": self.goal,
+                "scope_id": self.scope_id, "dependencies": self.knowledge.dependencies(),
+                "expected_outputs": self.expected_outputs, "planned_outputs": self.planned_outputs,
+                "artifacts": workspace.run_artifacts(self.run_id) if workspace is not None else [],
+                "backend": self.runtime.backend, "source_run_id": self.resume_run_id, "earlier_runs": self.earlier,
+                "pending_tool": self.pending_tool, "unconfirmed": self.unconfirmed})
+
+    def begin_task(self, title=None):
+        tasks = self.runtime.tasks
+        with self.lock:
+            if not self():
+                raise ValueError("cancelled")
+            if self.task_id is None and tasks is not None:
+                self.task_id = "character-" + self.run_id
+                tasks.create(self.task_id, "character", str(self.runtime.state_dir), (title or self.text)[:200], "workspace_write")
+                tasks.transition(self.task_id, "approved", result={"authority": "user_request_and_scope"})
+                tasks.transition(self.task_id, "running")
+                self.active["task_id"] = self.task_id
+                self.save_checkpoint()
+                self.emit("task_started", task_id=self.task_id)
+
+    def tool(self, name, args, tool_call_id=None, **_context):
+        self.active["answering"] = False
+        if not self():
+            return {"error": {"code": "run_cancelled"}}
+        if not self.knowledge.readable():
+            self.cancel.set()
+            return {"error": {"code": "context_changed"}}
+        source, args, error = self.offer.admit(name, args)
+        if error is not None:
+            return error
+        if name == ASK_TOOL['name']:
+            value = self._ask(source, args, tool_call_id)
+        else:
+            value = source.call(name, args, tool_call_id)
+        if source is self.knowledge:
+            self.knowledge.record_prompt_uses(self.run_id)
+            if self.journal is not None:
+                self.journal.context(self.knowledge.dependencies())
+        if not isinstance(value, dict) or not value.get("error") and not value.get("isError"):
+            self.save_checkpoint()
+        if not self():
+            return {"error": {"code": "run_cancelled", "effect_may_have_completed": True}}
+        return value
+
+    def _ask(self, source, args, tool_call_id):
+        """The checkpoint holds the question while the run waits for its answer."""
+        self.pending_tool = {'name': ASK_TOOL['name'], 'args': args, 'tool_call_id': tool_call_id or uuid.uuid4().hex}
+        self.save_checkpoint()
+        try:
+            return source.call(ASK_TOOL['name'], args, tool_call_id)
+        except Exception as error:
+            if isinstance(error, ValueError) and (getattr(error, 'code', None) or str(error)) == 'interaction_pending':
+                self.suspended = True
+                with self.lock:
+                    self.wait_for_user()
+            else:
+                self.pending_tool = None
+                self.save_checkpoint()
+            raise
+
+    def wait_for_user(self):
+        self.store.finish(self.run_id, 'waiting_user', task_id=self.task_id, dependencies=self.knowledge.dependencies())
+        if self.task_id and self.runtime.tasks.get(self.task_id)['state'] == 'running':
+            self.runtime.tasks.transition(self.task_id, 'waiting_user')
+
+    def verify(self, text, language):
+        """(the reply, naming what is missing; the result; the outcome) of a run whose model is done."""
+        workspace, ledger = self.runtime.workspace, self.runtime.tools.ledger
+        if self.scope_id and workspace.record_files(self.scope_id, self.run_id):
+            self.begin_task()
+        spawned = [job for source in self.offer.sources for job in source.spawned]
+        if spawned and not workspace.run_artifacts(self.run_id) and not ledger.effects(self.run_id):
+            self.emit('background_pending', task_id=self.task_id)
+            return text, {'background_jobs': spawned}, 'background_pending'
+        if self.task_id is None and (self.expected_outputs is None or self.runtime.tasks is None):
+            return text, None, 'answered'
+        if self.task_id is None:
+            self.begin_task()
+        missing = workspace.missing(self.run_id, self.expected_outputs, self.earlier) if self.expected_outputs is not None else []
+        effects = ledger.effects(self.run_id)
+        unsure = any(e['state'] != 'committed' and (e['tool'] != 'desktop_act' or
+                          (e['receipt'] or {}).get('effect') != 'unverifiable') for e in effects)
+        result = {"ok": not missing and not unsure, "run_id": self.run_id, "backend": self.runtime.backend,
+                  "artifacts": workspace.run_artifacts(self.run_id) if workspace is not None else [],
+                  "missing": missing, "effects": effects}
+        self.advance_plan({artifact['path']: 'completed' for artifact in result['artifacts']})
+        if missing:
+            names = [m['path'] + (f"「{m['section']}」" if m['section'] else '') for m in missing]
+            text = "\n\n".join(filter(None, (localized(MISSING, language).format(', '.join(names)), text)))
+        if unsure:
+            text = "\n\n".join(filter(None, (localized(UNCONFIRMED, language), text)))
+        outcome = "succeeded" if result["ok"] else "failed"
+        with self.lock:
+            if not self():
+                raise ValueError("cancelled")
+            self.runtime.tasks.transition(self.task_id, outcome, result=result)
+        return text, result, outcome
+
+
 class PersonalAgentRuntime:
     def __init__(self, state_dir, session_factory, workspace, *, run_store, tools, egress, tasks=None,
                  backend="", model="", event_sink=None, native_tools=(), native_handler=None, effort=None,
@@ -215,9 +469,6 @@ class PersonalAgentRuntime:
         self._warm = None
         self._closed = False
         self.conversation_id = self.store.conversation_id
-
-    def task_tool_definitions(self):
-        return [*self.workspace.tool_definitions(), TASK_TOOL, PREVIOUS_ARTIFACT_TOOL] if self.workspace is not None else []
 
     def busy(self):
         with self._lock:
@@ -350,12 +601,17 @@ class PersonalAgentRuntime:
         if seq is not None and self.event_sink:
             self.event_sink({"run_id": run_id, "seq": seq, "phase": kind, **metadata, "at": time.time()})
 
-    def run(self, *, run_id, text, system_prompt, history, character_id, generation, knowledge,
+    def offer(self, mode, knowledge, *sources):
+        """The tools of a run, in the order the model is given them."""
+        return Offer(mode, [knowledge, NativeTools(self.native_tools, self.native_handler, self.tools.ledger),
+                            TaskTools(self.workspace), *filter(None, sources)])
+
+    def run(self, *, run_id, text, system_prompt, history, character_id, generation, knowledge, offer,
             scope_id=None, context="", quoted="", directives="", unheard=None, before_input="", cancelled=None, is_current=lambda: True,
-            expected_outputs=None, resume_run_id=None, allow_actions=True, memory_session=None, orchestration_session=None,
-            question_session=None, product_guide_session=None, conversation_id=None, remember=True, mode=None,
-            setup_ms=None, on_first_token=None, on_tool=None, language=None, harness_tools=True, web_session=None):
-        """quoted: text of the user's window, a web page or a quote, sent whole each turn."""
+            expected_outputs=None, resume_run_id=None, allow_actions=True, journal=None, conversation_id=None, remember=True,
+            setup_ms=None, on_first_token=None, on_tool=None, language=None, harness_tools=True):
+        """offer: from offer(), with this knowledge; quoted: text of the user's window, a web page or a quote,
+        sent whole each turn; journal: the MemoryTurn that records what the model saw."""
         enqueued_at = time.monotonic()
         cancel = cancelled or threading.Event()
         answer = getattr(cancel, 'answer', None)
@@ -367,92 +623,23 @@ class PersonalAgentRuntime:
         active = {"run_id": run_id, "cancel": cancel, "reason": None, "generation": generation,
                   "conversation_id": conversation_id if conversation_id is not None else self.conversation_id,
                   "steers": [], "answering": False}
-        task_id, result, sdk_result = None, None, None
-        outcome = "answered"
-        said, dependencies = False, []
-        begun = False
-        previous = None
-        planned_outputs = None
-        asked = (expected_outputs or {}).get("artifacts", ())
-        earlier = ()  # the runs this one goes on from, oldest first
-        pending_tool = None
-        unconfirmed = []  # tools of earlier runs whose effect was never confirmed
-        checkpointed = False
-        suspended = False
-        original_goal = text
+        run = _Run(self, offer, knowledge, journal, run_id=run_id, text=text, scope_id=scope_id, cancel=cancel,
+                   is_current=is_current, remember=remember, allow_actions=allow_actions, expected_outputs=expected_outputs,
+                   resume_run_id=resume_run_id, on_tool=on_tool, active=active)
+        sdk_result = None
+        said = False
         actual_model = self.model
         effort = None
         context_window = None  # tokens, from the harness's ready event; None: not reported
         segments = {"memory_open_ms": 0}
         memory_state, memory_output = "failed", ""
-        item_seq = 0
-        items = {}
-        published = {}
-        restarted = set()
-        plan_revision, plan_seq = 0, None
-        plan_title, plan_outputs = '', {}
-
-        def publish_item(item, status):
-            if not self.event_sink:
-                return
-            offset, _ = published.get(item['item_id'], (0, None))
-            text = item['text'].decode('utf-8', errors='ignore')
-            frame = {key: item[key] for key in ('run_id', 'item_id', 'kind', 'phase', 'name', 'summary', 'parent_item_id')}
-            frame.update(conversation_id=active['conversation_id'], generation=active['generation'],
-                         item_seq=item['seq'], status=status, at=time.time())
-            if status == 'delta':
-                if item['kind'] in ('assistant_text', 'reasoning_summary'):
-                    if len(text) == offset:
-                        return
-                    frame['text_delta'] = text[offset:]
-                published[item['item_id']] = (len(text), time.monotonic())
-            self.event_sink(frame)
-
-        def publish_plan(title, steps, source):
-            nonlocal plan_revision, plan_seq, item_seq
-            steps = [{'text': step['text'][:200], 'status': step['status']} for step in steps[:32]]
-            status = 'completed' if steps and all(step['status'] == 'completed' for step in steps) else 'in_progress'
-            with self._lock:
-                plan_revision += 1
-                if plan_seq is None:
-                    item_seq += 1
-                    plan_seq = item_seq
-                if remember:
-                    self.store.item({'run_id': run_id, 'item_id': run_id + ':plan', 'seq': plan_seq,
-                        'kind': 'plan', 'status': status, 'summary': '\n'.join(step['text'] for step in steps), 'text': '',
-                        'steps': steps})
-                if self.event_sink:
-                    self.event_sink({'type': 'plan', 'run_id': run_id, 'conversation_id': active['conversation_id'],
-                        'revision': plan_revision, 'title': title, 'steps': steps, 'status': status, 'source': source, 'at': time.time()})
-
-        def advance_plan(statuses):
-            changed = {path: status for path, status in statuses.items() if path in plan_outputs and plan_outputs[path] != status}
-            if changed:
-                plan_outputs.update(changed)
-                publish_plan(plan_title, [{'text': path, 'status': status} for path, status in plan_outputs.items()], 'task_plan')
-
-        def current():
-            return not suspended and not self._closed and not cancel.is_set() and is_current()
-
-        def save_checkpoint():
-            nonlocal checkpointed
-            with self._lock:
-                if not begun or task_id is None and pending_tool is None and not checkpointed or not allow_actions or not current():
-                    return False
-                checkpointed = True
-                return self.store.checkpoint(run_id, task_id, {"task_id": task_id, "goal": original_goal,
-                    "scope_id": scope_id, "dependencies": knowledge.dependencies(),
-                    "expected_outputs": expected_outputs, "planned_outputs": planned_outputs,
-                    "artifacts": self.workspace.run_artifacts(run_id) if self.workspace is not None else [], "backend": self.backend,
-                    "source_run_id": resume_run_id, "earlier_runs": earlier, "pending_tool": pending_tool, "unconfirmed": unconfirmed})
-
         try:
             if not allow_actions and (expected_outputs is not None or resume_run_id is not None):
                 raise ValueError("read_only_run")
             if self.store.get(run_id) is not None:
                 return AgentReply(model=self.model, error="duplicate_run")
             if resume_run_id:
-                previous = self.store.load_checkpoint(run_id=resume_run_id)
+                previous = run.previous = self.store.load_checkpoint(run_id=resume_run_id)
                 if previous is None:
                     raise ValueError("checkpoint_missing")
                 old_run = self.store.get(resume_run_id)
@@ -462,11 +649,12 @@ class PersonalAgentRuntime:
                     raise ValueError("scope_changed")
                 if not knowledge.valid(previous.get("dependencies", [])):
                     raise ValueError("checkpoint_context_changed")
-                original_goal = previous["goal"]
-                earlier = (*previous.get("earlier_runs", ()), resume_run_id)
-                expected_outputs = expected_outputs or previous.get("expected_outputs")
-                planned_outputs = previous.get("planned_outputs")
-                plan_outputs = dict.fromkeys(planned_outputs or (), 'pending')
+                run.goal = previous["goal"]
+                run.earlier = (*previous.get("earlier_runs", ()), resume_run_id)
+                run.expected_outputs = expected_outputs or previous.get("expected_outputs")
+                run.planned_outputs = previous.get("planned_outputs")
+                run.plan_outputs = dict.fromkeys(run.planned_outputs or (), 'pending')
+            previous = run.previous
             with self._lock:
                 if self._closed or cancel.is_set() or not is_current():
                     return AgentReply(model=self.model, error="cancelled")
@@ -474,7 +662,7 @@ class PersonalAgentRuntime:
                 self._active = active
                 self.store.begin(run_id, active['conversation_id'], character_id, generation, scope_id,
                     delivery_eligible=remember and allow_actions)
-                begun = True
+                run.begun = True
             if scope_id:
                 self.workspace.validate_scope(scope_id)
                 if previous:
@@ -482,39 +670,26 @@ class PersonalAgentRuntime:
                     self.workspace.record_files(scope_id, resume_run_id)
                     previous["artifacts"] = self.workspace.run_artifacts(resume_run_id)
             with self._lock:
-                if not current():
+                if not run():
                     raise ValueError("cancelled")
-                if memory_session is not None:
+                if journal is not None:
                     at = time.monotonic()
-                    memory_session.open(current)
+                    journal.open(run)
                     segments["memory_open_ms"] = round((time.monotonic()-at)*1000)
-                    memory_session.context(knowledge.dependencies(), mode="injected")
-                if orchestration_session is not None:
-                    orchestration_session.open(current)
+                    journal.context(knowledge.dependencies(), mode="injected")
+                for source in offer.sources:
+                    if source is not journal:
+                        source.open(run)
                 if previous:
-                    unconfirmed = self.tools.ledger.acknowledge(resume_run_id)
+                    run.unconfirmed = self.tools.ledger.acknowledge(resume_run_id)
                     if old_run["state"] != "completed":
-                        unconfirmed = [*previous.get("unconfirmed", ()), *unconfirmed]
+                        run.unconfirmed = [*previous.get("unconfirmed", ()), *run.unconfirmed]
                 if previous and previous.get("task_id") and self.tasks:
                     self.tasks.resume_character(previous["task_id"])
-                    task_id = previous["task_id"]
-                    plan_title = self.tasks.get(task_id)['title']
-                    active["task_id"] = task_id
-                    save_checkpoint()
-            if question_session is not None:
-                question_session.open(current)
-            if product_guide_session is not None:
-                product_guide_session.open(current)
-            mode = mode or ("actions" if allow_actions else "read_only")
-            at = time.monotonic()
-            offer = offer_tools(mode, [*knowledge.tool_definitions(), *self.native_tools,
-                *self.task_tool_definitions(),
-                *(memory_session.tool_definitions() if memory_session is not None else []),
-                *(orchestration_session.tool_definitions() if orchestration_session is not None else []),
-                *(question_session.tool_definitions() if question_session is not None else []),
-                *(product_guide_session.tool_definitions() if product_guide_session is not None else []),
-                *(web_session.tool_definitions() if web_session is not None else [])])
-            segments["tools_offer_ms"] = round((time.monotonic()-at)*1000)
+                    run.task_id = previous["task_id"]
+                    run.plan_title = self.tasks.get(run.task_id)['title']
+                    active["task_id"] = run.task_id
+                    run.save_checkpoint()
             definitions = offer.definitions
             projection = digest(history)
             session_key = digest([character_id, definitions, harness_tools])
@@ -541,148 +716,18 @@ class PersonalAgentRuntime:
             self._system_prompts, self._session_scope = (started_prompt, system_prompt), scope_id
             self._session_runs.add(run_id)
 
-            def begin_task(title=None):
-                nonlocal task_id
-                with self._lock:
-                    if not current():
-                        raise ValueError("cancelled")
-                    if task_id is None and self.tasks is not None:
-                        task_id = "character-" + run_id
-                        self.tasks.create(task_id, "character", str(self.state_dir), (title or text)[:200], "workspace_write")
-                        self.tasks.transition(task_id, "approved", result={"authority": "user_request_and_scope"})
-                        self.tasks.transition(task_id, "running")
-                        active["task_id"] = task_id
-                        save_checkpoint()
-                        self._emit(run_id, "task_started", task_id=task_id)
-
-            def call(name, args, tool_call_id=None, **_context):
-                nonlocal expected_outputs, planned_outputs, pending_tool, suspended, plan_title, plan_outputs
-                active["answering"] = False
-                if not current():
-                    return {"error": {"code": "run_cancelled"}}
-                if not knowledge.readable():
-                    cancel.set()
-                    return {"error": {"code": "context_changed"}}
-                family = offer.families.get(name)
-                if family is None:
-                    return {"error": {"code": "tool_not_available"}}
-                if offer.refusal(name):
-                    return offer.refusal(name)
-                if family == 'interaction':
-                    _validate_arguments(args, ASK_TOOL['input_schema'])
-                    pending_tool = {'name': name, 'args': args, 'tool_call_id': tool_call_id or uuid.uuid4().hex}
-                    save_checkpoint()
-                    try:
-                        value = question_session.call(name, args, tool_call_id)
-                    except Exception as error:
-                        if isinstance(error, ValueError) and \
-                                (getattr(error, 'code', None) or str(error)) == 'interaction_pending':
-                            suspended = True
-                            with self._lock:
-                                self.store.finish(run_id, 'waiting_user', task_id=task_id, dependencies=knowledge.dependencies())
-                                if task_id and self.tasks.get(task_id)['state'] == 'running':
-                                    self.tasks.transition(task_id, 'waiting_user')
-                        else:
-                            pending_tool = None
-                            save_checkpoint()
-                        raise
-                elif family == "knowledge":
-                    value = knowledge.call(name, args)
-                    knowledge.record_prompt_uses(run_id)
-                    if memory_session is not None:
-                        memory_session.context(knowledge.dependencies())
-                elif family == "memory":
-                    value = memory_session.call(name, args, tool_call_id)
-                    if not value.get("error") and value.get("outcome") in ("corrected", "forgotten"):
-                        knowledge.own_memory_change(value["fact_id"])
-                    if not value.get('error') and value.get('outcome') in ('stored', 'unchanged', 'corrected'):
-                        knowledge.call('knowledge_read', {'source': 'memory', 'id': value['fact_id']})
-                        knowledge.record_prompt_uses(run_id)
-                        memory_session.context(knowledge.dependencies())
-                elif family == "orchestration":
-                    value = orchestration_session.call(name, args, tool_call_id)
-                elif family == "web":
-                    value = web_session.call(name, args)
-                elif family == "product_guide":
-                    value = product_guide_session.call(name, args, tool_call_id)
-                elif name == "artifact_read_previous":
-                    if not previous:
-                        return {"error": {"code": "checkpoint_artifact_unavailable"}}
-                    try:
-                        _validate_arguments(args, PREVIOUS_ARTIFACT_TOOL['input_schema'])
-                    except WorkspaceError:
-                        return {"error": {"code": "checkpoint_artifact_unavailable"}}
-                    value = self.workspace.read_artifact(resume_run_id, args["path"])
-                elif name == "task_plan":
-                    try:
-                        _validate_arguments(args, TASK_TOOL['input_schema'])
-                    except WorkspaceError:
-                        return {"error": {"code": "invalid_task_plan"}}
-                    if not scope_id and args["outputs"]:
-                        return NO_FOLDER
-                    planned_outputs = [_relative(path) for path in args["outputs"]]
-                    named = [{"path": path} for path in planned_outputs if Path(path).name.casefold() in text.casefold()]
-                    if named:
-                        expected_outputs = {"artifacts": list({_relative(a["path"]): a for a in (*named, *asked)}.values())}
-                    begin_task(args["title"])
-                    value = {"task_id": task_id, "outputs": planned_outputs, "status": "running"}
-                elif family == "workspace":
-                    if not scope_id:
-                        return NO_FOLDER
-                    if name == "artifact_write":
-                        begin_task()
-                    value = self.workspace.call(name, args, scope_id=scope_id, run_id=run_id, is_current=current,
-                                                previous_run_id=resume_run_id)
-                elif family in ("desktop", "embodied"):
-                    if name in EFFECT_TOOLS:
-                        begin_task()
-                        effect_id = run_id + ":" + (tool_call_id or str(uuid.uuid4()))
-                        with self._lock:
-                            if not current():
-                                raise ValueError("cancelled")
-                            effect = self.tools.ledger.effect(effect_id, run_id, name, digest(args))
-                        if effect.replay is not None:
-                            return effect.replay
-                        with effect:
-                            value = self.native_handler(name, args, run_id=run_id, is_current=current)
-                        receipt = {"effect": value.get("effect", "unknown"), "tool": name}
-                        error = value.get("error")
-                        if name == "desktop_task":
-                            receipt["code"] = value.get("code")
-                            if error:
-                                receipt["effect"] = "not_executed"
-                        elif value.get("dispatched") is False or isinstance(error, dict) and error.get("dispatched") is False:
-                            receipt["effect"] = "not_executed"
-                        settled = receipt["effect"] in ("confirmed", "not_executed") if name == "desktop_act" else \
-                            receipt["effect"] == "not_executed" or receipt["code"] == "completed"
-                        effect.settle("committed" if settled else "unknown", receipt)
-                    else:
-                        value = self.native_handler(name, args, run_id=run_id, is_current=current)
-                else:
-                    return {"error": {"code": "tool_not_available"}}
-                if not isinstance(value, dict) or not value.get("error") and not value.get("isError"):
-                    save_checkpoint()
-                if not current():
-                    return {"error": {"code": "run_cancelled", "effect_may_have_completed": True}}
-                if name == "task_plan":
-                    plan_title, plan_outputs = args['title'], dict.fromkeys(args['outputs'], 'pending')
-                    publish_plan(args['title'], [{'text': path, 'status': 'pending'} for path in args['outputs']], 'task_plan')
-                elif name == "artifact_write":
-                    advance_plan({args['path']: 'completed'})
-                return value
-
             if previous:
                 context += "\nTask checkpoint (it authorizes no replay of actions; read earlier outputs with artifact_read_previous and write revisions in this run): " + json.dumps({
-                    "goal": original_goal, "task_id": task_id, "previous_run_id": resume_run_id,
+                    "goal": run.goal, "task_id": run.task_id, "previous_run_id": resume_run_id,
                     "previous_artifacts": previous.get("artifacts", []),
-                    "planned_outputs": planned_outputs,
+                    "planned_outputs": run.planned_outputs,
                     "remaining_request": text}, ensure_ascii=False)
-                for tool in unconfirmed:
+                for tool in run.unconfirmed:
                     context += f"\nThe last step '{tool}' may already have been done: look at the screen before you repeat it."
-            self._emit(run_id, "running", backend=self.backend, model=self.model,
+            run.emit("running", backend=self.backend, model=self.model,
                        queue_ms=round((acquired_at-enqueued_at)*1000),
                        context_setup_ms=round((time.monotonic()-acquired_at)*1000),
-                       work_kind='background' if mode == 'background' else 'foreground', **segments, **(setup_ms or {}))
+                       work_kind='background' if offer.mode == 'background' else 'foreground', **segments, **(setup_ms or {}))
             blocks = _blocks(context)
             if session_reused and self.backend != "pi":
                 context = _unsent(context, self._last_blocks)
@@ -694,94 +739,33 @@ class PersonalAgentRuntime:
                 directives = "\n".join(filter(None, (ADDED_NOTE + added, directives)))
             prompt = _turn_prompt(text, before_input, context, directives)
             resume_options = {'ask_user_result': previous['pending_tool']} if previous and (previous.get('pending_tool') or {}).get('result') else {}
-            if memory_session is not None:
-                memory_session.assembled(prompt=prompt, system_prompt=started_prompt, history=history,
+            if journal is not None:
+                journal.assembled(prompt=prompt, system_prompt=started_prompt, history=history,
                                          tools=definitions, continuation=resume_options)
             requested_at = time.monotonic()
             events = _without_directives(self._session.stream(prompt, system_prompt=started_prompt, history=history,
-                                         cancelled=lambda: not current(), run_id=run_id, tool_handler=call, **resume_options))
+                                         cancelled=lambda: not run(), run_id=run_id, tool_handler=run.tool, **resume_options))
             knowledge.record_prompt_uses(run_id)
-            own_tools, native_open = {d['name'] for d in definitions}, set()
             for event in events:
-                if suspended: raise ValueError("interaction_pending")
-                if not current():
+                if run.suspended: raise ValueError("interaction_pending")
+                if not run():
                     break
                 if event.get('item_id'):
-                    item_seq += 1
-                    summary = event.get('summary')
-                    if summary is None and event.get('kind') == 'tool_call' and isinstance(event.get('args'), dict):
-                        summary = 'Input fields: ' + ', '.join(event['args'])
-                    if summary is None and event.get('kind') == 'tool_result':
-                        summary = 'Tool failed' if _tool_failed(event.get('result')) else 'Tool completed'
-                    if event['item_id'] not in items:
-                        items[event['item_id']] = {'item_id': event['item_id'], 'run_id': run_id, 'seq': item_seq,
-                            'kind': event.get('kind', 'other'), 'phase': None, 'name': None, 'summary': None,
-                            'parent_item_id': None, 'text': bytearray()}
-                    elif event.get('type') == 'item' and event['status'] == 'started' and items[event['item_id']]['text']:
-                        items[event['item_id']]['text'] = bytearray()
-                        published.pop(event['item_id'], None)
-                        restarted.add(event['item_id'])
-                    item = items[event['item_id']]
-                    item['status'] = event['status']
-                    for key in ('phase', 'name', 'parent_item_id'):
-                        if event.get(key) is not None:
-                            item[key] = event[key]
-                    if summary is not None:
-                        item['summary'] = self.egress.user_text(summary)[:200]
-                    native = event.get('type') == 'item' and item['kind'] == 'tool_call' and item['name'] not in own_tools
-                    if native and event['status'] == 'started' and item['item_id'] not in native_open:
-                        active["answering"] = False
-                        native_open.add(item['item_id'])
-                        self._emit(run_id, 'tool_started', tool=item['name'] or 'unknown', tool_call_id=item['item_id'])
-                    elif native and event['status'] == 'completed' and item['item_id'] in native_open:
-                        native_open.discard(item['item_id'])
-                        failed = not event['ok']
-                        self._emit(run_id, 'tool_finished', tool=item['name'] or 'unknown', tool_call_id=item['item_id'],
-                                   ok=not failed)
-                        if on_tool:
-                            on_tool('settled', item['name'] or 'unknown', item['item_id'], 'failed' if failed else 'completed',
-                                    'tool_failed' if failed else None)
-                    if on_tool and event['status'] in ('started', 'completed'):
-                        if item['kind'] == 'tool_call' and event['status'] == 'started':
-                            on_tool('started', item['name'], item['item_id'])
-                        elif item['kind'] == 'tool_result' and event['status'] == 'completed':
-                            owner_id = item['parent_item_id'] or item['item_id']
-                            name = item['name'] or items.get(owner_id, {}).get('name') or 'unknown'
-                            value = event.get('result')
-                            error = value.get('error') if isinstance(value, dict) else None
-                            code = error.get('code') if isinstance(error, dict) else error if isinstance(error, str) else None
-                            failed = _tool_failed(value) or event.get('ok') is False
-                            on_tool('settled', name, owner_id, 'failed' if failed else 'completed',
-                                    code or ('tool_failed' if failed else None))
-                    if event['status'] == 'delta' and item['kind'] in ('assistant_text', 'reasoning_summary') and len(item['text']) < 65536:
-                        item['text'].extend((event.get('text') or '').encode('utf-8')[:65536 - len(item['text'])])
-                    if remember and event['status'] in ('started', 'completed'):
-                        with self._lock:
-                            self.store.item({**item, 'text': item['text'].decode('utf-8', errors='ignore')})
-                    if event['status'] == 'completed':
-                        if len(item['text'].decode('utf-8', errors='ignore')) > published.get(item['item_id'], (0, None))[0]:
-                            publish_item(item, 'delta')
-                        publish_item(item, 'completed')
-                    elif event['status'] == 'started':
-                        publish_item(item, 'started')
-                    else:
-                        last = published.get(item['item_id'], (0, None))[1]
-                        if last is None or time.monotonic() - last >= 0.1:
-                            publish_item(item, 'delta')
+                    run.items.take(event)
                 kind = event.get("type")
                 if kind == "waiting_user":
                     raise ValueError("interaction_pending")
                 if kind == "network":
-                    self._emit(run_id, "reconnected" if event["ok"] else "reconnecting")
+                    run.emit("reconnected" if event["ok"] else "reconnecting")
                 elif kind == "plan":
-                    plan_outputs = {}
-                    publish_plan(event['title'], event['steps'], event['source'])
+                    run.plan_outputs = {}
+                    run.publish_plan(event['title'], event['steps'], event['source'])
                 elif kind == "ready":
                     actual_model = event.get('model') or actual_model
                     effort = event.get('effort') if isinstance(event.get('effort'), str) else effort
                     window = event.get('context_window')
                     context_window = window if isinstance(window, int) and window > 0 else context_window
-                    self._emit(run_id, "capabilities_checked", tool_inventory_verified=event.get("tool_inventory_verified") is True,
+                    run.emit("capabilities_checked", tool_inventory_verified=event.get("tool_inventory_verified") is True,
                                tool_count=len(event.get("tool_names", [])), revision=digest(event.get("tool_names", [])),
                                adapter_ready_ms=round((time.monotonic()-requested_at)*1000),
                                cli_version=event.get('cli_version'), sdk_version=event.get('sdk_version'),
@@ -793,19 +777,19 @@ class PersonalAgentRuntime:
                         first_at = time.monotonic()
                     if first and on_first_token is not None:
                         on_first_token()
-                    owner = items.get(event.get('item_id'), {})
+                    owner = run.items.rows.get(event.get('item_id'), {})
                     if owner.get('phase') == 'final' and not owner.get('parent_item_id'):
                         with self._lock:
                             active["answering"] = True
                     if answer is not None and owner.get('phase') in ('final', 'commentary') and not owner.get('parent_item_id') \
-                            and event.get('item_id') not in restarted:
+                            and event.get('item_id') not in run.items.restarted:
                         answer.delta(event.get('text') or '', event.get('item_id'), owner['phase'] == 'final')
                     if first:
-                        self._emit(run_id, "first_token", model_wait_ms=round((first_at - requested_at) * 1000),
+                        run.emit("first_token", model_wait_ms=round((first_at - requested_at) * 1000),
                                    elapsed_ms=round((first_at - enqueued_at) * 1000))
                 elif kind in ("tool_started", "tool_finished"):
                     # Neither arguments nor tool bodies enter the trace.
-                    self._emit(run_id, kind, tool=event.get("name", "unknown"), tool_call_id=event.get("tool_call_id"),
+                    run.emit(kind, tool=event.get("name", "unknown"), tool_call_id=event.get("tool_call_id"),
                                **({"ok": not _tool_failed(event.get("result"))} if kind == "tool_finished" else {}))
                 elif kind == "result":
                     sdk_result = event
@@ -814,47 +798,18 @@ class PersonalAgentRuntime:
                     sdk_result = event
                     raise ValueError(event.get("code", "adapter_error"))
             dependencies = knowledge.dependencies()
-            if not current() or not knowledge.readable(dependencies):
+            if not run() or not knowledge.readable(dependencies):
                 raise ValueError(active["reason"] or "cancelled")
             if sdk_result is None or not sdk_result.get("success"):
                 raise ValueError((sdk_result or {}).get("error") or "sdk_incomplete")
-            final_text = sdk_result['text']
-            if scope_id and self.workspace.record_files(scope_id, run_id):
-                begin_task()
-            background_only = bool(orchestration_session and orchestration_session.spawned) and \
-                not self.workspace.run_artifacts(run_id) and not self.tools.ledger.effects(run_id)
-            if background_only:
-                result = {'background_jobs': list(orchestration_session.spawned)}
-                outcome = 'background_pending'
-                self._emit(run_id, 'background_pending', task_id=task_id)
-            elif task_id is not None or expected_outputs is not None and self.tasks is not None:
-                if task_id is None:
-                    begin_task()
-                missing = self.workspace.missing(run_id, expected_outputs, earlier) if expected_outputs is not None else []
-                effects = self.tools.ledger.effects(run_id)
-                unsure = any(e['state'] != 'committed' and (e['tool'] != 'desktop_act' or
-                                  (e['receipt'] or {}).get('effect') != 'unverifiable') for e in effects)
-                result = {"ok": not missing and not unsure, "run_id": run_id, "backend": self.backend,
-                          "artifacts": self.workspace.run_artifacts(run_id) if self.workspace is not None else [],
-                          "missing": missing, "effects": effects}
-                advance_plan({artifact['path']: 'completed' for artifact in result['artifacts']})
-                outcome = "succeeded" if result["ok"] else "failed"
-                if missing:
-                    names = [m['path'] + (f"「{m['section']}」" if m['section'] else '') for m in missing]
-                    final_text = "\n\n".join(filter(None, (localized(MISSING, language).format(', '.join(names)), final_text)))
-                if unsure:
-                    final_text = "\n\n".join(filter(None, (localized(UNCONFIRMED, language), final_text)))
-                with self._lock:
-                    if not current():
-                        raise ValueError("cancelled")
-                    self.tasks.transition(task_id, outcome, result=result)
+            final_text, result, outcome = run.verify(sdk_result['text'], language)
             facts = {"trusted": [], "low_trust": []}
             ids = {d.get("id") for d in dependencies if d.get("source") == "memory"}
             for fact in knowledge.memory.visible(knowledge.character_id) if ids else ():
                 if fact["fact_id"] in ids or "memory:" + fact["fact_id"] in ids:
                     key = "trusted" if fact["source"] in ("asserted_by_user", "confirmed_by_user") else "low_trust"
                     facts[key].append(fact)
-            guide_actions = list(product_guide_session.guide_actions) if product_guide_session is not None else []
+            guide_actions = [action for source in offer.sources for action in source.guide_actions]
             stored_result = {**(result or {}), "guide_actions": guide_actions} if guide_actions else result
             context_tokens = sdk_result.get("context_tokens")
             if self._served is _UNREAD:
@@ -865,28 +820,25 @@ class PersonalAgentRuntime:
                 truncated = {"served_window": self._served, "context_tokens": context_tokens, "new": not self._truncation_told}
                 self._truncation_told = True
             with self._lock:
-                if not current(): raise ValueError(active["reason"] or "cancelled")
+                if not run(): raise ValueError(active["reason"] or "cancelled")
                 self._previous_knowledge = knowledge
                 self._previous_dependencies += [d for d in dependencies if d not in self._previous_dependencies]
                 self._last_projection = None
                 if self._served is not None and context_window is not None and self._served < context_window:
                     self._session_key = None  # Pi sums a conversation up in time only when it knows the real window
-                self.store.finish(run_id, "completed", task_id=task_id, sdk_session_id=sdk_result.get("session_id"),
+                self.store.finish(run_id, "completed", task_id=run.task_id, sdk_session_id=sdk_result.get("session_id"),
                                   dependencies=dependencies, result=stored_result)
-            save_checkpoint()
+            run.save_checkpoint()
             reasoning = (sdk_result.get("usage") or {}).get("reasoning_output_tokens")
-            self._emit(run_id, "completed", task_id=task_id, outcome=outcome,
-                       duration_ms=round((time.monotonic()-enqueued_at)*1000),
-                       **({"effort": effort} if effort is not None else {}),
-                       **({"reasoning_tokens": reasoning} if isinstance(reasoning, int) else {}))
+            run.emit("completed", task_id=run.task_id, outcome=outcome,
+                     duration_ms=round((time.monotonic()-enqueued_at)*1000),
+                     **({"effort": effort} if effort is not None else {}),
+                     **({"reasoning_tokens": reasoning} if isinstance(reasoning, int) else {}))
             memory_state, memory_output = "completed", final_text
-            final_item_id = next((item['item_id'] for item in reversed(list(items.values()))
-                if item['kind'] == 'assistant_text' and item['phase'] != 'commentary' and
-                item['text'].decode('utf-8', errors='ignore') == final_text), None)
             reply = AgentReply(final_text, sdk_result.get("model") or actual_model,
-                               sdk_result.get("usage") or {}, task_id=task_id, result=stored_result, facts=facts,
+                               sdk_result.get("usage") or {}, task_id=run.task_id, result=stored_result, facts=facts,
                                cost_usd=sdk_result.get("cost_usd"),
-                               final_item_id=final_item_id, context_tokens=context_tokens,
+                               final_item_id=run.items.final_id(final_text), context_tokens=context_tokens,
                                guide_actions=guide_actions, prompt_truncated=truncated)
             return reply
         except Exception as error:
@@ -898,14 +850,13 @@ class PersonalAgentRuntime:
                 active['interrupted']=active.get('interrupted') or getattr(cancel,'interrupted',False)
             if code == 'interaction_pending' and not cancelled_now:
                 memory_state = 'waiting_user'
-                if task_id and self.tasks.get(task_id)['state'] == 'running':
-                    self.tasks.transition(task_id, 'waiting_user')
-                self.store.finish(run_id, 'waiting_user', task_id=task_id, dependencies=knowledge.dependencies())
-                self._emit(run_id, 'waiting_user', task_id=task_id)
+                run.wait_for_user()
+                run.emit('waiting_user', task_id=run.task_id)
                 self._session_key = None
                 if self._session: self._session.interrupt()
-                reply = AgentReply(model=actual_model, task_id=task_id, result={'state': 'waiting_user'})
+                reply = AgentReply(model=actual_model, task_id=run.task_id, result={'state': 'waiting_user'})
                 return reply
+            task_id, begun = run.task_id, run.begun
             state = "interrupted" if cancelled_now and active.get('interrupted') else "cancelled" if cancelled_now else "failed"
             dependencies = knowledge.dependencies()
             from character_agent.harness.transport import classify_failure
@@ -923,7 +874,7 @@ class PersonalAgentRuntime:
                 if begun:
                     self.store.finish(run_id, state, task_id=task_id, dependencies=dependencies, result={"error": code, "failure": failure})
             if begun:
-                save_checkpoint()
+                run.save_checkpoint()
                 seq = self.store.event(run_id, state, {'task_id': task_id, 'error': code})
                 if seq is not None and self.event_sink:
                     self.event_sink({'run_id': run_id, 'seq': seq, 'phase': state,
@@ -937,15 +888,9 @@ class PersonalAgentRuntime:
             return reply
         finally:
             try:
-                with self._lock:
-                    for item in items.values():
-                        if item['status'] != 'completed':
-                            if remember:
-                                self.store.item({**item, 'text': item['text'].decode('utf-8', errors='ignore')})
-                            if len(item['text'].decode('utf-8', errors='ignore')) > published.get(item['item_id'], (0, None))[0]:
-                                publish_item(item, 'delta')
-                if memory_session is not None:
-                    memory_session.finish(memory_state, memory_output, actual_model, (sdk_result or {}).get("usage"))
+                run.items.close()
+                if journal is not None:
+                    journal.finish(memory_state, memory_output, actual_model, (sdk_result or {}).get("usage"))
             finally:
                 spent = None
                 with self._lock:
@@ -958,7 +903,7 @@ class PersonalAgentRuntime:
                     spent.close()
                 self._serial.release()
                 if answer is not None:
-                    answer.ended(reply, bool(memory_session is not None and memory_session.changed))
+                    answer.ended(reply, bool(journal is not None and journal.changed))
 
     def delivered(self, history):
         self._last_projection = digest(history)
