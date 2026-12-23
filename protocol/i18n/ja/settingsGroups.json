@@ -21,8 +21,8 @@
     "off": "デスクトップ共同作業を有効にして設定を適用してください。",
     "paused": "オペレーターを表示し、画面の観察を再開してください。",
     "ended": "セッションが終了しました。再開できます。",
-    "key": "協力専用の OpenAI API キーを確認してください。",
-    "needKey": "ここで協力専用の OpenAI API キーを保存してください。",
+    "key": "協力専用の OpenAI API Keyを確認してください。",
+    "needKey": "ここで協力専用の OpenAI API Keyを保存してください。",
     "keyName": "リアルタイムデスクトップ共同作業",
     "keyDesc": "サブスクリプションとは別の協力専用キーです。",
     "keyTip": "OpenAI 公式のリアルタイム API を使用し、別途従量課金されます。キーはこのコンピューターに暗号化して保存されます。変更または削除すると協力が終了します。",
@@ -527,7 +527,7 @@
       "wait": "前のステップ待ち"
     },
     "aiOff": "AI 会話がオフです",
-    "noKey": "{{provider}} の API キーが未入力です",
+    "noKey": "{{provider}} の API Keyが未入力です",
     "noCatalogProvider": "Pi カタログのプロバイダーが未選択です",
     "chatgptOff": "ChatGPT アカウントが未接続です",
     "fillKey": "入力する",
@@ -1087,7 +1087,7 @@
     "fetchVia": "ページ閲覧：{{via}}",
     "readFailed": "読み込み失敗：{{error}}",
     "url": "サービスのアドレス",
-    "key": "API キー",
+    "key": "API Key",
     "pasteKey": "キーを貼り付け"
   },
   "micDevice": {

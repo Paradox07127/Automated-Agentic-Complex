@@ -73,7 +73,7 @@
       "provider_overloaded": "Model service busy",
       "provider_error": "Model service error",
       "auth_expired": "Sign-in expired",
-      "credentials_rejected": "API key rejected",
+      "credentials_rejected": "API Key rejected",
       "quota_exhausted": "Model quota used up",
       "access_denied": "Account can’t use this model",
       "context_too_long": "Content exceeds the model’s limit",

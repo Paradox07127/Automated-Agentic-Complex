@@ -377,7 +377,7 @@
       "path": "File path: {{path}}",
       "header": "Dropped in by the user:"
     },
-    "noModel": "Go to Settings › AI Engine to sign in or enter a model API key",
+    "noModel": "Go to Settings › AI Engine to sign in or enter a model API Key",
     "notSentKept": "Nothing was sent; your text is kept in the box",
     "noModelTitle": "No Model Set Up",
     "runtimeUnreadTitle": "Couldn't Check the Model",

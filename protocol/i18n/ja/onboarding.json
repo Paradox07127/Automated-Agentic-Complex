@@ -93,15 +93,15 @@
   },
   "chat": {
     "modelId": "モデル ID",
-    "keyTooShort": "API キーが短すぎるため保存されませんでした",
-    "keySaved": "API キーを保存しました",
-    "keyFailed": "API キーを保存できませんでした：{{reason}}",
+    "keyTooShort": "API Keyが短すぎるため保存されませんでした",
+    "keySaved": "API Keyを保存しました",
+    "keyFailed": "API Keyを保存できませんでした：{{reason}}",
     "keyStoredWin": "暗号化してこの PC にのみ保存され（現在の Windows ユーザーのみ復号可）、再表示されません",
     "keyStoredMac": "この Mac のキーチェーンにのみ保存され、再表示されません",
     "keyNotSaved": "未保存",
     "replace": "変更",
     "newKey": "変更するには新しいキーを入力",
-    "pasteKey": "API キーを貼り付け",
+    "pasteKey": "API Keyを貼り付け",
     "accountUnread": "アカウント設定を読み込めませんでした",
     "accountReading": "アカウント設定を読み込み中",
     "readOnly": "{{notice}}。アカウント設定は一時的に読み取り専用です",
@@ -118,7 +118,7 @@
     "modelsFailed": "モデル一覧を取得できませんでした。モデル ID を直接入力できます：{{reason}}"
   },
   "blocker": {
-    "missing_key": "API キー未入力またはアカウント未ログイン",
+    "missing_key": "API Key未入力またはアカウント未ログイン",
     "missing_model": "モデル未選択",
     "test_failed": "接続テストに失敗しました"
   },
@@ -136,7 +136,7 @@
   },
   "test": {
     "ok": "接続済み │ 所要時間 {{seconds}} 秒",
-    "noResponse": "接続失敗：モデルから返答がありません。ネットワーク、API キー、モデル名を確認してから再試行してください",
+    "noResponse": "接続失敗：モデルから返答がありません。ネットワーク、API Key、モデル名を確認してから再試行してください",
     "failed": "接続失敗：{{reason}}"
   },
   "voice": {

@@ -3,8 +3,8 @@ import i18next from '../../i18n';
 
 const among = <T extends string>(ids: readonly T[], id: string): id is T => (ids as readonly string[]).includes(id);
 
-/** Turn end states worth a word at the reply's end (history.py STATES). */
-const TURN_STATE = ['cancelled', 'interrupted', 'failed'] as const;
+/** Turn end states worth a word at the reply's end: history.py STATES, and turnsToMessages' `removed`. */
+const TURN_STATE = ['cancelled', 'interrupted', 'failed', 'removed'] as const;
 export const turnState = (state: string): string | undefined => (among(TURN_STATE, state) ? i18next.t(`chat:turn.state.${state}`) : undefined);
 
 /** Turn sources other than typed text (history.py SOURCES). */

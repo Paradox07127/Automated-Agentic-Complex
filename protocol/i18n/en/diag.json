@@ -150,7 +150,7 @@
     "noReason": "The background service gave no reason",
     "other": "Reason unknown. Use Copy Diagnostics at the top of this page",
     "reason": {
-      "missing_api_key": "No API key set",
+      "missing_api_key": "No API Key set",
       "sign_in_required": "Not signed in to ChatGPT",
       "plan_usage_not_enabled": "Subscription usage not allowed",
       "secret_store_unavailable": "Can’t access the system credential store",
@@ -178,7 +178,7 @@
       "pi_provider_model_required": "No service provider and model entered",
       "character_context_unavailable": "Operator profile not ready",
       "unsupported_openai_endpoint": "This interface address isn’t supported",
-      "missing_provider_api_key": "No API key set",
+      "missing_provider_api_key": "No API Key set",
       "local_no_auth_requires_compatible": "Keyless connections work only with local compatible services",
       "unauthenticated_provider_requires_loopback": "Keyless connections work only with local loopback addresses",
       "native_login_requires_native_provider": "Local sign-in works only with local tool services",
@@ -189,7 +189,7 @@
       "start_failed": "The voice module failed to start",
       "breeze_model_absent": "No Breeze voice model yet",
       "llm_service_off": "No address is set for the Self-Hosted Model API (Compatible API)",
-      "http_401": "The speech service rejected the key; check the API key",
+      "http_401": "The speech service rejected the key; check the API Key",
       "http_503": "The speech service is temporarily unavailable; try again later",
       "connection_lost": "The connection to the speech service dropped; the next line tries again on its own"
     },

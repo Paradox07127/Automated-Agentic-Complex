@@ -8,7 +8,7 @@
     "chat": {
       "1": "Type here and press Return to send; hold {key:hk_ptt} for voice input, or press {key:hk_quick} on desktop for Quick Input.",
       "2": "Topics on the left are saved per Operator. Drag files into the input box or onto the desktop Operator to ask about them directly.",
-      "3": "No model is configured yet: click 「Set Up」 to sign in or enter an API key under Settings › AI Engine."
+      "3": "No model is configured yet: click 「Set Up」 to sign in or enter an API Key under Settings › AI Engine."
     },
     "character": {
       "1": "Appearance, motions, voice, persona, and Dance are all here—use the right vertical rail to switch sections.",
@@ -54,7 +54,7 @@
     "teach-kernel": {
       "title": "Connect an External AI Engine",
       "1": "Open 「Change AI Engine」 here to switch to the Claude Code, Codex, or other compatible agent installed and signed in on this computer.",
-      "2": "After you save and the background service restarts, I will run on the external AI engine you picked, with no separate API key needed."
+      "2": "After you save and the background service restarts, I will run on the external AI engine you picked, with no separate API Key needed."
     },
     "teach-dance": {
       "title": "Dance & Motion Import",

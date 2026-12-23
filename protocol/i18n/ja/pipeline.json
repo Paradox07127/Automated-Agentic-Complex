@@ -73,7 +73,7 @@
       "provider_overloaded": "モデルサービスが混雑中",
       "provider_error": "モデルサービスのエラー",
       "auth_expired": "ログインの期限切れ",
-      "credentials_rejected": "API キーが拒否されました",
+      "credentials_rejected": "API Keyが拒否されました",
       "quota_exhausted": "モデルの利用枠を使い切りました",
       "access_denied": "このアカウントではモデルを使えません",
       "context_too_long": "内容がモデルの上限を超えています",

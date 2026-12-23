@@ -478,7 +478,7 @@
     "disabled": "Enable Live Desktop Collaboration on the Features page first.",
     "paused": "Screen reading is paused. Show the Operator and exit meeting mode or resume reading first.",
     "grants": "Couldn’t confirm screen access, so private fields can’t be checked and collaboration didn’t start. Try again shortly; on macOS, also allow screen recording and accessibility in system settings.",
-    "key": "Check the separate API key for live collaboration in Settings.",
+    "key": "Check the separate API Key for live collaboration in Settings.",
     "connection": "Could not connect. Check your network and collaboration settings.",
     "limit": "Check your API usage and balance, then try again.",
     "denied": "Your account cannot use this model. Pick another one in Settings.",

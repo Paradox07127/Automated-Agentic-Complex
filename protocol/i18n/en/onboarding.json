@@ -93,15 +93,15 @@
   },
   "chat": {
     "modelId": "Model ID",
-    "keyTooShort": "API key is too short and was not saved",
-    "keySaved": "API key saved",
-    "keyFailed": "Could not save API key: {{reason}}",
+    "keyTooShort": "API Key is too short and was not saved",
+    "keySaved": "API Key saved",
+    "keyFailed": "Could not save API Key: {{reason}}",
     "keyStoredWin": "Encrypted and stored only on this PC for your Windows account, and never shown again",
     "keyStoredMac": "Stored only in your system Keychain and never shown again",
     "keyNotSaved": "Not saved yet",
     "replace": "Replace",
     "newKey": "Enter a new key to replace it",
-    "pasteKey": "Paste API key",
+    "pasteKey": "Paste API Key",
     "accountUnread": "Couldn’t read the account settings",
     "accountReading": "Reading the account settings",
     "readOnly": "{{notice}}; account settings are read-only for now",
@@ -118,7 +118,7 @@
     "modelsFailed": "Could not load the model list; enter a model ID manually: {{reason}}"
   },
   "blocker": {
-    "missing_key": "API key not entered or account not signed in",
+    "missing_key": "API Key not entered or account not signed in",
     "missing_model": "No model selected",
     "test_failed": "Connection test failed"
   },
@@ -136,7 +136,7 @@
   },
   "test": {
     "ok": "Connected │ took {{seconds}} s",
-    "noResponse": "Connection failed: the model gave no reply. Check your network, API key and model name, then try again",
+    "noResponse": "Connection failed: the model gave no reply. Check your network, API Key and model name, then try again",
     "failed": "Connection failed: {{reason}}"
   },
   "voice": {

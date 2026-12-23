@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fromCodingReview, fromInteraction, fromLedgerTask, fromRun, fromRuntimePublic, fromSession, fromTaskRow, fromToolItem, indexActiveRuns, isCodingReview, mergeTasks, runFailure, turnsToMessages } from '../../src/domain/adapt';
+import { turnState } from '../../src/pages/chat/stream';
 import type { WireRunItem, WireSession, WireTaskRow } from '../../src/domain/wire';
 import i18n from '../../src/i18n';
 import { at, NOW, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTIONS, WIRE_ITEMS, WIRE_LEDGER, WIRE_RUNTIME, WIRE_SESSIONS, WIRE_TASK_ROWS, WIRE_TASK_RUNS } from '../../src/mock/fixtures';
@@ -15,6 +16,18 @@ const row = (id: string): WireTaskRow => one(WIRE_TASK_ROWS, (r) => r.canonical_
 const ledgerOf = (r: WireTaskRow) => WIRE_LEDGER.find((l) => l.task_id === r.task_id);
 const runOf = (r: WireTaskRow) => WIRE_TASK_RUNS.find((x) => x.run_id === r.run_id);
 const tasks = () => mergeTasks(WIRE_TASK_ROWS.map((r) => fromTaskRow(r, ledgerOf(r), runOf(r))), WIRE_LEDGER.map(fromLedgerTask), WIRE_SESSIONS.map(fromSession));
+
+it('turnsToMessages: a turn whose words went with a deleted memory says so; one stopped before a word stays cancelled', () => {
+  const cancelled = { ...WIRE_TURNS[0]!, source: 'text', state: 'cancelled', reply: '', raw_reply: null };
+  const label = (turn: typeof cancelled) => {
+    const reply = turnsToMessages([turn]).find((m) => m.kind === 'ai')!;
+    return turnState(reply.state!);
+  };
+  expect(label({ ...cancelled, user_text: '' })).toBe('用到的记忆已删除，这轮对话的文字也一并移除');
+  expect(label({ ...cancelled, user_text: '你好' })).toBe('已取消');
+  // A line of her own never had words of his.
+  expect(label({ ...cancelled, source: 'proactive', user_text: '' })).toBe('已取消');
+});
 
 it('turnsToMessages: a stored reply keeps its buttons, and one without them has no such field', () => {
   const guide_actions = [{ kind: 'start_tour' as const, label: '跟着配置', tour_id: 'teach-model' }];

@@ -65,9 +65,9 @@
     "placeholder": "Message",
     "waitOperator": "You can send once the Operator finishes",
     "noModel": "No Model Available",
-    "noModelReason": "Sign in to Claude Code / Codex in Settings › AI Engine, or set an API key for Pi",
-    "noModelPiKey": "Pi, the built-in engine in use, has no API key for {{provider}}, so it can’t reply. Select Set Up to enter the key",
-    "noModelPiKeyOr": "Pi, the built-in engine in use, has no API key for {{provider}}, so it can’t reply. Select Set Up to enter the key, or switch back to {{name}}, which is signed in, in Settings › AI Engine › Change AI Engine",
+    "noModelReason": "Sign in to Claude Code / Codex in Settings › AI Engine, or set an API Key for Pi",
+    "noModelPiKey": "Pi, the built-in engine in use, has no API Key for {{provider}}, so it can’t reply. Select Set Up to enter the key",
+    "noModelPiKeyOr": "Pi, the built-in engine in use, has no API Key for {{provider}}, so it can’t reply. Select Set Up to enter the key, or switch back to {{name}}, which is signed in, in Settings › AI Engine › Change AI Engine",
     "setUp": "Set Up"
   },
   "send": {
@@ -142,7 +142,8 @@
     "state": {
       "cancelled": "Canceled",
       "interrupted": "Interrupted",
-      "failed": "Failed"
+      "failed": "Failed",
+      "removed": "The memory this exchange used was deleted, so its text was removed too"
     },
     "source": {
       "voice": "Voice",

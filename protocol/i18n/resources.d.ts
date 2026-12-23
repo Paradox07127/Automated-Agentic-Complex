@@ -1948,7 +1948,8 @@ export interface Resources {
       "state": {
         "cancelled": "已取消",
         "interrupted": "已中断",
-        "failed": "失败"
+        "failed": "失败",
+        "removed": "用到的记忆已删除，这轮对话的文字也一并移除"
       },
       "source": {
         "voice": "语音",

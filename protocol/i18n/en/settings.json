@@ -114,10 +114,10 @@
       "invalid_output_budget": "Reply length must be between 128 and 32768",
       "invalid_pattern": "The title rule isn’t a valid regular expression",
       "invalid_payload": "The content is not valid",
-      "credentials_rejected": "The service rejected the current credentials; sign in again or update the API key",
+      "credentials_rejected": "The service rejected the current credentials; sign in again or update the API Key",
       "model_access_denied": "No access to this model",
       "provider_unreachable": "Can’t reach the model service",
-      "provider_request_failed": "The model service returned an error. Try again later; if it keeps failing, check the chosen model and API key",
+      "provider_request_failed": "The model service returned an error. Try again later; if it keeps failing, check the chosen model and API Key",
       "sign_in_pending": "A sign-in is already in progress",
       "hook_file_unavailable": "The background service hasn’t found this tool’s config file yet",
       "hook_settings_unreadable_or_changed": "Another program is changing the config",
@@ -313,7 +313,7 @@
     "applied_other": "Applied {{count}} changes",
     "restartFailed": "Couldn’t restart the background service: the desktop app isn’t responding",
     "restarting": "The background service is restarting; changes take effect when it’s done",
-    "keyCleared": "The model service URL changed and the API key saved for the old one was cleared. Enter the key again in the API Key row.",
+    "keyCleared": "The model service URL changed and the API Key saved for the old one was cleared. Enter the key again in the API Key row.",
     "defaults": "Default settings"
   },
   "services": {
@@ -333,7 +333,7 @@
       "unknown_service": "The app doesn’t recognize this service"
     },
     "tokenCleared": "The Lip Sync Interface URL changed and its old token was cleared. Save the token again in Features › Voice.",
-    "tokenRemoved": "Removed the {{name}} address; its saved token or API key was cleared too.",
+    "tokenRemoved": "Removed the {{name}} address; its saved token or API Key was cleared too.",
     "notSaved": "Couldn’t save {{name}}: {{why}}",
     "noReply": "The app isn’t responding"
   },
@@ -508,7 +508,7 @@
     "erase": {
       "recent": "Deletes screen observations from the last 15 minutes, hour or today, with their activity summaries, derived memories and the daily and weekly reports that used them; can’t be undone",
       "act": "Deletes every screen observation, the action timeline, activity summaries, derived memories, all daily and weekly reports and chat turn steps; can’t be undone. Left alone, screenshots are kept 2 hours, observed text 24 hours and work segments 30 days",
-      "all": "Deletes memories, chats, tasks, activity records, chat turn steps and logs, keeping settings and API keys; can’t be undone"
+      "all": "Deletes memories, chats, tasks, activity records, chat turn steps and logs, keeping settings and API Keys; can’t be undone"
     }
   },
   "scope": {
@@ -863,15 +863,15 @@
   },
   "runtimeError": {
     "native_login_required": "This AI engine isn’t signed in",
-    "missing_api_key": "No API key saved for this service",
-    "credentials_rejected": "The service rejected the current credentials; sign in again or update the API key",
+    "missing_api_key": "No API Key saved for this service",
+    "credentials_rejected": "The service rejected the current credentials; sign in again or update the API Key",
     "subscription_sharing_usage_limit_exceeded": "The shared subscription quota is used up",
     "subscription_sharing_usage_unavailable": "The shared subscription quota is unavailable for now",
     "sign_in_required": "Sign in to ChatGPT first",
     "plan_usage_not_enabled": "ChatGPT hasn’t allowed subscription usage yet",
     "runtime_protocol_unavailable": "The AI engine’s entry is unavailable; go to Settings › AI Engine and click “Check Again”",
     "codex_model_catalog_unavailable": "Can’t read the AI engine’s model list; go to Settings › AI Engine and click “Check Again”",
-    "provider_profile_requires_api_key": "The selected model service needs an API key",
+    "provider_profile_requires_api_key": "The selected model service needs an API Key",
     "local_runtime_missing": "No executable found on this computer",
     "bundled_runtime_missing": "This AI engine isn’t bundled with the app",
     "runtime_missing": "Not installed",
@@ -894,11 +894,11 @@
     "unknown_auth_method": "This ACP agent doesn’t offer this sign-in method; click “Check Again” and try again",
     "local_node_missing": "No Node executable found on this computer",
     "pi_provider_model_required": "Pi needs both a service provider and a model",
-    "pi_connection_missing": "Pi has no usable connection: set a service provider, or set up a ChatGPT subscription or API key in Settings › AI Engine",
+    "pi_connection_missing": "Pi has no usable connection: set a service provider, or set up a ChatGPT subscription or API Key in Settings › AI Engine",
     "acp_agent_missing": "No ACP agent selected, or the selected agent no longer works",
     "acp_auth_required": "This ACP agent isn’t signed in",
-    "missing_anthropic_api_key": "No Anthropic API key saved",
-    "missing_provider_api_key": "No API key saved for this service",
+    "missing_anthropic_api_key": "No Anthropic API Key saved",
+    "missing_provider_api_key": "No API Key saved for this service",
     "unsupported_anthropic_endpoint": "API credentials only work with Anthropic’s official URL",
     "unsupported_openai_endpoint": "API credentials only work with OpenAI’s official URL",
     "secret_store_unavailable": "Can’t access the system credential store",
@@ -909,7 +909,7 @@
     "unauthenticated_provider_requires_loopback": "A connection without a key only works with a local loopback address",
     "native_login_requires_native_provider": "A compatible API can’t reuse the local CLI sign-in",
     "select_model": "No model selected",
-    "credentials_missing": "No API key set up for this connection",
+    "credentials_missing": "No API Key set up for this connection",
     "pi_model_unavailable": "Pi can’t find the selected model",
     "pi_runtime_unavailable": "Pi failed to start; check again",
     "sdk_startup_timeout": "The AI engine took too long to start; check again",
