@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { del, post, put } from '../../src/bridge/agentd';
 import { createQueryClient } from '../../src/data/queryClient';
 import { toast } from '../../src/shell/toast';
+import { FACTS_KEY, type MemoryView } from '../../src/data/memory';
 import { useActions, type ObserveActions } from '../../src/pages/observe/useActions';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
@@ -64,6 +65,16 @@ describe('observe actions', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith('已删除片段'));
     await waitFor(() => expect(qc.getQueryData(['overview', 'snapshot'])).toBeUndefined());
     expect(qc.getQueryData(['today', 'l1', '2026-11-20'])).toBeUndefined();
+  });
+
+  it('says before a deletion that the memories made from the episode go too, also while they load', () => {
+    const qc = createQueryClient();
+    const actions = mount(qc);
+    act(() => actions().deleteEpisode(EPISODE, 0, () => {}));
+    expect(screen.getByText('该片段的摘要将被删除，相关记忆亦将删除。')).toBeTruthy();
+    act(() => qc.setQueryData<MemoryView>(FACTS_KEY, { recording: true, facts: [], counts: { asserted_by_user: 0, confirmed_by_user: 0, observed_context: 0, inferred_hypothesis: 0 } }));
+    act(() => actions().deleteEpisode(EPISODE, 2, () => {}));
+    expect(screen.getByText('该片段的摘要将被删除，由其生成的 2 条记忆亦将一并删除。')).toBeTruthy();
   });
 
   it('names what it cleared and what it could not when only some kinds clear', async () => {
