@@ -135,10 +135,9 @@
   text-overflow: ellipsis;
 }
 
-/* pre keeps the spaces round │, which a flex item would drop at its edges. */
 .charDoingSep {
   flex: none;
-  white-space: pre;
+  margin: 0 0.3em;
 }
 
 /* Holds the last line only to name it for the card's description; it takes no box. */

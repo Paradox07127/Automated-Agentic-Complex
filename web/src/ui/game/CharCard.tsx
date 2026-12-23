@@ -52,7 +52,7 @@ export function CharCard({ box, name, en, head, doing, meta, compact, onClick }:
                     <span key={i} className={styles.charDoingPart}>{part}</span>
                   ) : (
                     <span key={i} className={styles.charDoingMore}>
-                      <span className={styles.charDoingSep}>{DOING_SEP}</span>
+                      <span className={styles.charDoingSep}>{DOING_SEP.trim()}</span>
                       <span className={styles.charDoingPart}>{part}</span>
                     </span>
                   ),

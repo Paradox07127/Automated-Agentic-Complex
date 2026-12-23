@@ -225,7 +225,7 @@ describe('CharCard', () => {
 
   it('keeps each │ in one box with the part after it, so a part with no room goes as a whole and the first is never cut for it', () => {
     render(<CharCard box={{ width: 300, height: 100 }} name="陈千语" doing="App: Terminal │ Writing code" onClick={() => {}} />);
-    expect(screen.getByText('│').parentElement?.textContent?.trim()).toBe('│ Writing code');
+    expect(screen.getByText('│').parentElement?.textContent).toBe('│Writing code');
   });
 
   it('without head art the portrait shows her name’s first letter, not an empty grey square', () => {
