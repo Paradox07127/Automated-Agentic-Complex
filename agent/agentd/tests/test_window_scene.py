@@ -247,6 +247,20 @@ class PlayTest(WindowSceneCase):
         self.assertEqual(self.post(0.28, scene([w]))["pose"]["peek"], 0.5)
         self.assertTrue(self.post(0.5, scene([w], her="dragging"))["drag_gesture"])
 
+    def test_her_peek_turns_out_and_back_but_each_turn_traces_once_while_she_stays(self):
+        w, traced = upper(200), []
+        self.sp.trace_window = lambda attrs: traced.append(attrs["why"])
+        self.walk_in([w], 0.0, 200, 1)
+        self.assertEqual(traced[-1:], ["behind"])
+        traced.clear()
+        whys = [self.post(n * 0.1, scene([w]))["why"] for n in range(1, 601)]
+        self.assertGreaterEqual(sum(a != b for a, b in zip(whys, whys[1:])), 10, "she leans out and back the whole minute")
+        self.assertEqual(traced, ["peek"])
+        self.post(60.1, scene([]))
+        self.walk_in([w], 61.0, 200, 1)
+        self.post(61.5, scene([w]))
+        self.assertEqual(traced, ["peek", "rest", "behind", "peek"], "leaving and coming back are traced as they happen")
+
     def test_depth_follows_identity(self):
         body = {"x": -900, "y": 100, "w": 90, "h": 220}
         edges = [{"side": "right", "segments": [[50, 450]]}]

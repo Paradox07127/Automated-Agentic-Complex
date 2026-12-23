@@ -510,6 +510,26 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(worklog._frames(self.o,since),[])
         self.assertEqual(self.hooks(3,time.time()),[None]*3)
 
+    def test_the_worklog_judges_its_hook_frames_by_one_consent_read_unless_consent_changes_while_it_does(self):
+        self.ready();since=time.time()-3600;hooks=self.hooks(100,time.time())
+        worklog=WorkLogService.__new__(WorkLogService)
+        consent,allowed,reads=self.server.consent,self.o.allowed,[]
+        snapshot=consent.snapshot
+        with patch.object(consent,'snapshot',lambda:(reads.append(1),snapshot())[1]):
+            self.assertEqual([f['id'] for f in worklog._frames(self.o,since)],hooks)
+        self.assertLessEqual(len(reads),4)
+
+        def revoking(requires=()):  # the switch goes off once the first frame is judged
+            answer=allowed(requires)
+            if self.server.share_agent_sessions:
+                self.server.share_agent_sessions=False;self.server.sync_privacy()
+            return answer
+        with patch.object(self.o,'allowed',revoking):
+            self.assertEqual(worklog._frames(self.o,since),[])
+        self.server.share_agent_sessions=True;self.server.sync_privacy()
+        later=self.hooks(3,time.time())
+        self.assertEqual([f['id'] for f in worklog._frames(self.o,since)],later)
+
     def test_a_background_screenshot_is_kept_only_while_background_screenshots_is_on(self):
         self.ready();png=b'\x89PNG\r\n\x1a\n'+b'\x00\x00\x00\rIHDR'+(640).to_bytes(4,'big')+(480).to_bytes(4,'big')+b'fake-test-pixels'
         ingest=lambda:self.o.ingest_image(7,'request-one',png,{'app':'Canvas'},consent='background_screenshots')

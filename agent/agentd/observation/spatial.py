@@ -356,7 +356,7 @@ class Spatial:
                     "bust": switches.get("bust_framing", False), "reduce_motion": switches.get("reduce_motion", False), "push": switches.get("window_push", False)}
 
     def trace_window(self, attrs):
-        """window.decided: what window_scene decided, at each change of its why."""
+        """window.decided: what window_scene decided, at each change of its why but her peek's repeated turns."""
         with self._lock:
             if self._began:
                 self.lane.write("window.decided", self.trace_id(), None, attrs)
@@ -1645,6 +1645,13 @@ class Spatial:
             for queued in [q for q in list(self._intents) if q[1]["kind"] == "intent" and q[0] <= at]:
                 self._intents.remove(queued)
             self._intents.insert(sum(q[0] <= at for q in list(self._intents)), (at, item))
+        if self._blocked("body_locked:give_way") or self._seen is not None and not self._seated and self.gives_way(self._seen):
+            # As while she hides, only the newest of each kind waits out her give-way (_due); removed in place, as
+            # motion_intent appends without the lock.
+            queued = list(self._intents)
+            newest = {q[1]["kind"]: q for q in queued}
+            for old in [q for q in queued if newest[q[1]["kind"]] is not q]:
+                self._intents.remove(old)
         # A new chooser's or a shown one's frames start here, as after the wall clock stepped back.
         if self._motion_at is None or now < self._motion_at:
             self._motion_at = now

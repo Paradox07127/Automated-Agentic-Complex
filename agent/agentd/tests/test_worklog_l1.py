@@ -23,6 +23,7 @@ class Observations:
     """The part of ObservationService the work log reads: hook frames of the store that pass consent."""
     def __init__(self, db, lock):
         self.db, self.lock, self.character = db, lock, "aster"
+        self.server = NS(consent=NS(snapshot=lambda: ({}, 0)), attention=None)  # the frames' epoch, 0
         self.hidden = set()
         self.count = 0
 
@@ -174,9 +175,12 @@ class WorkLogL1Test(unittest.TestCase):
                 self.assertEqual([(r["state"], r["attempts"]) for r in self.rows()], [("pending", 0)])
         # Refused by the cap, the purpose is not asked again on the next ticks of that hour.
         self.service.client = Client([summary()])
+        reads, get = [], self.obs.get
+        self.obs.get = lambda ident: (reads.append(ident), get(ident))[1]
         for self.now in (T0 + 31 * MIN, T0 + 59 * MIN):
             self.service.tick(self.now)
         self.assertEqual(self.service.client.calls, [])
+        self.assertEqual(reads, [], "nor is the waiting segment read again for it")
         self.now = T0 + 60 * MIN
         self.service.tick(self.now)
         self.assertEqual([c["purpose"] for c in self.service.client.calls], ["worklog_fast"])

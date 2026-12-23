@@ -1363,6 +1363,25 @@ class LocalMotionsTest(SpatialCase):
         self.assertNotIn("intent", [item["kind"] for _, item in self.spatial._intents])
         self.assertNotIn("motion.intent", [e["kind"] for e in written])
 
+    def test_over_a_fullscreen_give_way_only_the_newest_of_each_kind_waits_and_goes_in_at_its_end(self):
+        self.start(enter=False)
+        self.step(0, fullscreen=True)
+        for n in range(500):
+            intent, state = ("think", "thinking") if n % 2 else ("work", "working")
+            self.spatial.motion_intent({"intent": intent, "state": state, "activity": None, "mood": None,
+                                        "display_session": "claude:A"}, False)
+            if n == 250:
+                self.spatial._motion({"kind": "quiet"})
+            if n % 50 == 49:
+                self.run_clock(spatial.MOTION_WAKE)
+                self.assertLessEqual(len(self.spatial._intents), 2)
+        given, give = [], self.spatial._input
+        with unittest.mock.patch.object(self.spatial, "_input", lambda item, source: (
+                given.append((item["kind"], item.get("intent"))), give(item, source))):
+            self.step(0, fullscreen=False)
+            self.run_clock(1)
+        self.assertEqual([g for g in given if g[0] in ("intent", "quiet")], [("quiet", None), ("intent", "think")])
+
     def test_an_intent_that_comes_while_she_hides_takes_no_queued_input_s_turn(self):
         self.start(enter=False)
         intent = {"intent": "think", "state": "thinking", "activity": None, "mood": None, "display_session": "claude:A"}

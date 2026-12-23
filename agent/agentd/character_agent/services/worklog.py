@@ -9,6 +9,7 @@ from pathlib import Path
 import threading
 import time
 
+from character_agent.services.observation import judged
 from character_agent.services.semantic import room
 from character_agent.services.worklog_digest import digest, segments
 from infra import canonical_json
@@ -254,7 +255,21 @@ class WorkLogService:
         frames = [{"id": ident, "character_id": character, "at": at, "requires": json.loads(requires),
                    "consent_epoch": epoch, "metadata": json.loads(metadata)}
                   for ident, character, at, requires, epoch, metadata in rows]
-        return [frame for frame in frames if observations._allowed_row(frame)]
+        # _allowed_row's checks with one consent snapshot for all frames and one verdict for each set of requires.
+        consent, attention = observations.server.consent, observations.server.attention
+        before, verdicts, kept = consent.snapshot(), {}, []
+        for frame in frames:
+            if frame["character_id"] != observations.character or frame["consent_epoch"] != before[1] \
+                    or attention and attention.blacklist.hides(judged(frame["metadata"])):
+                continue
+            requires = tuple(frame["requires"])
+            if requires not in verdicts:
+                verdicts[requires] = observations.allowed(frame["requires"])
+            if verdicts[requires]:
+                kept.append(frame)
+        if consent.snapshot() != before:  # consent changed while they were judged: each is judged again as it is now
+            return [frame for frame in frames if observations._allowed_row(frame)]
+        return kept
 
     def run_session(self, segment, now):
         """Store a closed segment and, while its summary waits, ask for it once. Its row's state after, or
@@ -273,6 +288,8 @@ class WorkLogService:
         # A session the lists hide now is neither stored again nor summarized: it comes back as it was once they let it.
         if self.log.session_hidden(*key):
             return "skipped"
+        if before is not None and self.capped.get(PURPOSE, 0.0) > now:
+            return "usage_cap"  # its stored row waits as it is: _call would ask nothing before the cap ends
         generation = self.log.generation
         observations = self.controller.observations
         frames = [row for frame in segment["frames"] if (row := observations.get(frame["id"])) is not None]

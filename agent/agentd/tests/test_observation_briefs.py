@@ -135,6 +135,26 @@ class BriefTests(unittest.TestCase):
         self.assertEqual(self.db.execute('SELECT state FROM observation_briefs WHERE id=?', (report['id'],)).fetchone(),
                          ('invalidated',))
 
+    def test_a_listing_reads_a_source_its_briefs_share_once_and_the_next_listing_reads_it_again(self):
+        lists = Blacklist(deny_blacklist(self.root / 'blacklist.json'))
+        self.ready(); self.server.episodes.blacklist = lists
+        self.segment(); report = self.generate()
+        columns = 'character_id,period,timezone,start,end,updated_at,state,attempts,body,dependencies,consent_epoch'
+        with self.db:
+            for n in range(19):
+                self.db.execute(f'INSERT INTO observation_briefs(id,date,{columns}) SELECT ?,?,{columns} FROM observation_briefs WHERE id=?',
+                                (f'copy-{n}', f'2026-10-{n + 1:02d}', report['id']))
+        reads, get = [], self.server.episodes.get
+        self.server.episodes.get = lambda ident: (reads.append(ident), get(ident))[1]
+        self.assertEqual(len(self.service.list()), 20)
+        self.assertEqual(len(reads), 1)
+        self.assertEqual([a['state'] for a in self.service.attempts()], ['completed'] * 20)
+        self.assertEqual(len(reads), 2)
+        lists.add('title_patterns', '渲染测试')
+        self.assertEqual(self.service.list(), [])
+        lists.remove('title_patterns', '渲染测试')
+        self.assertEqual(len(self.service.list()), 20)
+
     def test_no_run_or_retry_writes_a_brief_whose_source_the_lists_hide_and_it_comes_back_byte_for_byte(self):
         lists = Blacklist(deny_blacklist(self.root / 'blacklist.json'))
         self.ready(); self.server.episodes.blacklist = lists

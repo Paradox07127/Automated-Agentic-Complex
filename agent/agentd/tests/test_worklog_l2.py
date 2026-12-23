@@ -24,6 +24,7 @@ class Observations:
     """An observation service without frames, so ticks only run the task rounds."""
     def __init__(self, db, lock):
         self.db, self.lock, self.character = db, lock, "aster"
+        self.server = NS(consent=NS(snapshot=lambda: ({}, 0)), attention=None)
 
     def allowed(self, requires=()):
         return True

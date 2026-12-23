@@ -10,6 +10,7 @@ PEEK_AFTER = 0.28  # seconds of side contact before she leans out from behind a 
 PEEK_HOLD, PEEK_REST = (2.0, 4.0), (3.0, 6.0)  # seconds a peek lasts, then she stands back before the next
 PEEK_KEEP = 0.5  # seconds a started peek outlasts its contact
 PEEK_SLACK = 0.08  # her widths her middle line may come back past the edge before a started peek ends
+PEEKING = frozenset(("behind", "peek"))  # the whys her peek turns between while she stays behind the same windows
 SIDE_REACH = 0.65  # her widths from her middle line within which a window side is in contact
 STEP = 0.1  # her widths her middle line moves before it is a walk: her standing sway heads nowhere
 RESIZE = 0.05  # share of her height it changes by before it is a resize, which scales all of her: no walk
@@ -105,7 +106,7 @@ class WindowScene:
         """spatial: her Spatial, which gives window_context(), takes the climb hint and the end of a seat on a window
         and traces each change of decision; clock: seconds for the timers; rng: draws the peek's hold and rest."""
         self.spatial, self.clock, self.rng = spatial, clock, rng or random.Random()
-        self._traced = None
+        self._traced = (None, frozenset())  # (the last reply's mask and covered, each why traced since why last changed)
         self._lock = threading.Lock()
         self._session, self._seq = None, None
         # window id -> {key: (generation, frame), front, rev} of the last scene's windows; rev is new when the window
@@ -202,8 +203,13 @@ class WindowScene:
             sent = reply["covered"] and reply["covered"]["window_id"]
             if sent != self._sent:
                 self._sent, self._answer, self._sent_at = sent, None, now
-            traced = reply["why"] != self._traced
-            self._traced = reply["why"]
+            why, place = reply["why"], (tuple(reply["mask"]), sent)
+            last_place, whys = self._traced
+            # Her peek's turns out and back trace once each while she stays behind the same windows.
+            if not (whys == {why} or why in PEEKING and whys <= PEEKING and place == last_place):
+                whys = frozenset()
+            traced = why not in whys
+            self._traced = place, whys | {why}
         if traced:
             self.spatial.trace_window({"why": reply["why"], "peek": reply["pose"]["peek"], "push": reply["pose"]["push"],
                                        "covered": reply["covered"] and reply["covered"]["window_id"],

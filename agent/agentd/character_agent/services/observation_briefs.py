@@ -303,12 +303,16 @@ class ObservationBriefs:
             if row is None or digest(row) != dep['hash']: return False
         return True
 
-    def _sources_now(self, deps):
+    def _sources_now(self, deps, memo=None):
         """'valid' when every source reads as it was; 'hidden' when the others do and a source whose stored row is
-        unchanged reads as nothing: a read leaves it out now, as the lists do, and may let it again; else 'changed'."""
+        unchanged reads as nothing: a read leaves it out now, as the lists do, and may let it again; else 'changed'.
+        memo: (kind, id) -> the source as one listing read it, which reads each source once for all its briefs."""
         hidden = False
+        memo = {} if memo is None else memo
         for dep in deps:
-            row = self._source(dep['kind'],dep['id'])
+            key = (dep['kind'],dep['id'])
+            if key not in memo: memo[key] = self._source(*key)
+            row = memo[key]
             if row is not None and digest(row) == dep['hash']: continue
             with self.lock: stored = self._stored_hash(dep['kind'],dep['id'])
             if row is not None or stored is None or stored != dep['stored_hash']: return 'changed'
@@ -320,7 +324,8 @@ class ObservationBriefs:
         if not self.allowed(): return []
         with self.lock:
             ids = [r[0] for r in self.db.execute("SELECT id FROM observation_briefs WHERE character_id=? AND state='completed' ORDER BY end DESC,period LIMIT ?", (self.server.character,limit))]
-        return [row for ident in ids if (row := self.get(ident)) is not None]
+        memo = {}
+        return [row for ident in ids if (row := self.get(ident, memo)) is not None]
 
     def attempts(self, limit=20):
         self.prune()
@@ -336,10 +341,10 @@ class ObservationBriefs:
                 'WHERE b.character_id=? AND b.state!=? ORDER BY b.end DESC,b.period LIMIT ?',
                 (self.server.character,'dismissed',limit)).fetchall()
         keys = ('id','state','period','date','timezone','start','end','updated_at','attempts','error_code','validation_path')
-        result = []
+        result, memo = [], {}
         for row in rows:
             item = dict(zip(keys,row))
-            if item['state']=='completed' and self.get(item['id']) is None:
+            if item['state']=='completed' and self.get(item['id'], memo) is None:
                 item['state'] = 'disabled'  # hidden now, as _run_once answers, or found changed by that read
             can_retry =enabled and item['state'] in ('failed','interrupted','cancelled','invalidated')
             retry = None
@@ -354,14 +359,15 @@ class ObservationBriefs:
             result.append(item)
         return result
 
-    def get(self, ident):
+    def get(self, ident, memo=None):
+        """memo: as _sources_now takes it."""
         if not self.allowed() or ident in self.unverified: return None
         with self.lock:
             raw = self.db.execute("SELECT body,dependencies,consent_epoch,updated_at FROM observation_briefs WHERE id=? AND character_id=? AND state='completed'", (ident,self.server.character)).fetchone()
         if raw is None: return None
         retention = min(RETENTION, self.controller.retention() or RETENTION)
         sources = 'changed' if raw[3] < self.clock()-retention or raw[2] != self.server.consent.snapshot()[1] \
-            else self._sources_now(json.loads(raw[1]))
+            else self._sources_now(json.loads(raw[1]), memo)
         if sources == 'hidden': return None
         if sources == 'changed':
             # Stale, not dismissed by the user: nothing in flight is cancelled and a retry regenerates it.
