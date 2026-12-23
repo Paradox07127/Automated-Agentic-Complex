@@ -286,7 +286,6 @@
     "savedNeedsRestart": "保存しました。{{list}}は Agentic Complex の再起動後に反映されます",
     "changed": "「{{label}}」を変更しました",
     "restartFailed": "バックグラウンドサービスを再起動できませんでした：デスクトップアプリが応答しません",
-    "restarting": "バックグラウンドサービスを再起動中です。完了すると変更が反映されます",
     "keyCleared": "モデルサービスのアドレスが変わったため、以前のアドレス用の API Key を消去しました。「API Key」の行でもう一度入力してください",
     "defaults": "デフォルト設定"
   },

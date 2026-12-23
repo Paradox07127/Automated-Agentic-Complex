@@ -56,14 +56,14 @@ process.stdin.on('data', (chunk) => {
 process.stdin.on('end', () => { if (mode !== 'stubborn') process.exit(0); });
 `;
 
-function setup(mode = '', timeScale = 0.1, requestTimeScale = 1) {
+function setup(mode = '', timeScale = 0.1, requestTimeScale = 1, ownPids?: () => number[]) {
   const dir = mkdtempSync(join(tmpdir(), 'h-')), support = join(dir, 's');
   const script = join(dir, 'fake.cjs'), launches = join(dir, 'launches'), received = join(dir, 'received');
   writeFileSync(script, FAKE);
   const states: string[] = [];
   // The helper is this Node running the script, on every platform.
   const helper = new HelperSupervisor({ executable: process.execPath, prefix: [script, launches, received, mode], supportDir: support,
-    clientVersion: 'test', timeScale, requestTimeScale, onStatus: (s: ChildState) => states.push(stateText(s)) });
+    clientVersion: 'test', timeScale, requestTimeScale, ownPids, onStatus: (s: ChildState) => states.push(stateText(s)) });
   const lines = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter(Boolean) : []);
   return {
     helper, states, launches: () => lines(launches).length,
@@ -153,6 +153,25 @@ test('after a restart the watches in effect are asked for again before the helpe
       ['workspace.watch', { enabled: true }],
       ['ax.watch', { pid: 703, notifications: ['focus', 'value'] }],
     ]);
+  } finally {
+    await s.done();
+  }
+});
+
+test('a new renderer process joins the input watch in effect once: a click on her is not one on another app', async () => {
+  let own = [11];
+  const s = setup('', 1, 1, () => own);
+  const watched = () => s.received().filter((r) => r.op === 'input.watch').map((r) => r.params.own_pids as number[]);
+  try {
+    s.helper.start();
+    assert.ok(await until(10, () => s.helper.state.kind === 'running'));
+    await s.helper.request('input.watch', { enabled: true });
+    s.helper.ownPidsChanged();
+    own = [11, 12];
+    s.helper.ownPidsChanged();
+    s.helper.ownPidsChanged();
+    await s.helper.request('screens.list');
+    assert.deepEqual(watched().map((pids) => pids.filter((pid) => pid !== s.helper.pid)), [[11], [11, 12]]);
   } finally {
     await s.done();
   }

@@ -6491,7 +6491,6 @@ export interface Resources {
       "savedNeedsRestart": "已保存，{{list}}须重启 Agentic Complex 后生效",
       "changed": "已更改「{{label}}」",
       "restartFailed": "未能重启后台服务：桌面端无响应",
-      "restarting": "后台服务正在重启，完成后改动生效",
       "keyCleared": "模型服务地址已更改，原来的 API Key 已清除，请在「API Key」一行重新填写",
       "defaults": "默认设置"
     },

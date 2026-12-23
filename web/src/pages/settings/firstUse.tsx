@@ -5,6 +5,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
 import { AgentdCallError, get, post } from '../../bridge/agentd';
 import { CARD_TABLE, offerOf, RUNNING, type StartInstalls, VOICE_ENGINE, type WireComponentEntry, type WireComponentIndex, type WireComponents } from '../../../../protocol/ui-bridge/components.mts';
+import { agentdUp } from '../../data/agentdUp';
 import { writeSettings } from '../../data/settings';
 import { saveRefused } from '../../domain/errorText';
 import i18next from '../../i18n';
@@ -20,8 +21,6 @@ import styles from './groups/Components.module.css';
 type FirstUseId = typeof VOICE_ENGINE | typeof CARD_TABLE;
 const titleOf = (id: FirstUseId) => nameOf(id)!;
 
-/** Installed ones whose choice waits for the last download, which a restart of the backend would end. */
-const installed = new Map<FirstUseId, () => Promise<unknown>>();
 /** The components whose place is on screen: a failure shows there, any other one in a notice. */
 const shown = new Set<string>();
 
@@ -50,7 +49,23 @@ async function find(id: FirstUseId): Promise<WireComponentEntry | FirstUse> {
   }
 }
 
-/** Installs `id`, then `save`s the choice and restarts the backend, once for all that were on their way. */
+/** Until agentd says an install ended, at most POLL_MS. */
+const nextRead = () => new Promise<void>((resolve) => {
+  const done = () => (clearTimeout(timer), off(), resolve());
+  const timer = setTimeout(done, POLL_MS);
+  const off = getBridge().feed.subscribe((e) => e.event === 'components_changed' && done(), () => {});
+});
+
+/** Resolves once no restart is under way, with whether the backend runs. */
+const restarted = () => new Promise<boolean>((resolve) => {
+  const off = getBridge().app.onRuntime((s) => {
+    if (s.restarting.length > 0) return;
+    queueMicrotask(() => off());
+    resolve(agentdUp(s));
+  });
+});
+
+/** Installs `id`, then `save`s the choice, with which the shell restarts the backend, once for all that were on their way. */
 async function install(id: FirstUseId, save: () => Promise<unknown>): Promise<void> {
   const failed = (reason: string) => end(id, failedInstall(reason));
   const show = (state: 'downloading' | 'installing') => ({ job: { id, version: '', op: 'install' as const, state, fraction: null, reason: null } });
@@ -59,12 +74,11 @@ async function install(id: FirstUseId, save: () => Promise<unknown>): Promise<vo
     const job = body?.jobs.find((j) => j.id === id);
     if (job?.state === 'failed') return failed(reasonText('jobReason', job.reason ?? '').text);
     const done = job ? job.state === 'done' : body?.store.installed.some((c) => c.id === id && !c.broken) === true;
-    if (done) installed.set(id, save);
     if (done && !body!.jobs.some((j) => RUNNING.has(j.state))) break;
     const at: FirstUse = done ? show('installing') : job ? { job } : show('downloading');
     setFirstUse(id, at);
     if (job || done) {
-      await new Promise((r) => setTimeout(r, POLL_MS));
+      await nextRead();
       body = await get<WireComponents>('/components').then(takeBody, () => body);
     } else {
       // Not begun, or ended by a restart of the backend.
@@ -78,17 +92,15 @@ async function install(id: FirstUseId, save: () => Promise<unknown>): Promise<vo
         body = await get<WireComponents>('/components').then(takeBody, () => null);
       }
     }
-    // Canceled, or taken along by the one that was installed last.
+    // Canceled.
     if (useFirstUses.getState()[id] !== at) return;
   }
-  const ready = [...installed];
-  installed.clear();
-  for (const [x] of ready) setFirstUse(x, show('installing'));
-  for (const [, saved] of ready) await saved();
-  installedNotice(ready.map(([x]) => x));
-  await getBridge().supervisor.restart('agentd').catch(() => toast(i18next.t('settings:model.restartFailed'), { severity: 'danger' }));
+  setFirstUse(id, show('installing'));
+  await save();
+  installedNotice([id]);
+  if (!(await restarted())) toast(i18next.t('settings:model.restartFailed'), { severity: 'danger' });
   await readInUse();
-  for (const [x] of ready) setFirstUse(x, null);
+  setFirstUse(id, null);
 }
 
 /** Shows what the shell downloads since the app's start. */
@@ -105,8 +117,7 @@ export function followInstalls(): void {
     }
     const gone = Object.entries(before).filter(([id, at]) => !(id in installs) && 'id' in at && at.state !== 'failed').map(([id]) => id);
     if (gone.length === 0) return;
-    // Before the state clears, agentd's list first: a page that read them as missing or as removed would restart the backend again.
-    void get<WireComponents>('/components').then(takeBody, () => null).then(readInUse).then((used) => {
+    void readInUse().then((used) => {
       const ready = gone.filter((id) => used?.some((c) => c.id === id));
       if (ready.length > 0) installedNotice(ready);
       for (const id of gone) setFirstUse(id, null);

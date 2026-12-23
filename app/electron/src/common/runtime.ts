@@ -76,6 +76,8 @@ interface Runtime {
   tts: TtsView;
   services: Record<ServiceId, ServiceView>;
   installs: StartInstalls;
+  /** What agentd starts again for: rows saved since its last start, by web id, and components installed or removed. */
+  restarting: string[];
   update: UpdateOffer | null;
 }
 
@@ -87,6 +89,7 @@ function initialRuntime(): Runtime {
     visibility: { hidden: false }, avatar: { character: null, appearance: null, scale: 1, speaking: false, gpuLoad: null }, tts: NO_TTS,
     services: Object.fromEntries(SERVICE_IDS.map((id) => [id, { mode: 'off', state: null, pid: null, detail: null, reachable: null }])) as Record<ServiceId, ServiceView>,
     installs: {},
+    restarting: [],
     update: null,
   };
 }
@@ -153,6 +156,7 @@ function runtimeJson(s: Runtime) {
     services: Object.fromEntries(SERVICE_IDS.map((id) => [id, { ...s.services[id], state: s.services[id].state && wireState(s.services[id].state) }])) as
       Record<ServiceId, Omit<ServiceView, 'state'> & { state: ReturnType<typeof wireState> | null }>,
     installs: s.installs,
+    restarting: s.restarting,
     update: s.update,
   };
 }

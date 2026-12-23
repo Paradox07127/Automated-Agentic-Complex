@@ -62,8 +62,8 @@ export class Overlays {
     return this.camera = new CameraOverlayWindow(this.ports('camera', 'camera', { presses: this.o.mouseDowns, camera }));
   }
 
-  start(p: { placer: AvatarPlacer; avatar: PhotoTarget; captureDir: string; captureSaved(file: string): void; live(): LiveStream | null; helper: HelperPort | null;
-    agentd: Pick<AgentdApi, 'request'> | null; log(line: string): void }): void {
+  start(p: { placer: AvatarPlacer; avatar: PhotoTarget; captureDir: string; captureSaved(file: string): void; live(): LiveStream | null; helper: HelperPort;
+    agentd: Pick<AgentdApi, 'request'>; log(line: string): void }): void {
     const presses = this.o.mouseDowns;
     this.resize = new ResizeOverlayWindow(this.ports('resize', 'resize', { presses, target: p.placer }));
     this.photo = new PhotoOverlayWindow(this.ports('photo', 'camera', {
@@ -82,7 +82,7 @@ export class Overlays {
     }));
     // A press outside the close buttons belongs to the app under them; one inside a box is also told to agentd.
     const tell = (event: 'gone' | 'pressed', body: object, text: string) => {
-      void p.agentd?.request('POST', `/annotations/${event}`, body).then(({ status }) => {
+      void p.agentd.request('POST', `/annotations/${event}`, body).then(({ status }) => {
         if (status < 200 || status >= 300) p.log(`ANNOTATIONS ${event} ${text} status=${status}`);
       }, (e: unknown) => p.log(`ANNOTATIONS ${event} ${text} failed: ${errorText(e)}`));
     };

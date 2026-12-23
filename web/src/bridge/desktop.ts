@@ -3,6 +3,7 @@ import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import type { AnnotationStyle, PageAnnotation } from '../../../protocol/ui-bridge/annotations.mts';
 import type { CollaborationState, DesktopActionName, DockReason, PanelSide, UnreadItem } from '../../../protocol/ui-bridge/desktop.mts';
 import type { SayRequestRequest } from './agentd-routes.generated';
+import type { RuntimeSnapshot } from './runtimeSnapshot';
 import type { AnchorState, Rect, Unsubscribe } from './protocol';
 
 export type { DockReason, UnreadItem };
@@ -74,6 +75,11 @@ export type DesktopCommand =
 
 export interface DesktopState {
   live?: CollaborationState & { voice: boolean };
+  hidden: boolean;
+  gpuLoad: RuntimeSnapshot['avatar']['gpu_load'];
+  /** Her voice's state. */
+  tts: RuntimeSnapshot['tts']['state'];
+  character: { id: string; name: string } | null;
   /** Always false in bust. */
   freeRoam: boolean;
   /** config.json `framing`; 自由活动 is for full only. */
@@ -92,7 +98,6 @@ export interface DesktopState {
   /** 气泡透明度: the bubble's and the status column's fill opacity, 0.6–1. */
   bubbleOpacity?: number;
   characters: { id: string; name: string }[];
-  screens: { id: string; name: string; current: boolean }[];
   hotkeys: Record<string, string>;
   pips: { voice: 'on' | 'off' | 'denied' };
   /** The plug-ins agentd runs with, in the registry's order. */

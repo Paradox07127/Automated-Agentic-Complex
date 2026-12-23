@@ -9,11 +9,23 @@ import { SERVICE_IDS, type ServiceId } from '../../../../../protocol/ui-bridge/s
 
 /** `restart` runs at once; `restartSoon` runs it once calls to `restartSoon` pause for `ms`. A `restart` drops a pending
  *  `restartSoon`, so a page's saves and a restart of its own restart agentd once. One per app: every window's saves share it.
- *  `full` is false for a settings save's restart (`restartSoon`, `restart(false)`), which leaves unchanged services running. */
-export function coalescedRestart(run: (full: boolean) => void, ms = 300): { restart(full?: boolean): void; restartSoon(): void } {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+ *  `full` is false for a settings save's restart (`restartSoon`, `restart(false)`), which leaves unchanged services running.
+ *  `shown` gets what `restartSoon` was asked for, the saved rows or a component, until `over`: agentd runs again or cannot. */
+export function coalescedRestart(run: (full: boolean) => void, shown: (what: string[]) => void, ms = 300):
+{ restart(full?: boolean): void; restartSoon(what: string[]): void; over(): void } {
+  let timer: ReturnType<typeof setTimeout> | undefined, asked: string[] = [];
   const restart = (full = true) => { clearTimeout(timer); timer = undefined; run(full); };
-  return { restart, restartSoon: () => { clearTimeout(timer); timer = setTimeout(() => restart(false), ms); } };
+  return { restart,
+    restartSoon: (what) => {
+      asked = [...new Set([...asked, ...what])];
+      shown(asked);
+      clearTimeout(timer);
+      timer = setTimeout(() => restart(false), ms);
+    },
+    over: () => {
+      if (timer === undefined) shown(asked = []);
+    },
+  };
 }
 
 /** `voice` is agentd's gsv_server, `voiceText` its text sidecar. */

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge } from '../../bridge';
+import { getBridge, type DesktopState } from '../../bridge';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { navRoute } from '../../shell/nav';
 import { OptionStack, type OptionStackItem } from '../../ui/game/OptionStack';
 import { useContentSize } from './hooks/useContentSize';
 import { useDeskPage } from './hooks/useDeskPage';
-import { type ShownDesktopState, useDesktopState } from './hooks/useDesktopState';
+import { useDesktopState } from './hooks/useDesktopState';
 import { useMountedLog } from './hooks/useMountedLog';
 import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
@@ -18,7 +18,7 @@ import styles from './DockRoot.module.css';
 const TAP_MS = 200;
 
 /** What the buttons read of the desktop state. */
-const dockState = (s: ShownDesktopState | null) =>
+const dockState = (s: DesktopState | null) =>
   s && { dock: s.dock, live: s.live, voice: s.pips.voice, plugins: s.plugins, showHoverHints: s.showHoverHints, hidden: s.hidden, quietUntil: s.quietUntil };
 
 /** The rows of the left column when the buttons flank her (`dock.side` `split`); the others go right. */

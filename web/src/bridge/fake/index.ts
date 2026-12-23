@@ -179,6 +179,7 @@ function runtimeSnapshot(
     tts: { state: 'off', reason: 'not_configured', retry_after_s: null },
     services,
     installs: {},
+    restarting: [],
     update: fakeUpdate(),
   };
 }
@@ -260,7 +261,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   // `agentd=failed`: the shell could not bring agentd back.
   const agentd = hashQuery().get('agentd') === 'failed' ? { ...running, state: 'failed' as const, pid: null, code: 'crash_loop' } : { ...running, pid: 4242 };
   const processes = { agentd, avatar: { ...running, pid: 4343 } };
-  const desktop = createFakeDesktop(hashQuery);
+  const desktop = createFakeDesktop(hashQuery, () => runtimeNow());
   let character = CHARACTERS.find((c) => c.active)!.id;
   const removed = new Set<string>();
   const mine = guardCharacter(() => character);

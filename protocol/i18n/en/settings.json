@@ -289,7 +289,6 @@
     "savedNeedsRestart": "Saved. {{list}} takes effect after Agentic Complex restarts",
     "changed": "Changed “{{label}}”",
     "restartFailed": "Couldn’t restart the background service: the desktop app isn’t responding",
-    "restarting": "The background service is restarting; changes take effect when it’s done",
     "keyCleared": "The model service URL changed and the API Key saved for the old one was cleared. Enter the key again in the API Key row.",
     "defaults": "Default settings"
   },

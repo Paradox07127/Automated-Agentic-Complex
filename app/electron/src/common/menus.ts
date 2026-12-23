@@ -22,10 +22,10 @@ export class Inbox {
   private rowsNow: InboxRow[] = [];
   private unreadNow: { count: number; text: string } | null = null;
   onChange: (() => void) | null = null;
-  private readonly agentd: Pick<AgentdApi, 'json'> | null;
+  private readonly agentd: Pick<AgentdApi, 'json'>;
   private readonly log: (line: string) => void;
 
-  constructor(agentd: Pick<AgentdApi, 'json'> | null, log: (line: string) => void) {
+  constructor(agentd: Pick<AgentdApi, 'json'>, log: (line: string) => void) {
     this.agentd = agentd;
     this.log = log;
   }
@@ -65,7 +65,6 @@ export class Inbox {
   }
 
   private async send(method: string, path: string, body?: unknown): Promise<Record<string, unknown> | null> {
-    if (!this.agentd) return null;
     try {
       const reply = await this.agentd.json(method, path, body);
       if (reply.status === 200) return reply.body;

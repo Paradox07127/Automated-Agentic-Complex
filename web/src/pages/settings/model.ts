@@ -1,5 +1,4 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { appNow } from '../../bridge/clock';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { getBridge, type PickedHandle, type SettingValue } from '../../bridge';
 import { saveRefused } from '../../domain/errorText';
@@ -41,7 +40,7 @@ export interface Sources {
   models?: WireModelSettings | null;
   merge?: (target: Target, reply: unknown) => void;
   reload?: (target: Target) => void;
-  /** When the running agentd started (epoch ms): changes saved before it already apply. */
+  /** When the running agentd started (epoch ms). */
   agentdStartedAt?: number | null;
   /** No row shows the saved mark: each change says so with 撤销. */
   everyUndo?: boolean;
@@ -64,10 +63,6 @@ function deleteConfirm(id: string, onConfirm: ConfirmSpec['onConfirm'], count?: 
 
 const VOICE_PLUGIN = 'plugins.voice';
 
-/** When each row that restarts the backend was last saved, until a newer agentd runs; 设置 and 功能 read one record. */
-let restartingRows: Readonly<Record<string, number>> = {};
-const NONE: typeof restartingRows = {};
-
 export function useSettingsModel(src: Sources) {
   const bridge = getBridge();
   const qc = useQueryClient();
@@ -76,7 +71,6 @@ export function useSettingsModel(src: Sources) {
     ...(src.runtime && runtimeVals(src.runtime)),
     ...(src.models && modelVals(src.models)),
   }));
-  const [pending, setPending] = useState(restartingRows);
   const rt = useRuntimeSnapshot();
   const [ok, setOk] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
@@ -89,12 +83,6 @@ export function useSettingsModel(src: Sources) {
   useEffect(() => void (src.native && setVals((v) => ({ ...v, ...src.native?.saved }))), [src.native]);
   useEffect(() => void (src.runtime && setVals((v) => ({ ...v, ...runtimeVals(src.runtime as WireRuntimePublic) }))), [src.runtime]);
   useEffect(() => void (src.models && setVals((v) => ({ ...v, ...modelVals(src.models as WireModelSettings) }))), [src.models]);
-  useEffect(() => {
-    const started = src.agentdStartedAt;
-    if (started == null) return;
-    setPending((p) => (Object.values(p).some((at) => at < started) ? Object.fromEntries(Object.entries(p).filter(([, at]) => at >= started)) : p));
-  }, [src.agentdStartedAt]);
-  useEffect(() => void (restartingRows = pending), [pending]);
 
   // The compatible API's address last shown and, once it moved while agentd held the key, that agentd start, or 'gone' once a read says the key was dropped.
   const [llmKey, setLlmKey] = useState<{ endpoint: string; moved: { at: number | null } | 'gone' | null } | null>(null);
@@ -125,8 +113,6 @@ export function useSettingsModel(src: Sources) {
   const saveNative = useCallback(
     async (changes: Vals, what: string): Promise<{ saved: boolean; notApplied: boolean }> => {
       const failed = { saved: false, notApplied: false };
-      const rows = s.current.native?.rows ?? {};
-      const restart = Object.keys(changes).filter((id) => rows[id]?.restart === 'backend');
       let res;
       try {
         res = await writeSettings(qc, changes);
@@ -139,7 +125,6 @@ export function useSettingsModel(src: Sources) {
         return failed;
       }
       setVals((v) => ({ ...v, ...changes }));
-      if (restart.length) setPending((p) => ({ ...p, ...Object.fromEntries(restart.map((id) => [id, appNow()])) }));
       if (res.notApplied.length) setToast({ message: i18next.t('settings:model.savedNeedsRestart', { list: res.notApplied.map(labelOf).join(i18next.t('settings:listSep')) }), severity: 'warning' });
       return { saved: true, notApplied: res.notApplied.length > 0 };
     },
@@ -254,18 +239,6 @@ export function useSettingsModel(src: Sources) {
     if (await saveAgentd({ [id]: h.displayName }, labelOf(id), { [id]: h })) flash(id);
   }, [saveAgentd, flash]);
 
-  /** True once the new agentd runs; `pending` empties when its start time arrives (`agentdStartedAt`). */
-  const restartBackend = useCallback(async (): Promise<boolean> => {
-    setToast({ message: i18next.t('settings:model.restarting'), severity: 'success' });
-    try {
-      await bridge.supervisor.restart('agentd');
-      return true;
-    } catch {
-      setToast({ message: i18next.t('settings:model.restartFailed'), severity: 'danger' });
-      return false;
-    }
-  }, [bridge]);
-
   /** 恢复默认: the schema defaults of these rows. */
   const resetTo = useCallback(
     async (defaults: Vals): Promise<boolean> => {
@@ -277,8 +250,7 @@ export function useSettingsModel(src: Sources) {
 
   return {
     vals,
-    // A restart that failed is under way for nothing.
-    pending: rt?.processes.agentd.state === 'failed' ? NONE : pending,
+    restarting: rt?.restarting ?? [],
     ok,
     confirm,
     toast,
@@ -287,7 +259,6 @@ export function useSettingsModel(src: Sources) {
     flash,
     setHandle,
     save,
-    restartBackend,
     resetTo,
     llmKeyCleared: llmMoved === 'gone',
     llmEndpoint,

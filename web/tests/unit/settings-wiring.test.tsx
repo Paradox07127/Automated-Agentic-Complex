@@ -358,33 +358,18 @@ it.each([
   let model!: ReturnType<typeof useSettings>['model'];
   const Model = () => ((model = useSettings().model), null);
   const bar = (over: Partial<SettingsHostProps>) => <Harness d={d} {...over}><Model /><ApplyBar /></Harness>;
-  const { rerender } = render(bar({ agentdStartedAt: 1 }));
+  const { rerender } = render(bar({}));
   for (const v of picks) await act(async () => void (await model.save({ [id]: v }, id)));
+  act(() => push({ ...snap, restarting: [id] }));
   expect(screen.getByRole('status').textContent).toContain(line);
-  rerender(bar({ agentdStartedAt: 1, agentdOff: true }));
+  rerender(bar({ agentdOff: true }));
   expect(screen.getByRole('status').textContent).toContain(line);
   act(() => push({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'failed' } } }));
   expect(screen.getByRole('status').textContent).toContain('后台服务没有恢复');
   expect(screen.getByRole('button', { name: '打开诊断' })).toBeTruthy();
-  rerender(bar({ agentdStartedAt: Date.now() + 86_400_000 }));
+  rerender(bar({}));
+  act(() => push(snap));
   expect(screen.getByRole('status').textContent).toBe('');
-});
-
-it('no longer names a saved switch as under way once the restart for it failed', async () => {
-  const app = window.agenticComplex!.app;
-  const snap = await app.runtime();
-  let push: (s: typeof snap) => void = () => {};
-  vi.spyOn(app, 'onRuntime').mockImplementation((cb) => {
-    push = cb;
-    return () => {};
-  });
-  let model!: ReturnType<typeof useSettings>['model'];
-  const Model = () => ((model = useSettings().model), null);
-  render(<Harness d={d} agentdStartedAt={1}><Model /></Harness>);
-  for (const v of [true, false]) await act(async () => void (await model.save({ 'plugins.card_game': v }, 'plugins.card_game')));
-  expect(Object.keys(model.pending)).toEqual(['plugins.card_game']);
-  act(() => push({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'failed' } } }));
-  expect(model.pending).toEqual({});
 });
 
 it('says it did not come back, and leads to 诊断, when the shell could not read its config and never starts it', async () => {

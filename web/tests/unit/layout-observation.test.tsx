@@ -18,7 +18,7 @@ afterEach(() => {
 
 const STATE: DesktopState = {
   freeRoam: false, quietUntil: null, meeting: false, pausedUntil: null,
-  dock: { open: false, side: 'right', compact: false }, characters: [], screens: [], hotkeys: {},
+  dock: { open: false, side: 'right', compact: false }, hidden: false, gpuLoad: null, tts: 'ready', character: null, characters: [], hotkeys: {},
   pips: { voice: 'on' }, plugins: [],
 };
 

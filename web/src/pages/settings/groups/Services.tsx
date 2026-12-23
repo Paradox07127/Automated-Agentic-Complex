@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { type PluginId, PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import i18next from '../../../i18n';
 import { knowsGsvMemory, memoryGibText } from '../../../bridge/platformText';
-import { MOCAP_SERVICE } from '../../../bridge/components';
+import { MOCAP_SERVICE } from '../../../../../protocol/ui-bridge/components.mts';
 import { VOICE_ENGINE } from '../../../../../protocol/ui-bridge/components.mts';
 import { SHOWCASE_ITEMS } from '../../../features/codex/showcase';
 import { openHelp } from '../../../features/help';
@@ -386,7 +386,7 @@ function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
   const runState = useRun(service, record, (id && runtimes[id]) ?? null, run, !voiceOn);
 
   // diag.voice is the engine that runs, which one not saved, or saved but not restarted into, is not.
-  const waiting = 'voiceProvider' in model.pending;
+  const waiting = model.restarting.includes('voiceProvider');
   const [tone, text]: [VisualStateKey, string] = id && card.dirty ? ['waiting', t('services.unsaved')] : id && record.mode === 'off' ? ['broken', t('services.noUrl')] : waiting ? ['waiting', t('shared.restartToApply')]
     : !diag.voice ? ['idle', t('shared.unread')]
     : picked === 'breeze' && diag.voice.reason === 'breeze_model_absent' ? ['waiting', t('breeze.noModel')]

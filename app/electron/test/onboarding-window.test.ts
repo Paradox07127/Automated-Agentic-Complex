@@ -39,7 +39,7 @@ function closing(dir: string, config: Record<string, unknown>) {
     },
     openQuickInput: () => { quick += 1; },
     greet: (destination) => { greets.push(destination); },
-    supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, ...coalescedRestart(() => { restarts += 1; }), avatar: () => ({ kind: 'stopped' }) },
+    supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, ...coalescedRestart(() => { restarts += 1; }, () => {}), avatar: () => ({ kind: 'stopped' }) },
   }));
   const complete = async (...args: unknown[]) => {
     for (let i = 0; i < 3; i += 1) assert.ok((await call(ops, 'onboarding.advance')).ok);

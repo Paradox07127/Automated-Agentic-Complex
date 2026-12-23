@@ -107,7 +107,9 @@ class RoutesTest(unittest.TestCase):
         opener = catalog.FakeOpener(self.files, held={self.entry["url"]}, gate=self.gate)
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
         self.server.component_index = Index(catalog.INDEX_URL, HERE, opener)
-        self.server.component_store = Store(self.root, opener=opener, free_space=PLENTY)
+        self.ended = []
+        self.server.component_store = Store(self.root, opener=opener, free_space=PLENTY,
+                                            on_end=lambda *end: self.ended.append(end))
         self.thread = support.serve_in_thread(self.server)
         self.addCleanup(self.thread.join, 2)
         self.addCleanup(self.server.server_close)
@@ -134,6 +136,7 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual((code, body["store"]["installed"]), (200, []))
         self.assertEqual(self.request("POST", "/components/remove", {"id": "engine.gsv"}),
                          (404, {"error": "not_installed"}))
+        self.assertEqual(self.ended, [("engine.gsv", True, False)] * 2)  # the shell restarts agentd on these alone
 
     def test_cancel_stops_a_running_install(self):
         self.request("POST", "/components/refresh")

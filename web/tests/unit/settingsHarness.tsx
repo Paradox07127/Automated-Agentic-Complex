@@ -29,8 +29,6 @@ export function openSteps() {
 type Over = Partial<Omit<SettingsCtxValue, 'model'>>;
 
 export type SettingsHostProps = Over & {
-  /** When the running agentd started, for the model's pending-restart rows. */
-  agentdStartedAt?: number | null;
   children: ReactNode;
 };
 
@@ -67,13 +65,13 @@ export function SettingsHost(props: SettingsHostProps) {
   return <QueryClientProvider client={client}><Host {...props} /></QueryClientProvider>;
 }
 
-function Host({ agentdStartedAt, children, ...over }: SettingsHostProps) {
+function Host({ children, ...over }: SettingsHostProps) {
   // agentd's replies, over what the test gave.
   const [replies, setReplies] = useState<{ runtime?: WireRuntimePublic; models?: WireModelSettings }>({});
   const runtime = replies.runtime ? runtimeView(replies.runtime) : (over.runtime ?? null);
   const models = replies.models ?? over.models ?? null;
   const model = useSettingsModel({
-    native: over.native ?? null, runtime: runtime?.wire ?? null, models, agentdStartedAt,
+    native: over.native ?? null, runtime: runtime?.wire ?? null, models,
     merge: (target, reply) => setReplies((r) => ({ ...r, [target]: reply })),
   });
   const ctx: SettingsCtxValue = {

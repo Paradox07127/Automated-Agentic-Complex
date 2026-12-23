@@ -1,6 +1,6 @@
 import type { PendingItem } from '../../domain';
 import type { DesktopInboxResponse, DesktopPresenceResponse } from '../agentd-routes.generated';
-import type { CmdMode, DesktopAnchor, DesktopCommand, DesktopPanel, DesktopState, AgenticComplexBridge, StreamEvent, Unsubscribe } from '../protocol';
+import type { CmdMode, DesktopAnchor, DesktopCommand, DesktopPanel, DesktopState, AgenticComplexBridge, RuntimeSnapshot, StreamEvent, Unsubscribe } from '../protocol';
 import { CHARACTERS, PENDING, PRESENCE_ROLE, SESSION_STATUS, SESSIONS } from '../../mock/fixtures';
 import { demoPlugins } from '../../mock/settings';
 import { atS, NOW } from '../../mock/fixtures/clock';
@@ -74,15 +74,18 @@ function fakeAnchor(panel: DesktopPanel, demo: string | null): DesktopAnchor {
  */
 export function createFakeDesktop(
   query: () => URLSearchParams,
+  runtime: () => RuntimeSnapshot,
 ): { onAnchor: AgenticComplexBridge['window']['onAnchor']; desktop: AgenticComplexBridge['desktop'] } {
   const demo = () => query().get('demo');
   const state = (): DesktopState => {
+    const r = runtime(), id = r.character.current;
     return {
+      hidden: r.visibility.hidden, gpuLoad: r.avatar.gpu_load, tts: r.tts.state,
+      character: CHARACTERS.find((c) => c.id === id) ?? null,
       freeRoam: false,
       quietUntil: demo() === 'quiet' ? Date.now() + 45 * 60_000 : null,
       dock: { open: query().get('dock') !== 'closed', side: 'right', compact: false },
       characters: CHARACTERS.map((c) => ({ id: c.id, name: c.name })),
-      screens: [{ id: '1', name: '内建显示器', current: true }, { id: '2', name: 'LG HDR 4K', current: false }],
       hotkeys: { hk_quick: '⌃⌥Space', hk_ptt: '右⌥', hk_look: '⌃⌥L', hk_hide: '⌃⌥H', hk_pass: '⌃⌥P', hk_wheel: '⌃⌥R' },
       pips: { voice: 'on' },
       plugins: PLUGINS.filter((p) => pluginState(demoPlugins(query().get('plugins')))[p.id]).map((p) => p.id),

@@ -6,7 +6,7 @@ import type { FrameHub } from './frames.ts';
 
 interface Ports {
   frames: FrameHub | null;
-  link: Pick<HostLink, 'hidden' | 'avatarWindowNumber' | 'sendLivePose'> | null;
+  link: Pick<HostLink, 'hidden' | 'avatarWindowNumber' | 'sendLivePose'>;
   /** agentd runs with the motion_capture plug-in. */
   enabled(): boolean;
   /** `active` was set. */
@@ -26,7 +26,7 @@ export class MocapLive {
   captureRecent(): boolean { return this.active || Date.now() - this.endedAt < 3000; }
 
   /** Null while the screen must not be followed. */
-  private get frames(): FrameHub | null { return this.o.enabled() && !this.o.link?.hidden ? this.o.frames : null; }
+  private get frames(): FrameHub | null { return this.o.enabled() && !this.o.link.hidden ? this.o.frames : null; }
 
   async listSources(): Promise<{ id: string; name: string; kind: 'screen' | 'window'; thumbnailDataUrl: string }[]> {
     const { frames } = this;
@@ -35,7 +35,7 @@ export class MocapLive {
       return [];
     }
     const sources = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 240, height: 150 }, fetchWindowIcons: false });
-    const avatarWindow = this.o.link?.avatarWindowNumber;
+    const avatarWindow = this.o.link.avatarWindowNumber;
     const own = [...BrowserWindow.getAllWindows().map((w) => w.getMediaSourceId()), ...(avatarWindow != null ? [`window:${avatarWindow}:0`] : [])];
     const choices = await frames.filterMotionSources(sources.map((s) => ({
       id: s.id,
@@ -67,7 +67,7 @@ export class MocapLive {
 
   /** A pose may still be on its way when the page that follows is gone. */
   sendLivePose(pose: LivePosePayload): boolean {
-    return (this.active || !pose.active) && (this.o.link?.sendLivePose(pose) ?? false);
+    return (this.active || !pose.active) && this.o.link.sendLivePose(pose);
   }
 
   setActive(active: boolean): void {

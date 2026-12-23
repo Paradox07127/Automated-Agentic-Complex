@@ -352,7 +352,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
       </Region>
     );
   else if (agentdOff && NEEDS_AGENTD.includes(group))
-    body = Object.keys(model.pending).length ? (
+    body = model.restarting.length ? (
       <>
         <Banner severity="info" title={t('page.agentdTitle')} desc={switchingText(model)} />
         <Group />
