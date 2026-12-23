@@ -57,6 +57,8 @@ describe('diag restart', () => {
   /** The shell pushes agentd's process changed so. */
   let agentd: (now: Partial<RuntimeSnapshot['processes']['agentd']>) => void;
   let restarts: string[];
+  /** Ends the restart under way: agentd runs, or did not start. */
+  let end: (ok: boolean) => void;
   let push: (e: StreamEvent) => void;
   let reopened: () => void;
   beforeEach(async () => {
@@ -73,7 +75,7 @@ describe('diag restart', () => {
     window.agenticComplex = {
       ...fake,
       app: { ...fake.app, runtime: async () => runtime, onRuntime: (on) => (on(runtime), (send = on), () => {}) },
-      supervisor: { ...fake.supervisor, restart: async (t) => void restarts.push(t) },
+      supervisor: { ...fake.supervisor, restart: (t) => new Promise<void>((resolve, reject) => { restarts.push(t); end = (ok) => (ok ? resolve() : reject(new Error('failed'))); }) },
       diag: { subscribe: (on, again) => ((push = on), (reopened = again ?? (() => {})), () => void (push = () => {})) },
     };
   });
@@ -91,6 +93,7 @@ describe('diag restart', () => {
     await menu('重启后台服务', '重启后台服务');
     expect(restarts).toEqual(['agentd']);
     agentd({ state: 'failed', reason: 'exit 3', pid: null });
+    end(false);
     await waitFor(() => expect(screen.getByText('■ 重启失败')).toBeTruthy());
     expect(document.body.textContent).not.toContain('已重启');
     expect(screen.getByText('后台服务未能重新启动')).toBeTruthy();
@@ -104,6 +107,7 @@ describe('diag restart', () => {
     await menu('重启后台服务', '重启后台服务');
     agentd({ state: 'stopped', pid: null });
     agentd({ state: 'running', pid: 101 });
+    end(true);
     await screen.findByText(/^已重启.*后台服务/);
     expect(row()).toContain('pid 101');
     agentd({ state: 'backoff', pid: null, backoff: 8, code: 'agentd_exit' });

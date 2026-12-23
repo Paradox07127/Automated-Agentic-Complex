@@ -96,12 +96,17 @@ class Inbox:
                 self._recent = [x for x in self._recent if x["id"] not in gone]
             else:
                 self._progress.setdefault(slot, []).append(ident)
-            entry = {"id": ident, "text": data["headline"], "at": self._clock(), "session_id": data.get("session_id"),
-                     "unread": True}
-            self._recent = [entry, *(x for x in self._recent if x["id"] != ident)][:RECENT_LIMIT]
+            self._add(ident, data["headline"], data.get("session_id"))
             kept = {x["id"] for x in self._recent}
             self._progress = {k: ids for k, v in self._progress.items() if (ids := [i for i in v if i in kept])}
             self._changed()
+
+    def notice(self, ident, text):
+        """The shell's own entry; a later one of the same id takes its place."""
+        with self._lock:
+            self._add(ident, text, None)
+            self._changed()
+            return self._view()
 
     def add_unread(self, item):
         with self._lock:
@@ -165,6 +170,10 @@ class Inbox:
                 seq = item["seq"]
                 if item.get("event") == "announce":
                     self.announced(item["data"])
+
+    def _add(self, ident, text, session_id):
+        entry = {"id": ident, "text": text, "at": self._clock(), "session_id": session_id, "unread": True}
+        self._recent = [entry, *(x for x in self._recent if x["id"] != ident)][:RECENT_LIMIT]
 
     def _view(self):
         newest = self._unread[0] if self._unread else None

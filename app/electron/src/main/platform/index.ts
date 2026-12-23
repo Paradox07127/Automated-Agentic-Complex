@@ -154,11 +154,6 @@ export function setTrayTitle(tray: Pick<Tray, 'setTitle'>, title: () => string):
   if (shellPlatform() === 'mac') tray.setTitle(title());
 }
 
-/** Whether a tray click with Option held is a click of its own (it pops the menu up): macOS's; Windows has no option click. */
-export function trayOptionClick(platform: ShellPlatform = shellPlatform()): boolean {
-  return platform === 'mac';
-}
-
 /** Whether the app menu's Command+ key equivalents work: macOS's menu bar has them; Windows has no menu bar, so the main
  *  window reads Ctrl+ keys itself and a menu shows no Command+ key. */
 export function menuBarKeys(platform: ShellPlatform = shellPlatform()): boolean {

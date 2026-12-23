@@ -80,10 +80,6 @@ export function appOps(ctx: OpsContext): Ops {
     },
     'app.action': async ([name]) => {
       switch (name) {
-        case 'restart_backend':
-          if (!ctx.supervisor) throw new BridgeFailure('failed', i18n.t('appMain:shared.noSupportDirConfig'));
-          ctx.supervisor.restart();
-          return null;
         case 'reveal_logs':
           await opened(join(supportDir(), 'logs'));
           return null;
@@ -112,8 +108,16 @@ export function appOps(ctx: OpsContext): Ops {
           ctx.quit();
           return null;
         case 'check_updates':
-          if (!ctx.checkUpdates) break;
-          ctx.checkUpdates();
+          if (!ctx.updater) break;
+          void ctx.updater.check(true);
+          return null;
+        case 'download_update':
+          if (!ctx.updater) break;
+          await ctx.updater.download();
+          return null;
+        case 'install_update':
+          if (!ctx.updater) break;
+          await ctx.updater.install();
           return null;
         case 'adjust_camera':
           if (!ctx.adjustCamera) break;

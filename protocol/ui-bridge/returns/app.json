@@ -95,6 +95,7 @@
         "gender": "female"
       },
       "installs": {},
+      "update": null,
       "visibility": {
         "hidden": false
       },

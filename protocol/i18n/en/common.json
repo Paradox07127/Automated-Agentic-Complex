@@ -94,6 +94,8 @@
     "notConnected": "Not Connected",
     "notSetUp": "Not Set Up",
     "notRunning": "Not Running",
+    "backendRecovering": "Background service is coming back",
+    "backendDown": "Background service didn’t come back",
     "ready": "Ready",
     "preparing": "Preparing",
     "thinking": "Thinking",

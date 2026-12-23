@@ -103,9 +103,14 @@
   },
   "about": {
     "update": {
-      "desc": "Looks for a new version at start and every 6 hours; it only tells you, and downloads when you agree",
+      "desc": "Looks for a new version at start and every 6 hours, tells you once in Recent Messages, and downloads only when you click Download",
       "check": "Check now",
-      "unsupported": "Only the installed app can check for updates"
+      "unsupported": "Only the installed app can check for updates",
+      "found": "Version {{version}} is available",
+      "download": "Download {{version}}",
+      "downloading": "Downloading {{version}}",
+      "nextLaunch": "{{version}} installs at the next start",
+      "restartNow": "Restart and Update"
     },
     "updateChannel": {
       "desc": "Stable gets regular releases only; Development also gets pre-releases, which come more often and may be less stable"

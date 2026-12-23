@@ -1,4 +1,4 @@
-// The conversation close-up: with `render_camera_auto_closeup` = `session` she comes near while the main window's sessions page
+// The conversation close-up: with `render_camera_auto_closeup` = `session` she comes near while the main window's chat page
 // stays shown, and goes back once it stays hidden.
 import { afterSeconds } from '../../common/sleep.ts';
 
@@ -55,21 +55,20 @@ export class CameraCloseupDriver {
   }
 }
 
-/** What of a BrowserWindow the sessions watch reads. */
-export interface SessionsWindow {
+/** What of a BrowserWindow the chat watch reads. */
+export interface ChatWindow {
   isVisible(): boolean;
   isMinimized(): boolean;
   on(event: 'show' | 'hide' | 'minimize' | 'restore' | 'closed', listener: () => void): unknown;
   webContents: { getURL(): string; on(event: 'did-navigate' | 'did-navigate-in-page', listener: () => void): unknown };
 }
 
-/** `shown` gets each change of whether `win` shows the sessions page: 今天 on its running sessions or on a selected session or task. */
-export function watchSessionsShown(win: SessionsWindow, shown: (visible: boolean) => void): void {
+/** `shown` gets each change of whether `win` shows the chat page. */
+export function watchChatShown(win: ChatWindow, shown: (visible: boolean) => void): void {
   let last = false;
   const report = (closed: boolean) => {
     const route = closed || !win.isVisible() || win.isMinimized() ? '' : URL.parse(win.webContents.getURL())?.hash.slice(1) ?? '';
-    const { pathname, searchParams } = new URL(route, 'http://page');
-    const now = pathname === '/overview' && (searchParams.get('focus') === 'running' || !!searchParams.get('sel'));
+    const now = new URL(route, 'http://page').pathname === '/chat';
     if (now === last) return;
     last = now;
     shown(now);

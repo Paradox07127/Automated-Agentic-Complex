@@ -555,8 +555,6 @@
     "copyUnsupported": "当前环境暂不支持复制诊断信息",
     "logsOpened": "已打开日志目录",
     "logsUnsupported": "当前环境暂不支持打开日志目录",
-    "restarting": "后台服务正在重启",
-    "restartFailed": "没能重启后台服务，应用没有响应。请退出并重新打开应用；仍不行请复制诊断信息",
     "voicePassed": "语音服务测试通过 │ 首包延迟 {{ms}} ms",
     "voiceFailed": "语音服务测试未通过",
     "voiceFailedWhy": "语音服务测试未通过：{{why}}",
@@ -566,7 +564,7 @@
     "actions": {
       "copy_diagnostics": "复制诊断信息",
       "reveal_logs": "打开日志目录",
-      "restart_backend": "重启后台服务",
+      "open_diag": "打开诊断",
       "retest_voice": "重新测试语音服务",
       "retest_model": "重新测试模型连接",
       "open_import": "导入角色包",
@@ -581,7 +579,6 @@
       "ask": "让{{ta}}看看",
       "send": "发送",
       "off": "「AI 对话」已关闭",
-      "down": "后台服务未运行",
       "sending": "正在请{{ta}}看这条错误…",
       "items": {
         "error": "错误",

@@ -221,13 +221,11 @@
     "failed": "Cause unknown. Try again; if it keeps failing, restart the app or check Logs",
     "restarted": "✓ Restarted │ {{time}}",
     "restartFailedMark": "■ Restart failed",
-    "restartUnseen": "■ Restart not detected",
     "restartedAll": "Restarted all: {{names}}",
     "restartedNames": "Restarted: {{names}}",
     "restartedSome": "Restarted: {{ok}}; didn’t start again: {{bad}}",
     "notBack": "Didn’t start again: {{names}}",
     "restarting": "Already restarting: {{names}}",
-    "restartFailed": "Restart failed: {{why}}",
     "copiedRaw": "Raw text copied",
     "copyFailed": "Copy failed: {{why}}"
   },

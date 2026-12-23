@@ -165,7 +165,7 @@ export function useComponents({ enabled = true }: { enabled?: boolean } = {}) {
     });
   }, [load]);
 
-  // The shell answers a restart before the new backend is up, so a newer backend's start reads again.
+  // Another window's restart brings a newer backend too.
   useEffect(() => {
     if (!enabled) return;
     void load();

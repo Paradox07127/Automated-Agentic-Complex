@@ -73,7 +73,7 @@ related: copy-diagnostics, model-offline, usage-cap, memory, local-data
 | 设置 | 作用 |
 | --- | --- |
 | [日志目录](app:settings/about/logdir) | 打开存放日志的文件夹 |
-| [后台服务](app:settings/about/agentd) | 看它是否在运行，不正常时点「重启后台服务」 |
+| [后台服务](app:settings/about/agentd) | 看它是否在运行，不正常时点「前往诊断」 |
 | [启动参数](app:settings/about/devparams) | 只能看，要改得点「打开配置文件」。不清楚含义时不要动，写错了应用可能打不开 |
 
 ### 设置 › AI 引擎

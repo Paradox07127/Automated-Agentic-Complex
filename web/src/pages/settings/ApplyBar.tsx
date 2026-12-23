@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Btn, Kbd, SRowFoot, StatusTag } from '../../ui';
 import { FootBar } from '../../ui/game';
-import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
+import { useBackendRecovering } from '../../data/runtimeSnapshot';
 import { useSettings, type PageReset } from './ctx';
 import { switchingText } from './flip';
 import { labelOf, REGISTRY, type RowGroup, useRowOff, useRowShown } from './registry';
@@ -10,27 +9,11 @@ import styles from './ApplyBar.module.css';
 
 /** The page's foot; `group` null (a search on screen) leaves the reset key out, `features` draws the dark bar only while it has a state to show. */
 export function ApplyBar({ group = null, features = false }: { group?: RowGroup | null; features?: boolean }) {
-  const { model, roReason, agentdOff } = useSettings();
-  const { t } = useTranslation(['settings', 'common']);
+  const { model, roReason, agentdOff, goPage } = useSettings();
+  const { t } = useTranslation(['settings', 'common', 'features']);
   const reset = usePageReset(group);
-  const [rt] = useRuntimeSnapshot();
-  // Without its config the shell never starts agentd, and `stopped` stays.
-  const agentd = rt?.processes.agentd.state;
-  const starting = !rt?.config_error && (agentd === 'stopped' || agentd === 'starting');
-  const [begun, setBegun] = useState(false);
-  const [late, setLate] = useState(false);
-  const reaching = agentdOff && begun && agentd === 'running';
-  useEffect(() => {
-    if (!reaching) return;
-    // The shell's feed retry (at most 30 s apart) plus this page's next ask (every 2 s).
-    const id = setTimeout(() => setLate(true), 32_000);
-    return () => clearTimeout(id);
-  }, [reaching]);
-  const restarting = agentdOff && (starting || (reaching && !late));
-  if (restarting !== begun) setBegun(restarting);
-  if (!reaching && late) setLate(false);
-  // A restart that did not come back reads as not running.
-  const switching = Object.keys(model.pending).length > 0 && (!agentdOff || restarting);
+  const recovering = useBackendRecovering();
+  const switching = Object.keys(model.pending).length > 0 && (!agentdOff || recovering);
   const status = (
     <span className={styles.status} role="status">
       {switching && (
@@ -41,7 +24,7 @@ export function ApplyBar({ group = null, features = false }: { group?: RowGroup 
       )}
       {agentdOff && !switching && (
         <span className={styles.tip}>
-          {restarting ? <StatusTag state="waiting" label={t('applyBar.restarting')} /> : <StatusTag state="broken" label={t('api.offline')} />} {t('applyBar.readOnly')}
+          <StatusTag state={recovering ? 'waiting' : 'broken'} label={t(recovering ? 'common:status.backendRecovering' : 'common:status.backendDown')} /> {t('applyBar.readOnly')}
         </span>
       )}
     </span>
@@ -49,9 +32,9 @@ export function ApplyBar({ group = null, features = false }: { group?: RowGroup 
   const bar = (
     <div className={styles.bar}>
       {status}
-      {agentdOff && !switching && (
-        <Btn size="sm" loading={model.restarting || restarting} onClick={() => void model.restartBackend()}>
-          {t('common:actions.restartBackgroundService')}
+      {agentdOff && !recovering && (
+        <Btn size="sm" go onClick={() => goPage({ page: 'diag', item: 'agentd' })}>
+          {t('features:fix.actions.open_diag')}
         </Btn>
       )}
     </div>

@@ -79,7 +79,7 @@
       "other": "お知らせ"
     },
     "offlineCap": "未接続",
-    "offlineTip": "バックグラウンドサービスが停止しています。クリックで再起動",
+    "offlineTip": "バックグラウンドサービスが復旧しませんでした。クリックで診断を開く",
     "waiting_other": "承認待ち {{count}} 件",
     "reminders_other": "リマインダー {{count}} 件",
     "unread_other": "未読 {{count}} 件",
@@ -98,8 +98,7 @@
     "loadBackground": "ほかのアプリがGPUを多く使っていて、動きがカクつくことがあります",
     "loadSettings": "画質がGPUの負荷を超えています。「設定 › グラフィック」で下げられます",
     "moodDoing": "{{mood}}：{{doing}}",
-    "actionFailed": "操作に失敗しました：{{reason}}",
-    "restarting": "バックグラウンドサービスを再起動しています…"
+    "actionFailed": "操作に失敗しました：{{reason}}"
   },
   "dock": {
     "talkHold": "録音中…離すと送信",

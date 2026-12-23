@@ -5,12 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { UpdateInfo } from 'velopack';
+import type { UpdateOffer } from '../../../protocol/ui-bridge/shell.mts';
 import { CHECK_EVERY_MS, FIRST_CHECK_MS, packedRelease, Updater, type UpdaterOptions } from '../src/main/updater.ts';
 import { settle } from './wait.ts';
 
 /** An updater that finds `found` (null none, an error offline); each dialog answers `answer`: 0 its first button, 1 its second. */
 function harness(o: Partial<UpdaterOptions> = {}) {
-  const h = { calls: [] as string[], found: '0.3.0' as string | null | Error, older: false, answer: (_message: string): number | Promise<number> => 1 };
+  const h = { calls: [] as string[], offers: [] as (UpdateOffer | null)[], told: undefined as string | undefined, found: '0.3.0' as string | null | Error, older: false, answer: (_message: string): number | Promise<number> => 1 };
   const updater = new Updater({ enabled: true, auto: () => true, packed: 'osx-arm64-stable', channel: () => 'stable',
     manager: async (prerelease, options) => ({
       checkForUpdatesAsync: async () => {
@@ -18,9 +19,15 @@ function harness(o: Partial<UpdaterOptions> = {}) {
         if (h.found instanceof Error) throw h.found;
         return h.found === null ? null : { TargetFullRelease: { Version: h.found }, IsDowngrade: h.older } as UpdateInfo;
       },
-      downloadUpdateAsync: async (u) => { h.calls.push(`download ${u.TargetFullRelease.Version}`); },
+      downloadUpdateAsync: async (u, progress) => {
+        h.calls.push(`download ${u.TargetFullRelease.Version}`);
+        progress(40);
+      },
       waitExitThenApplyUpdate: (u) => { h.calls.push(`apply ${u.TargetFullRelease.Version}`); },
     }),
+    told: { read: () => h.told, write: (version) => { h.told = version; } },
+    tell: async (version) => { h.calls.push(`tell ${version}`); return true; },
+    offer: (update) => h.offers.push(update),
     ask: async (message) => {
       h.calls.push(`ask ${message}`);
       return h.answer(message);
@@ -37,16 +44,55 @@ test('a build knows its channel and the release it came from', (t) => {
   assert.deepEqual(packedRelease(dir), { channel: 'win-x64-beta', version: '0.3.0-beta.2' });
 });
 
-test('an update is downloaded and installed only when the user says so each time', async () => {
+test('a check on its own tells of each version once, over restarts too, and opens no dialog', async () => {
   const h = harness();
   await h.updater.check(false);
+  assert.deepEqual(h.take(), ['check osx-arm64-stable', 'tell 0.3.0']);
+  await h.updater.check(false);
+  assert.deepEqual(h.take().slice(1), []);
+  const next = harness();
+  next.told = h.told;
+  await next.updater.check(false);
+  assert.deepEqual(next.take().slice(1), []);
+  assert.deepEqual(next.offers, [{ version: '0.3.0', state: 'found', fraction: 0 }]);
+  next.found = '0.4.0';
+  await next.updater.check(false);
+  assert.deepEqual(next.take().slice(1), ['tell 0.4.0']);
+});
+
+test('a version agentd did not take is told of at the next check', async () => {
+  let up = false;
+  const told: string[] = [];
+  const h = harness({ tell: async (version) => { if (up) told.push(version); return up; } });
+  await h.updater.check(false);
+  up = true;
+  await h.updater.check(false);
+  await h.updater.check(false);
+  assert.deepEqual(told, ['0.3.0']);
+});
+
+test('关于 downloads on its key, shows how far it is, and installs on the next key only', async () => {
+  const h = harness();
+  await h.updater.check(false);
+  h.take();
+  await h.updater.download();
+  assert.deepEqual(h.take(), ['download 0.3.0']);
+  assert.deepEqual(h.offers.slice(1), [{ version: '0.3.0', state: 'downloading', fraction: 0 }, { version: '0.3.0', state: 'downloading', fraction: 0.4 },
+    { version: '0.3.0', state: 'ready', fraction: 1 }]);
+  await h.updater.install();
+  assert.deepEqual(h.take(), ['apply 0.3.0', 'quit']);
+});
+
+test('检查更新 asks before it downloads and before it installs', async () => {
+  const h = harness();
+  await h.updater.check(true);
   assert.deepEqual(h.take(), ['check osx-arm64-stable', 'ask 发现新版本 0.3.0']);
   h.answer = (message) => (message.startsWith('发现') ? 0 : 1);
-  await h.updater.check(false);
+  await h.updater.check(true);
   assert.deepEqual(h.take().slice(1), ['ask 发现新版本 0.3.0', 'download 0.3.0', 'ask 新版本 0.3.0 已下载完成']);
   // Left for the next start: only 检查更新 asks again.
   await h.updater.check(false);
-  assert.deepEqual(h.take().slice(1), []);
+  assert.deepEqual(h.take().filter((c) => c.startsWith('ask')), []);
   h.answer = () => 0;
   await h.updater.check(true);
   assert.deepEqual(h.take().slice(1), ['ask 新版本 0.3.0 已下载完成', 'apply 0.3.0', 'quit']);
@@ -56,7 +102,7 @@ test('an older version is offered on 检查更新 only', async () => {
   const h = harness();
   h.older = true;
   await h.updater.check(false);
-  assert.deepEqual(h.take().slice(1), []);
+  assert.deepEqual([h.take().slice(1), h.offers], [[], [null]]);
   await h.updater.check(true);
   assert.deepEqual(h.take().slice(1), ['ask 稳定版最新版本为 0.3.0（低于当前版本）']);
 });
@@ -67,7 +113,7 @@ test('nothing is installed once the app quits, though a dialog was still open', 
     if (message.includes('已下载')) h.updater.stop();
     return 0;
   };
-  await h.updater.check(false);
+  await h.updater.check(true);
   assert.deepEqual(h.take().slice(-2), ['download 0.3.0', 'ask 新版本 0.3.0 已下载完成']);
 });
 
@@ -78,7 +124,7 @@ test('更新渠道 changed while a check is out: nothing of the old channel is i
     channel = 'stable';
     return h.calls.filter((c) => c.startsWith('ask')).length === 1 ? 0 : 1;
   };
-  await h.updater.check(false);
+  await h.updater.check(true);
   assert.deepEqual(h.take(), ['check osx-arm64-beta prereleases', 'ask 发现新版本 0.3.0', 'check osx-arm64-stable', 'ask 发现新版本 0.3.0']);
 });
 

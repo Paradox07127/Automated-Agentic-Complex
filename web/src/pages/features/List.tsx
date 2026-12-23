@@ -68,7 +68,7 @@ function needFacts(p: { permissions: readonly string[]; requires: readonly strin
 /** A card's facts. What is missing goes first, as one line holds what fits. */
 function useFacts(id: PluginId): FeatureFact[] {
   const { t } = useTranslation('settings');
-  const { perms, model, native, runtime, goRow, agentdOff } = useSettings();
+  const { perms, model, native, runtime, goRow, goPage } = useSettings();
   const on = useSavedOn();
   const f = useFeature(id);
   const p = PLUGINS.find((x) => x.id === id)!;
@@ -78,7 +78,7 @@ function useFacts(id: PluginId): FeatureFact[] {
   const service = f.missing[0];
   // While the restart a switch started runs, 重启后生效 and 未知 say less than which way it is going.
   if (switching) facts.push({ label: t(switching.on ? 'feature.switching.on' : 'feature.switching.off') });
-  else if (f.state === 'restart') facts.push({ label: word, tone: 'need', ...(agentdOff ? {} : { title: i18next.t('common:actions.restartBackgroundService'), onClick: () => void model.restartBackend() }) });
+  else if (f.state === 'restart') facts.push({ label: word, tone: 'need', title: i18next.t('features:fix.actions.open_diag'), onClick: () => goPage({ page: 'diag', item: 'agentd' }) });
   if (f.state === 'missing_account') facts.push({ label: word, tone: 'need', title: f.why ?? undefined, onClick: () => goRow(service === 'screen_live' ? 'plugins.screen_live' : 'kcur') });
   // Voice with none of its services missing: the built-in engine is down, set up on the same row.
   if (f.state === 'missing_service')

@@ -62,13 +62,13 @@ The letters come from the release notes on GitHub, fetched at most once an hour.
 
 ## Check for and install updates
 
-[Check for Updates Automatically](app:settings/about/update) is on by default: it checks once at startup, then every 6 hours. It only tells you that a new version exists; it doesn't download anything by itself.
+[Check for Updates Automatically](app:settings/about/update) is on by default: it checks once at startup, then every 6 hours. It tells you of each new version once, in Recent Messages, and doesn't download anything by itself.
 
-1. When you see the new-version notice, click "Download".
-2. When the download finishes, choose "Restart and Update" or "Update Next Time".
+1. Click that message, or open [Settings › About](app:settings/about/update), then click "Download". The row shows the progress.
+2. When the download finishes, click "Restart and Update". If you don't, it installs the next time you open the app.
 
 > [!WARNING]
-> "Restart and Update" restarts the app at once, and running tasks are interrupted. If a task is running, choose "Update Next Time".
+> "Restart and Update" restarts the app at once, and running tasks are interrupted. If a task is running, leave it for the next time you open the app.
 
 To check yourself, click "Check now" in [Settings › About](app:settings/about/update), or right-click the app icon and choose "Check for Updates".
 

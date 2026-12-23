@@ -3,6 +3,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
+import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
+import { BackendDown } from '../../features/fix';
 import { gameClips } from '../../design/gameClips.generated';
 import i18next from '../../i18n';
 import { BLACKLIST_KEY } from '../../data/blacklist';
@@ -18,7 +20,7 @@ import { navigate as navTo } from '../../shell/nav';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { Banner, Btn, ErrBar, Region, SRowFootScope, type RegionSource, useKeepFocus } from '../../ui';
-import { Ground, PageMark, PowerState } from '../../ui/game';
+import { Ground, PageMark } from '../../ui/game';
 import { startClip } from '../../ui/ToggleClip';
 import { ApplyBar } from './ApplyBar';
 import { runtimeView, SettingsCtx, type PageReset, type Reloadable, type SettingsCtxValue } from './ctx';
@@ -125,7 +127,7 @@ export function SettingsPage() {
 
 /** 设置, or with `features` the 功能 page; `board` replaces the scrolling list. */
 export function SettingsBody({ features = false, board }: { features?: boolean; board?: ReactNode }) {
-  const { t } = useTranslation(['settings', 'common']);
+  const { t } = useTranslation(['settings', 'common', 'settingsGroups']);
   const { state, demo, still } = useDemo();
   const { group, item, away, q: urlQ } = useSearchParams(features);
   const navigate = useNavigate();
@@ -259,12 +261,14 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     if ((p.state === 'denied' || p.state === 'notDetermined') && users.length) attention[p.kind] = t('perms.attention', { perm: p.label, features: users.join(t('listSep')) });
   }
   const engine = runtime && engineStop(model.vals, runtime, data.models.data ?? null);
+  const update = useRuntimeSnapshot()[0]?.update;
   if (engine) attention[stepRow(engine.step, runtime!.selected === 'pi')] = engine.reason;
   const reasons: Partial<Record<RowGroup, string[]>> = {};
   for (const [id, why] of Object.entries(attention)) {
     const g = groupOf(id);
     if (g) (reasons[g] ??= []).push(why);
   }
+  if (update?.state === 'found') (reasons.about ??= []).push(t('settingsGroups:about.update.found', { version: update.version }));
   const marks = Object.fromEntries(Object.entries(reasons).map(([g, list]) => [g, t('page.attention.group', { list: list.join(t('listSep')) })])) as Partial<Record<GroupId, string>>;
 
   const ctx: SettingsCtxValue = {
@@ -376,15 +380,9 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
         <Group />
       </>
     ) : (
-      <PowerState
-        state="unlinked"
-        mode="block"
-        title={t('page.agentdTitle')}
-        reason={t('page.agentdOff')}
-        action={{ label: t('common:actions.restartBackgroundService'), onClick: () => void model.restartBackend() }}
-      >
+      <BackendDown mode="block" reason={t('page.agentdOff')}>
         <Group />
-      </PowerState>
+      </BackendDown>
     );
   else body = <Group />;
 

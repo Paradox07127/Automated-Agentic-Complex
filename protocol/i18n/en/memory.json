@@ -25,8 +25,7 @@
       "screen_awareness": "Screen Awareness isn’t on yet. Turn it on in Features › Screen Awareness to read screen context and organize work segments.",
       "light_ai": "AI Chat is off, so no new memories are recorded. You can still view, export and delete the ones you have. Turn it on in Features to record and organize again."
     },
-    "unlinkedTitle": "Background Service",
-    "unlinked": "The background service isn’t running, so memories can’t be read or written. Restart the background service to recover.",
+    "unlinked": "Memories can’t be read or written",
     "recOn": "On",
     "recOff": "Off"
   },
@@ -47,7 +46,7 @@
       "clear": "Couldn’t clear: {{reason}}"
     },
     "exportReason": {
-      "offline": "the background service isn’t running; restart it, then export again",
+      "offline": "the background service isn’t running; export again once it’s back",
       "failed": "the background service couldn’t provide the export, or the file couldn’t be written to the chosen place; try again, and pick another location if you had chosen one"
     },
     "remembered": "Remembered: {{text}}",
@@ -135,12 +134,6 @@
     "noName": "Your name isn’t recorded yet",
     "nameNote": "What the Operator calls you",
     "noNameHint": "Mention it once in a chat to record it"
-  },
-  "power": {
-    "restartRequested": "The background service is restarting; this page reloads once it reconnects",
-    "restartFailed": "Couldn’t restart the background service: {{reason}}. Open Diagnostics to check its status",
-    "restarting": "Restarting…",
-    "openDiag": "Open Diagnostics"
   },
   "tag": {
     "locked": "Locked",

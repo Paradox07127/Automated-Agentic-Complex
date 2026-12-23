@@ -81,6 +81,9 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual(view["unread"], {"count": 2, "text": "想到一件事。"})
         self.assertEqual(self.request("POST", "/desktop/inbox/unread/open"), (200, {"item": thought}))
         self.assertEqual(self.request("GET", "/desktop/inbox")[1]["unread"], {"count": 1, "text": "第一句。"})
+        for version in ("0.3.0", "0.4.0"):
+            view = self.request("POST", "/desktop/inbox/notice", {"id": "app-update", "text": version})[1]
+        self.assertEqual([(x["id"], x["text"], x["unread"]) for x in view["recent"]], [("app-update", "0.4.0", True)])
 
 
 if __name__ == "__main__":

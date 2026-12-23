@@ -102,9 +102,14 @@
   },
   "about": {
     "update": {
-      "desc": "启动后及每 6 小时检查一次更新，发现新版本时仅提示，经确认后再下载",
+      "desc": "启动后及每 6 小时检查一次，每个新版本在「最近消息」里提示一次，点「下载」才会下载",
       "check": "立即检查",
-      "unsupported": "仅正式安装的应用支持检查更新"
+      "unsupported": "仅正式安装的应用支持检查更新",
+      "found": "有新版本 {{version}}",
+      "download": "下载 {{version}}",
+      "downloading": "正在下载 {{version}}",
+      "nextLaunch": "{{version}} 下次打开时更新",
+      "restartNow": "立即重启更新"
     },
     "updateChannel": {
       "desc": "稳定版仅接收正式发布版本；开发版同时接收预发布版本，更新更频繁但可能不稳定"

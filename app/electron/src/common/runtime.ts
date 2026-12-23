@@ -6,7 +6,7 @@ import { isObject, parseJson } from './json.ts';
 import { PushSource } from './push.ts';
 import type { SwitchFailure } from './switch.ts';
 import type { StartInstalls } from '../../../../protocol/ui-bridge/components.mts';
-import { SERVICE_IDS, type ServiceId, type ServiceMode } from '../../../../protocol/ui-bridge/shell.mts';
+import { SERVICE_IDS, type ServiceId, type ServiceMode, type UpdateOffer } from '../../../../protocol/ui-bridge/shell.mts';
 
 type RuntimeChild = 'agentd' | 'avatar';
 
@@ -74,6 +74,7 @@ interface Runtime {
   tts: TtsView;
   services: Record<ServiceId, ServiceView>;
   installs: StartInstalls;
+  update: UpdateOffer | null;
 }
 
 function initialRuntime(): Runtime {
@@ -84,6 +85,7 @@ function initialRuntime(): Runtime {
     visibility: { hidden: false }, avatar: { character: null, appearance: null, scale: 1, speaking: false, gpuLoad: null }, tts: NO_TTS,
     services: Object.fromEntries(SERVICE_IDS.map((id) => [id, { mode: 'off', state: null, pid: null, detail: null, reachable: null }])) as Record<ServiceId, ServiceView>,
     installs: {},
+    update: null,
   };
 }
 
@@ -148,6 +150,7 @@ function runtimeJson(s: Runtime) {
     services: Object.fromEntries(SERVICE_IDS.map((id) => [id, { ...s.services[id], state: s.services[id].state && wireState(s.services[id].state) }])) as
       Record<ServiceId, Omit<ServiceView, 'state'> & { state: ReturnType<typeof wireState> | null }>,
     installs: s.installs,
+    update: s.update,
   };
 }
 

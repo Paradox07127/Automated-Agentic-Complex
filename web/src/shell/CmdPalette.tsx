@@ -118,24 +118,7 @@ async function flipPlugin(qc: QueryClient, id: PluginId, on: boolean, withIds: r
       toast(i18next.t('settings:model.savedNeedsRestart', { list: r.notApplied.map(labelOf).join(i18next.t('settings:listSep')) }), { severity: 'warning' });
       return;
     }
-    const auto = r.restart === 'backend';
-    toast(
-      auto
-        ? i18next.t(on ? 'shell:palette.plugin.turnedOnAuto' : 'shell:palette.plugin.turnedOffAuto', { name })
-        : i18next.t(on ? 'shell:palette.plugin.turnedOn' : 'shell:palette.plugin.turnedOff', { name }),
-      auto
-        ? {}
-        : {
-            action: {
-              label: i18next.t('common:actions.restartBackgroundService'),
-              onClick: () =>
-                void bridge.supervisor.restart('agentd').then(
-                  () => toast(i18next.t('settings:model.restarting'), { severity: 'success' }),
-                  () => toast(i18next.t('settings:model.restartFailed'), { severity: 'danger' }),
-                ),
-            },
-          },
-    );
+    toast(i18next.t(on ? 'shell:palette.plugin.turnedOn' : 'shell:palette.plugin.turnedOff', { name }));
   } catch (e) {
     fail(errText(e));
   }

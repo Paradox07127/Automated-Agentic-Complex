@@ -20,12 +20,18 @@ function mount() {
 }
 const press = (name: string) => act(async () => void fireEvent.click(screen.getByRole('button', { name })));
 
-it('offers to restart agentd while it is away', async () => {
-  const h = mount();
-  const restart = vi.spyOn(h.bridge.supervisor, 'restart').mockResolvedValue();
+it('marks agentd as away, and opens 诊断 once it did not come back', async () => {
+  const h = desktopHarness('#/chip');
+  const snap = await h.bridge.app.runtime();
+  let push: (s: typeof snap) => void = () => {};
+  vi.spyOn(h.bridge.app, 'onRuntime').mockImplementation((cb) => ((push = cb), () => {}));
+  const open = vi.spyOn(h.bridge.window, 'openMain');
+  render(<ChipRoot />);
   await h.push.presence({ offline: true });
+  expect(screen.queryByRole('button', { name: '未接入' })).toBeNull();
+  act(() => push({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'failed' } } }));
   await press('未接入');
-  expect(restart).toHaveBeenCalledWith('agentd');
+  expect(open.mock.calls[0]![0]).toMatch(/^\/diag\?/);
 });
 
 it('marks an approval that waits and opens it', async () => {

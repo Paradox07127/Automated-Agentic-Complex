@@ -29,7 +29,8 @@ import { EVIDENCE_KEYS, RUNS_KEY, useLastConsolidation } from './data';
 import { errorText } from './errors';
 import { isCandidate, profileBlock, SRC, SRC_ORDER, stamp } from './model';
 import { ClearCard } from './Papers';
-import { Off, Unlinked } from './Power';
+import { BackendDown } from '../../features/fix';
+import { Off } from './Power';
 import { Projects } from './Projects';
 import { Review } from './Review';
 import { useWrites } from './useFacts';
@@ -311,9 +312,9 @@ export function MemoryPage() {
           </Off>
         )
       ) : offline ? (
-        <Unlinked title={t('page.unlinkedTitle')} reason={t('page.unlinked')}>
+        <BackendDown mode="page" reason={t('page.unlinked')}>
           {archive}
-        </Unlinked>
+        </BackendDown>
       ) : (
         archive
       )}

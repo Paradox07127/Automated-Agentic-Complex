@@ -73,10 +73,8 @@
       "words": "plugin feature 功能 开关",
       "wordsOn": "on enable 开启 启用",
       "wordsOff": "off disable 关闭 停用 禁用",
-      "turnedOn": "已开启「{{name}}」，重启后台服务后生效",
-      "turnedOff": "已关闭「{{name}}」，重启后台服务后生效",
-      "turnedOnAuto": "已开启「{{name}}」，后台服务将自动重启后生效",
-      "turnedOffAuto": "已关闭「{{name}}」，后台服务将自动重启后生效",
+      "turnedOn": "已开启「{{name}}」，后台服务将自动重启后生效",
+      "turnedOff": "已关闭「{{name}}」，后台服务将自动重启后生效",
       "fail": "「{{name}}」没有保存：{{reason}}。可以到功能页手动开关",
       "goCard": "去功能页"
     },

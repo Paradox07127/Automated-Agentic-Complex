@@ -14,6 +14,7 @@ interface StackSourceOptions {
   request: AgentdApi['text'];
   avatarHidden(): boolean;
   frontFullscreen(): boolean;
+  remindersRoute(): string;
   playSound(): void;
   notifier: { post(note: SystemNote): Promise<boolean>; withdraw(ids: string[]): void };
 }
@@ -65,7 +66,6 @@ const SPEECH_FAILED_EVERY_MS = 10 * 60_000;
 const SPEECH_FAILURES = ['http_401', 'http_503'] as const;
 const speechFailure = (reason: unknown) => i18n.t(typeof reason === 'string' && (SPEECH_FAILURES as readonly string[]).includes(reason)
   ? `appCommon:stack.speech.${reason as typeof SPEECH_FAILURES[number]}` : 'appCommon:stack.speech.unreachable');
-const REMINDERS_PATH = '/overview?focus=reminders';
 const PRESENTS = new Set(['approval', 'question', 'review', 'delivery']);
 
 /** Null for a value no route can name. /sessions matches `own:…` unescaped, so a session id cannot go here. */
@@ -176,7 +176,7 @@ export class StackSource implements EventSource {
       return;
     }
     this.notified.add(id);
-    if (note.kind === 'reminder' && note.commitment_id !== null) this.awayPaths.set(id, REMINDERS_PATH);
+    if (note.kind === 'reminder' && note.commitment_id !== null) this.awayPaths.set(id, this.options.remindersRoute());
     else if (note.task_id !== undefined) this.awayPaths.set(id, sessionsRoute(note.task_id));
     const epoch = this.epoch;
     void this.options.notifier.post({ id, kind: note.kind, text: note.text, sound: p.mode === 'sound', sessionId: note.session_id,

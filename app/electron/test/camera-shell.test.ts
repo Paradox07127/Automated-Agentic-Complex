@@ -61,7 +61,7 @@ test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on
 
       const win = new FakeWindow();
       camera.mainWindow(win);
-      win.url = 'agentic://ui/main.html#/overview?focus=running';
+      win.url = 'agentic://ui/main.html#/chat';
       win.webContents.emit('did-navigate-in-page');
       assert.ok(await until(3, () => a.got.some((m) => m.type === 'set_render' && (m.camera as { closeup?: boolean }).closeup === true)), `${a.types()}`);
       assert.deepEqual(restarts, []);

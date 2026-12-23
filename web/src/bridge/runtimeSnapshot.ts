@@ -1,6 +1,6 @@
 // app.runtime / app.onRuntime payload.
 import type { StartInstalls } from '../../../protocol/ui-bridge/components.mts';
-import type { ServiceId, ServiceMode } from '../../../protocol/ui-bridge/shell.mts';
+import type { ServiceId, ServiceMode, UpdateOffer } from '../../../protocol/ui-bridge/shell.mts';
 
 type RuntimeProcessName = 'agentd' | 'avatar';
 
@@ -69,4 +69,5 @@ export interface RuntimeSnapshot {
   services: Record<ServiceId, RuntimeService>;
   /** The downloads the shell began at the app's start that are under way or failed. */
   installs: StartInstalls;
+  update: UpdateOffer | null;
 }

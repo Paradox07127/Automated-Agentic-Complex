@@ -37,9 +37,8 @@ it('sends only the ticked items, and runs a fix she picked only on a click', asy
   vi.spyOn(bridge.agentd, 'request').mockImplementation(((method: 'POST', path: string, body?: unknown) => {
     if (path !== '/say/look') return real(method, path, body);
     sent.push(body as (typeof sent)[number]);
-    return Promise.resolve({ status: 200, body: { text: '重启一下就好。', actions: ['restart_backend'] } });
+    return Promise.resolve({ status: 200, body: { text: '重启一下就好。', actions: ['open_diag'] } });
   }) as typeof bridge.agentd.request);
-  const restart = vi.spyOn(bridge.supervisor, 'restart');
   show();
   fireEvent.click(await ask());
   fireEvent.click(await screen.findByRole('checkbox', { name: '最近记录' }));
@@ -47,9 +46,9 @@ it('sends only the ticked items, and runs a fix she picked only on a click', asy
   fireEvent.click(screen.getByRole('button', { name: '发送' }));
   const answer = (await screen.findByText('重启一下就好。')).closest('[data-look]') as HTMLElement;
   expect(sent.map((b) => b.items.map((i) => i.id))).toEqual([['error', 'app', 'status', 'manual']]);
-  expect(restart).not.toHaveBeenCalled();
-  fireEvent.click(within(answer).getByRole('button', { name: '重启后台服务' }));
-  expect(restart).toHaveBeenCalledWith('agentd');
+  expect(window.location.hash).not.toContain('/diag');
+  fireEvent.click(within(answer).getByRole('button', { name: '打开诊断' }));
+  expect(window.location.hash).toContain('/diag');
 });
 
 it('prepares only the error’s own records of the last hour, at most 20, and only the state of each process', async () => {

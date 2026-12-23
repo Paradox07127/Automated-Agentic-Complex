@@ -80,7 +80,7 @@
       "other": "Notice"
     },
     "offlineCap": "Offline",
-    "offlineTip": "Background service not running. Click to restart.",
+    "offlineTip": "Background service didn’t come back. Click to open Diagnostics.",
     "waiting_one": "{{count}} awaiting approval",
     "waiting_other": "{{count}} awaiting approval",
     "reminders_one": "{{count}} reminder",
@@ -103,8 +103,7 @@
     "loadBackground": "Other apps are using the GPU heavily; motion may stutter",
     "loadSettings": "Picture quality exceeds GPU capacity; lower it in Settings › Graphics",
     "moodDoing": "{{mood}}: {{doing}}",
-    "actionFailed": "Action failed: {{reason}}",
-    "restarting": "Restarting the background service…"
+    "actionFailed": "Action failed: {{reason}}"
   },
   "dock": {
     "talkHold": "Recording… release to send",

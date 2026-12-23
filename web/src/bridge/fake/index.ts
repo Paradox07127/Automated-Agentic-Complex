@@ -158,6 +158,12 @@ function fakeDetails(): AvatarDetails {
   };
 }
 
+/** `update=found|downloading|ready` in the page address: what 关于 offers. */
+function fakeUpdate(): RuntimeSnapshot['update'] {
+  const state = hashQuery().get('update');
+  return state === 'found' || state === 'downloading' || state === 'ready' ? { version: '0.3.0', state, fraction: state === 'downloading' ? 0.42 : 0 } : null;
+}
+
 function runtimeSnapshot(
   processes: Pick<RuntimeSnapshot['processes'], SupervisorTarget>,
   hidden: boolean,
@@ -174,6 +180,7 @@ function runtimeSnapshot(
     tts: { state: 'off', reason: 'not_configured', retry_after_s: null },
     services,
     installs: {},
+    update: fakeUpdate(),
   };
 }
 
@@ -249,7 +256,9 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   if (gpu === 'background' || gpu === 'settings') avatar.gpu_load = gpu;
   const computerUse: ComputerUseState = { granted: ['observation'], active: false };
   const running = { state: 'running' as const, backoff: null, reason: null, code: null, detail: null };
-  const processes = { agentd: { ...running, pid: 4242 }, avatar: { ...running, pid: 4343 } };
+  // `agentd=failed`: the shell could not bring agentd back.
+  const agentd = hashQuery().get('agentd') === 'failed' ? { ...running, state: 'failed' as const, pid: null, code: 'crash_loop' } : { ...running, pid: 4242 };
+  const processes = { agentd, avatar: { ...running, pid: 4343 } };
   const desktop = createFakeDesktop(hashQuery);
   let character = CHARACTERS.find((c) => c.active)!.id;
   const removed = new Set<string>();

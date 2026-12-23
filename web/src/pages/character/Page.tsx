@@ -11,14 +11,14 @@ import { useDemo } from '../../shell/demo';
 import { EdgeDeco } from '../../shell/EdgeDeco';
 import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
 import { Btn, CharacterArt, Empty, ErrBar, Spinner, Switch } from '../../ui';
-import { GameSeg, Ground, PowerState, TrainingRoom } from '../../ui/game';
+import { BackendDown } from '../../features/fix';
+import { GameSeg, Ground, TrainingRoom } from '../../ui/game';
 import { failure, readRunningTasks, readState } from './api';
 import { demo as slot } from './demoSlot';
 import { shellFailure, sizeText } from './labels';
 import { appNow } from '../../bridge/clock';
 import { useFeedback, usePageParams, type Toast } from '../../shell/feedback';
 import { navigate } from '../../shell/nav';
-import { useAgentdRestart } from '../../shell/useAgentdRestart';
 import { MmdPage } from '../mmd/Page';
 import { MotionGraph } from './graph/MotionGraph';
 import { usePackageImport } from './PackageImport';
@@ -220,12 +220,6 @@ export function CharacterPage() {
         () => fb.toast(t('page.restarting')),
         (e: unknown) => fb.toast(t('page.restartFailed', { reason: shellFailure(e) }), { severity: 'danger' }),
       );
-  const [agentdRestart, restartAgentd] = useAgentdRestart(disconnected, {
-    asked: t('page.reconnecting'),
-    back: t('page.agentdBack'),
-    late: t('page.agentdNotBack'),
-    failed: (e) => t('scene.failed', { what: t('common:actions.restartBackgroundService'), reason: opFailure(e) }),
-  });
   // A package installed over hers keeps her id: what the page read of her is read again, and the operator starts anew.
   const [replaced, setReplaced] = useState(0);
   const [imported, setImported] = useState(0);
@@ -519,15 +513,9 @@ export function CharacterPage() {
             />
           )}
           {disconnected && (
-            <PowerState
-              state="unlinked"
-              mode="block"
-              title={t('page.agentd')}
-              reason={t('page.agentdDown', { at: readAt != null ? t('page.recordedAt', { time: formatClock(readAt) }) : '' })}
-              action={{ label: agentdRestart ? t('page.agentdRestarting') : t('common:actions.restartBackgroundService'), onClick: restartAgentd }}
-            >
+            <BackendDown mode="block" reason={t('page.agentdDown', { at: readAt != null ? t('page.recordedAt', { time: formatClock(readAt) }) : '' })}>
               {null}
-            </PowerState>
+            </BackendDown>
           )}
         </div>
       )}

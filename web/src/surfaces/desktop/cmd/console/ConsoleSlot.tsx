@@ -1,5 +1,6 @@
 import { useCallback, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
+import { UPDATE_MESSAGE } from '../../../../../../protocol/ui-bridge/shell.mts';
 import { getBridge } from '../../../../bridge';
 import { post } from '../../../../bridge/agentd';
 import type { DesktopInboxReadResponse } from '../../../../bridge/agentd-routes.generated';
@@ -88,7 +89,11 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   };
   const openAnnouncement = (id: string) => {
     void post<DesktopInboxReadResponse>('/desktop/inbox/read', { id }).then(
-      (r) => (r.session_id === null ? close() : go({ page: 'overview', sel: r.session_id })),
+      (r) => {
+        if (id === UPDATE_MESSAGE) go({ page: 'settings', group: 'about', item: 'update' });
+        else if (r.session_id === null) close();
+        else go({ page: 'tasks', sel: r.session_id });
+      },
       (e: unknown) => setNote({ message: t('console.openMessageFailed'), detail: callErrorText(e) }),
     );
   };

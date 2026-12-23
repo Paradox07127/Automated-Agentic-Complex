@@ -62,7 +62,7 @@ At the top is her mood. Below it come the things waiting for you, then the thing
 
 | Icon | Meaning | Click it to |
 | --- | --- | --- |
-| Plug | Offline: the connection to the background service is lost | Restart the background service |
+| Plug | Offline: the connection to the background service is lost | Wait for it to come back by itself. If it doesn't, click to open Diagnostics |
 | Diamond with an exclamation mark | Some items are awaiting approval | Open the cards |
 | Diamond with an exclamation mark (collaboration) | A collaboration step waits for you to confirm | Open the collaboration bar |
 | Triangle with an exclamation mark | A task or action failed | See it and mark it as seen |

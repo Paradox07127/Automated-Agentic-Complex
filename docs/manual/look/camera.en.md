@@ -51,7 +51,7 @@ Under **Camera** in [Settings › Graphics](app:settings/render/rnd.yaw), full b
 | [Camera Angle](app:settings/render/rnd.yaw) | Drag the dot: a full circle left and right, 20° up and down. Double-click to go back to the front | Front |
 | [Camera Zoom](app:settings/render/rnd.zoom) | 100% to 400%. The higher, the closer | 100% |
 | [Breathing Sway](app:settings/render/rnd.sway) | Once you zoom in so far that her feet are out of view, the picture floats slowly and gently | Off |
-| [Auto Close-Up](app:settings/render/rnd.closeup) | With **While a Task Runs**, when you double-click her to open the main window (it opens on the Daily Report) and stay on that page, the camera moves in after about 0.8 seconds. It goes back about 3 seconds after you leave that page, or hide or minimize the main window | Off |
+| [Auto Close-Up](app:settings/render/rnd.closeup) | With **While a Task Runs**, when you double-click her to open Chat and stay on that page, the camera moves in after about 0.8 seconds. It goes back about 3 seconds after you leave that page, or hide or minimize the main window | Off |
 
 The **Adjust Camera** button to the right of the **Camera** heading opens the panel from the section above.
 

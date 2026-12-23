@@ -335,7 +335,11 @@ it('creates a scope from two picked folders and revokes by scope_id', async () =
 it.each([
   ['voiceProvider', ['openai_speech'], '正在重启后台服务以更改「语音接口」'],
   ['plugins.card_game', [true, false], '正在重启后台服务以关闭「和角色打牌」'],
-] as const)('says the backend restarts for a saved %s until a newer one runs, and offers its restart when it does not come back', async (id, picks, line) => {
+] as const)('says the backend restarts for a saved %s until a newer one runs, and leads to 诊断 when it does not come back', async (id, picks, line) => {
+  const app = window.agenticComplex!.app;
+  const snap = await app.runtime();
+  let push: (s: typeof snap) => void = () => {};
+  vi.spyOn(app, 'onRuntime').mockImplementation((cb) => ((push = cb), () => {}));
   let model!: ReturnType<typeof useSettings>['model'];
   const Model = () => ((model = useSettings().model), null);
   const bar = (over: Partial<SettingsHostProps>) => <Harness d={d} {...over}><Model /><ApplyBar /></Harness>;
@@ -343,8 +347,10 @@ it.each([
   for (const v of picks) await act(async () => void (await model.save({ [id]: v }, id)));
   expect(screen.getByRole('status').textContent).toContain(line);
   rerender(bar({ agentdStartedAt: 1, agentdOff: true }));
-  expect(screen.getByRole('status').textContent).toContain('后台服务未运行');
-  expect(screen.getByRole('button', { name: '重启后台服务' })).toBeTruthy();
+  expect(screen.getByRole('status').textContent).toContain(line);
+  act(() => push({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'failed' } } }));
+  expect(screen.getByRole('status').textContent).toContain('后台服务没有恢复');
+  expect(screen.getByRole('button', { name: '打开诊断' })).toBeTruthy();
   rerender(bar({ agentdStartedAt: Date.now() + 86_400_000 }));
   expect(screen.getByRole('status').textContent).toBe('');
 });
@@ -366,7 +372,7 @@ it('no longer names a saved switch as under way once the restart for it failed',
   expect(model.pending).toEqual({});
 });
 
-it('says it is not running, and lets it be restarted, when the shell could not read its config and never starts it', async () => {
+it('says it did not come back, and leads to 诊断, when the shell could not read its config and never starts it', async () => {
   const app = window.agenticComplex!.app;
   const snap = await app.runtime();
   let push: (s: typeof snap) => void = () => {};
@@ -376,9 +382,8 @@ it('says it is not running, and lets it be restarted, when the shell could not r
   });
   render(<Harness d={d} agentdOff><ApplyBar /></Harness>);
   act(() => push({ ...snap, config_error: 'bad json', processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'stopped' } } }));
-  expect(screen.getByText('后台服务未运行')).toBeTruthy();
-  expect(screen.queryByText('后台服务正在启动')).toBeNull();
-  expect(screen.getByRole('button', { name: '重启后台服务' }).getAttribute('aria-busy')).not.toBe('true');
+  expect(screen.getByText('后台服务没有恢复')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '打开诊断' })).toBeTruthy();
 });
 
 it('asks before 智能体会话 goes off, counting what its reading deletes, then writes both off; cancel writes nothing', async () => {

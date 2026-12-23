@@ -9,7 +9,8 @@ import { dayKey, effectiveState, sortPending } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { intlLocale } from '../../i18n';
 import { IconBtn, Btn, PageIssues, Region } from '../../ui';
-import { GameSeg, Ground, PowerState, StatusLamp } from '../../ui/game';
+import { BackendDown } from '../../features/fix';
+import { GameSeg, Ground, StatusLamp } from '../../ui/game';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { EdgeDeco } from '../../shell/EdgeDeco';
@@ -17,8 +18,6 @@ import { PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
 import { chatRuns } from '../../shell/switches';
 import { toast } from '../../shell/toast';
-import { useAgentdRestart } from '../../shell/useAgentdRestart';
-import { shellFailure } from '../character/labels';
 import { readBriefDay, readBriefRange } from './briefDay';
 import { EpisodeSheet, SummarySheet } from './DayTimeline';
 import { DayView } from './DayView';
@@ -149,12 +148,6 @@ export function OverviewPage({ path, search }: { path: string; search: string })
       if ((await Promise.all(parts)).every(Boolean)) toast(t('page.refreshed'));
     })().finally(() => setRereading(false));
   };
-  const [, restart] = useAgentdRestart(offline, {
-    asked: t('page.restarting'),
-    back: t('page.restarted'),
-    late: t('page.restartTimeout'),
-    failed: (e) => t('page.restartFailed', { reason: shellFailure(e) }),
-  });
 
   return (
     <div className={s.page} data-page="overview">
@@ -178,12 +171,10 @@ export function OverviewPage({ path, search }: { path: string; search: string })
       />
       <PageIssues offline={offline} at={snap.now}>
         {offline ? (
-          <PowerState
-            state="unlinked"
+          <BackendDown
             mode="block"
-            title={t('page.offlineTitle')}
+            refused={snap.connection === 'unauthorized'}
             reason={t('page.offlineReason', { lost: lostOf(snap.connection), time: formatClock(snap.now) })}
-            action={{ label: t('common:actions.restartBackgroundService'), onClick: restart }}
             more={
               <Btn variant="ghost" size="sm" icon="refresh" loading={rereading} onClick={reread}>
                 {t('page.reread')}
@@ -191,7 +182,7 @@ export function OverviewPage({ path, search }: { path: string; search: string })
             }
           >
             {content}
-          </PowerState>
+          </BackendDown>
         ) : (
           content
         )}

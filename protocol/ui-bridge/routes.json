@@ -43,6 +43,7 @@
   {"method": "GET", "path": "/desktop/inbox", "class": "read", "surfaces": ["main", "stack"]},
   {"method": "POST", "path": "/desktop/inbox/unread", "class": "write", "surfaces": ["stack"]},
   {"method": "POST", "path": "/desktop/inbox/unread/open", "class": "host_only", "surfaces": []},
+  {"method": "POST", "path": "/desktop/inbox/notice", "class": "host_only", "surfaces": []},
   {"method": "POST", "path": "/desktop/inbox/read", "class": "write", "surfaces": ["main", "stack"]},
   {"method": "GET", "path": "/stack", "class": "read", "surfaces": ["main", "stack"]},
   {"method": "POST", "path": "^/stack/cards/([^/]{1,256})/collapse$", "class": "write", "surfaces": ["stack"]},

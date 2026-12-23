@@ -73,10 +73,8 @@
       "words": "plugin feature switch",
       "wordsOn": "on enable",
       "wordsOff": "off disable",
-      "turnedOn": "{{name}} is on; it takes effect after the background service restarts",
-      "turnedOff": "{{name}} is off; it takes effect after the background service restarts",
-      "turnedOnAuto": "{{name}} is on; the background service restarts by itself to apply it",
-      "turnedOffAuto": "{{name}} is off; the background service restarts by itself to apply it",
+      "turnedOn": "{{name}} is on; the background service restarts by itself to apply it",
+      "turnedOff": "{{name}} is off; the background service restarts by itself to apply it",
       "fail": "Couldn’t save “{{name}}”: {{reason}}. You can switch it on the Features page.",
       "goCard": "Go to Features"
     },

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { CHIP_COLUMN, CHIP_PANEL } from '../../../../protocol/ui-bridge/desktop.mts';
 import { getBridge, type DesktopAnchor } from '../../bridge';
 import { watchStack } from '../../bridge/stackCards';
+import { useBackendRecovering } from '../../data/runtimeSnapshot';
 import { navRoute } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { MoodMark, moodWord } from '../../ui/game/MoodMark';
@@ -80,6 +81,7 @@ export function ChipRoot() {
   const anchor = useAnchor(placeOf);
   const state = useDesktopState(chipState);
   const presence = usePresence();
+  const recovering = useBackendRecovering();
   const view = readPresence(presence);
   const plugins = usePlugins();
   const plans = usePlans(plugins.personal_agent);
@@ -159,12 +161,8 @@ export function ChipRoot() {
     switch (m.kind) {
       case 'offline':
         return {
-          key: m.kind, shape: 'plug', label: t('common:status.notConnected'), cap: t('chip.offlineCap'), tip: t('chip.offlineTip'),
-          onClick: () =>
-            void bridge.supervisor.restart('agentd').then(
-              () => bridge.desktop.notice(t('chip.restarting')),
-              (e: unknown) => bridge.desktop.notice(t('agentd.restartFailed', { reason: reasonOrOff(e) })),
-            ),
+          key: m.kind, shape: 'plug', label: t('common:status.notConnected'), cap: t('chip.offlineCap'), tip: t(recovering ? 'common:status.backendRecovering' : 'chip.offlineTip'),
+          ...(!recovering && { onClick: () => bridge.window.openMain(navRoute({ page: 'diag', item: 'agentd' })) }),
         };
       case 'review':
         return { key: m.kind, shape: 'waiting', label: liveTip, tip: liveTip, cap: t(live?.phase === 'manual' ? 'live.manual' : 'live.review'), onClick: openPanel };

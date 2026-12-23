@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import errors from '../../../../protocol/errors/errors.json' with { type: 'json' };
 import type { FailureActionId, FailureTable } from '../../../../protocol/errors/errors.generated.ts';
-import { getBridge } from '../../bridge';
 import { tKey } from '../../i18n';
 import { testVoice } from '../../bridge/agentd';
 import { failureEntry } from '../../domain/errorText';
@@ -22,11 +21,6 @@ const UNKNOWN: readonly FailureActionId[] = ['copy_diagnostics'];
 /** Each `op` target of the table, run the way the page that owns it runs it; the outcome is the toast it shows. */
 export const OPS: Readonly<Record<string, () => Promise<Outcome>>> = {
   ...APP_OPS,
-  'supervisor.restart agentd': () =>
-    getBridge().supervisor.restart('agentd').then(
-      () => ({ message: tKey('features:fix.restarting'), severity: 'success' }),
-      () => ({ message: tKey('features:fix.restartFailed'), severity: 'danger' }),
-    ),
   'POST /voice/test': () =>
     testVoice({}).then(
       (r) => (r.ok ? { message: tKey('features:fix.voicePassed', { ms: r.first_audio_ms }), severity: 'success' } : { message: tKey('features:fix.voiceFailed'), severity: 'danger' }),

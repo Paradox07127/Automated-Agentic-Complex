@@ -57,10 +57,10 @@ test('click: its 最近消息 entry first, marked read, selecting its session; o
   await h.notifier.post(note({ id: 'announce-1', sessionId: 'other', traceId: 't-1' }));
   await h.notifier.post(note({ id: 'announce-2', traceId: 't-2' }));
   await h.notifier.post(note({ id: 'announce-3', sessionId: 's-3' }));
-  h.paths.set('announce-1', '/overview?focus=reminders');
+  h.paths.set('announce-1', '/home');
   for (const n of h.notes) n.emit('click', {});
-  assert.deepEqual(h.opened, ['/overview?sel=s%201&focus=task-s%201', '/diag?tab=turns&turn=t-2',
-    '/overview?sel=s-3&focus=task-s-3']);
+  assert.deepEqual(h.opened, ['/tasks?sel=s%201&focus=task-s%201', '/diag?tab=turns&turn=t-2',
+    '/tasks?sel=s-3&focus=task-s-3']);
   assert.deepEqual(h.reads, [{ id: 'announce-1' }, { id: 'announce-2' }, { id: 'announce-3' }]);
 });
 
@@ -86,7 +86,7 @@ test('with StackSource: a notification the system would not show is reported unp
       calls.push(`${method} ${path} ${JSON.stringify(body ?? null)}`);
       return { status: 404, body: '{}' };
     },
-    avatarHidden: () => true, frontFullscreen: () => false, playSound: () => {}, notifier: h.notifier,
+    avatarHidden: () => true, frontFullscreen: () => false, remindersRoute: () => '/home', playSound: () => {}, notifier: h.notifier,
   });
   source.start(f.source);
   f.push(stack([{ id: 'announce-7', kind: 'reminder', text: '提醒你：喝水', commitment: 'c1' }]));

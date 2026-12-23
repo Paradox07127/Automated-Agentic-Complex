@@ -8,6 +8,7 @@ import type { LookPreviewResponse, LookResponse } from '../../bridge/agentd-rout
 import type { CharacterEntry } from '../../bridge/character';
 import type { ErrorRecordRow } from '../../bridge/logs';
 import { useRuntimePublic } from '../../data/runtime';
+import { useBackendRecovering } from '../../data/runtimeSnapshot';
 import type { WireRuntimePublic } from '../../domain';
 import { failureEntry, failureWords } from '../../domain/errorText';
 import { runtimeError } from '../../domain/runtimeError';
@@ -81,9 +82,10 @@ interface LookPanelProps {
 export function LookPanel({ code, detail, actions, onNav }: LookPanelProps) {
   const { t } = useTranslation(['features', 'common']);
   const plugins = usePlugins();
-  // A failed read is read again when agentd turns running (agentdUp.ts), so a restart from 'down' offers the look again.
+  // A failed read is read again when agentd turns running (agentdUp.ts), so 'down' ends by itself.
   const caps = useQuery({ queryKey: ['capabilities'], queryFn: () => get<Caps>('/capabilities'), enabled: plugins.light_ai });
   const judge = useRuntimePublic({ enabled: plugins.light_ai, select: (r) => r.routes.judge });
+  const recovering = useBackendRecovering();
   const [step, setStep] = useState<Step>({ s: 'idle' });
   // Each start or 取消 moves this on; a reply for an earlier one is dropped.
   const run = useRef(0);
@@ -158,8 +160,8 @@ export function LookPanel({ code, detail, actions, onNav }: LookPanelProps) {
         )}
         {gate.kind === 'down' && (
           <span className={styles.why} data-look="off">
-            <span>{t('fix.look.down')}</span>
-            <FixActions code="offline" ids={['restart_backend']} />
+            <span>{t(recovering ? 'common:status.backendRecovering' : 'common:status.backendDown')}</span>
+            {!recovering && <FixActions code="offline" ids={['open_diag']} onNav={onNav} />}
           </span>
         )}
         {gate.kind === 'cap' && <Why code={gate.code} onNav={onNav} />}

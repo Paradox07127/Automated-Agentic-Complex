@@ -1,6 +1,6 @@
 import { failureReason, knownFailure } from '../../common/agentd.ts';
 import { i18n } from '../../common/i18n.ts';
-import { type Inbox, iconState, MENU_STATE_DEFAULTS, type MenuBarStatus, type MenuOption, type MenuState } from '../../common/menus.ts';
+import { type Inbox, iconState, MENU_ROUTES, MENU_STATE_DEFAULTS, type MenuBarStatus, type MenuOption, type MenuState } from '../../common/menus.ts';
 import type { PushToTalk } from '../../common/push-to-talk.ts';
 import { sessionsRoute } from '../../common/stack-cards.ts';
 import type { CharacterSwitch, SwitchOutcome } from '../../common/switch.ts';
@@ -11,12 +11,14 @@ import type { HostLink } from '../renderer/link.ts';
 import { themedTrayIcon } from '../platform/index.ts';
 import { type IconBitmap, iconBitmap } from './icon.ts';
 import type { MenuPorts } from './items.ts';
+import { UPDATE_MESSAGE } from '../../../../../protocol/ui-bridge/shell.mts';
 
 interface ShellMenusOptions {
   characters(): MenuOption[] | null;
   currentCharacter(): string | null;
   processes(): Pick<MenuBarStatus, 'agentdConnected' | 'childFailed' | 'restarting'>;
-  link: Pick<HostLink, 'hidden' | 'clickThroughAll'> | null;
+  link: Pick<HostLink, 'hidden' | 'connected' | 'clickThroughAll'> | null;
+  setHidden(hidden: boolean): void;
   switcher: Pick<CharacterSwitch, 'busy' | 'switchOutcome'> | null;
   observation: Pick<ObservationControl, 'state' | 'quietUntil' | 'load'> | null;
   pushToTalk: Pick<PushToTalk, 'speaking'> | null;
@@ -49,9 +51,9 @@ function switchFailure(outcome: SwitchOutcome): string | null {
 const readable = (reason: string): string => (knownFailure(reason) ? failureReason(reason) : /^[a-z0-9_]*$/.test(reason) ? '' : reason);
 
 export function openAnnouncement(recent: Pick<Inbox, 'open'>, openMain: (route: string) => void, id: string): boolean {
-  const session = recent.open(id);
-  if (session !== null) openMain(sessionsRoute(session));
-  return session !== null;
+  const session = recent.open(id), route = id === UPDATE_MESSAGE ? MENU_ROUTES.update : session === null ? null : sessionsRoute(session);
+  if (route !== null) openMain(route);
+  return route !== null;
 }
 
 export function shellMenus(o: ShellMenusOptions): ShellMenus {
@@ -78,6 +80,7 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
       characters: characters ?? [],
       currentCharacter: o.currentCharacter(),
       characterSwitching: switcher?.busy ?? false,
+      avatarHidden: link?.hidden ?? false, avatarConnected: link?.connected ?? false,
     };
   };
 
@@ -87,6 +90,7 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
       openMain: o.openMain, quit: o.quit,
       openAnnouncement: (id) => { openAnnouncement(recent, o.openMain, id); },
       markAllAnnouncementsRead: () => recent.markAllRead(),
+      setHidden: link ? o.setHidden : undefined,
       resetPosition: placer ? () => placer.resetPosition() : undefined,
       resetPanels: desktop ? () => desktop.resetOffsets() : undefined,
       switchCharacter: switcher ? (id) => {

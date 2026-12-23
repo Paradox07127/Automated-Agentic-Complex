@@ -199,13 +199,11 @@
     "failed": "原因未知。请再试一次；仍失败请重启应用，或在「日志」查看原因",
     "restarted": "✓ 已重启 │ {{time}}",
     "restartFailedMark": "■ 重启失败",
-    "restartUnseen": "■ 未检测到重启",
     "restartedAll": "已全部重启：{{names}}",
     "restartedNames": "已重启{{names}}",
     "restartedSome": "已重启{{ok}}；{{bad}}未能重新启动",
     "notBack": "{{names}}未能重新启动",
     "restarting": "{{names}}正在重启",
-    "restartFailed": "重启失败：{{why}}",
     "copiedRaw": "已复制原文",
     "copyFailed": "复制失败：{{why}}"
   },

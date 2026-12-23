@@ -73,7 +73,7 @@ When you think she should have remembered something but didn't, see which step i
 | Setting | What it does |
 | --- | --- |
 | [Log Folder](app:settings/about/logdir) | Opens the folder where logs are kept |
-| [Background Service](app:settings/about/agentd) | Shows whether it is running. If it isn't working normally, click "Restart Background Service" |
+| [Background Service](app:settings/about/agentd) | Shows whether it is running. If it isn't working normally, click "Go to Diagnostics" |
 | [Launch Parameters](app:settings/about/devparams) | Read only. To change them, click "Open Config File". Leave them alone if you're not sure what they mean: a mistake there can keep the app from opening |
 
 ### Settings › AI Engine

@@ -7,7 +7,7 @@
       "invalid_limit": "Entry limit out of range",
       "not_found": "The background service doesn’t support this action. Restart the background service and try again; if it keeps failing, copy diagnostic info in Settings › About"
     },
-    "offline": "The background service isn’t running. Restart the background service, then try again.",
+    "offline": "The background service isn’t running. Try again once it’s back.",
     "notSent": "The request could not be sent",
     "status": "The background service returned an error for an unknown reason. Try again; if it keeps failing, copy diagnostic info in Settings › About",
     "noReason": "Unknown cause. Try again; if it keeps happening, copy the diagnostics from Diagnostics"
@@ -676,13 +676,8 @@
     "catalogChangedUnread": "The Operator catalog changed and couldn’t be reloaded.",
     "stateFailed": "Couldn’t read the Operator state: {{reason}}",
     "rereading": "Reloading…",
-    "agentd": "Background Service",
     "agentdDown": "The background service isn’t running; showing the Operator’s state and settings from before{{at}}",
-    "recordedAt": " (recorded at {{time}})",
-    "reconnecting": "Reconnecting to the background service…",
-    "agentdRestarting": "Restarting…",
-    "agentdBack": "Background service is back",
-    "agentdNotBack": "The background service still isn’t connected 30 seconds after the restart; cause unknown. Restart the app"
+    "recordedAt": " (recorded at {{time}})"
   },
   "voice": {
     "param": {

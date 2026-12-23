@@ -11,6 +11,9 @@ def route(h, method, path):
             h.json(400, {"error": "invalid_payload", "path": empty})
         else:
             h.json(200, inbox.add_unread(item))
+    elif path == "/desktop/inbox/notice":
+        body = h.body()
+        h.json(200, inbox.notice(body["id"], body["text"]))
     elif path == "/desktop/inbox/unread/open":
         h.json(200, {"item": inbox.open_unread()})
     else:

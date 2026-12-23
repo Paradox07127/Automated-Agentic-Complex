@@ -2,6 +2,8 @@
   "tray": {
     "home": "Open Home",
     "conversation": "Chat",
+    "show": "Show Operator",
+    "hide": "Hide Operator",
     "recent": "Recent Messages",
     "markAllRead": "Mark All as Read",
     "resetPosition": "Reset Operator Position",

@@ -557,8 +557,6 @@
     "copyUnsupported": "Copying diagnostics isn’t available here",
     "logsOpened": "Log folder opened",
     "logsUnsupported": "Opening the log folder isn’t available here",
-    "restarting": "Restarting the background service",
-    "restartFailed": "Couldn’t restart the background service because the app didn’t respond. Quit and reopen the app; if that doesn’t help, copy the diagnostics",
     "voicePassed": "Voice service test passed │ first audio in {{ms}} ms",
     "voiceFailed": "Voice service test failed",
     "voiceFailedWhy": "Voice service test failed: {{why}}",
@@ -568,7 +566,7 @@
     "actions": {
       "copy_diagnostics": "Copy diagnostics",
       "reveal_logs": "Open log folder",
-      "restart_backend": "Restart background service",
+      "open_diag": "Open Diagnostics",
       "retest_voice": "Test voice service again",
       "retest_model": "Test model connection again",
       "open_import": "Import Operator pack",
@@ -583,7 +581,6 @@
       "ask": "Let the Operator look",
       "send": "Send",
       "off": "AI Chat is off",
-      "down": "The background service isn't running",
       "sending": "Asking the Operator to look at this error…",
       "items": {
         "error": "Error",

@@ -2,6 +2,8 @@
   "tray": {
     "home": "ホームを開く",
     "conversation": "会話",
+    "show": "オペレーターを表示",
+    "hide": "オペレーターを隠す",
     "recent": "最近のメッセージ",
     "markAllRead": "すべて既読にする",
     "resetPosition": "オペレーターの位置をリセット",

@@ -81,7 +81,6 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   const [ok, setOk] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(init.confirm ?? null);
   const [toast, setToast] = useState<ToastSpec | null>(null);
-  const [restarting, setRestarting] = useState(false);
   const s = useRef(src);
   s.current = src;
   const now = useRef(vals);
@@ -272,19 +271,16 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     setToast({ message: i18next.t('settings:model.changed', { label: labelOf(id) }) });
   }, [saveAgentd, flash]);
 
-  /** True once the shell took the restart; `pending` empties when a newer agentd's start time arrives (`agentdStartedAt`). */
+  /** True once the new agentd runs; `pending` empties when its start time arrives (`agentdStartedAt`). */
   const restartBackend = useCallback(async (): Promise<boolean> => {
-    setRestarting(true);
+    setToast({ message: i18next.t('settings:model.restarting'), severity: 'success' });
     try {
       await bridge.supervisor.restart('agentd');
+      return true;
     } catch {
       setToast({ message: i18next.t('settings:model.restartFailed'), severity: 'danger' });
       return false;
-    } finally {
-      setRestarting(false);
     }
-    setToast({ message: i18next.t('settings:model.restarting'), severity: 'success' });
-    return true;
   }, [bridge]);
 
   /** 恢复默认: the schema defaults of these rows. */
@@ -303,7 +299,6 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     ok,
     confirm,
     toast,
-    restarting,
     value,
     set,
     setHandle,

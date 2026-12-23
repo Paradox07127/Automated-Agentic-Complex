@@ -198,6 +198,8 @@ const picker: ImportPicker = { file: async (o) => (o.title === '导入动作' ? 
 
 const processHistory = new ProcessHistory();
 
+let agentdPid = AGENTD_PID;
+
 function context(surface: Surface): OpsContext {
   const runtime = join(dir, 'agentd', 'ui-runtime.json');
   return opsContext(dir, {
@@ -205,7 +207,7 @@ function context(surface: Surface): OpsContext {
     agentd: Object.assign(new AgentdClient(runtime), { socket: liveSocket }), store, diag: silentSource,
     processHistory,
     components: () => [{ id: 'harness.pi', version: '1.2.0', bytes: 1024, source: 'store' }],
-    supervisor: { state: () => ({ kind: 'running' }), pid: () => AGENTD_PID, restartSoon: () => {}, restart: () => {},
+    supervisor: { state: () => ({ kind: 'running' }), pid: () => agentdPid, restartSoon: () => {}, restart: () => { agentdPid += 1; },
       avatar: () => ({ kind: 'stopped' }),
       restartAvatar: () => {
         const hello = avatar.hello;

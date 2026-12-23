@@ -17,6 +17,7 @@ import type { GrantGuide } from '../grant/guide.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
 import type { CharacterHold, CharacterSwitch } from '../../common/switch.ts';
 import type { TurnMarks } from '../../common/turn-marks.ts';
+import type { Updater } from '../updater.ts';
 import type { AvatarPlacer } from '../placement/controller.ts';
 import type { PreviewController } from '../preview/controller.ts';
 import type { AvatarLooks } from '../renderer/looks.ts';
@@ -174,8 +175,8 @@ export interface OpsContext {
   quit(): void;
   /** Opens the 调整镜头 overlay on the desktop character, false when she is not shown or has no free camera. */
   adjustCamera?: (() => boolean) | null;
-  /** 检查更新 (`app.action('check_updates')`); absent where this run checks for no updates. */
-  checkUpdates?: () => void;
+  /** Absent where this run checks for no updates. */
+  updater?: Pick<Updater, 'check' | 'download' | 'install'>;
   /** Closes the guide's window and opens the main window at `destination`'s route, when it has one (onboarding/window.ts). */
   endOnboarding?: ((destination: 'home' | 'talk' | null) => void) | null;
   /** Opens the main window at a hash route without `#` and brings it front.

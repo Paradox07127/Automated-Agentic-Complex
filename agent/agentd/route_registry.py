@@ -182,6 +182,8 @@ REGISTRY = (
           request="desktop-inbox-unread-request.json", response="desktop-inbox.json", neutral=True),
     Route("POST", "/desktop/inbox/unread/open", UI, "host_only", (), owner=INBOX,
           response="desktop-inbox-unread-open.json", no_body=True, neutral=True),
+    Route("POST", "/desktop/inbox/notice", UI, "host_only", (), owner=INBOX,
+          request="desktop-inbox-notice-request.json", response="desktop-inbox.json", neutral=True),
     Route("POST", "/desktop/inbox/read", UI, "write", ("main", "stack"), owner=INBOX,
           request="desktop-inbox-read-request.json", response="desktop-inbox-read.json", neutral=True),
     Route("GET", "/stack", UI, "read", ("main", "stack"), owner=STACK, response="stack.json"),

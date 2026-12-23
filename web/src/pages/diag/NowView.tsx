@@ -107,7 +107,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   const samples = useRenderStats(renderAvailable && !paused, tab === 'overview' || tab === 'render', tab === 'overview' ? overviewReads : undefined);
   const shell = useRuntimeSnapshot()[0];
   const runtime = enabled ? shell : null;
-  const act = useDiagActions(now, runtime?.processes ?? null);
+  const act = useDiagActions(now);
   const seed = useMemo(() => seedOf(full), [full]);
   const load = useLoad(live && procsShown);
   const procSamples = useProcSamples(load, base, seed);
@@ -461,7 +461,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
           onCancel={() => setConfirm(null)}
           onConfirm={() => {
             setConfirm(null);
-            act.restart(confirm);
+            void act.restart(confirm);
           }}
         />
       )}

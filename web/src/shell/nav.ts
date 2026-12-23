@@ -9,7 +9,7 @@ export type NavTarget =
   | {
       page: 'overview';
       tab?: BriefTab;
-      /** Task, `job:` or session id opens its detail; a pending item id flashes its decision row. */
+      /** A pending item's id: flashes its decision row. */
       sel?: string;
       /** Episode id, `id@YYYY-MM-DD` for another day. */
       ep?: string;
@@ -100,14 +100,14 @@ export function setNavRouter(r: AnyRouter): void {
 
 function landing(t: NavTarget): string | null {
   if (t.focus) return t.focus;
-  if ((t.page === 'overview' || t.page === 'tasks') && t.sel) return `task-${t.sel}`;
+  if (t.page === 'tasks' && t.sel) return `task-${t.sel}`;
   if ((t.page === 'settings' || t.page === 'features') && t.item) return `set-${t.item}`;
   if (t.page === 'diag' && t.item === 'usage') return 'diag-usage';
   if (t.page === 'diag' && t.item && t.item !== 'state') return `proc-${t.item}`;
   return null;
 }
 
-/** Hash route of a target, e.g. `/overview?sel=t1&focus=task-t1`, carrying `theme`/`still`; the desktop stack hands it to `openMain`. */
+/** Hash route of a target, e.g. `/tasks?sel=t1&focus=task-t1`, carrying `theme`/`still`; the desktop stack hands it to `openMain`. */
 export function navRoute(t: NavTarget): string {
   const { page, focus: _focus, ...rest } = t;
   const q = new URLSearchParams();

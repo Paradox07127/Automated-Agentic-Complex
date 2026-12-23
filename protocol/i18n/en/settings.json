@@ -337,7 +337,6 @@
   },
   "applyBar": {
     "readOnly": "AI settings are read-only for now",
-    "restarting": "The background service is starting",
     "switching": "Restarting the background service to {{what}}; this usually takes under a minute",
     "switchOn": "turn on “{{name}}”",
     "switchOff": "turn off “{{name}}”",
@@ -961,7 +960,7 @@
   "rowDesc": {
     "logdir": "Opens the folder with the app’s logs, for troubleshooting",
     "onb": "Runs the first-run setup again: Operator, model connection and voice",
-    "agentd": "Shows whether the background service is running; restart it here when something goes wrong",
+    "agentd": "Shows whether the background service is running",
     "mainEffort": "How much the model thinks before it answers",
     "provider": "Which service the models are called through",
     "capUsd": "Once today’s model spending reaches this, background work such as tidying memory, speaking up unprompted and writing reports pauses; chat and the tasks you assign go on",

@@ -725,7 +725,7 @@ export interface Resources {
         "invalid_limit": "条数超出范围",
         "not_found": "后台服务不支持此操作。请重启后台服务后再试；仍不行请在「设置 › 关于」复制诊断信息"
       },
-      "offline": "后台服务未运行，请重启后台服务后再试",
+      "offline": "后台服务未运行，请等它恢复后再试",
       "notSent": "请求未能发送",
       "status": "后台服务返回了错误，原因未知。请重试；仍失败请在「设置 › 关于」复制诊断信息",
       "noReason": "原因未知。请再试一次；反复出现时在「诊断」复制诊断信息"
@@ -1367,13 +1367,8 @@ export interface Resources {
       "catalogChangedUnread": "角色目录已更新，但未能重新加载。",
       "stateFailed": "读取角色状态失败：{{reason}}",
       "rereading": "正在重新读取…",
-      "agentd": "后台服务",
       "agentdDown": "后台服务未运行，当前显示断开前的角色状态与参数{{at}}",
-      "recordedAt": "（记录时间：{{time}}）",
-      "reconnecting": "正在重新连接后台服务…",
-      "agentdRestarting": "正在重启…",
-      "agentdBack": "后台服务已恢复",
-      "agentdNotBack": "后台服务重启后 30 秒仍未连上，原因未知。请重启应用"
+      "recordedAt": "（记录时间：{{time}}）"
     },
     "voice": {
       "param": {
@@ -2113,6 +2108,8 @@ export interface Resources {
       "notConnected": "未接入",
       "notSetUp": "未配置",
       "notRunning": "未运行",
+      "backendRecovering": "后台服务正在恢复",
+      "backendDown": "后台服务没有恢复",
       "ready": "就绪",
       "preparing": "准备中",
       "thinking": "思考中",
@@ -2343,13 +2340,11 @@ export interface Resources {
       "failed": "原因未知。请再试一次；仍失败请重启应用，或在「日志」查看原因",
       "restarted": "✓ 已重启 │ {{time}}",
       "restartFailedMark": "■ 重启失败",
-      "restartUnseen": "■ 未检测到重启",
       "restartedAll": "已全部重启：{{names}}",
       "restartedNames": "已重启{{names}}",
       "restartedSome": "已重启{{ok}}；{{bad}}未能重新启动",
       "notBack": "{{names}}未能重新启动",
       "restarting": "{{names}}正在重启",
-      "restartFailed": "重启失败：{{why}}",
       "copiedRaw": "已复制原文",
       "copyFailed": "复制失败：{{why}}"
     },
@@ -4172,8 +4167,6 @@ export interface Resources {
       "copyUnsupported": "当前环境暂不支持复制诊断信息",
       "logsOpened": "已打开日志目录",
       "logsUnsupported": "当前环境暂不支持打开日志目录",
-      "restarting": "后台服务正在重启",
-      "restartFailed": "没能重启后台服务，应用没有响应。请退出并重新打开应用；仍不行请复制诊断信息",
       "voicePassed": "语音服务测试通过 │ 首包延迟 {{ms}} ms",
       "voiceFailed": "语音服务测试未通过",
       "voiceFailedWhy": "语音服务测试未通过：{{why}}",
@@ -4183,7 +4176,7 @@ export interface Resources {
       "actions": {
         "copy_diagnostics": "复制诊断信息",
         "reveal_logs": "打开日志目录",
-        "restart_backend": "重启后台服务",
+        "open_diag": "打开诊断",
         "retest_voice": "重新测试语音服务",
         "retest_model": "重新测试模型连接",
         "open_import": "导入角色包",
@@ -4198,7 +4191,6 @@ export interface Resources {
         "ask": "让{{ta}}看看",
         "send": "发送",
         "off": "「AI 对话」已关闭",
-        "down": "后台服务未运行",
         "sending": "正在请{{ta}}看这条错误…",
         "items": {
           "error": "错误",
@@ -4579,8 +4571,7 @@ export interface Resources {
         "screen_awareness": "屏幕感知尚未开启。请在「功能 › 屏幕感知」中开启，开启后将读取屏幕内容并整理为工作片段。",
         "light_ai": "AI 对话已关闭，不会记录新的记忆；已有的记忆仍可查看、导出和删除。在「功能」中开启后即可继续记录并整理。"
       },
-      "unlinkedTitle": "后台服务",
-      "unlinked": "后台服务未运行，无法读取或写入记忆；请重启后台服务后恢复。",
+      "unlinked": "无法读取或写入记忆",
       "recOn": "开",
       "recOff": "关"
     },
@@ -4601,7 +4592,7 @@ export interface Resources {
         "clear": "未能清空：{{reason}}"
       },
       "exportReason": {
-        "offline": "后台服务未运行，请重启后台服务后再导出",
+        "offline": "后台服务未运行，请等它恢复后再导出",
         "failed": "后台服务未能提供导出内容，或文件未能写入所选位置；请再试一次，若已选过保存位置请换一个"
       },
       "remembered": "已记住：{{text}}",
@@ -4687,12 +4678,6 @@ export interface Resources {
       "noName": "尚未记录您的称呼",
       "nameNote": "角色这样称呼你",
       "noNameHint": "在对话中提及一次即可自动记录"
-    },
-    "power": {
-      "restartRequested": "后台服务正在重新启动，连接恢复后本页会自动重新读取",
-      "restartFailed": "未能重启后台服务：{{reason}}。可前往诊断页查看后台服务状态",
-      "restarting": "正在重启…",
-      "openDiag": "查看诊断"
     },
     "tag": {
       "locked": "已锁定",
@@ -4949,6 +4934,8 @@ export interface Resources {
     "tray": {
       "home": "打开主页",
       "conversation": "对话",
+      "show": "显示角色",
+      "hide": "隐藏角色",
       "recent": "最近消息",
       "markAllRead": "全部标为已读",
       "resetPosition": "重置角色位置",
@@ -6093,15 +6080,10 @@ export interface Resources {
       "refreshFailed": "刷新失败",
       "lostUnauthorized": "后台服务拒绝访问",
       "lostNoResponse": "后台服务未响应",
-      "offlineTitle": "后台服务",
       "offlineReason": "{{lost}}，以下为 {{time}} 读取的缓存数据",
       "reread": "重新读取",
       "refreshed": "已刷新数据",
-      "stillOffline": "未能刷新：{{lost}}。仍显示上次读取的数据，可重启后台服务后再试",
-      "restarting": "正在重启后台服务…",
-      "restarted": "后台服务已恢复",
-      "restartTimeout": "后台服务重启后 30 秒仍未连上，原因未知。请重启应用",
-      "restartFailed": "未能重启后台服务：{{reason}}。请尝试重启应用",
+      "stillOffline": "未能刷新：{{lost}}。仍显示上次读取的数据，后台服务恢复后会自动更新",
       "gateOff": "每日简报尚未开启。请在「功能」中开启，开启后将每日汇总{{name}}的互动与任务动态。",
       "gateOffNoName": "每日简报尚未开启。请在「功能」中开启，开启后将每日汇总{{ta}}的互动与任务动态。"
     },
@@ -7371,7 +7353,6 @@ export interface Resources {
     },
     "applyBar": {
       "readOnly": "AI 设置暂时只读",
-      "restarting": "后台服务正在启动",
       "switching": "正在重启后台服务以{{what}}，通常需要几十秒",
       "switchOn": "开启「{{name}}」",
       "switchOff": "关闭「{{name}}」",
@@ -7991,7 +7972,7 @@ export interface Resources {
     "rowDesc": {
       "logdir": "打开保存运行日志的文件夹，排查问题时使用",
       "onb": "重新执行首次设置向导：选择角色、配置模型与语音",
-      "agentd": "查看后台服务运行状态，异常时可在此重启",
+      "agentd": "查看后台服务运行状态",
       "mainEffort": "控制模型生成回复前的推理深度",
       "provider": "选择调用模型所使用的服务提供方",
       "capUsd": "当日模型费用达到上限后，整理记忆、主动搭话、写简报等后台工作暂停；对话和派发的任务不受影响",
@@ -8413,9 +8394,14 @@ export interface Resources {
     },
     "about": {
       "update": {
-        "desc": "启动后及每 6 小时检查一次更新，发现新版本时仅提示，经确认后再下载",
+        "desc": "启动后及每 6 小时检查一次，每个新版本在「最近消息」里提示一次，点「下载」才会下载",
         "check": "立即检查",
-        "unsupported": "仅正式安装的应用支持检查更新"
+        "unsupported": "仅正式安装的应用支持检查更新",
+        "found": "有新版本 {{version}}",
+        "download": "下载 {{version}}",
+        "downloading": "正在下载 {{version}}",
+        "nextLaunch": "{{version}} 下次打开时更新",
+        "restartNow": "立即重启更新"
       },
       "updateChannel": {
         "desc": "稳定版仅接收正式发布版本；开发版同时接收预发布版本，更新更频繁但可能不稳定"
@@ -9785,10 +9771,8 @@ export interface Resources {
         "words": "plugin feature 功能 开关",
         "wordsOn": "on enable 开启 启用",
         "wordsOff": "off disable 关闭 停用 禁用",
-        "turnedOn": "已开启「{{name}}」，重启后台服务后生效",
-        "turnedOff": "已关闭「{{name}}」，重启后台服务后生效",
-        "turnedOnAuto": "已开启「{{name}}」，后台服务将自动重启后生效",
-        "turnedOffAuto": "已关闭「{{name}}」，后台服务将自动重启后生效",
+        "turnedOn": "已开启「{{name}}」，后台服务将自动重启后生效",
+        "turnedOff": "已关闭「{{name}}」，后台服务将自动重启后生效",
         "fail": "「{{name}}」没有保存：{{reason}}。可以到功能页手动开关",
         "goCard": "去功能页"
       },
@@ -9967,7 +9951,7 @@ export interface Resources {
         "other": "提示"
       },
       "offlineCap": "未接入",
-      "offlineTip": "后台服务未运行，点击重启",
+      "offlineTip": "后台服务没有恢复，点击打开诊断",
       "waiting_other": "待批准 {{count}} 项",
       "reminders_other": "提醒 {{count}} 条",
       "unread_other": "未读 {{count}} 条",
@@ -9986,8 +9970,7 @@ export interface Resources {
       "loadBackground": "其他程序显卡占用较高，画面可能卡顿",
       "loadSettings": "当前画质超出显卡负载，可在「设置 › 画面」调低",
       "moodDoing": "{{mood}}：{{doing}}",
-      "actionFailed": "操作失败：{{reason}}",
-      "restarting": "正在重启后台服务…"
+      "actionFailed": "操作失败：{{reason}}"
     },
     "dock": {
       "talkHold": "录音中…松开发送",

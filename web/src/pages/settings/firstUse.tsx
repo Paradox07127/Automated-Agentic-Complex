@@ -83,10 +83,8 @@ async function install(id: FirstUseId, save: () => Promise<unknown>): Promise<vo
   installed.clear();
   for (const [x] of ready) setFirstUse(x, show('installing'));
   for (const [, saved] of ready) await saved();
-  await getBridge().supervisor.restart('agentd').then(
-    () => installedNotice(ready.map(([x]) => x)),
-    () => toast(i18next.t('settings:model.restartFailed'), { severity: 'danger' }),
-  );
+  installedNotice(ready.map(([x]) => x));
+  await getBridge().supervisor.restart('agentd').catch(() => toast(i18next.t('settings:model.restartFailed'), { severity: 'danger' }));
   await readInUse();
   for (const [x] of ready) setFirstUse(x, null);
 }

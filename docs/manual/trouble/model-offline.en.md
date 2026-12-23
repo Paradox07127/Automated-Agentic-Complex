@@ -38,7 +38,7 @@ A change of the account or the model takes effect at once.
 
 **With Claude Code or Codex**: when it stops at “Account”, the step shows the sign-in command, and you can click “Run in Terminal”. After you sign in, come back and click “Check Again”.
 
-**It says “The background service isn’t running”**: click “Restart Background Service”. If it never starts, open the app again.
+**It says “Background service is coming back”**: wait a few seconds; it comes back by itself. If it changes to “Background service didn’t come back”, right-click the app icon and choose “Restart Background Service and Operator”. If that doesn’t help, open the app again.
 
 **She just does not speak up by herself**: this is not a fault. Check which level [Proactive Interaction](app:features/speakWhen) is set to, and whether today’s [daily limit](../basics/usage-cap.md) has been reached.
 

@@ -87,7 +87,7 @@ function setup(o: { request?: AgentdApi['text']; feed?: EventSource; makeWindow?
     feed: o.feed ?? null,
     sample: () => ({ now: performance.now() / 1000, body: { x: 600, y: 100, w: 200, h: 400 }, bodyAt: performance.now() / 1000, visual: null,
       placement: null, dragging: false }),
-    avatarHidden: o.hidden ?? (() => false), frontFullscreen: () => false, figure: () => 'si/default',
+    avatarHidden: o.hidden ?? (() => false), frontFullscreen: () => false, remindersRoute: () => '/home', figure: () => 'si/default',
     hover: o.hover ?? (() => ({ present: false, within: () => false })),
     state: o.state ?? (() => ({})),
     actions: { look() {}, collaborate: async () => { calls.push('collaborate'); }, setHidden() {}, pauseObservation: async () => {}, resumeObservation: async () => {}, resetPosition() {}, resize() {}, photo() {},

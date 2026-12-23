@@ -220,13 +220,11 @@
     "failed": "原因不明です。もう一度お試しください。繰り返す場合はアプリを再起動するか、ログを確認してください",
     "restarted": "✓ 再起動済み │ {{time}}",
     "restartFailedMark": "■ 再起動失敗",
-    "restartUnseen": "■ 再起動を検出できません",
     "restartedAll": "すべて再起動しました：{{names}}",
     "restartedNames": "{{names}}を再起動しました",
     "restartedSome": "{{ok}}を再起動しました。{{bad}}は再起動できませんでした",
     "notBack": "{{names}}は再起動できませんでした",
     "restarting": "{{names}}は再起動中です",
-    "restartFailed": "再起動失敗：{{why}}",
     "copiedRaw": "原文をコピーしました",
     "copyFailed": "コピー失敗：{{why}}"
   },

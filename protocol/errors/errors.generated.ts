@@ -144,7 +144,7 @@ export type FailureCode =
 export type FailureActionId =
   | 'copy_diagnostics'
   | 'reveal_logs'
-  | 'restart_backend'
+  | 'open_diag'
   | 'retest_voice'
   | 'retest_model'
   | 'open_import'

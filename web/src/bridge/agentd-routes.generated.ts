@@ -68,6 +68,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/desktop/inbox', templates: ['/desktop/inbox'], class: 'read', surfaces: ['main', 'stack'], response: 'desktop-inbox.json' },
   { method: 'POST', path: '/desktop/inbox/unread', templates: ['/desktop/inbox/unread'], class: 'write', surfaces: ['stack'], request: 'desktop-inbox-unread-request.json', response: 'desktop-inbox.json' },
   { method: 'POST', path: '/desktop/inbox/unread/open', templates: ['/desktop/inbox/unread/open'], class: 'host_only', surfaces: [], response: 'desktop-inbox-unread-open.json', noBody: ['/desktop/inbox/unread/open'] },
+  { method: 'POST', path: '/desktop/inbox/notice', templates: ['/desktop/inbox/notice'], class: 'host_only', surfaces: [], request: 'desktop-inbox-notice-request.json', response: 'desktop-inbox.json' },
   { method: 'POST', path: '/desktop/inbox/read', templates: ['/desktop/inbox/read'], class: 'write', surfaces: ['main', 'stack'], request: 'desktop-inbox-read-request.json', response: 'desktop-inbox-read.json' },
   { method: 'GET', path: '/stack', templates: ['/stack'], class: 'read', surfaces: ['main', 'stack'], response: 'stack.json' },
   { method: 'POST', path: '^/stack/cards/([^/]{1,256})/collapse$', templates: ['/stack/cards/:card_id/collapse'], class: 'write', surfaces: ['stack'], request: 'empty-request.json', response: 'ok.json' },
@@ -4303,6 +4304,7 @@ export interface AgentdResponses {
   'GET /desktop/inbox': DesktopInboxResponse;
   'POST /desktop/inbox/unread': DesktopInboxResponse;
   'POST /desktop/inbox/unread/open': DesktopInboxUnreadOpenResponse;
+  'POST /desktop/inbox/notice': DesktopInboxResponse;
   'POST /desktop/inbox/read': DesktopInboxReadResponse;
   'GET /stack': StackResponse;
   'POST /stack/cards/:card_id/collapse': OkResponse;
@@ -4540,6 +4542,9 @@ export interface DesktopSessionsSeenRequestRequest { session_id: string; updated
 
 /** protocol/C6-agentd-api/schemas/desktop-inbox-unread-request.json */
 export interface DesktopInboxUnreadRequestRequest { kind: 'line' | 'thought'; id: string; text: string }
+
+/** protocol/C6-agentd-api/schemas/desktop-inbox-notice-request.json */
+export interface DesktopInboxNoticeRequestRequest { id: string; text: string }
 
 /** protocol/C6-agentd-api/schemas/desktop-inbox-read-request.json */
 export type DesktopInboxReadRequestRequest = { id: string } | { all: true };
@@ -5396,6 +5401,7 @@ export interface AgentdRequests {
   'PATCH /memory/tasks/:task_id': MemoryTaskRequestRequest;
   'POST /desktop/sessions/seen': DesktopSessionsSeenRequestRequest;
   'POST /desktop/inbox/unread': DesktopInboxUnreadRequestRequest;
+  'POST /desktop/inbox/notice': DesktopInboxNoticeRequestRequest;
   'POST /desktop/inbox/read': DesktopInboxReadRequestRequest;
   'POST /stack/cards/:card_id/collapse': EmptyRequestRequest;
   'POST /stack/cards/:card_id/presented': StackCardPresentedRequestRequest;

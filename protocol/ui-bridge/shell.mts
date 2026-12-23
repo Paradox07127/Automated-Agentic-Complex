@@ -40,9 +40,15 @@ export interface GrantGuideState {
 }
 
 /** `app.action`'s names. */
-export const APP_ACTIONS = ['restart_backend', 'reveal_logs', 'copy_diagnostics', 'open_onboarding', 'adjust_camera', 'open_data_folder',
-  'open_config', 'quit', 'check_updates'] as const;
+export const APP_ACTIONS = ['reveal_logs', 'copy_diagnostics', 'open_onboarding', 'adjust_camera', 'open_data_folder',
+  'open_config', 'quit', 'check_updates', 'download_update', 'install_update'] as const;
 export type AppActionName = typeof APP_ACTIONS[number];
+
+/** The new version 关于 offers; `fraction` of it is downloaded, and `ready` installs at the next start. */
+export interface UpdateOffer { version: string; state: 'found' | 'downloading' | 'ready'; fraction: number }
+
+/** The id of the 最近消息 entry that tells of a new version; it opens 关于. */
+export const UPDATE_MESSAGE = 'app-update';
 
 export type LogSourceId = 'agentd' | 'companion' | 'avatar' | 'helper' | 'services' | 'voiceBreeze' | 'voice' | 'voiceText' | 'ui' | 'motion';
 export type LogLevel = 'err' | 'warn' | 'info' | 'dbg';
