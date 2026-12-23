@@ -138,7 +138,7 @@ describe('角色的动作', () => {
 });
 
 const record = (mode: ServiceRecord['mode']): ServiceRecord => ({ mode, url: 'http://127.0.0.1:48830', command: [], cwd: '' });
-const motionOn = () => vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts: record('off'), tts_api: record('off'), tts_openai: record('off'), tts_breeze: record('off'), motion: record('url'), mocap: record('off'), llm: record('off') });
+const motionOn = () => vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts_api: record('off'), tts_openai: record('off'), tts_breeze: record('off'), motion: record('url'), mocap: record('off'), llm: record('off') });
 
 describe('角色的动作 under 生成', () => {
   it('stays readable and deletable while 动作生成 is off, as the saved motions are the user\'s', async () => {
@@ -170,7 +170,7 @@ describe('角色的动作 under 生成', () => {
   });
 
   it('plays and deletes the saved motions while no service is set', async () => {
-    vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts: record('off'), tts_api: record('off'), tts_openai: record('off'), tts_breeze: record('off'), motion: record('off'), mocap: record('off'), llm: record('off') });
+    vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts_api: record('off'), tts_openai: record('off'), tts_breeze: record('off'), motion: record('off'), mocap: record('off'), llm: record('off') });
     const play = vi.spyOn(bridge.avatar.preview, 'playGenerated').mockResolvedValue(undefined as never);
     render(<Try />);
     await screen.findByRole('button', { name: /连接/ });

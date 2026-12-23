@@ -6,11 +6,11 @@ import time
 
 from character_agent.services.jobs import job_record
 from character_agent.services.workspace import RUN_ARTIFACTS
+from sessions.tasks import DONE_BEFORE
 
 
-TERMINAL_RESULTS = frozenset(('succeeded', 'needs_review', 'failed', 'accepted', 'rejected'))
-ARTIFACT_FIELDS = ('artifact_id', 'path', 'absolute_path', 'version', 'self_checked', 'sha256', 'validation')
-REVIEWABLE = ('needs_review', 'succeeded')
+TERMINAL_RESULTS = frozenset(('succeeded', 'failed'))
+ARTIFACT_FIELDS = ('artifact_id', 'path', 'absolute_path', 'version')
 
 
 class DeliveryError(ValueError):
@@ -21,13 +21,6 @@ class DeliveryError(ValueError):
 
 def _json(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
-
-
-def awaits_review(row):
-    """Whether a task row's current delivery waits for the user's 接受 or 驳回."""
-    delivery = row['delivery']
-    return row['state'] in REVIEWABLE and delivery is not None and not (row.get('redacted') or delivery.get('redacted')) \
-        and delivery['state'] not in ('accepted', 'rejected')
 
 
 def forget_index(db, run_ids=(), *, conversation_id=None):
@@ -73,6 +66,9 @@ def _delivery(cursor, row):
     value.setdefault('artifacts', [])
     for artifact in value['artifacts']: artifact.setdefault('opened_at', None)
     value['redacted'] = bool(value['redacted'])
+    if value['state'] in DONE_BEFORE: value['state'] = 'presented'
+    if value['outcome'] in DONE_BEFORE: value['outcome'] = 'succeeded'
+    for column in ('goal_id', 'verification_source', 'decision_source', 'decided_at'): del value[column]
     value['kind'] = 'task_notice'
     value['material_is_instruction'] = False
     return value
@@ -112,13 +108,6 @@ class DeliveryService:
                                     lambda row: (-row['produced_at'], row['delivery_id']))
         return {'deliveries': values, 'next_cursor': next_cursor}
 
-    def pending(self, *, character_id=None):
-        with self.lock:
-            cursor = self.db.execute("SELECT * FROM personal_deliveries WHERE state IN ('produced','presented','viewed') AND redacted=0" +
-                (' AND character_id=?' if character_id is not None else '') + ' ORDER BY produced_at DESC, delivery_id',
-                () if character_id is None else (character_id,))
-            return [_delivery(cursor, row) for row in cursor.fetchall()]
-
     def _canonical(self):
         """The caller holds the RunStore lock, then the shared-store one. Task rows carry no source_run_id until _sources() loads it."""
         from sessions.tasks import SELECT, _row
@@ -142,7 +131,7 @@ class DeliveryService:
             run = runs.get(job['run_id'])
             task_id = run['task_id'] if run else (job['result'] or {}).get('task_id')
             values.append({'canonical_task_id': 'job:' + job['job_id'], 'task_id': task_id, 'job_id': job['job_id'],
-                'goal_id': job['goal_id'], 'run_id': job['run_id'], 'source_run_id': job['source_turn_id'],
+                'run_id': job['run_id'], 'source_run_id': job['source_turn_id'],
                 'parent_run_id': (job['payload'] or {}).get('source_run_id'), 'conversation_id': job['conversation_id'],
                 'character_id': run['character_id'] if run else (job['payload'] or {}).get('character_id'),
                 'generation': job['generation'], 'title': job['title'], 'target': 'character', 'state': job['state'],
@@ -152,7 +141,7 @@ class DeliveryService:
             owned = task_runs.get(task['task_id'])
             run = max(owned, key=lambda r: (r['started_at'], r['run_id'])) if owned else None
             values.append({'canonical_task_id': 'task:' + task['task_id'], 'task_id': task['task_id'], 'job_id': None,
-                'goal_id': None, 'run_id': run['run_id'] if run else None, 'source_run_id': None, 'parent_run_id': None,
+                'run_id': run['run_id'] if run else None, 'source_run_id': None, 'parent_run_id': None,
                 'conversation_id': run['conversation_id'] if run else None, 'character_id': run['character_id'] if run else None,
                 'generation': run['generation'] if run else 0, 'title': task['title'], 'target': task['target'], 'state': task['state'],
                 'created_at': task['created_at'], 'updated_at': task['updated_at']})
@@ -163,7 +152,6 @@ class DeliveryService:
             delivery = deliveries.get((value['canonical_task_id'], value['run_id'], value['generation']))
             value['delivery'] = delivery
             value['revision'] = delivery['revision'] if delivery else 0
-            value['verification_source'] = delivery['verification_source'] if delivery else None
             # A run whose words were taken back may have no delivery row to carry the redaction.
             taken_back = any(runs[run_id]['delivery_revoked'] for run_id in owned | {value['run_id']} if run_id in runs) \
                 and self._continues_taken_back(value['run_id'])
@@ -189,17 +177,13 @@ class DeliveryService:
                 row['source_run_id'] = (self.runs.load_checkpoint(run_id=row['run_id']) or {}).get('source_run_id')
         return rows
 
-    def tasks_page(self, *, cursor=None, limit=50, conversation_id=None, character_id=None, run_ids=None, waiting=False):
-        """waiting: every older task whose result waits for a review follows the page."""
+    def tasks_page(self, *, cursor=None, limit=50, conversation_id=None, character_id=None, run_ids=None):
         with self.runs.lock, self.lock:
             rows = [row for row in self._canonical() if (conversation_id is None or row['conversation_id'] == conversation_id) and
                     (character_id is None or row['character_id'] == character_id) and
                     (run_ids is None or row['run_id'] in run_ids)]
             values, next_cursor = _page(rows, cursor, limit, ['tasks', conversation_id, character_id, run_ids],
                                         lambda row: (-row['created_at'], row['canonical_task_id']))
-            if waiting:
-                shown = {row['canonical_task_id'] for row in values}
-                values += [row for row in rows if awaits_review(row) and row['canonical_task_id'] not in shown]
             self._sources(values)
         return {'tasks': values, 'next_cursor': next_cursor}
 
@@ -214,7 +198,7 @@ class DeliveryService:
                 except ValueError: return None
             old = self.db.execute('SELECT delivery_id FROM personal_deliveries WHERE run_id=?', (run_id,)).fetchone()
             if old: return self._row(old[0])
-            job = job_record(self.db.execute('SELECT * FROM personal_jobs WHERE run_id=?', (run_id,)).fetchone(), private=True)
+            job = self.jobs.by_run(run_id, private=True)
             if job:
                 canonical, title, state = 'job:' + job['job_id'], job['title'], job['state']
                 source, parent = job['source_turn_id'], (job['payload'] or {}).get('source_run_id')
@@ -226,7 +210,7 @@ class DeliveryService:
                 row = self.db.execute('SELECT title,state FROM tasks WHERE task_id=?', (run['task_id'],)).fetchone()
                 if row is None or runs[0] != run_id or self.db.execute('SELECT 1 FROM personal_job_runs WHERE run_id IN (' +
                         ','.join('?' for _ in runs) + ')', runs).fetchone(): return None
-                canonical, title, state = 'task:' + run['task_id'], *row
+                canonical, title, state = 'task:' + run['task_id'], row[0], 'succeeded' if row[1] in DONE_BEFORE else row[1]
                 source, parent = (self.runs.load_checkpoint(run_id=run_id) or {}).get('source_run_id'), None
             if state not in TERMINAL_RESULTS: return None
             if self._continues_taken_back(run_id): title = ''
@@ -238,12 +222,12 @@ class DeliveryService:
             at = self.clock()
             version = self.db.execute('SELECT COALESCE(MAX(delivery_version),0)+1 FROM personal_deliveries WHERE canonical_task_id=?',
                                       (canonical,)).fetchone()[0]
-            self.db.execute('INSERT INTO personal_deliveries(delivery_id,canonical_task_id,run_id,task_id,job_id,goal_id,'
+            self.db.execute('INSERT INTO personal_deliveries(delivery_id,canonical_task_id,run_id,task_id,job_id,'
                 'conversation_id,character_id,source_run_id,parent_run_id,scope_id,generation,state,outcome,verification_source,'
-                'title,payload,produced_at,delivery_version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                (ident, canonical, run_id, run['task_id'], job and job['job_id'], job and job['goal_id'],
+                'title,payload,produced_at,delivery_version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                (ident, canonical, run_id, run['task_id'], job and job['job_id'],
                  job['conversation_id'] if job else run['conversation_id'], run['character_id'], source, parent, run['scope_id'],
-                 run['generation'], 'produced', state, 'automatic_checks' if state == 'succeeded' else 'unverified',
+                 run['generation'], 'produced', state, 'unverified',
                  title, _json(payload), at, version))
             self.db.execute('INSERT INTO personal_delivery_events VALUES(?,1,?,?,?)', (ident, 'produced', at, 'product'))
             self.db.commit()
@@ -264,9 +248,8 @@ class DeliveryService:
             self._version(value, expected_revision, generation)
             if value['presented_at'] is not None: return value
             now = self.clock()
-            state = value['state'] if value['state'] in ('accepted', 'rejected') else 'presented'
-            self.db.execute('UPDATE personal_deliveries SET presented_at=?,state=?,revision=revision+1 WHERE delivery_id=?', (now, state, ident))
-            self.db.execute('INSERT INTO personal_delivery_events VALUES(?,?,?,?,?)', (ident, value['revision'] + 1, state, now, 'ui_presented'))
+            self.db.execute("UPDATE personal_deliveries SET presented_at=?,state='presented',revision=revision+1 WHERE delivery_id=?", (now, ident))
+            self.db.execute('INSERT INTO personal_delivery_events VALUES(?,?,?,?,?)', (ident, value['revision'] + 1, 'presented', now, 'ui_presented'))
             self.db.commit()
             value = self._row(ident)
         self._emit(value)
@@ -311,44 +294,6 @@ class DeliveryService:
         with self.lock:
             return self.db.execute("SELECT 1 FROM personal_delivery_events WHERE delivery_id=? AND state='told'",
                                    (ident,)).fetchone() is not None
-
-    def decide(self, canonical_task_id, ident, action, *, expected_revision, generation):
-        with self.runs.lock, self.scope_lock, self.lock:
-            value = self._row(ident)
-            if value is None: raise DeliveryError('unknown_delivery', 404)
-            self._version(value, expected_revision, generation)
-            if value['scope_id']:
-                try: self.validate_scope(value['scope_id'])
-                except ValueError: raise DeliveryError('delivery_scope_revoked') from None
-            task = next((row for row in self._canonical() if row['canonical_task_id'] == canonical_task_id), None)
-            if task is None: raise DeliveryError('unknown_task', 404)
-            if value['canonical_task_id'] != canonical_task_id or value['run_id'] != task['run_id'] or \
-                    value['generation'] != task['generation']:
-                raise DeliveryError('delivery_superseded')
-            if value['state'] in ('accepted', 'rejected'): raise DeliveryError('delivery_already_decided')
-            if task['state'] not in REVIEWABLE: raise DeliveryError('task_not_reviewable')
-            now, state = self.clock(), 'accepted' if action == 'accept' else 'rejected'
-            decision = {'source': 'user', 'delivery_id': ident, 'run_id': value['run_id'], 'at': now}
-            self.db.execute('BEGIN IMMEDIATE')
-            try:
-                if value['task_id'] and self.tasks:
-                    self.tasks.review_in_transaction(self.db, value['task_id'], state, decision, now)
-                if value['job_id']:
-                    self.jobs._review_result(value['job_id'], value['run_id'], generation, state, decision, now)
-                if value['goal_id']:
-                    self.db.execute('UPDATE personal_goals SET revision=revision+1,updated_at=? WHERE goal_id=?', (now, value['goal_id']))
-                self.db.execute('UPDATE personal_deliveries SET state=?,revision=revision+1,decided_at=?,decision_source=? WHERE delivery_id=?',
-                                (state, now, 'user', ident))
-                self.db.execute('INSERT INTO personal_delivery_events VALUES(?,?,?,?,?)',
-                                (ident, value['revision'] + 1, state, now, 'user'))
-                self.db.commit()
-            except Exception:
-                self.db.rollback()
-                raise
-            result = {'task': self._sources([next(row for row in self._canonical() if row['canonical_task_id'] == canonical_task_id)])[0],
-                      'delivery': self._row(ident)}
-        self._emit(result['delivery'])
-        return result
 
     def detail(self, canonical_task_id):
         """What the task's page shows beyond its row; none of the plan or failure of a run whose words were taken back."""

@@ -41,16 +41,13 @@ From then on, right-click her and choose “Play › Collaborate” to start; wh
 You can keep talking while she works. “Not that one, the one on the left” makes her change course. Another request waits in line, up to 8 of them.
 
 > [!WARNING]
-> Once you have said clearly what to do, ordinary clicks, typing, formatting and saving **do not ask you again**. Typing replaces what was in a single-line field. In a multi-line text area that already has text, she stops and does not overwrite it.
+> Clicks, typing, formatting, saving, drags and shortcuts **do not ask you first**. Typing replaces what was in a single-line field. In a multi-line text area that already has text, she stops and does not overwrite it.
 
-The actions below first show a card that says what she will do. She does it only if you click “Confirm”. Clicking “Cancel” stops it, and no click within 45 seconds also counts as Cancel:
+She shows a card first only for a step that cannot be taken back and that you did not ask for: send, submit, publish, pay, delete, authorize, and “OK” in a dialog about one of these. If you say “send it”, she sends it. If you only say “answer this email”, she writes the answer and then asks whether to send it. If you say “don’t send it yet”, she does not send it. Before she presses the same payment button a second time, she always asks. Before she changes VS Code settings, she also lists the changes.
 
-- Buttons such as send, submit, publish, pay, delete and authorize
-- Keys and shortcuts other than save and select all
-- Text with line breaks, and most drags
-- Buttons whose name she cannot read or that she cannot tell apart
-- “OK” in dialogs for sending, deleting and the like
-- Changing VS Code settings
+The card says what she will do. She does it only if you click “Confirm”. Clicking “Cancel” stops it, and no click within 45 seconds also counts as Cancel.
+
+To check every step first, add “ask me first” to your request.
 
 A confirmation covers only that one step. You can edit the text on the card. After you edit it, she types it only this once and pauses the steps that follow.
 
@@ -60,7 +57,7 @@ A confirmation covers only that one step. You can edit the text on the card. Aft
 | --- | --- |
 | Dot | Yellow means a collaboration is running. Hold the pointer over it to see the scope or “Standing by” |
 | Input box | Return sends. Shift+Return starts a new line |
-| Microphone | Hold to talk and release to finish, or click once to start and once more to finish, up to 60 seconds. The recognized text goes into the input box first and is sent only when you press Return |
+| Microphone | Hold to talk and release to finish, or click once and it finishes when you stop talking for a moment. Click again to finish right away, or press Esc to cancel. Up to 2 minutes. The recognized text goes into the input box first and is sent only when you press Return |
 | “Cancel”, “Undo” | Drop this recording, or clear the text just recognized |
 | Keyboard icon | When pressed, what you say with {key:hk_ptt} also goes to the collaboration bar. Click again to switch back to chat. It switches back by itself when the collaboration ends |
 | “Stop” | Stops what she is doing. The collaboration goes on |
@@ -124,8 +121,6 @@ Apart from showing the way, everything below needs [Computer Control](app:featur
 ### Format and save
 
 In a supported document app, select the text first, then say what you want: bold, italic, underline, align left, center, align right, or save. She checks the selection and skips formatting that is already applied. When she cannot confirm that a file was saved, she tells you.
-
-To learn to do it yourself, ask “How do I make this bold?”. She boxes the button, waits for you to click it, and then checks that you clicked the right one.
 
 ### Fill in and check
 

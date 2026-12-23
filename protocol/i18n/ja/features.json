@@ -108,30 +108,6 @@
       "text": "{{duration}} 待機"
     }
   },
-  "delivery": {
-    "check": {
-      "artifact_current": "ファイルの内容が変わりました",
-      "nonempty": "ファイルが空です",
-      "input_current": "参照元が変わったか使えません",
-      "artifact_input_current": "成果物の参照元が変わりました",
-      "source_authorized": "参照元が未許可か未読み取りです",
-      "source_provenance": "成果物に必要な出典記録がありません",
-      "source_reference": "本文に必要な引用がありません",
-      "required_section": "必要な章がありません",
-      "json_parse": "JSON の形式エラー",
-      "csv_required": "CSV ファイルが必要です",
-      "csv_shape": "CSV の行・列の形式エラー",
-      "required_column": "必要な列がありません",
-      "row_count": "データ行数が合いません",
-      "numeric_column": "数値の形式エラー",
-      "calculation": "計算結果が合いません",
-      "scope_revoked": "資料へのアクセス許可が取り消されました",
-      "scope_expired": "資料へのアクセス許可が期限切れです",
-      "scope_changed": "許可したフォルダが変わりました"
-    },
-    "checkFailed": "チェック不合格",
-    "checkWithField": "{{check}}（{{field}}）"
-  },
   "kernel": {
     "label": "{{name}} の準備状況",
     "notDetected": "未検出",
@@ -146,23 +122,6 @@
     "runInTerminal": "ターミナルで実行"
   },
   "task": {
-    "decideFail": {
-      "task_not_reviewable": "このタスクは今レビューできません",
-      "delivery_superseded": "新しい版があります",
-      "delivery_already_decided": "この版は処理済みです",
-      "delivery_scope_revoked": "資料へのアクセス許可が取り消されたため、この版は受け入れできません",
-      "delivery_version_changed": "この版は別の場所で更新されました",
-      "delivery_revoked": "この版は取り下げられたため操作できません",
-      "unknown_delivery": "納品の版が見つかりません",
-      "unknown_task": "タスクが見つかりません",
-      "invalid_canonical_task": "タスク ID が無効です",
-      "invalid_delivery_payload": "送信に失敗しました：リクエストの内容が不完全です"
-    },
-    "decideNext": {
-      "seeLatest": "最新版へ",
-      "viewLatest": "最新版を確認",
-      "permSettings": "機能へ"
-    },
     "stop": {
       "action": "タスクを停止",
       "keep": "停止しない",
@@ -173,20 +132,16 @@
         "none": "作成済みの成果物は残りますが、停止後は再開できません。"
       },
       "notStopped": {
-        "needsReview": "このタスクはレビュー待ちのため停止できません",
         "ended": "このタスクはすでに終了しています",
         "changed": "バックグラウンドサービスがこのタスクを停止できませんでした：状態が変わったため、更新して確認してください"
       }
     },
-    "reject": {
-      "noteReject": "要望（差し戻し後、オペレーターはこれをもとに続けます。このカードのみ）",
-      "noteContinue": "要望（このカードのみ）",
-      "placeholderReject": "例：集計表を作者ごとに列を分ける",
-      "placeholderContinue": "例：金額は小数点以下2桁にする",
+    "note": {
+      "label": "要望（このカードのみ）",
+      "placeholder": "例：金額は小数点以下2桁にする",
       "useKernel": "選択中のAIエンジンを使う",
       "useKernelNamed": "選択中のAIエンジンを使う（{{name}}）",
-      "noteEmpty": "先に要望を書いてください",
-      "submit": "差し戻して続ける"
+      "empty": "先に要望を書いてください"
     }
   },
   "trace": {
@@ -410,8 +365,7 @@
     },
     "adjusted": {
       "required": "必須のコアモーション",
-      "missing": "リソース不足",
-      "last_in_section": "区分ごとに少なくとも 1 つ残す必要があります"
+      "missing": "リソース不足"
     },
     "switchStage": {
       "prepare": "アンロード",
@@ -543,10 +497,6 @@
     "localModels": {
       "title": "ローカルモデルと外部AIエンジンの接続",
       "subtitle": "Ollama や LM Studio などで動かすモデルのアドレスを入力するか、Claude Code / Codex をそのまま利用"
-    },
-    "ttsDeploy": {
-      "title": "音声サービスのデプロイとボイスパック",
-      "subtitle": "セルフホストの GPT-SoVITS リップシンクサービス、ボイスパックのアップロード、接続方法"
     },
     "motionImport": {
       "title": "外部モーション・ダンスプロジェクトと MMD の取り込み",

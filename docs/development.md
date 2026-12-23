@@ -180,31 +180,8 @@ python -I app\helpers\windows\tests\replay.py
 
 `--only a,b` 运行指定套件及前置步骤。JSON 回执标明本次是否局部运行及复用了哪些结果。用 `--no-cache` 强制实跑。移动目录或修改链接后运行 `python3 -I tools/qa/check_paths.py`。`python3 -I tools/qa/line_budget.py` 列出各部分的行数和比上个版本的增减，不影响通过条件。
 
-主线执行器有完整回执时，`python3 -I tools/qa/gate_daemon.py status` 从最近 20 份提交档回执中找出当前通过的版本、上一个和最早的其他通过版本。只比较两边都有用例数的套件，单列统计范围变化，排除原生断言数。耗时列出当前实跑最慢的三项，可能包括构建。用 `status --json` 的 `test_review` 查看各套件的净增减。等待共享构建目录的时间单列为 `build_wait_s`。提示不影响通过条件。遇到持续增长，优先合并重复启动应用的场景，删除已失效的预期。
+只改文字（`suites.json` 的 `text` 列出的路径、README，以及键没有增减的 `protocol/i18n/` 文案）时，只跑 `repo-scan` 和 `text` 两个小套件。文案增删了键，按普通改动选套件。
 
-## 开发部署
+改动用 `python3 -I tools/qa/land.py` 合入 `main`：它把候选叠在 `main` 上跑开发档，失败的套件重跑一次，通过就快进。合入检查的 PASS 就是结论，不再验第二遍，`refs/endfield/green` 随 `main` 前移。
 
-测试阶段改了网页或 agentd，不重新打包就能在已安装的正式 `Agentic Complex.app` 上试（仅限 macOS，依赖 APFS 克隆与软链接）。签名、权限、原生外壳和 Metal 都还是那个 app 的，只有网页文件、`routes.json` 和 agentd 代码改从开发目录读。开发目录由打包流程里同一段代码（`tools/release/build_components.py` 的 `stage_ui`、`stage_agentd`）生成，逐字节等于打包结果。
-
-开启：在 `~/Library/Application Support/local.agenticcomplex.companion/config.json` 加一行，然后重启 App 一次。
-
-```json
-"dev_resources": "<仓库绝对路径>/.local/dev-runtime/current"
-```
-
-部署（在主检出里跑；第一次先跑 `all`）：
-
-```sh
-python3 -I tools/release/dev_deploy.py web      # 构建 web，连同 UI 素材和 routes.json 部署，网页面板重新载入
-python3 -I tools/release/dev_deploy.py agentd   # 部署 agent/agentd，只重启后台服务
-python3 -I tools/release/dev_deploy.py all      # 两样都做
-```
-
-- 每次部署写一个新目录 `.local/dev-runtime/<UTC 时间>-<提交>[-dirty]/`，没部署的那一半从上一份 APFS 克隆，`dev-receipt.json` 记提交、有没有未提交改动、部署部分（`part`）以及 ui 和 agentd 的哈希；随后通过一次原子 rename 把 `current` 软链指过去，正在跑的 agentd 不会读到半新半旧的文件。只留最近 5 份。
-- 运行中的 Electron 外壳通过 `app/electron/src/main/dev-reload.ts` 每秒读一次 `dev_resources` 下的 `dev-receipt.json`；`current` 切到新部署、回执变了时，按 `part` 自动处理：`web` 重载网页面板，`agentd` 重启 `agentd`，`all` 两者都做，并在 `companion.log` 记一行 `dev reload <part> commit=...`。App 没在跑时只写好部署文件。脚本最后打印提交号和两个哈希。
-- 「诊断」页健康行右侧的「运行来源」会显示「开发目录 │ 提交号」（有未提交改动时注明「含未提交改动」），并用警示色提示；正式打包时显示「正式打包」。App 启动时会在 `companion.log` 记一行 `dev_resources <路径> commit=<提交>`。
-- 开发目录里缺的文件仍从 App 自己的 Resources 读；agentd 用开发目录的代码，Python 仍是 App 自带的。
-
-关闭：从 `config.json` 删掉 `dev_resources`，重启 App 一次，就回到 App 自带的网页和 agentd。
-
-这些改动仍要重新打包：Electron 外壳、helper、Metal 渲染、`Info.plist`，以及 agentd 新增的 Python 依赖（开发部署只换代码，不换 App 自带的 Python 环境）。
+主线执行器（`python3 -I tools/qa/gate_daemon.py ensure` 启动，`status` 查看）每晚做一次完整检查：不用缓存跑提交档，失败就重跑一次。还是红就发通知，`status` 列出红的套件，`refs/endfield/green` 撤下，直到下一次合入或通过。之后在电脑空闲时跑需要屏幕和显卡的 Mac 档，有鼠标键盘操作就停下。这些套件只判断画面的内容、数量和先后，耗时打印出来，不影响结果。

@@ -39,10 +39,6 @@
   },
   "process": {
     "service": {
-      "tts": {
-        "name": "Lip Sync Interface",
-        "sub": "Connects to the lip sync interface"
-      },
       "tts_api": {
         "name": "GPT-SoVITS Interface",
         "sub": "Connects to the GPT-SoVITS interface"
@@ -246,9 +242,6 @@
     },
     "source": {
       "label": "Running From",
-      "dev": "Dev Folder",
-      "noReceipt": "No build receipt",
-      "dirty": "Uncommitted changes",
       "packaged": "Packaged Build"
     }
   },
@@ -328,7 +321,6 @@
       "memory_extract": "Memory extraction",
       "observation_interpret": "Understanding observations",
       "observation_vision": "Reading the screen",
-      "observation_brief": "Observation briefs",
       "observation_summary": "Observation summaries",
       "user_vision": "Reading your images",
       "proactive_decide": "Proactive",

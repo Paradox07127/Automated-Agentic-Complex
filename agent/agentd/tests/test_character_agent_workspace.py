@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from support import link_file
+from support import link_dir, link_file
 from character_agent.services.workspace import WorkspaceError, WorkspaceService
 
 
@@ -35,57 +35,76 @@ class WorkspaceTests(WorkspaceCase):
         self.call('artifact_write', {'path': 'x.md', 'content': 'hello SECRET'})
         self.assertEqual(self.call('artifact_read', {'path': 'x.md'})['text'], 'hello [hidden]')
 
-    def write(self, content, **kwargs):
-        return self.call('artifact_write', {'path': 'out/report.md', 'content': content, **kwargs})
-
-    def effect_states(self):
-        return [row['state'] for row in self.service.db.execute("SELECT state FROM effects WHERE run_id='run'")]
-
-    def test_an_overwrite_waiting_on_a_held_file_keeps_what_the_user_saved_meanwhile(self):
-        first = self.write('first'); target = Path(first['absolute_path']); replace = os.replace
-        def held(source, destination):
-            if target.read_text(encoding='utf-8') == 'first':
-                target.write_text('saved by the user', encoding='utf-8'); raise PermissionError('in use')
-            return replace(source, destination)
-        with patch('character_agent.services.workspace.os.replace', side_effect=held), \
-                patch('character_agent.services.workspace.time.sleep'):
-            self.assertCode('artifact_changed', lambda: self.write('second', expected_version=first['version']))
-        self.assertEqual(target.read_text(encoding='utf-8'), 'saved by the user')
-        self.assertEqual(self.effect_states(), ['committed', 'failed'])
+    def write(self, content='report', path='out/report.md', **kwargs):
+        return self.call('artifact_write', {'path': path, 'content': content, **kwargs})
 
     def target(self):
         return Path(self.service.output_folder(self.scope, 'run')) / 'out' / 'report.md'
 
-    def test_a_first_write_the_disk_refused_settles_its_effect_as_failed(self):
-        with patch('character_agent.services.workspace.os.link', side_effect=OSError(errno.ENOSPC, 'No space left on device')):
-            self.assertRaises(OSError, lambda: self.write('first'))
-        self.assertEqual(self.effect_states(), ['failed'])
-        self.assertEqual(os.listdir(self.target().parent), [])
-        verified = self.service.verify_run('run')
-        self.assertIn({'check': 'effects_reconciled', 'ok': True}, verified['checks'])
-        self.assertIn({'check': 'write_committed', 'path': 'out/report.md', 'ok': False}, verified['checks'])
-        self.assertEqual(self.write('first')['version'], 1)
+    def test_an_overwrite_waiting_on_a_held_file_keeps_what_the_user_saved_meanwhile(self):
+        self.write('first'); replace, held = os.replace, []
+        def busy(source, destination):
+            if Path(destination) == self.target() and not held:
+                held.append(1); self.target().write_text('saved by the user', encoding='utf-8'); raise PermissionError('in use')
+            return replace(source, destination)
+        with patch('character_agent.services.workspace.os.replace', side_effect=busy), \
+                patch('character_agent.services.workspace.time.sleep'):
+            self.write('second')
+        self.assertEqual(self.target().read_text(encoding='utf-8'), 'second')
+        self.service.revert_artifact('run', 'out/report.md')
+        self.assertEqual(self.target().read_text(encoding='utf-8'), 'saved by the user')
+
+    def test_a_write_the_disk_refused_or_the_user_stopped_leaves_the_file_as_it_was(self):
+        self.write('first')
+        with patch('character_agent.services.workspace.os.replace', side_effect=OSError(errno.ENOSPC, 'No space left on device')):
+            self.assertRaises(OSError, lambda: self.write('second'))
+        live = iter([True])
+        self.assertCode('run_cancelled', lambda: self.call('artifact_write', {'path': 'out/report.md', 'content': 'second'},
+                                                           is_current=lambda: next(live, False)))
         self.assertEqual(self.target().read_text(encoding='utf-8'), 'first')
-        self.assertEqual(self.effect_states(), ['committed'])
+        self.assertEqual([name for name in os.listdir(self.target().parent) if name != '.versions'], ['report.md'])
+        self.assertEqual(self.write('second')['version'], 2)
 
-    def test_revert_writes_the_previous_version_back_as_a_new_version(self):
-        first = self.write('first')
-        self.write('second', expected_version=1)
-        reverted = self.service.revert_artifact('run', 'out/report.md', scope_id=self.scope, expected_version=2)
-        path = Path(first['absolute_path'])
-        self.assertEqual(path.read_text(encoding='utf-8'), 'first')
-        self.assertEqual(reverted['version'], 3)
-        self.assertEqual(self.service.read_artifact('run', 'out/report.md')['current_sha256'], reverted['sha256'])
-        versions = path.parent / '.versions'
-        self.assertEqual(sorted(p.name for p in versions.iterdir()), ['report.md.v1', 'report.md.v2'])
-        self.assertEqual((versions / 'report.md.v2').read_text(encoding='utf-8'), 'second')
-        self.assertCode('version_conflict', lambda: self.service.revert_artifact(
-            'run', 'out/report.md', scope_id=self.scope, expected_version=2))
+    def test_the_user_goes_back_to_the_content_before_the_last_write_and_forth_again(self):
+        self.write('first'); self.write('second'); self.write('third')
+        text = lambda: self.target().read_text(encoding='utf-8')
+        self.assertEqual((self.service.revert_artifact('run', 'out/report.md')['version'], text()), (4, 'second'))
+        self.assertEqual((self.service.revert_artifact('run', 'out/report.md')['version'], text()), (5, 'third'))
+        self.assertEqual(len(os.listdir(self.target().parent / '.versions')), 1)
 
-    def test_scope_and_artifact_survive_service_restart(self):
-        first = self.write('kept')
-        self.service.close(); self.service = WorkspaceService(self.root / 'state', egress=self.service.egress)
-        self.assertEqual(self.call('artifact_read', {'path': 'out/report.md'})['current_sha256'], first['sha256'])
+    def test_a_file_carried_into_the_next_run_can_go_back_to_the_earlier_runs_content(self):
+        self.write('first')
+        later = self.call('artifact_write', {'path': 'out/report.md', 'content': 'second'}, run='later', previous_run_id='run')
+        self.assertEqual(later['version'], 2)
+        self.service.revert_artifact('later', 'out/report.md')
+        self.assertEqual(Path(later['absolute_path']).read_text(encoding='utf-8'), 'first')
+        self.assertEqual(self.target().read_text(encoding='utf-8'), 'first')
+        self.assertCode('no_previous_version', lambda: self.service.revert_artifact('run', 'out/report.md'))
+
+    def test_what_the_user_named_and_was_not_written_is_missing(self):
+        self.write('# 摘要\n内容')
+        expected = {'artifacts': [{'path': 'out/report.md', 'checks': {'required_sections': ['摘要', '结论']}},
+                                  {'path': 'table.csv'}]}
+        self.assertEqual(self.service.missing('run', expected),
+                         [{'path': 'out/report.md', 'section': '结论'}, {'path': 'table.csv', 'section': None}])
+
+    def test_scope_mismatch_and_output_path_escapes_are_rejected(self):
+        self.assertCode('invalid_path', lambda: self.write(path='../outside.md'))
+        self.assertCode('invalid_path', lambda: self.write(path='/outside.md'))
+        self.assertCode('unsupported_format', lambda: self.write(path='command.exe'))
+        receipt = self.write()
+        run_dir = Path(receipt['absolute_path']).parent
+        outside = self.root / 'outside'; outside.mkdir()
+        link_dir(run_dir / 'redirect', outside)
+        self.assertCode('path_not_allowed', lambda: self.write(path='out/redirect/escape.md'))
+        self.assertFalse((outside / 'escape.md').exists())
+
+    def test_a_file_this_run_did_not_write_is_not_overwritten(self):
+        self.target().parent.mkdir(parents=True)
+        self.target().write_text('belongs to another writer', encoding='utf-8')
+        self.assertCode('output_exists', lambda: self.write())
+        self.assertEqual(self.target().read_text(encoding='utf-8'), 'belongs to another writer')
+        self.assertEqual(self.service.run_artifacts('run'), [])
 
 
 class DropScopeTests(WorkspaceCase):

@@ -131,12 +131,6 @@
       "gift": "礼物",
       "tap": "点击"
     },
-    "outcome": {
-      "succeeded": "通过",
-      "failed": "未通过",
-      "needs_review": "待复核"
-    },
-    "completedWith": "已完成 │ {{outcome}}",
     "failedUnknown": "这次没有回复完，模型服务也没有给出本应用能识别的原因。请再发一次；反复出现时，在「设置 › AI 引擎」换个模型。"
   },
   "message": {

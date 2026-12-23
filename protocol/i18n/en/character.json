@@ -669,24 +669,8 @@
       "base_not_ready": "Voice base model isn’t ready; download or import it in Features › Voice",
       "other": "Reason unknown. Click Test under Features › Voice to check the voice service; if it still fails, copy diagnostic info in Settings › About"
     },
-    "pack": {
-      "failure": {
-        "invalid_pack": "The voice pack is invalid; try another voice pack or export it again",
-        "base_mismatch": "The Lip Sync Interface service is missing the base model required by this voice; try another voice pack or add that base model to the service",
-        "voice_id_mismatch": "The voice pack does not match the upload target; use the voice pack exported for this voice",
-        "disk_full": "The Lip Sync Interface service is out of disk space; free up space on that disk and try again",
-        "offline": "The background service is not running; try again shortly, and restart the app if it keeps happening",
-        "internal_error": "The background service returned an unexpected reply; try again, and if it keeps happening, copy the diagnostics from Diagnostics"
-      },
-      "failed": "Could not import voice pack: {{reason}}",
-      "done": "Imported voice pack {{version}}",
-      "import": "Import Voice Pack",
-      "notTaken": "This voice service does not use voice packs",
-      "title": "Voice Pack"
-    },
     "readFailed": "Could not read voice settings: {{error}}",
     "settingsFailed": "Could not read settings: {{error}}",
-    "notOnService": "This voice was not found on the Lip Sync Interface",
     "previewFailed": "Preview failed: {{reason}}",
     "previewBroke": "This preview did not finish: the voice engine stopped. It restarts on its own; press Preview again",
     "refFailed": "Could not play reference audio: {{error}}",
@@ -721,9 +705,6 @@
     "openaiVoice": "Voice",
     "openaiModelPlaceholder": "The service’s model name, e.g. tts-1 or gpt-4o-mini-tts",
     "openaiVoicePlaceholder": "A voice name supported by the service, e.g. alloy or nova",
-    "profile": "Mode",
-    "defaultProfile": "Default",
-    "postprocess": "Tail Cleanup",
     "allDefault": "Everything is at default",
     "synthesis": "Voice Synthesis",
     "toSetup": "Go to Setup",
@@ -731,8 +712,7 @@
     "notes": "Voice notes",
     "advancedDefault": "All service defaults",
     "advancedSummary": "{{state}}",
-    "switchOn": "On",
-    "switchOff": "Off",
+    "defaultProfile": "Default",
     "advancedSet_one": "{{count}} customized",
     "advancedSet_other": "{{count}} customized",
     "sec": {
@@ -742,15 +722,12 @@
     "desc": {
       "interface": "Switch the speech service in Features › Voice; here you only tune this Operator’s voice.",
       "model": "The voice model included with the Operator package.",
-      "pack": "The voice used by the Lip Sync Interface; importing a voice pack switches to it.",
       "reference": "The voice sample imitated during synthesis; press Play to audition it.",
       "referenceText": "The exact words spoken in the reference audio, used for pronunciation alignment.",
       "referenceLang": "The language spoken in the reference audio.",
       "weights": "Model files on the speech server; both paths are required.",
       "openaiModel": "The speech model name on the service.",
-      "openaiVoice": "The voice name used for speech synthesis.",
-      "profile": "Fast responds sooner; Detailed sounds closer to the Operator but takes longer to start.",
-      "postprocess": "Trims trailing breathiness and drawn-out endings for cleaner phrasing."
+      "openaiVoice": "The voice name used for speech synthesis."
     },
     "paramDesc": {
       "temperature": "Controls delivery variation: higher sounds more expressive but less predictable; lower stays steady and consistent.",
@@ -861,12 +838,6 @@
     "seed": "Random Seed",
     "seedDesc": "Set a fixed number to reproduce the same reading for the same line, or leave random for variation",
     "seedRandom": "Random per Line",
-    "instructions": "Emotion Instructions",
-    "instructionLang": {
-      "zh": "Chinese",
-      "en": "English"
-    },
-    "noInstruction": "No extra instruction",
     "toServices": "Features › Voice",
     "emotion": {
       "happy": "Happy",

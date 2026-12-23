@@ -1,4 +1,4 @@
-"""Rename or remove an imported motion, or give it other music, in the character's overlay stage, undoing what
+"""Remove an imported motion or give it other music, in the character's overlay stage, undoing what
 import_vmd.install_clips wrote."""
 import json
 from pathlib import Path
@@ -27,13 +27,13 @@ def imported_report(package, action):
     return None, None
 
 
-def edit_package(package, stage, *, action, title=None, remove=False, music=None):
-    """Write into stage, the overlay package reads (package_copy.overlay_stage), action removed (remove=True), given other music
-    (music=dict(source, start): source None takes the music out, start None starts it with the motion) or renamed to title;
-    what removing it leaves unused goes from stage.
+def edit_package(package, stage, *, action, music=None):
+    """Write into stage, the overlay package reads (package_copy.overlay_stage), action given other music
+    (music=dict(source, start): source None takes the music out, start None starts it with the motion) or, without music,
+    removed; what removing it leaves unused goes from stage.
 
     Returns the endfield-motion-edit/v1 report. Raises PackageError unknown_action, not_imported (new music for a motion
-    import_vmd did not add too), bad_title, linked_motion (another clip's next or exit or another action row names the clip to
+    import_vmd did not add too), linked_motion (another clip's next or exit or another action row names the clip to
     remove) or outside_package (package JSON names a file outside the package)."""
     root, stage = package.root, Path(stage)
     rows = read_json(root/'animation/actions.json')['actions']
@@ -41,11 +41,9 @@ def edit_package(package, stage, *, action, title=None, remove=False, music=None
     report_name, report = imported_report(package, action)
     need(report_name is not None, 'not_imported')
     clip = report['action']['clip']
-    op = 'remove' if remove else 'music' if music is not None else 'rename'
+    op = 'remove' if music is None else 'music'
     if op == 'music':
         need(report['format'] == 'vmd' or music['source'] is None, 'not_imported')
-    if op == 'rename':
-        title = (title or '').strip(); need(1 <= len(title) <= 64, 'bad_title')
     # Package JSON names the files this rewrites and deletes; an absolute or .. path would reach the user's own files.
     def listed(file):
         """file, an entry name package JSON gives; PackageError outside_package for an absolute, .. or non-POSIX one."""
@@ -97,7 +95,7 @@ def edit_package(package, stage, *, action, title=None, remove=False, music=None
         if media is not None:
             if media['tracks']: write_json(stage/media_name, media)
             else: (stage/media_name).unlink(missing_ok=True); unlisted(media_name)
-    elif op == 'music':
+    else:
         from ..import_vmd import finish_media, load_media, prepare_music, set_audio
         [length] = [x['length'] for x in palette['clips'] if x['name'] == clip]
         media = load_media(root, pack)
@@ -125,12 +123,10 @@ def edit_package(package, stage, *, action, title=None, remove=False, music=None
         write_json(stage/report_name, report_document(character=report['character'], format=report['format'], source=report['source'],
             action=dict(report['action'], has_bgm=info is not None), tracks=dict(report['tracks'], audio=audio_track(info, action[len('mmd_'):])),
             warnings=report['warnings']))
-    else:
-        change('animation/actions.json', lambda d: [x.update(name=title) for x in d['actions'] if x['id'] == action])
     write_json(stage/palette_name, palette)
     if (root/'animation'/GRAPH).is_file():
         # From the old graph's poses: only the character build samples the archive.
         write_graph(stage, pack_graph(package.id, root/pack_name, root/archive_name, previous=read_json(root/'animation'/GRAPH)))
     write_json(stage/pack_name, pack)
-    return dict(schema=EDIT_SCHEMA, character=package.id, op=op, action=action, title=title if op == 'rename' else None,
+    return dict(schema=EDIT_SCHEMA, character=package.id, op=op, action=action,
                 previous_version=package.version)

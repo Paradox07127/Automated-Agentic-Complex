@@ -8,7 +8,7 @@ import {
   agentdArguments, agentdEnv, Backoff, type ChildState, crashState, failedState, HealthWatch, launchFailure,
   proxyVariables, restartDelay, stateText, systemProxyUrl, TIMING,
 } from '../../common/agentd.ts';
-import { type Config, launchAgentdDir } from '../../common/config.ts';
+import type { Config } from '../../common/config.ts';
 import { type Plugins, shellPlan } from '../../common/plugins.ts';
 import { errorLineFailure, exitCause, running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, logPath, recordError } from '../log.ts';
@@ -392,7 +392,7 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
    *  launch's agentd. The first is deleted without `hooks` in the plan; the second, once written with 外部智能体接入 on, stays, as the
    *  settings of other tools still run it, and says while it is off that it is. */
   private writeBinScripts(): void {
-    const dir = join(this.config.supportDir, 'bin'), flags = this.options.pythonFlags ?? [], agentd = launchAgentdDir(this.config);
+    const dir = join(this.config.supportDir, 'bin'), flags = this.options.pythonFlags ?? [], agentd = this.config.agentdDir;
     const cli = cliScript(this.config.python, flags, agentd, this.config.agentdStateDir, shellPlatform());
     const scripts = [
       { on: shellPlan(this.config.plugins).has('hooks'), ...hookScript(this.config.python, flags, agentd, shellPlatform()) },

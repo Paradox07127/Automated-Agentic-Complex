@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { WEIGHT_NORMAL } from '../../../../../protocol/ui-bridge/motion.mts';
-import { getBridge, type ChainEdit, type MotionOverrides, type MotionPoolEntry } from '../../../bridge';
+import { getBridge, type AvatarAction, type ChainEdit, type MotionOverrides, type MotionPoolEntry } from '../../../bridge';
 import type { MotionGroups } from '../../../bridge/motionGroups';
 import type { Toast } from '../../../shell/feedback';
 import { Btn, Fold, Icon, IconBtn, KV, Pill, SecHead, Select, Slider, Switch, type SliderProps } from '../../../ui';
 import { GameSeg } from '../../../ui/game';
 import { BLEND_MAX, candidates, fixBlend, poseGap, worst } from './chainEdit';
 import { baseLabel, gapBand, lengthText, type GraphIndex } from './chainPath';
-import { DEFAULT_CROSSFADE_S, isRequired, shortName, type MotionGraph } from './graph';
+import { DEFAULT_CROSSFADE_S, shortName, type MotionGraph } from './graph';
 import { cm, endName } from './GraphNodes';
 import { chainJoints, ghosts, type Junction } from './joints';
 import { stanceWord, triggerName, triggerWhen, type GraphRef, type GraphWire } from './layout';
@@ -31,14 +31,17 @@ export interface GraphCtx {
   over: MotionOverrides;
   /** Why nothing can be changed now; null when it can. */
   lock: string | null;
-  adjusted: Record<'chain' | 'pool' | 'blend_in', Record<string, string>>;
+  adjusted: Record<'pool' | 'blend_in', Record<string, string>>;
   /** Proposals hidden on this visit, `${pool}\n${clip}`. */
   dropped: ReadonlySet<string>;
   onDrop: (pool: string, clip: string) => void;
   nameOf: (clip: string) => string;
   groupTitle: (id: string) => string;
   entriesOf: (p: Pool) => MotionPoolEntry[];
-  chainOn: (chain: string) => boolean;
+  /** The action whose switch stops the chain; the chain itself when no action holds it. */
+  actionOf: (chain: string) => AvatarAction | undefined;
+  isOn: (a: AvatarAction) => boolean;
+  onSwitch: (a: AvatarAction, on: boolean) => void;
   change: (key: string | null, next: MotionOverrides) => void;
   edit: (e: ChainEdit) => Promise<boolean>;
   toast: Toast;
@@ -252,12 +255,13 @@ function Band({ gap }: { gap: number | null | undefined }) {
 }
 
 function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: string; index: number; count: number; role: string; seg: Extract<GraphRef, { kind: 'seg' }>['seg'] }) {
-  const { t } = useTranslation(['motions', 'common']);
+  const { t } = useTranslation(['motions', 'character', 'common']);
   const [unit, setUnit] = useState<'sec' | 'loop'>('sec');
   const clip = seg.clip;
   const meta = c.ix.clips.get(clip);
   const lockWhy = c.lock ?? undefined;
   const off = lockWhy != null;
+  const action = c.actionOf(chain);
   const { path, junctions: joints } = chainJoints(c.g, c.ix, chain);
   const into = joints.find((j) => j.to === clip);
   const out = joints.find((j) => j.from === clip);
@@ -299,7 +303,6 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
           sub={t('graph.segOf', { n: index + 1, count, name: c.groupTitle(meta?.group ?? '') })}
         />
         {c.adjusted.blend_in[clip] && <p className={styles.bad}>{c.adjusted.blend_in[clip]}</p>}
-        {c.adjusted.chain[chain] && <p className={styles.bad}>{c.adjusted.chain[chain]}</p>}
         <h3 className={styles.sec}>
           {t('graph.clip')}
           <em>{t(game ? 'graph.gameFixed' : 'graph.ownTunable')}</em>
@@ -446,20 +449,16 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
             </div>
           ))}
         </div>
-        <div className={styles.field}>
-          <span className={styles.flabel}>{t('chainDetail.whenDrawn')}</span>
-          {isRequired(c.ix, chain) ? (
-            <span className={styles.flabel}>{t('shared.required')}</span>
-          ) : (
-            <Switch
-              label={t('chainDetail.switchLabel', { name: c.nameOf(chain) })}
-              checked={c.chainOn(chain)}
-              disabled={off}
-              disabledReason={lockWhy}
-              onChange={(v) => c.change(null, withValue(c.over, 'chains', chain, v ? null : false))}
-            />
-          )}
-        </div>
+        {action && (
+          <div className={styles.field}>
+            <span className={styles.flabel}>{t('character:operator.switches')}</span>
+            {action.requiredReason ? (
+              <span className={styles.flabel}>{t('shared.required')}</span>
+            ) : (
+              <Switch label={action.label} checked={c.isOn(action)} disabled={off} disabledReason={lockWhy} onChange={(v) => c.onSwitch(action, v)} />
+            )}
+          </div>
+        )}
         <p className={styles.note}>
           <Icon name={game ? 'lock' : 'upload'} size={12} />
           <span>{t(game ? 'graph.gameNote' : 'graph.ownNote')}</span>

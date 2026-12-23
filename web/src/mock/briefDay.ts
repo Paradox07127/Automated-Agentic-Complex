@@ -121,7 +121,7 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
       ].filter((l) => l.at <= end) as BriefDay['her']['lines'],
       touch: { pat: 3, pinch: 1, drag: 3 },
       why: [
-        { key: 'dispatch_review', count: 2 },
+        { key: 'dispatch_done', count: 2 },
         { key: 'stuck', count: 1 },
         { key: 'break', count: 1 },
         { key: 'comment', count: 1 },

@@ -82,6 +82,20 @@ class TimelineTest(unittest.TestCase):
         self.timeline.clear(since=T0)
         self.assertEqual(self.timeline.ingest([row(self.now - 1), row(self.now + 1)]), 1)
 
+    def test_a_summary_goes_after_30_days_or_with_the_shorter_history_retention(self):
+        ages = {31: int(T0) - 31 * 86400, 8: int(T0) - 8 * 86400, 1: int(T0) - 86400}
+        for retention, kept in ((None, {8, 1}), (30 * 86400, {8, 1}), (7 * 86400, {1})):
+            with self.subTest(retention=retention):
+                self.timeline.clear()
+                for segment in ages.values():
+                    self.assertTrue(self.timeline.add_summary(segment, "分页", self.timeline.revision))
+                self.timeline.retention = lambda: retention
+                self.timeline.expire(T0)
+                self.assertEqual(self.timeline.summarized(), {ages[age] for age in kept})
+                revision = self.timeline.revision
+                self.timeline.expire(T0)
+                self.assertEqual(self.timeline.revision, revision)
+
     def test_clear_typed_text_and_a_stale_generation_drop_the_text(self):
         generation = self.timeline.typed_generation
         self.timeline.ingest([row(T0 + 1, text="你好")])

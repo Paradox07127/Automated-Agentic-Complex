@@ -38,7 +38,7 @@ import { fakeCharacterImport } from './characterImport';
 import { createFakeDesktop, demoThought, inboxRoutes } from './desktop';
 import { playOnce, replyScript } from './feed';
 import { createFakeGuide } from './guide';
-import { busyFailure, busyReply, fakeImports } from './imports';
+import { busyFailure, fakeImports } from './imports';
 import { fakeLogs } from './logs';
 import { fakeHistory, fakeUsage } from './processHistory';
 import { fakeMotion, guardCharacter } from './motion';
@@ -267,8 +267,11 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const mine = guardCharacter(() => character);
   const imports = fakeImports(() => character);
   const outfit = fakeOutfit(() => character, avatar, hashQuery().get('outfit') === 'waiting');
+  const motionSwitches: Record<string, Record<string, boolean>> = {};
+  const switchRoute: MockRoute = { method: 'GET', path: '/behavior/action_switches', handler: () => ({ status: 200, body: { switches: motionSwitches[character] ?? {}, adjusted: [],
+    clips: Object.fromEntries(MOTIONS.map((a) => [a.id, a.clips ?? []])), titles: {} } }) };
   const importing = fakeCharacterImport(imports.progressed, still, hashQuery);
-  const request = createDispatcher([...mockRoutes, ...chat, ...motionGroupRoutes, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes((inbox) => listeners.forEach((l) => l({ event: 'inbox', id: null, data: JSON.stringify(inbox) }))), ...importing.routes, ...(opts.routes ?? [])], () => character);
+  const request = createDispatcher([...mockRoutes, ...chat, ...motionGroupRoutes, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes((inbox) => listeners.forEach((l) => l({ event: 'inbox', id: null, data: JSON.stringify(inbox) }))), switchRoute, ...importing.routes, ...(opts.routes ?? [])], () => character);
   // One list for every character, as native's `motion_playlist`.
   let playlist: MotionPlaylist = { items: [], loop: 'off', speed: 1 };
   let playing: number | null = null;
@@ -295,12 +298,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     capabilities: { ...nativeCapabilities(opts.surface), ...opts.capabilities },
     onLanguage: (cb) => cb('zh-Hans'),
     app: {
-      // `source=dev`: the app runs a dirty dev deployment.
       info: async () => ({
-        version: FAKE_RUNNING.version, buildGit: 'fake', os: 'macOS 26.1.0', cores: 10,
-        ...(hashQuery().get('source') === 'dev'
-          ? { source: 'dev', build: '', devCommit: '09c8967d0a1b2c3d4e5f60718293a4b5c6d7e8f9', devDirty: true }
-          : { source: 'bundle', build: FAKE_RUNNING.build, devCommit: '', devDirty: false }),
+        version: FAKE_RUNNING.version, build: FAKE_RUNNING.build, buildGit: 'fake', os: 'macOS 26.1.0', cores: 10,
         hookInstallSteps: FAKE_HOOK_INSTALL_STEPS.map((s) => ({ ...s })),
       }),
       action: done,
@@ -397,9 +396,13 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       setScale: async (s) => void (avatar.scale = s),
       keepClearOfMain: async () => {},
       stopSpeech: async () => void (avatar.speaking = false),
-      actions: async () => [...MOTIONS.map((a) => ({ ...a })), ...imports.actions()],
+      actions: async () => [...MOTIONS, ...imports.actions()].map((a) => ({ ...a, enabled: motionSwitches[character]?.[a.id] ?? a.enabled })),
       playAction: done, stopAction: done, controlAction: done, onActionProgress: () => none, ...fakeMotion(() => character),
-      setActionSwitches: async (c, switches) => (mine(c), { switches, adjusted: [] }),
+      setActionSwitches: async (c, changes) => {
+        mine(c);
+        const switches = motionSwitches[c] = { ...motionSwitches[c], ...changes };
+        return { switches, adjusted: [] };
+      },
       setAppearance: async (id) => {
         avatar.appearance = id;
         publish();
@@ -480,11 +483,6 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         tries += 1;
         return { ok: true, id: `gm-${tries.toString(16).padStart(16, '0')}`, seconds: 4 };
       },
-    },
-    voice: {
-      importPack: () => imports.progressed('voice', 'si-20261130.1', still ? 0 : 4000, () => ({
-        ok: true as const, voiceId: 'si', version: '20261130.1', languages: ['ja', 'zh'], bound: { voiceId: 'si', language: 'zh' },
-      })).catch(busyReply),
     },
     mocap: {
       captureVideo: async (options) => {

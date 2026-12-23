@@ -63,7 +63,7 @@ Turn off [External Agent Access](app:features/plugins.external_access). A few se
 
 **It says it cannot connect**: the app must be running, and this switch must be on. Right after you turn it on, wait a few seconds, then restart that agent.
 
-**It says the motion was not done**: she does no motions while she is hidden or in DND, or while you are in a meeting or watching something full screen.
+**It says the motion was not done**: she does no motions while she is hidden, or while you are in a meeting or watching something full screen.
 
 **It says app usage cannot be found**: “Screen Awareness” or “Record Action Timeline” is not on, or DND is on.
 

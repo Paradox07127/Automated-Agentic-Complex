@@ -1,11 +1,11 @@
-// The tasks page as the user works it: stop, accept and reject, approvals and questions, a new schedule, the live list.
+// The tasks page as the user works it: stop, a note to a finished one, approvals and questions, a new schedule, the live list.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentdResponse } from '../../src/bridge/protocol';
 import type { TasksListPage } from '../../src/data/tasksBase';
 import { DOUBLE_CLICK_MS } from '../../src/features/approval/ApprovalCard';
-import { APPROVALS, NOW, pick, QUESTIONS, WIRE_DELIVERIES, WIRE_INTERACTIONS, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
-import { A1, DLV_T1_V2, Q1, S_C07A, T1, T2, T3, T6 } from '../../src/mock/fixtures/ids';
+import { APPROVALS, NOW, pick, QUESTIONS, WIRE_INTERACTIONS, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
+import { A1, Q1, S_C07A, T1, T2, T3, T6 } from '../../src/mock/fixtures/ids';
 import { WIRE_INTERACTION_APPROVAL } from './interactionApproval';
 import { pluginsOn, pluginsReset } from './plugins';
 import { installBridge, mountTasksPage, row } from './tasksPageMount';
@@ -24,7 +24,6 @@ afterEach(() => {
   pluginsReset();
 });
 
-const V2 = WIRE_DELIVERIES.find((d) => d.delivery_id === DLV_T1_V2)!;
 const wireRow = (id: string) => WIRE_TASK_ROWS.find((r) => r.canonical_task_id === id)!;
 const refuse = (status: number, code: string): AgentdResponse<unknown> => ({ status, body: { error: code }, error: { code } });
 const listed = (tasks: unknown[], next_cursor: string | null = null) => ({ status: 200, body: { tasks, next_cursor } });
@@ -67,53 +66,38 @@ describe('stopping a task', () => {
   });
 });
 
-describe('deciding a delivery', () => {
-  it('opening a delivery writes nothing, and it is accepted at the revision listed', async () => {
-    const { writes } = installBridge();
-    mountTasksPage(`&sel=${T1}`);
-    fireEvent.click(await key(/接受/));
-    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/agent/tasks/${T1}/accept`, body: { expected_revision: V2.revision, generation: V2.generation, delivery_id: DLV_T1_V2 } }]));
-  });
+describe('a finished task', () => {
+  const doneJob = (m: string, p: string) => (isList(m, p) ? listed(WIRE_TASK_ROWS.map((r) => (r.canonical_task_id === T1 ? { ...r, state: 'succeeded' } : r))) : null);
+  const send = async (text: string) => {
+    fireEvent.click(await key('补充说明并继续'));
+    fireEvent.change(await screen.findByLabelText(/^补充要求/), { target: { value: text } });
+    fireEvent.click(screen.getByRole('button', { name: '继续' }));
+  };
 
-  it('驳回 needs a requirement, then sends the rejection and the note she continues from', async () => {
-    const { writes } = installBridge();
+  it('is in 已完成 with its files, waits for nothing, and goes on with a note', async () => {
+    const { writes } = installBridge((m, p) => doneJob(m, p) ?? (p === '/agent/interactions' ? { status: 200, body: { interactions: [] } } : null));
     mountTasksPage(`&sel=${T1}`);
-    fireEvent.click(await key('驳回'));
-    const submit = await screen.findByRole('button', { name: '驳回并继续' });
-    fireEvent.click(submit);
+    expect(await screen.findByRole('group', { name: '产物' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /历史/ }).getAttribute('aria-selected')).toBe('true');
+    expect(within(await bar()).queryByRole('button', { name: /接受|驳回|验收/ })).toBeNull();
     expect(writes()).toEqual([]);
-    fireEvent.change(screen.getByLabelText(/^补充要求/), { target: { value: '按作者拆一列' } });
-    fireEvent.click(submit);
-    await waitFor(() => expect(writes()).toEqual([
-      { method: 'POST', path: `/agent/tasks/${T1}/reject`, body: { expected_revision: V2.revision, generation: V2.generation, delivery_id: DLV_T1_V2 } },
-      { method: 'POST', path: `/agent/jobs/${T1.slice(4)}/resume`, body: { text: '按作者拆一列', use_current_backend: true } },
-    ]));
+    await send('按作者拆一列');
+    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/agent/jobs/${T1.slice(4)}/resume`, body: { text: '按作者拆一列', use_current_backend: true } }]));
   });
 
-  it.each([['驳回', 'reject'], ['验收', 'accept']])('%s of a coding result is sent to that task', async (name, verdict) => {
+  it('of an agent takes the note in its own session', async () => {
     const id = '9c0d1e2f3a4b5c6d';
-    const task = { task_id: id, requested_by: null, target: 'codex', cwd: '/w/app', title: '修重连测试', mode: 'workspace_write', state: 'needs_review', session_id: null, created_at: NOW / 1000 - 600, updated_at: NOW / 1000 - 60,
-      result: { exit_code: null, output_tail: null, reason: null, delivery_id: 'delivery-c0' } };
-    const { writes } = installBridge((m, p) => (m === 'GET' && p === '/tasks' ? { status: 200, body: { tasks: [task] } } : p.startsWith('/tasks/') ? { status: 200, body: { task } } : null));
+    const task = { task_id: id, requested_by: null, target: 'codex', cwd: '/w/app', title: '修重连测试', mode: 'workspace_write', state: 'succeeded', session_id: S_C07A, created_at: NOW / 1000 - 600, updated_at: NOW / 1000 - 60, result: null };
+    const session = { session_id: S_C07A, own: true, target: 'codex', cwd: '/w/app', title: '修重连测试', state: 'idle', last_line: null, started_at: null, updated_at: NOW / 1000 - 60, task_id: id, mode: 'workspace_write', pinned: false, archived: false, revision: 1, capabilities: [] };
+    const { writes } = installBridge((m, p) => {
+      if (m !== 'GET') return p.endsWith('/messages') ? { status: 202, body: {} } : null;
+      if (p === '/tasks') return { status: 200, body: { tasks: [task] } };
+      if (p.startsWith('/tasks/')) return { status: 200, body: { task } };
+      return p === '/sessions' ? { status: 200, body: { sessions: [session] } } : null;
+    });
     mountTasksPage(`&sel=task:${id}`);
-    fireEvent.click(await key(name));
-    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/tasks/${id}/${verdict}`, body: undefined }]));
-  });
-
-  it('a refusal that lands after another task was picked shows on the task it was sent for', async () => {
-    const B = `job:${'b'.repeat(32)}`;
-    const delivery = { ...V2, delivery_id: 'delivery-b0', canonical_task_id: B, run_id: 'run-b0' };
-    const other = { ...wireRow(T1), canonical_task_id: B, job_id: B.slice(4), title: '整理下周计划', run_id: 'run-b0', conversation_id: null, delivery };
-    let land!: (r: AgentdResponse<unknown>) => void;
-    installBridge((m, p) => (isList(m, p) ? listed([...WIRE_TASK_ROWS, other]) : p === `/agent/tasks/${T1}/accept` ? new Promise((r) => (land = r)) : null));
-    mountTasksPage(`&sel=${T1}`);
-    fireEvent.click(await key(/接受/));
-    fireEvent.click(row(B)!);
-    await screen.findByRole('heading', { name: '整理下周计划' });
-    await act(async () => land(refuse(409, 'delivery_already_decided')));
-    expect(screen.queryByText('此版本已处理')).toBeNull();
-    fireEvent.click(row(T1)!);
-    expect(await screen.findByText('此版本已处理')).toBeTruthy();
+    await send('再补一条测试');
+    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/sessions/${S_C07A}/messages`, body: { text: '再补一条测试' } }]));
   });
 });
 
@@ -274,7 +258,7 @@ describe('the list follows agentd', () => {
     act(() => emit('announce', { kind: 'reminder' }));
     await act(() => vi.advanceTimersByTimeAsync(1500));
     expect(reads()).toBe(before);
-    act(() => emit('announce', { kind: 'dispatch_review' }));
+    act(() => emit('announce', { kind: 'dispatch_done' }));
     await act(() => vi.advanceTimersByTimeAsync(1500));
     expect(reads()).toBe(before + 1);
   });

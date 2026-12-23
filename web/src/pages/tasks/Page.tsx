@@ -1,7 +1,7 @@
 // 任务页（游戏任务面板）：页签 进行中 / 定时 / 已完成，左列表右详情，底栏放对选中项的操作；地址里是 tab=、sel=。
 // 新任务在对话里交代；派发任务与定时任务开着时，「定时」的新建打开定时任务的编辑器。只开智能体会话时没有定时和新建。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { GameClip } from '../../design/gameClips.generated';
+import { gameClips, type GameClip } from '../../design/gameClips.generated';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { useBlocker, useNavigate, useRouterState } from '@tanstack/react-router';
@@ -21,7 +21,7 @@ import { toast } from '../../shell/toast';
 import { addFolder } from '../settings/api';
 import { Btn, Empty, focusNext, isTyping, overlayOpen, ReadIssue, SearchField, Skel, Tabs, useKeepFocus } from '../../ui';
 import { Ground, PowerState } from '../../ui/game';
-import type { Approval, Question, Task } from '../../domain';
+import type { Task } from '../../domain';
 import { route as chatRoute } from '../chat/route';
 import { useCharacters } from '../chat/useChatData';
 import { BottomBar, canNote } from './Bottom';
@@ -36,7 +36,7 @@ import { doneGroups, endedTasks, matches, schedGroups, type RowGroup } from './r
 import { ScheduleDetail } from './ScheduleDetail';
 import { useContextOptions, useSchedules, useScheduleWrites } from './schedules';
 import { TaskDetail } from './TaskDetail';
-import { INFO_IN, LIST_IN, useClipIn } from './motion';
+import { useClipIn } from './motion';
 import { useTaskDesk } from './useTaskDesk';
 import blank from './Empty.module.css';
 import styles from './Page.module.css';
@@ -79,7 +79,6 @@ export function TasksPage() {
   const [base, setBase] = useState<string>('');
   const [leave, setLeave] = useState<(() => void) | null>(null);
   const [note, setNote] = useState(false);
-  const [reject, setReject] = useState(false);
   const [q, setQ] = useState('');
   const [limit, setLimit] = useState(PAGE);
   const [busy, setBusy] = useState(false);
@@ -91,12 +90,8 @@ export function TasksPage() {
   const who = (chars.data?.shown && chars.data.names[chars.data.shown]) || t('common:nav.operator');
   // The task in the detail, known only after the desk's rows are read; the feed asks for it per event.
   const shown = useRef<string | null>(null);
-  const closeNotes = () => {
-    setNote(false);
-    setReject(false);
-  };
   const desk = useTaskDesk(() => shown.current, (id) => {
-    closeNotes();
+    setNote(false);
     put({ sel: id ?? undefined });
   });
   const sched = useSchedules(agentOn);
@@ -130,7 +125,7 @@ export function TasksPage() {
   const sel = params.sel ? (keyed ?? (ids.includes(params.sel) || (tab === 'done' && selEnded) ? params.sel : null)) : (ids[0] ?? null);
   const task = tab !== 'sched' && sel ? (view?.tasks.find((t) => t.id === sel) ?? null) : null;
   shown.current = task?.id ?? null;
-  const item = tab === 'run' && sel && !task ? (view?.pending.find((p): p is Approval | Question => p.id === sel && p.kind !== 'review') ?? null) : null;
+  const item = tab === 'run' && sel && !task ? (view?.pending.find((p) => p.id === sel) ?? null) : null;
   const openTurn = dev ? (turn: string) => go({ page: 'diag', tab: 'turns', turn }) : undefined;
   const schedule = tab === 'sched' && sel ? (scheds.find((s) => s.schedule_id === sel) ?? null) : null;
   const waiting = desk.runs.some((g) => g.key === 'wait');
@@ -178,7 +173,7 @@ export function TasksPage() {
   const open = (d: EditDraft) => {
     setDraft(d);
     setBase(JSON.stringify(d));
-    closeNotes();
+    setNote(false);
   };
   const close = () => {
     setDraft(null);
@@ -204,7 +199,7 @@ export function TasksPage() {
   const goTo = (next: Parameters<typeof put>[0], then?: () => void) =>
     guard(() => {
       setDraft(null);
-      closeNotes();
+      setNote(false);
       put(next);
       then?.();
     });
@@ -231,8 +226,8 @@ export function TasksPage() {
 
   // F (补充说明 in the foot) opens the note of the task in the detail.
   const noteKey = !draft && !!task && !!view && canNote(task, view);
-  const latest = useRef({ draft, dirty, note, reject, ids, sel, tab, submit, goTo, noteKey });
-  latest.current = { draft, dirty, note, reject, ids, sel, tab, submit, goTo, noteKey };
+  const latest = useRef({ draft, dirty, note, ids, sel, tab, submit, goTo, noteKey });
+  latest.current = { draft, dirty, note, ids, sel, tab, submit, goTo, noteKey };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const l = latest.current;
@@ -241,16 +236,14 @@ export function TasksPage() {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && l.draft && !e.isComposing) {
         e.preventDefault();
         void l.submit();
-      } else if (e.key === 'Escape' && (l.draft || l.note || l.reject)) {
+      } else if (e.key === 'Escape' && (l.draft || l.note)) {
         // Esc leaves the editor (asking first when it was changed) or a note before it goes home; it never denies an approval.
         e.preventDefault();
         if (l.note) setNote(false);
-        else if (l.reject) setReject(false);
         else if (l.dirty) setLeave(() => dismiss);
         else dismiss();
       } else if (e.key.toLowerCase() === 'f' && l.noteKey && !l.note && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
-        setReject(false);
         setNote(true);
       } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !typing && !e.metaKey && !e.ctrlKey && !e.altKey && l.ids.length > 0) {
         e.preventDefault();
@@ -354,7 +347,7 @@ export function TasksPage() {
   const detailBody = draft ? (
     <Editor draft={draft} dirty={dirty} onChange={setDraft} scopes={opts.data?.scopes} conversations={opts.data?.conversations} canPick={getBridge().capabilities.nativeFilePicker} onAddScope={() => void addScope()} problem={problem} now={now} />
   ) : task && view && desk.actions ? (
-    <TaskDetail key={task.id} task={task} desk={desk} who={who} convTitle={convTitle} note={note} onNote={setNote} reject={reject} onReject={setReject} focus={keyed ? (params.sel ?? undefined) : undefined} onOpenTurn={openTurn} />
+    <TaskDetail key={task.id} task={task} desk={desk} who={who} convTitle={convTitle} note={note} onNote={setNote} focus={keyed ? (params.sel ?? undefined) : undefined} onOpenTurn={openTurn} />
   ) : item && desk.actions ? (
     <ItemDetail key={item.id} item={item} desk={desk} onOpenTurn={openTurn} onOpenTask={(id) => put({ tab: undefined, sel: id })} />
   ) : schedule ? (
@@ -412,7 +405,7 @@ export function TasksPage() {
         </div>
       ) : (
         <>
-          <Col clip={LIST_IN} className={styles.list} g="list" label={t('page.list')}>
+          <Col clip={gameClips.missionIn} className={styles.list} g="list" label={t('page.list')}>
             {/* Grouped lists count per group; 历史记录 keeps its own line, so the search box stays put while hits come and go. */}
             {tab === 'done' && (
               <ListHead
@@ -428,7 +421,7 @@ export function TasksPage() {
             {listBody}
           </Col>
           <div className={styles.vdiv} aria-hidden="true" />
-          <Col key={draft ? 'edit' : `${tab}:${sel ?? ''}`} clip={INFO_IN} className={styles.detail} g="body" label={t('common:actions.details')}>
+          <Col key={draft ? 'edit' : `${tab}:${sel ?? ''}`} clip={gameClips.missionInfoIn} className={styles.detail} g="body" label={t('common:actions.details')}>
             {detailBody}
           </Col>
         </>
@@ -448,9 +441,7 @@ export function TasksPage() {
         schedule={schedule}
         onStop={() => setStopId(task?.id ?? null)}
         onNote={() => setNote(true)}
-        reject={reject}
         stopping={!!task && stopping.includes(task.id)}
-        onReject={() => setReject(!reject)}
         onGoChat={(c) => go({ page: 'chat', conv: c })}
         onEdit={() => schedule && open(draftFromSchedule(schedule))}
         onRunNow={() => schedule && void writes.runNow(schedule)}

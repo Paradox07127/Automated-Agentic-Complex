@@ -16,13 +16,6 @@ from infra.platform import start_menu_programs
 
 RANGES = {"15m": 900, "1h": 3600}  # DELETE /observation; "today" is since local midnight
 OBSERVED_SOURCES = ("observed_context", "inferred_hypothesis")
-GONE_BRIEFS = ("UPDATE observation_briefs SET state='invalidated',body=NULL,dependencies=NULL WHERE state='completed' AND EXISTS ("
-               "SELECT 1 FROM json_each(observation_briefs.dependencies) d WHERE {})")
-GONE_EPISODE = ("json_extract(d.value,'$.kind')='episode' AND NOT EXISTS ("
-                "SELECT 1 FROM episodes e WHERE CAST(e.id AS TEXT)=CAST(json_extract(d.value,'$.id') AS TEXT))")
-GONE_WORK_EVENT = ("json_extract(d.value,'$.kind')='work_event' AND NOT EXISTS ("
-                   "SELECT 1 FROM observation_work_events w WHERE w.id=json_extract(d.value,'$.id'))")
-GONE_SUMMARY = "json_extract(d.value,'$.kind')='timeline_summary' AND CAST(json_extract(d.value,'$.id') AS INTEGER) > ?"
 
 
 def _entry(field, value):
@@ -92,8 +85,8 @@ class ObservationMixin:
                 server.feed.publish("memory", {"action": "deleted", "fact_id": fact_id})
             server._memories_changed(facts, reason="observations_deleted")
             derived = server._forget_derived(ids, reason="observations_deleted")
-            if getattr(controller, "observation_briefs", None) is None and server.memory is not None:
-                self._forget_stored_briefs((GONE_EPISODE, GONE_WORK_EVENT, GONE_SUMMARY), (cutoff - SEGMENT_S,))
+            if (worklog := server.stored_worklog()) is not None:
+                worklog.forget_days(lambda source: source.startswith("tl-") and int(source[3:]) > cutoff - SEGMENT_S)
             for kind in SEEN:
                 server._context_changed(kind, reason="observations_deleted", since=cutoff)
             if controller is None:
@@ -102,15 +95,6 @@ class ObservationMixin:
                     "facts": len(set(facts) | set(derived))}
             self._deleted(body if server.episodes is None else {**body, "episodes": len(ids)},
                           attention, timeline, server.trace)
-
-    def _forget_stored_briefs(self, gone=(), args=()):
-        memory = self.server.memory
-        with memory.lock, memory.db:
-            if gone:
-                memory.db.execute(GONE_BRIEFS.format(" OR ".join(gone)), args)
-            else:
-                memory.db.execute("DELETE FROM observation_briefs")
-                memory.db.execute("DELETE FROM observation_brief_failures")
 
     def _observed_stores(self, dormant):
         server = self.server
@@ -197,7 +181,7 @@ class ObservationMixin:
             if (worklog := self.server.stored_worklog()) is not None:
                 worklog.delete_matching(hides)
             if self.server.episodes is not None:
-                self.server._forget_derived(self.server.episodes.delete_matching(hides))
+                self.server._forget_derived(self.server.episodes.delete_matching(hides), hides=hides)
             if self.server.episodes is not None or worklog is not None:
                 checkpoint(self.server.episodes if self.server.episodes is not None else worklog)
         self.json(200, {"added": added, "deleted": deleted})

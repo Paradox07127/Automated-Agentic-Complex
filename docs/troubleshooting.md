@@ -88,8 +88,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 ### 声音
 
 - `speech_failed`：这一句没合成出声音。到 **功能 › 语音** 看语音状态写的原因；用外部语音服务时，点「测试连接」看它能否连上。
-- `tts_token_missing`：语音服务填了地址没填令牌，在同一处填好。
-- 本机语音引擎的输出在后台服务状态目录的 `breeze_cpp/logs/server.out`（Breeze，超过 1 MiB 时下次启动清空）和 `gsv_cpp/logs/`（内置的 GPT-SoVITS）；外置语音服务的本机命令记在 `services.log`。部署外置语音服务见[部署语音服务](guides/tts-deploy.md)。
+- 本机语音引擎的输出在后台服务状态目录的 `breeze_cpp/logs/server.out`（Breeze，超过 1 MiB 时下次启动清空）和 `gsv_cpp/logs/`（内置的 GPT-SoVITS）；外置语音服务的本机命令记在 `services.log`。
 - 用 Breeze 时，语音状态的原因码（`/diag/state` 的 `connections.tts.reason`，界面写成「不支持：…」或「启动失败：…」）和对应的办法：
   - `not_configured:breeze_cpp`（Breeze 语音引擎没装好）：这个 app 里没有 `voice.breeze` 组件。
   - `breeze_model_absent`（还没有 Breeze 语音模型）：到「功能 › 语音」下载或导入一个模型。模型不会自己下载。
@@ -196,12 +195,10 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `agentd_exit` | agentd | 后台服务意外退出 | 查看日志；app 通常会自动重启它，一直起不来时复制诊断信息 | 打开日志目录、复制诊断信息 |
 | `local_data_newer_version` | agentd | 本地数据来自更新版本的 app，当前版本无法读取 | 在「设置 › 隐私与数据」里「删除所有本地数据」，或装回更新版本的 app | 打开数据设置 |
 | `no_disk_space` | agentd | 磁盘满了，后台服务启动不了 | 腾出一些空间，再重启后台服务 | 打开诊断 |
-| `task_already_accepted` | agentd | 这项任务已被接受，不能再继续 | 在对话里把要做的事再说一次 | 打开任务页 |
 | `delete_incomplete` | agentd | 模型文件没能全部删掉，可能有别的程序正打开着它 | 稍后再删一次；仍删不掉时重启 app 后再删 | — |
 | `http_4xx` | agentd | 后台服务没有接受这项请求 | 检查填写的内容后重试；反复出现时复制诊断信息 | 复制诊断信息 |
 | `http_5xx` | agentd | 后台服务处理这项请求时出错 | 稍后重试；反复出现时重启后台服务 | 打开诊断、复制诊断信息 |
 | `speech_failed` | agentd | 这句回复没有合成出声音 | 重新测试语音服务；仍不行时到「功能」里检查「语音合成」 | 重新测试语音服务、打开语音合成设置 |
-| `tts_token_missing` | agentd | 语音服务填了地址，但还没有填令牌 | 在「功能」页填好语音服务的令牌 | 打开语音合成设置 |
 | `blacklist_pattern_invalid` | agentd | 排除名单里有一条窗口标题规则写法不对，或用了应用读不了的写法；修好之前角色看不到任何带标题的窗口 | 在「功能 › 屏幕感知」里改正这条规则（去掉开头的 (?i) 这类标志），出错的是哪一条写在错误详情里 | 打开排除名单 |
 | `blacklist_unreadable` | agentd | 排除名单读不出来，修好之前角色看不到任何窗口 | 在「功能 › 屏幕感知」里重新保存排除名单 | 打开排除名单 |
 | `timeout` | agentd | 这次请求等了太久仍无响应，已经超时 | 再试一次；反复出现时测试一下模型连接 | 重新测试模型连接 |

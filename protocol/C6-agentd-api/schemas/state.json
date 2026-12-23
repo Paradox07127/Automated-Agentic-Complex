@@ -34,6 +34,12 @@
         "null"
       ]
     },
+    "listen_language": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "observation": {
       "type": "object",
       "properties": {
@@ -87,6 +93,7 @@
     "switching",
     "turn_generation",
     "reply_language",
+    "listen_language",
     "observation",
     "avatar"
   ],
@@ -100,6 +107,7 @@
       },
       "turn_generation": 0,
       "reply_language": "zh-Hans",
+      "listen_language": "zh-Hans",
       "observation": {
         "quiet": true,
         "quiet_until": "2026-10-23T15:40:01.123+08:00",

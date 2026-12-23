@@ -123,10 +123,6 @@
   background: var(--ef-g-btn-light-press);
 }
 
-.slot[data-bad]::after {
-  background: var(--ef-danger-vivid);
-}
-
 .slot small {
   position: absolute;
   right: 8px;

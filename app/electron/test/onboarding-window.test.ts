@@ -70,14 +70,14 @@ test('完成 that cannot write config.json keeps the guide open and says so', as
 test('the guide reads and saves the model service\'s address only: no other service and no command', async () => {
   const dir = tempDir();
   try {
-    const tts = { mode: 'url', url: 'https://gpu-box:9888', command: [], cwd: '' };
-    const g = closing(dir, { services: { tts } });
+    const voice = { mode: 'url', url: 'https://gpu-box:9888', command: [], cwd: '' };
+    const g = closing(dir, { services: { tts_api: voice } });
     const ollama = { mode: 'url', url: 'http://127.0.0.1:11434/v1', command: [], cwd: '' };
     assert.deepEqual(await call(g.ops, 'services.save', ['llm', ollama]), { ok: true, value: { ok: true } });
     assert.deepEqual(await call(g.ops, 'services.read'), { ok: true, value: { llm: { mode: 'url', url: ollama.url } } },
       'the other services stay unread');
     assert.deepEqual(await call(g.ops, 'services.save', ['llm', { ...ollama, mode: 'off' }]), { ok: true, value: { ok: true } });
-    for (const [id, record, detail] of [['tts', { ...tts, url: 'https://other:9888' }, 'tts'],
+    for (const [id, record, detail] of [['tts_api', { ...voice, url: 'https://other:9888' }, 'tts_api'],
       ['llm', { ...ollama, mode: 'local', command: ['ollama', 'serve'] }, 'llm.mode'],
       ['llm', { ...ollama, command: ['sh', '-c', 'x'] }, 'llm.command'], ['llm', { ...ollama, cwd: '/Users/me/models' }, 'llm.cwd']] as const) {
       assert.deepEqual(await call(g.ops, 'services.save', [id, record]),
@@ -86,7 +86,7 @@ test('the guide reads and saves the model service\'s address only: no other serv
     for (const op of ['services.start', 'services.stop', 'services.restart']) {
       assert.deepEqual(await call(g.ops, op, ['llm']), { ok: false, error: { code: 'op_not_allowed', detail: op } });
     }
-    assert.deepEqual(g.config().services, { tts, llm: { ...ollama, mode: 'off' } });
+    assert.deepEqual(g.config().services, { tts_api: voice, llm: { ...ollama, mode: 'off' } });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -97,10 +97,10 @@ test('an address typed in the guide replaces a saved local command, which the gu
   try {
     const local = { mode: 'local', url: 'http://127.0.0.1:11434/v1', command: ['ollama', 'serve'], cwd: '/Users/me/models' };
     const address = { mode: 'url', url: 'http://192.168.1.20:11434/v1', command: [], cwd: '' };
-    const g = closing(dir, { services: { tts: 'not a record', llm: local } });
+    const g = closing(dir, { services: { tts_api: 'not a record', llm: local } });
     assert.deepEqual(await call(g.ops, 'services.read'), { ok: true, value: { llm: { mode: 'local', url: local.url } } });
     assert.deepEqual(await call(g.ops, 'services.save', ['llm', address]), { ok: true, value: { ok: true } });
-    assert.deepEqual(g.config().services, { tts: 'not a record', llm: address });
+    assert.deepEqual(g.config().services, { tts_api: 'not a record', llm: address });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

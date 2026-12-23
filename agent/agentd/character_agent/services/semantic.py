@@ -12,18 +12,15 @@ from brain.persona import addressed, called, localized
 from character.binding import bound, effective
 from character_agent.harness.transport import HarnessError
 from character_agent.services.knowledge import DEFINITIONS
-from character_agent.services.settings import RuntimeSettings, session_part
+from character_agent.services.settings import RuntimeSettings
 from infra.errors_generated import ERRORS
 from infra.platform import USER_MACHINE
 from models.usage import BACKGROUND, PURPOSES
 
 LOG = logging.getLogger(__name__)
 
-REPAIR = ('The previous output failed validation: code is the reason and path points at the error. Generate the whole '
-          'object again under the full JSON Schema and keep the other items as they were: fix a wrong format; copy a '
-          'verbatim quote that does not match its source again from the source, or drop the item when the source has '
-          'no such text; drop a conclusion the material does not support or reword it to what the material supports. '
-          'Add no new source, permission or content the material does not hold.')
+REPAIR = ('The previous output was not one JSON object: code is the reason. Generate the whole object again under the full '
+          'JSON Schema and add no content the material does not hold.')
 IMAGE = '\nCall observation_image first to see the screenshot authorized for this run, then answer from what you see.'
 THOUGHT_EXAMPLES = 4
 MARKER = re.compile(r'\[(?:intent|emotion|motion|point):[^\]]*\]')
@@ -209,22 +206,14 @@ class SemanticService:
         timing = {'queue_ms': round((started-queued_at)*1000), 'adapter_ready_ms': None, 'first_output_ms': None}
         try:
             config = c.engine.config(background=True)
-            def saved():
-                now = c.settings.snapshot()
-                return session_part(RuntimeSettings.on_engine(now, now['background']))
-            built = saved()
             _, consent = s.sync_privacy()
             selected_character=s.character
             if character_id is not None and purpose not in ('observation_interpret', 'memory_extract'): raise ValueError('invalid_semantic_character')
             cid = character_id or selected_character
             current = lambda: valid() and epoch == self.epoch and not s.closing \
-                and s.character == selected_character and s.consent.snapshot()[1] == consent \
-                and saved() == built
+                and s.character == selected_character and s.consent.snapshot()[1] == consent
             if not current(): raise ValueError('semantic_cancelled')
             knowledge = knowledge_service or c.knowledge(character_id=cid)
-            if purpose == 'observation_brief':
-                # Guesses and derived reports are no input to what is kept.
-                knowledge.task_understanding = knowledge.observation_briefs = None
             card, _ = bound(s.characters.load_card(cid), effective(s, cid))
             reply = c.reply_language.current(config['reply_language'])
             title = None if s.memory is None else s.memory.title()
@@ -253,7 +242,6 @@ class SemanticService:
                     'input_schema':{'type':'object','properties':{},'additionalProperties':False}}]
                 prompt += IMAGE
             policy = {'timeout_seconds':row.seconds,
-                      'max_turns':row.calls,
                       'effort':row.effort}
             if c.memory_journal is None: raise ValueError('memory_journal_unavailable')
             journal = c.memory_journal.turn(ident, '', config['backend'], c.engine._model(config), cid,
@@ -263,7 +251,7 @@ class SemanticService:
             c.store.begin(ident, c.store.conversation_id, cid, 0)
             c._event({'run_id':ident, 'phase':'semantic_started','purpose':purpose,'queue_ms':timing['queue_ms']})
             session = c.engine._session_factory(tools, {**config, 'effort':policy['effort']}, actor_id=ident,
-                native_tools=False, max_turns=policy['max_turns'])
+                native_tools=False)
             with self.lock: self.sessions[ident] = session
 
             def call(name, args, **_):
@@ -293,11 +281,10 @@ class SemanticService:
                     remaining = semantic_deadline-time.monotonic()
                     calls_left = None if row.calls is None else row.calls-tool_count
                     if remaining <= 0 or calls_left is not None and calls_left <= 0: raise ValueError('semantic_repair_budget')
-                    journal.record('repair_request',{'prompt':attempt_prompt,'timeout_seconds':remaining,
-                        'max_turns':calls_left})
+                    journal.record('repair_request',{'prompt':attempt_prompt,'timeout_seconds':remaining})
                     session.close()
                     session = c.engine._session_factory(tools, {**config, 'effort':policy['effort']},
-                        actor_id=ident+'-repair', native_tools=False, max_turns=calls_left)
+                        actor_id=ident+'-repair', native_tools=False)
                     with self.lock: self.sessions[ident] = session
                 output_parts.clear()
                 prior_output_chars = output_chars
@@ -312,7 +299,7 @@ class SemanticService:
                     if timing['first_output_ms'] is None and (kind == 'text_delta' and event.get('text') or kind == 'tool_started' or kind == 'result' and event.get('success')):
                         timing['first_output_ms'] = round((time.monotonic()-requested_at)*1000)
                     if (kind == 'text_delta' and event.get('text')) or kind == 'tool_started': token_seen = True
-                    if kind == 'result' and (event.get('final_text') or event.get('text') or ((event.get('usage') or {}).get('output_tokens') or 0)>0): token_seen = True
+                    if kind == 'result' and (event.get('text') or ((event.get('usage') or {}).get('output_tokens') or 0)>0): token_seen = True
                     if not current(): raise ValueError('semantic_cancelled')
                     if kind == 'text_delta':
                         chunk = event.get('text','')
@@ -349,7 +336,7 @@ class SemanticService:
                             if isinstance(value,(int,float)): split[name] = split.get(name,0)+value
                 reported_costs.append(sdk_result.get('cost_usd'))
                 if not sdk_result.get('success'): raise ValueError(failure_code(sdk_result,sdk_result.get('error') or 'semantic_incomplete'))
-                output = sdk_result.get('final_text') or sdk_result.get('text') or ''.join(output_parts)
+                output = sdk_result.get('text') or ''.join(output_parts)
                 output_chars = prior_output_chars + max(output_chars-prior_output_chars,len(output))
                 if row.output is not None and output_chars > row.output: raise ValueError('semantic_output_limit')
                 if not output_parts: journal.record('assistant_text',{'text':output})
@@ -359,15 +346,9 @@ class SemanticService:
                     break
                 except ValueError as exc:
                     code = str(exc)
-                    if validation_attempt or not (
-                        code in ('invalid_semantic_json','semantic_object_required')
-                        or purpose == 'observation_brief' and code in (
-                            'invalid_brief_shape','invalid_brief_evidence','unsupported_brief_recurrence')
-                    ): raise
-                    path = getattr(exc,'validation_path',None)
-                    journal.record('output_validation',{'outcome':'repairing','code':code,'path':path,'attempt':1})
-                    attempt_prompt = json.dumps({**context,'output_repair':{'code':code,'path':path,
-                        'instruction':REPAIR}},ensure_ascii=False,allow_nan=False)
+                    if validation_attempt or code not in ('invalid_semantic_json','semantic_object_required'): raise
+                    journal.record('output_validation',{'outcome':'repairing','code':code,'attempt':1})
+                    attempt_prompt = json.dumps({**context,'output_repair':{'code':code,'instruction':REPAIR}},ensure_ascii=False,allow_nan=False)
             if not current() or not knowledge.valid(): raise ValueError('semantic_cancelled')
             state = 'completed'
             return {'run_id':ident,'value':result,'backend':config['backend'],
@@ -380,11 +361,8 @@ class SemanticService:
             error_code = code = str(exc) if named else type(exc).__name__
             if code == 'semantic_cancelled': state = 'cancelled'
             if code == 'auth_expired': c.engine.check_login()
-            path = getattr(exc,'validation_path',None)
-            if journal: journal.record('failure', {'code':code, **({'path':path} if path else {})})
-            error = ValueError(code)
-            error.validation_path = path
-            raise error from None
+            if journal: journal.record('failure', {'code':code})
+            raise ValueError(code) from None
         finally:
             if not output: output = ''.join(output_parts)
             if reported_usage: sdk_result['usage'] = reported_usage

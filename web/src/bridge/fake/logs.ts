@@ -135,7 +135,6 @@ function errorRecords(): ErrorRecordRow[] {
     source, at, component, code, message, detail: null, turn_id: null, trace_id: null, req: null, count: 1, ...more,
   });
   const rows = [
-    E('agentd', ago(4166), 'agentd', 'tts_token_missing', 'tts token missing'),
     E('shell', ago(3118), 'helper', 'permission_denied', 'automation apps.activate', { req: 'apps.activate' }),
     E('agentd', ago(1650), 'agentd', 'internal_error', 'POST /rituals/settle: TimeoutError: ', { req: '/rituals/settle' }),
     E('shell', ago(1078), 'page', 'page_exception', "#/memory: TypeError: Cannot read properties of undefined (reading 'facts')", { detail: 'at FactList (memory/FactList.tsx:58:21)' }),

@@ -26,9 +26,9 @@ function LineText({ bar }: { bar: Bar }) {
   );
 }
 
-/** What follows her line: why it failed, 重试 or its next step through `go`, and 查看详情, or that it was cut off. */
+/** What follows her line: that the network is lost, why it failed, 重试 or its next step through `go`, and 查看详情, or that it was cut off. */
 function LineEnd({ bar, go, retry, onRead }: { bar: Bar; go: (to: NavTarget) => void; retry: (() => void) | undefined; onRead: (() => void) | undefined }) {
-  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
+  const { t } = useTranslation(['surfaces', 'common', 'domain', 'plugins']);
   const fail = bar.phase === 'error' ? failOf(bar) : null;
   const next = retry ? null : fail?.next;
   return (
@@ -41,6 +41,7 @@ function LineEnd({ bar, go, retry, onRead }: { bar: Bar; go: (to: NavTarget) => 
           {onRead && <Btn variant="text" size="sm" onClick={onRead}>{t('common:actions.viewDetails')}</Btn>}
         </span>
       )}
+      {bar.offline && isLive(bar) && <p className={styles.note}>{t('domain:reply.reconnecting')}</p>}
       {bar.phase === 'interrupted' && <p className={styles.note}>{t('bubble.interrupted')}</p>}
     </>
   );

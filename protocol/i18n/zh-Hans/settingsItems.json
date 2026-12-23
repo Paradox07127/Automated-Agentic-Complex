@@ -75,8 +75,8 @@
     "sound_output_device": "声音输出设备",
     "proactive_speech": "主动交互",
     "voice_provider": "语音合成",
-    "gsv_variant": "合成档位",
     "voice_model_source": "模型下载来源",
+    "voice_unload_after": "空闲后释放语音模型",
     "voice_inline_sounds": "句中声音",
     "screen_context_level": "屏幕读取粒度",
     "share_page_text": "允许读取网页正文",
@@ -218,12 +218,14 @@
       "breeze_cpp": "Breeze │ 应用内置",
       "breeze_api": "Breeze 服务",
       "gsv_api": "GPT-SoVITS 接口",
-      "openai_speech": "OpenAI 兼容接口",
-      "gsv_remote": "口型同步接口"
+      "openai_speech": "OpenAI 兼容接口"
     },
-    "gsv_variant": {
-      "v5turbo": "快速 turbo",
-      "v5dev": "细腻 dev"
+    "voice_unload_after": {
+      "1": "1 分钟后",
+      "5": "5 分钟后",
+      "15": "15 分钟后",
+      "60": "1 小时后",
+      "never": "不释放（常驻）"
     },
     "voice_model_source": {
       "auto": "自动",

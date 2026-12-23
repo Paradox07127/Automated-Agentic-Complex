@@ -3,14 +3,13 @@ import json
 import re
 from urllib.parse import parse_qs, urlparse
 
-from api.observation import GONE_EPISODE
 from infra.store import checkpoint
 from personal.episodes import Episodes
 from infra.localtime import wall
 
 EPISODE_ID = re.compile(r"[0-9]{1,18}")
 EPISODE_FIELDS = ("id", "title", "description", "apps", "hosts", "presence", "edited", "outcome")
-RUN_KINDS = ("memory_extract", "observation_interpret", "observation_vision", "user_vision", "proactive_decide", "observation_brief", "conversation")
+RUN_KINDS = ("memory_extract", "observation_interpret", "observation_vision", "user_vision", "proactive_decide", "conversation")
 
 
 def _episode_json(episode):
@@ -85,10 +84,5 @@ class EpisodesMixin:
         if not episodes.delete([episode_id]):
             return self.json(404, {"error": "unknown_episode"})
         facts = server._forget_derived([episode_id])
-        briefs = getattr(server.character_agent, "observation_briefs", None)
-        if briefs is not None:
-            briefs.forget_gone_episodes()
-        elif server.memory is not None:
-            self._forget_stored_briefs((GONE_EPISODE,))
         checkpoint(episodes)
         self.json(200, {"deleted": 1, "facts": len(facts)})

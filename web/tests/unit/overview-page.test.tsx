@@ -71,7 +71,7 @@ it('with 每日简报 off shows the statistics, reads no report, and one key tur
   const request = vi.spyOn(getBridge().agentd, 'request');
   mount();
   expect(await events()).toBeTruthy();
-  fireEvent.click(within(screen.getByRole('region', { name: '观察日报' })).getByRole('button', { name: '开启日报' }));
+  fireEvent.click(within(screen.getByRole('region', { name: '日报' })).getByRole('button', { name: '开启日报' }));
   await waitFor(() => expect(save).toHaveBeenCalledWith({ 'plugins.daily_brief': true }));
   expect(request.mock.calls.filter(([, path]) => String(path).startsWith('/observation'))).toEqual([]);
 });
@@ -99,6 +99,20 @@ it('says so when the open requests cannot be read, and offers to read again', as
   const list = await events();
   expect(await within(list).findByText('未能读取待处理请求，部分事件可能未显示。', undefined, T)).toBeTruthy();
   expect(within(list).getByRole('button', { name: '重新读取' })).toBeTruthy();
+});
+
+it.each([
+  ['a day 29 back', '&date=29', 29],
+  ['a day 30 back as today', '&date=30', 0],
+  ['the summary of a session 60 days back, over today', '&date=60&sum=ses-old', 0],
+])('reads %s', async (_, search, days) => {
+  pluginsOn();
+  const asked: string[] = [];
+  serve((path) => void asked.push(path));
+  const [, back] = /date=(\d+)/.exec(search)!;
+  mount(search.replace(`date=${back}`, `date=${shift(today(), -Number(back))}`));
+  await waitFor(() => expect(asked).toContain(`/brief/day?date=${shift(today(), -days)}`), T);
+  if (search.includes('sum')) await waitFor(() => expect(asked).toContain(`/memory/sessions?day=${shift(today(), -60)}`), T);
 });
 
 it('says the backend is coming back, leads to 诊断 once it failed, and goes on by itself when it is back', async () => {
@@ -139,21 +153,14 @@ it('closing a linked episode drops ep from the address, so a step to another day
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-it('shows the observation brief she wrote about the day before', async () => {
+it('shows the report of the day before', async () => {
   pluginsOn();
   mount();
-  expect(await screen.findByText('在改预算报告', undefined, T)).toBeTruthy();
+  expect(await screen.findByText('预算报告改到第二版，构建失败查清了', undefined, T)).toBeTruthy();
 });
 
 const readDay = async () => (await getBridge().agentd.request<BriefDay>('GET', `/brief/day?date=${today()}`)).body!;
 const eventsOf = (day: BriefDay, pending: PendingItem[], dev = false) => dayEvents({ day, pending, dev });
-
-it('lists each finished task the figure counts once, also one that waits for review', async () => {
-  const day = await readDay();
-  const { id, title } = day.done[0]!;
-  const review = { kind: 'review', id: 'r-1', task_id: id, title, source: '', since: day.done[0]!.at * 1000 };
-  expect(eventsOf(day, [review] as unknown as PendingItem[]).filter((e) => e.kind === 'done')).toHaveLength(day.items.done.today);
-});
 
 it('marks a dangerous approval, and a question that asks for one, as approvals', async () => {
   const approval = { kind: 'approval', id: 'a-1', task_id: null, title: 'rm -rf build', source: 'Codex', since: appNow(), generation: 1, approval_kind: 'tool', dangerous: true };

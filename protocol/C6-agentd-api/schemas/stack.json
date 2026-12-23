@@ -13,7 +13,6 @@
             "enum": [
               "approval",
               "question",
-              "review",
               "delivery",
               "error",
               "notice"

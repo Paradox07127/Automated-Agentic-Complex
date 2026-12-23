@@ -1,9 +1,9 @@
-// `character.*` and `mmd.*`: the roster with its art, switching, packages, motions, dances and outfits; `motion.tryGenerate`,
-// `mocap.*` and `voice.importPack`.
+// `character.*` and `mmd.*`: the roster with its art, switching, packages, motions, dances and outfits; `motion.tryGenerate`
+// and `mocap.*`.
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, posix } from 'node:path';
-import { type ImportStage, MMD_SYNC_IDLE, type MmdScan, MOTION_EXTENSIONS } from '../../../../../protocol/ui-bridge/motion.mts';
+import { MMD_SYNC_IDLE, type MmdScan, MOTION_EXTENSIONS } from '../../../../../protocol/ui-bridge/motion.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { detailOf, MAX_DETAIL } from '../../common/c3.ts';
@@ -33,7 +33,7 @@ import { lastAppearance } from '../renderer/looks.ts';
 import { LiveFollow } from '../stream/follow.ts';
 import { type CatalogEntry, loadCatalogCharacter, readCatalogDocument, readCatalogEntry, readEntryJson } from '../catalog.ts';
 import type { CharacterPackage } from '../character-package.ts';
-import type { AvatarHost } from './avatar.ts';
+import { type AvatarHost, SWITCHES } from './avatar.ts';
 import type { OpsContext, PageOps, ToolResult } from './context.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
 import type { ImportedMotion, MmdDetail, PackageCleanup } from '../../../../../web/src/bridge/protocol.ts';
@@ -417,8 +417,6 @@ function packageExpressions(catalog: string, id: string): { id: string; name: st
 const TRY_IDLE_S = 300;
 /** The same for a clip from a video: the cold start (up to 200 s) and the analysis (up to 120 s). */
 const CAPTURE_IDLE_S = 360;
-/** The same for a voice pack: the service's start (up to 60 s), then its check and install (up to 600 s). */
-const VOICE_PACK_IDLE_S = 720;
 
 /** `key` of agentd's one-line answer to `path`, or why there is none; `invalid`: the reason of a 400. */
 async function make(ctx: OpsContext, path: string, body: Json, key: string, idle: number, invalid?: string):
@@ -551,7 +549,7 @@ export function shellMmdSync(o: ShellMmdSyncOptions): { sync: MmdSync; events: P
   const sync = new MmdSync({
     run: async (character, progress, signal) => {
       if (stamps()[character] === danceStamp(o.catalog, character)) {
-        return { character, version: '', baked: [], renamed: [], music: [], removed: [], failed: [] };
+        return { character, version: '', baked: [], music: [], removed: [], failed: [] };
       }
       const { last, status, stderr } = await o.runTool('motion_tool.py', mmdSyncArgs(dirname(o.catalog), character), progress, signal);
       if (status === 0) {
@@ -634,8 +632,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     return { ok: false, reason: CATALOG_CHANGED } as const;
   }
 
-  /** `body` on `expected` while the switch is held, then the renderer restarts. */
-  function edit<T extends object>(expected: string, body: (character: string[]) => Promise<T>) {
+  /** `body` on `expected` while the switch is held; then the renderer restarts, unless `reload` is false. */
+  function edit<T extends object>(expected: string, body: (character: string[]) => Promise<T>, reload = true) {
     const hold = ctx.switcher?.hold();
     return replying(async () => {
       const library = libraryDir(ctx);
@@ -644,7 +642,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const character = await expectCurrent(ctx, expected);
       return withoutSync(ctx, async () => {
         const result = await body(forHer(library, character));
-        if (ctx.avatar) await reloadAvatar(ctx, ctx.avatar);
+        if (reload && ctx.avatar) await reloadAvatar(ctx, ctx.avatar);
         return { ...result, ok: true as const };
       });
     }).finally(() => hold?.release());
@@ -1223,20 +1221,16 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     'character.renameMotion': ([of, id, title]) => {
       const expected = motionID(of), action = motionID(id), name = motionTitle(title);
       if (expected === null || action === null || name === null) throw new BridgeFailure('bad_args', 'character.renameMotion');
-      return edit(expected, async (her) => ({ id: action, title: (await run(ctx, 'motion_tool', ['rename', ...her, `--action=${action}`, `--title=${name}`])).title as string }));
+      return edit(expected, async (her) => ({ id: action, title: (await run(ctx, 'motion_tool', ['rename', ...her, `--action=${action}`, `--title=${name}`])).title as string }), false);
     },
     'character.removeMotion': ([of, id]) => {
       const expected = motionID(of), action = motionID(id);
       if (expected === null || action === null) throw new BridgeFailure('bad_args', 'character.removeMotion');
       return edit(expected, async (her) => {
         await run(ctx, 'motion_tool', ['remove', ...her, `--action=${action}`]);
-        // So the stored switch table does not keep ids past C3's 192-entry cap.
-        configStore.update(ctx.config.path, (config) => {
-          const table = asObject(asObject(config.action_switches)?.[expected]);
-          if (table === null || !(action in table)) return null;
-          delete table[action];
-          return config;
-        });
+        // Forgets its switch, so the same motion imported again is on.
+        await ctx.agentd?.json('PUT', SWITCHES, { character_id: expected, switches: { [action]: true } })
+          .catch((e: unknown) => ctx.log(`switch of ${action} not forgotten: ${errorText(e)}`));
         return { id: action };
       });
     },
@@ -1271,35 +1265,6 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     'motion.tryGenerate': async ([prompt]) => {
       const r = await make(ctx, '/motions/try', { prompt }, 'motion', TRY_IDLE_S, 'invalid');
       return 'made' in r ? { ok: true, id: r.made.id as string, seconds: r.made.length_s as number } : r;
-    },
-    /** One picked `.endfield-voice` pack, uploaded through agentd to the voice service and bound to `character`. */
-    'voice.importPack': async ([request]) => {
-      const character = motionID(asObject(request)?.character);
-      if (character === null) throw new BridgeFailure('bad_args', 'voice.importPack');
-      const agentd = ctx.agentd;
-      if (!agentd) return { ok: false, reason: 'offline' };
-      const path = await picker.file({ title: i18n.t('appMain:character.importVoice'), message: i18n.t('appMain:character.importVoiceMessage'), extensions: ['endfield-voice'] });
-      if (path === null) return CANCELLED;
-      try {
-        return await imports(ctx).tracker.run('voice', basename(path, '.endfield-voice'), async (progress) => {
-          let result: Json | null = null;
-          const { status, body } = await agentd.ndjson('/voice/packs', { path, character }, (line) => {
-            if (line.event === 'result') result = line;
-            // The upload shows as 0–0.9 and the install as 0.9–1.
-            else progress({ stage: line.stage as ImportStage, fraction: line.stage === 'install' ? 0.9 + 0.1 * (line.fraction as number) : 0.9 * (line.fraction as number) });
-          }, VOICE_PACK_IDLE_S);
-          const r = (status === 200 ? result : body) as Json | null;
-          if (status !== 200 || r?.ok !== true) {
-            throw r === null && status === 200 ? fail('internal_error', 'agentd ended the reply without a result line')
-              : fail(typeof r?.error === 'string' ? r.error : `HTTP ${status}`, typeof r?.detail === 'string' ? r.detail : '');
-          }
-          const bound = r.bound as { voice_id: string; language: string };
-          return { ok: true as const, voiceId: r.voice_id as string, version: r.version as string, languages: r.languages as string[], bound: { voiceId: bound.voice_id, language: bound.language } };
-        }, async () => {});
-      } catch (e) {
-        return { ok: false, ...(e instanceof MotionFailureError ? said(e.failure) : e instanceof NotSentError ? { reason: 'offline' }
-          : { reason: 'internal_error', detail: errorText(e) }) };
-      }
     },
     'mocap.captureVideo': async ([opts], page) => {
       const o = asObject(opts) ?? {}, picked = page.picked.get(o.handle as string);

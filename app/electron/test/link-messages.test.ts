@@ -54,8 +54,8 @@ test('a renderer that connects again is hidden, paused and dressed as the one be
   const puts: unknown[] = [];
   const reports = rendererReports({ agentd: { request: async (_m, path, json) => {
     if (path === '/behavior/capabilities') puts.push(json);
-    return { status: 200, body: Buffer.from('{}') };
-  } }, agentdRunning: () => true, withBodyState: (put) => put(null), settings: () => ({ head_pat: false }), log: () => {}, companionLog: () => {} });
+    return { status: 200, body: Buffer.from('{"switches":{},"motion_overrides":{"adjusted":[]}}') };
+  } }, agentdRunning: () => true, withBodyState: (put) => put(null), settings: () => ({ head_pat: false }), log: () => {}, companionLog: () => {}, motionSwitches: () => {} });
   const remembered = { hiddenLayers: () => null, modSettings: () => ({ default: { tail: 1 } }), switches: () => ({ wave: false }) };
   await withLink({ ...reports.options, remembered }, async (link) => {
     link.on(reports.linkEvent);
@@ -112,7 +112,7 @@ test('a message that breaks its definition or whose handling throws is dropped a
 });
 
 const CAPABILITIES = ['ack', 'actions', 'capture', 'motion_overrides', 'render_live'];
-const OVERRIDES = { chains: { a_start: false }, pools: {}, blend_in: { a_start: 0.2 } };
+const OVERRIDES = { pools: {}, blend_in: { a_start: 0.2 } };
 
 test('a capture and a motion save end with her reply, her refusal or the lost link', async () => {
   await withLink({}, async (link) => {
@@ -134,7 +134,7 @@ test('a capture and a motion save end with her reply, her refusal or the lost li
     await assert.rejects(busy, { code: 'busy' });
 
     const saved = link.setMotionOverrides('aster', OVERRIDES), savedReq = await next('set_motion_overrides');
-    const receipt = { req: savedReq, character: 'aster', applied: { chains: 1, pools: 0, blend_in: 0 }, adjusted: [] };
+    const receipt = { req: savedReq, character: 'aster', applied: { chains: 0, pools: 0, blend_in: 1 }, adjusted: [] };
     a.send({ type: 'ack', req: savedReq, ok: true });
     a.send({ type: 'motion_overrides', ...receipt });
     assert.deepEqual((await saved).applied, receipt.applied);
@@ -209,8 +209,8 @@ test('a renderer of another contract is not taken, nor anything it says before a
 test('a motion set too long for one line is refused at once and not sent', async () => {
   await withLink({}, async (link) => {
     const a = await attach(link, { capabilities: CAPABILITIES });
-    const chains = Object.fromEntries(Array.from({ length: 512 }, (_, i) => [`${i}`.padEnd(128, 'x'), false]));
-    await assert.rejects(link.setMotionOverrides('aster', { ...OVERRIDES, chains }), { message: '变更项过多，超出单次传输限制，未能生效' });
+    const blend_in = Object.fromEntries(Array.from({ length: 512 }, (_, i) => [`${i}`.padEnd(128, 'x'), 0.3]));
+    await assert.rejects(link.setMotionOverrides('aster', { ...OVERRIDES, blend_in }), { message: '变更项过多，超出单次传输限制，未能生效' });
     a.close();
   });
 });

@@ -31,7 +31,7 @@ The three options:
 | Card Only | Only the card, no sound |
 | No Alert | Completed, Error and Usage Alerts show no card and make no sound. Awaiting Approval makes no sound, but its card still shows, so nothing gets stuck |
 
-When she finishes a task by herself in the background, she mentions it in the chat and leaves a card for you to review: whether it makes a sound follows the "Completed" row, and with "No Alert" the card still shows. A failed one follows the "Error" row. All results are on the [Tasks](app:tasks/done) page, so nothing is lost. Reminders have their own delivery rules; see [Reminders](../talk/reminders.md).
+When she finishes a task by herself in the background, she mentions it in the chat and leaves a card: whether it makes a sound follows the "Completed" row, and with "No Alert" the card still shows. A failed one follows the "Error" row. All results are on the [Tasks](app:tasks/done) page, so nothing is lost. Reminders have their own delivery rules; see [Reminders](../talk/reminders.md).
 
 ## Use System Notifications
 

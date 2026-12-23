@@ -31,13 +31,13 @@ def relay_for(case,tts_class=test_speech.FakeTTS, clock=time.monotonic, **fake):
     case.addCleanup(tts.server_close)
     case.addCleanup(tts.shutdown)
     return tts, SpeechRelay(f"http://127.0.0.1:{tts.server_port}", epoch=1, character="voice_a", language="zh",
-                            clock=clock)
+                            clock=clock, engine=test_speech.ServiceEngine)
 
 
 class GatedEngine:
     """A voice whose clause streams move only when the test steps them (GatedStream). streams: speech_id -> its
     stream, in the order they were requested."""
-    provider, kind, wire_provider = "gsv_remote", "remote", "remote-ws"
+    provider, kind, wire_provider = "gsv_api", "remote", "gsv-api"
 
     def __init__(self, log=None):
         self.streams, self.log = {}, log  # log: a list each request is noted in, as (turn_id, text)
@@ -569,7 +569,7 @@ class BreezeLineTest(test_server.FeedServerCase):
             with self.subTest(provider=engine):
                 self.assertEqual(self.line(chunks, engine),
                                  (shown, ["哈哈[笑]，你好呀管理员(laugh)。", "今天[叹气]有点累。"], shown))
-        for engine, sounds in (("breeze_cpp", False), ("gsv_remote", True)):
+        for engine, sounds in (("breeze_cpp", False), ("gsv_api", True)):
             with self.subTest(provider=engine, sounds=sounds):
                 self.assertEqual(self.line(chunks, engine, sounds), (shown, ["哈哈，你好呀管理员。", "今天有点累。"], shown))
 

@@ -15,8 +15,7 @@ class FakeTransport {
   start(onMessage: (message: Message, surface: string | null, sequence: number) => void): void {
     this.connections.push(onMessage);
   }
-  send(json: string): boolean {
-    const message = JSON.parse(json) as Message;
+  send(message: Message): boolean {
     this.sent.push(message);
     if (message.op === 'ack' && this.rejectAcks > 0) {
       this.rejectAcks -= 1;

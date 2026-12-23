@@ -74,13 +74,13 @@ class GsvCppProcesses(Supervisor):
     SIDECAR_READY_S = 180.0  # the sidecar's own /g2p waits as long for its warm-up (text_sidecar.py:163)
     SERVER_READY_S = 300.0  # gsv_server loads the default voice before it listens (gsv_server.cpp:602-611)
 
-    def __init__(self, server_bin, sidecar_python, sidecar_script, *, models_dir, library_dir, state_dir, env):
+    def __init__(self, server_bin, sidecar_python, sidecar_script, *, models_dir, library_dir, state_dir, env, idle_s):
         """models_dir: the base model directory; library_dir: the character library root, where voices' reference audio
         lives; env: variables added to both processes' environment."""
         super().__init__(Path(state_dir).absolute() / "gsv_cpp",
-                         GsvCppStatus(STOPPED, None, None, None, None, None, None))
+                         GsvCppStatus(STOPPED, None, None, None, None, None, None), idle_s)
         # Absolute, as the children run in root/work; not resolved, which would leave a venv by its python's symlink.
-        self.server_bin = Path(server_bin).absolute()
+        self.server = Path(server_bin).absolute()
         self.sidecar_python = Path(sidecar_python).absolute()
         self.sidecar_script = Path(sidecar_script).absolute()
         self.models_dir = Path(models_dir).absolute()
@@ -116,4 +116,4 @@ class GsvCppProcesses(Supervisor):
         self._watch(stop, procs, ready_at, f"http://{HOST}:{port}", token)
 
     def _server_argv(self, *args):
-        return [plain_path(self.server_bin), *args]
+        return [plain_path(self.server), *args]

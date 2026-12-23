@@ -1,7 +1,4 @@
-from collections import OrderedDict
 import threading
-
-STATE_RUNS = 8
 
 
 class MotionLane:
@@ -10,25 +7,13 @@ class MotionLane:
         self._seen = 0
         self.newest = None
         self._runs = {}
-        self._states = OrderedDict()
         # UserNow, the Spatial loops and the HTTP handlers write from their own threads
         self._lock = threading.Lock()
 
     def write(self, kind, trace_id, causation_id, attrs, input=False):
         with self._lock:
             if self.cleared() != self._seen:
-                self.newest, self._runs, self._states, self._seen = None, {}, OrderedDict(), self.cleared()
-            if kind == "motion.state":
-                run = self._states.pop(attrs["behavior_id"], [None, 0])
-                if attrs["phase"] == "cycle_end" and run[0] == attrs:
-                    run[1] += 1
-                    self._states[attrs["behavior_id"]] = run
-                    return None
-                self._states[attrs["behavior_id"]] = [attrs, 0]
-                if len(self._states) > STATE_RUNS:
-                    self._states.popitem(last=False)
-                if run[1]:
-                    attrs = {**attrs, "repeats": run[1]}
+                self.newest, self._runs, self._seen = None, {}, self.cleared()
             refused = (attrs["behavior_type"], attrs["trigger_event"], attrs["reason"]) if kind == "behavior.refused" else None
             if refused in self._runs:
                 self._runs[refused][2] += 1

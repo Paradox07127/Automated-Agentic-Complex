@@ -13,13 +13,7 @@ type Kind = MotionOverrideAdjusted['kind'];
 const ONE_STEP = 1000;
 const SAVE_FAILED: Record<string, string> = labelTable(['failed', 'not_stored', 'character_changed'] as const, (id) => i18next.t(`motions:settings.saveFailed.${id}`));
 const adjustedText = (a: MotionOverrideAdjusted) =>
-  a.kind === 'blend_in'
-    ? i18next.t('motions:shared.noClip')
-    : a.reason === 'unknown_chain'
-      ? i18next.t('motions:shared.noChain')
-      : a.reason === 'required'
-        ? i18next.t('motions:shared.required')
-        : i18next.t(`motions:settings.adjusted.${a.reason}`);
+  a.kind === 'blend_in' ? i18next.t('motions:shared.noClip') : i18next.t(`motions:settings.adjusted.${a.reason}`);
 
 /** What was before and after: the whole override set, or her pack's chain edits. `placed`: the clip a step put in, and the chain
  *  edits it was put in on, where another clip chosen for its place goes. */
@@ -54,7 +48,7 @@ export function useGraphEdit(d: GraphEditDeps) {
   const [h, setH] = useState(NO_HISTORY);
   const [shown, setShown] = useState<MotionOverrides | null>(null);
   const [busy, setBusy] = useState(false);
-  const [adjusted, setAdjusted] = useState<Record<Kind, Record<string, string>>>({ chain: {}, pool: {}, blend_in: {} });
+  const [adjusted, setAdjusted] = useState<Record<Kind, Record<string, string>>>({ pool: {}, blend_in: {} });
   const deps = useRef(d);
   deps.current = d;
   const hist = useRef(h);
@@ -115,7 +109,7 @@ export function useGraphEdit(d: GraphEditDeps) {
         savedAt = sentAt;
         deps.current.onOver(saved);
       }
-      const marks: Record<Kind, Record<string, string>> = { chain: {}, pool: {}, blend_in: {} };
+      const marks: Record<Kind, Record<string, string>> = { pool: {}, blend_in: {} };
       for (const a of skipped) marks[a.kind][a.key] = adjustedText(a);
       setAdjusted(marks);
       if (late) d.toast(i18next.t('motions:settings.storedNotApplied'), { severity: 'warning' });

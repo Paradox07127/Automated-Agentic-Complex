@@ -66,7 +66,6 @@
       "invalid_approval": "承認では「許可」か「拒否」のみ選べます",
       "approval_expired": "このリクエストは期限切れです",
       "job_not_resumable": "このタスクは今は再開できません",
-      "goal_not_active": "所属する目標が進行中ではありません",
       "job_store_unavailable": "タスクの保存先を利用できません。しばらくしてから再試行し、それでも失敗する場合は「設定 › アプリ情報」で診断情報をコピーしてください",
       "not_found": "この項目が見つかりません",
       "unknown_artifact": "この成果物ファイルが見つかりません",
@@ -82,17 +81,10 @@
     "copyCodeFailed": "診断情報をコピーできませんでした",
     "clientFailed": "アプリがこの操作を完了できませんでした",
     "stoppedOne": "「{{title}}」を停止しました │ {{time}}",
-    "accepted": "v{{version}} を受け入れました",
-    "rejected": "v{{version}} を差し戻しました",
-    "rejectedWithNote": "v{{version}} を差し戻しました。オペレーターが追加の要望に沿って続けます",
-    "rejectedNoteFailed": "v{{version}} を差し戻しました。追加の説明は届きませんでした：{{reason}}",
-    "reviewAccepted": "「{{title}}」を受け入れました",
-    "reviewRejected": "「{{title}}」を差し戻しました",
     "noteSent": "追加の説明をタスクに送りました",
     "opened": "開きました：{{name}}",
     "revealed": "{{where}}で表示しました：{{name}}",
     "copied": "パスをコピーしました：{{path}}",
-    "latest": "最新の版に切り替えました",
     "sentToSession": "エージェントセッションに送りました",
     "sessionBusy": "セッションは現在のターンを実行中です。終わってから送ってください",
     "approved": "承認しました │ {{session}}",
@@ -155,12 +147,10 @@
     "codeSession": "エージェントセッション",
     "outputs_other": "成果物 {{count}}",
     "end": {
-      "rejected": "差し戻し済み",
       "denied": "拒否済み",
       "failed": "実行失敗",
       "interrupted": "中断",
-      "expired": "期限切れ",
-      "accepted": "受け入れ済み"
+      "expired": "期限切れ"
     },
     "sched": {
       "lastFailed": "前回の実行に失敗",
@@ -182,8 +172,7 @@
     "idleFor": "待機 │ {{time}}",
     "wait": {
       "approval": "承認待ち",
-      "question": "回答待ち",
-      "review": "確認待ち"
+      "question": "回答待ち"
     }
   },
   "data": {
@@ -284,24 +273,8 @@
     "conv": "「{{title}}」"
   },
   "papers": {
-    "review": {
-      "submitting": "送信中",
-      "accept": "{{version}}を受け入れる",
-      "collapse": "閉じる",
-      "reject": "差し戻す",
-      "rejectTitle": "v{{version}} を差し戻す"
-    },
-    "code": {
-      "title": "エージェントの結果を確認",
-      "pendingReview": "結果はレビュー待ち",
-      "accept": "受け入れる"
-    },
     "numerals": "0123456789",
     "version": "第{{n}}版"
-  },
-  "verify": {
-    "auto": "自動チェック済み",
-    "none": "未検証"
   },
   "bottom": {
     "tip": "保存後、「定期」の一覧で確認できます",
@@ -342,7 +315,7 @@
       "title": "タスクに説明を追加",
       "endedTitle": "説明を追加して実行を続ける",
       "body": "オペレーターは以下の説明を受けて実行内容を調整します。",
-      "endedBody": "オペレーターは以下の説明をふまえ、中断した所からタスクを続けます。"
+      "endedBody": "オペレーターは以下の説明をふまえ、このタスクの続きをします。"
     },
     "sessionHere": "このタスクがそのセッションです",
     "startedUsed": "{{time}} 開始、経過 {{used}}",
@@ -350,19 +323,6 @@
     "endedAt": "{{when}} {{state}}"
   },
   "artifacts": {
-    "check": {
-      "passed": "チェック通過",
-      "failed": "チェック不通過",
-      "failedWith": "チェック不通過：{{problems}}",
-      "self": "自己確認済み",
-      "none": "未チェック"
-    },
-    "verdict": {
-      "accepted": "受け入れ済み",
-      "acceptedAt": "受け入れ済み {{time}}",
-      "rejected": "差し戻し済み",
-      "pending": "レビュー待ち"
-    },
     "reveal": "{{where}}で表示",
     "copyPath": "パスをコピー",
     "revertTo": "v{{version}} に戻す",

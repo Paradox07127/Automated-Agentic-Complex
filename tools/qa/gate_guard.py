@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Claude Code Bash hook: blocks commit/release gate runs and packaging in sessions (tools/qa/gate_daemon.py runs those),
+"""Claude Code Bash hook: blocks commit gate runs and packaging in sessions (tools/qa/gate_daemon.py runs those),
 queueing commands in the foreground and moves of main by hand. Exits 2 with one line on stderr, else 0 silently.
 """
 import json
@@ -19,12 +19,12 @@ HEREDOC = re.compile(r'^([^\n]*?)<<-?\s*([\'"]?)(\w+)\2([^\n]*\n).*?^\s*\3[ \t]*
 SHELL = re.compile(r'(?:^|[\s;&|(/])(?:bash|sh|zsh)(?=\s|$)')
 DAEMON = 'python3 -I tools/qa/gate_daemon.py'
 RULES = [
-    (re.compile(RUNS.format(script=r'gate\.py')), re.compile(r'--profile(?:=|\s+)["\']?(?:commit|release)\b'),
-     f'commit/release 门禁只由执行器跑：合入 main 后用 `{DAEMON} ensure` 和 `{DAEMON} status` 看结果，发包或阶段收尾用 `{DAEMON} release`'),
+    (re.compile(RUNS.format(script=r'gate\.py')), re.compile(r'--profile(?:=|\s+)["\']?commit\b'),
+     f'commit 门禁只由执行器每晚跑一次：land.py 合入时的检查就是结论，每晚的结果用 `{DAEMON} status` 看'),
     (re.compile(RUNS.format(script=r'build_app\.sh')), None,
-     f'打包只取最近一次全绿的提交：用 `{DAEMON} pack`'),
+     f'打包 main 用 `{DAEMON} pack`，只在这台 Mac 上用的加 `--local`'),
     (re.compile(RUNS.format(script=r'release/release\.py')), None,
-     f'打包只取最近一次全绿的提交：用 `{DAEMON} pack`'),
+     f'打包 main 用 `{DAEMON} pack`，只在这台 Mac 上用的加 `--local`'),
     (re.compile(r'(?:^|[;&|(\n])\s*(?:\S*/)?ln\s+-\w*s[^;&|\n]*node_modules'), None,
      '不软链 node_modules：web-ci 的 npm ci 会顺着软链清空被链的那份；工作树里让它缺着，门禁会 npm ci，自己要用就 `npm --prefix web ci --ignore-scripts --prefer-offline`'),
 ]
@@ -33,7 +33,7 @@ QUEUED = [
     re.compile(RUNS.format(script=r'gate\.py') + r'(?![^;&|\n]*\s(?:-h|--help)(?=[\s;&|)]|$))'),
     re.compile(RUNS.format(script=r'land\.py')),
     re.compile(RUNS.format(script=r'gpu-lock\.sh')),
-    re.compile(RUNS.format(script=r'gate_daemon\.py') + r'["\']?\s+(?:-\S+\s+)*["\']?(?:pack|release|wait)\b'),
+    re.compile(RUNS.format(script=r'gate_daemon\.py') + r'["\']?\s+(?:-\S+\s+)*["\']?pack\b'),
 ]
 GIT_MOVE = re.compile(r'(?:^|[;&|(\n]|\b(?:then|do|else)\s|' + SHELL_ARGUMENT + r'["\'])\s*(?:\w+=\S*\s+)*(?:\S*/)?git'
                       r'((?:\s+-[Cc]\s+\S+|\s+-\S+)*)\s+(merge|pull|cherry-pick|rebase|update-ref|push)(?=[\s;&|)]|$)([^;&|)\n]*)')

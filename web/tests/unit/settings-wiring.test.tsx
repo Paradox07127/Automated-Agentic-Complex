@@ -242,13 +242,13 @@ it('asks before another service drops the saved key, and keeps the service when 
 });
 
 it('stores the token once and tests without sending it again', async () => {
-  render(<Harness d={d}><TtsSecretRows pending={false} waiting={false} service="tts" /></Harness>);
+  render(<Harness d={d}><TtsSecretRows pending={false} waiting={false} service="tts_api" /></Harness>);
   const token = screen.getByLabelText('令牌', { selector: 'input' }) as HTMLInputElement;
   expect(token.type).toBe('password');
   expect(token.value).toBe('');
   fireEvent.change(token, { target: { value: 'secret' } });
   await click(screen.getByRole('button', { name: '保存' }));
-  expect(sent('POST', '/voice/token')).toEqual({ token: 'secret' });
+  expect(sent('POST', '/voice/token')).toEqual({ token: 'secret', service: 'tts_api' });
   expect(token.value).toBe('');
   expect(screen.getByTestId('toast').textContent).not.toContain('secret');
   await click(screen.getByRole('button', { name: '测试' }));
@@ -399,7 +399,7 @@ it('asks before 智能体会话 goes off, counting what its reading deletes, the
   await click(toggle());
   let dialog = await screen.findByRole('dialog');
   expect(preview).toHaveBeenCalledWith('agent_sessions');
-  await waitFor(() => expect(dialog.textContent).toContain('将删除共 188 条已收集的智能体会话内容、屏幕观察记录和由此生成的记忆；全部日报和周报也会一并删除'));
+  await waitFor(() => expect(dialog.textContent).toContain('将删除共 188 条已收集的智能体会话内容、屏幕观察记录和由此生成的记忆；用到它的日报和周报也会一并删除'));
   await click(within(dialog).getByRole('button', { name: '取消' }));
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(save).not.toHaveBeenCalled();

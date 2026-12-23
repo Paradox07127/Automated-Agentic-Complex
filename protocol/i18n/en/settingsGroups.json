@@ -160,7 +160,7 @@
     "ask": {
       "descOff": "The Operator won’t show question cards anymore",
       "descOn": "When key information is missing, the Operator can show a question card to check with you",
-      "info": "Only controls the Operator’s question cards; turning it off cancels unanswered background questions. Tool approval and agent session approval cards aren’t affected, and file work inside an approved workspace carries on within its approval."
+      "info": "Only controls the Operator’s question cards; questions already asked can still be answered after you turn it off. Tool approval and agent session approval cards aren’t affected, and file work inside an approved workspace carries on within its approval."
     },
     "perm": {
       "section": "System Permissions",
@@ -439,8 +439,9 @@
     "language": "Language",
     "replyLang": {
       "desc": "The Operator replies, speaks and understands your speech in this language",
-      "info": "Follow the Chat: while the Operator speaks with a voice, replies, speaks and listens in that voice’s language; otherwise in the language of your latest message, or the display language before any chat. Per AI Engine Settings: the AI engine’s own settings decide the reply language, and speech is understood in the display language.",
-      "subtitle": "Follow the Chat: replies in the voice’s language while voice is on, otherwise in the language you use"
+      "info": "Follow the Chat: replies and speaks in the language of your latest message; stray English such as “ok” or a command does not count. Your speech is understood in a new language only after two typed messages in a row in it. Before any chat, the display language is used. Breeze speaks Chinese and English, not Japanese, so Japanese replies are text only. Per AI Engine Settings: the AI engine’s own settings decide the reply language, and speech is understood in the display language.",
+      "subtitle": "Follow the Chat: replies in the language of your latest message",
+      "textOnly": "Breeze cannot speak Japanese, so Japanese replies are text only"
     },
     "desktop": "Desktop",
     "switchTitleDesc": "After you switch Operators, a short entrance with the Operator’s name plays on the desktop.",
@@ -589,7 +590,7 @@
       "domain_tools": "Files & outputs",
       "memory_write_and_journal": "Long-term memory",
       "automatic_memory_observation_proactive": "Auto memory & context",
-      "goal_and_job_interaction": "Goals & tasks",
+      "goal_and_job_interaction": "Background tasks",
       "parallel_background_tasks": "Parallel tasks",
       "clarification_and_approval": "Questions & approvals",
       "native_shell": "Native run tools",
@@ -804,10 +805,6 @@
     },
     "advanced": "Advanced",
     "builtin": "Built-In",
-    "variant": {
-      "v5turbo": "Fast turbo",
-      "v5dev": "Detailed dev"
-    },
     "state": {
       "stopped": "Not started",
       "starting": "Starting",
@@ -819,8 +816,7 @@
     "interface": {
       "breeze": "Expressive Chinese and English speech, on the built-in engine (downloads its model the first time) or on a Breeze server you run",
       "gsv": "Works with the original GPT-SoVITS speech API (/tts), also used by gsv.cpp, MLX and the accelerated versions",
-      "openai": "An online or self-hosted speech service: enter your provider’s address without a path, e.g. https://api.example.com. Her lines are sent to that provider, which charges at its own prices",
-      "sync": "This app’s voice service, which also gives lip sync timing; needs an NVIDIA graphics card"
+      "openai": "An online or self-hosted speech service: enter your provider’s address without a path, e.g. https://api.example.com. Her lines are sent to that provider, which charges at its own prices"
     },
     "openaiVoice": {
       "title": "Voice",
@@ -858,10 +854,6 @@
     "runMode": "Run Mode",
     "runModeOf": "{{name}} run mode",
     "engineInfo": "The first time it’s needed, you’re asked before about 2.6 GB of base model downloads.",
-    "gsvVariant": {
-      "desc": "Fast starts speaking sooner; Detailed computes more per sentence and starts later",
-      "info": "Before Detailed is first used, you’re asked before another 0.8 GB base model downloads. On a weaker graphics card, Detailed may not keep up and speech can break up. Takes effect after a background service restart."
-    },
     "download": "Download",
     "baseProgress": "Base model download progress",
     "baseMissing_one": "The folder is missing {{count}} base model file",
@@ -939,6 +931,8 @@
     "sourceInfo": "Automatic tries Hugging Face first and uses the mirror if it doesn’t answer within 5 seconds. Both serve the same files, checked after each download.",
     "licence": "Breeze’s model weights are released under BreezeBlue’s non-commercial licence, for non-commercial use only.",
     "licenceLink": "Read the licence",
+    "unloadDesc": "The model loads when she is about to speak, and its memory is freed after this long without speech",
+    "unloadInfo": "The first line after that starts a second or two later. “Never” keeps the model once it is loaded, until you quit the app. Takes effect at once.",
     "soundsDesc": "Adds a laugh, sigh or cough now and then",
     "soundsInfo": "Works with Breeze only, in Chinese and English replies, not Japanese. The chat text never shows these sounds.",
     "actFailed": "{{what}} failed: {{error}}"

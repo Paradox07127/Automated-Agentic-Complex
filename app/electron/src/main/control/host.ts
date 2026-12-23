@@ -1,15 +1,14 @@
 // Computer control over the platform helper: agentd's desktop tools come in as `control.request` events, the plug-ins and
 // refusals are checked here (src/common/computer-control.ts), and only then does the helper observe, act or read. One request
 // runs at a time; a Stop, a cancel or the user's own input interrupts at once and is cleaned up after it.
-import { randomBytes } from 'node:crypto';
-import { chmodSync, mkdirSync, rmSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { rmSync } from 'node:fs';
+import { win32 } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { type BlacklistRules, type RawWindow, sampleKnown } from '../../common/attention.ts';
 import {
   ACTIONS, actParams, chooseApp, type ComputerUseActivity, type ComputerUsePhase, type RunningApp,
   computerUseState, type ControlEnabled, ControlError, type ControlReadState, controlRefusal, type ControlRequest, type ControlResponse,
-  type ControlTarget, controlTokenPath, decodeApps, decodeRequest, defaultAction, displayText, DRIVER, errorResponse, helperFailure,
+  type ControlTarget, decodeApps, decodeRequest, defaultAction, displayText, DRIVER, errorResponse, helperFailure,
   lookalikes, observedElements, observedTree, okResponse, POINT_ACTIONS, sameFrame, sameRead, sameTarget,
   SETTLE_BUSY_MAX_MS, SETTLE_MAX_MS, AX_RETRY_MS, SETTLE_STEP_MS, showsBusy, targetJSON, USER_QUIET_MS,
 } from '../../common/computer-control.ts';
@@ -18,10 +17,11 @@ import { parseJson } from '../../common/json.ts';
 import type { StreamEvent } from '../../common/page.ts';
 import { PushSource } from '../../common/push.ts';
 import { decodeWindows } from '../../common/screen-context.ts';
-import { writeAtomic } from '../files.ts';
-import { shellPlatform, windowsFolders } from '../platform/index.ts';
-import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
+import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 import type { HelperOp, HelperResults } from '../../common/ops.generated.ts';
+import { windowsFolders } from '../platform/index.ts';
+
+const PIPES = '\\\\.\\pipe\\';
 
 export interface ControlPorts {
   /** `signal`'s abort sends C12 `cancel` for the request in flight; `watcher`: HelperSupervisor.request's. */
@@ -82,9 +82,6 @@ interface Look {
   takeover: number;
   streaming: boolean;
   focused: string | null;
-  heard: number;
-  /** agentd's observe named its window_id. */
-  named: boolean;
 }
 
 /** What `desktop_observe` and an act's readback answer with. */
@@ -107,18 +104,6 @@ export class ControlHost {
   private readonly tasks = new Map<string, Set<number>>();
   /** agentd's foreground runs going on, by run id, and the session each acts as. */
   private readonly runs = new Map<string, string>();
-  /** Per session, the windows a refusal told it look the same as another since the user last spoke. agentd's release
-   *  keeps them: the user's answer comes after the turn, or the idle release, ended. */
-  private readonly told = new Map<string, Set<number>>();
-  /** Per session, the windows `desktop_status` alone told it look the same since the user last spoke; agentd's release
-   *  ends them, as no act of hers waited for the user's answer. */
-  private readonly listedSame = new Map<string, Set<number>>();
-  /** Per session, the windows it was told of before the user spoke (`feed`'s `turn_accepted`), with `heard` at that line. A
-   *  session whose user lines the feed does not carry (an own session) never has any. agentd's release ends them: an
-   *  answer holds for the turn it was given to. */
-  private readonly answered = new Map<string, Map<number, number>>();
-  /** Bumped by each user line on the feed: a read begun before the line that answered acts on no answer. */
-  private heard = 0;
   /** A live turn keeps one writer across native reads. Other sessions may still inspect the screen. */
   private writer: string | null = null;
   /** Sessions a Stop ended: refused until agentd releases them or the user speaks to them again. */
@@ -146,8 +131,6 @@ export class ControlHost {
   private tail: Promise<unknown> = Promise.resolve();
   /** Bumped when the helper goes: a request of an earlier helper is never answered, its `conn` is the new helper's. */
   private helperGeneration = 0;
-  /** Whether this host wrote the current token file (so we never unlink another running instance's). */
-  private wroteToken = false;
   /** The act at hand, at the helper or while its window settles, and its session; every interruption aborts it with its own
    *  refusal. */
   private acting: { session: string; abort: AbortController } | null = null;
@@ -171,7 +154,6 @@ export class ControlHost {
       return;
     }
     this.helperGeneration += 1;
-    this.unlinkToken();
     this.forget();
   }
 
@@ -180,7 +162,7 @@ export class ControlHost {
     if (this.closed || running) return;
     for (const session of [...this.cancels.keys()]) this.cancel(session, new ControlError('stopped', 'actionStopped'));
     this.forget();
-    for (const kept of [this.sessions, this.acted, this.intervened, this.stopped, this.runs, this.told, this.listedSame, this.answered]) kept.clear();
+    for (const kept of [this.sessions, this.acted, this.intervened, this.stopped, this.runs]) kept.clear();
   }
 
   /** The helper or agentd went: nothing read or begun with it goes on. */
@@ -200,19 +182,13 @@ export class ControlHost {
   /** agentd's `/feed`: a conversation's session has no task once its turn ended. agentd itself releases the session only
    *  minutes later. A side answer runs beside the turn in the same conversation, and its end is not the turn's. A run whose
    *  end the feed missed is forgotten at the release. The user's line (`turn_accepted`) lifts a Stop of its conversation's
-   *  session and answers what it was told; a side line does neither, as the run it would reach goes on without it. */
+   *  session; a side line does not, as the run it would reach goes on without it. */
   feed(e: StreamEvent): void {
     if (this.closed) return;
     if (e.event === 'turn_accepted') {
       const line = asObject(parseJson(e.data));
       if (typeof line?.line_id !== 'string' || line.side === true) return;
       const session = `character:${typeof line.conversation_id === 'string' && line.conversation_id !== '' ? line.conversation_id : line.line_id}`;
-      this.heard += 1;
-      const answered = new Map(this.answered.get(session));
-      for (const id of [...this.told.get(session) ?? [], ...this.listedSame.get(session) ?? []]) answered.set(id, this.heard);
-      this.answered.set(session, answered);
-      this.told.delete(session);
-      this.listedSame.delete(session);
       if (this.stopped.delete(session)) void this.enqueue(() => this.publishRest());
       return;
     }
@@ -253,7 +229,6 @@ export class ControlHost {
   /** The shell quits: nothing is published after. */
   stop(): Promise<void> {
     this.closed = true;
-    this.unlinkToken();
     if (this.acted.size > 0 || this.watching.size > 0) void this.watchInput(false);
     for (const session of [...this.cancels.keys()]) this.cancel(session, new ControlError('stopped', 'userStopped'));
     return this.interruptAll(new ControlError('stopped', 'userStopped'), i18n.t('appCommon:computerControl.messages.closed'));
@@ -322,8 +297,6 @@ export class ControlHost {
         if (this.writer === session) this.writer = null;
         this.stopped.delete(session);
         this.tasks.delete(session);
-        this.answered.delete(session);
-        this.listedSame.delete(session);
         for (const [run, of] of this.runs) if (of === session) this.runs.delete(run);
         this.intervened.delete(session);
         const watched = [this.acted.delete(session), this.watching.delete(session)].includes(true);
@@ -372,14 +345,13 @@ export class ControlHost {
       input_monitor_ready: this.inputMonitorAvailable, driver: DRIVER, actions: [...ACTIONS],
     };
     const target = asObject(params.target);
-    if (on.read && target) status.windows = await this.statusTargets(session, target);
+    if (on.read && target) status.windows = await this.statusTargets(target);
     return status;
   }
 
   /** One app's windows the rules let through, ids and geometry only, at most 32. A window the user cannot tell from another
-   *  says so (`same_title`), and the other is listed too when it is of another process of the app; an act in it still waits
-   *  for the user's next line (`tellApart`). */
-  private async statusTargets(session: string, raw: Record<string, unknown>): Promise<Record<string, unknown>[]> {
+   *  says so (`same_title`), and the other is listed too when it is of another process of the app. */
+  private async statusTargets(raw: Record<string, unknown>): Promise<Record<string, unknown>[]> {
     const { app, windows, secureInput, state } = await this.appWindows(raw);
     const mine = windows.filter((w) => controlRefusal(app, w.title, secureInput, state) === null);
     const listed = await this.listed(mine.map((w) => w.windowId));
@@ -392,9 +364,6 @@ export class ControlHost {
     });
     const shown = [...new Map([...mine, ...elsewhere].map((w) => [w.windowId, w])).values()].slice(0, 32);
     const same = new Set(shown.filter((w) => lookalikes(listed, w.windowId).length > 0).map((w) => w.windowId));
-    // A look-alike the rules keep out of the list still waits for the same answer, as it did when it was listed.
-    const hidden = others.filter((w) => !elsewhere.includes(w)).map((w) => w.windowId);
-    this.listedSame.set(session, new Set([...this.listedSame.get(session) ?? [], ...same, ...hidden]));
     return shown.map((w) => ({ window_id: w.windowId, pid: w.pid, bundle_id: app.appId, bounds: w.bounds,
       ...(same.has(w.windowId) && { same_title: true }) }));
   }
@@ -413,20 +382,6 @@ export class ControlHost {
         .filter((w) => w.pid === pid));
     }
     return titled;
-  }
-
-  /** An act in a window the user cannot tell from another is refused, naming the others, so that she asks which one. It goes
-   *  in a window her task already acts in, or on a read that `named` the window, begun after the user's line that came after
-   *  she was told of them all (`heard`); a retry or `desktop_status` in the same turn does not answer. */
-  private async tellApart(session: string, windowId: number, named: boolean, heard: number, signal: AbortSignal): Promise<void> {
-    if (this.tasks.get(session)?.has(windowId)) return;
-    const listed = await this.listed([windowId], signal);
-    // Its look-alikes are unknown when the list has not got it, or has it more than once.
-    if (listed.filter((w) => w.windowId === windowId).length !== 1) throw new ControlError('target_ambiguous', 'windowAmbiguous');
-    const others = lookalikes(listed, windowId).map((w) => w.windowId), answered = this.answered.get(session);
-    if (others.length === 0 || (named && [windowId, ...others].every((id) => (answered?.get(id) ?? Infinity) <= heard))) return;
-    this.told.set(session, new Set([...this.told.get(session) ?? [], windowId, ...others]));
-    throw new ControlError('target_ambiguous', 'windowLookalike', { windows: others.join(', ') });
   }
 
   /** The one running app `raw` names and its layer-0 windows, with what controlRefusal judges besides the window; throws
@@ -548,7 +503,6 @@ export class ControlHost {
     }
     this.publish('ready', i18n.t('appMain:control.observed', { count: result.elements.length }));
     if (params.streaming === true && retryWait !== undefined) result.ax_retry_wait_ms = retryWait;
-    this.observed.get(result.snapshot_id)!.named = named;
     // agentd checks a bundle_id it asked for against these as chooseApp matches it.
     return { ...result, user_inputs: inputs, app_names: [app.exe, app.name].filter((n) => n !== null) };
   }
@@ -557,7 +511,7 @@ export class ControlHost {
    *  observation of that window after. */
   private async read(session: string, target: ControlTarget, text: boolean, image: boolean, previous: string | undefined,
     signal: AbortSignal, streaming = false): Promise<Read> {
-    const input = this.inputMonitorAvailable ? this.inputRevision : null, takeover = this.takeoverRevision, heard = this.heard;
+    const input = this.inputMonitorAvailable ? this.inputRevision : null, takeover = this.takeoverRevision;
     let crop = image ? await this.ports.sharedCrop?.(target) : null;
     // A window the user is sharing now needs no other consent for its picture.
     const pictured = () => image && (!!crop || this.ports.enabled().images);
@@ -585,7 +539,7 @@ export class ControlHost {
     const shown = pictured();
     this.dropObservations((o) => o.session === session && sameTarget(o.target, target));
     this.observed.set(r.snapshot_id, { session, target, checked: current, at: this.ports.now(), elements: new Set(r.elements.map((e) => e.element_id)), text, input,
-      takeover, streaming, focused: r.focused, heard, named: false });
+      takeover, streaming, focused: r.focused });
     const result: Read = { snapshot_id: r.snapshot_id, target: targetJSON(target), ...observedTree(r, text), elements: observedElements(r),
       expires_in_s: SNAPSHOT_MS / 1000 };
     if (streaming) {
@@ -624,13 +578,11 @@ export class ControlHost {
     const received = this.ports.now();
     if (this.writer && this.writer !== session) throw new ControlError('desktop_busy', 'desktopBusy');
     if (this.intervened.delete(session)) throw new ControlError('user_paused', 'userTookInput');
-    const { id, target, elements, text, input, takeover, freshTarget, streaming, focused, heard, named } = await this.valid(session, params, signal);
+    const { id, target, elements, text, input, takeover, freshTarget, streaming, focused } = await this.valid(session, params, signal);
     const action = params.action as string, atPoint = POINT_ACTIONS.includes(action);
     if ((streaming || atPoint) && !sameFrame(freshTarget, target)) {
       throw new ControlError('target_changed', 'targetMoved');
     }
-    // Not in a live collaboration: the user picked its window and watches each step.
-    if (!streaming) await this.tellApart(session, target.windowId, named, heard, signal);
     this.publish('executing', i18n.t('appMain:control.executing', { action }));
     const helperParams = actParams(id, action, params, target.frame, elements.has(params.element_id as string));
     // Input while nobody watched was never counted: such a look cannot show that the user did nothing since.
@@ -893,41 +845,16 @@ export class ControlHost {
     if (ask === this.inputAsk) this.inputMonitorAvailable = on && r.ok;
   }
 
-  private tokenPath(): string {
-    return controlTokenPath(this.ports.endpoint, shellPlatform() === 'windows' ? windowsFolders(process.env).localAppData : '');
-  }
-
-  private writeToken(token: string): void {
-    const path = this.tokenPath();
-    try {
-      const dir = dirname(path);
-      mkdirSync(dir, { recursive: true, mode: 0o700 });
-      if (shellPlatform() === 'mac') chmodSync(dir, 0o700);
-      writeAtomic(path, token, 0o600);
-      this.wroteToken = true;
-    } catch (e) {
-      this.ports.log(`computer control: token file not written: ${errorText(e)}`);
-    }
-  }
-
-  private unlinkToken(): void {
-    if (!this.wroteToken) return;
-    this.wroteToken = false;
-    try {
-      rmSync(this.tokenPath(), { force: true });
-    } catch (e) {
-      this.ports.log(`computer control: token file not removed: ${errorText(e)}`);
-    }
-  }
-
   private async listen(): Promise<void> {
-    const generation = this.helperGeneration;
-    const token = randomBytes(32).toString('hex');
-    const r = await this.ports.helper.request('control.listen', { endpoint: this.ports.endpoint, token });
-    if (!r.ok) {
-      this.ports.log(`computer control: control.listen failed code=${r.error.code}`);
-    } else if (!this.closed && generation === this.helperGeneration) {
-      this.writeToken(token);
-    }
+    const r = await this.ports.helper.request('control.listen', { endpoint: this.ports.endpoint });
+    if (!r.ok) this.ports.log(`computer control: control.listen failed code=${r.error.code}`);
+    else rmSync(this.oldTokenPath(), { force: true });
+  }
+
+  /** Where versions that asked a password of their clients kept it. */
+  private oldTokenPath(): string {
+    const { endpoint } = this.ports;
+    return endpoint.startsWith(PIPES) ? win32.join(windowsFolders(process.env).localAppData, 'Agentic Complex', 'run', `${endpoint.slice(PIPES.length)}.token`)
+      : `${endpoint.slice(0, -5)}.token`;
   }
 }

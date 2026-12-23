@@ -93,13 +93,8 @@ export async function playsOld(read: () => MotionGraph | Promise<MotionGraph | n
   const g = was && (await read());
   if (!g) return false;
   const links = (edits: ChainSet[], clip: string) => JSON.stringify(edits.filter((e) => e.clip === clip));
-  return starts(g).some((k) => g.chains[k]?.some((s) => links(was, s.clip) !== links(g.chain_edits, s.clip)));
+  return starts(g).some((k) => [{ clip: k }, ...(g.chains[k] ?? [])].some((s) => links(was, s.clip) !== links(g.chain_edits, s.clip)));
 }
-
-/** Uses that make a clip part of the base stances: the avatar answers `required` when such a chain is turned off. */
-const REQUIRED_USES = new Set(['base', 'bridge', 'binding']);
-
-export const isRequired = (ix: GraphIndex, chain: string) => !!ix.clips.get(chain)?.uses.some((u) => REQUIRED_USES.has(u.type));
 
 const GROUP: Record<string, string> = labelTable(
   [

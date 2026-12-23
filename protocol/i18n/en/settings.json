@@ -2,7 +2,7 @@
   "general": {
     "uiLang": {
       "desc": "The language of the main window, desktop bubbles and menus",
-      "info": "System uses the first of your system’s preferred languages that the app supports, or English when it supports none. While Reply Language is Follow the Chat and the Operator is not speaking with a voice, replies also start in this language."
+      "info": "System uses the first of your system’s preferred languages that the app supports, or English when it supports none. While Reply Language is Follow the Chat, replies also start in this language."
     }
   },
   "listSep": ", ",
@@ -209,10 +209,10 @@
     "openConfig": "Open Config File"
   },
   "deleteConfirm": {
-    "counting": "Counting the {{what}} to delete… All screen observations, daily and weekly reports go with it. Collection stops right away.",
-    "unknown": "The collected {{what}} (amount unknown) will be deleted. All screen observations, daily and weekly reports go too. Collection stops right away.",
-    "counted_one": "{{count}} record in all will be deleted: the collected {{what}}, screen observations and the memories made from them. All daily and weekly reports go too. Collection stops right away.",
-    "counted_other": "{{count}} records in all will be deleted: the collected {{what}}, screen observations and the memories made from them. All daily and weekly reports go too. Collection stops right away.",
+    "counting": "Counting the {{what}} to delete… All screen observations and the daily and weekly reports that used it go with it. Collection stops right away.",
+    "unknown": "The collected {{what}} (amount unknown) will be deleted. All screen observations and the daily and weekly reports that used it go too. Collection stops right away.",
+    "counted_one": "{{count}} record in all will be deleted: the collected {{what}}, screen observations and the memories made from them. The daily and weekly reports that used it go too. Collection stops right away.",
+    "counted_other": "{{count}} records in all will be deleted: the collected {{what}}, screen observations and the memories made from them. The daily and weekly reports that used it go too. Collection stops right away.",
     "title": "Turn off “{{label}}” and delete what it collected?",
     "warning": "This can’t be undone",
     "confirm": "Turn Off and Delete"
@@ -245,7 +245,7 @@
       "token_not_cleared": "Couldn’t clear the old voice token, so the service URL wasn’t changed",
       "unknown_service": "The app doesn’t recognize this service"
     },
-    "tokenCleared": "The Lip Sync Interface URL changed and its old token was cleared. Save the token again in Features › Voice.",
+    "tokenCleared": "The {{name}} URL changed and its old token was cleared. Save the token again in Features › Voice.",
     "tokenRemoved": "Removed the {{name}} address; its saved token or API Key was cleared too.",
     "notSaved": "Couldn’t save {{name}}: {{why}}",
     "noReply": "The app isn’t responding",
@@ -385,7 +385,6 @@
     "withDetail": "{{label}} ({{detail}})",
     "unread": "Not Read",
     "off": "Off",
-    "shots": "Today’s shots ›",
     "chat": "Chat (voice and text; recent chats and your profile also go out as they are when memories are sorted)",
     "memory": "Memories for outside programs",
     "noAccessibility": "Can’t be read without the Accessibility permission; turn it on under System Permissions below",
@@ -412,7 +411,7 @@
     "shotsToday": "Last 24 hours {{used}}/{{limit}}",
     "erase": {
       "recent": "Deletes screen observations from the last 15 minutes, hour or today, with their activity summaries, derived memories and the daily and weekly reports that used them; can’t be undone",
-      "act": "Deletes every screen observation, the action timeline, activity summaries, derived memories, all daily and weekly reports and chat turn steps; can’t be undone. Left alone, screenshots are kept 2 hours, observed text 24 hours and work segments 30 days",
+      "act": "Deletes every screen observation, the action timeline, activity summaries, derived memories, all daily and weekly reports and chat turn steps; can’t be undone. Left alone, screenshots are kept 2 hours, observed text 24 hours, and activity summaries and work segments up to 30 days",
       "all": "Deletes memories, chats, tasks, activity records, chat turn steps and logs, keeping settings and API Keys; can’t be undone"
     }
   },
@@ -514,7 +513,6 @@
     "think": "Thinking Level",
     "mtest": "Test Connection",
     "ctxWindow": "Context Length",
-    "maxOut": "Max Output",
     "images": "Image Input",
     "reasoning": "Thinking",
     "mainModel": "Main Session Model",
@@ -577,7 +575,7 @@
     },
     "mute": "mute text only voice speech",
     "voice_volume": "volume loudness loud quiet voice",
-    "tts": "tts TTS voice service GPT-SoVITS API OpenAI compatible lip sync built-in local engine provider token test can't connect reconnect",
+    "tts": "tts TTS voice service GPT-SoVITS API OpenAI compatible built-in local engine provider token test can't connect reconnect",
     "uiLang": "interface language display language Chinese English Japanese 中文 日本語 ui_language",
     "replyLang": "reply answer language Chinese English Japanese 中文 日本語 reply_language engine speech recognition hold to talk voice language",
     "speakWhen": "speak up proactive hints only reply in chat proactive level balanced frequent quiet",
@@ -632,7 +630,6 @@
     "think": "pi reasoning",
     "mtest": "test connectivity",
     "ctxWindow": "pi compatible context",
-    "maxOut": "pi compatible max tokens",
     "images": "pi compatible image picture vision",
     "reasoning": "pi compatible reasoning",
     "mainModel": "model default model",
@@ -646,11 +643,11 @@
     "capTokens": "limit usage token daily_token_cap",
     "workspace": "workspace working folder folder AgenticComplex",
     "exe": "path",
-    "voiceProvider": "voice service TTS GPT-SoVITS API OpenAI compatible lip sync built-in engine local engine provider run mode voice model base model",
-    "gsvVariant": "fast detailed v5turbo v5dev built-in base model steps voice synthesis",
+    "voiceProvider": "voice service TTS GPT-SoVITS API OpenAI compatible built-in engine local engine provider run mode voice model base model",
     "voiceModelSource": "download source mirror hf-mirror Hugging Face Breeze voice model download",
+    "voiceUnload": "voice model unload free memory graphics memory keep loaded idle Breeze GPT-SoVITS",
     "voiceInlineSounds": "sounds in speech laugh sigh cough Breeze voice",
-    "svc_tts": "tts TTS voice voice service GPT-SoVITS API OpenAI lip sync URL local command advanced log token API Key test",
+    "svc_tts": "tts TTS voice voice service GPT-SoVITS API OpenAI URL local command advanced log token API Key test",
     "svc_motion": "Kimodo motion URL local command advanced log",
     "motionBackend": "motion generate chat motion generated",
     "motionAmbient": "motion idle new motion generate power plugged",
@@ -798,7 +795,7 @@
     },
     "daily_brief": {
       "desc": "Writes daily and weekly reports on schedule and records the Operator’s desktop time, stances and motions. While it is off, the statistics on the Daily Report page still show.",
-      "tip": "At the set daily or weekly time, what memory kept from your chats and the Screen Awareness records are summed up into a report. Each report uses the model, a few more times when it retries after a failure or looks something up. Without Screen Awareness on, the report covers only what memory kept from chats, and computer and app time stay blank; while memory recording is paused, chats from that time don’t go into the report. Takes effect after the background service restarts."
+      "tip": "At the set daily or weekly time, your chats, agent sessions and the activity summaries of Screen Awareness are summed up into a report. Each report uses the model, a few more times when it retries after a failure. Without Screen Awareness on, the report covers only chats and agent sessions, and computer and app time stay blank; while memory recording is paused, chats from that time don’t go into the report. Takes effect after the background service restarts."
     },
     "computer_use": {
       "desc": "Ask in Chat or Live Collaboration to have the Operator click and type for you; once on, it can act in app windows not on the exclude list; browser windows are not supported.",
@@ -850,7 +847,6 @@
     "apiBase": "This provider’s API address",
     "chatModel": "The model Pi chats with by default",
     "ctxWindow": "The most text the model can take in at once",
-    "maxOut": "The longest reply the model gives at once",
     "images": "Whether the model can look at images",
     "reasoning": "Whether the model can think before it answers",
     "think": "How much the model thinks before it answers",

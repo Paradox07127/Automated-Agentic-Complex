@@ -68,14 +68,6 @@ class MemoryCursorTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'semantic_cancelled'):self.pipeline.run_day()
         self.assertEqual(len(self.sessions),0)
 
-    def test_a_few_fresh_work_events_wait_for_a_fuller_batch(self):
-        events=[{'id':'work-'+str(i),'at':time.time()-300+i,'character_id':'aster','title':'修改导出接口','summary':'分页导出',
-                 'dependencies':[]} for i in range(2)]
-        self.c.observations=SimpleNamespace(task_understanding_context=lambda *_:{'available':False,'segments':[],'hypotheses':[]},
-            events=lambda *a,**k:events,close=lambda:None,allowed=lambda:False)
-        self.assertIsNone(self.pipeline.run_once())
-        self.assertEqual(len(self.sessions),0);self.assertEqual(len(self.pipeline.sources()),2)
-
     def test_a_conversation_line_is_extracted_once_the_conversation_goes_quiet(self):
         self.source(ago=180)
         self.assertIsNone(self.pipeline.run_once());self.assertEqual(len(self.sessions),0)

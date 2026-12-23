@@ -5,7 +5,7 @@ import re
 
 from observation.attention import WEB_PULSE
 from character.behavior import _windows_id, category
-from observation.blacklist import HIDDEN, host_matches
+from observation.blacklist import HIDDEN, host_matches, judges
 from observation.user_now import ABSENT
 from infra.paths import COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID
 
@@ -101,8 +101,8 @@ def snapshot(attention, registry, capture, own, user=None, fullscreen=False):
         presence = {"status": status[0], "seconds": status[1], "idle_s": attention.idle_s(), "inputs": sensed,
                     "apps_60s": apps}
     browser = attention.events("browser", now - COMPARE_WINDOW)
-    shown = [e for e in browser if e["data"]["window_focused"] and e["data"]["visible"]
-             and not attention.blacklist.hides(e["data"])]
+    hides, _ = judges(attention.blacklist)
+    shown = [e for e in browser if e["data"]["window_focused"] and e["data"]["visible"] and not hides(e["data"])]
     spans = [{"url_host": e["data"].get("url_host"), "title": e["data"].get("title"),
               "audible": bool(e["data"].get("audible")), "start": e["start"], "duration": e["duration"]} for e in shown]
     page = None

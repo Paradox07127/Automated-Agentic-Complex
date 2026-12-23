@@ -202,7 +202,7 @@ test('input.watch is on while any watcher wants it, also after a restart, and as
 });
 
 test('a Mac before macOS 26 starts its helper without the voice ops, and takes no voice input', () => {
-  assert.deepEqual(['speech.model', 'speech.fetch', 'mic.start', 'mic.stop'].filter((op) => opsOf('macos').includes(op)), []);
+  assert.deepEqual(['speech.model', 'speech.fetch', 'mic.start', 'mic.pause', 'mic.stop'].filter((op) => opsOf('macos').includes(op)), []);
   assert.ok(opsOf('windows').includes('mic.start'));
   assert.deepEqual([takesVoice('15.7.2', 'mac'), takesVoice('26.0', 'mac'), takesVoice('10.0.19045', 'windows')], [false, true, true]);
 });

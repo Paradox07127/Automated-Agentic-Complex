@@ -38,34 +38,12 @@
   },
   "process": {
     "service": {
-      "tts": {
-        "name": "口型同步接口",
-        "sub": "连接口型同步接口"
-      },
-      "tts_api": {
-        "name": "GPT-SoVITS 接口",
-        "sub": "连接 GPT-SoVITS 接口"
-      },
-      "tts_openai": {
-        "name": "OpenAI 兼容接口",
-        "sub": "连接 OpenAI 兼容接口"
-      },
-      "tts_breeze": {
-        "name": "Breeze 服务",
-        "sub": "连接自己部署的 Breeze 服务"
-      },
-      "motion": {
-        "name": "动作生成服务",
-        "sub": "连接动作生成服务"
-      },
-      "mocap": {
-        "name": "动捕服务",
-        "sub": "连接视频动捕服务"
-      },
-      "llm": {
-        "name": "模型服务",
-        "sub": "连接兼容模型服务"
-      }
+      "tts_api": { "name": "GPT-SoVITS 接口", "sub": "连接 GPT-SoVITS 接口" },
+      "tts_openai": { "name": "OpenAI 兼容接口", "sub": "连接 OpenAI 兼容接口" },
+      "tts_breeze": { "name": "Breeze 服务", "sub": "连接自己部署的 Breeze 服务" },
+      "motion": { "name": "动作生成服务", "sub": "连接动作生成服务" },
+      "mocap": { "name": "动捕服务", "sub": "连接视频动捕服务" },
+      "llm": { "name": "模型服务", "sub": "连接兼容模型服务" }
     },
     "voice": {
       "voice": "GPT-SoVITS 引擎",
@@ -242,9 +220,6 @@
     },
     "source": {
       "label": "运行来源",
-      "dev": "开发目录",
-      "noReceipt": "无构建凭证",
-      "dirty": "含未提交改动",
       "packaged": "正式打包"
     }
   },
@@ -321,7 +296,6 @@
       "memory_extract": "记忆提炼",
       "observation_interpret": "观察理解",
       "observation_vision": "屏幕识图",
-      "observation_brief": "观察简报",
       "observation_summary": "观察摘要",
       "user_vision": "识读你的图片",
       "proactive_decide": "主动判断",

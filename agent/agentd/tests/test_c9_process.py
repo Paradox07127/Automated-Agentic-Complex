@@ -37,9 +37,8 @@ while not (pathlib.Path(state) / "ui-runtime.json").exists() and proc.poll() is 
 
 class LauncherStopTest(unittest.TestCase):
     def agentd_args(self, tmp):
-        state, ledger = Path(tmp) / "state", Path(tmp) / "ledger"
-        ledger.mkdir()
-        return state, ["--port", "0", "--state-dir", str(state), "--ledger-root", str(ledger), "--character", "aster",
+        state = Path(tmp) / "state"
+        return state, ["--port", "0", "--state-dir", str(state), "--character", "aster",
                        *support.saved_config(tmp, proactive_speech=False, mute=True), "--plugin-off", "screen_awareness"]
 
     def test_a_real_agentd_writes_the_examples_files_and_a_stop_request_shuts_it_down_cleanly(self):

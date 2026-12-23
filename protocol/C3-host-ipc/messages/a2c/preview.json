@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "preview"
+    },
+    "message": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "message"
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "preview",
+      "message": {
+        "event": "frame",
+        "sequence": 7,
+        "ring": 1,
+        "slot": 0,
+        "load_id": 3
+      }
+    }
+  ]
+}

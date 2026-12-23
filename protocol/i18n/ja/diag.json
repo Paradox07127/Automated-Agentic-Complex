@@ -38,10 +38,6 @@
   },
   "process": {
     "service": {
-      "tts": {
-        "name": "リップシンクインターフェース",
-        "sub": "リップシンクインターフェースに接続"
-      },
       "tts_api": {
         "name": "GPT-SoVITS インターフェース",
         "sub": "GPT-SoVITS インターフェースに接続"
@@ -242,9 +238,6 @@
     },
     "source": {
       "label": "実行元",
-      "dev": "開発フォルダ",
-      "noReceipt": "ビルド証跡なし",
-      "dirty": "未コミットの変更あり",
       "packaged": "正式パッケージ"
     }
   },
@@ -321,7 +314,6 @@
       "memory_extract": "記憶の抽出",
       "observation_interpret": "観察の理解",
       "observation_vision": "画面の読み取り",
-      "observation_brief": "観察ブリーフ",
       "observation_summary": "観察要約",
       "user_vision": "あなたの画像の読み取り",
       "proactive_decide": "自発判断",

@@ -12,7 +12,6 @@ from character.signals import Signals  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
 from support import NO_LOG, NO_SEMANTIC, user  # noqa: E402
-from test_check_result import SWIFT  # noqa: E402
 
 T0 = datetime.datetime(2026, 11, 2, 12).timestamp()
 
@@ -38,7 +37,8 @@ class SignalsTest(unittest.TestCase):
 
     def failed(self, sid='A'):
         self.hook('UserPromptSubmit', sid)
-        self.hook('PostToolUseFailure', sid, tool_name='Bash', tool_input={'command': 'swift test'}, **SWIFT)
+        self.hook('PostToolUseFailure', sid, tool_name='Bash', tool_input={'command': 'swift test'},
+                  error='Exit code 1\nExecuted 12 tests, with 3 failures (0 unexpected)')
         return self.hook('Stop', sid)
 
     def test_category_and_thought_mutes_and_context_gates(self):
@@ -76,6 +76,18 @@ class SignalsTest(unittest.TestCase):
                 self.now += 5
                 self.signals.tick(self.now)
                 self.assertEqual([post['reason'] for post in self.posts], posts)
+
+    def test_tests_that_keep_failing_are_told_once_until_they_pass(self):
+        self.failed()
+        self.gate.user_turn()
+        self.failed()
+        self.assertEqual([post['reason'] for post in self.posts], ['signal.check_failed'])
+        self.hook('UserPromptSubmit')
+        self.hook('PostToolUse', tool_name='Bash', tool_input={'command': 'swift test'}, tool_response='Executed 12 tests')
+        self.hook('Stop')
+        self.now += 3600
+        self.failed()
+        self.assertEqual([post['reason'] for post in self.posts], ['signal.check_failed'] * 2)
 
     def test_only_a_turn_that_ended_in_an_error_is_told_as_stopped(self):
         self.hook('UserPromptSubmit')

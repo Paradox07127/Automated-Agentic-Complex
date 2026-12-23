@@ -59,6 +59,14 @@ class TaskServerTest(unittest.TestCase):
         self.addCleanup(stop)
         return server
 
+    def test_a_task_cut_off_in_any_version_is_interrupted_at_the_next_start(self):
+        tasks = self.server.tasks
+        for state in ("running", "returned", "verifying"):
+            tasks.create(state, "codex", self.tmp.name, state, "read_only")
+            tasks.db.execute("UPDATE tasks SET state = ? WHERE task_id = ?", (state, state))
+        tasks.db.commit()
+        self.assertEqual(tasks.recover(), [(state, "interrupted") for state in ("running", "returned", "verifying")])
+
     def announced(self, server=None):
         return [i["data"] for i in (server or self.server).feed.since(0) if i["event"] == "announce"]
 
@@ -102,15 +110,7 @@ class TaskServerTest(unittest.TestCase):
         self.assertEqual(self.announced(third), [])
 
     def test_the_evening_report_reads_coding_sessions_only_with_consent(self):
-        root = Path(self.tmp.name) / "ledger"
         at = datetime.datetime(2026, 10, 22, 10).astimezone()
-        for project, sid in (("-w-alpha", "A1"), ("-w-beta", "B1")):
-            folder = root / project / "2026-10-22"
-            folder.mkdir(parents=True)
-            (folder / f"{sid}.jsonl").write_text(json.dumps(
-                {"timestamp": at.isoformat(), "event_name": "session.start", "severity_text": "INFO",
-                 "attributes": {"session.id": sid}}) + "\n", encoding="utf-8")
-        self.server.ledger_root = root
         own = {"session_id": "own:1", "cwd": "/w/alpha", "title": "fix", "state": "awaiting_input",
                "last_line": None, "started_at": at.timestamp(), "updated_at": at.timestamp()}
         # busy keeps the reaper off the fake until the cleanup takes it out again
@@ -138,14 +138,13 @@ class TaskServerTest(unittest.TestCase):
         for share in (False, True):
             with self.subTest(share=share):
                 policy.write_text(json.dumps({"observe_activity": True, "share_agent_sessions": share}), encoding="utf-8")
-                data = report()
-                self.assertEqual((data["sessions"], "external-waiting" in data["waiting"]), (2 if share else 0, share))
+                self.assertEqual("external-waiting" in report()["waiting"], share)
 
         self.server.set_quiet_until(self.server.clock() + 120)
-        self.assertEqual(report()["sessions"], 0)
+        self.assertNotIn("external-waiting", report()["waiting"])
         self.server.set_quiet_until(None)
         with unittest.mock.patch.dict("infra.plugins.resolved", coding_sessions=False):
-            self.assertEqual(report()["sessions"], 0)
+            self.assertNotIn("external-waiting", report()["waiting"])
 
 
 if __name__ == "__main__":

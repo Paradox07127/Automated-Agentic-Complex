@@ -3,12 +3,15 @@ import json
 from pathlib import Path
 import sys
 import threading
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402,F401
+from observation.blacklist import Blacklist  # noqa: E402
+from observation.timeline import Timeline  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from test_character_agent_runtime import FakeSession, chat  # noqa: E402
 
@@ -37,35 +40,64 @@ class TurnContextTests(unittest.TestCase):
         self.assertIsNone(answer.error)
         return answer
 
-    def test_observed_windows_kept_before_masking_pass_the_current_egress(self):
-        # Stored while sensitive-text masking was off: the frames hold the raw address and phone.
-        observed = {'available': True, 'tasks': [{'id': 'hyp-1', 'title': '回复 alice@example.com', 'state': 'waiting',
-                                                  'current_step': '起草'}],
-                    'observed_facts': [{'text': '邮件来自 alice@example.com'}],
-                    'current_sources': [{'id': 'obs-1', 'origin': 'native_ax', 'metadata': {'app': 'Mail', 'title': '收件箱'},
-                                         'preview': '回电 13812345678，周五交稿', 'preview_complete': True}]}
-        with patch.object(self.c.observations, 'context', lambda: observed):
-            self.prepare('帮我看看')
-        prompt = self.sessions[-1].calls[-1]['prompt']
-        for raw in ('alice@example.com', '13812345678'):
-            self.assertNotIn(raw, prompt)
-        self.assertIn('- 回复 [已遮蔽:邮箱] [waiting] now: 起草', prompt)
-        self.assertIn('- Mail — 收件箱: 回电 [已遮蔽:电话]，周五交稿 (id obs-1)', prompt)
+    def timeline(self, *records):
+        """The server's timeline holding records, each (seconds back, kind, app, title, fields)."""
+        now, root = time.time(), Path(self.fixture.tmp.name)
+        lists = Blacklist(support.deny_blacklist(root / 'blacklist.json'))
+        self.server.timeline = timeline = Timeline(root / 'timeline.sqlite', lists, clock=lambda: now)
+        self.addCleanup(timeline.close)
+        timeline.ingest([{'ts': now - ago, 'kind': kind, 'app': app, 'bundle_id': 'x.' + app, 'pid': 1, 'window_id': 2,
+                          'window_title': title, 'url_host': None, 'target': None, 'keys': None, 'text': None, 'tree': None,
+                          **fields} for ago, kind, app, title, fields in records])
+        return timeline
 
-    def test_the_front_windows_text_is_whole_and_once_when_observation_also_holds_the_window(self):
+    def test_what_was_done_since_the_last_summary_is_told_without_a_model_call_and_as_the_switches_allow(self):
+        tree = {'mode': 'screen_text', 'text': '回电 13812345678，周五交稿'}
+        timeline = self.timeline((1300, 'window', 'Old', '旧窗口', {}), (2, 'window', 'Mail', '收件箱', {}),
+                                 (1, 'text_input', 'Mail', '收件箱', {'text': '写给 alice@example.com'}),
+                                 (1, 'selection', 'Mail', '收件箱', {'text': '选中的字'}),
+                                 (1, 'screen_text', 'Mail', '收件箱', {'tree': tree}))
+        [earlier, *_] = timeline.segments()
+        timeline.add_summary(earlier['segment'], '# 改完了旧窗口\n提交了 build.py', timeline.revision)
+        off, epoch = dict.fromkeys(self.server.consent.snapshot()[0], False), self.server.consent.snapshot()[1]
+        semantic = MagicMock(side_effect=AssertionError('no model call'))
+        def prompt(**on):
+            with patch.object(self.server.consent, 'snapshot', lambda: ({**off, 'window_text': True, **on}, epoch)), \
+                    patch.object(self.c.semantic, 'run', semantic):
+                self.prepare('我刚才在忙什么')
+            return self.sessions[-1].calls[-1]['prompt']
+        shared = prompt(page_text=True, typed_text=True)
+        self.assertIn('# 改完了旧窗口\n提交了 build.py\nSince then:\n', shared)
+        for text in ('window "收件箱"', 'typed: "写给 [已遮蔽:邮箱]"', 'selected "选中的字"', '回电 [已遮蔽:电话]，周五交稿'):
+            self.assertIn(text, shared)
+        self.assertNotIn('旧窗口"', shared)  # the summary covers it
+        for on, gone in (({'page_text': True}, '写给'), ({'typed_text': True}, '选中的字')):
+            with self.subTest(on=on):
+                self.assertNotIn(gone, prompt(**on))
+        with patch.object(self.server, 'observation_paused', lambda: True):
+            self.assertNotIn('改完了旧窗口', prompt(page_text=True, typed_text=True))
+        self.server.character_since = time.time()
+        told = prompt(page_text=True, typed_text=True)  # another character was there when it was done
+        self.assertNotIn('改完了旧窗口', told)
+        self.assertNotIn('收件箱', told)
+
+    def test_an_observed_task_passes_the_current_egress(self):
+        # Stored while sensitive-text masking was off.
+        observed = {'available': True, 'tasks': [{'id': 'hyp-1', 'title': '回复 alice@example.com', 'state': 'waiting',
+                                                  'current_step': '起草'}]}
+        with patch.object(self.c.observations, 'understanding', lambda: observed):
+            self.prepare('帮我看看')
+        self.assertIn('- 回复 [已遮蔽:邮箱] [waiting] now: 起草', self.sessions[-1].calls[-1]['prompt'])
+
+    def test_the_front_windows_text_is_whole_and_once(self):
         body = '预算第一段。' + '数' * 3500
         front = {'app': 'Mail', 'title': '收件箱', 'text': body}
-        observed = {'available': True, 'current_sources': [
-            {'id': 'obs-1', 'origin': 'native_ax', 'metadata': {'app': 'Mail', 'title': '收件箱'}, 'preview': body[:1200],
-             'total_chars': len(body)},
-            {'id': 'obs-2', 'origin': 'native_ax', 'metadata': {'app': 'Notes', 'title': '清单'}, 'preview': '买牛奶'}]}
         capture = MagicMock(window_text=lambda: front, view=lambda: None, observations_snapshot=lambda: [])
-        with patch.object(self.c.observations, 'context', lambda: observed), patch.object(self.server, 'capture', capture):
+        with patch.object(self.server, 'capture', capture):
             self.prepare('帮我看看')
         prompt = self.sessions[-1].calls[-1]['prompt']
         self.assertIn(body[:3000], prompt)
         self.assertEqual((prompt.count('预算第一段'), prompt.count('收件箱')), (1, 1))
-        self.assertIn('- Notes — 清单: 买牛奶 (id obs-2)', prompt)
 
     def test_a_voice_that_reads_english_is_not_asked_to_avoid_it(self):
         for provider, avoided in (("openai_speech", False), ("breeze_cpp", False), ("gsv_cpp", True)):
@@ -77,9 +109,7 @@ class TurnContextTests(unittest.TestCase):
 
     def test_another_window_or_a_new_preference_keeps_the_cached_prompt_and_a_forgotten_one_leaves_it(self):
         def turn(index):
-            window = {'id': f'obs-{index}', 'origin': 'native_ax', 'metadata': {'app': 'Mail', 'title': f'窗口{index}'},
-                      'preview': '正文', 'preview_complete': True}
-            with patch.object(self.c.observations, 'context', lambda: {'available': True, 'current_sources': [window]}):
+            with patch.object(self.server, 'recent_screen', lambda: f'窗口{index}'):
                 self.prepare('你好')
             call = self.sessions[-1].calls[-1]
             self.assertIn(f'窗口{index}', call['prompt'])

@@ -64,7 +64,9 @@ class OwnershipTest(unittest.TestCase):
         path, body = '/conversations/' + target['id'], {'expected_version': target['revision']}
         status, prepared = server.prepare_switch('birch')
         self.assertEqual(status, 200)
+        server.memory.character_came('aster')  # as the start of agentd notes it
         self.assertEqual(server.commit_switch(prepared['switch_id'])[0], 200)
+        self.assertEqual([[server.memory.was_there(role)(at, at + 1) for at in (1, server.clock())] for role in ('aster', 'birch')], [[True, False], [False, True]])
         self.assertEqual(request(server, 'DELETE', path, body), (200, {'deleted': True}))
         self.assertIsNone(self.c.store.get('aster'))
         self.assertIsNone(self.c.memory_journal.get('aster'))

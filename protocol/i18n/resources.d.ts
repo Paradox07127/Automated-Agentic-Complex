@@ -32,7 +32,6 @@ export interface Resources {
       "notHttp": "字段 {{path}} 不是 http(s) 地址",
       "notHttps": "字段 {{path}} 须为 https 地址或本机 http 地址",
       "voiceProvider": "已保存的「语音接口」不是可选的选项。请在「功能」重新选择「语音接口」",
-      "gsvVariant": "字段 {{path}} 不是 v5turbo 或 v5dev",
       "missingField": "缺少字段 {{key}}",
       "badJson": "JSON 无效",
       "catalogNeedsHost": "找不到角色画面程序，所以无法读取配置、无法显示角色。请重新安装应用后重试",
@@ -49,7 +48,6 @@ export interface Resources {
     },
     "desktopAction": {
       "quickInputArgs": "quickInput 的参数应是 {scopeId, files}",
-      "talkArg": "talk 的参数应是 start 或 stop",
       "ritual": {
         "working": "{{ta}}正在处理上一轮对话，请稍候",
         "speaking": "{{ta}}正在说话，请稍后再试",
@@ -193,6 +191,7 @@ export interface Resources {
       "base": {
         "ask": "需要下载语音合成模型",
         "askText": "约 {{size}}（来源：{{sources}}），下载完成前{{ta}}将仅以文字回复。",
+        "askTextRetired": "「细腻」档已移除，由这个模型代替：约 {{size}}（来源：{{sources}}），下载完成前{{ta}}将仅以文字回复。",
         "downloading": "正在下载语音合成模型",
         "downloadingText": "下载完成前以文字回复",
         "failed": "语音合成模型下载失败",
@@ -206,6 +205,9 @@ export interface Resources {
       }
     },
     "stack": {
+      "voiceChanged": "口型同步接口已移除，语音已改用应用内置的 Breeze",
+      "voiceUnspoken": "当前语音不会说日语，日语回复只显示文字",
+      "voiceUnspokenText": "想听到声音，可在「设置 › 通用 › {{ta}}回复用的语言」换一种语言，或在「功能 › 语音」换一种语音",
       "lookReceipt": "正在识读：{{title}}",
       "drop": "拖给{{ta}}",
       "dropItems_other": "{{count}} 项",
@@ -232,7 +234,6 @@ export interface Resources {
       "copy": "复制",
       "copied": "已复制，请粘贴",
       "selected": "已选中，请按复制键",
-      "practice": "轮到你，我来核对",
       "computer_use_off": "请在「功能」页开启电脑操作",
       "frame_timeout": "画面超时，请重新显示",
       "transcription_failed": "未能识别，请重新说明",
@@ -308,7 +309,6 @@ export interface Resources {
       "sending": "发送中…",
       "connecting": "连接中",
       "opening": "准备中",
-      "voiceCancelled": "已取消听写",
       "readingView": "正在查看画面…",
       "noDevice": "请连接麦克风",
       "connectionError": "连接已断开，内容可能未送达",
@@ -471,8 +471,6 @@ export interface Resources {
       "importOutfit": "导入外观模组",
       "importOutfitMessage": "选择包含 mod.ini 的外观目录（仅导入至本机）",
       "expressionsFailed": "读取表情失败：{{error}}",
-      "importVoice": "导入声线包",
-      "importVoiceMessage": "选择 .endfield-voice 声线包",
       "importMmd": "导入 MMD 舞蹈",
       "importMmdMessage": "选择 MMD 工程文件夹、ZIP 压缩包，或 VMD 与音频文件；支持多选",
       "chooseAudio": "选择配套音频",
@@ -596,8 +594,7 @@ export interface Resources {
       "observed_other": "已返回 {{count}} 个控件；只对这次观察执行操作",
       "executing": "正在执行 {{action}}（输入操作可随时接管中止）",
       "actConfirmed": "已读回确认结果，后续操作需重新观察",
-      "actSent": "操作已发送，结果待验证，请重新观察确认",
-      "sameWindows": "有两个一样的窗口，需要你说明用哪一个"
+      "actSent": "操作已发送，结果待验证，请重新观察确认"
     },
     "controlError": {
       "compositionActive": "请先完成输入法选词后再继续操作",
@@ -635,7 +632,6 @@ export interface Resources {
       "targetRequired": "请指定应用bundle_id或pid",
       "targetAmbiguous": "应用不唯一或尚未运行",
       "targetNotFound": "没有找到正在运行的「{{app}}」",
-      "windowLookalike": "另有应用和标题都相同的窗口：window_id {{windows}}。请先问用户要操作哪一个，再重新观察那个窗口",
       "windowAmbiguous": "需要指定唯一的可见window_id；不会替你选择其它窗口",
       "targetChangedGeometry": "目标进程、窗口或几何已改变，请重新观察",
       "userTookInput": "检测到用户操作键盘或鼠标，当前操作已停止；请先重新观察，确认用户停止输入后再继续",
@@ -1314,24 +1310,8 @@ export interface Resources {
         "base_not_ready": "语音底模未就绪，请在「功能 › 语音」中下载或导入",
         "other": "原因未知。请到「功能 › 语音」点「测试」检查语音服务，仍不行请在「设置 › 关于」复制诊断信息"
       },
-      "pack": {
-        "failure": {
-          "invalid_pack": "声线包无效，请换一个声线包或重新导出后再导入",
-          "base_mismatch": "口型同步服务缺少此声线所需的基础模型，请换一个声线包，或在该服务上补齐这个基础模型",
-          "voice_id_mismatch": "声线包与上传目标不符，请使用为这个声线导出的声线包",
-          "disk_full": "口型同步服务所在磁盘空间不足，请清理该磁盘后重试",
-          "offline": "后台服务未运行，请稍后重试；仍不行请重启应用",
-          "internal_error": "后台服务回复异常，请重试；反复出现时在「诊断」复制诊断信息"
-        },
-        "failed": "导入声线包失败：{{reason}}",
-        "done": "已导入声线包 {{version}}",
-        "import": "导入声线包",
-        "notTaken": "当前语音服务无需导入声线包",
-        "title": "声线包"
-      },
       "readFailed": "读取声线失败：{{error}}",
       "settingsFailed": "读取设置失败：{{error}}",
-      "notOnService": "口型同步服务中未找到此声线",
       "previewFailed": "试听失败：{{reason}}",
       "previewBroke": "这次试听没有完成：语音引擎中断了，它会自动重启，请再试听一次",
       "refFailed": "播放参考音频失败：{{error}}",
@@ -1366,9 +1346,6 @@ export interface Resources {
       "openaiVoice": "音色",
       "openaiModelPlaceholder": "服务的模型名，例如 tts-1、gpt-4o-mini-tts",
       "openaiVoicePlaceholder": "服务支持的音色名，例如 alloy、nova",
-      "profile": "档位",
-      "defaultProfile": "默认",
-      "postprocess": "尾音处理",
       "allDefault": "当前均为默认值",
       "synthesis": "语音合成",
       "toSetup": "前往配置",
@@ -1376,8 +1353,7 @@ export interface Resources {
       "notes": "声线说明",
       "advancedDefault": "全部使用服务默认",
       "advancedSummary": "随机性、候选数、采样步数、引导强度 · {{state}}",
-      "switchOn": "开",
-      "switchOff": "关",
+      "defaultProfile": "默认",
       "advancedSet_other": "已自定义 {{count}} 项",
       "sec": {
         "sound": "声音",
@@ -1386,15 +1362,12 @@ export interface Resources {
       "desc": {
         "interface": "语音服务请在「功能 › 语音」中切换；此处仅调整当前角色的声线配置。",
         "model": "角色包自带的声音模型。",
-        "pack": "口型同步服务使用的声线；导入新声线包后将自动切换。",
         "reference": "语音合成时模仿的音色样本；点击播放按钮可试听原声。",
         "referenceText": "请一字不差地填写参考音频中的台词，用于对齐发音。",
         "referenceLang": "选择参考音频对应的语种。",
         "weights": "语音服务器上的模型文件路径，两项均需填写。",
         "openaiModel": "语音服务上的模型名称。",
-        "openaiVoice": "选择语音服务提供的朗读音色。",
-        "profile": "快速模式响应更快；细腻模式更贴近{{ta}}原声，但等待开口时间稍长。",
-        "postprocess": "自动修剪句尾多余的气声与拖音，使收尾更干脆。"
+        "openaiVoice": "选择语音服务提供的朗读音色。"
       },
       "paramDesc": {
         "temperature": "控制语气的自然波动程度：调高更富变化，但可能出现跑调或不稳定；调低更平稳一致。",
@@ -1505,12 +1478,6 @@ export interface Resources {
       "seed": "随机种子",
       "seedDesc": "固定数值可让相同台词每次生成一致的朗读效果，设为随机则每次不同",
       "seedRandom": "每句随机",
-      "instructions": "情绪指令",
-      "instructionLang": {
-        "zh": "中文",
-        "en": "英文"
-      },
-      "noInstruction": "无额外指令",
       "toServices": "功能 › 语音",
       "emotion": {
         "happy": "开心",
@@ -1790,12 +1757,6 @@ export interface Resources {
         "gift": "礼物",
         "tap": "点击"
       },
-      "outcome": {
-        "succeeded": "通过",
-        "failed": "未通过",
-        "needs_review": "待复核"
-      },
-      "completedWith": "已完成 │ {{outcome}}",
       "failedUnknown": "这次没有回复完，模型服务也没有给出本应用能识别的原因。请再发一次；反复出现时，在「设置 › AI 引擎」换个模型。"
     },
     "message": {
@@ -2060,10 +2021,6 @@ export interface Resources {
     },
     "process": {
       "service": {
-        "tts": {
-          "name": "口型同步接口",
-          "sub": "连接口型同步接口"
-        },
         "tts_api": {
           "name": "GPT-SoVITS 接口",
           "sub": "连接 GPT-SoVITS 接口"
@@ -2264,9 +2221,6 @@ export interface Resources {
       },
       "source": {
         "label": "运行来源",
-        "dev": "开发目录",
-        "noReceipt": "无构建凭证",
-        "dirty": "含未提交改动",
         "packaged": "正式打包"
       }
     },
@@ -2343,7 +2297,6 @@ export interface Resources {
         "memory_extract": "记忆提炼",
         "observation_interpret": "观察理解",
         "observation_vision": "屏幕识图",
-        "observation_brief": "观察简报",
         "observation_summary": "观察摘要",
         "user_vision": "识读你的图片",
         "proactive_decide": "主动判断",
@@ -2417,7 +2370,6 @@ export interface Resources {
         "output_truncated": "回复长度超出模型输出上限已被截断，请分段生成或更换输出上限更高的模型",
         "version_conflict": "该记录已更新，请刷新后重试",
         "job_not_resumable": "该任务当前状态不支持继续，请刷新状态后重试",
-        "goal_not_active": "关联目标已暂停或结束，请先恢复目标",
         "busy": "{{ta}}正在执行中，请先停止当前轮次",
         "character_busy": "{{ta}}正在执行中，请先停止当前轮次",
         "task_still_running": "{{ta}}正在执行中，请先停止当前轮次",
@@ -2426,10 +2378,8 @@ export interface Resources {
         "no_history": "尚未开启对话记录，无法读取或管理历史；可在「设置 › 隐私与数据」中开启",
         "no_memory": "记忆功能未开启，请在「功能」中开启 AI 对话后重试",
         "voice_model_missing": "请填写模型名称：语音服务需要它才能发声",
-        "invalid_goal": "目标标题或描述为空或超出长度限制，请修改后重试",
         "invalid_job": "任务标题为空或超出长度限制，请修改后重试",
         "background_queue_full": "后台任务队列已满，请等待部分任务结束后再试",
-        "unknown_goal": "该记录已不存在，请刷新后查看",
         "unknown_job": "该记录已不存在，请刷新后查看",
         "unknown_task": "该记录已不存在，请刷新后查看",
         "unknown_run": "该运行记录已不存在，请刷新后查看",
@@ -2471,7 +2421,6 @@ export interface Resources {
         "invalid_runtime_settings": "设置参数无效",
         "provider_not_supported_by_harness": "当前 AI 引擎不支持所选服务提供方",
         "invalid_base_url": "API 地址须以 https:// 开头（本机地址可使用 http://）",
-        "invalid_output_budget": "最大输出长度须在 128–32768 之间",
         "invalid_pattern": "窗口标题匹配规则不是有效的正则表达式",
         "invalid_payload": "请求内容无效",
         "model_access_denied": "无权访问所选模型",
@@ -2584,13 +2533,10 @@ export interface Resources {
     "state": {
       "queued": "排队中",
       "runningTool": "工具执行中",
-      "verifying": "验证中",
       "current": "当前",
       "approved": "已批准",
-      "returned": "已返回",
       "denied": "已拒绝",
       "expired": "已过期",
-      "needsReview": "待复核",
       "produced": "已产出",
       "presented": "已送达",
       "viewed": "已查看",
@@ -2600,7 +2546,6 @@ export interface Resources {
       "ok": "成功",
       "broken": "断开",
       "interrupted": "已中断",
-      "rejected": "已驳回",
       "notStarted": "未开始",
       "notReached": "未到达",
       "unreachable": "不可达",
@@ -2629,7 +2574,6 @@ export interface Resources {
         "noReference": "当前角色缺少参考音频。用 Breeze 可在角色页「语音 › 声线」中上传，GPT-SoVITS 只用角色包自带的",
         "languageUnsupported": "Breeze 暂不支持当前语言，可在「功能 › 语音」切换为 GPT-SoVITS",
         "pluginOff": "语音已关闭",
-        "syncNoAddress": "口型同步接口未填写地址",
         "gsvEngineMissing": "GPT-SoVITS 引擎未安装或文件不完整",
         "breezeEngineMissing": "Breeze 语音引擎未安装或文件不完整",
         "breezeModelAbsent": "尚未安装 Breeze 语音模型，请在「功能 › 语音」中下载或导入",
@@ -2646,8 +2590,7 @@ export interface Resources {
         "breeze": "Breeze",
         "breezeService": "Breeze 服务",
         "gsv": "GPT-SoVITS 接口",
-        "openai": "OpenAI 兼容接口",
-        "sync": "口型同步接口"
+        "openai": "OpenAI 兼容接口"
       },
       "baseAbsent": "底模未下载",
       "baseDownloading": "底模下载中",
@@ -2730,6 +2673,7 @@ export interface Resources {
       "viewUsage": "查看用量",
       "changeModel": "换个模型",
       "testConnection": "去测试连接",
+      "reconnecting": "网络断了，正在重连。连上后会接着回答，不用重发。",
       "empty": "这次没有回答：模型这次没有返回任何内容。请再发一次；反复出现时，在「设置 › AI 引擎」换个模型。"
     },
     "conversation": {
@@ -2785,8 +2729,7 @@ export interface Resources {
       }
     },
     "pending": {
-      "operatorApproval": "角色 │ 请求批准",
-      "agentTool": "智能体工具"
+      "operatorApproval": "角色 │ 请求批准"
     }
   };
   "errors": {
@@ -3098,10 +3041,6 @@ export interface Resources {
       "reason": "磁盘满了，后台服务启动不了",
       "next": "腾出一些空间，再重启后台服务"
     },
-    "task_already_accepted": {
-      "reason": "这项任务已被接受，不能再继续",
-      "next": "在对话里把要做的事再说一次"
-    },
     "delete_incomplete": {
       "reason": "模型文件没能全部删掉，可能有别的程序正打开着它",
       "next": "稍后再删一次；仍删不掉时重启 app 后再删"
@@ -3117,10 +3056,6 @@ export interface Resources {
     "speech_failed": {
       "reason": "这句回复没有合成出声音",
       "next": "重新测试语音服务；仍不行时到「功能」里检查「语音合成」"
-    },
-    "tts_token_missing": {
-      "reason": "语音服务填了地址，但还没有填令牌",
-      "next": "在「功能」页填好语音服务的令牌"
     },
     "blacklist_pattern_invalid": {
       "reason": "排除名单里有一条窗口标题规则写法不对，或用了应用读不了的写法；修好之前角色看不到任何带标题的窗口",
@@ -3385,30 +3320,6 @@ export interface Resources {
         "text": "已等待 {{duration}}"
       }
     },
-    "delivery": {
-      "check": {
-        "artifact_current": "文件内容已变化",
-        "nonempty": "文件为空",
-        "input_current": "来源已变化或不可用",
-        "artifact_input_current": "产物所用来源已变化",
-        "source_authorized": "来源未授权或未读取",
-        "source_provenance": "产物缺少要求的来源记录",
-        "source_reference": "缺少要求的正文引用",
-        "required_section": "缺少要求的章节",
-        "json_parse": "JSON 格式错误",
-        "csv_required": "要求 CSV 文件",
-        "csv_shape": "CSV 行列格式错误",
-        "required_column": "缺少要求的列",
-        "row_count": "数据行数不符",
-        "numeric_column": "数值格式错误",
-        "calculation": "计算结果不符",
-        "scope_revoked": "资料授权已撤销",
-        "scope_expired": "资料授权已过期",
-        "scope_changed": "授权目录已变化"
-      },
-      "checkFailed": "检查未通过",
-      "checkWithField": "{{check}}（{{field}}）"
-    },
     "kernel": {
       "label": "{{name}} 就绪状态",
       "notDetected": "未检测到",
@@ -3423,23 +3334,6 @@ export interface Resources {
       "runInTerminal": "在终端运行"
     },
     "task": {
-      "decideFail": {
-        "task_not_reviewable": "当前任务暂不支持复核",
-        "delivery_superseded": "已存在更新版本",
-        "delivery_already_decided": "此版本已处理",
-        "delivery_scope_revoked": "资料授权已撤销，无法接受当前版本",
-        "delivery_version_changed": "当前版本已在其他位置更新",
-        "delivery_revoked": "当前版本已撤回，无法操作",
-        "unknown_delivery": "未找到该交付版本",
-        "unknown_task": "未找到该任务",
-        "invalid_canonical_task": "任务标识无效",
-        "invalid_delivery_payload": "提交失败：请求内容不完整"
-      },
-      "decideNext": {
-        "seeLatest": "查看最新版",
-        "viewLatest": "查看最新版",
-        "permSettings": "前往「功能」"
-      },
       "stop": {
         "action": "停止任务",
         "keep": "不停止",
@@ -3450,20 +3344,16 @@ export interface Resources {
           "none": "已生成的产物会保留，停止后无法恢复执行。"
         },
         "notStopped": {
-          "needsReview": "当前任务待复核，无法停止",
           "ended": "该任务已结束，无需停止",
           "changed": "后台服务未能停止该任务：任务状态已变更，请刷新查看"
         }
       },
-      "reject": {
-        "noteReject": "补充要求（驳回后{{ta}}据此继续，只作用于这张卡）",
-        "noteContinue": "补充要求（只作用于这张卡）",
-        "placeholderReject": "例如：统计表按作者再拆一列",
-        "placeholderContinue": "例如：金额保留两位小数",
+      "note": {
+        "label": "补充要求（只作用于这张卡）",
+        "placeholder": "例如：金额保留两位小数",
         "useKernel": "使用当前选中的 AI 引擎",
         "useKernelNamed": "使用当前选中的 AI 引擎（{{name}}）",
-        "noteEmpty": "请先填写补充要求",
-        "submit": "驳回并继续"
+        "empty": "请先填写补充要求"
       }
     },
     "trace": {
@@ -3687,8 +3577,7 @@ export interface Resources {
       },
       "adjusted": {
         "required": "核心必需动作",
-        "missing": "缺少资源",
-        "last_in_section": "分区内至少保留一项"
+        "missing": "缺少资源"
       },
       "switchStage": {
         "prepare": "卸载",
@@ -3820,10 +3709,6 @@ export interface Resources {
       "localModels": {
         "title": "本地模型与外部 AI 引擎快速接入",
         "subtitle": "填入 Ollama、LM Studio 等自建模型的地址，或直接复用 Claude Code / Codex"
-      },
-      "ttsDeploy": {
-        "title": "语音服务部署与声线微调指南",
-        "subtitle": "自建 GPT-SoVITS 口型同步服务、声线包上传与接入"
       },
       "motionImport": {
         "title": "外部动作、舞蹈工程与 MMD 导入",
@@ -4035,7 +3920,6 @@ export interface Resources {
     },
     "disc": {
       "dangerHit": "命中危险规则：{{rule}}",
-      "goReview": "前往复核",
       "goAnswer": "前往回答",
       "itemLabel": "{{kind}}：{{title}}",
       "pendingCount_other": "待处理 {{count}} 项"
@@ -4170,7 +4054,7 @@ export interface Resources {
       "unquieted": "已恢复提及：{{text}}",
       "reinforced": "已存在该条记忆，已强化权重",
       "added": "已新增 1 条记忆 │ 来源「用户陈述」",
-      "paused": "已暂停记录新记忆，既有记忆仍正常使用。屏幕观察不受影响；不想让{{ta}}看屏幕，请到「功能」关闭「屏幕感知」",
+      "paused": "已暂停记录新记忆和整理「项目」，既有记忆仍正常使用。日报照常生成，但不含暂停期间的对话。屏幕观察不受影响；不想让{{ta}}看屏幕，请到「功能」关闭「屏幕感知」",
       "resumed": "已恢复记忆记录",
       "exportedOne": "已导出 {{who}} 的记忆",
       "exportedAll": "已导出全部记忆",
@@ -4803,10 +4687,6 @@ export interface Resources {
       "replace": "替换",
       "insertAfter": "在其后插入"
     },
-    "chainDetail": {
-      "whenDrawn": "所有动作池触发时",
-      "switchLabel": "所有动作池触发「{{name}}」时"
-    },
     "strip": {
       "noBack": "不回站姿"
     },
@@ -5152,7 +5032,7 @@ export interface Resources {
       "fromBase": "从{{name}}进来",
       "toRole": "接「{{role}}」",
       "toBase": "回到{{name}}",
-      "cantRemove": "不能从图里拿掉：抽这条链的触发里有改不了的，或拿掉后会变空的。要它不再播放，请关掉「所有动作池触发时」",
+      "cantRemove": "不能从图里拿掉：抽这条链的触发里有改不了的，或拿掉后会变空的。要它不再播放，请关掉「动作开关」",
       "gameFixed": "游戏自带，不能改",
       "ownTunable": "你的片段，可以调",
       "speed": "速度",
@@ -5225,8 +5105,7 @@ export interface Resources {
       "brief_disabled": "简报功能未开启，或屏幕感知已关闭/暂停；请在「功能」中检查开关状态",
       "brief_period_incomplete": "当前统计周期尚未结束",
       "brief_period_expired": "该时段的观察记录已清理",
-      "brief_not_found": "该简报已不存在",
-      "observation_briefs_unavailable": "后台简报模块未运行"
+      "worklog_unavailable": "后台简报模块未运行"
     },
     "briefs": {
       "period": {
@@ -5234,77 +5113,47 @@ export interface Resources {
         "weekly": "周报"
       },
       "state": {
-        "completed": "已生成",
-        "queued": "排队中",
         "running": "生成中",
-        "scheduled": "已排队",
         "empty": "该时段无可用内容",
-        "interrupted": "生成中断",
         "dismissed": "已隐藏",
-        "disabled": "已有简报，但其引用的内容当前已隐藏",
-        "invalidated": "已作废：引用的记录或授权已变化"
+        "disabled": "已有简报，但其引用的内容当前已隐藏"
       },
-      "source": {
-        "timeline_summary": "任务片段",
-        "episode": "活动片段",
-        "work_event": "工作记录"
-      },
-      "sourceOther": "来源",
-      "quote": "「{{quote}}」",
       "date": "{{month}}月{{day}}日",
       "week": "{{month}}月{{day}}日起一周",
       "report": "简报",
-      "caption_other": "{{period}} │ {{date}} │ 抽样 <num>{{count}}</num> 条记录（非完整使用记录）",
-      "details": "观察细节",
-      "problems": "反复出现的问题",
-      "fix": "改进：{{text}}",
-      "steps": "下一步建议",
-      "why": "依据：{{text}}",
-      "unknowns": "信息存疑部分",
-      "disclaimer": "建议仅供参考，不会自动执行，亦不会写入记忆。",
+      "disclaimer": "建议仅供参考，不会自动执行。",
       "hidden": "已隐藏此简报",
       "actionFailed": "操作未完成：{{reason}}",
       "dismiss": "不再显示",
       "written": "前一日的日报已写好",
-      "nothingToWrite": "没有写出日报：前一天没有记下可写的内容。请保持 AI 对话开着、不要暂停记录记忆，或开启屏幕感知；今天记下的内容会在明天 {{hour}} 写成日报",
+      "nothingToWrite": "没有写出日报：前一天没有记下可写的内容。请开启「屏幕感知」里的读取文字，或和{{ta}}多聊聊",
       "started": "已开始生成前一日的日报，完成后将在此显示",
       "generateFailed": "生成失败：{{reason}}",
       "generate": "立即生成",
-      "empty": "尚无观察日报。每日 {{hour}} 起将自动基于前一日的对话和任务生成，开启「屏幕感知」后还会写入电脑上的活动；也可点击「立即生成」手动创建",
-      "emptyOn": "尚无观察日报。每日 {{hour}} 起将基于前一日的记录自动生成，也可点击「立即生成」手动创建",
-      "otherState": "状态未知"
+      "empty": "尚无日报。每日 {{hour}} 起自动写前一日的日报，内容来自对话和智能体会话，开启「屏幕感知」后还有电脑上做的事；也可点击「立即生成」手动创建",
+      "emptyOn": "尚无日报。每日 {{hour}} 起自动写前一日的日报，也可点击「立即生成」手动创建",
+      "otherState": "状态未知",
+      "open": "还没做完",
+      "suggestions": "下一步建议"
     },
     "health": {
-      "state": {
-        "completed": "已生成",
-        "empty": "无可用资料",
-        "queued": "排队中",
-        "running": "正在生成",
-        "failed": "生成失败",
-        "interrupted": "生成中断",
-        "invalidated": "已作废：引用的记录或授权已变化"
-      },
       "error": {
         "invalid_brief_shape": "输出结构不符合要求",
-        "invalid_brief_evidence": "引用未通过逐字核验",
-        "unsupported_brief_recurrence": "反复出现的依据不足",
         "usage_cap": "已达用量上限",
         "timeout": "生成超时",
-        "brief_sources_changed": "生成期间来源或授权发生变化",
         "invalid_semantic_json": "模型返回的内容无法识别",
         "semantic_repair_budget": "结构修复已达到本次限额",
         "semantic_output_limit": "输出超过长度上限"
       },
       "errorOther": "原因未知",
-      "empty": "这一天没有可用的记录，没有生成简报",
       "label": "简报生成状态",
-      "failedField": "失败的输出字段：{{path}}",
       "attempts_other": "已尝试 {{count}} 次",
       "retryAt": "{{time}} 后自动重试",
       "retryStopped": "自动重试已停止",
       "retryRequested": "已请求重新生成，用量上限仍然生效",
       "retryFailed": "重试失败：{{reason}}",
-      "retry": "重新生成本期"
+      "retry": "重新生成本期",
+      "failed": "生成失败"
     },
     "episode": {
       "plate": "选中片段",
@@ -5337,7 +5186,6 @@ export interface Resources {
       "result": "结果：{{text}}",
       "taskDone": "任务已完成",
       "taskNotDone": "任务未完成",
-      "taskReview": "任务已产出结果，待复核",
       "user": "用户：{{text}}",
       "reply": "回复：{{text}}",
       "nothing": "该条目无可用显示内容",
@@ -5610,15 +5458,14 @@ export interface Resources {
       "stillOffline": "未能刷新：{{lost}}。仍显示上次读取的数据，后台服务恢复后会自动更新"
     },
     "obs": {
-      "title": "观察日报 │ {{date}}",
+      "title": "日报 │ {{date}}",
       "full": "全部简报 ›",
-      "what": "观察日报",
-      "all": "观察日报",
-      "empty": "当日无观察日报",
+      "what": "日报",
+      "all": "日报与周报",
+      "empty": "当日无日报",
       "pending": "将于 {{time}} 生成",
-      "details": "观察细节",
-      "problems": "反复出现的问题",
-      "steps": "下一步建议",
+      "open": "还没做完",
+      "suggestions": "下一步建议",
       "off": "日报还没开启。开启后，{{ta}}每天写一份日报、每周写一份周报，并把你的智能体会话整理成项目，这些都会把记录发给你选的模型；同时开始记录{{ta}}在桌面的时长、姿态、动作和触碰。",
       "turnOn": "开启日报"
     },
@@ -5646,8 +5493,7 @@ export interface Resources {
     "pending": {
       "kind": {
         "approval": "审批",
-        "question": "提问",
-        "review": "复核"
+        "question": "提问"
       },
       "danger": "危险"
     },
@@ -5677,7 +5523,6 @@ export interface Resources {
       "server": "后台服务出错了。请重试；仍不行请重启应用"
     },
     "load": {
-      "reviewSource": "角色任务 │ {{title}}",
       "tomorrow": "明天 {{time}}"
     },
     "timeline": {
@@ -5870,8 +5715,7 @@ export interface Resources {
         },
         "ask": {
           "approval": "待批准",
-          "question": "{{ta}}问你",
-          "review": "完成任务"
+          "question": "{{ta}}问你"
         },
         "rem": "提醒",
         "talk": "对话",
@@ -5883,8 +5727,7 @@ export interface Resources {
       "note": {
         "wait": {
           "approve": "等你批准",
-          "answer": "等你回答",
-          "review": "等你复核"
+          "answer": "等你回答"
         },
         "reminded": "已提醒",
         "missed": "已错过，未提醒",
@@ -6149,7 +5992,7 @@ export interface Resources {
     "general": {
       "uiLang": {
         "desc": "控制主窗口、桌面气泡与菜单的显示语言",
-        "info": "跟随系统：自动选用系统首选列表中首个受支持的语言，若均不支持则使用 English。当回复语言设为「跟随对话」且尚未启用语音或发起对话时，{{ta}}亦将优先使用此语言。"
+        "info": "跟随系统：自动选用系统首选列表中首个受支持的语言，若均不支持则使用 English。当回复语言设为「跟随对话」且尚未发起对话时，{{ta}}亦将使用此语言。"
       }
     },
     "listSep": "、",
@@ -6354,9 +6197,9 @@ export interface Resources {
       "openConfig": "打开配置文件"
     },
     "deleteConfirm": {
-      "counting": "正在统计将删除的{{what}}…全部屏幕观察记录、日报和周报会一并删除。采集立即停止。",
-      "unknown": "将删除已收集的{{what}}（条数未知）。全部屏幕观察记录、日报和周报也会删除。采集立即停止。",
-      "counted_other": "将删除共 {{count}} 条已收集的{{what}}、屏幕观察记录和由此生成的记忆；全部日报和周报也会一并删除。采集立即停止。",
+      "counting": "正在统计将删除的{{what}}…全部屏幕观察记录和用到它的日报、周报会一并删除。采集立即停止。",
+      "unknown": "将删除已收集的{{what}}（条数未知）。全部屏幕观察记录和用到它的日报、周报也会删除。采集立即停止。",
+      "counted_other": "将删除共 {{count}} 条已收集的{{what}}、屏幕观察记录和由此生成的记忆；用到它的日报和周报也会一并删除。采集立即停止。",
       "title": "关闭「{{label}}」并删除已收集的内容？",
       "warning": "删除后无法恢复",
       "confirm": "关闭并删除"
@@ -6389,7 +6232,7 @@ export interface Resources {
         "token_not_cleared": "未能清除旧的语音令牌，服务地址未更改",
         "unknown_service": "应用未识别该服务"
       },
-      "tokenCleared": "口型同步接口地址已更改，原有令牌已清除，请在「功能 › 语音」中重新保存令牌",
+      "tokenCleared": "{{name}}地址已更改，原有令牌已清除，请在「功能 › 语音」中重新保存令牌",
       "tokenRemoved": "已移除{{name}}的地址，保存的令牌或 API Key 也已清除",
       "notSaved": "未能保存{{name}}：{{why}}",
       "noReply": "客户端无响应",
@@ -6525,7 +6368,6 @@ export interface Resources {
       "withDetail": "{{label}}（{{detail}}）",
       "unread": "未读取",
       "off": "关闭",
-      "shots": "在每日简报查看今日截图 ›",
       "chat": "对话内容（语音与文字；整理记忆时也会原样发出近期对话和你的档案）",
       "memory": "给外部程序的记忆",
       "noAccessibility": "没有辅助功能权限，读不到；可在下方「系统权限」开启",
@@ -6552,7 +6394,7 @@ export interface Resources {
       "shotsToday": "24 小时内 {{used}}/{{limit}} 张",
       "erase": {
         "recent": "删除最近 15 分钟、1 小时或今天的屏幕观察记录，连同关联的活动摘要与衍生记忆；用到这些记录的日报和周报也会删除，需重新生成；删除后无法恢复",
-        "act": "删除全部屏幕观察记录、操作时间线、活动摘要、衍生记忆、全部日报和周报与对话轮次的执行轨迹；删除后无法恢复。不清除时，截图保留 2 小时，观察到的文字保留 24 小时，工作片段保留 30 天",
+        "act": "删除全部屏幕观察记录、操作时间线、活动摘要、衍生记忆、全部日报和周报与对话轮次的执行轨迹；删除后无法恢复。不清除时，截图保留 2 小时，观察到的文字保留 24 小时，活动摘要和工作片段最多保留 30 天",
         "all": "删除记忆、对话、任务、活动记录、执行轨迹与日志，设置项与 API Key 保留；删除后无法恢复"
       }
     },
@@ -6654,7 +6496,6 @@ export interface Resources {
       "think": "思考强度",
       "mtest": "测试连接",
       "ctxWindow": "上下文长度",
-      "maxOut": "最大输出",
       "images": "图像输入",
       "reasoning": "思考",
       "mainModel": "主会话模型",
@@ -6717,7 +6558,7 @@ export interface Resources {
       },
       "mute": "静音 只显示文字 仅文字 语音 语音播报",
       "voice_volume": "音量 声音大小 响度 大声 小声 语音",
-      "tts": "tts TTS 语音服务 GPT-SoVITS 接口 OpenAI 兼容接口 口型同步接口 应用内置 本机引擎 提供方 令牌 测试 无法连接 重新连接",
+      "tts": "tts TTS 语音服务 GPT-SoVITS 接口 OpenAI 兼容接口 应用内置 本机引擎 提供方 令牌 测试 无法连接 重新连接",
       "uiLang": "界面 语言 显示语言 中文 英文 日文 English 日本語 ui_language",
       "replyLang": "回答 语言 中文 英文 日文 English 日本語 reply_language 内核 识别语言 语音识别 按住语音输入 语音语言",
       "speakWhen": "主动发言 主动提示 仅响应对话 主动程度 均衡 高频 静默",
@@ -6772,7 +6613,6 @@ export interface Resources {
       "think": "pi 推理",
       "mtest": "测试 连通",
       "ctxWindow": "pi 兼容 context",
-      "maxOut": "pi 兼容 max tokens",
       "images": "pi 兼容 图片 视觉",
       "reasoning": "pi 兼容 推理 reasoning",
       "mainModel": "模型 默认模型",
@@ -6786,11 +6626,11 @@ export interface Resources {
       "capTokens": "限额 用量 token daily_token_cap",
       "workspace": "workspace 工作目录 文件夹 AgenticComplex",
       "exe": "路径",
-      "voiceProvider": "语音服务 TTS GPT-SoVITS 接口 OpenAI 兼容接口 口型同步接口 应用内置 引擎 本机引擎 提供方 运行方式 声音模型 底模",
-      "gsvVariant": "快速 细腻 v5turbo v5dev 应用内置 底模 步数 语音合成",
+      "voiceProvider": "语音服务 TTS GPT-SoVITS 接口 OpenAI 兼容接口 应用内置 引擎 本机引擎 提供方 运行方式 声音模型 底模",
       "voiceModelSource": "下载来源 镜像 hf-mirror Hugging Face Breeze 语音模型 下载",
+      "voiceUnload": "语音模型 自动卸载 释放 内存 显存 常驻 空闲 闲置 Breeze GPT-SoVITS",
       "voiceInlineSounds": "句中声音 笑 叹气 咳嗽 Breeze 语音",
-      "svc_tts": "tts TTS 语音 语音服务 GPT-SoVITS 接口 OpenAI 口型同步接口 地址 本机 命令 高级 日志 令牌 API Key 测试",
+      "svc_tts": "tts TTS 语音 语音服务 GPT-SoVITS 接口 OpenAI 地址 本机 命令 高级 日志 令牌 API Key 测试",
       "svc_motion": "Kimodo 动作 地址 本机 命令 高级 日志",
       "motionBackend": "动作 生成 对话 motion generated",
       "motionAmbient": "动作 空闲 自己 新动作 生成 电源",
@@ -6938,7 +6778,7 @@ export interface Resources {
       },
       "daily_brief": {
         "desc": "按设定时间写日报和周报，并记录{{ta}}在桌面的时长、姿态和动作。关着时，「每日简报」页的统计照样能看。",
-        "tip": "每日/每周到达设定时间后，根据记忆里记下的聊天内容和屏幕感知记录写成总结。每次生成要用模型，遇到失败重试或要查资料时会多用几次。屏幕感知关着时，日报只写从聊天里记下的事，电脑和应用的使用时长留空；暂停记录记忆时，这段时间的聊天不会写进日报。修改后需重启后台服务生效。"
+        "tip": "每日/每周到达设定时间后，根据聊天、智能体会话和屏幕感知的活动摘要写成总结。每次生成要用模型，遇到失败重试时会多用几次。屏幕感知关着时，日报只写聊天和智能体会话里的事，电脑和应用的使用时长留空；暂停记录记忆时，这段时间的聊天不会写进日报。修改后需重启后台服务生效。"
       },
       "computer_use": {
         "desc": "在对话或实时协作中发出指令，让{{ta}}代为点击与输入；开启后可操作排除名单以外的应用窗口，浏览器窗口除外。",
@@ -6990,7 +6830,6 @@ export interface Resources {
       "apiBase": "该提供方的接口地址",
       "chatModel": "Pi 对话时默认使用的模型",
       "ctxWindow": "模型单次请求可接收的最大上下文长度",
-      "maxOut": "模型单次回复的最大输出长度",
       "images": "声明该模型是否支持图像输入",
       "reasoning": "声明该模型是否支持推理思考模式",
       "think": "控制模型生成回复前的推理深度",
@@ -7411,7 +7250,7 @@ export interface Resources {
       "ask": {
         "descOff": "关闭后，{{ta}}将不再弹出提问卡片",
         "descOn": "当缺少关键信息时，{{ta}}可弹出提问卡片向您确认",
-        "info": "仅控制{{ta}}的提问卡片；关闭时将取消未完成的后台提问任务。工具审批与智能体会话审批卡片不受此开关影响，已授权工作区内的文件操作按授权范围正常执行。"
+        "info": "仅控制{{ta}}的提问卡片；关闭前已弹出的问题仍可回答。工具审批与智能体会话审批卡片不受此开关影响，已授权工作区内的文件操作按授权范围正常执行。"
       },
       "perm": {
         "section": "系统权限",
@@ -7688,8 +7527,9 @@ export interface Resources {
       "language": "语言",
       "replyLang": {
         "desc": "控制{{ta}}回复、语音输出与语音识别所用的语言",
-        "info": "跟随对话：{{ta}}启用语音输出时按当前声线语言回复、播报与识别；未启用语音时按最近一条消息的语言，尚无对话时使用界面语言。按 AI 引擎设置：回复语言由 AI 引擎自身配置决定，语音识别使用界面语言。",
-        "subtitle": "跟随对话：开着语音时{{ta}}用声线的语言回复，否则使用与您一致的语言"
+        "info": "跟随对话：按您最近一条消息的语言回复与播报，“ok”或一条命令这类零散英文不算；连续两条打字消息都用同一种语言后，语音识别才改用它。尚无对话时使用界面语言。Breeze 会说中文和英文，不会日语，日语回复只显示文字。按 AI 引擎设置：回复语言由 AI 引擎自身配置决定，语音识别使用界面语言。",
+        "subtitle": "跟随对话：{{ta}}使用与您最近一条消息一致的语言",
+        "textOnly": "Breeze 不会说日语，日语回复只显示文字"
       },
       "desktop": "桌面显示",
       "switchTitleDesc": "换角色后，在桌面上播一小段带角色名字的进场动画。",
@@ -7838,7 +7678,7 @@ export interface Resources {
         "domain_tools": "资料与产物工具",
         "memory_write_and_journal": "长期记忆与生成记录",
         "automatic_memory_observation_proactive": "自动记忆与现场理解",
-        "goal_and_job_interaction": "目标与后台任务交互",
+        "goal_and_job_interaction": "后台任务交互",
         "parallel_background_tasks": "后台任务并行",
         "clarification_and_approval": "澄清与操作审批",
         "native_shell": "AI 引擎原生执行工具",
@@ -8053,10 +7893,6 @@ export interface Resources {
       },
       "advanced": "高级",
       "builtin": "应用内置",
-      "variant": {
-        "v5turbo": "快速 turbo",
-        "v5dev": "细腻 dev"
-      },
       "state": {
         "stopped": "未启动",
         "starting": "启动中",
@@ -8068,8 +7904,7 @@ export interface Resources {
       "interface": {
         "breeze": "支持带情绪表现的中文与英文语音；可用应用内置引擎（首次使用需下载模型），也可连接自己部署的 Breeze 服务",
         "gsv": "兼容原版 GPT-SoVITS 的语音合成接口（/tts），同时适用于 gsv.cpp、MLX 及各加速版本",
-        "openai": "在线语音服务或自建服务：地址填服务商的网址，不带路径，例如 https://api.example.com；她要说的话会发给这家服务商，按它的价目收费",
-        "sync": "本应用专用语音服务，支持同步输出口型时间戳，需配备 NVIDIA 显卡"
+        "openai": "在线语音服务或自建服务：地址填服务商的网址，不带路径，例如 https://api.example.com；她要说的话会发给这家服务商，按它的价目收费"
       },
       "openaiVoice": {
         "title": "音色",
@@ -8107,10 +7942,6 @@ export interface Resources {
       "runMode": "运行方式",
       "runModeOf": "{{name}} 运行方式",
       "engineInfo": "首次使用时将先征得确认，再下载约 2.6 GB 的底模文件。",
-      "gsvVariant": {
-        "desc": "快速模式起声延迟更低；细腻模式每句计算更充分，出声略慢",
-        "info": "首次启用细腻模式前将征得确认，并额外下载约 0.8 GB 底模文件。若显卡性能较弱，细腻模式可能出现合成延迟或语音断续。修改后须重启后台服务生效。"
-      },
       "download": "下载",
       "baseProgress": "底模下载进度",
       "baseMissing_other": "所选文件夹缺少 {{count}} 个必需底模文件",
@@ -8187,6 +8018,8 @@ export interface Resources {
       "sourceInfo": "自动：优先尝试 Hugging Face，若 5 秒内无响应则自动切换至镜像站。两处来源文件一致，下载后均会进行完整性校验。",
       "licence": "Breeze 的模型权重按 BreezeBlue 的非商用许可发布，只能用于非商业用途。",
       "licenceLink": "查看许可",
+      "unloadDesc": "她要说话时才载入模型，不说话满这段时间就释放内存和显存",
+      "unloadInfo": "释放后的第一句话会慢一两秒。「不释放」指载入后一直留着，直到退出应用。改了立即生效。",
       "soundsDesc": "允许{{ta}}在语音中自然穿插笑声、叹气等语气音",
       "soundsInfo": "仅在使用 Breeze 语音模型时生效，适用于中英文回复（暂不支持日语），且不会在文字对话中显示对应标记。",
       "actFailed": "{{what}}失败：{{error}}"
@@ -8385,8 +8218,8 @@ export interface Resources {
       "sound_output_device": "声音输出设备",
       "proactive_speech": "主动交互",
       "voice_provider": "语音合成",
-      "gsv_variant": "合成档位",
       "voice_model_source": "模型下载来源",
+      "voice_unload_after": "空闲后释放语音模型",
       "voice_inline_sounds": "句中声音",
       "screen_context_level": "屏幕读取粒度",
       "share_page_text": "允许读取网页正文",
@@ -8528,12 +8361,14 @@ export interface Resources {
         "breeze_cpp": "Breeze │ 应用内置",
         "breeze_api": "Breeze 服务",
         "gsv_api": "GPT-SoVITS 接口",
-        "openai_speech": "OpenAI 兼容接口",
-        "gsv_remote": "口型同步接口"
+        "openai_speech": "OpenAI 兼容接口"
       },
-      "gsv_variant": {
-        "v5turbo": "快速 turbo",
-        "v5dev": "细腻 dev"
+      "voice_unload_after": {
+        "1": "1 分钟后",
+        "5": "5 分钟后",
+        "15": "15 分钟后",
+        "60": "1 小时后",
+        "never": "不释放（常驻）"
       },
       "voice_model_source": {
         "auto": "自动",
@@ -9195,7 +9030,6 @@ export interface Resources {
       "listening": "协作录音中",
       "transcribing": "正在听写",
       "responding": "正在回答",
-      "practice": "轮到你了",
       "paused": "协作已暂停",
       "error": "协作中断，请检查设置",
       "focus": "打开协作栏"
@@ -9275,7 +9109,6 @@ export interface Resources {
         "invalid_approval": "审批仅支持选择「允许」或「拒绝」",
         "approval_expired": "该请求已过期",
         "job_not_resumable": "该任务当前不可继续执行",
-        "goal_not_active": "所属目标当前未处于进行状态",
         "job_store_unavailable": "任务存储暂不可用，请稍后重试；仍失败请在「设置 › 关于」复制诊断信息",
         "not_found": "未找到该条目",
         "unknown_artifact": "未找到该产物文件",
@@ -9291,17 +9124,10 @@ export interface Resources {
       "copyCodeFailed": "未能复制诊断信息",
       "clientFailed": "客户端未完成该操作",
       "stoppedOne": "已停止「{{title}}」 │ {{time}}",
-      "accepted": "已接受 v{{version}}",
-      "rejected": "已驳回 v{{version}}",
-      "rejectedWithNote": "已驳回 v{{version}}，{{ta}}将按补充要求继续执行",
-      "rejectedNoteFailed": "已驳回 v{{version}}；补充说明未能送达：{{reason}}",
-      "reviewAccepted": "已验收「{{title}}」",
-      "reviewRejected": "已驳回「{{title}}」",
       "noteSent": "已将补充说明发送至任务",
       "opened": "已打开：{{name}}",
       "revealed": "已{{where}}显示：{{name}}",
       "copied": "已复制路径：{{path}}",
-      "latest": "已切换至最新版本",
       "sentToSession": "已发送至智能体会话",
       "sessionBusy": "会话正在执行当前轮次，请等待结束后发送",
       "approved": "已批准 │ {{session}}",
@@ -9364,12 +9190,10 @@ export interface Resources {
       "codeSession": "智能体会话",
       "outputs_other": "产物 {{count}}",
       "end": {
-        "rejected": "已驳回",
         "denied": "已拒绝",
         "failed": "执行失败",
         "interrupted": "已中断",
-        "expired": "已过期",
-        "accepted": "已接受"
+        "expired": "已过期"
       },
       "sched": {
         "lastFailed": "上次运行失败",
@@ -9391,8 +9215,7 @@ export interface Resources {
       "idleFor": "空闲 │ {{time}}",
       "wait": {
         "approval": "等你批准",
-        "question": "等你回答",
-        "review": "等你复核"
+        "question": "等你回答"
       }
     },
     "data": {
@@ -9493,24 +9316,8 @@ export interface Resources {
       "conv": "「{{title}}」"
     },
     "papers": {
-      "review": {
-        "submitting": "正在提交",
-        "accept": "接受{{version}}",
-        "collapse": "收起",
-        "reject": "驳回",
-        "rejectTitle": "驳回 v{{version}}"
-      },
-      "code": {
-        "title": "验收智能体结果",
-        "pendingReview": "结果待复核",
-        "accept": "验收"
-      },
       "numerals": "零一二三四五六七八九十",
       "version": "第{{n}}版"
-    },
-    "verify": {
-      "auto": "已自动检查",
-      "none": "未验证"
     },
     "bottom": {
       "tip": "保存后可在「定时」列表查看",
@@ -9551,7 +9358,7 @@ export interface Resources {
         "title": "向任务补充说明",
         "endedTitle": "补充说明并继续执行",
         "body": "{{ta}}收到以下补充说明后将据此调整执行。",
-        "endedBody": "{{ta}}将结合以下补充说明，从中断位置继续执行该任务。"
+        "endedBody": "{{ta}}将结合以下补充说明，接着做这个任务。"
       },
       "sessionHere": "该会话即为当前任务",
       "startedUsed": "{{time}} 开始，已用 {{used}}",
@@ -9559,19 +9366,6 @@ export interface Resources {
       "endedAt": "{{when}} {{state}}"
     },
     "artifacts": {
-      "check": {
-        "passed": "检查通过",
-        "failed": "检查未通过",
-        "failedWith": "检查未通过：{{problems}}",
-        "self": "已自检",
-        "none": "未检查"
-      },
-      "verdict": {
-        "accepted": "已接受",
-        "acceptedAt": "已接受 {{time}}",
-        "rejected": "已驳回",
-        "pending": "待复核"
-      },
       "reveal": "{{where}}显示",
       "copyPath": "复制路径",
       "revertTo": "恢复至 v{{version}}",

@@ -13,7 +13,6 @@ const SHOWCASE_META: Record<PluginId, ShowcaseMeta> = {
   },
   voice: {
     docId: 'voice',
-    guideId: 'tts-deploy',
     tour: 'teach-voice',
   },
   dance: {
@@ -59,7 +58,7 @@ const SHOWCASE_META: Record<PluginId, ShowcaseMeta> = {
 
 export const SHOWCASE_ITEMS: readonly CodexShowcaseItem[] = PLUGINS.map((p) => ({ id: p.id, ...SHOWCASE_META[p.id] }));
 
-/** What a feature's 部署指南 opens; null for none. The voice guide is GPT-SoVITS's, so Breeze opens its own manual page. */
+/** What a feature's 部署指南 opens; null for none. Of the voice engines only Breeze has one, a manual page. */
 export function guideOf(item: CodexShowcaseItem, voiceProvider: unknown): CodexOpenDetail | null {
   if (item.id === 'voice' && voiceInterface(voiceProvider) === 'breeze') return { entryId: 'breeze-voice' };
   if (item.guideEntryId) return { entryId: item.guideEntryId };

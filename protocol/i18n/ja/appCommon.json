@@ -30,7 +30,6 @@
     "notHttp": "フィールド {{path}} が http(s) アドレスではありません",
     "notHttps": "フィールド {{path}} が https アドレスでも、このPCの http アドレスでもありません",
     "voiceProvider": "保存された「音声インターフェース」が選択肢にありません。「機能」で「音声インターフェース」を選び直してください",
-    "gsvVariant": "フィールド {{path}} が v5turbo、v5dev のいずれでもありません",
     "missingField": "フィールド {{key}} がありません",
     "badJson": "JSON が無効です",
     "catalogNeedsHost": "オペレーター表示のプログラムが見つからないため、設定を読み込めず、オペレーターを表示できません。アプリを再インストールしてから、もう一度お試しください",
@@ -47,7 +46,6 @@
   },
   "desktopAction": {
     "quickInputArgs": "quickInput の引数は {scopeId, files} です",
-    "talkArg": "talk の引数は start または stop です",
     "ritual": {
       "working": "オペレーターは前の会話を処理中です。しばらくお待ちください",
       "speaking": "オペレーターが話しています。しばらくしてからもう一度お試しください",
@@ -191,6 +189,7 @@
     "base": {
       "ask": "音声合成モデルのダウンロードが必要です",
       "askText": "約 {{size}}、{{sources}} から取得します。ダウンロードまでオペレーターはテキストのみで返答します。",
+      "askTextRetired": "「精細」は削除され、このモデルに置き換わります：約 {{size}}、{{sources}} から取得します。ダウンロードまでオペレーターはテキストのみで返答します。",
       "downloading": "音声合成モデルをダウンロード中",
       "downloadingText": "ダウンロード完了まではテキストで返答します",
       "failed": "音声合成モデルのダウンロードに失敗しました",
@@ -204,6 +203,9 @@
     }
   },
   "stack": {
+    "voiceChanged": "リップシンクインターフェースは削除されました。ボイスはアプリ内蔵の Breeze に切り替わりました",
+    "voiceUnspoken": "いまのボイスは日本語を話せないため、日本語の返答は文字だけになります",
+    "voiceUnspokenText": "声で聞くには「設定 › 一般 › 返答言語」で別の言語を選ぶか、「機能 › ボイス」で別のボイスを選んでください",
     "lookReceipt": "読み取り中：{{title}}",
     "drop": "オペレーターへ渡す",
     "dropItems_other": "{{count}} 件",

@@ -226,7 +226,6 @@ class TakenOverTest(PlaybackCase):
                 "hide": lambda b: self.server._cut("hide"),
                 "tap": lambda b: self.request("POST", "/speech/cancel", {}),
                 "tap_clause": lambda b: self.request("POST", "/speech/cancel", {"speech_id": b}),
-                "memory_changed": lambda b: self.server.cancel_turn("memory_changed"),
                 "new_message": None}
         for kind, cut in cuts.items():
             with self.subTest(cut=kind):
@@ -252,7 +251,7 @@ class TakenOverTest(PlaybackCase):
         self.assertTrue(wait_for(lambda: [c["state"] for c in self.relay.utterance(self.relay._utterance.utterance_id)]
                                  == ["ready"] * 3))
         again = [body for _, body in self.tts.bodies[before:]]
-        self.assertEqual([(b["text"], b["clause_index"], b["spoken_text_revision"]) for b in again],
+        self.assertEqual([(b["text"], v["clause_index"], v["spoken_text_revision"]) for b in again for v in [self.relay._v2(b["speech_id"])]],
                          [(self.CLAUSES[1], 0, 2), (self.CLAUSES[2], 1, 2)])
         for body in again:
             self.receipt(body["speech_id"], "started")

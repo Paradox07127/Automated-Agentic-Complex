@@ -24,7 +24,7 @@ The input box becomes the [chat panel](bubble.md) beside her. What you say and h
 | Go to the Chat page | ⌘J (Ctrl+J on Windows) |
 | Use an action from a [plug-in](../tasks/plugins.md) you imported | Type `/` |
 
-When the box has just opened and holds only the input field, there may be two more icons on the right. Click the microphone to start speaking and click it again to write what you said into the box; press Return to send. It is there only when [Hold to Talk](../talk/voice.md) works. **Attach Current Window** sends the window you are looking at along with your message; it needs [Read My Screen](app:features/plugins.screen_reading) turned on first. When the window cannot be read, the message is not sent, and the reason is shown below the input box. Once the box has become the chat panel, only **End** is next to the input field.
+When the box has just opened and holds only the input field, there may be two more icons on the right. Hold the microphone while you speak, or click it and then speak: what you said goes into the box, and Return sends it. It is there only when [Hold to Talk](../talk/voice.md) works. **Attach Current Window** sends the window you are looking at along with your message; it needs [Read My Screen](app:features/plugins.screen_reading) turned on first. When the window cannot be read, the message is not sent, and the reason is shown below the input box. Once the box has become the chat panel, only **End** is next to the input field.
 
 ## Do something with selected text
 
@@ -38,7 +38,7 @@ Turn on [Read My Screen](app:features/plugins.screen_reading) first. Select some
 | Remember | Saves it to her [Memory](../talk/memory.md) |
 | Remind | Reminds you in 10 minutes, in 1 hour, or tomorrow at 9 AM. It is sent when you pick a time |
 
-When no text is selected, she reads what is on the clipboard. At most 7,900 characters of selected text are taken.
+When no text is selected, she reads what is on the clipboard. At most 7,900 characters of selected text are taken. The first three stay in the conversation like any chat, so you can go on with "make it more casual". The selected text is only a quote: it is not remembered as something you said.
 
 ## Type when you click her
 

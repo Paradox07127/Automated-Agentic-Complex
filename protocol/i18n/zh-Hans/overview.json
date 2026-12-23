@@ -13,15 +13,14 @@
     "stillOffline": "未能刷新：{{lost}}。仍显示上次读取的数据，后台服务恢复后会自动更新"
   },
   "obs": {
-    "title": "观察日报 │ {{date}}",
+    "title": "日报 │ {{date}}",
     "full": "全部简报 ›",
-    "what": "观察日报",
-    "all": "观察日报",
-    "empty": "当日无观察日报",
+    "what": "日报",
+    "all": "日报与周报",
+    "empty": "当日无日报",
     "pending": "将于 {{time}} 生成",
-    "details": "观察细节",
-    "problems": "反复出现的问题",
-    "steps": "下一步建议",
+    "open": "还没做完",
+    "suggestions": "下一步建议",
     "off": "日报还没开启。开启后，{{ta}}每天写一份日报、每周写一份周报，并把你的智能体会话整理成项目，这些都会把记录发给你选的模型；同时开始记录{{ta}}在桌面的时长、姿态、动作和触碰。",
     "turnOn": "开启日报"
   },
@@ -49,8 +48,7 @@
   "pending": {
     "kind": {
       "approval": "审批",
-      "question": "提问",
-      "review": "复核"
+      "question": "提问"
     },
     "danger": "危险"
   },
@@ -80,7 +78,6 @@
     "server": "后台服务出错了。请重试；仍不行请重启应用"
   },
   "load": {
-    "reviewSource": "角色任务 │ {{title}}",
     "tomorrow": "明天 {{time}}"
   },
   "timeline": {
@@ -273,8 +270,7 @@
       },
       "ask": {
         "approval": "待批准",
-        "question": "{{ta}}问你",
-        "review": "完成任务"
+        "question": "{{ta}}问你"
       },
       "rem": "提醒",
       "talk": "对话",
@@ -286,8 +282,7 @@
     "note": {
       "wait": {
         "approve": "等你批准",
-        "answer": "等你回答",
-        "review": "等你复核"
+        "answer": "等你回答"
       },
       "reminded": "已提醒",
       "missed": "已错过，未提醒",

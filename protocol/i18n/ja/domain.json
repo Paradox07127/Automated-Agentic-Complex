@@ -38,7 +38,6 @@
       "output_truncated": "返答がモデルの出力上限を超えたため途中で切れました。分けて生成するか、出力上限の高いモデルに切り替えてください",
       "version_conflict": "この記録は更新されています。更新してから再試行してください",
       "job_not_resumable": "このタスクは現在の状態では続行できません。状態を更新してから再試行してください",
-      "goal_not_active": "関連する目標が一時停止中または終了しています。先に目標を再開してください",
       "busy": "オペレーターが実行中です。先に現在のターンを停止してください",
       "character_busy": "オペレーターが実行中です。先に現在のターンを停止してください",
       "task_still_running": "オペレーターが実行中です。先に現在のターンを停止してください",
@@ -47,10 +46,8 @@
       "no_history": "会話履歴がOFFのため、履歴を読み込んだり管理したりできません。「設定 › プライバシーとデータ」で有効にできます",
       "no_memory": "記憶機能がOFFです。「機能」でAIチャットをONにしてから、もう一度お試しください",
       "voice_model_missing": "モデル名を入力してください。音声サービスの発声に必要です",
-      "invalid_goal": "目標のタイトルまたは説明が空か長すぎます。修正してから再試行してください",
       "invalid_job": "タスクのタイトルが空か長すぎます。修正してから再試行してください",
       "background_queue_full": "バックグラウンドのタスクキューがいっぱいです。いくつかのタスクが終わるのを待ってから再試行してください",
-      "unknown_goal": "この記録はもう存在しません。更新して確認してください",
       "unknown_job": "この記録はもう存在しません。更新して確認してください",
       "unknown_task": "この記録はもう存在しません。更新して確認してください",
       "unknown_run": "この実行記録はもう存在しません。更新して確認してください",
@@ -92,7 +89,6 @@
       "invalid_runtime_settings": "設定が正しくありません",
       "provider_not_supported_by_harness": "このAIエンジンはそのサービスプロバイダーに対応していません",
       "invalid_base_url": "API URL は https:// で始めてください（このPCでは http も使えます）",
-      "invalid_output_budget": "返答の長さは 128–32768 の範囲にしてください",
       "invalid_pattern": "タイトルのルールが正しい正規表現ではありません",
       "invalid_payload": "内容が正しくありません",
       "model_access_denied": "このモデルを使う権限がありません",
@@ -205,13 +201,10 @@
   "state": {
     "queued": "順番待ち",
     "runningTool": "ツール実行中",
-    "verifying": "検証中",
     "current": "現在",
     "approved": "承認済み",
-    "returned": "返却済み",
     "denied": "拒否済み",
     "expired": "期限切れ",
-    "needsReview": "レビュー待ち",
     "produced": "生成済み",
     "presented": "送達済み",
     "viewed": "確認済み",
@@ -221,7 +214,6 @@
     "ok": "成功",
     "broken": "切断",
     "interrupted": "中断",
-    "rejected": "差し戻し済み",
     "notStarted": "未開始",
     "notReached": "未到達",
     "unreachable": "到達不可",
@@ -250,7 +242,6 @@
       "noReference": "このオペレーターにはまだ参照音声がありません。Breeze ではオペレーターページの「ボイス」›「声質」で追加できます。GPT-SoVITS はパッケージ付属のものだけを使います",
       "languageUnsupported": "Breeze はこの言語に未対応です。「機能 › ボイス」で GPT-SoVITS に切り替えられます",
       "pluginOff": "ボイスはOFFです",
-      "syncNoAddress": "リップシンクインターフェースのアドレスが未入力",
       "gsvEngineMissing": "GPT-SoVITS エンジンが未インストールまたはファイルが不完全です",
       "breezeEngineMissing": "Breeze 音声エンジンが未インストールまたはファイルが不完全です",
       "breezeModelAbsent": "Breeze 音声モデルが未インストールです。「機能 › ボイス」でダウンロードまたはインポートしてください",
@@ -267,8 +258,7 @@
       "breeze": "Breeze",
       "breezeService": "Breeze サーバー",
       "gsv": "GPT-SoVITS インターフェース",
-      "openai": "OpenAI 互換インターフェース",
-      "sync": "リップシンクインターフェース"
+      "openai": "OpenAI 互換インターフェース"
     },
     "baseAbsent": "ベースモデル未ダウンロード",
     "baseDownloading": "ベースモデルをダウンロード中",
@@ -351,6 +341,7 @@
     "viewUsage": "利用状況を確認",
     "changeModel": "モデルを変更",
     "testConnection": "接続テストへ",
+    "reconnecting": "ネットワークが切れました。再接続しています。つながると続きを答えるので、送り直しは不要です。",
     "empty": "今回は返答がありません。モデルから内容が何も返されませんでした。もう一度送信してください。繰り返す場合は「設定 › AIエンジン」でモデルを切り替えてください。"
   },
   "conversation": {
@@ -406,7 +397,6 @@
     }
   },
   "pending": {
-    "operatorApproval": "オペレーター │ 承認リクエスト",
-    "agentTool": "エージェントツール"
+    "operatorApproval": "オペレーター │ 承認リクエスト"
   }
 }

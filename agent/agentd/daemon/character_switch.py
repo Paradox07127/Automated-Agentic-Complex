@@ -87,8 +87,7 @@ class CharacterSwitchMixin:
                 self._swap_held(cid, mouth)
         if self.thoughts is not None:
             self.thoughts.forget()
-        if self._follow_voice():
-            self.voice.warm()
+        self._follow_voice()
         return True
 
     def _new_mouth(self, cid):
@@ -115,6 +114,8 @@ class CharacterSwitchMixin:
             return None
         chooser = MotionChooser(package.root, seeds)
         chooser.package_key = package.key_text
+        if self.motion_edits is not None:
+            self.motion_edits.apply(cid, chooser)
         return chooser
 
     def _motion_package_due(self):
@@ -129,10 +130,8 @@ class CharacterSwitchMixin:
             if key == self._motion_key:
                 return
             LOG.info("motion package of %s: %s -> %s", cid, self._motion_key, key)
-            fresh = self.spatial.chooser is None
             self.spatial.reload_motion(self.motion_chooser(cid))
-            if fresh:
-                self.registry.feed_again()
+            self.registry.feed_again()
         if motion_service_available(self):
             self.motion.prewarm(effective(self, cid)["motion"]["driver"])
 
@@ -171,13 +170,14 @@ class CharacterSwitchMixin:
                 self.mouth = mouth
             if voice is not None and self.speech is not None:
                 self.speech.character, self.speech.language, self.speech.package = speaker, language, package
-            self.character = cid
+            self.character, self.character_since = cid, self.clock()
             if done is not None:
                 self.character_generation = done["character_generation"]
                 self._committed = committed
                 self.switch = None
         # The switch is committed: a step failing from here is logged and the commit still answers 200.
-        steps = (("leaving the card table", lambda: self._leave_table("leave")),
+        steps = (("noting the character's time", lambda: self.memory and self.memory.character_came(cid)),
+                 ("leaving the card table", lambda: self._leave_table("leave")),
                  ("retiring foreground", self.retire_foreground),
                  ("character agent switch", lambda: self.character_agent and self.character_agent.restart_lines()),
                  ("motion chooser", lambda: self.spatial.use_motion(chooser, reactions=reactions)),
@@ -268,8 +268,7 @@ class CharacterSwitchMixin:
                     return 500, {"error": "commit_failed", "detail": detail}
         if self.thoughts is not None:
             self.thoughts.forget()
-        if self._follow_voice():
-            self.voice.warm()
+        self._follow_voice()
         return 200, dict(done)
 
     def abort_switch(self, switch_id):
@@ -302,8 +301,6 @@ class CharacterSwitchMixin:
         self.avatar = {"visible": visible, "reason": reason, "since": since}
         self.avatar_reported.set()
         self.user_now.set_overrides(hidden=not visible)
-        if hiding or showing:
-            self.voice.set_hidden(hiding)
         self.spatial.wake()
         if self.desk is not None:
             self.desk.span("visible", visible)

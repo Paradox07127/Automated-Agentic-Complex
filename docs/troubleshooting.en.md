@@ -88,8 +88,7 @@ Each row is one event of a turn: `kind` such as `input.received`, `tool.started`
 ### Voice
 
 - `speech_failed`: a line got no audio. Read the voice state in **Features › Voice**; with an external voice service, press Test Connection there to see whether it answers.
-- `tts_token_missing`: the voice service has an address but no token; enter it in the same place.
-- The local voice engines write to `breeze_cpp/logs/server.out` (Breeze; emptied at the next start once over 1 MiB) and `gsv_cpp/logs/` (the built-in GPT-SoVITS) in the backend state directory; the local command of an external voice service goes to `services.log`. Deploying one is in [Deploying the voice service](guides/tts-deploy.en.md).
+- The local voice engines write to `breeze_cpp/logs/server.out` (Breeze; emptied at the next start once over 1 MiB) and `gsv_cpp/logs/` (the built-in GPT-SoVITS) in the backend state directory; the local command of an external voice service goes to `services.log`.
 - With Breeze, the voice state's reason codes (`connections.tts.reason` in `/diag/state`, shown in the UI as "Not supported: …" or "Failed to start: …") and what to do:
   - `not_configured:breeze_cpp` (Breeze voice engine isn't set up properly): the app has no `voice.breeze` component.
   - `breeze_model_absent` (No Breeze voice model yet): download or import one in Features › Voice. A model is never downloaded by itself.
@@ -196,12 +195,10 @@ The Fix column lists the actions the interface offers for the code. `cli_exit_<n
 | `agentd_exit` | agentd | The background service quit unexpectedly | Check the log; the app usually restarts it by itself, and if it never comes back, copy the diagnostics | Open log folder, Copy diagnostics |
 | `local_data_newer_version` | agentd | Local data comes from a newer version of the app, which this version can’t read | Use Delete All Local Data in Settings › Privacy & Data, or reinstall the newer version of the app | Open data settings |
 | `no_disk_space` | agentd | The disk is full, so the background service can’t start | Free up some space, then restart the background service | Open Diagnostics |
-| `task_already_accepted` | agentd | This task has already been accepted and can’t continue | Ask again in the conversation | Open tasks |
 | `delete_incomplete` | agentd | Some model files couldn’t be deleted; another program may have them open | Delete again in a moment; if it still fails, restart the app and delete again | — |
 | `http_4xx` | agentd | The background service didn’t accept this request | Check what you entered and try again; if it keeps happening, copy the diagnostics | Copy diagnostics |
 | `http_5xx` | agentd | The background service hit an error with this request | Try again later; if it keeps happening, restart the background service | Open Diagnostics, Copy diagnostics |
 | `speech_failed` | agentd | This reply couldn’t be turned into speech | Test the voice service again; if it still fails, check Voice Synthesis in Features | Test voice service again, Open Voice Synthesis settings |
-| `tts_token_missing` | agentd | The voice service has an address but no token yet | Enter the voice service token in Features | Open Voice Synthesis settings |
 | `blacklist_pattern_invalid` | agentd | A window-title rule in the exclude list is invalid or written in a form the app can’t read; until it is fixed, the Operator cannot see any titled window | Fix this rule in Features › Screen Awareness (remove a leading flag such as (?i)); the error details name the rule | Open exclusion list |
 | `blacklist_unreadable` | agentd | The exclude list can’t be read; until it’s fixed, the Operator sees no windows | Save the exclude list again in Features › Screen Awareness | Open exclusion list |
 | `timeout` | agentd | This request waited too long without a reply and timed out | Try again; if it keeps happening, test the model connection | Test model connection again |

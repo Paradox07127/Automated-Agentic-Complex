@@ -67,7 +67,6 @@
       "invalid_approval": "Approvals only take “Allow” or “Deny”",
       "approval_expired": "This request has expired",
       "job_not_resumable": "This task can’t continue right now",
-      "goal_not_active": "Its goal isn’t in progress",
       "job_store_unavailable": "Task storage is unavailable. Try again later; if it still fails, copy diagnostic info in Settings › About",
       "not_found": "Item not found",
       "unknown_artifact": "Output file not found",
@@ -83,17 +82,10 @@
     "copyCodeFailed": "Couldn’t copy diagnostics",
     "clientFailed": "The app couldn’t finish this action",
     "stoppedOne": "Stopped “{{title}}” │ {{time}}",
-    "accepted": "Accepted v{{version}}",
-    "rejected": "Rejected v{{version}}",
-    "rejectedWithNote": "Rejected v{{version}}; the Operator will continue with your notes",
-    "rejectedNoteFailed": "Rejected v{{version}}; your notes weren’t delivered: {{reason}}",
-    "reviewAccepted": "Accepted “{{title}}”",
-    "reviewRejected": "Rejected “{{title}}”",
     "noteSent": "Notes sent to the task",
     "opened": "Opened: {{name}}",
     "revealed": "Shown {{where}}: {{name}}",
     "copied": "Path copied: {{path}}",
-    "latest": "Switched to the latest version",
     "sentToSession": "Sent to the agent session",
     "sessionBusy": "The session is busy with its current turn; send when it finishes",
     "approved": "Approved │ {{session}}",
@@ -157,12 +149,10 @@
     "outputs_one": "{{count}} output",
     "outputs_other": "{{count}} outputs",
     "end": {
-      "rejected": "Rejected",
       "denied": "Denied",
       "failed": "Failed",
       "interrupted": "Interrupted",
-      "expired": "Expired",
-      "accepted": "Accepted"
+      "expired": "Expired"
     },
     "sched": {
       "lastFailed": "Last Run Failed",
@@ -184,8 +174,7 @@
     "idleFor": "Idle │ {{time}}",
     "wait": {
       "approval": "Waiting for your approval",
-      "question": "Waiting for your answer",
-      "review": "Waiting for your review"
+      "question": "Waiting for your answer"
     }
   },
   "data": {
@@ -287,24 +276,8 @@
     "conv": "“{{title}}”"
   },
   "papers": {
-    "review": {
-      "submitting": "Submitting",
-      "accept": "Accept {{version}}",
-      "collapse": "Hide",
-      "reject": "Reject",
-      "rejectTitle": "Reject v{{version}}"
-    },
-    "code": {
-      "title": "Review Agent Result",
-      "pendingReview": "The result needs your review",
-      "accept": "Accept"
-    },
     "numerals": "0123456789",
     "version": "version {{n}}"
-  },
-  "verify": {
-    "auto": "Checked automatically",
-    "none": "Not verified"
   },
   "bottom": {
     "tip": "Once saved, find it under Scheduled",
@@ -345,7 +318,7 @@
       "title": "Add Notes to the Task",
       "endedTitle": "Add Notes and Continue",
       "body": "The Operator adjusts the task to the notes below.",
-      "endedBody": "The Operator continues the task from where it stopped, following the notes below."
+      "endedBody": "The Operator goes on with this task, following the notes below."
     },
     "sessionHere": "This task is that session",
     "startedUsed": "Started {{time}}, {{used}} so far",
@@ -353,19 +326,6 @@
     "endedAt": "{{when}} {{state}}"
   },
   "artifacts": {
-    "check": {
-      "passed": "Check Passed",
-      "failed": "Check Failed",
-      "failedWith": "Check Failed: {{problems}}",
-      "self": "Self-Checked",
-      "none": "Not Checked"
-    },
-    "verdict": {
-      "accepted": "Accepted",
-      "acceptedAt": "Accepted {{time}}",
-      "rejected": "Rejected",
-      "pending": "Awaiting Review"
-    },
     "reveal": "Show {{where}}",
     "copyPath": "Copy Path",
     "revertTo": "Restore v{{version}}",

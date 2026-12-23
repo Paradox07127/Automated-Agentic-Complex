@@ -2,12 +2,10 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
 import { toast as pushToast } from '../../shell/toast';
-import { Btn, OverlayPortal, pickTracks, useGameClip, useOverlayFocus } from '../../ui';
+import { Btn, OverlayPortal, useGameClip, useOverlayFocus } from '../../ui';
 import { failure } from './api';
 import type { ConfirmSpec, SettingsModel } from './model';
 import styles from './SettingsOverlays.module.css';
-
-const POPUP_IN = pickTracks(gameClips.popupIn, ['blur', 'band', 'warning', 'btns']);
 
 /** The model's confirms on the white paper card; `model.notify` toasts go to the shell's queue. */
 export function SettingsOverlays({ model }: { model: SettingsModel }) {
@@ -36,7 +34,7 @@ function Paper({ spec, notify, onClose }: { spec: ConfirmSpec; notify: SettingsM
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
   const veil = useRef<HTMLDivElement>(null);
-  useGameClip(POPUP_IN, veil, { autoplay: true });
+  useGameClip(gameClips.popupIn, veil, { autoplay: true });
   const dismiss = () => {
     if (busy) return;
     spec.onCancel?.();

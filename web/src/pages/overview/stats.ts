@@ -5,8 +5,8 @@ import { STANCES, type BriefCategory, type BriefRangeDay, type Stance } from './
 export type View = 'd' | '7' | '30';
 export const VIEWS: View[] = ['d', '7', '30'];
 
-/** agentd answers /brief/day and /brief/range back to 90 days. */
-export const MAX_BACK = 90;
+/** agentd answers /brief/day and /brief/range back to 29 days. */
+export const MAX_BACK = 29;
 
 export function shift(date: string, n: number): string {
   const [y = 0, m = 1, d = 1] = date.split('-').map(Number);

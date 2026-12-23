@@ -50,7 +50,7 @@ Everything is in “Voice Style”, saved separately for each Operator. Changes 
 | --- | --- | --- |
 | Emotion Strength | How clearly emotion shows in emotional lines. Calm lines are not affected | 1 to 3, default 1.5 |
 | Loudness Adjustment | Brings this Operator to the same volume when she is quieter or louder than others | -12 to +12 dB, default 0 |
-| Advanced Parameters | Randomness, candidate count, random seed and emotion instructions. With a fixed number as the random seed, the same line is read the same way every time; by default each line is random. If you are not sure, leave them alone | |
+| Advanced Parameters | Randomness, candidate count and random seed. With a fixed number as the random seed, the same line is read the same way every time; by default each line is random. If you are not sure, leave them alone | |
 
 If you mess things up: click “Reset to Default” for Advanced Parameters and for Loudness Adjustment, and set Emotion Strength back to 1.5.
 

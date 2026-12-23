@@ -34,7 +34,7 @@ export const GROUP_ICON: Record<GroupId, KitGlyphName> = {
 export const groupLabel = (id: string): string => SETTING_GROUPS.find((g) => g.id === id)!.label;
 
 /** Rows that exist only while the kernel is Pi; search leaves them out for other kernels. */
-const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'piApproval', 'piTools', 'maxCost', 'svc', 'apiBase', 'chatModel', 'think', 'mtest', 'ctxWindow', 'maxOut', 'images', 'reasoning', 'svc_llm']);
+const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'piApproval', 'piTools', 'maxCost', 'svc', 'apiBase', 'chatModel', 'think', 'mtest', 'ctxWindow', 'images', 'reasoning', 'svc_llm']);
 
 /** Rows of the other kernels' account and model; search leaves them out for Pi. */
 const NOT_PI_ROWS: ReadonlySet<string> = new Set(['acct', 'kernelLogin', 'mainModel', 'mainEffort']);
@@ -132,7 +132,6 @@ const RAW: (string | Raw)[] = [
   ['think', 'kernel', 'model'],
   ['mtest', 'kernel', 'model'],
   ['ctxWindow', 'kernel', 'model'],
-  ['maxOut', 'kernel', 'model'],
   ['images', 'kernel', 'model'],
   ['reasoning', 'kernel', 'model'],
   ['mainModel', 'kernel', 'model'],
@@ -146,7 +145,7 @@ const RAW: (string | Raw)[] = [
   ['capTokens', 'kernel', 'usageLimit'],
   ['workspace', 'kernel', 'run'],
   ['exe', 'kernel', 'run'],
-  'voiceProvider', 'gsvVariant', 'voiceModelSource', 'voiceInlineSounds',
+  'voiceProvider', 'voiceModelSource', 'voiceUnload', 'voiceInlineSounds',
   ['svc_tts', 'features', 'chat', 'settingsItems:items.voice_provider'],
   ['svc_motion', 'features', 'create'],
   ['motionBackend', 'features', 'create'],
@@ -264,7 +263,7 @@ const OTHER_LABEL: Readonly<Record<string, string>> = {
   get agent_sessions() {
     return i18next.t('plugins:coding_sessions');
   },
-  // The voice card's services other than svc_tts, as servicesDraft's serviceName names them.
+  // The voice card's services, as servicesDraft's serviceName names them.
   get svc_tts_api() {
     return i18next.t('settingsItems:options.voice_provider.gsv_api');
   },
@@ -297,7 +296,7 @@ export const rowOf = (id: string): string => WRITTEN_BY[id] ?? id;
 /** The rows each plug-in's card on 功能 holds under 细项 (its switch is the card itself). */
 const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   light_ai: ['speakWhen', 'quiet_hours'],
-  voice: ['mute', 'voice_volume', 'soundOutput', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'gsvVariant', 'voiceModelSource', 'voiceInlineSounds', 'svc_tts_api', 'svc_tts_openai', 'svc_tts_breeze'],
+  voice: ['mute', 'voice_volume', 'soundOutput', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'voiceModelSource', 'voiceUnload', 'voiceInlineSounds', 'svc_tts_api', 'svc_tts_openai', 'svc_tts_breeze'],
   screen_awareness: ['wintext', 'web', 'typing', 'actions', 'bgshot'],
   screen_reading: ['shot'],
   computer_use: ['shot'],

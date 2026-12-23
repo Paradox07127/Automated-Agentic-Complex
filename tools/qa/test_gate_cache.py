@@ -8,10 +8,11 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
-from test_gate_runner import gate_receipt, tree, write
+from test_gate_runner import tree, write
 
 
 def stub_suite(sid, **extra):
@@ -32,6 +33,7 @@ SUITES = {
         'dep': stub_suite('dep', paths=['d/']),
         'user': stub_suite('user', paths=['u/'], requires=['dep']),
         'l': stub_suite('l', paths=['l/']),
+        'slow': dict(stub_suite('slow', paths=['l/']), run=['bash', '-c', 'echo slow >> {repo}/../ran; sleep 60']),
         't': dict(stub_suite('t', paths=['t/']),
                   run=['bash', '-c', 'echo t >> {repo}/../ran; echo "$RANDOM" > t/x.txt']),
     },
@@ -39,10 +41,11 @@ SUITES = {
         'p': {'phases': [{'lanes': [['a', 'b', 'n', 'f'], ['dep', 'user']]},
                          {'lanes': [[{'lock': 'stub', 'label': 'stub-{name}', 'suites': ['l']}]]}]},
         'inputs': {'phases': [{'lanes': [['a', 't']]}]},
+        'stopped': {'phases': [{'lanes': [[{'lock': 'stub', 'label': 'stub-{name}', 'suites': ['l', 'slow']}]]}]},
     },
 }
-STORED = {'a', 'b', 'dep', 'user'}
-ALWAYS = {'n', 'f', 'l'}
+STORED = {'a', 'b', 'dep', 'user', 'l'}
+ALWAYS = {'n', 'f'}
 
 
 class Cache(unittest.TestCase):
@@ -106,8 +109,7 @@ class Cache(unittest.TestCase):
         self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
         self.assertEqual(self.ran, ALWAYS)
         receipt = self.receipt()
-        self.assertFalse(receipt['partial'])
-        self.assertEqual(gate_receipt.validate(receipt, receipt['source']['fingerprint']), [])
+        self.assertEqual((receipt['result'], receipt['partial']), ('PASS', False))
 
     def test_a_changed_file_under_a_suites_paths_reruns_only_that_suite(self):
         self.gate()
@@ -163,6 +165,20 @@ class Cache(unittest.TestCase):
         self.assertIn('a', self.ran)
         self.gate()
         self.assertNotIn('a', self.ran)
+
+    def test_a_run_stopped_in_a_lock_block_keeps_the_suites_that_passed_there(self):
+        ran = Path(self.tmp.name, 'ran')
+        run = subprocess.Popen([sys.executable, '-I', str(self.root / 'tools/qa/gate.py'), '--checkout', str(self.root),
+                                '--logs', str(self.logs), '--profile', 'stopped'], stdout=subprocess.DEVNULL,
+                               env=dict(os.environ, AGENTD_PYTHON=sys.executable))
+        self.addCleanup(lambda: run.poll() is None and run.kill())
+        deadline = time.monotonic() + 60
+        while not ran.exists() or 'slow' not in ran.read_text(encoding='utf-8'):
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.05)
+        run.terminate()
+        self.assertEqual(run.wait(30), 143)
+        self.assertEqual(self.stored(), {'l'})
 
     def test_a_changed_suite_definition_reruns_that_suite_and_its_dependents_only(self):
         self.gate()

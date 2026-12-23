@@ -33,7 +33,7 @@ export interface RowGroup {
 }
 
 /** What a row says it waits on, the first of these it has open. */
-const WAITS = ['approval', 'review', 'question'] as const;
+const WAITS = ['approval', 'question'] as const;
 const waitKind = (p: PendingItem) => (isAsk(p) ? 'approval' : p.kind);
 
 /** An open approval or question no listed task holds (an external session's, or one whose task is not live) is a row of its own. */
@@ -93,7 +93,7 @@ export function runGroups(view: TasksView, now: number): RowGroup[] {
     .sort((a, b) => a.rank - b.rank || b.first - a.first);
   const wait = [
     ...rows.filter((r) => r.waiting).map((r) => r.row),
-    ...view.pending.flatMap((p) => (p.kind !== 'review' && !held.has(p.id) ? [itemRow(p, view)] : [])),
+    ...view.pending.flatMap((p) => (held.has(p.id) ? [] : [itemRow(p, view)])),
   ];
   const run = rows.filter((r) => !r.waiting).map((r) => r.row);
   return [
@@ -108,15 +108,15 @@ export function endedTasks(view: TasksView): Task[] {
   return view.tasks.filter((t) => t.source !== 'ext' && isEnded(view, t.id)).sort((a, b) => end(b) - end(a));
 }
 
-/** 已接受、完成、出错、已驳回、已停止… and its shape. */
+/** 完成、出错、已停止… and its shape. */
 export function endState(t: Task, view: TasksView): { text: string; shape: Shape } {
   switch (view.effective[t.id]) {
     case 'failed':
-      return { text: i18next.t(t.status === 'rejected' ? 'tasks:rows.end.rejected' : t.status === 'denied' ? 'tasks:rows.end.denied' : 'tasks:rows.end.failed'), shape: 'forbid' };
+      return { text: i18next.t(t.status === 'denied' ? 'tasks:rows.end.denied' : 'tasks:rows.end.failed'), shape: 'forbid' };
     case 'stopped':
       return { text: i18next.t(t.status === 'interrupted' ? 'tasks:rows.end.interrupted' : t.status === 'expired' ? 'tasks:rows.end.expired' : 'common:status.stopped'), shape: 'hatch' };
     default:
-      return { text: i18next.t(t.status === 'accepted' ? 'tasks:rows.end.accepted' : 'common:status.completed'), shape: 'ok' };
+      return { text: i18next.t('common:status.completed'), shape: 'ok' };
   }
 }
 

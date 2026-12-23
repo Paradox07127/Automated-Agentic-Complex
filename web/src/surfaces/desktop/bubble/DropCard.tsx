@@ -3,7 +3,6 @@ import type { DropItem } from '../../../bridge';
 import { Btn } from '../../../ui/Btn';
 import { Icon } from '../../../ui/Icon';
 import { CloseKey, PopWin } from '../../../ui/game';
-import { selectionSay } from '../cmd/input/selection';
 import type { DropAct, DropKind } from './drop';
 import { MAX_MESSAGE } from '../../../../../protocol/ui-bridge/desktop.mts';
 import { Tail, type TailSide } from './ConfirmCard';
@@ -74,7 +73,7 @@ export function DropCard({ kind, items, truncated, acts, tail, busy, waiting = f
   const label = (a: DropAct) => t(kind === 'folder' && (a === 'read' || a === 'analyze') ? FOLDER_LABEL[a] : LABEL[a]);
   const text = items[0]?.kind === 'text' ? items[0].text : null;
   // The overflow line speaks of a cut text; a drop that left files out says nothing of it.
-  const cut = text != null && (truncated || acts.some((a) => (a === 'explain' || a === 'translate') && [...selectionSay(a, text).text].length > MAX_MESSAGE));
+  const cut = text != null && (truncated || [...text].length > MAX_MESSAGE);
   return (
     <div className={confirm.confirm} data-region="" role="dialog" aria-label={t('bubble.drop.tag')}>
       <PopWin

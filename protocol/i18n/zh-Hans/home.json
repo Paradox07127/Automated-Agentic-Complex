@@ -21,7 +21,6 @@
   },
   "disc": {
     "dangerHit": "命中危险规则：{{rule}}",
-    "goReview": "前往复核",
     "goAnswer": "前往回答",
     "itemLabel": "{{kind}}：{{title}}",
     "pendingCount_other": "待处理 {{count}} 项"

@@ -1,8 +1,9 @@
-import { useEffect, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, type HTMLAttributes, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type SayRequest, type SayResult } from '../../../../bridge';
 import { failureText } from '../../../../domain/errorText';
 import i18next from '../../../../i18n';
+import type { MicState } from '../../../../shell/dictation';
 import { Btn, ErrBar, IconBtn } from '../../../../ui';
 import { PowerState, type PowerStateProps } from '../../../../ui/game';
 import { MAX_MESSAGE } from '../../../../../../protocol/ui-bridge/desktop.mts';
@@ -22,8 +23,8 @@ interface QuickInputBoxProps {
   onText: (t: string) => void;
   /** An instruction prefix: send once the user has entered a request. */
   prefix?: string;
-  /** 语音输入: recording now, and the click that starts or ends it; absent while push-to-talk is off. */
-  voice?: { live: boolean; onToggle: () => void } | undefined;
+  /** 语音输入 (useDictation); absent while push-to-talk is off. */
+  voice?: { state: MicState; keys: HTMLAttributes<HTMLElement> } | undefined;
   /** What 快速输入 opened with, under the head. */
   attachment?: ReactNode;
   /** The 「/」 list over the input, and its keys: `onKey` takes ↑ ↓ ⏎ esc while it shows and says whether it used the key. */
@@ -120,9 +121,14 @@ export function QuickInputBox(p: QuickInputBoxProps) {
             onChange={p.onText}
             onKeyDown={onKey}
             keys={
-              inRow && !p.voice?.live && !p.attach ? null : (
+              inRow && !p.voice?.state && !p.attach ? null : (
                 <>
-                  {p.voice && <IconBtn icon="mic" shape="disc" label={p.voice.live ? t('dock.talkTapDraft') : t('shared.voiceInput')} pressed={p.voice.live} onClick={p.voice.onToggle} />}
+                  {p.voice && (
+                    <span style={{ display: 'contents' }} {...p.voice.keys}>
+                      <IconBtn icon="mic" shape="disc" pressed={p.voice.state != null}
+                        label={p.voice.state ? t(p.voice.state === 'held' ? 'dock.talkHoldDraft' : 'dock.talkTapDraft') : t('shared.voiceInput')} />
+                    </span>
+                  )}
                   {onAttach && <IconBtn icon="g-window" shape="disc" label={t('quickInput.attachWindow')} pressed={p.attach} onClick={() => onAttach(!p.attach)} />}
                 </>
               )

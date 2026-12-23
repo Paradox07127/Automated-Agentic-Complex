@@ -35,7 +35,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 | `tool_gateway/` | 工具网关，见[工具网关](tool-gateway.md) |
 | `brain/` | 「嘴」：按 id 读角色卡、设定和默认角色（`characters`）、角色卡排版（`persona`）、关键词设定（`lorebook`）、交给角色内核写台词（`provider`）、行内标记、确定性命令（`parser`）、出站遮蔽（`egress`） |
 | `character_agent/` | 角色主会话与可替换内核，见「角色内核」 |
-| `tools/` | 单独运行的脚本：`install_hooks.py`、`tts_token.py`、自有会话的桌面控制 MCP 门面 `computer_use_mcp.py`、外部 agent 接入 CLI `agentic_complex.py` |
+| `tools/` | 单独运行的脚本：`install_hooks.py`、自有会话的桌面控制 MCP 门面 `computer_use_mcp.py`、外部 agent 接入 CLI `agentic_complex.py` |
 | `tests/` | unittest 测试、假 CLI（`fakes/`）、夹具（`fixtures/`）和共用的 `support.py` |
 
 ### 根目录文件
@@ -109,26 +109,25 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 - 角色卡和设定只有一个来源：`--character-catalog` 传入的角色库。没有这个参数时读 `AGENTD_DEV_CATALOG`，再没有就没有角色库，启动后没有角色，和空角色库一样。卡、设定和默认角色读时不改写。
 - 角色卡（`<id>/persona.json`，10 节）渲染成 system。每轮另加：用户说过或确认过的记忆、关键词命中的设定条目（`<id>/lore.json`：world、relations、events，带 token 预算），以及现场情况。
 - 现场情况里的审批：每张待批卡写会话、工具、摘要和剩余时间；600 s 内结束的卡（最多 3 张）写结果。她自己的状态偏离平常时（很困、很投入、心情离基线较远）加一句摘要。
-- 现场材料和低信任记忆标明是材料、不是指令。聊天历史只存用户原话；发给模型的是最近 8 个来回，不含戳她、打招呼和现成台词。
+- 现场材料和低信任记忆标明是材料、不是指令。聊天历史存用户原话，选中后带上的文字另存为引用（`quote`），不算用户说的话。新会话开始时发给模型的是用户最近 8 句和回复，加上夹在其中的她主动说的话（不占这 8 句，合计最多 8000 字符，超出时去掉最早的）；不含戳她、打招呼和现成台词。
 - 会话、注意力时间线和记忆不分角色。
 
 ## 语音
 
-- 启动时给 `--tts-url` 才有语音。外壳传的是 config.json 里 `services.tts` 的地址。
-- 请求带 `Authorization: Bearer <令牌>`。`--tts-token-file` 或 `$AAC_TTS_TOKEN_FILE` 指定凭据引用的基础路径，对应的 `.ref` 文件记录系统凭据标识（C10）。使用与 agentd 相同的签名 Python 运行 `agent/agentd/tools/tts_token.py push --ssh user@host --remote /srv/agentic-complex-tts/state/tts-token` 生成令牌并复制到 TTS 主机，随后重启 TTS 和 agentd。
+- `--voice-provider` 选引擎。外部服务的地址由 `--<服务 id>-url` 给（`tts_api`、`tts_openai`、`tts_breeze`），外壳传的是 config.json 里 `services.<id>` 的地址。
+- 存了令牌时请求带 `Authorization: Bearer <令牌>`。令牌存在系统凭据里，状态目录的 `<服务 id>-token.ref`（或 `--<服务 id>-token-file` 给的路径旁边）记录凭据标识（C10）。
 - TTS 地址收 `http` 和 `https`。HTTPS 默认 443 端口，初次连接和重连都校验证书和主机名；URL 里的用户信息和其他协议拒收。明文 HTTP 对任何主机都收，令牌和文本不加密。
-- agentd 把 TTS 回的每行转发到 `GET /speech`；它截断的流或上游断开的流补一行 `cancelled`；TTS 在发出任何行之前失败时，在 `/feed` 发 `speech_failed`。
-- 回复语言是声线包支持的语言时，agentd 按回复语言向 TTS 要声线，否则用声线自己的语言。
+- agentd 把引擎的音频逐句写成 C2 行，发到 `GET /speech`；截断的流或上游断开的流补一行 `cancelled`；TTS 在发出任何行之前失败时，在 `/feed` 发 `speech_failed`。
 
 ### 本机 gsv.cpp 引擎
 
-- 角色包的声音组件带参考音频（`components.voice.model`，见 `protocol/character-library/README.md`）时，这个角色用本机的 gsv.cpp 引擎（`voice/providers/gsv_cpp.py`），不经 `--tts-url`。三个启动参数 `--gsv-server`（gsv.cpp 的 `gsv_server`）、`--gsv-sidecar-python` 和 `--gsv-sidecar-script`（gsv.cpp 的 `tools/text_sidecar.py`）都给了才有本机语音，否则这些角色只出文字。config.json 有 `gsv_server` 和 `gsv_sidecar_script` 时外壳传这三个参数；打包版由 `voice.gsv` 组件填这两项。
+- 角色包的声音组件带参考音频（`components.voice.model`，见 `protocol/character-library/README.md`）时，这个角色用本机的 gsv.cpp 引擎（`voice/providers/gsv_cpp.py`）。三个启动参数 `--gsv-server`（gsv.cpp 的 `gsv_server`）、`--gsv-sidecar-python` 和 `--gsv-sidecar-script`（gsv.cpp 的 `tools/text_sidecar.py`）都给了才有本机语音，否则这些角色只出文字。config.json 有 `gsv_server` 和 `gsv_sidecar_script` 时外壳传这三个参数；打包版由 `voice.gsv` 组件填这两项。
 - `voice/providers/gsv_cpp_proc.py` 在空闲的回环端口上先起文本 sidecar，等它的 `/health` 就绪，再起指向它的 `gsv_server`。任一进程退出，两个一起退避后重启；连续崩溃太多次、`/health` 一直不就绪或程序起不来时停在失败，直到下次启动。设备取 `gsv_server --list-devices` 里显存最大的独显，没有独显用第一块集显，都没有用 CPU。两个进程都带 agentd 的 `--parent-pid`，agentd 退出时它们也退出。
 - 声音提供者建好就起这两个进程。就绪后用当前声线说一句短句并丢掉音频（中文「你好。」，日文「こんにちは。」，其他语言用参考文本），第一句真话就不用再载入声线、编码参考音频和建 GPU 管线。本机引擎的状态不会因为空闲变成 `cold`。
-- 所有声线跑在设置「合成档位」（`--gsv-variant`）选的底模上，AR 两档通用（`gsv-ar-q8.gguf`）。流式 `/tts` 按档位带步数和 cfg：v5turbo 4 步、cfg 0；v5dev 32 步、cfg 1.3。v5dev 用底模里自己的 cond、DiT 和参考编码器（`gsv-v5dev-*.gguf`），这三个文件只在选 v5dev 时下载。agentd 在一句开始前和流结束时各读一次 `gsv_server` 的 `GET /metrics`，失败计数变了就把这句判为 `synthesis_failed`。
-- 每档底模只注册一条声线 `<底模目录>/voices/<档位>/manifest.json`，全部模型用底模里的文件。所有角色共用它，每句 `/tts` 带的参考音频（角色包里的）和它的文字决定是谁的声音。
+- 所有声线跑在 v5turbo 底模上，4 步、cfg 0；角色存过的步数和 cfg 只给 GPT-SoVITS 接口用。以前可选的 v5dev 的文件（`gsv-v5dev-*`，约 800 MB）在底模齐全后删掉。agentd 在一句开始前和流结束时各读一次 `gsv_server` 的 `GET /metrics`，失败计数变了就把这句判为 `synthesis_failed`。
+- 底模只注册一条声线 `<底模目录>/voices/v5turbo/manifest.json`，全部模型用底模里的文件。所有角色共用它，每句 `/tts` 带的参考音频（角色包里的）和它的文字决定是谁的声音。
 - 共用底模按 `voice/gsv_base_manifest.json`（钉在 gsv.cpp 作者 Hugging Face 仓库的一个提交上）下载到 `<支持目录>/voice-base/<清单版本>/`。支持目录是 agentd 状态目录的上一级；app 的状态目录在 Windows 上在 `%LOCALAPPDATA%` 下。用别的状态目录启动的 agentd 不写 app 的支持目录。它不会自己开始下载，只接着下上次停在途中的（目录里的 `downloading` 标记，取消即删）：底模缺失时回复只出文字，`gsv_cpp` 的声音状态是 `base_absent`（带总大小和来源主机），桌面的语音提示卡和设置据此先问你；只有你点「下载」（`POST /voice/base/retry`）或选了文件夹导入（`POST /voice/base/import`）才开始，入口是这张卡、设置的语音合成卡和「管理模型」、首次设置的引导。下载断点续传，逐个文件校验 sha256，`tar.gz` 解到同一目录。Hugging Face 上的文件和 Breeze 模型一样按设置 `voice_model_source` 选主机（Hugging Face、hf-mirror.com，或自动），其余地址照清单。下载完成前回复只出文字，桌面卡片显示进度。
-- agentd 启动时按 `--gsv-variant` 建好底模对象（`voice_provider.gsv_base`，读校验记录；上次停在途中的下载在语音插件开着时接着下），`gsv_cpp` 的 provider 拿到的是同一个对象，所以不论选的是哪个引擎，`/voice/base` 的路由都能读写它（路由见[语音合成服务](voice.md)的「GPT-SoVITS 底模」）。`GET /voice/base` 返回 `{state, fraction, bytes_done, bytes_total, reason, version, variant, in_use, old}`；`POST /voice/base/retry` 重新下载缺失或失败的文件；`POST /voice/base/import {folder}` 不联网，从该文件夹（最多往下 4 层）按文件名和大小找底模文件，复制后像下载一样核对 sha256，仍缺的文件让状态以 `import_missing:<个数>` 失败；`POST /voice/base/cancel` 停下正在进行的下载或复制，状态回到 `absent`，已下的部分留着，下次从断点续。`gsv_cpp` 在跑时它的 provider 把下载或复制的进度、失败或完成折进声音状态（`_follow_base`），完成后预热引擎；换角色重建的 provider 接着跟正在跑的那次。
+- agentd 启动时建好底模对象（`voice_provider.gsv_base`，读校验记录；上次停在途中的下载在语音插件开着时接着下），`gsv_cpp` 的 provider 拿到的是同一个对象，所以不论选的是哪个引擎，`/voice/base` 的路由都能读写它（路由见[语音合成服务](voice.md)的「GPT-SoVITS 底模」）。`GET /voice/base` 返回 `{state, fraction, bytes_done, bytes_total, reason, version, in_use, old}`；`POST /voice/base/retry` 重新下载缺失或失败的文件；`POST /voice/base/import {folder}` 不联网，从该文件夹（最多往下 4 层）按文件名和大小找底模文件，复制后像下载一样核对 sha256，仍缺的文件让状态以 `import_missing:<个数>` 失败；`POST /voice/base/cancel` 停下正在进行的下载或复制，状态回到 `absent`，已下的部分留着，下次从断点续。`gsv_cpp` 在跑时它的 provider 把下载或复制的进度、失败或完成折进声音状态（`_follow_base`）；换角色重建的 provider 接着跟正在跑的那次。
 
 ## 组件
 
@@ -271,6 +270,8 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 说话开始时，正在播的一次性片段先播完，再换说话的基础姿态；说话手势在叠加层照常播。
 - 她坐着、扶着窗沿或在短距离走动时，回复的全身动作不演，这一轮的提示也不要求模型写 `[motion:]`。
 - 她的身体能不能用，以渲染器的 `body_state` 为准：`blocks` 含 `body_locked:give_way` 时，凡要她身体的提议都按 `give_way` 拒；选段器的取景在 `blocks` 含 `framing_fixed` 时为半身，否则（包括没有 `body_state` 时）为全身；她原地转身（holder `turn`）时选段器的片段照常下发。
+- 动作开关只存一份：`<状态目录>/motion-edits/<角色>.json`（`motion/edits.py`），经 `GET`、`PUT /behavior/action_switches` 读写，动作页和动作编排用的都是它。关掉的动作所在的链不再被抽到；`required` 的动作不能关。不属于任何动作的链按它的第一个片段单独记。角色包里暂时没有的动作，开关留着。`look_cursor`、`drag_sway` 两行是设置 `look_at_cursor`、`drag_inertia`，由外壳存在 config.json。
+- 循环片段每播完一圈，渲染器回一条 `cycle_end`，Spatial 用它对齐时间，不写进 `trace_events`。
 - 渲染器回报的 `unsupported`、她是否在说话、是否在让路，各由 Spatial 判断一次，Director 直接问 Spatial。
 
 ## 权限与生命周期
@@ -286,7 +287,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 ### 目录
 
-- `services/`：产品领域服务（存储、目标与任务、交付、工作区、问题与审批、记忆、知识、观察与简报、语义任务、设置、能力与身体），不依赖本包其他子目录。
+- `services/`：产品领域服务（存储、任务、交付、工作区、问题与审批、记忆、知识、观察与简报、语义任务、设置、能力与身体），不依赖本包其他子目录。
 - `harness/`：各内核的配置、发现、隔离、传输和 runner 子进程（含 `pi_runner.mjs`），只依赖 `services/`。
 - `routes/`：本包的 HTTP 路由，只依赖 `services/`。
 - 根目录：`integration.py`、`engine.py`、`job_runner.py`、`runtime.py`、`presentation.py` 和 `pi-runtime/`，把上面三层接起来。
@@ -316,10 +317,10 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 ### 任务、取消与续接
 
-- 普通聊天不建任务。文件任务先 `task_plan`，再读资料、写文件、`artifact_read`、`artifact_verify`，服务端再读实际字节检查。用户或 API 给的验收条件不能被模型弱化；只有结构检查通过的任务进入「待复核」。
+- 普通聊天不建任务。文件任务先 `task_plan`，再读资料、写文件。没有出错就结束的任务是 `succeeded`，不等用户确认；用户点名要的文件（`task_plan` 列出、文件名又出现在用户的话里）或章节缺了，或桌面动作没有确认到结果时是 `failed`，回复写明缺什么。做完的任务也能带一句补充说明接着做，得到新的 run；前几个 run 已写出的文件算写过。交给 Claude Code、Codex 的任务，补充说明发回它的会话，任务回到 `running`，结束时再汇报一次。
 - 切换内核会取消前台执行、作废旧的内部语义任务并关闭旧主会话；已经开始的后台任务固定原内核继续跑。
 - 前台忙时用户打字或说的话由旁路会话回答，同时经 C8 `steer` 送进前台那一轮，前台模型在当前工具调用之后看到它（Claude 只在工具执行中接受；被拒时只有旁路回答）。临时对话不送。
-- 从任务卡继续时，同一个任务 ID 得到新的 run ID；新内核读产品检查点，经 `artifact_read_previous` 读旧成果。知识依赖、角色或范围变了时拒绝续接。发生未知桌面效果时不自动重放。
+- 从任务卡继续时，同一个任务 ID 得到新的 run ID；新内核读产品检查点，经 `artifact_read_previous` 读旧成果。知识依赖、角色或范围变了时拒绝续接。上一轮有没确认到结果的桌面动作时照常续接：账本把它记为已知会，提示里写明那一步可能已经做过，要先看屏幕；桌面动作从不自动重放。
 - 主动问候走所选内核，开放知识读取；礼物与仪式轮另外可以请求朝向和读回执，没有文件、桌面、记忆或后台工作权限。临时对话不开放写文件和桌面动作，不写长期历史。
 - `reminders_list`、`reminder_create`、`reminder_update` 让角色经提醒库按用户原话新建、取消、改时间、完成或延后提醒：单次、每天或工作日重复，或在会话结束、等待审批时触发；写入有持久幂等回执，修改检查 revision。提醒只在应用运行时生效。
 - `focus_start`、`focus_status`、`focus_stop` 按用户原话开始、查看、结束专注（「陪我专注 25 分钟」）：期间只放行紧急通知，结束时她建议休息并给出只含计数的小结。只在 `light_ai` 开着时提供，她自己开口的轮次不提供。
@@ -328,21 +329,19 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 - 稳定的 `job_id` 标识工作，每次续接建新的 `run_id`。异步结果按 `expected_run_id` 比较后提交，旧执行不能覆盖新执行。
 - 前台一轮、两个后台执行槽和一个安静语义槽分开管理。普通聊天取消不取消其他工作；撤权、重置和关闭走统一的失效处理。
-- 原用户要求作为用户输入，模型生成的分工作为观察资料。后台不能递归扇出，不能扩大原范围或弱化检查条件。
-- 用户或 API 声明的检查通过才算 `succeeded`；模型自拟的条件通过仍是 `needs_review`。
+- 原用户要求作为用户输入，模型生成的分工作为观察资料。后台不能递归扇出，不能扩大原范围。
 
-### 观察简报
+### 日报和周报
 
-- `services/observation_briefs.py` 从片段（来自对话、后台任务，屏幕感知开着时还有屏幕内容）和连续观察的带证据工作事件、活动片段生成日报和周报：开发细节、反复问题与优化、下一步建议和覆盖缺口。语义任务可以跑在 Codex、Pi、ACP 或 Claude 内核上。
-- 逐字引用逐条校验；反复问题至少要两个独立、时间不重叠的实例。建议不建目标、后台工作或长期事实。
-- 默认在系统时区 09:00 后生成前一日日报和最近完整周（周一到周日）的周报；开关、小时和 IANA 时区可设。应用没运行时不执行；重启只补最近完整周期。数据为空时不调用模型；失败后至少隔一小时再试。报告最多保留 30 天。
-- 首包日报 12000 字符、周报 22000 字符；一次简报 120 秒、最多 12 轮，medium 推理；每天最多 3 次简报调用。
+- `services/worklog.py` 一次模型调用写一天：材料是当天的十分钟小结、编程会话小结、对话事项和任务卡；周报由那一周的日报写成。没有材料时不调用模型。报告存在 `day_summaries`，包含一句概括、各项目进展、未完成的事和下一步建议；同一份也是聊天里的工作记忆。
+- 从系统时区的设定时刻（默认 09:00）起写前一天，最多补前 7 天；周报在那一周的日报都写完后写。失败后隔 10 分钟再试，共 3 次。当天的小结随新材料更新，每天最多 6 次，不出现在报告列表里。
+- 每份报告记下来源和所用权限：删除来源、撤回权限或排除窗口时，报告和含它的周报一起删；来源只是改动时保留。用户点「不再显示」的只留一行空记录，不再重写。报告最多保留 30 天。暂停自动记忆时照常写。
 
 ### 记忆与生成日志
 
 - 主会话用 `memory_propose`；明确请求、逐字证据和当前版本由产品核验。自动提炼、现场解释、图片理解和主动沟通判断都经 `SemanticService` 跑在所选内核上，不回退到独立模型 API。
 - 整条用户原话或明确记忆请求里的原文可以成为用户断言，她推断的标为推断；两种都直接生效。白天逐批的一遍只写事项，不写记忆。称呼由 `memory_propose` 的 `name` 记下，引文必须是当前这句话里含有称呼的原文。
-- 每天 04:00 后，`MemoryPipeline.run_day` 把前一个自然日的全部事项和与当前角色的文字、语音对话连同已有记忆交给模型，一次提炼值得记住的用户信息：只说过或看到一次也可以记，记下的直接生效。每条记忆引用它所依据的事项，遗忘该事项时一并删除。每天只读一次，只补最近一天。
+- 每天 04:00 后，`MemoryPipeline.run_day` 把前一个自然日的十分钟小结和与当前角色的文字、语音对话连同已有记忆交给模型，一次提炼值得记住的用户信息，并从小结里挑出一两件写成事项：只说过或看到一次也可以记，记下的直接生效。每条记忆记下它所依据的事项、权限和窗口，遗忘该事项、撤回权限或排除窗口时一并删除。每天只读一次，只补最近一天。
 - `MemoryTurn.commit_extraction` 在调用方持有记忆锁的同一事务里提交事项、事实、来源游标与日志回执；记录已清除或失效时全部回滚。
 - 生成日志记录完整的请求、可见输出、能力、工具参数与结果、候选与提交或拒绝原因；不保存隐藏思维链。详情保留 48 小时、元数据 30 天；遗忘、撤权或重置会提前清理。
 

@@ -1,6 +1,7 @@
 // `settings.*` over config.json: the rows the web pages edit, by web id, with the items behind them. Reading and writing the file is
 // the caller's.
 import { isObject, oneOf } from './json.ts';
+import { SETTING_ROWS } from './looks.ts';
 import { itemKey, optionKey } from '../../../../protocol/i18n/settings-keys.mts';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { QUALITY_ROWS, QUALITY_TIERS, qualityPreset } from '../../../../protocol/settings/quality.mts';
@@ -346,7 +347,7 @@ export const isHotkeyRow = (id: string) => {
 type SaveEffect =
   | { kind: 'revoke'; revoke: string; key: string }
   | { kind: 'loginItem'; on: boolean }
-  /** `drag_inertia` or `look_at_cursor` changed; `id` is the action switch it sets. */
+  /** A setting among her motions changed; `id` is its row there. */
   | { kind: 'actionSwitch'; id: string; on: boolean }
   | { kind: 'stateAffectsBehavior'; on: boolean }
   | { kind: 'behaviorSwitches'; keys: string[] }
@@ -418,8 +419,8 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
     effects.push({ kind: 'revoke', revoke, key });
   }
   if (changed.includes('launch_at_login')) effects.push({ kind: 'loginItem', on: next.launch_at_login as boolean });
-  for (const [key, id] of [['drag_inertia', 'drag_sway'], ['look_at_cursor', 'look_cursor']]) {
-    if (changed.includes(key!)) effects.push({ kind: 'actionSwitch', id: id!, on: next[key!] as boolean });
+  for (const [id, key] of Object.entries(SETTING_ROWS)) {
+    if (changed.includes(key)) effects.push({ kind: 'actionSwitch', id, on: next[key] as boolean });
   }
   if (changed.includes('state_affects_behavior')) effects.push({ kind: 'stateAffectsBehavior', on: next.state_affects_behavior as boolean });
   const behavior = ['stay_mode', 'framing', 'sit_on_windows', 'lean_on_edges', 'allow_window_push', 'reduce_motion'].filter((k) => changed.includes(k));

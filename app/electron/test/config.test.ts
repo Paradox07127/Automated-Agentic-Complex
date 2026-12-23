@@ -82,7 +82,7 @@ test('a config.json damaged at the start is noticed once it loads again', async 
   assert.ok(await until(5, () => healed === 1));
 });
 
-const VOICES = ['tts', 'tts_api', 'tts_openai', 'tts_breeze'] as const;
+const VOICES = ['tts_api', 'tts_openai', 'tts_breeze'] as const;
 const record = (id: keyof typeof SERVICE_DEFAULTS, url: string) => ({ ...SERVICE_DEFAULTS[id], mode: 'url' as const, url });
 
 test('text and keys for a model or voice service never go in the clear past the local network', () => {

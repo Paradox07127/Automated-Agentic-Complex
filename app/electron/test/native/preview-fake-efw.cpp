@@ -1,10 +1,6 @@
-// A stand-in efw for the Windows preview tests (preview-addon-win.test.ts), built with
-// MSVC by them.
-//   preview-fake-efw --agentic-complex-preview-rendezvous <pipe>: opens the pipe as efw does (every 0.5 s while it is busy), says
-//     hello with the LUID of the first hardware adapter, on which it makes its D3D11 device, and prints `hello <luid>`. Each load
-//     whose output differs from the ring's makes a ring of three shared BGRA textures of that output filled with one colour
-//     (B 32, G 128, R 224, A 255) and sends it; then it sends a frame of the load's load_id, and the next frame on the next slot
-//     16 ms after each ack of the last one. Prints each op it receives as `op <name>`; exits 0 at the pipe's end.
+// A stand-in efw for preview-addon-win.test.ts, which builds it with MSVC.
+//   preview-fake-efw --share: makes a shared BGRA texture of one colour (B 32, G 128, R 224, A 255) on the first hardware adapter,
+//     prints `<luid> <handle>` and exits at stdin's end.
 //   preview-fake-efw --read <pid> <handle>: duplicates <handle> out of process <pid>, opens it as a texture on that adapter and
 //     prints its centre pixel as `<r>,<g>,<b>,<a>`.
 #define WIN32_LEAN_AND_MEAN
@@ -15,13 +11,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <string>
 #include <vector>
 
 namespace {
 
 const uint32_t kColor = 0xffe08020;  // A R G B as a little-endian BGRA pixel.
-constexpr int kSlots = 3;
 
 int Fail(const char* what, long code = 0) {
   fprintf(stderr, "preview-fake-efw: %s (0x%08lx)\n", what, static_cast<unsigned long>(code));
@@ -52,146 +46,40 @@ bool MakeDevice(ID3D11Device1** device, ID3D11DeviceContext** context, LUID* lui
   return ok;
 }
 
-HANDLE pipe = INVALID_HANDLE_VALUE;
-
-void Send(const std::string& line) {
-  const std::string text = line + "\n";
-  DWORD n = 0;
-  WriteFile(pipe, text.data(), DWORD(text.size()), &n, nullptr);
-}
-
-// The integer after `"key":` in `json`, or `fallback`.
-long long Number(const std::string& json, const char* key, long long fallback) {
-  const std::string at = std::string("\"") + key + "\":";
-  const size_t i = json.find(at);
-  return i == std::string::npos ? fallback : _strtoi64(json.c_str() + i + at.size(), nullptr, 10);
-}
-
-struct Ring {
-  int id = 0;
-  UINT width = 0, height = 0;
-  ID3D11Texture2D* textures[kSlots] = {};
-  HANDLE handles[kSlots] = {};
-  void Release() {
-    for (int k = 0; k < kSlots; k++) {
-      if (textures[k]) textures[k]->Release();
-      if (handles[k]) CloseHandle(handles[k]);
-      textures[k] = nullptr;
-      handles[k] = nullptr;
-    }
-    width = height = 0;
-  }
-};
-
-bool MakeRing(ID3D11Device1* device, ID3D11DeviceContext* context, Ring* ring, UINT width, UINT height) {
-  ring->Release();
-  ring->id++;
-  ring->width = width;
-  ring->height = height;
+int Share() {
+  ID3D11Device1* device = nullptr;
+  ID3D11DeviceContext* context = nullptr;
+  LUID luid{};
+  if (!MakeDevice(&device, &context, &luid)) return Fail("no hardware D3D11 device");
   D3D11_TEXTURE2D_DESC desc{};
-  desc.Width = width;
-  desc.Height = height;
+  desc.Width = 256;
+  desc.Height = 240;
   desc.MipLevels = 1;
   desc.ArraySize = 1;
   desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
   desc.SampleDesc.Count = 1;
   desc.Usage = D3D11_USAGE_DEFAULT;
   desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+  // Fill an ordinary texture and GPU-copy it to the shared one, as efw does.
+  const std::vector<uint32_t> pixels(size_t(desc.Width) * desc.Height, kColor);
+  const D3D11_SUBRESOURCE_DATA data{pixels.data(), desc.Width * 4, 0};
+  ID3D11Texture2D *upload = nullptr, *shared = nullptr;
+  if (FAILED(device->CreateTexture2D(&desc, &data, &upload))) return Fail("upload");
   desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_NTHANDLE;
-  // Fill an ordinary texture and GPU-copy it to the shared slots, as efw does.
-  const std::vector<uint32_t> pixels(size_t(width) * height, kColor);
-  const D3D11_SUBRESOURCE_DATA data{pixels.data(), width * 4, 0};
-  D3D11_TEXTURE2D_DESC uploadDesc = desc;
-  uploadDesc.MiscFlags = 0;
-  ID3D11Texture2D* upload = nullptr;
-  if (FAILED(device->CreateTexture2D(&uploadDesc, &data, &upload))) return false;
-  bool ok = true;
-  for (int k = 0; k < kSlots && ok; k++) {
-    IDXGIResource1* resource = nullptr;
-    ok = SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &ring->textures[k])) &&
-         SUCCEEDED(ring->textures[k]->QueryInterface(__uuidof(IDXGIResource1), reinterpret_cast<void**>(&resource))) &&
-         SUCCEEDED(resource->CreateSharedHandle(nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE, nullptr, &ring->handles[k]));
-    if (resource) resource->Release();
-    if (ok) context->CopyResource(ring->textures[k], upload);
-  }
-  upload->Release();
-  if (!ok) return false;
-  char line[256];
-  snprintf(line, sizeof line, "{\"event\":\"ring\",\"ring\":%d,\"width\":%u,\"height\":%u,\"slots\":[%llu,%llu,%llu]}", ring->id, width, height,
-           static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(ring->handles[0])),
-           static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(ring->handles[1])),
-           static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(ring->handles[2])));
-  Send(line);
-  return true;
-}
-
-// Sends frame `sequence` on its slot once the device has done its work, as efw waits for its copy.
-void SendFrame(ID3D11Device1* device, ID3D11DeviceContext* context, const Ring& ring, long long sequence, long long load) {
+  IDXGIResource1* resource = nullptr;
+  HANDLE handle = nullptr;
+  if (FAILED(device->CreateTexture2D(&desc, nullptr, &shared)) || FAILED(shared->QueryInterface(__uuidof(IDXGIResource1), reinterpret_cast<void**>(&resource))) ||
+      FAILED(resource->CreateSharedHandle(nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE, nullptr, &handle))) return Fail("shared");
+  context->CopyResource(shared, upload);
   D3D11_QUERY_DESC q{D3D11_QUERY_EVENT, 0};
   ID3D11Query* query = nullptr;
-  if (SUCCEEDED(device->CreateQuery(&q, &query))) {
-    context->End(query);
-    while (context->GetData(query, nullptr, 0, 0) == S_FALSE) Sleep(1);
-    query->Release();
-  }
-  char line[256];
-  snprintf(line, sizeof line, "{\"event\":\"frame\",\"sequence\":%lld,\"ring\":%d,\"slot\":%lld,\"load_id\":%lld}", sequence, ring.id,
-           (sequence - 1) % kSlots, load);
-  Send(line);
-}
-
-int Serve(const wchar_t* name) {
-  ID3D11Device1* device = nullptr;
-  ID3D11DeviceContext* context = nullptr;
-  LUID luid{};
-  if (!MakeDevice(&device, &context, &luid)) return Fail("no hardware D3D11 device");
-  for (int tries = 0; pipe == INVALID_HANDLE_VALUE; tries++) {
-    pipe = CreateFileW(name, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (pipe == INVALID_HANDLE_VALUE && (GetLastError() != ERROR_PIPE_BUSY || tries == 60)) return Fail("pipe", long(GetLastError()));
-    if (pipe == INVALID_HANDLE_VALUE) Sleep(500);
-  }
-  char hello[96];
-  snprintf(hello, sizeof hello, "%08lx:%08lx", static_cast<unsigned long>(static_cast<uint32_t>(luid.HighPart)),
-           static_cast<unsigned long>(luid.LowPart));
-  Send(std::string("{\"event\":\"hello\",\"luid\":\"") + hello + "\"}");
-  printf("hello %s\n", hello);
+  if (FAILED(device->CreateQuery(&q, &query))) return Fail("query");
+  context->End(query);
+  while (context->GetData(query, nullptr, 0, 0) == S_FALSE) Sleep(1);
+  printf("%08lx:%08lx %llu\n", static_cast<unsigned long>(static_cast<uint32_t>(luid.HighPart)), static_cast<unsigned long>(luid.LowPart),
+         static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(handle)));
   fflush(stdout);
-  Ring ring;
-  long long load = 0, sequence = 0;
-  std::string pending;
-  char buffer[65536];
-  for (;;) {
-    DWORD n = 0;
-    if (!ReadFile(pipe, buffer, sizeof buffer, &n, nullptr) || n == 0) break;
-    pending.append(buffer, n);
-    for (size_t end; (end = pending.find('\n')) != std::string::npos; pending.erase(0, end + 1)) {
-      const std::string line = pending.substr(0, end);
-      const size_t op = line.find("\"op\":\"");
-      const size_t event = line.find("\"event\":\"");
-      const size_t at = op != std::string::npos ? op + 6 : event != std::string::npos ? event + 9 : std::string::npos;
-      const std::string what = at == std::string::npos ? "?" : line.substr(at, line.find('"', at) - at);
-      printf("op %s\n", what.c_str());
-      fflush(stdout);
-      if (what == "load") {
-        load = Number(line, "load_id", 0);
-        const size_t output = line.find("\"output\":[");
-        UINT width = 480, height = 576;
-        if (output != std::string::npos) {
-          char* next = nullptr;
-          width = UINT(strtoul(line.c_str() + output + 10, &next, 10));
-          height = UINT(strtoul(next + 1, nullptr, 10));
-        }
-        if ((width != ring.width || height != ring.height) && !MakeRing(device, context, &ring, width, height)) return Fail("ring");
-        SendFrame(device, context, ring, ++sequence, load);
-      } else if (what == "ack" && ring.width != 0 && Number(line, "sequence", -1) == sequence) {
-        Sleep(16);
-        SendFrame(device, context, ring, ++sequence, load);
-      } else if (what == "disconnected") {
-        ring.Release();
-      }
-    }
-  }
-  ring.Release();
+  getchar();
   return 0;
 }
 
@@ -228,9 +116,9 @@ int Read(DWORD pid, HANDLE source) {
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
-  if (argc == 3 && wcscmp(argv[1], L"--agentic-complex-preview-rendezvous") == 0) return Serve(argv[2]);
+  if (argc == 2 && wcscmp(argv[1], L"--share") == 0) return Share();
   if (argc == 4 && wcscmp(argv[1], L"--read") == 0) {
     return Read(DWORD(wcstoul(argv[2], nullptr, 10)), reinterpret_cast<HANDLE>(static_cast<uintptr_t>(_wcstoui64(argv[3], nullptr, 10))));
   }
-  return Fail("usage: --agentic-complex-preview-rendezvous <pipe> | --read <pid> <handle>");
+  return Fail("usage: --share | --read <pid> <handle>");
 }

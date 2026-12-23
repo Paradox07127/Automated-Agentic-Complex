@@ -123,7 +123,7 @@ related: voice, reply-language, other-kernels, model-offline
 | [每日费用上限](app:settings/kernel/capUsd) | 到了以后，她自己发起的后台调用停下；**你和她聊天不会被拦** | 不限 |
 | [每日 Token 上限](app:settings/kernel/capTokens) | 同上，按 Token 算 | 不限 |
 | [允许她联网](app:settings/kernel/webAccess) | 她能不能搜索和读网页 | 仅搜索 |
-| [允许角色通过提问卡向用户提问](app:settings/kernel/k_ask) | 缺少关键信息时，她先出一张卡片问你。关掉后，正等你回答的后台任务会取消 | 开 |
+| [允许角色通过提问卡向用户提问](app:settings/kernel/k_ask) | 缺少关键信息时，她先出一张卡片问你。关掉前已经问出的问题仍可回答 | 开 |
 | [她回复用的语言](app:settings/general/replyLang) | 见[回复语言](reply-language.md) | 跟随对话 |
 | [免打扰时段](app:features/quiet_hours) | 时段内自动打开免打扰 | 关 |
 
@@ -182,7 +182,7 @@ OLLAMA_CONTEXT_LENGTH=64000 ollama serve
 
 Ollama 按显存决定默认能读多长：显存不到 24 GB 时只有 4k，24–48 GB 时 32k，48 GB 及以上 256k。她的人设和工具说明至少要 16384 才放得下，所以 8 GB 显存的电脑一定要手动调。放不下时 Ollama 不报错，会直接丢掉开头，她就会像没有设定一样说话。上面的命令把它设成 64000；用 Ollama 应用的话，在它自己的设置里把上下文长度（Context length）调大。装不下这么长的内容时，调小一些（不要低于 16384），或换小一号的模型。
 
-然后在[设置 › AI 引擎](app:settings/kernel)的「模型 › 更多」里，把「上下文长度」改成同一个数。这里只是告诉应用服务能读多长，不会替你改 Ollama。她的回答总是说到一半断掉时，在同一处调大[最大输出](app:settings/kernel/maxOut)。
+然后在[设置 › AI 引擎](app:settings/kernel)的「模型 › 更多」里，把「上下文长度」改成同一个数。这里只是告诉应用服务能读多长，不会替你改 Ollama。
 
 先确认服务开着、模型也在：
 

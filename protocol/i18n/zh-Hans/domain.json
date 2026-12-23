@@ -38,7 +38,6 @@
       "output_truncated": "回复长度超出模型输出上限已被截断，请分段生成或更换输出上限更高的模型",
       "version_conflict": "该记录已更新，请刷新后重试",
       "job_not_resumable": "该任务当前状态不支持继续，请刷新状态后重试",
-      "goal_not_active": "关联目标已暂停或结束，请先恢复目标",
       "busy": "{{ta}}正在执行中，请先停止当前轮次",
       "character_busy": "{{ta}}正在执行中，请先停止当前轮次",
       "task_still_running": "{{ta}}正在执行中，请先停止当前轮次",
@@ -47,10 +46,8 @@
       "no_history": "尚未开启对话记录，无法读取或管理历史；可在「设置 › 隐私与数据」中开启",
       "no_memory": "记忆功能未开启，请在「功能」中开启 AI 对话后重试",
       "voice_model_missing": "请填写模型名称：语音服务需要它才能发声",
-      "invalid_goal": "目标标题或描述为空或超出长度限制，请修改后重试",
       "invalid_job": "任务标题为空或超出长度限制，请修改后重试",
       "background_queue_full": "后台任务队列已满，请等待部分任务结束后再试",
-      "unknown_goal": "该记录已不存在，请刷新后查看",
       "unknown_job": "该记录已不存在，请刷新后查看",
       "unknown_task": "该记录已不存在，请刷新后查看",
       "unknown_run": "该运行记录已不存在，请刷新后查看",
@@ -92,7 +89,6 @@
       "invalid_runtime_settings": "设置参数无效",
       "provider_not_supported_by_harness": "当前 AI 引擎不支持所选服务提供方",
       "invalid_base_url": "API 地址须以 https:// 开头（本机地址可使用 http://）",
-      "invalid_output_budget": "最大输出长度须在 128–32768 之间",
       "invalid_pattern": "窗口标题匹配规则不是有效的正则表达式",
       "invalid_payload": "请求内容无效",
       "model_access_denied": "无权访问所选模型",
@@ -205,13 +201,10 @@
   "state": {
     "queued": "排队中",
     "runningTool": "工具执行中",
-    "verifying": "验证中",
     "current": "当前",
     "approved": "已批准",
-    "returned": "已返回",
     "denied": "已拒绝",
     "expired": "已过期",
-    "needsReview": "待复核",
     "produced": "已产出",
     "presented": "已送达",
     "viewed": "已查看",
@@ -221,7 +214,6 @@
     "ok": "成功",
     "broken": "断开",
     "interrupted": "已中断",
-    "rejected": "已驳回",
     "notStarted": "未开始",
     "notReached": "未到达",
     "unreachable": "不可达",
@@ -250,7 +242,6 @@
       "noReference": "当前角色缺少参考音频。用 Breeze 可在角色页「语音 › 声线」中上传，GPT-SoVITS 只用角色包自带的",
       "languageUnsupported": "Breeze 暂不支持当前语言，可在「功能 › 语音」切换为 GPT-SoVITS",
       "pluginOff": "语音已关闭",
-      "syncNoAddress": "口型同步接口未填写地址",
       "gsvEngineMissing": "GPT-SoVITS 引擎未安装或文件不完整",
       "breezeEngineMissing": "Breeze 语音引擎未安装或文件不完整",
       "breezeModelAbsent": "尚未安装 Breeze 语音模型，请在「功能 › 语音」中下载或导入",
@@ -267,8 +258,7 @@
       "breeze": "Breeze",
       "breezeService": "Breeze 服务",
       "gsv": "GPT-SoVITS 接口",
-      "openai": "OpenAI 兼容接口",
-      "sync": "口型同步接口"
+      "openai": "OpenAI 兼容接口"
     },
     "baseAbsent": "底模未下载",
     "baseDownloading": "底模下载中",
@@ -351,6 +341,7 @@
     "viewUsage": "查看用量",
     "changeModel": "换个模型",
     "testConnection": "去测试连接",
+    "reconnecting": "网络断了，正在重连。连上后会接着回答，不用重发。",
     "empty": "这次没有回答：模型这次没有返回任何内容。请再发一次；反复出现时，在「设置 › AI 引擎」换个模型。"
   },
   "conversation": {
@@ -406,7 +397,6 @@
     }
   },
   "pending": {
-    "operatorApproval": "角色 │ 请求批准",
-    "agentTool": "智能体工具"
+    "operatorApproval": "角色 │ 请求批准"
   }
 }

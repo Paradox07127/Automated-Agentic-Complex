@@ -83,7 +83,7 @@ To ask while she looks, press {key:hk_quick}, turn on “Attach Current Window�
 This switch covers every time you ask her to look: the hotkeys, asking her in chat to look at a window, and having her [control the computer](../tasks/computer-use.md). When it is off, she reads only text and buttons. Screenshots she takes by herself in the background are a separate switch, in [Screen Awareness](screen-awareness.md).
 
 > [!WARNING]
-> Turning off “Attach Screenshots” asks you first. Once you confirm, the activity summaries and memories made from screenshots are deleted, and all screen observation records and every daily and weekly report already written are deleted too. This cannot be undone.
+> Turning off “Attach Screenshots” asks you first. Once you confirm, the activity summaries and memories made from screenshots are deleted, and all screen observation records and the daily and weekly reports that used them are deleted too. This cannot be undone.
 
 A screenshot holds one window, not the whole screen. Read My Screen takes at most 200 screenshots in 24 hours. With Screen Awareness on the limit is 1500, counted together with its background screenshots. When text can be read, no screenshot is taken and nothing is counted. Screenshots for looking at a window in chat and for controlling the computer do not count.
 

@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { WEIGHT_NORMAL } from '../../../../../protocol/ui-bridge/motion.mts';
-import { getBridge, type ChainEdit, type MotionOverrides } from '../../../bridge';
+import { getBridge, type AvatarAction, type ChainEdit, type MotionOverrides } from '../../../bridge';
+import { get } from '../../../bridge/agentd';
+import type { BehaviorActionSwitchesResponse } from '../../../bridge/agentd-routes.generated';
 import { motionGroups, type MotionGroups } from '../../../bridge/motionGroups';
 import { EdgeDeco } from '../../../shell/EdgeDeco';
 import type { ConfirmSpec, Toast } from '../../../shell/feedback';
@@ -24,6 +26,7 @@ import { chainJoints, type Junction } from './joints';
 import { danceChain, libraryItems, type LibraryItem } from './library';
 import { candidates, packEntries, poolsOf, type Pool } from './pools';
 import { useGraphEdit, withValue } from './useGraphEdit';
+import { useMotions } from '../useMotions';
 import styles from './MotionGraph.module.css';
 
 interface MotionGraphProps {
@@ -37,6 +40,7 @@ interface MotionGraphProps {
 
 const KEPT = { staleTime: Infinity, refetchOnWindowFocus: 'always' } as const;
 const NO_POSITIONS: Record<string, CanvasPoint> = {};
+const NO_ACTIONS: AvatarAction[] = [];
 const HOME_VIEW: CanvasView = { x: 12, y: 0, zoom: 1 };
 
 export function MotionGraph(p: MotionGraphProps) {
@@ -50,6 +54,8 @@ function Reader(p: MotionGraphProps) {
   const graph = useQuery({ queryKey: ['character', 'motion-graph', id], queryFn: () => readGraph(id), enabled: id !== '', ...KEPT });
   const ov = useQuery({ queryKey: ['character', 'motion-overrides', id], queryFn: () => getBridge().avatar.motionOverrides.get(id), enabled: id !== '', ...KEPT });
   const groups = useQuery({ queryKey: ['character', 'motion-groups', id], queryFn: () => motionGroups(id), enabled: id !== '', ...KEPT });
+  const actions = useQuery({ queryKey: ['character', 'motions', id], queryFn: () => getBridge().avatar.actions(), enabled: id !== '' });
+  const switches = useQuery({ queryKey: ['character', 'motions', id, 'switches'], queryFn: () => get<BehaviorActionSwitchesResponse>(`/behavior/action_switches?character_id=${id}`), enabled: id !== '' });
   const back = <RoundKey kind="back" label={t('graph.back')} onClick={() => go({ pane: 'motion' })} />;
   const graphFailed = graph.isError && <ErrBar message={t('settings.readGraphFailed', { reason: failure(graph.error).text })} onRetry={() => void graph.refetch()} />;
   const ovFailed = ov.isError && <ErrBar message={t('settings.readOverridesFailed', { reason: shellReason(ov.error) })} onRetry={() => void ov.refetch()} />;
@@ -58,7 +64,7 @@ function Reader(p: MotionGraphProps) {
   else if (graph.data === null) body = <p className={styles.hint}>{t('settings.noGraph')}</p>;
   // A failed read again keeps the editor; the error shows over the inspector.
   else if (graph.data && ov.data) {
-    return <Editor {...p} g={graph.data} reread={async () => (await graph.refetch()).data} stored={ov.data} mg={groups.data} readError={<>{graphFailed}{ovFailed}</>} groupsError={groups.isError ? groups.error : null} onRetryGroups={() => void groups.refetch()} />;
+    return <Editor {...p} g={graph.data} reread={async () => (await graph.refetch()).data} stored={ov.data} actions={actions.data ?? NO_ACTIONS} table={switches.data} mg={groups.data} readError={<>{graphFailed}{ovFailed}</>} groupsError={groups.isError ? groups.error : null} onRetryGroups={() => void groups.refetch()} />;
   } else body = graphFailed || ovFailed || <Skel rows={6} label={t('settings.loading')} />;
   return (
     <section className={styles.root} aria-label={t('graph.title')} data-motion-graph="" data-theme="dark">
@@ -73,16 +79,29 @@ interface EditorProps extends MotionGraphProps {
   g: Graph;
   reread: () => Promise<Graph | null | undefined>;
   stored: MotionOverrides;
+  actions: AvatarAction[];
+  /** agentd's switches; undefined until read. */
+  table: BehaviorActionSwitchesResponse | undefined;
   mg: MotionGroups | undefined;
   readError: ReactNode;
   groupsError: unknown;
   onRetryGroups: () => void;
 }
 
-function Editor({ character: id, name, switching, offline, toast, ask, g, reread, stored, mg, readError, groupsError, onRetryGroups }: EditorProps) {
+function Editor({ character: id, name, switching, offline, toast, ask, g, reread, stored, actions, table, mg, readError, groupsError, onRetryGroups }: EditorProps) {
   const { t } = useTranslation(['motions', 'common']);
   const qc = useQueryClient();
-  const ix = useMemo(() => indexGraph(g), [g]);
+  const ix = useMemo(() => indexGraph(g, new Map(actions.map((a) => [a.id, a.label]))), [g, actions]);
+  const actionOf = useMemo(() => {
+    const by = new Map(actions.flatMap((a) => (a.missing ? [] : (a.clips ?? []).map((c) => [c, a] as const))));
+    const held = new Set(Object.values(table?.clips ?? {}).flat());
+    return (chain: string): AvatarAction | undefined => {
+      if (by.has(chain) || !table || held.has(chain)) return by.get(chain);
+      const base = ix.clips.get(chain)?.uses.some((u) => u.type === 'base' || u.type === 'bridge' || u.type === 'binding');
+      return { id: chain, label: clipName(ix, chain), enabled: table.switches[chain] ?? true, ...(base && { requiredReason: 'base' }) };
+    };
+  }, [actions, table, ix]);
+  const switches = useMotions({ character: id, actions, toast });
   const pools = useMemo(() => poolsOf(g, mg), [g, mg]);
   const views = useMemo(() => viewsOf(g, ix, pools), [g, ix, pools]);
   const firstView = pools.find((x) => x.kind === 'tier')?.group ?? views[0]?.id ?? '';
@@ -95,17 +114,9 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
   const [dropped, setDropped] = useState<ReadonlySet<string>>(() => new Set());
   const [noPlay, setNoPlay] = useState(false);
   const cvRef = useRef<HTMLDivElement>(null);
-  // The set as it is saved next: of the chains, those still in the pack that are off.
-  const kept = useMemo(
-    () => ({
-      ...stored,
-      chains: Object.fromEntries(Object.entries(stored.chains).filter(([k, v]) => !v && g.chains[k])),
-    }),
-    [stored, g],
-  );
   const save = useGraphEdit({
     character: id,
-    over: kept,
+    over: stored,
     g,
     toast,
     onOver: (o) => qc.setQueryData(['character', 'motion-overrides', id], o),
@@ -119,7 +130,10 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
   const nameOf = (c: string) => clipName(ix, c);
   const groupTitle = (x: string) => groupName(g, x);
   const entriesOf = (pool: Pool) => over.pools[pool.key] ?? packEntries(pool);
-  const on = (chain: string) => over.chains[chain] ?? true;
+  const chainOn = (chain: string) => {
+    const a = actionOf(chain);
+    return a == null || switches.value(a);
+  };
   const lock = offline ? t('shared.processNotRunning') : switching ? t('shared.switching') : null;
 
   const layoutFor = (v: string) => layoutView(g, ix, pools, v, entriesOf);
@@ -135,11 +149,11 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
         : null
     : (pickedWire?.chain ?? null);
 
-  const text = { g, ix, nameOf, groupTitle, chainOn: on };
+  const text = { g, ix, nameOf, groupTitle, chainOn };
   const drawn = useMemo(() => {
     const c = canvasOf(laid, text, chainOfSel);
     return { ...c, nodes: c.nodes.map((n) => ({ ...n, ...placed[n.id] })) };
-  }, [laid, placed, chainOfSel, over.chains]);
+  }, [laid, placed, chainOfSel, actionOf, switches.value]);
   const { problems, fine } = useMemo(() => {
     const joints = Object.keys(g.chains).flatMap((chain) => (danceChain(ix, chain) ? [] : chainJoints(g, ix, chain).junctions.map((j) => ({ chain, j }))));
     const faulty = joints.filter((x) => x.j.fault);
@@ -262,7 +276,9 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
     nameOf,
     groupTitle,
     entriesOf,
-    chainOn: on,
+    actionOf,
+    isOn: switches.value,
+    onSwitch: switches.apply,
     change: save.change,
     edit,
     toast,

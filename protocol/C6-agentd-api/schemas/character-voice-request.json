@@ -4,19 +4,6 @@
     "tuning": {
       "type": "object",
       "properties": {
-        "profile": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "postprocess": {
-          "enum": [
-            "fix",
-            "none",
-            null
-          ]
-        },
         "reference_id": {
           "type": [
             "string",
@@ -55,8 +42,6 @@
         }
       },
       "required": [
-        "profile",
-        "postprocess",
         "reference_id",
         "temperature",
         "top_k",
@@ -133,8 +118,6 @@
   "examples": [
     {
       "tuning": {
-        "profile": "turbo",
-        "postprocess": "fix",
         "reference_id": "ref-2",
         "temperature": 0.7,
         "top_k": 30,

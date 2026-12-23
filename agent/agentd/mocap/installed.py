@@ -3,10 +3,10 @@ from contextlib import contextmanager
 import os
 from pathlib import Path
 import re
-import threading
+import shutil
 import time
 
-from infra.platform import COMPONENT_PLATFORM, child_environment, plain_path
+from infra.platform import COMPONENT_PLATFORM, child_environment, make_private_dir, plain_path
 from voice.providers.local_proc import (FAILED, HOST, READY, STOPPED, Supervisor, _cause, _Ended, _output, _Stopped,
                                         health)
 
@@ -28,36 +28,22 @@ class Server(Supervisor):
     IDLE_S = 300.0
 
     def __init__(self, root, payload, script=None):
-        super().__init__(Path(root), Status(STOPPED, None, None, None, None, None))
+        super().__init__(Path(root), Status(STOPPED, None, None, None, None, None), lambda: self.IDLE_S)
         self.payload = payload
         self.script = script or server_script()
-        self._use = threading.Lock()  # held through a start and an idle stop, which a start would otherwise miss
-        self._users = 0
-        self._idle = None
 
     @contextmanager
     def running(self):
         """The service's URL while the block runs, None when it did not start."""
-        with self._use:
-            self._users += 1
-            if self._idle is not None:
-                self._idle.cancel()
-            self.start()
+        self.stream(1)
         try:
-            status = self.wait_for(lambda s: s.state in (READY, FAILED, STOPPED), self.READY_S)
+            status, deadline = None, time.monotonic() + self.READY_S
+            while status is None and not self._held() and time.monotonic() < deadline:
+                self.start()  # each time: one while an idle stop ends does nothing
+                status = self.wait_for(lambda s: s.state in (READY, FAILED), 0.25)
             yield status.url if status is not None else None
         finally:
-            with self._use:
-                self._users -= 1
-                if self._users == 0:
-                    self._idle = threading.Timer(self.IDLE_S, self._stop_idle)
-                    self._idle.daemon = True
-                    self._idle.start()
-
-    def _stop_idle(self):
-        with self._use:
-            if self._users == 0:
-                self.stop()
+            self.stream(-1)
 
     def _held(self):
         return self._closed or self.payload() is None
@@ -76,6 +62,8 @@ class Server(Supervisor):
         payload = self.payload()
         if payload is None:
             raise _Ended("not_installed", final=True)
+        shutil.rmtree(self.root / "tmp", ignore_errors=True)  # the videos of a run that was killed
+        make_private_dir(self.root / "tmp")
         proc = procs["server"] = self._spawn("server", *self._command(payload))
         self._set(server_pid=proc.pid)
         # The address its own output names: a port taken by another program before the service bound it is never asked.

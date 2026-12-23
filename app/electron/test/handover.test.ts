@@ -55,7 +55,7 @@ function importContext() {
   const dir = mkdtempSync(join(tmpdir(), 'handover-'));
   writeFileSync(join(dir, 'config.json'), '{}');
   const ctx = {
-    surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null, store: null,
+    surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir }, agentd: null, store: null,
     diag: null, avatar: null, switcher: null,
     supervisor: supervisor(),
     library: { catalog: join(dir, 'library', 'current.json'), launched: 'si', hookCommand: '',

@@ -141,6 +141,8 @@ enum Mic {
 
     private static let lock = NSLock()
     private static var current: Recording?
+    /// The session that records nothing now; mic.pause may come before its mic.start reserves it.
+    private static var paused: String?
     /// mic.level, mic.silence and mic.lost in their order.
     private static let writer = DispatchQueue(label: "ac-helper.mic.level")
     private static let reconfigureQueue = DispatchQueue(label: "ac-helper.mic.reconfigure")
@@ -189,6 +191,7 @@ enum Mic {
         /// Each input buffer's RMS for mic.level and `watch`, and the buffer for the analyzer; runs on the audio thread.
         /// The level waits for stdout on `writer`; mic.silence goes out after the levels before it.
         func process(_ buffer: AVAudioPCMBuffer, for recording: Recording) {
+            guard !isPaused(recording) else { return restart() }
             let count = Int(buffer.frameLength), sampleRate = buffer.format.sampleRate
             let isLive = live(recording)
             let now = ProcessInfo.processInfo.systemUptime
@@ -313,6 +316,16 @@ enum Mic {
     }
 
     static func isCurrent(_ recording: Recording) -> Bool { lock.withLock { current === recording } }
+
+    private static func isPaused(_ recording: Recording) -> Bool { lock.withLock { paused == recording.id } }
+
+    static func pause(_ params: [String: Any]) -> Outcome {
+        let id = params["session"] as! String, on = flag(params, "on")
+        lock.withLock {
+            if on { paused = id } else if paused == id { paused = nil }
+        }
+        return .success(["paused": on])
+    }
 
     static func answered(_ params: [String: Any]) {
         let lost = lock.withLock { () -> Recording? in
@@ -601,6 +614,7 @@ enum Mic {
         let taken = lock.withLock { () -> Bool in
             guard current === recording, recording.isRunning else { return false }
             current = nil
+            if paused == id { paused = nil }
             return true
         }
         guard taken else { throw notRecording }

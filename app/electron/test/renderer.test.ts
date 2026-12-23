@@ -279,7 +279,7 @@ test('the page plays and stops an action, stops her speech and hides her over th
   await link.start();
   link.rendererStarted();
   const avatar = new FakeAvatar(link, { replies: true });
-  const ctx = { surface: 'main', routes, config: { path: '', supportDir: null, devResources: null }, supervisor: null, avatar: link,
+  const ctx = { surface: 'main', routes, config: { path: '', supportDir: null }, supervisor: null, avatar: link,
     setAvatarHidden: (hidden: boolean) => { link.setVisible(!hidden); }, library: null } as unknown as OpsContext;
   const ops = new Map(Object.entries(avatarOps(ctx))), page = new PageSession(() => {});
   const call = async (op: string, ...args: unknown[]) => {

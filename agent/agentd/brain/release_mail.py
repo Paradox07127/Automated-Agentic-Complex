@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import threading
 import time
-from urllib.request import Request, urlopen
+from urllib.request import Request, build_opener
 
 from fsutil import atomic_write_json, read_json
 from infra.localtime import wall
@@ -98,7 +98,8 @@ def _with_read(read, ids):
 
 def http_fetch(url, max_bytes, timeout):
     req = Request(url, headers={"User-Agent": "AgenticComplex-CodexSync/1.0", "Accept": "application/json"})
-    with urlopen(req, timeout=timeout) as resp:
+    # urlopen keeps the proxies of its first call.
+    with build_opener().open(req, timeout=timeout) as resp:
         body = resp.read(max_bytes + 1)
     if len(body) > max_bytes:
         raise ValueError("response_too_large")

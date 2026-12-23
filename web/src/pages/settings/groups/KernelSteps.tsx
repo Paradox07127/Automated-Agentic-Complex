@@ -40,7 +40,7 @@ export interface StepStop {
 
 /** Rows a fix may name, by the step they belong to; any other row is the kernel's own. */
 const ACCOUNT_ROWS: ReadonlySet<string> = new Set(['svc', 'apiBase', 'apikey', 'acct', 'kernelLogin', 'provider', 'chatgpt']);
-const MODEL_ROWS: ReadonlySet<string> = new Set(['chatModel', 'think', 'mtest', 'ctxWindow', 'maxOut', 'images', 'reasoning', 'mainModel', 'mainEffort', 'background']);
+const MODEL_ROWS: ReadonlySet<string> = new Set(['chatModel', 'think', 'mtest', 'ctxWindow', 'images', 'reasoning', 'mainModel', 'mainEffort', 'background']);
 const WHO_ROWS: ReadonlySet<string> = new Set(['kcur', 'kernel', 'acpAgent']);
 /** Readiness codes with no fix row that are about the account's credentials or sign-in. */
 const ACCOUNT_CODES: ReadonlySet<string> = new Set(['native_login_required', 'credentials_rejected', 'subscription_sharing_usage_limit_exceeded', 'subscription_sharing_usage_unavailable',

@@ -13,7 +13,6 @@ export interface WireBackendConfig {
   /** Absent for `compatible`, whose address is the shell's `services.llm`. */
   base_url?: string;
   has_key: boolean;
-  max_output_tokens: number;
   reasoning_effort?: '' | ThinkingLevel;
   /** `compatible` only: the model Pi registers for it. */
   supports_images?: boolean;

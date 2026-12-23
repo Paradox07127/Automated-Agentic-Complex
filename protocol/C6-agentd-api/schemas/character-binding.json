@@ -196,7 +196,7 @@
       "character_id": "aster",
       "revision": 0,
       "voice": {
-        "provider": "gsv_remote",
+        "provider": "gsv_cpp",
         "voice_id": "voice_a",
         "language": "zh",
         "source": "package",

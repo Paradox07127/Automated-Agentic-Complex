@@ -175,18 +175,19 @@ class StackViewTest(unittest.TestCase):
         self.assertEqual(self.view.view()["notes"], ["d-noted-b"])  # the shell withdraws a notification once it leaves notes
         self.assertNotIn("被清的", self.shown())
 
-    def test_a_finished_task_follows_the_done_row_and_a_failed_one_the_error_row_and_an_old_one_stays_quiet(self):
+    def test_a_finished_task_follows_the_done_row_and_a_failed_one_the_error_row_and_an_old_one_is_no_news(self):
         self.settings["system"] = True
         old, done, failed = produced("0", at=900.0), produced("1"), produced("2")
         old["state"], done["state"], failed["state"] = "succeeded", "succeeded", "failed"
         self.sources.rows["tasks"] = [old, done, failed, {**produced("3", at=900.0), "state": "failed"}]
         self.view.refresh()
-        for modes, shown in (({"done": "sound", "error": "silent"}, {"r-0": "card", "r-1": "sound", "d-2": "silent"}),
-                             ({"done": "silent", "error": "sound"}, {"r-0": "card", "r-1": "card", "d-2": "sound"})):
+        for modes, shown in (({"done": "sound", "error": "silent"}, {"d-1": "sound", "d-2": "silent"}),
+                             ({"done": "silent", "error": "sound"}, {"d-1": "silent", "d-2": "sound"})):
             self.settings["modes"].update(modes)
             self.assertEqual({k: c["presentation"]["mode"] for k, c in self.cards().items()}, shown)
-        self.assertEqual({k: c["presentation"].get("note") for k, c in self.cards().items()}, {"r-0": None, "r-1": None, "d-2": {
-            "kind": "error", "text": "周报", "session_id": None, "trace_id": None, "commitment_id": None, "task_id": "job:j1"}})
+        self.assertEqual({k: c["presentation"].get("note") for k, c in self.cards().items()}, {f"d-{n}": {
+            "kind": kind, "text": "周报", "session_id": None, "trace_id": None, "commitment_id": None, "task_id": "job:j1"}
+            for n, kind in ((1, "done"), (2, "error"))})
         self.assertTrue(self.view.presented("d-2", True))
         self.view.refresh()
         self.assertNotIn("d-2", self.cards())

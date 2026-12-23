@@ -12,6 +12,7 @@ from observation.privacy import saved_value
 from observation.summary import Summarizer
 from personal.commitments import awaited
 from traces.trace_store import new_trace_id
+from voice.providers.base import ENGINE_INFO
 from voice.speech import TEXT_LANGUAGES
 
 LOG = logging.getLogger(__name__)
@@ -19,7 +20,7 @@ LOG = logging.getLogger(__name__)
 FAILURES = LoopFailures(LOG)
 ANNOUNCE_TTL = 15.0  # seconds an announcement waits in its slot for speech to end
 COUNTED = ("said",)
-TERMINAL = frozenset({"dispatch_done", "dispatch_returned", "dispatch_review", "dispatch_failed", "dispatch_closed",
+TERMINAL = frozenset({"dispatch_done", "dispatch_failed", "dispatch_closed",
                       "session_failed", "task_expired", "task_interrupted", "reminder_set", "reminder_due",
                       "reminder_missed"})
 PURGE_EVERY = 3600.0  # seconds between looks for run details past their keep time
@@ -50,9 +51,19 @@ class AnnounceMixin:
         agent = self.character_agent
         return None if agent is None else agent.reply_language.current(agent.settings.snapshot()['reply_language'])
 
+    def listen_language_now(self):
+        """The language to recognize the user's speech in; None as in reply_language_now."""
+        agent = self.character_agent
+        return None if agent is None else agent.reply_language.listening(agent.settings.snapshot()['reply_language'])
+
     def word_language(self):
         """The language of the ready-made texts she says."""
         return self.reply_language_now() or self.ui_language
+
+    def _speaks(self, language):
+        """Whether her voice's engine reads language (zh, en, ja; None: the voice's own) aloud."""
+        languages = ENGINE_INFO[self.speech.engine.provider].languages
+        return languages is None or (language or self.speech.language) in languages
 
     def _headlines(self):
         return localized(HEADLINES, self.word_language())
@@ -67,9 +78,6 @@ class AnnounceMixin:
                 second = now + 1.0
                 self.quiet_tick()
                 self.sync_privacy()  # each second: a lost notification would leave a revoked permission in force
-                if controller is not None and controller.observation_briefs is not None:
-                    with FAILURES("observation_briefs.tick"):
-                        controller.observation_briefs.tick()
                 if controller is not None and now >= purge:
                     purge = now + PURGE_EVERY
                     with FAILURES("memory_journal.purge"):
@@ -248,8 +256,7 @@ class AnnounceMixin:
                     and (self.history is None or conversation_id in (None, self.history.conversations.active))
 
             def build(delivery, job=job, item=item):
-                kind = {'succeeded': 'dispatch_done', 'needs_review': 'dispatch_review'}.get(job['state'],
-                                                                                    'dispatch_failed')
+                kind = 'dispatch_done' if job['state'] == 'succeeded' else 'dispatch_failed'
                 result = job.get('result') or {}
                 task = {'task_id': result.get('task_id') or job['job_id'], 'title': item['title'],
                         'target': 'local background job', 'cwd': ''}
@@ -277,13 +284,13 @@ class AnnounceMixin:
                 turn = conversations and conversations.turn(job['conversation_id'], source, model=True)
                 return dispatch_report.build_job(job, turn and turn['reply'] or None, delivery, self.user_title())
 
-            untold |= self._tell_job('job-report-' + job['job_id'], job,
+            untold |= self._tell_job('job-report-' + job['run_id'], job,
                                      lambda ident=job['job_id']: jobs.get(ident) is not None, build) is False
         return untold
 
     def _tell_job(self, key, job, valid, build):
         """None: told or redacted; False: untold, a later tick may."""
-        if key in self._reported_tasks or job['state'] not in ('succeeded', 'needs_review', 'failed'):
+        if key in self._reported_tasks or job['state'] not in ('succeeded', 'failed'):
             return True
         controller = self.character_agent
         deliveries = controller.deliveries
@@ -310,14 +317,14 @@ class AnnounceMixin:
                                   conversation_id=job.get('conversation_id'), resume_run_id=job['run_id'],
                                   on_voiced=lambda: deliveries.told(delivery['delivery_id']))
 
-    def _claim_report(self, key, instruction, recheck, line_id=None, **claim):
+    def _claim_report(self, key, instruction, recheck, **claim):
         with self._announce_lock:
             if key in self._reported_tasks:
                 return True
             self._reported_tasks.add(key)  # reserve before claim_line can start its thread
         claimed = False
         try:
-            claimed = self.claim_line(line_id or key, instruction, recheck, **claim)
+            claimed = self.claim_line(key, instruction, recheck, **claim)
             return claimed
         finally:
             if not claimed:
@@ -374,10 +381,9 @@ class AnnounceMixin:
             self.behavior.event(announcement["kind"])
         if self.state is not None and announcement["kind"] in ("dispatch_done", "dispatch_failed"):
             self.state.on_event(announcement["kind"])
-        if announcement["kind"] in ("dispatch_done", "dispatch_returned", "dispatch_review", "dispatch_failed",
-                                    "dispatch_closed"):
+        if announcement["kind"] in ("dispatch_done", "dispatch_failed", "dispatch_closed"):
             self._dispatch_finished(announcement)
-        if announcement['kind'] in ('dispatch_done', 'dispatch_review', 'session_failed'):
+        if announcement['kind'] in ('dispatch_done', 'session_failed'):
             with FAILURES("schedules_session_done"):
                 self._schedules_session_done(announcement)
         if speak and announcement["kind"] == "focus_done":
@@ -419,12 +425,8 @@ class AnnounceMixin:
         task_id = self._origin(announcement)
         if self.tasks is None or task_id is None:
             return False
-        with self._announce_lock:
-            if task_id in self._reported_tasks:
-                return True
         task = self.tasks.get(task_id)
-        state = {'dispatch_done': 'succeeded', 'dispatch_review': 'needs_review',
-                 'dispatch_failed': 'failed'}[announcement['kind']]
+        state = {'dispatch_done': 'succeeded', 'dispatch_failed': 'failed'}[announcement['kind']]
         character = self.character
 
         def eligible(task):
@@ -446,20 +448,22 @@ class AnnounceMixin:
         instruction, material, reason = dispatch_report.build(task, announcement, self.user_title())
         if not recheck():
             return False
-        return self._claim_report(task_id, instruction, recheck, line_id=f'report-{task_id}', reason=reason,
-                                  material=material)
+        # One key for each end: a task the user sent a note to ends again.
+        return self._claim_report(f"report-{task_id}-{round(task['updated_at'] * 1000)}", instruction, recheck,
+                                  reason=reason, material=material)
 
     def _voice_announcement(self, seq, headline, kind):
         """The utterance that says it; None when it stays text."""
-        if not self.voice.voiced():
+        language = TEXT_LANGUAGES[self.word_language()]
+        if not self.voice.voiced() or not self._speaks(language):
             return self._text_announcement(seq, headline, kind)
         utterance = self._begin_utterance(f"announce-{seq}", self.turn_generation, None, "clause_end")
-        self._speaking = self.speech.add_clause(utterance, headline,
-                                                text_language=TEXT_LANGUAGES[self.word_language()])
+        self._speaking = self.speech.add_clause(utterance, headline, text_language=language)
         self.speech.end_utterance(utterance)
         return utterance
 
     def _text_announcement(self, seq, headline, kind):
+        self._tell_unspoken("announce")
         if kind != "reminder_due" or not self.avatar["visible"] or self.spatial.dancing() \
                 or self.spatial._table is not None or self.registry.snapshot()["focus"]["state"] != "idle":
             return
@@ -547,7 +551,6 @@ class AnnounceMixin:
     def focus_start(self, minutes):
         started = self.focus.start(minutes)
         self.gate.focus = True
-        self.user_now.set_overrides(focus_timer=True)
         return started
 
     def focus_stop(self):
@@ -563,7 +566,6 @@ class AnnounceMixin:
 
     def _focus_ended(self, session):
         self.gate.focus = False
-        self.user_now.set_overrides(focus_timer=False)
         self.announce({"ts": time.time(), "level": "P1", "kind": "focus_done", "headline": self.focus.recap(session),
                        "project": None, "session_id": None, "detail": None, "origin": None})
 

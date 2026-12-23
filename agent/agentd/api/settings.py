@@ -8,7 +8,7 @@ from api.views import _query_date
 from character.gate import NO_QUIET
 from infra import proxies
 from infra.secrets import ModelError
-from personal.brief_day import RANGE_DAYS, brief_day, brief_range
+from personal.brief_day import DAYS_BACK, brief_day, brief_range
 
 
 def _backends_read(agent, saved):
@@ -42,7 +42,7 @@ class SettingsMixin:
                     read = _backends_read(agent, before) | {after["provider"]}
                     if before["provider"] != after["provider"] or any(
                             before["backends"][name] != after["backends"][name] for name in read & after["backends"].keys()):
-                        agent.cancel("credentials_changed")
+                        agent.renew()
                     agent.engine.mended()
             elif path == "/model/catalog":
                 from character_agent.harness import registry
@@ -187,12 +187,12 @@ class SettingsMixin:
         return settings, {row: (key, DEFAULTS[key]) for row, key in PLAIN.items() if saved[key] != DEFAULTS[key]}
 
     def _settings_reset_get(self):
-        from character_agent.services.observation_briefs import changed_settings
+        from character_agent.services.worklog import changed_settings
         self.json(200, {"rows": [*self.server.gate.changed_settings(), *self._plain_settings()[1],
                                  *changed_settings(self.server.memory)]})
 
     def _settings_reset_post(self, body):
-        from character_agent.services.observation_briefs import reset_settings
+        from character_agent.services.worklog import reset_settings
         self.server.set_quiet_hours(*NO_QUIET)
         self.server.gate.reset_settings()
         settings, changed = self._plain_settings()
@@ -223,7 +223,7 @@ class SettingsMixin:
         if day is None:
             return self.json(400, {"error": "invalid_date"})
         now = self.server.clock()
-        if not 0 <= (date.fromtimestamp(now) - day).days <= 90:
+        if not 0 <= (date.fromtimestamp(now) - day).days <= DAYS_BACK:
             return self.json(400, {"error": "date_out_of_range"})
         if self.server.trace is not None:
             self.server.trace.flush()
@@ -236,10 +236,8 @@ class SettingsMixin:
             return self.json(400, {"error": "invalid_date"})
         if last < first:
             return self.json(400, {"error": "invalid_range"})
-        if (last - first).days >= RANGE_DAYS:
-            return self.json(400, {"error": "range_too_long"})
         now = self.server.clock()
         today = date.fromtimestamp(now)
-        if last > today or (today - first).days > 90:
+        if last > today or (today - first).days > DAYS_BACK:
             return self.json(400, {"error": "date_out_of_range"})
         return self.json(200, brief_range(self.server, first, last, now))

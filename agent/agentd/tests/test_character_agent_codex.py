@@ -237,7 +237,7 @@ class RestrictedStartTests(unittest.IsolatedAsyncioTestCase):
 
 
 # An app server that answers turn/start late ("slow-start"), with the turn's failure on a lost response stream
-# ("stream-lost"), or exits with code 3 right after ("exit"), or runs a long command that fails ("command"), and ends the turn once turn/interrupt names it.
+# ("stream-lost"), retries without a network and then answers ("offline"), or exits with code 3 right after ("exit"), or runs a long command that fails ("command"), and ends the turn once turn/interrupt names it.
 FAKE_APP_SERVER = r'''
 import json, sys, time
 def line(message): return json.dumps(message, separators=(",", ":")) + "\n"
@@ -252,6 +252,13 @@ for raw in sys.stdin:
             ended = line({"method": "turn/completed", "params": {"threadId": "thread-1", "turn": {
                 "id": "turn-1", "status": "failed", "error": {"message": "stream disconnected before completion",
                 "codexErrorInfo": {"responseStreamDisconnected": {"httpStatusCode": None}}}}}})
+        if sys.argv[1] == "offline":
+            scope = {"threadId": "thread-1", "turnId": "turn-1"}
+            retry = lambda info: line({"method": "error", "params": {**scope, "willRetry": True,
+                "error": {"message": "Reconnecting...", "codexErrorInfo": info}}})
+            ended = retry("serverOverloaded") + 2 * retry({"responseStreamDisconnected": {"httpStatusCode": None}}) + \
+                line({"method": "item/completed", "params": {**scope, "item": {"id": "a", "type": "agentMessage", "text": "Hello"}}}) + \
+                line({"method": "turn/completed", "params": {"threadId": "thread-1", "turn": {"id": "turn-1", "status": "completed"}}})
         if sys.argv[1] == "command":
             item = {"id": "cmd", "type": "commandExecution", "command": "make " + "x" * 300}
             scope = {"threadId": "thread-1", "turnId": "turn-1"}
@@ -301,6 +308,12 @@ class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
         self.assertEqual((frames[-1]["type"], frames[-1]["failure"]["code"]), ("result", "network"))
 
+
+    async def test_a_lost_network_is_told_once_and_again_when_the_answer_comes(self):
+        subject, frames = await self.start("offline")
+        self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
+        self.assertEqual([f["ok"] for f in frames if f["type"] == "network"], [False, True])
+        self.assertEqual((frames[-1]["success"], frames[-1]["text"]), (True, "Hello"))
 
     async def test_a_long_command_that_fails_ends_as_failed(self):
         subject, frames = await self.start("command")
@@ -424,3 +437,43 @@ class CodexLocalProtocolTests(unittest.TestCase):
                     until(self, lambda: not exists(pid), 2, 'Codex app-server survived lost parent pipe')
                 finally:
                     session.close()
+
+
+class CodexLogDatabaseTests(unittest.IsolatedAsyncioTestCase):
+    DATABASE = ("logs_2.sqlite", "logs_2.sqlite-wal", "logs_2.sqlite-shm")
+
+    async def test_log_database_lives_only_as_long_as_the_runner_process(self):
+        subject = codex_runner.CodexRunner()
+        with tempfile.TemporaryDirectory() as directory:
+            logs = Path(directory) / "logs"
+            logs.mkdir()
+            for name in self.DATABASE + ("keep.txt",):
+                (logs / name).write_text("turn content", encoding="utf-8")
+            seen = {}
+
+            async def start():
+                seen["at_launch"] = sorted(path.name for path in logs.iterdir())
+                (logs / "logs_2.sqlite").write_text("tool result", encoding="utf-8")
+
+            async def disconnect():
+                seen["at_exit"] = (logs / "logs_2.sqlite").exists()
+
+            client = SimpleNamespace(start=AsyncMock(side_effect=start), write=AsyncMock(),
+                                     disconnect=AsyncMock(side_effect=disconnect), proc=SimpleNamespace(pid=4343),
+                                     request=AsyncMock(side_effect=lambda method, params: {
+                                         "initialize": {}, "config/read": {"config": {}},
+                                         "thread/start": {"thread": {"id": "thread-1"}}}[method]))
+            subject.read = lambda loop: None
+            subject.queue.put_nowait({"type": "init", "tools": [], "system_prompt": "", "config": {
+                "state_dir": directory, "model": "gpt-6.1-sol", "cli_path": sys.executable, "auth_mode": "api_key",
+                "api_key": "", "base_url": "https://api.openai.com/v1"}})
+            subject.queue.put_nowait({"type": "close"})
+            stdout = SimpleNamespace(buffer=SimpleNamespace(write=lambda raw: None, flush=lambda: None))
+            with patch.object(codex_runner.sys, "stdout", stdout), \
+                    patch.object(codex_runner, "AppServer", return_value=client), \
+                    patch.object(subject, "_command", AsyncMock(side_effect=["codex-cli 0.166.0",
+                        json.dumps({"models": [{"slug": "gpt-6.1-sol"}]}), "[]"])):
+                await asyncio.wait_for(subject.main(), 5)
+            self.assertEqual(seen["at_launch"], ["keep.txt"])
+            self.assertTrue(seen["at_exit"])
+            self.assertEqual(sorted(path.name for path in logs.iterdir()), ["keep.txt"])

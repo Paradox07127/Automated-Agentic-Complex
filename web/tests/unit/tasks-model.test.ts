@@ -47,11 +47,10 @@ describe('task page model', () => {
     expect(view.effective[T3]).toBe('waiting');
   });
 
-  it('stop is offered only where agentd can stop: not on a role job waiting for review, not on an idle own session', () => {
+  it('stop is offered only where agentd can stop: not on a finished role job, not on an idle own session', () => {
     const view = deriveView(base, emptyLocal());
     const job = TASKS.find((t) => t.id === T1)!;
-    expect(job.status).toBe('needs_review');
-    expect(stoppable(job, view)).toBe(false);
+    expect(stoppable({ ...job, status: 'succeeded' }, view)).toBe(false);
     expect(stoppable({ ...job, status: 'running' }, view)).toBe(true);
     const code = TASKS.find((t) => t.id === T2)!;
     expect(stoppable(code, view)).toBe(true);
@@ -61,8 +60,8 @@ describe('task page model', () => {
   it('a character ledger task offers stop only in the states its cancel route accepts', () => {
     const job = TASKS.find((t) => t.id === T1)!;
     const character = { ...job, target: 'character' as const, task_id: 't1', job_id: null };
-    for (const status of ['running', 'returned', 'verifying'] as const) expect(stoppable({ ...character, status }, { sessions: [] })).toBe(true);
-    for (const status of ['waiting_user', 'needs_review', 'queued'] as const) expect(stoppable({ ...character, status }, { sessions: [] })).toBe(false);
+    expect(stoppable({ ...character, status: 'running' }, { sessions: [] })).toBe(true);
+    for (const status of ['waiting_user', 'queued'] as const) expect(stoppable({ ...character, status }, { sessions: [] })).toBe(false);
   });
 });
 

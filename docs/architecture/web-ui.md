@@ -67,7 +67,7 @@ src/
   data/     跨页共享的 agentd 查询
   ui/       基础组件
   charts/   图表
-  features/ 跨页复合件：approval character codex delivery error fix help kernel message task trace usage
+  features/ 跨页复合件：approval character codex error fix help kernel message task trace usage
   domain/   状态联合类型、实体类型和时间格式等
   mock/fixtures/  共享的 mock 数据
 tests/      unit/（vitest）  e2e/（Playwright）
@@ -111,7 +111,7 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 - 作用：设计令牌和全局 CSS。`tokens.json` 是来源，`gen-tokens.ts` 生成 `tokens.css`（提交，不手改）。`base.css` 用 `@font-face` 引入 HarmonyOS Sans。另有 `keyboardFocus.ts` 和 `gameClips.generated.ts`。
 - 入口：`main.tsx` 和 `stack.tsx` 最先导入 `tokens.css` 和 `base.css`。`npm run gen:tokens` 重新生成 `tokens.css`。
 - 数据：只有静态文件。
-- 测试：`game-kit`、`fx-idle` 导入 `gameClips.generated.ts`。
+- 测试：`fx-idle` 导入 `gameClips.generated.ts`。
 
 ### `domain/`
 
@@ -140,13 +140,6 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 - 入口：库，直接导入各文件（`data.ts`、`showcase.ts`、`MarkdownView.tsx`、`links.ts`、`site.ts`）：`features/help`、`pages/features`、设置分组 `Services.tsx`、`shell/CmdPalette.data.ts`、`data/releaseMail.ts`、`pages/inbox`、`pages/onboarding`。
 - 数据：构建时导入 `docs/` 的文件（Markdown 用 `?raw`，图片在 `docs/images`）和 `protocol/ids.json`。不调 agentd，也不调桥。
 - 测试：单测 `markdown-view`、`manual`、`help-panel`。
-
-### `features/delivery/`
-
-- 作用：交付结果的复合件：`failedChecks`（`ArtifactChecks.tsx`）和 `useDeliveryVisibility`。
-- 入口：库，从 `features/delivery/index.ts` 导入。
-- 数据：不调 agentd，也不调桥。
-- 测试：单测 `task-detail`。
 
 ### `features/error/`
 
@@ -192,7 +185,7 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 
 ### `features/task/`
 
-- 作用：任务复合件：`RejectBox` 和 `StopConfirm`。
+- 作用：任务复合件：`NoteBox` 和 `StopConfirm`。
 - 入口：库，从 `features/task/index.ts` 导入。
 - 数据：不调 agentd，也不调桥。
 - 测试：没有单独的。
@@ -290,10 +283,10 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 
 ### `pages/observe/`
 
-- 作用：观察相关的部件：观察简报的列表、单条、隐藏和生成，片段详情和证据，简报健康度。它自己没有页面。
+- 作用：观察相关的部件：日报和周报的列表、单条、隐藏和生成，片段详情和证据，简报健康度。它自己没有页面。
 - 入口：没有 `route.ts`。`pages/overview`（`DayView.tsx`、`DayTimeline.tsx`）和 `pages/memory`（`Review.tsx` 的 `NowGuess`）导入它。
-- 数据：agentd `/task-understanding`、`POST /task-understanding/:id/correct`、`/blacklist`、`/context/activity`、`DELETE /context/items/:type`、`/observation/briefs`、`GET`/`DELETE /observation/briefs/:id`、`GET /episodes/:id/evidence`、`DELETE /episodes/:id`；桥 `feed.subscribe`；`data/accessReset`、`data/blacklist`、`data/diag`、`data/memory`。
-- 测试：单测 `observe-actions`、`observe-briefs-feed`、`briefs`；没有直接的 e2e。
+- 数据：agentd `/task-understanding`、`POST /task-understanding/:id/correct`、`/blacklist`、`/context/activity`、`DELETE /context/items/:type`、`/observation/briefs`、`DELETE /observation/briefs/:id`、`GET /episodes/:id/evidence`、`DELETE /episodes/:id`；桥 `feed.subscribe`；`data/accessReset`、`data/blacklist`、`data/diag`、`data/memory`。
+- 测试：单测 `observe-actions`、`briefs`；没有直接的 e2e。
 
 ### `pages/onboarding/`（首次设置）
 
@@ -304,8 +297,8 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 
 ### `pages/overview/`（每日简报）
 
-- 作用：类似屏幕使用时间的统计页，分一天、7 天、30 天。URL 带 `range=` 和 `date=`。页内嵌入观察简报和片段时间线。
-- 入口：`main.html#/overview`；`order` 10，快捷键 `⌘1`。不属于任何插件；`daily_brief` 只管观察日报那一块，关着时那里是开启它的键。
+- 作用：类似屏幕使用时间的统计页，分一天、7 天、30 天。URL 带 `range=` 和 `date=`。页内嵌入日报和片段时间线。
+- 入口：`main.html#/overview`；`order` 10，快捷键 `⌘1`。不属于任何插件；`daily_brief` 只管日报那一块，关着时那里是开启它的键。
 - 数据：agentd `/brief/day`、`/brief/range`、`/memory/sessions`、`/agent/snapshot`、`/agent/runs`、`/sessions`、`/diag/state`、`/attention/summary`；桥 `feed.subscribe`；`data/conversations`、`data/diag`、`data/episodes`、`data/memory`、`data/roster`、`data/runTools`、`data/runtime`、`data/runtimeSnapshot`。
 - 测试：单测 `overview-page`、`overview-wiring`、`episode-sheet`、`today`；e2e `overview`、`today`、`command-palette`、`computer-use-banner`、`nav`、`shell-appearance`；`e2e:smoke`。
 
@@ -320,8 +313,8 @@ scripts/    i18n.mjs  check-shared-parts.mjs  route-contract.ts
 
 - 作用：页签「进行中」「定时」「已完成」。左边是列表，右边是详情，底栏放动作。URL 带 `tab=`、`sel=`。
 - 入口：`main.html#/tasks`；`order` 40，快捷键 `⌘5`。`pluginsAny` 是 `personal_agent`、`coding_sessions`，经 `Gate.tsx` 的 `TasksGate` 打开。
-- 数据：agentd `/sessions`、`/sessions/:id/lines`、`/desktop/sessions/seen`、`/agent/artifacts/revert`、`/agent/jobs`、`/commitments`、`/agent/scopes`、`/schedules`、`/feed`；每个任务读 `/agent/tasks/:id/detail`（`useTasksData.ts`）；动作发 `/tasks/:id/cancel|continue|accept|reject`、`/agent/tasks/:id/accept|reject`、`/agent/runs/:id/cancel`、`/agent/interactions/:id/dismiss`、`/agent/deliveries/:id/opened`（`actions.ts`）和 `/agent/deliveries/:id/presented|viewed`（`live.ts`）；`/character/runtime` 经 `data/runtime`；桥 `feed.subscribe`、`files.pickFolder`、`clipboard.writeText`、`open.artifact`、`open.jumpToSession`、`open.revealInFinder`、`capabilities.nativeFilePicker`、`capabilities.revealInFinder`；`data/conversations`、`data/runTools`、`data/runtime`、`data/tasksBase`。
-- 测试：单测 `tasks-drafts`、`tasks-load`、`tasks-model`、`tasks-wiring`、`task-detail`、`schedules`、`plugin-off`；e2e `task-detail`、`coding-task-review`；`e2e:smoke`。
+- 数据：agentd `/sessions`、`/sessions/:id/lines`、`/desktop/sessions/seen`、`/agent/artifacts/revert`、`/agent/jobs`、`/commitments`、`/agent/scopes`、`/schedules`、`/feed`；每个任务读 `/agent/tasks/:id/detail`（`useTasksData.ts`）；动作发 `/tasks/:id/cancel|continue`、`/agent/jobs/:id/resume`、`/sessions/:id/messages`、`/agent/runs/:id/cancel`、`/agent/interactions/:id/dismiss`、`/agent/deliveries/:id/opened`（`actions.ts`）和 `/agent/deliveries/:id/presented|viewed`（`live.ts`）；`/character/runtime` 经 `data/runtime`；桥 `feed.subscribe`、`files.pickFolder`、`clipboard.writeText`、`open.artifact`、`open.jumpToSession`、`open.revealInFinder`、`capabilities.nativeFilePicker`、`capabilities.revealInFinder`；`data/conversations`、`data/runTools`、`data/runtime`、`data/tasksBase`。
+- 测试：单测 `tasks-drafts`、`tasks-load`、`tasks-model`、`tasks-wiring`、`task-detail`、`schedules`、`plugin-off`；e2e `task-detail`、`coding-task-done`；`e2e:smoke`。
 
 ### `pages/trace/`
 
@@ -459,7 +452,7 @@ export const routes: MockRoute[] = [
 共享的 mock 数据（`src/mock/fixtures/`）：
 
 - 「现在」固定在 2026-10-29 14:32:10 本地时间（`NOW`）。时间都是本地时间的毫秒数，用 `at(h, m, s)` 写。
-- 同一事实只写一处，别处派生：`PENDING`（审批、提问和复核）是总览、任务待处理和桌面卡片栈的唯一来源。
+- 同一事实只写一处，别处派生：`PENDING`（审批和提问）是总览、任务待处理和桌面卡片栈的唯一来源。
 - 取单条用 `pick(LIST, id)`，找不到时抛错。
 
 ## 桥

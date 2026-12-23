@@ -407,6 +407,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                                 "switching": switch and {"to": switch["to"]},
                                 "turn_generation": self.server.turn_generation,
                                 "reply_language": self.server.reply_language_now(),
+                                "listen_language": self.server.listen_language_now(),
                                 "observation": self.server.observation_state(),
                                 "avatar": dict(self.server.avatar)})
 
@@ -552,10 +553,8 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                 controller.observations.clear()
             elif self.server.memory is not None:
                 forget_rescoped(self.server.memory, None, self.server._stopped)
-            if getattr(controller, "observation_briefs", None) is not None:
-                controller.observation_briefs.clear()
-            elif self.server.memory is not None:
-                self._forget_stored_briefs()
+            if (worklog := self.server.stored_worklog()) is not None:
+                worklog.forget_days(lambda source: True)
             for kind in SEEN:
                 self.server._context_changed(kind, since=0)
             if controller is None:

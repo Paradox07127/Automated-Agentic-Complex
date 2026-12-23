@@ -1,14 +1,14 @@
 import { ipcRenderer } from 'electron';
 import { PANEL_ACTION, PANEL_DRAFT, PANEL_STATE, RESPONDING_PHASES, type DraftEvent, type PanelRequest } from '../common/capture.ts';
+import type { PressPhase } from '../../../../protocol/ui-bridge/desktop.mts';
 
 /** How long the first Esc's hint stays; a second Esc while it shows stops her step, or ends the collaboration when none runs. */
 const ESCAPE_AGAIN_MS = 2000;
 
 export function installCollaboration() {
-  let notify = (_state: string, _review?: PanelRequest, _press?: string, _tap?: boolean) => {};
-  ipcRenderer.on(PANEL_STATE, (_event, code: string, labels?: Record<string, string>, request?: PanelRequest, press?: string,
-    tap?: boolean) => {
-    if (!labels) return notify(code, request, press, tap);
+  let notify = (_state: string, _review?: PanelRequest, _press?: string) => {};
+  ipcRenderer.on(PANEL_STATE, (_event, code: string, labels?: Record<string, string>, request?: PanelRequest, press?: string) => {
+    if (!labels) return notify(code, request, press);
     const get = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
     const form = get<HTMLFormElement>('form'), input = get<HTMLTextAreaElement>('#request');
     const mic = get<HTMLButtonElement>('#mic'), send = get<HTMLButtonElement>('#send');
@@ -112,11 +112,9 @@ export function installCollaboration() {
       meter.hidden = !recording;
       layout();
     };
-    let held: { id: number; started: number; finish: boolean } | null = null;
     // A review or manual card that came while recording. The host does not send it again until its phase changes.
     let parked: { code: string; request: PanelRequest } | null = null;
     const reset = () => {
-      held = null;
       if (shortcut) action('voiceClosed', { press: shortcut });
       recording = flushing = false;
       shortcut = take = '';
@@ -169,7 +167,6 @@ export function installCollaboration() {
         name(mic, labels.finish);
         mic.setAttribute('aria-pressed', 'true');
         window.clearTimeout(timeout);
-        timeout = window.setTimeout(release, 60000);
       } else if (e.kind === 'level') {
         levels.push(e.level);
         if (levels.length > bars.length) levels.shift();
@@ -258,7 +255,7 @@ export function installCollaboration() {
     };
     approve.onclick = () => decide('confirm');
     decline.onclick = () => decide('decline');
-    notify = (code, request, id, tap) => {
+    notify = (code, request, id) => {
       if (code === 'standby') {
         offline = true;
         sending = draft = originalText = '';
@@ -351,14 +348,14 @@ export function installCollaboration() {
       }
       if (code === 'voiceBegin') {
         if (!id) return;
-        if (shared && !recording && !sending && !draft && !reviewToken && manual.hidden) {
+        if (!recording && !sending && !draft && !reviewToken && manual.hidden) {
           shortcut = id;
-          void start(tap);
+          start();
         } else action('voiceClosed', { press: id });
         return;
       }
       if (code === 'voiceEnd' || code === 'voiceDiscard') {
-        if (shortcut && id === shortcut && recording && !flushing) {
+        if (id === shortcut && recording && !flushing) {
           if (code === 'voiceEnd') release();
           else { abort(); status(''); }
         }
@@ -455,9 +452,7 @@ export function installCollaboration() {
         clearing = window.setTimeout(() => status(text, style), ESCAPE_AGAIN_MS);
       }
     };
-    /** `tap`: the recording ends on the silence after speech. */
-    const start = (tap = false) => {
-      if (offline || draft || sending || reviewToken || !manual.hidden || recording) return;
+    const start = () => {
       submitted = '';
       retry = null;
       finished = false;
@@ -471,37 +466,30 @@ export function installCollaboration() {
       controls();
       name(mic, labels.opening);
       status(labels.preparing, 'progress');
-      action('draft_begin', { draft_id: take, ...(tap && { tap: 'true' }) });
+      action('draft_begin', { draft_id: take });
       timeout = window.setTimeout(() => { abort(); status(labels.asrError); }, 15000);
     };
-    let pointerClick = false;
+    let pressing = false;
+    const tell = (phase: PressPhase) => {
+      if (pressing === (phase === 'down')) return;
+      pressing = !pressing;
+      action('mic', { press: phase });
+    };
     mic.onpointerdown = e => {
       presence();
-      if (e.button !== 0 || flushing || shortcut || mic.disabled) return;
-      if (held && held.id !== e.pointerId) return;
+      if (e.button !== 0) return;
       e.preventDefault();
-      held = { id: e.pointerId, started: performance.now(), finish: recording };
-      pointerClick = true;
-      if (!recording) start();
-      if (mic.hasPointerCapture(e.pointerId)) return;
+      tell('down');
       try { mic.setPointerCapture(e.pointerId); } catch { /* The native panel may already have released capture. */ }
     };
-    document.addEventListener('pointerup', e => {
-      if (!held || e.pointerId !== held.id) return;
-      if (held.finish || performance.now() - held.started >= 350) release();
-      held = null;
-      window.setTimeout(() => { pointerClick = false; }, 0);
-    });
-    mic.onpointercancel = () => {
-      if (!held) return;
-      pointerClick = false;
-      abort();
-      status(labels.voiceCancelled);
-    };
+    document.addEventListener('pointerup', () => tell('up'));
+    mic.onpointercancel = () => tell('end');
     mic.onclick = e => {
+      // A pointer's click was told at its press; a key's has none.
+      if (e.detail) return;
       presence();
-      if (shortcut || flushing || (e.detail && pointerClick)) return;
-      recording ? release() : start();
+      tell('down');
+      tell('up');
     };
     window.addEventListener('pagehide', abort, { once: true });
   });

@@ -63,12 +63,12 @@ class AgentItemStreamTests(unittest.TestCase):
     def factory(self, definitions):
         return FakeSession(lambda *args: iter(self.frames))
 
-    def deliver(self, remember=True):
+    def deliver(self, remember=True, run='run'):
         s = self.server
         cancel = threading.Event()
-        trace = s._open_trace('run', s.turn_generation, 'text', 'Question', remember=remember)
+        trace = s._open_trace(run, s.turn_generation, 'text', 'Question', remember=remember)
         trace['conversation_id'] = s._active_conversation()
-        s._run_character_line('run', 'Question', cancel, s.turn_generation, trace=trace, remember=remember)
+        s._run_character_line(run, 'Question', cancel, s.turn_generation, trace=trace, remember=remember)
 
     def events(self, kind):
         return [e['data'] for e in self.server.feed.since(0) if e['event'] == kind]
@@ -85,7 +85,7 @@ class AgentItemStreamTests(unittest.TestCase):
             for part in rest:
                 yield {'type': 'text_delta', **fields, 'status': 'delta', 'text': part}
             yield {'type': 'item', **fields, 'status': 'completed'}
-            yield {'type': 'result', 'success': True, 'final_text': final_text}
+            yield {'type': 'result', 'success': True, 'text': final_text}
         self.frames = frames()
         worker = threading.Thread(target=self.deliver, args=(remember,), daemon=True)
         worker.start()
@@ -124,6 +124,17 @@ class AgentItemStreamTests(unittest.TestCase):
         self.assertEqual([turn[1]['content'] for _, turn in self.server.window()], ['我先说第一句。然后再说第二句。'])
         self.assertEqual(history_rows(self.server.history)[0]['reply'], '我先说第一句。然后再说第二句。')
 
+    def test_the_engine_page_hears_when_a_turn_starts_and_ends_however_it_ends(self):
+        answer = {'type': 'result', 'success': True, 'text': 'Done'}
+        for name, frames in (('answered', [answer]), ('failed', [{'type': 'result', 'success': False, 'error': 'model_error'}]),
+                             ('asked', [{'type': 'waiting_user'}])):
+            with self.subTest(name):
+                self.frames = [{'type': 'ready', 'model': 'fixture'}, {'type': 'text_delta', 'text': 'Done'}, *frames]
+                busy = []
+                self.server.runtime_notice = SimpleNamespace(poke=lambda: busy.append(self.controller.busy()))
+                self.deliver(run=name)
+                self.assertEqual(busy, [True, False])
+
     def test_temporary_interrupted_run_publishes_items_without_persisting_edges_or_flush(self):
         release, worker = self.held_answer('Private', [], 'Private', remember=False)
         self.controller.runtime.cancel('client_cancel', interrupted=True)
@@ -140,7 +151,7 @@ class AgentItemStreamTests(unittest.TestCase):
         self.frames = [{'type': 'item', **fields, 'status': 'started'},
                        {'type': 'text_delta', **fields, 'status': 'delta', 'text': 'Private answer'},
                        {'type': 'item', **fields, 'status': 'completed'},
-                       {'type': 'result', 'success': True, 'final_text': 'Private answer'}]
+                       {'type': 'result', 'success': True, 'text': 'Private answer'}]
         self.deliver()
         store = self.controller.store
         self.assertIn(fact, [d['id'] for d in store.get('run')['dependencies']])
@@ -168,9 +179,9 @@ class AgentItemStreamTests(unittest.TestCase):
         release.set()
         worker.join(3)
         self.assertFalse(worker.is_alive())
-        self.assertEqual(self.controller.store.get('run')['state'], 'interrupted')
+        self.assertEqual(self.controller.store.get('run')['state'], 'completed')
         [row] = self.controller.store.items('run')
-        self.assertEqual((row['kind'], row['status'], row['seq']), ('assistant_text', 'delta', 1))
+        self.assertEqual((row['kind'], row['status'], row['seq']), ('assistant_text', 'completed', 1))
         self.assertEqual((row['text'], row['summary']), ('', None))
 
     def test_redacted_plan_summary_stays_empty_after_later_revision(self):
@@ -178,7 +189,7 @@ class AgentItemStreamTests(unittest.TestCase):
             yield {'type': 'plan', 'title': None, 'steps': [{'text': 'Private', 'status': 'pending'}], 'source': 'codex'}
             self.controller.store.redact_items(['run'])
             yield {'type': 'plan', 'title': None, 'steps': [{'text': 'Private', 'status': 'completed'}], 'source': 'codex'}
-            yield {'type': 'result', 'success': True, 'final_text': 'Done'}
+            yield {'type': 'result', 'success': True, 'text': 'Done'}
         self.frames = frames()
         self.deliver()
         rows = self.controller.store.items('run')

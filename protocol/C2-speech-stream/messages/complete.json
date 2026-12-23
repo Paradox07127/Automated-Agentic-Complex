@@ -24,9 +24,6 @@
     "segments": {
       "type": "integer",
       "minimum": 0
-    },
-    "cues_complete": {
-      "type": "boolean"
     }
   },
   "required": [
@@ -36,8 +33,7 @@
     "speech_id",
     "seq",
     "total_samples",
-    "segments",
-    "cues_complete"
+    "segments"
   ],
   "examples": [
     {
@@ -47,8 +43,7 @@
       "speech_id": "S1",
       "seq": 4,
       "total_samples": 44800,
-      "segments": 1,
-      "cues_complete": true
+      "segments": 1
     }
   ]
 }

@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import socket
 import sys
 import tempfile
 import threading
@@ -72,6 +73,10 @@ class FixtureModel:
                 index = len(owner.requests) - 1
                 step = owner.steps[min(index, len(owner.steps)-1)]
                 if callable(step): step = step(request)
+                if step is None:  # the network drops before an answer
+                    self.close_connection = True
+                    self.connection.shutdown(socket.SHUT_RDWR)
+                    return
                 # A {'status': ...} step answers that one request with an HTTP error.
                 status = step['status'] if isinstance(step, dict) and 'status' in step else owner.status
                 self.send_response(status)
@@ -80,19 +85,23 @@ class FixtureModel:
                 if status != 200:
                     self.wfile.write(json.dumps({'error': {'message': owner.error_message, 'type': owner.error_type}}).encode())
                     return
+                used = 10
                 base = {'id': f'fixture-{index}', 'object': 'chat.completion.chunk', 'created': 1, 'model': 'fixture'}
                 if isinstance(step, dict):  # a tool call, after the step's 'text' when it has one
+                    names = step['name'] if isinstance(step['name'], list) else [step['name']]
                     delta = {'role': 'assistant', **({'content': step['text']} if 'text' in step else {}),
-                             'tool_calls': [{'index': 0, 'id': f'call-{index}', 'type': 'function',
-                             'function': {'name': step['name'], 'arguments': json.dumps(step.get('args', {}))}}]}
+                             'tool_calls': [{'index': n, 'id': f'call-{index}-{n}', 'type': 'function',
+                             'function': {'name': name, 'arguments': json.dumps(step.get('args', {}))}}
+                                            for n, name in enumerate(names)]}
                     finish = 'tool_calls'
                 elif isinstance(step, tuple):
                     delta, finish = {'role': 'assistant', 'content': step[0]}, step[1]
+                    used = step[2] if len(step) > 2 else used
                 else:
                     delta, finish = {'role': 'assistant', 'content': step}, 'stop'
                 frames = [{**base, 'choices': [{'index': 0, 'delta': delta, 'finish_reason': None}]},
                           {**base, 'choices': [{'index': 0, 'delta': {}, 'finish_reason': finish}],
-                           'usage': {'prompt_tokens': 10, 'completion_tokens': 5, 'total_tokens': 15}}]
+                           'usage': {'prompt_tokens': used, 'completion_tokens': 5, 'total_tokens': used + 5}}]
                 try:
                     for frame in frames:
                         self.wfile.write(('data: '+json.dumps(frame)+'\n\n').encode())
@@ -223,7 +232,7 @@ class PiSDKTests(unittest.TestCase):
         self.addCleanup(environment.stop)
         (folder / 'models.json').write_text(json.dumps({'providers': providers}), encoding='utf-8')
         engine = Engine.__new__(Engine)
-        engine.server = SimpleNamespace(models=ModelSettings(self.root / 'models', MemorySecrets()))
+        engine.server = SimpleNamespace(models=ModelSettings(self.root / 'models', MemorySecrets()), runtime_notice=None)
         self.addCleanup(engine.server.models.auth.cancel)
         engine.state_dir, engine.harness_sites, engine.session_factory_override = self.root / 'personal', {}, None
         engine.settings = RuntimeSettings(engine.state_dir)
@@ -351,7 +360,7 @@ class PiSDKTests(unittest.TestCase):
                     self.assertEqual(cards.get(title, []), [(card_kind, False)] if card_kind else [])
                     self.assertEqual(ran(transcript), expected(title) if card_kind else True)
 
-        session, workspace = self.workspace_session(model, max_turns=200)
+        session, workspace = self.workspace_session(model)
         cases, answers = {}, {}
         for answer in self.ANSWERS:
             made = self.approval_cases(workspace, answer)
@@ -380,7 +389,7 @@ class PiSDKTests(unittest.TestCase):
         check(stopped, stopped_cards, transcript, lambda _: False, 'stopped')
         session.close()
 
-        session, workspace = self.workspace_session(model, max_turns=200, permission_timeout=.1)
+        session, workspace = self.workspace_session(model, permission_timeout=.1)
         cases = self.approval_cases(workspace, 'late')
         session.permission_handler, cards, done = self.approval_handler(
             session, model, cases, lambda _: lambda request: (time.sleep(.35), 'allow_once')[1])
@@ -572,12 +581,43 @@ class PiSDKTests(unittest.TestCase):
         self.assertTrue(events[-1]['success'], events)
         self.assertIn('canned', json.dumps(model.requests[1]['messages']))
 
-    def test_max_turns_prevents_host_side_effect_after_limit(self):
-        model = self.model([{'name': 'effect', 'args': {}}])
-        calls = []
-        events = self.run_session(self.session(model, tool('effect'), lambda *args, **_: calls.append(args), max_turns=1))
-        self.assertEqual(calls, []); self.assertFalse(events[-1]['success'])
-        self.assertEqual(events[-1]['subtype'], 'max_turns')
+    def test_a_turn_without_a_network_goes_on_when_it_is_back(self):
+        model = self.model([None] * 6 + ['Back again.'])
+        with patch.object(pi_transport, 'is_loopback', lambda url: False):
+            events = self.run_session(self.session(model, runner_path=self.quick_retry_runner()))
+        self.assertEqual((events[-1]['success'], events[-1]['text']), (True, 'Back again.'))
+        self.assertEqual([e['ok'] for e in events if e['type'] == 'network'], [False, True])
+
+    def test_a_long_run_goes_on_past_failures_that_each_pass(self):
+        busy = {'status': 503}
+        model = self.model([busy, {'name': 'receipt_check', 'args': {}}] * 4 + ['Done.'], error_message='Service unavailable')
+        session = self.session(model, tool('receipt_check'), lambda *_, **__: {'receipt': 'canned'}, self.quick_retry_runner())
+        self.assertEqual(self.run_session(session)[-1]['text'], 'Done.')
+
+    def test_a_service_that_keeps_failing_ends_the_run(self):
+        model = self.model(status=500, error_message='Internal server error')
+        result = self.run_session(self.session(model, runner_path=self.quick_retry_runner()))[-1]
+        self.assertEqual((result['success'], result['failure']['code']), (False, 'provider_error'))
+
+    def test_a_long_talk_is_summed_up_by_pi_and_a_reply_has_no_length_limit(self):
+        model = self.model([('The code word is heron. ' + 'word ' * 1000, 'stop', 1500), ('other ' * 2000, 'stop', 7000),
+                            'Summary: the code word is heron.', 'Third.'])
+        session = self.session(model, context_window=8192)
+        for text in ('Remember the code word heron.', 'And another thing.', 'What was the code word?'):
+            self.assertTrue(self.run_session(session, text)[-1]['success'])
+        last = json.dumps(model.requests[-1]['messages'])
+        self.assertIn('Summary: the code word is heron.', last)
+        self.assertNotIn('word word word', last)
+        self.assertFalse([key for key in model.requests[0] if key.startswith('max_')])
+
+    def test_reading_tools_of_one_step_run_side_by_side(self):
+        both = threading.Barrier(2, timeout=5)
+        calls = lambda request: {'name': ['notes_search', 'web_fetch']}  # noqa: E731
+        model = self.model([calls, 'Read.'])
+        events = self.run_session(self.session(model, tool('notes_search') + tool('web_fetch'),
+                                               lambda *_, **__: {'arrived': both.wait() >= 0}))
+        self.assertTrue(events[-1]['success'], events)
+        self.assertEqual([e['result'] for e in events if e['type'] == 'tool_finished'], [{'arrived': True}] * 2)
 
     def test_cancel_while_tool_waits_and_concurrent_input_rejected(self):
         model = self.model([{'name': 'wait_for_consent', 'args': {}}, 'Should not continue.'])

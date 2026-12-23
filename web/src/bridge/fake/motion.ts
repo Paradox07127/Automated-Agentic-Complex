@@ -70,12 +70,12 @@ export function fakeMotion(character: () => string): Omit<MotionAvatarOps, 'prev
     motionOverrides: {
       get: async (c) => {
         mine(c);
-        return copy(stored[c] ?? { chains: {}, pools: {}, blend_in: {} });
+        return copy(stored[c] ?? { pools: {}, blend_in: {} });
       },
       set: async (c, o) => {
         mine(c);
         stored[character()] = copy(o);
-        const applied = { chains: Object.keys(o.chains).length, pools: Object.keys(o.pools).length, blend_in: Object.keys(o.blend_in).length };
+        const applied = { pools: Object.keys(o.pools).length, blend_in: Object.keys(o.blend_in).length };
         return { applied, adjusted: [] };
       },
     },

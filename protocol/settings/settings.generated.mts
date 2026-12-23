@@ -427,22 +427,9 @@ const TABLE = [
       "breeze_cpp",
       "breeze_api",
       "gsv_api",
-      "openai_speech",
-      "gsv_remote"
+      "openai_speech"
     ],
     "default": "breeze_cpp",
-    "restart": "backend"
-  },
-  {
-    "key": "gsv_variant",
-    "id": "gsvVariant",
-    "page": "features/chat",
-    "kind": "choice",
-    "options": [
-      "v5turbo",
-      "v5dev"
-    ],
-    "default": "v5turbo",
     "restart": "backend"
   },
   {
@@ -456,6 +443,21 @@ const TABLE = [
       "hf_mirror"
     ],
     "default": "auto",
+    "restart": "none"
+  },
+  {
+    "key": "voice_unload_after",
+    "id": "voiceUnload",
+    "page": "features/chat",
+    "kind": "dropdown",
+    "options": [
+      "1",
+      "5",
+      "15",
+      "60",
+      "never"
+    ],
+    "default": "5",
     "restart": "none"
   },
   {

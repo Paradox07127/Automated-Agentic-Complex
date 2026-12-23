@@ -7,8 +7,9 @@ from live import provider, realtime
 from live.realtime import receive, send
 
 ROUTES = ("ask", "guide", "act", "handoff", "stop")
-WHEN = ("now", "after")
+WHEN = ("now", "instead", "after")
 TARGETS = ("app", "website", "search")
+GRAVE = ("send", "pay", "delete", "allow")  # what cannot be taken back
 BUDGET = 1.2  # seconds a request waits for the router before she only looks and answers
 
 # A forced function call: the realtime models do not keep to "the first line is one JSON object" in plain text.
@@ -23,8 +24,12 @@ TOOL = {"type": "function", "name": "route", "description": "Say where this requ
                        "description": "only for an act that is nothing but opening one app or website or searching the web",
                        "properties": {"kind": {"type": "string", "enum": list(TARGETS)},
                                       "value": {"type": "string", "description": "copied from the request, word for word"}}},
+            "asks": {"type": "array", "items": {"type": "string", "enum": list(GRAVE)},
+                     "description": "only for an act: what cannot be taken back and the user told you to do"},
+            "bans": {"type": "array", "items": {"type": "string", "enum": [*GRAVE, "save"]},
+                     "description": "only for an act: what the user told you not to do while you carry it out"},
             "when": {"type": "string", "enum": list(WHEN),
-                     "description": "after: wait until the operation in progress is done; always now when idle"}}}}
+                     "description": "instead: drop the operation in progress for another task; after: wait until it is done; always now when idle"}}}}
 
 INSTRUCTIONS = """You are a desktop companion in a live session: you can see the user's screen and operate their computer for them. Decide where one request goes. Call the function `route` once.
 route:
@@ -32,13 +37,20 @@ route:
 - "guide": the user wants to do it themselves and asks you to show them: where is X, how do I X, teach me, show me, point to it.
 - "ask": a question, a request for an explanation, a description or an opinion, small talk, or writing something for them to read. Asking what would happen, whether something is possible or what a control does is "ask", even when it names a risky action.
 - "handoff": the user says to do a long task in the background, slowly, or to tell them when it is done.
-- "stop": the user wants you to stop, wait or leave it.
-If the user forbids acting ("don't click", "only tell me", "I'll do it myself"), never choose "act".
+- "stop": the user wants you to stop, wait or leave it, or refuses what you are doing ("don't delete anything").
+If the user forbids acting ("don't click", "only tell me", "I'll do it myself"), never choose "act". A limit on part of a task ("fill it in but don't send it") is still "act", with bans.
 view: true when the request is about something on the screen or needs the screen to carry out. false for general knowledge, chat, and whenever the user forbids looking at the screen.
-steps: "many" only for an act that is a whole task over several screens or fields until a goal is reached: finish this setup, fill in this form, keep going until X. "one" for a single action however it is worded (next, continue, close this, click X, scroll down) and for every other route.
+steps: "many" for an act of two or more steps: several things to do in order, a count above one, "until X", or a whole task over several screens or fields (finish this setup, fill in this form). "one" for a single action however it is worded (next, continue, close this, click X, scroll down) and for every other route.
+asks: for an act, every kind below that the user told you to do in their own words. Leave out what they did not say, even when the task may lead to it: "handle this email" does not say send, "finish this order page" does not say pay. When they ask to be asked first, still list it.
+- "send": send, post, publish, submit or hand in something; also when they tell you to press Return or Enter.
+- "pay": pay, buy, order, subscribe or transfer money.
+- "delete": delete, empty, uninstall, format, discard changes, or cancel an order, a subscription or an account; also when they tell you to press the Delete key.
+- "allow": grant a permission or access; also when they tell you to press Allow.
+bans: for an act, every kind the user told you not to do, with "save" for not saving.
 target: only for an "act" that is nothing but opening one app, opening one website or searching the web; otherwise leave it out, also when anything is to be done after opening. value is copied word for word from the request: the app's name, the address or the site's name, or the words to search for.
 when: the State line says "idle", or "operating: " and the start of the request you are carrying out right now. When idle, always "now". When operating:
-- "now": a correction, change or addition to what you are doing ("not that one, the left one", "use my work address instead", "make the title bold too"), or the user wants you to stop it at once and do something else instead.
+- "now": a correction, change or addition to what you are doing ("not that one, the left one", "use my work address instead", "make the title bold too").
+- "instead": the user wants you to drop what you are doing at once and do another task ("forget that, open my calendar instead").
 - "after": a separate new task, or a question that can wait until what you are doing is done.
 Examples:
 User: 帮我把右上角的通知关掉 -> act, view true, steps one, when now
@@ -50,6 +62,10 @@ User: 打开计算器 -> act, view false, steps one, when now, target app 计算
 User: open the Blender website -> act, view false, steps one, when now, target website Blender
 User: 帮我搜一下手冲咖啡比例 -> act, view false, steps one, when now, target search 手冲咖啡比例
 User: 打开设置把深色模式关掉 -> act, view true, steps many, when now
+User: 把这封回复写好发出去 -> act, view true, steps many, when now, asks send
+User: 帮我把这封邮件写完，先别发，也别存 -> act, view true, steps many, when now, bans send save
+User: hit the button that empties the trash -> act, view true, steps one, when now, asks delete
+User: 点一下确定 -> act, view true, steps one, when now
 User: Where do I change the font size? -> guide, view true, steps one, when now
 User: 这个选项是什么意思 -> ask, view true, steps one, when now
 User: 不要看屏幕，番茄炒蛋先放什么 -> ask, view false, steps one, when now
@@ -71,11 +87,16 @@ def parse(arguments):
         value = json.loads(arguments)
     except ValueError:
         return None
-    if not isinstance(value, dict) or set(value) - {"steps", "when", "target"} != {"route", "view"} or value["route"] not in ROUTES or \
-            not isinstance(value["view"], bool) or value.get("steps", "one") not in ("one", "many") or \
-            value.get("when", "now") not in WHEN or not _target(value.get("target")):
+    if not isinstance(value, dict) or set(value) - {"steps", "when", "target", "asks", "bans"} != {"route", "view"} or \
+            value["route"] not in ROUTES or not isinstance(value["view"], bool) or value.get("steps", "one") not in ("one", "many") or \
+            value.get("when", "now") not in WHEN or not _target(value.get("target")) or \
+            not _kinds(value.get("asks", []), GRAVE) or not _kinds(value.get("bans", []), (*GRAVE, "save")):
         return None
     return value
+
+
+def _kinds(value, known):
+    return isinstance(value, list) and all(kind in known for kind in value)
 
 
 def _target(value):

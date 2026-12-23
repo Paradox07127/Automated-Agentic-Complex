@@ -24,30 +24,9 @@
     "norm_text": {
       "type": "string"
     },
-    "phones": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "word2ph": {
-      "type": "array",
-      "items": {
-        "type": "integer",
-        "minimum": 0
-      }
-    },
     "start_sample": {
       "type": "integer",
       "minimum": 0
-    },
-    "semantic_tokens": {
-      "type": "integer",
-      "minimum": 0
-    },
-    "token_hop_samples": {
-      "type": "integer",
-      "minimum": 1
     },
     "speech_samples": {
       "type": "integer",
@@ -66,7 +45,6 @@
     "seq",
     "segment_index",
     "norm_text",
-    "phones",
     "start_sample",
     "speech_samples",
     "tail_silence_samples"
@@ -80,19 +58,7 @@
       "seq": 1,
       "segment_index": 0,
       "norm_text": "你好",
-      "phones": [
-        "n",
-        "i3",
-        "h",
-        "ao3"
-      ],
-      "word2ph": [
-        2,
-        2
-      ],
       "start_sample": 0,
-      "semantic_tokens": 20,
-      "token_hop_samples": 1920,
       "speech_samples": 38400,
       "tail_silence_samples": 6400
     }

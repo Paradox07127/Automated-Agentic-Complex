@@ -4,14 +4,12 @@ import { basename, join, resolve } from 'node:path';
 import { stateText } from '../../common/agentd.ts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import { storedSwitches, withSwitches } from '../../common/looks.ts';
 import { GUIDE_SETTINGS } from '../../common/onboarding.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
 import {
   allowsRightOption, behaviorSwitches, idsOfKeys, isHotkeyRow, parseChanges, planSave, Rejection, ROWS, rowById, schema,
   type SettingValue, settingValues, snapshot, validateHotkey, webHotkey, withSettings,
 } from '../../common/settings.ts';
-import { loadConfig } from '../config.ts';
 import { configStore } from '../config-store.ts';
 import { crashDumps } from '../crash.ts';
 import { logPath, webLogs } from '../log.ts';
@@ -102,34 +100,18 @@ export function settingsOps(ctx: OpsContext): PageOps {
       case 'hotkeys': for (const [key, name] of effect.saved) ctx.saved.hotkey(key, name); break;
       case 'renderLive': ctx.saved.renderLive(effect.keys); break;
       case 'touch': ctx.saved.touch(); break;
-      case 'actionSwitch': setSwitch(effect.id, effect.on); break;
+      case 'actionSwitch': {
+        // With no character on the link, her next list brings it.
+        const character = ctx.avatar?.currentCharacter;
+        if (character) ctx.avatar!.saveSwitches(character, { [effect.id]: effect.on }).catch((e: unknown) => ctx.log(`${effect.id} of ${character} not sent: ${errorText(e)}`));
+        break;
+      }
       case 'appearance': ctx.saved.appearance(); break;
       case 'weather': ctx.saved.weather(); break;
       case 'soundOutput': ctx.saved.soundOutput(); break;
       case 'language': ctx.saved.language();
     }
     return [];
-  };
-  /** The current character's table is stored and sent, the other configured characters' only stored
-   *  (the link sends a stored table when her list comes); a character without one gets one only to turn it off. */
-  const setSwitch = (id: string, on: boolean) => {
-    let characters: string[];
-    try {
-      characters = loadConfig(path, platform, ctx.config.paths).characters.map((c) => c.id);
-    } catch (e) {
-      ctx.log(`${id} save: ${errorText(e)}`);
-      return;
-    }
-    const doc = configStore.readStrict(path), current = ctx.looks ? ctx.avatar?.currentCharacter ?? null : null;
-    const kept = characters.filter((c) => !on || storedSwitches(doc, c) !== null), others = kept.filter((c) => c !== current);
-    if (others.length > 0) {
-      configStore.update(path, (fresh) => others.reduce((d, c) => withSwitches(d, c, { ...storedSwitches(d, c), [id]: on }), fresh));
-    }
-    if (current !== null && kept.includes(current)) {
-      const failed = (why: string) => ctx.log(`${id} save ${current} failed: ${why}`);
-      ctx.looks!.saveSwitches(current, { ...storedSwitches(doc, current), [id]: on }).then((r) => { if (r.error !== undefined) failed(r.error); },
-        (e: unknown) => failed(errorText(e)));
-    }
   };
   let saving: Promise<unknown> = Promise.resolve();
   const write = async (changes: Record<string, SettingValue>): Promise<OpAnswer<'settings.save'>> => {

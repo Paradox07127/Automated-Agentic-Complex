@@ -148,7 +148,7 @@ export function createFakeDesktop(
       },
       say: async (r) => (r.text.trim() ? { ok: true } : { ok: false, reason: 'rejected' }),
       dictate: async (phase) => {
-        if (phase === 'start') return new Promise((resolve) => (heard = resolve));
+        if (phase === 'down') return new Promise((resolve) => (heard = resolve));
         heard('明天下午三点开会');
         return '';
       },

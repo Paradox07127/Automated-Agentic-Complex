@@ -179,6 +179,7 @@ class LandTest(unittest.TestCase):
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), second['head'])
         self.assertEqual(self.git(self.main, 'log', '-1', '--format=%s', moved), 'moved 1')
         self.assertIn(f'LANDED {moved[:12]}..{second["head"][:12]}', out)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'refs/endfield/green'), second['head'])
 
     def test_a_green_probe_cannot_land_a_prefix_that_fails_another_suite(self):
         # The last request hides an earlier failure from the initial gate. Probing just web-unit misses it.
@@ -343,7 +344,8 @@ class LandTest(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertNotIn('LANDED', out)
         self.assertIn('LAND RED', out)
-        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main', '--glob=refs/endfield/*'), self.base)
+
 
 if __name__ == '__main__':
     unittest.main()

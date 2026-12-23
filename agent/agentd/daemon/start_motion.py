@@ -34,13 +34,12 @@ class HandedOff:
         return getattr(self.client, name)
 
 
-def vram_handoff(args, server, generation):
+def vram_handoff(args, generation):
     """For local motion generation beside breeze_cpp with its speech model in graphics memory (Windows); else None."""
     if not (generation and args.motion_url and is_loopback(args.motion_url) and args.motion_ssh_host is None
             and args.voice_provider == "breeze_cpp" and args.breeze_server and MODEL_MEMORY == "win_vram_gib"):
         return None
-    return VramHandoff(lambda: server.voice, lambda: list_devices(args.breeze_server, args.state_dir),
-                       lambda: plugins.on("voice"))
+    return VramHandoff(lambda: list_devices(args.breeze_server, args.state_dir))
 
 
 def start(server, args, motion_settings, mocap_settings):
@@ -49,11 +48,12 @@ def start(server, args, motion_settings, mocap_settings):
     from mocap.service import MocapService
     state_dir = server.state_dir
     generation = plugins.on("motion_generation")
-    server.vram_handoff = vram_handoff(args, server, generation)
+    server.vram_handoff = vram_handoff(args, generation)
     server.motion = Performer(motion_settings, server.registry.publish_event,
                               lambda: server.characters.package(server.character), state_dir / "motion-cache",
                               offer=server.spatial.offer, stage=lambda: server.spatial.motion_stage(), trace=server._trace,
                               generation=server.spatial.generation,
+                              titles=lambda: server.characters.motion_titles(server.character),
                               client=None if server.vram_handoff is None
                               else HandedOff(HttpMotionProvider(), server.vram_handoff),
                               service_url=args.motion_url if generation else None,

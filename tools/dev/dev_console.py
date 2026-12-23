@@ -356,9 +356,8 @@ class Component:
         else:
             builds = [
                 (['swift', 'build', '-c', 'release', '--package-path', checkout / 'app/helpers/mac'], {}, 'wait'),
-                # The host package links these two prebuilt static libraries; swift build does not make them.
-                (['bash', renderer / RENDERER / 'core/build.sh'], {}, 'wait'),
-                (['bash', renderer / RENDERER / 'common/build.sh'], {}, 'wait'),
+                # The host package links the prebuilt static libraries of the core and host-common; swift build does not make them.
+                (['make', '-C', renderer / RENDERER, 'libs'], {}, 'wait'),
                 # Debug by default: release compiles MetalAvatarHost as one whole module, so any edit recompiles all of it.
                 (['swift', 'build', *(['-c', 'release'] if RENDERER_BUILD == 'release' else []),
                   '--package-path', renderer / RENDERER / 'host', '--product', 'metal-avatar-host'], {}, 'wait'),
@@ -564,7 +563,7 @@ def daemon_suites(run):
     if receipt.exists():
         return gate_suites(receipt, receipt.parent)
     return [{'id': suite, 'status': 'FAIL', 'seconds': None, 'tests': None, 'failures': None, 'cached': False, 'lines': [],
-             'log': run['logs'].get(suite)} for suite in run.get('suites', [])]
+             'log': run['logs'].get(suite)} for suite in run['red']]
 
 
 def land_batch():
@@ -601,11 +600,13 @@ def gate_state():
         locks.append({'name': name, 'holders': holders, 'waiting': len(tickets) - len(holders)})
     sha, _, subject = subprocess.run(['git', '-C', str(MAIN), 'log', '-1', '--format=%H %s', 'main'], capture_output=True,
                                      text=True, encoding='utf-8').stdout.strip().partition(' ')
-    daemon_runs = [{'key': key, 'sha': status[key]['sha'], 'result': status[key].get('result', 'FAIL'),
-                    'suites': daemon_suites(status[key])}
-                   for key in ('last', 'last_red', 'last_mac_red') if (status.get(key) or {}).get('receipt')]
-    keys = ('current', 'current_mac', 'current_win', 'verified', 'mac_verified', 'win_verified', 'last', 'last_mac', 'last_win')
+    daemon_runs = [{'key': key, 'sha': status[key]['sha'], 'result': status[key]['result'], 'suites': daemon_suites(status[key])}
+                   for key in ('daily', 'mac') if (status.get(key) or {}).get('receipt')]
+    keys = ('current', 'current_mac', 'current_win', 'daily', 'mac', 'last_win')
+    refs = subprocess.run(['git', '-C', str(MAIN), 'for-each-ref', '--format=%(refname:lstrip=2) %(objectname)', 'refs/endfield/'],
+                          capture_output=True, text=True, encoding='utf-8').stdout
     return {'main': {'sha': sha, 'subject': subject}, 'daemon': {k: status[k] for k in keys if k in status},
+            'green': dict(line.split() for line in refs.splitlines()),
             'flaky': status.get('flaky', [])[-5:], 'locks': locks, 'land': land_batch(), 'daemon_runs': daemon_runs}
 
 

@@ -20,6 +20,7 @@ import { DesktopPlay, dictation, mainDesktopAction } from '../common/desktop-act
 import { avatarHovered } from '../common/desktop-hover.ts';
 import { remindersRoute } from '../common/stack-cards.ts';
 import type { KeepClearRect } from '../common/keepclear.ts';
+import { foldSettingRows } from '../common/looks.ts';
 import type { Point } from '../common/placement.ts';
 import {
   componentStoreDir, type Config, IDS, launchCharacter, leavesService, startupCharacter, statusTitle,
@@ -71,7 +72,6 @@ import { HOST_KEYS, regExe, removeHostKeysSync, syncBrowserHost } from './browse
 import { DesktopAssembly } from './desktop/assembly.ts';
 import { type GroupPorts, PanelGroup } from './desktop/group.ts';
 import { trayClick } from './desktop/tray.ts';
-import { devReload } from './dev-reload.ts';
 import { devWebResponse } from './dev-web.ts';
 import { DropHandover, opsDance } from './handover/drop.ts';
 import { dragRelease } from './handover/window.ts';
@@ -120,9 +120,9 @@ import { displayCache, DisplayKeys, placementScale } from './platform/screens.ts
 import { PreviewController, opFailureRecord } from './preview/controller.ts';
 import { loadMotionLibrary } from './preview/library.ts';
 import { activeDevice, PipeTransport } from './preview/pipe.ts';
-import { macTransport, type PreviewAddon, WindowPreview } from './preview/window.ts';
+import { macTransport, WindowPreview } from './preview/window.ts';
 import { LookThumbs } from './renderer/look-thumbs.ts';
-import { HostLink, hostPipePath, hostSocketPath, previewPipePath } from './renderer/link.ts';
+import { HostLink, hostPipePath, hostSocketPath } from './renderer/link.ts';
 import { AvatarLooks, linkSwitchPorts, rememberedLooks } from './renderer/looks.ts';
 import { rendererReports } from './renderer/reports.ts';
 import { sendLiveRender } from './renderer/saved.ts';
@@ -141,6 +141,7 @@ import { portableWindowsCopy, registerNotifications } from './platform/windows-n
 import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
 import { currentCharacterOf, handleNudge, handleSettingsChanged, pagesRoot } from './wiring.ts';
 import { uiLanguage, type UiLanguage } from '../../../../protocol/i18n/language.mts';
+import type { PressPhase } from '../../../../protocol/ui-bridge/desktop.mts';
 import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { type RestartWait, SERVICE_IDS, type ServiceId, UPDATE_MESSAGE } from '../../../../protocol/ui-bridge/shell.mts';
 
@@ -306,6 +307,11 @@ const config = ((): Config => {
     if (bootstrapError !== null) throw bootstrapError;
     const moved = oneChatSwitch(peekObject());
     if (moved) configStore.update(configPath, () => moved);
+    try {
+      configStore.update(configPath, foldSettingRows);
+    } catch (e) {
+      companionLog(`WARN config: her two settings stay with her motions: ${errorText(e)}`);
+    }
     const loaded = readConfig(), selected = startupCharacter(loaded, lastCharacter(supportDir));
     if (loaded.damagedCharacters?.includes(selected)) blockedStartup = selected;
     startupCheck = blockedStartupRole(loaded, selected, startupTool(loaded), companionLog);
@@ -376,6 +382,9 @@ const reports = rendererReports({
   log: hostlinkLog,
   companionLog,
   playbackChanged: () => desktop?.pushState(),
+  motionSwitches: (character, switches) => {
+    if (hostLink) hostLink.saveSwitches(character, switches).catch((e: unknown) => hostlinkLog(`switches of ${character} not sent: ${errorText(e)}`));
+  },
   withBodyState: forwarding.withBodyState,
 });
 const drops = new DropHandover({
@@ -448,7 +457,7 @@ const renderer = new RendererSupervisor({
   config, reload: readConfig, settings: readObject, state: () => configStore.read(join(supportDir, 'state.json')) ?? {},
   character: () => childCharacter(config),
   placement: (character) => placer?.launchPlacement(character) ?? null, link: hostLink,
-  captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => addon?.rendezvous() ?? undefined, props: propsFile,
+  captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => macAddon?.rendezvous(), props: propsFile,
   onStatus: (state) => {
     rendererState = state;
     helper.ownPidsChanged();
@@ -562,12 +571,12 @@ const installs = startInstalls({
 const pluginsNow = () => pluginsInUse(supervisor.plugins, asObject(peekObject().plugins));
 const plan = (): ReadonlySet<Subsystem> => shellPlan(pluginsNow());
 /** The platform addon: on macOS the preview's Mach rendezvous with the renderer and the desktop panels' `setPreventsActivation`,
- *  on Windows the preview's named pipe and the foreground our windows give back. */
+ *  on Windows the preview's shared textures and the foreground our windows give back. */
 const nativeAddon = previewAddon(join(import.meta.dirname, 'native/preview.node'));
 const macAddon = nativeAddon && 'mac' in nativeAddon ? nativeAddon.mac : null;
 watchForeground(nativeAddon);
-const addon: PreviewAddon | null = nativeAddon === null ? null : 'mac' in nativeAddon ? macTransport(nativeAddon.mac) : new PipeTransport({
-  addon: nativeAddon.pipe, name: previewPipePath(supportDir, process.pid), log,
+const previewTransport = nativeAddon && ('mac' in nativeAddon ? macTransport(nativeAddon.mac) : new PipeTransport({
+  addon: nativeAddon.win, link: hostLink, pid: () => renderer.pid, log,
   gpu: async () => {
     // Shorter than the session's first-frame timeout, so a GPU process that never reports fails the adapter check first.
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -578,9 +587,9 @@ const addon: PreviewAddon | null = nativeAddon === null ? null : 'mac' in native
       clearTimeout(timer);
     }
   },
-});
-const preview = addon && addon.rendezvous() !== null ? new PreviewController({
-  view: new WindowPreview({ addon, window: () => mainWindow.window, log }),
+}));
+const preview = previewTransport ? new PreviewController({
+  view: new WindowPreview({ transport: previewTransport, window: () => mainWindow.window, log }),
   avatar: () => ({ character: shownCharacter() || null, appearance: hostLink.currentAppearance,
     hiddenLayers: hostLink.hiddenLayers }),
   library: async (id) => (config.characterCatalog ? loadMotionLibrary(config.characterCatalog, id, shellPlatform()) : null),
@@ -886,7 +895,8 @@ const collaboration: CollaborationPanel = new CollaborationPanel({
   log: message => companionLog('LIVE panel ' + message),
   draftTarget: () => live?.draftTarget() ?? null,
   dictation: pushToTalk ? { recorder: pushToTalk.recorder,
-    locale: () => replyLocale(agentdClient.json.bind(agentdClient), i18n.language as UiLanguage) } : undefined,
+    locale: () => replyLocale(agentdClient.json.bind(agentdClient), i18n.language as UiLanguage),
+    press: pushToTalk.button.bind(pushToTalk) } : undefined,
   // The saved scope and quality, not the ended session's.
   restart: async (options) => { await collaborate('start', options); },
   withdraw: cause => live?.withdraw(cause),
@@ -1137,13 +1147,13 @@ let stackRegistry: ReturnType<typeof registry> | undefined;
 const stackOps = () => stackRegistry ??= registry(opsContext('stack'));
 
 /** The microphone inside an input box, of the chat page and of 快速输入. */
-const dictationOps: [string, Handler<PageSession>][] = pushToTalk ? [['desktop.dictate', dictation<PageSession>({
-  dictate: (page) => pushToTalk.dictate(pageContents.get(page) ?? null), endDictation: () => pushToTalk.endDictation() })]] : [];
+const dictationOps: [string, Handler<PageSession>][] = pushToTalk ? [['desktop.dictate', dictation<PageSession>(
+  (phase, page) => pushToTalk.dictate(phase, pageContents.get(page) ?? null))]] : [];
 
 function opsContext(surface: Surface): OpsContext {
   return {
     surface, routes, platform: shellPlatform(), glassSupported: glassOnSystem,
-    config: { path: configPath, supportDir: config.supportDir, devResources: config.devResources, paths: composition?.paths, agentdStateDir: config.agentdStateDir },
+    config: { path: configPath, supportDir: config.supportDir, paths: composition?.paths, agentdStateDir: config.agentdStateDir },
     agentd: agentdClient, feedSource: store,
     diag: diagSource,
     components: () => composition?.inUse ?? null,
@@ -1263,7 +1273,7 @@ function opsContext(surface: Surface): OpsContext {
 
 /** What a page has where config.json did not load. */
 const NO_PARTS = {
-  config: { path: configPath, supportDir: null, devResources: null }, agentd: null, feedSource: null, diag: null, supervisor: null, services: null, avatar: null,
+  config: { path: configPath, supportDir: null }, agentd: null, feedSource: null, diag: null, supervisor: null, services: null, avatar: null,
   lookThumbs: null, looks: null, switcher: null, mmdSync: null, placement: null, preview: null, helper: null, dropped: null,
   library: null, adjustCamera: null, openQuickInput: null, look: null, lookTarget: null, computerUse: null,
 } satisfies Partial<OpsContext>;
@@ -1272,7 +1282,7 @@ function makeServe(): UiServe | null {
   try {
     const packagedPages = bootstrapError === null ? webRoot(RESOURCES, packaged) : null;
     const { root, art } = pagesRoot({ devWeb: DEV_WEB, webSrc: WEB_SRC, packaged: packagedPages, webDist: CONTENTS === null ? WEB_DIST : null,
-      uiArt: UI_ART, devResources: config.devResources });
+      uiArt: UI_ART });
     if (root === null) {
       log(`no web UI: ${bootstrapError !== null ? 'the packaged launch failed' : 'the app has no web-ui component'}; showing the error page`);
       return null;
@@ -1493,7 +1503,7 @@ function startDesktop(): void {
     state: desktopState,
     actions: {
       ...interaction.actions,
-      ...(pushToTalk && { talk: (phase: 'start' | 'stop', page: unknown) => pushToTalk.talk(phase, pageContents.get(page as PageSession) ?? null) }),
+      ...(pushToTalk && { talk: (phase: PressPhase, page: unknown) => pushToTalk.talk(phase, pageContents.get(page as PageSession) ?? null) }),
       collaborate,
       look: () => { void context?.look(); },
       setHidden: (hidden) => { setAvatarHidden(hidden); },
@@ -1592,7 +1602,6 @@ function syncHotkeys(): void {
 
 let childrenStopped = false;
 let stopping = false;
-let devReloader: { stop(): void } | null = null;
 // The renderer (C3 quit first), then agentd; the platform helper last. A stop that fails holds up neither the others nor the quit.
 app.on('will-quit', (e) => {
   if (childrenStopped) return;
@@ -1615,7 +1624,6 @@ app.on('will-quit', (e) => {
   media.dispose();
   const controlStopped = stop('computer control', () => control?.stop());
   looks.stop();
-  devReloader?.stop();
   stopCharacterTools();
   const dropMmd = () => stop('mmd scans', async () => dropMmdScans(supportDir));
   e.preventDefault();
@@ -1732,15 +1740,6 @@ void app.whenReady().then(async () => {
   mainCtx = opsContext('main');
   ops = new Map([...registry(mainCtx), ['desktop.onState', watchDesktopState], ...dictationOps,
     ['desktop.action', mainDesktopAction(configError === null ? (op) => collaborate(op) : undefined)]]);
-  devReloader = devReload({
-    devResources: config.devResources,
-    reloadWeb: () => {
-      serve = makeServe();
-      for (const [id, p] of pages) if (p.surface !== 'onboarding') webContents.fromId(id)?.reload();
-    },
-    restartBackend: () => { void supervisor.restart(); },
-    log: companionLog,
-  });
   store.subscribe(looksCommands({ looks, link: hostLink, post: (path, body) => agentdClient.request('POST', path, body), log: companionLog }));
   store.subscribe(settingsCommands(mainCtx, { speaking: () => hostLink.speaking, post: (path, body) => agentdClient.request('POST', path, body), log: companionLog }));
   const table = cardTable = new CardTable({ link: hostLink, overlay: () => overlays.cards,

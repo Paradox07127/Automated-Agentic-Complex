@@ -42,11 +42,10 @@ PURPOSES = {
                                      tools=("observation_read", "observation_changes", "observation_image"), day=240, hour=30),
     "observation_vision": Purpose("low", calls=None, output=None, day=20),
     "user_vision": Purpose("low", calls=None, output=None, priority=0),
-    "observation_brief": Purpose("medium", calls=12, tools=("knowledge_search", "knowledge_read"), day=3, day_tokens=160_000),
     "observation_summary": Purpose("low", calls=4, shown=False, day=144, hour=12),
     "memory_extract": Purpose("medium", output=64_000, priority=2, day=40),
     "worklog_fast": Purpose("low", day=120, hour=30),
-    "worklog_deep": Purpose("medium", day=38),
+    "worklog_deep": Purpose("medium", day=41),
 }
 BACKGROUND = frozenset(name for name, row in PURPOSES.items() if row.day is not None)
 SHARED_HOUR = tuple(name for name in PURPOSES if name in BACKGROUND and PURPOSES[name].hour is None)

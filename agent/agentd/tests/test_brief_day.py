@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import json
 from pathlib import Path
 import tempfile
@@ -38,14 +38,14 @@ class BriefDayTest(unittest.TestCase):
             observation_paused=lambda: False, character_voice_enabled=True, speech=None, character_agent=None, registry=Registry(),
             attention=None, spatial=SimpleNamespace(running=lambda: []),
             history_retention=lambda: None,
-            characters=SimpleNamespace(package=lambda cid: SimpleNamespace(root=root / 'no-package')))
+            characters=SimpleNamespace(package=lambda cid: SimpleNamespace(root=root / 'no-package'), motion_titles=lambda cid: {}))
         self.switches = patch.dict(plugins.resolved, dict.fromkeys(plugins.DEFAULTS, False))
         self.switches.start()
         self.addCleanup(self.switches.stop)
         self.at = self.now
         self.history = History(self.db, clock=lambda: self.at, character_id="birch")
         self.trace = TraceStore(self.db, 1, clock=lambda: self.at, retention=lambda: None)
-        self.server.desk = DeskLog(self.db, clock=lambda: self.at)
+        self.server.trace, self.server.desk = self.trace, DeskLog(self.db, clock=lambda: self.at)
         self.attention = AttentionStore(root / 'attention.sqlite', Blacklist(support.deny_blacklist(root / 'blacklist.json')),
                                         clock=lambda: self.at)
         self.addCleanup(self.attention.close)
@@ -183,6 +183,15 @@ class BriefDayTest(unittest.TestCase):
         body = self.brief()
         self.assertEqual(body['items']['mask']['today'], 3)
         self.assertEqual(body['masked'], [{'key': 'email', 'count': 2}, {'key': 'key', 'count': 1}])
+
+    def test_a_day_opens_up_to_29_days_back(self):
+        for back, code in ((29, 200), (30, 400)):
+            with self.subTest(back=back):
+                first = self.day - timedelta(days=back)
+                self.handler.path = f'/brief/day?date={first}'
+                self.assertEqual(self.handler._brief_day_get()[0], code)
+                self.handler.path = f'/brief/range?from={first}&to={self.day}'
+                self.assertEqual(self.handler._brief_range_get()[0], code)
 
     def test_without_screen_awareness_the_day_keeps_her_stances_and_clips_and_no_screen_data(self):
         plugins.resolved.update(daily_brief=True)

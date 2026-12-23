@@ -43,9 +43,9 @@ interface LiveTailProps extends Pick<MessageMenuProps, 'onOpenTrace'> {
 /** How long she may think before the band says a slow model can take longer, in ms. */
 const LONG_THINK_MS = 10_000;
 
-/** Typing bubble before her first character: three dots in her thinking bubble, and a band under it that says so (and, from `since` + LONG_THINK_MS, that a slow model takes longer). */
-function Thinking({ headUrl, roleName, since }: { headUrl: string | undefined; roleName: string; since: number }) {
-  const { t } = useTranslation('chat');
+/** Typing bubble before her first character: three dots in her thinking bubble, and a band under it that says so (and, from `since` + LONG_THINK_MS, that a slow model takes longer), or that the network is lost. */
+function Thinking({ headUrl, roleName, since, offline }: { headUrl: string | undefined; roleName: string; since: number; offline: boolean }) {
+  const { t } = useTranslation(['chat', 'domain']);
   const row = useRowIn<HTMLDivElement>(true);
   const [long, setLong] = useState(() => appNow() - since >= LONG_THINK_MS);
   useEffect(() => {
@@ -65,7 +65,7 @@ function Thinking({ headUrl, roleName, since }: { headUrl: string | undefined; r
         </Bubble>
       </div>
       <p className={styles.note} role="status">
-        {t(long ? 'stream.thinkingLong' : 'stream.thinking', { name: roleName })}
+        {offline ? t('domain:reply.reconnecting') : t(long ? 'stream.thinkingLong' : 'stream.thinking', { name: roleName })}
       </p>
     </>
   );
@@ -99,7 +99,8 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, r
             ) : (
               !thinking && (text || !r.final) && <TextMessage mine={false} fresh at={r.at} text={text} roleName={roleName} headUrl={headUrl} streaming={!r.final} turnId={r.line_id} textOnly={!!textOnly && i === replies.length - 1 && r.final && !r.error && !r.cancelled && text.trim() !== ''} guideActions={r.guide_actions} onOpenTrace={onOpenTrace} {...quote('reply')} />
             )}
-            {thinking && <Thinking headUrl={headUrl} roleName={roleName} since={r.at} />}
+            {thinking && <Thinking headUrl={headUrl} roleName={roleName} since={r.at} offline={!!r.offline} />}
+            {!thinking && !r.final && r.offline && <p className={styles.note} role="status">{t('domain:reply.reconnecting')}</p>}
             {r.cancelled && <p className={styles.note}>■ {t('common:status.canceled')}</p>}
             {r.final && !r.cancelled && !r.error && !r.asking && r.note == null && !r.side && !text.trim() && !r.guide_actions?.length && <p className={styles.note}>■ {t('domain:reply.empty')}</p>}
             {failed && (

@@ -6,7 +6,7 @@ import { app, BrowserWindow, protocol } from 'electron';
 import type { PanelRequest } from '../src/common/capture.ts';
 import { i18n } from '../src/common/i18n.ts';
 import { Recorder } from '../src/common/recorder.ts';
-import type { HelperPort } from '../src/common/push-to-talk.ts';
+import type { HelperPort, SharedVoicePress } from '../src/common/push-to-talk.ts';
 import { SCHEME } from '../src/common/ui.ts';
 import { CollaborationPanel } from '../src/main/stream/panel.ts';
 import type { CollaborationState } from '../../../protocol/ui-bridge/desktop.mts';
@@ -62,9 +62,10 @@ const recorder = new Recorder({ helper: {
     helper.push(method);
     return micOpens ? { ok: true, result: MIC[method] } : { ok: false, error: { code: 'unsupported', message: '' } };
   }) as HelperPort['request'] },
-  device: () => '', downloading: () => false, offer: () => {}, changed: () => {}, log: () => {} });
+  locale: null, device: () => '', downloading: () => false, offer: () => {}, changed: () => {}, log: () => {} });
 const services = { preload, client: client as never, addon: null, changed: () => {}, voiceAvailable: () => true, avoid: () => [],
-   dictation: { recorder, locale: async () => 'zh-CN' }, restart: async () => {},
+   dictation: { recorder, locale: async () => 'zh-CN',
+     press: (phase: string, _page: unknown, to: { share: SharedVoicePress }) => { if (phase === 'down') to.share('start'); return true; } }, restart: async () => {},
   withdraw: (cause: string) => { posts.push({ path: 'withdraw:' + cause }); }, log: () => {}, draftTarget: () => null };
 const panel = new CollaborationPanel(services);
 const win = () => (panel as unknown as { win: BrowserWindow }).win;

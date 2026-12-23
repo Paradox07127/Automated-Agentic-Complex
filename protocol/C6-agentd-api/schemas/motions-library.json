@@ -4,48 +4,7 @@
     "motions": {
       "type": "array",
       "items": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "prompt": {
-            "type": "string"
-          },
-          "source": {
-            "enum": [
-              "try",
-              "chat",
-              "ambient"
-            ]
-          },
-          "length_s": {
-            "type": "number"
-          },
-          "created": {
-            "type": "number"
-          },
-          "plays": {
-            "type": "integer"
-          },
-          "kept": {
-            "type": "boolean"
-          },
-          "playable": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id",
-          "prompt",
-          "source",
-          "length_s",
-          "created",
-          "plays",
-          "kept",
-          "playable"
-        ],
-        "additionalProperties": false
+        "$ref": "motions-library-item.json"
       }
     },
     "recent_limit": {

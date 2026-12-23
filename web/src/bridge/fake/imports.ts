@@ -33,7 +33,7 @@ class ImportBusy {
   readonly reason = 'busy';
   readonly detail = '正在切换角色，或另一项导入尚未完成';
 }
-/** As native's motion, dance and voice pack ops: an import refused as busy answers `{ok: false, reason, detail}`. */
+/** As native's motion and dance ops: an import refused as busy answers `{ok: false, reason, detail}`. */
 export const busyReply = (e: unknown) => {
   if (e instanceof ImportBusy) return { ok: false as const, reason: e.reason, detail: e.detail };
   throw e;
@@ -47,8 +47,6 @@ const TOOL_STAGES: Record<NonNullable<ImportState['kind']>, ImportStage[]> = {
   mmd: ['read', 'sample', 'retarget', 'write', 'publish'],
   outfit: ['read', 'compose', 'write', 'publish'],
   package: ['read', 'write', 'publish'],
-  // A voice pack's upload in four steps, then its install.
-  voice: ['upload', 'upload', 'upload', 'upload', 'install'],
 };
 
 export function fakeImports(character: () => string) {

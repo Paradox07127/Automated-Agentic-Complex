@@ -27,12 +27,13 @@ def use_voice(server, args, cid):
             server.voice = NoVoice(str(error))
             server.degraded.append("speech")
             return
-        if remote and token is None and kind == "gsv_remote":
-            server.errors.record("tts_token_missing", "no TTS token saved; set it in 设置 or run tools/tts_token.py ensure")
         server.voice = make_provider(args, server.bindings, cid, server.registry.epoch, token,
-                                     models=server.breeze_models, tuning=server.voice_tuning, muted=server.muted,
-                                     hidden=not server.avatar["visible"], handoff=server.vram_handoff)
+                                     models=server.breeze_models, tuning=server.voice_tuning,
+                                     handoff=server.vram_handoff)
         server.voice_kind = kind
+        if isinstance(server.voice, EngineVoice) and server.voice.processes is not None:
+            server.voice.speaks = speaks = lambda: server.character_voice_enabled and not server.muted
+            server.voice.processes.awaited = lambda: bool(server._live_lines) and speaks()
         relay = server.voice.relay()
         if relay is not None:
             relay.on_event = server.on_speech_event
@@ -73,7 +74,7 @@ def start(server, args, secret_store):
     from voice.credential import TtsCredential
     voice_on, state_dir = plugins.on("voice"), server.state_dir
     server.tts_credentials = {service: TtsCredential(getattr(args, f"{service}_token_file")
-                                                     or paths.TTS_TOKEN_FILE.with_name(f"{service}-token"), secret_store)
+                                                     or paths.TOKEN_DIR / f"{service}-token", secret_store)
                               for service in SERVICES.values()}
     server.voice_speed = voice_speed(args, state_dir)
     source = lambda: saved_value(args.privacy_config, "voice_model_source")
@@ -88,7 +89,6 @@ def start(server, args, secret_store):
         if server.gsv_base is not None:
             server.gsv_base.resume()
         server.tts_urls = {service: getattr(args, f"{service}_url") for service in SERVICES.values()}
-        server.gsv_variant = args.gsv_variant
     if voice_on and args.character is not None:
         use_voice(server, args, args.character)
         server.rebuild_voice = lambda cid: use_voice(server, args, cid)

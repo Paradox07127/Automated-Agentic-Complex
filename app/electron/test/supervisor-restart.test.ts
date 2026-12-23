@@ -75,10 +75,10 @@ test('restarting agentd passes config.json as saved since launch; an unreadable 
   await withAgentd(async ({ supervisor, launches, save, write, running }) => {
     supervisor.start();
     await running(1);
-    save({ gsv_variant: 'v5dev' });
+    save({ voice_provider: 'gsv_api' });
     await supervisor.restart();
     await running(2);
-    assert.match(launches()[1]!, / --gsv-variant v5dev /);
+    assert.match(launches()[1]!, / --voice-provider gsv_api /);
     const { pid } = supervisor;
     write('{');
     assert.equal(await supervisor.restart(), false, 'the marks of the restart end');

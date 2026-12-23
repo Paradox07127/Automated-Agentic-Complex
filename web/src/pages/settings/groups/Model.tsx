@@ -22,7 +22,7 @@ import { ChatgptRow } from './ModelChatgpt';
 import { OwnModelRows } from './OwnModel';
 import { useModelTest } from './useModelTest';
 
-const MORE = ['ctxWindow', 'maxOut', 'images', 'reasoning'];
+const MORE = ['ctxWindow', 'images', 'reasoning'];
 
 const PI = 'pi:';
 
@@ -239,22 +239,14 @@ export function PiSections({ provider, background }: { provider?: ReactNode; bac
         </SetRow>
         {svc === 'compatible' && (
           <Fold label={t('engineSteps.more')} autoOpen={item !== null && MORE.includes(item)}>
-            {(
-              [
-                ['ctxWindow', 4096, 2_000_000, 4096, i18next.t('settings:rowDesc.ctxWindow')],
-                ['maxOut', 1024, 32_768, 1024, i18next.t('settings:rowDesc.maxOut')],
-              ] as const
-            ).map(([id, min, max, step, desc]) => (
-              <SetRow
-                key={id}
-                id={id}
-                title={labelOf(id)}
-                desc={desc}
-                control={
-                  <NumberField label={labelOf(id)} value={Number(model.value(id) ?? min)} min={min} max={max} step={step} int format={formatTokens} snap freeInput disabled={ro || agentdOff} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onChange={(n) => n != null && model.set(id, n)} />
-                }
-              />
-            ))}
+            <SetRow
+              id="ctxWindow"
+              title={labelOf('ctxWindow')}
+              desc={i18next.t('settings:rowDesc.ctxWindow')}
+              control={
+                <NumberField label={labelOf('ctxWindow')} value={Number(model.value('ctxWindow') ?? 4096)} min={4096} max={2_000_000} step={4096} int format={formatTokens} snap freeInput disabled={ro || agentdOff} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onChange={(n) => n != null && model.set('ctxWindow', n)} />
+              }
+            />
             <SetRow id="images" title={labelOf('images')} desc={i18next.t('settings:rowDesc.images')} control={c.toggle('images', labelOf('images'))} />
             <SetRow id="reasoning" title={labelOf('reasoning')} desc={i18next.t('settings:rowDesc.reasoning')} control={c.toggle('reasoning', labelOf('reasoning'))} />
           </Fold>

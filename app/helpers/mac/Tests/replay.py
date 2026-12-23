@@ -362,20 +362,20 @@ def reply(client):
 
 def control_checks(exe, checks):
     """control.listen and control.respond over a socket in a private temporary directory: the modes of the directory and the
-    socket, the token, a request and its answer, a client that hung up, one that sends too much or nothing, a desktop_cancel
+    socket, a request and its answer, a client that hung up, one that sends too much or nothing, a desktop_cancel
     beside four requests waiting for their answers, and the socket gone after exit."""
     run = Path(CONTROL_DIR[0]) / 'run'
-    endpoint, token = str(run / 'cc.sock'), 'a' * 64
+    endpoint = str(run / 'cc.sock')
     request = {'id': 'r1', 'session_id': 's', 'method': 'desktop_status', 'params': {}}
 
     def line(message, **changed):
-        return json.dumps(dict(message, token=token, **changed)).encode('utf-8') + b'\n'
+        return json.dumps(dict(message, **changed)).encode('utf-8') + b'\n'
 
     with session(exe, checks, 'control session') as helper:
         for bad in ('run/cc.sock', f'{run}/{"s" * 120}.sock'):
-            got = helper.ask('control.listen', {'endpoint': bad, 'token': token})
+            got = helper.ask('control.listen', {'endpoint': bad})
             checks.expect(code(got) == 'endpoint_unavailable', f'control.listen on {len(bad)} characters is refused', f'answer {got!r:.200}')
-        got = helper.ask('control.listen', {'endpoint': endpoint, 'token': token})
+        got = helper.ask('control.listen', {'endpoint': endpoint})
         if not checks.expect(got.get('result') == {'endpoint': endpoint}, 'control.listen answers its endpoint', f'answer {got!r:.200}'):
             return
         modes = [stat.S_IMODE(os.lstat(p).st_mode) for p in (run, endpoint)]
@@ -385,13 +385,9 @@ def control_checks(exe, checks):
             checks.expect(code(got) == 'already_running', 'the endpoint another helper holds is refused', f'answer {got!r:.200}')
         checks.expect(os.path.exists(endpoint), 'the other helper leaves the endpoint alone', '')
 
-        for bad in ({}, {'token': 'wrong'}, {'token': 'a' * 63 + 'b'}, {'token': token + 'a'}, {'token': 42}):
-            answer = reply(connect(endpoint, json.dumps({**request, **bad}).encode() + b'\n'))
-            checks.expect(answer and json.loads(answer)['error']['code'] == 'unauthorized' and json.loads(answer)['id'] == 'r1'
-                          and helper.events_named('control.request', 0.1) == [], 'a request without the token is refused', f'{answer!r:.200}')
         client = connect(endpoint, line(request))
         events = helper.events_named('control.request', 1)
-        if checks.expect([e['request'] for e in events] == [request], 'control.request carries the request without the token', f'{events!r:.200}'):
+        if checks.expect([e['request'] for e in events] == [request], 'control.request carries the request', f'{events!r:.200}'):
             response = {'id': 'r1', 'result': {'enabled': False}}
             got = helper.ask('control.respond', {'conn': events[0]['conn'], 'response': response})
             answer = reply(client)

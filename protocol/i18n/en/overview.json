@@ -14,15 +14,14 @@
     "stillOffline": "Couldn’t refresh: {{lost}}. Still showing the data read last time; it updates once the background service is back"
   },
   "obs": {
-    "title": "Observation Report │ {{date}}",
+    "title": "Daily Report │ {{date}}",
     "full": "All Reports ›",
-    "what": "observation reports",
-    "all": "Observation Reports",
-    "empty": "No observation report for this day",
+    "what": "daily report",
+    "all": "Daily and Weekly Reports",
+    "empty": "No daily report for this day",
     "pending": "Written at {{time}}",
-    "details": "Observed Details",
-    "problems": "Recurring Problems",
-    "steps": "Suggested Next Steps",
+    "open": "Still Open",
+    "suggestions": "Suggested Next Steps",
     "off": "Reports are off. Turn them on and the Operator writes one every day and every week and sorts your agent sessions into projects, sending the records to the model you chose; time on the desktop, stances, motions and touches are recorded from then on.",
     "turnOn": "Turn On Reports"
   },
@@ -50,8 +49,7 @@
   "pending": {
     "kind": {
       "approval": "Approval",
-      "question": "Question",
-      "review": "Review"
+      "question": "Question"
     },
     "danger": "Dangerous"
   },
@@ -81,7 +79,6 @@
     "server": "The background service hit an error. Try again; if it keeps happening, restart the app"
   },
   "load": {
-    "reviewSource": "Operator Task │ {{title}}",
     "tomorrow": "Tomorrow {{time}}"
   },
   "timeline": {
@@ -280,8 +277,7 @@
       },
       "ask": {
         "approval": "Approval",
-        "question": "Question",
-        "review": "Task done"
+        "question": "Question"
       },
       "rem": "Reminder",
       "talk": "Chat",
@@ -293,8 +289,7 @@
     "note": {
       "wait": {
         "approve": "Waiting for your approval",
-        "answer": "Waiting for your answer",
-        "review": "Waiting for your review"
+        "answer": "Waiting for your answer"
       },
       "reminded": "Reminded",
       "missed": "Missed, not reminded",

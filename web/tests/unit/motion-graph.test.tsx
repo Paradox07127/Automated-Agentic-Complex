@@ -258,14 +258,13 @@ describe('动作编排 › 触发和播放参数', () => {
     expect(inspector().querySelector(`[data-entry="${FIDGET}"]`)).not.toBeNull();
   });
 
-  it('saves one switch and one cleared blend over the stored set, whose other values stay', async () => {
-    await bridge.avatar.motionOverrides.set('si', { chains: {}, pools: {}, blend_in: { [PONDER_END]: 0.8, [IDLE]: 0.6 } });
+  it('saves a cleared blend over the stored set, whose other values stay', async () => {
+    await bridge.avatar.motionOverrides.set('si', { pools: {}, blend_in: { [PONDER_END]: 0.8, [IDLE]: 0.6 } });
     await mount();
     await toView('思考');
     const pane = await pick(node(PONDER_END));
-    await click(within(pane).getByRole('switch', { name: /^所有动作池触发/ }));
     await click(within(pane).getByRole('button', { name: '恢复默认' }));
-    await waitFor(async () => expect(await stored()).toEqual({ chains: { [PONDER]: false }, pools: {}, blend_in: { [IDLE]: 0.6 } }));
+    await waitFor(async () => expect(await stored()).toEqual({ pools: {}, blend_in: { [IDLE]: 0.6 } }));
   });
 
   it('takes her proposal for a pool the pack leaves empty', async () => {
@@ -275,6 +274,72 @@ describe('动作编排 › 触发和播放参数', () => {
     const ins = await pick(trigger('点击脸颊'));
     await click(within(ins.querySelector<HTMLElement>(`[data-proposal="${PAT}"]`)!).getByRole('button', { name: '采纳' }));
     await waitFor(async () => expect((await stored()).pools).toEqual({ 'click.cheek': [{ clip: PAT, weight: 100 }] }));
+  });
+});
+
+describe('动作编排 › 动作开关', () => {
+  it('switches a chain that belongs to no action by itself, and shows it off when opened again', async () => {
+    const set = vi.spyOn(bridge.avatar, 'setActionSwitches');
+    const own = async () => {
+      const view = await mount();
+      await toView('思考');
+      return { view, at: await within(await pick(node(PONDER_END))).findByRole('switch') };
+    };
+    const { view, at } = await own();
+    expect(at.getAttribute('aria-checked')).toBe('true');
+    await click(at);
+    expect(set).toHaveBeenCalledExactlyOnceWith('si', { [PONDER]: false });
+    view.unmount();
+    expect((await own()).at.getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('flips her action at once: 动作开关 shows the same, and a flip there is the one shown here', async () => {
+    const set = vi.spyOn(bridge.avatar, 'setActionSwitches');
+    const root = createRootRoute({ component: CharacterPage });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1&pane=chain'] }) });
+    setNavRouter(router);
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const inGraph = async () => {
+      await screen.findByRole('group', { name: '动作图' });
+      await toView('点击与进场');
+      return within(await pick(node('挥手'))).findByRole('switch', { name: '挥手' });
+    };
+    await click(await inGraph());
+    expect(set).toHaveBeenCalledExactlyOnceWith('si', { wave: false });
+    await act(async () => void fireEvent.keyDown(window, { key: 'Escape' }));
+    await act(async () => void router.navigate({ search: { still: '1', pane: 'motion' } as never }));
+    await click(await screen.findByRole('tab', { name: /开关/ }));
+    const row = () => within(document.querySelector<HTMLElement>('[data-motion-switch="wave"]')!).getByRole('switch');
+    await waitFor(() => expect(row().getAttribute('aria-checked')).toBe('false'));
+    await click(row());
+    await act(async () => void router.navigate({ search: { still: '1', pane: 'chain' } as never }));
+    expect((await inGraph()).getAttribute('aria-checked')).toBe('true');
+  });
+});
+
+describe('动作 › 开关', () => {
+  it('reads her motions again when a setting that is one of their rows changed elsewhere', async () => {
+    const told: Array<(c: { ids: string[] }) => void> = [];
+    vi.spyOn(bridge.settings, 'onChange').mockImplementation((cb) => (told.push(cb as never), () => {}));
+    let on = true;
+    vi.spyOn(bridge.avatar, 'actions').mockImplementation(async () => [{ id: 'look_cursor', label: '看向鼠标', enabled: on, section: 'touch' }]);
+    const router = createRouter({ routeTree: createRootRoute({ component: CharacterPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&pane=motion'] }) });
+    setNavRouter(router);
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await click(await screen.findByRole('tab', { name: /开关/ }));
+    const row = () => screen.getByRole('switch', { name: '看向鼠标' }).getAttribute('aria-checked');
+    await waitFor(() => expect(row()).toBe('true'));
+    on = false;
+    await act(async () => told.forEach((cb) => cb({ ids: ['beh.mouse'] })));
+    await waitFor(() => expect(row()).toBe('false'));
   });
 });
 

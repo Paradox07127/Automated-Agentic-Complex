@@ -138,12 +138,6 @@
       "gift": "Gift",
       "tap": "Tap"
     },
-    "outcome": {
-      "succeeded": "Passed",
-      "failed": "Didn’t pass",
-      "needs_review": "Needs review"
-    },
-    "completedWith": "Completed │ {{outcome}}",
     "failedUnknown": "The reply didn’t finish, and the model service gave no reason this app recognizes. Send your message again; if it keeps happening, switch models in Settings › AI Engine."
   },
   "message": {

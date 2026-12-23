@@ -108,30 +108,6 @@
       "text": "已等待 {{duration}}"
     }
   },
-  "delivery": {
-    "check": {
-      "artifact_current": "文件内容已变化",
-      "nonempty": "文件为空",
-      "input_current": "来源已变化或不可用",
-      "artifact_input_current": "产物所用来源已变化",
-      "source_authorized": "来源未授权或未读取",
-      "source_provenance": "产物缺少要求的来源记录",
-      "source_reference": "缺少要求的正文引用",
-      "required_section": "缺少要求的章节",
-      "json_parse": "JSON 格式错误",
-      "csv_required": "要求 CSV 文件",
-      "csv_shape": "CSV 行列格式错误",
-      "required_column": "缺少要求的列",
-      "row_count": "数据行数不符",
-      "numeric_column": "数值格式错误",
-      "calculation": "计算结果不符",
-      "scope_revoked": "资料授权已撤销",
-      "scope_expired": "资料授权已过期",
-      "scope_changed": "授权目录已变化"
-    },
-    "checkFailed": "检查未通过",
-    "checkWithField": "{{check}}（{{field}}）"
-  },
   "kernel": {
     "label": "{{name}} 就绪状态",
     "notDetected": "未检测到",
@@ -146,23 +122,6 @@
     "runInTerminal": "在终端运行"
   },
   "task": {
-    "decideFail": {
-      "task_not_reviewable": "当前任务暂不支持复核",
-      "delivery_superseded": "已存在更新版本",
-      "delivery_already_decided": "此版本已处理",
-      "delivery_scope_revoked": "资料授权已撤销，无法接受当前版本",
-      "delivery_version_changed": "当前版本已在其他位置更新",
-      "delivery_revoked": "当前版本已撤回，无法操作",
-      "unknown_delivery": "未找到该交付版本",
-      "unknown_task": "未找到该任务",
-      "invalid_canonical_task": "任务标识无效",
-      "invalid_delivery_payload": "提交失败：请求内容不完整"
-    },
-    "decideNext": {
-      "seeLatest": "查看最新版",
-      "viewLatest": "查看最新版",
-      "permSettings": "前往「功能」"
-    },
     "stop": {
       "action": "停止任务",
       "keep": "不停止",
@@ -173,20 +132,16 @@
         "none": "已生成的产物会保留，停止后无法恢复执行。"
       },
       "notStopped": {
-        "needsReview": "当前任务待复核，无法停止",
         "ended": "该任务已结束，无需停止",
         "changed": "后台服务未能停止该任务：任务状态已变更，请刷新查看"
       }
     },
-    "reject": {
-      "noteReject": "补充要求（驳回后{{ta}}据此继续，只作用于这张卡）",
-      "noteContinue": "补充要求（只作用于这张卡）",
-      "placeholderReject": "例如：统计表按作者再拆一列",
-      "placeholderContinue": "例如：金额保留两位小数",
+    "note": {
+      "label": "补充要求（只作用于这张卡）",
+      "placeholder": "例如：金额保留两位小数",
       "useKernel": "使用当前选中的 AI 引擎",
       "useKernelNamed": "使用当前选中的 AI 引擎（{{name}}）",
-      "noteEmpty": "请先填写补充要求",
-      "submit": "驳回并继续"
+      "empty": "请先填写补充要求"
     }
   },
   "trace": {
@@ -410,8 +365,7 @@
     },
     "adjusted": {
       "required": "核心必需动作",
-      "missing": "缺少资源",
-      "last_in_section": "分区内至少保留一项"
+      "missing": "缺少资源"
     },
     "switchStage": {
       "prepare": "卸载",
@@ -543,10 +497,6 @@
     "localModels": {
       "title": "本地模型与外部 AI 引擎快速接入",
       "subtitle": "填入 Ollama、LM Studio 等自建模型的地址，或直接复用 Claude Code / Codex"
-    },
-    "ttsDeploy": {
-      "title": "语音服务部署与声线微调指南",
-      "subtitle": "自建 GPT-SoVITS 口型同步服务、声线包上传与接入"
     },
     "motionImport": {
       "title": "外部动作、舞蹈工程与 MMD 导入",

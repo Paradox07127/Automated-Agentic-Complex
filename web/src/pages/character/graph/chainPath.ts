@@ -45,8 +45,10 @@ export interface GraphIndex {
 const FAMILY: Record<string, string> = labelTable(['dialog', 'relax', 'overview', 'sit', 'floor'] as const, (id) => i18next.t(`motions:path.family.${id}`));
 export const baseLabel = (b: Base) => FAMILY[b.family] ?? b.family;
 
-export function indexGraph(g: MotionGraph): GraphIndex {
-  const clips = new Map(g.clips.map((c) => [c.name, c]));
+/** `names`: action id → the name the user gave it. */
+export function indexGraph(g: MotionGraph, names: ReadonlyMap<string, string> = new Map()): GraphIndex {
+  const named = (u: GraphClip['uses'][number]) => (u.type === 'action' && names.has(u.key ?? '') ? { ...u, name: names.get(u.key!)! } : u);
+  const clips = new Map(g.clips.map((c) => [c.name, { ...c, uses: c.uses.map(named) }]));
   const edges = new Map(g.edges.map((e) => [`${e.from}>${e.to}`, e]));
   const bases = new Map<string, Base>();
   for (const c of g.clips) {

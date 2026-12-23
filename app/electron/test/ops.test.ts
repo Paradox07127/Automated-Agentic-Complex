@@ -246,7 +246,7 @@ test('services.save asks before a new command or folder runs; a no or an unreada
   const done = async () => ({ ok: true as const, line: null });
   const call = caller(opsContext(dir, { confirm: async (text) => { asked.push(text); if (answer) writeFileSync(path, meanwhile); return answer; },
     services: { view: () => ({ mode: 'off', state: null, pid: null, detail: null, reachable: null }), start: done, stop: done, restart: done, saved: (id) => { started.push(id); } } }));
-  const save = async (record: object) => errorOf(await call('services.save', 'tts', record));
+  const save = async (record: object) => errorOf(await call('services.save', 'tts_api', record));
   assert.equal(await save(LOCAL), 'declined');
   assert.ok(asked[0]!.includes('/bin/sh -c x') && asked[0]!.includes('/srv'));
   assert.deepEqual([configOf(dir), started], [{}, []]);
@@ -254,7 +254,7 @@ test('services.save asks before a new command or folder runs; a no or an unreada
   answer = true;
   assert.equal(await save(LOCAL), undefined);
   const { mute, services } = configOf(dir) as { mute: boolean; services: Record<string, { command?: string[] }> };
-  assert.deepEqual([mute, services.tts!.command, Object.keys(services).sort(), started], [true, LOCAL.command, ['motion', 'tts'], ['tts']], 'config.json as it is once she said yes');
+  assert.deepEqual([mute, services.tts_api!.command, Object.keys(services).sort(), started], [true, LOCAL.command, ['motion', 'tts_api'], ['tts_api']], 'config.json as it is once she said yes');
   answer = false;
   assert.equal(await save(LOCAL), undefined, 'unchanged');
   for (const changed of [{ ...LOCAL, command: ['/bin/sh', '-c', 'y'] }, { ...LOCAL, cwd: '/tmp' }]) assert.equal(await save(changed), 'declined');
@@ -265,7 +265,7 @@ test('services.save asks before a new command or folder runs; a no or an unreada
 });
 
 test('a voice service at another address loses the token installed for the old one, its own only; when either file cannot change, neither does', async (t) => {
-  const url = 'http://127.0.0.1:19888', other = 'https://gpu-box:19888', ids = ['tts', 'tts_api', 'tts_openai', 'tts_breeze'];
+  const url = 'http://127.0.0.1:19888', other = 'https://gpu-box:19888', ids = ['tts_api', 'tts_openai', 'tts_breeze'];
   for (const id of ids) {
     const dir = scratch(t, { services: { [id]: { mode: 'url', url } } }), path = join(dir, 'config.json');
     const token = (of: string) => join(dir, `${of}-token.ref`);

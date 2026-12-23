@@ -31,8 +31,7 @@ from brain.characters import Repository  # noqa: E402
 from brain.language import SUPPORTED, SYSTEM_RULE  # noqa: E402
 from brain.persona import localized, render_persona  # noqa: E402
 from character_agent.runtime import _turn_prompt  # noqa: E402
-from character_agent.services.personal import PERSONAL_INSTRUCTIONS  # noqa: E402
-from character_agent.turn_context import SURFACE_NAMES, controls_material, foreground_instructions, ways_directive  # noqa: E402
+from character_agent.turn_context import RULES, SURFACE_NAMES, controls_material  # noqa: E402
 from infra.localtime import local_time  # noqa: E402
 from tool_gateway.computer_use import TASK_MODES  # noqa: E402
 from tool_gateway.registry import native_definitions  # noqa: E402
@@ -43,7 +42,6 @@ LANGUAGE = "zh-Hans"
 TIME = "2026-12-15T15:20"
 SERVER = "agentic_complex"  # the claude kernel's own MCP server name, so the tools read as in a real turn
 TOOLS = native_definitions(desktop=True, act=True, desktop_task=TASK_MODES)
-OFFERED = {t["name"] for t in TOOLS}
 
 
 def load(path=CASES):
@@ -61,13 +59,12 @@ def load(path=CASES):
 
 def build(card, controls, user):
     """(system prompt, turn prompt) of a typed main-session turn whose look read the window as controls."""
-    system = render_persona(card, embodied=True) + "\n\n" + PERSONAL_INSTRUCTIONS + "\n" + foreground_instructions(OFFERED, False) + \
-        "\n" + SYSTEM_RULE
+    system = render_persona(card, embodied=True) + "\n\n" + RULES + "\n" + SYSTEM_RULE
     before_input = "<reply_style>\n" + card["post_history_instructions"] + "\n</reply_style>\n<reply_language>" + \
         SUPPORTED[LANGUAGE] + "</reply_language>"
     context = "Local time: " + local_time(datetime.datetime.fromisoformat(TIME).astimezone()) + "\nSent from: " + \
         SURFACE_NAMES["quick_input"] + controls_material(card, controls)
-    return system, _turn_prompt(user, before_input, context, ways_directive(OFFERED))
+    return system, _turn_prompt(user, before_input, context)
 
 
 def choice(events):

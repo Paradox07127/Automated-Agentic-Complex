@@ -206,6 +206,12 @@ class Blacklist:
         return kept
 
 
+def judges(blacklist):
+    """(hides, hides_text) under the rules as they are now: a loop reads the file's state once, not once per row."""
+    rules = blacklist.rules()
+    return (lambda window: blacklist.hides(window, rules)), (lambda text: blacklist.hides_text(text, rules))
+
+
 def entry_hides(field, value, window):
     if field == "bundle_ids":
         return window.get("bundle_id") == value

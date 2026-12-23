@@ -13,6 +13,18 @@ from sessions.tasks import TaskLedger
 from traces.trace_store import TraceStore
 
 
+def remember_goals(memory):
+    """Goals an earlier version kept apart become agreements in her memory, each once."""
+    with memory.lock:
+        for goal_id, objective in memory.db.execute(
+                "SELECT goal_id, objective FROM personal_goals WHERE state IN ('active','paused')").fetchall():
+            if not memory._suppressed(objective) and memory.db.execute(
+                    "SELECT 1 FROM facts WHERE state='active' AND text=?", (objective,)).fetchone() is None:
+                memory.add(objective, "asserted_by_user", kind="agreement", manual=True)
+            memory.db.execute("DELETE FROM personal_goals WHERE goal_id=?", (goal_id,))
+            memory.db.commit()
+
+
 def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     store_lock, state_dir, errors, attention = store_db.lock, server.state_dir, server.errors, server.attention
     light, awareness = plugins.on("light_ai"), plugins.on("screen_awareness")
@@ -26,6 +38,7 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
         server.live.blacklist = attention.blacklist if attention is not None else Blacklist(paths.blacklist(state_dir), errors)
     server.privacy_config = args.privacy_config
     server.consent.unread_at_start = args.settings_unread
+    server.consent.mark = paths.revoked(state_dir)
     server.muted = args.mute
     server.voice_volume = args.voice_volume
     server.ui_language = args.ui_language
@@ -43,16 +56,20 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
         server.episodes = Episodes(store_db, lock=store_lock, blacklist=lists)
         server.episodes.reindex()
     if plugins.on("daily_brief"):
-        server.worklog = WorkLog(store_db, lambda: server.character, lock=store_lock, blacklist=lists)
+        worklog = WorkLog(store_db, lambda: server.character, lock=store_lock, blacklist=lists)
+        worklog.carry_reports(server.timeline, server.episodes)  # before a privacy sync can reach the store
+        server.worklog = worklog
+        server.worklog.on_gone = lambda: server.feed.publish("observation_brief", {"state": "deleted"})
     if plugins.on("personal_agent"):
         server.tasks = TaskLedger(store_db, lock=store_lock)
         server.tasks.on_change = lambda t: server.feed.publish("task", {"task_id": t["task_id"], "state": t["state"]})
-    server.ledger_root = args.ledger_root
     server.memory = memory
+    remember_goals(memory)
+    if server.character is not None:
+        server.character_since = memory.character_came(server.character)
     server.focus = Focus(paths.focus(state_dir), clock=lambda: server.clock(),
                          language=lambda: server.character_agent.semantic.reply() if server.character_agent else None)
     server.gate.focus = server.focus.running()
-    server.user_now.set_overrides(focus_timer=server.gate.focus)
     server.load_receipts(store_db, lock=store_lock)
     server.trace = TraceStore(store_db, lock=store_lock, producer_epoch=server.registry.epoch, retention=server.history_retention)
     server.load_quiet()  # after trace: the daily brief reads the start of a do not disturb there
@@ -62,4 +79,6 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
         server.her_tally = AttentionStore(paths.attention_db(state_dir), Blacklist(paths.blacklist(state_dir), errors))
     if server.tally is not None:
         server.tally.retention = server.history_retention
+    if server.timeline is not None:
+        server.timeline.retention = server.history_retention
     server.spatial.director.parked = lambda on: server.desk.span("edge", on)

@@ -839,7 +839,6 @@
             },
             "provider": {
               "enum": [
-                "remote-ws",
                 "local-gsv",
                 "local-breeze",
                 "breeze-api",
@@ -921,6 +920,9 @@
               "items": {
                 "type": "string"
               }
+            },
+            "retired": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -1888,7 +1890,7 @@
               "pricing_unverified": 0,
               "estimated_usd": 0.0
             },
-            "observation_brief": {
+            "worklog_deep": {
               "calls": 1,
               "input_tokens": 0,
               "cache_creation_input_tokens": 0,

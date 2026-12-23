@@ -38,7 +38,6 @@
       "output_truncated": "The reply was cut off at the model’s output limit; generate it in parts or switch to a model with a higher output limit",
       "version_conflict": "This record has been updated; refresh and try again",
       "job_not_resumable": "This task can’t continue in its current state; refresh its status and try again",
-      "goal_not_active": "The linked goal is paused or finished; resume the goal first",
       "busy": "The Operator is busy; stop the current turn first",
       "character_busy": "The Operator is busy; stop the current turn first",
       "task_still_running": "The Operator is busy; stop the current turn first",
@@ -47,10 +46,8 @@
       "no_history": "Chat history is off, so history can’t be read or managed; enable it in Settings › Privacy & Data",
       "no_memory": "Memory is off. Turn on AI Chat in Features, then try again",
       "voice_model_missing": "Enter a model name: the voice service needs one to speak",
-      "invalid_goal": "The goal’s title or description is empty or too long; edit it and try again",
       "invalid_job": "The task title is empty or too long; edit it and try again",
       "background_queue_full": "The background task queue is full; wait for some tasks to finish, then try again",
-      "unknown_goal": "This record no longer exists; refresh to see the latest",
       "unknown_job": "This record no longer exists; refresh to see the latest",
       "unknown_task": "This record no longer exists; refresh to see the latest",
       "unknown_run": "This run record no longer exists; refresh to see the latest",
@@ -92,7 +89,6 @@
       "invalid_runtime_settings": "The settings are not valid",
       "provider_not_supported_by_harness": "This AI engine doesn’t support that provider",
       "invalid_base_url": "The API URL must start with https:// (http works on this computer)",
-      "invalid_output_budget": "Reply length must be between 128 and 32768",
       "invalid_pattern": "The title rule isn’t a valid regular expression",
       "invalid_payload": "The content is not valid",
       "model_access_denied": "No access to this model",
@@ -205,13 +201,10 @@
   "state": {
     "queued": "Queued",
     "runningTool": "Running Tool",
-    "verifying": "Verifying",
     "current": "Current",
     "approved": "Approved",
-    "returned": "Returned",
     "denied": "Denied",
     "expired": "Expired",
-    "needsReview": "Needs Review",
     "produced": "Produced",
     "presented": "Delivered",
     "viewed": "Viewed",
@@ -221,7 +214,6 @@
     "ok": "Succeeded",
     "broken": "Disconnected",
     "interrupted": "Interrupted",
-    "rejected": "Rejected",
     "notStarted": "Not Started",
     "notReached": "Not Reached",
     "unreachable": "Unreachable",
@@ -250,7 +242,6 @@
       "noReference": "This Operator has no reference audio yet. For Breeze, add one under Voice › Voice Style on the Operator page; GPT-SoVITS uses only the clips in the Operator’s package",
       "languageUnsupported": "Breeze doesn’t support this language yet; switch to GPT-SoVITS in Features › Voice",
       "pluginOff": "Voice is off",
-      "syncNoAddress": "Lip sync interface has no address",
       "gsvEngineMissing": "GPT-SoVITS engine is not installed or incomplete",
       "breezeEngineMissing": "Breeze voice engine is not installed or incomplete",
       "breezeModelAbsent": "Breeze voice model not installed yet; download or import one in Features › Voice",
@@ -268,8 +259,7 @@
       "breeze": "Breeze",
       "breezeService": "Breeze server",
       "gsv": "GPT-SoVITS Interface",
-      "openai": "OpenAI-Compatible Interface",
-      "sync": "Lip Sync Interface"
+      "openai": "OpenAI-Compatible Interface"
     },
     "baseAbsent": "Base model not downloaded",
     "baseDownloading": "Downloading base model",
@@ -355,6 +345,7 @@
     "viewUsage": "View Usage",
     "changeModel": "Change Model",
     "testConnection": "Go Test the Connection",
+    "reconnecting": "The network is down; reconnecting. The answer goes on once it is back, so there is no need to send again.",
     "empty": "No answer this time: the model returned no content. Send your message again; if it keeps happening, switch models in Settings › AI Engine."
   },
   "conversation": {
@@ -410,7 +401,6 @@
     }
   },
   "pending": {
-    "operatorApproval": "Operator │ Approval Request",
-    "agentTool": "Agent Tool"
+    "operatorApproval": "Operator │ Approval Request"
   }
 }

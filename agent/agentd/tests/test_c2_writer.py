@@ -44,7 +44,7 @@ class FakeStream(ClauseStream):
 
 
 class FakeEngine:
-    kind, provider = "cloud", "gsv_remote"
+    kind, provider = "remote", "openai_speech"
 
     def __init__(self, items):
         self.items = items

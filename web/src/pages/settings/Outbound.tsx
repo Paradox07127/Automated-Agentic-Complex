@@ -3,7 +3,6 @@ import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { VOICE_PROVIDERS, voiceSource } from '../../domain/voiceState';
 import i18next from '../../i18n';
 import { usePlugins, type PluginState } from '../../shell/plugins';
-import { Btn } from '../../ui';
 import { useSettings } from './ctx';
 import { unreadText } from './diag';
 import { KERNEL_LABEL, SVC } from './fields';
@@ -100,7 +99,7 @@ function useSources(): Source[] {
 
 /** 外部数据流向: what she reads, redaction and the lists, then one lane per service; each node opens its row. */
 export function OutboundPlate() {
-  const { diag, model, native, blacklist, goPage, goRow } = useSettings();
+  const { diag, model, native, blacklist, goRow } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
   const plugins = usePlugins();
   const sources = useSources();
@@ -165,13 +164,7 @@ export function OutboundPlate() {
           ];
         })}
       </div>
-      {diag.screenshots ? (
-        <div className={styles.foot}>
-          <Btn variant="link" onClick={() => goPage({ page: 'overview', tab: 'tm' })}>{t('outbound.shots')}</Btn>
-        </div>
-      ) : (
-        diag.unread != null && <div className={styles.foot}>{unreadText(diag, 'screenshots')}</div>
-      )}
+      {!diag.screenshots && diag.unread != null && <div className={styles.foot}>{unreadText(diag, 'screenshots')}</div>}
     </Slab>
   );
 }

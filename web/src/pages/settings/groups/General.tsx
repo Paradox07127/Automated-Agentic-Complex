@@ -1,6 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
+import { get } from '../../../bridge/agentd';
+import type { StateResponse } from '../../../bridge/agentd-routes.generated';
 import { capHideText, loginOnText, reduceMotionInfoText, systemSettingsText, winBgInfoText } from '../../../bridge/platformText';
 import { RadioDot, RadioDotGroup, Switch } from '../../../ui';
 import { bridgeReason } from '../api';
@@ -34,6 +37,16 @@ export function GeneralGroup() {
   const c = useControls();
   const shown = useRowShown();
   const plugins = usePluginsOn();
+  const breezeSpeaks = plugins.voice && model.value('mute') !== true && String(model.value('voiceProvider')).startsWith('breeze');
+  const replyLang = model.value('replyLang');
+  // 跟随对话: the language changes with what the user writes.
+  const followed = useQuery({
+    queryKey: ['reply-language'],
+    queryFn: async () => (await get<StateResponse>('/state')).reply_language,
+    enabled: breezeSpeaks && replyLang === 'auto',
+    refetchInterval: 5_000,
+  }).data;
+  const unspoken = breezeSpeaks && (replyLang === 'auto' ? followed : replyLang) === 'ja';
   const bridge = getBridge();
   const shortcutRow = caps.desktopShortcut;
   const [desktopShortcut, setDesktopShortcut] = useState<boolean | null>(null);
@@ -108,7 +121,7 @@ export function GeneralGroup() {
           id="replyLang"
           title={labelOf('replyLang')}
           subtitle={t('general.replyLang.subtitle')}
-          desc={t('general.replyLang.desc')}
+          {...(unspoken ? { desc: t('general.replyLang.textOnly'), descTone: 'attention' } : { desc: t('general.replyLang.desc') })}
           info={t('general.replyLang.info')}
           control={c.select('replyLang', REPLY_LANGUAGE)}
         />

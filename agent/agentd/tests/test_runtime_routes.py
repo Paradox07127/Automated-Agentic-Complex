@@ -303,7 +303,7 @@ class SemanticRouteTests(unittest.TestCase):
 
         def factory(tools, config, **kwargs):
             configs.append({**config, 'native_tools': kwargs.get('native_tools', True)})
-            return FakeSession(lambda *args: iter([{'type': 'result', 'success': True, 'final_text': '{"ok": true}',
+            return FakeSession(lambda *args: iter([{'type': 'result', 'success': True, 'text': '{"ok": true}',
                                                     'model': 'fixture-model'}]))
         return configs, patch.object(self.c.engine, '_session_factory', side_effect=factory)
 

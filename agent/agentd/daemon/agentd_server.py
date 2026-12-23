@@ -42,7 +42,6 @@ from observation.user_state import UserState
 from traces.motion_lane import MotionLane
 from traces.stage_times import StageTimes
 from infra import plugins
-from infra.paths import LEDGER_ROOT
 from infra.localtime import wall
 from voice.voice_provider import NoVoice
 
@@ -136,7 +135,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         from live.router import Router
         from live.session import LiveSessions
         return LiveSessions(self.guide, self.feed.publish, trace=self._trace, egress=lambda: self.egress,
-                            paused=self.screen_paused, user_turn=self.user_now.user_turn,
+                            paused=self.screen_paused, user_turn=self.user_now.user_turn, speech_cancelled=self._speech_cancelled,
                             secure_input=lambda: (self.attention is not None and self.attention.secure_input())
                             or (self.capture is not None and self.capture.readable(None) == "secure_input"),
                             window_blocked=lambda wid: (self.capture.readable(wid) if self.capture is not None else None)
@@ -173,8 +172,10 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
     def __init__(self, address, hook_token, ui_token, broker=None,
                  tick_interval=0.5, gate=None, mouth=None,
                  events_token=None, attention=None, share_page_text=False,
-                 interaction=PRESETS["balanced"], repository=None, integration_token=None, character=_DEFAULT_CHARACTER):
+                 interaction=PRESETS["balanced"], repository=None, integration_token=None, character=_DEFAULT_CHARACTER,
+                 motion_edits=None):
         self.interaction = interaction
+        self.motion_edits = motion_edits  # None: her package's motions as they are
         self.startup_stage = "ready"
         self.degraded = []
         self.hook_token = hook_token
@@ -207,6 +208,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.no_character = self.character is None
         self.character_voice_enabled = True
         self.character_generation = 0
+        self.character_since = float("-inf")  # clock time of the last switch
         self.switch = None  # {switch_id, to, expires_at, mouth}, or None
         self._committed = {}  # switch_id -> (clock time of its commit, the commit's 200 body)
         self._switch_lock = threading.RLock()  # a switch, the claim of a line, the pending gift
@@ -268,6 +270,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._assembled = None
         self._refused = None
         self._speech_failed = None
+        self._unspoken_told = False
         self._tts_last = None
         self._speaking = None
         self._audible = deque(maxlen=SPEECH_TRACES)
@@ -312,7 +315,6 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.history = None
         self.tasks = None
         self.commitments = None
-        self.ledger_root = LEDGER_ROOT
         self.memory = None
         self._turn_facts = None
         self._heard = OrderedDict()
@@ -345,7 +347,6 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.voice = NoVoice()
         self.tts_ensurer = None
         self.tts_credentials = {}
-        self.gsv_variant = "v5turbo"
         self.tts_urls = {}
         self.voice_speed = None
         self.motion = None

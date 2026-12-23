@@ -9,7 +9,6 @@ import re
 import secrets
 import shutil
 import threading
-import urllib.request
 
 from fsutil import atomic_write_json
 from infra.platform import MODEL_MEMORY, clone_file
@@ -64,7 +63,8 @@ def _read_index(path):
 
 class BreezeModels:
     """source(): the voice_model_source setting. on_current(path): called with the current model's file each time it
-    changes, None once there is none. catalog: breeze_models.json's document. opener: a urllib opener."""
+    changes, None once there is none. catalog: breeze_models.json's document. opener: a urllib
+    opener, None for one built at each request."""
 
     def __init__(self, support_dir, source, on_current=lambda path: None, catalog=None, opener=None):
         self.root = Path(support_dir) / "voice-models" / "breeze"
@@ -72,7 +72,7 @@ class BreezeModels:
         self._entries = {entry["id"]: entry for entry in self.catalog["models"]}
         self._source = source
         self._on_current = on_current
-        self._opener = opener or urllib.request.build_opener()
+        self._opener = opener
         self._lock = threading.Lock()  # the job and models.json
         # Held from a change of models.json through its on_current call and a delete's removal, so the callbacks run
         # in the order of the writes and no file goes while a server the callback stops still has it open.

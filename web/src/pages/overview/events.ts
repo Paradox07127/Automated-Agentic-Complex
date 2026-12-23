@@ -36,8 +36,6 @@ export interface EventInput {
 
 const t = (key: string, opts?: Record<string, unknown>) => tKey(`overview:events.${key}`, opts);
 
-const selOf = (item: PendingItem) => (item.kind === 'review' ? (item.task_id ?? item.id) : item.id);
-
 function delivered(files: string[]): string {
   if (files.length === 0) return '';
   const ext = files[0]!.split('.').pop()?.toLowerCase() ?? '';
@@ -45,7 +43,7 @@ function delivered(files: string[]): string {
   return t(`note.delivered.${kind}`, { count: files.length });
 }
 
-const waits = (item: PendingItem) => (item.kind === 'review' ? 'review' : item.kind === 'question' && item.interaction_kind !== 'approval' ? 'answer' : 'approve');
+const waits = (item: PendingItem) => (item.kind === 'question' && item.interaction_kind !== 'approval' ? 'answer' : 'approve');
 
 export function reasonText(reason: string | null, dev: boolean): string {
   if (!reason) return '';
@@ -62,21 +60,17 @@ export function errorOpen(e: WireBriefError, dev: boolean): NavTarget | undefine
 
 export function dayEvents({ day, pending, dev }: EventInput): DayEvent[] {
   const out: DayEvent[] = [];
-  // One that waits for review shows once, as its request below.
-  const reviewed = new Set(pending.flatMap((item) => (item.kind === 'review' ? [item.task_id as string] : [])));
-  for (const d of day.done.filter((x) => !reviewed.has(x.id))) {
+  for (const d of day.done) {
     out.push({ key: `done:${d.id}`, at: secToMs(d.at), kind: 'done', who: t('who.done'), title: d.title || tKey('overview:running.withdrawn'), note: delivered(d.files), open: isAgentdTask(d.id) ? { page: 'tasks', sel: d.id } : undefined });
   }
   for (const e of day.errors) {
     out.push({ key: `err:${e.kind}:${e.id}:${e.at}`, at: secToMs(e.at), kind: 'err', who: t(`who.err.${e.kind}`), title: e.title ?? tKey(`overview:errors.untitled.${e.kind}`), note: reasonText(e.reason, dev), tone: 'err', open: errorOpen(e, dev) });
   }
   pending.forEach((item, i) => {
-    // A delivery waiting for review is a finished task: it reads and marks as one, only its note asks.
     const wait = waits(item);
-    const review = item.kind === 'review';
-    const danger = !review && !!item.dangerous;
+    const danger = !!item.dangerous;
     const note = t(`note.wait.${wait}`);
-    out.push({ key: `ask:${item.id}`, at: item.since, kind: review ? 'done' : 'ask', who: t(`who.ask.${wait === 'approve' ? 'approval' : item.kind}`), title: item.title, note: danger ? `${tKey('overview:pending.danger')} · ${note}` : note, ...(danger ? { tone: 'err' as const } : !review && { tone: 'ask' as const }), open: { page: 'tasks', sel: selOf(item) }, land: i === 0 ? 'pending' : undefined });
+    out.push({ key: `ask:${item.id}`, at: item.since, kind: 'ask', who: t(`who.ask.${wait === 'approve' ? 'approval' : item.kind}`), title: item.title, note: danger ? `${tKey('overview:pending.danger')} · ${note}` : note, tone: danger ? 'err' : 'ask', open: { page: 'tasks', sel: item.id }, land: i === 0 ? 'pending' : undefined });
   });
   day.reminders.forEach((r, i) => {
     out.push({ key: `rem:${r.due_at}:${i}`, at: secToMs(r.due_at), kind: 'rem', who: t('who.rem'), title: r.title, note: t(r.state === 'armed' ? 'note.ahead' : r.state === 'missed' ? 'note.missed' : 'note.reminded') });
