@@ -987,7 +987,7 @@ class ObservationService:
             if not valid() or any(r['character_id']!=character for r in rows): raise ValueError('observation_source_changed')
             if not rows: return {'state':'empty'}
             with self.lock: changed=self.db.execute(CHANGED_PENDING,(character,)).fetchone()
-            if changed is None:
+            if changed is None or not any('merged' in r for r in rows):  # what waits may be of a window now left out
                 self.last_attempt=self.pace();return {'state':'unchanged'}
             self.phase,self.error='analyzing',None
             self.last_attempt=self.pace()

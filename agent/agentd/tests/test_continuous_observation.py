@@ -111,6 +111,24 @@ class ObservationTests(unittest.TestCase):
         self.o.forget_hidden(lambda window:window.get('app')=='Xcode',True)
         self.assertEqual(tasks(),[]);self.assertEqual(self.o.events(),[])
 
+    def test_an_unread_frame_of_a_window_now_left_out_does_not_send_the_read_page_again(self):
+        self.ready();attention=self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
+        self.addCleanup(attention.close)
+        base=time.time(); now=[base]; self.o.clock=lambda:now[0]
+        calls=[]; run=self.c.semantic.run
+        self.c.semantic.run=lambda *a,**k:(calls.append(now[0]-base),run(*a,**k))[1]
+        self.reply=self.finding(self.source()); self.o.run_once()
+        self.assertEqual(len(calls),1)
+        now[0]+=700
+        hidden=self.o.ingest('native_ax','Private ledger text '*30,source_key='ledger',metadata={'app':'Ledger','bundle_id':'x.ledger',
+            'window_id':9,'coverage':{'status':'complete','scope':'window'}})
+        attention.blacklist.add('app_names','Ledger')
+        self.o.forget_hidden(lambda w:entry_hides('app_names','Ledger',w),False)
+        self.assertIsNone(self.o.get(hidden))
+        for _ in range(3):
+            now[0]+=600; self.source(); self.o.run_once()
+        self.assertEqual(len(calls),1)
+
     def test_a_restart_keeps_the_briefs_of_a_character_that_is_not_current(self):
         self.server.character='birch';self.ready();self.reply=self.finding(self.source());self.o.run_once()
         service=self.c.observation_briefs;service.clock=lambda:time.time()+8*86400
