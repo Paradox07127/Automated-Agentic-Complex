@@ -349,7 +349,6 @@
     "overridesTooLarge": "变更项过多，超出单次传输限制，未能生效",
     "overridesBusy": "正在切换角色或动作尚未加载完成，请稍后再试",
     "overridesRefused": "角色未接受该动作设置",
-    "socketPathTooLong": "socket 路径超过 {{max}} 字节：{{path}}",
     "socketDirUnsafe": "socket 目录不是本用户的普通目录：{{dir}}",
     "listTooLong": "当前角色的动作列表过长，无法读取",
     "notSaved": "正在切换角色，设置未保存",
@@ -359,7 +358,6 @@
     "loading": "角色动作仍在加载，请稍后再试"
   },
   "looks": {
-    "agentdUnset": "后台服务尚未配置",
     "noAppearance": "角色不含该外观",
     "appearanceBusy": "角色未连接，或正在切换外观",
     "appearanceFailed": "外观切换失败：{{reason}}",

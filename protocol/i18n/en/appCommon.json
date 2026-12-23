@@ -65,7 +65,7 @@
     "voiceTitle": "Hold to Talk Shortcut Not Registered",
     "invalid": "{{name}} isn’t a valid shortcut; change it in Settings › Shortcuts",
     "taken": "{{name}} may be in use by another app; pick another in Settings › Shortcuts",
-    "pending": "Not sure yet whether the shortcut {{keys}} is working; try pressing it"
+    "pending": "No system reply, {{keys}} unconfirmed. Hold it to test; else restart app"
   },
   "diagnostics": {
     "platform": "Platform {{os}}",

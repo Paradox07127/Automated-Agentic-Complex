@@ -349,7 +349,6 @@
     "overridesTooLarge": "Too many changes for one transfer; nothing was applied",
     "overridesBusy": "Switching Operators, or the motions are still loading; try again shortly",
     "overridesRefused": "The Operator didn’t accept these motion settings",
-    "socketPathTooLong": "Socket path is longer than {{max}} bytes: {{path}}",
     "socketDirUnsafe": "The socket folder is not a plain folder of this user: {{dir}}",
     "listTooLong": "This Operator’s motion list is too long to read",
     "notSaved": "Switching Operators; the settings weren’t saved",
@@ -359,7 +358,6 @@
     "loading": "The Operator’s motions are still loading; try again shortly"
   },
   "looks": {
-    "agentdUnset": "agentd is not set up",
     "noAppearance": "The Operator doesn’t have this appearance",
     "appearanceBusy": "The Operator isn’t connected, or is switching appearance",
     "appearanceFailed": "Appearance switch failed: {{reason}}",

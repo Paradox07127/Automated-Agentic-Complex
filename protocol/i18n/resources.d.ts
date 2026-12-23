@@ -66,7 +66,7 @@ export interface Resources {
       "voiceTitle": "按住语音输入快捷键注册失败",
       "invalid": "{{name}} 不是有效的快捷键格式，请前往「设置 › 快捷键」修改",
       "taken": "{{name}} 可能已被其他应用占用，请前往「设置 › 快捷键」更换",
-      "pending": "还没能确认快捷键「{{keys}}」是否已生效，可以先按一下试试"
+      "pending": "系统组件无响应，未确认「{{keys}}」可用；按住试试，不行请重启应用"
     },
     "diagnostics": {
       "platform": "平台 {{os}}",
@@ -628,7 +628,6 @@ export interface Resources {
       "overridesTooLarge": "变更项过多，超出单次传输限制，未能生效",
       "overridesBusy": "正在切换角色或动作尚未加载完成，请稍后再试",
       "overridesRefused": "角色未接受该动作设置",
-      "socketPathTooLong": "socket 路径超过 {{max}} 字节：{{path}}",
       "socketDirUnsafe": "socket 目录不是本用户的普通目录：{{dir}}",
       "listTooLong": "当前角色的动作列表过长，无法读取",
       "notSaved": "正在切换角色，设置未保存",
@@ -638,7 +637,6 @@ export interface Resources {
       "loading": "角色动作仍在加载，请稍后再试"
     },
     "looks": {
-      "agentdUnset": "后台服务尚未配置",
       "noAppearance": "角色不含该外观",
       "appearanceBusy": "角色未连接，或正在切换外观",
       "appearanceFailed": "外观切换失败：{{reason}}",
