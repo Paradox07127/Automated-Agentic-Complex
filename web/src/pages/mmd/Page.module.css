@@ -202,4 +202,9 @@
   .page:not([data-drawer='closed']) .deskAt [data-stub='GameSeg'] [role='radio'] {
     padding: 0 var(--ef-sp-6);
   }
+
+  /* The stage's right corner marks lie under the drawer, whose plate is not quite opaque. */
+  .page:not([data-drawer='closed']) .ticks i:is(:nth-child(2), :nth-child(4)) {
+    visibility: hidden;
+  }
 }
