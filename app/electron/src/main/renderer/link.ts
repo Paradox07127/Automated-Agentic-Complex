@@ -178,7 +178,6 @@ export interface LinkOptions {
   /** A drag of hers ended at `at`, in global points; `excludedPids` are her renderer's and this shell's. */
   onDragRelease?(at: { x: number; y: number }, excludedPids: readonly number[]): void;
   onReaction?(trigger: ReactionTrigger): void;
-  onMotionStroke?(token: string, clip: string): void;
   onPoseState?(s: PoseState): void;
   onCameraGesture?(g: CameraGesture): void;
   /** Each one after its `down`. */
@@ -607,7 +606,6 @@ export class HostLink {
         break;
       case 'drop': o.onDrop?.({ items: m.items, x: m.x, y: m.y, truncated: m.truncated === true }); break;
       case 'reaction': o.onReaction?.(m.trigger); break;
-      case 'motion.stroke': o.onMotionStroke?.(m.token, m.clip); break;
       case 'pose_state':
         o.log(`pose_state character=${m.character} id=${m.id} locked=${m.locked}`);
         o.onPoseState?.({ character: m.character, id: m.id, locked: m.locked });
@@ -1268,7 +1266,7 @@ export class HostLink {
     return this.sendListed('pass_through', { v: 1, type: 'pass_through', rects: this.allThrough || this.acting ? EVERYWHERE : rects });
   }
 
-  /** `open` before a panel shows beside her, `close` with the same token as it goes. */
+  /** `open` as a panel shows beside her, `close` with the same token as it goes. */
   sendPresent(token: string, side: C2a['present']['side'], phase: C2a['present']['phase']): boolean {
     return this.send({ v: 1, type: 'present', token, side, phase });
   }

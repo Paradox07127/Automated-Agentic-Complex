@@ -73,6 +73,8 @@ export interface DesktopOptions {
   dockChanged(): void;
   ringOpened(): void;
   systemPaused(): boolean;
+  /** Since the user's last input. */
+  idleSeconds(): number;
   log(line: string): void;
 }
 
@@ -80,6 +82,8 @@ export interface DesktopOptions {
 type Reads = Pick<DesktopOptions, 'sample' | 'mouse'>;
 
 const TICK_MS = 1000 / 30;
+/** Without input this long, the user is not at the computer. */
+const AWAY_S = 60;
 const PRESENCE_MS = 10_000;
 const PRESENCE_OFFLINE_MS = 3000;
 const TEST_COMMAND = /^--open-desktop-command=(ring|input|console)(?:@(\d+))?$/;
@@ -132,6 +136,7 @@ export class DesktopAssembly {
   private dock: DockState = DOCK_IDLE;
   private talking = false;
   private dockSent = '';
+  private awaySent = false;
   private dockSide: DockView['side'] = 'right';
   private dockHeard = false;
   private commSent: { open: boolean; side: 'left' | 'right' } | null = null;
@@ -259,6 +264,7 @@ export class DesktopAssembly {
 
   pushState(dock = this.dockView(this.o.sample().body)): void {
     this.dockSent = JSON.stringify(dock);
+    this.awaySent = this.userAway();
     const state = this.o.state(), presenceShown = state.showPresence !== false;
     this.hoverHints = state.showHoverHints !== false;
     this.syncClock();
@@ -269,8 +275,10 @@ export class DesktopAssembly {
     } else if (presenceShown && this.presenceShown === false && this.started && !this.o.avatarHidden()) this.startPanel('chip');
     this.presenceShown = presenceShown;
     if (this.started) this.wakeForNotice();
-    this.state.send({ ...state, dock, unread: this.o.unread() });
+    this.state.send({ ...state, dock, unread: this.o.unread(), away: this.awaySent });
   }
+
+  private userAway(): boolean { return this.o.systemPaused() || this.o.idleSeconds() >= AWAY_S; }
 
   inboxChanged(): void {
     if (this.o.unread() !== null && this.chipWanted()) this.startPanel('chip');
@@ -279,11 +287,6 @@ export class DesktopAssembly {
 
   notice(text: string): void {
     this.tellBubble({ kind: 'notice', text });
-  }
-
-  stroke(token: string): void {
-    this.follow.stroke(token);
-    this.kick();
   }
 
   bringToFront(): void {
@@ -504,6 +507,7 @@ export class DesktopAssembly {
     if (this.wantsHover()) this.hoverTick(reads);
     // The hover tick that opens or closes the dock ran the follower too.
     if (dockOpen(this.dock) === was && this.wantsFollow()) this.followTick(reads);
+    if (this.userAway() !== this.awaySent) this.pushState();
     this.syncClock();
   }
 

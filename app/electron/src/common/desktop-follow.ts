@@ -38,13 +38,6 @@ export type DesktopCommand = { kind: 'open'; mode: 'ring' | 'input'; at?: Point 
   | { kind: 'ringPointer'; phase: 'move'; x: number; y: number } | { kind: 'ringPointer'; phase: 'up'; x: number; y: number; ms: number }
   | WindowCommand;
 
-/** Seconds she has to make her gesture before the panel shows, or goes, anyway. */
-const PRESENT_OPEN_WAIT = 3.5;
-const PRESENT_CLOSE_WAIT = 1.5;
-
-/** Her gesture for the bubble; `opened` is null until she got it. */
-interface Present { token: string; opened: { side: 'left' | 'right'; at: number } | null; released: boolean; closingAt: number | null }
-
 const GLIDE = 0.35;
 /** Time constant in seconds. */
 const HEAD_EASE = 0.1;
@@ -157,8 +150,9 @@ export class DesktopFollow {
   private laidOut: { input: LayoutInput; placements: Partial<Record<PanelKind, PanelPlacement>>; memory: SideMemory | null; resting: boolean } | null = null;
   private made: Partial<Record<PanelKind, { from: unknown[]; screens: ScreenInfo[]; anchor: AnchorPayload }>> = {};
   private live: Rect | null = null;
-  private presented: Present | null = null;
-  /** False when it did not reach her, which then is not waited for. */
+  /** Her gesture for the bubble; `side` is null until she got it. */
+  private presented: { token: string; side: 'left' | 'right' | null } | null = null;
+  /** False when it did not reach her. */
   onPresent: (token: string, side: 'left' | 'right', open: boolean) => boolean = () => false;
 
   constructor(panels: Partial<Record<PanelKind, FollowPanel>>, log: (line: string) => void,
@@ -384,13 +378,13 @@ export class DesktopFollow {
       }
     }
 
-    const bubbleHeld = this.stepPresent(shown, placements.bubble, now);
+    if (this.presented?.side && !this.panels.bubble?.isShown) this.dismissPresent();
     const carried = this.placeNow;
     this.placeNow = new Set();
     let glided = false;
     for (const kind of shown) {
       const panel = this.panels[kind], placement = placements[kind];
-      if (!panel || !placement || panel.isDragging || (kind === 'bubble' && bubbleHeld)) continue;
+      if (!panel || !placement || panel.isDragging) continue;
       const target = placement.frame, current = this.applied[kind];
       if (current) {
         if (resized.has(kind)) {
@@ -413,6 +407,11 @@ export class DesktopFollow {
       this.sides[kind] = placement.side;
       this.movedAt[kind] = now;
       if (kind === 'console') this.consolePlaced = true;
+      if (kind === 'bubble' && this.presented?.side === null) {
+        const side = this.sideOf('bubble')!;
+        this.log(`desk: present open ${side}`);
+        this.presented = this.onPresent(this.presented.token, side, true) ? { ...this.presented, side } : null;
+      }
     }
     if (glided) {
       this.glideUntil = now + GLIDE;
@@ -489,50 +488,15 @@ export class DesktopFollow {
 
   present(token: string): void {
     if (this.applied.bubble) return;
-    this.presented ??= { token, opened: null, released: false, closingAt: null };
+    this.presented ??= { token, side: null };
   }
 
   dismissPresent(): void {
     const p = this.presented;
-    if (!p || p.closingAt !== null) return;
-    if (p.opened && this.onPresent(p.token, p.opened.side, false)) p.closingAt = this.lastInput!.now;
-    else this.presented = null;
-  }
-
-  stroke(token: string): void {
-    const p = this.presented;
-    if (p?.token !== token || !p.opened) return;
-    if (p.closingAt !== null) this.presented = null;
-    else p.released = true;
-  }
-
-  /** True while the bubble waits for her gesture. */
-  private stepPresent(shown: PanelKind[], placement: PanelPlacement | undefined, now: number): boolean {
-    const p = this.presented, showing = this.panels.bubble?.isShown === true;
-    if (!p) return false;
-    if (p.closingAt !== null) {
-      if (!showing || now - p.closingAt >= PRESENT_CLOSE_WAIT) {
-        this.presented = null;
-        return false;
-      }
-    } else if (p.opened) {
-      if (!showing) {
-        this.presented = null;
-        this.onPresent(p.token, p.opened.side, false);
-        return false;
-      }
-      if (now - p.opened.at >= PRESENT_OPEN_WAIT) p.released = true;
-    } else {
-      if (!shown.includes('bubble')) return false;
-      if (!placement) return true;
-      const side = this.screenSide(placement.frame, placement.side);
-      if (!this.onPresent(p.token, side, true)) {
-        this.presented = null;
-        return false;
-      }
-      p.opened = { side, at: now };
-    }
-    return !p.released;
+    this.presented = null;
+    if (!p?.side) return;
+    this.log(`desk: present close ${p.side}`);
+    this.onPresent(p.token, p.side, false);
   }
 
   placedCard(kind: PanelKind): { card: Rect; side: PanelSide } | null {
@@ -542,11 +506,8 @@ export class DesktopFollow {
 
   sideOf(kind: PanelKind): 'left' | 'right' | null {
     const f = this.applied[kind], side = this.sides[kind];
-    return f && side ? this.screenSide(f, side) : null;
-  }
-
-  private screenSide(frame: Rect, side: PanelSide): 'left' | 'right' {
-    return side === 'left' || side === 'right' ? side : midX(frame) < (this.followed ? midX(this.followed) : midX(frame)) ? 'left' : 'right';
+    if (!f || !side) return null;
+    return side === 'left' || side === 'right' ? side : this.followed && midX(f) < midX(this.followed) ? 'left' : 'right';
   }
 
   private defaultSlot(kind: PanelKind, body: Rect): Rect | null {

@@ -120,6 +120,6 @@ In **Desktop Overlays** in [Settings › Character & Desktop](app:settings/behav
 
 **A bubble covers something**: Hold the bubble and drag it away; it stays in its new place. To put it back, right-click the app icon in the menu bar (on Windows, at the bottom right of the taskbar) and choose **Reset Desktop Panels**.
 
-**It disappeared before I could read it**: Click the speech box icon to show it again, or look on the [Chat](app:chat) page.
+**It disappeared before I could read it**: Look on the [Chat](app:chat) page. For what she said while you were away from the computer, click the speech box icon to show it again.
 
 **She spoke, but there was no bubble**: Check whether **Speech Bubble** is off.

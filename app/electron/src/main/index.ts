@@ -389,7 +389,6 @@ const reports = config && agentdClient !== null ? rendererReports({
   dockOpen: () => desktop?.holdsWalks ?? false, reducedMotion: () => systemPreferences.getAnimationSettings().prefersReducedMotion,
   log: hostlinkLog,
   companionLog,
-  stroke: (token) => desktop?.stroke(token),
   playbackChanged: () => desktop?.pushState(),
   capabilitiesDelivered: () => forwarding?.bodyStateAgain(),
 }) : null;
@@ -805,7 +804,7 @@ const attention = config && helper && agentdClient !== null && workspaceWatch &&
   onSystemPaused: (paused) => {
     if (paused) endLiveFollows();
     hostLink?.setSystemPaused(paused);
-    desktop?.syncClock();
+    desktop?.pushState();
   },
   onSample: (s, freshWorkspace) => {
     watchers?.sampled(s, freshWorkspace);
@@ -1563,6 +1562,7 @@ function startDesktop(): void {
     dockChanged: () => reports?.dockChanged(),
     ringOpened: () => void observation?.load(),
     systemPaused: () => attention?.systemPaused ?? false,
+    idleSeconds: () => powerMonitor.getSystemIdleTime(),
     log: companionLog,
   });
   drops?.desktopReady();

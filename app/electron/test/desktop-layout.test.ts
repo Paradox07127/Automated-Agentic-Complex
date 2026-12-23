@@ -108,16 +108,25 @@ test('hidden, the bubble is the subtitle bar under the menu bar; a bubble page w
   assert.equal(b.anchors.at(-1)?.docked, 'hidden');
 });
 
-test('without her stroke a presented bubble shows anyway after 3.5 s; one whose open did not reach her shows at once', () => {
-  for (const [reaches, held] of [[true, 0], [false, 1]] as const) {
-    const b = new Panel({ w: 380, h: 200 });
+test('a presenting card is placed on the first tick with her gesture, which ends once as the card goes; a refused gesture changes nothing', () => {
+  for (const reaches of [true, false]) {
+    const b = new Panel({ w: 380, h: 200 }), sent: unknown[] = [];
     const f = new DesktopFollow({ bubble: b }, () => {}, () => {}, () => {}, memoryStore(), () => 1);
-    f.onPresent = () => reaches;
+    f.onPresent = (...present) => {
+      sent.push(present);
+      return reaches;
+    };
+    const tick = (now: number) => f.tick(sample(r(600, 100, 200, 400), now), { x: 0, y: 0 });
     f.present('t1');
-    for (const now of [0, 3.4]) f.tick(sample(r(600, 100, 200, 400), now), { x: 0, y: 0 });
-    assert.equal(b.moves.length, held);
-    f.tick(sample(r(600, 100, 200, 400), 3.5), { x: 0, y: 0 });
+    tick(0);
     assert.equal(b.moves.length, 1);
+    assert.deepEqual(sent, [['t1', 'right', true]]);
+    tick(1);
+    b.isShown = false;
+    tick(2);
+    tick(3);
+    f.dismissPresent();
+    assert.deepEqual(sent.slice(1), reaches ? [['t1', 'right', false]] : []);
   }
 });
 

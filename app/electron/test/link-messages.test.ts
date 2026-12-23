@@ -55,7 +55,7 @@ test('a renderer that connects again is hidden, paused and dressed as the one be
   const reports = rendererReports({ agentd: { request: async (_m, path, json) => {
     if (path === '/behavior/capabilities') puts.push(json);
     return { status: 200, body: Buffer.from('{}') };
-  } }, agentdRunning: () => true, settings: () => ({ head_pat: false }), log: () => {}, companionLog: () => {}, stroke: () => {} });
+  } }, agentdRunning: () => true, settings: () => ({ head_pat: false }), log: () => {}, companionLog: () => {} });
   const remembered = { hiddenLayers: () => null, modSettings: () => ({ default: { tail: 1 } }), switches: () => ({ wave: false }) };
   await withLink({ ...reports.options, remembered }, async (link) => {
     link.on(reports.linkEvent);

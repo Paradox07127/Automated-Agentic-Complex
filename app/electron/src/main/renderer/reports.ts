@@ -24,8 +24,6 @@ interface ReportPorts {
   log(line: string): void;
   /** The companion log. */
   companionLog(line: string): void;
-  /** Her snap for the stack panel ended a stroke. */
-  stroke(token: string): void;
   /** An utterance's `playback()` changed. */
   playbackChanged?(): void;
   /** PUT /behavior/capabilities answered 2xx. */
@@ -145,7 +143,6 @@ export function rendererReports(o: ReportPorts) {
           if (answer !== 200) o.log(`playback forward speech_id=${body.speech_id} status=${answer}`);
         });
       },
-      onMotionStroke: (token: string) => o.stroke(token),
       touchSettings: () => touchSettings(o.settings(), shellPlatform()),
       soundOutput: () => (o.settings().sound_output_device as string | undefined) ?? '',
       onMotionSettings: (id: string) => {

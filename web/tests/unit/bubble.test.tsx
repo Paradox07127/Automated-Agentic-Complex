@@ -400,16 +400,48 @@ describe('what she says', () => {
 
   const UNREAD = '/desktop/inbox/unread';
 
-  it('on her own goes unread when its time passes unseen, and stays while agentd cannot keep it', async () => {
+  it('on her own goes unread when its time passes while the user is away, and stays while agentd cannot keep it', async () => {
     vi.useFakeTimers();
     const answers: AgentdResponse<unknown>[] = [{ status: 0, body: null, error: { code: 'offline' } }];
     const h = mount({ [`POST ${UNREAD}`]: async () => answers.shift() ?? { status: 200, body: {} } });
+    await h.push.state(state({ away: true }));
     await h.push.presence({ thought: THOUGHT });
     await run(8000);
     expect(said(THOUGHT.text)).not.toBeNull();
     await run(8000);
     expect(said(THOUGHT.text)).toBeNull();
     expect(h.posted(UNREAD).at(-1)).toEqual({ kind: 'thought', id: 't1', text: THOUGHT.text });
+  });
+
+  it('on her own is seen once it showed for its whole time to a user at the computer, or her voice said it to the end', async () => {
+    vi.useFakeTimers();
+    const h = mount();
+    await h.push.state(state());
+    await h.push.presence({ thought: THOUGHT });
+    await run(8000);
+    expect(said(THOUGHT.text)).toBeNull();
+    await h.push.state(state({ away: true, playback: { v1: 'playing' } }));
+    await h.push.line('d1', '要不要我整理一下？', { final: true, reason: OWN, speak: true, utterance_id: 'v1' });
+    await h.push.state(state({ away: true, playback: { v1: 'ended' } }));
+    await run(1000);
+    await run(8000);
+    expect(said('要不要我整理一下？')).toBeNull();
+    await h.push.presence({ thought: { ...THOUGHT, id: 't2', text: '想到一件事。' } });
+    await h.push.state(state({ away: true, playback: { v1: 'ended', v2: 'playing' } }));
+    await h.push.state(state({ away: true, playback: { v1: 'ended', v2: 'ended' } }));
+    await run(8000);
+    expect(said('想到一件事。')).toBeNull();
+    expect(h.posted(UNREAD)).toEqual([]);
+  });
+
+  it('on her own goes unread when something else showed in its place', async () => {
+    vi.useFakeTimers();
+    const h = mount();
+    await h.push.state(state());
+    await h.push.cards({ id: 'rem-1', kind: 'notice', variant: 'reminder', at: 1, title: '关台灯' });
+    await h.push.line('d1', '要不要我整理一下？', { final: true, reason: OWN });
+    for (let i = 0; i < 10; i += 1) await run(1000);
+    expect(h.posted(UNREAD)).toEqual([{ kind: 'line', id: 'd1', text: '要不要我整理一下？' }]);
   });
 
   it('is not shown with 对话气泡 off: her own goes unread, an approval and a reminder still show', async () => {

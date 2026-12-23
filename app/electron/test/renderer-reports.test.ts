@@ -15,7 +15,7 @@ function setup(settings: Record<string, unknown> = {}) {
   const calls: [string, unknown][] = [], state = { running: true, settings };
   const reports = rendererReports({
     agentd: { request: async (_method, path, json) => { calls.push([path, json]); return { status: 200, body: Buffer.from('{}') }; } },
-    agentdRunning: () => state.running, settings: () => state.settings, log: () => {}, companionLog: () => {}, stroke: () => {},
+    agentdRunning: () => state.running, settings: () => state.settings, log: () => {}, companionLog: () => {},
   });
   return { reports, state, posted: (path: string) => calls.filter((c) => c[0] === path).map((c) => c[1]) };
 }

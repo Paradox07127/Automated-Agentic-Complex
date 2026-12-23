@@ -107,6 +107,8 @@ export interface DesktopState {
   playback?: Record<string, 'playing' | 'ended' | 'stopped'>;
   /** agentd's `/desktop/inbox` `unread`: her lines and thoughts the bubble put away unseen, how many and the newest one's text. */
   unread?: { count: number; text: string } | null;
+  /** The user gave no input for a minute, or the screen is locked or asleep. */
+  away?: boolean;
 }
 
 /** A slot's `id` is its pose row's, null when she has none; `reason` says why it cannot be chosen, null when it can. */

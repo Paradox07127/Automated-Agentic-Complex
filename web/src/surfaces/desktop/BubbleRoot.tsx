@@ -122,7 +122,7 @@ interface Say {
   replyTo?: SayReplyTo;
   onClose?: () => void;
   vote?: ActsProps['vote'];
-  /** Her own line or a thought: unread once its time puts it away unseen. */
+  /** Her own line or a thought: unread once its time runs out unseen. */
   own?: UnreadItem | undefined;
   /** It is her line from the reducer. */
   line?: boolean;
@@ -138,7 +138,7 @@ export function BubbleRoot() {
   const anchor = useAnchor(placeOf);
   const state = useDesktopState((s) => s && {
     tts: s.tts, playback: s.playback, showBubble: s.showBubble, bubbleOpacity: s.bubbleOpacity, character: s.character, plugins: s.plugins,
-    pips: { voice: s.pips.voice },
+    pips: { voice: s.pips.voice }, away: s.away,
   });
   const plugins = usePlugins();
   const pushed = usePresence();
@@ -147,9 +147,11 @@ export function BubbleRoot() {
   const { notice, unfold, again, setAgain } = useCommands();
   // Feedback stays attached to the originating line as the bubble content changes.
   const [voted, setVoted] = useState<{ id: string; value: Vote } | null>(null);
-  // Her own lines and thoughts the user hovered or voted on while they showed, and those already gone unread: not again.
+  // Her own lines and thoughts the user saw, and those already gone unread: not again.
   const seen = useRef(new Set<string>());
   const reported = useRef(new Set<string>());
+  // The utterance that says each line or thought.
+  const voiceOf = useRef(new Map<string, string>());
   // Lines whose 停止 is on its way, and those agentd answered not_stopped: it answers a repeat on them as if it spared the line.
   const stops = useRef(new Set<string>());
   // Lines a 停止 here cut, and the last of them while 已停止 shows where 停止 was pressed, never on an approval or drop card.
@@ -267,7 +269,8 @@ export function BubbleRoot() {
   };
   /** Her own line or thought put away unseen goes to agentd's 未读, which the status chip counts. */
   const putUnread = (item: UnreadItem) => post('/desktop/inbox/unread', item).then(() => void reported.current.add(item.id));
-  const unseen = (id: string) => !seen.current.has(id) && !reported.current.has(id);
+  const unseen = (id: string) => !seen.current.has(id) && !reported.current.has(id)
+    && state?.playback?.[voiceOf.current.get(id) ?? ''] !== 'ended';
   const docked = anchor.docked && SUBTITLE.includes(anchor.docked) ? anchor.docked : null;
   const due = cards.reminder;
 
@@ -523,9 +526,14 @@ export function BubbleRoot() {
     : say?.own ? [say.own] : [];
 
   // Her voice says her line in its own utterance; a thought's utterance is not named, and no line plays while it shows.
-  const voicing = line ? heldForVoice : pick === `thought:${thought?.id}` && Object.values(state?.playback ?? {}).includes('playing');
-  // Her own lines and thoughts its time puts away unseen go unread first; one agentd did not keep stays until its next time.
+  for (const b of [...before, bar]) if (b?.utterance) voiceOf.current.set(b.id, b.utterance);
+  const saying = pick === `thought:${thought?.id}` ? Object.entries(state?.playback ?? {}).find(([, p]) => p === 'playing')?.[0] : undefined;
+  if (thought && saying) voiceOf.current.set(thought.id, saying);
+  const voicing = line ? heldForVoice : saying != null;
+  // Shown for its whole time, she is seen by a user at the computer. For one who is away her own lines and thoughts go
+  // unread first; one agentd did not keep stays until its next time.
   const keepUnread = () => {
+    if (!docked && !state?.away) for (const o of owns) seen.current.add(o.id);
     const pending = docked ? [] : owns.filter((o) => unseen(o.id));
     return pending.length > 0 ? Promise.all(pending.map(putUnread)) : undefined;
   };

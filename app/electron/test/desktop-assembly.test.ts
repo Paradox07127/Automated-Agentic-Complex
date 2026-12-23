@@ -12,8 +12,6 @@ import { PageSession } from '../src/common/page.ts';
 import type { EventSource, StreamEvent } from '../src/common/page.ts';
 import { settle } from './wait.ts';
 
-/** The tokens of the presents sent. */
-const presented: string[] = [];
 (globalThis as Record<string, unknown>).__desktopAssemblyElectron = {
   globalShortcut: { register: () => true, unregister() {} },
   Notification: class { show() {} },
@@ -40,8 +38,8 @@ function fakeWindow(route: string, id: number, shown: (route: string) => void, m
 }
 
 /** An assembly on fake windows, with no hot keys, until `done`, with config.json in a temporary support dir. */
-function setup(o: { present?: boolean; request?: AgentdApi['text']; feed?: EventSource; makeWindow?: (kind: string) => void;
-  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; hover?: DesktopOptions['hover'] } = {}) {
+function setup(o: { request?: AgentdApi['text']; feed?: EventSource; makeWindow?: (kind: string) => void;
+  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover'] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'desktop-assembly-'));
   writeFileSync(join(dir, 'config.json'), '{}');
   const calls: string[] = [];
@@ -70,7 +68,8 @@ function setup(o: { present?: boolean; request?: AgentdApi['text']; feed?: Event
     url: (route) => `app://x/stack.html#${route}`,
     toDip: (f) => ({ x: f.x, y: 1000 - f.y - f.h, width: f.w, height: f.h }),
     screens: () => [{ id: 1, frame: { x: 0, y: 0, w: 1512, h: 982 }, visibleFrame: { x: 0, y: 0, w: 1512, h: 957 } }],
-    cursorDip: () => ({ x: 0, y: 0 }), mouse: () => ({ x: 0, y: 0 }), clickThroughAll: () => false, systemPaused: () => false,
+    cursorDip: () => ({ x: 0, y: 0 }), mouse: () => ({ x: 0, y: 0 }), clickThroughAll: () => false, systemPaused: o.systemPaused ?? (() => false),
+    idleSeconds: o.idleSeconds ?? (() => 0),
     mouseDowns: () => () => {},
     unread: o.unread ?? (() => null),
     dockChanged() {},
@@ -93,9 +92,8 @@ function setup(o: { present?: boolean; request?: AgentdApi['text']; feed?: Event
     state: o.state ?? (() => ({})),
     actions: { look() {}, collaborate: async () => { calls.push('collaborate'); }, setHidden() {}, pauseObservation: async () => {}, resumeObservation: async () => {}, resetPosition() {}, resize() {}, photo() {},
       quit() {} },
-    present: o.present === false ? () => false : (token, side, phase) => {
-      presented.push(token);
-      calls.push(`present ${token} ${side} ${phase}`);
+    present: (_token, side, phase) => {
+      calls.push(`present ${side} ${phase}`);
       return true;
     },
     playSound() {},
@@ -213,29 +211,39 @@ const confirmCard = (h: { call: (route: string, op: string, args: unknown[]) => 
   h.call('/bubble', 'window.setInteractiveRegions', [[{ x: 16, y: 22, width: 348, height: 162 }]]);
 };
 
-test('A hidden bubble that gets an approval presents first and shows at her stroke', async () => {
-  const agentd = approvalsAgentd([pendingApproval('a1')]);
+test('an approval shows as soon as its card is drawn, with her gesture, which ends as the approval goes', async () => {
+  const pending = [pendingApproval('a1')], agentd = approvalsAgentd(pending);
   const h = setup({ request: agentd.request, feed: agentd.feed });
   h.desktop.start();
   h.desktop.agentd(true);
   await settle();
   confirmCard(h);
-  const token = presented.at(-1)!;
-  assert.deepEqual(h.calls, [`present ${token} right open`]);
-  h.desktop.stroke('another');
-  assert.deepEqual(h.calls, [`present ${token} right open`]);
-  h.desktop.stroke(token);
-  assert.deepEqual(h.calls, [`present ${token} right open`, 'show /bubble']);
+  assert.deepEqual(h.calls, ['show /bubble', 'present right open']);
+  pending.length = 0;
+  await agentd.reread();
+  assert.deepEqual(h.calls.slice(2), ['present right close']);
   h.done();
-  // Without the link's present the bubble shows as before.
-  const bareAgentd = approvalsAgentd([pendingApproval('a1')]);
-  const bare = setup({ present: false, request: bareAgentd.request, feed: bareAgentd.feed });
-  bare.desktop.start();
-  bare.desktop.agentd(true);
-  await settle();
-  confirmCard(bare);
-  assert.deepEqual(bare.calls, ['show /bubble']);
-  bare.done();
+});
+
+test('the page of a showing bubble hears when the user goes away and comes back', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let idle = 0, paused = false;
+  const h = setup({ idleSeconds: () => idle, systemPaused: () => paused });
+  h.desktop.start();
+  h.desktop.notice('开始');
+  confirmCard(h);
+  const states = h.watch('/bubble', 'desktop.onState') as { away: boolean }[], away = () => states.at(-1)!.away;
+  assert.equal(away(), false);
+  idle = 60;
+  t.mock.timers.tick(100);
+  assert.equal(away(), true);
+  idle = 0;
+  t.mock.timers.tick(100);
+  assert.equal(away(), false);
+  paused = true;
+  h.desktop.pushState();
+  assert.equal(away(), true, 'locked right after a key press');
+  h.done();
 });
 
 test('a cold bubble page that subscribes late still hears the command that woke it, and a later page does not', (t) => {
