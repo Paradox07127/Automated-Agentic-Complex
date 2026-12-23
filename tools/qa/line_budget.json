@@ -2,7 +2,7 @@
  "agent/agentd": {
   "generated": 3000,
   "product": 84864,
-  "test": 47324
+  "test": 47325
  },
  "app/electron": {
   "generated": 1036,
@@ -210,6 +210,13 @@
    "from": 47315,
    "to": 47324,
    "why": "Search what was said in old chats"
+  },
+  {
+   "area": "agent/agentd",
+   "kind": "test",
+   "from": 47324,
+   "to": 47325,
+   "why": "a window's time is read past the coarse Windows clock"
   }
  ]
 }

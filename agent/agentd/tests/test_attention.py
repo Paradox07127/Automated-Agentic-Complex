@@ -483,8 +483,9 @@ class ListsRun:
         attention, span = world.server.attention, f"since={world.now - 3600}&until={world.now + 1}"
         reads = [(f"GET /attention/summary?by={by}", world.request("GET", f"/attention/summary?by={by}&{span}")[1],
                   window[key]) for by, key in (("app", "app"), ("title", "title"))]
-        reads += [("GET /integration/timeline", world.request("GET", "/integration/timeline", token=INTEGRATION)[1],
-                   window["title"]),
+        # A window held for no time is left out, and Windows' clock moves on only every 16 ms.
+        reads += [("GET /integration/timeline", world.request("GET", f"/integration/timeline?until={time.time() + 1}",
+                                                              token=INTEGRATION)[1], window["title"]),
                   ("current window", [attention.focus(), attention.focus_snapshot(), attention.dwell()], window["title"]),
                   ("front window", attention.front_window(window["app"]), str(self.window_id(window)))]
         for name, read, mark in reads:
