@@ -76,11 +76,18 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, onRetry
   const set = (patch: Partial<EditDraft>) => onChange({ ...d, ...patch });
   const codeOn = usePlugins().coding_sessions;
   const executor = useRef<HTMLDivElement>(null);
+  /** 执行方式 as it was before a look at 智能体会话, which only runs now. */
+  const roleWhen = useRef(d.when);
   useEffect(() => executor.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus({ preventScroll: true }), []);
   const repeat = d.when === 'repeat';
   const role = d.type === 'role';
   const title = d.scheduleId ? t('editor.title.edit') : repeat ? t('editor.title.new') : t('common:actions.assignTask');
   const next = repeat ? nextRun(triggerOf(d), now) : null;
+  const pickExecutor = (type: EditDraft['type']) => {
+    if (type === d.type) return;
+    if (type === 'code') roleWhen.current = d.when;
+    set({ type, when: type === 'code' ? 'now' : roleWhen.current });
+  };
   const toggleDay = (w: number) => {
     if (d.trig === 'weekly') return set({ weekday: w });
     const has = d.weekdays.includes(w);
@@ -108,7 +115,7 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, onRetry
         <div className={styles.form} role="form" aria-label={title} data-nav-target="task-create">
           {!d.scheduleId && (
             <Row ref={executor} label={t('editor.executor')}>
-              <GameSeg width="auto" label={t('editor.executor')} value={d.type} options={[{ value: 'role', label: t('editor.roleOption', { who }) }, { value: 'code', label: t('rows.codeSession'), ...(codeOn ? {} : { disabled: true, title: offReason('coding_sessions') }) }]} onChange={(v) => set({ type: v as EditDraft['type'], ...(v === 'code' ? { when: 'now' as const } : {}) })} />
+              <GameSeg width="auto" label={t('editor.executor')} value={d.type} options={[{ value: 'role', label: t('editor.roleOption', { who }) }, { value: 'code', label: t('rows.codeSession'), ...(codeOn ? {} : { disabled: true, title: offReason('coding_sessions') }) }]} onChange={(v) => pickExecutor(v as EditDraft['type'])} />
             </Row>
           )}
           {role && !d.scheduleId && (

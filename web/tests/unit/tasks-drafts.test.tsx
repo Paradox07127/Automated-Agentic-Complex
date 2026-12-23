@@ -1,6 +1,9 @@
-import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentdResponse } from '../../src/bridge/protocol';
+import { NOW } from '../../src/mock/fixtures';
+import { newDraft } from '../../src/pages/tasks/draft';
+import { Editor } from '../../src/pages/tasks/Editor';
 import { pluginsOn, pluginsReset } from './plugins';
 import { installBridge, mountTasksPage } from './tasksPageMount';
 
@@ -68,4 +71,16 @@ describe('a changed draft is not dropped without asking', () => {
     await act(async () => land({ status: 202, body: { job_id: 'a'.repeat(32) } }));
     expect(title().value).toBe('迁移桌面层（第二版）');
   });
+});
+
+it('keeps a scheduled task scheduled after a look at 智能体会话', () => {
+  pluginsOn('personal_agent', 'coding_sessions');
+  let draft = newDraft('sched');
+  const editorOf = () => <Editor draft={draft} onChange={(d) => { draft = d; view.rerender(editorOf()); }} who="示例甲" scopes={[]} conversations={[]} onRetry={vi.fn()} canPick onPickFolder={vi.fn()} onAddScope={vi.fn()} problem={null} now={NOW} />;
+  const view = render(editorOf());
+  const choice = screen.getByRole('radiogroup', { name: '执行主体' });
+  fireEvent.keyDown(within(choice).getByRole('radio', { checked: true }), { key: 'ArrowDown' });
+  expect([draft.type, draft.when]).toEqual(['code', 'now']);
+  fireEvent.keyDown(within(choice).getByRole('radio', { checked: true }), { key: 'ArrowUp' });
+  expect([draft.type, draft.when]).toEqual(['role', 'repeat']);
 });
