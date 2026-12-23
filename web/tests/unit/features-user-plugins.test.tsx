@@ -84,7 +84,28 @@ describe('功能 canvas from GET /plugins', () => {
       const bridge = document.querySelector<HTMLElement>('[data-row="plugins.harness_bridge"]')!;
       expect(within(bridge).getByRole('button', { name: '前往 AI 引擎选择' })).toBeTruthy();
       expect(screen.getByRole('button', { name: '导入插件…' })).toBeTruthy();
+      expect(screen.queryByText(i18n.t('settings:featureBoard.customEmpty'))).toBeNull();
     });
+  });
+
+  it('shows 自定义插件 in list view with a line on importing while the user has no plug-in of their own', async () => {
+    const none: MockRoute = { method: 'GET', path: '/plugins', handler: () => ({ status: 200, body: pluginsBody({ light_ai: true }, null, false, []) }) };
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes: [none] });
+    pluginsOn('light_ai');
+    await mount('&view=list');
+    const custom = await screen.findByRole('region', { name: '自定义插件' });
+    expect(within(custom).getByText(i18n.t('settings:featureBoard.customEmpty'))).toBeTruthy();
+    expect(screen.getByRole('button', { name: '导入插件…' })).toBeTruthy();
+  });
+
+  // The canvas draws no frame without members, so the empty 自定义插件 is not there: 导入插件… itself says what it is for.
+  it('says on 导入插件… on the canvas what importing a plug-in does', async () => {
+    const none: MockRoute = { method: 'GET', path: '/plugins', handler: () => ({ status: 200, body: pluginsBody({ light_ai: true }, null, false, []) }) };
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes: [none] });
+    pluginsOn('light_ai');
+    await mount();
+    const key = await screen.findByRole('button', { name: '导入插件…' });
+    expect(key.getAttribute('title')).toBe(i18n.t('settings:featureBoard.customEmpty'));
   });
 
   it('draws a user plug-in\'s own icon on its node and in its details, the magnifier for one without', async () => {
@@ -113,6 +134,40 @@ describe('功能 canvas from GET /plugins', () => {
     expect(pop.textContent).toContain('已装的 0.1.0，它的设置保留');
     expect(pop.textContent).toContain('这一版新增：屏幕录制、你按下时那一屏的截图');
     expect(pop.textContent).toContain('屏幕录制 · 未授权');
+  });
+
+  // agentd's refusals of POST /plugins/install (plugins/store.py, plugins/manifest.py), each with a sentence of its own.
+  it.each([
+    ['invalid_package: kind', 'kind'],
+    ['invalid_package: archive', 'archive'],
+    ['invalid_package: files', 'files'],
+    ['invalid_package: bytes', 'bytes'],
+    ['invalid_package: link', 'link'],
+    ['invalid_manifest: plugin.json', 'manifestFile'],
+    ['invalid_manifest: settings.key', 'manifest'],
+  ] as const)('says why a package agentd refuses as %s was not imported, in a toast with a close key', async (error, reason) => {
+    const stage: MockRoute = { method: 'POST', path: '/plugins/install', handler: () => ({ status: 400, body: { error } }) };
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes: [stage] });
+    pluginsOn('light_ai');
+    await mount();
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入插件…' })));
+    const said = await screen.findByText(i18n.t(`userPlugins:import.reason.${reason}`));
+    expect(said.closest('[data-stub="Toast"]')!.getAttribute('data-persistent')).toBe('true');
+  });
+
+  it('says the general sentence for a refusal it has no words for, with agentd\'s own in developer mode', async () => {
+    const stage: MockRoute = { method: 'POST', path: '/plugins/install', handler: () => ({ status: 400, body: { error: 'invalid_package: something_new' } }) };
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes: [stage] });
+    pluginsOn('light_ai');
+    await mount();
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入插件…' })));
+    const toast = await waitFor(() => {
+      const newest = [...document.querySelectorAll<HTMLElement>('[data-stub="Toast"]')].at(-1);
+      expect(newest?.textContent).toContain(i18n.t('userPlugins:import.failed', { reason: i18n.t('overview:err.badRequest') }));
+      return newest!;
+    });
+    expect(toast.textContent).toContain('invalid_package: something_new');
+    expect(toast.getAttribute('data-persistent')).toBe('true');
   });
 
   it('keeps 导入插件… busy while agentd checks the package, and the window open with its key busy until the install is done', async () => {

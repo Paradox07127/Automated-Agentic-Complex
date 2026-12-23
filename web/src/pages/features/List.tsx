@@ -15,7 +15,7 @@ import { pluginKey } from '../../shell/plugins';
 import { localized, PLUGIN_TABLE_KEY, type UserPlugin } from '../../shell/pluginTable';
 import { switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
-import { Btn, SecHead, Switch } from '../../ui';
+import { Btn, Empty, SecHead, Switch } from '../../ui';
 import { FeatureCard, type FeatureFact } from '../../ui/game';
 import { BAND, sendsOf } from '../settings/Band';
 import { useSettings } from '../settings/ctx';
@@ -231,7 +231,8 @@ export function FeatureList() {
       const sec = SECTIONS.find((s) => s.id === entry.section)?.id ?? 'custom';
       by.get(sec)!.push(entry);
     }
-    return SECTIONS.map((s) => ({ id: s.id, entries: by.get(s.id)! })).filter((s) => s.entries.length > 0);
+    // 自定义插件 shows without a plug-in too: its line is where the list says plug-ins can be imported.
+    return SECTIONS.map((s) => ({ id: s.id, entries: by.get(s.id)! })).filter((s) => s.entries.length > 0 || s.id === 'custom');
   }, [entries]);
 
   const lit = entries.filter((e) => on(e.id)).length;
@@ -250,6 +251,7 @@ export function FeatureList() {
         {sections.map((s) => (
           <section key={s.id} className={styles.sec} aria-label={t(`featureBoard.sections.${s.id}`)}>
             <SecHead title={t(`featureBoard.sections.${s.id}`)} hue="yellow" />
+            {s.entries.length === 0 && <Empty inline title={t('featureBoard.customEmpty')} />}
             <div className={styles.grid}>
               {s.entries.map((entry) =>
                 entry.user ? (

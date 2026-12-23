@@ -15,7 +15,16 @@
   "import": {
     "key": "Import plug-in…",
     "folder": "Import plug-in folder…",
-    "failed": "Import failed: {{reason}}. Check the plug-in file and import it again"
+    "failed": "Import failed: {{reason}}. Check the plug-in file and import it again",
+    "reason": {
+      "kind": "Import failed: this isn’t a plug-in package. Pick a .acplugin or .zip file, or the plug-in’s folder",
+      "archive": "Import failed: the plug-in package is damaged or isn’t a ZIP archive. Download it again, or ask its author for a new copy",
+      "files": "Import failed: the plug-in package holds too many files. Ask its author for a slimmer one",
+      "bytes": "Import failed: the plug-in package is too large. Ask its author for a smaller one",
+      "link": "Import failed: the plug-in package contains links to files outside it, which can’t be imported for safety. Ask its author for one without links",
+      "manifestFile": "Import failed: the package has no readable plugin.json description file. Make sure you picked the plug-in itself, or ask its author for a new copy",
+      "manifest": "Import failed: the plug-in’s plugin.json description file is incomplete or wrongly written. Ask its author for a fixed version"
+    }
   },
   "install": {
     "title": "Install plug-in “{{name}}”",

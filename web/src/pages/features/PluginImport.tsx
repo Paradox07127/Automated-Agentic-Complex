@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type PickedHandle } from '../../bridge';
-import { post, seg } from '../../bridge/agentd';
+import { AgentdCallError, post, seg } from '../../bridge/agentd';
 import { errText } from '../../features/error/errText';
+import i18next from '../../i18n';
+import { isDevMode } from '../../shell/devMode';
 import { localized, PLUGIN_TABLE_KEY, type UserPlugin } from '../../shell/pluginTable';
 import { toast } from '../../shell/toast';
 import { Btn, KV } from '../../ui';
@@ -43,7 +45,7 @@ export function PluginImport({ on, onInstalled }: { on: (id: string) => boolean;
       setChecking(true);
       setStaged(await post<Staged>('/plugins/install', { path: handle }));
     } catch (e) {
-      toast(t('import.failed', { reason: errText(e) }), { severity: 'danger' });
+      toast(importFailed(e), { severity: 'danger', persistent: true });
     } finally {
       setChecking(false);
     }
@@ -93,7 +95,7 @@ export function PluginImport({ on, onInstalled }: { on: (id: string) => boolean;
     : [];
   return (
     <>
-      <Btn size="sm" variant="secondary" loading={checking} onClick={() => void check(() => bridge.files.pickFile({ purpose: 'plugin_package' }))}>
+      <Btn size="sm" variant="secondary" loading={checking} tip={t('settings:featureBoard.customEmpty')} onClick={() => void check(() => bridge.files.pickFile({ purpose: 'plugin_package' }))}>
         {t('import.key')}
       </Btn>
       {!bridge.capabilities.filesOrFolderPicker && (
@@ -137,6 +139,25 @@ export function PluginImport({ on, onInstalled }: { on: (id: string) => boolean;
       </Pop>
     </>
   );
+}
+
+/** POST /plugins/install's refusals (agentd plugins/store.py, plugins/manifest.py) by their sentence. */
+const REFUSED: Record<string, 'kind' | 'archive' | 'files' | 'bytes' | 'link' | 'manifestFile'> = {
+  'invalid_package: kind': 'kind',
+  'invalid_package: archive': 'archive',
+  'invalid_package: files': 'files',
+  'invalid_package: bytes': 'bytes',
+  'invalid_package: link': 'link',
+  'invalid_manifest: plugin.json': 'manifestFile',
+};
+
+/** Why a package was not imported; a refusal without words of its own gets the general sentence, agentd's code under it in 开发者模式. */
+function importFailed(e: unknown): string {
+  const code = e instanceof AgentdCallError ? e.code : '';
+  const reason = REFUSED[code] ?? (code.startsWith('invalid_manifest: ') ? 'manifest' : null);
+  if (reason) return i18next.t(`userPlugins:import.reason.${reason}`);
+  const text = i18next.t('userPlugins:import.failed', { reason: errText(e) });
+  return code.startsWith('invalid_') && isDevMode() ? `${text}\n${code}` : text;
 }
 
 /** The built-ins it needs that are off: of each `a|b`, the first. */
