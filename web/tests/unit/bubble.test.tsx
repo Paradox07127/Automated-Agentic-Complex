@@ -5,6 +5,7 @@ import { DOUBLE_CLICK_MS } from '../../src/features/approval/ApprovalCard';
 import i18n from '../../src/i18n';
 import { DEFAULT_PLUGINS, setRunningPlugins } from '../../src/shell/plugins';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
+import { WIRE_APPROVALS } from '../../src/mock/fixtures/wire/work';
 import { desktopHarness, state } from './desktopHarness';
 import { stubMatchMedia } from './mediaStub';
 // Loaded here, not inside a test: a cold load on a busy machine outlasts the wait of the first test that needs it.
@@ -53,7 +54,7 @@ const THINKS = { final: true, reason: { code: 'thought' }, conversation_id: 'tho
 function approval(dangerous = false): Card {
   const now = Date.now();
   return {
-    id: 'a1', kind: 'approval', at: now, session: 'terminal', task_id: null,
+    id: 'a1', kind: 'approval', at: now,
     item: {
       id: 'a1', kind: 'approval', task_id: null, title: '运行命令', source: 'Codex', since: now, generation: 1, approval_kind: 'tool', agent: 'codex',
       display_session: 's1', session_id: 's1', tool: 'Bash', cmd: 'rm -rf build', cwd: '~/x', dangerous, ...(dangerous && { danger_rule: 'rm_recursive' }),
@@ -79,7 +80,8 @@ describe('an approval', () => {
   it('goes once agentd took the decision, so it cannot be decided twice', async () => {
     const h = mount();
     await h.push.cards();
-    await h.push.event('stack', { cards: [approval()], history: [], pending_count: 1, notes: [], now: 0 });
+    await h.push.event('stack', { cards: [{ id: 'a1', kind: 'approval', at: 1, fetched_at: Date.now(), approval: { ...WIRE_APPROVALS[0], request_id: 'a1', source: 'codex', cwd: '~/work/app' } }] });
+    expect(asking()!.textContent).toContain('Codex │ app');
     await click('批准', asking()!);
     expect(h.posted(DECISION)).toHaveLength(1);
     expect(asking()).toBeNull();
@@ -143,17 +145,22 @@ describe('a decision the shell did not send', () => {
 describe('a due reminder', () => {
   const reminder: Card = { id: 'rem-1', kind: 'notice', variant: 'reminder', at: 1, title: '关台灯', commitment_revisions: { a: 2, b: 4 } };
 
-  it('stays until 关闭, which settles every commitment on it', async () => {
+  it('is seen once it shows, and stays until 关闭, which settles every commitment on it', async () => {
     vi.useFakeTimers();
     const h = mount();
+    await h.push.cards(approval());
+    await h.push.event('stack', { cards: [reminder] });
+    expect(h.posted('/commitments/a/seen')).toEqual([]);
     await h.push.cards();
-    await h.push.event('stack', { cards: [reminder], history: [] });
     await run(600_000);
     expect(said('关台灯')).not.toBeNull();
-    expect(h.posted('/commitments/a/seen')).toEqual([]);
-    await click('关闭');
     for (const [id, revision] of [['a', 2], ['b', 4]]) {
       expect(h.posted(`/commitments/${id}/seen`)).toEqual([{ revision }]);
+      expect(h.posted(`/commitments/${id}/complete`)).toHaveLength(0);
+    }
+    await click('关闭');
+    for (const id of ['a', 'b']) {
+      expect(h.posted(`/commitments/${id}/seen`)).toHaveLength(1);
       expect(h.posted(`/commitments/${id}/complete`)).toHaveLength(1);
     }
     expect(said('关台灯')).toBeNull();
@@ -612,6 +619,14 @@ describe('what she says', () => {
 });
 
 describe('the shell\'s own notices', () => {
+  it('speech that failed is an error and says why', async () => {
+    const h = mount();
+    await h.push.cards({ id: 'speech-failed', kind: 'notice', variant: 'failed', at: 1, title: '', code: 'unsupported:no_reference' });
+    const strip = document.querySelector('[data-strip]')!;
+    expect([strip.getAttribute('data-tone'), strip.getAttribute('role')]).toEqual(['error', 'alert']);
+    expect(strip.textContent).toContain('参考音频');
+  });
+
   it.each([['voice-base', 1, 0], ['voice-hint', 0, 1]])('%s is downloaded only once the user says so', async (id, agentd, shell) => {
     const h = mount();
     const decide = vi.spyOn(h.bridge.stack, 'decide').mockResolvedValue();

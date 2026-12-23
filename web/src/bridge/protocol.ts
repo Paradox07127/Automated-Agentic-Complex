@@ -281,7 +281,7 @@ export interface AgenticComplexBridge {
      *  `watchStack` (stackWatch.ts) merges agentd's in. */
     onCards(cb: (p: StackPayload) => void, onError?: (e: BridgeError) => void): Unsubscribe;
     decide(id: string, decision: StackDecision): Promise<void>;
-    /** One of the shell's own cards: a notice or voice hint moves to history, the computer use card folds. */
+    /** Puts away one of the shell's own cards. */
     collapse(id: string): Promise<void>;
   };
   desktop: DesktopOps;

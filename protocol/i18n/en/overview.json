@@ -220,8 +220,7 @@
       "open": "{{who}}: {{title}}, {{note}}",
       "emptyToday": "Nothing recorded yet today.",
       "emptyDay": "Nothing recorded this day.",
-      "unavailable": "Could not read tasks and requests; some may be missing here.",
-      "talkUnavailable": "Could not read conversations; this day’s conversations may be missing here."
+      "unavailable": "Could not read the open requests; some may be missing here."
     },
     "weekday": {
       "0": "Sun",

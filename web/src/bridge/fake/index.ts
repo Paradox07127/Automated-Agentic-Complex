@@ -555,7 +555,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     stack: {
       onCards: (cb) => {
         let live = true;
-        queueMicrotask(() => live && cb({ now: NOW, cards: [], history: [] }));
+        queueMicrotask(() => live && cb({ now: NOW, cards: [] }));
         return () => void (live = false);
       },
       decide: done,

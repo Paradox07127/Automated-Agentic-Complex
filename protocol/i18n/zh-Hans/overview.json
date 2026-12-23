@@ -212,8 +212,7 @@
       "open": "{{who}}：{{title}}，{{note}}",
       "emptyToday": "今日尚无事件记录。",
       "emptyDay": "当日无事件记录。",
-      "unavailable": "未能读取任务与待处理请求，部分事件可能未显示。",
-      "talkUnavailable": "未能读取对话记录，这一天的对话可能未显示。"
+      "unavailable": "未能读取待处理请求，部分事件可能未显示。"
     },
     "weekday": {
       "0": "日",

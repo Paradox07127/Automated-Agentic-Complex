@@ -172,10 +172,6 @@ export interface Resources {
       }
     },
     "cards": {
-      "approvalSource": "角色 │ 请求批准",
-      "operator": "角色",
-      "taskSource": "角色任务 │ {{title}}",
-      "coding": "请人工复核结果。",
       "voice": {
         "listening": "正在录音",
         "sent": "已发送",
@@ -210,19 +206,6 @@ export interface Resources {
       }
     },
     "stack": {
-      "computerUse": {
-        "observing": "正在查看",
-        "executing": "正在操作",
-        "verifying": "正在检查结果",
-        "paused": "已暂停",
-        "failed": "操作未完成"
-      },
-      "speech": {
-        "http_401": "语音服务令牌无效",
-        "http_503": "语音服务暂不可用",
-        "unreachable": "语音服务连接失败"
-      },
-      "speechFailed": "语音播报失败：{{why}}",
       "lookReceipt": "正在识读：{{title}}",
       "drop": "拖给{{ta}}",
       "dropItems_other": "{{count}} 项",
@@ -610,8 +593,6 @@ export interface Resources {
       "executing": "正在执行 {{action}}（输入操作可随时接管中止）",
       "actConfirmed": "已读回确认结果，后续操作需重新观察",
       "actSent": "操作已发送，结果待验证，请重新观察确认",
-      "chipWindow": "窗口 {{id}}",
-      "chipSession": "会话 {{id}}",
       "sameWindows": "有两个一样的窗口，需要你说明用哪一个"
     },
     "controlError": {
@@ -5851,8 +5832,7 @@ export interface Resources {
         "open": "{{who}}：{{title}}，{{note}}",
         "emptyToday": "今日尚无事件记录。",
         "emptyDay": "当日无事件记录。",
-        "unavailable": "未能读取任务与待处理请求，部分事件可能未显示。",
-        "talkUnavailable": "未能读取对话记录，这一天的对话可能未显示。"
+        "unavailable": "未能读取待处理请求，部分事件可能未显示。"
       },
       "weekday": {
         "0": "日",
@@ -8231,7 +8211,6 @@ export interface Resources {
       "mocapOff": "视频动捕未开启",
       "mocapSaveFirst": "测试只用已保存的令牌，请先保存输入的令牌再测试",
       "llmKeyLabel": "自建模型接口 API Key",
-      "llmKeyCleared": "地址已更改，原有 API Key 已清除，不会发往新地址；请重新填写并保存",
       "llmNeedPi": "需将 AI 引擎设为 Pi 且模型提供方选择「兼容 API」后方可测试",
       "llmNotUsed": "Pi 当前未使用该接口"
     },
@@ -8988,6 +8967,7 @@ export interface Resources {
         "brief": "消息"
       },
       "failed": "{{title}}：{{reason}}",
+      "speechFailed": "语音播报失败：{{why}}",
       "justNow": "刚刚",
       "adjustLimit": "调整上限",
       "snooze15": "15 分钟后再提醒",
@@ -9034,7 +9014,6 @@ export interface Resources {
       "label": "待批准：{{title}}",
       "more_other": "另有 {{count}} 项",
       "fold": "收起",
-      "runIn": "{{who}} 想在「{{where}}」里运行",
       "secondsLeft": "{{s}} 秒"
     },
     "chip": {

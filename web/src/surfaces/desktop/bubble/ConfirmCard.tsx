@@ -3,8 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { appNow } from '../../../bridge/clock';
 import type { CardAction } from '../../../domain';
 import { approvalView, dangerRuleText, useApprove, type ApprovalStackItem } from '../../../features/approval';
-import { agentName } from '../../../features/approval/approvalView';
-import { isUrgent, sessionName } from '../../../domain';
+import { isUrgent } from '../../../domain';
 import { Btn } from '../../../ui/Btn';
 import { CloseKey, PopWin } from '../../../ui/game';
 import { useCountdown } from '../../../ui/useCountdown';
@@ -42,9 +41,6 @@ export function ConfirmCard({ card, more, tail, act, note }: ConfirmCardProps) {
   const secondsLeft = useCountdown(leftNow);
   const approve = useApprove(v.dangerous, () => allow && act(allow));
   const shown = v.cmd ?? v.previewText;
-  // A coding tool's call names its agent and its session's folder; `source` is a display line whose form differs by producer
-  // and in agentd's stack ends in the session's id.
-  const [who, where] = card.kind === 'approval' && card.item.cwd ? [agentName(card.item.agent), sessionName(card.item.cwd)] : [];
   return (
     <div
       className={styles.confirm}
@@ -81,7 +77,7 @@ export function ConfirmCard({ card, more, tail, act, note }: ConfirmCardProps) {
           </>
         }
       >
-        {who && where ? (v.cmd ? t('confirm.runIn', { who, where }) : `${who} │ ${where}`) : v.source}
+        {v.source}
         {shown && <q className={styles.cmd}>{shown}</q>}
         {v.dangerous && <span className={styles.risk} data-risk="">{dangerRuleText(v.danger_rule ?? '')}</span>}
         {note && <span className={styles.note} role="alert">{note}</span>}

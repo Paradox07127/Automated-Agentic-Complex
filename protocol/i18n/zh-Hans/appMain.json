@@ -369,8 +369,6 @@
     "executing": "正在执行 {{action}}（输入操作可随时接管中止）",
     "actConfirmed": "已读回确认结果，后续操作需重新观察",
     "actSent": "操作已发送，结果待验证，请重新观察确认",
-    "chipWindow": "窗口 {{id}}",
-    "chipSession": "会话 {{id}}",
     "sameWindows": "有两个一样的窗口，需要你说明用哪一个"
   },
   "controlError": {

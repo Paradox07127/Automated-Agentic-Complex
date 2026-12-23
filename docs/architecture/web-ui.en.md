@@ -308,7 +308,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: a stats page like Screen Time, for one day, 7 days or 30 days. The URL holds `range=` and `date=`. The page shows observation briefs and the episode timeline.
 - Entry: `main.html#/overview`; `order` 10, hotkey `⌘1`. `plugin` is `daily_brief`; `OverviewGate` in `Gate.tsx` opens it.
-- Data: agentd `/brief/day`, `/brief/range`, `/memory/sessions`, `/agent/snapshot`, `/agent/runs`, `/sessions`, `/diag/state`, `/attention/summary`, `/conversations/:id/turns` (`loadBrief.ts`); bridge `feed.subscribe`; `data/conversations`, `data/diag`, `data/episodes`, `data/memory`, `data/roster`, `data/runTools`, `data/runtime`, `data/runtimeSnapshot`.
+- Data: agentd `/brief/day`, `/brief/range`, `/memory/sessions`, `/agent/snapshot`, `/agent/runs`, `/sessions`, `/diag/state`, `/attention/summary`; bridge `feed.subscribe`; `data/conversations`, `data/diag`, `data/episodes`, `data/memory`, `data/roster`, `data/runTools`, `data/runtime`, `data/runtimeSnapshot`.
 - Tests: unit `overview-page`, `overview-wiring`, `episode-sheet`, `today`; e2e `overview`, `today`, `command-palette`, `computer-use-banner`, `nav`, `shell-appearance`; `e2e:smoke`.
 
 ### `pages/settings/` (Settings)
@@ -354,7 +354,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 - Does: the bubble beside her head: the approval paper card, her line or thought, and the notice strip (reminder, failure, result, usage, voice hint). It shows one thing at a time, by rank. One component, `bubble/Talk.tsx`, draws what she says: a short line is the small bubble, and a passage, a second line or a reply opens the same element out into the chat panel; the talk's record is `bubble/useTalkLog.ts`, and the panel's parts are `ui/game/CommFloat`. Quick input opens in the same place.
 - Entry: `stack.html#/bubble`, `BubbleRoot.tsx`; subdirectory `bubble/`.
-- Data: agentd `/desktop/inbox/unread`, `/feed`, `/turn/cancel`, `/feedback`, `/say`, `/agent/scopes`, `/character/runtime`, `POST /commitments/:id/seen` (when a reminder card closes); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`); bridge `desktop.onCommand`, `desktop.say`, `desktop.action`, `feed.subscribe`, `stack.collapse`, `window.releaseKey`, `window.openMain`, `avatar.stopSpeech`, `character.list`; `data/reminders`.
+- Data: agentd `/desktop/inbox/unread`, `/feed`, `/turn/cancel`, `/feedback`, `/say`, `/agent/scopes`, `/character/runtime`, `POST /commitments/:id/seen` (when a reminder card shows); native pushes `/desktop/presence` through bridge `desktop.onPresence` (`hooks/usePresence`); bridge `desktop.onCommand`, `desktop.say`, `desktop.action`, `feed.subscribe`, `stack.collapse`, `window.releaseKey`, `window.openMain`, `avatar.stopSpeech`, `character.list`; `data/reminders`.
 - Tests: unit `bubble`, `quick-input-voice`, `selection-actions`; e2e `bubble`, `command-ring`, `shell-appearance`, `desktop-panels`.
 
 #### `camera`
@@ -375,7 +375,7 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 - Does: the status column beside her. It marks what she does: do not disturb, muted, recording, thinking or acting, watching the desktop, focus, background tasks, high GPU load, done. When agentd is not connected, it shows a plug; a click on the plug restarts agentd. `TaskTrack` is beside it.
 - Entry: `stack.html#/chip`, `ChipRoot.tsx`.
-- Data: bridge `window.onPointer`, `window.setContentSize`, `window.openMain`, `desktop.action`, `desktop.notice`, `desktop.onState` (`useDesktopState`), `supervisor.restart`; `watchStack` (`bridge/stackWatch.ts`) reads agentd `/stack?watched=1` and bridge `stack.onCards` and `feed.subscribe`, and gives the count of waiting approvals and the recording and look marks; `useComm`, `useRitual` and `TaskTrack` also use `feed.subscribe`; the shared hook `usePresence` takes bridge `desktop.onPresence`; the plug-in switches come from `usePlugins` in `shell/plugins`.
+- Data: bridge `window.onPointer`, `window.setContentSize`, `window.openMain`, `desktop.action`, `desktop.notice`, `desktop.onState` (`useDesktopState`), `supervisor.restart`; `watchStack` (`bridge/stackWatch.ts`) reads agentd `/stack` and bridge `stack.onCards` and `feed.subscribe`, and gives the count of waiting approvals and the recording and look marks; `useComm`, `useRitual` and `TaskTrack` also use `feed.subscribe`; the shared hook `usePresence` takes bridge `desktop.onPresence`; the plug-in switches come from `usePlugins` in `shell/plugins`.
 - Tests: unit `status-chip`, `task-track`; e2e `desktop-panels`.
 
 #### `cmd`

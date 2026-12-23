@@ -126,11 +126,11 @@ class IntegrationTests(IntegrationFixture):
                 stack.refresh()
                 return [c for c in stack.view()['cards'] if c['kind'] == 'question']
             [card] = until(self, cards, timeout=3)
-            self.assertEqual(card['item']['interaction_kind'], 'approval')
-            self.assertEqual((card['item']['title'], json.loads(card['item']['preview_text'])['raw_input']),
+            preview = card['request']['data']['preview']
+            self.assertEqual((preview['title'], preview['raw_input']),
                              ('忘记记忆', {'内容': '报告先给结论'}))
             status, body = self.request('POST', f"/agent/interactions/{card['id']}/answer",
-                                        {'expected_version': card['item']['revision'], 'answers': {'decision': ['allow']}})
+                                        {'expected_version': card['request']['revision'], 'answers': {'decision': ['allow']}})
             self.assertEqual(status, 200, body)
             until(self, lambda: outcome, timeout=3)
         self.assertEqual(outcome.get('outcome'), 'forgotten', outcome)

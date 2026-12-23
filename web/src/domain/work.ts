@@ -11,7 +11,7 @@ import type {
   VerificationSource,
 } from './states';
 import type { CanonicalTaskId, DeliveryId, TaskKey } from './ids';
-import type { CwdFrom, DispatchSource } from './wire';
+import type { CwdFrom, DispatchSource, WireInteraction } from './wire';
 
 /** One step in a task's step list (task detail timeline, plan progress, overview running rows). */
 export interface PlanStep {
@@ -172,7 +172,8 @@ export interface Question extends PendingBase {
   generation: number;
   /** Epoch ms; null means no deadline. */
   expires_at: number | null;
-  preview_text?: string;
+  /** Approvals: the call it asks for. */
+  preview?: NonNullable<WireInteraction['data']>['preview'];
   /** Exact-call approvals only; absent reads as not dangerous. */
   dangerous?: boolean;
   danger_rule?: string | null;

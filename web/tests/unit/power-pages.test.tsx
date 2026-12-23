@@ -43,7 +43,7 @@ describe('设置 · 未接入', () => {
   it('says the compatible API key went with the old address once the backend that dropped it is back, though 未接入 redrew the card', async () => {
     // agentd holds the key until its next start, which drops it for the moved address.
     let keyed = true;
-    const models = () => ({ ...MODELS, backends: { ...MODELS.backends, compatible: { ...MODELS.backends.compatible, has_key: keyed } } });
+    const models = () => ({ ...MODELS, backends: { ...MODELS.backends, compatible: { ...MODELS.backends.compatible, has_key: keyed } }, ...(!keyed && { key_cleared: ['compatible'] }) });
     const fake = createFakeBridge({ surface: 'main', still: true, routes: [{ method: 'GET', path: '/model/settings', handler: () => ({ status: 200, body: models() }) }] });
     let diagEvent!: (e: StreamEvent) => void;
     const listeners = new Set<(s: RuntimeSnapshot) => void>();
@@ -73,6 +73,6 @@ describe('设置 · 未接入', () => {
       diagEvent({ event: 'state', id: null, data: JSON.stringify(later) });
     });
     await waitFor(() => expect(power(row('svc_llm_key'))).toBeNull());
-    await waitFor(() => expect(row('svc_llm_key')?.textContent).toContain('地址已更改，原有 API Key 已清除，不会发往新地址；请重新填写并保存'));
+    await waitFor(() => expect(row('svc_llm_key')?.textContent).toContain('模型服务地址已更改，原来的 API Key 已清除，请在「API Key」一行重新填写'));
   });
 });

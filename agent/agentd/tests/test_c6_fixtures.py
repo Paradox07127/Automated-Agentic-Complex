@@ -613,7 +613,8 @@ class C6SchemaTest(unittest.TestCase):
                 self.assertEqual(request(self.server, "POST", "/user/coarse", beat), expected)
         unread = {**json.loads((FIXTURES / "user-coarse-minimal.json").read_text(encoding="utf-8")), "idle_s": None}
         self.assertEqual(request(self.server, "POST", "/user/coarse", unread)[0], 200)  # the helper read no input time
-        beat = json.loads((FIXTURES / "user-coarse-full.json").read_text(encoding="utf-8"))
+        beat = {"ts": beat["ts"], "idle_s": 0, "window": {"front": {"app": "Code", "bundle_id": "com.microsoft.VSCode",
+                                                                    "window_id": 2, "title": "server.py", "url_host": None}}}
         self.server.attention = AttentionStore(Path(self.tmp.name) / "attention.sqlite", Blacklist(Path(self.tmp.name) / "blacklist.json"))
         self.addCleanup(self.server.attention.close)
         with patch.object(self.server.attention, "ingest", side_effect=sqlite3.OperationalError("disk is full")) as ingest:

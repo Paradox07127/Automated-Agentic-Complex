@@ -5,7 +5,7 @@ import { watchStack } from '../../../bridge/stackWatch';
 import { AgentdCallError, call, get } from '../../../bridge/agentd';
 import type { AgentScopeResponse, CharacterRuntimeResponse } from '../../../bridge/agentd-routes.generated';
 import i18next from '../../../i18n';
-import { isApprovalCard, type ApprovalStackItem } from '../../../features/approval';
+import { isApprovalCard } from '../../../features/approval';
 import { reasonOrOff } from '../reason';
 import { stageDrop } from '../cmd/input/selection';
 import { dropChoices, dropSayOf, type DropAct, type DropKind, type DropScope } from './drop';
@@ -124,7 +124,7 @@ export function useBubbleCards(agent: boolean) {
     else noteDrop(id, failed);
   };
 
-  const approvals = cards.filter((c): c is ApprovalStackItem => isApprovalCard(c) && !c.outcome).sort((a, b) => a.at - b.at);
+  const approvals = cards.filter(isApprovalCard).sort((a, b) => a.at - b.at);
 
   return {
     reminder: newestNotice(cards, 'reminder'),
@@ -133,6 +133,7 @@ export function useBubbleCards(agent: boolean) {
     done: newestNotice(cards, 'done'),
     usage: newestNotice(cards, 'usage'),
     brief: newestNotice(cards, 'brief'),
+    fault: newestNotice(cards, 'failed'),
     failed: newest(cards.filter((c): c is Extract<StackCard, { kind: 'error' }> => c.kind === 'error' && !c.collapsed)),
     approvals: approvals.filter((c) => !c.collapsed),
     folded: approvals.filter((c) => c.collapsed),

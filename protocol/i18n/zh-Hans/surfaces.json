@@ -19,6 +19,7 @@
       "brief": "消息"
     },
     "failed": "{{title}}：{{reason}}",
+    "speechFailed": "语音播报失败：{{why}}",
     "justNow": "刚刚",
     "adjustLimit": "调整上限",
     "snooze15": "15 分钟后再提醒",
@@ -65,7 +66,6 @@
     "label": "待批准：{{title}}",
     "more_other": "另有 {{count}} 项",
     "fold": "收起",
-    "runIn": "{{who}} 想在「{{where}}」里运行",
     "secondsLeft": "{{s}} 秒"
   },
   "chip": {

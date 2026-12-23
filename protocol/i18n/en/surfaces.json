@@ -19,6 +19,7 @@
       "brief": "Message"
     },
     "failed": "{{title}}: {{reason}}",
+    "speechFailed": "Could not speak this reply: {{why}}",
     "justNow": "Just now",
     "adjustLimit": "Adjust Limit",
     "snooze15": "Snooze 15 Min",
@@ -66,7 +67,6 @@
     "more_one": "{{count}} more",
     "more_other": "{{count}} more",
     "fold": "Collapse",
-    "runIn": "{{who}} wants to run this in “{{where}}”",
     "secondsLeft": "{{s}} s"
   },
   "chip": {

@@ -173,7 +173,7 @@ export const routes: MockRoute[] = [
       const moved = 'pi_provider' in fields && fields.pi_provider !== cfg.pi_provider ? { model: '' } : {};
       const has_key = api_key !== undefined || (cfg.has_key && !clear_key && !cleared);
       modelsPut = { provider: keyOnly ? now.provider : provider, backends: { ...now.backends, [provider]: { ...cfg, ...moved, ...fields, has_key } } };
-      return ok({ ...now, ...modelsPut, key_cleared: cleared });
+      return ok({ ...now, ...modelsPut, ...(cleared && { key_cleared: [provider] }) });
     },
   },
   { method: 'POST', path: '/model/test', handler: () => ok(modelTest(savedRuntime(hashQuery().get('demo')).backend)) },

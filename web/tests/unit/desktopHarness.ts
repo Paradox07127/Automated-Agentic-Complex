@@ -8,7 +8,7 @@ import type { DesktopPresence } from '../../src/surfaces/desktop/tags/presence';
 type Answer = AgentdResponse<unknown> | (() => Promise<AgentdResponse<unknown>>);
 
 const READS: Record<string, unknown> = {
-  '/stack?watched=1': { cards: [], history: [], pending_count: 0, notes: [], now: 0 },
+  '/stack': { cards: [], pending_count: 0, notes: [], now: 0 },
   '/character/runtime': { web_access: 'search', routes: { chat: { ready: true, error: null } } },
 };
 
@@ -50,7 +50,7 @@ export function desktopHarness(hash: string, answers: Record<string, Answer> = {
       presence: tap<DesktopPresence>(bridge.desktop, 'onPresence'),
       command: tap<DesktopCommand>(bridge.desktop, 'onCommand'),
       anchor: tap<DesktopAnchor>(bridge.window, 'onAnchor'),
-      cards: (...list: StackPayload['cards']) => cards({ now: 0, cards: list, history: [] }),
+      cards: (...list: StackPayload['cards']) => cards({ now: 0, cards: list }),
       event: (name: string, data: Record<string, unknown> = {}) => feed(event(name, data)),
       /** The user's turn as agentd accepts it: she thinks. */
       accepted: (id: string, conversation: string | null = null) => feed(event('turn_accepted', { line_id: id, conversation_id: conversation, side: false })),

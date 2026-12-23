@@ -465,8 +465,14 @@ export interface AgentSnapshotResponse {
       revision: number;
       data: {
         questions: Array<{ id: string; question: string; options?: Array<{ label: string; description?: string }> }>;
-        preview: unknown;
-        preview_text?: string;
+        preview: {
+          source: string;
+          agent?: string;
+          title: string | null;
+          kind: string | null;
+          locations?: string[] | null;
+          raw_input: unknown;
+        } | null;
         dangerous?: boolean;
         danger_rule?: string | null;
         approval_answers?: Array<'allow' | 'deny'>;
@@ -1132,8 +1138,75 @@ export interface StackResponse {
     kind: 'approval' | 'question' | 'review' | 'delivery' | 'error' | 'notice';
     at: number;
     collapsed?: true;
-    receipt?: string;
-    outcome?: { kind: 'approved' | 'denied' | 'expired' | 'failed' | 'elsewhere'; at: number; text?: string };
+    fetched_at?: number;
+    approval?: {
+      request_id: string;
+      generation: number;
+      display_session: string | null;
+      source: string;
+      session_id: string;
+      agent_id: string | null;
+      tool_name: string | null;
+      tool_summary: string | null;
+      kind: 'tool' | 'dispatch';
+      dispatch: null | {
+        target: string;
+        cwd: string;
+        prompt: string;
+        source: 'text' | 'voice' | 'agent';
+        utterance: string | null;
+        modes: string[];
+        mode: string;
+        cwd_from: null | { source: 'explicit' } | { source: 'focus'; display_session: string; state: string } | { source: 'agent'; project: string | null; matched: 'cwd' | 'project' | 'focus' | 'workspace' };
+        title?: string;
+        requested_by?: { run_id: string; conversation_id: string | null };
+      };
+      summary_truncated: boolean;
+      summary_length: number | null;
+      content_preview: string | null;
+      content_preview_truncated: boolean;
+      content_preview_length: number;
+      cwd: string | null;
+      dangerous: boolean;
+      danger_rule: string | null;
+      trace_id: string | null;
+      options: Array<'allow' | 'allow_session' | 'deny'>;
+      session_scope: { kind: string; detail: string } | null;
+      status: 'pending' | 'decided' | 'consumed' | 'expired' | 'cancelled' | 'abandoned';
+      created_at: number;
+      window_s: number;
+      seconds_left: number;
+    };
+    request?: {
+      request_id: string;
+      run_id: string;
+      kind: 'question' | 'approval';
+      state: 'pending' | 'answered' | 'resuming';
+      revision: number;
+      data: {
+        questions: Array<{ id: string; question: string; options?: Array<{ label: string; description?: string }> }>;
+        preview: {
+          source: string;
+          agent?: string;
+          title: string | null;
+          kind: string | null;
+          locations?: string[] | null;
+          raw_input: unknown;
+        } | null;
+        dangerous?: boolean;
+        danger_rule?: string | null;
+        approval_answers?: Array<'allow' | 'deny'>;
+        character_id: string | null;
+        scope_id: string | null;
+        user_text: string;
+        job_id: string | null;
+      } | null;
+      answer: unknown;
+      created_at: number;
+      expires_at: number;
+      conversation_id: string | null;
+      generation: number;
+    };
     presentation: {
       mode: 'sound' | 'card' | 'silent';
       system_note: boolean;
@@ -1145,19 +1218,6 @@ export interface StackResponse {
         commitment_id: string | null;
         task_id?: string;
       };
-    };
-  }>;
-  history: Array<{
-    id: string;
-    at: number;
-    title: string;
-    card: {
-      id: string;
-      kind: 'approval' | 'question' | 'review' | 'delivery' | 'error' | 'notice';
-      at: number;
-      collapsed?: true;
-      receipt?: string;
-      outcome?: { kind: 'approved' | 'denied' | 'expired' | 'failed' | 'elsewhere'; at: number; text?: string };
     };
   }>;
   pending_count: number;
@@ -1203,7 +1263,7 @@ export interface ModelSettingsResponse {
     profiles: Array<{ id: string; email: string; connected: boolean; sharing: boolean }>;
   };
   error: unknown;
-  key_cleared?: boolean;
+  key_cleared?: string[];
 }
 
 /** protocol/C6-agentd-api/schemas/motion-settings.json */
@@ -2585,8 +2645,14 @@ export interface AgentInteractionsResponse {
     revision: number;
     data: {
       questions: Array<{ id: string; question: string; options?: Array<{ label: string; description?: string }> }>;
-      preview: unknown;
-      preview_text?: string;
+      preview: {
+        source: string;
+        agent?: string;
+        title: string | null;
+        kind: string | null;
+        locations?: string[] | null;
+        raw_input: unknown;
+      } | null;
       dangerous?: boolean;
       danger_rule?: string | null;
       approval_answers?: Array<'allow' | 'deny'>;
@@ -2680,6 +2746,7 @@ export type SayResponse = {
   command?: 'look';
   run_id: string;
   runtime: string | null;
+  side: boolean;
 } | { command: 'stop' | 'mute' | 'unmute' | 'deny'; request_id?: string };
 
 /** protocol/C6-agentd-api/schemas/speech-playback.json */
@@ -2880,44 +2947,6 @@ export type TapResponse = { kind: null } | { line_id: string; kind: string };
 /** protocol/C6-agentd-api/schemas/gift.json */
 export interface GiftResponse { gift_id: string }
 
-/** protocol/C6-agentd-api/schemas/model-settings-saved.json */
-export interface ModelSettingsSavedResponse {
-  provider: string;
-  backends: {
-    anthropic: { model: string; base_url: string; max_output_tokens: number; reasoning_effort: string; has_key: boolean };
-    deepseek: { model: string; base_url: string; max_output_tokens: number; reasoning_effort: string; has_key: boolean };
-    xai: { model: string; base_url: string; max_output_tokens: number; reasoning_effort: string; has_key: boolean };
-    openai: { model: string; base_url: string; max_output_tokens: number; reasoning_effort: string; has_key: boolean };
-    compatible: {
-      model: string;
-      max_output_tokens: number;
-      reasoning_effort: string;
-      supports_images: boolean;
-      context_window: number;
-      reasoning: boolean;
-      has_key: boolean;
-    };
-    pi_catalog: {
-      model: string;
-      base_url: string;
-      pi_provider: string;
-      max_output_tokens: number;
-      reasoning_effort: string;
-      has_key: boolean;
-      user_key: boolean;
-    };
-    chatgpt: { model: string; base_url: string; max_output_tokens: number; reasoning_effort: string; has_key: boolean };
-  };
-  chatgpt: {
-    active: string | null;
-    pending: boolean;
-    error: unknown;
-    profiles: Array<{ id: string; email: string; connected: boolean; sharing: boolean }>;
-  };
-  error: unknown;
-  key_cleared: boolean;
-}
-
 /** protocol/C6-agentd-api/schemas/model-test.json */
 export interface ModelTestResponse {
   ok: true;
@@ -3035,6 +3064,7 @@ export type ConversationActionResponse = {
   command?: 'look';
   run_id: string;
   runtime: string | null;
+  side: boolean;
 } | { command: 'stop' | 'mute' | 'unmute' | 'deny'; request_id?: string } | { run_id: string; cancellation_requested: true } | {
   request_id: string;
   run_id: string;
@@ -3043,8 +3073,14 @@ export type ConversationActionResponse = {
   revision: number;
   data: {
     questions: Array<{ id: string; question: string; options?: Array<{ label: string; description?: string }> }>;
-    preview: unknown;
-    preview_text?: string;
+    preview: {
+      source: string;
+      agent?: string;
+      title: string | null;
+      kind: string | null;
+      locations?: string[] | null;
+      raw_input: unknown;
+    } | null;
     dangerous?: boolean;
     danger_rule?: string | null;
     approval_answers?: Array<'allow' | 'deny'>;
@@ -3113,6 +3149,7 @@ export type CharacterTaskResponse = { task_id: string; cancellation_requested: t
   command?: 'look';
   run_id: string;
   runtime: string | null;
+  side: boolean;
 };
 
 /** protocol/C6-agentd-api/schemas/agent-run-cancel.json */
@@ -3138,8 +3175,14 @@ export type AgentInteractionActionResponse = { dismissed: true } | {
   revision: number;
   data: {
     questions: Array<{ id: string; question: string; options?: Array<{ label: string; description?: string }> }>;
-    preview: unknown;
-    preview_text?: string;
+    preview: {
+      source: string;
+      agent?: string;
+      title: string | null;
+      kind: string | null;
+      locations?: string[] | null;
+      raw_input: unknown;
+    } | null;
     dangerous?: boolean;
     danger_rule?: string | null;
     approval_answers?: Array<'allow' | 'deny'>;
@@ -3176,6 +3219,7 @@ export type AgentInteractionActionResponse = { dismissed: true } | {
   command?: 'look';
   run_id: string;
   runtime: string | null;
+  side: boolean;
 } | { command: 'stop' | 'mute' | 'unmute' | 'deny'; request_id?: string };
 
 /** protocol/C6-agentd-api/schemas/agent-job.json */
@@ -3589,7 +3633,7 @@ export interface AgentdResponses {
   'POST /interaction/tap': TapResponse;
   'POST /interaction/gift': GiftResponse;
   'POST /character/greeting': OkResponse;
-  'POST /model/settings': ModelSettingsSavedResponse;
+  'POST /model/settings': ModelSettingsResponse;
   'POST /model/test': ModelTestResponse;
   'POST /model/chatgpt/start': ChatgptAuthResponse;
   'POST /model/chatgpt/cancel': ChatgptAuthResponse;

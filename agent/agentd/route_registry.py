@@ -468,7 +468,7 @@ REGISTRY = (
     Route("POST", "/character/greeting", UI, (), action="_greeting", request="empty-request.json",
           response="ok.json"),
     Route("POST", "/model/settings", UI, ("main", "onboarding"), action="_models_post",
-          request="model-settings-request.json", response="model-settings-saved.json"),
+          request="model-settings-request.json", response="model-settings.json"),
     Route("POST", "/model/catalog", UI, ("main", "onboarding"), action="_models_post",
           request="model-catalog-request.json"),
     Route("POST", "/model/test", UI, ("main", "onboarding"), action="_models_post",

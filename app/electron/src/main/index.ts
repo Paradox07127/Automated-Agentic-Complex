@@ -955,10 +955,7 @@ const control = sharedBlacklist ? shellControl({
   ownPids,
   panelFocused: () => collaboration.holdingFocus(),
   log: companionLog,
-  onState: (state) => {
-    desktop?.source.setComputerUse(state);
-    desktop?.pushState();
-  },
+  onState: () => desktop?.pushState(),
 }) : null;
 if (control) store.subscribe((e) => control.feed(e));
 const observation = new ObservationControl({

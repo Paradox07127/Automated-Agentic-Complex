@@ -19,6 +19,7 @@
       "brief": "お知らせ"
     },
     "failed": "{{title}}：{{reason}}",
+    "speechFailed": "音声を読み上げられませんでした：{{why}}",
     "justNow": "たった今",
     "adjustLimit": "上限を調整",
     "snooze15": "15分後に再通知",
@@ -65,7 +66,6 @@
     "label": "承認待ち：{{title}}",
     "more_other": "ほか {{count}} 件",
     "fold": "折りたたむ",
-    "runIn": "{{who}} が「{{where}}」で実行しようとしています",
     "secondsLeft": "{{s}} 秒"
   },
   "chip": {

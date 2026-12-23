@@ -171,10 +171,6 @@
     }
   },
   "cards": {
-    "approvalSource": "Operator │ Approval Request",
-    "operator": "Operator",
-    "taskSource": "Operator Task │ {{title}}",
-    "coding": "Review the result yourself.",
     "voice": {
       "listening": "Recording",
       "sent": "Sent",
@@ -210,19 +206,6 @@
     }
   },
   "stack": {
-    "computerUse": {
-      "observing": "Viewing",
-      "executing": "Operating",
-      "verifying": "Checking Result",
-      "paused": "Paused",
-      "failed": "Action Not Completed"
-    },
-    "speech": {
-      "http_401": "Invalid voice service token",
-      "http_503": "Voice service unavailable for now",
-      "unreachable": "Couldn’t connect to the voice service"
-    },
-    "speechFailed": "Could not speak this reply: {{why}}",
     "lookReceipt": "Reading: {{title}}",
     "drop": "Handed to Operator",
     "dropItems_one": "{{count}} item",

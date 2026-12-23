@@ -60,15 +60,13 @@ export type ComputerUsePhase = 'disabled' | 'ready' | 'observing' | 'executing' 
 
 export const defaultAction = () => i18n.t('appCommon:computerControl.defaultAction');
 
-/** What the host is doing, for the stack card and `computerUse.onState`. */
+/** What the host is doing, for `computerUse.onState`. */
 export interface ComputerUseActivity {
   phase: ComputerUsePhase;
   /** There is something to stop: a request at hand, or a task that acted and is not over, between its acts too. */
   active: boolean;
   targetApp: string | null;
   action: string;
-  /** The window and the session. */
-  scopeChips: string[];
 }
 
 /** Protocol.ts `ComputerUseState` of `computerUse.state` and `computerUse.onState`. */

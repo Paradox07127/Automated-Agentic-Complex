@@ -1,28 +1,6 @@
-// Desktop floating-card stack data. The shell pushes `StackPayload` through `bridge.stack.onCards`;
-// it converts times to epoch ms before pushing, and review / delivery cards carry the delivery's revision and generation.
-import type { CanonicalTaskId, TaskKey } from './ids';
-import type { VerificationSource } from './states';
-import type { Approval, Delivery, Question, Review } from './work';
-
-/** A coding task waiting for review (`GET /tasks` needs_review, target ≠ character). It has no delivery: native settles it at `/tasks/:id/accept|reject`. */
-interface CodingReview {
-  id: string;
-  kind: 'review';
-  task_id: CanonicalTaskId;
-  title: string;
-  /** "Codex · 修 HostLink 断线重连" style origin line. */
-  source: string;
-  since: number;
-  cwd: string | null;
-  verification_source: VerificationSource;
-}
-
-/** Receipt after a decision, including one taken elsewhere ("已在终端批准 · hh:mm"). */
-interface ApprovalOutcome {
-  kind: 'approved' | 'denied' | 'expired' | 'failed' | 'elsewhere';
-  at: number;
-  text?: string;
-}
+// The desktop bubble's cards: agentd's (`GET /stack`), its approvals mapped as the task page's are (bridge/stackWatch.ts).
+import type { TaskKey } from './ids';
+import type { Approval, Question } from './work';
 
 interface CardBase {
   id: string;
@@ -37,20 +15,9 @@ interface CardBase {
 type NoticeVariant = 'reminder' | 'look' | 'done' | 'brief' | 'usage';
 
 export type StackCard =
-  | (CardBase & {
-      kind: 'approval';
-      item: Approval;
-      outcome?: ApprovalOutcome | null;
-      /** [会话 ↗] opens the task, or jumps to the terminal for external sessions. */
-      session: 'task' | 'terminal';
-      /** The task [会话 ↗] opens: approvals carry none, so it comes from the approval's own session. */
-      task_id?: TaskKey | null;
-    })
-  /** `item.interaction_kind === 'approval'` is a role approval: every question is answered 允许 or 拒绝. */
-  | (CardBase & { kind: 'question'; item: Question; outcome?: ApprovalOutcome | null })
-  | (CardBase & { kind: 'review'; source: 'delivery'; item: Review; delivery: Delivery; summary: string; lifeS: number; lifeTotalS: number })
-  | (CardBase & { kind: 'review'; source: 'coding'; item: CodingReview; summary: string })
-  | (CardBase & { kind: 'delivery'; delivery: Delivery; title: string; summary: string; lifeS: number; lifeTotalS: number })
+  | (CardBase & { kind: 'approval'; item: Approval })
+  /** A role approval: every question is answered 允许 or 拒绝. */
+  | (CardBase & { kind: 'question'; item: Question })
   | (CardBase & { kind: 'error'; task_id: string; title: string; reason: string })
   | (CardBase & {
       kind: 'notice';
@@ -63,18 +30,3 @@ export type StackCard =
       /** `reminder` due card: every commitment it stands for. */
       commitment_revisions?: Record<string, number>;
     });
-
-/** History row: the original card, so a click can bring it back. */
-export interface StackHistoryEntry {
-  id: string;
-  at: number;
-  title: string;
-  card: StackCard;
-}
-
-/** Card set the stack receives; `now` aligns the stack clock with the data. */
-export interface StackPayload {
-  now: number;
-  cards: StackCard[];
-  history: StackHistoryEntry[];
-}

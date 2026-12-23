@@ -96,7 +96,7 @@ export function ChipRoot() {
   useEffect(
     () =>
       watchStack((p) => {
-        setAsking(p.cards.filter((c) => isApprovalCard(c) && !c.collapsed && !c.outcome).length);
+        setAsking(p.cards.filter((c) => isApprovalCard(c) && !c.collapsed).length);
         setListening(p.cards.some((c) => c.kind === 'notice' && c.variant === 'voice' && c.phase === 'listening'));
         const look = p.cards.flatMap((c) => (c.kind === 'notice' && c.variant === 'look' && !lookIds.current.has(c.id) ? [{ id: c.id, title: c.title }] : []))[0];
         if (look) {
