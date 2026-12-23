@@ -1,14 +1,14 @@
 // Electron main process: serves web/dist (from the repo with `--dev-web-server`, the vite dev server's pages) at
 // agentic-complex-ui://app/, opens the main window, keeps a tray icon.
 import {
-  app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, systemPreferences, net, Notification, powerMonitor, protocol, screen,
+  app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, systemPreferences, net, Notification, powerMonitor, protocol, screen,
   session, shell, Tray, webContents,
   type NativeImage, type Rectangle, type WebContents,
 } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { release } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import routes from '../../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { appearanceOf, applyAppearance, glassSupported, mainWindowGround } from '../common/appearance.ts';
 import { type ChildState, firstVoiceLaunch } from '../common/agentd.ts';
@@ -21,9 +21,7 @@ import { avatarHovered } from '../common/desktop-hover.ts';
 import { sessionsRoute } from '../common/stack-cards.ts';
 import { AVATAR_STAGE_TITLES } from '../common/stack-source.ts';
 import type { KeepClearRect } from '../common/keepclear.ts';
-import type { Annotation } from '../common/annotations.ts';
 import type { Point } from '../common/placement.ts';
-import type { RawWindow } from '../common/surfaces.ts';
 import { rendererPreflight } from '../common/components.ts';
 import {
   componentStoreDir, type Config, IDS, launchCharacter, startupCharacter, statusTitle,
@@ -50,15 +48,11 @@ import { AgentdClient, FeedClient } from './agentd/client.ts';
 import { agentdForwarding } from './agentd/forward.ts';
 import { AgentStore } from './agentd/store.ts';
 import { AgentdSupervisor } from './agentd/supervisor.ts';
-import { annotationFeed, AnnotationOverlayWindow, type GoneReason } from './annotation-overlay.ts';
-import { CardsOverlayWindow } from './cards-overlay.ts';
+import { annotationFeed } from './annotation-overlay.ts';
 import { AxWatchMux } from './attention/ax-watch.ts';
 import { BlacklistFile } from './attention/blacklist.ts';
 import { shellAttention } from './attention/shell.ts';
 import { shellRecorders, shellWatchers, surfaceLinkOptions } from './attention/watchers.ts';
-import { CameraOverlayWindow } from './camera/overlay.ts';
-import { PhotoOverlayWindow } from './camera/photo-overlay.ts';
-import { GrantGuide, settingsWindowFrom } from './grant/guide.ts';
 import { desktopPoses, wheelPose } from './camera/pose.ts';
 import { CAMERA_OFFERS, shellCamera } from './camera/shell.ts';
 import { looksCommands } from './commands/looks.ts';
@@ -68,13 +62,14 @@ import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, quitAfterFromArgs, supportDirOf,
 } from './config.ts';
 import { agentdPost, lookReceipt, shellContext } from './context/shell.ts';
-import { FrameHub, focusClear, withoutOwnWindows } from './stream/frames.ts';
+import { FrameHub, focusClear } from './stream/frames.ts';
 import { HelperDisplays } from './stream/helper-displays.ts';
 import { cursorScreen, displays, ScreenReader } from './stream/media.ts';
 import { collaborationEntry, type Scope } from './stream/entry.ts';
 import { CollaborationPanel } from './stream/panel.ts';
 import { LiveStream } from './stream/live.ts';
-import { matchPage, measurePage } from './stream/page-surface.ts';
+import { MocapLive } from './stream/mocap.ts';
+import { measurePage } from './stream/page-surface.ts';
 import { shellControl } from './control/shell.ts';
 import { HOST_KEYS, regExe, removeHostKeysSync, syncBrowserHost } from './browser-host.ts';
 import { DesktopAssembly } from './desktop/assembly.ts';
@@ -95,7 +90,7 @@ import { type IconBitmap, iconBitmap, squareIcon } from './menus/icon.ts';
 import { shellMenus } from './menus/shell.ts';
 import { trayContextMenu } from './menus/tray.ts';
 import { SystemNotifier } from './notify/system.ts';
-import { greetOnDesktop, onboardingWindow, type OnboardingDestination, playToEnd } from './onboarding/window.ts';
+import { greetOnDesktop, onboardingWindow } from './onboarding/window.ts';
 import { adoptPasted, adoptPaths, dropOldPasted, filePage, SCOPE_FILE_TYPES } from './ops/adopt.ts';
 import { closeEndedApproval } from './ops/agentd.ts';
 import { bundleBuild } from './ops/app.ts';
@@ -106,25 +101,23 @@ import { reloadAvatar } from './ops/holding.ts';
 import { watch } from './ops/events.ts';
 import { markSeen, seenIn } from './ops/guide.ts';
 import { type OpsContext, registry } from './ops/index.ts';
-import { newGuide } from './ops/onboarding.ts';
 import { ObservationControl } from './ops/observation.ts';
-import { helperStatus, readGrant } from './ops/permissions.ts';
+import { helperStatus } from './ops/permissions.ts';
 import { saveSettings } from './ops/settings.ts';
 import { coalescedRestart, ProcessHistory, processState } from './ops/supervisor.ts';
 import { activeToolCount, runAgentdTool, stopTools as stopRunningTools } from './ops/tools.ts';
-import type { HelperOp } from '../common/ops.generated.ts';
 import { HelperSupervisor } from './helper/supervisor.ts';
 import { WorkspaceWatch } from './helper/workspace.ts';
+import { Overlays } from './overlays.ts';
 import {
   nodePorts, type PackagedLaunch, packagedConfigPath, packagedContents, preparePackaged, type PreparingView, webRoot,
 } from './packaged.ts';
 import { AvatarPlacer } from './placement/controller.ts';
-import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
 import { lastCharacter, nextTraceEpoch, savedDisplayKeys, saveLastCharacter } from './placement/store.ts';
 import {
   c3Dip, c3Space, c3Transport, captureBounds, displayKeys, grantPrompts, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, protectOverlays, pythonFlags, raiseOverlays, type Overlay,
   chromiumSwitches, fileFilter, filesOrFolderProperties, forgetLoginItem, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
-  pageWindowOptions, picturesFolder, preparingWindowOptions, privacyListsTakeDrops, helperSharesDisplays, rendererExcludesCapture, setNotificationId, setTrayTitle, shellPlatform, singletonLockHeld, themedTrayIcon, trayImage,
+  pageWindowOptions, picturesFolder, preparingWindowOptions, helperSharesDisplays, rendererExcludesCapture, setNotificationId, setTrayTitle, shellPlatform, singletonLockHeld, themedTrayIcon, trayImage,
   watchForeground,
 } from './platform/index.ts';
 import { browserHostPlaces } from './platform/browser.ts';
@@ -152,7 +145,7 @@ import { velopackStartup } from './velopack.ts';
 import { installedWindowsLauncher, windowsDesktopShortcut } from './platform/windows-installation.ts';
 import { portableWindowsCopy, registerNotifications } from './platform/windows-notifications.ts';
 import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
-import { currentCharacterOf, handleNudge, handleSettingsChanged, postAnnotation, pagesRoot, savedDevModeReader } from './wiring.ts';
+import { currentCharacterOf, handleNudge, handleSettingsChanged, pagesRoot, savedDevModeReader } from './wiring.ts';
 import { uiLanguage, type UiLanguage } from '../../../../protocol/i18n/language.mts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { SERVICE_IDS, type ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
@@ -392,18 +385,11 @@ function overlayWindow(level: Overlay): BrowserWindow {
   guardWebContents(win.webContents, 'stack', webGuard);
   return win;
 }
-/** The ports of the overlay with page `name`, with `own` over the ones every overlay takes. */
-function stackOverlay<T extends object>(name: Parameters<typeof overlayOps>[0], level: Overlay, own: T) {
-  return Object.assign({
-    url: `${ORIGIN}/stack.html#/${name}`, makeWindow: () => overlayWindow(level), toDip, fromC3: space.rectFromC3, screens: space.screens,
-    cursor: () => screen.getCursorScreenPoint(), figure: avatarFigure,
-    register: (contents: WebContents, page: PageSession, overlayPageOps: ReadonlyMap<string, Handler<PageSession>>) => {
-      pages.set(contents.id, { surface: 'stack', page, ops: overlayPageOps });
-    },
-    unregister: (id: number) => { pages.delete(id); },
-    get baseOps() { return overlayOps(name); },
-  }, own);
-}
+const overlays = new Overlays({
+  makeWindow: overlayWindow, ops: () => stackOps(), toDip, fromC3: space.rectFromC3, screens: space.screens, figure: avatarFigure, mouseDowns: presses,
+  register: (contents, page, overlayOps) => pages.set(contents.id, { surface: 'stack', page, ops: overlayOps }),
+  unregister: (id) => pages.delete(id),
+});
 const surfaceOptions = surfaceLinkOptions(process.argv, (e) => watchers?.track(e));
 const reports = config && agentdClient !== null ? rendererReports({
   agentd: agentdClient, agentdRunning: () => agentdState.kind === 'running', settings: readObject,
@@ -453,6 +439,7 @@ const hostLink = config && new HostLink({
 if (reports) hostLink?.on(reports.linkEvent);
 if (forwarding) hostLink?.on((e) => { if (e.kind === 'lost') forwarding.linkLost(); });
 if (config && hostLink) hostLink.on((e) => resendOverrides(hostLink, configPath, e, hostlinkLog));
+const avatarHost = hostLink && linkAvatarHost(hostLink, (hidden) => setAvatarHidden(hidden), { captureDir: CAPTURE_DIR, captureSaved: notifyCaptureSaved });
 const looks = config && hostLink && new AvatarLooks({ link: hostLink, supportDir, configPath,
   log: companionLog });
 looks?.start();
@@ -461,12 +448,11 @@ const lookThumbs = config && hostLink && new LookThumbs({ dir: join(supportDir, 
 const weather = config && hostLink && new WeatherDriver({ link: hostLink,
   settings: readObject,
   log: hostlinkLog });
-let cameraOverlay: CameraOverlayWindow | null = null;
 const camera = config && hostLink && shellCamera({ link: hostLink, configPath, avatarPid: () => renderer?.pid,
   save: (values) => saveSettings(configPath, values), settingsChanged: (keys) => settingsChanges.changed(keys),
   restartAvatar: () => { void renderer?.restart(); },
   figure: avatarFigure,
-  overlay: (target) => cameraOverlay = new CameraOverlayWindow(stackOverlay('camera', 'camera', { presses, camera: target })),
+  overlay: (target) => overlays.makeCamera(target),
   log: companionLog });
 const play = new DesktopPlay();
 hostLink?.on((e) => {
@@ -474,14 +460,8 @@ hostLink?.on((e) => {
   if (changed || e.kind === 'hello' || e.kind === 'lost') desktop?.pushState();
 });
 let placer: AvatarPlacer | null = null;
-// The overlays' windows, kept to end them at quit.
-let resizeOverlay: ResizeOverlayWindow | null = null;
-let photoOverlay: PhotoOverlayWindow | null = null;
-let annotationOverlay: AnnotationOverlayWindow | null = null;
-let cardsOverlay: CardsOverlayWindow | null = null;
-let grantGuide: GrantGuide | null = null;
 let cardTable: CardTable | null = null;
-const annotations = annotationFeed({ hidden: () => hostLink?.hidden === true, overlay: () => annotationOverlay,
+const annotations = annotationFeed({ hidden: () => hostLink?.hidden === true, overlay: () => overlays.annotation,
   point: (ids) => watchers?.point(ids), log: companionLog });
 const renderer = config && new RendererSupervisor({
   config, reload: () => loadConfig(configPath), settings: readObject, state: () => configStore.read(join(supportDir, 'state.json')) ?? {},
@@ -565,7 +545,7 @@ const supervisor = config && new AgentdSupervisor({
     context?.agentd(state.kind === 'running' && plan().has('context'));
     live?.agentd(state.kind === 'running');
     control?.agentd(state.kind === 'running');
-    if (state.kind !== 'running' || !supervisor?.plugins.motion_capture) { endLiveFollows(); frames?.stopMotion(); }
+    if (state.kind !== 'running' || !supervisor?.plugins.motion_capture) endLiveFollows();
     recorders?.agentd(state.kind === 'running');
   },
   onHealth: (stage, degraded) => runtime.send({ kind: 'agentdHealth', stage, degraded }),
@@ -862,8 +842,6 @@ const pushToTalk = config && helper && agentdClient !== null && !noPushToTalk ? 
   savedHotkey: () => readObject().voice_hotkey,
 }) : null;
 let collaborating = false;
-let mocapLiveActive = false;
-let mocapLiveEndedAt = 0;
 const attention = config && helper && agentdClient !== null && workspaceWatch && axWatch && sharedBlacklist ? shellAttention({
   argv: process.argv, helper, workspace: workspaceWatch, axWatch,
   blacklist: sharedBlacklist, agentd: agentdClient,
@@ -873,7 +851,7 @@ const attention = config && helper && agentdClient !== null && workspaceWatch &&
   log: companionLog,
   // The renderer's only pause for lock and sleep.
   onSystemPaused: (paused) => {
-    if (paused) { endLiveFollows(); frames?.stopMotion(); }
+    if (paused) endLiveFollows();
     hostLink?.setSystemPaused(paused);
     desktop?.syncClock();
   },
@@ -884,28 +862,17 @@ const attention = config && helper && agentdClient !== null && workspaceWatch &&
     live?.sampled(s);
   },
   helperY: helperYFor(),
-  ownCaptureRecent: (): boolean => (context?.ownCaptureRecent() ?? false) || (live?.ownCaptureRecent() ?? false) || mocapLiveActive
-    || (Date.now() - mocapLiveEndedAt < 3000),
+  ownCaptureRecent: (): boolean => (context?.ownCaptureRecent() ?? false) || (live?.ownCaptureRecent() ?? false) || mocap.captureRecent(),
   nearClicks: (): number | null => watchers?.nearClicks10s() ?? null,
 }) : null;
 function attentionMediaNeeded(): boolean {
   return plan().has('attention') || rendererState.kind === 'running' || watchers?.fullscreenHidden === true;
 }
 
-function endMocapLive(): void {
-  if (!mocapLiveActive) return;
-  endLiveFollows();
-  frames?.stopMotion();
-  mocapLiveActive = false;
-  mocapLiveEndedAt = Date.now();
-  syncAttentionDemand();
-  hostLink?.sendLivePose({ active: false });
-}
-
 function syncAttentionDemand(): void {
   const recovering = visibility.reason === 'fullscreen';
   // Collaboration and live mocap need the lock and focus signals even during renderer startup. It never enables /context/attention.
-  const needed = collaborating || mocapLiveActive || attentionMediaNeeded() || recovering || plan().has('context');
+  const needed = collaborating || mocap.active || attentionMediaNeeded() || recovering || plan().has('context');
   attention?.agentd(agentdState.kind === 'running' && needed);
 }
 
@@ -966,7 +933,7 @@ function collaborationAreas(): KeepClearRect[] {
   if (!collaborating || hostLink?.hidden) return [];
   const panel = collaboration?.frame();
   const areas: KeepClearRect[] = panel ? [{ kind: 'dialog', frame: space.fromDip(panel) }] : [];
-  for (const frame of annotationOverlay?.occupied() ?? []) areas.push({ kind: 'control', frame });
+  for (const frame of overlays.annotation?.occupied() ?? []) areas.push({ kind: 'control', frame });
   return areas;
 }
 const collaborate = agentdClient && helper && collaboration ? collaborationEntry({
@@ -995,14 +962,13 @@ const helperDisplays = helper && helperSharesDisplays() ? new HelperDisplays({
   screens: () => screen.getAllDisplays().map(d => ({ id: d.id, bounds: captureBounds(screen, d.bounds) })),
   log: companionLog,
 }) : null;
-let motionSources = new Set<string>();
 const collaborationPids = () => pidsOf(process.pid, helper?.pid, renderer?.pid);
 const avatarExcluded = () => rendererExcludesCapture() && readObject().hide_on_screen_capture !== false;
 protectOverlays(avatarExcluded);
 const frames: FrameHub | null = helper && sharedBlacklist && new FrameHub({
   reader: helperDisplays ?? media, displays: helperDisplays ? () => helperDisplays.displays() : displays, screens: displays, cursorScreen, helper,
   blacklist: () => sharedBlacklist.rules(),
-  drawing: () => annotationOverlay?.drawingWindow ?? null,
+  drawing: () => overlays.annotation?.drawingWindow ?? null,
   panelBounds: () => collaboration?.bounds() ?? null,
   avatar: () => {
     const pid = renderer?.pid, windowId = hostLink?.avatarWindowNumber;
@@ -1017,6 +983,7 @@ const frames: FrameHub | null = helper && sharedBlacklist && new FrameHub({
   paused: () => !attention?.reading || hostLink?.hidden === true, front: () => attention?.lastSample ?? null,
   panelFocused: () => collaboration?.holdingFocus() ?? false,
 });
+const mocap = new MocapLive({ frames, link: hostLink, enabled: () => supervisor?.plugins.motion_capture === true, changed: syncAttentionDemand });
 const live = config && helper && agentdClient !== null && sharedBlacklist && attention && store ? new LiveStream({
   helper, agentd: agentdClient, frames: frames ?? undefined,
   windowScreen: bounds => {
@@ -1043,7 +1010,7 @@ const live = config && helper && agentdClient !== null && sharedBlacklist && att
   changed: status => {
     collaboration?.state(status);
     if (hostLink) hostLink.actingThrough = status.phase === 'acting';
-    annotationOverlay?.prepareAction(status.phase === 'acting' && status.receiving && !hostLink?.hidden);
+    overlays.annotation?.prepareAction(status.phase === 'acting' && status.receiving && !hostLink?.hidden);
     desktop?.pushState();
   },
   notice: (code, request) => collaboration?.notice(code, request),
@@ -1170,9 +1137,8 @@ ${body}</body>`;
 const glassOnSystem = glassSupported(shellPlatform(), release());
 const appearanceNow = () => appearanceOf(settingsNow(),
   glassOnSystem && !nativeTheme.prefersReducedTransparency);
-let guideWindow: BrowserWindow | null = null;
 const applyGuideAppearance = () => applyAppearance({ ...appearanceNow(), zoom: 1 }, shellPlatform(),
-  { theme: nativeTheme, window: guideWindow && !guideWindow.isDestroyed() ? guideWindow : null });
+  { theme: nativeTheme, window: guide.window });
 const applyAppearanceNow = () => {
   applyAppearance(appearanceNow(), shellPlatform(), { theme: nativeTheme, window: mainWindow });
   applyGuideAppearance();
@@ -1218,21 +1184,21 @@ function makeMainWindow(prepared: boolean): BrowserWindow {
   // Subscriptions and the live follow end with the document that made them.
   contents.on('did-start-navigation', (e) => {
     if (!e.isMainFrame || e.isSameDocument) return;
-    endMocapLive();
+    endLiveFollows();
     page.end();
   });
   contents.on('render-process-gone', () => {
-    endMocapLive();
+    endLiveFollows();
     page.end();
   });
   reloadOnceGone(win, serve ? `${ORIGIN}/main.html` : webMissingPage(), (line) => companionLog(`main window ${line}`));
   win.on('unresponsive', () => companionLog('main window page unresponsive'));
   // A hidden page would keep its live capture of the screen running; macOS leaves a hidden fullscreen window's Space black.
-  hideOnClose(win, closesOnceGone(contents, () => quitting || mocapLiveActive || win.isFullScreen()));
+  hideOnClose(win, closesOnceGone(contents, () => quitting || mocap.active || win.isFullScreen()));
   // Windows ends the session without `before-quit` (Electron's note on the event): a hide must not hold up its closes.
   win.on('query-session-end', () => { quitting = true; });
   win.on('closed', () => {
-    endMocapLive();
+    endLiveFollows();
     page.end();
     pages.delete(id);
     if (mainWindow === win) mainWindow = null;
@@ -1269,18 +1235,7 @@ async function pick(properties: ('openFile' | 'openDirectory')[], message: strin
   return result.canceled ? null : result.filePaths[0] ?? null;
 }
 
-function surfaceOps(surface: Surface): ReadonlyMap<string, Handler<PageSession>> {
-  return registry(opsContext(surface));
-}
-
-/** Each overlay's `stack` ops, made at its first open, once what they read is up, and kept for the window it makes again at
- *  each open: a registry's feed source stays subscribed to the store. */
-const overlayRegistries = new Map<string, ReadonlyMap<string, Handler<PageSession>>>();
-function overlayOps(overlay: 'camera' | 'resize' | 'photo' | 'annotate' | 'grant' | 'cards'):ReadonlyMap<string, Handler<PageSession>> {
-  let ops = overlayRegistries.get(overlay);
-  if (ops === undefined) overlayRegistries.set(overlay, ops = surfaceOps('stack'));
-  return ops;
-}
+const stackOps = () => registry(opsContext('stack'));
 
 function opsContext(surface: Surface): OpsContext {
   return {
@@ -1303,10 +1258,7 @@ function opsContext(surface: Surface): OpsContext {
         void supervisor?.restart();
       },
     },
-    avatar: hostLink && linkAvatarHost(hostLink, (hidden) => setAvatarHidden(hidden), {
-      captureDir: CAPTURE_DIR,
-      captureSaved: notifyCaptureSaved,
-    }),
+    avatar: avatarHost,
     lookThumbs,
     // agentd sends no voice_state when its voice engine restarts: each read asks it for the pids again.
     cpuSeconds, processHistory, voicePids: async () => {
@@ -1316,52 +1268,7 @@ function opsContext(surface: Surface): OpsContext {
     looks, switcher, mmdSync,
     placement: placer,
     preview,
-    mocapLive: {
-      listSources: async () => {
-        if (!frames || !supervisor?.plugins.motion_capture || hostLink?.hidden) {
-          motionSources = new Set();
-          return [];
-        }
-        const sources = await desktopCapturer.getSources({
-          types: ['window', 'screen'],
-          thumbnailSize: { width: 240, height: 150 },
-          fetchWindowIcons: false,
-        });
-        const avatarWindow = hostLink?.avatarWindowNumber;
-        const own = [...BrowserWindow.getAllWindows().map((w) => w.getMediaSourceId()), ...(avatarWindow != null ? [`window:${avatarWindow}:0`] : [])];
-        const choices = await frames.filterMotionSources(
-          withoutOwnWindows(sources, own)
-            .map((s) => ({
-              id: s.id,
-              name: s.name || s.id,
-              kind: s.id.startsWith('screen:') ? 'screen' as const : 'window' as const,
-              thumbnailDataUrl: s.thumbnail.isEmpty() ? '' : s.thumbnail.toDataURL(),
-            })),
-        );
-        motionSources = new Set(choices.map(c => c.id));
-        return choices;
-      },
-      start: async (stream, id) => {
-        if (!frames || !supervisor?.plugins.motion_capture || !motionSources.has(id) || hostLink?.hidden) throw new Error('capture_unavailable');
-        await frames.startMotion(stream, id);
-      },
-      frame: async (stream, part) => {
-        if (!frames || !supervisor?.plugins.motion_capture || hostLink?.hidden) throw new Error('stream_ended');
-        return frames.motionFrame(stream, part);
-      },
-      preview: async stream => {
-        if (!frames) throw new Error('stream_ended');
-        return frames.motionPreview(stream);
-      },
-      stop: stream => frames?.stopMotion(stream),
-      // A pose may still be on its way when the page that follows is gone.
-      sendLivePose: (pose) => (mocapLiveActive || !pose.active) && (hostLink?.sendLivePose(pose) ?? false),
-      setActive: (active) => {
-        if (!active && mocapLiveActive) mocapLiveEndedAt = Date.now();
-        mocapLiveActive = active;
-        syncAttentionDemand();
-      },
-    },
+    mocapLive: mocap,
     helper,
     dropped: drops && drops.dropped,
     turnMarks: surface === 'main' ? turnMarks : null,
@@ -1443,7 +1350,7 @@ function opsContext(surface: Surface): OpsContext {
     checkUpdates,
     endOnboarding: (destination) => guide.end(destination),
     openQuickInput: config && (() => { desktop?.openQuickInput(); }),
-    greet: config && hostLink && agentdClient !== null ? guideGreeting(hostLink, agentdClient) : null,
+    greet: config && hostLink && agentdClient !== null ? (destination) => void greetOnDesktop(hostLink, agentdClient, companionLog, destination) : null,
     openMain: openMainAt,
     unregisteredHotkeys: () => unregisteredHotkeys(hotkeys, desktop?.quickInputFailed ?? null, pushToTalk?.failedHotkey ?? null),
     hotkeyRefusalCodes: (): Record<string, string> => (pushToTalk?.failedCode ? { voice_hotkey: pushToTalk.failedCode } : {}),
@@ -1456,7 +1363,7 @@ function opsContext(surface: Surface): OpsContext {
     look: context && (() => context.look(true)),
     lookTarget: context && (() => context.lookTarget()),
     computerUse: control,
-    grantGuide,
+    grantGuide: overlays.grant,
     log,
   };
 }
@@ -1480,50 +1387,24 @@ function makeServe(): UiServe | null {
   }
 }
 
-function guideGreeting(link: HostLink, client: AgentdClient): (destination: OnboardingDestination | null) => void {
-  return (destination) => void greetOnDesktop({
-    character: () => link.currentCharacter,
-    agentd: client,
-    playChain: (character, start) => playToEnd(link, randomUUID(), character, start, companionLog),
-    log: companionLog,
-  }, destination).catch((e: unknown) => companionLog(`ONBOARDING greeting failed: ${errorText(e)}`));
-}
-
 const watchDesktopState: Handler<PageSession> = (args, page) => {
   if (!desktop) throw new BridgeFailure('unavailable', i18n.t('appMain:desktop.notReady'));
   return watch('desktop.onState', desktop.stateSource)(args, page);
 };
 
-/** The guide's ops and their context, made at its first open with a config and kept for every later open, as overlayOps
- *  keeps an overlay's; each open gets a new guide from step 1 (`newGuide`). */
-let guideRegistry: { ops: ReadonlyMap<string, Handler<PageSession>>; ctx: OpsContext } | null = null;
-function guideOpen(): ReadonlyMap<string, Handler<PageSession>> {
-  if (guideRegistry === null) {
-    const ctx = opsContext('onboarding');
-    guideRegistry = { ctx, ops: new Map([...registry(ctx), ['desktop.onState', watchDesktopState]]) };
-  }
-  return newGuide(guideRegistry.ops, guideRegistry.ctx);
-}
 const guide = onboardingWindow({
   configPath,
-  makeWindow: (options) => {
-    const win = new BrowserWindow({ ...options, ...mainWindowGround(shellPlatform(), appearanceNow().glass),
-      webPreferences: pagePreferences() });
-    guideWindow = win;
-    win.on('closed', () => { if (guideWindow === win) guideWindow = null; });
-    win.webContents.on('dom-ready', () => applyGuideAppearance());
-    reloadOnceGone(win, `${ORIGIN}/main.html#/onboarding`, (line) => companionLog(`guide window ${line}`));
-    return win;
-  },
+  ground: () => mainWindowGround(shellPlatform(), appearanceNow().glass), pagePreferences, appearance: applyGuideAppearance,
   served: () => serve !== null,
   workArea: () => screen.getPrimaryDisplay().workAreaSize,
-  ops: () => (config ? guideOpen() : null),
+  context: () => (config ? opsContext('onboarding') : null),
+  desktopState: watchDesktopState,
   register: (contents, page, guideOps) => pages.set(contents.id, { surface: 'onboarding', page, ops: guideOps }),
   unregister: (id) => pages.delete(id),
   openMain: openMainAt,
   activate: supportDir === DEFAULT_SUPPORT_DIR,
   guard: webGuard,
-  log,
+  log, companionLog,
 });
 
 function desktopState(): Record<string, unknown> {
@@ -1571,7 +1452,6 @@ function setAvatarHidden(hidden: boolean, reason = 'user'): boolean {
     collaboration?.show(null, false);
     cardTable?.hidden();
     endLiveFollows();
-    frames?.stopMotion();
   }
   syncAttentionDemand();
   // agentd's intake is off while she is hidden.
@@ -1676,7 +1556,7 @@ function startDesktop(): void {
     clickThroughAll: () => hostLink?.clickThroughAll ?? false,
     register: (contents, page, panelOps) => pages.set(contents.id, { surface: 'stack', page, ops: panelOps }),
     unregister: (id) => pages.delete(id),
-    baseOps: surfaceOps('stack'),
+    baseOps: stackOps(),
     request: agentdClient.text.bind(agentdClient),
     lookTarget: async () => {
       if (!context) throw new BridgeFailure('offline', i18n.t('appMain:app.lookUnavailable'));
@@ -1730,8 +1610,8 @@ function startDesktop(): void {
         placer?.resetPosition();
         if (readObject().framing === 'bust') void saveRows({ 'rnd.bustRise': 0 }).then((r) => { if (r.error) log(`bust rise not reset: ${r.error}`); });
       },
-      resize: () => { resizeOverlay?.begin(); },
-      photo: () => { photoOverlay?.begin(); },
+      resize: () => { overlays.resize?.begin(); },
+      photo: () => { overlays.photo?.begin(); },
       ...(camera && { adjustCamera: () => { camera.camera.begin(); } }),
       quit: () => app.quit(),
       stopPlay: () => play.stop((m) => hostLink?.send(m) ?? false, hostLink?.capabilities ?? []),
@@ -1842,10 +1722,9 @@ app.on('will-quit', (e) => {
   };
   flushErrors();
   hotkeyRecorder.cancel();
-  for (const part of [updater, store, forwarding, diagStream, desktop, hotkeys, camera, weather, cameraOverlay, resizeOverlay, photoOverlay, annotationOverlay,
-    cardsOverlay, grantGuide, titleOverlay, placer, watchers, recorders, context]) part?.stop();
+  for (const part of [updater, store, forwarding, diagStream, desktop, hotkeys, camera, weather, overlays, titleOverlay, placer, watchers, recorders, context]) part?.stop();
   live?.agentd(false);
-  endMocapLive();
+  endLiveFollows();
   media.dispose();
   const controlStopped = stop('computer control', () => control?.stop());
   looks?.stop();
@@ -1917,7 +1796,7 @@ void app.whenReady().then(async () => {
   for (const service of services?.values() ?? []) service.start();
   supervisor?.start();
   helper?.start();
-  if (config && hostLink) {
+  if (config && hostLink && avatarHost) {
     // The placer asks every tick; config.json is read at most four times a second.
     const stay = { on: false, at: -Infinity };
     const p = placer = new AvatarPlacer({
@@ -1936,46 +1815,12 @@ void app.whenReady().then(async () => {
       log: hostlinkLog,
     });
     p.start();
-    resizeOverlay = new ResizeOverlayWindow(stackOverlay('resize', 'resize', { presses, target: p }));
-    photoOverlay = new PhotoOverlayWindow(stackOverlay('photo', 'camera', {
-      presses,
-      link: linkAvatarHost(hostLink, (hidden) => setAvatarHidden(hidden), { captureDir: CAPTURE_DIR, captureSaved: notifyCaptureSaved }),
-      copyCapture: async (file: string) => {
-        let png: Buffer;
-        try {
-          png = readFileSync(join(CAPTURE_DIR, file));
-        } catch {
-          return false;
-        }
-        await clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(png)], { type: 'image/png' }) })]);
-        return true;
-      },
-      revealCapture: (file: string) => shell.showItemInFolder(join(CAPTURE_DIR, file)),
-    }));
-    // A press outside the close buttons belongs to the app under them; one inside a box is also told to agentd.
-    const annotationEvent = (event: 'gone' | 'pressed', body: object, text: string) => {
-      if (agentdClient) void postAnnotation(`/annotations/${event}`, body, `${event} ${text}`, (path, sent) => agentdClient.request('POST', path, sent), companionLog);
-    };
-    annotationOverlay = new AnnotationOverlayWindow(stackOverlay('annotate', 'annotate', {
-      mayPlace: (w: RawWindow) => live?.mayPlace(w.id, w.pid, { x: w.bounds.x, y: w.bounds.y, width: w.bounds.w, height: w.bounds.h }) ?? true,
-      matchPage: (list: Annotation[], previous: Annotation[]) => matchPage(list, previous, live?.pageSurface() ?? null, nativeImage, at => live?.takeLayout(at)),
-      makeWindow: () => {
-        const win = overlayWindow('annotate');
-        win.setContentProtection(true);
-        return win;
-      },
-      helper, helperY: helperYFor(), mainHeight: () => screen.getPrimaryDisplay().bounds.height,
-      onGone: (id: string, reason: GoneReason) => annotationEvent('gone', { id, reason }, `id=${id} reason=${reason}`),
-      mouseDowns: presses,
-      onPressed: (id: string) => annotationEvent('pressed', { id }, `id=${id}`),
-    }));
-    cardsOverlay = new CardsOverlayWindow(stackOverlay('cards', 'cards', {}));
+    overlays.start({ placer: p, avatar: avatarHost, captureDir: CAPTURE_DIR, live: () => live, helper, agentd: agentdClient, log: companionLog });
     const screensChanged = (layout = true) => {
       void screenKeys?.read();
       if (layout) {
         live?.withdraw('display_layout_changed');
         endLiveFollows();
-        frames?.stopMotion();
       }
       cardTable?.screensChanged();
     };
@@ -2001,24 +1846,7 @@ void app.whenReady().then(async () => {
     return serve ? serve(request.url) : new Response(null, { status: 404 });
   });
   startDesktop();
-  if (helper && serve && grantPrompts()) {
-    const ask = async <K extends HelperOp>(op: K, params: Record<string, unknown> = {}) => {
-      const r = await helper.request(op, params);
-      return r.ok ? r.result : null;
-    };
-    grantGuide = new GrantGuide(stackOverlay('grant', 'camera', {
-      workArea: (r: Rectangle) => screen.getDisplayMatching(r).workArea,
-      settingsWindow: () => settingsWindowFrom(async (params) => (await ask('windows.list', params))?.windows),
-      state: (kind: Parameters<typeof readGrant>[1]) => readGrant({ helper, log }, kind),
-      owner: async () => {
-        const path = (await ask('permissions.owner'))?.app;
-        if (typeof path !== 'string') return null;
-        const icon = await nativeImage.createThumbnailFromPath(path, { width: 128, height: 128 }).catch(() => app.getFileIcon(path, { size: 'normal' }));
-        return { path, name: basename(path, '.app'), icon };
-      },
-      drops: privacyListsTakeDrops(process.getSystemVersion()),
-    }));
-  }
+  if (helper && serve && grantPrompts()) overlays.startGrant(helper, log);
   syncHotkeys();
   mainCtx = opsContext('main');
   ops = new Map([...registry(mainCtx), ['desktop.onState', watchDesktopState],
@@ -2037,7 +1865,7 @@ void app.whenReady().then(async () => {
     store?.subscribe(looksCommands({ looks, link: hostLink, post: (path, body) => agentdClient.request('POST', path, body), log: companionLog }));
   }
   if (hostLink && agentdClient !== null) {
-    const table = cardTable = new CardTable({ link: hostLink, overlay: () => cardsOverlay,
+    const table = cardTable = new CardTable({ link: hostLink, overlay: () => overlays.cards,
       character: () => shownCharacter(),
       props: propsFile,
       fromC3: (b) => space.rectFromC3(b),

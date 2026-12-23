@@ -1,0 +1,79 @@
+// Motion capture from the screen as ops/character.ts drives it: the sources offered, the picture taken and her live pose.
+import { BrowserWindow, desktopCapturer } from 'electron';
+import type { OpsContext } from '../ops/context.ts';
+import type { HostLink } from '../renderer/link.ts';
+import { type FrameHub, withoutOwnWindows } from './frames.ts';
+
+type Live = NonNullable<OpsContext['mocapLive']>;
+
+interface Ports {
+  frames: FrameHub | null;
+  link: Pick<HostLink, 'hidden' | 'avatarWindowNumber' | 'sendLivePose'> | null;
+  /** agentd runs with the motion_capture plug-in. */
+  enabled(): boolean;
+  /** `active` was set. */
+  changed(): void;
+}
+
+export class MocapLive implements Live {
+  active = false;
+  private endedAt = 0;
+  private offered = new Set<string>();
+  private readonly o: Ports;
+
+  constructor(ports: Ports) {
+    this.o = ports;
+  }
+
+  captureRecent(): boolean { return this.active || Date.now() - this.endedAt < 3000; }
+
+  /** Null while the screen must not be followed. */
+  private get frames(): FrameHub | null { return this.o.enabled() && !this.o.link?.hidden ? this.o.frames : null; }
+
+  async listSources(): ReturnType<Live['listSources']> {
+    const { frames } = this;
+    if (!frames) {
+      this.offered.clear();
+      return [];
+    }
+    const sources = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 240, height: 150 }, fetchWindowIcons: false });
+    const avatarWindow = this.o.link?.avatarWindowNumber;
+    const own = [...BrowserWindow.getAllWindows().map((w) => w.getMediaSourceId()), ...(avatarWindow != null ? [`window:${avatarWindow}:0`] : [])];
+    const choices = await frames.filterMotionSources(withoutOwnWindows(sources, own).map((s) => ({
+      id: s.id,
+      name: s.name || s.id,
+      kind: s.id.startsWith('screen:') ? 'screen' as const : 'window' as const,
+      thumbnailDataUrl: s.thumbnail.isEmpty() ? '' : s.thumbnail.toDataURL(),
+    })));
+    this.offered = new Set(choices.map((c) => c.id));
+    return choices;
+  }
+
+  async start(stream: string, id: string): Promise<void> {
+    if (!this.frames || !this.offered.has(id)) throw new Error('capture_unavailable');
+    await this.frames.startMotion(stream, id);
+  }
+
+  async frame(stream: string, part: Parameters<Live['frame']>[1]): ReturnType<Live['frame']> {
+    if (!this.frames) throw new Error('stream_ended');
+    return this.frames.motionFrame(stream, part);
+  }
+
+  async preview(stream: string): Promise<Uint8Array> {
+    if (!this.frames) throw new Error('stream_ended');
+    return this.frames.motionPreview(stream);
+  }
+
+  stop(stream: string): void { this.o.frames?.stopMotion(stream); }
+
+  /** A pose may still be on its way when the page that follows is gone. */
+  sendLivePose(pose: Parameters<Live['sendLivePose']>[0]): boolean {
+    return (this.active || !pose.active) && (this.o.link?.sendLivePose(pose) ?? false);
+  }
+
+  setActive(active: boolean): void {
+    if (!active && this.active) this.endedAt = Date.now();
+    this.active = active;
+    this.o.changed();
+  }
+}

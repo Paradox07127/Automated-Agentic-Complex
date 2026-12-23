@@ -1,0 +1,126 @@
+// The overlay windows over the desktop: 调整镜头, 调整大小, 拍照, her annotations, 桌面打牌 and 拖进系统设置.
+import { app, type BrowserWindow, clipboard, ClipboardItem, nativeImage, type Rectangle, screen, shell } from 'electron';
+import { readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import type { Annotation } from '../common/annotations.ts';
+import type { Handler } from '../common/bridge.ts';
+import type { Box } from '../common/c3.ts';
+import type { AgentdApi } from '../common/c6.ts';
+import type { HelperOp } from '../common/ops.generated.ts';
+import type { PageSession } from '../common/page.ts';
+import type { ScreenInfo } from '../common/placement.ts';
+import type { HelperPort } from '../common/push-to-talk.ts';
+import type { RawWindow } from '../common/surfaces.ts';
+import { ORIGIN } from '../common/ui.ts';
+import { AnnotationOverlayWindow, type GoneReason } from './annotation-overlay.ts';
+import { type CameraTarget, CameraOverlayWindow } from './camera/overlay.ts';
+import { PhotoOverlayWindow, type PhotoTarget } from './camera/photo-overlay.ts';
+import { CardsOverlayWindow } from './cards-overlay.ts';
+import { GrantGuide, settingsWindowFrom } from './grant/guide.ts';
+import type { OverlayOptions } from './interactive-overlay.ts';
+import { readGrant } from './ops/permissions.ts';
+import type { AvatarPlacer } from './placement/controller.ts';
+import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
+import { helperYFor, type Overlay, privacyListsTakeDrops } from './platform/index.ts';
+import type { LiveStream } from './stream/live.ts';
+import { matchPage } from './stream/page-surface.ts';
+import { postAnnotation } from './wiring.ts';
+
+interface OverlaysOptions extends Pick<Required<OverlayOptions>, 'toDip' | 'fromC3' | 'register' | 'unregister'> {
+  makeWindow(level: Overlay): BrowserWindow;
+  /** A new registry of the stack surface's ops. */
+  ops(): ReadonlyMap<string, Handler<PageSession>>;
+  /** The user's mouse presses anywhere, in C3 global points. */
+  mouseDowns: NonNullable<OverlayOptions['presses']>;
+  screens(): ScreenInfo[];
+  figure(): Box | null;
+}
+
+export class Overlays {
+  resize: ResizeOverlayWindow | null = null;
+  photo: PhotoOverlayWindow | null = null;
+  annotation: AnnotationOverlayWindow | null = null;
+  cards: CardsOverlayWindow | null = null;
+  grant: GrantGuide | null = null;
+  private camera: CameraOverlayWindow | null = null;
+  private readonly o: OverlaysOptions;
+
+  constructor(options: OverlaysOptions) {
+    this.o = options;
+  }
+
+  /** `own` over the ports every overlay takes. */
+  private ports<T extends object>(name: string, level: Overlay, own: T) {
+    const { ops, makeWindow } = this.o;
+    let baseOps: ReturnType<typeof ops> | undefined;
+    return Object.assign({
+      ...this.o, url: `${ORIGIN}/stack.html#/${name}`, makeWindow: () => makeWindow(level), cursor: () => screen.getCursorScreenPoint(),
+      // Made at the first open, once what the ops read is up, and kept: a registry's feed source stays subscribed to the store.
+      get baseOps() { return baseOps ??= ops(); },
+    }, own);
+  }
+
+  makeCamera(camera: CameraTarget): CameraOverlayWindow {
+    return this.camera = new CameraOverlayWindow(this.ports('camera', 'camera', { presses: this.o.mouseDowns, camera }));
+  }
+
+  start(p: { placer: AvatarPlacer; avatar: PhotoTarget; captureDir: string; live(): LiveStream | null; helper: HelperPort | null;
+    agentd: Pick<AgentdApi, 'request'> | null; log(line: string): void }): void {
+    const presses = this.o.mouseDowns;
+    this.resize = new ResizeOverlayWindow(this.ports('resize', 'resize', { presses, target: p.placer }));
+    this.photo = new PhotoOverlayWindow(this.ports('photo', 'camera', {
+      presses, link: p.avatar,
+      copyCapture: async (file: string) => {
+        let png: Buffer;
+        try {
+          png = readFileSync(join(p.captureDir, file));
+        } catch {
+          return false;
+        }
+        await clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(png)], { type: 'image/png' }) })]);
+        return true;
+      },
+      revealCapture: (file: string) => shell.showItemInFolder(join(p.captureDir, file)),
+    }));
+    // A press outside the close buttons belongs to the app under them; one inside a box is also told to agentd.
+    const tell = (event: 'gone' | 'pressed', body: object, text: string) => {
+      if (p.agentd) void postAnnotation(`/annotations/${event}`, body, `${event} ${text}`, (path, sent) => p.agentd!.request('POST', path, sent), p.log);
+    };
+    this.annotation = new AnnotationOverlayWindow(this.ports('annotate', 'annotate', {
+      mayPlace: (w: RawWindow) => p.live()?.mayPlace(w.id, w.pid, { x: w.bounds.x, y: w.bounds.y, width: w.bounds.w, height: w.bounds.h }) ?? true,
+      matchPage: (list: Annotation[], previous: Annotation[]) => matchPage(list, previous, p.live()?.pageSurface() ?? null, nativeImage, at => p.live()?.takeLayout(at)),
+      makeWindow: () => {
+        const win = this.o.makeWindow('annotate');
+        win.setContentProtection(true);
+        return win;
+      },
+      helper: p.helper, helperY: helperYFor(), mainHeight: () => screen.getPrimaryDisplay().bounds.height,
+      onGone: (id: string, reason: GoneReason) => tell('gone', { id, reason }, `id=${id} reason=${reason}`),
+      onPressed: (id: string) => tell('pressed', { id }, `id=${id}`),
+    }));
+    this.cards = new CardsOverlayWindow(this.ports('cards', 'cards', {}));
+  }
+
+  startGrant(helper: HelperPort, log: (line: string) => void): void {
+    const ask = async <K extends HelperOp>(op: K, params: Record<string, unknown> = {}) => {
+      const r = await helper.request(op, params);
+      return r.ok ? r.result : null;
+    };
+    this.grant = new GrantGuide(this.ports('grant', 'camera', {
+      workArea: (r: Rectangle) => screen.getDisplayMatching(r).workArea,
+      settingsWindow: () => settingsWindowFrom(async (params) => (await ask('windows.list', params))?.windows),
+      state: (kind: Parameters<typeof readGrant>[1]) => readGrant({ helper, log }, kind),
+      owner: async () => {
+        const path = (await ask('permissions.owner'))?.app;
+        if (typeof path !== 'string') return null;
+        const icon = await nativeImage.createThumbnailFromPath(path, { width: 128, height: 128 }).catch(() => app.getFileIcon(path, { size: 'normal' }));
+        return { path, name: basename(path, '.app'), icon };
+      },
+      drops: privacyListsTakeDrops(process.getSystemVersion()),
+    }));
+  }
+
+  stop(): void {
+    for (const overlay of [this.camera, this.resize, this.photo, this.annotation, this.cards, this.grant]) overlay?.stop();
+  }
+}
