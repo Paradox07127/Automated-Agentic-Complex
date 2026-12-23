@@ -39,9 +39,9 @@ class SettingsMixin:
                         agent.cancel("credentials_changed")
             elif path == "/model/catalog":
                 from character_agent.harness import registry
-                agent = self.server.character_agent
-                result = registry.pi_catalog(agent, None) if body.get("providers") is True else \
-                    models.catalog(lambda provider: registry.pi_catalog(agent, provider))
+                engine = self.server.character_agent.engine
+                result = registry.pi_catalog(engine, None) if body.get("providers") is True else \
+                    models.catalog(lambda provider: registry.pi_catalog(engine, provider))
             elif path == "/model/test":
                 result = self._model_test()
             elif path == "/model/chatgpt/start":

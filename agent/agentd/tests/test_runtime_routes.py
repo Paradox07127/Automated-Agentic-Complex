@@ -67,6 +67,17 @@ class RuntimeRouteTests(unittest.TestCase):
         return {'backend': backend, 'runtime_source': 'local_cli', 'path': '/synthetic/local_cli/' + backend,
                 'version': 'test', 'entry_supported': True, 'boundary_verified': True, 'authenticated': authenticated}
 
+    def test_the_model_catalog_is_read_with_the_node_and_runtime_a_pi_session_uses(self):
+        asked = []
+        self.server.models.save({'provider': 'anthropic'})
+        with patch('character_agent.harness.registry.list_models',
+                   lambda node, runtime, state, provider: asked.append((node, runtime, provider)) or {'providers': [], 'models': []}):
+            for body in ({'providers': True}, {}):
+                self.assertEqual(test_route_registry.ProactiveRoutesTest.request(self, 'POST', '/model/catalog', body),
+                                 (200, {'providers': [], 'models': []}))
+        missing = str(self.root / 'no-pi')
+        self.assertEqual(asked, [(missing, missing, None), (missing, missing, 'anthropic')])
+
     def test_partial_runtime_put_preserves_every_omitted_effective_setting(self):
         for setup in (None, {'model': 'chosen-model', 'executable': '/synthetic/local_cli/codex',
                              'interactive_tools': False, 'history_retention': '7d', 'max_budget_usd': 2.5,
