@@ -17,7 +17,6 @@ export type VoiceResultCode =
 
 /** Why a character has no voice to speak with. */
 export type VoiceNoVoiceCode =
-  | 'unsupported:no_model'
   | 'unsupported:no_voice'
   | 'unsupported:no_api_voice'
   | 'unsupported:no_openai_voice'

@@ -27,7 +27,7 @@ const TEXT = {
 const stateText = (state: VoiceState): string => i18next.t(TEXT[state]);
 
 type ResultKey = 'connectionLost' | 'timeout' | 'badStream' | 'emptyStream' | 'http401' | 'http503' | 'startFailed'
-  | 'secretStoreUnavailable' | 'baseFailed' | 'noModel' | 'noVoice' | 'noApiVoice' | 'noOpenaiVoice' | 'noReference'
+  | 'secretStoreUnavailable' | 'baseFailed' | 'noVoice' | 'noApiVoice' | 'noOpenaiVoice' | 'noReference'
   | 'languageUnsupported' | 'pluginOff' | 'syncNoAddress' | 'gsvEngineMissing' | 'breezeEngineMissing' | 'breezeModelAbsent'
   | 'gsvNoAddress' | 'openaiNoAddress' | 'breezeNoAddress';
 
@@ -35,7 +35,6 @@ const resultText = (key: ResultKey): string => i18next.t(`domain:voice.result.${
 
 /** Why agentd runs text only (protocol/voice/reasons.json no_voice). */
 const NO_VOICE = {
-  'unsupported:no_model': 'noModel',
   'unsupported:no_voice': 'noVoice',
   'unsupported:no_api_voice': 'noApiVoice',
   'unsupported:no_openai_voice': 'noOpenaiVoice',

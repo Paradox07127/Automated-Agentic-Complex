@@ -324,14 +324,14 @@ const SUMMARY_RUNS: WireSummaryRun[] = [
 ];
 
 /** The voice demos: `voice-builtin` / `voice-builtin-base` speak through the built-in engine, ready or with its base model downloading;
- *  `voice-builtin-nomodel` has it picked but the current package carries no voice model; `voice-api`, `voice-openai` and
+ *  `voice-builtin-noref` has it picked but the current package carries no reference clip; `voice-api`, `voice-openai` and
  *  `voice-sync` speak through that interface, `voice-breeze-api` through a Breeze 服务; `voice-api-empty` has the GPT-SoVITS 接口 with no voice named for the character. */
 const localVoice = (): WireDiagState | null => {
   const ready = WIRE_TTS.ready;
   const tts = {
     'voice-builtin': WIRE_TTS_LOCAL.ready,
     'voice-builtin-base': WIRE_TTS_LOCAL.base_downloading,
-    'voice-builtin-nomodel': { ...WIRE_TTS.off, reason: 'unsupported:no_model' },
+    'voice-builtin-noref': { ...WIRE_TTS.off, reason: 'unsupported:no_reference' },
     'voice-api': { ...ready, provider: 'gsv-api' as const },
     'voice-api-empty': { ...WIRE_TTS.off, provider: 'gsv-api' as const, reason: 'unsupported:no_api_voice' },
     'voice-openai': { ...ready, provider: 'openai-speech' as const },

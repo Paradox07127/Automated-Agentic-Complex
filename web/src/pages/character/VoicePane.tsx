@@ -553,7 +553,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
     provider === 'gsv_api' ? (savedApi.gpt_weights && savedApi.sovits_weights && savedApi.ref_audio_path ? null : 'unsupported:no_api_voice')
     : provider === 'openai_speech' ? (savedOpenai.voice ? null : 'unsupported:no_openai_voice')
     : breeze ? (voice.language == null ? 'unsupported:no_voice' : !breezeLang ? 'unsupported:language_unsupported' : breezeRefs.data?.length === 0 ? 'unsupported:no_reference' : null)
-    : profiles.length === 0 ? (provider === 'gsv_cpp' ? 'unsupported:no_model' : 'unsupported:no_voice')
+    : profiles.length === 0 ? (provider === 'gsv_cpp' ? 'unsupported:no_reference' : 'unsupported:no_voice')
     : null;
   const name = VOICE_PROVIDERS.find((p) => p.value === provider)?.label ?? '—';
   const referenceRow = row(

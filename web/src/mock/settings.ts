@@ -61,7 +61,7 @@ const DEMO_SAVED: Record<string, SettingValue> = { wintext: true, web: true, sho
 
 /** The voice provider each voice demo speaks through. */
 const DEMO_VOICE: Readonly<Record<string, string>> = {
-  'voice-builtin': 'gsv_cpp', 'voice-builtin-base': 'gsv_cpp', 'voice-builtin-nomodel': 'gsv_cpp',
+  'voice-builtin': 'gsv_cpp', 'voice-builtin-base': 'gsv_cpp', 'voice-builtin-noref': 'gsv_cpp',
   'voice-api': 'gsv_api', 'voice-api-empty': 'gsv_api', 'voice-openai': 'openai_speech', 'voice-sync': 'gsv_remote', 'voice-breeze-api': 'breeze_api',
 };
 
