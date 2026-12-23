@@ -28,7 +28,7 @@ interface PlayBarProps {
 }
 
 /** Speed, repeat and the one key that plays on the desktop and stops it; the caller's bar lays them out. */
-export function PlayBar({ modes, onModes, list, label, stopLabel, playing, off, modesOff = off != null, variant = 'ghost', size = 'deck', onPlay, onStop }: PlayBarProps) {
+export function PlayBar({ modes, onModes, list, label, stopLabel, playing, off, modesOff = off != null || playing, variant = 'ghost', size = 'deck', onPlay, onStop }: PlayBarProps) {
   const { t } = useTranslation(['character', 'mmd', 'common']);
   const seg = size === 'sm' ? 'sm' : 'md';
   return (
@@ -59,7 +59,7 @@ export function PlayBar({ modes, onModes, list, label, stopLabel, playing, off, 
         </>
       )}
       {playing ? (
-        <Btn variant={variant} size={size} tail={size === 'deck' && 'stop'} onClick={onStop}>
+        <Btn variant={variant === 'primary' ? 'secondary' : variant} size={size} tail={size === 'deck' && 'stop'} onClick={onStop}>
           {stopLabel ?? t('common:actions.stop')}
         </Btn>
       ) : (

@@ -45,7 +45,7 @@
           "text": {
             "type": "string",
             "minLength": 1,
-            "maxBytes": 16384
+            "maxBytes": 32768
           }
         },
         "required": [
