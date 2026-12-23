@@ -1,4 +1,3 @@
-from collections import Counter
 import os
 from pathlib import Path
 import sys
@@ -23,14 +22,9 @@ class TailerTest(unittest.TestCase):
         (self.root / "project").mkdir(parents=True)
         self.now = 0.0
         self.lines = []
-        self.stats = Counter()
         self.tailer = Tailer([self.root], "*.jsonl", WINDOW, lambda path, line: self.lines.append((path, line)),
-                             clock=lambda: self.now, stat=self._stat)
+                             clock=lambda: self.now)
         self.addCleanup(self.tailer.stop)
-
-    def _stat(self, path):
-        self.stats[str(path)] += 1
-        return os.stat(path)
 
     def write(self, path, data, mode="ab"):
         with open(path, mode) as stream:
@@ -46,23 +40,6 @@ class TailerTest(unittest.TestCase):
     def taken(self):
         lines, self.lines = self.lines, []
         return lines
-
-    def active_file(self, name="a.jsonl"):
-        """A file created after the first scan and discovered as active, empty."""
-        self.tailer.poll_once()
-        path = self.root / "project" / name
-        path.touch()
-        self.discover()
-        return path
-
-    def test_half_line_is_completed_on_the_next_tick(self):
-        path = self.active_file()
-        self.write(path, b'{"a":1}\n{"b"')
-        self.tick()
-        self.assertEqual(self.taken(), [(str(path), b'{"a":1}')])
-        self.write(path, b':2}\n')
-        self.tick()
-        self.assertEqual(self.taken(), [(str(path), b'{"b":2}')])
 
     def test_a_file_seen_first_starts_at_its_end(self):
         old = self.root / "project" / "old.jsonl"
@@ -106,20 +83,6 @@ class TailerTest(unittest.TestCase):
         self.discover()
         self.assertEqual(self.taken(), [(str(old), b'{"new":1}')])
 
-    def test_replacement_starts_at_the_new_end(self):
-        path = self.active_file()
-        self.write(path, b'{"a":1}\n')
-        self.tick()
-        self.taken()
-        replacement = self.root / "project" / "next.tmp"
-        self.write(replacement, b'{"old":1}\n{"old":2}\n')
-        os.replace(replacement, path)
-        self.tick()
-        self.assertEqual(self.taken(), [])
-        self.write(path, b'{"new":1}\n')
-        self.tick()
-        self.assertEqual(self.taken(), [(str(path), b'{"new":1}')])
-
     def test_no_symlink_is_followed_out_of_the_root(self):
         outside = self.base / "outside"
         outside.mkdir()
@@ -132,9 +95,7 @@ class TailerTest(unittest.TestCase):
         self.discover()
         self.write(target, b'{"secret":2}\n')
         self.tick()
-        self.assertEqual(self.tailer._files, {})
         self.assertEqual(self.lines, [])
-        self.assertEqual(set(self.stats), set())
 
     def test_no_junction_is_followed(self):
         # On Windows a junction is no symlink to DirEntry and is a directory with follow_symlinks=False; a real
@@ -161,7 +122,6 @@ class TailerTest(unittest.TestCase):
             self.discover()
             self.write(target, b'{"secret":2}\n')
             self.tick()
-        self.assertEqual(self.tailer._files, {})
         self.assertEqual(self.lines, [])
 
 

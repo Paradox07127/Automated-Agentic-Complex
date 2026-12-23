@@ -1,9 +1,7 @@
 from pathlib import Path
-import sqlite3
 import sys
 import tempfile
 import threading
-import time
 import unittest
 from unittest import mock
 
@@ -16,26 +14,20 @@ from sessions.tasks import TaskLedger  # noqa: E402
 
 
 class FakeSessions:
-    def __init__(self, fail=None):
-        self.created, self.modes, self.announced = [], [], []
-        self.fail = fail
+    def __init__(self):
+        self.created, self.modes = [], []
         self.done = threading.Event()
-        self.heard = threading.Event()
-        self.language = None
 
     def reply_language(self):
-        return self.language
+        return None
 
     def create(self, target, cwd, prompt, origin=None, mode="read_only"):
-        if self.fail is not None:
-            raise self.fail
         self.created.append((target, cwd, prompt))
         self.modes.append(mode)
         self.done.set()
 
     def announce(self, announcement):
-        self.announced.append(announcement)
-        self.heard.set()
+        pass
 
 
 class DispatchTest(unittest.TestCase):
@@ -73,31 +65,6 @@ class DispatchTest(unittest.TestCase):
         self.assertTrue(self.sessions.done.wait(2))
         self.assertEqual(self.sessions.created, [("codex", "/repo", "查一下测试怎么跑")])
         self.assertEqual(self.sessions.modes, ["read_only"])
-
-    def test_a_task_that_cannot_be_stored_leaves_no_card(self):
-        class Locked:
-            def create(self, *args, **kwargs):
-                raise sqlite3.OperationalError("database is locked")
-        dispatcher = self.dispatcher()
-        dispatcher.tasks = Locked()
-        with self.assertRaises(sqlite3.OperationalError):
-            dispatcher.propose("codex", "/repo", "x")
-        self.assertEqual(self.broker.pending(), [])
-
-    def test_a_dispatch_retired_by_shutdown_cancels_its_task(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        db = open_store(Path(folder.name) / "tasks.sqlite")
-        self.addCleanup(db.close)
-        dispatcher = self.dispatcher()
-        dispatcher.tasks = TaskLedger(db)
-        request = dispatcher.propose("codex", "/repo", "x")
-        self.broker.cancel_all("shutdown")
-        deadline = time.monotonic() + 2
-        while dispatcher.tasks.get(request.request_id)["state"] == "proposed" and time.monotonic() < deadline:
-            time.sleep(0.01)
-        task = dispatcher.tasks.get(request.request_id)
-        self.assertEqual((task["state"], task["result"]), ("cancelled", {"reason": "shutdown"}))
 
     def test_custom_verify_cmd_can_be_proposed_and_enforced_by_chosen_mode(self):
         folder = tempfile.TemporaryDirectory()

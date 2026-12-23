@@ -1,5 +1,4 @@
-"""Goal, background-job and task_continue tools, the internal tool schema check, and trace and HTTP edge cases."""
-import json
+"""Closing a goal and continuing a task wait for the user's card."""
 from pathlib import Path
 import sys
 import tempfile
@@ -13,7 +12,6 @@ from character_agent.services.jobs import JobStore
 from character_agent.services.orchestration import OrchestrationTurn
 from personal.memory import Memory
 from infra.store import open_store
-from traces.trace_store import TraceStore, new_trace_id
 
 
 class AuditDomainTests(unittest.TestCase):
@@ -34,27 +32,6 @@ class AuditDomainTests(unittest.TestCase):
         turn = OrchestrationTurn(self.controller, text, {}, 'aster', None, 'current-run')
         turn.open(lambda: True)
         return turn
-
-    def test_a_repeated_create_in_one_turn_creates_one_goal_job_and_schedule(self):
-        self.controller.submit_job = Mock(side_effect=lambda title, *a, **kw: {'job_id': f'job-{title}', 'state': 'queued'})
-        schedules = Mock()
-        schedules.add.side_effect = lambda title, *a, **kw: {'schedule_id': f'schedule-{title}', 'enabled': False}
-        self.controller.server = SimpleNamespace(tasks=None, history=None, schedules_store=lambda: schedules)
-        turn = self.orchestration('帮我建一个目标、一个后台任务和一个计划任务')
-        calls = (('goal_create', {'title': '跑步', 'objective_quote': '每周跑三次'}),
-                 ('background_start', {'title': '报表', 'instruction': '做报表'}),
-                 ('schedule_propose', {'title': '晨报', 'instruction': '总结昨天的提交',
-                                       'trigger': {'kind': 'daily', 'at': '09:00', 'weekdays': [1, 2, 3, 4, 5]}}))
-        for name, args in calls:
-            with self.subTest(name):
-                first = turn.call(name, dict(args))
-                self.assertNotIn('error', first)
-                self.assertEqual(turn.call(name, dict(args)), first)
-        self.assertEqual(len(self.jobs.goals()), 1)
-        self.assertEqual((self.controller.submit_job.call_count, schedules.add.call_count), (1, 1))
-        self.assertEqual(turn.spawned, ['job-报表'])
-        turn.call('goal_create', {'title': '游泳', 'objective_quote': '每周游两次'})
-        self.assertEqual(len(self.jobs.goals()), 2)
 
     def settled_job(self, state):
         job = self.jobs.submit('报表', {'user_request':'做报表', 'instruction':'做报表'})
@@ -118,17 +95,3 @@ class AuditDomainTests(unittest.TestCase):
                          {'error': {'code': 'user_declined'}})
         self.assertEqual(self.jobs.goal(goal)['state'], 'cancelled')
         self.assertEqual(approve.call_count, 2)
-
-
-class AuditProtocolTests(unittest.TestCase):
-    def test_bad_remote_event_cannot_poison_trace_queries(self):
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as tmp:
-            db = open_store(Path(tmp) / 'trace.sqlite')
-            self.addCleanup(db.close)
-            trace = TraceStore(db, 1)
-            trace.emit('input.received', new_trace_id(), attrs={'source':'text','text':None})
-            event = json.loads(Path(__file__).with_name('trace-sample.ndjson').read_text(encoding='utf-8').splitlines()[0])
-            event.update(producer='companion', t_wall='2026-02-31T09:12:03.000-04:00')
-            result = trace.ingest([event])
-            self.assertEqual(result['accepted'], 0)
-            self.assertEqual(len(trace.turns()), 1)

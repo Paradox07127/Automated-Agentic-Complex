@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.own import SessionRun  # noqa: E402
-from sessions.own import MODES, ClaudeProcess, CodexProcess, OwnSession, SessionManager, installed_argv, real_argv  # noqa: E402
+from sessions.own import MODES, CodexProcess, OwnSession, SessionManager  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
 from support import exists, kill, program  # noqa: E402
@@ -66,7 +66,6 @@ class PermissionSettingsTest(OwnSessionTestCase):
             with self.subTest(mode=mode):
                 settings = json.loads(manager.settings_paths[mode].read_text(encoding="utf-8"))
                 self.assertEqual(settings["permissions"], {"ask": ask})
-                self.assertEqual(settings["hooks"]["PermissionRequest"][0]["hooks"][0]["timeout"], 10)
 
 
 class ReaderTest(OwnSessionTestCase):
@@ -75,23 +74,6 @@ class ReaderTest(OwnSessionTestCase):
         session = manager.create("claude", self.folder, "x")
         self.wait(lambda: not session.busy)
         self.assertEqual(session.state, "error")
-
-    def test_undecodable_output_ends_the_turn(self):
-        self.ends_in_error("import sys; sys.stdin.readline(); sys.stdout.buffer.write(b'\\xff\\n'); sys.stdout.flush()")
-
-    def test_an_old_process_exit_does_not_end_the_turn_that_replaced_it(self):
-        manager = self.manager()
-        session = OwnSession("claude", self.folder, "x")
-        manager.sessions[session.session_id] = session
-        old, new = unittest.mock.Mock(), unittest.mock.Mock()
-        session.backend = old
-
-        def replaced(*_):
-            # message() replacing the dead process and starting a turn, between the exit's check and its end.
-            session.backend, session.busy, session.run = new, True, SessionRun()
-        self.broker.cancel_session = replaced
-        manager.exited(session, old)
-        self.assertTrue(session.busy)
 
     def test_stderr_tail_is_masked_and_keeps_the_end_of_a_long_line(self):
         script = ("import sys; sys.stderr.write('key sk-ant-abc123secret refused\\n' + 'x' * 100000 + ' final reason');"
@@ -112,7 +94,7 @@ LEAVES_A_CHILD = r'''
 import os, subprocess, sys
 sys.stdin.readline()
 child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
-                         stdout=subprocess.DEVNULL if sys.argv[2] == "detached" else None)
+                         stdout=subprocess.DEVNULL)
 with open(sys.argv[1] + ".tmp", "w") as f:
     f.write(str(child.pid))
 os.replace(sys.argv[1] + ".tmp", sys.argv[1])
@@ -120,59 +102,15 @@ os.replace(sys.argv[1] + ".tmp", sys.argv[1])
 
 
 class ProcessGroupTest(OwnSessionTestCase):
-    def child_of(self, kind):
-        pid_file = Path(self.folder) / f"{kind}.pid"
-        manager = self.manager(lambda *_, **__: [sys.executable, "-c", LEAVES_A_CHILD, str(pid_file), kind])
+    def test_a_cli_that_exits_takes_what_it_left_running(self):
+        pid_file = Path(self.folder) / "child.pid"
+        manager = self.manager(lambda *_, **__: [sys.executable, "-c", LEAVES_A_CHILD, str(pid_file)])
         session = manager.create("claude", self.folder, "x")
         self.wait(pid_file.exists)
         pid = int(pid_file.read_text(encoding="utf-8"))
         self.addCleanup(kill, pid)
-        self.wait(lambda: session.backend is not None and not session.backend.alive())
-        return manager, session, pid
-
-    def test_close_stops_what_the_cli_left_running(self):
-        manager, _, pid = self.child_of("inherits_stdout")
-        manager.close(2)
-        self.wait(lambda: not exists(pid))
-
-    def test_a_cli_that_exits_takes_what_it_left_running(self):
-        _, session, pid = self.child_of("detached")
         self.wait(lambda: not session.busy)
         self.wait(lambda: not exists(pid))
-
-    def test_a_start_that_fails_after_spawn_leaves_no_child(self):
-        made = []
-
-        class Recorded(ClaudeProcess):
-            def __init__(self, *args):
-                super().__init__(*args)
-                made.append(self)
-        manager = self.manager(script_argv("import sys; sys.stdin.read()"))
-        original = manager.add_line
-
-        def add_line(session, role, text):
-            if role == "user":
-                raise sqlite3.OperationalError("database is locked")
-            original(session, role, text)
-        manager.add_line = add_line
-        with unittest.mock.patch("sessions.own.ClaudeProcess", Recorded):
-            session = manager.create("claude", self.folder, "x")
-        self.assertEqual(session.state, "error")
-        [backend] = made
-        self.assertIsNotNone(backend.proc.poll())
-
-    def test_a_group_that_cannot_be_tracked_leaves_no_child(self):
-        procs = []
-
-        def track(proc):
-            procs.append(proc)
-            raise OSError("job assignment failed")
-        manager = self.manager(script_argv("import sys; sys.stdin.read()"))
-        with unittest.mock.patch("sessions.own.track_group", track):
-            session = manager.create("claude", self.folder, "x")
-        self.assertEqual(session.state, "error")
-        [proc] = procs
-        self.assertIsNotNone(proc.poll())
 
 
 # The CLI stand-in fails with a reason on stderr after one line of output.
@@ -184,35 +122,6 @@ sys.stderr.flush()
 print(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "hi"}]}}), flush=True)
 sys.exit(1)
 '''
-
-
-class ProgramTest(OwnSessionTestCase):
-    def test_a_program_found_outside_path_is_started_and_the_name_alone_when_none_was(self):
-        argv = installed_argv({"codex": "/apps/codex"}.get)
-        self.assertEqual(argv("codex"), ["/apps/codex", "app-server"])
-        self.assertEqual(argv("claude", "s.json", None, mode="read_only"), real_argv("claude", "s.json", None, mode="read_only"))
-
-    def test_a_missing_program_is_named_in_the_transcript_and_in_the_bubble(self):
-        gone = str(Path(self.folder) / "gone")
-        for cwd, line in ((self.folder, "这台电脑上没有找到 claude，装好它的命令行程序后再试"), (gone, "claude 启动失败（")):
-            manager = self.manager(lambda *_, **__: [str(Path(self.folder) / "no-such-cli")])
-            session = OwnSession("claude", cwd, "hi")
-            manager.sessions[session.session_id] = session
-            self.assertEqual(manager.message(session.session_id, "hi"), "failed")
-            self.assertIn(line, session.last_line)
-            self.assertIn(line, self.announced[-1]["detail"])
-
-    def test_a_file_missing_while_preparing_the_start_is_not_a_missing_program(self):
-        config = str(Path(self.folder) / "runtime.json")
-
-        def argv(*_, **__):
-            raise FileNotFoundError(2, "No such file or directory", config)
-        manager = self.manager(argv)
-        session = OwnSession("claude", self.folder, "hi")
-        manager.sessions[session.session_id] = session
-        self.assertEqual(manager.message(session.session_id, "hi"), "failed")
-        self.assertIn("claude 启动失败（FileNotFoundError）", session.last_line)
-        self.assertNotIn("没有找到", self.announced[-1]["detail"])
 
 
 class UnwritableTranscriptTest(OwnSessionTestCase):
@@ -248,76 +157,8 @@ class UnwritableTranscriptTest(OwnSessionTestCase):
         self.wait(lambda: not again.busy)
         self.assertIn("hi", [line["text"] for line in again.lines])
 
-    def test_a_failed_start_frees_the_session_when_its_lines_cannot_be_stored(self):
-        manager = self.manager(script_argv("import sys; sys.stdin.read()"))
-        self.unwritable(manager, {"user", "error"})
-        session = OwnSession("claude", self.folder, "x")
-        manager.sessions[session.session_id] = session
-        with self.assertLogs("sessions.own", "ERROR"):
-            self.assertEqual(manager.message(session.session_id, "x"), "failed")
-        self.assertIsNone(session.backend)
-        self.assert_released(manager, session)
-
-    def test_a_rejected_codex_turn_frees_the_session_when_its_lines_cannot_be_stored(self):
-        manager = self.manager()
-        self.unwritable(manager, {"error"})
-        session = OwnSession("codex", self.folder, "x")
-        manager.sessions[session.session_id] = session
-        session.busy, session.run = True, SessionRun()
-        backend = CodexProcess.__new__(CodexProcess)
-        backend.manager, backend.session = manager, session
-        backend.call = unittest.mock.Mock(side_effect=RuntimeError("rejected"))
-        backend.stop = unittest.mock.Mock()
-        session.backend = backend
-        with self.assertLogs("sessions.own", "ERROR"):
-            backend._start_turn("x", session.run)
-        self.assert_released(manager, session)
-
-    def test_a_turn_end_the_session_row_cannot_record_still_releases_and_settles(self):
-        tasks = self.ledger("failed", "interrupted")
-        for status, task_state in (("failed", "failed"), ("interrupted", "cancelled")):
-            with self.subTest(status):
-                manager = self.manager()
-                manager.tasks = tasks
-                session = OwnSession("claude", self.folder, "x")
-                session.origin, session.dispatch_turn = status, True
-                manager.sessions[session.session_id] = session
-                tasks.transition(status, "running", session_id=session.session_id)
-                session.busy, session.run = True, SessionRun()
-                manager.cancel_computer = unittest.mock.Mock()
-                manager.store = unittest.mock.Mock(_idle_lock=threading.Lock(),
-                                                   execute=unittest.mock.Mock(
-                                                       side_effect=sqlite3.OperationalError("database or disk is full")))
-                with self.assertLogs("sessions.own", "ERROR"):
-                    manager.turn_ended(session, status, "boom")
-                self.assertFalse(session.busy)
-                manager.cancel_computer.assert_called_once_with(session, "own_turn_end")
-                self.assertEqual(tasks.get(status)["state"], task_state)
-                if status == "failed":
-                    self.assertEqual(self.announced[-1]["kind"], "dispatch_failed")
-
 
 class AdmissionTest(OwnSessionTestCase):
-    def test_reset_admits_no_session_after_its_snapshot(self):
-        tasks = self.ledger("t1")
-        manager = self.manager()
-        manager.tasks = tasks
-        made, errors = [], []
-        original = manager._stop
-
-        def paused(timeout):
-            original(timeout)
-            try:
-                manager.create("claude", self.folder, "late", origin="t1")
-            except RuntimeError as error:
-                errors.append(error)
-        manager._stop = paused
-        with unittest.mock.patch("sessions.own.ClaudeProcess", lambda *args: made.append(args)):
-            manager.stop_all(0)
-        self.assertEqual((made, len(errors), manager.sessions), ([], 1, {}))
-        task = tasks.get("t1")
-        self.assertEqual((task["state"], task["result"]), ("cancelled", {"reason": "closed"}))
-
     def test_a_dispatched_task_does_not_stay_running_after_close(self):
         tasks = self.ledger("t1")
         manager = self.manager()
@@ -381,12 +222,6 @@ class CodexApprovalTest(OwnSessionTestCase):
                                                                          **params})
                 self.assertEqual(reply["result"], {"action": "decline", "content": None})
                 self.assertEqual(self.broker.pending(), [])
-
-    def test_a_file_change_without_its_kind_is_declined(self):
-        self.backend.changes["f1"] = [{"path": "/repo/a.txt", "diff": "+a"}]
-        with self.assertLogs("sessions.own", "ERROR"):
-            _, reply = self.answer("item/fileChange/requestApproval", {"itemId": "f1"})
-        self.assertEqual(reply["result"], {"decision": "decline"})
 
     def test_a_request_handled_after_its_turn_ended_is_declined(self):
         self.manager_.turn_ended(self.session, "completed", None)

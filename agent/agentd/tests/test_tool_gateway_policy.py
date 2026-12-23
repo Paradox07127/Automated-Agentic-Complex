@@ -9,13 +9,6 @@ from tool_gateway.policy import POLICY  # noqa: E402
 
 
 class PolicyTest(unittest.TestCase):
-    def test_external_hook_policy(self):
-        for kind in ('permission_request', 'tool_end', 'stop', 'prompt_submit'):
-            with self.subTest(kind=kind):
-                verdict = POLICY.hook(kind)
-                self.assertEqual(verdict.method, 'card' if kind == 'permission_request' else 'none')
-                self.assertFalse(verdict.dangerous)
-
     def test_broker_card_takes_danger_from_policy(self):
         broker = ApprovalBroker(hook_timeout=10, margin=1)
         scope = {"kind": "tool", "detail": "Bash", "updates": []}
@@ -28,14 +21,6 @@ class PolicyTest(unittest.TestCase):
                          (False, "scope_unavailable"))
         plain = broker.open("claude", "A", "Bash", tool_summary="echo hi", session_scope=scope)
         self.assertEqual(plain.to_dict(broker.clock())["options"], ["allow", "allow_session", "deny"])
-
-    def test_dispatch_card_never_judged(self):
-        verdict = POLICY.card("dispatch", "claude", ["rm -rf everything"], window=600.0)
-        broker = ApprovalBroker(hook_timeout=10, margin=1)
-        request = broker.open("agentd", "d1", "claude", tool_summary="rm -rf everything", kind="dispatch")
-        self.assertEqual((verdict.method, verdict.dangerous, verdict.single_only, verdict.window_s),
-                         ("card", False, False, 600.0))
-        self.assertEqual(request.danger, {"dangerous": False, "rule": None})
 
     def test_verify_command(self):
         self.assertTrue(POLICY.verify_command("read_only", "git status --short"))

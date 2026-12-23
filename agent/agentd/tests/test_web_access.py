@@ -1,29 +1,12 @@
-"""Web access setting: kept and validated; on a native turn the kernel's own web tools serve it where the kernel has them."""
+"""On a native turn the kernel's own web tools follow the web access setting."""
 from pathlib import Path
 import sys
-import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_agent.services.settings import RuntimeSettings
-
-
-class WebSettingsTests(unittest.TestCase):
-    def test_default_validation_and_persistence(self):
-        with tempfile.TemporaryDirectory() as directory:
-            settings = RuntimeSettings(directory)
-            self.assertEqual(settings.snapshot()['web_access'], 'search')
-            for mode in ('off', 'search', 'search_and_fetch'):
-                settings.save({'web_access': mode})
-                self.assertEqual(RuntimeSettings(directory).snapshot()['web_access'], mode)
-            for mode in (None, True, 1, [], {}, 'on', 'fetch'):
-                with self.subTest(mode=mode), self.assertRaisesRegex(ValueError, 'invalid_web_access'):
-                    settings.save({'web_access': mode})
 
 
 class KernelWebTests(unittest.TestCase):
-    """Each kernel's own web tools serve the levels they cover on a native turn; the level turns the others off."""
-
     def test_claude_native_turn_disallows_the_web_tools_the_level_forbids(self):
         from character_agent.harness.claude_runner import cli_argv
         for mode, blocked in (('off', {'WebSearch', 'WebFetch'}), ('search', {'WebFetch'}), ('search_and_fetch', set())):

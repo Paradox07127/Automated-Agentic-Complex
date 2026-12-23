@@ -24,9 +24,6 @@ class DocumentsTest(unittest.TestCase):
         self.assertEqual(result['sections'], [{'index': 2, 'name': None, 'text': 'Bravo page two'}])
         self.assertFalse(result['truncated'])
 
-    def test_encrypted_pdf_is_reported(self):
-        self.assertCode('document_encrypted', FIXTURES / 'encrypted.pdf')
-
     def test_docx_keeps_paragraphs_and_table_rows_in_order(self):
         result = extract(FIXTURES / 'paragraphs-table.docx')
         self.assertEqual((result['format'], result['unit'], result['count'], result['title']), ('docx', 'document', 1, 'Trip plan'))
@@ -50,9 +47,6 @@ class DocumentsTest(unittest.TestCase):
         with patch.object(documents, 'MAX_UNZIPPED_BYTES', 4 * 1024 * 1024):
             self.assertCode('document_too_large', FIXTURES / 'inflates.docx')
 
-    def test_file_over_the_byte_limit_is_refused(self):
-        self.assertCode('document_too_large', FIXTURES / 'three-pages.pdf', max_bytes=1000)
-
     def test_unsupported_and_damaged_files(self):
         with tempfile.TemporaryDirectory() as directory:
             for name, data, code in (('notes.txt', b'plain', 'document_unsupported'), ('old.doc', b'\xd0\xcf\x11\xe0', 'document_unsupported'),
@@ -62,6 +56,7 @@ class DocumentsTest(unittest.TestCase):
                 path = Path(directory) / name
                 path.write_bytes(data)
                 with self.subTest(name=name): self.assertCode(code, path)
+            self.assertCode('document_encrypted', FIXTURES / 'encrypted.pdf')
             self.assertCode('document_unreadable', Path(directory) / 'missing.pdf')
             (Path(directory) / 'folder.pdf').mkdir()
             self.assertCode('document_unreadable', Path(directory) / 'folder.pdf')

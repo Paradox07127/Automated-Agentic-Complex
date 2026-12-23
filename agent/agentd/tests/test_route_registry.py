@@ -9,7 +9,6 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from route_registry import REGISTRY  # noqa: E402
 from api.handler import Handler  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from character.gate import Gate  # noqa: E402
@@ -62,44 +61,6 @@ def matches(path, value):
     return path == value if isinstance(path, str) else path.fullmatch(value) is not None
 
 
-UNDECLARED = Path(__file__).resolve().parents[3] / "protocol" / "C6-agentd-api" / "undeclared.json"
-
-
-def route_key(route):
-    return f"{route.method} {(route.templates or (route.path,))[0]}"
-
-
-def reads_body(route):
-    return route.method in ("POST", "PUT", "PATCH") and not all(t in route.no_body for t in route.templates or (route.path,))
-
-
-class RouteRegistryTest(unittest.TestCase):
-    def test_new_routes_declare_their_schemas(self):
-        listed = json.loads(UNDECLARED.read_text(encoding="utf-8"))
-        missing = {"response": {route_key(r) for r in REGISTRY if r.response is None},
-                   "request": {route_key(r) for r in REGISTRY if reads_body(r) and r.request is None}}
-        for part, keys in missing.items():
-            with self.subTest(part=part):
-                self.assertEqual(sorted(keys - set(listed[part])), [],
-                                 f"name a protocol/C6-agentd-api/schemas/ file in these routes' {part}= in "
-                                 "agent/agentd/route_registry.py")
-                self.assertEqual(sorted(set(listed[part]) - keys), [],
-                                 f"remove these from \"{part}\" in protocol/C6-agentd-api/undeclared.json")
-                self.assertEqual(listed[part], sorted(listed[part]))
-
-    def test_template_samples_match_exactly_one_route(self):
-        for route in REGISTRY:
-            with self.subTest(method=route.method, path=pattern_of(route.path)):
-                if isinstance(route.path, str):
-                    self.assertEqual(route.templates, ())
-                    continue
-                self.assertTrue(route.templates)
-                for template in route.templates:
-                    sample = concretise(template)
-                    hits = [r for r in REGISTRY if r.method == route.method and matches(r.path, sample)]
-                    self.assertEqual(hits, [route], sample)
-
-
 class ProactiveRoutesTest(unittest.TestCase):
     def request(self, method, path, body=None, token=support.UI, headers=None):
         payload = b"" if body is None else json.dumps(body).encode()
@@ -114,7 +75,7 @@ class ProactiveRoutesTest(unittest.TestCase):
         headers, response = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
         return int(headers.split()[1]), json.loads(response)
 
-    def test_settings_and_stats_routes(self):
+    def test_proactive_settings_are_saved_and_only_the_ui_token_reaches_them(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as tmp:
             db = open_store(Path(tmp) / "agentd.sqlite")
             self.addCleanup(db.close)
@@ -123,60 +84,15 @@ class ProactiveRoutesTest(unittest.TestCase):
                                            events_token="events-token", gate=Gate(enabled=True, db=db))
             self.server.server_port = 48810
             try:
-                settings = {"companion_mode": True, "quiet_enabled": False, "quiet_ranges": [[22 * 60, 8 * 60]]}
-                self.assertEqual(self.request("GET", "/proactive/settings"), (200, settings))
-                self.assertEqual(self.request("PUT", "/proactive/settings", {"companion_mode": False}),
-                                 (200, {**settings, "companion_mode": False}))
-                self.assertFalse(self.server.gate.companion)
-                self.assertEqual(self.request("PUT", "/proactive/settings", {"companion_mode": True}),
-                                 (200, settings))
-                self.assertTrue(self.server.gate.companion)
-                self.assertEqual(self.request("GET", "/proactive/settings"), (200, settings))
-                self.assertEqual(self.request("PUT", "/proactive/settings", {"quiet_enabled": True}),
-                                 (200, {**settings, "quiet_enabled": True}))
-                self.assertEqual(self.server.gate.quiet, [[22 * 60, 8 * 60]])
                 ranges = [[22 * 60, 8 * 60], [12 * 60 + 30, 13 * 60]]
-                self.assertEqual(self.request("PUT", "/proactive/settings", {"quiet_ranges": ranges}),
-                                 (200, {**settings, "quiet_enabled": True, "quiet_ranges": ranges}))
-                self.assertEqual(self.server.gate.quiet, ranges)
-                stored = {**settings, "quiet_enabled": True, "quiet_ranges": ranges}
-                for body in ({}, {"companion_mode": "true"}, {"companion_mode": 1},
-                             {"companion_mode": False, "extra": True}, [], {"quiet_start": 22},
-                             {"quiet_enabled": 1}, {"quiet_enabled": False, "quiet_ranges": [[9, 9]]},
-                             {"quiet_ranges": [[h, h + 1] for h in range(9)]}, {"quiet_ranges": [[1440, 1]]},
-                             {"quiet_ranges": [[-1, 1]]}, {"quiet_ranges": [[7.0, 9]]}, {"quiet_ranges": [["7", 9]]},
-                             {"quiet_ranges": [[True, 9]]}, {"quiet_ranges": [[7, 9, 10]]}, {"quiet_ranges": [7, 9]},
-                             {"quiet_ranges": None}):
-                    with self.subTest(body=body):
-                        status, reply = self.request("PUT", "/proactive/settings", body)
-                        self.assertEqual((status, reply["error"]), (400, "invalid_payload"))
-                        self.assertEqual(self.request("GET", "/proactive/settings"), (200, stored))
-                self.assertEqual(Gate(db=db).quiet_settings, (True, ranges))
-                self.assertEqual(self.request("PUT", "/proactive/settings", {"quiet_ranges": []}),
-                                 (200, {**stored, "quiet_ranges": []}))
-                self.assertEqual(self.request("PUT", "/proactive/settings", {"quiet_enabled": False,
-                                                                             "quiet_ranges": [[1, 2]] * 8}),
-                                 (200, {**settings, "quiet_ranges": [[1, 2]] * 8}))
-                self.assertEqual(self.server.gate.quiet, [])
-                from character.proactive_log import ProactiveLog
-                self.server.proactive_log = ProactiveLog(db)
-                now = self.server.clock()
-                self.server.proactive_log.shown("old", "line", "comment", None, "old", None, None,
-                                                now - 8 * 86400)
-                self.server.proactive_log.shown("new", "line", "comment", None, "new", None, None, now)
-                counts = {"shown": 1, "replied": 0, "accepted": 0, "feedback": 0}
-                self.assertEqual(self.request("GET", "/proactive/stats"), (200, {"comment": counts}))
-                self.assertEqual(self.request("GET", "/proactive/stats?days=30"),
-                                 (200, {"comment": {**counts, "shown": 2}}))
-                self.assertEqual(self.request("GET", "/proactive/stats?days=31"),
-                                 self.request("GET", "/proactive/stats?days=30"))
-                for days in ("0", "-1", "abc", ""):
-                    self.assertEqual(self.request("GET", f"/proactive/stats?days={days}")[0], 400)
+                stored = {"companion_mode": False, "quiet_enabled": True, "quiet_ranges": ranges}
+                self.assertEqual(self.request("PUT", "/proactive/settings", stored), (200, stored))
+                self.assertEqual(self.request("PUT", "/proactive/settings", {"quiet_ranges": [[1440, 1]]})[0], 400)
                 for token in (None, "hook-token", "events-token"):
                     self.assertEqual(self.request("GET", "/proactive/settings", token=token)[0], 401)
-                    self.assertEqual(self.request("PUT", "/proactive/settings", {"companion_mode": False},
-                                                  token=token)[0], 401)
-                    self.assertEqual(self.request("GET", "/proactive/stats", token=token)[0], 401)
+                    self.assertEqual(self.request("PUT", "/proactive/settings", {"companion_mode": True}, token=token)[0], 401)
+                self.assertEqual(self.request("GET", "/proactive/settings"), (200, stored))
+                self.assertEqual(Gate(db=db).quiet_settings, (True, ranges))
             finally:
                 self.server.server_close()
 

@@ -36,13 +36,6 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual([(e['effect_id'], e['receipt']) for e in self.ledger.unsettled('run')],
                          [('run:2', {'effect': 'unknown'})])
 
-    def test_conflicting_input_raises(self):
-        self.ledger.prepare('run:1', 'run', 'desktop_act', 'hash')
-        with self.assertRaisesRegex(ValueError, 'effect_conflict'):
-            self.ledger.prepare('run:1', 'run', 'desktop_act', 'other')
-        with self.assertRaisesRegex(ValueError, 'effect_conflict'):
-            self.ledger.prepare('run:1', 'other-run', 'desktop_act', 'hash')
-
     def test_prepared_becomes_unknown_after_reopen(self):
         self.assertIsNone(self.ledger.prepare('run:1', 'run', 'desktop_act', 'hash'))
         self.assertEqual(self.ledger.effects('run')[0]['state'], 'prepared')

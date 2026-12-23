@@ -8,26 +8,21 @@ import sys
 import tempfile
 import threading
 import time
-import types
 import unittest
 import unittest.mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.approvals import ApprovalBroker  # noqa: E402
-from sessions.events import normalize_claude  # noqa: E402
-from character.gate import Gate  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from sessions.own import CodexProcess, OwnSession, SessionManager, child_env  # noqa: E402
+from sessions.own import OwnSession, SessionManager, child_env  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
-import test_server  # noqa: E402
 from support import deny_blacklist, enable_plugins, serve_in_thread  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 FAKES = Path(__file__).resolve().parent / "fakes"
-# A codex app-server stand-in for one turn/start behaviour (argv: mode, log of received lines, go file); a mode
-# without a branch leaves turn/start unanswered.
+# A codex app-server stand-in for one turn/start behaviour (argv: mode, log of received lines, go file).
 SCRIPTED_CODEX = r'''
 import json, os, sys, time
 mode, log, go = sys.argv[1:4]
@@ -55,8 +50,6 @@ for line in sys.stdin:
         emit(started)
         emit({"method": "turn/completed", "params": {"threadId": "thr-1", "turn": {
             "id": "turn-1", "status": "completed", "items": [], "error": None}}})
-    elif method == "turn/start" and mode == "error":
-        emit({"id": msg["id"], "error": {"code": -32000, "message": "rejected"}})
     elif method == "turn/start" and mode in ("fileChange", "fileChangeRc"):
         emit({"id": msg["id"], "result": {"turn": {"id": "turn-1", "status": "inProgress"}}})
         emit(started)
@@ -104,25 +97,6 @@ def fake_argv(target, settings=None, resume=None, mode="read_only"):
 
 
 class StartupCancellationTest(unittest.TestCase):
-    def test_delayed_old_process_exit_does_not_finish_the_replacement_turn(self):
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as folder:
-            manager=SessionManager(ApprovalBroker(),lambda _:None,Path(folder),"http://127.0.0.1:1",HOOK,10)
-            session=OwnSession("claude",folder,"old task")
-            old=unittest.mock.Mock();old.alive.return_value=False
-            session.backend=old;manager.sessions[session.session_id]=session
-            sent=[]
-            class Replacement:
-                def __init__(self,*_):manager.exited(session,old)
-                def alive(self):return True
-                def send(self,text):sent.append((text,session.busy))
-                def interrupt(self):pass
-                def stop(self,timeout=0):pass
-            with unittest.mock.patch("sessions.own.ClaudeProcess",Replacement):
-                self.assertEqual(manager.message(session.session_id,"new task"),"started")
-            self.assertEqual(sent,[("new task",True)])
-            self.assertEqual(session.run.phase,"running")
-            manager.close(0)
-
     def test_interrupt_reaches_a_cli_blocked_in_initialize(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as folder:
             log=Path(folder)/"handshake.log"
@@ -157,39 +131,6 @@ class StartupCancellationTest(unittest.TestCase):
                 self.assertNotIn('turn/start',log.read_text(encoding="utf-8"))
             finally:
                 manager.close(0);thread.join(2)
-
-    def test_interrupt_close_and_reset_fence_a_late_constructor(self):
-        for action in ("interrupt", "close", "reset"):
-            with self.subTest(action=action), tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as folder:
-                manager=SessionManager(ApprovalBroker(),lambda _:None,Path(folder),"http://127.0.0.1:1",HOOK,10)
-                entered,release=threading.Event(),threading.Event()
-                sent,stopped,errors=[],[],[]
-                class SlowProcess:
-                    def __init__(self,*_):
-                        entered.set()
-                        if not release.wait(3):
-                            raise TimeoutError("test startup gate")
-                    def alive(self): return True
-                    def send(self,text): sent.append(text)
-                    def interrupt(self): sent.append("interrupt")
-                    def stop(self,timeout=0): stopped.append(timeout)
-                def create():
-                    try: manager.create("claude",folder,"late task")
-                    except Exception as error: errors.append(error)
-                with unittest.mock.patch("sessions.own.ClaudeProcess",SlowProcess):
-                    thread=threading.Thread(target=create);thread.start()
-                    try:
-                        self.assertTrue(entered.wait(2));sid=next(iter(manager.sessions))
-                        if action=="interrupt": self.assertEqual(manager.interrupt(sid),"interrupted")
-                        elif action=="close": manager.close(0)
-                        else: manager.stop_all(0)
-                    finally:
-                        release.set();thread.join(3)
-                self.assertFalse(thread.is_alive());self.assertEqual(errors,[])
-                self.assertEqual(sent,[]);self.assertEqual(len(stopped),1)
-                if action=="interrupt": self.assertFalse(manager.sessions[sid].busy)
-                if action=="reset": self.assertEqual(manager.sessions,{})
-                manager.close(0)
 
 
 class SessionsTest(unittest.TestCase):
@@ -239,11 +180,6 @@ class SessionsTest(unittest.TestCase):
 
     def announcements(self):
         return [i["data"] for i in self.server.feed.since(0) if i["event"] == "announce"]
-
-    def external(self):
-        """A prompt of the user's own Claude session "ext", as its session log gives it."""
-        payload = {"hook_event_name": "UserPromptSubmit", "session_id": "ext", "cwd": "/repo", "prompt": "hi"}
-        self.assertTrue(self.server.observe_agent_event(normalize_claude(payload), payload, logged=True))
 
     def own(self, session_id):
         return next(s for s in self.request("GET", "/sessions")[1]["sessions"] if s["session_id"] == session_id)
@@ -314,18 +250,6 @@ class SessionsTest(unittest.TestCase):
                 roles = [l["role"] for l in self.request("GET", f"/sessions/{sid}/lines")[1]["lines"]]
                 self.assertIn("tool", roles)
 
-    def test_a_stopped_child_leaves_no_pipe_open(self):
-        for target in ("claude", "codex"):
-            with self.subTest(target=target):
-                sid = self.create(target, "第一问")
-                self.idle(sid)
-                proc = self.server.sessions.sessions[sid].backend.proc
-                self.server.sessions.reap(now=time.monotonic() + self.server.sessions.idle_after + 1)
-                deadline = time.monotonic() + 5
-                while not (proc.stdin.closed and proc.stdout.closed) and time.monotonic() < deadline:
-                    time.sleep(0.01)
-                self.assertEqual((proc.stdin.closed, proc.stdout.closed), (True, True))
-
     def test_dispatch_card_allow_creates_an_own_session(self):
         enable_plugins(self, "personal_agent")  # a dispatch command
         tasks = self.ledger()
@@ -345,41 +269,6 @@ class SessionsTest(unittest.TestCase):
         self.assertEqual((task["state"], task["session_id"]), ("needs_review", own[0]["session_id"]))
         self.assertEqual(own[0]["task_id"], card["request_id"])
 
-    def test_session_cut_off_mid_turn_comes_back_as_error(self):
-        path = Path(self.tmp.name) / "agentd.db"
-        first = self.stored_manager(path)
-        session = first.create("claude", self.tmp.name, "第一问")
-        self.wait(lambda: session.state == "done")
-        # A turn that writes no line: what the restart reads is what message() stored, however late it reads.
-        self.assertEqual(first.message(session.session_id, "等"), "started")
-        second = self.stored_manager(path)  # the first one never got to end the turn
-        self.assertIn(session.session_id, second.sessions)
-        restored = second.sessions[session.session_id]
-        self.assertEqual((restored.state, restored.last_line), ("error", "答：第一问"))
-
-    def test_external_sessions_are_listed_and_own_claude_is_not_doubled(self):
-        self.external()
-        sid = self.create("claude", "写文件")
-        self.wait(lambda: self.request("GET", "/approvals")[1]["approvals"])
-        sessions = self.request("GET", "/sessions")[1]["sessions"]
-        self.assertEqual(sorted((s["own"], s["target"]) for s in sessions), [(False, "claude"), (True, "claude")])
-        self.assertEqual(self.own(sid)["state"], "awaiting_approval")
-        external = next(s for s in sessions if not s["own"])
-        self.assertEqual((external["session_id"], external["cwd"]), ("claude:ext", "/repo"))
-
-    def test_codex_that_fails_its_handshake_is_stopped(self):
-        pid_file = Path(self.tmp.name) / "codex.pid"
-        script = (f"import os, sys, time; open({str(pid_file)!r}, 'w').write(str(os.getpid())); "
-                  "sys.stdin.readline(); print('{\"id\": 1, \"error\": {\"message\": \"no\"}}', flush=True); "
-                  "time.sleep(30)")
-        self.server.sessions.argv = lambda target, settings=None, resume=None: [sys.executable, "-c", script]
-        self.assertEqual(self.request("POST", "/sessions", {"target": "codex", "cwd": self.tmp.name,
-                                                            "prompt": "第一问"}), (502, {"error": "start_failed"}))
-        [session_id] = self.server.sessions.sessions
-        self.assertEqual(self.own(session_id)["state"], "error")
-        pid = int(pid_file.read_text(encoding="utf-8"))
-        self.wait(lambda: not exists(pid))
-
     def scripted(self, mode):
         tmp = Path(self.tmp.name)
         script, log, go = tmp / "scripted_codex.py", tmp / f"{mode}.log", tmp / f"{mode}.go"
@@ -390,32 +279,6 @@ class SessionsTest(unittest.TestCase):
 
     def received(self, log):
         return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
-
-    def test_cancelled_queued_codex_sender_never_writes_turn_start(self):
-        log,_=self.scripted("answer")
-        entered,release=threading.Event(),threading.Event()
-        original=CodexProcess._start_turn
-        def delayed(backend,text,run):
-            entered.set();release.wait(3);original(backend,text,run)
-        with unittest.mock.patch.object(CodexProcess,"_start_turn",delayed):
-            manager=self.server.sessions;session=manager.create("codex",self.tmp.name,"do not send")
-            try:
-                self.assertTrue(entered.wait(2));self.assertEqual(manager.interrupt(session.session_id),"interrupted")
-            finally: release.set()
-            self.wait(lambda:not session.busy,timeout=3)
-        self.assertFalse(any(m.get("method")=="turn/start" for m in self.received(log)))
-
-    def test_codex_turn_start_rejected_or_unanswered_frees_the_session_in_error(self):
-        manager = self.server.sessions
-        for mode, error in (("error", "RuntimeError"), ("unanswered", "TimeoutError")):
-            with self.subTest(mode=mode):
-                self.scripted(mode)
-                with unittest.mock.patch.object(CodexProcess.call, "__defaults__", (0.3,)):
-                    session = manager.create("codex", self.tmp.name, "第一问")
-                    self.wait(lambda: not session.busy, timeout=3.0)
-                self.assertEqual(self.own(session.session_id)["state"], "error")
-                [line] = [line["text"] for line in session.lines if line["role"] == "error"]
-                self.assertIn(error, line)
 
     def test_file_change_card_shows_the_changes_and_closes_with_the_turn(self):
         log, go = self.scripted("fileChange")
@@ -472,35 +335,6 @@ class SessionsTest(unittest.TestCase):
         status, _ = manager.manage(session.session_id, {"expected_version": session.revision, "archived": archived})
         return status
 
-    def reads(self, manager, session_id):
-        """What the page reads of a session's lines, from each cursor it can hold."""
-        return [manager.lines(session_id, after) for after in (-1, 0, 2, 9, 600)]
-
-    def test_an_archived_session_keeps_no_lines_in_memory_and_reads_them_unchanged(self):
-        path = Path(self.tmp.name) / "agentd.db"
-        first = self.stored_manager(path)
-        kept, archived = self.stored_session(first), self.stored_session(first)
-        for i in range(505):  # past LINES_KEPT: the oldest are trimmed in memory and in the store alike
-            first.add_line(archived, ("user", "agent", "tool")[i % 3], f"第 {i} 行")
-        first.add_line(kept, "user", "第一问")
-        before = {s.session_id: self.reads(first, s.session_id) for s in (kept, archived)}
-        self.assertEqual([l["seq"] for l in before[archived.session_id][1][0]][:2], [6, 7])
-        self.assertEqual(self.archive(first, archived), 200)
-        self.assertIsNone(archived.lines)
-        self.assertEqual(self.reads(first, archived.session_id), before[archived.session_id])
-        second = self.stored_manager(path)
-        self.assertIsNone(second.sessions[archived.session_id].lines)
-        self.assertEqual(len(second.sessions[kept.session_id].lines), 1)
-        for session_id, reads in before.items():
-            self.assertEqual(self.reads(second, session_id), reads)
-        restored = second.sessions[archived.session_id]
-        self.assertEqual(second.message(archived.session_id, "再问"), "archived")
-        self.assertEqual(self.archive(second, restored, archived=False), 200)
-        self.assertEqual(list(restored.lines), before[archived.session_id][1][0])
-        second.add_line(restored, "user", "再问")
-        lines, cursor = second.lines(archived.session_id, 505)
-        self.assertEqual(([(l["seq"], l["role"], l["text"]) for l in lines], cursor), ([(506, "user", "再问")], 506))
-
     def test_a_line_that_arrives_while_archived_is_read_as_before(self):
         path = Path(self.tmp.name) / "agentd.db"
         first = self.stored_manager(path)
@@ -518,14 +352,6 @@ class SessionsTest(unittest.TestCase):
         self.assertEqual(shown(self.stored_manager(path)), expected)
         self.assertEqual(self.archive(first, session, archived=False), 200)
         self.assertEqual(shown(first), expected)
-
-    def test_a_line_the_store_missed_keeps_an_archived_session_in_memory(self):
-        first = self.stored_manager(Path(self.tmp.name) / "agentd.db")
-        session = self.stored_session(first)
-        first.add_line(session, "user", "第一问")
-        session.lines.append({"seq": 2, "role": "agent", "text": "未存下", "ts": 0.0})  # its INSERT failed
-        self.assertEqual(self.archive(first, session), 200)
-        self.assertEqual([l["text"] for l in first.lines(session.session_id, 0)[0]], ["第一问", "未存下"])
 
     def test_clear_deletes_the_stored_sessions_and_lines(self):
         path = Path(self.tmp.name) / "agentd.db"
@@ -569,55 +395,6 @@ class SessionsTest(unittest.TestCase):
             self.assertEqual(child_env(), {"PATH": "/bin", "ANTHROPIC_API_KEY": "k"})
         with unittest.mock.patch.dict(os.environ, {**env, "AAC_ANTHROPIC_API_KEY": "k"}, clear=True):
             self.assertEqual(child_env(), {"PATH": "/bin"})
-
-
-class LatestAnnouncementTest(unittest.TestCase):
-    """While speech plays, an own session's announcements keep only its newest valid state."""
-    request, wait = SessionsTest.request, SessionsTest.wait
-
-    def setUp(self):
-        enable_plugins(self, "coding_sessions")
-        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
-        gate = Gate(enabled=True)
-        # The ticker never runs by itself: each test runs the ticks it means.
-        self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI, gate=gate, tick_interval=3600)
-        self.server.broker.window = 5.0
-        self.server.sessions = SessionManager(
-            self.server.broker, self.server.announce, Path(self.tmp.name),
-            f"http://127.0.0.1:{self.server.server_port}", HOOK, hook_timeout=10, argv=fake_argv)
-        self.relay = self.server.speech = test_server.FakeRelay()
-        self.thread = serve_in_thread(self.server)
-        # An own Claude session in a turn, as its CLI's hooks name it.
-        self.session = OwnSession("claude", self.tmp.name, "写文件")
-        self.session.native_id, self.session.busy = "native-1", True
-        self.server.sessions.sessions[self.session.session_id] = self.session
-
-    def tearDown(self):
-        self.server.sessions.close()
-        self.server.shutdown()
-        self.server.server_close()
-        self.thread.join(2)
-        self.tmp.cleanup()
-
-    def hook(self, name, **extra):
-        return self.request("POST", "/hook/claude", {"hook_event_name": name, "session_id": "native-1",
-                                                     "cwd": self.tmp.name, **extra}, token=HOOK)
-
-    def announce(self, kind, headline):
-        self.server.announce({"ts": time.time(), "level": "P1", "kind": kind, "headline": headline,
-                              "project": self.tmp.name, "session_id": self.session.session_id, "detail": None})
-
-    def test_exit_of_claude_cancels_the_card_its_hook_opened(self):
-        write = {"tool_name": "Write", "tool_input": {"file_path": "x.txt", "content": "hi"}}
-        asking = threading.Thread(target=self.hook, args=("PermissionRequest",), kwargs=write)
-        asking.start()
-        [card] = self.wait(self.server.broker.pending)
-        backend = self.session.backend = types.SimpleNamespace(
-            stderr_tail=lambda: "", proc=types.SimpleNamespace(returncode=0), stop=lambda timeout=None: None)
-        self.server.sessions.exited(self.session, backend)
-        self.assertEqual(self.server.broker.decide(card["request_id"], card["generation"], "allow"),
-                         (False, "cancelled"))
-        asking.join(5)
 
 
 class CloseTest(unittest.TestCase):

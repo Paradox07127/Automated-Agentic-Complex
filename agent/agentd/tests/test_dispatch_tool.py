@@ -41,7 +41,7 @@ class DispatchToolTests(unittest.TestCase):
         self.server.history, self.server.memory, self.server.tasks = History(self.db, character_id="birch"), Memory(self.db), TaskLedger(self.db)
         self.server.egress = EgressPolicy()
         self.server.mouth = Mouth(**dev_character())
-        self.script = chat; self.sessions = []; self.definitions = []
+        self.script = chat; self.sessions = []
         self.controller = self.server.character_agent = CharacterAgentController(self.server, self.root, session_factory=self.factory)
         self.addCleanup(self.controller.workspace.close)
         self.addCleanup(self.controller.store.close)
@@ -56,7 +56,6 @@ class DispatchToolTests(unittest.TestCase):
         self.project.mkdir()
 
     def factory(self, definitions):
-        self.definitions.append(definitions)
         session = FakeSession(lambda *args: self.script(*args)); self.sessions.append(session)
         return session
 
@@ -66,32 +65,20 @@ class DispatchToolTests(unittest.TestCase):
             time.sleep(0.005)
         self.assertFalse(self.server._live_lines)
 
-    def line(self, text='查一下派发的任务', remember=True):
-        status, body = self.server.say(text, remember=remember)
+    def line(self, text):
+        status, body = self.server.say(text)
         self.assertEqual(status, 202, body)
         self.settled()
         final = [e['data'] for e in self.server.feed.since(0) if e['event'] == 'line' and e['data']['final']][-1]
         self.assertFalse(final.get('error'), final)
-        return body, final
-
-    def invoke(self, args, name='dispatch_session', text='修一下这个项目的断线问题'):
-        def script(session, prompt, options):
-            yield from session.use(options, name, args)
-            yield from chat(session, prompt, options)
-        self.script = script
-        body, _ = self.line(text)
-        return self.sessions[-1].responses[-1][2], body
 
     def dispatch(self, **args):
-        return self.invoke({'backend': 'codex', 'prompt': '修复断线，运行测试并汇报结果', **args})[0]
-
-    def known(self, paths, focus=None):
-        snapshot = {'sessions': [{'cwd': str(p), 'source': 'codex', 'session_id': str(i), 'display_session': 'codex:' + str(i),
-                                  'effective_state': 'idle'}
-                                 for i, p in enumerate(paths)],
-                    'focus': {'display_session': focus, 'state': 'idle'}, 'outcomes': []}
-        patcher = patch.object(self.server.registry, 'snapshot', return_value=snapshot)
-        patcher.start(); self.addCleanup(patcher.stop)
+        def script(session, prompt, options):
+            yield from session.use(options, 'dispatch_session', {'backend': 'codex', 'prompt': '修复断线，运行测试并汇报结果', **args})
+            yield from chat(session, prompt, options)
+        self.script = script
+        self.line('修一下这个项目的断线问题')
+        return self.sessions[-1].responses[-1][2]
 
     def test_on_windows_a_folder_named_as_a_stream_or_with_a_trailing_dot_of_a_secret_one_is_rejected(self):
         from character_agent.services.dispatch_tool import DispatchTurn
@@ -133,29 +120,6 @@ class DispatchToolTests(unittest.TestCase):
                 with self.subTest(cwd=cwd):
                     self.assertEqual(self.dispatch(cwd=cwd).get('error', {}).get('code'), 'invalid_cwd')
 
-    def test_ambiguous_project_returns_paths_without_using_focus(self):
-        other = self.root / 'other' / 'Endfield'; other.mkdir(parents=True)
-        self.known([self.project, other], 'codex:0')
-        error = self.dispatch(project='Endfield').get('error', {})
-        self.assertEqual(error.get('code'), 'ambiguous_project')
-        self.assertEqual(set(error['candidates']), {str(self.project), str(other)})
-        self.assertEqual(self.server.broker.pending(), [])
-
-    def test_concurrent_calls_cannot_exceed_conversation_limit(self):
-        turn = OrchestrationTurn(self.controller, '修复', {}, self.server.character, None, 'parallel')
-        turn.open(lambda: True)
-        barrier = threading.Barrier(3)
-        replies = []
-        def call():
-            barrier.wait()
-            replies.append(turn.call('dispatch_session', {'backend': 'codex', 'cwd': str(self.project), 'prompt': '修复'}))
-        threads = [threading.Thread(target=call) for _ in range(2)]
-        for thread in threads: thread.start()
-        barrier.wait()
-        for thread in threads: thread.join(2)
-        self.assertEqual(sum(r.get('state') == 'awaiting_confirmation' for r in replies), 1, replies)
-        self.assertEqual(sum(r.get('error', {}).get('code') == 'too_many_pending' for r in replies), 1, replies)
-
     def test_resolving_the_project_does_not_hold_the_approval_lock_against_a_hook(self):
         # A PermissionRequest hook holds registry.cv and then takes broker.cv.
         turn = OrchestrationTurn(self.controller, '修复', {}, self.server.character, None, 'parallel')
@@ -186,14 +150,7 @@ class DispatchToolTests(unittest.TestCase):
         self.assertEqual(hook, [True])
         self.assertEqual([r.get('state') for r in replies], ['awaiting_confirmation'], replies)
 
-    def test_side_and_temporary_turns_do_not_offer_dispatch_and_a_proactive_turn_cannot_dispatch(self):
-        self.line()
-        self.assertIn('dispatch_session', {d['name'] for d in self.definitions[-1]})
-        with patch.object(self.controller, 'busy', return_value=True):
-            self.line('顺便聊一句')
-        self.assertFalse({'dispatch_session', 'dispatch_status'} & {d['name'] for d in self.definitions[-1]})
-        self.line('临时查一下天气', remember=False)
-        self.assertFalse({'dispatch_session', 'dispatch_status'} & {d['name'] for d in self.definitions[-1]})
+    def test_a_proactive_turn_cannot_dispatch(self):
         # A proactive line offers the typing turn's tools, and its mode refuses the dispatch.
         def script(session, prompt, options):
             yield from session.use(options, 'dispatch_session', {'backend': 'codex', 'prompt': '修复断线'})

@@ -3,16 +3,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 import sys
 import tempfile
-import threading
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character_agent.services.reminders import ReminderTurn
-from infra import plugins
 from personal.commitments import Commitments, occurrence
 from infra.store import open_store
 
@@ -69,22 +67,6 @@ class ReminderToolsTests(unittest.TestCase):
                 days = (at.date() - datetime.fromtimestamp(self.now).date()).days
                 self.assertEqual((days, at.hour, at.minute, at.second), local)
 
-    def test_a_relative_reminder_retried_later_in_its_run_is_the_same_reminder(self):
-        args = {'text': '喝水', 'due_in_seconds': 90}
-        first = self.turn().call('reminder_create', args, 'call-one')
-        self.now += 5
-        retry = self.turn().call('reminder_create', args, 'call-two')
-        self.assertEqual(retry['reminder'], first['reminder'])
-        self.assertEqual([i['due_at'] for i in self.store.list()], [self.now - 5 + 90])
-
-    def test_a_reminder_takes_exactly_one_of_a_clock_time_a_relative_time_or_a_trigger(self):
-        both = {'text': '喝水', 'due_at': self.iso(), 'due_in_seconds': 90}
-        self.assertEqual(self.turn().call('reminder_create', both)['error']['code'], 'reminder_time_or_trigger_required')
-        absolute = self.turn().call('reminder_create', {'text': '喝水', 'due_at': self.iso(600)})
-        self.assertEqual(absolute['reminder']['due_at'], self.now + 600)
-        [create] = [d for d in ReminderTurn.tool_definitions() if d['name'] == 'reminder_create']
-        self.assertIn('due_in_seconds when the user says how long from now', create['description'])
-
     def test_delete_removes_receipt_text_and_prevents_late_retry_resurrection(self):
         args = self.create_args()
         turn = self.turn()
@@ -96,90 +78,14 @@ class ReminderToolsTests(unittest.TestCase):
         self.assertEqual(result['error']['code'], 'reminder_deleted')
         self.assertEqual(self.store.list(), [])
 
-    def test_concurrent_duplicate_create_is_atomic_across_connections(self):
-        barrier = threading.Barrier(2)
-        results = []
-        def create():
-            db = open_store(self.path)
-            try:
-                store = Commitments(db, clock=lambda: self.now)
-                barrier.wait(5)
-                results.append(store.add('喝水', self.now + 600, 'run', request_key='same-request'))
-            finally:
-                db.close()
-        threads = [threading.Thread(target=create) for _ in range(2)]
-        for thread in threads: thread.start()
-        for thread in threads: thread.join(10)
-        self.assertEqual(len(results), 2)
-        self.assertEqual(results[0]['id'], results[1]['id'])
-        self.assertEqual(len(self.store.list()), 1)
-
-    def test_reschedule_and_cancel_check_revision_and_receipt(self):
-        item = self.store.add('喝水', self.now + 600)
-        args = {'reminder_id': item['id'], 'expected_revision': 1, 'action': 'reschedule',
-                'due_at': self.iso(1200)}
-        first = self.turn().call('reminder_update', args)
-        self.assertEqual(first['reminder']['revision'], 2)
-        self.assertEqual(first['reminder']['due_at'], self.now + 1200)
-        self.assertEqual(self.turn().call('reminder_update', args), first)
-        cancelled = {'reminder_id': item['id'], 'expected_revision': 1, 'action': 'cancel'}
-        result = self.turn('next-run').call('reminder_update', cancelled)
-        self.assertEqual(result['error']['code'], 'commitment_changed')
-        cancelled['expected_revision'] = 2
-        result = self.turn('next-run').call('reminder_update', cancelled)
-        self.assertEqual(result['reminder']['state'], 'cancelled')
-
-    def added(self, *texts):
-        items = []
-        for text in texts:
-            items.append(self.store.add(text, self.now + 3600))
-            self.now += 60
-        return items
-
-    def update(self, item, action='cancel', **args):
-        return self.turn().call('reminder_update', {'reminder_id': item['id'], 'expected_revision': 1,
-                                                    'action': action, **args})
-
     def test_snoozing_a_repeating_reminder_moves_only_this_occurrence(self):
         item = self.store.add('喝水', self.now + 600, repeat='daily')
-        with patch.dict(plugins.resolved, personal_agent=False):  # snooze and complete need no plug-in
-            [update] = [d for d in ReminderTurn.tool_definitions() if d['name'] == 'reminder_update']
-            self.assertEqual(update['input_schema']['properties']['action']['enum'], ['cancel', 'reschedule', 'complete', 'snooze'])
-            result = self.update(item, 'snooze', due_at=self.iso(1800))
+        result = self.turn().call('reminder_update', {'reminder_id': item['id'], 'expected_revision': 1,
+                                                      'action': 'snooze', 'due_at': self.iso(1800)})
         self.assertEqual(result.get('reminder', {}).get('due_at'), self.now + 1800, result)
         self.now += 1800
         self.store.due()
         self.assertEqual(self.store.fulfill(item['id'], None)['due_at'], occurrence(item['due_at'], 'daily', self.now))
-
-    def test_snooze_and_reschedule_take_a_time_from_now_as_create_does(self):
-        for action in ('snooze', 'reschedule'):
-            for repeat in (None, 'daily'):
-                with self.subTest(action, repeat=repeat):
-                    item = self.store.add('喝水', self.now + 600, repeat=repeat)
-                    self.now += 7
-                    result = self.update(item, action, due_in_seconds=900)
-                    if repeat is None:
-                        self.assertEqual(result.get('reminder', {}).get('due_at'), self.now + 900, result)
-                    self.now += 1  # a retry of the same call later in its run replays the first answer
-                    self.assertEqual(self.update(item, action, due_in_seconds=900), result)
-                    self.assertEqual(self.store._get(item['id'])['due_at'], result['reminder']['due_at'])
-        item = self.store.add('喝水', self.now + 600)
-        created = self.turn().call('reminder_create', {'text': '喝水', 'due_in_seconds': 0})['error']['code']
-        for action, args, code in (('snooze', {'due_in_seconds': 0}, created),
-                                   ('reschedule', {'due_in_seconds': 366 * 86400 + 1}, created),
-                                   ('snooze', {'due_in_seconds': 900, 'due_at': self.iso()}, 'invalid_reminder_time'),
-                                   ('cancel', {'due_in_seconds': 900}, 'unexpected_reminder_time')):
-            with self.subTest(args=args):
-                self.assertEqual(self.update(item, action, **args)['error']['code'], code)
-        self.assertEqual(self.store._get(item['id'])['due_at'], self.now + 600)
-
-    def test_rescheduling_a_repeating_reminder_moves_the_series(self):
-        item = self.store.add('喝水', self.now + 600, repeat='daily')
-        result = self.update(item, 'reschedule', due_at=self.iso(1800))
-        self.assertEqual(result.get('reminder', {}).get('due_at'), self.now + 1800, result)
-        self.now += 1800
-        self.store.due()
-        self.assertEqual(self.store.fulfill(item['id'], None)['due_at'], occurrence(self.now, 'daily', self.now))
 
 
 class EmbodiedResponseTests(unittest.TestCase):

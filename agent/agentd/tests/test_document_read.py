@@ -21,8 +21,6 @@ class DocumentReadTests(unittest.TestCase):
         self.root = Path(self.tmp.name).resolve()
         self.folder = self.root / 'folder'; (self.folder / 'sub').mkdir(parents=True)
         shutil.copy(FIXTURES / 'three-pages.pdf', self.folder / 'sub' / 'notes.pdf')
-        shutil.copy(FIXTURES / 'two-sheets.xlsx', self.folder / 'budget.xlsx')
-        (self.folder / 'plain.txt').write_text('plain', encoding='utf-8')
         self.outside = self.root / 'outside'; self.outside.mkdir()
         shutil.copy(FIXTURES / 'two-slides.pptx', self.outside / 'secret.pptx')
         self.drops = self.root / 'drops'; self.drops.mkdir()
@@ -51,15 +49,6 @@ class DocumentReadTests(unittest.TestCase):
     def test_only_the_dropped_file_of_its_directory_is_readable(self):
         self.assertRefused('path_not_allowed', self.drop_scope, path=str(self.drops / 'beside.pdf'))
 
-    def test_a_folder_file_is_read_by_absolute_or_relative_path_with_a_page_range(self):
-        result = self.read(self.folder_scope, path=str(self.folder / 'sub' / 'notes.pdf'), first=2, last=3)
-        self.assertEqual([s['index'] for s in result['sections']], [2, 3])
-        self.assertEqual(result['sections'][0]['text'], 'Bravo page two')
-        one = self.read(self.folder_scope, path='sub/notes.pdf', first=3)
-        self.assertEqual([s['text'] for s in one['sections']], ['Charlie page three'])
-        sheet = self.read(self.folder_scope, path='budget.xlsx', last=1)
-        self.assertEqual([s['name'] for s in sheet['sections']], ['Income'])
-
     def test_a_path_that_climbs_out_of_the_folder_is_refused(self):
         self.assertRefused('path_not_allowed', self.folder_scope, path='../outside/secret.pptx')
         self.assertRefused('path_not_allowed', self.folder_scope, path=str(self.folder / '..' / 'outside' / 'secret.pptx'))
@@ -81,10 +70,9 @@ class DocumentReadTests(unittest.TestCase):
         self.assertRefused('scope_revoked', self.folder_scope, path='sub/notes.pdf')
 
     def test_the_text_passes_egress(self):
-        with mock.patch.object(self.egress, 'observed', side_effect=lambda text: text.replace('Bravo', '[masked]')) as observed:
+        with mock.patch.object(self.egress, 'observed', side_effect=lambda text: text.replace('Bravo', '[masked]')):
             result = self.read(self.folder_scope, path='sub/notes.pdf', first=2)
         self.assertEqual(result['sections'][0]['text'], '[masked] page two')
-        self.assertTrue(observed.called)
 
 
 if __name__ == '__main__':

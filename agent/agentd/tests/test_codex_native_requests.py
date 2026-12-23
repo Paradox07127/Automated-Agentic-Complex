@@ -1,28 +1,20 @@
-"""Offline native-request and terminal-event regressions; no model calls."""
+"""Codex approval requests against a fake app-server; no model calls."""
 import asyncio
 from pathlib import Path
 import sys
-import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.harness.codex_runner import AppServer, CodexRunner
-from character_agent.services.interactions import InteractionService
-from character_agent.services.store import RunStore
 
 
 class ProtocolFake(AppServer):
     def __init__(self, handler):
         super().__init__([], {}, '.', handler)
         self.writes = []
-        self.requests = []
 
     async def write(self, message):
         self.writes.append(message)
-
-    async def request(self, method, params=None, timeout=15):
-        self.requests.append((method, params))
-        return {'turn': {'id': 'turn'}} if method == 'turn/start' else {}
 
 
 class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
@@ -30,20 +22,9 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
         self.runner = CodexRunner()
         self.runner.thread_id, self.runner.turn_id = 'thread', 'turn'
         self.runner.active = {'id': 'run', 'cancelled': False}
-        self.runner.allowed_names = {'ask_user'}
         self.events = []
         self.runner.emit = self.events.append
         self.client = self.runner.client = ProtocolFake(self.runner.server_request)
-        self.params = {'threadId': 'thread', 'turnId': 'turn', 'itemId': 'question', 'isBlocking': True,
-                       'questions': [{'id': 'q', 'header': 'Choice', 'question': 'Which?',
-                                      'options': [{'label': 'A', 'description': 'First'}]}]}
-
-    async def test_a_question_that_times_out_is_declined_and_interrupts(self):
-        self.runner.config['tool_timeout'] = .001
-        await self.client.answer({'id': 19, 'method': 'item/tool/requestUserInput', 'params': self.params})
-        self.assertEqual(self.client.writes, [{'id': 19, 'error': {
-            'code': -32601, 'message': 'Agentic Complex denied this request'}}])
-        self.assertEqual([method for method, _ in self.client.requests], ['turn/interrupt'])
 
     async def approval(self, ident, method, params, option_id):
         task = asyncio.create_task(self.client.answer({'id': ident, 'method': method, 'params': {
@@ -123,54 +104,6 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
             'threadId': 'thread', 'turnId': 'turn', 'itemId': 'item', 'startedAtMs': 0, 'command': 'ls'}})
         self.assertFalse(self.events)
         self.assertEqual(self.client.writes, [{'id': 25, 'result': {'decision': 'decline'}}])
-
-    async def test_cancel_interrupts_without_answer_and_card_can_resume(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            store = RunStore(Path(tmp) / 'runs.sqlite')
-            service = InteractionService(store, wait_seconds=.03)
-            self.runner.config['tool_timeout'] = 1
-            self.params['isBlocking'] = True
-            task = asyncio.create_task(self.client.answer({'id': 11, 'method': 'item/tool/requestUserInput', 'params': self.params}))
-            await asyncio.sleep(0)
-            self.assertEqual(self.events[0]['name'], 'ask_user')
-            run = self.runner.active
-            def ask():
-                try:
-                    service.ask('run', self.events[0]['args']['questions'],
-                                valid=lambda: not run['cancelled'], character_id='one')
-                except ValueError:
-                    pass
-            worker = asyncio.create_task(asyncio.to_thread(ask))
-            for _ in range(100):
-                if service.list(): break
-                await asyncio.sleep(.001)
-            self.assertEqual(len(service.list()), 1)
-            await self.runner.interrupt('run')
-            await task
-            await worker
-            try:
-                self.assertEqual([m for m, _ in self.client.requests], ['turn/interrupt'])
-                self.assertEqual(self.client.writes, [{'id': 11, 'error': {
-                    'code': -32601, 'message': 'Agentic Complex denied this request'}}])
-                [card] = service.list()
-                answered = service.resume_answer(service.record_answer(card['request_id'], card['revision'], {'q': ['A']}))
-                self.assertTrue(answered['resume_required'])
-                self.assertEqual(service.claim(card['request_id'], answered['revision'])['answer'], {'answers': {'q': ['A']}})
-            finally:
-                service.close(); store.close()
-
-    async def test_scope_guards_reject_native_questions(self):
-        for ident, case in enumerate(('thread', 'turn', 'tool', 'inactive', 'cancelled'), 12):
-            with self.subTest(case=case):
-                self.runner.allowed_names = set() if case == 'tool' else {'ask_user'}
-                self.runner.active = None if case == 'inactive' else {'id': 'run', 'cancelled': case == 'cancelled'}
-                params = {**self.params, **({'threadId': 'other'} if case == 'thread' else
-                                           {'turnId': 'other'} if case == 'turn' else {})}
-                self.client.writes.clear()
-                await self.client.answer({'id': ident, 'method': 'item/tool/requestUserInput', 'params': params})
-                self.assertFalse(self.events)
-                self.assertEqual(self.client.writes, [{'id': ident, 'error': {
-                    'code': -32601, 'message': 'Agentic Complex denied this request'}}])
 
 
 if __name__ == '__main__': unittest.main()

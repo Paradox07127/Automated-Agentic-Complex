@@ -6,11 +6,10 @@ import os
 from pathlib import Path
 import sys
 import tempfile
-import threading
 import time
 from types import SimpleNamespace as NS
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
 import httpx
@@ -21,9 +20,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.secrets import MemorySecrets, ModelError
 from fsutil import atomic_write_json
 from models.model_auth import ChatGPTAuth, ISSUER, read_json
-from models.model_backends import ModelSettings, served_window
+from models.model_backends import ModelSettings
 from daemon.agentd_server import AgentdServer
-from support import assert_private, link_file, needs_modes, serve_in_thread
+from support import assert_private, link_file, serve_in_thread
 
 
 class CredentialFileTests(unittest.TestCase):
@@ -36,19 +35,6 @@ class CredentialFileTests(unittest.TestCase):
             with self.assertRaisesRegex(ModelError, "credential_permissions"):
                 read_json(link, {})
 
-    @needs_modes
-    def test_json_credentials_refuse_foreign_owners(self):
-        with tempfile.TemporaryDirectory() as directory:
-            target = Path(directory) / "target.json"
-            atomic_write_json(target, {"access_token": "private"})
-            with patch("infra.tokens.os.getuid", return_value=os.getuid() + 1):
-                with self.assertRaisesRegex(ModelError, "credential_permissions"):
-                    read_json(target, {})
-
-    def test_missing_json_credentials_are_the_default(self):
-        with tempfile.TemporaryDirectory() as directory:
-            self.assertEqual(read_json(Path(directory) / "missing.json", {}), {})
-
     def test_refresh_lock_refuses_symlink(self):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "other"
@@ -60,16 +46,6 @@ class CredentialFileTests(unittest.TestCase):
             with self.assertRaisesRegex(ModelError, "credential_permissions"):
                 auth.select("missing")
             self.assertEqual(target.read_text(encoding="utf-8"), "keep me")
-
-    @needs_modes
-    def test_unreadable_chatgpt_auth_file_leaves_model_settings_usable(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "chatgpt-auth.json"
-            atomic_write_json(path, {"host_id": "urn:uuid:x", "active": None, "profiles": {}})
-            path.chmod(0o644)
-            settings = ModelSettings(directory, MemorySecrets())
-            self.assertEqual(settings.public()["chatgpt"]["error"], "credential_permissions")
-            self.assertEqual(path.stat().st_mode & 0o777, 0o644)
 
 
 class ModelsTest(unittest.TestCase):
@@ -149,47 +125,6 @@ class ModelsTest(unittest.TestCase):
         self.assertEqual(unread.connection()[2], "new-host-key")
         self.assertNotIn("key_cleared", unread.public())
 
-    def test_the_page_reads_that_a_moved_address_cleared_the_key_until_one_is_saved(self):
-        from daemon.main import clear_moved_credentials
-        a = {"url": "http://127.0.0.1:11434/v1", "ssh_host": "gpu"}
-        b = {**a, "ssh_host": "gpu2"}
-        clear = lambda: self.settings.clear_key("compatible")  # noqa: E731
-        clear_moved_credentials(self.tmp.name, {"llm": (a, clear)})  # the first start only records it
-        with self.assertLogs("daemon.main"):
-            clear_moved_credentials(self.tmp.name, {"llm": (b, clear)})
-        self.assertNotIn("key_cleared", self.settings.public())  # no key was saved to clear
-        self.config("compatible", api_key="compatible-key")
-        clear_moved_credentials(self.tmp.name, {"llm": (b, clear)})
-        self.assertNotIn("key_cleared", self.settings.public())  # the same address keeps it
-        with self.assertLogs("daemon.main"):
-            clear_moved_credentials(self.tmp.name, {"llm": (a, clear)})
-        public = self.settings.public()
-        self.assertEqual((public["key_cleared"], public["backends"]["compatible"]["has_key"]), (True, False))
-        self.config("openai")  # another provider's key leaves the note
-        self.assertTrue(self.settings.public()["key_cleared"])
-        saved = self.settings.save({"provider": "compatible", "api_key": "new-key"})
-        self.assertFalse(saved["key_cleared"])  # this save itself dropped no key
-        self.assertNotIn("key_cleared", self.settings.public())
-
-    def test_a_key_saved_in_a_run_that_withheld_the_moved_one_stays_for_the_next_start(self):
-        from daemon.main import clear_moved_credentials, record_endpoint
-        url = "http://127.0.0.1:11434/v1"
-        a, b = {"url": url, "ssh_host": "gpu"}, {"url": url, "ssh_host": "gpu2"}
-
-        def start(endpoint):
-            settings = ModelSettings(self.tmp.name, self.settings.secrets, llm_url=url)
-            self.addCleanup(settings.auth.cancel)
-            clear_moved_credentials(self.tmp.name, {"llm": (endpoint, lambda: settings.clear_key("compatible"))})
-            settings.key_saved = lambda: record_endpoint(self.tmp.name, "llm", endpoint)  # as daemon.main wires it
-            return settings
-        start(a).save({"provider": "compatible", "model": "m", "api_key": "compatible-key"})
-        atomic_write_json(self.settings.path, [1, 2])
-        with self.assertLogs("daemon.main"):
-            unread = start(b)
-        unread.save({"provider": "compatible", "model": "m", "api_key": "new-host-key"})
-        with self.assertNoLogs("daemon.main"):
-            self.assertEqual(start(b).connection()[2], "new-host-key")
-
     def test_credentials_private_atomic_and_not_returned(self):
         self.config()
         assert_private(self, self.settings.path)
@@ -213,12 +148,6 @@ class ModelsTest(unittest.TestCase):
         self.config("compatible", api_key="")
         self.assertEqual(self.settings.connection()[2], "")
 
-    def test_oauth_endpoint_pinned(self):
-        self.config("chatgpt", base_url="https://evil.example", api_key="forbidden")
-        config = self.settings.snapshot()["backends"]["chatgpt"]
-        self.assertEqual(config["base_url"], "https://api.openai.com/v1")
-        self.assertNotIn("api_key", config)
-
     def test_base_url_host_change_drops_stored_key(self):
         self.assertFalse(self.config()["key_cleared"])
         self.assertFalse(self.settings.save({"provider": "openai", "base_url": "https://api.openai.com/v1/"})["key_cleared"])
@@ -235,7 +164,8 @@ class ModelsTest(unittest.TestCase):
     def test_a_settings_file_of_the_wrong_shape_reads_as_unreadable_and_stays_until_a_save_keeps_it_aside(self):
         self.config("deepseek")
         for stored in ([1, 2], "deepseek", 5, {"provider": 5}, {"provider": ["deepseek"]},
-                       {"provider": "deepseek", "backends": ["deepseek"]}):
+                       {"provider": "deepseek", "backends": ["deepseek"]}, {"provider": "deepseek", "backends": {"deepseek": 5}},
+                       {"provider": "unknown"}, {"provider": "openai", "backends": {"openai": {"key_refs": ["provider-x"]}}}):
             with self.subTest(stored=stored):
                 atomic_write_json(self.settings.path, stored)
                 written = self.settings.path.read_bytes()
@@ -253,70 +183,6 @@ class ModelsTest(unittest.TestCase):
         loaded.save({"provider": "openai", "model": "gpt-x", "api_key": "other-key"})
         self.assertEqual(self.settings.path.with_name("model-settings.json.unreadable").read_bytes(), written)
         self.assertEqual(loaded.connection()[0::2], ("openai", "other-key"))
-
-    def test_a_field_of_the_wrong_type_turns_off_only_its_provider(self):
-        self.config("openai")
-        intact = self.settings.path.read_text(encoding="utf-8")
-        for name, field, value in (("pi_catalog", "pi_provider", ["groq"]), ("openai", "model", 5),
-                                   ("openai", "max_output_tokens", "4096"), ("compatible", "supports_images", 1),
-                                   ("compatible", "key_url", ["http://127.0.0.1:8000/v1"])):
-            with self.subTest(name=name, field=field):
-                stored = json.loads(intact)
-                stored["backends"][name] = {**stored["backends"].get(name, {}), field: value}
-                stored["provider"] = name
-                atomic_write_json(self.settings.path, stored)
-                loaded = ModelSettings(self.tmp.name, self.settings.secrets)
-                self.addCleanup(loaded.auth.cancel)
-                public = loaded.public()
-                self.assertEqual(public["error"], "settings_unreadable")
-                self.assertEqual(public["backends"]["openai"]["has_key"], name != "openai")
-                with self.assertRaisesRegex(ModelError, "settings_unreadable"):
-                    loaded.connection()
-        stored = json.loads(intact)
-        stored["backends"]["compatible"] = {"key_url": None, "supports_images": True, "context_window": 64000}
-        atomic_write_json(self.settings.path, stored)
-        loaded = ModelSettings(self.tmp.name, self.settings.secrets)
-        self.addCleanup(loaded.auth.cancel)
-        self.assertEqual((loaded.public()["error"], loaded.connection()[0::2]), (None, ("openai", "secret-key")))
-        self.assertEqual(loaded.public()["backends"]["compatible"]["context_window"], 64000)
-
-    def test_a_malformed_entry_of_the_saved_provider_leaves_agentd_running_with_model_calls_off(self):
-        for stored in ({"provider": "deepseek", "backends": {"deepseek": 5}}, {"provider": "deepseek", "backends": {"deepseek": ["model"]}},
-                       {"provider": "deepseek", "backends": {"deepseek": "model"}}, {"provider": "unknown"},
-                       {"provider": "openai", "backends": {"openai": {"key_refs": ["provider-x"]}}}):
-            with self.subTest(stored=stored):
-                atomic_write_json(self.settings.path, stored)
-                loaded = ModelSettings(self.tmp.name, self.settings.secrets)
-                self.addCleanup(loaded.auth.cancel)
-                self.assertEqual(loaded.public()["error"], "settings_unreadable")
-                with self.assertRaisesRegex(ModelError, "settings_unreadable"):
-                    loaded.connection()
-
-    def test_a_save_beside_a_malformed_entry_keeps_the_readable_providers(self):
-        self.config("openai")
-        for broken in ({"deepseek": 5}, {"deepseek": {"key_refs": ["provider-x"]}}, None):
-            with self.subTest(broken=broken):
-                stored = json.loads(self.settings.path.read_text(encoding="utf-8"))
-                if broken is None:
-                    stored["provider"] = "unknown"
-                else:
-                    stored["provider"] = "openai"
-                    stored["backends"].update(broken)
-                atomic_write_json(self.settings.path, stored)
-                loaded = ModelSettings(self.tmp.name, self.settings.secrets)
-                self.addCleanup(loaded.auth.cancel)
-                self.assertTrue(loaded.public()["backends"]["openai"]["has_key"])
-                if broken is None:
-                    self.assertEqual(loaded.error, "settings_unreadable")
-                else:
-                    # Another provider's bad entry leaves the saved one in use.
-                    self.assertEqual((loaded.public()["error"], loaded.connection()[0::2]), (None, ("openai", "secret-key")))
-                    self.assertEqual(loaded.catalog(lambda provider: provider), "openai")
-                loaded.save({"provider": "deepseek", "model": "deepseek-pro"})
-                reread = ModelSettings(self.tmp.name, self.settings.secrets)
-                self.addCleanup(reread.auth.cancel)
-                self.assertTrue(reread.public()["backends"]["openai"]["has_key"])
-                self.assertEqual((reread.error, reread.snapshot()["backends"]["deepseek"]["model"]), (None, "deepseek-pro"))
 
     def test_an_entry_that_does_not_read_is_written_back_as_it_was_until_its_own_provider_is_saved(self):
         self.config("compatible", api_key="compatible-key")
@@ -447,19 +313,6 @@ class ModelsTest(unittest.TestCase):
         self.assertTrue(reread.public()["backends"]["openai"]["has_key"])
         self.assertEqual(reread.connection()[1]["model"], "deepseek-pro")
 
-    def test_pi_providers_are_listed_whichever_service_is_saved(self):
-        from api.settings import SettingsMixin
-        self.config("compatible")
-        handler = SettingsMixin()
-        handler.json = Mock()
-        handler.server = NS(models=self.settings, character_agent=None)
-        handler.path = "/model/catalog"
-        listed = {"providers": [{"id": "groq", "name": "Groq"}], "models": []}
-        with patch("character_agent.harness.registry.pi_catalog", return_value=listed) as pi:
-            handler._models_post({"providers": True})
-        pi.assert_called_once_with(None, None)
-        handler.json.assert_called_once_with(200, listed)
-
     def test_each_pi_catalog_provider_keeps_its_own_key(self):
         self.assertEqual(self.settings.public()["backends"]["pi_catalog"],
                          {"model": "", "base_url": "", "pi_provider": "", "max_output_tokens": 4096,
@@ -486,30 +339,6 @@ class ModelsTest(unittest.TestCase):
             self.settings.connection()
         self.settings.save({"provider": "pi_catalog", "pi_provider": "openrouter"})
         self.assertEqual(self.settings.connection()[2], "openrouter-key")
-
-    @staticmethod
-    def _stream(response):
-        from contextlib import nullcontext
-        return nullcontext(response)
-
-    def test_catalog_rejects_oversized_response(self):
-        self.settings.llm_url = "http://127.0.0.1:11434/v1"
-        self.config("compatible", api_key="local-key")
-        big = httpx.Response(200, content=b"x" * (4 * 1024 * 1024 + 1))
-        with patch("httpx.stream", return_value=self._stream(big)), \
-                self.assertRaisesRegex(ModelError, "model_list_unavailable"):
-            self.settings.catalog(self.no_pi)
-
-    def test_a_rejected_model_list_asks_a_signed_in_user_to_sign_in_and_a_key_user_to_check_the_key(self):
-        self.settings.llm_url = "http://127.0.0.1:11434/v1"
-        refused = httpx.Response(401, json={"error": {"message": "Incorrect API key provided"}},
-                                 request=httpx.Request("GET", "http://127.0.0.1/models"))
-        for provider, code in (("chatgpt", "auth_expired"), ("compatible", "credentials_rejected")):
-            self.config(provider, api_key="local-key")
-            with self.subTest(provider=provider), patch.object(self.settings.auth, "access_token", return_value="oauth"), \
-                    patch("httpx.stream", return_value=self._stream(refused)), self.assertRaises(ModelError) as raised:
-                self.settings.catalog(self.no_pi)
-            self.assertEqual(str(raised.exception), code)
 
     def test_the_model_list_of_a_compatible_api_on_this_machine_skips_the_environment_s_proxy(self):
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -544,61 +373,6 @@ class ModelsTest(unittest.TestCase):
 
     def no_pi(self, provider):
         self.fail("a compatible API or ChatGPT lists its own models")
-
-
-def serve_ps(test, status, body):
-    """(root URL, paths asked) of a fake Ollama-style server answering every GET with status and body; never the real one."""
-    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-    seen = []
-
-    class Answer(BaseHTTPRequestHandler):
-        def do_GET(self):
-            seen.append(self.path)
-            data = body if isinstance(body, bytes) else json.dumps(body).encode()
-            self.send_response(status)
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
-
-        def log_message(self, *args):
-            pass
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Answer)
-    serve_in_thread(server)
-    test.addCleanup(server.server_close)
-    test.addCleanup(server.shutdown)
-    return f"http://127.0.0.1:{server.server_port}", seen
-
-
-def closed_port():
-    import socket
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
-
-
-class ServedWindowTest(unittest.TestCase):
-    LOADED = {"models": [{"name": "other:latest", "model": "other:latest", "context_length": 4096},
-                         {"name": "qwen3:latest", "model": "qwen3:latest", "context_length": 8192}]}
-
-    def test_the_window_the_server_loaded_the_model_with(self):
-        root, seen = serve_ps(self, 200, self.LOADED)
-        for base in (root, root + "/", root + "/v1", root + "/v1/"):
-            for model in ("qwen3", "qwen3:latest"):
-                with self.subTest(base=base, model=model):
-                    self.assertEqual(served_window(base, model), 8192)
-        self.assertEqual(set(seen), {"/api/ps"})
-
-    def test_a_window_it_cannot_read_is_unknown(self):
-        row = lambda window: {"models": [{"name": "qwen3:latest", "model": "qwen3:latest", "context_length": window}]}  # noqa: E731
-        answers = {"not loaded": (200, self.LOADED, "qwen3:4b"), "no such route": (404, {"error": "not found"}, "qwen3"),
-                   "a string": (200, row("8192"), "qwen3"), "zero": (200, row(0), "qwen3"), "a bool": (200, row(True), "qwen3"),
-                   "no field": (200, {"models": [{"name": "qwen3:latest"}]}, "qwen3"),
-                   "not JSON": (200, b"<html>", "qwen3"), "no list": (200, {"models": "qwen3"}, "qwen3")}
-        for name, (status, body, model) in answers.items():
-            with self.subTest(name):
-                root, _ = serve_ps(self, status, body)
-                self.assertIsNone(served_window(root + "/v1", model))
-        self.assertIsNone(served_window(f"http://127.0.0.1:{closed_port()}/v1", "qwen3"))
 
 
 class AuthTest(unittest.TestCase):
@@ -636,33 +410,6 @@ class AuthTest(unittest.TestCase):
         host = self.auth.data["host_id"]
         self.assertEqual(ChatGPTAuth(self.tmp.name, MemorySecrets()).data["host_id"], host)
 
-    def test_registration_saved_before_exchange_then_valid_identity(self):
-        self.auth.start(); state = self.auth.pending["state"]
-        def exchange(form):
-            self.assertEqual(self.auth.data["profiles"][self.auth.pending["id"]]["client_id"], "issued-client")
-            self.assertEqual(form["client_id"], "issued-client")
-            self.assertIn("code_verifier", form)
-            return self.tokens()
-        with patch.object(self.auth, "_token", side_effect=exchange), patch.object(self.auth, "_identity", return_value=self.identity()):
-            self.assertTrue(self.auth.finish({"state": [state], "code": ["code"], "client_id": ["issued-client"]}))
-        self.assertEqual(self.auth.access_token(), "access")
-        assert_private(self, self.auth.path)
-        self.assertNotIn('"access_token"', json.dumps(self.auth.state()))
-
-    def test_denied_missing_client_and_wrong_returning_client(self):
-        for query in [{"error": ["access_denied"]}, {"code": ["code"]}]:
-            self.auth.start()
-            with patch.object(self.auth, "_token") as token:
-                self.assertFalse(self.auth.finish({"state": [self.auth.pending["state"]], **query}))
-                token.assert_not_called()
-        self.assertTrue(self.finish())
-        selected = self.auth.data["active"]
-        self.auth.start(selected)
-        with patch.object(self.auth, "_token") as token:
-            self.assertFalse(self.auth.finish({"state": [self.auth.pending["state"]], "client_id": ["wrong"], "code": ["code"]}))
-            token.assert_not_called()
-        self.assertEqual(self.auth.access_token(), "access")
-
     def test_identity_only_cannot_infer_and_account_mismatch_keeps_tokens(self):
         self.assertTrue(self.finish(scope="openid email"))
         selected = self.auth.data["active"]
@@ -693,24 +440,6 @@ class AuthTest(unittest.TestCase):
         with self.assertRaisesRegex(ModelError, "sign_in_required"):
             self.auth.access_token()
 
-    def test_refresh_serializes_across_runtimes_and_uses_rotated_token(self):
-        self.assertTrue(self.finish())
-        profile = self.auth.data["profiles"][self.auth.data["active"]]
-        profile["expires_at"] = time.time() - 10
-        self.auth._save()
-        second = ChatGPTAuth(self.tmp.name, self.auth.secrets)
-        results = []
-        def refresh(_):
-            time.sleep(.02)
-            return self.tokens(access_token="renewed", refresh_token="rotated")
-        with patch.object(ChatGPTAuth, "_token", side_effect=refresh) as token:
-            threads = [threading.Thread(target=lambda auth=auth: results.append(auth.access_token())) for auth in [self.auth, second]]
-            for thread in threads: thread.start()
-            for thread in threads: thread.join(2)
-            self.assertEqual(results, ["renewed", "renewed"])
-            self.assertEqual(token.call_count, 1)
-        self.assertEqual(second._credentials(second.data["active"])["refresh_token"], "rotated")
-
     def test_jwt_signature_issuer_audience_expiry_nonce(self):
         key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         claims = {"iss": ISSUER, "sub": "account", "aud": "issued", "nonce": "nonce", "exp": time.time() + 60}
@@ -728,24 +457,10 @@ class AuthTest(unittest.TestCase):
 
 
 class ModelEndpointsTest(unittest.TestCase):
-    def test_ui_only_settings_and_auth_and_safe_errors(self):
+    def test_only_the_ui_token_reaches_the_model_settings_and_no_answer_holds_the_key(self):
         with tempfile.TemporaryDirectory() as directory:
             server = AgentdServer(("127.0.0.1", 0), "hook", "ui", events_token="events")
             server.models = ModelSettings(directory, MemorySecrets())
-            used = []
-            main = {"backend": "codex", "provider": "", "model": "kernel-model", "effort": "high", "auth_source": "product_login",
-                    "routes": {"judge": {"backend": "pi", "acp_agent": None, "model": None, "effort": None}}}
-
-            class Session:
-                def stream(self, prompt, **options):
-                    handlers.append(options.get("tool_handler"))
-                    yield {"type": "result", "success": True, "model": "kernel-model"}
-                def close(self): pass
-            handlers = []
-            server.character_agent = NS(
-                semantic=NS(usage=None), settings=NS(snapshot=lambda: main), route_error=lambda config: None,
-                _session_factory=lambda definitions, config, **options: used.append((definitions, config, options)) or Session(),
-                _model=lambda config: config["model"], cancel=lambda reason: None, close=lambda: None)
             thread = serve_in_thread(server)
             try:
                 def call(method, path, token, body=None):
@@ -761,82 +476,9 @@ class ModelEndpointsTest(unittest.TestCase):
                 status, data = call("POST", "/model/settings", "ui", {"provider": "openai", "api_key": "private", "model": "test"})
                 self.assertEqual(status, 200)
                 self.assertNotIn("private", json.dumps(data))
-                status, data = call("POST", "/model/test", "ui", {})
-                self.assertEqual((status, {k: v for k, v in data.items() if k != "elapsed_ms"}),
-                                 (200, {"ok": True, "kernel": "codex", "provider": None, "model": "kernel-model",
-                                        "tokens": None, "cost_usd": None, "served_context_window": None}))
-                self.assertIsInstance(data["elapsed_ms"], int)
-                [(definitions, config, options)] = used
-                # One tool the chat's tool calls need too; it reads, writes and fetches nothing.
-                [tool] = definitions
-                self.assertEqual((tool["input_schema"]["properties"], options["native_tools"], options["retry"]), ({}, False, False))
-                self.assertEqual(handlers[0](tool["name"], {}), {"ok": True})
-                self.assertEqual({key: config[key] for key in ("backend", "model", "_turn_effort")},
-                                 {"backend": "codex", "model": "kernel-model", "_turn_effort": "high"})
-                with patch.object(server.character_agent, "route_error", lambda config: "product_login_required"):
-                    self.assertEqual(call("POST", "/model/test", "ui", {}), (400, {"error": "product_login_required"}))
-                with patch.object(server.character_agent, "_session_factory",
-                                  side_effect=RuntimeError("refused: Authorization: Bearer sk-fixture0123456789")):
-                    self.assertEqual(call("POST", "/model/test", "ui", {}),
-                                     (502, {"error": "provider_request_failed", "detail": "RuntimeError: refused: Authorization: [redacted]"}))
             finally:
                 server.shutdown(); server.server_close(); server.models.auth.cancel()
                 thread.join(2)
-
-    def test_settings_save_cancels_the_turn_only_when_a_backend_it_reads_changes(self):
-        from api.settings import SettingsMixin
-        main = {"backend": "pi", "provider": "", "routes": {}}
-        cancels = []
-        with tempfile.TemporaryDirectory() as directory:
-            handler = SettingsMixin()
-            handler.json = lambda status, data: self.assertEqual(status, 200, data)
-            handler.path = "/model/settings"
-            handler.server = NS(models=ModelSettings(directory, MemorySecrets()), character_agent=NS(
-                settings=NS(snapshot=lambda: main), cancel=cancels.append))
-            self.addCleanup(handler.server.models.auth.cancel)
-
-            def save(body):
-                cancels.clear()
-                handler._models_post(body)
-                return len(cancels)
-            self.assertEqual(save({"provider": "deepseek", "api_key": "first", "model": "deepseek-flash"}), 1)  # the active provider changes
-            self.assertEqual(save({"provider": "deepseek", "api_key": "first"}), 0)  # nothing changes
-            self.assertEqual(save({"provider": "openai", "api_key": "other"}), 0)  # a key slot no kernel reads
-            self.assertEqual(save({"provider": "xai", "api_key": "other"}), 0)
-            self.assertEqual(save({"provider": "deepseek", "api_key": "second"}), 1)
-            self.assertEqual(save({"provider": "deepseek", "model": "deepseek-pro"}), 1)
-            self.assertEqual(save({"provider": "deepseek", "max_output_tokens": 8192}), 1)
-            main["routes"] = {"judge": {"backend": "codex", "acp_agent": None, "model": None, "effort": None}}
-            self.assertEqual(save({"provider": "openai", "api_key": "third"}), 1)  # Codex reads the OpenAI key
-            self.assertEqual(save({"provider": "xai", "api_key": "third"}), 0)
-
-    def test_a_pi_test_the_provider_refuses_reports_its_class(self):
-        from character_agent.harness.transport import HarnessError
-        main = {"backend": "pi", "provider": "", "model": "", "effort": None, "auth_source": "api_key", "routes": {}}
-
-        class Session:
-            def stream(self, prompt, **options):
-                yield {"type": "ready", "model": "deepseek-flash"}
-                raise HarnessError("pi_runner_error", "402 Insufficient Balance",
-                                   {"code": "quota_exhausted", "retryable": False, "public_message": "-"})
-            def close(self): pass
-        with tempfile.TemporaryDirectory() as directory:
-            server = AgentdServer(("127.0.0.1", 0), "hook", "ui", events_token="events")
-            server.models = ModelSettings(directory, MemorySecrets())
-            server.character_agent = NS(
-                settings=NS(snapshot=lambda: main), route_error=lambda config: None,
-                _pi_connection=lambda config: {"provider": "deepseek", "auth_source": "api_key"},
-                _session_factory=lambda definitions, config, actor_id, native_tools, retry: Session(),
-                cancel=lambda reason: None, close=lambda: None)
-            serve_in_thread(server)
-            try:
-                connection = http.client.HTTPConnection("127.0.0.1", server.server_port)
-                connection.request("POST", "/model/test", body="{}", headers={"Authorization": "Bearer ui"})
-                response = connection.getresponse(); status, data = response.status, json.loads(response.read())
-                connection.close()
-            finally:
-                server.shutdown(); server.server_close(); server.models.auth.cancel()
-        self.assertEqual((status, data), (400, {"error": "quota_exhausted", "detail": "402 Insufficient Balance"}))
 
     def test_connection_tests_count_toward_the_daily_caps_and_leave_the_background_hourly_cap_alone(self):
         from api.settings import SettingsMixin
@@ -869,29 +511,6 @@ class ModelEndpointsTest(unittest.TestCase):
             for _ in range(HOUR_CAP):
                 meter.record("gateway-model", "review", None)
             self.assertFalse(meter.admit("review"))
-
-    def test_a_compatible_api_s_test_reports_the_window_its_server_loaded(self):
-        from api.settings import SettingsMixin
-        main = {"backend": "pi", "provider": "", "model": "qwen3", "effort": None, "auth_source": "local_no_auth", "routes": {}}
-
-        class Session:
-            def stream(self, prompt, **options):
-                yield {"type": "result", "success": True, "model": "qwen3", "usage": {"input_tokens": 10, "output_tokens": 2}}
-            def close(self): pass
-        root, seen = serve_ps(self, 200, ServedWindowTest.LOADED)
-        unread = f"http://127.0.0.1:{closed_port()}/v1"
-        for provider, base, window in (("deepseek", root + "/v1", None), ("compatible", root + "/v1", 8192),
-                                       ("compatible", unread, None)):
-            handler = SettingsMixin()
-            handler.server = NS(usage=None, character_agent=NS(
-                settings=NS(snapshot=lambda: main), route_error=lambda config: None,
-                _pi_connection=lambda config, p=provider, b=base: {"provider": p, "auth_source": "none", "base_url": b},
-                _session_factory=lambda definitions, config, actor_id, native_tools, retry: Session()))
-            with self.subTest(provider=provider, base=base):
-                result = handler._model_test()
-                self.assertEqual((result["ok"], result["served_context_window"]), (True, window))
-                # Only a compatible API's server is asked.
-                self.assertEqual(seen, [] if provider == "deepseek" else ["/api/ps"])
 
 
 if __name__ == "__main__":

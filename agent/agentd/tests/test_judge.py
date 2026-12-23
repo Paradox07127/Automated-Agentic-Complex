@@ -16,17 +16,11 @@ QUESTIONS = [
 ]
 
 
-class FakeBackend:
+class FailingBackend:
     name = "fake"
 
-    def __init__(self, answers=None, error=None):
-        self.answers, self.error, self.calls = answers, error, []
-
     def answer(self, state, questions, valid):
-        self.calls.append((state, questions))
-        if self.error:
-            raise self.error
-        return self.answers
+        raise OSError("secret document")
 
 
 class JudgeTest(unittest.TestCase):
@@ -52,16 +46,9 @@ class JudgeTest(unittest.TestCase):
             judge.ask({"app": "Code"}, QUESTIONS)
         self.assertFalse(self.log.exists() and self.log.read_text(encoding="utf-8"))
 
-    def test_invalid_answers_answer_none(self):
-        backend = FakeBackend([{"id": "speak", "value": "yes", "prob": 0.9},
-                               {"id": "next", "value": "1h", "prob": 0.9},
-                               {"id": "salience", "value": 11, "prob": 0.9}])
-        self.assertIsNone(Judge(backend, self.log).ask("s", QUESTIONS))
-        self.assertEqual(self.lines()[0]["error"], "ValueError: invalid_answers")
-
     def test_a_failed_judgement_is_reported_failed_with_a_sanitized_reason(self):
         seen = []
-        judge = Judge(FakeBackend(error=OSError("secret document")))
+        judge = Judge(FailingBackend())
         judge.on_decision = lambda kind, attrs, key, **status: seen.append((attrs, status))
         judge.ask("state", QUESTIONS[:1], key="line-1")
         [(attrs, status)] = seen

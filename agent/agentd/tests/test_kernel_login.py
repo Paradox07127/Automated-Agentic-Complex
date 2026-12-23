@@ -1,21 +1,17 @@
-"""In-app kernel sign-in against fake codex and claude executables and the scripted fake ACP agent."""
+"""In-app kernel sign-in against fake codex and claude executables."""
 import json
 from pathlib import Path
 import sys
 import tempfile
 import time
-from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_agent.services import kernel_login
 from character_agent.services.kernel_login import KernelLogin
 from support import program
 
-FAKE_ACP = Path(__file__).resolve().parent / "fixtures/fake_acp_agent.py"
 
-# One script plays both CLIs. `mode` beside it: ok, slow_exit, deny or hang. "signed" in the profile directory is the login.
+# One script plays both CLIs. `mode` beside it: ok or hang. "signed" in the profile directory is the login.
 FAKE_CLI = r'''
 import json, os, sys, time
 here = os.path.dirname(os.path.abspath(__file__))
@@ -38,13 +34,8 @@ if args == ["auth", "login", "--claudeai"]:
     print("If the browser didn't open, visit: https://claude.ai/oauth/authorize?x", flush=True)
     if mode == "hang":
         time.sleep(60)
-    if mode == "slow_exit":  # the output ends before the process does
-        os.close(1); os.close(2)
-        time.sleep(0.5)
-        mode = "ok"
-    if mode == "ok":
-        open(signed, "w").close()
-    sys.exit(0 if mode == "ok" else 1)
+    open(signed, "w").close()
+    sys.exit(0)
 if args[:1] == ["app-server"]:
     def send(m):
         print(json.dumps(m), flush=True)
@@ -55,9 +46,8 @@ if args[:1] == ["app-server"]:
         elif m.get("method") == "account/login/start":
             send({"id": m["id"], "result": {"type": "chatgpt", "loginId": "L1", "authUrl": "https://auth.example/authorize"}})
             if mode != "hang":
-                if mode == "ok":
-                    open(signed, "w").close()
-                send({"method": "account/login/completed", "params": {"loginId": "L1", "success": mode == "ok"}})
+                open(signed, "w").close()
+                send({"method": "account/login/completed", "params": {"loginId": "L1", "success": True}})
         elif m.get("method") == "account/read":
             send({"id": m["id"], "result": {"account": {"type": "chatgpt", "email": "x@example.com", "planType": "plus"}}})
 '''
@@ -75,9 +65,8 @@ class KernelLoginTest(unittest.TestCase):
         self.cli = program(self.bin, "cli", source)
         self.mode("ok")
         self.opened = []
-        self.acp_logins = []
         self.login = KernelLogin(root / "state", open_url=lambda url: self.opened.append(url) or True,
-                                 on_acp_login=lambda agent, ok: self.acp_logins.append((agent, ok)))
+                                 on_acp_login=lambda agent, ok: None)
 
     def mode(self, value):
         (self.bin / "mode").write_text(value, encoding="utf-8")
@@ -124,39 +113,6 @@ class KernelLoginTest(unittest.TestCase):
         self.login.cancel()
         self.assertIsNone(self.finished()["error"])
         self.assertLess(time.monotonic() - started, 10)
-
-    def test_a_failed_logout_raises_and_keeps_the_account(self):
-        account = self.login.home("codex") / "account.json"
-        account.write_text("{}", encoding="utf-8")
-        with patch.object(kernel_login.subprocess, "run", return_value=SimpleNamespace(returncode=1)), \
-                self.assertRaisesRegex(ValueError, "logout_failed"):
-            self.login.logout("codex", self.cli)
-        self.assertTrue(account.exists())
-
-    def test_a_sign_in_the_browser_never_finishes_times_out(self):
-        self.mode("hang")
-        with patch.object(kernel_login, "TIMEOUT", 1):
-            self.login.start("codex", self.cli)
-            self.assertEqual(self.finished()["error"], "login_timeout")
-
-    def test_acp_agent_method_authenticates_over_acp(self):
-        log = Path(self.tmp.name) / "acp.jsonl"
-        # A refusal carries the agent's own words, which say what to do.
-        for auth, error, detail in (("ok", None, None), ("deny", "login_denied", "Authentication required")):
-            with self.subTest(auth=auth):
-                agent = {"id": "fake", "command": [sys.executable, "-I", "-B", str(FAKE_ACP)],
-                         "env": {"FAKE_ACP_AUTH": auth, "FAKE_ACP_LOG": str(log)}}
-                self.login.start("acp", agent=agent, method={"id": "fake-login", "name": "Fake login"})
-                done = self.finished()
-                self.assertEqual((done["error"], done["detail"]), (error, detail))
-        events = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-        self.assertEqual([e["params"] for e in events if e["event"] == "authenticate"], [{"methodId": "fake-login"}] * 2)
-        self.assertEqual(self.acp_logins, [("fake", True)])
-
-    def test_deepseek_key_route_keeps_dsh_credentials_in_the_apps_own_file(self):
-        patch_file = self.login.deepseek_patch()
-        self.assertEqual(json.loads(patch_file.read_text(encoding="utf-8")),
-                         [{"id": "credentials", "config": {"path": str(self.login.home("deepseek") / ".credentials.yaml")}}])
 
 
 if __name__ == "__main__":

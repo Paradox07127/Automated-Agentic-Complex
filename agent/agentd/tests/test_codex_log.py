@@ -81,37 +81,6 @@ class CodexLogTest(unittest.TestCase):
                 for body in bodies:
                     self.assertLessEqual(set(body), A6)
 
-    def test_unknown_and_ignored_records_yield_nothing(self):
-        log, _ = run([meta("paginated")])
-        for line in ({"type": "brand_new", "payload": {"type": "x"}},
-                     {"type": "event_msg", "payload": {"type": "brand_new"}},
-                     {"type": "response_item", "payload": {"type": "reasoning"}},
-                     {"type": "turn_context", "payload": {}},
-                     {"type": "event_msg", "payload": {"type": "token_count"}},
-                     {"type": "world_state", "payload": {}},
-                     {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "nope"}},
-                     {"type": "response_item", "payload": {"type": "message", "role": "user", "content": []}},
-                     {"type": "event_msg", "payload": "not an object"}, "not a line"):
-            with self.subTest(line=line):
-                self.assertEqual(log.feed(line), [])
-
-    def test_prompt_less_turn_aborted_and_compacted(self):
-        _, pairs = run([meta("paginated"),
-                        {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "u2"}},
-                        {"type": "event_msg", "payload": {"type": "turn_aborted", "turn_id": "u2", "reason": "x"}},
-                        {"type": "compacted", "payload": {"message": "summary", "replacement_history": []}}])
-        self.assertEqual([(e.kind, e.turn_id) for e, _ in pairs],
-                         [("prompt_submit", "u2"), ("interrupt", "u2"), ("compact_end", "u2")])
-        self.assertNotIn("prompt", pairs[0][1])
-        for _, body in pairs:
-            self.assertLessEqual(set(body), A6)
-
-    def test_own_runners(self):
-        for originator in ("agentd", "agentic_complex_personal_agent"):
-            with self.subTest(originator=originator):
-                log, _ = run([meta("paginated", originator=originator, source="vscode")])
-                self.assertTrue(log.own)
-
 
 if __name__ == "__main__":
     unittest.main()

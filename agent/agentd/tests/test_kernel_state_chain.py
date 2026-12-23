@@ -50,11 +50,19 @@ class Chain:
         return self.runtime.run(run_id='run-1', text='Read my notes', system_prompt='Synthetic assistant.', history=[],
                                 character_id='one', generation=1)
 
-    def phases(self, kind):
-        return [e for e in self.events if e.get('phase') == kind and 'item_id' not in e]
+    def assert_answered(self, answer):
+        self.start_runtime()
+        reply = self.run_turn()
+        self.assertIsNone(reply.error)
+        self.assertEqual(reply.text, answer)
+        self.assertEqual(self.runtime.store.get('run-1')['state'], 'completed')
+        text = [e for e in self.events if e.get('kind') == 'assistant_text' and 'item_seq' in e]
+        self.assertEqual(''.join(e.get('text_delta', '') for e in text), answer)
+        self.assertIn('completed', {e['status'] for e in text})
 
-    def items(self):
-        return [e for e in self.events if 'item_id' in e and 'item_seq' in e]
+    def tool_calls(self, phase, tool):
+        """The call ids of the tool's reports in this phase: each call is reported once."""
+        return [e['tool_call_id'] for e in self.events if e.get('phase') == phase and 'item_id' not in e and e.get('tool') == tool]
 
 
 class AcpChainTest(Chain, AcpHarnessCase):
@@ -73,21 +81,9 @@ class AcpChainTest(Chain, AcpHarnessCase):
 
     def test_text_tools_and_answer_reach_the_run(self):
         self.agent("normal")
-        self.start_runtime()
-        reply = self.run_turn()
-        self.assertIsNone(reply.error)
-        self.assertEqual(reply.text, "Hello world")
-        self.assertEqual(self.runtime.store.get('run-1')['state'], 'completed')
-        # The agent's own command is work the character shows; the bridge's tool is reported once, by the transport.
-        native = [e for e in self.phases('tool_started') if e.get('tool') == 'execute']
-        self.assertEqual(len(native), 1)
-        self.assertEqual([e.get('tool_call_id') for e in self.phases('tool_finished') if e.get('tool') == 'execute'],
-                         [native[0]['tool_call_id']])
-        self.assertNotIn('call_1', {e['item_id'] for e in self.items()})
-        text = [e for e in self.items() if e['kind'] == 'assistant_text']
-        self.assertEqual({e['phase'] for e in text}, {'final'})
-        self.assertEqual(''.join(e.get('text_delta', '') for e in text), 'Hello world')
-        self.assertIn('completed', {e['status'] for e in text})
+        self.assert_answered("Hello world")
+        [started] = self.tool_calls('tool_started', 'execute')
+        self.assertEqual(self.tool_calls('tool_finished', 'execute'), [started])
 
 
 class ClaudeChainTest(Chain, unittest.TestCase):
@@ -99,7 +95,7 @@ class ClaudeChainTest(Chain, unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.addCleanup(join_reapers)  # a runner still open holds the directory it works in
         self.root = Path(tmp.name)
-        self.cli, self.log = fake_cli(self.root)
+        self.cli, _ = fake_cli(self.root)
 
     def make_session(self, definitions):
         self.first_tool = definitions[0]['name']
@@ -114,20 +110,9 @@ class ClaudeChainTest(Chain, unittest.TestCase):
         return session
 
     def test_endfield_tool_and_streamed_answer_reach_the_run(self):
-        self.start_runtime()
-        reply = self.run_turn()
-        self.assertIsNone(reply.error)
-        self.assertEqual(reply.text, 'Hello world')
-        self.assertEqual(reply.model, 'claude-fake-1')
-        self.assertEqual(self.runtime.store.get('run-1')['state'], 'completed')
-        # The bridge's call is reported once, by the transport, under the model's tool_use id.
-        self.assertEqual([(e['tool'], e['tool_call_id']) for e in self.phases('tool_started')], [(self.first_tool, 'toolu_1')])
-        self.assertEqual([(e['tool'], e['tool_call_id']) for e in self.phases('tool_finished')], [(self.first_tool, 'toolu_1')])
-        self.assertEqual({e['kind'] for e in self.items() if e['item_id'].startswith('toolu_1')}, {'tool_call', 'tool_result'})
-        text = [e for e in self.items() if e['kind'] == 'assistant_text']
-        self.assertEqual({e['phase'] for e in text}, {'final'})
-        self.assertEqual(''.join(e.get('text_delta', '') for e in text), 'Hello world')
-        self.assertIn('completed', {e['status'] for e in text})
+        self.assert_answered('Hello world')
+        for phase in ('tool_started', 'tool_finished'):
+            self.assertEqual(self.tool_calls(phase, self.first_tool), ['toolu_1'])
 
 
 @unittest.skipUnless(HAS_SDK, 'Pinned Pi SDK unavailable; run python3 -I agent/agentd/character_agent/harness/pi_install_runtime.py --destination .local/pi-runtime --npm "$(which npm)" first')
@@ -149,16 +134,8 @@ class PiChainTest(Chain, unittest.TestCase):
         self.addCleanup(session.close)
         return session
 
-    def test_answer_streams_as_a_final_assistant_item(self):
-        self.start_runtime()
-        reply = self.run_turn()
-        self.assertIsNone(reply.error)
-        self.assertEqual(reply.text, 'finished')
-        text = [e for e in self.items() if e['kind'] == 'assistant_text']
-        self.assertEqual({e['phase'] for e in text}, {'final'})
-        self.assertEqual(''.join(e.get('text_delta', '') for e in text), 'finished')
-        self.assertIn('completed', {e['status'] for e in text})
-
+    def test_the_streamed_answer_reaches_the_run(self):
+        self.assert_answered('finished')
 
 
 if __name__ == '__main__':

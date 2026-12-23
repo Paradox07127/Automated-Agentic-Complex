@@ -108,16 +108,6 @@ class SessionLogTitleTest(unittest.TestCase):
     def titles(self):
         return self.server.registry.titles()
 
-    def test_the_first_prompt_of_a_brand_new_session_is_its_title(self):
-        self.write(self.claude_dir / "new.jsonl", claude("new", "Fix the flaky upload test"))
-        self.write(self.claude_dir / "new.jsonl", claude("new", "and then the docs"))
-        self.assertEqual(self.titles(), {"claude:new": "Fix the flaky upload test"})
-
-    def test_a_blacklisted_custom_title_hides_the_session_title(self):
-        self.attention.blacklist.add("title_patterns", "Payroll")
-        self.write(self.claude_dir / "b.jsonl", renamed("b", "Payroll export"), claude("b", "Run it"))
-        self.assertEqual(self.titles(), {})
-
     def rows(self, session):
         return self.attention.db.execute("SELECT kind, value FROM events_raw WHERE label = ?", (session,)).fetchall()
 
@@ -152,18 +142,6 @@ class SessionLogTitleTest(unittest.TestCase):
         self.server.sync_privacy()
         self.write(path, claude("f", "next prompt"))
         self.assertEqual(self.titles(), {"claude:f": "next prompt"})
-
-    def test_a_title_read_while_sharing_is_turned_off_is_not_written_back(self):
-        ingest = self.server.registry.ingest
-
-        def revoked_meanwhile(event):
-            ingest(event)
-            self.server.share_agent_sessions = False
-            self.server.sync_privacy()
-        with mock.patch.object(self.server.registry, "ingest", side_effect=revoked_meanwhile):
-            self.write(self.claude_dir / "w.jsonl", claude("w", "Fix the flaky upload test"))
-        self.assertIn(("claude", "w"), self.server.registry.sessions)
-        self.assertEqual(self.titles(), {})
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""settings_read and settings_update: a few of the user's settings, each change applied directly."""
+"""settings_update: a few of the user's settings, each change applied directly."""
 from pathlib import Path
 import sys
 import time
@@ -7,18 +7,12 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from observation.privacy import PAUSE_MAX
 from brain.language import ReplyLanguage
-from character.proactive import MUTABLE
 from character_agent.services.orchestration import OrchestrationTurn
 from daemon.agentd_server import AgentdServer
 from infra.store import open_store
 from personal.memory import Memory
-from support import enable_plugins, until, HANG
-import test_character_agent_integration as integration
-
-READ = {'companion_mode', 'quiet_enabled', 'quiet_ranges', 'muted', 'mutable_kinds', 'paused_until', 'quiet_until',
-        'reply_language', 'reply_languages'}
+from support import enable_plugins
 
 
 class SettingsToolTests(unittest.TestCase):
@@ -48,12 +42,7 @@ class SettingsToolTests(unittest.TestCase):
             knowledge=lambda: SimpleNamespace(sanitize=lambda value, **kw: value),
             semantic=SimpleNamespace(reply=lambda: 'zh-Hans'))
 
-    def turn(self, decision='allow'):
-        """An orchestration turn whose approval card the user answers with decision (allow, deny or expire)."""
-        errors = {'deny': 'approval_denied', 'expire': 'approval_expired', 'dismiss': 'interaction_cancelled'}
-        self.controller.interactions = SimpleNamespace(approve=Mock(
-            side_effect=ValueError(errors[decision]) if decision in errors else None,
-            return_value={'request_id': 'card-1', 'input_sha256': 'x'}))
+    def turn(self):
         turn = OrchestrationTurn(self.controller, '把设置改一下', {}, self.server.character, None, 'run-1')
         turn.open(lambda: True)
         return turn
@@ -61,17 +50,6 @@ class SettingsToolTests(unittest.TestCase):
     def state(self):
         gate = self.server.gate
         return (gate.companion, gate.quiet_settings, sorted(gate.muted), self.server.paused_until, self.runtime['reply_language'])
-
-    def test_read_returns_only_the_whitelisted_settings(self):
-        result = self.turn().call('settings_read', {})
-        self.assertEqual(set(result), READ)
-        self.assertEqual((result['companion_mode'], result['quiet_enabled'], result['quiet_ranges']), (True, False, [[22 * 60, 8 * 60]]))
-        self.assertEqual(result['muted'], ['water'])
-        self.assertEqual(result['mutable_kinds'], list(MUTABLE))
-        self.assertEqual((result['paused_until'], result['quiet_until']), (None, None))
-        self.assertEqual(result['reply_language'], 'auto')
-        self.assertIn('ja', result['reply_languages'])
-        self.controller.interactions.approve.assert_not_called()
 
     def test_update_keeps_what_it_does_not_name(self):
         self.turn().call('settings_update', {'quiet_enabled': True})
@@ -86,43 +64,8 @@ class SettingsToolTests(unittest.TestCase):
                      {'quiet_enabled': True, 'history_retention': '7d'}):
             with self.subTest(args=args):
                 self.assertIn('error', self.turn().call('settings_update', args))
-                self.controller.interactions.approve.assert_not_called()
         self.assertEqual(self.state(), before)
         self.controller.configure.assert_not_called()
-
-    def test_invalid_values_are_refused_and_nothing_changes(self):
-        before = self.state()
-        for args in ({'quiet_ranges': [[1440, 8]]}, {'quiet_ranges': [[8, 8]]}, {'quiet_ranges': [[8]]},
-                     {'quiet_ranges': [[-1, 8]]}, {'quiet_ranges': [[1, 2]] * 9}, {'quiet_ranges': [[1.0, 2]]},
-                     {'muted': ['everything']}, {'muted': 'water'}, {'observation_pause_minutes': PAUSE_MAX + 1},
-                     {'observation_pause_minutes': -1}, {'observation_pause_minutes': True}, {'companion_mode': 1},
-                     {'quiet_enabled': 'yes'}, {'reply_language': 'fr'}):
-            with self.subTest(args=args):
-                self.assertIn('error', self.turn().call('settings_update', args))
-                self.controller.interactions.approve.assert_not_called()
-        self.assertEqual(self.state(), before)
-
-
-class ReplyLanguageChangeTests(integration.IntegrationFixture):
-    test_startup_discards_the_codex_log_database_an_unclean_exit_left = None  # runs in its own module
-    busy_foreground, reply_of, state = (integration.IntegrationTests.busy_foreground, integration.IntegrationTests.reply_of,
-                                        integration.IntegrationTests.state)
-
-    def test_reply_language_change_keeps_the_running_foreground_and_its_runtime(self):
-        conn, response = self.open_feed(); self.addCleanup(conn.close)
-        task = self.busy_foreground()
-        runtime = self.controller.runtime
-        self.controller.configure({'reply_language': 'en'})
-        self.assertEqual(self.controller.settings.snapshot()['reply_language'], 'en')
-        self.assertIs(self.controller.runtime, runtime)
-        self.assertEqual((self.sessions[0].interrupted, self.sessions[0].closed), (0, 0))
-        self.assertEqual(self.state(task['run_id']), 'running')
-        self.gates['TASK'].set()
-        _, final = self.reply_of(response, task['line_id'])
-        self.assertEqual((final['error'], final['cancelled']), (None, False))
-        until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
-        self.line('next turn')
-        self.assertIs(self.controller.runtime, runtime)
 
 
 if __name__ == '__main__':

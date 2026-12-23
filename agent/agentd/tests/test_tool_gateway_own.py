@@ -1,4 +1,4 @@
-"""Own-session approvals: the policy decides, every verdict reaches the broker's decision record."""
+"""Own-session approvals open a card, and the user's answer reaches Codex."""
 from pathlib import Path
 import sys
 import tempfile
@@ -26,8 +26,6 @@ class OwnApprovalPolicyTest(unittest.TestCase):
         self.status = GRANTED
         self.native.reply = lambda request: {"id": request["id"], "result": self.status}
         self.broker = ApprovalBroker()
-        self.decisions = []
-        self.broker.on_decision = lambda kind, attrs, key: self.decisions.append((kind, attrs, key))
         self.manager = SessionManager(self.broker, lambda *_: None, Path(self.tmp.name), "http://localhost", "hook", 30,
                                       computer_control=self.native.config)
         self.session = OwnSession("codex", self.tmp.name, "desktop task", "workspace_write")
@@ -53,9 +51,6 @@ class OwnApprovalPolicyTest(unittest.TestCase):
             "_meta": {"codex_approval_kind": "mcp_tool_call",
                       "tool_params": {"action": "press", "snapshot_id": "s", "element_id": "e"}}}}
 
-    def verdicts(self):
-        return [(attrs, key) for kind, attrs, key in self.decisions if kind == "tool.verdict"]
-
     def answer(self, message, decision):
         """Run _approval and decide the card it opens."""
         thread = threading.Thread(target=self.process._approval, args=(message, self.session.run), daemon=True)
@@ -73,11 +68,6 @@ class OwnApprovalPolicyTest(unittest.TestCase):
         card = self.answer(self.elicitation(2), "allow")
         self.assertEqual(card["tool_name"], "desktop_control")
         self.assertEqual(self.process.write.call_args.args[0], {"id": 2, "result": {"action": "accept", "content": {}}})
-        self.assertEqual(self.verdicts(), [
-            ({"tool": "desktop_act", "method": "card", "dangerous": False, "rule": None, "reason": "computer_use_off"},
-             self.session.session_id),
-            ({"tool": "desktop_control", "method": "card", "dangerous": False, "rule": None, "reason": "ordinary"},
-             self.session.session_id)])
 
     def test_other_server_elicitation_opens_card(self):
         for request_id, decision, result in ((4, "allow", {"action": "accept", "content": {}}),

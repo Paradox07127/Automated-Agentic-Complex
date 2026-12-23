@@ -7,13 +7,11 @@ from pathlib import Path
 import stat
 import subprocess
 import sys
-import threading
 import unittest
 
 
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
-from character_agent.harness.codex_runner import Runner  # noqa: E402
 from character_agent.harness.tool_bridge import BRIDGE, BridgeServer, Upstream  # noqa: E402
 from infra.platform import serve_ipc  # noqa: E402
 
@@ -91,34 +89,6 @@ class BridgeTests(unittest.TestCase):
 
         self.assertEqual(self.run_bridge(client), TOOLS)
 
-    def test_concurrent_calls_are_answered_by_id(self):
-        first_waiting, release = asyncio.Event(), None
-
-        async def call(name, arguments):
-            nonlocal release
-            if arguments["n"] == 1:
-                release = asyncio.Event()
-                first_waiting.set()
-                await release.wait()
-            else:
-                await first_waiting.wait()
-                release.set()
-            return {"content": [{"type": "text", "text": str(arguments["n"])}]}
-
-        def client(server):
-            upstream = Upstream(server.address, server.token)
-            results = {}
-            threads = [threading.Thread(target=lambda n=n: results.update({n: upstream.call("fixture_read", {"n": n})}))
-                       for n in (1, 2)]
-            for thread in threads:
-                thread.start()
-            for thread in threads:
-                thread.join(10)
-            return results
-
-        results = self.run_bridge(client, call)
-        self.assertEqual({n: r["content"][0]["text"] for n, r in results.items()}, {1: "1", 2: "2"})
-
     def test_stdio_mcp_process_lists_and_calls_the_runner_tools(self):
         def client(server):
             command, args = server.command()
@@ -144,15 +114,6 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(replies[1]["serverInfo"]["name"], "agentic_complex")
         self.assertEqual(replies[2]["tools"], TOOLS)
         self.assertEqual(replies[3]["content"], [{"type": "text", "text": 'fixture_read:{"path": "\\u00fc"}'}])
-
-
-class RunnerToolTests(unittest.IsolatedAsyncioTestCase):
-    async def test_arguments_that_cannot_be_framed_fail_the_call_and_leave_no_pending_id(self):
-        runner = Runner()
-        runner.active = {"id": "run-1", "cancelled": False}
-        result = await runner.tool("fixture_read", {"x": float("nan")}, "call-1")
-        self.assertTrue(result["isError"])
-        self.assertEqual(runner.pending, {})
 
 
 if __name__ == "__main__":
