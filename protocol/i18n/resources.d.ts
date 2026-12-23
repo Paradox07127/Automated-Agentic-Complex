@@ -7511,10 +7511,6 @@ export interface Resources {
       "signedIn": "已登录",
       "notSignedIn": "未登录",
       "token": "令牌",
-      "pasteToken": "粘贴令牌",
-      "tokenSaved": "令牌已保存",
-      "tokenSaveFailed": "未能保存令牌：{{error}}",
-      "tokenDeleteFailed": "未能删除令牌：{{error}}",
       "notReadBackend": "尚未读取后台服务配置",
       "readBackendFailed": "未能读取后台服务配置：{{error}}。离开此页再回来即可重试",
       "readBackendNoService": "未能读取后台服务配置：后台服务尚未启用这项服务，通常是插件刚开启、后台服务还没重启。后台服务重启后会自动重新读取",
@@ -8226,8 +8222,6 @@ export interface Resources {
         "invalid_motion_format": "返回值非有效动作数据",
         "retarget_failed": "未能重定向到当前角色"
       },
-      "motionTokenDeleted": "已删除动作生成服务令牌",
-      "mocapTokenDeleted": "已删除动捕服务令牌",
       "motionOn": "已开启对话实时动作生成",
       "motionOff": "已切换为仅使用角色动作",
       "motionSaveFailed": "未能更新动作生成设置：{{error}}",
@@ -8478,17 +8472,12 @@ export interface Resources {
     },
     "ttsSecret": {
       "token": {
-        "saved": "令牌已保存",
-        "saveFailed": "未能保存令牌：{{error}}",
         "stored": "令牌仅保存于后台服务，不予回显",
         "info": "令牌仅保存于后台服务；更改{{service}}地址后将自动清除旧令牌。"
       },
       "apiKey": {
-        "saved": "API Key 已保存",
-        "saveFailed": "未能保存 API Key：{{error}}",
         "stored": "API Key 仅保存于后台服务，不予回显",
-        "info": "API Key 仅保存于后台服务；更改{{service}}地址后将自动清除旧 API Key。",
-        "paste": "粘贴 API Key"
+        "info": "API Key 仅保存于后台服务；更改{{service}}地址后将自动清除旧 API Key。"
       }
     },
     "speakWhen": {
@@ -8514,8 +8503,7 @@ export interface Resources {
       "fetchVia": "读网页：{{via}}",
       "readFailed": "读取失败：{{error}}",
       "url": "服务地址",
-      "key": "API 密钥",
-      "pasteKey": "粘贴密钥"
+      "key": "API 密钥"
     },
     "soundOutput": {
       "desc": "{{ta}}说话、脚步声和舞蹈音乐从这个设备播放",
@@ -8532,6 +8520,17 @@ export interface Resources {
       "noPermission": "未授予麦克风权限，请先前往开启",
       "readFailed": "没能读取麦克风列表。请确认麦克风已连接，再打开此列表重试",
       "none": "没有找到麦克风，按住说话无法录音。请接上麦克风，接好后这里会自动更新"
+    },
+    "token": {
+      "saved": "令牌已保存",
+      "saveFailed": "未能保存令牌：{{error}}",
+      "removeTitle": "确认移除{{name}}的令牌？",
+      "removeWarning": "此操作将立即删除令牌且不可撤销",
+      "removeNote": "若该服务要求验证，移除后将无法使用，直至重新填写。",
+      "removed": "已移除令牌",
+      "removeFailed": "未能移除令牌：{{error}}",
+      "placeholderReplace": "输入新令牌以替换",
+      "placeholderPaste": "粘贴令牌"
     }
   };
   "settingsItems": {

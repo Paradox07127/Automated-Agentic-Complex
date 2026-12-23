@@ -3,14 +3,13 @@ import { useTranslation } from 'react-i18next';
 import { AgentdCallError } from '../../../bridge/agentd';
 import i18next from '../../../i18n';
 import { usePlugins } from '../../../shell/plugins';
-import { Btn, Field, NumberField, StatusTag, Switch } from '../../../ui';
+import { Btn, NumberField, StatusTag, Switch } from '../../../ui';
 import { failure, readMocap, readMotion, saveMocap, saveMotion, testMocap, testMotion, type MocapSource, type MotionParameter, type MotionSource } from '../api';
 import { useSettings } from '../ctx';
 import { labelOf } from '../registry';
-import { Masked } from '../kit';
+import { serviceName } from '../servicesDraft';
 import { SetRow } from '../SetRow';
-import { ApiKeyControl, keyNote } from './ApiKey';
-import { ModelTestNote, ModelTestTag } from './Model';
+import { ApiKeyControl, KeyEditor, keyNote } from './ApiKey';
 import { testFailure, testFailureNote, TestRow } from './SpeakService';
 import { useConnectionTest, useModelTest } from './useModelTest';
 import type { ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
@@ -45,10 +44,9 @@ function mocapTestNote(reason: string | undefined, app: boolean, unpublished: bo
 
 /** A service's secrets read while its plug-in `on` runs, and its token saved through `write`. */
 function useServiceSecret<S extends { token_set: boolean }>(on: boolean, read: () => Promise<S>, write: (src: S, body: { token: string }) => Promise<S>) {
-  const { model, agentdOff } = useSettings();
+  const { agentdOff } = useSettings();
   const [src, setSrc] = useState<S | null>(null);
   const [token, setToken] = useState('');
-  const [savingToken, setSavingToken] = useState(false);
   const [readFailed, setReadFailed] = useState<string | null>(null);
   /** Tokens saved or removed here: `token_set` stays the same when one token replaces another. */
   const [saves, setSaves] = useState(0);
@@ -74,60 +72,36 @@ function useServiceSecret<S extends { token_set: boolean }>(on: boolean, read: (
       live = false;
     };
   }, [agentdOff, on]);
-  const save = (body: { token: string }, done: string, failed: (error: string) => string) => {
-    if (!src) return;
-    setSavingToken(true);
-    void write(src, body)
-      .then(
-        (r) => {
-          setSrc((s) => s && { ...s, token_set: r.token_set });
-          setToken('');
-          setSaves((n) => n + 1);
-          model.notify({ message: done, severity: 'success' });
-        },
-        (e) => model.notify({ message: failed(failure(e).text), severity: 'danger' }),
-      )
-      .finally(() => setSavingToken(false));
+  const save = async (token: string | null) => {
+    const r = await write(src!, { token: token ?? '' });
+    setSrc((s) => s && { ...s, token_set: r.token_set });
+    setSaves((n) => n + 1);
   };
   const notRead = readFailed ?? i18next.t('settingsGroups:shared.notReadBackend');
-  return { src, setSrc, token, setToken, savingToken, save, rev: `${src?.token_set}\n${saves}`, notRead };
+  return { src, setSrc, token, setToken, save, rev: `${src?.token_set}\n${saves}`, notRead };
 }
 
-function TokenRow({ id, desc, info, label, deleted, saved, token, setToken, off, pending, saving, save }: {
+/** `off`: the service's secrets are not read. The token goes to the saved address, so it waits while the card has a draft. */
+function TokenRow({ id, service, desc, info, label, saved, setToken, off, pending, save }: {
   id: string;
+  service: 'motion' | 'mocap';
   desc: string;
   info?: string;
   label: string;
-  deleted: string;
   saved: boolean;
-  token: string;
   setToken: (v: string) => void;
   off: boolean;
   pending: boolean;
-  saving: boolean;
-  save: (body: { token: string }, done: string, failed: (error: string) => string) => unknown;
+  save: (token: string | null) => Promise<void>;
 }) {
-  const { t } = useTranslation(['settingsGroups', 'common']);
+  const { t } = useTranslation('settingsGroups');
   return (
     <SetRow
       id={id}
       title={t('shared.token')}
       desc={desc}
       info={info}
-      control={
-        <>
-          {saved && !token ? <Masked>{t('common:status.saved')}</Masked> : <Field type="password" label={label} placeholder={t('shared.pasteToken')} value={token} disabled={off || saving} onChange={setToken} />}
-          {saved && !token ? (
-            <Btn loading={saving} disabled={off || pending} disabledReason={pending ? t('shared.pendingSave') : undefined} onClick={() => save({ token: '' }, deleted, (error) => t('shared.tokenDeleteFailed', { error }))}>
-              {t('common:actions.remove')}
-            </Btn>
-          ) : (
-            <Btn loading={saving} disabled={off || !token.trim() || pending} disabledReason={pending ? t('shared.pendingSave') : undefined} onClick={() => save({ token: token.trim() }, t('shared.tokenSaved'), (error) => t('shared.tokenSaveFailed', { error }))}>
-              {t('common:actions.save')}
-            </Btn>
-          )}
-        </>
-      }
+      control={<KeyEditor kind="token" label={label} name={serviceName(service)} saved={saved} locked={off || pending} offReason={pending ? t('shared.pendingSave') : t('shared.cantOperate')} removeNote={t('token.removeNote')} onType={setToken} update={save} />}
     />
   );
 }
@@ -141,7 +115,7 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
   const [refused, setRefused] = useState<MotionSource['parameters']>({});
   /** The numbers last sent: an earlier save's answer is older than what the fields show. */
   const latest = useRef<MotionSource['parameters']>(null);
-  const { src, setSrc, token, setToken, savingToken, save, rev, notRead } = useServiceSecret<MotionSource>(motionOn, readMotion, (_, body) => saveMotion(body));
+  const { src, setSrc, token, setToken, save, rev, notRead } = useServiceSecret<MotionSource>(motionOn, readMotion, (_, body) => saveMotion(body));
   const { test, testing, runTest } = useConnectionTest(rev, async () => {
     const typed = token.trim();
     const r = await testMotion(typed ? { token: typed } : {});
@@ -278,19 +252,17 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
       />
       <TokenRow
         id="motionToken"
+        service="motion"
         desc={src == null ? notRead : t('secrets.tokenStored')}
         info={t('secrets.motionTokenInfo')}
         label={t('secrets.motionTokenLabel')}
-        deleted={t('secrets.motionTokenDeleted')}
         saved={src?.token_set === true}
-        token={token}
         setToken={setToken}
         off={off}
         pending={pending}
-        saving={savingToken}
         save={save}
       />
-      <TestRow id="svc_motion_test" desc={pending ? t('shared.pendingTest') : undefined} test={test}>
+      <TestRow id="svc_motion_test" desc={pending ? t('shared.pendingTest') : undefined} testing={testing} test={test}>
         <Btn loading={testing} disabled={off || !configured || pending} disabledReason={backendReason} onClick={() => void runTest()}>{t('shared.testConnection')}</Btn>
       </TestRow>
     </>
@@ -302,7 +274,7 @@ export function MocapTokenRow({ pending, app, unpublished = false }: { pending: 
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { ro, agentdOff } = useSettings();
   const mocapOn = usePlugins().motion_capture;
-  const { src, token, setToken, savingToken, save, rev, notRead } = useServiceSecret<MocapSource>(mocapOn, readMocap, (s, body) => saveMocap({ engine: s.engine, ...body }));
+  const { src, token, setToken, save, rev, notRead } = useServiceSecret<MocapSource>(mocapOn, readMocap, (s, body) => saveMocap({ engine: s.engine, ...body }));
   const { test, testing, runTest } = useConnectionTest(rev, async () => {
     const r = await testMocap();
     const detail = r.service_backend ? `${r.service_backend}${r.device ? ` (${r.device})` : ''}` : '';
@@ -315,19 +287,17 @@ export function MocapTokenRow({ pending, app, unpublished = false }: { pending: 
       {!app && (
         <TokenRow
           id="mocapToken"
+          service="mocap"
           desc={src == null ? notRead : t('secrets.mocapTokenStored')}
           label={t('secrets.mocapTokenLabel')}
-          deleted={t('secrets.mocapTokenDeleted')}
           saved={src?.token_set === true}
-          token={token}
           setToken={setToken}
           off={off}
           pending={pending}
-          saving={savingToken}
           save={save}
         />
       )}
-      <TestRow id="svc_mocap_test" desc={pending ? t('shared.pendingTest') : undefined} test={test}>
+      <TestRow id="svc_mocap_test" desc={pending ? t('shared.pendingTest') : undefined} testing={testing} test={test}>
         {/* GET /mocap/health tries only the saved token. */}
         <Btn
           loading={testing}
@@ -362,21 +332,11 @@ export function LlmSecretRows({ pending, record }: { pending: boolean; record: S
         desc={model.llmKeyCleared ? t('secrets.llmKeyCleared') : keyNote(models, 'compatible')}
         control={<ApiKeyControl provider="compatible" label={t('secrets.llmKeyLabel')} pending={pending} onSaved={() => setKeySaves((n) => n + 1)} />}
       />
-      <SetRow
-        id="svc_llm_test"
-        title={t('shared.testConnection')}
-        desc={inUse ? (pending ? t('shared.pendingTest') : undefined) : t('secrets.llmNeedPi')}
-        control={
-          <>
-            <ModelTestTag testing={testing} test={test} />
-            <Btn loading={testing} disabled={ro || agentdOff || !inUse || pending} disabledReason={!inUse ? t('secrets.llmNotUsed') : pending ? t('shared.pendingSave') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => void runTest()}>
-              {t('shared.test')}
-            </Btn>
-          </>
-        }
-      >
-        <ModelTestNote test={test} />
-      </SetRow>
+      <TestRow id="svc_llm_test" desc={inUse ? (pending ? t('shared.pendingTest') : undefined) : t('secrets.llmNeedPi')} testing={testing} test={test}>
+        <Btn loading={testing} disabled={ro || agentdOff || !inUse || pending} disabledReason={!inUse ? t('secrets.llmNotUsed') : pending ? t('shared.pendingSave') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => void runTest()}>
+          {t('shared.test')}
+        </Btn>
+      </TestRow>
     </>
   );
 }

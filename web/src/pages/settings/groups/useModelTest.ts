@@ -3,10 +3,10 @@ import i18next from '../../../i18n';
 import { failure, testModels } from '../api';
 import { modelTestText } from '../fields';
 
-export interface TestResult { ok: boolean; text: string; note?: string | undefined; served?: number | null }
+export interface TestResult { ok: boolean; text: string; note?: string | undefined; raw?: string; served?: number | null }
 
 /** 测试连接 of a connection; its result, or a reply still out, is dropped when `rev` changes: it tested what was saved before. A test
- *  that throws reads `failed`, the service's own text (often raw JSON) as its note. */
+ *  that throws reads `failed`, the service's own text (often raw JSON) as `raw`. */
 export function useConnectionTest(rev: string, call: () => Promise<TestResult>, failed: (reason: string) => string, fallback?: string) {
   const [test, setTest] = useState<TestResult | null>(null);
   const [testing, setTesting] = useState(false);
@@ -20,7 +20,7 @@ export function useConnectionTest(rev: string, call: () => Promise<TestResult>, 
     setTest(null);
     const result = await call().catch((e: unknown): TestResult => {
       const { text, reason } = failure(e, fallback);
-      return { ok: false, text: failed(reason), note: text.slice(reason.length + 1) };
+      return { ok: false, text: failed(reason), raw: text.slice(reason.length + 1) };
     });
     if (current.current === rev) setTest(result);
     setTesting(false);

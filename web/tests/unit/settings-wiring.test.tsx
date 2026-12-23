@@ -241,18 +241,25 @@ it('asks before another service drops the saved key, and keeps the service when 
   expect(sent('PUT', '/agent/web-search')).toEqual({ provider: 'tavily' });
 });
 
-it('stores the token once and tests without sending it again', async () => {
+it('stores a voice token once, tests without sending it again, and removes it only after a confirm', async () => {
   render(<Harness d={d}><TtsSecretRows pending={false} waiting={false} service="tts" /></Harness>);
-  const token = screen.getByLabelText('令牌', { selector: 'input' }) as HTMLInputElement;
-  expect(token.type).toBe('password');
-  expect(token.value).toBe('');
-  fireEvent.change(token, { target: { value: 'secret' } });
+  const field = () => screen.queryByLabelText('令牌', { selector: 'input' }) as HTMLInputElement | null;
+  await click(screen.getByRole('button', { name: '替换' }));
+  expect([field()!.type, field()!.value]).toEqual(['password', '']);
+  fireEvent.change(field()!, { target: { value: 'secret' } });
   await click(screen.getByRole('button', { name: '保存' }));
   expect(sent('POST', '/voice/token')).toEqual({ token: 'secret' });
-  expect(token.value).toBe('');
+  expect(field()).toBeNull();
   expect(screen.getByTestId('toast').textContent).not.toContain('secret');
   await click(screen.getByRole('button', { name: '测试' }));
   expect(sent('POST', '/voice/test')).toEqual({});
+  request.mockClear();
+  await click(screen.getByRole('button', { name: '移除' }));
+  expect(sent('POST', '/voice/token')).toBeUndefined();
+  request.mockResolvedValueOnce({ status: 503, body: { error: 'secret_store_unavailable' }, error: { code: 'secret_store_unavailable' } } as never);
+  await click(within(screen.getByRole('dialog')).getByRole('button', { name: '移除' }));
+  expect(sent('POST', '/voice/token')).toEqual({ token: '' });
+  expect(screen.getByTestId('toast').textContent).toContain('未能移除令牌');
 });
 
 it('removes the web search key only after a confirm', async () => {
@@ -273,6 +280,8 @@ it.each([
   request.mockImplementation((method) => Promise.resolve({ status: 200, body: { ...src, token_set: method === 'GET', ambient: false, parameters: {}, ranges: {} } } as never));
   render(<Harness d={d}>{row}</Harness>);
   await click(await screen.findByRole('button', { name: '移除' }));
+  expect(sent('PUT', path)).toBeUndefined();
+  await click(within(screen.getByRole('dialog')).getByRole('button', { name: '移除' }));
   expect(sent('PUT', path)).toEqual({ ...rest, token: '' });
   expect(screen.getByLabelText(/令牌/, { selector: 'input' })).toBeTruthy();
 });
