@@ -10,11 +10,13 @@ const OUT = resolve(process.argv[2] ?? fileURLToPath(new URL('../../web/dist-doc
 
 function manualEntry(rel) {
   const { head, body } = readDoc(rel);
+  for (const key of ['id', 'group', 'title', 'order']) if (!head[key]) throw new Error(`docs/${rel}: needs ${key}`);
   return {
+    english: rel.endsWith('.en.md'),
     id: head.id,
     group: head.group,
     title: head.title,
-    order: Number(head.order ?? 0),
+    order: Number(head.order),
     body: siteMarkdown(rel, body).markdown,
   };
 }
@@ -22,8 +24,9 @@ function manualEntry(rel) {
 const { groups } = JSON.parse(readFileSync(join(DOCS, 'manual/index.json'), 'utf8'));
 const manual = groups.flatMap((g) =>
   readdirSync(join(DOCS, 'manual', g.id))
-    .filter((file) => file.endsWith('.md') && !file.endsWith('.en.md'))
+    .filter((file) => file.endsWith('.md'))
     .map((file) => manualEntry(`manual/${g.id}/${file}`))
+    .filter((entry) => !entry.english)
     .sort((a, b) => a.order - b.order),
 );
 
