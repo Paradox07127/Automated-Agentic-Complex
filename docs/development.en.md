@@ -126,11 +126,13 @@ Run every command from the repository root, or from `web/` without `--prefix`.
 npm --prefix web ci --ignore-scripts   # install dependencies (pinned in package-lock.json)
 npm --prefix web run dev               # dev server; open /main.html#/overview
 npm --prefix web run gen:tokens        # tokens.json -> tokens.css
-npm --prefix web run check             # i18n + tsc --noEmit
-npm --prefix web run build             # writes dist/main.html and dist/stack.html
+npm --prefix web run check             # i18n + tsc --noEmit + check-shared-parts.mjs --strict
+npm --prefix web run i18n:types        # writes protocol/i18n/resources.d.ts
+npm --prefix web run build             # writes dist/main.html, dist/stack.html and the component catalog tests/fixtures/catalog/index.html (no catalog with -- --mode app)
 npm --prefix web test                  # vitest unit tests
 npm --prefix web run check:boundary    # demo boundary check (the gate runs it in web-unit, through tests/unit/check-boundary.test.ts)
 npm --prefix web run check:routes      # route contract check
+npm --prefix web run check:parts       # lists page stylesheets that draw shared parts (without --strict it always exits 0)
 npm --prefix web run e2e:smoke         # Playwright (Chromium); EF_SHOTS=1 writes screenshots to .shots/
 npm --prefix web run e2e               # all e2e tests
 ```

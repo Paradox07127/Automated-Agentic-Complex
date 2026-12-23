@@ -126,11 +126,13 @@ bash app/helpers/mac/Tests/gate.sh                          # 构建、单测和
 npm --prefix web ci --ignore-scripts   # 装依赖（版本锁在 package-lock.json）
 npm --prefix web run dev               # 开发服务器，打开 /main.html#/overview
 npm --prefix web run gen:tokens        # tokens.json -> tokens.css
-npm --prefix web run check             # i18n + tsc --noEmit
-npm --prefix web run build             # 产出 dist/main.html、dist/stack.html
+npm --prefix web run check             # i18n + tsc --noEmit + check-shared-parts.mjs --strict
+npm --prefix web run i18n:types        # 生成 protocol/i18n/resources.d.ts
+npm --prefix web run build             # 产出 dist/main.html、dist/stack.html 和组件目录 tests/fixtures/catalog/index.html（加 -- --mode app 时没有组件目录）
 npm --prefix web test                  # vitest 单测
 npm --prefix web run check:boundary    # 演示边界检查（门禁里由 web-unit 的 tests/unit/check-boundary.test.ts 跑）
 npm --prefix web run check:routes      # 路由契约检查
+npm --prefix web run check:parts       # 列出自己画共享件的页面样式（不加 --strict，总以 0 退出）
 npm --prefix web run e2e:smoke         # Playwright（Chromium）；设 EF_SHOTS=1 才截图到 .shots/
 npm --prefix web run e2e               # 全部 e2e
 ```
