@@ -14,7 +14,7 @@ from infra.store import checkpoint
 from motion.performer import TRIED_DIR
 from api.views import _fact_text
 
-NO_MEMORY = {"error": "no_memory", "detail": "记忆没有开启"}
+NO_MEMORY = {"error": "no_memory"}
 
 
 def _character_id(value):
@@ -212,7 +212,7 @@ class MemoryMixin:
             if stage not in ("facts", "state", "complete"):
                 return 409, {**result, "stage": "superseded"} if intent else None
             pending = (503, {**result, "stage": "unknown" if stage == "complete" else stage, "error": "no_state",
-                             "detail": "角色库目录尚未确认，稍后重试清理"})
+                             "detail": "character catalog not confirmed"})
             # A missing pointer reads as an empty library for startup, but cannot authorize deletion.
             catalog = library.root / library.catalog_name
             writer = catalog.with_name(CURRENT_CATALOG)

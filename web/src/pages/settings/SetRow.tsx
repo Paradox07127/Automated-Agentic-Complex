@@ -2,9 +2,8 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { pluginKey } from '../../shell/plugins';
 import { Btn, DevMark, Receipt, SRow } from '../../ui';
-import { PowerState } from '../../ui/game';
 import { useSettings } from './ctx';
-import { DEV_ROWS, helperLacks, pluginOffText, useRowOff, useRowShown } from './registry';
+import { DEV_ROWS, pluginOffText, useRowOff, useRowShown } from './registry';
 import styles from './rows.module.css';
 
 interface SetRowProps {
@@ -30,7 +29,6 @@ interface SetRowProps {
 /** One settings row. On the page (`foot`) the description goes to the page's foot line unless `keepDesc`; where to turn a plug-in on stays in the row. */
 export function SetRow(p: SetRowProps) {
   const { goRow, foot } = useSettings();
-  const { t } = useTranslation(['settings', 'common']);
   const shown = useRowShown();
   const off = useRowOff()(p.id);
   if (off) {
@@ -39,19 +37,7 @@ export function SetRow(p: SetRowProps) {
     const desc = off === 'harness_bridge' ? <Btn variant="link" onClick={() => goRow(pluginKey('light_ai'))}>{why}</Btn> : why;
     return <Row {...p} {...(foot ? { subtitle: desc, desc: why } : { desc })} descTone={undefined} disabled disabledReason={why} />;
   }
-  if (!shown(p.id)) return null;
-  if (!helperLacks(p.id)) return <Row {...p} />;
-  return (
-    <PowerState
-      state="unlinked"
-      mode="block"
-      title={t('helper.title')}
-      reason={t('helper.reason')}
-      action={{ label: t('helper.action'), onClick: () => goRow('perms') }}
-    >
-      <Row {...p} />
-    </PowerState>
-  );
+  return shown(p.id) ? <Row {...p} /> : null;
 }
 
 /** 已保存 beside a row's title for a moment after its save; with the marks, so the control keeps its width. */

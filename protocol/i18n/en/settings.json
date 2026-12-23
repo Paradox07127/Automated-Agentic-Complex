@@ -215,11 +215,6 @@
     "deletes": "Turning Off Deletes Data",
     "restart": "⟳ Applies After Restart"
   },
-  "helper": {
-    "title": "System Helper",
-    "reason": "The system helper features this needs weren’t found. Check that the matching system permissions are granted.",
-    "action": "View System Permissions"
-  },
   "search": {
     "placeholder": "Search settings",
     "deletes": "Deletes Data",
@@ -293,14 +288,6 @@
     "defaults": "Default settings"
   },
   "services": {
-    "problem": {
-      "urlEmpty": "Enter the service address (required), such as http://127.0.0.1:8000",
-      "scheme": "The URL must start with http:// or https://",
-      "parts": "The URL can’t contain a user name, password, query or fragment",
-      "loopback": "A local command needs a loopback address with a port",
-      "https": "Use https:// here: plain http:// only works on this computer or the local network",
-      "command": "Enter the start command"
-    },
     "saveReason": {
       "config_unreadable": "Can’t read the config file",
       "write_failed": "Couldn’t write the config file",

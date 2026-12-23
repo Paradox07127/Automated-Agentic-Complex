@@ -1,13 +1,13 @@
 import { labelOf } from './registry';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ServiceId, ServiceRecord } from '../../../../protocol/ui-bridge/shell.mts';
+import { serviceProblem } from '../../../../protocol/ui-bridge/services.mts';
 import { getBridge } from '../../bridge';
 import { reread } from '../../data/queryClient';
 import type { ServicesSaveResult } from '../../bridge/services';
 import { failureLine } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { useSettings } from './ctx';
-import { isLoopback } from './fields';
 
 /** The command field as argv: whitespace splits, a quoted span stays whole and loses its quotes. */
 function splitCommand(text: string): string[] {
@@ -62,36 +62,10 @@ export function recordOf(d: ServiceDraft): ServiceRecord {
   return { mode: d.mode, url: d.url.trim(), command: splitCommand(d.command), cwd: d.cwd.trim() };
 }
 
-/** The shell's localNetworkURL (config.ts): loopback, RFC1918, Tailscale's 100.64/10 and .local. */
-function localNetwork(u: URL): boolean {
-  const host = u.hostname.replace(/\.$/, '').toLowerCase();
-  if (host === 'localhost' || host === '[::1]' || host.endsWith('.local')) return true;
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (!m) return false;
-  const [a, b] = m.slice(1).map(Number) as [number, number];
-  return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
-}
-
 /** The field that keeps service `id`'s record from being saved, and why; null when it can be. */
 export function problem(d: ServiceRecord, id: ServiceId): ['url' | 'command', string] | null {
-  if (d.mode === 'off' || d.mode === 'app') return null;
-  if (!d.url.trim()) return ['url', i18next.t('settings:services.problem.urlEmpty')];
-  let u: URL | null = null;
-  try {
-    u = new URL(d.url);
-  } catch {
-    // stays null
-  }
-  if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:')) return ['url', i18next.t('settings:services.problem.scheme')];
-  if (u.username || u.password || u.search || u.hash) return ['url', i18next.t('settings:services.problem.parts')];
-  if (d.mode === 'url') {
-    // The shell's https rule: a key and the text would travel in the clear.
-    if (id !== 'motion' && id !== 'mocap' && u.protocol === 'http:' && !localNetwork(u)) return ['url', i18next.t('settings:services.problem.https')];
-    return null;
-  }
-  if (!isLoopback(d.url) || !u.port) return ['url', i18next.t('settings:services.problem.loopback')];
-  if (d.command.length === 0) return ['command', i18next.t('settings:services.problem.command')];
-  return null;
+  const p = serviceProblem(id, d);
+  return p && [p[0], i18next.t(`appCommon:config.service.${p[1]}`)];
 }
 
 /** A field the check or the shell refused, with its reason. */

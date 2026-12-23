@@ -1,11 +1,9 @@
-// The shell draws the live preview into the page's preview layer, under the page's UI and over the room; without a layer, over
-// the stage on top of everything, so anything the page draws over the stage has to make it hide.
+// The shell draws the live preview into the page's preview layer, under the page's UI and over the room.
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { getBridge, type PreviewPlacement, type SettingsSnapshot } from '../../bridge';
 import { SAVED_QUERY } from '../../data/settings';
 import { bridgeFailure, failureLine, type Failure } from '../../domain/errorText';
-import { MODAL_ROOT_ID } from '../../ui';
 
 export const PREVIEW_LAYER = '[data-preview-layer]';
 
@@ -21,38 +19,6 @@ export function previewLookChanged(): void {
 
 const renderSettings = (saved: Record<string, unknown> = {}) =>
   JSON.stringify(Object.keys(saved).filter((k) => k.startsWith('rnd.') || k === 'beh.physics' || k === 'beh.importedPhysics' || k === 'beh.clothLightness').sort().map((k) => [k, saved[k]]));
-
-const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-
-function previewCovered(stage: Element): boolean {
-  if (document.querySelector(PREVIEW_LAYER)) return false;
-  if ((document.getElementById(MODAL_ROOT_ID)?.childElementCount ?? 0) > 0) return true;
-  if (document.querySelector('[role="dialog"], [role="alertdialog"], [aria-modal="true"]')) return true;
-  const r = stage.getBoundingClientRect();
-  return Array.from(document.querySelectorAll('[role="menu"], [role="listbox"][data-overlay], [data-stub="Toast"]')).some((el) => overlaps(r, el.getBoundingClientRect()));
-}
-
-function usePreviewOverlay(stage: HTMLElement | null): boolean {
-  const [covered, setCovered] = useState(false);
-  useEffect(() => {
-    if (!stage) return;
-    let frame = 0;
-    const check = () => {
-      frame = 0;
-      setCovered(previewCovered(stage));
-    };
-    check();
-    const observer = new MutationObserver(() => {
-      if (!frame) frame = requestAnimationFrame(check);
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-    };
-  }, [stage]);
-  return covered;
-}
 
 function clipped(el: Element, r: DOMRect): boolean {
   // innerWidth and innerHeight are whole CSS px; at a fractional scale (175 %) the viewport they stand for is up to 1 px wider or narrower.
@@ -80,14 +46,12 @@ interface LivePreviewWant {
 type PreviewPhase = { phase: 'idle' | 'loading' | 'live' } | { phase: 'failed'; message: string; failure: Failure };
 
 export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant): PreviewPhase & { progress: number | null; retry: () => void } {
-  const covered = usePreviewOverlay(stage);
   const loop = !!want.loop && !!want.action;
   const asStage = !!want.stage && !!want.action;
   const [status, setStatus] = useState<PreviewPhase>({ phase: 'idle' });
   const [report, setReport] = useState<{ fraction: number | null; seen: boolean }>({ fraction: null, seen: false });
   const [drawn, setDrawn] = useState(false);
-  const off = covered || want.blocked;
-  const next = { ...want, loop, stage: asStage, off };
+  const next = { ...want, loop, stage: asStage };
   const latest = useRef(next);
   latest.current = next;
   const schedule = useRef<() => void>(() => {});
@@ -130,15 +94,15 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
     };
     const report = () => {
       frame = 0;
-      const { character, action, appearance, request, loop, stage: asStage, off } = latest.current;
+      const { character, action, appearance, request, loop, stage: asStage, blocked } = latest.current;
       const what = `${character}|${action ?? ''}|${loop ? 'loop' : ''}|${asStage ? 'stage' : ''}|${appearance ?? ''}|${request ?? ''}`;
       const s = stage.getBoundingClientRect();
-      const layer = document.querySelector(PREVIEW_LAYER) ?? stage;
-      const r = layer === stage ? s : layer.getBoundingClientRect();
+      const layer = document.querySelector(PREVIEW_LAYER);
+      const r = layer?.getBoundingClientRect();
       // A failed show is tried again once her look or a render setting changes.
       const drawing = `${what}|${lookRevision}|${render.current}`;
       if (failed === drawing) return;
-      if (off || document.hidden || s.width <= 0 || s.height <= 0 || r.width <= 0 || r.height <= 0 || clipped(layer, r)) {
+      if (blocked || document.hidden || s.width <= 0 || s.height <= 0 || !layer || !r || r.width <= 0 || r.height <= 0 || clipped(layer, r)) {
         if (sent) hide();
         return;
       }
@@ -217,7 +181,7 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
     };
   }, [stage]);
 
-  useEffect(() => schedule.current(), [off, want.character, want.action, loop, asStage, want.appearance, want.request]);
+  useEffect(() => schedule.current(), [want.blocked, want.character, want.action, loop, asStage, want.appearance, want.request]);
   const placed = status.phase === 'loading' || status.phase === 'live';
   // A service that reports no progress: the first show on this stage counts 0 until her first frame.
   const progress = !placed ? null : (report.fraction ?? (status.phase === 'loading' && !drawn && !report.seen ? 0 : null));

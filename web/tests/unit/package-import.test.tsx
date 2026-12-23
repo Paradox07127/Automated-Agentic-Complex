@@ -133,7 +133,7 @@ describe('usePackageImport', () => {
   it('asks about a batch, then lists each failure with its reason', async () => {
     answer(CANDIDATES, [
       { index: 0, source: '/picked/aurora', name: '新角色', id: 'aurora', outcome: 'failed', reason: 'invalid_package', detail: 'body.bin' },
-      { index: 1, source: '/picked/si', name: '较新', id: 'si', outcome: 'failed', reason: '角色包校验未通过' },
+      { index: 1, source: '/picked/si', name: '较新', id: 'si', outcome: 'failed', reason: 'failed', detail: '角色包校验未通过' },
       { index: 4, source: '/picked/dahlia', name: '已装', id: 'dahlia', outcome: 'skipped', reason: 'same' },
     ]);
     const toast = vi.fn();

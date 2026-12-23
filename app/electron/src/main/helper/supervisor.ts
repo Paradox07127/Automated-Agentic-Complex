@@ -1,13 +1,13 @@
 // Starts the platform helper (ac-helper on macOS, ac-helper.exe on Windows), says hello and watches it:
 // restarts after a crash with the 1, 2, 4 … 30 s backoff (every 60 s past Backoff's crash limit) and asks the new helper
-// for the watches in effect, gives up on a protocol mismatch (exit 3), and on quit sends shutdown, then ends the process.
+// for the watches in effect, gives up on a helper of another version (exit 3, or ops missing from its hello), and on quit sends shutdown, then ends the process.
 import type { ChildProcess } from 'node:child_process';
 import { type ChildState, crashState, failedState } from '../../common/agentd.ts';
 import { ChildSupervisor } from '../agentd/supervisor.ts';
 import { running, stopChild } from '../child.ts';
 import { recordError } from '../log.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
-import { HelperConnection, type HelperEvent, localError, PROTOCOL } from './client.ts';
+import { HelperConnection, type HelperEvent, localError, opsOf, PROTOCOL } from './client.ts';
 import type { HelperOp } from '../../common/ops.generated.ts';
 
 /** Seconds. */
@@ -58,6 +58,8 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
   protected readonly grace = HELPER_TIMING.shutdownGrace + HELPER_TIMING.killGrace;
   private connection: HelperConnection | null = null;
   private helloResult: Record<string, unknown> | null = null;
+  /** The ops the last hello should have listed and did not. */
+  private missing: string[] = [];
   /** The watches in effect, replayed after a restart; `seq` drops an answer that a later request to the same watch overtook. */
   private readonly watches = new Map<HelperOp, Record<string, unknown>>();
   private readonly watchSeq = new Map<HelperOp, number>();
@@ -122,6 +124,7 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
   protected startChild(): void {
     const child = this.launch(this.options.executable, this.options.prefix ?? [], {}, 'pipe', 'pipe');
     if (child === null) return;
+    this.missing = [];
     const gen = this.generation;
     // Writing to a helper that has just exited fails with EPIPE, which unhandled would end the shell.
     child.stdin!.on('error', () => {});
@@ -148,6 +151,11 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
       // protocol_mismatch: the helper exits 3 next. Otherwise it is broken; the exit handler takes over.
       this.log(`helper hello failed code=${reply.error.code}`);
       if (reply.error.code !== 'protocol_mismatch' && this.child) this.terminate(this.child);
+      return;
+    }
+    this.missing = opsOf(reply.result.platform).filter((op) => !reply.result.ops.includes(op));
+    if (this.missing.length > 0) {
+      this.terminate(this.child!);
       return;
     }
     this.helloResult = reply.result;
@@ -198,6 +206,7 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
   protected exited(code: number | null, _signal: NodeJS.Signals | null, message: string, cause: string | null): ChildState {
     const detail = cause !== null && { detail: cause };
     recordError(this.options.supportDir, { component: 'helper', code: 'helper_exit', message, ...detail });
+    if (this.missing.length > 0) return failedState({ code: 'helper_protocol_mismatch', detail: `wrong version: no ${this.missing.join(', ')}` });
     return code === 3 ? failedState({ code: 'helper_protocol_mismatch', detail: `client protocol ${PROTOCOL}` })
       : crashState(this.backoff.recordCrash(), { code: 'helper_exit', ...detail });
   }

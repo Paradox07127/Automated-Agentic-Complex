@@ -1354,11 +1354,10 @@ function runtimeChanged(): void {
   menus.refreshIcon();
 }
 
-function toggleClickThrough(source: 'hotkey' | 'desktop'): void {
+function toggleClickThrough(): void {
   hostLink.clickThroughAll = !hostLink.clickThroughAll;
-  companionLog(`CLICK_THROUGH ${hostLink.clickThroughAll ? 'on' : 'off'} source=${source}`);
+  companionLog(`CLICK_THROUGH ${hostLink.clickThroughAll ? 'on' : 'off'}`);
   menus.refreshIcon();
-  desktop?.pushState();
 }
 
 function setAvatarHidden(hidden: boolean, reason = 'user'): void {
@@ -1526,7 +1525,6 @@ function startDesktop(): void {
     state: desktopState,
     actions: {
       ...interaction.actions,
-      clickThroughAll: () => toggleClickThrough('desktop'),
       ...(pushToTalk && { talk: (phase: 'start' | 'stop', page: unknown) => pushToTalk.talk(phase, pageContents.get(page as PageSession) ?? null) }),
       collaborate,
       look: () => { void context?.look(); },
@@ -1565,9 +1563,7 @@ function startDesktop(): void {
 
 ipcMain.on(BRIDGE_BOOT, (e) => {
   const entry = pages.get(e.sender.id);
-  const helperOps = helper.hello?.ops;
-  e.returnValue = entry ? boot(entry.surface, shellPlatform(), Array.isArray(helperOps) ? helperOps as string[] : null,
-    configError === null, i18n.language as UiLanguage,
+  e.returnValue = entry ? boot(entry.surface, shellPlatform(), configError === null, i18n.language as UiLanguage,
     !!windowsLauncher && !explicitConfig) : null;
 });
 
@@ -1617,7 +1613,7 @@ function syncHotkeys(): void {
     settings: readObject, context: reading ? context : null,
     avatarHidden: () => hostLink.hidden, setHidden: (hidden, reason) => { setAvatarHidden(hidden, reason); },
     quickInput: () => desktop && ((first) => desktop!.openQuickInput(first)),
-    toggleClickThrough: () => toggleClickThrough('hotkey'),
+    toggleClickThrough,
     commandRing: () => desktop,
     talk: () => (pushToTalk ? pushToTalk.tap() : companionLog('VOICE tap no_push_to_talk')),
     log: companionLog,

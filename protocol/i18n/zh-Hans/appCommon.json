@@ -20,10 +20,12 @@
   "config": {
     "service": {
       "notObject": "服务 {{id}} 不是对象",
-      "badUrl": "服务 {{id}} 的地址无效",
-      "needsHttps": "服务 {{id}} 的地址须使用 https://（本机或局域网可使用 http://）",
-      "needsLocal": "服务 {{id}} 须填写带端口号的本机地址",
-      "noCommand": "服务 {{id}} 缺少启动命令"
+      "urlEmpty": "请填写服务地址（必填），例如 http://127.0.0.1:8000",
+      "scheme": "地址须以 http:// 或 https:// 开头",
+      "parts": "地址不得包含用户名、密码、查询参数或片段标识符",
+      "loopback": "本机命令须填写回环地址与端口号",
+      "https": "请改用 https://：不加密的 http:// 只能用于本机或局域网",
+      "command": "请填写启动命令"
     },
     "typeError": "字段 {{path}} 类型错误",
     "notHttp": "字段 {{path}} 不是 http(s) 地址",

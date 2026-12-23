@@ -1,4 +1,4 @@
-// Live preview of the character page: the stage's rect goes to avatar.preview.show; overlays, blocks and unmounting hide it.
+// Live preview of the character page: the stage's rect goes to avatar.preview.show; blocks and unmounting hide it.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { useState } from 'react';
@@ -15,7 +15,7 @@ import { WithQuery } from './withQuery';
 function Probe() {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const preview = useLivePreview(el, { character: 'si', action: undefined, blocked: false });
-  return <><div ref={setEl} data-testid="stage" data-live={preview.phase === 'live' || undefined} />
+  return <><div ref={setEl} data-testid="stage" data-preview-layer="" data-live={preview.phase === 'live' || undefined} />
     {preview.phase === 'failed' && <button onClick={preview.retry}>重试预览</button>}</>;
 }
 
@@ -68,17 +68,6 @@ describe('useLivePreview', () => {
     } finally {
       layer.remove();
     }
-  });
-
-  it('hides while a dialog sits in the modal root and shows again once it closes', async () => {
-    const { getByTestId } = render(<Probe />, { wrapper: WithQuery });
-    await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
-    const dialog = document.createElement('div');
-    act(() => document.getElementById(MODAL_ROOT_ID)?.append(dialog));
-    await waitFor(() => expect(hide).toHaveBeenCalledTimes(1));
-    expect(getByTestId('stage').dataset.live).toBeUndefined();
-    act(() => dialog.remove());
-    await waitFor(() => expect(show).toHaveBeenCalledTimes(2));
   });
 
   it('hides at once with the document, shows again with it, and hides on unmount', async () => {

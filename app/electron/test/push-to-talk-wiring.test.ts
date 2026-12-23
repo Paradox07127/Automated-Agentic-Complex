@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import type { AttentionSample } from '../src/common/attention.ts';
 import { PushToTalk, type VoiceHint, voiceFrontWindow } from '../src/common/push-to-talk.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
+import { opsOf } from '../src/main/helper/client.ts';
 import { HelperSupervisor } from '../src/main/helper/supervisor.ts';
 import { until } from './wait.ts';
 
@@ -27,7 +28,7 @@ process.stdin.on('data', (chunk) => {
     const { id, op, params } = JSON.parse(line);
     if (op === 'hello') {
       send({ id, ok: true, result: { protocol: 1, platform: 'macos', os_version: 'x', arch: 'arm64', pid: process.pid,
-        ops: ['ptt.register', 'ptt.unregister', 'speech.model', 'speech.fetch', 'mic.start', 'mic.stop'],
+        ops: ${JSON.stringify(opsOf('macos'))},
         events: ['ptt.down', 'ptt.up', 'mic.level', 'speech.partial'] } });
     } else if (op === 'ptt.register') {
       send({ id, ok: true, result: { registered: true } });

@@ -21,10 +21,12 @@
   "config": {
     "service": {
       "notObject": "Service {{id}} is not an object",
-      "badUrl": "Service {{id}} has an invalid address",
-      "needsHttps": "Service {{id}} needs an https:// address (http works on this computer or the local network)",
-      "needsLocal": "Service {{id}} needs an address on this computer, with a port",
-      "noCommand": "Service {{id}} has no command"
+      "urlEmpty": "Enter the service address (required), such as http://127.0.0.1:8000",
+      "scheme": "The URL must start with http:// or https://",
+      "parts": "The URL can’t contain a user name, password, query or fragment",
+      "loopback": "A local command needs a loopback address with a port",
+      "https": "Use https:// here: plain http:// only works on this computer or the local network",
+      "command": "Enter the start command"
     },
     "typeError": "Field {{path}} has the wrong type",
     "notHttp": "Field {{path}} is not an http(s) address",

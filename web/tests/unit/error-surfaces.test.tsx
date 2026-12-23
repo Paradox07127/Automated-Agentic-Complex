@@ -18,7 +18,7 @@ beforeEach(() => {
   bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    return this.hasAttribute('data-preview-stage') ? RECT : ZERO;
+    return this.hasAttribute('data-preview-stage') || this.hasAttribute('data-preview-layer') ? RECT : ZERO;
   });
 });
 afterEach(() => {
@@ -33,7 +33,7 @@ describe('preview failure', () => {
   it('detail: one status line under the stage with the table reason, whose 重试预览 shows again', async () => {
     const show = vi.fn((_: PreviewPlacement) => Promise.reject({ code: 'preview_first_frame_timeout', detail: 'no frame in 8000 ms' }));
     window.agenticComplex = { ...bridge, avatar: { ...bridge.avatar, preview: { ...bridge.avatar.preview, show, hide: async () => {} } } };
-    render(<Stage {...base} mode="detail" characterId="si" />, { wrapper: WithQuery });
+    render(<><div data-preview-layer="" /><Stage {...base} mode="detail" characterId="si" /></>, { wrapper: WithQuery });
     const line = await screen.findByText(new RegExp(row('preview_first_frame_timeout').user_reason));
     expect(line.closest('[role="status"]')).not.toBeNull();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '重试预览' })));

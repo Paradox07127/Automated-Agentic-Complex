@@ -1,21 +1,32 @@
-// The shell's `<html lang>` switches the page once the new language's tables have loaded.
+// The shell's display language switches the page once the new language's tables have loaded.
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import i18n, { language } from '../../src/i18n';
+import type { UiLanguage } from '../../../protocol/i18n/language.mts';
 import { LanguageRoot } from '../../src/shell/LanguageRoot';
 import { toast, ToastHost } from '../../src/shell/toast';
 
-const chunk = vi.hoisted(() => ({ failed: undefined as (() => void) | undefined, asked: undefined as (() => void) | undefined, hold: undefined as Promise<void> | undefined }));
-/** The first import of the en tables fails, as a chunk renamed by an update does. */
-vi.mock('../../src/locales/en.ts', async (importOriginal) => {
-  if (!chunk.failed) return importOriginal();
-  chunk.failed();
-  chunk.failed = undefined;
-  throw new Error('chunk not found');
+const shell = vi.hoisted(() => {
+  const s = {
+    say: undefined as unknown as (language: UiLanguage) => void,
+    failed: undefined as (() => void) | undefined, hold: undefined as Promise<void> | undefined,
+  };
+  // The page starts in en, and the shell changes to zh-Hans while its tables load.
+  window.agenticComplex = { onLanguage: (cb: typeof s.say) => { s.say = cb; cb('en'); } } as unknown as Window['agenticComplex'];
+  return s;
 });
+vi.mock('../../src/locales/en.ts', (importOriginal) => {
+  shell.say('zh-Hans');
+  return importOriginal();
+});
+/** The first import of the ja tables fails, as a chunk renamed by an update does. */
 vi.mock('../../src/locales/ja.ts', async (importOriginal) => {
-  chunk.asked?.();
-  await chunk.hold;
+  if (shell.failed) {
+    shell.failed();
+    shell.failed = undefined;
+    throw new Error('chunk not found');
+  }
+  await shell.hold;
   return importOriginal();
 });
 
@@ -24,37 +35,40 @@ function Plain() {
   return <span>{i18n.t('common:actions.cancel')}</span>;
 }
 
-afterEach(async () => {
-  cleanup();
-  await act(() => i18n.changeLanguage('zh-Hans'));
-});
-
-it('keeps the shown language when the new one fails to load, and loads it when asked again', async () => {
-  render(<LanguageRoot><Plain /></LanguageRoot>);
-  const failed = new Promise<void>((resolve) => (chunk.failed = resolve));
-  await act(async () => {
-    document.documentElement.lang = 'en';
-    await failed;
-    await vi.dynamicImportSettled();
-  });
-  expect(screen.getByText('取消')).toBeTruthy();
-  await act(async () => void (document.documentElement.lang = 'en'));
-  expect(await screen.findByText('Cancel')).toBeTruthy();
-});
-
-it('ends on the language asked for last when it changes again before the first one has loaded', async () => {
-  let release!: () => void;
-  chunk.hold = new Promise<void>((resolve) => (release = resolve));
-  const asked = new Promise<void>((resolve) => (chunk.asked = resolve));
-  document.documentElement.lang = 'ja';
-  await asked;
-  document.documentElement.lang = 'zh-CN';
-  await Promise.resolve();
-  release();
+afterEach(cleanup);
+const settled = () => act(async () => {
   await vi.dynamicImportSettled();
   await new Promise((resolve) => setTimeout(resolve, 0));
+});
+
+it('takes a change to zh-Hans that comes while the first tables load', async () => {
+  await settled();
   expect(language()).toBe('zh-Hans');
   expect(document.documentElement.lang).toBe('zh-CN');
+});
+
+it('keeps the shown language when the new one fails to load, and loads it when asked again, unless another was asked for since', async () => {
+  render(<LanguageRoot><Plain /></LanguageRoot>);
+  const failed = new Promise<void>((resolve) => (shell.failed = resolve));
+  shell.say('ja');
+  await failed;
+  await settled();
+  expect(screen.getByText('取消')).toBeTruthy();
+
+  let release!: () => void;
+  shell.hold = new Promise<void>((resolve) => (release = resolve));
+  shell.say('ja');
+  shell.say('zh-Hans');
+  release();
+  await settled();
+  expect(language()).toBe('zh-Hans');
+  expect(document.documentElement.lang).toBe('zh-CN');
+
+  await act(async () => shell.say('ja'));
+  expect(await screen.findByText('キャンセル')).toBeTruthy();
+  expect(document.documentElement.lang).toBe('ja');
+  await act(async () => shell.say('zh-Hans'));
+  await screen.findByText('取消');
 });
 
 it('closes the toasts written in the language before, but not a failure', async () => {

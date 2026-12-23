@@ -1,4 +1,4 @@
-"""The shell's rule (config.ts serviceRecord): a key goes over http only to this machine or the local network."""
+"""The shell's rule (protocol/ui-bridge/services.mts): a key goes over http only to this machine or the local network."""
 import re
 from urllib.parse import urlsplit
 

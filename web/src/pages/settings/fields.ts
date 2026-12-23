@@ -1,6 +1,7 @@
 // Page ids backed by agentd: which wire key each one is, the option sets of the old settings page, and the request bodies.
 import type { PickedHandle, SettingValue } from '../../bridge';
 import { runtimeSettings } from '../../domain/bodies';
+import { isLoopback as loopback } from '../../../../protocol/ui-bridge/services.mts';
 import { formatTokens } from '../../domain';
 import i18next from '../../i18n';
 import type { Resources } from '../../../../protocol/i18n/resources';
@@ -176,11 +177,8 @@ export const keyOptions = (acct: unknown): Opt[] => [
 
 /** The hosts integration.py takes a keyless connection on. */
 export function isLoopback(url: string): boolean {
-  try {
-    return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname);
-  } catch {
-    return false;
-  }
+  const u = URL.parse(url);
+  return u !== null && loopback(u);
 }
 
 /** The 模型 row's line for a catalog model: context │ output │ images │ thinking │ priced. */

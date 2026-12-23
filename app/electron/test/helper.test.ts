@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { type ChildState, stateText } from '../src/common/agentd.ts';
+import { opsOf } from '../src/main/helper/client.ts';
 import { HelperSupervisor } from '../src/main/helper/supervisor.ts';
 import { flushLogs } from '../src/main/log.ts';
 import { helperExecutable } from '../src/main/platform/index.ts';
@@ -13,7 +14,7 @@ import { sleep, until } from './wait.ts';
 
 /**
  * A helper that speaks C12 enough for the supervisor: screens.list answers, windows.list never does, apps.running
- * exits 1, handles cancellation and shutdown. FAKE_MODE: mismatch (exit 3 on hello), stubborn (ignores shutdown and SIGTERM).
+ * exits 1, handles cancellation and shutdown. FAKE_MODE: mismatch (exit 3 on hello), short (lists two ops), stubborn (ignores shutdown and SIGTERM).
  */
 const FAKE = String.raw`
 const fs = require('node:fs');
@@ -33,8 +34,7 @@ process.stdin.on('data', (chunk) => {
     if (op === 'hello') {
       if (mode === 'mismatch') { send({ id, ok: false, error: { code: 'protocol_mismatch', message: 'no' } }); process.exit(3); }
       send({ id, ok: true, result: { protocol: 1, platform: 'macos', os_version: 'x', arch: 'arm64',
-        pid: process.pid, ops: ['hello', 'cancel', 'shutdown', 'screens.list', 'windows.list', 'workspace.watch', 'presence.watch', 'ax.watch',
-        'ptt.register'], events: [] } });
+        pid: process.pid, ops: mode === 'short' ? ['hello', 'shutdown'] : ${JSON.stringify(opsOf('macos'))}, events: [] } });
     } else if (op === 'screens.list') send({ id, ok: true, result: { screens: [] } });
     else if (op === 'windows.list') running.add(id);
     else if (op === 'apps.running') process.exit(1);
@@ -201,8 +201,8 @@ test('input.watch is on while any watcher wants it, also after a restart, and as
   }
 });
 
-test('a protocol mismatch (exit 3) is a failure without a restart', async () => {
-  const s = setup('mismatch');
+for (const mode of ['mismatch', 'short']) test(`a helper of another version (${mode}) is a failure without a restart`, async () => {
+  const s = setup(mode);
   try {
     s.helper.start();
     assert.ok(await until(10, () => s.helper.state.kind === 'failed'), s.states.join(' '));

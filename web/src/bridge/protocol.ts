@@ -56,13 +56,6 @@ export interface Capabilities {
   /** One open panel takes files and folders together (`mmd.scan`); without it the page asks for files or a folder first. */
   filesOrFolderPicker: boolean;
   avatar: boolean;
-  /** The platform helper's `hello.ops` has the feature's ops (app/electron/src/common/bridge.ts `HELPER_BIT_OPS`), or no list is known. */
-  helperPushToTalk: boolean;
-  helperSoundOutputs: boolean;
-  helperWindowText: boolean;
-  helperTypedText: boolean;
-  helperActionTimeline: boolean;
-  helperSelectedText: boolean;
   /** This launch manages the Windows desktop shortcut icon (false on macOS, portable builds and `--config` launches). */
   desktopShortcut: boolean;
 }
@@ -70,6 +63,7 @@ export interface Capabilities {
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 /** The only header a page may send: agentd answers a repeat of a key with its first reply (at most 128 printable ASCII). */
 export interface AgentdHeaders { 'Idempotency-Key': string }
+/** `detail` under the shell's `failed`: a finished sentence in the display language; under any other code: the raw cause. */
 export interface BridgeError { code: string; detail?: string }
 
 /**
@@ -173,8 +167,8 @@ export interface AgenticComplexBridge {
   readonly surface: Surface;
   readonly platform: ShellPlatform;
   readonly capabilities: Readonly<Capabilities>;
-  /** The display language the page starts in (src/i18n.ts); later changes come as `<html lang>`. */
-  readonly language: 'zh-Hans' | 'en' | 'ja';
+  /** Calls `cb` at once with the display language, then on every change (src/i18n.ts). */
+  onLanguage(cb: (language: 'zh-Hans' | 'en' | 'ja') => void): void;
   app: {
     info(): Promise<AppInfo>;
     action(name: AppActionName): Promise<void>;

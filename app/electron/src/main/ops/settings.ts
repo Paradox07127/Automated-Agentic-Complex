@@ -240,14 +240,14 @@ export function settingsOps(ctx: OpsContext): PageOps {
           const result = await reset(), body = asObject(parseJson(result.last));
           if (result.status !== 0 || body === null) {
             const cause = result.stderr.trim().split('\n').at(-1);
-            throw new BridgeFailure(typeof body?.error === 'string' ? body.error : 'failed',
+            throw new BridgeFailure(typeof body?.error === 'string' ? body.error : 'op_failed',
               `agentd --reset-local-data status ${result.status}${cause ? `: ${cause}` : ''}`);
           }
           wipeLocal();
         });
         return null;
       }
-      if (!ctx.agentd) throw new BridgeFailure('failed', 'agentd is unreachable');
+      if (!ctx.agentd) throw new BridgeFailure('offline', 'agentd is unreachable');
       const reply = await ctx.agentd.json('POST', '/reset', { confirm: 'delete all local data' });
       if (reply.status !== 200) {
         const e = agentdError(reply.status, reply.body);

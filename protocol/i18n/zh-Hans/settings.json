@@ -215,11 +215,6 @@
     "deletes": "关闭将删除数据",
     "restart": "⟳ 重启后台服务后生效"
   },
-  "helper": {
-    "title": "系统辅助组件",
-    "reason": "尚未检测到所需系统辅助能力，请先检查对应系统权限是否已授予",
-    "action": "查看系统权限"
-  },
   "search": {
     "placeholder": "搜索设置",
     "deletes": "关闭删数据",
@@ -290,14 +285,6 @@
     "defaults": "默认设置"
   },
   "services": {
-    "problem": {
-      "urlEmpty": "请填写服务地址（必填），例如 http://127.0.0.1:8000",
-      "scheme": "地址须以 http:// 或 https:// 开头",
-      "parts": "地址不得包含用户名、密码、查询参数或片段标识符",
-      "loopback": "本机命令须填写回环地址与端口号",
-      "https": "请改用 https://：不加密的 http:// 只能用于本机或局域网",
-      "command": "请填写启动命令"
-    },
     "saveReason": {
       "config_unreadable": "无法读取配置文件",
       "write_failed": "写入配置文件失败",

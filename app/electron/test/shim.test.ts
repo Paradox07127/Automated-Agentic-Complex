@@ -10,7 +10,7 @@ function install(): () => Push {
   g.window = {};
   let push: Push | undefined;
   const fromSource = new Function('return (' + installBridge.toString() + ')')() as typeof installBridge;
-  fromSource(boot('main', 'mac', null, false, 'zh-Hans', false), async () => ({ ok: true, value: null }), (p) => { push = p; });
+  fromSource(boot('main', 'mac', false, 'zh-Hans', false), async () => ({ ok: true, value: null }), (p) => { push = p; }, () => {});
   return () => push!;
 }
 
@@ -32,7 +32,7 @@ test('a push reaches an accepted subscription until it unsubscribes', async () =
 test('only the main document receives local file channels', () => {
   for (const surface of ['stack', 'onboarding'] as const) {
     g.window = {};
-    installBridge(boot(surface, 'mac', null, false, 'zh-Hans', false), async () => ({ ok: true, value: null }), () => {},
+    installBridge(boot(surface, 'mac', false, 'zh-Hans', false), async () => ({ ok: true, value: null }), () => {}, () => {},
       { adopt: async () => [], paste: async () => [], release: async () => {} });
     assert.equal(g.window.agenticComplex.files.adoptDropped, undefined);
     assert.equal(g.window.agenticComplex.files.adoptPasted, undefined);

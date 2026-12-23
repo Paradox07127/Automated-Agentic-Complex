@@ -73,7 +73,7 @@ export class ProcessHistory {
     const reply = await ctx.helper.request('system.usage', { pids: [...roots.keys()] });
     if (reply.ok) return this.record(reply.result, roots);
     this.previous = undefined;
-    throw new BridgeFailure('failed', reply.error.code);
+    throw new BridgeFailure('op_failed', reply.error.code);
   }
 
   private record(r: NativeUsage, roots: Map<number, ProcessChild | 'shell'>) {
@@ -122,9 +122,9 @@ async function back(state: () => ChildState, pid: () => number | undefined, rest
   for (const end = performance.now() + RESTART_WAIT_MS; performance.now() < end; await sleep(100)) {
     const now = state();
     if (now.kind === 'running' && pid() !== before) return null;
-    if (now.kind === 'failed' || now.kind === 'portInUse') throw new BridgeFailure('failed', stateText(now));
+    if (now.kind === 'failed' || now.kind === 'portInUse') throw new BridgeFailure('op_failed', stateText(now));
   }
-  throw new BridgeFailure('failed', 'timeout');
+  throw new BridgeFailure('op_failed', 'timeout');
 }
 
 export function supervisorOps(ctx: OpsContext): PageOps {

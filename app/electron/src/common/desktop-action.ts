@@ -18,7 +18,6 @@ export interface DesktopActionPorts {
   quit(): void;
   quickInput(scope: { scopeId: string; files: number } | null): void;
   resetBoxes(): void;
-  clickThroughAll?(): void;
   gift?(): Promise<void>;
   freeRoam?(): Promise<void>;
   framing?(): Promise<void>;
@@ -82,7 +81,6 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
       case 'look': ports.look(); break;
       case 'hide': ports.setHidden(true); break;
       case 'show': ports.setHidden(false); break;
-      case 'clickThroughAll': given(ports.clickThroughAll)(); break;
       case 'gift': await given(ports.gift)(); break;
       case 'freeRoam': await given(ports.freeRoam)(); break;
       case 'framing': await given(ports.framing)(); break;
@@ -179,7 +177,7 @@ export class DesktopPlay {
   stop(send: (m: C2a['stop_action']) => boolean, capabilities: readonly string[]): void {
     if (this.play === null) return;
     if (!capabilities.includes('actions') || !send({ v: 1, type: 'stop_action', play_id: this.play.playId })) {
-      throw new Error(i18n.t('appCommon:desktopAction.cannotStop'));
+      throw new BridgeFailure('failed', i18n.t('appCommon:desktopAction.cannotStop'));
     }
   }
 }

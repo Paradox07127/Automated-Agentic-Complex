@@ -361,8 +361,7 @@ class SpeechMixin:
                                             for key in INTERFACE_FIELDS if key in body):
             return self.json(400, {"error": "invalid_payload"})
         if body.get("openai_speech") is not None and not body["openai_speech"]["model"].strip():
-            return self.json(400, {"error": "invalid_payload", "field": "openai_speech",
-                                    "detail": "请填写模型名称：语音服务需要它才能发声"})
+            return self.json(400, {"error": "voice_model_missing", "field": "openai_speech"})
         if not bindings.repository.available(cid):
             return self.json(404, {"error": "unknown_character"})
         self.server.voice_tuning.put(cid, body["tuning"])

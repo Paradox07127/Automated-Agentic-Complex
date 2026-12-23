@@ -51,7 +51,8 @@ import { fakeServices } from './services';
 import { voiceRoutes } from './voice';
 import type { PermissionKind } from '../../../../protocol/ui-bridge/shell.mts';
 import { MOTION_PROMPT_MAX } from '../../../../protocol/ui-bridge/motion.mts';
-import { HTML_LANG, isUiLanguage, systemLanguage } from '../../../../protocol/i18n/language.mts';
+import i18next from 'i18next';
+import { isUiLanguage, systemLanguage } from '../../../../protocol/i18n/language.mts';
 
 pinClock(NOW);
 
@@ -293,7 +294,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     surface: opts.surface,
     platform: 'mac',
     capabilities: { ...nativeCapabilities(opts.surface), ...opts.capabilities },
-    language: 'zh-Hans',
+    onLanguage: (cb) => cb('zh-Hans'),
     app: {
       // `source=dev`: the app runs a dirty dev deployment.
       info: async () => ({
@@ -342,9 +343,9 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       read: async () => ({ saved: { ...(await demoNative()).saved, ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }, statuses: {}, statusActions: {} }),
       save: async (changes) => {
         Object.assign(saved, changes);
-        // As the shell's preload does for 界面语言; 跟随系统 reads the browser's languages.
+        // 跟随系统 reads the browser's languages.
         const lng = changes.uiLang === 'system' ? systemLanguage(navigator.languages) : changes.uiLang;
-        if (isUiLanguage(lng)) document.documentElement.lang = HTML_LANG[lng];
+        if (isUiLanguage(lng)) void i18next.changeLanguage(lng);
         return { restart: 'none', notApplied: [] };
       },
       previewDestructive: async () => ({

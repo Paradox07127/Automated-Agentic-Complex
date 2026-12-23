@@ -5,7 +5,7 @@ import { getBridge, type CharacterEntry } from '../../bridge';
 import type { PackageCleanup } from '../../bridge/character';
 import type { CharacterProfile } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { bridgeFailure, CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine, parseFailure } from '../../domain/errorText';
+import { bridgeFailure, CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { EdgeDeco } from '../../shell/EdgeDeco';
@@ -254,7 +254,7 @@ export function CharacterPage() {
           if (r.reason === 'cancelled') return { removed: false };
           if (r.reason === CATALOG_SYNC_UNCONFIRMED) return { removed: false, reason: catalogSyncWarning(), sync: true };
           if (r.reason === CATALOG_CHANGED) return { removed: false, changed: true };
-          return { removed: false, reason: failureLine(parseFailure(r.reason)), danger: true };
+          return { removed: false, reason: failureLine({ code: r.reason ?? '', detail: r.detail }), danger: true };
         }
         if (r.cleanup) {
           reportUninstallCleanup(r.cleanup, c.name, fb.toast, true);

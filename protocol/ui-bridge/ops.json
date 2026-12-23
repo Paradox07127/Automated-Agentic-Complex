@@ -448,37 +448,19 @@
       "revealInFinder": true,
       "nativeFilePicker": true,
       "filesOrFolderPicker": true,
-      "avatar": true,
-      "helperPushToTalk": "host:helper",
-      "helperSoundOutputs": "host:helper",
-      "helperWindowText": "host:helper",
-      "helperTypedText": "host:helper",
-      "helperActionTimeline": "host:helper",
-      "helperSelectedText": "host:helper"
+      "avatar": true
     },
     "stack": {
       "revealInFinder": true,
       "nativeFilePicker": false,
       "filesOrFolderPicker": false,
-      "avatar": "host:avatar",
-      "helperPushToTalk": "host:helper",
-      "helperSoundOutputs": "host:helper",
-      "helperWindowText": "host:helper",
-      "helperTypedText": "host:helper",
-      "helperActionTimeline": "host:helper",
-      "helperSelectedText": "host:helper"
+      "avatar": "host:avatar"
     },
     "onboarding": {
       "revealInFinder": false,
       "nativeFilePicker": false,
       "filesOrFolderPicker": false,
-      "avatar": false,
-      "helperPushToTalk": "host:helper",
-      "helperSoundOutputs": "host:helper",
-      "helperWindowText": "host:helper",
-      "helperTypedText": "host:helper",
-      "helperActionTimeline": "host:helper",
-      "helperSelectedText": "host:helper"
+      "avatar": false
     }
   }
 }

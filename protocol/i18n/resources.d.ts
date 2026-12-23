@@ -22,10 +22,12 @@ export interface Resources {
     "config": {
       "service": {
         "notObject": "服务 {{id}} 不是对象",
-        "badUrl": "服务 {{id}} 的地址无效",
-        "needsHttps": "服务 {{id}} 的地址须使用 https://（本机或局域网可使用 http://）",
-        "needsLocal": "服务 {{id}} 须填写带端口号的本机地址",
-        "noCommand": "服务 {{id}} 缺少启动命令"
+        "urlEmpty": "请填写服务地址（必填），例如 http://127.0.0.1:8000",
+        "scheme": "地址须以 http:// 或 https:// 开头",
+        "parts": "地址不得包含用户名、密码、查询参数或片段标识符",
+        "loopback": "本机命令须填写回环地址与端口号",
+        "https": "请改用 https://：不加密的 http:// 只能用于本机或局域网",
+        "command": "请填写启动命令"
       },
       "typeError": "字段 {{path}} 类型错误",
       "notHttp": "字段 {{path}} 不是 http(s) 地址",
@@ -2469,6 +2471,8 @@ export interface Resources {
         "archived": "请先从归档中恢复该对话",
         "conversation_not_active": "请先选择「继续此对话」后再发送消息",
         "no_history": "尚未开启对话记录，无法读取或管理历史；可在「设置 › 隐私与数据」中开启",
+        "no_memory": "记忆功能未开启，请在「功能」中开启 AI 对话后重试",
+        "voice_model_missing": "请填写模型名称：语音服务需要它才能发声",
         "invalid_goal": "目标标题或描述为空或超出长度限制，请修改后重试",
         "invalid_job": "任务标题为空或超出长度限制，请修改后重试",
         "background_queue_full": "后台任务队列已满，请等待部分任务结束后再试",
@@ -6420,11 +6424,6 @@ export interface Resources {
       "deletes": "关闭将删除数据",
       "restart": "⟳ 重启后台服务后生效"
     },
-    "helper": {
-      "title": "系统辅助组件",
-      "reason": "尚未检测到所需系统辅助能力，请先检查对应系统权限是否已授予",
-      "action": "查看系统权限"
-    },
     "search": {
       "placeholder": "搜索设置",
       "deletes": "关闭删数据",
@@ -6495,14 +6494,6 @@ export interface Resources {
       "defaults": "默认设置"
     },
     "services": {
-      "problem": {
-        "urlEmpty": "请填写服务地址（必填），例如 http://127.0.0.1:8000",
-        "scheme": "地址须以 http:// 或 https:// 开头",
-        "parts": "地址不得包含用户名、密码、查询参数或片段标识符",
-        "loopback": "本机命令须填写回环地址与端口号",
-        "https": "请改用 https://：不加密的 http:// 只能用于本机或局域网",
-        "command": "请填写启动命令"
-      },
       "saveReason": {
         "config_unreadable": "无法读取配置文件",
         "write_failed": "写入配置文件失败",

@@ -7,6 +7,7 @@ import {
 } from '../common/components.ts';
 import { type Config, ConfigError } from '../common/config.ts';
 import { isObject, parseJson } from '../common/json.ts';
+import { compareVersions } from '../../../../protocol/ui-bridge/components.mts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** A component that resolved; `store`: the copy agentd installed in the component store, not the app's own. */
@@ -70,8 +71,8 @@ function attempt<T>(read: () => T): T | ComponentFailure {
  * `resources/components` holds `<id>/` with `component.json` and `payload/`; the files of `host` and `renderer` sit in `Contents`
  * (on Windows the portable directory) where `placed` says. Throws when the lock or `host` is unusable; any other component that
  * does not resolve, or requires one that does not, is left out and listed in `failures`. A STORE_IDS copy at
- * `<store>/<id>/<version>/` that `<store>/installed.json` names is used in place of the bundled one when it resolves and the
- * composition stays whole with it.
+ * `<store>/<id>/<version>/` that `<store>/installed.json` names is used in place of the bundled one when it is newer, it resolves
+ * and the composition stays whole with it.
  */
 function resolveComponents(resources: string, platform: ComponentPlatform, store: string, log: (line: string) => void):
   { components: Component[]; failures: ComponentFailure[] } {
@@ -88,6 +89,11 @@ function resolveComponents(resources: string, platform: ComponentPlatform, store
   const installed = parseJson(readText(join(store, 'installed.json')) ?? '');
   for (const [id, version] of Object.entries(isObject(installed) ? installed : {})) {
     if (!STORE_IDS.includes(id)) continue;
+    const bundled = components.find((c) => c.manifest.id === id)?.manifest.version;
+    if (bundled !== undefined && compareVersions(String(version), bundled) <= 0) {
+      log(`component ${id} ${String(version)} in ${store} not used: the app carries ${bundled}`);
+      continue;
+    }
     const failed = attempt(() => {
       const copy = load(join(store, id, String(version)), id, platform, 'store');
       const trial = components.some((c) => c.manifest.id === id) ? components.map((c) => (c.manifest.id === id ? copy : c)) : [...components, copy];

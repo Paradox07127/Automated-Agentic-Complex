@@ -46,7 +46,7 @@ export function appOps(ctx: OpsContext): PageOps {
   };
   const opened = async (path: string) => {
     const error = await ctx.shell.openPath(path);
-    if (error !== '') throw new BridgeFailure('failed', error);
+    if (error !== '') throw new BridgeFailure('op_failed', error);
   };
   const runtime = ctx.runtime;
   return {
@@ -58,7 +58,7 @@ export function appOps(ctx: OpsContext): PageOps {
       switch (r.kind) {
         case 'asked': return { line_id: r.lineId, title: r.title };
         case 'refused': throw new BridgeFailure('blocked', r.why);
-        case 'rejected': throw new BridgeFailure('failed', `POST /say status ${r.status} ${r.error}`);
+        case 'rejected': throw new BridgeFailure('op_failed', `POST /say status ${r.status} ${r.error}`);
         default: throw new BridgeFailure('offline', '');
       }
     },

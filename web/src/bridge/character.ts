@@ -177,7 +177,7 @@ export interface PackageCleanup {
   detail?: string;
 }
 
-type PackageRemoval = { ok: boolean; reason?: string; forgetFailed?: string; cleanup?: PackageCleanup; cleanups?: PackageCleanup[] };
+type PackageRemoval = { ok: boolean; reason?: string; detail?: string; forgetFailed?: string; cleanup?: PackageCleanup; cleanups?: PackageCleanup[] };
 
 export type CharacterOps = ImportStateOps & {
   list(): Promise<CharacterEntry[]>;
