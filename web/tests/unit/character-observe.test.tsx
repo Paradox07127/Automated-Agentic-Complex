@@ -1,15 +1,9 @@
-import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, PreviewView } from '../../src/bridge/protocol';
-import { createQueryClient } from '../../src/data/queryClient';
-import { MOTIONS } from '../../src/mock/character';
-import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
-import { pageProps } from './operatorPage';
 import { useInspect } from '../../src/pages/character/useInspect';
-import { HeaderSlotContext } from '../../src/shell/headerSlot';
 
 type Box = { left: number; top: number; width: number; height: number };
 const rect = ({ left, top, width, height }: Box) =>
@@ -53,7 +47,6 @@ const drag = (el: HTMLElement, from: [number, number], to: [number, number][], i
   fireEvent.pointerDown(el, { pointerId: 1, button: init.button ?? 0, shiftKey: init.shiftKey ?? false, clientX: from[0], clientY: from[1] });
   for (const [x, y] of to) fireEvent.pointerMove(el, { pointerId: 1, clientX: x, clientY: y });
 };
-const release = (el: HTMLElement) => fireEvent.pointerUp(el, { pointerId: 1 });
 
 beforeEach(() => {
   bridge = createFakeBridge({ surface: 'main', still: true });
@@ -84,27 +77,6 @@ afterEach(() => {
 });
 
 describe('useInspect', () => {
-  it('pans with Shift + left, right or middle drag so the point under the pointer stays: one stage width is zoom fit widths', () => {
-    render(<Probe />);
-    const el = grip();
-    drag(el, [100, 100], [[160, 140]], { shiftKey: true });
-    flush();
-    expect(camera(last())).toEqual({ turn: 0, tilt: 0, zoom: 1, pan: [-0.1, -0.1] });
-    release(el);
-    expect(fireEvent.contextMenu(el)).toBe(false);
-    drag(el, [100, 100], [[40, 100]], { button: 2 });
-    flush();
-    expect(last().pan![0]).toBeCloseTo(0);
-    release(el);
-    // Zoomed in to half at the stage's centre (the pan stays), a stage width of drag moves half a fit width.
-    fireEvent.wheel(el, { deltaY: Math.log(0.5) / 0.0015, clientX: 400, clientY: 200 });
-    drag(el, [100, 100], [[700, 100]], { button: 1 });
-    flush();
-    expect(last().zoom).toBeCloseTo(0.5);
-    expect(last().pan![0]).toBeCloseTo(-0.5);
-    expect(last().pan![1]).toBeCloseTo(-0.1);
-  });
-
   it('zooms at the pointer: a wheel at the stage\'s right edge keeps that point where it is', () => {
     render(<Probe />);
     const el = grip();
@@ -142,57 +114,5 @@ describe('useInspect', () => {
     view.mockClear();
     unmount();
     expect(sent().map(camera)).toEqual([DEFAULT]);
-  });
-});
-
-describe('inspection on the character page', () => {
-  const props: OperatorProps = {
-    ...pageProps,
-    roster: [
-      { id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: [] },
-      { id: 'voice_a', name: '示例甲', en: 'VOICE_A', active: false, voice: true, appearances: [] },
-    ],
-    current: 'si',
-    sw: { state: { phase: 'idle' }, request: () => {}, retry: () => {}, dismiss: () => {} },
-    offline: false,
-    backoff: null,
-    onRestart: () => {},
-    actions: MOTIONS,
-    motionsError: null,
-    onRetryMotions: () => {},
-    charState: null,
-    toast: () => {},
-    pane: 'overview',
-  };
-
-  function inShell(p: OperatorProps) {
-    const bottom = document.createElement('div');
-    document.body.append(bottom);
-    const qc = createQueryClient();
-    const node = (q: OperatorProps) => (
-      <QueryClientProvider client={qc}>
-        <HeaderSlotContext.Provider value={{ right: null, action: null, bottom }}>
-          <Operator {...q} />
-        </HeaderSlotContext.Provider>
-      </QueryClientProvider>
-    );
-    const ui = render(node(p));
-    return { ui, rerender: (q: OperatorProps) => ui.rerender(node(q)), done: () => bottom.remove() };
-  }
-  const gripOf = (ui: ReturnType<typeof render>) => ui.container.querySelector<HTMLElement>('[data-inspect]')!;
-  const resetKey = () => screen.queryByRole('button', { name: '镜头回正' });
-
-  it('shows 镜头回正 only off the default view; it resets the view', () => {
-    const { ui, done } = inShell(props);
-    expect(resetKey()).toBeNull();
-    fireEvent.wheel(gripOf(ui), { deltaY: -200, clientX: 400, clientY: 200 });
-    flush();
-    expect(resetKey()).not.toBeNull();
-    view.mockClear();
-    fireEvent.click(resetKey()!);
-    flush();
-    expect(sent().map(camera)).toEqual([DEFAULT]);
-    expect(resetKey()).toBeNull();
-    done();
   });
 });

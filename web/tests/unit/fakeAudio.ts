@@ -12,14 +12,8 @@ const node = (more: object = {}): AudioNode => {
 /** What each started source played through: the nodes it was connected to, and the context's destination. */
 export const played: Array<{ source: AudioNode; destination: unknown }> = [];
 
-/** Each context a page opened, oldest first. */
-export const audios: FakeAudio[] = [];
-
 /** The Web Audio context jsdom lacks: a source plays until the test ends it. */
 export class FakeAudio {
-  constructor() {
-    audios.push(this);
-  }
   state = 'running';
   currentTime = 0;
   destination = {};

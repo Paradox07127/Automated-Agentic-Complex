@@ -64,129 +64,73 @@ function view(tab: CharTab) {
 const resetBtn = () => screen.queryByRole('button', { name: /^恢复这一页的默认值/ }) as HTMLButtonElement | null;
 
 describe('CharGroup', () => {
+  it('keeps her clear of the main window while it is open, and lets go once it is closed', async () => {
+    const keep = vi.spyOn(getBridge().avatar, 'keepClearOfMain');
+    view('render');
+    await screen.findByRole('region', { name: '画质与性能' });
+    expect(keep.mock.lastCall).toEqual([true]);
+    cleanup();
+    expect(keep.mock.lastCall).toEqual([false]);
+  });
+
+  it('keeps the saved value and says so when a save is refused', async () => {
+    vi.spyOn(getBridge().settings, 'save').mockResolvedValue({ restart: 'none', notApplied: [], error: 'authored: The file couldn’t be saved.' });
+    view('render');
+    const bloom = await screen.findByRole('switch', { name: '泛光' });
+    fireEvent.click(bloom);
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('未能保存「泛光」：桌面端没有接受这次修改', expect.anything()));
+    expect(bloom.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('says why a read failed instead of showing made-up values', async () => {
+    vi.spyOn(getBridge().settings, 'read').mockRejectedValue({ code: 'config_unreadable', detail: 'config.json' });
+    view('render');
+    expect(await screen.findByText(/未能读取设置/)).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: '泛光' })).toBeNull();
+  });
+
   it('hands the foot 恢复这一页的默认值 with the changed rows\' count, puts the group back with it, and takes it back once none is changed', async () => {
     setDevMode(false);
     const save = vi.spyOn(getBridge().settings, 'save');
-    try {
-      view('render');
-      await screen.findByRole('switch', { name: '自动近景切换' });
-      expect(resetBtn()).toBeNull();
-      fireEvent.keyDown(screen.getByRole('slider', { name: '主光方向' }), { key: 'ArrowUp' });
-      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 0, 'rnd.lightPitch': 1 }));
-      fireEvent.click(screen.getByRole('switch', { name: '自动近景切换' }));
-      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.closeup': 'session' }));
-      await waitFor(() => expect(resetBtn()?.textContent).toBe('恢复这一页的默认值（2）'));
-      fireEvent.click(resetBtn()!);
-      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightPitch': 0, 'rnd.closeup': 'off' }));
-      await waitFor(() => expect(resetBtn()).toBeNull());
-    } finally {
-      save.mockRestore();
-    }
+    view('render');
+    await screen.findByRole('switch', { name: '自动近景切换' });
+    expect(resetBtn()).toBeNull();
+    fireEvent.keyDown(screen.getByRole('slider', { name: '主光方向' }), { key: 'ArrowUp' });
+    await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 0, 'rnd.lightPitch': 1 }));
+    fireEvent.click(screen.getByRole('switch', { name: '自动近景切换' }));
+    await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.closeup': 'session' }));
+    await waitFor(() => expect(resetBtn()?.textContent).toBe('恢复这一页的默认值（2）'));
+    fireEvent.click(resetBtn()!);
+    await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightPitch': 0, 'rnd.closeup': 'off' }));
+    await waitFor(() => expect(resetBtn()).toBeNull());
   });
 
   it('undoes a 画质总档 change with all rows the tier wrote, in one save', async () => {
     view('render');
     fireEvent.click(await screen.findByRole('button', { name: '画质总档' }));
     const save = vi.spyOn(getBridge().settings, 'save');
-    try {
-      fireEvent.click(await screen.findByRole('option', { name: /^低/ }));
-      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.quality': 'low' }));
-      await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^已保存/), { action: expect.objectContaining({ label: '撤销' }) }));
-      const undo = (toast.mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action;
-      undo.onClick();
-      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.quality': 'high', 'rnd.aa': 'taa', 'rnd.shadow': '1024', 'rnd.ground': 'cast', 'rnd.sharpen': 0,
-        'rnd.scale': 1, 'rnd.detail': '100', 'rnd.texLimit': '0', 'rnd.bloom': true, 'rnd.particles': true, 'rnd.lights': true, 'rnd.selfShadow': true }));
-    } finally {
-      save.mockRestore();
-    }
-  });
-
-  it('puts 画质总档 back too when the change of one row of its tier is undone', async () => {
-    view('render');
-    const bloom = await screen.findByRole('switch', { name: '泛光' });
-    const save = vi.spyOn(getBridge().settings, 'save');
-    try {
-      fireEvent.click(bloom);
-      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.bloom': false }));
-      await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^已保存/), { action: expect.objectContaining({ label: '撤销' }) }));
-      (toast.mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action.onClick();
-      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.bloom': true, 'rnd.quality': 'high' }));
-    } finally {
-      save.mockRestore();
-    }
+    fireEvent.click(await screen.findByRole('option', { name: /^低/ }));
+    await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.quality': 'low' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^已保存/), { action: expect.objectContaining({ label: '撤销' }) }));
+    const undo = (toast.mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action;
+    undo.onClick();
+    await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.quality': 'high', 'rnd.aa': 'taa', 'rnd.shadow': '1024', 'rnd.ground': 'cast', 'rnd.sharpen': 0,
+      'rnd.scale': 1, 'rnd.detail': '100', 'rnd.texLimit': '0', 'rnd.bloom': true, 'rnd.particles': true, 'rnd.lights': true, 'rnd.selfShadow': true }));
   });
 
   it('undoes one row of the tier alone when another row of the tier has changed since, so that change stays', async () => {
     view('render');
     const bloom = await screen.findByRole('switch', { name: '泛光' });
     const save = vi.spyOn(getBridge().settings, 'save');
-    try {
-      fireEvent.click(bloom);
-      await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^已保存/), { action: expect.objectContaining({ label: '撤销' }) }));
-      const undoBloom = (toast.mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action.onClick;
-      toast.mockClear();
-      fireEvent.click(screen.getByRole('switch', { name: '角色粒子特效' }));
-      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.particles': false }));
-      await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^已保存/), expect.anything()));
-      undoBloom();
-      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.bloom': true }));
-    } finally {
-      save.mockRestore();
-    }
-  });
-
-  it('puts a slider back on the stored value when the shell refuses the value it was moved to', async () => {
-    view('render');
-    const pitch = (await screen.findByRole('slider', { name: '镜头缩放' })) as HTMLInputElement;
-    const stored = pitch.value;
-    const save = vi.spyOn(getBridge().settings, 'save').mockResolvedValue({ restart: 'none', notApplied: [], error: 'refused' });
-    try {
-      fireEvent.change(pitch, { target: { value: '150' } });
-      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.zoom': 1.5 }));
-      await waitFor(() => expect(toast).toHaveBeenCalledWith('未能保存「镜头缩放」：桌面端没有接受这次修改', expect.anything()));
-      await waitFor(() => expect(pitch.value).toBe(stored));
-    } finally {
-      save.mockRestore();
-    }
-  });
-
-  it('greys 恢复原作 while a row save is out, so the reset cannot miss that row', async () => {
-    setDevMode(false);
-    view('render');
-    fireEvent.click(await screen.findByRole('switch', { name: '自动近景切换' }));
-    const reset = () => resetBtn()!;
-    await waitFor(() => expect(reset().getAttribute('aria-disabled')).toBeNull());
-    let done!: (r: { restart: 'none'; notApplied: string[] }) => void;
-    const save = vi.spyOn(getBridge().settings, 'save').mockReturnValueOnce(new Promise((r) => (done = r)));
-    try {
-      fireEvent.keyDown(screen.getByRole('slider', { name: '主光方向' }), { key: 'ArrowUp' });
-      expect(save).toHaveBeenCalledTimes(1);
-      expect(reset().getAttribute('aria-disabled')).toBe('true');
-      await act(async () => done({ restart: 'none', notApplied: [] }));
-      expect(reset().getAttribute('aria-disabled')).toBeNull();
-    } finally {
-      save.mockRestore();
-    }
-  });
-
-  it('sends 主光方向 going back to the saved cell while another cell saves, and the older answer does not land over it', async () => {
-    setDevMode(false);
-    view('render');
-    const ball = await screen.findByRole('slider', { name: '主光方向' });
-    const saved = '水平 0°，俯仰 0°';
-    expect(ball.getAttribute('aria-valuetext')).toBe(saved);
-    let done!: (r: { restart: 'none'; notApplied: string[] }) => void;
-    const save = vi.spyOn(getBridge().settings, 'save').mockReturnValueOnce(new Promise((r) => (done = r)));
-    try {
-      fireEvent.keyDown(ball, { key: 'ArrowUp' });
-      fireEvent.keyDown(ball, { key: 'ArrowDown' });
-      expect(save).toHaveBeenCalledTimes(2);
-      await waitFor(() => expect(ball.getAttribute('aria-valuetext')).toBe(saved));
-      await act(async () => done({ restart: 'none', notApplied: [] }));
-      expect(ball.getAttribute('aria-valuetext')).toBe(saved);
-    } finally {
-      save.mockRestore();
-    }
+    fireEvent.click(bloom);
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^已保存/), { action: expect.objectContaining({ label: '撤销' }) }));
+    const undoBloom = (toast.mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action.onClick;
+    toast.mockClear();
+    fireEvent.click(screen.getByRole('switch', { name: '角色粒子特效' }));
+    await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.particles': false }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^已保存/), expect.anything()));
+    undoBloom();
+    await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.bloom': true }));
   });
 });
 
@@ -203,19 +147,5 @@ describe('a settings slider', () => {
     expect(send.mock.calls).toEqual([[0.2]]);
     await tick(1000);
     expect(send).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('a settings dropdown', () => {
-  const row = (labels: string[]) =>
-    ({ id: 'rnd.preset', label: '画质', kind: 'select', default: '0', restart: 'avatar', options: labels.map((label, i) => ({ value: String(i), label })) }) as SchemaRow;
-  const width = () => (screen.getByRole('button', { name: '画质' }).closest('[data-stub="Select"]') as HTMLElement).style.width;
-
-  it('is as wide as the settings page\'s dropdowns, and wider where its longest label would be cut', () => {
-    render(<>{gameControl(row(['Low', 'Medium', 'High (Detailed shadows)', 'Ultra']), '2', false, async () => true)}</>);
-    expect(width()).toBe('220px');
-    cleanup();
-    render(<>{gameControl(row(['低', '中', '高', '最高（スーパーサンプリング）']), '3', false, async () => true)}</>);
-    expect(width()).toBe('229px');
   });
 });

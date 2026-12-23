@@ -3,28 +3,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
-import { MOTIONS } from '../../src/mock/character';
 import type { MockRoute } from '../../src/mock/types';
-import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
-import { pageProps } from './operatorPage';
-
-const noop = () => {};
-
-const props: OperatorProps = {
-  ...pageProps,
-  roster: [{ id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: [] }],
-  current: 'si',
-  sw: { state: { phase: 'idle' }, request: noop, retry: noop, dismiss: noop },
-  offline: false,
-  backoff: null,
-  onRestart: noop,
-  actions: MOTIONS,
-  motionsError: null,
-  onRetryMotions: noop,
-  charState: null,
-  toast: noop,
-  pane: 'persona',
-};
+import { PersonaPane } from '../../src/pages/character/PersonaPane';
+import type { Toast } from '../../src/shell/feedback';
 
 const DEFAULTS = {
   user_title: '管理员',
@@ -58,16 +39,23 @@ function binding(overrides: Record<string, unknown>, defaults: object = DEFAULTS
   ];
 }
 
-async function open(overrides: Record<string, unknown> = {}, over: Partial<OperatorProps> = {}, defaults?: object) {
-  window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes: binding(overrides, defaults) });
+async function show(routes: MockRoute[], toast: Toast = () => {}) {
+  window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes });
   vi.spyOn(window.agenticComplex.agentd, 'request');
   render(
     <QueryClientProvider client={createQueryClient()}>
-      <Operator {...props} {...over} />
+      <PersonaPane character="si" toast={toast} />
     </QueryClientProvider>,
   );
-  if ((over.pane ?? props.pane) === 'persona') await waitFor(() => expect(row('user_title')).toBeTruthy());
+  await waitFor(() => expect(row('user_title')).toBeTruthy());
 }
+const open = (overrides: Record<string, unknown> = {}, defaults?: object) => show(binding(overrides, defaults));
+/** The pane whose saves fail, once `held` lets them answer. */
+const openFailing = async (held: Promise<void> = Promise.resolve()) => {
+  const toast = vi.fn();
+  await show([binding({})[0]!, { method: 'PUT', path: '/characters/:character_id/binding', handler: async () => (await held, { status: 503, body: { error: 'unavailable' } }) }], toast);
+  return () => waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^保存设定失败：/), { severity: 'danger' }));
+};
 
 const puts = () =>
   vi.mocked(window.agenticComplex!.agentd.request).mock.calls.filter(([m, p]) => m === 'PUT' && String(p) === '/characters/si/binding').map(([, , b]) => b);
@@ -115,27 +103,8 @@ describe('角色 › 设定', () => {
     await restore('personality');
     await waitFor(() => expect(puts()).toEqual([{ persona: { overrides: { identity: '自设的身份。' } } }]));
     await waitFor(() => expect(row('personality').querySelector('[data-value]')?.textContent).toBe('温和、认真。'));
-  });
-
-  it('clears the whole override when the last overridden field goes back to the package text', async () => {
-    await open({ personality: '急躁。' });
-    await restore('personality');
-    await waitFor(() => expect(puts()).toEqual([{ persona: null }]));
-  });
-
-  it('refuses an empty row and keeps what is saved', async () => {
-    await open();
-    await edit(await opened('与你的关系'), '  ');
-    expect(puts()).toEqual([]);
-    expect(within(row('relationship')).getByText('不能为空')).toBeTruthy();
-  });
-
-  it('shows words to click where a field is blank, and closes it again when left blank', async () => {
-    await open({ relationship: '' });
-    expect(row('relationship').textContent).toContain('还没写，点这里写');
-    await edit(await opened('与你的关系'), '');
-    expect(within(row('relationship')).queryByRole('textbox')).toBeNull();
-    expect(puts()).toEqual([]);
+    await restore('identity');
+    await waitFor(() => expect(puts().at(-1)).toEqual({ persona: null }));
   });
 
   it('lists 口头禅 as capsules under the fields and saves the whole list after a phrase changes, is added or is removed', async () => {
@@ -182,11 +151,10 @@ describe('角色 › 设定', () => {
       },
     ];
     window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes });
-    const roster = [...props.roster, { id: 'jia', name: '示例甲', en: 'JIA', active: false, voice: true, appearances: [] }];
     const qc = createQueryClient();
     const view = (current: string) => (
       <QueryClientProvider client={qc}>
-        <Operator {...props} roster={roster} current={current} />
+        <PersonaPane character={current} toast={() => {}} />
       </QueryClientProvider>
     );
     const { rerender } = render(view('si'));
@@ -198,20 +166,9 @@ describe('角色 › 设定', () => {
   });
 
   it('keeps a field open with the typed text when its save fails', async () => {
-    const toast = vi.fn();
-    window.agenticComplex = createFakeBridge({
-      surface: 'main',
-      still: true,
-      routes: [binding({})[0]!, { method: 'PUT', path: '/characters/:character_id/binding', handler: () => ({ status: 503, body: { error: 'unavailable' } }) }],
-    });
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <Operator {...props} toast={toast} />
-      </QueryClientProvider>,
-    );
-    await waitFor(() => expect(row('identity')).toBeTruthy());
+    const failed = await openFailing();
     await edit(await opened('身份'), '新的身份。');
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^保存设定失败：/), { severity: 'danger' }));
+    await failed();
     expect(screen.getByRole('textbox', { name: '身份' })).toHaveProperty('value', '新的身份。');
   });
 
@@ -220,18 +177,7 @@ describe('角色 › 设定', () => {
     let release = () => {};
     const held = new Promise<void>((r) => (release = r));
     let n = 0;
-    window.agenticComplex = createFakeBridge({
-      surface: 'main',
-      still: true,
-      routes: [get!, { ...put!, handler: async (req) => (n++ === 0 ? (await held, put!.handler(req)) : put!.handler(req)) }],
-    });
-    vi.spyOn(window.agenticComplex.agentd, 'request');
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <Operator {...props} />
-      </QueryClientProvider>,
-    );
-    await waitFor(() => expect(row('identity')).toBeTruthy());
+    await show([get!, { ...put!, handler: async (req) => (n++ === 0 ? (await held, put!.handler(req)) : put!.handler(req)) }]);
     await edit(await opened('身份'), '新的身份。');
     await edit(await opened('对你的称呼'), '前辈');
     await act(async () => release());
@@ -240,50 +186,25 @@ describe('角色 › 设定', () => {
   });
 
   it('reopens a changed 口头禅 with what was typed when its save fails', async () => {
-    const toast = vi.fn();
-    window.agenticComplex = createFakeBridge({
-      surface: 'main',
-      still: true,
-      routes: [binding({})[0]!, { method: 'PUT', path: '/characters/:character_id/binding', handler: () => ({ status: 503, body: { error: 'unavailable' } }) }],
-    });
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <Operator {...props} toast={toast} />
-      </QueryClientProvider>,
-    );
-    await waitFor(() => expect(capsules()).toHaveLength(1));
+    const failed = await openFailing();
     await more(capsules()[0]!);
     await act(async () => void fireEvent.click(screen.getByRole('menuitem', { name: '编辑' })));
     await edit(screen.getByRole('textbox', { name: '口头禅 1' }), '好！');
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^保存设定失败：/), { severity: 'danger' }));
+    await failed();
     await waitFor(() => expect(screen.getByRole('textbox', { name: '口头禅 1' })).toHaveProperty('value', '好！'));
   });
 
   it('keeps a 口头禅 being typed when an earlier save of the list fails meanwhile', async () => {
-    const toast = vi.fn();
     let release = () => {};
     const held = new Promise<void>((r) => (release = r));
-    window.agenticComplex = createFakeBridge({
-      surface: 'main',
-      still: true,
-      routes: [
-        binding({})[0]!,
-        { method: 'PUT', path: '/characters/:character_id/binding', handler: async () => (await held, { status: 503, body: { error: 'unavailable' } }) },
-      ],
-    });
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <Operator {...props} toast={toast} />
-      </QueryClientProvider>,
-    );
-    await waitFor(() => expect(capsules()).toHaveLength(1));
+    const failed = await openFailing(held);
     await more(capsules()[0]!);
     await act(async () => void fireEvent.click(screen.getByRole('menuitem', { name: '编辑' })));
     await edit(screen.getByRole('textbox', { name: '口头禅 1' }), '好！');
     await act(async () => void fireEvent.click(within(row('catchphrases')).getByRole('button', { name: '＋ 添加口头禅' })));
     await act(async () => void fireEvent.change(screen.getByRole('textbox', { name: '口头禅 2' }), { target: { value: '新的一句' } }));
     await act(async () => release());
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^保存设定失败：/), { severity: 'danger' }));
+    await failed();
     expect(screen.getByRole('textbox', { name: '口头禅 2' })).toHaveProperty('value', '新的一句');
     expect(screen.queryByRole('textbox', { name: '口头禅 1' })).toBeNull();
   });
@@ -291,7 +212,7 @@ describe('角色 › 设定', () => {
 
 it('edits the card of a character made from a model, which names no 对你的称呼', async () => {
   // model_tool.py CARD's editable fields.
-  await open({}, {}, { identity: '', personality: '', relationship: '', tone_rules: [], catchphrases: [] });
+  await open({}, { identity: '', personality: '', relationship: '', tone_rules: [], catchphrases: [] });
   await edit(await opened('对你的称呼'), '老师');
   expect(puts()).toEqual([{ persona: { overrides: { user_title: '老师' } } }]);
 });

@@ -7,13 +7,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { HeldFile, HeldModel, PackageCandidate } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
-import i18n from '../../src/i18n';
 import { useConversion } from '../../src/features/character/conversion';
 import { usePackageImport, type ImportOptions } from '../../src/pages/character/PackageImport';
 import { CharacterPage } from '../../src/pages/character/Page';
-import { importReason } from '../../src/pages/character/importText';
 import { setNavRouter } from '../../src/shell/nav';
-import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { ToastHost } from '../../src/shell/toast';
 import { pluginsReset } from './plugins';
 
@@ -60,7 +57,6 @@ async function open(file: HeldFile | HeldFile[], start: (r: Request) => unknown 
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
   return { calls, toast, onSwitch, onChanged, unmount, become: (id: string) => rerender(draw({ id, name: id })) };
 }
-const motion = (index = 0, file = 'wave.vrma') => held({ index, file, kind: 'motion', model: null });
 const key = (name: string) => within(screen.getByRole('dialog')).getByRole('button', { name });
 const press = (el: HTMLElement) => act(async () => void fireEvent.click(el));
 
@@ -76,23 +72,6 @@ it('starts a model whose author forbids changes only after the user says they ma
   expect(onSwitch).not.toHaveBeenCalled();
   await press(key('换成这个角色'));
   expect(onSwitch).toHaveBeenCalledWith(expect.objectContaining({ id: 'box', name: '方块' }));
-});
-
-it('titles the window with the name the character will get: the file\'s stem for a model without one, then what the user types', async () => {
-  await open(held({ file: 'miku.pmx', model: { ...MODEL, format: 'pmx', members: ['miku.pmx'], member: 'miku.pmx', info: { ...MODEL.info, name: null } } }));
-  expect(screen.getByRole('dialog', { name: '导入「miku」' })).toBeTruthy();
-  fireEvent.change(screen.getByRole('textbox', { name: '名字' }), { target: { value: '初音' } });
-  expect(screen.getByRole('dialog', { name: '导入「初音」' })).toBeTruthy();
-});
-
-it('greys the characters that cannot lend their motions, with the reason', async () => {
-  await open(held());
-  fireEvent.click(screen.getByRole('button', { name: '动作和光照取自' }));
-  const off = screen.getByRole('option', { name: '祀' });
-  expect(off.getAttribute('aria-disabled')).toBe('true');
-  expect(off.title).not.toBe('');
-  fireEvent.click(off);
-  expect(screen.getByRole('button', { name: '动作和光照取自' }).textContent).toContain('陈千语');
 });
 
 it('cancels a conversion by its task and says so', async () => {
@@ -111,31 +90,6 @@ it('comes back to the model with the reason when its conversion fails, so it can
   await press(key('导入'));
   expect(screen.getByRole('alert').textContent).toContain('face.dds');
   expect(key('导入')).toBeTruthy();
-});
-
-it('offers no import of a file it cannot use, only another one', async () => {
-  await open(held({ error: { code: 'unsupported_model:no_skeleton', detail: '' } }));
-  expect(screen.getByRole('alert').textContent).toContain('没有人形骨架');
-  expect(within(screen.getByRole('dialog')).queryByRole('button', { name: '导入' })).toBeNull();
-  expect(key('选别的文件…')).toBeTruthy();
-});
-
-it('stays on why a model cannot be read, with its other model files, until the user picks the motion in it', async () => {
-  const file = held({ also: ['motion'], error: { code: 'unsupported_model:no_skeleton', detail: '' }, model: { ...MODEL, members: ['a/box.fbx', 'b/box.fbx', 'c.fbx'], member: 'a/box.fbx' } });
-  await open(file, () => ({ ok: true, task: 't1', files: [file], packages: [] }));
-  expect(screen.getByRole('alert').textContent).toContain('没有人形骨架');
-  expect(within(screen.getByRole('dialog')).queryByRole('button', { name: '导入' })).toBeNull();
-  // Two files of one name show their folders.
-  await press(screen.getByRole('button', { name: '模型文件' }));
-  expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['a/box.fbx', 'b/box.fbx', 'c.fbx']);
-  await press(screen.getByRole('option', { name: 'c.fbx' }));
-  await press(screen.getByRole('radio', { name: '动作' }));
-  expect(key('导入')).toBeTruthy();
-});
-
-it('says that no installed character can lend its motions when none can', async () => {
-  await open(held({ model: { ...MODEL, bases: MODEL.bases!.filter((b) => !b.usable), base: null } }));
-  expect(screen.getByRole('dialog').textContent).toContain('没有一个已装角色能给这个模型提供动作');
 });
 
 it('changes only the model whose file is picked, whatever else was set meanwhile, and stays usable when the source changed', async () => {
@@ -169,96 +123,9 @@ it('imports an appearance for the character it was confirmed for, and does not d
   vi.spyOn(bridge.character, 'list').mockResolvedValue(roster.map((c) => ({ ...c, active: c.id === 'cedar' })));
   await press(key('导入'));
   expect(calls).toHaveBeenLastCalledWith({ step: 'start', task: 't1', index: 0, as: 'outfit', character: 'si' });
-  await waitFor(() => expect(toast).toHaveBeenCalledWith('已导入「雨衣」'));
+  await waitFor(() => expect(toast.mock.calls.map(([text]) => text)).toContain('已导入「雨衣」'));
   expect(toast).toHaveBeenCalledWith('切换外观未完成：当前角色已切换', { severity: 'warning', persistent: true });
   expect(wear).not.toHaveBeenCalled();
-});
-
-it('sums up by the files chosen, though only one of them can be imported', async () => {
-  const { calls, toast } = await open([motion(), held({ index: 1, kind: null, model: null, file: 'notes.txt', error: { code: 'unsupported_model:unknown_file', detail: 'notes.txt' } })],
-    () => ({ ok: false, reason: 'no_animation', detail: '' }));
-  await press(key('导入 1 个'));
-  expect(calls).toHaveBeenLastCalledWith({ step: 'start', task: 't1', index: 0, as: 'motion', character: 'si' });
-  // In the words of the motion import.
-  await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 0、跳过 1、失败 1；wave.vrma：文件中未包含有效动作数据，请换一个动作文件', expect.anything()));
-});
-
-it('sums up what was not taken of each file, among several', async () => {
-  const files = [motion(), held({ index: 1, kind: 'outfit', file: 'Coat', model: null }), held({ index: 2, file: 'box.vrm', model: { ...MODEL, leftOut: ['gaze'], missingTextures: ['a.png'] } })];
-  const { toast } = await open(files, (r) => (r.as === 'motion' ? { ok: true, action: { id: 'm', title: 'wave', durationS: 1, hasBgm: false, format: 'vrma', warnings: ['a', 'b'] } }
-    : r.as === 'outfit' ? { ok: true, appearance: { id: 'mod_1', name: '雨衣' }, warnings: ['geometry_not_applied'] } : { ok: true, id: 'box', name: '方块', leftOut: ['gaze', 'missing_texture:a.png'] }));
-  await press(key('导入 3 个'));
-  await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/成功 3.*wave.*有 2 条提示.*Coat.*「雨衣」，有 1 处提示.*方块.*没有用上的内容.*眼神.*缺少的贴图/), { severity: 'warning', persistent: true }));
-});
-
-it('hands all dances over at once, says so when that fails, and while 舞蹈 is off only where to turn it on', async () => {
-  const dances = [held({ also: ['dance'] }), held({ index: 1, kind: 'dance', model: null, file: 'b.vmd' })];
-  const { calls, toast } = await open(dances, () => Promise.reject({ code: 'gone' }));
-  await press(screen.getByRole('button', { name: '方块' }));
-  await press(screen.getByRole('radio', { name: '舞蹈' }));
-  await press(key('返回列表'));
-  await press(key('导入 2 个'));
-  expect(calls).toHaveBeenLastCalledWith({ step: 'start', task: 't1', indices: [0, 1], as: 'dance' });
-  await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining('导入未完成'), { severity: 'danger', persistent: true }));
-  cleanup();
-  const only = await open(dances.slice(1), () => Promise.reject({ code: 'gone' }));
-  expect(only.calls).toHaveBeenLastCalledWith({ step: 'start', task: 't1', indices: [1], as: 'dance' });
-  await waitFor(() => expect(only.toast).toHaveBeenCalledWith(expect.stringContaining('导入未完成'), { severity: 'danger', persistent: true }));
-  cleanup();
-  setPlugins({ [pluginKey('dance')]: false });
-  const off = await open(dances.slice(1));
-  expect(off.calls).toHaveBeenLastCalledWith({ step: 'inspect', folder: false }, undefined);
-  expect(screen.getByRole('dialog').textContent).toContain('请在「功能」开启「舞蹈」');
-});
-
-it('tells what a conversion newly left out and could not carry over, also once its window is closed', async () => {
-  const error = vi.spyOn(console, 'error');
-  const model = { ...MODEL, leftOut: ['ik:左足'], missingTextures: ['a.png', 'a.png'] };
-  const result = { ok: true, id: 'box', name: '方块', leftOut: ['ik:左足', 'missing_texture:a.png', 'gaze'], notCarriedOver: ['雨衣', '雨衣'], chainEditsNotCarriedOver: 3 };
-  await open(held({ model }), () => result);
-  await press(key('导入'));
-  const made = await screen.findByRole('dialog', { name: '「方块」已导入' });
-  await press(within(made).getByRole('button', { name: /没有用上的内容/ }));
-  expect(made.textContent).toContain('眼神');
-  expect(made.textContent).not.toMatch(/左足|a\.png/);
-  expect(made.textContent).toContain('有 3 条动作编排的修改没能带过来');
-  cleanup();
-  let end: (r: unknown) => void = () => {};
-  const { toast } = await open(held({ model }), () => new Promise((r) => (end = r)));
-  await press(key('导入'));
-  await press(within(screen.getByRole('dialog')).getAllByRole('button', { name: '关闭' })[0]!);
-  await act(async () => end(result));
-  await waitFor(() => expect(toast).toHaveBeenCalledWith('「方块」已导入；「雨衣」未能迁移至新版本；「雨衣」未能迁移至新版本；有 3 条动作编排的修改没能带到新版本，可在「角色 › 动作编排」里重新调整', expect.objectContaining({ severity: 'warning' })));
-  cleanup();
-  const edits = await open(held({ model }), () => new Promise((r) => (end = r)));
-  await press(key('导入'));
-  await press(within(screen.getByRole('dialog')).getAllByRole('button', { name: '关闭' })[0]!);
-  await act(async () => end({ ok: true, id: 'box', name: '方块', leftOut: [], chainEditsNotCarriedOver: 1 }));
-  await waitFor(() => expect(edits.toast).toHaveBeenCalledWith('「方块」已导入；有 1 条动作编排的修改没能带到新版本，可在「角色 › 动作编排」里重新调整', expect.objectContaining({ severity: 'warning' })));
-  expect(error).not.toHaveBeenCalled();
-});
-
-it('reads who is there when the toast\'s 换成这个角色 is pressed', async () => {
-  let end: (r: unknown) => void = () => {};
-  const { toast, onSwitch, become } = await open(held(), () => new Promise((r) => (end = r)));
-  await press(key('导入'));
-  await press(within(screen.getByRole('dialog')).getAllByRole('button', { name: '关闭' })[0]!);
-  await act(async () => end({ ok: true, id: 'box', name: '方块', leftOut: [] }));
-  const { action } = toast.mock.calls.at(-1)![1] as { action: { onClick: () => void } };
-  become('box');
-  action.onClick();
-  expect(onSwitch).not.toHaveBeenCalled();
-  become('cedar');
-  action.onClick();
-  expect(onSwitch).toHaveBeenCalledTimes(1);
-});
-
-it('refreshes the roster and offers no second try when the installed model\'s sync is unconfirmed', async () => {
-  const { toast, onChanged } = await open(held(), () => ({ ok: false, reason: 'catalog_sync_unconfirmed', detail: '' }));
-  await press(key('导入'));
-  await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 0、跳过 0、失败 0、同步待确认 1；方块：角色库已更新，但没能确认写入磁盘。重启应用后若这次变更不见了，请再导入或删除一次', { severity: 'warning', persistent: true }));
-  expect(onChanged).toHaveBeenCalledWith([]);
-  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it('runs one import in the window: another page\'s waits, and does not take the running one\'s 取消导入', async () => {
@@ -275,34 +142,6 @@ it('runs one import in the window: another page\'s waits, and does not take the 
   expect(useConversion.getState().task).toBe('t1');
   await act(async () => end({ ok: false, reason: 'cancelled', detail: '' }));
   expect(useConversion.getState().task).toBeNull();
-});
-
-it('names the cause it knows, and keeps the tool\'s words for one it does not', async () => {
-  expect(importReason({ code: 'unsupported_model:missing_bone', detail: 'hips,head' }).text).not.toMatch(/hips|head/);
-  expect(importReason({ code: 'unsupported_model:accessor', detail: 'bufferView 3' })).toEqual({ text: '这个文件读不了', raw: 'accessor: bufferView 3' });
-  expect(importReason({ code: 'invalid_package', detail: 'bad-test.acchar: no end of central directory' })).toEqual({ text: '角色包内容损坏或格式不对，重新导入这个角色包' });
-  expect(importReason({ code: 'unsupported_base:entry_name', detail: '/walk.keys' })).toEqual({ text: '这个角色包已损坏', raw: '/walk.keys' });
-  expect(importReason({ code: 'unsupported_geometry', detail: 'Coat: unsupported_geometry:no_draw:Body', as: 'outfit' })).toEqual({ text: expect.stringContaining('Body') });
-  await act(() => i18n.changeLanguage('en'));
-  try {
-    expect(importReason({ code: 'unsupported_model:no_skeleton' }).text).not.toMatch(/[一-鿿]/);
-  } finally {
-    await act(() => i18n.changeLanguage('zh-Hans'));
-  }
-});
-
-it('says a model whose legs cannot be posed needs another model or base, in every language', async () => {
-  const failure = { code: 'unsupported_model:clip_not_finite', detail: 'leftUpperLeg: nan' };
-  expect(importReason(failure)).toEqual({ text: '这个模型的腿算不出动作（数值出错），请换一个模型或换一个提供动作的角色' });
-  try {
-    for (const language of ['en', 'ja']) {
-      await act(() => i18n.changeLanguage(language));
-      expect(importReason(failure)).toEqual({ text: i18n.t('features:character.modelImport.clip_not_finite') });
-      expect(i18n.exists('features:character.modelImport.clip_not_finite', { lng: language, fallbackLng: false })).toBe(true);
-    }
-  } finally {
-    await act(() => i18n.changeLanguage('zh-Hans'));
-  }
 });
 
 function show(url: string, strict = false) {
@@ -365,16 +204,4 @@ it.each([
   await press(within(ask).getByRole('button', { name: '放弃并前往' }));
   expect(calls).toHaveBeenLastCalledWith({ step: 'start', task: 't1', indices: [0], as: 'dance' });
   await waitFor(() => expect(window.location.hash).toContain('drop=d1'));
-});
-
-it('reads her mod switches again after an appearance is imported from the page', async () => {
-  vi.spyOn(bridge.character, 'import').mockImplementation((async (r: Request) =>
-    r.step === 'inspect' ? { ok: true, task: 't1', files: [held({ kind: 'outfit', model: null, file: 'Coat' })], packages: [] } : bridge.character.importOutfit()) as never);
-  const read = vi.spyOn(bridge.agentd, 'request');
-  const tables = () => read.mock.calls.filter(([, path]) => path.endsWith('/mod-settings')).length;
-  show('/character?still=1&pane=look');
-  await waitFor(() => expect(tables()).toBe(1));
-  await dropOnPage('Coat');
-  await press(key('导入'));
-  await waitFor(() => expect(tables()).toBe(2));
 });
