@@ -42,6 +42,17 @@ afterEach(() => {
 });
 
 describe('diag read failures', () => {
+  it('the week\'s counts that could not be read keep saying so, with 重试 there, while they are read again', async () => {
+    const bridge = install('/proactive/stats');
+    mount(DiagPage, '&tab=state');
+    const week = await screen.findByText('LAST 7 DAYS');
+    const retry = within(week.nextElementSibling as HTMLElement).getByRole('button', { name: '重试' });
+    const again = vi.spyOn(bridge.agentd, 'request').mockReturnValue(new Promise(() => {}));
+    fireEvent.click(retry);
+    await waitFor(() => expect(again).toHaveBeenCalled());
+    expect(retry.isConnected).toBe(true);
+  });
+
   it('行为决策 with agentd gone offers 重启后台服务, which asks first and restarts only on yes', async () => {
     const bridge = install();
     vi.spyOn(bridge.agentd, 'connection').mockResolvedValue('offline');

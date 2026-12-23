@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
+import { useKeptError } from '../../data/keptError';
 import { type HeldLines, type WireDiagGate } from '../../domain';
 import i18next from '../../i18n';
 import { navigate, type NavTarget } from '../../shell/nav';
@@ -41,7 +42,7 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
   const { t } = useTranslation(['diag', 'common']);
   const chat = usePlugins().light_ai;
   // /proactive/stats belongs to light_ai.
-  const stats = useQuery({ queryKey: ['proactive', 'stats'], queryFn: () => readProactiveStats(), enabled: chat, refetchInterval: STATS_REFRESH_MS, gcTime: 0 });
+  const stats = useKeptError(useQuery({ queryKey: ['proactive', 'stats'], queryFn: () => readProactiveStats(), enabled: chat, refetchInterval: STATS_REFRESH_MS, gcTime: 0 }));
   const entries = Object.entries(stats.data ?? {});
   const shown = entries.reduce((s, [, v]) => s + v.shown, 0);
   const replied = entries.reduce((s, [, v]) => s + v.replied, 0);

@@ -112,6 +112,22 @@ describe('功能 canvas from GET /plugins', () => {
     expect(pop.textContent).toContain('屏幕录制 · 未授权');
   });
 
+  it('keeps the remove window open and busy until agentd answers, and says the plug-in stays when it fails', async () => {
+    let answer: (() => void) | undefined;
+    const remove: MockRoute = { method: 'DELETE', path: '/plugins/:id', handler: () => new Promise((r) => void (answer = () => r({ status: 500, body: { error: 'io' } }))) };
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes: [remove] });
+    pluginsOn('light_ai', 'screen_reading');
+    await mount(`&item=${encodeURIComponent(USER_PLUGIN.id)}`);
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '移除插件…' })));
+    const ask = await screen.findByRole('dialog', { name: /移除「截图翻译」/ });
+    const ok = within(ask).getByRole('button', { name: '移除' });
+    await act(async () => void fireEvent.click(ok));
+    await waitFor(() => expect(answer).toBeDefined());
+    expect(ok.getAttribute('aria-busy')).toBe('true');
+    await act(async () => void answer!());
+    expect(await screen.findByText(/插件还在/)).toBeTruthy();
+  });
+
   describe('a user plug-in\'s own rows and state in its details', () => {
     const TEXT = { key: 'prefix', kind: 'text', title: { 'zh-Hans': '前缀', en: 'Prefix', ja: '接頭辞' }, description: null, default: '', value: 'old' } as const;
     // The table read after a save, or the refusal, must not overwrite what was typed while the save ran.

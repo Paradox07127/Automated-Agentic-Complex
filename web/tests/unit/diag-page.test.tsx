@@ -78,6 +78,30 @@ describe('diag restart', () => {
     await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: confirm })));
   };
 
+  it('a dispatched restart stays 正在重启 until supervisor.state shows new pids; 全部重启 names no Companion; a second restart meanwhile is not sent', async () => {
+    mount('tab=proc');
+    render(<ToastHost />);
+    await waitFor(() => expect(document.querySelector('[data-nav-target="proc-agentd"]')?.textContent).toContain('pid 100'));
+    fireEvent.click(screen.getAllByRole('button', { name: '重启' }).find((b) => b.getAttribute('aria-haspopup') === 'menu')!);
+    fireEvent.click(screen.getByRole('menuitem', { name: '全部重启…' }));
+    expect(screen.getByRole('dialog').textContent).not.toContain('Companion');
+    const before = reads;
+    await act(async () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '全部重启' })));
+    expect(restarts).toEqual(['all']);
+    // The shell answered and supervisor.state was read again, still with the old pids.
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
+    await act(async () => {});
+    expect(document.body.textContent).not.toContain('已重启');
+    expect(document.body.textContent).not.toContain('Companion');
+    expect(screen.getAllByText('◌ 正在重启…')).toHaveLength(2);
+    await menu('重启后台服务', '重启后台服务');
+    expect(restarts).toEqual(['all']);
+    sup = { agentd: { state: 'running', pid: 101 }, avatar: { state: 'running', pid: 201 } };
+    act(() => push({ event: 'state', id: 'b-1', data: JSON.stringify(DIAG_STATE) } as StreamEvent));
+    await waitFor(() => expect(screen.getAllByText(/^✓ 已重启 │ /)).toHaveLength(2));
+    expect(screen.getByText('已全部重启：后台服务、角色')).toBeTruthy();
+  });
+
   it('an agentd that comes back failed is 重启失败, not 已重启', async () => {
     mount('tab=proc');
     render(<ToastHost />);
