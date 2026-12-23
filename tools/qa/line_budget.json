@@ -38,7 +38,7 @@
  },
  "protocol": {
   "generated": 2191,
-  "product": 2598,
+  "product": 2652,
   "test": 228
  },
  "tools": {
@@ -294,6 +294,13 @@
    "from": 18501,
    "to": 18521,
    "why": "The card table and the voice engine are resolved from the component store"
+  },
+  {
+   "area": "protocol",
+   "kind": "product",
+   "from": 2598,
+   "to": 2652,
+   "why": "The page types the shell and the pages both wrote now have one copy here."
   }
  ]
 }
