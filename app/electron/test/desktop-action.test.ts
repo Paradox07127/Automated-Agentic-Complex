@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ActionPlayed } from '../src/common/c3.ts';
-import { DesktopPlay } from '../src/common/desktop-action.ts';
+import { DesktopPlay, mainDesktopAction } from '../src/common/desktop-action.ts';
 
 test('DesktopPlay: a play from its `started` until a final receipt of it or the lost link, whoever sent it; 停止 stops that play', () => {
   const p = new DesktopPlay(), sent: unknown[] = [];
