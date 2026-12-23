@@ -34,6 +34,7 @@
   {"key": "launch_at_login", "id": "login", "page": "general/startup", "kind": "toggle", "default": false, "restart": "none", "keep": true},
   {"key": "auto_update_check", "id": "update", "page": "about/about", "kind": "toggle", "default": true, "restart": "none"},
   {"key": "update_channel", "id": "updateChannel", "page": "about/about", "kind": "choice", "options": ["stable", "beta"], "default": "stable", "restart": "none"},
+  {"key": "dev_mode", "id": "dev", "page": "about/troubleshooting", "kind": "toggle", "default": false, "restart": "none", "keep": true},
   {"key": "live_appearance", "id": "liveAppearance", "page": "features/act", "kind": "choice", "options": ["game", "page"], "default": "game", "restart": "none"},
   {"key": "live_provider", "id": "liveModel", "page": "features/act", "kind": "choice", "options": ["gpt-realtime-2.1-mini", "gpt-realtime-2.1"], "default": "gpt-realtime-2.1", "restart": "none"},
   {"key": "live_scope", "id": "liveScope", "page": "features/act", "kind": "choice", "options": ["display", "window", "desktop"], "default": "display", "restart": "none"},

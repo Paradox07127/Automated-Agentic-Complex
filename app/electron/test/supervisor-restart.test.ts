@@ -10,7 +10,7 @@ import { cliScript, hookScript } from '../src/common/onboarding.ts';
 import { AgentdSupervisor, type SupervisorOptions } from '../src/main/agentd/supervisor.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { flushLogs, logPath } from '../src/main/log.ts';
-import { opsContext } from './ops-context.ts';
+import { opsContext, supervisor as fakeSupervisor } from './ops-context.ts';
 import { settle, sleep, until } from './wait.ts';
 import type { RestartWait } from '../../../protocol/ui-bridge/shell.mts';
 import { coalescedRestart, supervisorOps } from '../src/main/ops/supervisor.ts';
@@ -250,8 +250,8 @@ test('a page that asks for a restart hears once the new agentd runs, and hears o
   await withAgentd(async ({ dir, supervisor, launches, save, running }) => {
     supervisor.start();
     await running(1);
-    const restart = () => supervisorOps(opsContext(dir, { supervisor: { state: () => supervisor.state, pid: () => supervisor.pid, restartSoon: () => {},
-      restart: () => void supervisor.restart(), avatar: () => ({ kind: 'stopped' }) } }))['supervisor.restart']!(['agentd'], undefined as never);
+    const restart = () => supervisorOps(opsContext(dir, { supervisor: fakeSupervisor({ state: () => supervisor.state, pid: () => supervisor.pid,
+      restart: () => void supervisor.restart() }) }))['supervisor.restart']!(['agentd'], undefined as never);
     const before = supervisor.pid;
     await restart();
     assert.deepEqual([supervisor.state.kind, launches().length], ['running', 2]);

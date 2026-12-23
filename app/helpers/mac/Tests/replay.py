@@ -112,9 +112,9 @@ def session(exe, checks, label, env=None):
 
 
 @contextlib.contextmanager
-def test_window():
+def test_window(*args):
     """ac-helper-testwindow as (process, pid, window id, tell), `tell` giving its answer to a line of stdin."""
-    window = subprocess.Popen([str(TEST_WINDOW)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
+    window = subprocess.Popen([str(TEST_WINDOW), *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
 
     def line():
         ready, _, _ = select.select([window.stdout], [], [], 10)
@@ -433,37 +433,8 @@ def window_checks(exe, checks, trusted):
     one changed line against an ended one, the lines without text, target_changed once the window moved and an act cancelled at once. Needs the Accessibility grant; prints a note and checks nothing without."""
     if not trusted:
         return checks.skip('no Accessibility grant; the control ops on the replay window are not checked')
-    window = subprocess.Popen([str(TEST_WINDOW)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
-
-    def window_line():
-        ready, _, _ = select.select([window.stdout], [], [], 10)
-        return window.stdout.readline().strip() if ready else ''
-
-    def tell(line):
-        window.stdin.write(line + '\n')
-        window.stdin.flush()
-        window_line()
-
-    os.environ['AC_HELPER_INPUT_RECORD'] = '1'
-    try:
-        helper = Helper(exe)
-    finally:
-        del os.environ['AC_HELPER_INPUT_RECORD']
-    try:
-        first = window_line().split()
-        if not checks.expect(len(first) == 2, 'the replay window starts', f'line {first}'):
-            return
-        pid, wid = map(int, first)
-        helper.request(win.HELLO)
-        n = 1
-
-        def ask(op, params):
-            nonlocal n
-            n += 1
-            return helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': params}) or {}
-
-        def code(got):
-            return got.get('error', {}).get('code')
+    with test_window() as (_, pid, wid, tell), session(exe, checks, 'control window session', {'AC_HELPER_INPUT_RECORD': '1'}) as helper:
+        ask = helper.ask
 
         def observe(**extra):
             for _ in range(20):
@@ -542,16 +513,12 @@ def window_checks(exe, checks, trusted):
         for params, want, why in refusals:
             got = ask('control.act', dict(params, snapshot_id=snapshot))
             checks.expect(code(got) == want, f'control.act with {why} answers {want}', f'answer {got!r:.200}')
-        window.stdin.write('focus secret\n')
-        window.stdin.flush()
-        focused = window_line()
+        focused = tell('focus secret')
         for params in ({'action': 'key', 'key': 'return'}, {'action': 'insert_text', 'text': 'typed'}):
             got = ask('control.act', dict(params, snapshot_id=snapshot))
             checks.expect(focused == 'done' and code(got) == 'secure_element',
                           f'control.act {params["action"]} with the focus on a password field answers secure_element', f'answer {got!r:.200}')
-        window.stdin.write('focus field\n')
-        window.stdin.flush()
-        window_line()
+        tell('focus field')
         got = ask('control.act', {'snapshot_id': snapshot, 'action': 'select', 'element_id': field.get('element_id', '1'), 'start': 1, 'length': 4})
         checks.expect(got.get('result') == {'effect': 'confirmed'}, 'control.act select sets the field\'s selection and reads it back on the snapshot the refused actions left live',
                       f'answer {got!r:.200}')
@@ -583,13 +550,10 @@ def window_checks(exe, checks, trusted):
             del data, image
         other = Helper(exe)
         other.request(win.HELLO)
-        got = other.request({'v': PROTOCOL, 'id': 2, 'op': 'control.act',
-                             'params': {'snapshot_id': snapshot, 'action': 'press', 'element_id': '0'}}) or {}
+        got = other.ask('control.act', {'snapshot_id': snapshot, 'action': 'press', 'element_id': '0'})
         checks.expect(code(got) == 'stale_snapshot', "another helper's snapshot is stale", f'answer {got!r:.200}')
         other.exit_code()
-        window.stdin.write('move\n')
-        window.stdin.flush()
-        moved = window_line()
+        moved = tell('move')
         got = ask('control.act', {'snapshot_id': snapshot, 'action': 'click', 'x': 10, 'y': 40})
         checks.expect(moved == 'moved' and code(got) == 'target_changed', 'control.act after the window moved answers target_changed', f'answer {got!r:.200}')
 
@@ -600,8 +564,8 @@ def window_checks(exe, checks, trusted):
         result, got = observe()
         ask('control.act', set_value(result, 'before cancel', 0)['params'])
         result, got = observe()
-        target, cancel = n + 1, n + 2
-        n += 2
+        target, cancel = helper.last_id + 1, helper.last_id + 2
+        helper.last_id += 2
         sent = [json.dumps(m, separators=(',', ':')) + '\n'
                 for m in (set_value(result, 'cancelled', target), {'v': PROTOCOL, 'id': cancel, 'op': 'cancel', 'params': {'target': target}})]
         helper.transcript.extend(sent)
@@ -611,19 +575,12 @@ def window_checks(exe, checks, trusted):
         result, got = observe()
         checks.expect(answers.get(cancel, {}).get('result') == {'cancelled': True} and line(result, 'AXTextField').endswith('Value: before cancel'),
                       'a control.act cancelled at once writes nothing', f'answers {answers!r:.200}, then {shape(got)!r:.200}')
-    finally:
-        status = helper.exit_code()
-        window.stdin.close()
-        window.wait(10)
-    checks.expect(status == 0, 'control window session exit', '')
     recorded = [l for l in helper.stderr if b'recorded input' in l]
     checks.expect(recorded == [], 'nothing reached the point of posting input', f'{len(recorded)} recorded')
     raised = [l for l in helper.stderr if b'recorded raise' in l]
     checks.expect(len(raised) == 7 and all(f'pid={pid} window={wid}'.encode() in l for l in raised),
                   'each action that needs the front raised the window first, the press and the six of the refusals',
                   f'{len(raised)} raises recorded')
-    problem = win.validate.check(helper.transcript, win.SPEC)
-    checks.expect(problem is None, 'control window session validate.check', problem)
 
 
 def ax_watch_checks(exe, checks, trusted):
@@ -634,30 +591,8 @@ def ax_watch_checks(exe, checks, trusted):
     title notification, and the stop. Skipped without the Accessibility grant."""
     if not trusted:
         return checks.skip('no Accessibility grant; ax.watch on the replay window is not checked')
-    window = subprocess.Popen([str(TEST_WINDOW)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
-
-    def window_line():
-        ready, _, _ = select.select([window.stdout], [], [], 10)
-        return window.stdout.readline().strip() if ready else ''
-
-    def tell(command):
-        window.stdin.write(command + '\n')
-        window.stdin.flush()
-        return window_line()
-
-    helper = Helper(exe)
-    try:
-        first = window_line().split()
-        if not checks.expect(len(first) == 2, 'the replay window starts for ax.watch', f'line {first}'):
-            return
-        pid = int(first[0])
-        helper.request(win.HELLO)
-        n = 1
-
-        def ask(op, params):
-            nonlocal n
-            n += 1
-            return helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': params}) or {}
+    with test_window() as (window, pid, _, tell), session(exe, checks, 'ax.watch window session') as helper:
+        ask = helper.ask
 
         def notified(kind, wait=1.0):
             return [e for e in helper.events_named('ax.notification', wait) if e['notification'] == kind]
@@ -719,8 +654,8 @@ def ax_watch_checks(exe, checks, trusted):
         os.kill(window.pid, signal.SIGSTOP)
         try:
             for params in ({'pid': pid, 'notifications': ['title']}, {'pid': None, 'notifications': []}):
-                n += 1
-                line = json.dumps({'v': PROTOCOL, 'id': n, 'op': 'ax.watch', 'params': params}, separators=(',', ':'))
+                helper.last_id += 1
+                line = json.dumps({'v': PROTOCOL, 'id': helper.last_id, 'op': 'ax.watch', 'params': params}, separators=(',', ':'))
                 helper.transcript.append(line + '\n')
                 helper.send(line.encode('utf-8') + b'\n')
                 time.sleep(0.05)
@@ -732,13 +667,6 @@ def ax_watch_checks(exe, checks, trusted):
         events = notified('title', 0.5)
         checks.expect(all(answers) and events == [], 'a stop sent while a start subscribes leaves it stopped',
                       f'{len(events)} events of the stopped watch')
-    finally:
-        status = helper.exit_code()
-        window.stdin.close()
-        window.wait(10)
-    checks.expect(status == 0, 'ax.watch window session exit', '')
-    problem = win.validate.check(helper.transcript, win.SPEC)
-    checks.expect(problem is None, 'ax.watch window session validate.check', problem)
 
 
 def window_text_checks(exe, checks, trusted):
@@ -748,29 +676,12 @@ def window_text_checks(exe, checks, trusted):
     message timed out. Needs the Accessibility grant; prints a note and checks nothing without."""
     if not trusted:
         return checks.skip('no Accessibility grant; ax.window_text on the replay window is not checked')
-    window = subprocess.Popen([str(TEST_WINDOW)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
-
-    def window_line():
-        ready, _, _ = select.select([window.stdout], [], [], 10)
-        return window.stdout.readline().strip() if ready else ''
-
-    helper = Helper(exe)
-    try:
-        first = window_line().split()
-        if not checks.expect(len(first) == 2, 'the replay window starts for ax.window_text', f'line {first}'):
-            return
-        pid = int(first[0])
+    with test_window() as (window, pid, _, tell), session(exe, checks, 'ax.window_text window session') as helper:
         long_value = ''.join(f'{k:03d},' for k in range(60))
-        window.stdin.write(f'value {long_value}\n')
-        window.stdin.flush()
-        window_line()
-        helper.request(win.HELLO)
-        n = 1
+        tell(f'value {long_value}')
 
         def ask(params):
-            nonlocal n
-            n += 1
-            return (helper.request({'v': PROTOCOL, 'id': n, 'op': 'ax.window_text', 'params': params}) or {}).get('result', {})
+            return helper.ask('ax.window_text', params).get('result', {})
 
         result = ask({'pid': pid, 'level': 'window'})
         lines = result.get('text', '').split('\n')
@@ -788,22 +699,14 @@ def window_text_checks(exe, checks, trusted):
         # Stopped, the window's app lets each AX message wait out its 250 ms; the first one puts it on the skip list.
         os.kill(window.pid, signal.SIGSTOP)
         try:
-            n += 1
             started = time.monotonic()
-            got = helper.request({'v': PROTOCOL, 'id': n, 'op': 'ax.window_text', 'params': {'pid': pid, 'level': 'window'}})
+            got = helper.ask('ax.window_text', {'pid': pid, 'level': 'window'})
             took = time.monotonic() - started
         finally:
             os.kill(window.pid, signal.SIGCONT)
-        checks.expect((got or {}).get('error', {}).get('code') == 'ax_timeout' and took < 0.45,
+        checks.expect(code(got) == 'ax_timeout' and took < 0.45,
                       'a window whose app stopped answering answers ax_timeout after one message timed out',
                       f'answer {shape(got)!r:.200} after {took:.2f} s')
-    finally:
-        status = helper.exit_code()
-        window.stdin.close()
-        window.wait(10)
-    checks.expect(status == 0, 'ax.window_text window session exit', '')
-    problem = win.validate.check(helper.transcript, win.SPEC)
-    checks.expect(problem is None, 'ax.window_text window session validate.check', problem)
 
 
 def own_input_checks(exe, checks, trusted):
@@ -814,74 +717,43 @@ def own_input_checks(exe, checks, trusted):
     raised). Needs the Accessibility grant; prints a note and checks nothing without."""
     if not trusted:
         return checks.skip('no Accessibility grant; input.watch own on the replay window is not checked')
-    started = []
+    with test_window('raised') as (_, pid, _, tell), session(exe, checks, 'own input session') as helper:
+        def bounds(pid):
+            for _ in range(20):
+                listed = helper.ask('windows.list', {'pid': pid}).get('result', {}).get('windows', [])
+                if listed:
+                    return listed[0]['bounds']
+                helper.events_named('input.activity', 0.1)  # the window server lists a window a moment after it shows
+            return None
 
-    def start(*args):
-        process = subprocess.Popen([str(TEST_WINDOW), *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-                                   encoding='utf-8', errors='replace')
-        started.append(process)
-        ready, _, _ = select.select([process.stdout], [], [], 10)
-        first = process.stdout.readline().split() if ready else []
-        return process, int(first[0]) if len(first) == 2 else 0
+        def check_click(at, own_pids, expected, label):
+            helper.ask('input.watch', {'enabled': True, 'own_pids': own_pids})
+            helper.events_named('input.activity', 0.2)
+            # The window acknowledges after posting the press and release. The watch is global, so a
+            # second click can arrive too. Require a press and reject any inconsistent attribution.
+            posted = tell(f'click {at[0]} {at[1]}') == 'done'
+            downs = []
+            deadline = time.monotonic() + 1.0
+            while posted and not downs and (left := deadline - time.monotonic()) > 0:
+                downs = [e.get('own') for e in helper.events_named('input.activity', min(0.1, left))
+                         if e.get('kind') == 'mouse_down']
+            helper.ask('input.watch', {'enabled': False})
+            checks.expect(posted and bool(downs) and all(value is expected for value in downs), label,
+                          f'posted {posted}, mouse_down own {downs}')
 
-    helper = Helper(exe)
-    helper.request(win.HELLO)
-    n = 1
-
-    def ask(op, params):
-        nonlocal n
-        n += 1
-        return helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': params}) or {}
-
-    def bounds(pid):
-        for _ in range(20):
-            listed = ask('windows.list', {'pid': pid}).get('result', {}).get('windows', [])
-            if listed:
-                return listed[0]['bounds']
-            helper.events_named('input.activity', 0.1)  # the window server lists a window a moment after it shows
-        return None
-
-    def check_click(window, at, own_pids, expected, label):
-        ask('input.watch', {'enabled': True, 'own_pids': own_pids})
-        helper.events_named('input.activity', 0.2)
-        window.stdin.write(f'click {at[0]} {at[1]}\n')
-        window.stdin.flush()
-        # The window acknowledges after posting the press and release. The watch is global, so a
-        # second click can arrive too. Require a press and reject any inconsistent attribution.
-        ready, _, _ = select.select([window.stdout], [], [], 1.0)
-        posted = bool(ready) and window.stdout.readline().strip() == 'done'
-        downs = []
-        deadline = time.monotonic() + 1.0
-        while posted and not downs and (left := deadline - time.monotonic()) > 0:
-            downs = [e.get('own') for e in helper.events_named('input.activity', min(0.1, left))
-                     if e.get('kind') == 'mouse_down']
-        ask('input.watch', {'enabled': False})
-        checks.expect(posted and bool(downs) and all(value is expected for value in downs), label,
-                      f'posted {posted}, mouse_down own {downs}')
-
-    try:
-        window, pid = start('raised')
-        frame = bounds(pid) if pid else None
+        frame = bounds(pid)
         if not checks.expect(frame is not None, 'the replay window starts and is listed', f'pid {pid}'):
             return
         # The panel's empty area between its text field and its title bar.
         at = (frame['x'] + 160, frame['y'] + frame['height'] - 84)
-        check_click(window, at, [os.getpid()], False, "a click on another process's window is not own")
-        _, covering = start('cover')
-        over = bounds(covering) if covering else None
-        if not checks.expect(over is not None and over['x'] <= at[0] < over['x'] + over['width'] and over['y'] <= at[1] < over['y'] + over['height'],
-                             'the click-through window shows over the click', f'bounds {over}'):
-            return
-        check_click(window, at, [covering], False, "a click through a transparent window in own_pids is not own")
-        check_click(window, at, [pid], True, "a click through that window to a window in own_pids is own")
-    finally:
-        status = helper.exit_code()
-        for process in started:
-            process.stdin.close()
-            process.wait(10)
-    checks.expect(status == 0, 'own input session exit', '')
-    problem = win.validate.check(helper.transcript, win.SPEC)
-    checks.expect(problem is None, 'own input session validate.check', problem)
+        check_click(at, [os.getpid()], False, "a click on another process's window is not own")
+        with test_window('cover') as (_, covering, _, _):
+            over = bounds(covering)
+            if not checks.expect(over is not None and over['x'] <= at[0] < over['x'] + over['width'] and over['y'] <= at[1] < over['y'] + over['height'],
+                                 'the click-through window shows over the click', f'bounds {over}'):
+                return
+            check_click(at, [covering], False, "a click through a transparent window in own_pids is not own")
+            check_click(at, [pid], True, "a click through that window to a window in own_pids is own")
 
 
 def inner_action_checks(exe, checks, trusted):
@@ -891,31 +763,12 @@ def inner_action_checks(exe, checks, trusted):
     Needs the Accessibility grant; prints a note and checks nothing without."""
     if not trusted:
         return checks.skip('no Accessibility grant; input.actions inside the password field is not checked')
-    window = subprocess.Popen([str(TEST_WINDOW), 'raised'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-                              encoding='utf-8', errors='replace')
-
-    def tell(command):
-        window.stdin.write(command + '\n')
-        window.stdin.flush()
-        ready, _, _ = select.select([window.stdout], [], [], 10)
-        return window.stdout.readline().strip() if ready else ''
-
-    helper = Helper(exe)
-    try:
-        ready, _, _ = select.select([window.stdout], [], [], 10)
-        first = window.stdout.readline().split() if ready else []
-        pid = int(first[0]) if len(first) == 2 else 0
-        helper.request(win.HELLO)
-        n = 1
-
-        def ask(op, params):
-            nonlocal n
-            n += 1
-            return helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': params}) or {}
+    with test_window('raised') as (_, pid, _, tell), session(exe, checks, 'inner action session') as helper:
+        ask = helper.ask
 
         frame = None
         for _ in range(20):
-            listed = ask('windows.list', {'pid': pid}).get('result', {}).get('windows', []) if pid else []
+            listed = ask('windows.list', {'pid': pid}).get('result', {}).get('windows', [])
             if listed:
                 frame = listed[0]['bounds']
                 break
@@ -941,13 +794,6 @@ def inner_action_checks(exe, checks, trusted):
                       and 'value' not in shown,
                       'input.actions names no label of a click inside a password field, and names it inside a plain field',
                       f'inside the password field {shape(hidden)!r:.200}, inside the field {shape(shown)!r:.200}')
-    finally:
-        status = helper.exit_code()
-        window.stdin.close()
-        window.wait(10)
-    checks.expect(status == 0, 'inner action session exit', '')
-    problem = win.validate.check(helper.transcript, win.SPEC)
-    checks.expect(problem is None, 'inner action session validate.check', problem)
 
 
 def main(argv=None):

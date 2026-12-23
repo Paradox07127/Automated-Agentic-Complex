@@ -18,6 +18,7 @@ import { readState } from '../src/main/placement/store.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { AvatarLooks, linkSwitchPorts, type LooksOptions, rememberedLooks } from '../src/main/renderer/looks.ts';
 import { FakeAvatar, linkEnd, WAIT_OUT_SCALE } from './fake-avatar.ts';
+import { supervisor } from './ops-context.ts';
 import { sleep, until } from './wait.ts';
 
 const APPEARANCES = [{ id: 'default', name: '默认' }, { id: 'summer', name: '夏装', kind: 'imported' }];
@@ -112,8 +113,7 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
   await link.start();
   link.rendererStarted();
   const ctx = { surface: 'main', routes, config: { path: configPath, supportDir: support, devResources: null }, agentd: null,
-    supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restart: () => {}, avatar: () => ({ kind: 'running' }) },
-    avatar: link, looks, switcher, library: { launched: 'aster', catalog: null }, log } as unknown as OpsContext;
+    supervisor: supervisor(), avatar: link, looks, switcher, library: { launched: 'aster', catalog: null, recoverRole: async () => null }, log } as unknown as OpsContext;
   const ops = new Map([...Object.entries(avatarOps(ctx)), ...Object.entries(characterOps(ctx))]), page = new PageSession(() => {});
   const call = (op: string, ...args: unknown[]) => handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
   const avatars: LooksAvatar[] = [];

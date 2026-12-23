@@ -6,6 +6,7 @@
     "launch_at_login": "ログイン時に起動",
     "auto_update_check": "アップデートを自動で確認",
     "update_channel": "更新チャンネル",
+    "dev_mode": "開発者モード",
     "stay_mode": "行動モード",
     "framing": "表示方式",
     "sit_on_windows": "ウィンドウの上に座る",

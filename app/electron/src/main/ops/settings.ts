@@ -66,7 +66,7 @@ const refusal = (error: string, message?: string): OpAnswer<'settings.save'> => 
 
 export function settingsOps(ctx: OpsContext): PageOps {
   const path = ctx.config.path, platform = ctx.platform;
-  const refused = () => ctx.unregisteredHotkeys?.() ?? {};
+  const refused = () => ctx.unregisteredHotkeys();
   const load = () => {
     try {
       return settingValues(configStore.readStrict(path));
@@ -88,24 +88,24 @@ export function settingsOps(ctx: OpsContext): PageOps {
     };
     switch (effect.kind) {
       case 'revoke': return tell([effect.key], 'POST', '/context/privacy/sync', { revoke: [effect.revoke] });
-      case 'agentdLive': return tell(effect.keys, 'POST', '/settings/changed', { ui_language: ctx.uiLanguage?.() ?? 'zh-Hans' });
+      case 'agentdLive': return tell(effect.keys, 'POST', '/settings/changed', { ui_language: ctx.uiLanguage() });
       case 'stateAffectsBehavior': return tell(['state_affects_behavior'], 'PUT', '/character/state/switch', { affects_behavior: effect.on });
       case 'behaviorSwitches': return tell(effect.keys, 'PUT', '/behavior/switches',
-        behaviorSwitches(configStore.readStrict(path), platform, ctx.dockOpen?.() ?? false, ctx.reducedMotion?.() ?? false));
+        behaviorSwitches(configStore.readStrict(path), platform, ctx.dockOpen(), ctx.reducedMotion()));
       case 'loginItem':
         if (ctx.loginItem.enabled() === null) return [];
         ctx.loginItem.set(effect.on);
         return ctx.loginItem.enabled() === effect.on ? [] : ['launch_at_login'];
-      case 'restartAvatar': ctx.supervisor?.restartAvatar?.(); break;
-      case 'fps': ctx.saved?.fps(); break;
-      case 'hotkeys': for (const [key, name] of effect.saved) ctx.saved?.hotkey(key, name); break;
-      case 'renderLive': ctx.saved?.renderLive?.(effect.keys); break;
-      case 'touch': ctx.saved?.touch?.(); break;
+      case 'restartAvatar': ctx.supervisor?.restartAvatar(); break;
+      case 'fps': ctx.saved.fps(); break;
+      case 'hotkeys': for (const [key, name] of effect.saved) ctx.saved.hotkey(key, name); break;
+      case 'renderLive': ctx.saved.renderLive(effect.keys); break;
+      case 'touch': ctx.saved.touch(); break;
       case 'actionSwitch': setSwitch(effect.id, effect.on); break;
-      case 'appearance': ctx.saved?.appearance?.(); break;
-      case 'weather': ctx.saved?.weather?.(); break;
-      case 'soundOutput': ctx.saved?.soundOutput?.(); break;
-      case 'language': ctx.saved?.language?.();
+      case 'appearance': ctx.saved.appearance(); break;
+      case 'weather': ctx.saved.weather(); break;
+      case 'soundOutput': ctx.saved.soundOutput(); break;
+      case 'language': ctx.saved.language();
     }
     return [];
   };
@@ -161,7 +161,7 @@ export function settingsOps(ctx: OpsContext): PageOps {
     if (turnedOn.length > 0) void askForPluginGrants(ctx, turnedOn.map((k) => k.slice('plugins.'.length)));
     if (danced && plan.write['plugins.dance'] === false) stopDances(ctx);
     const failed = (await Promise.all(plan.effects.map(run))).flat();
-    ctx.settingsChanged?.(Object.keys(plan.write));
+    ctx.settingsChanged(Object.keys(plan.write));
     return { restart: plan.restart, notApplied: idsOfKeys(failed) };
   };
   return {
@@ -175,10 +175,10 @@ export function settingsOps(ctx: OpsContext): PageOps {
         throw new BridgeFailure('failed', i18n.t('appMain:settings.shortcutFailed'));
       }
     },
-    'settings.schema': () => schema(platform, ctx.glassSupported ?? true),
+    'settings.schema': () => schema(platform, ctx.glassSupported),
     'settings.read': () => snapshot(load(), ctx.loginItem.enabled(),
       ctx.avatar ? listed(ctx.avatar).includes('camera_bust') : false, platform,
-      refused(), ctx.glassSupported ?? true, ctx.app.updateChannel, ctx.hotkeyRefusalCodes?.() ?? {}),
+      refused(), ctx.glassSupported, ctx.app.updateChannel, ctx.hotkeyRefusalCodes()),
     'settings.save': ([changes]) => {
       const asked = asObject(changes);
       if (asked === null) throw new BridgeFailure('invalid_args', 'changes must be an object');
@@ -234,10 +234,9 @@ export function settingsOps(ctx: OpsContext): PageOps {
     'settings.wipeLocalData': async () => {
       const supervisor = ctx.supervisor, kind = supervisor?.state().kind;
       // portInUse: another process holds agentd's port and may be using its state dir; only that one's /reset may clear it.
-      if (supervisor?.whileStopped && supervisor.resetLocalData && kind !== 'running' && kind !== 'portInUse') {
-        const reset = supervisor.resetLocalData;
+      if (supervisor && kind !== 'running' && kind !== 'portInUse') {
         await supervisor.whileStopped(async () => {
-          const result = await reset(), body = asObject(parseJson(result.last));
+          const result = await supervisor.resetLocalData(), body = asObject(parseJson(result.last));
           if (result.status !== 0 || body === null) {
             const cause = result.stderr.trim().split('\n').at(-1);
             throw new BridgeFailure(typeof body?.error === 'string' ? body.error : 'op_failed',

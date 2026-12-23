@@ -20,7 +20,6 @@ import type { AvatarPlacement, Point, Rect, ScreenInfo } from '../../common/plac
 import { PushSource } from '../../common/push.ts';
 import { VOICE_HINT_ID } from '../../common/stack-cards.ts';
 import { StackSource } from '../../common/stack-source.ts';
-import type { TurnMarks } from '../../common/turn-marks.ts';
 import { supportDirOf } from '../config.ts';
 import { subscriptionId, watch } from '../ops/events.ts';
 import type { WebGuardPorts } from '../web-guard.ts';
@@ -46,7 +45,6 @@ export interface DesktopOptions {
   baseOps: ReadonlyMap<string, Handler<PageSession>>;
   request: AgentdApi['text'];
   lookTarget(): Promise<LookTarget>;
-  marks?: TurnMarks;
   notifier: ConstructorParameters<typeof StackSource>[0]['notifier'];
   feed: EventSource | null;
   mouseDowns(listener: () => void): () => void;
@@ -683,13 +681,13 @@ export class DesktopAssembly {
       }],
       ['desktop.say', async ([request]) => {
         const { attachWindow, ...line } = asObject(request) ?? {};
-        if (!attachWindow || line.look_window) return say(line, this.o.request, this.o.log, this.o.marks);
+        if (!attachWindow || line.look_window) return say(line, this.o.request, this.o.log);
         const target = await this.o.lookTarget();
         if ('why' in target) {
           this.o.log(`QUICKINPUT web say attach refused(${target.why})`);
           return { ok: false, reason: 'rejected', detail: i18n.t(`appCommon:look.why.${target.why}`) };
         }
-        return say({ ...line, look: true, look_window: target.window }, this.o.request, this.o.log, this.o.marks);
+        return say({ ...line, look: true, look_window: target.window }, this.o.request, this.o.log);
       }],
       ['window.openMain', ([route]) => {
         if (typeof route !== 'string') throw new BridgeFailure('invalid_args', 'a route');

@@ -201,8 +201,6 @@ export interface AgenticComplexBridge {
     lookTarget(): Promise<LookWindow>;
     /** 打开就地输入: the native quick input panel. */
     openQuickInput(): Promise<void>;
-    /** Tells the menu bar icon's menu, which lists 诊断 only in 开发者模式. */
-    setDevMode(on: boolean): Promise<void>;
     runtime(): Promise<RuntimeSnapshot>;
     /** Pushes the current snapshot at once, then each changed one. */
     onRuntime(cb: (s: RuntimeSnapshot) => void): Unsubscribe;

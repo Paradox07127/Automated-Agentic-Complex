@@ -6,13 +6,13 @@ import { itemLabel } from '../src/common/settings.ts';
 import { shellHotkeys, type ShellHotkeysOptions } from '../src/main/hotkeys/shell.ts';
 
 function setup(settings: Record<string, unknown>, over: Partial<ShellHotkeysOptions> = {}, taken = new Set<string>()) {
-  const held = new Map<string, () => void>(), notices: string[] = [];
+  const held = new Map<string, () => void>(), notices: string[] = [], kept: [string, string][] = [];
   const hotkeys = shellHotkeys({
-    shortcut: { register: (accel, fn) => !taken.has(accel) && !!held.set(accel, fn), unregister: (accel) => held.delete(accel) },
+    shortcut: { register: (accel, fn) => !taken.has(accel) && !held.has(accel) && !!held.set(accel, fn), unregister: (accel) => held.delete(accel) },
     settings: () => settings, context: null, avatarHidden: () => false, setHidden: () => {}, quickInput: () => null, toggleClickThrough: () => {}, talk: () => {}, log: () => {},
-    notify: (_title, body) => notices.push(body), ...over,
+    notify: (_title, body) => notices.push(body), kept: (key, name) => kept.push([key, name]), ...over,
   });
-  return { held, taken, hotkeys, notices };
+  return { held, taken, hotkeys, notices, kept };
 }
 
 test('按一下说话\'s key opens the microphone only while voice can record; a save takes, a refusal is reported', () => {
@@ -91,6 +91,32 @@ test('a recording releases every key and takes them back; a key saved meanwhile 
   assert.deepEqual([s.held.size, s.notices.length], [0, 0]);
   pauseHotkeys(false);
   assert.deepEqual([s.notices.length, s.hotkeys.failed()], [1, { hotkey_quick_input: 'control+option+f6' }]);
+  s.hotkeys.stop();
+  assert.equal(s.held.size, 0);
+});
+
+test('a new key another program holds leaves the old one working, in config.json too, and says so once; a swap of two of our keys is no refusal', () => {
+  const s = setup({ hotkey_quick_input: 'control+option+f1', hotkey_toggle_avatar: 'control+option+f2', hotkey_talk: 'control+option+f3' }, {}, new Set(['Control+Alt+F9']));
+  s.hotkeys.talk(true);
+  for (const [key, old] of [['hotkey_quick_input', 'F1'], ['hotkey_talk', 'F3']] as const) {
+    s.notices.length = s.kept.length = 0;
+    s.hotkeys.saved(key, 'control+option+f9');
+    assert.deepEqual([s.held.has(`Control+Alt+${old}`), s.kept, s.notices.length], [true, [[key, `control+option+${old.toLowerCase()}`]], 1], key);
+    assert.ok(s.notices[0]!.includes(old), s.notices[0]);
+  }
+  s.hotkeys.talk(false);
+  s.hotkeys.talk(true);
+  assert.ok(s.held.has('Control+Alt+F3'), 'the key kept is the one voice takes next');
+  s.kept.length = 0;
+  // A swap in one save, as settings.save hands it on: each key, then the first again.
+  for (const [key, name] of [['hotkey_quick_input', 'f2'], ['hotkey_toggle_avatar', 'f1'], ['hotkey_quick_input', 'f2']]) s.hotkeys.saved(key!, `control+option+${name}`);
+  assert.deepEqual([s.held.has('Control+Alt+F1'), s.held.has('Control+Alt+F2'), s.kept], [true, true, []]);
+  pauseHotkeys(true);
+  s.hotkeys.saved('hotkey_quick_input', 'control+option+f9');
+  pauseHotkeys(false);
+  assert.deepEqual([s.held.has('Control+Alt+F2'), s.kept], [true, [['hotkey_quick_input', 'control+option+f2']]], 'saved while a key was recorded');
+  s.hotkeys.saved('hotkey_quick_input', '');
+  assert.ok(!s.held.has('Control+Alt+F2'), 'cleared');
   s.hotkeys.stop();
   assert.equal(s.held.size, 0);
 });

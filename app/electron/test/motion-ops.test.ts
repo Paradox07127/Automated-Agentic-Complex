@@ -10,7 +10,7 @@ import { ORIGIN } from '../src/common/ui.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
 import { registry } from '../src/main/ops/index.ts';
 import { ActionFailure } from '../src/main/renderer/link.ts';
-import { opsContext } from './ops-context.ts';
+import { opsContext, supervisor } from './ops-context.ts';
 
 const CEDAR = { cedar: { chains: {}, pools: {}, blend_in: {} } };
 const OVERRIDES = {
@@ -32,9 +32,8 @@ async function shell(run: (f: { dir: string; sent: unknown[]; held: boolean[]; r
       return { req: 1, character: 'si', applied: { chains: 1, pools: 1, blend_in: 1 }, adjusted: [], truncated: false };
     } } as unknown as AvatarHost;
   const ops = registry(opsContext(dir, { avatar: link, switcher,
-    supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, restart: () => {}, avatar: () => ({ kind: 'running' }),
-      restartAvatar: () => { held.push(switcher.held); Object.assign(link, { hello: { ...link.hello } }); } },
-    library: { catalog: join(dir, 'library', 'current.json'), launched: '', hookCommand: '', rosterChanged: () => {},
+    supervisor: supervisor({ restartAvatar: () => { held.push(switcher.held); Object.assign(link, { hello: { ...link.hello } }); } }),
+    library: { catalog: join(dir, 'library', 'current.json'), launched: '', hookCommand: '', rosterChanged: () => {}, recoverRole: async () => null, unloadable: () => null,
       runTool: async () => { held.push(switcher.held); return { last: '{"ok":true,"character":"si","version":"1.2.43"}', status: 0, stderr: '' }; } } }));
   const page = new PageSession(() => {});
   try {

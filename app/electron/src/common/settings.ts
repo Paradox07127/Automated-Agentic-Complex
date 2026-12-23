@@ -187,10 +187,11 @@ export interface Current {
 }
 
 /** Every row's value by config key: a stored value the row accepts, else its default; the login item's system state when
- *  there is one; 更新渠道 never saved, `packed`, the channel the build was packed with. An empty hot key is no hot key, and so
+ *  there is one; 更新渠道 never saved, `packed`, the channel the build was packed with (null: run from the repository, where
+ *  开发者模式 is on until saved). An empty hot key is no hot key, and so
  *  is one in `refused` (the names that did not register, by config key), stored or the default. */
 export function current(saved: Record<string, SettingValue>, login: boolean | null, platform: ShellPlatform,
-  refused: Record<string, string> = {}, packed: 'stable' | 'beta' = 'stable'): Current {
+  refused: Record<string, string> = {}, packed: 'stable' | 'beta' | null = 'stable'): Current {
   const values: Record<string, SettingValue> = {}, broken: Record<string, string> = {}, unregistered: Record<string, string> = {};
   const kept: Record<string, string> = {};
   for (const row of ROWS) {
@@ -216,7 +217,8 @@ export function current(saved: Record<string, SettingValue>, login: boolean | nu
   if (saved.render_quality === undefined || !accepts(rowByKey('render_quality')!, saved.render_quality)
     || (values.render_quality !== 'custom' && tierOf(values) !== values.render_quality)) values.render_quality = tierOf(values);
   if (login !== null) values.launch_at_login = login;
-  if (saved.update_channel === undefined) values.update_channel = packed;
+  if (saved.update_channel === undefined) values.update_channel = packed ?? 'stable';
+  if (saved.dev_mode === undefined) values.dev_mode = packed === null;
   return { values, broken, unregistered, kept, loginFromSystem: login !== null };
 }
 
@@ -224,7 +226,7 @@ export function current(saved: Record<string, SettingValue>, login: boolean | nu
  *  code for names in `refused`, by config key: a `permission_denied` row says so and gets `statusActions`, errors.json action
  *  ids, which the snapshot holds only when some row has one. */
 export function snapshot(saved: Record<string, SettingValue>, login: boolean | null, cameraBust: boolean,
-  platform: ShellPlatform, refused: Record<string, string> = {}, glass = true, packed: 'stable' | 'beta' = 'stable',
+  platform: ShellPlatform, refused: Record<string, string> = {}, glass = true, packed: 'stable' | 'beta' | null = 'stable',
   refusedCodes: Record<string, string> = {}): OpAnswer<'settings.read'> {
   const state = current(saved, login, platform, refused, packed);
   const statuses: Record<string, string> = {}, statusActions: Record<string, string[]> = {};
@@ -377,7 +379,7 @@ interface SavePlan {
 /** Merges `changes` into the current values of `saved`. A broken stored hot key stays the old value, so saving the default
  *  writes over it; a refused one is its name when it is cleared, so the clear is written. */
 export function planSave(saved: Record<string, SettingValue>, login: boolean | null, changes: Record<string, SettingValue>,
-  platform: ShellPlatform, refused: Record<string, string> = {}, packed: 'stable' | 'beta' = 'stable'): SavePlan {
+  platform: ShellPlatform, refused: Record<string, string> = {}, packed: 'stable' | 'beta' | null = 'stable'): SavePlan {
   const state = current(saved, login, platform, refused, packed);
   const old = { ...state.values };
   for (const row of ROWS) if (state.broken[row.id] !== undefined) old[row.key] = saved[row.key]!;

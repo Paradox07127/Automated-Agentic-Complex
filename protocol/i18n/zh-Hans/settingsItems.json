@@ -6,6 +6,7 @@
     "launch_at_login": "登录电脑后自动启动",
     "auto_update_check": "自动检查更新",
     "update_channel": "更新渠道",
+    "dev_mode": "开发者模式",
     "stay_mode": "活动模式",
     "framing": "展示方式",
     "sit_on_windows": "允许坐在窗口顶部",

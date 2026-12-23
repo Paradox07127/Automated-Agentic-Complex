@@ -73,6 +73,7 @@ SETTINGS = [{'key': 'mute', 'kind': 'toggle', 'default': False, 'restart': 'none
   'options': ['stable', 'beta'],
   'default': 'stable',
   'restart': 'none'},
+ {'key': 'dev_mode', 'kind': 'toggle', 'default': False, 'restart': 'none'},
  {'key': 'live_appearance',
   'kind': 'choice',
   'options': ['game', 'page'],

@@ -17,7 +17,7 @@ beforeEach(() => notifyManager.setScheduler(queueMicrotask));
 
 afterEach(() => {
   pluginsReset();
-  localStorage.removeItem('ef.devMode');
+  setDevMode(true);
   notifyManager.setScheduler(defaultScheduler);
   cleanup();
   vi.useRealTimers();

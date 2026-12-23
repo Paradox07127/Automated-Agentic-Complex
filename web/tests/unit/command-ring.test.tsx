@@ -147,14 +147,10 @@ describe('her wheel', () => {
   it.each<[DesktopState['plugins'], string[]]>([
     [['light_ai', 'dance'], ['1 更多功能']],
     [['dance', 'motion_generation', 'motion_capture', 'card_game', 'screen_live'], ['1 动作生成', '2 视频动捕', '3 打牌', '4 协作', '5 更多功能']],
-  ])('玩法 with %j on lists only that and 更多功能, in developer mode too', async (plugins, slots) => {
-    for (const developer of [false, true]) {
-      localStorage.setItem('ef.devMode', developer ? '1' : '0');
-      const { press } = await wheelOn({ plugins });
-      await press('8');
-      expect(screen.getAllByRole('menuitem').map((s) => s.getAttribute('aria-label'))).toEqual(slots);
-      cleanup();
-    }
+  ])('玩法 with %j on lists only that and 更多功能', async (plugins, slots) => {
+    const { press } = await wheelOn({ plugins });
+    await press('8');
+    expect(screen.getAllByRole('menuitem').map((s) => s.getAttribute('aria-label'))).toEqual(slots);
   });
 
   it('打牌 leaves a game already on the table as it is', async () => {

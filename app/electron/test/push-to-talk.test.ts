@@ -4,12 +4,9 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import { PushToTalk, type Heard, type VoiceHint, type SharedVoicePress } from '../src/common/push-to-talk.ts';
-import type { FakeAnswer } from './fake-helper.ts';
+import { err, type FakeAnswer, ok } from './fake-helper.ts';
 import { i18n } from '../src/common/i18n.ts';
 import { settle } from './wait.ts';
-
-const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
-const err = (code: string): FakeAnswer => ({ ok: false, error: { code, message: '' } });
 
 /** A hint as a phase; a download has none. */
 function pushToTalkState(hint: VoiceHint | null): { phase: string; text?: string; error?: string } | null {

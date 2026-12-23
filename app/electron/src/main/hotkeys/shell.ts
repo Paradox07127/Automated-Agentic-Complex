@@ -26,6 +26,8 @@ export interface ShellHotkeysOptions {
   log(line: string): void;
   /** A system notification. */
   notify(title: string, body: string): void;
+  /** HotkeyPorts.kept. */
+  kept(key: string, name: string): void;
 }
 
 export interface ShellHotkeys {
@@ -43,7 +45,11 @@ const DEFAULTS = current({}, null, shellPlatform()).values;
 
 /** Registers the hot keys at once, with one notification for those refused. */
 export function shellHotkeys(o: ShellHotkeysOptions): ShellHotkeys {
-  const keys = new GlobalHotkeys({ ...o.shortcut, log: o.log, notify: o.notify, platform: shellPlatform() });
+  const keys = new GlobalHotkeys({ ...o.shortcut, log: o.log, notify: o.notify, platform: shellPlatform(),
+    kept: (key, name) => {
+      if (key === 'hotkey_talk') talkName = name;
+      o.kept(key, name);
+    } });
   const saved = o.settings();
   const nameOf = (key: string) => (typeof saved[key] === 'string' ? saved[key] : DEFAULTS[key]) as string;
   const register = (key: string, action: () => void) => keys.register(key, nameOf(key), action);

@@ -19,9 +19,6 @@ import { TimelineRecorder } from '../timeline/recorder.ts';
 import type { BlacklistFile } from './blacklist.ts';
 import { MouseDowns } from './mouse-downs.ts';
 
-/** SurfaceSource's tick. */
-const TICK_MS = 1000 / 60;
-
 interface WatcherOptions {
   helper: HelperPort;
   workspace: WorkspaceWatch;
@@ -70,7 +67,8 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
   const link = o.link;
   // The renderer link connection's: new at each hello.
   let controls = new ControlTargets();
-  const surfaceTicks = new Set<() => void>();
+  /** SurfaceSource's, while a renderer is linked. */
+  let surfaceTick: { ms: number; fn: () => void } | null = null;
   let clockCancel: (() => void) | null = null;
   let pausedFlushed = false;
   let ticking = false;
@@ -82,11 +80,10 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     clockCancel = null;
   };
   const sharedEvery = (ms: number, fn: () => void): (() => void) => {
-    if (ms !== TICK_MS) return every(ms, fn);
-    surfaceTicks.add(fn);
+    surfaceTick = { ms, fn };
     syncClock();
     return () => {
-      surfaceTicks.delete(fn);
+      surfaceTick = null;
       syncClock();
     };
   };
@@ -151,7 +148,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     let cached: { x: number; y: number } | null = null;
     readCachedCursor = () => (cached ??= o.cursor());
     try {
-      for (const fn of [...surfaceTicks]) fn();
+      surfaceTick?.fn();
     } finally {
       readCachedCursor = null;
       ticking = false;
@@ -164,14 +161,14 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     }
   }
   function syncClock(): void {
-    if (surfaceTicks.size === 0) {
+    if (surfaceTick === null) {
       stopClock();
       return;
     }
     const paused = isPaused();
     if (!paused) {
       pausedFlushed = false;
-      clockCancel ??= every(TICK_MS, runSharedTick);
+      clockCancel ??= every(surfaceTick.ms, runSharedTick);
       return;
     }
     if (!pausedFlushed) runSharedTick();
@@ -219,7 +216,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     },
     get buttonsDown() { return mouse.buttonsDown; },
     stop() {
-      surfaceTicks.clear();
+      surfaceTick = null;
       stopClock();
       mouse.setWanted(false);
       unwatchWorkspace();
