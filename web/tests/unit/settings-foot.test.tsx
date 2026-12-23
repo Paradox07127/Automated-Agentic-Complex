@@ -41,7 +41,7 @@ it('only 画面 reads and shows the load of the machine, and 通用 has no 恢�
 });
 
 describe('设置: the foot\'s 恢复这一页的默认值', () => {
-  it('asks on the same white card on 画面 before it puts the changed rows back', async () => {
+  it('asks on 画面 before it puts the changed rows back', async () => {
     pluginsOn();
     window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
     await mount('&group=render');

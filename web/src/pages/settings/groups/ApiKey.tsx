@@ -73,7 +73,7 @@ export function KeyEditor({ label, name, saved, locked, disabled, offReason, rem
     model.ask({
       title: t('apiKey.removeTitle', { name }),
       danger: true,
-      warning: t('apiKey.removeWarning'),
+      alarm: t('apiKey.removeWarning'),
       note: removeNote,
       confirmLabel: t('common:actions.remove'),
       onConfirm: () =>

@@ -177,7 +177,7 @@ export function CharGroup({ tab }: { tab: CharTab }) {
   reset.current = () =>
     model.ask({
       title: t('settings:applyBar.resetTitle'),
-      warning: t('settings:applyBar.resetCount', { count: changed.length }),
+      note: t('settings:applyBar.resetCount', { count: changed.length }),
       list: changed.map((id) => n.rows[id]?.label ?? id),
       confirmLabel: t('common:actions.resetToDefault'),
       onConfirm: () => void save(Object.fromEntries(changed.map((id) => [id, n.rows[id]!.default])), t('character.resetFailed')),

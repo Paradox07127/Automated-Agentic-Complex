@@ -60,7 +60,7 @@ function WebAccessSection() {
     model.ask({
       title: t('apiKey.removeTitle', { name: PROVIDERS.find((o) => o.value === backend?.provider)?.label ?? backend?.provider ?? '' }),
       danger: true,
-      warning: t('apiKey.removeWarning'),
+      alarm: t('apiKey.removeWarning'),
       note: i18next.t(provider === undefined ? 'settings:webSearch.removeNote' : 'settings:webSearch.switchNote'),
       confirmLabel: t('common:actions.remove'),
       onConfirm: async () => void (await save(provider === undefined ? { key: '' } : { provider })),

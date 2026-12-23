@@ -243,8 +243,7 @@
     "turnOnAbove": "Turn on {{plugin}} in Features"
   },
   "overlays": {
-    "failed": "Couldn’t finish “{{action}}”: {{reason}}. Try again; if it keeps happening, copy the diagnostics",
-    "busy": "Working…"
+    "failed": "Couldn’t finish “{{action}}”: {{reason}}. Try again; if it keeps happening, copy the diagnostics"
   },
   "page": {
     "nativeRo": "Couldn’t read the settings, so this group can’t be changed for now",

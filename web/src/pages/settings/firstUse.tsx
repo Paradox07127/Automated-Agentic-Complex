@@ -13,7 +13,7 @@ import { Btn } from '../../ui';
 import { failure } from './api';
 import type { Vals } from './fields';
 import { type FirstUse, JobCtl, nameOf, POLL_MS, readInUse, reasonText, setFirstUse, sizeText, takeBody, useFirstUses } from './groups/Components';
-import type { ConfirmSpec } from './model';
+import type { ConfirmSpec } from '../../shell/feedback';
 import { SetRow } from './SetRow';
 import styles from './groups/Components.module.css';
 

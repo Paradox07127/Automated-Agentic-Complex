@@ -6457,8 +6457,7 @@ export interface Resources {
       "turnOnAbove": "请先在「功能」里开启「{{plugin}}」"
     },
     "overlays": {
-      "failed": "未能完成「{{action}}」：{{reason}}。请再试一次；反复出现时复制诊断信息",
-      "busy": "正在处理…"
+      "failed": "未能完成「{{action}}」：{{reason}}。请再试一次；反复出现时复制诊断信息"
     },
     "page": {
       "nativeRo": "读取设置失败，这一组暂不能修改",

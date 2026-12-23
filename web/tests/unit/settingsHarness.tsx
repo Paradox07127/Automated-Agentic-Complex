@@ -106,7 +106,7 @@ function Host({ init = {}, agentdStartedAt, children, ...over }: SettingsHostPro
         {children}
         {model.confirm && (
           <div role="dialog" aria-label={model.confirm.title}>
-            {model.confirm.warning && <p>{model.confirm.warning}</p>}
+            {model.confirm.alarm && <p>{model.confirm.alarm}</p>}
             {model.confirm.list?.map((x) => <p key={x}>{x}</p>)}
             {model.confirm.note && <p>{model.confirm.note}</p>}
             <button type="button" onClick={() => void model.confirm?.onConfirm()}>

@@ -12,7 +12,7 @@ import { Btn } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
 import { failure } from '../api';
 import { useSettings } from '../ctx';
-import type { ConfirmSpec } from '../model';
+import type { ConfirmSpec } from '../../../shell/feedback';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import styles from './Components.module.css';

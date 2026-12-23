@@ -1,12 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { appNow } from '../../bridge/clock';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge, type PickedHandle, type SettingValue } from '../../bridge';
 import { saveRefused } from '../../domain/errorText';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { writeSettings } from '../../data/settings';
 import type { Severity } from '../../domain';
 import type { WireRuntimePublic } from '../../domain/wire';
+import type { ConfirmSpec } from '../../shell/feedback';
 import type { WireCapabilities } from '../diag/wire';
 import i18next from '../../i18n';
 import { failure, saveModels, saveRuntime } from './api';
@@ -14,19 +15,6 @@ import { modelsBody, modelVals, runtimeBody, runtimeVals, targetOf, type Handles
 import type { Native } from './native';
 import { DELETE_WHAT, labelOf, rowOf } from './registry';
 import type { WireModelSettings } from './wire';
-
-/** One confirm dialog; danger ones open with focus on cancel. */
-export interface ConfirmSpec {
-  title: string;
-  note?: ReactNode;
-  warning?: string;
-  list?: string[];
-  danger?: boolean;
-  confirmLabel: string;
-  cancelLabel?: string;
-  onConfirm: () => void | Promise<void>;
-  onCancel?: () => void;
-}
 
 export interface ToastSpec {
   message: string;
@@ -59,7 +47,7 @@ function deleteConfirm(id: string, onConfirm: ConfirmSpec['onConfirm'], count?: 
   return {
     title: i18next.t('settings:deleteConfirm.title', { label: labelOf(id) }),
     danger: true,
-    warning: i18next.t('settings:deleteConfirm.warning'),
+    alarm: i18next.t('settings:deleteConfirm.warning'),
     note,
     confirmLabel: i18next.t('settings:deleteConfirm.confirm'),
     onConfirm,
