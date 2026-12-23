@@ -42,6 +42,7 @@
       "empty": "Nothing to report for this period",
       "interrupted": "Interrupted",
       "dismissed": "Hidden",
+      "disabled": "Already written, but its source is hidden now",
       "invalidated": "Withdrawn: the records it cites or your permissions changed"
     },
     "source": {

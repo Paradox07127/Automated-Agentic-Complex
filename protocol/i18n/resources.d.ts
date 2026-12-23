@@ -5740,6 +5740,7 @@ export interface Resources {
         "empty": "该时段无可用内容",
         "interrupted": "生成中断",
         "dismissed": "已隐藏",
+        "disabled": "已有简报，但其引用的内容当前已隐藏",
         "invalidated": "已作废：引用的记录或授权已变化"
       },
       "source": {

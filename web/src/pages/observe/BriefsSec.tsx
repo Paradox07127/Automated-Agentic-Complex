@@ -19,6 +19,7 @@ const STATE = {
   interrupted: 'observe:briefs.state.interrupted',
   cancelled: 'common:status.canceled',
   dismissed: 'observe:briefs.state.dismissed',
+  disabled: 'observe:briefs.state.disabled',
   invalidated: 'observe:briefs.state.invalidated',
 } as const;
 const WRITING = ['queued', 'running'];

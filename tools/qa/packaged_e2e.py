@@ -439,8 +439,8 @@ class Run:
         at = None
         if visible: at, _ = self.wait_log(r'HOSTLINK hello character=(\S*)', 90, after=began)
         else: time.sleep(3)
-        processes = self.try_bridge('await b.supervisor.state()')[0] or {}
-        return error, self.avatar_state(), (processes.get('avatar') or {}).get('state'), at and round(at - began, 3)
+        runtime = self.try_bridge('await b.app.runtime()')[0]
+        return error, self.avatar_state(), runtime and runtime['processes']['avatar']['state'], at and round(at - began, 3)
 
     def hide_say_show(self):
         self.step_name = 'hide'

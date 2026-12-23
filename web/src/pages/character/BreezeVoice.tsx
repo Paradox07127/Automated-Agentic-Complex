@@ -203,7 +203,13 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
     setError(null);
     const refuse = (why: 'too_short' | 'too_long' | 'unsupported_format') => setError(t(`breeze.refused.${why}`, CLIP_S));
     if (file.size > MAX_FILE_BYTES) return refuse('too_long');
-    const pcm = await decodeMono(await file.arrayBuffer(), CLIP_RATE).catch(() => null);
+    let data;
+    try {
+      data = await file.arrayBuffer();
+    } catch (e: unknown) {
+      return setError(failed(t('breeze.add'), e));
+    }
+    const pcm = await decodeMono(data, CLIP_RATE).catch(() => null);
     if (!pcm) return refuse('unsupported_format');
     if (pcm.length < CLIP_S.min * CLIP_RATE) return refuse('too_short');
     if (pcm.length > CLIP_S.max * CLIP_RATE) return refuse('too_long');

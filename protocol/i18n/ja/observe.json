@@ -42,6 +42,7 @@
       "empty": "この期間に使える内容はありません",
       "interrupted": "作成中断",
       "dismissed": "非表示",
+      "disabled": "作成済みですが、参照元は現在非表示です",
       "invalidated": "無効：引用した記録または権限が変わりました"
     },
     "source": {

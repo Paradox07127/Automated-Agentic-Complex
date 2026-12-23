@@ -2,6 +2,7 @@ import { appNow } from '../../bridge/clock';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { getBridge, type PickedHandle, type SettingValue } from '../../bridge';
 import { saveRefused } from '../../bridge/settings';
+import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import type { Severity } from '../../domain';
 import type { WireRuntimePublic } from '../../domain/wire';
 import type { WireCapabilities } from '../diag/wire';
@@ -70,6 +71,7 @@ const VOICE_PLUGIN = 'plugins.voice';
 
 /** When each row that restarts the backend was last saved, until a newer agentd runs; 设置 and 功能 read one record. */
 let restartingRows: Readonly<Record<string, number>> = {};
+const NONE: typeof restartingRows = {};
 
 export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   const bridge = getBridge();
@@ -80,6 +82,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   }));
   const [draft, setDraft] = useState<Vals>(init.draft ?? {});
   const [pending, setPending] = useState(restartingRows);
+  const [rt] = useRuntimeSnapshot();
   const [ok, setOk] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(init.confirm ?? null);
   const [toast, setToast] = useState<ToastSpec | null>(null);
@@ -407,7 +410,8 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   return {
     vals,
     draft,
-    pending,
+    // A restart that failed is under way for nothing.
+    pending: rt?.processes.agentd.state === 'failed' ? NONE : pending,
     ok,
     confirm,
     toast,

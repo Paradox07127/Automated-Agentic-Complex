@@ -204,6 +204,9 @@ describe('BreezeVoice upload draft', () => {
       expect((await screen.findByRole('alert')).textContent).toMatch(why);
       expect(screen.queryByRole('textbox', { name: '参考音频台词' })).toBeNull();
     }
+    const gone = Object.assign(new File(['x'], 'gone.m4a'), { arrayBuffer: () => Promise.reject(new DOMException('gone', 'NotReadableError')) });
+    await act(async () => void fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [gone] } }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/添加失败/);
     await pick(3);
     expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.change(await wordsBox(), { target: { value: '你好' } });

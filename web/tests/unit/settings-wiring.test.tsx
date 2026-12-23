@@ -360,6 +360,23 @@ it.each([
   expect(screen.getByRole('status').textContent).toBe('');
 });
 
+it('no longer names a saved switch as under way once the restart for it failed', async () => {
+  const app = window.agenticComplex!.app;
+  const snap = await app.runtime();
+  let push: (s: typeof snap) => void = () => {};
+  vi.spyOn(app, 'onRuntime').mockImplementation((cb) => {
+    push = cb;
+    return () => {};
+  });
+  let model!: ReturnType<typeof useSettings>['model'];
+  const Model = () => ((model = useSettings().model), null);
+  render(<Harness d={d} agentdStartedAt={1}><Model /></Harness>);
+  for (const v of [true, false]) await act(async () => void (await model.save({ 'plugins.card_game': v }, 'plugins.card_game')));
+  expect(Object.keys(model.pending)).toEqual(['plugins.card_game']);
+  act(() => push({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'failed' } } }));
+  expect(model.pending).toEqual({});
+});
+
 it('says it is not running, and lets it be restarted, when the shell could not read its config and never starts it', async () => {
   const app = window.agenticComplex!.app;
   const snap = await app.runtime();
