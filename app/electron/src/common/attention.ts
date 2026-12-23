@@ -1,7 +1,10 @@
 // The attention heartbeat's rules: the platform helper's `attention.sample` reading in, the bodies of agentd's `POST /context/attention` and `POST /user/coarse` and the derived scene state out.
-import { finiteNumber } from '../../../../protocol/ui-bridge/values.mts';
+import { asObject, finiteNumber } from '../../../../protocol/ui-bridge/values.mts';
+import type { C12AudioClient, C12InputCounters, C12InputIdles, HelperResults } from '../main/helper/ops.generated.ts';
 import type { HelperAnswer } from './push-to-talk.ts';
-import { asObject } from '../../../../protocol/ui-bridge/values.mts';
+
+/** `attention.sample`'s result. */
+export type RawAttention = HelperResults['attention.sample'];
 
 export interface Rect { x: number; y: number; width: number; height: number }
 
@@ -19,11 +22,9 @@ export interface AttentionWindow {
 /** AX role and subrole of the window that holds the focused element. */
 interface FocusWindow { role: string | null; subrole: string | null }
 
-interface InputCounters { keys: number; leftClicks: number; rightClicks: number; scrolls: number; moves: number }
-interface InputIdles { key: number; pointer: number; scroll: number; click: number }
 /** Only counts and idle seconds; never a key code. */
 interface InputSnapshot {
-  idles: InputIdles;
+  idles: C12InputIdles;
   keys10s: number;
   keys60s: number;
   clicks10s: number;
@@ -35,10 +36,6 @@ interface InputSnapshot {
 }
 
 export type PresenceEdge = 'lock' | 'unlock' | 'sleep' | 'wake';
-
-/** The helper's `screen_mode`: exclusive and presentation only Windows reads. */
-type ScreenMode = 'windowed' | 'fullscreen' | 'exclusive' | 'presentation';
-const SCREEN_MODES: readonly string[] = ['windowed', 'fullscreen', 'exclusive', 'presentation'] satisfies ScreenMode[];
 
 /** Null leaves an optional field out of the heartbeat. */
 export interface AttentionSample {
@@ -64,7 +61,7 @@ export interface AttentionSample {
   frontGpu: number | null;
   screenCaptured: boolean | null;
   /** null: the helper did not read it. */
-  screenMode: ScreenMode | null;
+  screenMode: RawAttention['screen_mode'];
   /** Set only on the beat sent for a presence edge. */
   edge: PresenceEdge | null;
   /** The front window's bounds in helper (CG global) coordinates; not sent to agentd. */
@@ -99,13 +96,6 @@ export function mayBePrivate(bundleId: string | null | undefined): boolean {
   return isBrowser(bundleId) || (bundleId != null && bundleId.includes('!'));
 }
 
-/** The AX title of the focused window when it has one, else the CG window name. */
-function chooseTitle(ax: string | null, cg: string | null): string | null {
-  return ax !== null && ax !== '' ? ax : cg;
-}
-
-// ---- Blacklist
-
 /** `<agentd_state_dir>/blacklist.json` v1, matched as agentd's blacklist.py does. */
 export interface BlacklistRules {
   /** `allow` reads only the allow lists' windows, `deny` all; the blacklist's entries hide a window in both. */
@@ -135,8 +125,6 @@ const OWN_BUNDLES: readonly string[] = ['local.agenticcomplex.companion'];
 /** Python's str.casefold, as blacklist.py folds: equal exactly when the casefolded strings are (ß and ẞ fold as ss, ı
  *  stays apart from i). */
 const fold = (s: string) => Array.from(s, (c) => (c === 'ı' ? c : c.toLowerCase().toUpperCase().toLowerCase())).join('');
-
-const strings = (v: unknown): string[] => (Array.isArray(v) && v.every((s) => typeof s === 'string') ? v : []);
 
 // agentd's blacklist.py compiles title rules with Python's re on str patterns; its classes, by Unicode category:
 // \w a letter, a number of any kind or `_`, \d a decimal digit, \s what str.isspace() holds (JavaScript's \s lacks
@@ -174,7 +162,7 @@ const char = (code: number) => {
  *  it does not translate: flags (`(?i)`, `(?i:…)`), lookbehinds, conditionals, atomic groups, `\N{…}`, octal escapes,
  *  backreferences, numbered or named (JavaScript empties a group on each repeat and matches one that took no part as
  *  empty text; Python does neither), a group name beyond ASCII letters, digits and `_`, and what Python cannot compile. */
-export function fromPython(p: string): string {
+function fromPython(p: string): string {
   const cs = Array.from(p);
   let i = 0;
   const escape = (inClass: boolean): { code: number } | { set: string } | { anchor: string } => {
@@ -300,32 +288,30 @@ export function titlePattern(p: string): { regex: RegExp; unread: string | null 
   }
 }
 
-const record = (v: unknown): Record<string, unknown> =>
-  (asObject(v) ?? {});
-
 /** `unread`: each title rule the shell cannot read, and why; it hides every window. */
 export function parseBlacklist(json: unknown, unread?: (rule: string, why: string) => void): BlacklistRules {
-  const o = record(json), allow = record(o.allow);
-  const mode = o.mode === 'deny' ? 'deny' : 'allow';
+  const o = asObject(json) ?? {}, allow = o.allow === undefined ? {} : asObject(o.allow);
   // A rule list that is not a list of strings, or an allow entry that is not an object, hides every window, as
   // blacklist.py's unreadable file does.
-  if (o.allow !== undefined && asObject(o.allow) === null) return EMPTY_BLACKLIST;
-  const lists = [o.bundle_ids, o.app_names, o.domains, o.title_patterns, allow.bundle_ids, allow.app_names, allow.domains];
-  if (lists.some((v) => v !== undefined && !(Array.isArray(v) && v.every((s) => typeof s === 'string')))) return EMPTY_BLACKLIST;
+  if (allow === null) return EMPTY_BLACKLIST;
+  const lists = [o.bundle_ids, o.app_names, o.domains, o.title_patterns, allow.bundle_ids, allow.app_names, allow.domains].map((v) => v === undefined ? [] : v);
+  if (!lists.every((v): v is string[] => Array.isArray(v) && v.every((s) => typeof s === 'string'))) return EMPTY_BLACKLIST;
+  const [bundles, names, domains, titles, allowBundles, allowNames, allowDomains] = lists;
+  const mode = o.mode === 'deny' ? 'deny' : 'allow';
   return {
     mode,
     incognito: mode === 'allow' || o.incognito === true,
-    bundles: new Set(strings(o.bundle_ids)),
-    names: new Set(strings(o.app_names).map(fold)),
-    domains: strings(o.domains).map(fold),
-    titles: strings(o.title_patterns).map((rule) => {
+    bundles: new Set(bundles),
+    names: new Set(names.map(fold)),
+    domains: domains.map(fold),
+    titles: titles.map((rule) => {
       const { regex, unread: why } = titlePattern(rule);
       if (why !== null) unread?.(rule, why);
       return regex;
     }),
-    allowBundles: new Set(strings(allow.bundle_ids)),
-    allowNames: new Set(strings(allow.app_names).map(fold)),
-    allowDomains: strings(allow.domains).map(fold),
+    allowBundles: new Set(allowBundles),
+    allowNames: new Set(allowNames.map(fold)),
+    allowDomains: allowDomains.map(fold),
   };
 }
 
@@ -353,8 +339,6 @@ export function hides(rules: BlacklistRules, w: AttentionWindow, ownPids: readon
   return !((w.bundleId !== null && rules.allowBundles.has(w.bundleId))
     || (w.app !== null && w.app !== '' && rules.allowNames.has(fold(w.app))));
 }
-
-// ---- Redaction
 
 // agentd's key pattern (brain/egress.py _KEY) written for JavaScript: no conditionals, and a possessive run as a lookahead
 // and its backreference.
@@ -445,6 +429,22 @@ function idCheck(value: string): boolean {
   return '10X98765432'[ID_WEIGHTS.reduce((sum, w, i) => sum + Number(value[i]) * w, 0) % 11] === value[17]!.toUpperCase();
 }
 
+/** `text` with each of `spans` replaced by its marker; overlapping spans are one, a card when one of them is. */
+function mask(text: string, spans: [number, number, string][]): string {
+  const merged: [number, number, string][] = [];
+  for (const [start, end, label] of spans.sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
+    const top = merged.at(-1);
+    if (top !== undefined && start < top[1]) merged[merged.length - 1] = [top[0], Math.max(top[1], end), label === '银行卡' ? label : top[2]];
+    else merged.push([start, end, label]);
+  }
+  let out = '', pos = 0;
+  for (const [start, end, label] of merged) {
+    out += `${text.slice(pos, start)}[已遮蔽:${label}]`;
+    pos = end;
+  }
+  return out + text.slice(pos);
+}
+
 /** Phone, card and ID numbers are found with full-width digits, signs, brackets and spaces read as ASCII, one for one. */
 const halfWidth = (text: string): string => text.replace(/[\uff08\uff09\uff0b\uff0d\uff10-\uff19\u3000]/gu,
   (c) => (c === '\u3000' ? ' ' : String.fromCharCode(c.charCodeAt(0) - 0xfee0)));
@@ -453,15 +453,8 @@ const halfWidth = (text: string): string => text.replace(/[\uff08\uff09\uff0b\uf
 // a letter or `_`.
 const ID_CARD = /(?<![0-9])[1-9][0-9]{5}([ -]?)[0-9]{8}\1[0-9]{3}[0-9XxＸｘ](?![0-9A-Za-z_])/gu;
 
-function idCards(text: string): string {
-  let out = '', pos = 0;
-  for (const m of halfWidth(text).matchAll(ID_CARD)) {
-    if (!idCheck(m[0].replace(/[ -]/gu, '').replace(/[Ｘｘ]/u, 'X'))) continue;
-    out += `${text.slice(pos, m.index)}[已遮蔽:身份证]`;
-    pos = m.index + m[0].length;
-  }
-  return out + text.slice(pos);
-}
+const idCards = (text: string): string => mask(text, [...halfWidth(text).matchAll(ID_CARD)]
+  .filter((m) => idCheck(m[0].replace(/[ -]/gu, '').replace(/[Ｘｘ]/u, 'X'))).map((m) => [m.index, m.index + m[0].length, '身份证']));
 
 // Digit groups joined by single spaces or hyphens; a card number is a stretch of whole groups in one.
 const DIGIT_RUN = new RegExp(String.raw`(${UUID})|[0-9]+(?:[ -]+[0-9]+)*`, 'gu');
@@ -582,22 +575,8 @@ function cardsAndPhones(text: string): string {
   const phones = PHONES.flatMap((pattern) => [...folded.matchAll(pattern)]).filter((m) => phone(m, hunk, queries)).map((m) => [m.index, m.index + m[0].length] as const);
   const marked = new Uint8Array(text.length);
   for (const [start, end] of phones) marked.fill(1, start, end);
-  const marks: [number, number, boolean][] = [...cardSpans(folded, marked).map(([s, e]) => [s, e, true] as [number, number, boolean]),
-    ...phones.map(([s, e]) => [s, e, false] as [number, number, boolean])];
-  marks.sort((a, b) => a[0] - b[0] || a[1] - b[1] || Number(a[2]) - Number(b[2]));
-  const merged: [number, number, boolean][] = [];
-  for (const [start, end, card] of marks) {
-    const top = merged[merged.length - 1];
-    if (top !== undefined && start < top[1]) merged[merged.length - 1] = [top[0], Math.max(top[1], end), top[2] || card];
-    else merged.push([start, end, card]);
-  }
-  let out = '';
-  let pos = 0;
-  for (const [start, end, card] of merged) {
-    out += text.slice(pos, start) + (card ? '[已遮蔽:银行卡]' : '[已遮蔽:电话]');
-    pos = end;
-  }
-  return out + text.slice(pos);
+  return mask(text, [...cardSpans(folded, marked).map(([s, e]) => [s, e, '银行卡'] as [number, number, string]),
+    ...phones.map(([s, e]) => [s, e, '电话'] as [number, number, string])]);
 }
 
 const DIGITS = [...'0123456789０１２３４５６７８９'];
@@ -616,22 +595,8 @@ const EMAIL_WIDE = new RegExp(String.raw`(?<!${ATEXT})${ATEXT}+(?:(?<=[A-Za-z0-9
   + String.raw`[0-9]{1,3}(?:\.[0-9]{1,3}){3}(?![0-9A-Za-z-]|\.[0-9]))`, 'gu');
 
 /** What either address pattern takes is masked, overlapping stretches as one address. */
-function emails(text: string): string {
-  const spans = [EMAIL, EMAIL_WIDE].flatMap((pattern) => [...text.matchAll(pattern)].map((m) => [m.index, m.index + m[0].length]));
-  spans.sort((a, b) => a[0]! - b[0]! || a[1]! - b[1]!);
-  const merged: number[][] = [];
-  for (const [start, end] of spans) {
-    const top = merged[merged.length - 1];
-    if (top !== undefined && start! < top[1]!) top[1] = Math.max(top[1]!, end!);
-    else merged.push([start!, end!]);
-  }
-  let out = '', pos = 0;
-  for (const [start, end] of merged) {
-    out += `${text.slice(pos, start)}[已遮蔽:邮箱]`;
-    pos = end!;
-  }
-  return out + text.slice(pos);
-}
+const emails = (text: string): string => mask(text, [EMAIL, EMAIL_WIDE].flatMap((pattern) => [...text.matchAll(pattern)]
+  .map((m) => [m.index, m.index + m[0].length, '邮箱'] as [number, number, string])));
 
 /** A private key block; one cut before its END line runs to the end of the text. */
 export const PRIVATE_KEY = /-----BEGIN ((?:[A-Z0-9]+ )*)PRIVATE KEY((?: BLOCK)?)-----[\s\S]*?(?:-----END \1PRIVATE KEY\2-----|$)/gu;
@@ -650,16 +615,14 @@ const REDACTIONS: { markers: string[]; expression: RegExp; replacement: string |
     replacement: '[已遮蔽:社会安全号]' },
 ];
 
-/** A rule runs only when its literal marker is in the text. Only `+` numbers and Chinese mobiles are phones; a UUID or
- *  32-digit hex keeps its digits. */
-export function redactFirstPass(text: string): string {
-  const lower = text.toLowerCase();
-  const masked = REDACTIONS.reduce((value, { markers, expression, replacement }) => {
-    if (!markers.some((m) => lower.includes(m))) return value;
-    return value.replace(expression, replacement as never);
-  }, text);
+/** A rule runs only when its literal marker is in the text lower-cased by `lower`. Only `+` numbers and Chinese mobiles are
+ *  phones; a UUID or 32-digit hex keeps its digits. */
+function firstPass(text: string, lower: string, keyRule: RegExp): string {
+  const masked = REDACTIONS.reduce((value, { markers, expression, replacement }) => (markers.some((m) => lower.includes(m))
+    ? value.replace(expression === KEY ? keyRule : expression, replacement as never) : value), text);
   return DIGITS.some((d) => masked.includes(d)) ? cardsAndPhones(masked) : masked;
 }
+const redactFirstPass = (text: string): string => firstPass(text, text.toLowerCase(), KEY);
 
 // The second pass, rule for rule agentd's (brain/egress.py _second_pass), masks only what the first left in view: each
 // rule names spans of the first pass's output, and only the text between markers inside them becomes a key marker, so
@@ -689,14 +652,7 @@ const pyLower = (text: string) => text.replace(/[İı]/gu, 'i').replaceAll('ſ',
 const KEY_PY = new RegExp(asPython(KEY.source), 'gud');
 
 /** agentd's first pass as its Python re reads the text. */
-function pythonFirstPass(text: string): string {
-  const folded = pyLower(text);
-  const masked = REDACTIONS.reduce((value, { markers, expression, replacement }) => {
-    if (!markers.some((m) => folded.includes(m))) return value;
-    return value.replace(expression === KEY ? KEY_PY : expression, replacement as never);
-  }, text);
-  return DIGITS.some((d) => masked.includes(d)) ? cardsAndPhones(masked) : masked;
-}
+const pythonFirstPass = (text: string): string => firstPass(text, pyLower(text), KEY_PY);
 
 // A prefixed key the first pass did not see because a letter, digit or `_` stands right before it, each in its own full
 // shape: a run of its characters long enough and holding a capital, a small letter and a digit (an AWS id a digit, a
@@ -772,7 +728,7 @@ function groupedCards(text: string): string {
     starts.push(m.index);
     ends.push(group.lastIndex);
   }
-  const spans: [number, number][] = [];
+  const spans: [number, number, string][] = [];
   for (let i = 0; i < starts.length; i++) {
     const size = ends[i]! - starts[i]!;
     if (!(size === 4 || size === 6 || (size >= 13 && size <= 19)) || !'23456'.includes(folded[starts[i]!]!)
@@ -790,17 +746,11 @@ function groupedCards(text: string): string {
         || (folded.startsWith(sep, ends[j]) && joins(ends[j]! + sep.length)))) continue;
       if ((CARD_GROUPINGS.has(layout) || (j === i && digits.length >= 13))
         && !/[A-Za-z_]/u.test(folded[ends[j]!] ?? ' ') && luhn(digits)) {
-        spans.push([starts[i]!, ends[j]!]);
+        spans.push([starts[i]!, ends[j]!, '银行卡']);
       }
     }
   }
-  let out = '', pos = 0;
-  for (const [start, end] of spans.sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
-    if (end <= pos) continue;
-    out += start < pos ? '' : `${text.slice(pos, start)}[已遮蔽:银行卡]`;
-    pos = end;
-  }
-  return out + text.slice(pos);
+  return mask(text, spans);
 }
 
 /** `text` with the text between markers in each span a key marker. */
@@ -919,7 +869,7 @@ const reading = (first: (text: string) => string, source: (pattern: string) => s
 const JAVASCRIPT = reading(redactFirstPass, (pattern) => pattern);
 const PYTHON = reading(pythonFirstPass, asPython);
 
-export function redactSecondPass(text: string, read: Reading = JAVASCRIPT): string {
+function redactSecondPass(text: string, read: Reading = JAVASCRIPT): string {
   if (text.includes('[已遮蔽:') || SECOND_MARKERS.some((m) => pyLower(text).includes(m))) {
     for (;;) {
       const before = text;
@@ -987,33 +937,23 @@ export function redactText(text: string): string {
   return READ_APART.test(text) ? hideAlso(text, out, redactSecondPass(pythonFirstPass(text), PYTHON)) : out;
 }
 
-// ---- Scene readings
-
 /** `window` and `displays` in helper (CG global) coordinates. A zoomed window leaves the menu bar out, so it doesn't count. */
-export function coversDisplay(window: Rect, displays: readonly Rect[]): boolean {
+function coversDisplay(window: Rect, displays: readonly Rect[]): boolean {
   return displays.some((d) => d.x >= window.x && d.y >= window.y && d.x + d.width <= window.x + window.width
     && d.y + d.height <= window.y + window.height);
 }
 
 /** `screenModeDecides` (the platform's `screenModeDecidesFullscreen`): Windows's helper tells a maximized window from a
  *  fullscreen one, which bounds alone cannot where no taskbar is shown. Without a screen_mode the bounds decide. */
-function fullscreen(bounds: Rect | null, mode: ScreenMode | null, displays: readonly Rect[], screenModeDecides: boolean): boolean {
+function fullscreen(bounds: Rect | null, mode: RawAttention['screen_mode'], displays: readonly Rect[], screenModeDecides: boolean): boolean {
   if (screenModeDecides && mode !== null) return mode === 'fullscreen' || mode === 'exclusive';
   return bounds !== null && coversDisplay(bounds, displays);
 }
 
-/** One state per device, null when unread: unknown unless some is known active or all are known idle. */
-function anyActive(states: readonly (boolean | null)[]): boolean | null {
-  if (states.includes(true)) return true;
-  return states.includes(null) ? null : false;
-}
-
-/** The helper's `audio_client`; `app` is its app name, for the blacklist. */
-interface AudioClient { pid: number; bundleId: string | null; app: string | null; runningInput: boolean; runningOutput: boolean | null }
-
 /** Whether the front process plays audio, null when unknown. */
-export function frontAudioOut(clients: readonly AudioClient[], frontPid: number | null): boolean | null {
-  return frontPid === null ? null : anyActive(clients.filter((c) => c.pid === frontPid).map((c) => c.runningOutput));
+function frontAudioOut(clients: readonly C12AudioClient[], frontPid: number): boolean | null {
+  const states = clients.filter((c) => c.pid === frontPid).map((c) => c.running_output);
+  return states.includes(true) || (states.includes(null) ? null : false);
 }
 
 /** The indicator stays up this long (s) after the mic or camera stops. */
@@ -1061,10 +1001,10 @@ function isCallApp(bundleId: string): boolean {
 export class CallMic {
   private since: number | null = null;
 
-  update(ts: number, micActive: boolean | null, clients: readonly AudioClient[] | null, ownPids: readonly number[]): boolean | null {
-    const recording = clients?.filter((a) => a.runningInput) ?? [];
+  update(ts: number, micActive: boolean | null, clients: readonly C12AudioClient[] | null, ownPids: readonly number[]): boolean | null {
+    const recording = clients?.filter((a) => a.running_input) ?? [];
     const others = recording.filter((a) => !ownPids.includes(a.pid));
-    const call = others.some((a) => a.bundleId !== null && isCallApp(a.bundleId));
+    const call = others.some((a) => a.app_id !== null && isCallApp(a.app_id));
     if (micActive !== true || (recording.length > 0 && others.length === 0)) {
       this.since = null;
       return call || (micActive === null ? null : false);
@@ -1076,20 +1016,19 @@ export class CallMic {
 
 /** Sliding counts over the last 60 s, from counter deltas between samples and front bundle changes. */
 export class InputActivity {
-  private last: InputCounters | null = null;
+  private last: C12InputCounters | null = null;
+  private lastTs = 0;
   private lastBundle: string | null = null;
   private steps: { ts: number; keys: number; clicks: number; scrolls: number; moves: number; switches: number }[] = [];
 
-  private lastTs = 0;
-
   /** A null bundle (no front app) is skipped, so A, none, A is not a switch. Counters are UInt32s that wrap. The helper's
    *  counters run while nothing records, so a step over a gap longer than the shortest window starts a fresh baseline. */
-  record(ts: number, c: InputCounters, frontBundleId: string | null, idles: InputIdles): InputSnapshot {
+  record(ts: number, c: C12InputCounters, frontBundleId: string | null, idles: C12InputIdles): InputSnapshot {
     const step = { ts, keys: 0, clicks: 0, scrolls: 0, moves: 0, switches: 0 };
     const p = this.last;
     if (p !== null && ts - this.lastTs <= 10) {
       step.keys = (c.keys - p.keys) >>> 0;
-      step.clicks = ((c.leftClicks - p.leftClicks) >>> 0) + ((c.rightClicks - p.rightClicks) >>> 0);
+      step.clicks = ((c.left_clicks - p.left_clicks) >>> 0) + ((c.right_clicks - p.right_clicks) >>> 0);
       step.scrolls = (c.scrolls - p.scrolls) >>> 0;
       step.moves = (c.moves - p.moves) >>> 0;
     }
@@ -1105,21 +1044,6 @@ export class InputActivity {
       this.steps.filter((s) => ts - s.ts < window).reduce((n, s) => n + s[key], 0);
     return { idles, keys10s: sum(10, 'keys'), keys60s: sum(60, 'keys'), clicks10s: sum(10, 'clicks'), scrolls30s: sum(30, 'scrolls'),
       moves10s: sum(10, 'moves'), switches60s: sum(60, 'switches'), nearClicks10s: null };
-  }
-}
-
-// ---- Presence
-
-/** A `presence.edge` event: lock and unlock as they are; the system and display ones go to the sleep state. */
-export function helperEdge(edge: unknown): { lock: boolean } | { system: boolean } | { display: boolean } | null {
-  switch (edge) {
-    case 'lock': return { lock: true };
-    case 'unlock': return { lock: false };
-    case 'sleep': return { system: true };
-    case 'wake': return { system: false };
-    case 'display_sleep': return { display: true };
-    case 'display_wake': return { display: false };
-    default: return null;
   }
 }
 
@@ -1141,101 +1065,20 @@ export class AttentionSleepState {
   }
 }
 
-/** Lets each edge through once: a repeat of the last edge on its pair within `DEBOUNCE` seconds yields nothing, as when a
- *  notification and the lock read report the same lock. */
+/** Whether an edge is new: a repeat of the last one on its pair within 2 s is not, as when a notification and the lock
+ *  read report the same lock. */
 export class PresenceEdges {
-  static readonly DEBOUNCE = 2;
-  private lastLock: { edge: PresenceEdge; ts: number } | null = null;
-  private lastSleep: { edge: PresenceEdge; ts: number } | null = null;
+  private readonly last = new Map<boolean, { edge: PresenceEdge; ts: number }>();
 
-  observe(edge: PresenceEdge, ts: number): PresenceEdge | null {
-    const lockPair = edge === 'lock' || edge === 'unlock';
-    const last = lockPair ? this.lastLock : this.lastSleep;
-    if (last !== null && last.edge === edge && ts - last.ts < PresenceEdges.DEBOUNCE) return null;
-    if (lockPair) this.lastLock = { edge, ts };
-    else this.lastSleep = { edge, ts };
-    return edge;
+  observe(edge: PresenceEdge, ts: number): boolean {
+    const lockPair = edge === 'lock' || edge === 'unlock', last = this.last.get(lockPair);
+    if (last !== undefined && last.edge === edge && ts - last.ts < 2) return false;
+    this.last.set(lockPair, { edge, ts });
+    return true;
   }
 }
-
-/** AttentionBeats: a beat each `interval` ms while running, none while paused, where each `PAUSED_INTERVAL_MS` only polls the lock, and one
- *  at once when the pause ends. `every` runs `fn` each `ms` until the returned function is called. */
-export class AttentionBeats {
-  static readonly PAUSED_INTERVAL_MS = 15_000;
-  paused = false;
-  private readonly beat: () => void;
-  private readonly poll: () => void;
-  private readonly every: (ms: number, fn: () => void) => () => void;
-  private readonly interval: number;
-  private cancel: (() => void) | null = null;
-
-  constructor(beat: () => void, poll: () => void, every: (ms: number, fn: () => void) => () => void, interval: number) {
-    this.beat = beat;
-    this.poll = poll;
-    this.every = every;
-    this.interval = interval;
-  }
-
-  get running(): boolean {
-    return this.cancel !== null;
-  }
-
-  start(): void {
-    if (this.cancel !== null) return;
-    this.cancel = this.every(this.paused ? AttentionBeats.PAUSED_INTERVAL_MS : this.interval, () => this.tick());
-  }
-
-  stop(): void {
-    this.cancel?.();
-    this.cancel = null;
-  }
-
-  tick(): void {
-    if (this.paused) this.poll();
-    else this.beat();
-  }
-
-  setPaused(value: boolean): void {
-    if (value === this.paused) return;
-    this.paused = value;
-    if (this.running) {
-      this.cancel?.();
-      this.cancel = this.every(value ? AttentionBeats.PAUSED_INTERVAL_MS : this.interval, () => this.tick());
-      if (!value) this.beat();
-    }
-  }
-}
-
-// ---- The helper's reading
 
 export interface RawWindow { windowId: number; pid: number; bounds: Rect; title: string | null; appName: string | null; appId: string | null }
-
-export interface RawAttention {
-  ts: number;
-  front: { pid: number; name: string | null; appId: string | null; category: string | null; window: RawWindow | null;
-    /** The focused window's AX title; null when the helper gave none (Windows does not). */
-    focusedWindowTitle: string | null } | null;
-  mouse: RawWindow | null;
-  idleSeconds: number | null;
-  locked: boolean;
-  secureInput: boolean;
-  focusRole: string | null;
-  focusWindowRole: string | null;
-  focusWindowSubrole: string | null;
-  cameraActive: boolean | null;
-  micActive: boolean | null;
-  audioClients: AudioClient[] | null;
-  inputCounters: InputCounters | null;
-  inputIdles: InputIdles | null;
-  videoPids: number[] | null;
-  frontGpuBusy: number | null;
-  captureIndicator: boolean | null;
-  screenMode: ScreenMode | null;
-}
-
-type Obj = Record<string, unknown>;
-const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
-const bool = (v: unknown): boolean | null => (typeof v === 'boolean' ? v : null);
 
 export function decodeRect(v: unknown): Rect | null {
   const o = asObject(v);
@@ -1244,55 +1087,11 @@ export function decodeRect(v: unknown): Rect | null {
   return x === null || y === null || width === null || height === null ? null : { x, y, width, height };
 }
 
-function decodeWindow(v: unknown): RawWindow | null {
-  const o = asObject(v);
-  const bounds = o && decodeRect(o.bounds);
-  if (!o || !bounds || finiteNumber(o.window_id) === null || finiteNumber(o.pid) === null) return null;
-  return { windowId: o.window_id as number, pid: o.pid as number, bounds, title: str(o.title), appName: str(o.app_name), appId: str(o.app_id) };
-}
-
 /** `attention.sample` by `ask`, asked once more when the helper does not know whether input is secure (`secure_input`
  *  null); the second answer stands. */
 export async function sampleKnown(ask: () => Promise<HelperAnswer<'attention.sample'>>): Promise<HelperAnswer<'attention.sample'>> {
   const first = await ask();
   return first.ok && first.result.secure_input === null ? ask() : first;
-}
-
-/** `attention.sample`'s result; a field that is missing or of another type reads as null, but secure input that is not
- *  known false reads as on. */
-export function decodeAttention(r: Record<string, unknown>): RawAttention {
-  const front = asObject(r.front);
-  const counters = asObject(r.input_counters), idles = asObject(r.input_idles);
-  const c = counters && [finiteNumber(counters.keys), finiteNumber(counters.left_clicks), finiteNumber(counters.right_clicks), finiteNumber(counters.scrolls), finiteNumber(counters.moves)];
-  const i = idles && [finiteNumber(idles.key), finiteNumber(idles.pointer), finiteNumber(idles.scroll), finiteNumber(idles.click)];
-  return {
-    ts: finiteNumber(r.ts) ?? 0,
-    front: front && finiteNumber(front.pid) !== null
-      ? { pid: front.pid as number, name: str(front.name), appId: str(front.app_id), category: str(front.category), window: decodeWindow(front.window),
-        focusedWindowTitle: str(front.focused_window_title) }
-      : null,
-    mouse: decodeWindow(r.mouse_window),
-    idleSeconds: finiteNumber(r.idle_s),
-    locked: r.locked === true,
-    secureInput: r.secure_input !== false,
-    focusRole: str(r.focus_role),
-    focusWindowRole: str(r.focus_window_role),
-    focusWindowSubrole: str(r.focus_window_subrole),
-    cameraActive: bool(r.camera_active),
-    micActive: bool(r.mic_active),
-    audioClients: Array.isArray(r.audio_clients)
-      ? r.audio_clients.map(asObject).filter((a): a is Obj => a !== null && finiteNumber(a.pid) !== null).map((a) => ({
-        pid: a.pid as number, bundleId: str(a.app_id), app: str(a.name), runningInput: a.running_input === true, runningOutput: bool(a.running_output),
-      }))
-      : null,
-    inputCounters: c && c.every((n) => n !== null)
-      ? { keys: c[0]!, leftClicks: c[1]!, rightClicks: c[2]!, scrolls: c[3]!, moves: c[4]! } : null,
-    inputIdles: i && i.every((n) => n !== null) ? { key: i[0]!, pointer: i[1]!, scroll: i[2]!, click: i[3]! } : null,
-    videoPids: Array.isArray(r.video_pids) ? r.video_pids.filter((p): p is number => typeof p === 'number') : null,
-    frontGpuBusy: finiteNumber(r.front_gpu_busy),
-    captureIndicator: bool(r.capture_indicator),
-    screenMode: typeof r.screen_mode === 'string' && SCREEN_MODES.includes(r.screen_mode) ? r.screen_mode as ScreenMode : null,
-  };
 }
 
 const ASKED = new Set(['com.apple.Safari', 'com.google.Chrome', 'chrome.exe', 'msedge.exe']);
@@ -1310,7 +1109,7 @@ export function browserState(bundleId: string | null, reply: HelperAnswer<'brows
   if (!mayBePrivate(bundleId)) return { host: null, incognito: false };
   if (reply === null || !reply.ok) return { host: null, incognito: null };
   if (windowId === null || reply.result.window_id !== windowId) return { host: null, incognito: null };
-  return { host: normalHost(str(reply.result.url_host)), incognito: bool(reply.result.incognito) };
+  return { host: normalHost(reply.result.url_host), incognito: reply.result.incognito };
 }
 
 /** The form agentd stores domains in and matches hosts by: the lower-case IDNA A-label without its root dot. An address
@@ -1331,39 +1130,36 @@ interface SampleContext {
   displays: readonly Rect[];
   asleep: boolean;
   userSpeaking: boolean | null;
-  sensed: { input: InputSnapshot | null; frontAudioOut: boolean | null };
+  input: InputSnapshot | null;
   screenCaptured: boolean | null;
   screenModeDecides: boolean;
 }
 
-/** AttentionSampler.sample from the helper's reading. */
 export function composeSample(raw: RawAttention, c: SampleContext): AttentionSample {
-  const f = raw.front;
+  const f = raw.front, m = raw.mouse_window;
   const frontBounds = f?.window?.bounds ?? null;
-  const front: AttentionWindow | null = f && {
-    app: f.name, bundleId: f.appId, pid: f.pid, windowId: f.window?.windowId ?? null,
-    // A window that may be incognito gets no title.
-    title: mayBePrivate(f.appId) && c.browser.incognito !== false ? null : chooseTitle(f.focusedWindowTitle, f.window?.title ?? null),
-    urlHost: c.browser.host, category: f.category,
-  };
-  const mouse: AttentionWindow | null = raw.mouse && {
-    app: raw.mouse.appName, bundleId: raw.mouse.appId, pid: raw.mouse.pid, windowId: raw.mouse.windowId, title: null, urlHost: null,
-  };
-  const focusWindow = raw.focusWindowRole === null && raw.focusWindowSubrole === null ? null
-    : { role: raw.focusWindowRole, subrole: raw.focusWindowSubrole };
   return {
-    ts: raw.ts, front, frontIncognito: f ? c.browser.incognito : false, mouse, idleSeconds: raw.idleSeconds, locked: raw.locked,
-    asleep: c.asleep, focusRole: raw.focusRole, secureInput: raw.secureInput,
-    fullscreen: fullscreen(frontBounds, raw.screenMode, c.displays, c.screenModeDecides),
-    cameraActive: raw.cameraActive, micActive: raw.micActive, userSpeaking: c.userSpeaking, focusWindow,
-    input: c.sensed.input, frontAudioOut: c.sensed.frontAudioOut,
-    frontVideo: f && raw.videoPids ? raw.videoPids.includes(f.pid) : null,
-    frontGpu: f ? raw.frontGpuBusy : null,
-    screenCaptured: c.screenCaptured, screenMode: raw.screenMode, edge: null, frontBounds,
+    ts: raw.ts,
+    front: f && {
+      app: f.name, bundleId: f.app_id, pid: f.pid, windowId: f.window?.window_id ?? null,
+      // A window that may be incognito gets no title; the AX title of the focused window comes before the CG window name.
+      title: mayBePrivate(f.app_id) && c.browser.incognito !== false ? null : f.focused_window_title || (f.window?.title ?? null),
+      urlHost: c.browser.host, category: f.category,
+    },
+    frontIncognito: f ? c.browser.incognito : false,
+    mouse: m && { app: m.app_name ?? null, bundleId: m.app_id ?? null, pid: m.pid, windowId: m.window_id, title: null, urlHost: null },
+    idleSeconds: raw.idle_s, locked: raw.locked, asleep: c.asleep, focusRole: raw.focus_role, secureInput: raw.secure_input !== false,
+    fullscreen: fullscreen(frontBounds, raw.screen_mode, c.displays, c.screenModeDecides),
+    cameraActive: raw.camera_active, micActive: raw.mic_active, userSpeaking: c.userSpeaking,
+    focusWindow: raw.focus_window_role === null && raw.focus_window_subrole === null ? null
+      : { role: raw.focus_window_role, subrole: raw.focus_window_subrole },
+    input: c.input,
+    frontAudioOut: f && raw.audio_clients && frontAudioOut(raw.audio_clients, f.pid),
+    frontVideo: f && raw.video_pids && raw.video_pids.includes(f.pid),
+    frontGpu: f && raw.front_gpu_busy,
+    screenCaptured: c.screenCaptured, screenMode: raw.screen_mode, edge: null, frontBounds,
   };
 }
-
-// ---- The heartbeat body
 
 const TITLE_MAX = 256;
 
@@ -1404,7 +1200,7 @@ export function attentionPayload(s: AttentionSample, rules: BlacklistRules, ownP
     ['screen_captured', s.screenCaptured], ['screen_mode', s.screenMode], ['edge', s.edge],
   ];
   for (const [key, value] of optional) if (value !== null) payload[key] = value;
-  payload.focus_window = !frontHidden && s.focusWindow ? { role: s.focusWindow.role, subrole: s.focusWindow.subrole } : null;
+  payload.focus_window = frontHidden ? null : s.focusWindow;
   if (s.input) {
     const i = s.input;
     const input: Record<string, unknown> = {
@@ -1418,43 +1214,17 @@ export function attentionPayload(s: AttentionSample, rules: BlacklistRules, ownP
   return payload;
 }
 
-/** What the coarse beat needs besides the helper's reading. */
-export interface CoarseContext {
-  /** `screens.list` frames, in helper coordinates. */
-  displays: readonly Rect[];
-  asleep: boolean;
-  edge: PresenceEdge | null;
-  userSpeaking: boolean | null;
-  screenCaptured: boolean | null;
-  /** CallMic's reading. */
-  callMic: boolean | null;
-  input: InputSnapshot | null;
-  screenModeDecides: boolean;
-}
-
 /** Body of `POST /user/coarse`, sent whether or not screen awareness is on: each key named here, so no app, window, title
- *  or text can get in. `input` only while `sense_input_counts` is on. */
-export function coarseBeat(raw: RawAttention, c: CoarseContext, sensing: { input: boolean }): Record<string, unknown> {
-  const f = raw.front;
-  const bounds = f?.window?.bounds ?? null;
-  const body: Record<string, unknown> = {
-    ts: raw.ts, idle_s: raw.idleSeconds, locked: raw.locked, asleep: c.asleep, edge: c.edge,
-    fullscreen: fullscreen(bounds, raw.screenMode, c.displays, c.screenModeDecides),
-    front_video: f && raw.videoPids ? raw.videoPids.includes(f.pid) : null,
-    front_audio_out: raw.audioClients && frontAudioOut(raw.audioClients, f?.pid ?? null),
-    front_gpu: f ? raw.frontGpuBusy : null,
-    camera_active: raw.cameraActive,
-    mic_active: c.callMic,
-    screen_captured: c.screenCaptured, screen_mode: raw.screenMode, user_speaking: c.userSpeaking,
+ *  or text can get in. `callMic` is CallMic's reading. */
+export function coarseBeat(s: AttentionSample, callMic: boolean | null, edge: PresenceEdge | null): Record<string, unknown> {
+  const i = s.input;
+  return {
+    ts: s.ts, idle_s: s.idleSeconds, locked: s.locked, asleep: s.asleep, edge, fullscreen: s.fullscreen, front_video: s.frontVideo,
+    front_audio_out: s.frontAudioOut, front_gpu: s.frontGpu, camera_active: s.cameraActive, mic_active: callMic,
+    screen_captured: s.screenCaptured, screen_mode: s.screenMode, user_speaking: s.userSpeaking,
+    ...(i && { input: { key_idle_s: i.idles.key, pointer_idle_s: i.idles.pointer, keys_10s: i.keys10s, keys_60s: i.keys60s, switches_60s: i.switches60s } }),
   };
-  if (sensing.input && c.input) {
-    const i = c.input;
-    body.input = { key_idle_s: i.idles.key, pointer_idle_s: i.idles.pointer, keys_10s: i.keys10s, keys_60s: i.keys60s, switches_60s: i.switches60s };
-  }
-  return body;
 }
-
-// ---- Reflex and log lines
 
 /** C3's global y of a helper rect's top and height (main display's top left, y down), or of a point at height 0, which
  *  also takes a C3 point back; `mainHeight` is the main display's height. index.ts gives the one of its platform. */
@@ -1497,14 +1267,4 @@ export class Reflex {
     if (frame && (s.front?.category?.endsWith('games') === true || this.gpuBeats >= 3)) return { kind: 'game', rect: frame };
     return null;
   }
-}
-
-const flag = (v: boolean | null) => (v === null ? 'nil' : String(v));
-
-export function gateLine(s: AttentionSample): string {
-  return `ATTENTION gate fullscreen=${flag(s.fullscreen)} camera=${flag(s.cameraActive)} mic=${flag(s.micActive)} speaking=${flag(s.userSpeaking)}`;
-}
-
-export function focusLine(s: AttentionSample): string {
-  return s.focusWindow ? `ATTENTION focus_window role=${s.focusWindow.role ?? 'nil'} subrole=${s.focusWindow.subrole ?? 'nil'}` : 'ATTENTION focus_window nil';
 }

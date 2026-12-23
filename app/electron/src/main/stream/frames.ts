@@ -96,8 +96,8 @@ interface Snapshot {
 type Listed = (ReturnType<typeof decodeWindows>[number] & { opaque: boolean })[];
 
 /** `windows.list`'s windows, each `opaque` only when the helper gives its alpha as 1. */
-function listWindows(result: Record<string, unknown>): Listed {
-  const alpha = new Map((Array.isArray(result.windows) ? result.windows : []).map(v => [asObject(v)?.window_id, asObject(v)?.alpha]));
+function listWindows(result: Parameters<typeof decodeWindows>[0]): Listed {
+  const alpha = new Map(result.windows.map(w => [w.window_id, w.alpha]));
   return decodeWindows(result).map(w => ({ ...w, opaque: alpha.get(w.windowId) === 1 }));
 }
 

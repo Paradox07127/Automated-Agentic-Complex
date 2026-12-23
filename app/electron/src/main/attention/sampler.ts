@@ -1,17 +1,20 @@
 // Window and focus events refresh the desktop snapshot. A separate presence beat carries counters and media signals.
+import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 import {
-  AttentionBeats, attentionPayload, type AttentionSample, AttentionSleepState, type BlacklistRules, browserAsks,
-  browserState, CallMic, CaptureTracker, coarseBeat, type CoarseContext, composeSample, decodeAttention, decodeRect, focusLine, frontAudioOut,
-  gateLine, helperEdge, hides, InputActivity, type HelperY, type PresenceEdge, PresenceEdges, type RawAttention, type Rect, Reflex,
-  type ReflexState, sampleKnown,
+  attentionPayload, type AttentionSample, AttentionSleepState, type BlacklistRules, browserAsks, browserState, CallMic, CaptureTracker,
+  coarseBeat, composeSample, hides, InputActivity, type HelperY, type PresenceEdge, PresenceEdges, type RawAttention, type Rect,
+  Reflex, type ReflexState, sampleKnown,
 } from '../../common/attention.ts';
 import { decodeApps } from '../../common/computer-control.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import { screenModeDecidesFullscreen } from '../platform/index.ts';
+import type { C12Screen } from '../helper/ops.generated.ts';
 import type { AxWatchMux } from './ax-watch.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
 
 const SIGNALS_MS = 2000;
+/** The lock poll while the screen is locked or asleep. */
+const PAUSED_MS = 15_000;
 const WINDOW_EVENT_DEBOUNCE_MS = 120;
 const MEDIA_MAX_AGE_MS = 2 * SIGNALS_MS;
 /** Failed coarse answers in a row after which reading stops until agentd answers again. */
@@ -20,7 +23,10 @@ const COARSE_FAILS_PAUSE = 3;
 const SETTLE_MS = 2000;
 /** A packaged app's id is its AUMID (`PackageFamilyName!AppId`), which names no program file. */
 const packaged = (appId: string | null): boolean => appId !== null && appId.includes('!');
-type MediaSignals = Pick<RawAttention, 'audioClients' | 'cameraActive' | 'micActive' | 'videoPids' | 'frontGpuBusy' | 'captureIndicator'>;
+type MediaSignals = Pick<RawAttention, 'audio_clients' | 'camera_active' | 'mic_active' | 'video_pids' | 'front_gpu_busy' | 'capture_indicator'>;
+const SLEEP_EDGES = new Map<unknown, { system: boolean } | { display: boolean }>([['sleep', { system: true }], ['wake', { system: false }],
+  ['display_sleep', { display: true }], ['display_wake', { display: false }]]);
+const WATCHED = ['focus', 'window', 'title', 'geometry'];
 
 /** C6 `POST /user/coarse`'s answer: agentd's judgment of the user and her stage after the beat. */
 export interface UserAnswer {
@@ -41,15 +47,12 @@ export const NO_ANSWER: UserAnswer = Object.freeze({ presence: 'present', stage:
 
 /** The answer, or null when a field is missing or of another type. */
 function decodeAnswer(v: unknown): UserAnswer | null {
-  const obj = (x: unknown) => (typeof x === 'object' && x !== null ? x as Record<string, unknown> : null);
-  const o = obj(v), a = obj(o?.absence);
+  const o = asObject(v), a = asObject(o?.absence);
   if (!o || typeof o.presence !== 'string' || typeof o.stage !== 'string' || typeof o.doing !== 'string' || typeof o.revision !== 'number'
-    || typeof o.typing !== 'boolean' || typeof o.paused !== 'boolean') return null;
-  if (o.absence === null) return { presence: o.presence, stage: o.stage, doing: o.doing, absence: null, revision: o.revision, typing: o.typing,
+    || typeof o.typing !== 'boolean' || typeof o.paused !== 'boolean'
+    || (o.absence !== null && (typeof a?.id !== 'string' || typeof a.since !== 'number'))) return null;
+  return { presence: o.presence, stage: o.stage, doing: o.doing, absence: a as UserAnswer['absence'], revision: o.revision, typing: o.typing,
     paused: o.paused };
-  if (!a || typeof a.id !== 'string' || typeof a.since !== 'number') return null;
-  return { presence: o.presence, stage: o.stage, doing: o.doing, absence: { id: a.id, since: a.since }, revision: o.revision,
-    typing: o.typing, paused: o.paused };
 }
 
 export interface AttentionPorts {
@@ -64,36 +67,29 @@ export interface AttentionPorts {
   postCoarse(body: Record<string, unknown>): Promise<{ status: number; body: unknown }>;
   /** Read at each beat: screen awareness is on, so the sample reads titles, the browser tab and the audio apps, and goes to `post`. */
   aware(): boolean;
-  /** `<agentd_state_dir>/blacklist.json`'s rules now. */
   blacklist(): BlacklistRules;
-  /** Read at each beat: `sense_input_counts`, `redact_sensitive`. */
   sensing(): { input: boolean; redact: boolean };
-  /** This shell's processes (main and helper), never reported. */
   ownPids(): readonly number[];
   /** Whether the push-to-talk key is held; null without push-to-talk. */
-  userSpeaking?(): boolean | null;
+  userSpeaking(): boolean | null;
   /** Clicks near her in the last 10 s; null leaves `near_clicks_10s` out. */
-  nearClicks?(): number | null;
+  nearClicks(): number | null;
   /** Our own screen capture lights the capture indicator. */
-  ownCaptureRecent?(): boolean;
+  ownCaptureRecent(): boolean;
   /** Unix milliseconds. */
   now(): number;
-  /** Runs `fn` every `ms` until the returned function is called. */
   every(ms: number, fn: () => void): () => void;
-  /** Runs `fn` once after `ms` unless the returned function is called first. */
   after(ms: number, fn: () => void): () => void;
   log(line: string): void;
-  /** After each beat's sample. */
-  onSample?(sample: AttentionSample, freshWorkspace: boolean): void;
+  onSample(sample: AttentionSample, freshWorkspace: boolean): void;
   /** True when the screen locks or the display or system sleeps, false once unlocked and awake. */
-  onSystemPaused?(paused: boolean): void;
+  onSystemPaused(paused: boolean): void;
   /** The reflex rect's C3 y (`helperYFor`). */
   helperY: HelperY;
 }
 
 export class AttentionSampler {
   private readonly ports: AttentionPorts;
-  private readonly beats: AttentionBeats;
   private readonly edges = new PresenceEdges();
   private readonly sleepState = new AttentionSleepState();
   private inputActivity = new InputActivity();
@@ -107,6 +103,10 @@ export class AttentionSampler {
   private pendingEdges: PresenceEdge[] = [];
   /** Kept until a coarse POST that carried the first one succeeded. */
   private coarseEdges: PresenceEdge[] = [];
+  /** agentd runs: the beats go out unless paused. */
+  private running = false;
+  /** The beats' timer, or while paused the lock poll's. */
+  private stopTimer: (() => void) | null = null;
   // Edges from either source apply at once; a settled read of the helper's lock overrules the recorded lock, and sleep
   // ends on a wake from either source, a helper hello or input the helper saw.
   private locked = false;
@@ -115,15 +115,11 @@ export class AttentionSampler {
   private edgeAt = -Infinity;
   /** The last settled poll's `idle_s` since the last presence edge. */
   private polledIdle: number | null = null;
-  /** The lock poll while paused with the beats stopped. */
-  private stopPoll: (() => void) | null = null;
   private sending = false;
   private polling = false;
   private last: AttentionSample | null = null;
   private answer: UserAnswer | null = null;
   private reflexValue: ReflexState | null = null;
-  private loggedGate: string | null = null;
-  private loggedFocus: string | null = null;
   private loggedFailure: string | null = null;
   private loggedCoarse: number | null = null;
   private coarseFails = 0;
@@ -144,7 +140,7 @@ export class AttentionSampler {
   private workspaceTimer: (() => void) | null = null;
   private videoRect: Rect | null = null;
   private videoActive = false;
-  private cachedScreens: Record<string, unknown>[] | null = null;
+  private cachedScreens: C12Screen[] | null = null;
   private cachedTab: { key: string; at: number; reply: HelperAnswer<'browser.front_tab'> } | null = null;
   /** `apps.running`'s program file name of the packaged front app `appId` in process `pid`; `exe` null when it gave none. */
   private frontExe: { pid: number; appId: string; exe: string | null } | null = null;
@@ -152,7 +148,6 @@ export class AttentionSampler {
   constructor(ports: AttentionPorts) {
     this.ports = ports;
     this.reflexes = new Reflex(ports.helperY);
-    this.beats = new AttentionBeats(() => this.tick(true), () => { void this.pollLock(); }, ports.every, SIGNALS_MS);
     ports.axWatch.pause(true);
   }
 
@@ -190,8 +185,8 @@ export class AttentionSampler {
     const reply = await this.ports.helper.request('attention.sample', {
       signals_only: false, include_titles: false, include_input: false, include_audio: false, include_media: false,
     });
-    const front = reply.ok ? decodeAttention(reply.result).front : null;
-    return front && { pid: front.pid, windowId: front.window?.windowId ?? null };
+    const front = reply.ok ? reply.result.front : null;
+    return front && { pid: front.pid, windowId: front.window?.window_id ?? null };
   }
 
   /** The front window covers a whole display. */
@@ -236,28 +231,28 @@ export class AttentionSampler {
 
   /** Beats while agentd runs. */
   agentd(running: boolean): void {
-    if (running) {
-      if (this.beats.running) return;
-      this.stopPoll?.();
-      this.stopPoll = null;
-      this.beats.start();
-      this.refresh();
-    } else {
-      this.beatGeneration += 1;
-      this.beats.stop();
-      this.workspaceTimer?.();
-      this.workspaceTimer = null;
-      this.workspaceDirty = true;
-      this.workspaceSample = null;
-      this.mediaSample = null;
-      this.mediaDue = false;
-      this.ports.axWatch.pause(true);
-      void this.ports.axWatch.set('attention', null);
-      this.pendingEdges = [];
-      this.coarseEdges = [];
-      this.answer = null;
-      this.syncPoll();
-    }
+    if (running === this.running) return;
+    this.running = running;
+    this.schedule();
+    if (running) return this.refresh();
+    this.beatGeneration += 1;
+    this.workspaceTimer?.();
+    this.workspaceTimer = null;
+    this.workspaceDirty = true;
+    this.workspaceSample = null;
+    this.mediaSample = null;
+    this.mediaDue = false;
+    this.ports.axWatch.pause(true);
+    void this.ports.axWatch.set('attention', null);
+    this.pendingEdges = [];
+    this.coarseEdges = [];
+    this.answer = null;
+  }
+
+  private schedule(): void {
+    this.stopTimer?.();
+    this.stopTimer = this.paused ? this.ports.every(PAUSED_MS, () => { void this.pollLock(); })
+      : this.running ? this.ports.every(SIGNALS_MS, () => this.tick(true)) : null;
   }
 
   /** Host `powerMonitor` lock/unlock signal alongside helper `presence.watch`. */
@@ -279,14 +274,9 @@ export class AttentionSampler {
       return;
     }
     if (name !== 'presence.edge') return;
-    const change = helperEdge(data.edge);
-    if (change === null) return;
-    if ('lock' in change) {
-      this.presence(change.lock ? 'lock' : 'unlock', String(data.edge), 'helper');
-      return;
-    }
-    const edge = this.sleepState.update(change);
-    if (edge !== null) this.presence(edge, String(data.edge), 'helper');
+    if (data.edge === 'lock' || data.edge === 'unlock') return this.presence(data.edge, data.edge, 'helper');
+    const change = SLEEP_EDGES.get(data.edge), edge = change && this.sleepState.update(change);
+    if (edge) this.presence(edge, String(data.edge), 'helper');
   }
 
   /** Coalesce related native notifications and requests for a fresh window snapshot. */
@@ -302,13 +292,13 @@ export class AttentionSampler {
     const front = this.workspaceSample?.front, window = data.window as { title?: unknown } | null | undefined;
     if (data.notification !== 'title' || this.workspaceDirty || this.sending || !this.workspaceTitled || !front || front.pid !== data.pid) return false;
     // A browser's tab can change under the same window title.
-    if (browserAsks(front.appId)) return false;
+    if (browserAsks(front.app_id)) return false;
     // An empty AX title is no title: the sample then shows the window's own, which can change under it.
-    return typeof window?.title === 'string' && window.title !== '' && window.title === front.focusedWindowTitle;
+    return typeof window?.title === 'string' && window.title !== '' && window.title === front.focused_window_title;
   }
 
   private queueRefresh(): void {
-    if (!this.beats.running || this.paused || this.workspaceTimer !== null) return;
+    if (!this.running || this.paused || this.workspaceTimer !== null) return;
     this.workspaceTimer = this.ports.after(WINDOW_EVENT_DEBOUNCE_MS, () => {
       this.workspaceTimer = null;
       this.tick();
@@ -320,16 +310,19 @@ export class AttentionSampler {
   private presence(edge: PresenceEdge, cause: string, by: string): void {
     this.edgeAt = this.ports.now();
     this.polledIdle = null;
-    const observed = this.beats.running ? this.edges.observe(edge, this.ports.now() / 1000) : null;
-    if (observed !== null) {
-      this.pendingEdges.push(observed);
-      this.coarseEdges.push(observed);
-    }
+    const queued = this.running && this.queueEdge(edge, this.ports.now() / 1000);
     this.pauseRendering(edge, cause, by);
-    if (observed !== null) {
+    if (queued) {
       this.workspaceDirty = true;
       this.tick();
     }
+  }
+
+  private queueEdge(edge: PresenceEdge, ts: number): boolean {
+    if (!this.edges.observe(edge, ts)) return false;
+    this.pendingEdges.push(edge);
+    this.coarseEdges.push(edge);
+    return true;
   }
 
   /** Runs whether or not beats are being sent. */
@@ -341,19 +334,9 @@ export class AttentionSampler {
     this.ports.log(`ATTENTION paused=${paused} cause=${cause} by=${by}`);
     this.mediaSample = null;
     this.mediaDue = false;
-    this.ports.onSystemPaused?.(paused);
-    this.beats.setPaused(paused);
-    this.syncPoll();
-  }
-
-  /** The lock poll runs while paused: in the beats while agentd runs, else on its own. */
-  private syncPoll(): void {
-    if (this.paused && !this.beats.running) {
-      this.stopPoll ??= this.ports.every(AttentionBeats.PAUSED_INTERVAL_MS, () => { void this.pollLock(); });
-    } else {
-      this.stopPoll?.();
-      this.stopPoll = null;
-    }
+    this.ports.onSystemPaused(paused);
+    this.schedule();
+    if (this.running && !paused) this.tick(true);
   }
 
   /** The edge a read of the helper's lock, sent at `sentAt`, makes: none while it agrees or is not settled. */
@@ -418,35 +401,19 @@ export class AttentionSampler {
       const sampled = await this.sample(aware, mediaDue);
       // A pause the shell saw while the sample was out drops it: it may hold titles read before.
       if (sampled === null || generation !== this.beatGeneration || revision !== this.workspaceRevision || pauseMark !== this.pauseMark) return;
-      const { sample: current, raw, coarse, mainHeight, videoRect, full } = sampled;
+      const { sample: current, callMic, mainHeight, videoRect, full } = sampled;
       const edge = this.lockRead(current.locked, sentAt, 'beat');
       if (edge !== null) {
         this.pauseRendering(edge, edge, 'beat');
-        const observed = this.edges.observe(edge, current.ts);
-        if (observed !== null) {
-          this.pendingEdges.push(observed);
-          this.coarseEdges.push(observed);
-        }
+        this.queueEdge(edge, current.ts);
       }
       current.edge = this.pendingEdges.shift() ?? null;
-      coarse.edge = this.coarseEdges[0] ?? null;
+      const coarseEdge = this.coarseEdges[0] ?? null;
       this.last = current;
       this.reflexValue = this.reflexes.update(current, mainHeight, videoRect);
-      this.ports.onSample?.(current, full);
-      if (aware) {
-        const gate = gateLine(current);
-        if (gate !== this.loggedGate) {
-          this.loggedGate = gate;
-          this.ports.log(gate);
-        }
-        const focus = focusLine(current);
-        if (focus !== this.loggedFocus) {
-          this.loggedFocus = focus;
-          this.ports.log(focus);
-        }
-      }
-      const coarseBody = coarseBeat(raw, coarse, sampled.sensing);
-      const body = aware ? attentionPayload(current, this.rulesFor(current), this.ports.ownPids(), sampled.sensing.redact) : null;
+      this.ports.onSample(current, full);
+      const coarseBody = coarseBeat(current, callMic, coarseEdge);
+      const body = aware ? attentionPayload(current, this.rulesFor(current), this.ports.ownPids(), sampled.redact) : null;
       posted = true;
       const [{ status, body: answer }] = await Promise.all([this.ports.postCoarse(coarseBody), body && this.ports.post(body)]);
       if (generation !== this.beatGeneration) return;
@@ -461,7 +428,7 @@ export class AttentionSampler {
       if (!this.reading && wasReading) void this.ports.axWatch.set('attention', null);
       else if (this.reading && !wasReading) this.workspaceDirty = true;
       if (ok) {
-        if (coarse.edge !== null) this.coarseEdges.shift();
+        if (coarseEdge !== null) this.coarseEdges.shift();
         coarseSent = true;
         this.loggedCoarse = null;
       } else {
@@ -474,13 +441,13 @@ export class AttentionSampler {
       // agentd's first answer that allows reading has the window read at once.
       if (this.workspaceDirty && !opened && (posted || revision !== this.workspaceRevision)) this.queueRefresh();
       if (posted && (opened || this.pendingEdges.length > 0 || (coarseSent && this.coarseEdges.length > 0))) this.tick();
-      else if (this.mediaDue && this.beats.running && !this.paused) this.tick();
+      else if (this.mediaDue && this.running && !this.paused) this.tick();
     }
   }
 
   /** Media probes have their own cadence; a burst of workspace or AX events only refreshes the window. */
-  private async sample(aware: boolean, mediaDue: boolean): Promise<{ sample: AttentionSample; raw: RawAttention; coarse: CoarseContext;
-    sensing: { input: boolean; redact: boolean }; mainHeight: number | null; videoRect: Rect | null; full: boolean } | null> {
+  private async sample(aware: boolean, mediaDue: boolean): Promise<{ sample: AttentionSample; callMic: boolean | null; redact: boolean;
+    mainHeight: number | null; videoRect: Rect | null; full: boolean } | null> {
     const generation = this.beatGeneration, revision = this.workspaceRevision;
     const sensing = this.ports.sensing();
     const full = this.workspaceDirty || this.workspaceSample === null || (aware && !this.workspaceTitled);
@@ -500,38 +467,38 @@ export class AttentionSampler {
     }
     this.loggedFailure = null;
     if (generation !== this.beatGeneration) return null;
-    const signals = decodeAttention(reply.result);
+    const signals = reply.result;
     if (media && !this.paused && this.ports.media()) {
-      const { audioClients, cameraActive, micActive, videoPids, frontGpuBusy, captureIndicator } = signals;
+      const { audio_clients, camera_active, mic_active, video_pids, front_gpu_busy, capture_indicator } = signals;
       const front = full ? signals.front : this.workspaceSample?.front;
       const frontPid = revision === this.workspaceRevision ? front?.pid ?? null : null;
-      this.mediaSample = { signals: { audioClients, cameraActive, micActive, videoPids, frontGpuBusy, captureIndicator },
+      this.mediaSample = { signals: { audio_clients, camera_active, mic_active, video_pids, front_gpu_busy, capture_indicator },
         frontPid, at: this.ports.now(), ts: signals.ts };
     }
     if (revision !== this.workspaceRevision) return null;
-    if (full && this.beats.running) {
+    if (full && this.running) {
       this.workspaceSample = signals;
       this.workspaceTitled = aware;
       const pid = signals.front?.pid;
       void this.ports.axWatch.set('attention', pid && this.reading ? {
-        pid, notifications: ['focus', 'window', 'title', 'geometry'], onNotification: (data) => {
-          if (['focus', 'window', 'title', 'geometry'].includes(String(data.notification)) && !this.titleKnown(data)) this.refresh();
+        pid, notifications: WATCHED, onNotification: (data) => {
+          if (WATCHED.includes(String(data.notification)) && !this.titleKnown(data)) this.refresh();
         },
       } : null);
     }
     const saved = this.workspaceSample;
-    const raw = !full && saved ? { ...signals, front: saved.front, focusRole: saved.focusRole,
-      focusWindowRole: saved.focusWindowRole, focusWindowSubrole: saved.focusWindowSubrole } : signals;
+    const raw = !full && saved ? { ...signals, front: saved.front, focus_role: saved.focus_role,
+      focus_window_role: saved.focus_window_role, focus_window_subrole: saved.focus_window_subrole } : signals;
     const held = this.mediaSample;
     const age = held ? this.ports.now() - held.at : Infinity;
     const previous = age >= 0 && age < MEDIA_MAX_AGE_MS ? held : null;
     if (previous && !media) Object.assign(raw, previous.signals);
-    if (previous?.frontPid !== raw.front?.pid) raw.frontGpuBusy = null;
+    if (previous?.frontPid !== raw.front?.pid) raw.front_gpu_busy = null;
     const front = raw.front;
-    const bundleId = front?.appId ?? null;
+    const bundleId = front?.app_id ?? null, windowId = front?.window?.window_id ?? null;
     const nowMs = this.ports.now();
     const tabKey = aware && browserAsks(bundleId)
-      ? `${bundleId}:${front?.pid ?? ''}:${front?.window?.windowId ?? ''}:${front?.window?.title ?? front?.focusedWindowTitle ?? ''}`
+      ? `${bundleId}:${front?.pid ?? ''}:${windowId ?? ''}:${front?.window?.title ?? front?.focused_window_title ?? ''}`
       : null;
     const cachedTab = tabKey !== null && this.cachedTab?.key === tabKey ? this.cachedTab : null;
     const freshTab = cachedTab !== null && nowMs - cachedTab.at < 5000 ? cachedTab.reply : null;
@@ -556,38 +523,31 @@ export class AttentionSampler {
     if (screens?.ok) this.cachedScreens = screens.result.screens;
     if (apps?.ok) this.frontExe = { pid: front!.pid, appId: bundleId!, exe: decodeApps(apps.result).find((a) => a.pid === front!.pid)?.exe ?? null };
     const frames = front?.window ? (this.cachedScreens ?? []) : [];
-    const displays = frames.map((s) => decodeRect(s?.frame)).filter((r): r is Rect => r !== null);
-    const main = frames.find((s) => s?.primary === true);
-    const mainHeight = decodeRect(main?.frame)?.height ?? null;
-    const ownPids = this.ports.ownPids();
-    const frontOut = raw.audioClients && frontAudioOut(raw.audioClients, front?.pid ?? null);
+    const mainHeight = frames.find((s) => s.primary)?.frame.height ?? null;
     // The Settings switch `sense_input_counts`: off leaves `input` out and does not record it;
     // the helper's counters keep counting, so turning it back on starts from a fresh baseline.
     if (!sensing.input) this.inputActivity = new InputActivity();
     this.inputOnAt = !sensing.input ? null : this.inputOnAt ?? nowMs;
-    const input = sensing.input && raw.inputCounters !== null && raw.inputIdles !== null
-      ? this.inputActivity.record(raw.ts, raw.inputCounters, bundleId, raw.inputIdles) : null;
+    const input = sensing.input && raw.input_counters !== null && raw.input_idles !== null
+      ? this.inputActivity.record(raw.ts, raw.input_counters, bundleId, raw.input_idles) : null;
     // The watcher's near clicks keep counting while the switch is off: left out until its 10 s window holds none of those.
-    if (input !== null) input.nearClicks10s = nowMs - this.inputOnAt! >= 10_000 ? this.ports.nearClicks?.() ?? null : null;
-    const sensed = { input, frontAudioOut: frontOut };
-    const screenCaptured = this.capture.update(previous && !media ? previous.ts : raw.ts, raw.captureIndicator, raw.micActive, raw.cameraActive,
-      this.ports.ownCaptureRecent?.() ?? false);
-    const userSpeaking = this.ports.userSpeaking?.() ?? null;
-    const asleep = this.sleepState.asleep;
-    const screenModeDecides = screenModeDecidesFullscreen();
+    if (input !== null) input.nearClicks10s = nowMs - this.inputOnAt! >= 10_000 ? this.ports.nearClicks() : null;
     const sample = composeSample(raw, {
-      browser: browserState(bundleId, tab, front?.window?.windowId ?? null), displays, asleep, userSpeaking, sensed, screenCaptured, screenModeDecides,
+      browser: browserState(bundleId, tab, windowId), displays: frames.map((s) => s.frame), asleep: this.sleepState.asleep,
+      userSpeaking: this.ports.userSpeaking(), input,
+      screenCaptured: this.capture.update(previous && !media ? previous.ts : raw.ts, raw.capture_indicator, raw.mic_active, raw.camera_active,
+        this.ports.ownCaptureRecent()),
+      screenModeDecides: screenModeDecidesFullscreen(),
     });
-    const callMic = this.callMic.update(raw.ts, raw.micActive, raw.audioClients, ownPids);
-    const coarse: CoarseContext = { displays, asleep, edge: null, userSpeaking, screenCaptured, callMic, input: sensed.input, screenModeDecides };
+    const callMic = this.callMic.update(raw.ts, raw.mic_active, raw.audio_clients, this.ports.ownPids());
     if (sample.frontVideo !== true) {
       this.videoActive = false;
       this.videoRect = null;
     } else if (front && (full || !this.videoActive)) {
       this.videoActive = true;
       const video = await this.ports.helper.request('ax.video_rect', { pid: front.pid });
-      this.videoRect = video.ok ? decodeRect(video.result.rect) : null;
+      this.videoRect = video.ok ? video.result.rect : null;
     }
-    return { sample, raw, coarse, sensing, mainHeight, videoRect: this.videoRect, full };
+    return { sample, callMic, redact: sensing.redact, mainHeight, videoRect: this.videoRect, full };
   }
 }

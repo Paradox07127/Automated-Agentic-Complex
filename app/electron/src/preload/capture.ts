@@ -262,7 +262,6 @@ async function draw(request: RenderRequest | VideoPicture): Promise<Picture | nu
   return { width, height, at, data: await encodeImage(sample, purpose), change, views: desktop?.views };
 }
 
-/** The picture sent last. */
 let sent: MotionPicture | null = null;
 /** The track also gives frames in which the window has not changed. They are passed over, up to a quarter second. */
 async function nextMotion(request: MotionRequest): Promise<MotionPicture> {

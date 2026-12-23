@@ -1,39 +1,20 @@
 // The attention sampler as index.ts starts it: its ports over agentd's client, the blacklist file and config.json.
-import type { AttentionSample, HelperY } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import type { Subsystem } from '../../common/plugins.ts';
-import { every } from '../../common/sleep.ts';
+import { afterSeconds, every } from '../../common/sleep.ts';
 import { agentdPost } from '../context/shell.ts';
 import type { BlacklistFile } from './blacklist.ts';
 import { type AttentionPorts, AttentionSampler } from './sampler.ts';
 
-interface ShellAttentionOptions {
+interface ShellAttentionOptions extends Omit<AttentionPorts, 'post' | 'postCoarse' | 'aware' | 'blacklist' | 'sensing' | 'now' | 'every' | 'after'> {
   /** The shell's arguments: `--no-attention` (test and host runs) starts no sampler, so no window title is read. */
   argv: readonly string[];
-  helper: AttentionPorts['helper'];
-  workspace: AttentionPorts['workspace'];
-  axWatch: AttentionPorts['axWatch'];
-  media: AttentionPorts['media'];
   agentd: Pick<AgentdApi, 'json'>;
-  /** Shared blacklist file. */
   blacklist: BlacklistFile;
-  /** config.json as saved now. */
   settings(): Record<string, unknown>;
   /** shellPlan of the plug-ins agentd runs with: without `attention` the samples feed only this shell (give-way, surfaces)
    *  and agentd's `/user/coarse`. */
   plan(): ReadonlySet<Subsystem>;
-  ownPids(): readonly number[];
-  userSpeaking(): boolean | null;
-  log(line: string): void;
-  onSystemPaused(paused: boolean): void;
-  /** After each beat's sample. */
-  onSample?(sample: AttentionSample, freshWorkspace: boolean): void;
-  /** The reflex rect's C3 y on this platform. */
-  helperY: HelperY;
-  /** A screen capture of this shell's own is running or just ended. */
-  ownCaptureRecent?(): boolean;
-  /** Null leaves `near_clicks_10s` out. */
-  nearClicks?(): number | null;
 }
 
 /** The sampler, idle until the helper says hello and agentd runs; null with `--no-attention`. */
@@ -41,10 +22,7 @@ export function shellAttention(o: ShellAttentionOptions): AttentionSampler | nul
   if (o.argv.includes('--no-attention')) return null;
   const post = agentdPost(o.agentd);
   return new AttentionSampler({
-    helper: o.helper,
-    workspace: o.workspace,
-    axWatch: o.axWatch,
-    media: o.media,
+    ...o,
     post: async (body) => (await post('/context/attention', body)).status,
     postCoarse: (body) => post('/user/coarse', body),
     aware: () => o.plan().has('attention'),
@@ -54,19 +32,8 @@ export function shellAttention(o: ShellAttentionOptions): AttentionSampler | nul
       const s = o.settings();
       return { input: s.sense_input_counts !== false, redact: s.redact_sensitive !== false };
     },
-    ownPids: o.ownPids,
-    userSpeaking: o.userSpeaking,
     now: Date.now,
     every,
-    after: (ms, fn) => {
-      const timer = setTimeout(fn, ms);
-      return () => clearTimeout(timer);
-    },
-    log: o.log,
-    onSystemPaused: o.onSystemPaused,
-    ...(o.onSample && { onSample: o.onSample }),
-    helperY: o.helperY,
-    ...(o.ownCaptureRecent && { ownCaptureRecent: o.ownCaptureRecent }),
-    ...(o.nearClicks && { nearClicks: o.nearClicks }),
+    after: (ms, fn) => afterSeconds(ms / 1000, fn),
   });
 }

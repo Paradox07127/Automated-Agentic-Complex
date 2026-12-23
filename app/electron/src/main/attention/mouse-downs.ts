@@ -3,7 +3,7 @@
 // (HostLink.buttonsDown); a helper that has sent none (Windows for now) leaves it false.
 import type { HelperPort } from '../../common/push-to-talk.ts';
 
-export interface MouseDownPorts {
+interface MouseDownPorts {
   /** `watcher`: HelperSupervisor.request's, whose `input.watch` stays on while another watcher wants it. */
   helper: HelperPort;
   /** The pointer in C3 global points. */
@@ -34,7 +34,6 @@ export class MouseDowns {
   /** A mouse button is down now, as far as the helper's presses and releases tell. */
   get buttonsDown(): boolean { return this.releases && this.held; }
 
-  /** The helper said hello (true) or went (false). */
   helper(running: boolean): void {
     this.running = running;
     if (!running) {
@@ -83,7 +82,6 @@ export class MouseDowns {
     for (const l of this.listeners) l(at, ts);
   }
 
-  /** `listener` hears each press until the returned function is called. */
   on(listener: (at: { x: number; y: number }, ts: number) => void): () => void {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };

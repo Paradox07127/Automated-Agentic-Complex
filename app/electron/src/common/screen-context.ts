@@ -1,7 +1,6 @@
-// The screen context capture's rules over the platform helper's answers, and the bodies of agentd's `/context/text`, `/context/image`, and 屏幕识读's own ask.
-// The privacy rules are attention.ts's and capture-rules.ts's; this file only applies them.
 import { MAX_SAY } from '../../../../protocol/ui-bridge/desktop.mts';
-import { type AttentionSample, type BlacklistRules, decodeRect, hides, isBrowser, mayBePrivate, type RawWindow, type Rect, redactText } from './attention.ts';
+import type { C12ClipItem, C12Window, HelperResults } from '../main/helper/ops.generated.ts';
+import { type AttentionSample, type BlacklistRules, hides, isBrowser, mayBePrivate, type RawWindow, type Rect, redactText } from './attention.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode, readGate } from './capture-rules.ts';
 import { i18n } from './i18n.ts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
@@ -14,8 +13,6 @@ const int = (v: unknown): number | null => (typeof v === 'number' && Number.isIn
 export const scalarCount = (s: string): number => [...s].length;
 const prefix = (s: string, n: number) => [...s].slice(0, n).join('');
 const blank = (s: string) => s.trim() === '';
-
-// ---- Consent
 
 type ScreenContextLevel = 'status' | 'focused' | 'window';
 
@@ -49,30 +46,6 @@ export function allowsRequest(p: ContextPolicy, mode: string, reason = ''): bool
   }
 }
 
-/** A shared epoch: a read started under an older generation is dropped even if consent came back before it returned. */
-export class ContextConsent {
-  policy: ContextPolicy;
-  generation = 0;
-
-  constructor(policy: ContextPolicy) {
-    this.policy = policy;
-  }
-
-  /** False when `next` is the policy already in force. */
-  configure(next: ContextPolicy): boolean {
-    const p = this.policy;
-    if (p.allowText === next.allowText && p.allowImages === next.allowImages
-      && p.allowBackgroundImages === next.allowBackgroundImages && p.level === next.level && p.redact === next.redact) return false;
-    this.policy = next;
-    this.generation += 1;
-    return true;
-  }
-
-  invalidate(): void {
-    this.generation += 1;
-  }
-}
-
 /** planSave: what agentd's `POST /context/privacy/sync` discards when consent narrows; agentd's window_text is text at
  *  `focused` or `window`. */
 export function revokedKinds(old: ContextPolicy, next: ContextPolicy): string[] {
@@ -82,8 +55,6 @@ export function revokedKinds(old: ContextPolicy, next: ContextPolicy): string[] 
   if (old.allowBackgroundImages && !next.allowBackgroundImages) out.push('background_screenshots');
   return out;
 }
-
-// ---- Automatic reads
 
 /** agentd's presence values of an absence (observation/user_now.py ABSENT). */
 const ABSENT = ['asleep', 'locked', 'away'];
@@ -150,21 +121,9 @@ export class CaptureTriggers {
   }
 }
 
-// ---- The window a request names
-
-/** `windows.list`'s windows, front to back; malformed entries are skipped. */
-export function decodeWindows(result: Obj): RawWindow[] {
-  const list = Array.isArray(result.windows) ? result.windows : [];
-  const out: RawWindow[] = [];
-  for (const v of list) {
-    const o = asObject(v);
-    const bounds = o && decodeRect(o.bounds);
-    const windowId = o && int(o.window_id), pid = o && int(o.pid);
-    if (!o || !bounds || windowId === null || pid === null) continue;
-    out.push({ windowId, pid, bounds, title: str(o.title), appName: str(o.app_name), appId: str(o.app_id) });
-  }
-  return out;
-}
+/** `windows.list`'s windows, front to back. */
+export const decodeWindows = (result: { windows: C12Window[] }): RawWindow[] => result.windows.map((w) => ({ windowId: w.window_id, pid: w.pid,
+  bounds: w.bounds, title: w.title ?? null, appName: w.app_name ?? null, appId: w.app_id ?? null }));
 
 /** The listed window `windowId` with `browser`, the state its browser gives of it (null when none does); null when it
  *  is not on screen. Without a state a window that may be private reads as unknown. `bounds` is CG global, as
@@ -181,11 +140,6 @@ export function windowNow(windows: readonly RawWindow[], windowId: number, brows
     },
     bounds: w.bounds,
   };
-}
-
-/** A window known only by the id agentd named, for a failure report. */
-export function namedWindow(windowId: number): CaptureWindow {
-  return { window: { app: null, bundleId: null, pid: null, windowId, title: null, urlHost: null }, incognito: null, secureInput: false };
 }
 
 /** The sample's front window as a capture target; null without one. */
@@ -215,20 +169,16 @@ export function captureFailure(code: string): CaptureFailure {
 /** For a `look_window` text request: the AX level the policy allows for it, or the failure to report. The focused level
  *  reads only the front window. Never OCR: agentd asks for an image itself when AX can't read the window. `block` is
  *  captureBlockReason's result. */
-export function windowReadPlan(windowFound: boolean, p: ContextPolicy, isFront: boolean, block: string | null,
+export function windowReadPlan(p: ContextPolicy, isFront: boolean, block: string | null,
   axTrusted: boolean): { level: 'focused' | 'window' } | CaptureFailure {
-  if (!windowFound) return 'window_gone';
   if (!allowsOCR(p) || block !== null || (p.level === 'focused' && !isFront)) return 'permission_denied';
   if (!axTrusted) return 'ax_unavailable';
   return { level: p.level };
 }
 
-// ---- Feed requests
-
 /** `event: request` on `GET /feed`: agentd asks for the text, OCR text or screenshot of a window. */
 export interface FeedRequest { seq: number; requestId: string; windowId: number; mode: string; reason: string }
 
-/** Null for another event or a body without every field. */
 export function feedRequest(e: { event: string; data: string }): FeedRequest | null {
   if (e.event !== 'request') return null;
   let o: Obj | null;
@@ -243,8 +193,6 @@ export function feedRequest(e: { event: string; data: string }): FeedRequest | n
   return { seq, requestId, windowId, mode, reason };
 }
 
-// ---- Observations
-
 /** `bounds` is `[x, y, width, height]`. */
 interface ObservationNode {
   id: number; parent: number; role: string; label: string | null; value: string | null; selection: string | null; bounds: number[] | null;
@@ -257,54 +205,37 @@ interface ObservationCoverage {
 
 export interface Observation { snapshotId: string; text: string; nodes: ObservationNode[]; coverage: ObservationCoverage }
 
-const rectArray = (r: Rect | null) => (r === null ? null : [r.x, r.y, r.width, r.height]);
+const rectArray = (r: Rect | null | undefined) => (r ? [r.x, r.y, r.width, r.height] : null);
 
 /** An `ax.window_text` answer: the text and the node texts redacted when `redact`, password-like
  *  nodes (and what hangs under them) left out, the counts taken after both. */
-export function axObservation(result: Obj, redact: boolean): { matched: boolean; observation: Observation } {
-  const safe = (v: string | null) => (v !== null && redact ? redactText(v) : v);
+export function axObservation(result: HelperResults['ax.window_text'], redact: boolean): { matched: boolean; observation: Observation } {
+  const safe = (v: string | null | undefined) => (v == null ? null : redact ? redactText(v) : v);
   const dropped = new Set<number>();
   const nodes: ObservationNode[] = [];
-  for (const v of Array.isArray(result.nodes) ? result.nodes : []) {
-    const o = asObject(v);
-    const id = o && int(o.id), parent = o && int(o.parent), role = o && str(o.role);
-    if (!o || id === null || parent === null || role === null) continue;
-    const label = str(o.label);
-    if (dropped.has(parent) || isSecureNode(role, null, label)) {
-      dropped.add(id);
+  for (const n of result.nodes) {
+    if (dropped.has(n.parent) || isSecureNode(n.role, null, n.label ?? null)) {
+      dropped.add(n.id);
       continue;
     }
-    nodes.push({ id, parent, role, label: safe(label), value: safe(str(o.value)), selection: safe(str(o.selection)),
-      bounds: rectArray(decodeRect(o.bounds)) });
+    nodes.push({ id: n.id, parent: n.parent, role: n.role, label: safe(n.label), value: safe(n.value), selection: safe(n.selection),
+      bounds: rectArray(n.bounds) });
   }
-  const text = safe(str(result.text) ?? '') ?? '';
-  const c = asObject(result.coverage);
+  const text = safe(result.text)!, { status, scope, reasons } = result.coverage;
   return {
-    matched: result.matched === true,
-    observation: {
-      snapshotId: str(result.snapshot_id) ?? '', text, nodes,
-      coverage: {
-        status: str(c?.status) ?? 'partial', scope: str(c?.scope) ?? '',
-        reasons: Array.isArray(c?.reasons) ? c.reasons.filter((r): r is string => typeof r === 'string') : [],
-        capturedNodes: nodes.length, capturedChars: scalarCount(text),
-      },
-    },
+    matched: result.matched,
+    observation: { snapshotId: result.snapshot_id, text, nodes,
+      coverage: { status, scope, reasons, capturedNodes: nodes.length, capturedChars: scalarCount(text) } },
   };
 }
 
 /** An `ocr.recognize` answer: the text and each line redacted when `redact`, the counts taken after. The helper's line
  *  boxes are normalized with the origin at the top left; agentd reads them with the origin at the bottom left. */
-export function ocrObservation(result: Obj, snapshotId: string, redact: boolean): Observation {
+export function ocrObservation(result: HelperResults['ocr.recognize'], snapshotId: string, redact: boolean): Observation {
   const safe = (v: string) => (redact ? redactText(v) : v);
-  const nodes: ObservationNode[] = [];
-  for (const v of Array.isArray(result.lines) ? result.lines : []) {
-    const o = asObject(v);
-    const text = o && str(o.text), b = o && decodeRect(o.bounds);
-    if (text === null) continue;
-    nodes.push({ id: nodes.length, parent: -1, role: 'OCRText', label: null, value: safe(text), selection: null,
-      bounds: b === null ? null : [b.x, 1 - b.y - b.height, b.width, b.height] });
-  }
-  const text = safe(str(result.text) ?? '');
+  const nodes = result.lines.map(({ text, bounds: b }, id): ObservationNode => ({ id, parent: -1, role: 'OCRText', label: null, value: safe(text),
+    selection: null, bounds: [b.x, 1 - b.y - b.height, b.width, b.height] }));
+  const text = safe(result.text);
   return {
     snapshotId, text, nodes,
     coverage: { status: 'partial', scope: 'window_image_ocr_normalized_bottom_left', reasons: ['ocr_can_miss_visual_content'],
@@ -321,8 +252,6 @@ function textPages(text: string): string[] {
   for (let i = 0; i < all.length; i += PAGE_SCALARS) pages.push(all.slice(i, i + PAGE_SCALARS).join(''));
   return pages.length === 0 ? [''] : pages;
 }
-
-// ---- Bodies
 
 export const TITLE_MAX = 512;
 
@@ -341,16 +270,16 @@ function coverageJson(c: ObservationCoverage): Obj {
 }
 
 /** The pages of `POST /context/text`, and the signature an automatic read is deduplicated by; null
- *  when the window has no id or is blocked. The text and title are redacted when `redact`, the title cut to 512 scalars. */
-export function contextTextBodies(w: CaptureWindow, text: string, source: 'ax' | 'ocr', requestId: string | null,
+ *  when the window has no id or is blocked. The title is redacted when `redact` and cut to 512 scalars; `observation` is
+ *  redacted already. */
+export function contextTextBodies(w: CaptureWindow, source: 'ax' | 'ocr', requestId: string | null,
   observation: Observation, redact: boolean, rules: BlacklistRules, ownPids: readonly number[]): { bodies: Obj[]; signature: string } | null {
   const windowId = w.window.windowId;
   if (windowId === null || captureBlockReason(w, rules, ownPids) !== null) return null;
-  const safeText = redact ? redactText(text) : text;
   const title = w.window.title === null ? null : prefix(redact ? redactText(w.window.title) : w.window.title, TITLE_MAX);
   // The nodes' structure only: a frame whose bounds alone moved is not sent again.
-  const signature = `${title ?? ''}\u0000${safeText}\u0000${observation.nodes.length}\u0000${observation.nodes.map((n) => n.role).join('\u0001')}`;
-  const pages = textPages(safeText);
+  const signature = `${title ?? ''}\u0000${observation.text}\u0000${observation.nodes.length}\u0000${observation.nodes.map((n) => n.role).join('\u0001')}`;
+  const pages = textPages(observation.text);
   const coverage = coverageJson(observation.coverage);
   const nodes = observation.nodes.map(nodeJson);
   const bodies = pages.map((page, index) => {
@@ -375,13 +304,6 @@ export function contextImageBody(w: CaptureWindow, requestId: string, jpegBase64
   return { request_id: requestId, window_id: w.window.windowId, url_host: w.window.urlHost, jpeg_base64: jpegBase64 };
 }
 
-/** `POST /context/image` in place of an image. It carries no window content, so the blacklist doesn't hold it back;
- *  `url_host` is always null, as the report may be for a window held back for its domain. */
-export function imageFailureBody(w: CaptureWindow, requestId: string, failure: CaptureFailure): Obj | null {
-  if (w.window.windowId === null) return null;
-  return { request_id: requestId, window_id: w.window.windowId, url_host: null, error: failure };
-}
-
 /** An agentd answer; `status` 0 when agentd could not be reached. */
 export interface AgentdReply { status: number; body: Obj | null }
 
@@ -390,13 +312,13 @@ export type ContextResult =
 
 /** Why 屏幕识读 asks nothing (appCommon `look.why`). `browser`: a browser window is read by its picture only, and screenshots
  *  are off; `ax_permission`: no Accessibility grant, and screenshots are off. */
-export type LookWhy = 'secure_input' | 'no_focus' | 'blacklisted' | 'incognito' | 'browser_unknown' | 'browser' | 'ax_permission' | 'paused';
+type LookWhy = 'secure_input' | 'no_focus' | 'blacklisted' | 'incognito' | 'browser_unknown' | 'browser' | 'ax_permission' | 'paused';
 
-/** `asked`: she answers about the window named `title`; `rejected`: agentd's `/say` refusal. */
 /** The window 屏幕识读 reads, as `/say`'s `look_window`, and its name for the user; or why it may not be read. */
 export type LookTarget = { why: LookWhy }
   | { title: string; window: { window_id: number; pid: number; app: string | null; bundle_id: string | null; title: string | null } };
 
+/** `asked`: she answers about the window named `title`; `rejected`: agentd's `/say` refusal. */
 export type LookResult =
   | { kind: 'asked'; lineId: string; title: string } | { kind: 'refused'; why: LookWhy }
   | { kind: 'rejected'; status: number; error: string; runtime: string | null } | { kind: 'failed' };
@@ -446,7 +368,6 @@ export function lookResult(r: AgentdReply, title: string): LookResult {
   return { ...rejected(r), runtime: str(r.body?.runtime) };
 }
 
-/** For the log: metadata only. */
 export function resultText(r: ContextResult | LookResult | null): string {
   if (r === null) return 'skipped';
   switch (r.kind) {
@@ -458,10 +379,8 @@ export function resultText(r: ContextResult | LookResult | null): string {
   }
 }
 
-// ---- Selection
-
 /** 100 scalars under `MAX_SAY` leave room for a quick input action's instruction or prefix. */
-export const SELECTION_LIMIT = MAX_SAY - 100;
+const SELECTION_LIMIT = MAX_SAY - 100;
 /** nspasteboard.org markers of a password or a one-off item. */
 const SKIPPED_TYPES = ['org.nspasteboard.ConcealedType', 'org.nspasteboard.TransientType'];
 
@@ -469,16 +388,6 @@ interface SelectionRead { source: 'selection' | 'clipboard'; text: string; trunc
 
 /** `refused` says why nothing was read; `empty`: no selected text and no usable clipboard text. */
 export type SelectionDecision = { kind: 'read'; read: SelectionRead } | { kind: 'refused'; message: string } | { kind: 'empty' };
-
-/** The clipboard's first item. */
-interface ClipItem { types: string[]; text: string | null }
-
-/** `clipboard.read`'s first item; null when there is none (a concealed clipboard has none). */
-export function firstClipItem(result: Obj): ClipItem | null {
-  const o = asObject(Array.isArray(result.items) ? result.items[0] : null);
-  if (!o) return null;
-  return { types: Array.isArray(o.types) ? o.types.filter((t): t is string => typeof t === 'string') : [], text: str(o.text) };
-}
 
 /** captureBlockReason for the front window, except that an incognito window refuses whatever the blacklist says. The
  *  selection is read from the controls, as lookRefusal reads them: only a browser's window can be of unknown private state,
@@ -499,31 +408,27 @@ function selectionMessage(reason: string): string {
   }
 }
 
-function clip(text: string, source: SelectionRead['source'], limit: number): SelectionRead {
-  return scalarCount(text) > limit ? { source, text: prefix(text, limit), truncated: true } : { source, text, truncated: false };
+function clip(text: string, source: SelectionRead['source']): SelectionRead {
+  return scalarCount(text) > SELECTION_LIMIT ? { source, text: prefix(text, SELECTION_LIMIT), truncated: true } : { source, text, truncated: false };
 }
 
 /** `axText`, `recheck` and `clipboard` are called only once the checks before them pass, each at most once. `recheck`
  *  gives the block reason of the front window after the selection read, as selectionBlockReason or `secure_input`. */
-export async function decideSelection(secureInput: boolean, blockReason: string | null, axText: () => Promise<string | null>,
-  recheck: () => Promise<string | null>, clipboard: () => Promise<ClipItem | null>, limit: number): Promise<SelectionDecision> {
-  if (secureInput) return { kind: 'refused', message: selectionMessage('secure_input') };
+export async function decideSelection(blockReason: string | null, axText: () => Promise<string | null>,
+  recheck: () => Promise<string | null>, clipboard: () => Promise<C12ClipItem | null>): Promise<SelectionDecision> {
   if (blockReason !== null) return { kind: 'refused', message: selectionMessage(blockReason) };
   const text = await axText();
   const again = await recheck();
   if (again !== null) return { kind: 'refused', message: selectionMessage(again) };
-  if (text !== null && !blank(text)) return { kind: 'read', read: clip(text, 'selection', limit) };
+  if (text !== null && !blank(text)) return { kind: 'read', read: clip(text, 'selection') };
   const item = await clipboard();
-  if (!item || item.types.some((t) => SKIPPED_TYPES.includes(t)) || item.text === null || blank(item.text)) return { kind: 'empty' };
-  return { kind: 'read', read: clip(item.text, 'clipboard', limit) };
+  if (!item || item.types.some((t) => SKIPPED_TYPES.includes(t)) || item.text === undefined || blank(item.text)) return { kind: 'empty' };
+  return { kind: 'read', read: clip(item.text, 'clipboard') };
 }
-
-// ---- Our own capture
 
 /** Our own capture lights the capture indicator from about 0.7 s after it starts to 1 s after it ends; the attention
  *  sampler keeps its `screen_captured` from before while this says recent. Times in Unix milliseconds. */
 export class OwnCapture {
-  static readonly LINGER_MS = 3000;
   private at = -Infinity;
   private running = 0;
 
@@ -533,6 +438,6 @@ export class OwnCapture {
   }
 
   recent(now: number): boolean {
-    return this.running > 0 || now - this.at < OwnCapture.LINGER_MS;
+    return this.running > 0 || now - this.at < 3000;
   }
 }

@@ -1,6 +1,4 @@
-// The timeline recorder over the platform helper (`input.actions`, `ax.window_tree`): each front window and each click,
-// context menu, shortcut and submit of the user's becomes a `POST /context/timeline` record, the window with its whole
-// tree and the actions with what changed in it, while agentd runs and plugins.screen_awareness and share_actions are on.
+// Each front window and user action as a `POST /context/timeline` record, the window with its tree and an action with what changed in it.
 import { type ActivityEvent, captureWindow } from '../../common/activity.ts';
 import type { AttentionSample, AttentionWindow, BlacklistRules, Rect } from '../../common/attention.ts';
 import { BoundedQueue } from '../../common/bounded-queue.ts';
@@ -14,20 +12,15 @@ export interface TimelinePorts {
   helper: HelperPort;
   /** `POST /context/timeline`; the HTTP status, 0 when agentd could not be reached. */
   post(body: { records: TimelineRecord[] }): Promise<number>;
-  /** `<agentd_state_dir>/blacklist.json`'s rules now. */
   blacklist(): BlacklistRules;
-  /** Read at each record and tick. */
   policy(): TimelinePolicy;
-  /** Not AttentionSampler.reading, read at each tick, action, read and window change: intake off or unconfirmed, so
-   *  `input.actions` is off. */
+  /** agentd's screen intake is off or not yet confirmed on: `input.actions` is off. */
   intakePaused(): boolean;
   /** The intake pauses begun so far (`AxWatchMux.pauses`), so a tick learns of one that began and ended before it. */
   pauses(): number;
-  /** This shell's processes (main and helper), never recorded. */
   ownPids(): readonly number[];
   /** Unix milliseconds. */
   now(): number;
-  /** Runs `fn` every `ms` until the returned function is called. */
   every(ms: number, fn: () => void): () => void;
   log(line: string): void;
 }
@@ -128,7 +121,6 @@ export class TimelineRecorder {
     return this.cancelTick !== null;
   }
 
-  /** agentd is up and plugins.screen_awareness is on. */
   start(): void {
     if (this.running) return;
     this.lastPost = this.seconds();
@@ -367,7 +359,7 @@ export class TimelineRecorder {
     } else if (reply?.ok) {
       this.loggedFailure = null;
       const r = reply.result, mode = r.mode;
-      if (r.matched === true && r.secure !== true && typeof r.text === 'string' && (mode === 'full' || (mode === 'diff' && !windowRead))) {
+      if (r.matched && !r.secure && (mode === 'full' || (mode === 'diff' && !windowRead))) {
         tree = { mode, text: r.text };
       }
     }

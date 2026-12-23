@@ -1,6 +1,3 @@
-// The timeline recorder's rules: one record per user action (the helper's `input.action`) or front window, with the window's
-// tree from `ax.window_tree`, in the body of agentd's `POST /context/timeline` out.
-// The privacy rules are capture-rules.ts's and attention.ts's; this file only applies them per record.
 import { type BlacklistRules, redactText } from './attention.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode } from './capture-rules.ts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
@@ -47,7 +44,6 @@ export function toTarget(raw: unknown): TimelineTarget | null {
 /** `allowActions` is share_actions (the recorder runs only with plugins.screen_awareness on);`allowTypedText` share_typed_text; `redact` redact_sensitive. */
 export interface TimelinePolicy { allowActions: boolean; allowWindowText: boolean; allowTypedText: boolean; redact: boolean }
 
-/** The policy when no settings are saved. */
 export const DEFAULT_TIMELINE_POLICY: TimelinePolicy = { allowActions: false, allowWindowText: false, allowTypedText: false, redact: true };
 
 /** The record as it may be queued, or null when it is dropped. Secure input keeps the record without what was typed or shown. */
@@ -58,8 +54,7 @@ export function filterRecord(record: TimelineRecord, window: CaptureWindow, rule
   if (reason !== null && reason !== 'secure_input') return null;
   const target = record.target && { ...record.target };
   const out: TimelineRecord = { ...record, url_host: window.window.urlHost, target, tree: record.tree && { ...record.tree } };
-  if (reason === 'secure_input' || (target !== null && (target.role === 'AXSecureTextField' || target.subrole === 'AXSecureTextField'
-    || isSecureNode(target.role ?? '', target.subrole, target.title, target.description)))) {
+  if (reason === 'secure_input' || (target !== null && isSecureNode(target.role ?? '', target.subrole, target.title, target.description))) {
     out.text = null;
     out.tree = null;
     if (out.kind === 'shortcut') out.keys = null;

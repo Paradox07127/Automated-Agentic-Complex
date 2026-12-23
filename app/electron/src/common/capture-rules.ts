@@ -1,5 +1,3 @@
-// The window and node rules every capture path shares: the activity recorder (activity.ts) and the screen context capture (screen-context.ts),
-// and `readGate`, the one judgement of every read of a window's text.
 import { type AttentionWindow, type BlacklistRules, hides, isBrowser } from './attention.ts';
 
 /** `incognito` null is a browser window whose incognito state and URL host couldn't be read. */

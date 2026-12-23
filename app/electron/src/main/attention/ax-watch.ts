@@ -2,7 +2,7 @@
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 
 interface AxWatchSubscriber {
-  pid: number | null;
+  pid: number;
   notifications: readonly string[];
   readSelectedText?: boolean;
   readValue?: boolean;
@@ -15,11 +15,11 @@ const WATCH_ID = 'shared';
 export class AxWatchMux {
   private readonly helperRef: HelperPort;
   private readonly subscribers = new Map<string, AxWatchSubscriber>();
+  /** The params asked for last; null when none are in effect. */
   private watchedKey: string | null = null;
-  /** undefined: not known since the helper went, whose next run may get the last watch back from the supervisor. */
-  private watchedPid: number | null | undefined = null;
-  private lastAnswer: HelperAnswer<'ax.watch'> | null = null;
-  private pending: Promise<HelperAnswer<'ax.watch'>> | null = null;
+  /** The helper may have a watch: one was asked for, or the helper restarted and the supervisor may give the last one back. */
+  private watching = false;
+  private answer: Promise<HelperAnswer<'ax.watch'>> | null = null;
   private paused = false;
   private pauseCount = 0;
 
@@ -33,76 +33,56 @@ export class AxWatchMux {
   }
 
   async set(id: string, sub: AxWatchSubscriber | null): Promise<HelperAnswer<'ax.watch'> | null> {
-    if (sub === null || sub.pid === null) this.subscribers.delete(id);
+    if (sub === null) this.subscribers.delete(id);
     else this.subscribers.set(id, sub);
     return this.sync();
   }
 
-  /** AttentionSampler's: agentd's intake is paused or not yet known. While true no watch is installed, and the next set() stops the one there is. Ending it
-   *  installs nothing until a subscriber's next set(). */
+  /** While true no watch is installed, and the next set() stops the one there is; ending it installs nothing until a next set(). */
   pause(paused: boolean): void {
     if (paused && !this.paused) this.pauseCount += 1;
     this.paused = paused;
   }
 
   helper(running: boolean): void {
-    if (!running) {
-      this.watchedKey = null;
-      this.watchedPid = undefined;
-      this.lastAnswer = null;
-    }
+    if (running) return;
+    this.watchedKey = null;
+    this.watching = true;
   }
 
   event(name: string, data: Record<string, unknown>): void {
     if (name !== 'ax.notification') return;
-    if (data.watch_id !== undefined && data.watch_id !== WATCH_ID) return;
     for (const sub of this.subscribers.values()) {
-      if (sub.pid !== null && sub.pid === data.pid) sub.onNotification(data);
+      if (sub.pid === data.pid) sub.onNotification(data);
     }
   }
 
   private async sync(): Promise<HelperAnswer<'ax.watch'> | null> {
-    const active = [...this.subscribers.values()].filter((s) => s.pid !== null);
+    const active = [...this.subscribers.values()];
     if (active.length === 0 || this.paused) {
-      if (this.watchedPid === null) return null;
-      this.watchedPid = null;
+      if (!this.watching) return null;
+      this.watching = false;
       this.watchedKey = null;
-      this.lastAnswer = null;
       return this.helperRef.request('ax.watch', { watch_id: WATCH_ID, pid: null, notifications: [] });
     }
-    const pid = this.subscribers.get('attention')?.pid ?? active[0]!.pid!;
+    const pid = this.subscribers.get('attention')?.pid ?? active[0]!.pid;
     const samePid = active.filter((s) => s.pid === pid);
-    const notifications = [...new Set(samePid.flatMap((s) => s.notifications))].sort();
-    const readSelected = samePid.some((s) => s.readSelectedText === true);
-    const readValue = samePid.some((s) => s.readValue === true);
-    const manual = samePid.some((s) => s.manualAccessibility === true);
-    const key = `${pid}:${notifications.join(',')}:${readSelected ? 1 : 0}:${readValue ? 1 : 0}:${manual ? 1 : 0}`;
-    if (key === this.watchedKey) {
-      if (this.pending !== null) return this.pending;
-      return this.lastAnswer;
-    }
-    this.watchedPid = pid;
-    this.watchedKey = key;
-    const params: Record<string, unknown> = {
+    const params = {
       watch_id: WATCH_ID,
       pid,
-      notifications,
-      ...(readSelected && { read_selected_text: true }),
-      ...(readValue && { read_value: true }),
-      ...(manual && { manual_accessibility: true }),
+      notifications: [...new Set(samePid.flatMap((s) => s.notifications))].sort(),
+      ...(samePid.some((s) => s.readSelectedText) && { read_selected_text: true }),
+      ...(samePid.some((s) => s.readValue) && { read_value: true }),
+      ...(samePid.some((s) => s.manualAccessibility) && { manual_accessibility: true }),
     };
-    const req = this.helperRef.request('ax.watch', params);
-    this.pending = req;
-    try {
-      const answer = await req;
-      // A refusal is not kept, so the next set() asks again.
-      if (this.watchedKey === key) {
-        if (answer.ok) this.lastAnswer = answer;
-        else this.watchedKey = null;
-      }
-      return answer;
-    } finally {
-      if (this.pending === req) this.pending = null;
-    }
+    const key = JSON.stringify(params);
+    if (key === this.watchedKey) return this.answer;
+    this.watchedKey = key;
+    this.watching = true;
+    const asked = this.answer = this.helperRef.request('ax.watch', params);
+    const answer = await asked;
+    // A refusal is not kept, so the next set() asks again.
+    if (!answer.ok && this.answer === asked) this.watchedKey = null;
+    return answer;
   }
 }

@@ -2,7 +2,7 @@
 // and agentd's decision as the C3 `window_play` pose. agentd decides depth, peek, push, give-way and climbing; this file
 // only measures and applies.
 import { boxGrow, boxIntersection, boxUnion, type Box } from './c3.ts';
-import { isObject } from './json.ts';
+import { finite, isObject } from './json.ts';
 import { fitOccluders, type SurfaceWindow } from './surfaces.ts';
 
 export interface WindowPose {
@@ -129,7 +129,7 @@ export function sceneKey(scene: WindowScene | null): string {
     front: scene.front && { ...scene.front, fraction: Math.round(scene.front.fraction * 100) } });
 }
 
-const isBox = (v: unknown): v is Box => isObject(v) && [v.x, v.y, v.w, v.h].every(n => typeof n === 'number' && Number.isFinite(n));
+const isBox = (v: unknown): v is Box => isObject(v) && [v.x, v.y, v.w, v.h].every(finite);
 const isSign = (v: unknown) => v === -1 || v === 0 || v === 1;
 const isLean = (v: unknown) => typeof v === 'number' && v >= -1 && v <= 1;
 
@@ -142,7 +142,7 @@ export function readDecision(body: unknown): WindowDecision | null {
   const covered = body.covered, push = body.push, recheck = body.recheck_s;
   if (covered !== null && !(isObject(covered) && Number.isInteger(covered.window_id) && Number.isInteger(covered.generation) && isBox(covered.frame))) return null;
   if (push !== null && !(isObject(push) && Number.isInteger(push.window_id) && Number.isInteger(push.generation)
-    && (push.direction === -1 || push.direction === 1) && typeof push.hand_y === 'number' && Number.isFinite(push.hand_y))) return null;
+    && (push.direction === -1 || push.direction === 1) && finite(push.hand_y))) return null;
   if (recheck !== null && !(typeof recheck === 'number' && recheck > 0)) return null;
   return body as unknown as WindowDecision;
 }

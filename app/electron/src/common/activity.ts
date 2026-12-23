@@ -1,28 +1,25 @@
-// The activity recorder's rules:
-// the platform helper's `ax.notification` events in, the body of agentd's `POST /context/events` out.
-// The privacy rules are attention.ts's (`hides`, `redactText`, `mayBePrivate`); this file only applies them per event.
 import { type AttentionWindow, type BlacklistRules, mayBePrivate, redactText } from './attention.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode } from './capture-rules.ts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 
 type ActivityKind = 'app' | 'window' | 'focus' | 'value' | 'selection';
 
-/** One item of `POST /context/events`; every field is sent, null as null. */
+/** One item of `POST /context/events`, in its wire names; every field is sent, null as null. */
 export interface ActivityEvent {
   ts: number;
   kind: ActivityKind;
   app: string | null;
-  bundleId: string | null;
+  bundle_id: string | null;
   pid: number | null;
   window: string | null;
-  urlHost: string | null;
+  url_host: string | null;
   doc: string | null;
   role: string | null;
   subrole: string | null;
   label: string | null;
   /** `value`: the field's text; `selection`: the selected text. */
   value: string | null;
-  valueLen: number | null;
+  value_len: number | null;
   /** Characters lost by the changes merged into a `value` event, a stand-in for backspacing. */
   shrink: number | null;
   edits: number | null;
@@ -54,11 +51,11 @@ export function appElement(pid: number, app: string | null, bundleId: string | n
 }
 
 function elementEvent(e: ActivityElement, kind: ActivityKind, ts: number): ActivityEvent {
-  return { ts, kind, app: e.app, bundleId: e.bundleId, pid: e.pid, window: e.windowTitle, urlHost: null, doc: e.doc,
-    role: e.role, subrole: e.subrole, label: e.label, value: null, valueLen: null, shrink: null, edits: null };
+  return { ts, kind, app: e.app, bundle_id: e.bundleId, pid: e.pid, window: e.windowTitle, url_host: null, doc: e.doc,
+    role: e.role, subrole: e.subrole, label: e.label, value: null, value_len: null, shrink: null, edits: null };
 }
 
-const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+export const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 const int = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) ? v : null);
 
 /** An `ax.notification`'s `element` as the focused element of the watched app; null when the
@@ -73,8 +70,6 @@ export function decodeElement(raw: unknown, pid: number, app: string | null, bun
     value: str(o.value),
   };
 }
-
-// ---- Coalescing
 
 interface ValueGroup { element: ActivityElement; first: number; last: number; shrink: number; edits: number }
 type Pending = { event: ActivityEvent } | { group: ValueGroup; closedAt: number };
@@ -156,7 +151,7 @@ export class ActivityCoalescer {
         this.lastSelection = { key: pending.element.key, text };
         const event = elementEvent(pending.element, 'selection', now);
         event.value = text;
-        event.valueLen = [...text].length;
+        event.value_len = [...text].length;
         this.outbox.push({ event });
       }
     }
@@ -164,7 +159,7 @@ export class ActivityCoalescer {
       if ('event' in p) return p.event;
       const event = elementEvent(p.group.element, 'value', p.closedAt);
       event.value = p.group.element.value;
-      event.valueLen = p.group.element.valueLength;
+      event.value_len = p.group.element.valueLength;
       event.shrink = p.group.shrink;
       event.edits = p.group.edits;
       return event;
@@ -182,8 +177,6 @@ export class ActivityCoalescer {
   }
 }
 
-// ---- Blocking (capture-rules.ts)
-
 const WINDOW_MAX = 256;
 const DOC_MAX = 512;
 const LABEL_MAX = 120;
@@ -196,15 +189,14 @@ const prefix = (s: string, n: number) => [...s].slice(0, n).join('');
 export function captureWindow(e: ActivityEvent, front: AttentionWindow | null, frontIncognito: boolean | null,
   secureInput: boolean): CaptureWindow {
   const same = (front?.pid ?? null) === e.pid && (e.window === null || e.window === (front?.title ?? null));
-  const window: AttentionWindow = { app: e.app, bundleId: e.bundleId, pid: e.pid, windowId: null,
+  const window: AttentionWindow = { app: e.app, bundleId: e.bundle_id, pid: e.pid, windowId: null,
     title: e.window ?? (same ? front?.title ?? null : null), urlHost: same ? front?.urlHost ?? null : null };
-  return { window, incognito: same ? frontIncognito : (mayBePrivate(e.bundleId) ? null : false), secureInput };
+  return { window, incognito: same ? frontIncognito : (mayBePrivate(e.bundle_id) ? null : false), secureInput };
 }
 
 /** `share_typed_text`, `sense_input_counts`, `redact_sensitive`. */
 export interface ActivityPolicy { allowTypedText: boolean; senseCounts: boolean; redact: boolean }
 
-/** The settings' defaults, for when no settings are saved. */
 export const DEFAULT_POLICY: ActivityPolicy = { allowTypedText: false, senseCounts: true, redact: true };
 
 /** The event as it may be queued, or null when it is dropped. */
@@ -213,23 +205,13 @@ export function filterEvent(e: ActivityEvent, window: CaptureWindow, rules: Blac
   const reason = captureBlockReason(window, rules, ownPids);
   if (reason === 'blacklisted') return null;
   if (reason === 'incognito' || reason === 'browser_unknown') {
-    return { ts: e.ts, kind: e.kind, app: e.app, bundleId: e.bundleId, pid: e.pid, window: null, urlHost: null, doc: null,
-      role: null, subrole: null, label: null, value: null, valueLen: null, shrink: null, edits: null };
+    return { ts: e.ts, kind: e.kind, app: e.app, bundle_id: e.bundle_id, pid: e.pid, window: null, url_host: null, doc: null,
+      role: null, subrole: null, label: null, value: null, value_len: null, shrink: null, edits: null };
   }
-  const out = { ...e, urlHost: window.window.urlHost };
-  if (reason === 'secure_input' || e.role === 'AXSecureTextField' || e.subrole === 'AXSecureTextField'
-    || isSecureNode(e.role ?? '', e.subrole, e.label)) {
-    out.value = null;
-    out.valueLen = null;
-    out.shrink = null;
-    out.edits = null;
-  }
-  if (!policy.allowTypedText) out.value = null;
-  if (!policy.senseCounts) {
-    out.valueLen = null;
-    out.shrink = null;
-    out.edits = null;
-  }
+  const out = { ...e, url_host: window.window.urlHost };
+  const secure = reason === 'secure_input' || isSecureNode(e.role ?? '', e.subrole, e.label);
+  if (secure || !policy.allowTypedText) out.value = null;
+  if (secure || !policy.senseCounts) out.value_len = out.shrink = out.edits = null;
   if (policy.redact) {
     out.window = out.window === null ? null : redactText(out.window);
     out.label = out.label === null ? null : redactText(out.label);
@@ -239,16 +221,4 @@ export function filterEvent(e: ActivityEvent, window: CaptureWindow, rules: Blac
   out.doc = out.doc === null ? null : prefix(out.doc, DOC_MAX);
   out.label = out.label === null ? null : prefix(out.label, LABEL_MAX);
   return out;
-}
-
-// ---- Body (eventsBody)
-
-/** Body of `POST /context/events`. */
-export function eventsBody(batch: readonly ActivityEvent[]): { events: Record<string, unknown>[] } {
-  return {
-    events: batch.map((e) => ({
-      ts: e.ts, kind: e.kind, app: e.app, bundle_id: e.bundleId, pid: e.pid, window: e.window, url_host: e.urlHost, doc: e.doc,
-      role: e.role, subrole: e.subrole, label: e.label, value: e.value, value_len: e.valueLen, shrink: e.shrink, edits: e.edits,
-    })),
-  };
 }

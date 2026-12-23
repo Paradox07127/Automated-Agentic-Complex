@@ -1,7 +1,4 @@
-// The surface source and the give-way loop (the core's), and apart from them the
-// activity and timeline recorders, as index.ts starts them. The user's mouse presses (mouse-downs.ts) feed keep_clear's
-// `control` and `near_clicks` and `near_clicks_10s`.
-// All of them read the user's windows or input, so `--no-attention` starts none of them.
+// Surfaces, giving way and the recorders read the user's windows or input: `--no-attention` starts none of them.
 import { type ActivityPolicy, DEFAULT_POLICY } from '../../common/activity.ts';
 import type { AttentionSample, ReflexState } from '../../common/attention.ts';
 import { type Box, type Capsule, capsuleHit, capsulesBox, capsulesOf } from '../../common/c3.ts';
@@ -22,7 +19,6 @@ import { type SurfaceLink, type SurfacePorts, SurfaceSource } from '../surfaces/
 import { TimelineRecorder } from '../timeline/recorder.ts';
 import type { BlacklistFile } from './blacklist.ts';
 import { MouseDowns } from './mouse-downs.ts';
-import type { UserAnswer } from './sampler.ts';
 
 /** The link's tick, which runs the `control` hover. */
 const TICK_MS = 1000 / 60;
@@ -34,52 +30,36 @@ export function surfaceLinkOptions(argv: readonly string[], track: (e: SurfaceTr
   return argv.includes('--no-attention') ? {} : { onSurfaceTrack: track, offers: ['pass_through'] };
 }
 
-export interface WatcherOptions {
+interface WatcherOptions {
   argv: readonly string[];
-  platform: 'mac' | 'windows';
   helper: HelperPort;
-  /** Shared `workspace.watch` broadcaster. */
   workspace: WorkspaceWatch;
   link: SurfaceLink & { readonly lastCursorHit: boolean };
-  /** config.json as saved now; null when it is missing or not an object. */
   saved(): Record<string, unknown> | null;
   /** The pointer in C3 global points. */
   cursor(): { x: number; y: number };
   /** Placement units per point at `p` in C3 global points. */
   unitAt(p: { x: number; y: number }): number;
-  /** This shell's processes (main and helper). */
   ownPids(): readonly number[];
   /** The attention sampler; null without one. */
-  attention(): { readonly reflex: ReflexState | null; readonly systemPaused: boolean; readonly frontFullscreen: boolean;
-    readonly user: UserAnswer } | null;
-  /** Seconds since the last input. */
-  keyIdle(): number;
+  attention(): { readonly reflex: ReflexState | null; readonly systemPaused: boolean } | null;
   windowScene?: SurfacePorts['windowScene'];
-  /** She is hidden, for any reason. */
   avatarHidden(): boolean;
   /** setAvatarHidden with the fullscreen rule's reason. */
   setHidden(hidden: boolean, reason: 'fullscreen' | 'fullscreen_exit'): void;
-  /** The companion log and the hostlink log. */
   log(line: string): void;
   linkLog(line: string): void;
-  /** Tests drive the timers; monotonic milliseconds for the surfaces. */
-  clock?: { now(): number; every(ms: number, fn: () => void): () => void };
 }
 
 interface ShellWatchers {
-  /** The helper said hello (true) or went (false). */
   helper(running: boolean): void;
   event(name: string, data: Record<string, unknown>): void;
-  /** Each attention sample (AttentionSampler.onSample). */
   sampled(s: AttentionSample, freshWorkspace?: boolean): void;
-  /** LinkOptions.onSurfaceTrack. */
   track(e: SurfaceTrackEvent): void;
   /** SurfaceSource.point: the windows her annotations are on. */
   point(windowIds: readonly number[]): void;
   /** The user's screen targets as last read, taken into the placement space by `fromC3`. */
   keepClear(fromC3: (r: Rect) => Rect): KeepClearRect[];
-  /** The attention sampler's last sample is fullscreen. */
-  readonly frontFullscreen: boolean;
   /** The fullscreen rule hides her. */
   readonly fullscreenHidden: boolean;
   /** She was hidden or shown for a reason other than fullscreen. */
@@ -93,12 +73,10 @@ interface ShellWatchers {
   stop(): void;
 }
 
-/** The surfaces and give-way, idle until the helper says hello; null with `--no-attention`. */
 export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   if (o.argv.includes('--no-attention')) return null;
-  const clock = o.clock ?? { now: () => performance.now(), every };
-  const y = helperYFor(o.platform);
-  const seconds = () => clock.now() / 1000;
+  const y = helperYFor();
+  const seconds = () => performance.now() / 1000;
   const link = o.link;
   // The renderer link connection's: new at each hello.
   let controls = new ControlTargets();
@@ -120,7 +98,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     clockCancel = null;
   };
   const sharedEvery = (ms: number, fn: () => void): (() => void) => {
-    if (ms !== TICK_MS) return clock.every(ms, fn);
+    if (ms !== TICK_MS) return every(ms, fn);
     surfaceTicks.add(fn);
     syncClock();
     return () => {
@@ -144,14 +122,14 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     helper: o.helper, workspace: o.workspace, link: surfaceLink, cursor: readCursor, ownPids: o.ownPids,
     systemPaused: () => o.attention()?.systemPaused ?? false, helperY: y,
     pointerDown: () => mouse.buttonsDown, press: () => (mouse.buttonsDown ? pressAt : null),
-    ...(o.windowScene && { windowScene: o.windowScene }), now: clock.now, every: sharedEvery, log: o.linkLog,
+    ...(o.windowScene && { windowScene: o.windowScene }), now: () => performance.now(), every: sharedEvery, log: o.linkLog,
   });
   let rects: KeepClearRect[] = [];
   const giveWay = new GiveWay({
     helper: o.helper, workspace: o.workspace, ownPids: o.ownPids, reflex: () => o.attention()?.reflex ?? null,
     keepClear: (next) => { rects = next; },
     // A fullscreen app is given way to, not hidden from.
-    hideOnScreenCapture: () => !rendererExcludesCapture(o.platform) && o.saved()?.hide_on_screen_capture !== false,
+    hideOnScreenCapture: () => !rendererExcludesCapture() && o.saved()?.hide_on_screen_capture !== false,
     avatarHidden: o.avatarHidden, systemPaused: () => o.attention()?.systemPaused ?? false,
     setHidden: (hidden, reason) => {
       o.setHidden(hidden, reason);
@@ -264,11 +242,11 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     const paused = isPaused();
     if (!paused) {
       pausedFlushed = false;
-      clockCancel ??= clock.every(TICK_MS, runSharedTick);
+      clockCancel ??= every(TICK_MS, runSharedTick);
       return;
     }
     if (!pausedFlushed) runSharedTick();
-    if (pressed) clockCancel ??= clock.every(TICK_MS, runSharedTick);
+    if (pressed) clockCancel ??= every(TICK_MS, runSharedTick);
     else stopClock();
   }
   return {
@@ -297,7 +275,6 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     // The screen targets, then the controls, then the near click cells.
     keepClear: (fromC3) => [...rects, ...controls.rects.map((frame) => ({ kind: 'control' as const, frame })),
       ...cells.rects(seconds()).map((frame) => ({ kind: 'near_clicks' as const, frame }))].map((k) => ({ kind: k.kind, frame: fromC3(k.frame) })),
-    get frontFullscreen() { return o.attention()?.frontFullscreen ?? false; },
     get fullscreenHidden() { return giveWay.fullscreenHidden; },
     userSetHidden: () => {
       giveWay.userSetHidden();
@@ -328,17 +305,13 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   };
 }
 
-export interface RecorderOptions {
+interface RecorderOptions {
   argv: readonly string[];
   helper: WatcherOptions['helper'];
-  /** Shared `ax.watch` mux. */
   axWatch: AxWatchMux;
-  /** Shared `workspace.watch` broadcaster. */
   workspace: WorkspaceWatch;
-  /** Shared blacklist file. */
   blacklist: BlacklistFile;
   agentd: Pick<AgentdApi, 'request'>;
-  /** config.json as saved now; null when it is missing or not an object. */
   saved(): Record<string, unknown> | null;
   ownPids(): readonly number[];
   /** shellPlan of the plug-ins agentd runs with, read each time agentd starts. */
@@ -351,17 +324,13 @@ export interface RecorderOptions {
 }
 
 interface ShellRecorders {
-  /** The helper said hello (true) or went (false). */
   helper(running: boolean): void;
   event(name: string, data: Record<string, unknown>): void;
-  /** Each attention sample (AttentionSampler.onSample). */
   sampled(s: AttentionSample): void;
-  /** Each recorder runs while agentd runs with its subsystem in `plan`. */
   agentd(running: boolean): void;
   stop(): void;
 }
 
-/** The activity and timeline recorders, idle until agentd runs; null with `--no-attention`. */
 export function shellRecorders(o: RecorderOptions): ShellRecorders | null {
   if (o.argv.includes('--no-attention')) return null;
   const clock = o.clock ?? { every };
@@ -393,8 +362,7 @@ export function shellRecorders(o: RecorderOptions): ShellRecorders | null {
     workspace: o.workspace,
     post: postStatus('/context/events'),
     blacklist: () => o.blacklist.rules(),
-    // The default policy without saved settings.
-    policy: (): ActivityPolicy => {
+      policy: (): ActivityPolicy => {
       const s = o.saved();
       if (s === null) return DEFAULT_POLICY;
       return { allowTypedText: s.share_typed_text === true, senseCounts: s.sense_input_counts !== false, redact: s.redact_sensitive !== false };

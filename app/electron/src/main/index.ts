@@ -816,7 +816,7 @@ function settingsKeysChanged(keys: string[]): void {
   if (keys.includes('plugins.dance') && !danceOn({ config: { path: configPath } })) mmdSync?.sync.cancel();
 }
 const sharedBlacklist = config && (!process.argv.includes('--no-attention') || process.argv.includes('--control'))
-  ? new BlacklistFile(join(config.agentdStateDir, 'blacklist.json'), (e) => recordError(config?.supportDir ?? supportDir, e)).watch()
+  ? new BlacklistFile(join(config.agentdStateDir, 'blacklist.json'), (e) => recordError(config?.supportDir ?? supportDir, e))
   : null;
 let axWatch: AxWatchMux | null = null;
 let workspaceWatch: WorkspaceWatch | null = null;
@@ -970,12 +970,11 @@ const sceneSession = randomUUID();
 /** The surfaces and giving way over the helper (src/main/attention/watchers.ts), whatever the plug-ins; none with
  *  `--no-attention`. */
 const watchers = config && hostLink && helper && workspaceWatch ? shellWatchers({
-  argv: process.argv, platform: shellPlatform(), helper, workspace: workspaceWatch, link: hostLink, saved: () => readSaved(configPath),
+  argv: process.argv, helper, workspace: workspaceWatch, link: hostLink, saved: () => readSaved(configPath),
   cursor: () => c3Cursor(cursorSpace ??= c3Space(screen), screen.getCursorScreenPoint()),
   unitAt: (p) => unitAt((cursorSpace ??= c3Space(screen)).pointFromC3(p)),
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
   attention: () => attention,
-  keyIdle: readKeyIdle,
   // Not posted before agentd runs: the scene heartbeat sends the latest one then.
   windowScene: async (seq, scene) => sceneClient && agentdState.kind === 'running'
     ? agentdPost(sceneClient)('/behavior/window_scene', { session: sceneSession, seq, scene }) : { status: 0, body: null },
@@ -1852,7 +1851,7 @@ function startDesktop(): void {
       granted: async () => (await helperStatus({ helper, log }))?.notifications === 'granted' }),
     sample: () => placer?.anchorSample() ?? { now: performance.now() / 1000, body: null, bodyAt: null, visual: null, placement: null, dragging: false },
     avatarHidden: () => hostLink?.hidden ?? false,
-    frontFullscreen: () => watchers?.frontFullscreen ?? false,
+    frontFullscreen: () => attention?.frontFullscreen ?? false,
     covers: () => (hostLink?.coveredBy ?? []).map((b) => space.rectFromC3(b)),
     reserved: () => collaborationAreas(space).map(area => area.frame),
     bust: () => {
@@ -2028,7 +2027,6 @@ app.on('will-quit', (e) => {
   grantGuide?.stop();
   titleOverlay?.stop();
   placer?.stop();
-  sharedBlacklist?.stop();
   watchers?.stop();
   recorders?.stop();
   context?.stop();
