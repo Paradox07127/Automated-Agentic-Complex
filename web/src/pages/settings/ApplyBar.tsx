@@ -113,7 +113,7 @@ export function ApplyBar({ group = null, features = false }: { group?: GroupId |
   if (features && !waits && !agentdOff) return null;
   if (features)
     return (
-      // Dark in both themes, as the shell's bottom bar it stands in for.
+      // FootBar is dark in both themes, so what lies on it is drawn for a dark ground.
       <div className={styles.dark} data-theme="dark">
         <FootBar label={t('applyBar.regionPage')} hint={<SRowFoot />} actions={bar} />
       </div>
