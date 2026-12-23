@@ -722,15 +722,8 @@ std::vector<INPUT> key_records(const std::string& key, const std::vector<std::st
 // Each UTF-16 unit on its own, typed whatever the keyboard layout.
 std::vector<std::vector<INPUT>> text_units(const std::wstring& text) {
     std::vector<std::vector<INPUT>> units;
-    WORD enter = static_cast<WORD>(MapVirtualKeyW(VK_RETURN, MAPVK_VK_TO_VSC));
-    for (size_t k = 0; k < text.size(); ++k) {
-        WORD unit = static_cast<WORD>(text[k]);
-        if (unit == L'\r' || unit == L'\n') {
-            if (unit == L'\r' && k + 1 < text.size() && text[k + 1] == L'\n') ++k;
-            units.push_back({key_input(VK_RETURN, enter, 0), key_input(VK_RETURN, enter, KEYEVENTF_KEYUP)});
-        } else {
-            units.push_back({key_input(0, unit, KEYEVENTF_UNICODE), key_input(0, unit, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)});
-        }
+    for (wchar_t unit : text) {
+        units.push_back({key_input(0, unit, KEYEVENTF_UNICODE), key_input(0, unit, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)});
     }
     return units;
 }
