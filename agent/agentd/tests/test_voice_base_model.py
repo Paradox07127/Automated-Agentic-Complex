@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import sys
 import tarfile
 import tempfile
@@ -363,6 +364,26 @@ class BaseModelTest(unittest.TestCase):
         until(self, lambda: not old.exists())
         self.assert_files(model)
         self.assertTrue((own / "note.txt").exists())
+
+    def test_an_earlier_version_with_a_file_in_use_goes_at_the_next_start_and_reads_as_absent_until_then(self):
+        model = self.model()
+        model.start()
+        self.assertEqual(self.finish(model).name, "ready")
+        old = model.root.parent / "v0"
+        shutil.copytree(model.root, old)
+        name, unlink = model.manifest.files[-1].name.rsplit("/", 1)[-1], os.unlink
+
+        def in_use(path, **options):
+            if os.path.basename(path) == name:
+                raise PermissionError(13, "in use", str(path))
+            unlink(path, **options)
+        with mock.patch("os.unlink", in_use):
+            model.resume()
+        self.assertTrue((old / model.manifest.files[-1].name).exists())
+        self.assertEqual(base_model.BaseModel(old, model.manifest).state().name, "absent")
+        self.model().resume()
+        self.assertFalse(old.exists())
+        self.assert_files(model)
 
     def test_a_download_whose_neighbours_are_other_things_leaves_them(self):
         """The components install side by side in one folder, each through a BaseModel."""

@@ -141,6 +141,15 @@ def _remove_tree(path):
         shutil.rmtree(path)
 
 
+def _remove_version(root):
+    """_remove_tree of a version's folder, its marker last: with a file left it reads as absent and is found again."""
+    if _real_dir(root):
+        atomic_write_json(root / MARKER, {"files": []})
+        for path in [path for path in root.iterdir() if path.name != MARKER]:
+            _remove_tree(path)
+    _remove_tree(root)
+
+
 def _candidates(folder, files):
     """{f: [path, ...]} of the regular files under folder, at most IMPORT_DEPTH directory levels down and reached
     through no link, whose basename and size are f's."""
@@ -216,11 +225,12 @@ class BaseModel:
         """Removes RETIRED's files and the versions earlier manifests left beside root, once every file in use is there."""
         if not self._drops_old or self.state().name != "ready":
             return
-        versions = [marker.parent for marker in self.root.parent.glob(f"*/{MARKER}")
-                    if not os.path.samefile(marker.parent, self.root)]
-        for path in self.retired() + versions:
+        for path in self.retired() + [marker.parent for marker in self.root.parent.glob(f"*/{MARKER}")]:
             try:
-                _remove_tree(path)
+                if path.parent != self.root.parent:
+                    _remove_tree(path)
+                elif not os.path.samefile(path, self.root):
+                    _remove_version(path)
             except OSError as error:
                 LOG.warning("%s stays: %s", path, error)
 
