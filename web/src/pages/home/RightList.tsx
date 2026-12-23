@@ -177,7 +177,12 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
   const scrollRef = useRef(scroll);
   scrollRef.current = scroll;
 
-  const buttons = () => [...(root.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
+  const buttons = () => [...(root.current?.querySelectorAll<HTMLButtonElement>('[data-stub="WatchKey"] button') ?? [])];
+  // The first row under the window comes up to its top, as a key taking focus there would.
+  const more = () => {
+    const first = placedRef.current.find((p) => p.y > IN[1]);
+    if (first) scroll.reveal(scroll.pos + (first.y - KEY.h / 2 - IN[0]) - PEEK);
+  };
   const onFocus = useCallback((e: FocusEvent) => {
     const i = buttons().indexOf(e.target as HTMLButtonElement);
     if (i < 0) return;
@@ -246,9 +251,9 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
       <Line box={LIST_LINES[0]} dot={dotAbove} which="up" />
       <Line box={LIST_LINES[1]} dot={dotBelow} which="down" />
       {below > 0 && (
-        <span className={styles.more} style={MORE_STYLE}>
+        <button type="button" className={styles.more} style={MORE_STYLE} onClick={more}>
           {t('right.more', { count: below })}
-        </span>
+        </button>
       )}
     </div>
   );

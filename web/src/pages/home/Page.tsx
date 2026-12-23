@@ -34,6 +34,7 @@ import { isExpired } from '../overview/pending';
 import { useOverview } from '../overview/useOverview';
 import { useOverviewActions } from '../overview/useOverviewActions';
 import { readState } from '../character/api';
+import { failed } from '../character/operatorScene';
 import { useLook } from '../character/useLook';
 import { readNote } from '../inbox/notes';
 import { dayText } from '../inbox/when';
@@ -41,7 +42,7 @@ import { isCandidate } from '../memory/model';
 import { useToast } from '../../shell/toast';
 import { BottomBar, Counters, LiveCharMeta } from './Cards';
 import { Disc } from './Disc';
-import { BANNER, CARD, CLOSE, COUNTERS, KEY_SHIFT, LEFT_KEYS, QUIT, STAGE, STATUS, TOP_ICONS } from './geometry';
+import { at, BANNER, CARD, CLOSE, COUNTERS, KEY_SHIFT, LEFT_KEYS, QUIT, STAGE, STATUS, TOP_ICONS, type Box } from './geometry';
 import { RightList, type ListKey } from './RightList';
 import { RIGHT, rightBlock, type ActId } from './rightKeys';
 import { Contours, Floor } from './Terrain';
@@ -57,6 +58,10 @@ const LEFT: readonly string[] = ['character', 'chat', 'memory', 'tasks'];
 const LEFT_G = ['charInfo', 'activity', 'gacha', 'purchase'] as const;
 /** The game's icon each page's key wears where the app has the game's sprites. */
 const GLYPH = { character: 'charinfo', chat: 'sns', memory: 'wiki', tasks: 'mission' } as const;
+
+/** 显示 on her card while she is hidden: its bottom right corner, over the chevron and clear of the line saying what she
+ *  does; a longer word grows leftward. */
+const SHOW: Box = { left: CARD.left + CARD.width - 6 - 64, top: CARD.top + CARD.height - 6 - 24, width: 64, height: 24 };
 
 /** Viewing distance for the watch's tilt, in stage px. */
 const PERSPECTIVE = 1000;
@@ -92,7 +97,7 @@ function connOf(connection: AgentdConnection | undefined, isError: boolean): Con
 }
 
 export function HomePage() {
-  const { t } = useTranslation(['home', 'common']);
+  const { t } = useTranslation(['home', 'common', 'character']);
   const { state, demo, still } = useDemo();
   const go = useGo();
   const plugins = usePlugins();
@@ -332,6 +337,16 @@ export function HomePage() {
             {character && (
               <div className={styles.layer} style={z(43)}>
               {card}
+              </div>
+            )}
+            {character && hidden && (
+              // Over the card's face, which a hover lifts 12 px.
+              <div className={styles.layer} style={z(56)}>
+                <span className={styles.show} style={at(SHOW)}>
+                  <Btn variant="primary" size="xs" label={t('character:name.show')} onClick={() => void getBridge().avatar.setVisible(true).catch(failed(t('character:name.show'), toast))}>
+                    {t('page.show')}
+                  </Btn>
+                </span>
               </div>
             )}
             <div className={styles.layer} style={z(12)}>

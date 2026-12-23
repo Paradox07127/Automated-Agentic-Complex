@@ -61,6 +61,19 @@ describe('home right list', () => {
     expect(query().get('tab')).toBe('sched');
   });
 
+  it('scrolls the keys under the window into view from 另有 N 项, a button', async () => {
+    const list = await mount();
+    const out = () => [...list.querySelectorAll<HTMLElement>('[data-stub="WatchKey"]')].filter((s) => s.hasAttribute('data-out')).map((s) => s.querySelector('button')!.getAttribute('aria-label'));
+    const below = out();
+    expect(below.length).toBeGreaterThan(0);
+    const first = key(list, '定时');
+    const rest = top(first);
+    fireEvent.click(within(list).getByRole('button', { name: `另有 ${below.length} 项` }));
+    expect(top(first)).toBeLessThan(rest);
+    expect(out()).not.toContain(below[0]);
+    expect(window.location.hash).toBe('');
+  });
+
   it('shows no 待确认 dot from a cached read once AI 对话 is off', async () => {
     const client = createQueryClient();
     client.setQueryData(FACTS_KEY, await readMemory(Date.now()));

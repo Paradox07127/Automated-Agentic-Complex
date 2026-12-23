@@ -71,6 +71,18 @@
   display: contents;
 }
 
+/* 显示 on her card's right end: the key alone takes the pointer, a longer word grows leftward. */
+.show {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.show > * {
+  pointer-events: auto;
+}
+
 /* The map's place: a disc cut round with a feathered edge (minimap radius 0.6, eclosion 0.65). */
 .map {
   position: absolute;

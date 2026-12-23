@@ -4477,6 +4477,7 @@ export interface Resources {
       "currentApp": "当前应用：{{app}}",
       "mood": "心情{{mood}}",
       "openChat": "打开对话",
+      "show": "显示",
       "quit": {
         "confirm": "退出",
         "body": "退出后，后台服务与桌面角色将一并停止运行。",
@@ -4513,6 +4514,10 @@ export interface Resources {
       "observe": {
         "watching": "在看",
         "pausedUntil": "暂停到 {{time}}"
+      },
+      "kernel": {
+        "label": "AI 引擎",
+        "signIn": "未登录"
       }
     },
     "right": {

@@ -38,14 +38,23 @@
   transition: none;
 }
 
-/* 另有 N 项 under the bottom line. */
+/* 另有 N 项 under the bottom line: a press scrolls those keys in. */
 .more {
   position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--ef-g-watch-ink);
   font: var(--ef-fw-medium) var(--ef-fs-caption) / 1 var(--ef-font-sans);
   text-align: center;
   white-space: nowrap;
-  pointer-events: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.more:focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline-offset: 2px;
 }
 
 /* Takes the wheel and the drag between the keys. */

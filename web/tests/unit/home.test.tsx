@@ -8,6 +8,7 @@ import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { rereadOnCharacterSwitch } from '../../src/data/characterSwitch';
 import { createQueryClient } from '../../src/data/queryClient';
 import { RELEASE_MAIL_KEY } from '../../src/data/releaseMail';
+import { runtimeKey } from '../../src/data/runtime';
 import { BUILTIN_NOTICES } from '../../src/features/codex/data';
 import { OPEN_HELP } from '../../src/features/help';
 import { APPROVALS, pick } from '../../src/mock/fixtures';
@@ -432,6 +433,59 @@ describe('home status row', () => {
     } finally {
       await getBridge().avatar.setVisible(true);
     }
+  });
+
+  it('gives her card a 显示角色 key while she is hidden, which shows her as her page does, and none while she is shown', async () => {
+    const avatar = getBridge().avatar;
+    await avatar.setVisible(false);
+    const show = vi.spyOn(avatar, 'setVisible');
+    try {
+      await mountRead();
+      fireEvent.click(screen.getByRole('button', { name: '显示角色' }));
+      expect(show).toHaveBeenCalledWith(true);
+    } finally {
+      await avatar.setVisible(true);
+    }
+    cleanup();
+    await mountRead();
+    expect(screen.queryByRole('button', { name: '显示角色' })).toBeNull();
+  });
+
+  it('puts the AI engine first, with why chat cannot run and a way to 设置 › AI 引擎, only while the chat route is not ready', async () => {
+    const bridge = getBridge();
+    const real = bridge.agentd.request.bind(bridge.agentd);
+    let chat: { ready: boolean; error: string | null } = { ready: false, error: 'native_login_required' };
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) => {
+      const r = (await real(method, path, body)) as { status: number; body: { routes?: Record<string, object> } };
+      if (path.split('?')[0] === '/character/runtime' && r.body.routes) r.body = { ...r.body, routes: { ...r.body.routes, chat: { ...r.body.routes.chat, ...chat } } };
+      return r as never;
+    });
+    const row = () => screen.getByRole('group', { name: '组件状态' });
+    await mountRead();
+    const cell = within(row()).getAllByRole('button')[0]!;
+    expect(cell.textContent).toBe('AI 引擎未登录');
+    expect(cell.hasAttribute('data-failed')).toBe(true);
+    fireEvent.click(cell);
+    expect(window.location.hash).toMatch(/^#\/settings\?/);
+    expect(new URLSearchParams(window.location.hash.split('?')[1]).get('group')).toBe('kernel');
+    cleanup();
+    chat = { ready: true, error: null };
+    await mountRead();
+    expect(row().textContent).not.toContain('AI 引擎');
+    cleanup();
+    // With chat off, another page's read of the shared entry still says plugin_off.
+    chat = { ready: false, error: 'plugin_off' };
+    setPlugins({ 'plugins.light_ai': false, 'plugins.harness_bridge': false });
+    const client = createQueryClient();
+    client.setQueryData(runtimeKey(), (await bridge.agentd.request('GET', '/character/runtime')).body);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    try {
+      mount('', true, client);
+      await act(() => vi.advanceTimersByTimeAsync(100));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(row().textContent).not.toContain('AI 引擎');
   });
 });
 

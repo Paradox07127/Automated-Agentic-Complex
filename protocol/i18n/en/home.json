@@ -15,6 +15,7 @@
     "currentApp": "App: {{app}}",
     "mood": "Mood: {{mood}}",
     "openChat": "Open Chat",
+    "show": "Show",
     "quit": {
       "confirm": "Quit",
       "body": "Quitting will stop both the Background Service and the desktop Operator.",
@@ -52,6 +53,10 @@
     "observe": {
       "watching": "Watching",
       "pausedUntil": "Paused Until {{time}}"
+    },
+    "kernel": {
+      "label": "AI Engine",
+      "signIn": "Not Signed In"
     }
   },
   "right": {

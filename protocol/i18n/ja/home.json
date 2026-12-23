@@ -12,6 +12,7 @@
     "currentApp": "アプリ：{{app}}",
     "mood": "気分：{{mood}}",
     "openChat": "会話を開く",
+    "show": "表示",
     "quit": {
       "confirm": "終了",
       "body": "終了すると、バックグラウンドサービスとデスクトップのオペレーターも停止します。",
@@ -48,6 +49,10 @@
     "observe": {
       "watching": "見ている",
       "pausedUntil": "{{time}} まで一時停止"
+    },
+    "kernel": {
+      "label": "AIエンジン",
+      "signIn": "未ログイン"
     }
   },
   "right": {
