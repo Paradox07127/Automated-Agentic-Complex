@@ -87,7 +87,6 @@ class InstantHmrBackend:
         self._face_tracker = HeadRoiFaceTracker(self.face_task_path)
         self._fah_model = None
         self._face_pool = ThreadPoolExecutor(1, 'mocap-face')
-        self._streams = {}
 
     @property
     def weights_ready(self):
@@ -428,32 +427,18 @@ class InstantHmrBackend:
         return pack_sequence('mhr70', joints3d, np.column_stack([cl, cl, cr, cr]).astype(np.float32), fps, hands=stack_hands(hand_frames) if use_hands else None,
                              face_frames=face_frames if include_face else None)
 
-    def _get_stream(self, stream_id, now_mono):
-        streams = self._streams
-        st = streams.get(stream_id)
-        if st is not None and (now_mono - st['last_mono']) > 10.0:
-            streams.pop(stream_id, None)
-            st = None
-        if st is None:
-            while len(streams) >= 4:
-                oldest = min(streams, key=lambda k: streams[k]['last_mono'])
-                streams.pop(oldest, None)
-            st = {
-                'last_mono': now_mono,
-                't_sim': 0.0,
-                'person': {},
-                'face': None,
-                'video': None,
-                'whole': None,
-                'change': None,
-                'doubt': None,  # where else a video was found at the last look
-            }
-            streams[stream_id] = st
-        st['last_mono'] = now_mono
-        return st
-
-    def reset_stream(self, stream_id):
-        self._streams.pop(stream_id, None)
+    @staticmethod
+    def new_stream():
+        """The tracking state of one live stream, for step_frame."""
+        return {
+            't_sim': 0.0,
+            'person': {},
+            'face': None,
+            'video': None,
+            'whole': None,
+            'change': None,
+            'doubt': None,  # where else a video was found at the last look
+        }
 
     def _look_for_video(self, st, bgr):
         """Takes a whole picture into st['video'], the box of the video in it, None until known."""
@@ -487,12 +472,11 @@ class InstantHmrBackend:
                         person.clear()
         st['whole'] = st['t_sim'], luma
 
-    def step_frame(self, bgr, *, stream_id='default', include_face, dt, region=WHOLE):
-        """`bgr` is the part `region` of the window's whole picture, and the answer's `region` the part to send next. Live frames get no FAH
+    def step_frame(self, st, bgr, *, include_face, dt, region=WHOLE):
+        """`st` is the stream's new_stream(), `bgr` is the part `region` of the window's whole picture, and the answer's `region` the part to send next. Live frames get no FAH
         hands, which would cost more than the body model."""
         self._ensure_loaded()
         t0 = time.perf_counter()
-        st = self._get_stream(stream_id, t0)
         st['t_sim'] += dt
         t, person = st['t_sim'], st['person']
         if tuple(region) == WHOLE:

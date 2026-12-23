@@ -63,9 +63,6 @@ class MockBackend:
     device = 'cpu'
     weights_ready = face_ready = hands_ready = True
 
-    def __init__(self):
-        self.steps = {}
-
     def analyze(self, video_path, *, include_hands, include_face, max_seconds):
         phases = np.linspace(0.0, 2.0 * math.pi, 30)
         hands = [np.repeat(hand[None], len(phases), axis=0) for hand in _hands()]
@@ -74,14 +71,15 @@ class MockBackend:
                              face_frames=[{'t': i / 30, 'detected': True, 'semantic': _face(p)} for i, p in enumerate(phases)]
                              if include_face else None)
 
-    def step_frame(self, picture, *, stream_id, include_face, dt, region):
-        step = self.steps[stream_id] = self.steps.get(stream_id, -1) + 1
+    @staticmethod
+    def new_stream():
+        return {'step': -1}
+
+    def step_frame(self, stream, picture, *, include_face, dt, region):
+        step = stream['step'] = stream['step'] + 1
         return {'ok': True, 'engine': 'mock', 'format': 'soma77', 'joints3d': _pose(0.25 * step).tolist(), 'foot_contacts': [1.0] * 4,
                 'face_semantic': _face(0.25 * step) if include_face else {}, 'detected_person': True, 'new_person': step == 0,
                 'region': [0.0, 0.0, 1.0, 1.0], 'detected_face': include_face, 'analyze_ms': 0.0}
-
-    def reset_stream(self, stream_id):
-        self.steps.pop(stream_id, None)
 
 
 if __name__ == '__main__':

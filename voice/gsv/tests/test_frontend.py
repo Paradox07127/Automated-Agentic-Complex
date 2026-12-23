@@ -1,19 +1,19 @@
-"""Stage the app's text service and run its offline speech checks; skipped without the frontend runtime."""
+"""Stage the app's text service and run its offline speech checks; skipped without the frontend runtime
+or its files in the voice base."""
 import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
 import stat
 import subprocess
 import sys
-import tarfile
 import tempfile
 import time
 import unittest
 import urllib.request
 
-REPO = Path(__file__).resolve().parents[3]
+from support import MANIFEST, REPO, base_dir, free_port
+
 sys.path.insert(0, str(REPO / 'voice' / 'gsv'))
 import stage_frontend  # noqa: E402
 
@@ -76,35 +76,6 @@ def frontend_site():
     return None
 
 
-def frontend_base():
-    """The base model directory with the sidecar's files of agentd's manifest, downloaded and unpacked when missing."""
-    if os.environ.get('GSV_BASE_DIR'):
-        return Path(os.environ['GSV_BASE_DIR']).resolve()
-    base = REPO / '.local' / 'cache' / 'gsv-base'
-    manifest = json.loads((REPO / 'agent' / 'agentd' / 'voice' / 'gsv_base_manifest.json').read_text(encoding='utf-8'))
-    for f in manifest['files']:
-        if not f['name'].startswith('frontend/'):
-            continue
-        dest = base / f['name']
-        if not dest.exists() or dest.stat().st_size != f['bytes']:
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            part = dest.with_name(dest.name + '.part')
-            with urllib.request.urlopen(f['url'], timeout=300) as r, open(part, 'wb') as out:
-                shutil.copyfileobj(r, out, 1 << 22)
-            if sha256_file(part) != f['sha256']:
-                raise AssertionError(f'{f["url"]}: sha256 differs from the manifest')
-            part.replace(dest)
-        if f.get('unpack') and not (base / f['unpack']).is_dir():
-            tmp = base / '.unpacking'
-            shutil.rmtree(tmp, ignore_errors=True)
-            with tarfile.open(dest) as tar:
-                tar.extractall(tmp, filter='data')
-            (top,) = tmp.iterdir()
-            top.replace(base / f['unpack'])
-            tmp.rmdir()
-    return base
-
-
 def sidecar_env(base, tmp, nltk_data):
     if os.name == 'nt':
         keep = ('SystemRoot', 'SYSTEMDRIVE', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PATHEXT', 'COMSPEC')
@@ -117,13 +88,6 @@ def sidecar_env(base, tmp, nltk_data):
     return {**env, 'GSV_G2PW_MODEL': str(front / 'g2pw'), 'GSV_BERT_DIR': str(front / 'bert_tokenizer'),
             'NLTK_DATA': str(nltk_data), 'GSV_FAST_LANGDETECT': str(front / 'fast_langdetect'),
             'OPEN_JTALK_DICT_DIR': str(front / 'open_jtalk_dic_utf_8-1.11')}
-
-
-def free_port():
-    import socket
-    with socket.socket() as s:
-        s.bind(('127.0.0.1', 0))
-        return s.getsockname()[1]
 
 
 class Sidecar:
@@ -194,7 +158,11 @@ class OfflineSidecarTest(unittest.TestCase):
         site = frontend_site()
         if site is None:
             raise unittest.SkipTest(f'no voice-site with {VOICE_LOCK}; set GSV_FRONTEND_SITE or prepare the runtime')
-        base = frontend_base()
+        base = base_dir()
+        missing = [name for f in MANIFEST['files'] if f['name'].startswith('frontend/')
+                   and not (base / (name := f.get('unpack', f['name']))).exists()]
+        if missing:
+            raise unittest.SkipTest(f'no {missing[0]} in {base}')
         tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
         tree = stage_frontend.stage(tmp / 'Agentic Complex 测试' / 'text-frontend')
         set_writable(tree, False)
