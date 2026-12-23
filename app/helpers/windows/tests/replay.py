@@ -88,7 +88,8 @@ and its window's and its secure_input (also with signals_only) false, true with 
 focus_clear true for the edit, false for the password edit; ax.focused with check_selection has selection_empty false
 and no caret_offset on the edit's selection, and with the caret put after the text before SELECTED selection_empty
 true and caret_offset that text's UTF-16 length; ax.watch answers the edit with its value and selection and sends a focus ax.notification when the
-focus moves to the password edit (no value, label or selection) and back; ax.window_tree holds the window and the
+focus moves to the password edit (no value, label or selection) and back; a watch moved to apps opened after it sends
+all kinds of the app it is on, none once stopped, and all again when started again; ax.window_tree holds the window and the
 edit, not the password edit, and is secure, gives no_change against its own version and one ~ line after the edit's text changes (WM_SETTEXT); with
 the test window's thread asleep ax.overlays leaves it out and answers at once, ax.focused answers ax_timeout at
 once and control.observe ax_timeout with no picture, and once it wakes ax.focused reads the edit again; while its focus cannot be
@@ -360,6 +361,53 @@ def report():
     os._exit(0)
 threading.Thread(target=report).start()
 user.MessageBoxW(None, 'C12 replay', 'C12 replay question', 4)
+'''
+# A window with two edits; prints its id and its pid and lives until its stdin closes. Each WM_APP gives the edit wparam
+# names the focus, with a new text, all of it selected, and the window a new title, opens another window in place of the
+# last one it opened, and lets the replay give the foreground away.
+EDITS_APP = '''
+import ctypes, os, sys, threading
+from ctypes import wintypes
+user = ctypes.WinDLL('user32')
+kernel = ctypes.WinDLL('kernel32')
+handle, number, word = ctypes.c_void_p, ctypes.c_ssize_t, ctypes.c_size_t
+PROC = ctypes.WINFUNCTYPE(number, handle, ctypes.c_uint, word, number)
+user.CreateWindowExW.restype = handle
+user.CreateWindowExW.argtypes = [ctypes.c_uint32, ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32] + [ctypes.c_int] * 4 \\
+    + [handle] * 4
+user.DefWindowProcW.restype = number
+user.DefWindowProcW.argtypes = user.SendMessageW.argtypes = [handle, ctypes.c_uint, word, number]
+user.SetFocus.argtypes = user.DestroyWindow.argtypes = [handle]
+user.SetWindowTextW.argtypes = [handle, ctypes.c_wchar_p]
+kernel.GetModuleHandleW.restype = handle
+class Class(ctypes.Structure):
+    _fields_ = [('style', ctypes.c_uint), ('proc', PROC), ('extra', ctypes.c_int * 2), ('instance', handle), ('icon', handle),
+                ('cursor', handle), ('brush', handle), ('menu', ctypes.c_wchar_p), ('name', ctypes.c_wchar_p)]
+edits, turns, opened = [], [0], [None]
+def proc(window, message, wparam, lparam):
+    if message == 0x8000:
+        turns[0] += 1
+        user.SetFocus(edits[wparam])
+        user.SetWindowTextW(edits[wparam], f'text {turns[0]}')
+        user.SendMessageW(edits[wparam], 0x00B1, 0, -1)
+        user.SetWindowTextW(window, f'C12 replay edits {turns[0]}')
+        if opened[0]:
+            user.DestroyWindow(opened[0])
+        opened[0] = user.CreateWindowExW(0x08000000, 'C12ReplayEdits', 'C12 replay opened', 0x10CF0000, 980, 440, 200, 100, None,
+                                         None, instance, None)
+        user.AllowSetForegroundWindow(-1)
+        return 0
+    return user.DefWindowProcW(window, message, wparam, lparam)
+instance, kept = kernel.GetModuleHandleW(None), PROC(proc)
+user.RegisterClassW(ctypes.byref(Class(proc=kept, instance=instance, brush=6, name='C12ReplayEdits')))
+window = user.CreateWindowExW(0, 'C12ReplayEdits', 'C12 replay edits', 0x10CF0000, 700, 440, 260, 160, None, None, instance, None)
+for k in range(2):
+    edits.append(user.CreateWindowExW(0, 'EDIT', 'text', 0x50810080, 8, 8 + 40 * k, 200, 24, window, None, instance, None))
+print(window, os.getpid(), flush=True)
+threading.Thread(target=lambda: (sys.stdin.read(), os._exit(0)), daemon=True).start()
+message = wintypes.MSG()
+while user.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
+    user.DispatchMessageW(ctypes.byref(message))
 '''
 # OTHER_APP that, in front, locks the foreground (LockSetForegroundWindow) until its stdin closes: no other process's
 # SetForegroundWindow takes it, and its thread answers no message to join.
@@ -2430,6 +2478,7 @@ def desktop(exe, checks, window, target):
     desktop_inner(exe, checks)
     desktop_observe_refusals(exe, checks, window)
     desktop_slow_apps(exe, checks, window)
+    desktop_watch_moves(exe, checks, window)
     desktop_document(exe, checks, window)
     desktop_observe_image(exe, checks, window)
     desktop_document_selection(exe, checks, window)
@@ -2640,6 +2689,55 @@ def desktop_slow_apps(exe, checks, window):
                       'app\'s is read again at once', f'answer {got!r:.300}')
         time.sleep(2.5)  # the test window's thread wakes
     finish(helper, checks, 'desktop slow apps session')
+
+
+def desktop_watch_moves(exe, checks, window):
+    """A watch moves between apps whose windows opened after the first watch: each sends its focus, value, selection,
+    title and window events and none of the app before it; stopped, nothing comes; started again, all of them do."""
+    helper = Helper(exe)
+    ids = iter(range(2, 1000))
+    kinds = ['focus', 'selection', 'title', 'value', 'window']
+
+    def ask(op, **params):
+        return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
+
+    def watch(pid):
+        return ask('ax.watch', pid=pid, notifications=kinds if pid else []).get('ok')
+
+    def sent(*apps):
+        """The (pid, kind) pairs of the events that the apps, each brought to the front and used, make in 4 s."""
+        first = max((e['seq'] for e in helper.events), default=0)
+        got = lambda: {(e['data'].get('pid'), e['data'].get('notification')) for e in helper.events
+                       if e['seq'] > first and e['event'] == 'ax.notification'}
+        for shown, _ in apps:
+            user.SetForegroundWindow(shown)
+            helper.wait_event(lambda e: False, 0.2)
+            for edit in (1, 0, 1):
+                user.PostMessageW(shown, 0x8000, edit, 0)
+                helper.wait_event(lambda e: False, 0.3)
+        helper.wait_event(lambda e: len(got()) >= len(kinds), 4 - 1.1 * len(apps))
+        return got()
+
+    user = user32()
+    helper.request(HELLO)
+    window.focus_first()
+    checks.expect(watch(os.getpid()) is True, 'desktop watch moves: the first watch starts', '')
+    with child_app(EDITS_APP) as one, child_app(EDITS_APP) as two:
+        for name, app, other in (('first', one, two), ('second', two, one)):
+            started = watch(app[1])
+            got = sent(other, app)
+            checks.expect(started is True and got == {(app[1], kind) for kind in kinds},
+                          f'desktop ax.watch moved to the {name} app opened after it sends all kinds, of that app only',
+                          f'started {started}, missing {sorted({(app[1], kind) for kind in kinds} - got)}, got {sorted(got)}')
+        stopped = watch(None)
+        got = sent(one, two)
+        checks.expect(stopped is True and not got, 'desktop ax.watch stopped sends nothing', f'got {sorted(got)}')
+        started = watch(one[1])
+        got = sent(two, one)
+        checks.expect(started is True and got == {(one[1], kind) for kind in kinds},
+                      'desktop ax.watch started again sends all kinds', f'started {started}, got {sorted(got)}')
+    window.focus_first()
+    finish(helper, checks, 'desktop watch moves session')
 
 
 def cancel_watch(helper, checks, ids, window, me):

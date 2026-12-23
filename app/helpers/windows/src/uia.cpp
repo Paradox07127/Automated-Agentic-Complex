@@ -690,10 +690,6 @@ struct Watch {
     std::mutex source_lock;            // queued and source, between a notification and its read
     json::Value source[kKinds];        // the element key of the latest notification of that kind
     HWND front = nullptr;              // with window: the last window of pid that came to the front; under g_front_lock
-    // UIA thread only; remove_handlers drops the listener, which holds the Watch.
-    ComPtr<IUIAutomationElement> root;
-    ComPtr<IUnknown> listener;
-    bool properties = false;
 };
 
 // The app's focused element; no doc on Windows.
@@ -743,12 +739,13 @@ void post_notification(std::shared_ptr<Watch> watch, int kind) {
 
 std::mutex g_front_lock;
 std::vector<std::weak_ptr<Watch>> g_window_watches;  // the watches with window, stopped ones until they go
+std::mutex g_listening_lock;
+std::vector<std::shared_ptr<Watch>> g_listening;  // the subscriptions the shared handlers serve
 
 class Listener : public IUIAutomationFocusChangedEventHandler,
                  public IUIAutomationEventHandler,
                  public IUIAutomationPropertyChangedEventHandler {
 public:
-    explicit Listener(std::shared_ptr<Watch> watch) : watch_(std::move(watch)) {}
     virtual ~Listener() = default;
 
     ULONG STDMETHODCALLTYPE AddRef() override { return ++refs_; }
@@ -793,72 +790,99 @@ public:
 
 private:
     // On a UIA event thread: reads only the sender's cache and key and queues the rest for the UIA thread, one read
-    // per kind.
+    // per kind and subscription.
     void notify(IUIAutomationElement* sender, int kind) {
         int pid = 0;
-        if (!watch_->live || !watch_->kinds[kind] || !sender || FAILED(sender->get_CachedProcessId(&pid)) ||
-            static_cast<DWORD>(pid) != watch_->pid) {
-            return;
-        }
-        json::Value source = element_key(sender);
+        if (!sender || FAILED(sender->get_CachedProcessId(&pid))) return;
+        std::vector<std::shared_ptr<Watch>> due;
         {
-            std::lock_guard<std::mutex> hold(watch_->source_lock);
-            watch_->source[kind] = std::move(source);
-            if (watch_->queued[kind].exchange(true)) return;
+            std::lock_guard<std::mutex> hold(g_listening_lock);
+            for (const std::shared_ptr<Watch>& watch : g_listening) {
+                if (watch->live && watch->kinds[kind] && watch->pid == static_cast<DWORD>(pid)) due.push_back(watch);
+            }
         }
-        post_notification(watch_, kind);
+        if (due.empty()) return;
+        json::Value source = element_key(sender);
+        for (const std::shared_ptr<Watch>& watch : due) {
+            {
+                std::lock_guard<std::mutex> hold(watch->source_lock);
+                watch->source[kind] = source;
+                if (watch->queued[kind].exchange(true)) continue;
+            }
+            post_notification(watch, kind);
+        }
     }
 
     std::atomic<ULONG> refs_{1};
-    std::shared_ptr<Watch> watch_;
 };
 
-void remove_handlers(IUIAutomation* automation, Watch& watch) {
-    ComPtr<IUIAutomationFocusChangedEventHandler> focus;
-    ComPtr<IUIAutomationEventHandler> events;
-    ComPtr<IUIAutomationPropertyChangedEventHandler> properties;
-    if (!watch.listener || FAILED(watch.listener.As(&focus)) || FAILED(watch.listener.As(&events)) ||
-        FAILED(watch.listener.As(&properties))) {
-        return;
-    }
-    if (watch.kinds[kFocus]) automation->RemoveFocusChangedEventHandler(focus.Get());
-    if (watch.kinds[kWindow]) {
-        automation->RemoveAutomationEventHandler(UIA_Window_WindowOpenedEventId, watch.root.Get(), events.Get());
-    }
-    if (watch.kinds[kSelection]) {
-        automation->RemoveAutomationEventHandler(UIA_Text_TextSelectionChangedEventId, watch.root.Get(), events.Get());
-    }
-    if (watch.properties) automation->RemovePropertyChangedEventHandler(watch.root.Get(), properties.Get());
-    watch.listener.Reset();
-    watch.root.Reset();
-}
+// UIA thread only: one set of handlers for all subscriptions.
+ComPtr<IUIAutomationFocusChangedEventHandler> g_listener;
+ComPtr<IUIAutomationElement> g_root;
+bool g_registered[kKinds] = {};
 
-// Focus changes anywhere and the other kinds under the desktop; each handler keeps only pid's.
-bool add_handlers(IUIAutomation* automation, const std::shared_ptr<Watch>& watch) {
+// Focus changes anywhere and the other kinds under the desktop, each registered the first time a subscription asks
+// for it; the listener keeps only the subscribed pids'.
+bool add_handlers(IUIAutomation* automation, const Watch& watch) {
     IUIAutomationCacheRequest* cache = cache_request(automation);
-    if (!cache || FAILED(automation->GetRootElement(&watch->root)) || !watch->root) return false;
-    Listener* listener = new Listener(watch);
-    watch->listener.Attach(static_cast<IUIAutomationFocusChangedEventHandler*>(listener));
-    bool ok = !watch->kinds[kFocus] || SUCCEEDED(automation->AddFocusChangedEventHandler(cache, listener));
-    for (auto event : {std::make_pair(kWindow, UIA_Window_WindowOpenedEventId),
-                       std::make_pair(kSelection, UIA_Text_TextSelectionChangedEventId)}) {
-        if (ok && watch->kinds[event.first]) {
-            ok = SUCCEEDED(automation->AddAutomationEventHandler(event.second, watch->root.Get(), TreeScope_Subtree,
-                                                                 cache, listener));
+    if (!cache || (!g_root && (FAILED(automation->GetRootElement(&g_root)) || !g_root))) return false;
+    if (!g_listener) g_listener.Attach(new Listener());
+    auto* listener = static_cast<Listener*>(g_listener.Get());
+    for (int kind = 0; kind < kKinds; ++kind) {
+        if (!watch.kinds[kind] || g_registered[kind]) continue;
+        HRESULT hr = E_FAIL;
+        if (kind == kFocus) {
+            hr = automation->AddFocusChangedEventHandler(cache, listener);
+        } else if (kind == kWindow || kind == kSelection) {
+            hr = automation->AddAutomationEventHandler(
+                kind == kWindow ? UIA_Window_WindowOpenedEventId : UIA_Text_TextSelectionChangedEventId, g_root.Get(),
+                TreeScope_Subtree, cache, listener);
+        } else {
+            PROPERTYID id = kind == kValue ? UIA_ValueValuePropertyId : UIA_NamePropertyId;
+            hr = automation->AddPropertyChangedEventHandlerNativeArray(g_root.Get(), TreeScope_Subtree, cache, listener,
+                                                                        &id, 1);
         }
+        if (FAILED(hr)) return false;
+        g_registered[kind] = true;
     }
-    std::vector<PROPERTYID> ids;
-    if (watch->kinds[kValue]) ids.push_back(UIA_ValueValuePropertyId);
-    if (watch->kinds[kTitle]) ids.push_back(UIA_NamePropertyId);
-    if (ok && !ids.empty()) {
-        ok = SUCCEEDED(automation->AddPropertyChangedEventHandlerNativeArray(
-            watch->root.Get(), TreeScope_Subtree, cache, listener, ids.data(), static_cast<int>(ids.size())));
-        watch->properties = ok;
-    }
-    return ok;
+    return true;
 }
 
-// The handlers of a new subscription, registered; null when UIA refused them.
+// With no subscription left, apps no longer raise the other kinds' events for this process. The focus handler stays for
+// the process's life: removing one empties its record while UI Automation's own thread may be handing a focus change to
+// it, and that thread then writes through the null record (uiautomationcore.dll, ClientEventManager::NotifyFocusHandlers).
+void drop_idle_handlers(IUIAutomation* automation) {
+    {
+        std::lock_guard<std::mutex> hold(g_listening_lock);
+        if (!g_listening.empty()) return;
+    }
+    auto* listener = static_cast<Listener*>(g_listener.Get());
+    if (g_registered[kWindow]) {
+        automation->RemoveAutomationEventHandler(UIA_Window_WindowOpenedEventId, g_root.Get(), listener);
+    }
+    if (g_registered[kSelection]) {
+        automation->RemoveAutomationEventHandler(UIA_Text_TextSelectionChangedEventId, g_root.Get(), listener);
+    }
+    // Both properties' registrations.
+    if (g_registered[kTitle] || g_registered[kValue]) {
+        automation->RemovePropertyChangedEventHandler(g_root.Get(), listener);
+    }
+    for (int kind = 0; kind < kKinds; ++kind) g_registered[kind] = g_registered[kind] && kind == kFocus;
+}
+
+// No event of it is sent once this returns.
+void unsubscribe(const std::shared_ptr<Watch>& watch) {
+    watch->live = false;
+    post([watch](IUIAutomation* automation) {
+        {
+            std::lock_guard<std::mutex> hold(g_listening_lock);
+            g_listening.erase(std::remove(g_listening.begin(), g_listening.end(), watch), g_listening.end());
+        }
+        drop_idle_handlers(automation);
+    });
+}
+
+// The handlers a new subscription needs, registered; null when UIA refused them.
 std::shared_ptr<Watch> subscribe(DWORD pid, const json::Value& notifications, bool read_selected_text, bool read_value,
                                  std::string id) {
     auto made = std::make_shared<Watch>();
@@ -871,17 +895,16 @@ std::shared_ptr<Watch> subscribe(DWORD pid, const json::Value& notifications, bo
         for (int k = 0; k < kKinds; ++k) made->kinds[k] = made->kinds[k] || name.s == kKindNames[k];
     }
     auto ok = std::make_shared<bool>(false);
-    bool finished = call(kWatchMs, 0, [made, ok](IUIAutomation* automation) { *ok = add_handlers(automation, made); });
+    bool finished = call(kWatchMs, 0, [made, ok](IUIAutomation* automation) {
+        *ok = add_handlers(automation, *made);
+        if (!*ok) return;
+        std::lock_guard<std::mutex> hold(g_listening_lock);
+        g_listening.push_back(made);
+    });
     if (finished && *ok) return made;
     // Queued after the registration, which may still run.
-    post([made](IUIAutomation* automation) { remove_handlers(automation, *made); });
+    unsubscribe(made);
     return nullptr;
-}
-
-// No event of it is sent once this returns.
-void unsubscribe(const std::shared_ptr<Watch>& watch) {
-    watch->live = false;
-    post([watch](IUIAutomation* automation) { remove_handlers(automation, *watch); });
 }
 
 std::mutex g_watch_lock;  // held through a whole ax.watch
