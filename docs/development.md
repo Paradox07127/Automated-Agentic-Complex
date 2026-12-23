@@ -182,4 +182,8 @@ python -I app\helpers\windows\tests\replay.py
 
 `--only a,b` 运行指定套件及前置步骤。JSON 回执标明本次是否局部运行及复用了哪些结果。用 `--no-cache` 强制实跑。移动目录或修改链接后运行 `python3 -I tools/qa/check_paths.py`。`python3 -I tools/qa/line_budget.py` 列出各部分的行数和比上个版本的增减，不影响通过条件。
 
-主线执行器有完整回执时，`python3 -I tools/qa/gate_daemon.py status` 从最近 20 份提交档回执中找出当前通过的版本、上一个和最早的其他通过版本。只比较两边都有用例数的套件，单列统计范围变化，排除原生断言数。耗时列出当前实跑最慢的三项，可能包括构建。用 `status --json` 的 `test_review` 查看各套件的净增减。等待共享构建目录的时间单列为 `build_wait_s`。提示不影响通过条件。遇到持续增长，优先合并重复启动应用的场景，删除已失效的预期。
+只改文字（`suites.json` 的 `text` 列出的路径、README，以及键没有增减的 `protocol/i18n/` 文案）时，只跑 `repo-scan` 和 `text` 两个小套件。文案增删了键，按普通改动选套件。
+
+改动用 `python3 -I tools/qa/land.py` 合入 `main`：它把候选叠在 `main` 上跑开发档，失败的套件重跑一次，通过就快进。合入检查的 PASS 就是结论，不再验第二遍，`refs/endfield/green` 随 `main` 前移。
+
+主线执行器（`python3 -I tools/qa/gate_daemon.py ensure` 启动，`status` 查看）每晚做一次完整检查：不用缓存跑提交档，失败就重跑一次。还是红就发通知，`status` 列出红的套件，`refs/endfield/green` 撤下，直到下一次合入或通过。之后在电脑空闲时跑需要屏幕和显卡的 Mac 档，有鼠标键盘操作就停下。这些套件只判断画面的内容、数量和先后，耗时打印出来，不影响结果。

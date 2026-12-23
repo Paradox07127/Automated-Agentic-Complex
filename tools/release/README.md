@@ -12,7 +12,7 @@ codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Com
 - `build_app.sh` 是唯一的 macOS 发行入口，读公开 profile `app/packaging/release.json`，最后一行 JSON 给出 app 和 DMG 的路径。`sign_bundle.sh` 先签好 app 里的每个二进制，再由 Velopack 的 `vpk pack`（通道 `osx-arm64-stable`，`--channel beta` 时为 `osx-arm64-beta`；不出 .pkg）把 `Agentic Complex.app` 打进 `releases/`：完整 `.nupkg`、`AgenticComplex-osx-arm64-stable-Portable.zip` 和更新 feed。vpk 往 app 里加 `UpdateMac` 和 `sq.version`，所以外层由 vpk 用 Developer ID 签名、公证并装订。输出目录里的 `Agentic Complex.app` 是从这个 Portable.zip 解出来的；首次安装用的 `Agentic Complex.dmg` 也由它做成，DMG 自己再签名、公证、装订。输出目录的 `components/` 里是不随 app 带的组件。此外只有 JSON 构建回执。`tools/release/publish_github.py` 用 `vpk upload github` 把两个平台的 `releases/` 发到同一个 tag `v<版本>` 的 release（stable 通道是正式 release，beta 通道是预发布；app 按设置「关于 › 更新渠道」检查：稳定版只看正式 release，开发版也看预发布，没选过时跟随打包时的通道），再上传 DMG。每次运行还上传各 `releases/` 旁边 `components/` 里的组件压缩包，并把它们的条目并进这个 release 的组件索引 `components-index.json`，打包版从最新 release 读它。动捕组件不由发行打包产出，每个 release 都要用 `--component <条目>` 另加，否则索引里没有它。
 - 组件、安装和缺组件时的表现见 [components.md](../../docs/components.md)。
 - **Windows（开发中）**：`tools/release/package_windows.py` 在 Windows 上生成 `Agentic Complex\` 目录并用 `vpk pack` 出安装包与便携 zip，细节见[发行组件 · Windows 便携版](#windows-便携版)。
-- 执行器把源码指纹与门禁结果写入 `.local/gate-receipts/`，可用 `--gate-receipt <文件>` 指定回执。
+- 自己用的包（`--skip-notarization`，或 profile 没有 `notary_keychain_profile`）只要求提交在 `main` 上、发行源码没有未提交的改动。给别人用的包（会公证）还要求这个提交通过了提交档、Mac 档和 Windows 档；`release.py` 的 `releasable` 是唯一的判断，Windows 打包也用它。
 - 构建仅生成产物。安装时先退出正在运行的 app，再按[安装说明](../../docs/components.md#2-安装和运行)替换。配置和数据保存在 `~/Library/Application Support/`。
 - 装完启动 App 后先跑 `python3 -I tools/qa/live_routes.py`（只发 GET，用真实库逐个请求界面能读的接口），汇总行失败数为 0 才算装好。
 - 打包工具和 app 包里各部分的来历见[发行组件 · 打包内部](#打包内部)。
@@ -82,7 +82,7 @@ Windows 上用 `--python` 传一个 CPython 3.12 的 `python.exe`；默认是 ma
 
 前提：
 
-- 构建使用 `main` 上发行源码干净的提交，以及同一份源码和执行器的 `commit` 或 `release` 档完整通过回执。构建期间保持当前检出提交和发行源码不变。
+- 构建使用 `main` 上发行源码干净的提交。构建期间保持当前检出提交和发行源码不变。
 - PATH 上有 Node.js 24.22.1 或更新版本。先准备配置所需的 UI 美术，缺少必需输入时构建会报错退出。发行配置读公开 profile `app/packaging/release.json`。
 
 ```sh
@@ -100,12 +100,11 @@ bash app/build_app.sh --check            # 只检查前提，不构建
 |---|---|
 | `Agentic Complex.app` | app 和它带的组件 |
 | `components/` | `voice.gsv`、`props.cardtable` 的压缩包和目录条目 |
-| `release-receipt.json` | 发行回执：提交、layout、组件引用、可下载组件的条目（`downloads`）、门禁回执、冒烟结果 |
+| `release-receipt.json` | 发行回执：提交、layout、组件引用、可下载组件的条目（`downloads`）、源码指纹、是否能公开（`publish`）、冒烟结果 |
 | `staging-manifest.json` | 组装清单：layout、host、组件引用和可下载组件的条目 |
 | `source-manifest.json` | 打包的源码文件和源码指纹 |
 | `bundle-manifest.json` | 签名后 app 的文件清单 |
 | `artifact-smoke.json` | 产物冒烟的结果 |
-| `gate-receipt.json` | 构建所用的门禁结果和源码指纹 |
 
 组件里的 Mach-O 在组件构建时签一次，原样拷进 app。app 签名跳过 `Contents/Resources/components/`。
 
@@ -115,14 +114,14 @@ bash app/build_app.sh --check            # 只检查前提，不构建
 
 发行入口是 `bash app/build_app.sh`，它调 `tools/release/release.py`。`tools/release/` 里的工具：
 
-- `release.py`：主线发行。检查 main 和未提交的产品源码、门禁回执和 UI 美术，构建网页、Electron 外壳和 Swift 二进制（helper、渲染器），再调 `package_app.py`、签名、`inventory_app.py` 和产物冒烟，写 `release-receipt.json`。
+- `release.py`：主线发行。检查 main、未提交的产品源码、公开包的门禁结论和 UI 美术，构建网页、Electron 外壳和 Swift 二进制（helper、渲染器），再调 `package_app.py`、签名、`inventory_app.py` 和产物冒烟，写 `release-receipt.json`。
 - `package_app.py`：装配 `Agentic Complex.app` 和 C11 组件，写 `source-manifest.json` 和 `staging-manifest.json`。
 - `build_components.py`：签名前暂存各组件的载荷，签名后写它们的 `component.json`；`DOWNLOADS` 列的组件写进 `components/`，不进 app。
 - `component_manifest.py`：写组件清单和组合锁。
 - `component_index.py`：写组件压缩包、它的条目和 `components-index.json`。
 - `harness_runtime.py`：准备并校验内核运行时（Python 依赖、Pi 与 Node），见下面的[内核运行时](#内核运行时)。
 - `inventory_app.py`：签名后的 app 文件清单 `bundle-manifest.json`。
-- `source_fingerprint.py`、`gate_receipt.py`：发行由哪些文件构建（`shipping_path`：发行携带的文件加发行工具）、它们的源码指纹，以及门禁回执，由 `tools/qa/gate.py` 写、`release.py` 查。
+- `source_fingerprint.py`、`gate_receipt.py`：发行由哪些文件构建（`shipping_path`：发行携带的文件加发行工具）、它们的源码指纹，以及 `tools/qa/gate.py` 写的门禁回执。
 
 ### 发行 profile 键
 
@@ -221,7 +220,9 @@ osx-sign 的文件取自提交 `ca7726ffb7da556a20ba95ab9c013049afdda6fb`（[ent
 
 ### Windows 便携版
 
-Windows 由 `tools/release/package_windows.py` 把构建产物装成目录 `Agentic Complex\`，再用 Velopack（`vpk pack`）产出 `Setup.exe`、`.nupkg`、便携 zip 和更新 feed，不签名。
+Windows 由 `tools/release/package_windows.py` 把构建产物装成目录 `Agentic Complex\`，再用 Velopack（`vpk pack`）产出 `Setup.exe`、`.nupkg`、便携 zip 和更新 feed，不签名。`--commit` 是构建所用的提交，`--publish` 标明这个包可以公开，`--trial` 标明是不在 `main` 上的试用包；三项都写进 `<output>/release-receipt.json`。
+
+`tools/release/publish_github.py` 把两个平台的包传到同一个 GitHub 草稿。它读 `releases/` 旁边的 `release-receipt.json`，拒绝自己用的包和试用包；两个平台的包、组件必须来自同一个提交。
 
 安装版仅为当前用户安装，默认位置为 `%LOCALAPPDATA%\AgenticComplex`。安装时可选择本机固定磁盘上的专用目录。开始菜单默认有入口，桌面快捷方式由用户选择。重跑同版本安装包可在原目录修复。系统卸载保留应用数据，也保留程序目录里不是安装放进去的文件。打包时从锁定的 Velopack 源码编译 `Setup.exe` 和 `Update.exe`，换掉 `vpk` 自带的，再由 `vpk pack` 打包。
 

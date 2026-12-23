@@ -12,7 +12,7 @@ codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Com
 - `build_app.sh` is the sole macOS release entry point. It reads the public profile `app/packaging/release.json`. The final JSON line includes the app and DMG paths. `sign_bundle.sh` signs every binary in the app first; then Velopack's `vpk pack` (channel `osx-arm64-stable`, or `osx-arm64-beta` with `--channel beta`; no .pkg) packs `Agentic Complex.app` into `releases/`: the full `.nupkg`, `AgenticComplex-osx-arm64-stable-Portable.zip` and the update feed. vpk adds `UpdateMac` and `sq.version` to the app, so vpk signs the outer bundle with the Developer ID, notarizes it and staples it. The `Agentic Complex.app` in the output directory is the one unpacked from that Portable.zip; the first-install `Agentic Complex.dmg` is made from it too, and the DMG itself is signed, notarized and stapled. `components/` in the output directory holds the components the app does not carry. Besides these there are only JSON build receipts. `tools/release/publish_github.py` publishes both platforms' `releases/` with `vpk upload github` as one release tagged `v<version>` (a regular release on the stable channel, a prerelease on the beta channel; the app checks the channel picked in Settings › About › Update Channel: Stable reads regular releases only, Development prereleases too, and until one is picked the channel the build was packed with), then uploads the DMG. Each run also uploads the component archives of `components/` beside each `releases/` and adds their entries to that release's component index `components-index.json`, which a packaged app reads from the latest release. Release packaging does not make the motion capture component: add it to every release with `--component <entry>`, or the index lacks it.
 - See [release components](../../docs/components.en.md) for the components, installation, and what happens when components are missing.
 - **Windows (WIP)**: `tools/release/package_windows.py` builds the `Agentic Complex\` directory on Windows and `vpk pack` makes the installer and portable zip; see [release components · Windows portable directory](#windows-portable-directory).
-- The release runner records the source fingerprint and gate result in `.local/gate-receipts/`. Use `--gate-receipt <file>` to select a receipt.
+- A package for your own use (`--skip-notarization`, or a profile without `notary_keychain_profile`) needs only a commit on `main` and no uncommitted shipping sources. A package for others (it is notarized) also needs that commit to have passed the commit, Mac and Windows profiles. `releasable` in `release.py` is the one rule; Windows packaging uses it too.
 - The build only produces artifacts. For installation, quit the running app and follow the [installation instructions](../../docs/components.en.md#2-install-and-run). Settings and data live in `~/Library/Application Support/`.
 - After installation, launch the app and run `python3 -I tools/qa/live_routes.py`. It makes GET requests to each UI-readable route against the real data store. A successful installation check reports zero failures in the summary.
 - See [release components · packaging internals](#packaging-internals) for the packaging tools and where each part of the app bundle comes from.
@@ -80,7 +80,7 @@ On Windows pass `--python` with a CPython 3.12 `python.exe`; the default is macO
 
 ## Build a release
 
-- The runner needs a clean commit on `main` and a full passing `commit` or `release` receipt for the same sources and runner. The checked-out commit and its shipping sources must stay unchanged through the build.
+- The build needs a commit on `main` with clean shipping sources. The checked-out commit and its shipping sources must stay unchanged through the build.
 - Put Node.js 24.22.1 or later on PATH and prepare any UI art required by the release profile. The build stops when a required input is missing. The release reads the public profile `app/packaging/release.json`.
 
 ```sh
@@ -98,12 +98,11 @@ The output directory contains the following.
 |---|---|
 | `Agentic Complex.app` | The app and the components it carries |
 | `components/` | The archives and catalog entries of `voice.gsv` and `props.cardtable` |
-| `release-receipt.json` | Commit, layout, component references, entries of the downloadable components (`downloads`), gate receipt, and smoke-test results |
+| `release-receipt.json` | Commit, layout, component references, entries of the downloadable components (`downloads`), source fingerprint, whether it may be published (`publish`), and smoke-test results |
 | `staging-manifest.json` | Layout, host, component references, and entries of the downloadable components |
 | `source-manifest.json` | Packaged source files and source fingerprint |
 | `bundle-manifest.json` | Files in the signed app |
 | `artifact-smoke.json` | Artifact smoke-test results |
-| `gate-receipt.json` | Gate results and source fingerprint for the build |
 
 Mach-O files in component payloads are signed once during component assembly and copied byte-for-byte into the app. App signing skips `Contents/Resources/components/`.
 
@@ -113,14 +112,14 @@ Mach-O files in component payloads are signed once during component assembly and
 
 The release entry point is `bash app/build_app.sh`, which calls `tools/release/release.py`. The tools in `tools/release/`:
 
-- `release.py`: the mainline release. It checks main and uncommitted product sources, the gate receipt and the UI art, builds the web UI, the Electron shell and the Swift binaries (helper, renderer), then calls `package_app.py`, signs, runs `inventory_app.py` and the artifact smoke test, and writes `release-receipt.json`.
+- `release.py`: the mainline release. It checks main, uncommitted product sources, the gate verdicts a public package needs and the UI art, builds the web UI, the Electron shell and the Swift binaries (helper, renderer), then calls `package_app.py`, signs, runs `inventory_app.py` and the artifact smoke test, and writes `release-receipt.json`.
 - `package_app.py`: assembles `Agentic Complex.app` and the C11 components, and writes `source-manifest.json` and `staging-manifest.json`.
 - `build_components.py`: stages each component's payload before signing and writes its `component.json` after signing; those `DOWNLOADS` names go to `components/`, not into the app.
 - `component_manifest.py`: writes component manifests and composition locks.
 - `component_index.py`: writes component archives, their entries and `components-index.json`.
 - `harness_runtime.py`: prepares and validates the harness runtime (Python dependencies, Pi and Node); see [harness runtime](#harness-runtime) below.
 - `inventory_app.py`: the signed app's file list `bundle-manifest.json`.
-- `source_fingerprint.py`, `gate_receipt.py`: which files the release is built from (`shipping_path`: what ships plus the release tools), their source fingerprint, and gate receipts, written by `tools/qa/gate.py` and checked by `release.py`.
+- `source_fingerprint.py`, `gate_receipt.py`: which files the release is built from (`shipping_path`: what ships plus the release tools), their source fingerprint, and the gate receipts `tools/qa/gate.py` writes.
 
 ### Release profile keys
 
@@ -219,7 +218,9 @@ A release has one harness: Pi, in the `harness.pi` component. No Claude Agent SD
 
 ### Windows portable directory
 
-`tools/release/package_windows.py` assembles the build outputs into `Agentic Complex\`, then Velopack (`vpk pack`) makes `Setup.exe`, the `.nupkg` files, a portable zip and the update feed; nothing is signed.
+`tools/release/package_windows.py` assembles the build outputs into `Agentic Complex\`, then Velopack (`vpk pack`) makes `Setup.exe`, the `.nupkg` files, a portable zip and the update feed; nothing is signed. `--commit` names the commit the package is built from, `--publish` marks a package that may be published, and `--trial` marks a trial package that is not on `main`; all three go into `<output>/release-receipt.json`.
+
+`tools/release/publish_github.py` uploads both platforms' packages to one GitHub draft. It reads the `release-receipt.json` beside `releases/` and refuses packages for your own use and trial packages; both platforms' packages and the components must come from one commit.
 
 Setup installs for the current user and defaults to `%LOCALAPPDATA%\AgenticComplex`. Users can choose a dedicated folder on a local fixed drive. Setup creates a Start menu shortcut and offers an optional desktop shortcut. Rerun the same version to repair it in place. Windows uninstall preserves application data, and files in the program folder that no install put there. Packaging builds `Setup.exe` and `Update.exe` from the pinned Velopack source and gives them to `vpk pack` in place of its own.
 
