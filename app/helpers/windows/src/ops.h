@@ -76,8 +76,6 @@ std::optional<std::vector<GpuEngineUse>> gpu_engine_use();
 
 // ops_capture.cpp
 Outcome capture_window(const json::Value& params);
-Outcome stream_start(const json::Value& params);
-Outcome stream_stop(const json::Value& params);
 // Top-down rows of premultiplied BGRA, width * 4 bytes each.
 struct Pixels {
     unsigned width = 0, height = 0;

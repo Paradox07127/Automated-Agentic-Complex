@@ -606,8 +606,6 @@ Handler find_handler(const std::string& name) {
         {"input.watch", input_watch},
         {"input.actions", input_actions},
         {"capture.window", capture_window},
-        {"stream.start", stream_start},
-        {"stream.stop", stream_stop},
         {"ocr.recognize", ocr_recognize},
         {"ax.focused", ax_focused},
         {"ax.dialog_buttons", ax_dialog_buttons},

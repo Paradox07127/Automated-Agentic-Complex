@@ -150,8 +150,6 @@ export interface HelperResults {
   };
   'capture.window': { image: C12Image; scale: number };
   'ocr.recognize': { text: string; lines: C12OcrLine[]; languages: string[] };
-  'stream.start': { window_id: number; replaced: boolean };
-  'stream.stop': { stopped: boolean };
   'desktop.start': { displays: number[]; excluded: number[] };
   'desktop.stop': { stopped: boolean };
   'mic.devices': { devices: C12AudioDevice[] };
@@ -267,8 +265,6 @@ const RESULTS: { readonly [K in HelperOp]: (v: Record<string, unknown>) => boole
   'ax.watch': (v) => typeof v.watching === 'boolean' && (Number.isInteger(v.pid) || v.pid === null) && (v.element === undefined || (v.element === null || isC12AxElement(v.element))) && (v.window === undefined || (v.window === null || isC12AxWindow(v.window))) && (v.subscribed === undefined || Array.isArray(v.subscribed) && v.subscribed.every((i1: unknown) => typeof i1 === 'string')),
   'capture.window': (v) => isC12Image(v.image) && typeof v.scale === 'number',
   'ocr.recognize': (v) => typeof v.text === 'string' && Array.isArray(v.lines) && v.lines.every((i1: unknown) => isC12OcrLine(i1)) && Array.isArray(v.languages) && v.languages.every((i1: unknown) => typeof i1 === 'string'),
-  'stream.start': (v) => Number.isInteger(v.window_id) && typeof v.replaced === 'boolean',
-  'stream.stop': (v) => typeof v.stopped === 'boolean',
   'desktop.start': (v) => Array.isArray(v.displays) && v.displays.every((i1: unknown) => Number.isInteger(i1)) && Array.isArray(v.excluded) && v.excluded.every((i1: unknown) => Number.isInteger(i1)),
   'desktop.stop': (v) => typeof v.stopped === 'boolean',
   'mic.devices': (v) => Array.isArray(v.devices) && v.devices.every((i1: unknown) => isC12AudioDevice(i1)),
