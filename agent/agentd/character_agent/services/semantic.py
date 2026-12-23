@@ -19,11 +19,8 @@ from models.usage import BACKGROUND, PURPOSES
 
 LOG = logging.getLogger(__name__)
 
-REPAIR = ('The previous output failed validation: code is the reason and path points at the error. Generate the whole '
-          'object again under the full JSON Schema and keep the other items as they were: fix a wrong format; copy a '
-          'verbatim quote that does not match its source again from the source, or drop the item when the source has '
-          'no such text; drop a conclusion the material does not support or reword it to what the material supports. '
-          'Add no new source, permission or content the material does not hold.')
+REPAIR = ('The previous output was not one JSON object: code is the reason. Generate the whole object again under the full '
+          'JSON Schema and add no content the material does not hold.')
 IMAGE = '\nCall observation_image first to see the screenshot authorized for this run, then answer from what you see.'
 THOUGHT_EXAMPLES = 4
 MARKER = re.compile(r'\[(?:intent|emotion|motion|point):[^\]]*\]')
@@ -220,9 +217,6 @@ class SemanticService:
                 and s.character == selected_character and s.consent.snapshot()[1] == consent
             if not current(): raise ValueError('semantic_cancelled')
             knowledge = knowledge_service or c.knowledge(character_id=cid)
-            if purpose == 'observation_brief':
-                # Guesses and derived reports are no input to what is kept.
-                knowledge.task_understanding = knowledge.observation_briefs = None
             card, _ = bound(s.characters.load_card(cid), effective(s, cid))
             reply = c.reply_language.current(settings['reply_language'])
             title = None if s.memory is None else s.memory.title()
@@ -355,15 +349,9 @@ class SemanticService:
                     break
                 except ValueError as exc:
                     code = str(exc)
-                    if validation_attempt or not (
-                        code in ('invalid_semantic_json','semantic_object_required')
-                        or purpose == 'observation_brief' and code in (
-                            'invalid_brief_shape','invalid_brief_evidence','unsupported_brief_recurrence')
-                    ): raise
-                    path = getattr(exc,'validation_path',None)
-                    journal.record('output_validation',{'outcome':'repairing','code':code,'path':path,'attempt':1})
-                    attempt_prompt = json.dumps({**context,'output_repair':{'code':code,'path':path,
-                        'instruction':REPAIR}},ensure_ascii=False,allow_nan=False)
+                    if validation_attempt or code not in ('invalid_semantic_json','semantic_object_required'): raise
+                    journal.record('output_validation',{'outcome':'repairing','code':code,'attempt':1})
+                    attempt_prompt = json.dumps({**context,'output_repair':{'code':code,'instruction':REPAIR}},ensure_ascii=False,allow_nan=False)
             if not current() or not knowledge.valid(): raise ValueError('semantic_cancelled')
             state = 'completed'
             return {'run_id':ident,'value':result,'backend':config['backend'],
@@ -376,11 +364,8 @@ class SemanticService:
             error_code = code = str(exc) if named else type(exc).__name__
             if code == 'semantic_cancelled': state = 'cancelled'
             if code == 'auth_expired': c.engine.check_login()
-            path = getattr(exc,'validation_path',None)
-            if journal: journal.record('failure', {'code':code, **({'path':path} if path else {})})
-            error = ValueError(code)
-            error.validation_path = path
-            raise error from None
+            if journal: journal.record('failure', {'code':code})
+            raise ValueError(code) from None
         finally:
             if not output: output = ''.join(output_parts)
             if reported_usage: sdk_result['usage'] = reported_usage

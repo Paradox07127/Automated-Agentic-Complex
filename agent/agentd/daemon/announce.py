@@ -67,9 +67,6 @@ class AnnounceMixin:
                 second = now + 1.0
                 self.quiet_tick()
                 self.sync_privacy()  # each second: a lost notification would leave a revoked permission in force
-                if controller is not None and controller.observation_briefs is not None:
-                    with FAILURES("observation_briefs.tick"):
-                        controller.observation_briefs.tick()
                 if controller is not None and now >= purge:
                     purge = now + PURGE_EVERY
                     with FAILURES("memory_journal.purge"):

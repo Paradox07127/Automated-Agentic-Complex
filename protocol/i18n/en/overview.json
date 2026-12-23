@@ -16,15 +16,14 @@
     "gateOffNoName": "Daily Report isn’t on yet. Turn it on in Features for a daily summary of the Operator’s activity and tasks."
   },
   "obs": {
-    "title": "Observation Report │ {{date}}",
+    "title": "Daily Report │ {{date}}",
     "full": "All Reports ›",
-    "what": "observation reports",
-    "all": "Observation Reports",
-    "empty": "No observation report for this day",
+    "what": "daily report",
+    "all": "Daily and Weekly Reports",
+    "empty": "No daily report for this day",
     "pending": "Written at {{time}}",
-    "details": "Observed Details",
-    "problems": "Recurring Problems",
-    "steps": "Suggested Next Steps"
+    "open": "Still Open",
+    "suggestions": "Suggested Next Steps"
   },
   "errors": {
     "title": "Errors",

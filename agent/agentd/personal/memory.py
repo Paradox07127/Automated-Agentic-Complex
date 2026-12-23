@@ -99,6 +99,14 @@ def _cited(evidence):
     return [ref[len("episode:"):].split("@", 1)[0] for ref in json.loads(evidence) if ref.startswith("episode:")]
 
 
+WINDOWS = "windows:"  # evidence: the [app, bundle_id, url_host, title] of the windows a fact was read from, as JSON
+
+
+def _seen_hidden(hides, evidence):
+    return any(hides(dict(zip(("app", "bundle_id", "url_host", "title"), window))) for ref in json.loads(evidence)
+               if ref.startswith(WINDOWS) for window in json.loads(ref[len(WINDOWS):]))
+
+
 CHARACTER_OWNER_PREFIX = "character:"
 
 
@@ -282,19 +290,19 @@ class Memory:
             self.revision += 1
         return fact_ids
 
-    def delete_derived(self, episode_ids=None, revoked=()):
+    def delete_derived(self, episode_ids=None, revoked=(), hides=None):
         """episode_ids None: any episode."""
         with self.lock:
-            return self._retire_all(self._derived(episode_ids, revoked))
+            return self._retire_all(self._derived(episode_ids, revoked, hides))
 
-    def _derived(self, episode_ids, revoked=()):
+    def _derived(self, episode_ids, revoked=(), hides=None):
         ids = None if episode_ids is None else set(map(str, episode_ids))
         marks = {f"requires:{kind}" for kind in revoked}
         rows = self.db.execute("SELECT fact_id, evidence FROM facts WHERE state IN ('active', 'candidate')"
                                " AND source IN (?, ?)", OBSERVED).fetchall()
         return [fact_id for fact_id, evidence in rows
                 if (cited := _cited(evidence)) and (ids is None or not ids.isdisjoint(cited))
-                or not marks.isdisjoint(json.loads(evidence))]
+                or not marks.isdisjoint(json.loads(evidence)) or hides is not None and _seen_hidden(hides, evidence)]
 
     def derived_preview(self, episode_ids, gone=(), revoked=()):
         with self.lock:
@@ -313,7 +321,8 @@ class Memory:
         hidden = {row[0] for row in self.db.execute(f"SELECT j.value, d.* FROM json_each(?) j JOIN ({SELECT_EPISODE}) d"
                                                     " ON d.id = j.value", (json.dumps(wanted),))
                   if episode_hidden(hides, row[1:], hides_text) is not False}
-        return lambda source, evidence: source in OBSERVED and any(ident in hidden for ident in cited(evidence))
+        return lambda source, evidence: source in OBSERVED and (any(ident in hidden for ident in cited(evidence))
+                                                                or _seen_hidden(hides, evidence))
 
     def active(self, *, owner=None):
         return self._records('active', owner)
@@ -381,7 +390,7 @@ class Memory:
         now = self.clock()
         for fact in facts:
             fact["locked"], fact["quiet"] = bool(fact["locked"]), bool(fact["quiet"])
-            fact["evidence"] = json.loads(fact["evidence"])
+            fact["evidence"] = [ref for ref in json.loads(fact["evidence"]) if not ref.startswith(WINDOWS)]
             fact["stale"] = (fact["last_used_at"] or fact["recorded_at"]) < now - STALE_AFTER
             fact["score"] = fact.pop("reinforcement") * \
                 0.5 ** (max(0, now - (fact.pop("reinforced_at") or now)) / REINFORCE_HALF_LIFE)
@@ -551,7 +560,7 @@ class Memory:
             else:
                 self._forget_words(fact_id)
                 self._redact_agent_journal()
-                evidence = json.dumps([ref for ref in json.loads(evidence) if not ref.startswith("episode:")])
+                evidence = json.dumps([ref for ref in json.loads(evidence) if not ref.startswith(("episode:", WINDOWS))])
                 reinforcement, reinforced_at = 0, None
             self._supersede(fact_id)
             self._insert(fact_id, version + 1, kind, text, source, evidence, occurred_at, reinforcement, reinforced_at,

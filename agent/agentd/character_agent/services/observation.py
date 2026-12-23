@@ -800,7 +800,6 @@ class ObservationService:
             knowledge.observations=self
             if character!=self.server.character:
                 knowledge.task_understanding=self.task_understanding_context
-                knowledge.observation_briefs=None
                 knowledge.behavior_context=None
             self._owner._processing_character=character
             checked=[]

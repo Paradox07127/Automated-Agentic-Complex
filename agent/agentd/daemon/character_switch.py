@@ -173,7 +173,7 @@ class CharacterSwitchMixin:
                 self.mouth = mouth
             if voice is not None and self.speech is not None:
                 self.speech.character, self.speech.language, self.speech.package = speaker, language, package
-            self.character = cid
+            self.character, self.character_since = cid, self.clock()
             if done is not None:
                 self.character_generation = done["character_generation"]
                 self._committed = committed

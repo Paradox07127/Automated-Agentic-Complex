@@ -71,7 +71,7 @@ In [Claude Code Desktop Approval](app:features/hooks), click “Uninstall” and
 In [Features › Agent Sessions](app:features/plugins.coding_sessions), turn the switch off.
 
 > [!WARNING]
-> Turning it off asks you first. It turns off only when you click “Turn Off and Delete”. The session content she recorded and the projects organized from it are deleted. All segments in [Recap](review.md) and every daily and weekly report already written are deleted too. This cannot be undone. An installed desktop approval is uninstalled by itself. Claude Code’s and Codex’s own records are not affected.
+> Turning it off asks you first. It turns off only when you click “Turn Off and Delete”. The session content she recorded and the projects organized from it are deleted. All segments in [Recap](review.md) and the daily and weekly reports that used them are deleted too. This cannot be undone. An installed desktop approval is uninstalled by itself. Claude Code’s and Codex’s own records are not affected.
 
 ## Privacy
 

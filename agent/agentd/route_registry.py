@@ -25,7 +25,7 @@ INTEGRATION_REMINDER_PATH = re.compile(r"^/integration/reminders/([0-9a-f]{1,64}
 MEMORY_TASK_PATH = re.compile(r"^/memory/tasks/([^/]{1,64})$")
 MEMORY_RUN_PATH = re.compile(r"^/memory/runs/([A-Za-z0-9_-]{1,128})$")
 OWN_SESSION_PATH = re.compile(r"^/sessions/(own:[a-f0-9]{12})$")
-BRIEF_PATH = re.compile(r"^/observation/briefs/(brief-[a-f0-9]{32})$")
+BRIEF_PATH = re.compile(r"^/observation/briefs/(daily|weekly)-(\d{4}-\d{2}-\d{2})$")
 CHARACTER_TASK_PATH = re.compile(r"^/tasks/([^/]{1,128})/(continue|cancel)$")
 SCOPE_REVOKE_PATH = re.compile(r"^/agent/scopes/([^/]{1,128})/revoke$")
 INTERACTION_PATH = re.compile(r"^/agent/interactions/([a-f0-9]{32})/(answer|dismiss|continue)$")
@@ -52,7 +52,6 @@ INTEGRATION = ("integration_token",)
 SERVER = "api.handler"
 AGENT_HTTP = "character_agent.routes.http"
 OBSERVATION_HTTP = "character_agent.routes.observation_http"
-BRIEFS_HTTP = "character_agent.routes.observation_briefs_http"
 WORKLOG_HTTP = "character_agent.routes.worklog_http"
 UNDERSTANDING_HTTP = "character_agent.routes.task_understanding_http"
 CONTROL_PANEL = "control_panel"
@@ -289,17 +288,15 @@ REGISTRY = (
     Route("GET", OBSERVATION_SOURCE_PATH, UI, ("main",),
           templates=("/observation/sources/:source_id", "/observation/sources/:source_id/image"),
           owner=OBSERVATION_HTTP),
-    Route("GET", "/observation/briefs", UI, ("main",), owner=BRIEFS_HTTP, response="observation-briefs.json"),
-    Route("GET", "/observation/briefs/settings", UI, ("main",), owner=BRIEFS_HTTP,
+    Route("GET", "/observation/briefs", UI, ("main",), owner=WORKLOG_HTTP, response="observation-briefs.json"),
+    Route("GET", "/observation/briefs/settings", UI, ("main",), owner=WORKLOG_HTTP,
           response="observation-briefs-settings.json"),
-    Route("GET", BRIEF_PATH, UI, ("main",), templates=("/observation/briefs/:brief_id",), owner=BRIEFS_HTTP,
-          response="observation-brief.json"),
-    Route("POST", "/observation/briefs", UI, ("main",), owner=BRIEFS_HTTP,
+    Route("POST", "/observation/briefs", UI, ("main",), owner=WORKLOG_HTTP,
           request="observation-briefs-request.json", response="observation-briefs-requested.json"),
-    Route("POST", "/observation/briefs/settings", UI, ("main",), owner=BRIEFS_HTTP,
+    Route("POST", "/observation/briefs/settings", UI, ("main",), owner=WORKLOG_HTTP,
           request="observation-briefs-settings-request.json", response="observation-briefs-settings.json"),
     Route("DELETE", BRIEF_PATH, UI, ("main",), templates=("/observation/briefs/:brief_id",),
-          owner=BRIEFS_HTTP, response="observation-brief-dismissed.json", user_data=True),
+          owner=WORKLOG_HTTP, response="observation-brief-dismissed.json", user_data=True),
     Route("POST", TASK_UNDERSTANDING_PATH, UI, ("main",), templates=("/task-understanding/:item_id/correct",),
           owner=UNDERSTANDING_HTTP, request="task-understanding-correction-request.json",
           response="task-understanding-correction.json"),

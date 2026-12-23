@@ -104,7 +104,7 @@
           "sdk_session_id": null,
           "dependencies": [],
           "result": {
-            "purpose": "observation_brief",
+            "purpose": "worklog_deep",
             "duration_ms": 1,
             "timing": {
               "queue_ms": 0,

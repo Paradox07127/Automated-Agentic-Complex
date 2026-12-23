@@ -45,7 +45,7 @@ class LiveSettingsTest(unittest.TestCase):
                                      log=support.NO_LOG)
         server.egress = EgressPolicy()
         server.character_agent = SimpleNamespace(semantic=object(), cancel=lambda reason: None, busy=lambda: False, close=lambda: None,
-                                                 refresh_presentation=lambda: None, observation_briefs=None)  # the ticker's
+                                                 refresh_presentation=lambda: None)  # the ticker's
         server.capture = build_capture(server.feed, None, self.tmp, False, support.budget_store(self))
         self.plugins(True)
 

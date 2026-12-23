@@ -209,6 +209,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.no_character = self.character is None
         self.character_voice_enabled = True
         self.character_generation = 0
+        self.character_since = float("-inf")  # clock time of the last switch
         self.switch = None  # {switch_id, to, expires_at, mouth}, or None
         self._committed = {}  # switch_id -> (clock time of its commit, the commit's 200 body)
         self._switch_lock = threading.RLock()  # a switch, the claim of a line, the pending gift

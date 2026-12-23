@@ -1,7 +1,6 @@
 """Full-content evidence -> native harness -> task continuity -> report/memory, with revocation."""
 import copy
 import dataclasses
-import datetime
 import hashlib
 import json
 from pathlib import Path
@@ -23,7 +22,6 @@ from support import budget_store, deny_blacklist  # noqa: E402
 from sessions.events import normalize_codex
 from infra.canonical_json import digest, dump
 from character_agent.services.observation import FRAME_KEEP_S, IMAGE_KEEP_S, ObservationService, TEXT_KEEP_S
-from character_agent.services.observation_briefs import ObservationBriefs
 from test_character_agent_runtime import FakeSession
 
 
@@ -160,43 +158,9 @@ class ObservationTests(unittest.TestCase):
         restart(False)
         self.assertEqual((self.o.get(ident)['id'],[e['id'] for e in self.o.events()]),(ident,[event['id']]))
 
-    def test_a_brief_of_a_work_event_outlives_two_restarts_also_from_rows_that_name_an_epoch(self):
-        for old in (False,True):
-            with self.subTest(old_rows=old):
-                self.ready();self.o.clear();self.c.observation_briefs.clear()
-                self.reply=self.finding(self.source());self.o.run_once();[event]=self.o.events()
-                if old:
-                    self.db.execute('UPDATE observation_frames SET consent_epoch=7')
-                    for table in ('observation_analyses','observation_work_events'):
-                        for ident,raw in self.db.execute('SELECT id,dependencies FROM '+table).fetchall():
-                            self.db.execute('UPDATE '+table+' SET dependencies=? WHERE id=?',(dump([{**d,'consent_epoch':7} for d in json.loads(raw)]),ident))
-                    self.db.commit()
-                briefs=self.c.observation_briefs;briefs.clock=lambda:time.time()+86400
-                self.reply={'observed_details':[{'detail':'检查了编译结果','evidence':[{'source_id':'work_event:'+event['id'],'quote':'检查编译结果'}]}],
-                            'recurring_problems':[],'next_steps':[],'unknowns':[]}
-                report=briefs.run_once('daily',datetime.date.fromtimestamp(event['at']).isoformat())
-                self.assertEqual(report['state'],'completed')
-                if old: self.server.memory.set_setting('observation_brief_scope',dump([briefs._scope(),7]))
-                for _ in range(2):
-                    self.server.consent.epoch+=3
-                    self.c.observations=self.o=ObservationService(self.c)
-                    self.c.observation_briefs=ObservationBriefs(self.c,clock=briefs.clock)
-                    self.assertEqual([e['id'] for e in self.o.events()],[event['id']])
-                    self.assertEqual(self.c.observation_briefs.get(report['id'])['id'],report['id'])
-
-    def test_a_brief_reads_a_work_event_again_with_its_quotes_and_state(self):
+    def test_a_work_event_is_read_again_with_its_quotes_and_state(self):
         self.ready();self.reply=self.finding(self.source());self.o.run_once();[event]=self.o.events()
-        read=[]
-        def factory(definitions):
-            def script(session,prompt,options):
-                read.append((yield from session.use(options,'knowledge_read',{'source':'observations','id':event['id']})))
-                yield {'type':'result','success':True,'model':'fixture','text':dump({'observed_details':[{'detail':'编译失败',
-                    'evidence':[{'source_id':'work_event:'+event['id'],'quote':'Compile failed'}]}],'recurring_problems':[],'next_steps':[],'unknowns':[]})}
-            return FakeSession(script)
-        self.c.engine.session_factory_override=factory
-        briefs=self.c.observation_briefs;briefs.clock=lambda:time.time()+86400
-        self.assertEqual(briefs.run_once('daily',datetime.date.fromtimestamp(event['at']).isoformat())['state'],'completed')
-        body=json.loads(read[0]['text'])
+        body=json.loads(self.c.knowledge().call('knowledge_read',{'source':'observations','id':event['id']})['text'])
         self.assertEqual((body['state'],body['evidence'][0]['quote']),('blocked','Compile failed'))
 
     def test_a_background_screenshot_is_kept_only_while_background_screenshots_is_on(self):
@@ -264,7 +228,7 @@ class ObservationTests(unittest.TestCase):
         self.assertIsNone(self.o.ingest_hook(event,body,typed_generation=attention.typed_generation))
 
     def filled(self,frames=5000):
-        """Frames under three permissions, an analysis with its event and a brief; config.json holds the switches."""
+        """Frames under three permissions, an analysis with its event; config.json holds the switches."""
         self.ready();self.attend();config=self.root/'privacy.json';self.server.privacy_config=config
         def switches(**off):
             config.write_text(dump({'share_'+kind:True for kind in ('page_text','window_text','typed_text','agent_sessions')}|off),encoding='utf-8')
@@ -277,8 +241,6 @@ class ObservationTests(unittest.TestCase):
                 self.db.execute('INSERT INTO observation_content VALUES(?,?,NULL,?)',(f'old-{n}',f'SYNTHETIC_OLD {n} '+'x'*400,now))
                 self.db.execute('INSERT INTO observation_frames VALUES(?,?,?,?,?,?,0,?,?,?,NULL)',(f'old-{n}','aster',now-n/1000,origin,f'k{n%50}',
                     f'r{n}',dump([requires]),dump({'app':'codex','label':f's{n%50}','kind':kind,'role':'tool_end'}),f'old-{n}'))
-            self.db.execute('INSERT INTO observation_briefs VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0)',('brief-old','aster','daily','2026-12-22','UTC',now-9,now,now,
-                'completed',1,dump({'id':'brief-old'}),'[]'))
         self.old=event['id']
 
     def shown(self):
@@ -289,7 +251,7 @@ class ObservationTests(unittest.TestCase):
             'latest':old(o.latest(12)),'search':old(o.search('SYNTHETIC_OLD')['items'])+old(o.search('',kind='work_events')['items']),
             'events':old(o.events()),'understanding':o.understanding()['tasks'],'context':old(o.context().get('current_sources',[])),
             'pending':sum(1 for r in o._pending_rows() if r[1].startswith('old-') and o.allowed()),
-            'briefs':self.c.observation_briefs.list(),'worklog':old(self.c.worklog._frames(o,now-3600))}
+            'worklog':old(self.c.worklog._frames(o,now-3600))}
 
     def left(self): return self.db.execute("SELECT count(*) FROM observation_frames WHERE id LIKE 'old-%'").fetchone()[0]
 
@@ -364,7 +326,7 @@ class ObservationTests(unittest.TestCase):
         self.filled();self.switches(share_page_text=False);self.server.consent.snapshot();self.server.consent.revoked.clear()  # a new process
         self.c.observations=self.o=ObservationService(self.c)
         self.assertGreater(self.left(),0,'the start itself deleted every row')
-        self.assertEqual([name for name,rows in self.shown().items() if name!='briefs' and rows],[])
+        self.assertEqual([name for name,rows in self.shown().items() if rows],[])
         self.assert_deleted_by_the_thread(self.source('new line, the old window',key='k1'))
 
     def test_a_scope_saved_as_a_digest_is_read_once_and_rewritten(self):

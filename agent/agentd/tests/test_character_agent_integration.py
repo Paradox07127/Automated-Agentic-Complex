@@ -1060,7 +1060,7 @@ class ScopedCancelTests(unittest.TestCase):
         for run in (one['run_id'], two['run_id'], 'foreground'):
             with self.assertRaisesRegex(ValueError, 'interaction_pending'):
                 self.c.interactions.ask(run, [{'id': 'q', 'question': '用途？'}], valid=lambda: True, character_id='aster')
-        self.c.observations, self.c.observation_briefs = Mock(), Mock()
+        self.c.observations = Mock()
         self.c.memory_journal = Mock()
         self.assertEqual(self.request('/agent/scopes/unknown-scope/revoke', {})[0], 400)
         self.assertEqual(self.c.jobs.store.get(two['job_id'])['state'], 'running')
@@ -1071,7 +1071,7 @@ class ScopedCancelTests(unittest.TestCase):
         self.assertEqual(self.c.jobs.store.get(two['job_id'])['state'], 'running')
         self.assertEqual(sorted(r['run_id'] for r in self.c.interactions.list()), sorted([two['run_id'], 'foreground']))
         self.assertTrue(runtime.busy()); self.assertEqual(self.sessions['foreground'].interrupted, 0)
-        self.c.observations.clear.assert_not_called(); self.c.observation_briefs.clear.assert_not_called()
+        self.c.observations.clear.assert_not_called()
         self.c.memory_journal.redact.assert_called_once_with('scope_revoked')
 
     def test_scope_revocation_cancels_that_scopes_foreground_run(self):

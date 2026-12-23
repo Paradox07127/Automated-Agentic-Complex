@@ -34,14 +34,14 @@ class MemorySyncMixin:
                 self.memory.touch(fact_id for fact_id, _ in used)
                 self.memory.record_uses(used, trace["turn_id"], "injected")
 
-    def _forget_derived(self, episode_ids, wait=True, *, reason="memory_changed"):
-        """episode_ids None: from any. wait False: the turns go on a thread, for a caller that may hold _mouth_lock."""
+    def _forget_derived(self, episode_ids, wait=True, *, reason="memory_changed", hides=None, revoked=()):
+        """episode_ids None: from any; hides, revoked: from windows it hides and under those permissions too. wait False: the turns go on a thread, for a caller that may hold _mouth_lock."""
         if self.memory is None:
             return []
-        briefs = getattr(self.character_agent, 'observation_briefs', None)
-        if briefs is not None and episode_ids is None: briefs.clear()
-        elif briefs is not None and episode_ids: briefs.forget_episodes(episode_ids)
-        facts = self.memory.delete_derived(episode_ids)
+        gone = episode_ids and {f"episode:{ident}" for ident in episode_ids}
+        if gone is None or gone:
+            self.stored_worklog().forget_days(lambda source: source.startswith("episode:") if gone is None else source in gone)
+        facts = self.memory.delete_derived(episode_ids, revoked, hides)
         for fact_id in facts:
             self.feed.publish("memory", {"action": "deleted", "fact_id": fact_id})
         if facts:
@@ -61,6 +61,10 @@ class MemorySyncMixin:
             if said is not None:
                 said = said + self.memory.lines(fact_id)
         fact_ids |= revoked
+        if self.memory is not None:  # the episodes the facts cited went with them
+            with self.memory.lock:
+                episodes = {f"episode:{ident}" for ident, in self.memory.db.execute("SELECT id FROM episodes")}
+            self.stored_worklog().forget_days(lambda source: source.startswith("episode:") and source not in episodes)
         speaking = set() if self.character_agent is None else self.character_agent.cancel(reason, fact_ids=fact_ids)
         with self._write_lock:
             for run_id in speaking:

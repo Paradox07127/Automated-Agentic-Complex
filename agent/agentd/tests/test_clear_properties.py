@@ -30,7 +30,7 @@ from brain.provider import Mouth  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
 from character.proactive_log import ProactiveLog  # noqa: E402
 from character_agent.integration import CharacterAgentController  # noqa: E402
-from character_agent.services.observation_briefs import ObservationBriefs  # noqa: E402
+from character_agent.services.worklog import WorkLogService  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.start_observation import build_capture  # noqa: E402
 from infra import paths  # noqa: E402
@@ -468,8 +468,8 @@ def plan(rng):
 
 class ClearProperties(unittest.TestCase):
     def setUp(self):
-        # The scheduled brief starts by the wall clock (09:00 local) and would write rows between two clears.
-        scheduled = mock.patch.object(ObservationBriefs, "tick", lambda briefs: None)
+        # The day's report starts by the wall clock (09:00 local) and would write rows between two clears.
+        scheduled = mock.patch.object(WorkLogService, "tick", lambda service, now: None)
         scheduled.start()
         self.addCleanup(scheduled.stop)
 

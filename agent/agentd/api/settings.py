@@ -170,12 +170,12 @@ class SettingsMixin:
         return settings, {row: (key, DEFAULTS[key]) for row, key in PLAIN.items() if saved[key] != DEFAULTS[key]}
 
     def _settings_reset_get(self):
-        from character_agent.services.observation_briefs import changed_settings
+        from character_agent.services.worklog import changed_settings
         self.json(200, {"rows": [*self.server.gate.changed_settings(), *self._plain_settings()[1],
                                  *changed_settings(self.server.memory)]})
 
     def _settings_reset_post(self, body):
-        from character_agent.services.observation_briefs import reset_settings
+        from character_agent.services.worklog import reset_settings
         self.server.set_quiet_hours(*NO_QUIET)
         self.server.gate.reset_settings()
         settings, changed = self._plain_settings()

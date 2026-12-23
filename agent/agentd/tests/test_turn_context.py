@@ -76,6 +76,10 @@ class TurnContextTests(unittest.TestCase):
                 self.assertNotIn(gone, prompt(**on))
         with patch.object(self.server, 'observation_paused', lambda: True):
             self.assertNotIn('改完了旧窗口', prompt(page_text=True, typed_text=True))
+        self.server.character_since = time.time()
+        told = prompt(page_text=True, typed_text=True)  # another character was there when it was done
+        self.assertNotIn('改完了旧窗口', told)
+        self.assertNotIn('收件箱', told)
 
     def test_an_observed_task_passes_the_current_egress(self):
         # Stored while sensitive-text masking was off.

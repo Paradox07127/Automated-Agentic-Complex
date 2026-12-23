@@ -145,8 +145,6 @@ class CharacterAgentController:
             else None))
         self.semantic = SemanticService(self)
         self.memory_pipeline = MemoryPipeline(self) if plugins.on("light_ai") else None
-        from character_agent.services.observation_briefs import ObservationBriefs
-        self.observation_briefs = ObservationBriefs(self) if plugins.on("daily_brief") else None
         from character_agent.services.observation import ObservationService
         self.observations = ObservationService(self) if plugins.on("screen_awareness") else None
         from character_agent.services.worklog import WorkLogService
@@ -491,8 +489,6 @@ class CharacterAgentController:
         server = self.server
         if source in ('observations','task_context') and self.observations:
             return self.observations.allowed()
-        if source == 'briefs':
-            return not server.resetting and not server.observation_paused()
         if source == "task_context": source = "behavior"
         if server.resetting:
             return False
@@ -538,7 +534,6 @@ class CharacterAgentController:
             egress=s.egress, permitted=permitted, character_id=character_id or s.character, behavior_context=self._behavior,
             task_understanding=(lambda: self.observations.task_understanding_context(character_id))
                 if not temporary and self.observations else None,
-            observation_briefs=self.observation_briefs if not temporary else None,
             observations=self.observations if not temporary else None,
             worklog=s.worklog if not temporary else None)
 
@@ -1042,6 +1037,8 @@ class CharacterAgentController:
                                 "progress='',revision=revision+1 WHERE id=?",
                                 [(generated[task_id], generated[task_id], 'task-role-' + task_id) for task_id in task_ids])
             work.db.commit()
+        cards = {'task-role-' + task_id for task_id in task_ids}
+        work.forget_days(lambda source: source in cards)
         for job, _, _ in jobs:
             current = store.get(job['job_id']) or job
             self.server.feed.publish('background_job', {'job_id': job['job_id'], 'state': current['state'],
@@ -1055,9 +1052,6 @@ class CharacterAgentController:
     def _cancel(self, reason="cancelled", *, fact_ids=None, context_kind=None, scope_id=None, since=None):
         if reason == 'context_changed' and context_kind is None and self.observations:
             self.observations.clear()
-        if self.observation_briefs:
-            if reason == 'context_changed' and context_kind is None: self.observation_briefs.clear()
-            elif reason == 'observations_deleted': self.observation_briefs.forget_changed()
         if fact_ids is not None or context_kind is not None or scope_id is not None or since is not None:
             affected, ran = set(), None
             if since is not None:
@@ -1196,9 +1190,10 @@ class CharacterAgentController:
         self._foreground_request = ''
         self.memory_journal.clear()
         if self.deliveries: self.deliveries.forget()
-        if self.observation_briefs: self.observation_briefs.clear()
         if self.observations: self.observations.clear()
         if self.jobs: self.jobs.store.clear()
+        if (work := self.server.stored_worklog()) is not None:
+            work.forget_days(lambda source: source.startswith(("episode:", "task-")))
         if self.runtime:
             self.runtime.forget()
         else:
@@ -1236,7 +1231,6 @@ class CharacterAgentController:
         if self.memory_pipeline: self.memory_pipeline.close()
         if self.worklog: self.worklog.close()
         if self.observations: self.observations.close()
-        if self.observation_briefs: self.observation_briefs.close()
         self.cancel("shutdown")
         if self.jobs: self.jobs.close()
         if self.runtime:

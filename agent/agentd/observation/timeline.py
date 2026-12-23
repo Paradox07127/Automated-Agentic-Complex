@@ -267,13 +267,16 @@ class Timeline:
         """{segment, text} of one stored summary, or None."""
         return next(iter(self._read("rowid = ?", (segment,))), None)
 
-    def stored_summary(self, segment):
+    def summaries_in(self, start, end):
+        """Those that begin in the span, oldest first, each also with the consents and the WINDOW fields it was made from."""
         with self.lock:
-            row = self.db.execute("SELECT rowid, text FROM summaries WHERE rowid = ?", (segment,)).fetchone()
-        return {"segment": row[0], "text": row[1]} if row else None
-
-    def summaries_in(self, start, end, limit=None):
-        return self._read("rowid + ? > ? AND rowid < ? ORDER BY rowid DESC", (SEGMENT_S, start, end), limit)
+            rows = self.db.execute("SELECT rowid, text, screen, typed, windows FROM summaries WHERE rowid >= ? AND rowid < ?"
+                                   " ORDER BY rowid", (start, end)).fetchall()
+        hides, _ = judges(self.blacklist)
+        return [{"segment": segment, "text": text, "windows": json.loads(windows),
+                 "requires": [kind for kind, on in (("window_text", screen & FROM_WINDOW), ("page_text", screen & FROM_PAGE),
+                                                    ("typed_text", typed)) if on]}
+                for segment, text, screen, typed, windows in rows if not _made_hidden(hides, windows)]
 
     def summaries(self, since=None, before=None, limit=50):
         return self._read("rowid >= ? AND rowid < ? ORDER BY rowid DESC",

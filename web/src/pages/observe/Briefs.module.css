@@ -13,15 +13,13 @@
   list-style: none;
 }
 
-.sheet,
-.body {
+.sheet {
   display: flex;
   flex-direction: column;
   gap: 20px;
 }
 
-.sheet p,
-.body p {
+.sheet p {
   margin: 0;
 }
 
@@ -41,41 +39,9 @@
   list-style: none;
 }
 
-.item {
-  display: grid;
-  gap: 4px;
-}
-
 .text {
   color: var(--ef-text-1);
   font: var(--ef-t-text);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-}
-
-.sub {
-  color: var(--ef-text-2);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
-.ev {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-  padding: 0 0 0 10px;
-  border-left: 2px solid var(--ef-line-subtle);
-  list-style: none;
-}
-
-.ev li {
-  display: flex;
-  gap: 6px;
-  align-items: baseline;
-}
-
-.quote {
-  color: var(--ef-text-2);
-  font-size: 12px;
-  overflow-wrap: anywhere;
 }

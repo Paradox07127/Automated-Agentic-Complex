@@ -2360,7 +2360,6 @@ export interface Resources {
         "memory_extract": "记忆提炼",
         "observation_interpret": "观察理解",
         "observation_vision": "屏幕识图",
-        "observation_brief": "观察简报",
         "observation_summary": "观察摘要",
         "user_vision": "识读你的图片",
         "proactive_decide": "主动判断",
@@ -4214,7 +4213,7 @@ export interface Resources {
       "unquieted": "已恢复提及：{{text}}",
       "reinforced": "已存在该条记忆，已强化权重",
       "added": "已新增 1 条记忆 │ 来源「用户陈述」",
-      "paused": "已暂停记录新记忆，既有记忆仍正常使用。屏幕观察不受影响；不想让{{ta}}看屏幕，请到「功能」关闭「屏幕感知」",
+      "paused": "已暂停记录新记忆和整理「项目」，既有记忆仍正常使用。日报照常生成，但不含暂停期间的对话。屏幕观察不受影响；不想让{{ta}}看屏幕，请到「功能」关闭「屏幕感知」",
       "resumed": "已恢复记忆记录",
       "exportedOne": "已导出 {{who}} 的记忆",
       "exportedAll": "已导出全部记忆",
@@ -5309,8 +5308,7 @@ export interface Resources {
       "brief_disabled": "简报功能未开启，或屏幕感知已关闭/暂停；请在「功能」中检查开关状态",
       "brief_period_incomplete": "当前统计周期尚未结束",
       "brief_period_expired": "该时段的观察记录已清理",
-      "brief_not_found": "该简报已不存在",
-      "observation_briefs_unavailable": "后台简报模块未运行"
+      "worklog_unavailable": "后台简报模块未运行"
     },
     "briefs": {
       "period": {
@@ -5318,77 +5316,47 @@ export interface Resources {
         "weekly": "周报"
       },
       "state": {
-        "completed": "已生成",
-        "queued": "排队中",
         "running": "生成中",
-        "scheduled": "已排队",
         "empty": "该时段无可用内容",
-        "interrupted": "生成中断",
         "dismissed": "已隐藏",
-        "disabled": "已有简报，但其引用的内容当前已隐藏",
-        "invalidated": "已作废：引用的记录或授权已变化"
+        "disabled": "已有简报，但其引用的内容当前已隐藏"
       },
-      "source": {
-        "timeline_summary": "任务片段",
-        "episode": "活动片段",
-        "work_event": "工作记录"
-      },
-      "sourceOther": "来源",
-      "quote": "「{{quote}}」",
       "date": "{{month}}月{{day}}日",
       "week": "{{month}}月{{day}}日起一周",
       "report": "简报",
-      "caption_other": "{{period}} │ {{date}} │ 抽样 <num>{{count}}</num> 条记录（非完整使用记录）",
-      "details": "观察细节",
-      "problems": "反复出现的问题",
-      "fix": "改进：{{text}}",
-      "steps": "下一步建议",
-      "why": "依据：{{text}}",
-      "unknowns": "信息存疑部分",
-      "disclaimer": "建议仅供参考，不会自动执行，亦不会写入记忆。",
+      "disclaimer": "建议仅供参考，不会自动执行。",
       "hidden": "已隐藏此简报",
       "actionFailed": "操作未完成：{{reason}}",
       "dismiss": "不再显示",
       "written": "前一日的日报已写好",
-      "nothingToWrite": "没有写出日报：前一天没有记下可写的内容。请保持 AI 对话开着、不要暂停记录记忆，或开启屏幕感知；今天记下的内容会在明天 {{hour}} 写成日报",
+      "nothingToWrite": "没有写出日报：前一天没有记下可写的内容。请开启「屏幕感知」里的读取文字，或和{{ta}}多聊聊",
       "started": "已开始生成前一日的日报，完成后将在此显示",
       "generateFailed": "生成失败：{{reason}}",
       "generate": "立即生成",
-      "empty": "尚无观察日报。每日 {{hour}} 起将自动基于前一日的对话和任务生成，开启「屏幕感知」后还会写入电脑上的活动；也可点击「立即生成」手动创建",
-      "emptyOn": "尚无观察日报。每日 {{hour}} 起将基于前一日的记录自动生成，也可点击「立即生成」手动创建",
-      "otherState": "状态未知"
+      "empty": "尚无日报。每日 {{hour}} 起自动写前一日的日报，内容来自对话和智能体会话，开启「屏幕感知」后还有电脑上做的事；也可点击「立即生成」手动创建",
+      "emptyOn": "尚无日报。每日 {{hour}} 起自动写前一日的日报，也可点击「立即生成」手动创建",
+      "otherState": "状态未知",
+      "open": "还没做完",
+      "suggestions": "下一步建议"
     },
     "health": {
-      "state": {
-        "completed": "已生成",
-        "empty": "无可用资料",
-        "queued": "排队中",
-        "running": "正在生成",
-        "failed": "生成失败",
-        "interrupted": "生成中断",
-        "invalidated": "已作废：引用的记录或授权已变化"
-      },
       "error": {
         "invalid_brief_shape": "输出结构不符合要求",
-        "invalid_brief_evidence": "引用未通过逐字核验",
-        "unsupported_brief_recurrence": "反复出现的依据不足",
         "usage_cap": "已达用量上限",
         "timeout": "生成超时",
-        "brief_sources_changed": "生成期间来源或授权发生变化",
         "invalid_semantic_json": "模型返回的内容无法识别",
         "semantic_repair_budget": "结构修复已达到本次限额",
         "semantic_output_limit": "输出超过长度上限"
       },
       "errorOther": "原因未知",
-      "empty": "这一天没有可用的记录，没有生成简报",
       "label": "简报生成状态",
-      "failedField": "失败的输出字段：{{path}}",
       "attempts_other": "已尝试 {{count}} 次",
       "retryAt": "{{time}} 后自动重试",
       "retryStopped": "自动重试已停止",
       "retryRequested": "已请求重新生成，用量上限仍然生效",
       "retryFailed": "重试失败：{{reason}}",
-      "retry": "重新生成本期"
+      "retry": "重新生成本期",
+      "failed": "生成失败"
     },
     "episode": {
       "plate": "选中片段",
@@ -5696,15 +5664,14 @@ export interface Resources {
       "gateOffNoName": "每日简报尚未开启。请在「功能」中开启，开启后将每日汇总{{ta}}的互动与任务动态。"
     },
     "obs": {
-      "title": "观察日报 │ {{date}}",
+      "title": "日报 │ {{date}}",
       "full": "全部简报 ›",
-      "what": "观察日报",
-      "all": "观察日报",
-      "empty": "当日无观察日报",
+      "what": "日报",
+      "all": "日报与周报",
+      "empty": "当日无日报",
       "pending": "将于 {{time}} 生成",
-      "details": "观察细节",
-      "problems": "反复出现的问题",
-      "steps": "下一步建议"
+      "open": "还没做完",
+      "suggestions": "下一步建议"
     },
     "errors": {
       "title": "异常记录",
@@ -6443,9 +6410,9 @@ export interface Resources {
       "openConfig": "打开配置文件"
     },
     "deleteConfirm": {
-      "counting": "正在统计将删除的{{what}}…全部屏幕观察记录、日报和周报会一并删除。采集立即停止。",
-      "unknown": "将删除已收集的{{what}}（条数未知）。全部屏幕观察记录、日报和周报也会删除。采集立即停止。",
-      "counted_other": "将删除共 {{count}} 条已收集的{{what}}、屏幕观察记录和由此生成的记忆；全部日报和周报也会一并删除。采集立即停止。",
+      "counting": "正在统计将删除的{{what}}…全部屏幕观察记录和用到它的日报、周报会一并删除。采集立即停止。",
+      "unknown": "将删除已收集的{{what}}（条数未知）。全部屏幕观察记录和用到它的日报、周报也会删除。采集立即停止。",
+      "counted_other": "将删除共 {{count}} 条已收集的{{what}}、屏幕观察记录和由此生成的记忆；用到它的日报和周报也会一并删除。采集立即停止。",
       "title": "关闭「{{label}}」并删除已收集的内容？",
       "warning": "删除后无法恢复",
       "confirm": "关闭并删除"
@@ -7023,7 +6990,7 @@ export interface Resources {
       },
       "daily_brief": {
         "desc": "按设定时间写日报和周报，并统计{{ta}}这一天的活动，在「每日简报」页查看。",
-        "tip": "每日/每周到达设定时间后，根据记忆里记下的聊天内容和屏幕感知记录写成总结。每次生成要用模型，遇到失败重试或要查资料时会多用几次。屏幕感知关着时，日报只写从聊天里记下的事，电脑和应用的使用时长留空；暂停记录记忆时，这段时间的聊天不会写进日报。修改后需重启后台服务生效。"
+        "tip": "每日/每周到达设定时间后，根据聊天、智能体会话和屏幕感知的活动摘要写成总结。每次生成要用模型，遇到失败重试时会多用几次。屏幕感知关着时，日报只写聊天和智能体会话里的事，电脑和应用的使用时长留空；暂停记录记忆时，这段时间的聊天不会写进日报。修改后需重启后台服务生效。"
       },
       "computer_use": {
         "desc": "在对话或实时协作中发出指令，让{{ta}}代为点击与输入；开启后可操作排除名单以外的应用窗口，浏览器窗口除外。",

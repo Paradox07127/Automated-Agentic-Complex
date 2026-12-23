@@ -6,12 +6,6 @@
     },
     "minute": {
       "type": "integer"
-    },
-    "timezone": {
-      "type": [
-        "string",
-        "null"
-      ]
     }
   },
   "required": [],

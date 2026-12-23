@@ -2,13 +2,13 @@
   "type": "object",
   "properties": {
     "period": {
-      "type": "string"
+      "enum": [
+        "daily",
+        "weekly"
+      ]
     },
     "date": {
       "type": "string"
-    },
-    "retry": {
-      "type": "boolean"
     }
   },
   "required": [],

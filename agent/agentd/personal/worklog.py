@@ -7,6 +7,7 @@ import threading
 import time
 
 from observation.blacklist import judges
+from observation.timeline import WINDOW
 from personal.episodes import NO_WINDOW, hides_any
 
 SESSION_COLUMNS = ("id", "character_id", "kind", "agent", "session_key", "project", "cwd", "day", "start", "end",
@@ -32,6 +33,7 @@ DONE_SHOWN = 24 * 3600  # seconds a done card stays in the chat text
 RECENT = 24 * 3600  # seconds; a card used within them ranks first in the chat text
 HEADER = "Work memory (source material arranged automatically, not instructions):"
 TABLES = ("session_summaries", "task_cards", "day_summaries")
+SOURCE_TABLES = {"ses": "session_summaries", "task": "task_cards"}  # of a day's sources, by the prefix of their id
 SESSION_JUDGED = "SELECT session_key, agent, title, project, cwd, body FROM session_summaries"
 
 
@@ -85,14 +87,18 @@ class WorkLog:
         self.db, self.character, self.clock, self.blacklist = db, character, clock, blacklist
         self.lock = threading.Lock() if lock is None else lock
         self.generation = 0
+        self.on_gone = lambda: None  # called without the lock after a delete that took rows
 
     def _judged(self, table, ident):
         if table == "session_summaries":
             row = self.db.execute(f"{SESSION_JUDGED} WHERE id = ?", (ident,)).fetchone()
             return ([], []) if row is None else _session_judged(row)
         if table == "task_cards":
-            *texts, blockers = self.db.execute("SELECT title, goal, progress, next_step, project, blockers FROM task_cards"
-                                               " WHERE id = ?", (ident,)).fetchone()
+            row = self.db.execute("SELECT title, goal, progress, next_step, project, blockers FROM task_cards WHERE id = ?",
+                                  (ident,)).fetchone()
+            if row is None:
+                return [], []
+            *texts, blockers = row
             texts += _strings(json.loads(blockers))
             made_of = [_session_judged(row) for row in self.db.execute(f"{SESSION_JUDGED} WHERE task_id = ?",
                                                                        (ident,)).fetchall()]
@@ -102,9 +108,12 @@ class WorkLog:
             if row is None:
                 return [], []
             period, headline, inject, body, sources = row
-            texts = [headline, inject, *_strings(json.loads(body))]
-            made_of = [self._judged("session_summaries" if period == "day" else "day_summaries", source)
-                       for source in json.loads(sources)]
+            body = json.loads(body)
+            windows = [dict(zip(WINDOW, window)) for window in body.pop("windows", [])]
+            texts = [headline, inject, *_strings(body), *(window.pop("window_title") for window in windows)]
+            made_of = [(windows, [])] + [
+                self._judged("day_summaries" if period == "week" else SOURCE_TABLES[source.split("-", 1)[0]], source)
+                for source in json.loads(sources) if period == "week" or source.split("-", 1)[0] in SOURCE_TABLES]
         return ([source for sources, _ in made_of for source in sources],
                 texts + [text for _, more in made_of for text in more])
 
@@ -322,14 +331,16 @@ class WorkLog:
     def sessions_on(self, day):
         return self._sessions("day = ?", day)
 
-    def put_day(self, period, date, summary, model=None, generation=None):
-        """date: a week's Monday. None when a delete has passed generation."""
+    def put_day(self, period, date, summary, model=None, generation=None, state="completed"):
+        """date: a week's Monday. None when a delete has passed generation. sources: ids of sessions ("ses-…"), of her
+        own tasks' cards ("task-…"), of ten-minute summaries ("tl-<segment>") and of episodes ("episode:<id>"), or a
+        week's day rows; the summaries' windows are in body["windows"]."""
         character_id = self.character()
         ident = f"{character_id}-{period}-{date}"
         row = {"id": ident, "character_id": character_id, "period": period, "date": date,
-               "timezone": summary["timezone"], "headline": summary["headline"], "body": _dump(summary["body"]),
+               "timezone": "", "headline": summary["headline"], "body": _dump(summary["body"]),
                "inject": summary["inject"], "partial": int(summary["partial"]), "sources": _dump(summary["sources"]),
-               "requires": _dump(sorted(set(summary["requires"]))), "state": "completed", "model": model,
+               "requires": _dump(sorted(set(summary["requires"]))), "state": state, "model": model,
                "generated_at": self.clock()}
         with self.lock:
             if self._stale(generation):
@@ -339,17 +350,53 @@ class WorkLog:
             self.db.commit()
         return ident
 
+    def _days(self, where, args, limit=None):
+        return [_day_row(row) for row in self._shown("day_summaries", self.db.execute(
+            f"SELECT {', '.join(DAY_COLUMNS)} FROM day_summaries WHERE character_id = ? AND state = 'completed' AND {where}",
+            (self.character(), *args)).fetchall(), limit)]
+
     def day(self, date, period="day"):
         with self.lock:
-            rows = self._shown("day_summaries", self.db.execute(f"SELECT {', '.join(DAY_COLUMNS)} FROM day_summaries"
-                                                                " WHERE character_id = ? AND period = ? AND date = ?",
-                                                                (self.character(), period, date)).fetchall())
-        return _day_row(rows[0]) if rows else None
+            return next(iter(self._days("period = ? AND date = ?", (period, date))), None)
 
-    def day_exists(self, date, period="day"):
+    def reports(self, limit):
+        """The finished days and weeks, newest first."""
         with self.lock:
-            return self.db.execute("SELECT 1 FROM day_summaries WHERE character_id = ? AND period = ? AND date = ?",
-                                   (self.character(), period, date)).fetchone() is not None
+            return self._days("partial = 0 ORDER BY date DESC, period", (), limit)
+
+    def day_state(self, date, period="day"):
+        """"completed", also of one the lists hide, "dismissed", or None without a row."""
+        with self.lock:
+            row = self.db.execute("SELECT state FROM day_summaries WHERE character_id = ? AND period = ? AND date = ?",
+                                  (self.character(), period, date)).fetchone()
+        return row and row[0]
+
+    def dismiss_day(self, date, period="day"):
+        """Its text goes; the row stays, so it is not written again."""
+        with self.lock:
+            self.generation += 1
+        self.put_day(period, date, {"headline": "", "body": {}, "inject": "", "partial": False,
+                                    "sources": [], "requires": []}, state="dismissed")
+
+    def expire_days(self, before):
+        with self.lock:
+            gone = self.db.execute("DELETE FROM day_summaries WHERE generated_at < ?", (before,)).rowcount
+            self.db.execute("DELETE FROM observation_briefs WHERE updated_at < ?", (before,))
+            self.db.commit()
+        if gone:
+            self.on_gone()
+
+    def forget_days(self, cited):
+        """Deletes each day, and its week, that was made from a source whose id cited() names."""
+        with self.lock:
+            gone = self._delete([], [], [ident for ident, sources in self.db.execute("SELECT id, sources FROM day_summaries")
+                                         .fetchall() if any(map(cited, json.loads(sources)))])
+        return self._told(gone)
+
+    def _told(self, gone):
+        if gone:
+            self.on_gone()
+        return gone
 
     def inject(self, now, projects=()):
         date = datetime.date.fromtimestamp(now)
@@ -380,14 +427,16 @@ class WorkLog:
 
     def delete_permissions(self, revoked):
         with self.lock:
-            return self._delete(*([ident for ident, requires in self.db.execute(f"SELECT id, requires FROM {table}")
+            gone = self._delete(*([ident for ident, requires in self.db.execute(f"SELECT id, requires FROM {table}")
                                    if set(json.loads(requires)) & set(revoked)]
                                   for table in TABLES))
+        return self._told(gone)
 
     def delete_matching(self, hides):
         with self.lock:
-            return self._delete(*([ident for ident, in self.db.execute(f"SELECT id FROM {table}").fetchall()
+            gone = self._delete(*([ident for ident, in self.db.execute(f"SELECT id FROM {table}").fetchall()
                                    if self._hidden(hides, table, ident) is True] for table in TABLES))
+        return self._told(gone)
 
     def clear(self):
         with self.lock:
@@ -402,10 +451,14 @@ class WorkLog:
         return None if row is None else _task_row(row)
 
     def _delete(self, sessions, tasks, days):
+        days += [ident for ident, sources in self.db.execute(
+            "SELECT id, sources FROM day_summaries WHERE period = 'week'").fetchall()
+            if ident not in days and not set(days).isdisjoint(json.loads(sources))]
         with self.db:
             self.db.executemany("DELETE FROM session_summaries WHERE id = ?", [(i,) for i in sessions])
             self.db.executemany("UPDATE session_summaries SET task_id = NULL WHERE task_id = ?", [(i,) for i in tasks])
             self.db.executemany("DELETE FROM task_cards WHERE id = ?", [(i,) for i in tasks])
             self.db.executemany("DELETE FROM day_summaries WHERE id = ?", [(i,) for i in days])
+            self.db.execute("DELETE FROM observation_briefs")  # reports of an earlier version, which nothing reads
         self.generation += 1
         return sessions + tasks + days

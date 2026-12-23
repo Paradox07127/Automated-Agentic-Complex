@@ -393,7 +393,7 @@ it('asks before 智能体会话 goes off, counting what its reading deletes, the
   await click(toggle());
   let dialog = await screen.findByRole('dialog');
   expect(preview).toHaveBeenCalledWith('agent_sessions');
-  await waitFor(() => expect(dialog.textContent).toContain('将删除共 188 条已收集的智能体会话内容、屏幕观察记录和由此生成的记忆；全部日报和周报也会一并删除'));
+  await waitFor(() => expect(dialog.textContent).toContain('将删除共 188 条已收集的智能体会话内容、屏幕观察记录和由此生成的记忆；用到它的日报和周报也会一并删除'));
   await click(within(dialog).getByRole('button', { name: '取消' }));
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(save).not.toHaveBeenCalled();

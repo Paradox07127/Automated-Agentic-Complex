@@ -93,8 +93,8 @@ class SwitchesMixin:
                 self.timeline.clear_pages()
         if kinds and (worklog := self.stored_worklog()) is not None:
             worklog.delete_permissions(kinds)
-        if kinds and self.episodes is not None:
-            self._forget_derived(self.episodes.delete_permissions(kinds), wait)
+        if kinds:
+            self._forget_derived(self.episodes.delete_permissions(kinds) if self.episodes is not None else (), wait, revoked=kinds)
 
     def sync_privacy(self, revoked=()):
         self.consent.revoke(revoked)
@@ -135,10 +135,6 @@ class SwitchesMixin:
                 if (proactive_log := self.stored_proactive_log()) is not None:
                     proactive_log.forget_texts("thought")
                 self._forget_kinds(revoked)
-                if self.memory is not None and (facts := self.memory.delete_derived((), revoked)):
-                    for fact_id in facts:
-                        self.feed.publish("memory", {"action": "deleted", "fact_id": fact_id})
-                    threading.Thread(target=self._memories_changed, args=(facts,), daemon=True).start()
                 if self.memory is not None:
                     checkpoint(self.memory)
                 self._assembled = None

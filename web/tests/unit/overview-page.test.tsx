@@ -142,10 +142,10 @@ it('closing a linked episode drops ep from the address, so a step to another day
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-it('shows the observation brief she wrote about the day before', async () => {
+it('shows the report of the day before', async () => {
   pluginsOn();
   mount();
-  expect(await screen.findByText('在改预算报告', undefined, T)).toBeTruthy();
+  expect(await screen.findByText('预算报告改到第二版，构建失败查清了', undefined, T)).toBeTruthy();
 });
 
 const readDay = async () => (await getBridge().agentd.request<BriefDay>('GET', `/brief/day?date=${today()}`)).body!;

@@ -175,12 +175,12 @@ class WorkLogL1Test(test_worklog_l2.WorkLogCase):
                          {"HostLink 重连": everything, "换 agentd 端口": everything})
 
         def day(period, date, requires):
-            log.put_day(period, date, {"timezone": "UTC", "headline": "前一天", "body": {"projects": [], "open_loops": []},
+            log.put_day(period, date, {"headline": "前一天", "body": {"projects": [], "open_loops": []},
                                        "inject": "", "partial": False, "sources": [], "requires": requires})
         day("day", "2026-11-03", ["agent_sessions", "screenshots"])
         day("week", "2026-10-26", ["agent_sessions", "background_screenshots"])
-        self.assertEqual(self.service.summarize_day("2026-11-04"), "completed")
-        self.assertEqual(self.service.summarize_week("2026-11-02"), "completed")
+        self.assertEqual(self.service._write("day", "2026-11-04"), "completed")
+        self.assertEqual(self.service._write("week", "2026-11-02"), "completed")
         self.assertIn("screenshots", log.day("2026-11-04")["requires"])
         self.assertIn("screenshots", log.day("2026-11-02", "week")["requires"])
         self.assertIn("background_screenshots", log.day("2026-11-02", "week")["requires"])

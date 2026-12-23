@@ -2537,103 +2537,34 @@ export interface ObservationSourcesResponse {
 
 /** protocol/C6-agentd-api/schemas/observation-briefs.json */
 export interface ObservationBriefsResponse {
-  settings: { weekly: boolean; minute: number; timezone: string };
+  settings: { weekly: boolean; minute: number };
   reports: Array<{
     id: string;
-    state: string;
-    period: string;
+    period: 'daily' | 'weekly';
     date: string;
-    timezone: string;
-    start: number;
-    end: number;
-    character_id: string;
     generated_at: number;
-    run_id: string;
-    backend: string;
-    model: string | null;
-    authority: string;
-    next_steps_are_suggestions: boolean;
-    coverage: {
-      sampled: boolean;
-      source_count: number;
-      candidate_rows_examined: number;
-      work_event_index: Array<{ source_id: string; observation_id: string; at: number; read_tool: string }>;
-      input_char_limit: number;
-      scope: string;
-    };
-    observed_details: Array<{ detail: string; evidence: Array<{ source_id: string; quote: string }> }>;
-    recurring_problems: Array<{ problem: string; optimization: string; evidence: Array<{ source_id: string; quote: string }> }>;
-    next_steps: Array<{ action: string; reason: string; evidence: Array<{ source_id: string; quote: string }> }>;
-    unknowns: string[];
+    headline: string;
+    projects: Array<{ project: string; summary: string }>;
+    open_loops: string[];
+    suggestions: string[];
   }>;
   attempts: Array<{
     id: string;
-    state: string;
-    period: string;
+    state: 'running' | 'failed';
+    period: 'daily' | 'weekly';
     date: string;
-    timezone: string;
-    start: number;
-    end: number;
     updated_at: number;
     attempts: number;
     error_code: string | null;
-    validation_path: string | null;
     retry_at: number | null;
-    automatic_retry: boolean;
-    can_retry: boolean;
   }>;
 }
 
 /** protocol/C6-agentd-api/schemas/observation-briefs-settings.json */
-export interface ObservationBriefsSettingsResponse { weekly: boolean; minute: number; timezone: string }
-
-/** protocol/C6-agentd-api/schemas/observation-brief.json */
-export type ObservationBriefResponse = {
-  id: string;
-  state: string;
-  period: string;
-  date: string;
-  timezone: string;
-  start: number;
-  end: number;
-  character_id: string;
-  generated_at: number;
-  run_id: string;
-  backend: string;
-  model: string | null;
-  authority: string;
-  next_steps_are_suggestions: boolean;
-  coverage: {
-    sampled: boolean;
-    source_count: number;
-    candidate_rows_examined: number;
-    work_event_index: Array<{ source_id: string; observation_id: string; at: number; read_tool: string }>;
-    input_char_limit: number;
-    scope: string;
-  };
-  observed_details: Array<{ detail: string; evidence: Array<{ source_id: string; quote: string }> }>;
-  recurring_problems: Array<{ problem: string; optimization: string; evidence: Array<{ source_id: string; quote: string }> }>;
-  next_steps: Array<{ action: string; reason: string; evidence: Array<{ source_id: string; quote: string }> }>;
-  unknowns: string[];
-} | {
-  id: string;
-  state: string;
-  period: string;
-  date: string;
-  timezone: string;
-  start: number;
-  end: number;
-  updated_at: number;
-  attempts: number;
-  error_code: string | null;
-  validation_path: string | null;
-  retry_at: number | null;
-  automatic_retry: boolean;
-  can_retry: boolean;
-} | { id: string; state: string; period: string; date: string };
+export interface ObservationBriefsSettingsResponse { weekly: boolean; minute: number }
 
 /** protocol/C6-agentd-api/schemas/observation-briefs-requested.json */
-export interface ObservationBriefsRequestedResponse { id: string; state: 'scheduled' | 'completed' | 'dismissed' | 'disabled' }
+export interface ObservationBriefsRequestedResponse { id: string; state: 'running' | 'completed' | 'dismissed' | 'disabled' | 'empty' }
 
 /** protocol/C6-agentd-api/schemas/observation-brief-dismissed.json */
 export interface ObservationBriefDismissedResponse { id: string; state: 'dismissed' }
@@ -3551,7 +3482,6 @@ export interface AgentdResponses {
   'GET /observation/sources': ObservationSourcesResponse;
   'GET /observation/briefs': ObservationBriefsResponse;
   'GET /observation/briefs/settings': ObservationBriefsSettingsResponse;
-  'GET /observation/briefs/:brief_id': ObservationBriefResponse;
   'POST /observation/briefs': ObservationBriefsRequestedResponse;
   'POST /observation/briefs/settings': ObservationBriefsSettingsResponse;
   'DELETE /observation/briefs/:brief_id': ObservationBriefDismissedResponse;
@@ -3789,10 +3719,10 @@ export interface AgentTaskDecisionRequestRequest { expected_revision: number; ge
 export interface AgentDeliveryOpenedRequestRequest { artifact_id: string }
 
 /** protocol/C6-agentd-api/schemas/observation-briefs-request.json */
-export interface ObservationBriefsRequestRequest { period?: string; date?: string; retry?: boolean }
+export interface ObservationBriefsRequestRequest { period?: 'daily' | 'weekly'; date?: string }
 
 /** protocol/C6-agentd-api/schemas/observation-briefs-settings-request.json */
-export interface ObservationBriefsSettingsRequestRequest { weekly?: boolean; minute?: number; timezone?: string | null }
+export interface ObservationBriefsSettingsRequestRequest { weekly?: boolean; minute?: number }
 
 /** protocol/C6-agentd-api/schemas/task-understanding-correction-request.json */
 export type TaskUnderstandingCorrectionRequestRequest = { revision: number; action: 'correct'; text: string } | { revision: number; action: 'reject' };

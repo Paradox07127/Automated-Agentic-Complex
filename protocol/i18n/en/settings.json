@@ -212,10 +212,10 @@
     "openConfig": "Open Config File"
   },
   "deleteConfirm": {
-    "counting": "Counting the {{what}} to delete… All screen observations, daily and weekly reports go with it. Collection stops right away.",
-    "unknown": "The collected {{what}} (amount unknown) will be deleted. All screen observations, daily and weekly reports go too. Collection stops right away.",
-    "counted_one": "{{count}} record in all will be deleted: the collected {{what}}, screen observations and the memories made from them. All daily and weekly reports go too. Collection stops right away.",
-    "counted_other": "{{count}} records in all will be deleted: the collected {{what}}, screen observations and the memories made from them. All daily and weekly reports go too. Collection stops right away.",
+    "counting": "Counting the {{what}} to delete… All screen observations and the daily and weekly reports that used it go with it. Collection stops right away.",
+    "unknown": "The collected {{what}} (amount unknown) will be deleted. All screen observations and the daily and weekly reports that used it go too. Collection stops right away.",
+    "counted_one": "{{count}} record in all will be deleted: the collected {{what}}, screen observations and the memories made from them. The daily and weekly reports that used it go too. Collection stops right away.",
+    "counted_other": "{{count}} records in all will be deleted: the collected {{what}}, screen observations and the memories made from them. The daily and weekly reports that used it go too. Collection stops right away.",
     "title": "Turn off “{{label}}” and delete what it collected?",
     "warning": "This can’t be undone",
     "confirm": "Turn Off and Delete"
@@ -797,7 +797,7 @@
     },
     "daily_brief": {
       "desc": "Writes daily and weekly reports on schedule and tallies the Operator’s day; view them on the Daily Report page.",
-      "tip": "At the set daily or weekly time, what memory kept from your chats and the Screen Awareness records are summed up into a report. Each report uses the model, a few more times when it retries after a failure or looks something up. Without Screen Awareness on, the report covers only what memory kept from chats, and computer and app time stay blank; while memory recording is paused, chats from that time don’t go into the report. Takes effect after the background service restarts."
+      "tip": "At the set daily or weekly time, your chats, agent sessions and the activity summaries of Screen Awareness are summed up into a report. Each report uses the model, a few more times when it retries after a failure. Without Screen Awareness on, the report covers only chats and agent sessions, and computer and app time stay blank; while memory recording is paused, chats from that time don’t go into the report. Takes effect after the background service restarts."
     },
     "computer_use": {
       "desc": "Ask in Chat or Live Collaboration to have the Operator click and type for you; once on, it can act in app windows not on the exclude list; browser windows are not supported.",

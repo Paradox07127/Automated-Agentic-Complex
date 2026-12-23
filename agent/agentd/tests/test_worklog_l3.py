@@ -9,7 +9,8 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from observation.blacklist import Blacklist
 from personal.worklog import WorkLog
-from support import deny_blacklist
+from observation.timeline import Timeline
+from support import add_episode, deny_blacklist, wait_for
 import test_worklog_l2
 from test_worklog_l2 import Client, card, summary
 
@@ -59,21 +60,18 @@ class WorkLogL3Test(test_worklog_l2.WorkLogCase):
                                           requires=["agent_sessions"], sources=["obs-1"], agent="Secret")
             self.log.complete_segment(secret, summary("看文档"))
             self.log.assign(secret, other)
-            self.log.put_day("day", date, {"timezone": "UTC", "headline": f"{date} 原来的总结", "body": reply(),
+            self.log.put_day("day", date, {"headline": f"{date} 原来的总结", "body": reply(),
                                            "inject": "", "partial": True, "sources": [shown[0], secret],
                                            "requires": []})
             days[date] = self.log.day(date)
-        self.log.put_day("week", monday, {"timezone": "UTC", "headline": "上周原来的总结", "body": reply(),
+        self.log.put_day("week", monday, {"headline": "上周原来的总结", "body": reply(),
                                           "inject": "", "partial": False, "sources": [f"aster-day-{yesterday}"],
                                           "requires": []})
         lists.add("app_names", "secret")
         self.assertEqual([self.log.day(date) for date in (yesterday, DAY)], [None, None])
         self.now += 3 * HOUR
         self.assertEqual(self.service._days_due(self.now), [])
-        self.service.deep = Client([reply(headline="新的总结")] * 2)
-        self.assertEqual([self.service.summarize_day(DAY, True), self.service.summarize_day(yesterday)],
-                         ["skipped"] * 2)
-        self.assertEqual(self.service.deep.calls, [])
+        self.assertEqual(self.service.request("day", yesterday)["state"], "disabled")
         self.assertEqual(self.tick(reply(headline="新的总结")).calls, [])
         self.assertEqual(self.db.execute("SELECT headline FROM day_summaries ORDER BY id").fetchall(),
                          [(f"{yesterday} 原来的总结",), (f"{DAY} 原来的总结",), ("上周原来的总结",)])
@@ -89,9 +87,9 @@ class WorkLogL3Test(test_worklog_l2.WorkLogCase):
             return datetime.datetime(2026, 12, day, hour).timestamp()
 
         def written(date):
-            self.log.put_day("day", date, {"timezone": "UTC", "headline": date, "body": reply(), "inject": "",
+            self.log.put_day("day", date, {"headline": date, "body": reply(), "inject": "",
                                            "partial": False, "sources": [], "requires": []})
-        self.log.put_day("week", "2026-11-23", {"timezone": "UTC", "headline": "h", "body": reply(), "inject": "",
+        self.log.put_day("week", "2026-11-23", {"headline": "h", "body": reply(), "inject": "",
                                                 "partial": False, "sources": [], "requires": []})
         self.l1("fri", at(4, 10), "修 HostLink 断线")  # a Friday
         self.assertEqual(due(4, 23), [])
@@ -107,7 +105,7 @@ class WorkLogL3Test(test_worklog_l2.WorkLogCase):
         self.assertEqual(due(7, 12), [("week", "2026-11-30", False)])
 
     def test_a_day_that_keeps_failing_does_not_hold_back_the_week(self):
-        self.log.put_day("day", "2026-12-04", {"timezone": "UTC", "headline": "h", "body": reply(), "inject": "",
+        self.log.put_day("day", "2026-12-04", {"headline": "h", "body": reply(), "inject": "",
                                                "partial": False, "sources": [], "requires": []})
         self.l1("sun", datetime.datetime(2026, 12, 6, 15).timestamp(), "真机复测")
         self.now = datetime.datetime(2026, 12, 7, 12).timestamp()
@@ -118,6 +116,100 @@ class WorkLogL3Test(test_worklog_l2.WorkLogCase):
         self.service.deep = Client([reply()])
         self.service.summarize_due(self.now)
         self.assertIsNotNone(self.log.day("2026-11-30", "week"))
+
+    def seen(self, at, text, app="Safari"):
+        """A ten-minute summary of what app showed at at."""
+        if self.server.timeline is None:
+            self.lists = self.log.blacklist = Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json"))
+            self.server.timeline = Timeline(Path(self.tmp.name) / "timeline.sqlite", self.lists, clock=lambda: self.now)
+            self.addCleanup(self.server.timeline.close)
+        self.server.timeline.ingest([{**dict.fromkeys(("pid", "window_id", "url_host", "target", "keys", "text")),
+                                      "ts": at, "kind": "screen_text", "app": app, "bundle_id": "x." + app,
+                                      "window_title": "网页", "tree": {"mode": "screen_text", "text": text}}])
+        self.assertTrue(self.server.timeline.add_summary(int(at // 600 * 600), text, self.server.timeline.revision))
+
+    def write(self, *replies):
+        self.service.deep = Client(replies)
+        self.service.tick(self.now)
+        return [call["messages"][0]["content"] for call in self.service.deep.calls]
+
+    def reports(self):
+        return [(r["period"], r["date"], r["headline"]) for r in self.service.reports()[0]]
+
+    def test_a_day_without_coding_gets_its_report_from_what_was_seen_and_said_also_while_memory_is_paused(self):
+        self.seen(T0, "查了三家民宿，订了海边那家")
+        add_episode(self.server.episodes, T0 + HOUR, T0 + 2 * HOUR, "周末去海边", "说好周六早上出发", run_id="r1")
+        self.now, self.paused, self.hidden = T0 + 24 * HOUR, True, True
+        self.assertEqual(self.write(reply()), [])
+        self.hidden = False
+        [asked] = self.write({**reply("订了海边的民宿"), "suggestions": ["查周六的车票"]})
+        self.assertIn("订了海边那家", asked)
+        self.assertIn("说好周六早上出发", asked)
+        [report], attempts = self.service.reports()
+        self.assertEqual((report["id"], report["headline"], report["suggestions"], attempts),
+                         (f"daily-{DAY}", "订了海边的民宿", ["查周六的车票"], []))
+        self.assertEqual(self.write(reply()), [])
+
+    def test_a_report_goes_with_a_deleted_source_and_stays_when_one_only_changes(self):
+        self.seen(T0, "写周报")
+        self.seen(T0 + 20 * MIN, "看私人网页", app="Secret")
+        chat = add_episode(self.server.episodes, T0 + HOUR, T0 + 2 * HOUR, "周报", "周报交了", run_id="r1")
+        self.now = T0 + 24 * HOUR
+        for take in (lambda: self.log.forget_days(f"episode:{chat}".__eq__),
+                     lambda: self.log.delete_permissions({"window_text"}),
+                     lambda: self.log.delete_matching(lambda window: window["app"] == "Secret")):
+            self.write(reply("交了周报"))
+            self.db.execute("UPDATE episodes SET description='改过的描述' WHERE id=?", (chat,))
+            self.assertEqual(self.reports(), [("daily", DAY, "交了周报")])
+            take()
+            self.assertEqual(self.reports(), [])
+        self.write(reply("交了周报"))
+        self.lists.add("app_names", "secret")
+        self.assertEqual(self.reports(), [])
+        self.lists.remove("app_names", "secret")
+        self.assertEqual(self.reports(), [("daily", DAY, "交了周报")])
+
+    def test_a_dismissed_report_stays_away_and_all_go_after_thirty_days(self):
+        self.seen(T0, "写周报")
+        self.now = T0 + 24 * HOUR
+        self.write(reply("交了周报"))
+        self.service.dismiss(DAY, "day")
+        self.assertEqual((self.write(reply()), self.reports()), ([], []))
+        self.assertEqual(self.service.request("day", DAY)["state"], "dismissed")
+        self.log.put_day("day", "2026-11-03", {"headline": "前一天", "body": reply(), "inject": "", "partial": False,
+                                               "sources": [], "requires": []})
+        self.now += 29 * 24 * HOUR
+        self.write()
+        self.assertEqual(self.reports(), [("daily", "2026-11-03", "前一天")])
+        self.now += 2 * 24 * HOUR
+        self.write()
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM day_summaries").fetchone(), (0,))
+
+    def test_a_failed_report_is_tried_again_after_ten_minutes_three_times_in_all(self):
+        self.seen(T0, "写周报")
+        self.now = T0 + 24 * HOUR
+        asked = []
+        for _ in range(40):
+            asked += self.write({"headline": ""})
+            self.now += MIN
+        self.assertEqual(len(asked), 3)
+        [failed] = self.service.reports()[1]
+        self.assertEqual((failed["state"], failed["attempts"], failed["error_code"], failed["retry_at"]),
+                         ("failed", 3, "invalid_brief_shape", None))
+        self.service.deep = Client([reply("交了周报")])
+        self.assertEqual(self.service.request("day", DAY)["state"], "running")  # the user's own try is not counted out
+        self.assertTrue(wait_for(lambda: self.reports() == [("daily", DAY, "交了周报")]))
+        self.assertEqual(self.service.reports()[1], [])
+
+    def test_no_week_is_written_with_the_weekly_report_off(self):
+        self.now = datetime.datetime(2026, 12, 7, 12).timestamp()
+        self.log.put_day("day", "2026-12-04", {"headline": "周五", "body": reply(), "inject": "", "partial": False,
+                                               "sources": [], "requires": []})
+        self.service.configure({"weekly": False})
+        self.assertEqual(self.write(), [])
+        self.service.configure({"weekly": True})
+        self.assertEqual(len(self.write(reply("一周"))), 1)
+        self.assertIn(("weekly", "2026-11-30", "一周"), self.reports())
 
 
 class ServerFixture(unittest.TestCase):
@@ -144,7 +236,7 @@ class ChatInjectionTest(ServerFixture):
             return session
         self.c.engine.session_factory_override = factory
         today = datetime.date.today().isoformat()
-        self.work.put_day("day", today, {"timezone": "UTC", "headline": "修 HostLink", "body": reply(),
+        self.work.put_day("day", today, {"headline": "修 HostLink", "body": reply(),
                                          "inject": "今天在修 HostLink 断线", "partial": True, "sources": [],
                                          "requires": []})
         for i in range(12):

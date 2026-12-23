@@ -7,10 +7,12 @@ import time
 import unittest
 from unittest.mock import patch
 
-from support import enable_plugins, dev_character, model_services
+from support import deny_blacklist, enable_plugins, dev_character, model_services
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent.integration import CharacterAgentController
+from observation.blacklist import Blacklist
+from observation.timeline import Timeline
 from personal.episodes import Episodes
 from personal.history import PAGE_MAX, History
 from personal.memory import Memory
@@ -61,11 +63,22 @@ class SemanticTests(unittest.TestCase):
               'unresolved':['安装验收待做'],'next_steps':['核对产物'],'evidence':[source]}],
             'no_new_knowledge':False}
 
-    def daily(self, *memories):
+    def seen(self, text, back=0):
+        """The id of a ten-minute summary of the day of the lines source() writes, back segments before them."""
+        s=self.server
+        if s.timeline is None:
+            s.timeline=Timeline(self.root/'timeline.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')));self.addCleanup(s.timeline.close)
+        segment=int((time.time()-660)//600-back)*600
+        s.timeline.ingest([{**dict.fromkeys(('app','bundle_id','pid','window_id','url_host','target','keys','text')),
+            'ts':segment+1,'kind':'page','window_title':'窗口','tree':{'mode':'page','text':text}}])
+        self.assertTrue(s.timeline.add_summary(segment,text,s.timeline.revision))
+        return f'tl-{segment}'
+
+    def daily(self, *memories, episodes=()):
         """What the daily pass over the day of the lines source() writes keeps of memories, each (source_id, quote, fields)."""
         self.db.execute("DELETE FROM agent_memory_processed WHERE source_id LIKE 'day:%'");self.db.commit()
         self.server.memory.set_setting('agent_memory_day_cursor',None)
-        self.reply={'no_new_knowledge':not memories,'memories':[{'scope':'shared','kind':'preference','text':quote,
+        self.reply={'no_new_knowledge':not memories,'episodes':list(episodes),'memories':[{'scope':'shared','kind':'preference','text':quote,
             'evidence':[{'source_id':source,'quote':quote}],**fields} for source,quote,fields in memories]}
         with patch.object(self.pipeline,'clock',lambda:time.time()-660+28*3600):
             return self.pipeline.run_day()
@@ -114,18 +127,14 @@ class SemanticTests(unittest.TestCase):
         result=self.daily(('history:turn-one',text,{}));self.assertFalse(result['memories']);self.assertEqual(result['rejected'][0]['reason'],'previously_forgotten')
 
     def shared_memory_batch(self):
-        self.source('记住：报告先给证据，会议使用中文。')
-        self.reply = self.findings('报告先给证据，会议使用中文')
-        batch = self.pipeline.run_once()
-        episode = f"episode:{batch['episode_id']}"
-        result = {**self.daily((episode, '报告先给证据', {}), (episode, '会议使用中文', {})), 'episode_id': batch['episode_id']}
+        self.server.share_page_text = True
+        first, second = self.seen('报告先给证据，会议使用中文'), self.seen('周末不安排会议', back=1)
+        episode = lambda source, title: {'title': title, 'summary': title, 'sources': [source]}  # noqa: E731
+        result = self.daily((first, '报告先给证据', {}), (first, '会议使用中文', {}), episodes=[episode(first, '定了约定')])
         sibling = result['memories'][1]['fact_id']
         self.server.memory.correct(sibling, None)  # Every old version must be erased as well.
         independent = self.server.memory.add('独立确认的格式约定', 'confirmed_by_user')
-        self.source('周末不安排会议', ident='separate-turn')
-        self.reply = self.findings('周末不安排会议')
-        batch = self.pipeline.run_once()
-        separate = {**self.daily((f"episode:{batch['episode_id']}", '周末不安排会议', {})), 'episode_id': batch['episode_id']}
+        separate = self.daily((second, '周末不安排会议', {}), episodes=[episode(second, '定了周末')])
         return result, sibling, independent, separate
 
     def test_forgetting_shared_episode_retracts_dependent_facts_but_preserves_independent_sources(self):
@@ -209,13 +218,13 @@ class SemanticTests(unittest.TestCase):
     def test_page_text_off_at_startup_deletes_only_page_text_summaries_and_their_facts(self):
         self.server.share_page_text=self.server.share_typed_text=True
         self.source();self.reply=self.findings();chat=self.pipeline.run_once()
-        self.source('看下这个网页',ident='turn-page');self.reply=self.findings('网页上写着先给证据。')
-        page=self.pipeline.run_once()
-        threads=self.server.episodes.get(page['episode_id'])['threads']
-        for thread in threads: thread['requires']=['page_text']
-        self.db.execute('UPDATE episodes SET threads=? WHERE id=?',(json.dumps(threads),page['episode_id']));self.db.commit()
-        kept=self.daily(('history:turn-one','建议改用更短的报告。',{}),(f"episode:{page['episode_id']}",'网页上写着先给证据。',{}))['memories']
+        source=self.seen('网页上写着先给证据。')
+        page=self.daily(('history:turn-one','建议改用更短的报告。',{}),(source,'网页上写着先给证据。',{}),
+                        episodes=[{'title':'读了网页','summary':'先给证据。','sources':[source]}])
+        kept=page['memories']
         self.assertEqual(len(kept),2)
+        # A memory of a summary no episode was drawn from goes by the permission it was read under.
+        other=self.daily((self.seen('页面里说周五交稿。',back=1),'周五交稿',{}))['memories'];self.assertEqual(len(other),1)
         # The fixture has no attention, so typed_text stays on.
         self.server.share_page_text=False
         for _ in range(2):

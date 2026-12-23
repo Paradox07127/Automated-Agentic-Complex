@@ -35,7 +35,7 @@ SAMPLES = {  # one value per template parameter that every pattern using that na
     "interaction_id": HEX32,
     "delivery_id": "delivery-" + HEX32,
     "source_id": "obs-" + HEX32,
-    "brief_id": "brief-" + HEX32,
+    "brief_id": "daily-2026-12-22",
     "item_id": "hyp-1",
     "scope_id": "scope-1",
     "motion_id": "gm-0123456789abcdef",

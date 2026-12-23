@@ -18,7 +18,6 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from urllib.parse import quote
-from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -28,7 +27,6 @@ from support import enable_plugins, dev_character
 from brain.egress import EgressPolicy  # noqa: E402
 from brain.provider import Mouth  # noqa: E402
 from character_agent.integration import CharacterAgentController  # noqa: E402
-from character_agent.services.observation_briefs import window  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
 from personal.commitments import Commitments  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
@@ -303,6 +301,7 @@ class C6SchemaTest(unittest.TestCase):
         server.registry.ingest(normalize_claude({"hook_event_name": "UserPromptSubmit", "session_id": "s1",
                                                  "cwd": "/Users/demo/work/orbit"}))
         server.usage = UsageMeter(self.db, lock=lock)
+        seed_worklog(server, self.db)
         controller = server.character_agent = CharacterAgentController(server, state)
         server.usage.limits = controller.settings.snapshot
         # A logged-in local Codex row as DiscoveryService._inspect builds it, so selected_runtime and
@@ -343,7 +342,6 @@ class C6SchemaTest(unittest.TestCase):
         self.assertIsNotNone(controller.deliveries.produce("run-1"))
         server.broker.open("claude", "session", tool_name="Read", tool_summary="file")
         self.params = {"conversation_id": conversation}
-        seed_worklog(server, self.db)
         self.params["task_id"] = "task-hostlink"
         self.seed_day(state, lock)
         self.seed_observation()
@@ -393,7 +391,7 @@ class C6SchemaTest(unittest.TestCase):
         server.sessions.sessions[own.session_id] = own
 
     def seed_observation(self):
-        """An analysed page with one task rejected, a newer unanalysed page, and yesterday's brief, so the observation
+        """An analysed page with one task rejected, a newer unanalysed page, and yesterday's report, so the observation
         routes' lists, queue counts and corrections are filled; their model calls go to a fake session."""
         server, now = self.server, time.time()
         controller, observations = server.character_agent, server.character_agent.observations
@@ -414,30 +412,20 @@ class C6SchemaTest(unittest.TestCase):
                          "task_updates": [{**task, "task_key": "fix-render-test"}, {**task, "task_key": "other-task"}],
                          "uncertainties": ["未看到本地日志"]}
             else:
-                refs = [{"source_id": source["source_id"], "quote": "预算报告"} for source in evidence["sources"]]
-                value = {"observed_details": [{"detail": "在改预算报告", "evidence": refs[:1]}],
-                         "recurring_problems": [{"problem": "预算报告反复返工", "optimization": "先定模板", "evidence": refs}],
-                         "next_steps": [{"action": "核对来源", "reason": "数据待核验", "evidence": refs[:1]}],
-                         "unknowns": ["覆盖不全"]}
+                value = {"headline": "预算报告改到第二版", "projects": [{"project": "预算", "summary": "核对了来源"}],
+                         "open_loops": ["数据待核验"], "suggestions": ["先定模板"]}
             yield {"type": "result", "success": True, "text": json.dumps(value, ensure_ascii=False), "model": "fixture"}
         controller.engine.session_factory_override = lambda definitions: FakeSession(script)
         self.assertEqual(observations.run_once()["state"], "completed")
         rejected = next(t for t in observations.context()["tasks"] if t["task_key"] == "other-task")
         observations.correct_task(rejected["id"], 1, action="reject")
         self.assertTrue(observations.ingest("browser", "本地重跑通过", metadata=page, source_key="browser:s:3:page"))
-        zone = "America/New_York"  # observation_briefs DEFAULTS
-        yesterday = (datetime.datetime.now(ZoneInfo(zone)).date() - datetime.timedelta(days=1)).isoformat()
-        start = window("daily", yesterday, zone)[1] + 3600
-        # Two episodes two hours apart, so the brief may call one problem recurring.
-        for n, doc in enumerate(("预算报告.md", "预算报告-v2.md")):
-            run = f"c6-brief-episode-run-{n}"
-            server.memory.db.execute(
-                "INSERT INTO memory_agent_runs(run_id,backend,model,character_id,started_at,state,prompt_version,input_sha256)"
-                " VALUES(?,?,?,?,?,'completed','fixture','fixture')",
-                (run, "codex", "fixture", server.character, start + n * 7200))
-            server.memory.db.commit()
-            add_episode(server.episodes, start + n * 7200, start + n * 7200 + 120, doc, f"{doc} 检查", run_id=run)
-        self.assertEqual(controller.observation_briefs.run_once("daily", yesterday)["state"], "completed")
+        day = datetime.date.today() - datetime.timedelta(days=1)
+        noon = datetime.datetime.combine(day, datetime.time(12)).timestamp()
+        add_episode(server.episodes, noon, noon + 120, "预算报告.md", "预算报告 检查", run_id="c6-episode-run")
+        self.assertEqual(controller.worklog._write("day", day.isoformat()), "completed")
+        controller.worklog.failed["day", (day - datetime.timedelta(days=1)).isoformat(), False] = {
+            "code": "invalid_brief_shape", "attempts": 1, "at": now, "retry_at": now + 600}
         controller.engine.session_factory_override = None
 
     def assert_schema(self, name, real, *, nonempty=None):
@@ -561,7 +549,7 @@ class C6SchemaTest(unittest.TestCase):
         """Attention, a capture request, a timeline summary, a gesture table and a reminder proposal for the GET routes
         that read them; paths: the path each such template is read at."""
         server, now = self.server, time.time()
-        self.params.update(run_id="native-extract", brief_id=server.character_agent.observation_briefs.list()[0]["id"])
+        self.params.update(run_id="native-extract", brief_id=server.character_agent.worklog.reports()[0][0]["id"])
         self.dir = Path(self.tmp.name)
         server.sessions.add_line(next(iter(server.sessions.sessions.values())), "assistant", "分组已核对")
         server.character_agent.store.item({"run_id": "run-1", "item_id": "item-1", "seq": 1, "kind": "assistant_text",

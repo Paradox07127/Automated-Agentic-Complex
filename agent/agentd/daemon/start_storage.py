@@ -45,6 +45,7 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
         server.episodes.reindex()
     if plugins.on("daily_brief"):
         server.worklog = WorkLog(store_db, lambda: server.character, lock=store_lock, blacklist=lists)
+        server.worklog.on_gone = lambda: server.feed.publish("observation_brief", {"state": "deleted"})
     if plugins.on("personal_agent"):
         server.tasks = TaskLedger(store_db, lock=store_lock)
         server.tasks.on_change = lambda t: server.feed.publish("task", {"task_id": t["task_id"], "state": t["state"]})

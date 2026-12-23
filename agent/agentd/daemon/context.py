@@ -201,16 +201,17 @@ class ContextMixin:
         return now
 
     def recent_screen(self):
-        """The last ten-minute summary and, from the records, what was done since; "" when nothing may be read."""
+        """The last ten-minute summary and, from the records, what was done since; "" when nothing may be read. Only of
+        the time this character was there."""
         if self.timeline is None or self.observation_paused():
             return ""
-        since = self.clock() - RECENT_SCREEN
+        since = max(self.clock() - RECENT_SCREEN, self.character_since)
         last = next(iter(self.timeline.summaries(since, limit=1)), None)
         if last is not None:
             since = last["segment"] + SEGMENT_S
         page, typed = self.page_text_allowed(), self.consent.snapshot()[0]["typed_text"]
-        records = [_consented(record, page, typed) for s in self.timeline.segments(since) if s["segment"] >= since
-                   for record in self.timeline.records(s["segment"])]
+        records = [_consented(record, page, typed) for s in self.timeline.segments(since)
+                   for record in self.timeline.records(s["segment"]) if record["ts"] >= since]
         parts = [] if last is None else [f"Summary of the ten minutes from {_clock(last['segment'])}:\n{last['text']}"]
         if records:
             parts.append(f"{'Since then' if parts else 'Lately'}:\n{digest(records, SINCE_CHARS)}")

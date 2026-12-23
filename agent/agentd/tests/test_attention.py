@@ -462,7 +462,7 @@ class ListsRun:
         for session in sessions:
             log.assign(session, card)
         today = datetime.fromtimestamp(now).date().isoformat()
-        log.put_day("day", today, {"timezone": "UTC", "headline": f"今天写{mark}", "body": {"projects": [], "open_loops": []},
+        log.put_day("day", today, {"headline": f"今天写{mark}", "body": {"projects": [], "open_loops": []},
                                    "inject": f"写{mark}", "partial": True, "sources": [*sessions, "ses-gone"],
                                    "requires": []})
         window = {"windows": made}

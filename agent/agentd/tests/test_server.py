@@ -165,7 +165,7 @@ class ServerTest(unittest.TestCase):
         ticker = server._ticker
         server.live = part("live", "stop", active=lambda: False)
         server.sessions = SimpleNamespace(close=fail, reap=lambda: None, sessions={})
-        server.character_agent = part("agent", "close", refresh_presentation=lambda: None, observation_briefs=None, jobs=None)
+        server.character_agent = part("agent", "close", refresh_presentation=lambda: None, jobs=None)
         server.state = part("state", "flush")
         server.session_logs = part("log reader", "stop", join=lambda _: stopped.append("log thread"))
         server.spatial_thread, server.summarizer = thread("spatial"), SimpleNamespace(thread=thread("summaries"))
@@ -412,7 +412,7 @@ class MouthReply:
 
 class KernelLines:
     """A ready character agent whose turns stream the server's mouth double (MouthReply)."""
-    jobs = on_configured = observations = observation_briefs = _embodied = None  # no prewarm here, the observation plug-in off
+    jobs = on_configured = observations = _embodied = None  # no prewarm here, the observation plug-in off
 
     def __init__(self, server):
         self.server = server
