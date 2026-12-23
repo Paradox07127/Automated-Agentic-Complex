@@ -149,7 +149,6 @@ export function installCollaboration() {
     cancel.onclick = undo;
     const release = () => {
       if (!recording || flushing) return;
-      if (!started) { abort(); status(labels.short_audio); return; }
       flushing = true;
       controls();
       status(labels.processing);

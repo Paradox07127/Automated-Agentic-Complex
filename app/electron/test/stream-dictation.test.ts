@@ -59,6 +59,27 @@ test('closing during setup or recognition drops late results and releases only t
   d.cancel();
 });
 
+test('a take let go while the recogniser loads gives what was said until then', async () => {
+  const open = Promise.withResolvers<FakeAnswer>();
+  const { d, requests, sent } = setup({ 'mic.start': () => open.promise });
+  const started = d.start('one');
+  await settle();
+  await d.finish('one');
+  await d.finish('one');
+  open.resolve(ok({}));
+  await started;
+  assert.deepEqual([requests.map((r) => r.op).filter((op) => op.startsWith('mic.')), sent],
+    [['mic.start', 'mic.pause', 'mic.stop'], [{ id: 'one', kind: 'final', text: '最终文字' }]]);
+});
+
+test('a take let go before the microphone was asked for records nothing', async () => {
+  const { d, recorder, requests, sent } = setup();
+  const started = d.start('one');
+  await d.finish('one');
+  await started;
+  assert.deepEqual([requests.some((r) => r.op === 'mic.start'), recorder.recording, sent], [false, false, [{ id: 'one', kind: 'error', reason: 'short_audio' }]]);
+});
+
 test('one take at a time: the bar neither records over a press nor ends it', async () => {
   const { d, recorder, requests, sent } = setup();
   const press: TakeSink = { silence: () => {}, lost: () => {} };
