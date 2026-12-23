@@ -140,8 +140,7 @@
         "tasks"
       ],
       "settings": [
-        "features.scope",
-        "keys.hk_new"
+        "features.scope"
       ]
     }
   },
@@ -620,8 +619,7 @@
       ],
       "settings": [
         "features.brief_weekly",
-        "features.briefHour",
-        "keys.hk_page_overview"
+        "features.briefHour"
       ]
     }
   }
