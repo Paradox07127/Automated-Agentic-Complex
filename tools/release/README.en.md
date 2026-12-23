@@ -69,7 +69,7 @@ The output directory contains the following.
 | File | Contents |
 |---|---|
 | `Agentic Complex.app` | The app and the components it carries |
-| `components/` | The archives and catalog entries of `harness.pi`, `voice.gsv` and `props.cardtable` |
+| `components/` | The archives and catalog entries of `voice.gsv` and `props.cardtable` |
 | `release-receipt.json` | Commit, layout, component references, entries of the downloadable components (`downloads`), gate receipt, and smoke-test results |
 | `staging-manifest.json` | Layout, host, component references, and entries of the downloadable components |
 | `source-manifest.json` | Packaged source files and source fingerprint |
@@ -181,7 +181,7 @@ The osx-sign files are taken at commit `ca7726ffb7da556a20ba95ab9c013049afdda6fb
 
 ### Harness runtime
 
-A release has one harness: Pi, in the downloadable component `harness.pi`. No Claude Agent SDK, Codex package or Claude or Codex CLI is packaged; Claude and Codex run through the CLI installed on the user's machine. No user credentials are packaged.
+A release has one harness: Pi, in the `harness.pi` component. No Claude Agent SDK, Codex package or Claude or Codex CLI is packaged; Claude and Codex run through the CLI installed on the user's machine. No user credentials are packaged.
 
 - The Python packages are installed from `agent/agentd/requirements-character-agent.lock` and `app/packaging/requirements-content.lock` (numpy for the VMD importer) with mandatory wheel hashes. Every platform wheel carries a second `--hash` (the `win_amd64` cp312 wheel); `pywin32` (used only on Windows) is pinned with `; sys_platform == "win32"` and skipped on macOS.
 - Preparation always installs Pi's locked npm tree (without lifecycle scripts), bundles it with esbuild, and adds the official standalone Node binary. Node's version and SHA256 are pinned in `app/packaging/node-runtime.lock.json`: its top-level fields are the `darwin-arm64` tarball, and `platforms.win32-x64` gives `archive`, `url` and `sha256` of the official `node-v<version>-win-x64.zip`. On macOS the version and Mach-O library checks reject a Homebrew launcher; on Windows only the version is checked.

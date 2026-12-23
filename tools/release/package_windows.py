@@ -81,7 +81,7 @@ LARGE_FILE = 100 * 1024 * 1024
 MAX_RELATIVE_PATH = 259 - len('C:\\Users\\' + 'u' * 20 + '\\AppData\\Local\\' + PACK_ID + '\\current\\')
 # The same for a downloaded component, in the directory agentd's component store unpacks it to.
 MAX_DOWNLOAD_PATH = 259 - len('C:\\Users\\' + 'u' * 20 + '\\AppData\\Local\\Agentic Complex\\components\\.staging\\'
-                              'harness.pi-1.10.0\\component.unpacking\\component\\')
+                              'props.cardtable-1.10\\component.unpacking\\component\\')
 
 
 def check_paths(root, limit):

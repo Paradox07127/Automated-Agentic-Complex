@@ -48,7 +48,7 @@ class Archives:
 
 def check_downloads(test, output, resources):
     """The components the app does not carry install from output/components into agentd's store, which is returned."""
-    downloads = {'harness.pi', 'voice.gsv', 'props.cardtable'}
+    downloads = {'voice.gsv', 'props.cardtable'}
     lock = {ref['id']: ref['version'] for ref in json.loads((resources / 'composition.lock.json').read_text(encoding='utf-8'))['components']}
     test.assertFalse(downloads & {*lock, *(path.name for path in (resources / 'components').iterdir())})
     index = output / 'index'; index.mkdir()

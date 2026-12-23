@@ -71,7 +71,7 @@ bash app/build_app.sh --check            # 只检查前提，不构建
 | 文件 | 内容 |
 |---|---|
 | `Agentic Complex.app` | app 和它带的组件 |
-| `components/` | `harness.pi`、`voice.gsv`、`props.cardtable` 的压缩包和目录条目 |
+| `components/` | `voice.gsv`、`props.cardtable` 的压缩包和目录条目 |
 | `release-receipt.json` | 发行回执：提交、layout、组件引用、可下载组件的条目（`downloads`）、门禁回执、冒烟结果 |
 | `staging-manifest.json` | 组装清单：layout、host、组件引用和可下载组件的条目 |
 | `source-manifest.json` | 打包的源码文件和源码指纹 |
@@ -183,7 +183,7 @@ osx-sign 的文件取自提交 `ca7726ffb7da556a20ba95ab9c013049afdda6fb`（[ent
 
 ### 内核运行时
 
-发行只带一个内核：Pi，在可下载组件 `harness.pi` 里。不打包 Claude Agent SDK、Codex 包或 Claude、Codex 的 CLI；Claude 和 Codex 用用户机器上装好的 CLI。也不打包任何用户凭据。
+发行只带一个内核：Pi，在 `harness.pi` 组件里。不打包 Claude Agent SDK、Codex 包或 Claude、Codex 的 CLI；Claude 和 Codex 用用户机器上装好的 CLI。也不打包任何用户凭据。
 
 - Python 依赖按 `agent/agentd/requirements-character-agent.lock` 和 `app/packaging/requirements-content.lock`（给 VMD 导入用的 numpy）安装，必须带 wheel 哈希。每个平台 wheel 另带第二个 `--hash`（`win_amd64` 的 cp312 wheel）；`pywin32`（只在 Windows 上用）带 `; sys_platform == "win32"`，macOS 上跳过。
 - 准备时总是装 Pi 锁定的 npm 依赖树（不跑生命周期脚本），用 esbuild 打包，再加上官方的独立 Node 二进制。Node 的版本和 SHA256 锁在 `app/packaging/node-runtime.lock.json`：顶层字段是 `darwin-arm64` 的 tarball，`platforms.win32-x64` 给出官方 `node-v<版本>-win-x64.zip` 的 `archive`、`url`、`sha256`。macOS 上检查版本和 Mach-O 依赖库，拒收 Homebrew 的启动器；Windows 上只查版本。

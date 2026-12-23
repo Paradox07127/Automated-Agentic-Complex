@@ -50,8 +50,7 @@ BREEZE = ROOT / 'voice/breeze'
 BREEZE_CACHE = ROOT / '.local/cache/breeze-server'
 # The components the app does not carry and the user installs from the component index: kind (agentd's components/index.py lists
 # the kinds an installed app takes), title and description.
-DOWNLOADS = {'harness.pi': ('runtime', 'Pi', 'The built-in AI engine: Pi and the Node that runs it.'),
-             'voice.gsv': ('engine', 'GPT-SoVITS engine', 'Speaks from a character\'s reference clips on this machine.'),
+DOWNLOADS = {'voice.gsv': ('engine', 'GPT-SoVITS engine', 'Speaks from a character\'s reference clips on this machine.'),
              'props.cardtable': ('weights', 'Card table', 'The table, chairs and cards of the blackjack table.')}
 # props.cardtable's version: raise it when the props package file changes, or no installed copy updates.
 PROPS_VERSION = '1.0'
@@ -453,8 +452,9 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     shutil.copy2(prepared / node, pi / node)
     shutil.copy2(prepared / 'node/LICENSE', pi / 'licenses/Node-LICENSE')
     shutil.copytree(prepared / 'pi-runtime', pi / 'pi-runtime', symlinks=True, ignore=pi_runtime_ignore(prepared / 'pi-runtime'))
-    downloads = [dict(id='harness.pi', version=manifest['pi_version'], entrypoints={'node': node}, provides={}, requires={}),
-                 stage_gsv(stage / 'voice.gsv/payload', platform, python_version, prepared,
+    components.append(dict(id='harness.pi', version=manifest['pi_version'], entrypoints={'node': node},
+                           provides={}, requires={}))
+    downloads = [stage_gsv(stage / 'voice.gsv/payload', platform, python_version, prepared,
                            stage / 'runtime.python/payload' / component['entrypoints']['python'])]
     service = stage / 'agentd/payload'
     stage_agentd(service / 'agentd')

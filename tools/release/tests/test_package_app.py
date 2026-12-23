@@ -90,7 +90,7 @@ class SingleAppStageTests(unittest.TestCase):
         stage(self.args)
         store = check_downloads(self, self.args.output, self.resources)
         check_card_table(self, self.components, store)
-        for id in ('harness.pi', 'voice.gsv'): self.assertTrue((store.payload(id) / 'signed').is_file(), id)
+        self.assertTrue((store.payload('voice.gsv') / 'signed').is_file())
         info = plistlib.loads((self.contents / 'Info.plist').read_bytes())
         self.assertEqual(info['CFBundleIdentifier'], 'local.agenticcomplex.companion')
         source = json.loads((self.args.output / 'source-manifest.json').read_bytes())

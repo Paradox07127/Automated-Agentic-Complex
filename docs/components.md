@@ -2,7 +2,7 @@
 
 [English](components.en.md)
 
-Agentic Complex 的安装包由 6 种组件组成（`characters.<id>` 每个角色一个）。macOS 和 Windows 都有发行版：macOS 是一个 `Agentic Complex.app`；Windows 是 `tools/release/package_windows.py` 装出的 `Agentic Complex\` 目录，以 Velopack 的 `Setup.exe` 和便携 zip 发行（目录结构见 [Windows 便携版](../tools/release/README.md#windows-便携版)），C11 清单与组合锁的平台是 `windows-x64`。下文的文件位置按 macOS 写。`harness.pi`、`voice.gsv`、`props.cardtable` 和 `service.mocap` 不在安装包里，用到时下载，见[可下载组件](#5-可下载组件)。
+Agentic Complex 的安装包由 7 种组件组成（`characters.<id>` 每个角色一个）。macOS 和 Windows 都有发行版：macOS 是一个 `Agentic Complex.app`；Windows 是 `tools/release/package_windows.py` 装出的 `Agentic Complex\` 目录，以 Velopack 的 `Setup.exe` 和便携 zip 发行（目录结构见 [Windows 便携版](../tools/release/README.md#windows-便携版)），C11 清单与组合锁的平台是 `windows-x64`。下文的文件位置按 macOS 写。`voice.gsv`、`props.cardtable` 和 `service.mocap` 不在安装包里，用到时下载，见[可下载组件](#5-可下载组件)。
 
 ## 1. 组件
 
@@ -13,6 +13,7 @@ Agentic Complex 的安装包由 6 种组件组成（`characters.<id>` 每个角�
 | `web-ui` | 网页 UI `ui/` 和桥路由表 `ui-bridge/` | — | `Contents/Resources/components/web-ui/` |
 | `runtime.python` | CPython（标准库在 `python312.zip`）和 agentd 用的 Python 依赖，都带预编译 .pyc；入口 `bin/agentic-complex-python` | — | `Contents/Resources/components/<ID>/` |
 | `agentd` | agentd 代码（带预编译 .pyc）、`content/`、`agentd_launcher.py`、`character_tool.py` 等工具 | `runtime.python` | 同上 |
+| `harness.pi` | Node 和 Pi 运行时 | — | 同上 |
 | `characters.<id>` | 一个角色包 | — | 同上 |
 
 - 每个组件目录里有 `component.json`（ID、版本、文件数和大小、入口、依赖）。host 和 renderer 的文件在 app 内原位，其余组件的文件在 `payload/` 下。
@@ -61,12 +62,12 @@ Agentic Complex 的安装包由 6 种组件组成（`characters.<id>` 每个角�
 
 ## 5. 可下载组件
 
-agentd 的组件商店把从目录下载的组件装在本地支持目录的 `components/` 下（macOS 是 `~/Library/Application Support/AgenticComplex/components/`，Windows 是 `%LOCALAPPDATA%\Agentic Complex\components\`，`--component-store` 可另指）。`<id>/<版本>/` 是一个 C11 组件目录（`component.json` 和 `payload/`），`installed.json` 记着每个已装 id 的版本。agentd 只装和删，不启动它们，`service.mocap` 除外。外壳把这个目录用 `--component-store` 传给 agentd，并在每次启动 agentd 时读 `installed.json`：`harness.pi`、`voice.gsv` 和 `voice.breeze` 的已装版本合格（清单的 id、版本、平台对得上，入口在，依赖满足）时就用它，否则在 `companion.log` 记一行原因；`voice.breeze` 随 app 带一份，这时用随包的，另两个就没有。在「设置 › 关于 › 组件」里装好或删除一个组件后，外壳重启 agentd，新组合从这次启动生效。安装、删除和接口见 [agentd · 组件](architecture/agentd.md#组件)。
+agentd 的组件商店把从目录下载的组件装在本地支持目录的 `components/` 下（macOS 是 `~/Library/Application Support/AgenticComplex/components/`，Windows 是 `%LOCALAPPDATA%\Agentic Complex\components\`，`--component-store` 可另指）。`<id>/<版本>/` 是一个 C11 组件目录（`component.json` 和 `payload/`），`installed.json` 记着每个已装 id 的版本。agentd 只装和删，不启动它们，`service.mocap` 除外。外壳把这个目录用 `--component-store` 传给 agentd，并在每次启动 agentd 时读 `installed.json`：`harness.pi`、`voice.gsv` 和 `voice.breeze` 的已装版本合格（清单的 id、版本、平台对得上，入口在，依赖满足）时就用它，否则在 `companion.log` 记一行原因；`harness.pi` 和 `voice.breeze` 随 app 带一份，这时用随包的，`voice.gsv` 就没有。在「设置 › 关于 › 组件」里装好或删除一个组件后，外壳重启 agentd，新组合从这次启动生效。安装、删除和接口见 [agentd · 组件](architecture/agentd.md#组件)。
 
-`harness.pi` 是 Node 和 Pi 运行时，版本是 Pi 的版本。`props.cardtable` 是牌桌的 3D 道具，版本是 `tools/release/build_components.py` 的 `PROPS_VERSION`，素材变了才加。`voice.gsv` 是本机 gsv.cpp 引擎的 `gsv_server` 和文本前端，用 app 的 `runtime.python` 运行，所以它的 `requires` 写着 `runtime.python` 的版本，版本是 `voice/gsv/lock.json` 的；`voice.breeze` 是本机 Breeze 引擎的 `breeze-server`（入口 `server`，Windows 上带 VC++ 运行库，不带模型），外壳用它填 config.json 的 `breeze_server`，并以 `--breeze-server` 传给 agentd，没有它时 Breeze 不可用。Breeze 的模型不在组件里，用户在「功能 › 语音」下载或导入，见[语音合成服务 · 本机 Breeze 引擎](architecture/voice.md#本机-breeze-引擎)。
+`props.cardtable` 是牌桌的 3D 道具，版本是 `tools/release/build_components.py` 的 `PROPS_VERSION`，素材变了才加。`voice.gsv` 是本机 gsv.cpp 引擎的 `gsv_server` 和文本前端，用 app 的 `runtime.python` 运行，所以它的 `requires` 写着 `runtime.python` 的版本，版本是 `voice/gsv/lock.json` 的；`voice.breeze` 是本机 Breeze 引擎的 `breeze-server`（入口 `server`，Windows 上带 VC++ 运行库，不带模型），外壳用它填 config.json 的 `breeze_server`，并以 `--breeze-server` 传给 agentd，没有它时 Breeze 不可用。Breeze 的模型不在组件里，用户在「功能 › 语音」下载或导入，见[语音合成服务 · 本机 Breeze 引擎](architecture/voice.md#本机-breeze-引擎)。
 
 `service.mocap` 是视频动捕服务的 Python、依赖包、InstantHMR 代码和模型（Windows 上还有 onnxruntime 要的 CUDA 库），用户在「动捕服务」里选「应用内置」后安装，由 agentd 运行。`python3 -I tools/release/build_mocap_component.py --version <版本> --out <目录>` 在对应的系统上（Apple 芯片的 Mac，或带 NVIDIA 显卡的 Windows）打出压缩包和它的目录条目，并确认模型跑在显卡上；依赖锁是 `mocap/requirements-instant-*.lock`，要用 Python 3.12 运行。
 
 目录是 `--component-index <url>` 处的 `components-index.json`，经 HTTPS 下载；每个组件压缩包靠目录里的 `sha256` 校验。
 
-发行打包时把前三个写进发行目录的 `components/`：每个一份 `<id>-<版本>-<平台>.tar.gz` 和一份目录条目 `<id>-<平台>.json`。`tools/release/publish_github.py` 上传它们，并把条目并进这个 release 的 `components-index.json`；`service.mocap` 用 `--component <条目>` 另加。
+发行打包时把前两个写进发行目录的 `components/`：每个一份 `<id>-<版本>-<平台>.tar.gz` 和一份目录条目 `<id>-<平台>.json`。`tools/release/publish_github.py` 上传它们，并把条目并进这个 release 的 `components-index.json`；`service.mocap` 用 `--component <条目>` 另加。
