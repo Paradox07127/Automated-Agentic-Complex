@@ -284,7 +284,7 @@ class StackView:
         self._sync("reminders", [
             (f"rem-{c['id']}", str(c["revision"]), {"kind": "reminder", "commitment": c},
              {"id": f"rem-{c['id']}", "kind": "notice", "variant": "reminder", "title": c["text"], "commitment_id": c["id"],
-              "commitment_revisions": {c["id"]: c["revision"]}}, ms(c.get("due_at")), c["text"])
+              "commitment_revisions": {c["id"]: c["revision"]}, "repeats": c["repeat"] is not None}, ms(c.get("due_at")), c["text"])
             for c in rows if c["state"] == "triggered" and not covered(c) and self._away.get(f"rem-{c['id']}") != c["revision"]],
             now)
         self._let_go("rem-", {f"rem-{c['id']}" for c in rows})
@@ -408,7 +408,10 @@ class StackView:
         elif a["kind"] == "reminder_missed":
             card = {"id": ident, "kind": "notice", "variant": "reminder", "title": a["headline"]}
         elif kind == "reminder":
-            card = {"id": ident, "kind": "notice", "variant": "reminder", "title": a["headline"], "commitment_revisions": due}
+            # A reminder the store no longer lists counts as not repeating.
+            repeat = {c["id"]: c["repeat"] for c in self._sources.commitments() or ()} if due else {}
+            card = {"id": ident, "kind": "notice", "variant": "reminder", "title": a["headline"], "commitment_revisions": due,
+                    "repeats": any(repeat.get(c) is not None for c in due)}
             if a.get("origin") is not None:
                 card["commitment_id"] = a["origin"]
             # A merged card replaces only the listed firings it actually covers.

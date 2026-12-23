@@ -423,6 +423,15 @@ class AnnounceMixin:
         if announcement['kind'] in ('dispatch_done', 'dispatch_review', 'session_failed'):
             with FAILURES("schedules_session_done"):
                 self._schedules_session_done(announcement)
+        if speak and announcement["kind"] == "focus_done":
+            # Said as her line, so its words also show beside her and stay in the conversation; while her mouth is
+            # taken it is voiced as any other announcement.
+            with self._slot_lock, self._switch_lock:
+                if not (self.resetting or self.switch is not None or self.live is not None and self.live.active()
+                        or self.busy() or self._live_lines) \
+                        and self.start_line(f"announce-{item['seq']}", "The focus session ended; she told its recap.",
+                                            source="announce", scripted=("focus_done", announcement["headline"])) is not False:
+                    return True
         if not speak or self.speech is None or self._text_only("announce") or self.closing:
             if speak and not self.closing:
                 self._text_announcement(item["seq"], announcement["headline"], announcement["kind"])

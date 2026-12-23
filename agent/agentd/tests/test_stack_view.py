@@ -141,7 +141,7 @@ class StackViewTest(unittest.TestCase):
         for i in range(50):
             self.sources.rows["tasks"] = [produced(f"delivery-{i}")]
             self.sources.rows["commitments"] = [{"id": f"c{i}", "revision": 1, "text": "交周报", "due_at": 990.0,
-                                                 "state": "triggered", "handled_at": None}]
+                                                 "state": "triggered", "handled_at": None, "repeat": None}]
             self.view.refresh()
             self.view.presented(f"d-delivery-{i}", True)
             self.view.presented(f"rem-c{i}", True)
@@ -186,7 +186,7 @@ class StackViewTest(unittest.TestCase):
         # A silent reminder the shell sends away leaves with nothing posted and is not seen.
         self.settings["modes"]["reminder"] = "silent"
         self.sources.rows["commitments"] = [{"id": "c1", "revision": 2, "text": "交周报", "due_at": 990.0, "state": "triggered",
-                                             "handled_at": None}]
+                                             "handled_at": None, "repeat": None}]
         self.view.refresh()
         self.assertEqual(self.cards()["rem-c1"]["presentation"]["mode"], "silent")
         self.assertTrue(self.view.presented("rem-c1", True))
@@ -341,7 +341,7 @@ class StackViewTest(unittest.TestCase):
         delivered("kept", "run-b", "留下的交付", collapse=False)
         self.sources.rows["questions"] = [asked("a", "run-a", "被清的问题"), asked("b", "run-b", "留下的问题")]
         self.sources.rows["commitments"] = [{"id": "c1", "revision": 2, "text": "交周报", "due_at": 990.0,
-                                             "state": "triggered", "handled_at": None}]
+                                             "state": "triggered", "handled_at": None, "repeat": None}]
         view.announce(feed.publish("announce", {"level": "P2", "kind": "session_done", "headline": "公告", "speak": False,
                                                 "state": "progress"})["data"])
         view.refresh(feed)
@@ -372,9 +372,26 @@ class StackViewTest(unittest.TestCase):
         cut, whole = self.cards()["cut"]["item"], self.cards()["whole"]["item"]
         self.assertEqual((cut["content_preview"], cut["content_truncated"], cut["content_len"]), ("+" * 10, True, 5000))
         self.assertEqual((whole["content_preview"], "content_truncated" in whole, "content_len" in whole), ("+a", False, False))
+    def test_a_reminder_card_says_whether_a_reminder_it_stands_for_repeats(self):
+        daily = {"id": "c1", "revision": 2, "text": "喝水", "due_at": 990.0, "state": "triggered", "handled_at": None,
+                 "repeat": "daily"}
+        once = {**daily, "id": "c2", "text": "交周报", "repeat": None}
+        self.sources.rows["commitments"] = [daily, once]
+        self.view.refresh()
+        self.assertEqual((self.cards()["rem-c1"]["repeats"], self.cards()["rem-c2"]["repeats"]), (True, False))
+        self.view.announce(announce(5, kind="reminder_due", origin="c2", commitment_revisions={"c2": 2}))
+        self.assertFalse(self.cards()["announce-5"]["repeats"])
+        # the due tick has re-armed the daily one by the time its card is placed
+        self.sources.rows["commitments"] = [{**daily, "state": "armed", "revision": 3}, once]
+        self.view.announce(announce(6, kind="reminder_due", origin="c2", commitment_revisions={"c2": 2, "c1": 2}))
+        self.assertTrue(self.cards()["announce-6"]["repeats"])
+        self.sources.rows["commitments"] = []
+        self.view.announce(announce(7, kind="reminder_due", origin="c1", commitment_revisions={"c1": 2}))
+        self.assertFalse(self.cards()["announce-7"]["repeats"])
 
     def test_a_due_announcement_replaces_the_listed_reminder_it_covers_and_leaves_once_handled(self):
-        commitment = {"id": "c1", "revision": 2, "text": "交周报", "due_at": 990.0, "state": "triggered", "handled_at": None}
+        commitment = {"id": "c1", "revision": 2, "text": "交周报", "due_at": 990.0, "state": "triggered", "handled_at": None,
+                      "repeat": None}
         self.sources.rows["commitments"] = [commitment]
         self.view.refresh()
         self.assertEqual(self.cards()["rem-c1"]["commitment_revisions"], {"c1": 2})
