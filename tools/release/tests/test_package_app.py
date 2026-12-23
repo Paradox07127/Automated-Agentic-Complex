@@ -16,7 +16,7 @@ from package_app import stage
 import package_app
 from test_harness_runtime import prepared_fixture
 from test_build_components import fake_breeze, fake_gsv, fake_meshoptimizer_license
-from test_package_windows import card_table_inputs, check_card_table
+from test_package_windows import card_table_inputs, check_card_table, check_downloads
 
 
 def synthetic_fbx_tool(directory):
@@ -88,7 +88,9 @@ class SingleAppStageTests(unittest.TestCase):
         self.sign.side_effect = lambda payload: (payload / 'signed').write_bytes(b'synthetic signature')
         self.args.props, self.args.game_ui = card_table_inputs(self.root)
         stage(self.args)
-        check_card_table(self, self.components)
+        store = check_downloads(self, self.args.output, self.resources)
+        check_card_table(self, self.components, store)
+        for id in ('harness.pi', 'voice.gsv'): self.assertTrue((store.payload(id) / 'signed').is_file(), id)
         info = plistlib.loads((self.contents / 'Info.plist').read_bytes())
         self.assertEqual(info['CFBundleIdentifier'], 'local.agenticcomplex.companion')
         source = json.loads((self.args.output / 'source-manifest.json').read_bytes())
@@ -110,7 +112,7 @@ class SingleAppStageTests(unittest.TestCase):
                      'node_modules/velopack/lib/native/velopack_nodeffi_osx.node'):
             self.assertTrue((app / path).is_file(), path)
 
-        for component in ('runtime.python', 'agentd', 'harness.pi', 'voice.gsv', 'voice.breeze', 'web-ui'):
+        for component in ('runtime.python', 'agentd', 'voice.breeze', 'web-ui'):
             with self.subTest(component=component):
                 folder = self.components / component
                 doc = json.loads((folder / 'component.json').read_text(encoding='utf-8'))

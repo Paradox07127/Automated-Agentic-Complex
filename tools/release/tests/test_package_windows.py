@@ -1,17 +1,22 @@
 """package_windows.py stages the Windows portable directory from tiny build outputs under a path with a space."""
+import io
 import json
 import os
 from pathlib import Path
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build_components
+import component_index
 import package_windows
 import windows_exe
 from character_library import container
+from components.index import parse
+from components.store import Store
 from test_harness_runtime import prepared_fixture
 from test_build_components import fake_breeze, fake_gsv
 
@@ -29,8 +34,40 @@ def card_table_inputs(root):
     return props, game_ui
 
 
-def check_card_table(test, components):
-    props = container.Package(components / 'props.cardtable/payload/cardtable.acchar')
+class Archives:
+    """A urllib opener that answers each URL with the file of that name in directory."""
+
+    def __init__(self, directory):
+        self.directory = directory
+
+    def open(self, request, timeout=None):
+        response = io.BytesIO((self.directory / request.full_url.rsplit('/', 1)[1]).read_bytes())
+        response.status, response.headers = 200, {}
+        return response
+
+
+def check_downloads(test, output, resources):
+    """The components the app does not carry install from output/components into agentd's store, which is returned."""
+    downloads = {'harness.pi', 'voice.gsv', 'props.cardtable'}
+    lock = {ref['id']: ref['version'] for ref in json.loads((resources / 'composition.lock.json').read_text(encoding='utf-8'))['components']}
+    test.assertFalse(downloads & {*lock, *(path.name for path in (resources / 'components').iterdir())})
+    index = output / 'index'; index.mkdir()
+    component_index.index(sorted((output / 'components').glob('*.json')), 'https://example.invalid/', index)
+    entries = {entry['id']: entry for entry in parse((index / component_index.INDEX).read_bytes())}
+    test.assertEqual(entries.keys(), downloads)
+    test.assertEqual(entries['voice.gsv']['requires'], {'runtime.python': lock['runtime.python']})
+    store = Store(output / 'store', opener=Archives(output / 'components'))
+    for entry in entries.values(): store.install(entry)
+    while not all(job['state'] in ('done', 'failed') for job in store.jobs()): time.sleep(0.05)
+    test.assertEqual({job['id']: job['reason'] for job in store.jobs()}, dict.fromkeys(downloads))
+    for id, entry in entries.items():
+        doc = json.loads((store.payload(id).parent / 'component.json').read_text(encoding='utf-8'))
+        for path in doc['entrypoints'].values(): test.assertTrue((store.payload(id) / path).is_file(), (id, path))
+    return store
+
+
+def check_card_table(test, components, store):
+    props = container.Package(store.payload('props.cardtable') / 'cardtable.acchar')
     test.assertEqual(json.loads(props.read('interaction/cardtable.json'))['group'], 'table')
     shop = components / 'web-ui/payload/ui/game-ui/cardtable/shop/catalogue.json'
     test.assertEqual(json.loads(shop.read_bytes())['goods'][0]['id'], 'sample')
@@ -81,7 +118,6 @@ class PackageWindowsTests(unittest.TestCase):
         for name, path in self.renderer_licenses.items(): path.write_text('license ' + name, encoding='utf-8')
         self.output = self.root / 'pack out'
         self.profile = self.root / 'release.json'
-        self.profile.write_text(json.dumps(dict(schema='endfield-release-config/v1')), encoding='utf-8')
         fake_gsv(self, self.root)
         fake_breeze(self, self.root)
 
@@ -103,30 +139,25 @@ class PackageWindowsTests(unittest.TestCase):
                 patch.object(package_windows, 'brand', return_value=BRANDING), \
                 patch.object(package_windows, 'flip_fuses', return_value=FUSES), \
                 patch.object(package_windows, 'RENDERER_LICENSES', self.renderer_licenses), \
-                patch.object(package_windows, 'check_runtime_python') as check, \
+                patch.object(package_windows, 'check_runtime_python'), \
                 patch.object(package_windows, 'vpk_pack', return_value=[]):
-            receipt = package_windows.stage(**args)
-        return receipt, check
+            return package_windows.stage(**args)
 
     def test_the_portable_directory_has_the_shell_helper_renderer_and_components_in_place(self):
         props, game_ui = card_table_inputs(self.root)
-        receipt, check = self.stage(props=props, game_ui=game_ui)
+        receipt = self.stage(props=props, game_ui=game_ui)
         package = self.output / 'Agentic Complex'
-        check_card_table(self, package / 'resources/components')
+        check_card_table(self, package / 'resources/components', check_downloads(self, self.output, package / 'resources'))
         self.assertEqual(receipt['fuses'], FUSES)
         app = package / 'resources/app'
         entry = json.loads((app / 'package.json').read_text(encoding='utf-8'))['main']
         self.assertTrue((app / entry).is_file())
-        runtime = 'resources/components/runtime.python/payload/python.exe'
-        for name in ('Agentic Complex.exe', 'bin/ac-helper.exe', 'bin/efw.exe', runtime,
+        for name in ('Agentic Complex.exe', 'bin/ac-helper.exe', 'bin/efw.exe', 'resources/components/runtime.python/payload/python.exe',
                      'bin/sherpa-onnx-c-api.dll', 'bin/onnxruntime.dll', 'resources/app/dist/native/preview.node',
                      'resources/app/node_modules/velopack/lib/native/velopack_nodeffi_win_x64_msvc.node',
                      'resources/components/agentd/payload/browser/native_host.py',
                      *('resources/components/agentd/payload/tools/' + tool for tool in ('music-decode.exe', 'image-decode.dll', 'fbx-model.exe'))):
             self.assertTrue((package / name).is_file(), name)
-        site = package / 'resources/components/voice.gsv/payload/text-frontend/site'
-        check.assert_called_with(package / runtime, package_windows.VOICE_IMPORTS, site)
-        self.assertTrue(site.is_dir())
 
     def test_an_existing_output_or_a_renderer_without_shaders_is_refused(self):
         self.output.mkdir()

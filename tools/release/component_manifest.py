@@ -4,51 +4,35 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import stat
 
 EXCLUDED = (".DS_Store", "__pycache__")
 
 
-def _tree(root):
-    root = Path(root)
-    if not root.is_dir():
-        raise NotADirectoryError(root)
-    paths = []
-    for directory, dirnames, filenames in os.walk(root, followlinks=False):
-        dirnames[:] = [name for name in dirnames if name not in EXCLUDED]
-        for name in dirnames + filenames:
-            path = Path(directory, name)
-            relative = path.relative_to(root).as_posix()
-            if name not in EXCLUDED and relative != "component.json":
-                paths.append((relative, path))
-    records, byte_count = [], 0
-    for relative, path in sorted(paths, key=lambda item: item[0].encode("utf-8")):
-        info = path.lstat()
-        if stat.S_ISLNK(info.st_mode):
-            records.append(f"L {relative} {os.readlink(path)}")
-        elif stat.S_ISREG(info.st_mode):
-            digest = hashlib.sha256()
-            with path.open("rb") as stream:
-                while chunk := stream.read(4 * 1024 * 1024):
-                    digest.update(chunk)
-            executable = int(bool(info.st_mode & 0o111))
-            records.append(f"F {relative} {executable} {info.st_size} {digest.hexdigest()}")
-            byte_count += info.st_size
-        elif not stat.S_ISDIR(info.st_mode):
-            raise ValueError(f"unsupported tree entry: {relative}")
-    digest = hashlib.sha256("\n".join(records).encode("utf-8")).hexdigest()
-    return digest, len(records), byte_count
+def _files(root):
+    """(path relative to root, path) of each file and link under root but EXCLUDED and component.json, in byte order."""
+    paths = [(path.relative_to(root), path) for path in root.rglob("*") if path.is_symlink() or path.is_file()]
+    return sorted(((relative.as_posix(), path) for relative, path in paths
+                   if not {*EXCLUDED} & {*relative.parts} and relative != Path("component.json")), key=lambda item: item[0].encode("utf-8"))
 
 
 def tree_sha256(root):
-    return _tree(root)[0]
+    records = []
+    for relative, path in _files(root):
+        if path.is_symlink():
+            records.append(f"L {relative} {os.readlink(path)}")
+            continue
+        info = path.stat()
+        with path.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        records.append(f"F {relative} {int(bool(info.st_mode & 0o111))} {info.st_size} {digest}")
+    return hashlib.sha256("\n".join(records).encode("utf-8")).hexdigest()
 
 
 def write_component(root, id, version, entrypoints, provides, requires, placed=None, platform="macos-arm64"):
     root = Path(root).resolve()
-    _, files, byte_count = _tree(root)
+    paths = [path for _, path in _files(root)]
     doc = dict(schema="endfield-component/v1", id=id, version=version,
-               files=files, bytes=byte_count, entrypoints=entrypoints, provides=provides,
+               files=len(paths), bytes=sum(path.stat().st_size for path in paths if not path.is_symlink()), entrypoints=entrypoints, provides=provides,
                requires=requires, platform=platform)
     if placed is not None: doc["placed"] = placed
     (root.parent / "component.json").write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

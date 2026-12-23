@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Stage a self-contained Agentic Complex.app with every component; the character library, which may be empty, gives only
-distribution.json's default character.
+"""Stage Agentic Complex.app, and beside it in components/ the archives of the components it leaves to download; the character
+library, which may be empty, gives only distribution.json's default character.
 
 Requires the locked Electron.app, the built app/electron, ac-helper and Metal binaries.
 Never writes to the installed app, primary checkout or user configuration.
@@ -121,7 +121,7 @@ def stage(args):
     resources.mkdir(parents=True)
     with tempfile.TemporaryDirectory(prefix='.components-', dir=out) as temporary:
         component_stage = Path(temporary)
-        components = build_components.stage_components(component_stage, python=args.python,
+        components, downloads = build_components.stage_components(component_stage, python=args.python,
             harness_runtime=args.harness_runtime, web_dist=args.web_dist,
             ui_art=args.ui_art, build_version=args.build_version,
             fbx_tool=args.fbx_tool, lzfse_lib=args.lzfse_lib, image_lib=args.image_lib, fbx_model_tool=args.fbx_model_tool,
@@ -152,21 +152,22 @@ def stage(args):
         fuse_app = component_stage / app.name
         fuse_app.mkdir(); (fuse_app / 'Contents').symlink_to(host, target_is_directory=True)
         fuses = flip_fuses(fuse_app)
-        for component in components: sign_payload(component_stage / component['id'] / 'payload')
-        write_json(resources / 'distribution.json', build_components.distribution(identity, 'portable', build_components.DEFAULT_PORT, args.build_version, catalog))
+        for component in [*components, *downloads]: sign_payload(component_stage / component['id'] / 'payload')
+        write_json(resources / 'distribution.json', build_components.distribution(args.build_version, catalog))
         components.extend([
             dict(id='host', version=args.build_version, entrypoints={'executable': 'MacOS/AgenticComplex'},
                  provides={}, requires={'C6': '1', 'C9': '1'}, placed={path: path for path in host_paths})])
         if renderer:
             components.append(dict(id='renderer', version=args.build_version, entrypoints={'executable': 'MacOS/AgenticComplexMetalAvatar'},
                                    provides={}, requires={}, placed={'MacOS/AgenticComplexMetalAvatar': 'MacOS/AgenticComplexMetalAvatar'}))
+        downloads = build_components.write_downloads(component_stage, downloads, out / 'components')
         references = build_components.write_manifests(component_stage, components)
         build_components.place_components(component_stage, components, resources, contents)
         host_ref = next(ref for ref in references if ref['id'] == 'host')
         refs = [ref for ref in references if ref['id'] != 'host']
         component_manifest.write_lock(resources / 'composition.lock.json', 'portable', host_ref, refs)
         write_json(out / 'staging-manifest.json', dict(schema='endfield-character-distribution-stage/v1',
-            baseline=baseline, app=app.name, layout='portable', host=host_ref, components=refs, electron_fuses=fuses,
+            baseline=baseline, app=app.name, layout='portable', host=host_ref, components=refs, downloads=downloads, electron_fuses=fuses,
             personal_agent_runtime=harness_receipt))
     print(app, flush=True)
 
@@ -184,7 +185,7 @@ if __name__ == '__main__':
     parser.add_argument('--build-version', required=True)
     parser.add_argument('--ui-art', type=Path, help='UI art directory with art-manifest.json')
     parser.add_argument('--game-ui', type=Path, help='The game UI art directory, shipped as the pages\' game-ui/')
-    parser.add_argument('--props', type=Path, help='The card table\'s props package file, shipped as the props.cardtable component')
+    parser.add_argument('--props', type=Path, help='The card table\'s props package file, the props.cardtable component\'s')
     args = parser.parse_args()
     release_guard(ROOT)
     stage(args)

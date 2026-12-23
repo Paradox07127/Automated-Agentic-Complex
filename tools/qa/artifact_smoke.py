@@ -3,7 +3,8 @@
 
 Usage: artifact_smoke.py --app <Agentic Complex.app> --fingerprint <F> [--port N] [--output <json>]
 Checks the signature, the build fingerprint and the bundled tools, then launches the app under the gpu lock on a temporary
-support dir. Prints the result JSON; exits 1 on FAIL, which keeps the temporary directory for its logs.
+support dir, with the component archives of components/ beside the app installed. Prints the result JSON; exits 1 on FAIL,
+which keeps the temporary directory for its logs.
 """
 import argparse
 import http.client
@@ -16,6 +17,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import zipfile
@@ -65,11 +67,27 @@ def payload_package(payload):
     return found[0]
 
 
-def components(app):
-    """{id: (payload directory, entrypoints)} of the app's composition."""
+def install_downloads(app, store):
+    """Install the component archives the release directory holds beside app in store, as agentd's component store lays them
+    out; the directory of each id."""
+    installed = {}
+    for path in (app.parent / 'components').glob('*-macos-arm64.json'):
+        doc = json.loads(path.read_text(encoding='utf-8'))
+        home = store / doc['id']
+        with tarfile.open(path.parent / '{id}-{version}-{platform}.tar.gz'.format_map(doc)) as archive:
+            archive.extractall(home, filter='data')
+        (home / 'component').rename(home / doc['version'])
+        installed[doc['id']] = doc['version']
+    if installed: (store / 'installed.json').write_text(json.dumps(installed), encoding='utf-8')
+    return {id: store / id / version for id, version in installed.items()}
+
+
+def components(app, support):
+    """{id: (payload directory, entrypoints)} of the app's composition and the downloads installed under support."""
     resources = app / 'Contents/Resources'
     lock = json.loads((resources / 'composition.lock.json').read_text(encoding='utf-8'))
     directories = {ref['id']: resources / 'components' / ref['id'] for ref in [lock['host'], *lock['components']]}
+    directories |= install_downloads(app, support / 'components')
     return {id: (directory / 'payload',
                  json.loads((directory / 'component.json').read_text(encoding='utf-8'))['entrypoints'])
             for id, directory in directories.items()}
@@ -103,9 +121,7 @@ def base_config(app, parts, support, port):
 
 
 def build_config(app, manifest, support, port=PORT):
-    if manifest['layout'] != 'portable':
-        raise SmokeFailure('distribution.json layout must be portable')
-    parts = components(app)
+    parts = components(app, support)
     config = base_config(app, parts, support, port)
     compose(config, [payload_package(parts[id][0]) for id in sorted(parts) if id.startswith('characters.')],
             manifest['defaultCharacter'])

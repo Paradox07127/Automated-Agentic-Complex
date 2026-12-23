@@ -89,7 +89,7 @@ Before a voice is chosen, “Test” checks only that the address can be reached
 
 Every line she says is sent to that provider, and you pay by its price list.
 
-To hear Japanese, choose the GPT-SoVITS API with “Built In”, then download the base model of about 2.6 GB. The Operator pack must include reference audio in that language. Without it, it says “This Operator has no reference audio yet”. Reference audio you upload yourself is used only by Breeze.
+To hear Japanese, choose the GPT-SoVITS API with “Built In”, then download the voice engine (a few dozen MB) and the base model of about 2.6 GB. The Operator pack must include reference audio in that language. Without it, it says “This Operator has no reference audio yet”. Reference audio you upload yourself is used only by Breeze.
 
 With its “Built In” mode there is one more row, “Synthesis Mode”. “Fast turbo” (default) starts speaking sooner. “Detailed dev” works out each line in more detail but is slower, and the first time it downloads about 0.8 GB more.
 

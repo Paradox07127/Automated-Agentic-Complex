@@ -17,7 +17,7 @@ related: ai-chat, model-offline, coding-sessions, dispatch-tasks
 
 | AI 引擎 | 要准备什么 | 花谁的钱 |
 | --- | --- | --- |
-| Pi（内置） | 不用装，要接一个模型账号 | 你接的模型账号 |
+| Pi（内置） | 第一次用时下载几十 MB，再接一个模型账号 | 你接的模型账号 |
 | Claude Code | 装好并登录 | Claude 账号的额度 |
 | Codex | 装好并登录，或填 OpenAI 的 API Key | ChatGPT 账号的额度，或按用量付费 |
 | ACP | 装好一个支持 ACP 的智能体并登录 | 那个智能体自己的账号 |

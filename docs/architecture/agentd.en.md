@@ -301,7 +301,7 @@ Her body's motions come from the chooser (idle layer, small motions, transitions
 ### AI Engine selection and discovery
 
 - In Settings › AI Engine the user picks the AI Engine, sign-in source, model, and data scope. Without saved settings Pi is used; only when Pi is unavailable does it fall back to a signed-in local Codex.
-- Pi ships with the app; the packaged app finds `node/bin/node` and `pi-runtime/` through `--harness-site harness.pi=DIR`. Codex and Claude Code use local installs only.
+- Pi is the downloadable component `harness.pi`; the packaged app finds `node/bin/node` and `pi-runtime/` through `--harness-site harness.pi=DIR`. Codex and Claude Code use local installs only.
 - The ACP AI Engine drives a local ACP v1 agent over stdio: the selectable agents are listed in `harness/acp_registry.json`, installed ones are found through `LOCAL_COMMANDS` in `harness/acp_agents.py`, and missing ones can run through npx or uvx. The agent manages its own sign-in and model connection; Agentic Complex's tools reach it over stdio MCP.
 - Codex uses the App Server stdio adapter with product dynamic tools; Codex manages its own sign-in and Agentic Complex copies no token.
 - Automatic discovery checks only known CLI entry points or an executable the user picked. Version numbers are diagnostic only; at start the adapter checks the SDK interfaces, isolation options, effective config, and actual tools, and returns a specific error when a capability the turn needs is missing, without loosening the tool boundary.
@@ -373,7 +373,7 @@ python3 agent/agentd/character_agent/harness/pi_install_runtime.py \
   --destination .local/pi-runtime --npm /absolute/path/to/npm --platform darwin-arm64
 ```
 
-A release puts a standalone Node distribution and Pi, bundled by esbuild from this locked npm tree, into the `harness.pi` component (`node/bin/node`, `pi-runtime/node_modules/@earendil-works/pi-coding-agent/dist/`, third-party notices merged in `pi-runtime/THIRD-PARTY-LICENSES.txt`); release packaging locks the Node version and archive SHA256, keeps Node's original LICENSE, and checks its dynamic libraries. When an explicit runtime root is given, the resolver never falls back to developer paths. Claude and Codex use the CLIs installed on the user's machine.
+A release puts a standalone Node distribution and Pi, bundled by esbuild from this locked npm tree, into the downloadable component `harness.pi` (`node/bin/node`, `pi-runtime/node_modules/@earendil-works/pi-coding-agent/dist/`, third-party notices merged in `pi-runtime/THIRD-PARTY-LICENSES.txt`); release packaging locks the Node version and archive SHA256, keeps Node's original LICENSE, and checks its dynamic libraries. When an explicit runtime root is given, the resolver never falls back to developer paths. Claude and Codex use the CLIs installed on the user's machine.
 
 ## Tests
 

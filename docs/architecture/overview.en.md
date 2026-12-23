@@ -61,7 +61,7 @@ See the [tool gateway](tool-gateway.en.md) for authorization by tool path, relea
 
 ## Release builds
 
-`bash app/build_app.sh` invokes `tools/release/release.py`, then `build_components.py`, and `package_app.py`. The result is one `Agentic Complex.app` that bundles every component. See [release components and installation](../components.en.md) for the component list, installation, and missing-component behavior. A checkout without the renderer source builds an app with no renderer component and no preview; characters then show as text only.
+`bash app/build_app.sh` invokes `tools/release/release.py`, then `build_components.py`, and `package_app.py`. The result is `Agentic Complex.app` and, in `components/` beside it, the archives of the components downloaded separately. See [release components and installation](../components.en.md) for the component list, installation, and missing-component behavior. A checkout without the renderer source builds an app with no renderer component and no preview; characters then show as text only.
 
 | Location | Contents |
 |---|---|

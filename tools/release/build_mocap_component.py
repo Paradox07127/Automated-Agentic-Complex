@@ -3,12 +3,11 @@
 or a Windows PC with an NVIDIA GPU. It uploads nothing.
 
 usage: python3 -I build_mocap_component.py --version 1.0 --out DIR
-Writes DIR/service.mocap-<version>-<platform>.tar.gz and its entry for component_index.py, DIR/service.mocap-<platform>.json.
+Writes DIR/service.mocap-<version>-<platform>.tar.gz and its index entry, DIR/service.mocap-<platform>.json.
 The models are loaded and run once on a blank picture; a build that does not run on the GPU fails. Downloads stay in DIR/work.
 """
 import argparse
 import hashlib
-import json
 import os
 from pathlib import Path
 from platform import machine
@@ -21,7 +20,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / 'tools/release')]
-from component_index import archive_name  # noqa: E402
+from component_index import archive_name, write_archive  # noqa: E402
 from component_manifest import write_component  # noqa: E402
 from mocap.setup_windows import (INSTANTHMR_CODE, INSTANTHMR_MODEL, OTHER_MODELS, TORCH_INDEX, check_driver, fail,  # noqa: E402
                                  fetch, fetch_instant, run)
@@ -92,7 +91,7 @@ def stage_python(payload, work, platform):
             shutil.rmtree(path)
         else:
             path.unlink(missing_ok=True)
-    # agentd's component store unpacks no links; bin/'s are other names of python3.12.
+    # The archive takes no links; bin/'s are other names of python3.12.
     for path in home.rglob('*'):
         if path.is_symlink():
             path.unlink()
@@ -115,25 +114,6 @@ def stage_cuda(payload, work):
         for name in wheel.namelist():
             if name.startswith('torch/lib/') and name.endswith('.dll') and Path(name).name.startswith(CUDA):
                 (payload / 'cuda' / Path(name).name).write_bytes(wheel.read(name))
-
-
-def pack(component, archive):
-    """(sha256, bytes of the files in it); without the packing user's name, and archive is replaced only once whole."""
-    files = 0
-
-    def plain(info):
-        nonlocal files
-        info.uid = info.gid = 0
-        info.uname = info.gname = ''
-        files += info.size if info.isfile() else 0
-        return info
-    part = archive.with_name(archive.name + '.part')
-    with tarfile.open(part, 'w:gz') as tar:
-        tar.add(component, 'component', filter=plain)
-    with open(part, 'rb') as f:
-        sha256 = hashlib.file_digest(f, 'sha256').hexdigest()
-    os.replace(part, archive)
-    return sha256, files
 
 
 def main():
@@ -179,19 +159,11 @@ def main():
             fail('the models or face tracking do not load or run, or not on the GPU (see the output above)')
 
         manifest = write_component(payload, ID, args.version, {'python': python.relative_to(payload).as_posix()}, {}, {}, platform=platform)
-        archive, entry_file = out / archive_name(manifest), out / f'{ID}-{platform}.json'
         print(f'packing {manifest["bytes"] / 1e6:.0f} MB', flush=True)
-        entry_file.unlink(missing_ok=True)
-        sha256, installed = pack(component, archive)
-        entry = {'id': ID, 'version': args.version, 'platform': platform, 'kind': 'engine', 'title': 'Motion capture service',
-                 'description': 'Reads body, finger and face motion from video on this machine.', 'sha256': sha256,
-                 'bytes': archive.stat().st_size, 'installed_bytes': installed, 'requires': {}, 'publisher': 'Agentic Complex'}
-        part = entry_file.with_name(entry_file.name + '.part')
-        part.write_text(json.dumps(entry, indent=2) + '\n', encoding='utf-8')
-        os.replace(part, entry_file)
+        entry = write_archive(component, out, 'engine', 'Motion capture service', 'Reads body, finger and face motion from video on this machine.')
     finally:
         shutil.rmtree(scratch)
-    print(f'{archive}: {entry["bytes"] / 1e6:.0f} MB', flush=True)
+    print(f'{out / archive_name(entry)}: {entry["bytes"] / 1e6:.0f} MB', flush=True)
 
 
 if __name__ == '__main__':

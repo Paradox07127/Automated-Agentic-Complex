@@ -9,7 +9,7 @@ bash app/build_app.sh
 codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Complex.app"
 ```
 
-- `build_app.sh` is the sole macOS release entry point. It reads the public profile `app/packaging/release.json`. The final JSON line includes the app and DMG paths. `sign_bundle.sh` signs every binary in the app first; then Velopack's `vpk pack` (channel `osx-arm64-stable`, or `osx-arm64-beta` with `--channel beta`; no .pkg) packs the `Agentic Complex.app` that bundles every component into `releases/`: the full `.nupkg`, `AgenticComplex-osx-arm64-stable-Portable.zip` and the update feed. vpk adds `UpdateMac` and `sq.version` to the app, so vpk signs the outer bundle with the Developer ID, notarizes it and staples it. The `Agentic Complex.app` in the output directory is the one unpacked from that Portable.zip; the first-install `Agentic Complex.dmg` is made from it too, and the DMG itself is signed, notarized and stapled. Besides these there are only JSON build receipts. `tools/release/publish_github.py` publishes both platforms' `releases/` with `vpk upload github` as one release tagged `v<version>` (a regular release on the stable channel, a prerelease on the beta channel; the app checks the channel picked in Settings › About › Update Channel: Stable reads regular releases only, Development prereleases too, and until one is picked the channel the build was packed with), then uploads the DMG. Only a run with `--component` uploads the component index `components-index.json` a packaged app reads; while the latest release has none, a packaged app's component settings show no version to download.
+- `build_app.sh` is the sole macOS release entry point. It reads the public profile `app/packaging/release.json`. The final JSON line includes the app and DMG paths. `sign_bundle.sh` signs every binary in the app first; then Velopack's `vpk pack` (channel `osx-arm64-stable`, or `osx-arm64-beta` with `--channel beta`; no .pkg) packs `Agentic Complex.app` into `releases/`: the full `.nupkg`, `AgenticComplex-osx-arm64-stable-Portable.zip` and the update feed. vpk adds `UpdateMac` and `sq.version` to the app, so vpk signs the outer bundle with the Developer ID, notarizes it and staples it. The `Agentic Complex.app` in the output directory is the one unpacked from that Portable.zip; the first-install `Agentic Complex.dmg` is made from it too, and the DMG itself is signed, notarized and stapled. `components/` in the output directory holds the components the app does not carry. Besides these there are only JSON build receipts. `tools/release/publish_github.py` publishes both platforms' `releases/` with `vpk upload github` as one release tagged `v<version>` (a regular release on the stable channel, a prerelease on the beta channel; the app checks the channel picked in Settings › About › Update Channel: Stable reads regular releases only, Development prereleases too, and until one is picked the channel the build was packed with), then uploads the DMG. Each run also uploads the component archives of `components/` beside each `releases/` and adds their entries to that release's component index `components-index.json`, which a packaged app reads from the latest release. Release packaging does not make the motion capture component: add it to every release with `--component <entry>`, or the index lacks it.
 - See [release components](../../docs/components.en.md) for the components, installation, and what happens when components are missing.
 - **Windows (WIP)**: `tools/release/package_windows.py` builds the `Agentic Complex\` directory on Windows and `vpk pack` makes the installer and portable zip; see [release components · Windows portable directory](#windows-portable-directory).
 - The release runner records the source fingerprint and gate result in `.local/gate-receipts/`. Use `--gate-receipt <file>` to select a receipt.
@@ -22,7 +22,7 @@ codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Com
 - `python3 -I tools/release/release.py --print-profile` prints the path of the profile in use.
 - The public profile ships no character library. Its `ui_art` is the self-drawn UI art in the repository, `app/packaging/ui-art`: the sources are the SVGs in `app/packaging/ui-art-src/`; after an edit, run `python3 -I tools/release/render_ui_art.py` to remake the PNGs, `AppIcon.icns` and `art-manifest.json`.
 - A profile's `game_ui` names the game's UI art directory, which the app ships as its pages' `game-ui/`; it is never in the repository, and the public profile has none. A profile that names a missing directory builds an app without that art.
-- A profile's `props` names the card table's props package file `cardtable.acchar`, which the app ships as the `props.cardtable` component (entrypoint `package`, `cardtable.acchar` in its payload), the Windows portable directory too. It is never in the repository, and the public profile has none. A profile that names a missing file builds an app without that component, and the card table does not open.
+- A profile's `props` names the card table's props package file `cardtable.acchar`, which packaging writes as the downloadable component `props.cardtable` (entrypoint `package`, `cardtable.acchar` in its payload), on Windows too. Raise `PROPS_VERSION` in `build_components.py` whenever the file changes, or no installed copy updates. It is never in the repository, and the public profile has none. A profile that names a missing file makes a release without that component.
 
 ## Preparing the harness runtime
 
@@ -68,9 +68,10 @@ The output directory contains the following.
 
 | File | Contents |
 |---|---|
-| `Agentic Complex.app` | All components |
-| `release-receipt.json` | Commit, layout, component references, gate receipt, and smoke-test results |
-| `staging-manifest.json` | Layout, host, and component references |
+| `Agentic Complex.app` | The app and the components it carries |
+| `components/` | The archives and catalog entries of `harness.pi`, `voice.gsv` and `props.cardtable` |
+| `release-receipt.json` | Commit, layout, component references, entries of the downloadable components (`downloads`), gate receipt, and smoke-test results |
+| `staging-manifest.json` | Layout, host, component references, and entries of the downloadable components |
 | `source-manifest.json` | Packaged source files and source fingerprint |
 | `bundle-manifest.json` | Files in the signed app |
 | `artifact-smoke.json` | Artifact smoke-test results |
@@ -86,8 +87,9 @@ The release entry point is `bash app/build_app.sh`, which calls `tools/release/r
 
 - `release.py`: the mainline release. It checks main and uncommitted product sources, the gate receipt and the UI art, builds the web UI, the Electron shell and the Swift binaries (helper, renderer), then calls `package_app.py`, signs, runs `inventory_app.py` and the artifact smoke test, and writes `release-receipt.json`.
 - `package_app.py`: assembles `Agentic Complex.app` and the C11 components, and writes `source-manifest.json` and `staging-manifest.json`.
-- `build_components.py`: stages each component's payload before signing and writes its `component.json` after signing.
-- `component_manifest.py`: writes component manifests and composition locks, and computes payload tree hashes.
+- `build_components.py`: stages each component's payload before signing and writes its `component.json` after signing; those `DOWNLOADS` names go to `components/`, not into the app.
+- `component_manifest.py`: writes component manifests and composition locks.
+- `component_index.py`: writes component archives, their entries and `components-index.json`.
 - `harness_runtime.py`: prepares and validates the harness runtime (Python dependencies, Pi and Node); see [harness runtime](#harness-runtime) below.
 - `inventory_app.py`: the signed app's file list `bundle-manifest.json`.
 - `source_fingerprint.py`, `gate_receipt.py`: which files the release is built from (`shipping_path`: what ships plus the release tools), their source fingerprint, and gate receipts, written by `tools/qa/gate.py` and checked by `release.py`.
@@ -179,7 +181,7 @@ The osx-sign files are taken at commit `ca7726ffb7da556a20ba95ab9c013049afdda6fb
 
 ### Harness runtime
 
-A release ships one harness: Pi, in the `harness.pi` component. No Claude Agent SDK, Codex package or Claude or Codex CLI is packaged; Claude and Codex run through the CLI installed on the user's machine. No user credentials are packaged.
+A release has one harness: Pi, in the downloadable component `harness.pi`. No Claude Agent SDK, Codex package or Claude or Codex CLI is packaged; Claude and Codex run through the CLI installed on the user's machine. No user credentials are packaged.
 
 - The Python packages are installed from `agent/agentd/requirements-character-agent.lock` and `app/packaging/requirements-content.lock` (numpy for the VMD importer) with mandatory wheel hashes. Every platform wheel carries a second `--hash` (the `win_amd64` cp312 wheel); `pywin32` (used only on Windows) is pinned with `; sys_platform == "win32"` and skipped on macOS.
 - Preparation always installs Pi's locked npm tree (without lifecycle scripts), bundles it with esbuild, and adds the official standalone Node binary. Node's version and SHA256 are pinned in `app/packaging/node-runtime.lock.json`: its top-level fields are the `darwin-arm64` tarball, and `platforms.win32-x64` gives `archive`, `url` and `sha256` of the official `node-v<version>-win-x64.zip`. On macOS the version and Mach-O library checks reject a Homebrew launcher; on Windows only the version is checked.
@@ -197,5 +199,5 @@ A release ships one harness: Pi, in the `harness.pi` component. No Claude Agent 
 Setup installs for the current user and defaults to `%LOCALAPPDATA%\AgenticComplex`. Users can choose a dedicated folder on a local fixed drive. Setup creates a Start menu shortcut and offers an optional desktop shortcut. Rerun the same version to repair it in place. Windows uninstall preserves application data. Packaging builds the Setup interface from the pinned Velopack source, then uses `vpk pack` to embed the application in `Setup.exe`.
 
 - Root: `Agentic Complex.exe` (the renamed `electron.exe` without `resources\default_app.asar`; `flip_fuses.mjs` flips the fuses in the exe itself), Electron's DLLs and resources. It is the only exe a user should start, so `bin\` holds the two the shell starts: `ac-helper.exe` with the two speech DLLs it loads, and `efw.exe` with the `*.spv` files it reads from its own directory. `resources\` holds `app\`, `AppIcon.png` (the icon a portable copy registers for its notifications), `parent_watch.py`, `distribution.json`, `composition.lock.json` and `components\<id>\`. Manifests and the composition lock use platform `windows-x64`.
-- `runtime.python`: the build host's CPython 3.12 base prefix (without `Scripts`, `Doc`, `include`, `libs`, `Tools`, `Lib\test` and the original `Lib\site-packages`). The prepared locked packages go into `Lib\site-packages`, so `pywin32.pth` takes effect. The entry point is `python.exe` with no shell wrapper; the shell passes `-I -B`. Packaging finally runs it in the finished directory with only `SYSTEMROOT` set, and an import failure or a prefix or `sys.path` outside the directory is an error.
+- `runtime.python`: the build host's CPython 3.12 base prefix (without `Scripts`, `Doc`, `include`, `libs`, `Tools`, `Lib\test` and the original `Lib\site-packages`). The prepared locked packages go into `Lib\site-packages`, so `pywin32.pth` takes effect. The entry point is `python.exe` with no shell wrapper; the shell passes `-I -B`. Once the components are staged, packaging runs it with only `SYSTEMROOT` set, also with `voice.gsv`'s site packages, and an import failure or a prefix or `sys.path` outside the directory is an error.
 - The `harness.pi` entry point is `node\node.exe`; the agentd component's `fbx_tool` is `tools\fbx-motion.exe`.

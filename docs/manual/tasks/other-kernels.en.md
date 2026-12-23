@@ -17,7 +17,7 @@ If this is the first time you connect a model, read [AI Chat](../talk/ai-chat.md
 
 | AI Engine | What you need | Who pays |
 | --- | --- | --- |
-| Pi (Built-in) | Nothing to install. Connect a model account | The model account you connect |
+| Pi (Built-in) | A download of a few dozen MB the first time. Connect a model account | The model account you connect |
 | Claude Code | Installed and signed in | Your Claude account’s quota |
 | Codex | Installed and signed in, or an OpenAI API key | Your ChatGPT account’s quota, or pay as you go |
 | ACP | An agent that supports ACP, installed and signed in | That agent’s own account |

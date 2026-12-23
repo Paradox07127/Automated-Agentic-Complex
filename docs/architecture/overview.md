@@ -61,7 +61,7 @@ agentd 每条工具路径由谁把关、桌面授权何时释放、效果账本�
 
 ## 发行版
 
-由 `bash app/build_app.sh` 构建（`tools/release/release.py` → `build_components.py`、`package_app.py`）。产物是一个装着全部组件的 `Agentic Complex.app`。组件表、安装和缺组件时的表现见 [components.md](../components.md)。检出里没有渲染器源码时，构建出的 app 没有 renderer 组件，没有预览，角色只显示文字。
+由 `bash app/build_app.sh` 构建（`tools/release/release.py` → `build_components.py`、`package_app.py`）。产物是 `Agentic Complex.app`，和旁边 `components/` 里要另外下载的组件的压缩包。组件表、安装和缺组件时的表现见 [components.md](../components.md)。检出里没有渲染器源码时，构建出的 app 没有 renderer 组件，没有预览，角色只显示文字。
 
 | 位置 | 内容 |
 |---|---|

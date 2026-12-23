@@ -4,6 +4,9 @@
 Usage (opens real windows, so under the gpu lock and in the background):
   tools/platform/gpu-lock.sh e2e python3 -I tools/qa/packaged_e2e.py --app <Agentic Complex.app> --out <dir>
 
+The components the app leaves to download come from components/ beside it, as release.py writes them. Without voice.gsv there
+the run starts the app, opens every page and quits, and she is not asked to speak.
+
 Not in the gate: it takes the desktop and the speakers and spends real model calls (haiku) on the user's login.
 It runs on a temporary support dir and a library of copied packages. Of the installed app's data it only reads
 agentd/character-runtime.json and the voice base, which it clones. Its pages are driven through window.agenticComplex over
@@ -90,7 +93,7 @@ def kernel_settings(state):
 
 
 def build_config(app, support, port, character):
-    parts = components(app)
+    parts = components(app, support)
     config = base_config(app, parts, support, port)
     config.update(character=character, mute=False, voice_provider='gsv_cpp', onboarding_done=True,
                   plugins=dict(config['plugins'], harness_bridge=True),
@@ -99,9 +102,8 @@ def build_config(app, support, port, character):
     if 'voice.gsv' in parts:
         payload, entry = parts['voice.gsv']
         config.update(gsv_server=str(payload / entry['server']), gsv_sidecar_script=str(payload / entry['sidecar']))
-    if 'voice.breeze' in parts:
-        payload, entry = parts['voice.breeze']
-        config.update(breeze_server=str(payload / entry['server']))
+    payload, entry = parts['voice.breeze']
+    config.update(breeze_server=str(payload / entry['server']))
     return config
 
 
@@ -227,9 +229,9 @@ class Run:
                   t_s=round(presented - self.t0, 3) if presented else None)
 
     def breeze_server(self):
-        server = self.settings.get('breeze_server')
+        server = self.settings['breeze_server']
         line = agentd_command_line(self.support / 'agentd')
-        error = ('the app has no voice.breeze' if server is None else 'voice.breeze has no %s' % server if not Path(server).is_file()
+        error = ('voice.breeze has no %s' % server if not Path(server).is_file()
                  else 'no agentd process with --state-dir %s' % (self.support / 'agentd') if line is None
                  else None if '--breeze-server %s' % server in line else 'agentd runs without --breeze-server %s' % server)
         self.step('cold_start.breeze_server', error is None, error, server=server)
@@ -579,12 +581,13 @@ class Run:
             self.launch()
             self.cold_start()
             self.attach()
-            first, second = self.characters[:2]
-            self.say('first_1', first)
-            self.say('first_2', first)
-            self.switch(second)
-            self.say('second_1', second)
-            self.hide_say_show()
+            if 'gsv_server' in self.settings:
+                first, second = self.characters[:2]
+                self.say('first_1', first)
+                self.say('first_2', first)
+                self.switch(second)
+                self.say('second_1', second)
+                self.hide_say_show()
             self.routes()
             self.quit()
         except Exception as e:  # noqa: BLE001 - the report must still be written

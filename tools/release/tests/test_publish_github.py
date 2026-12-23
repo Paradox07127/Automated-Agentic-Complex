@@ -19,9 +19,9 @@ class PublishGithubTests(unittest.TestCase):
             (path / name).write_text('{}', encoding='utf-8')
         return path
 
-    def component(self, root):
-        entry = Path(root) / 'service.mocap-macos-arm64.json'
-        entry.write_text(json.dumps({'id': 'service.mocap', 'version': '1.0', 'platform': 'macos-arm64', 'kind': 'engine', 'title': 't', 'description': 'd',
+    def component(self, root, id='service.mocap', platform='macos-arm64'):
+        entry = Path(root) / f'{id}-{platform}.json'; entry.parent.mkdir(exist_ok=True)
+        entry.write_text(json.dumps({'id': id, 'version': '1.0', 'platform': platform, 'kind': 'engine', 'title': 't', 'description': 'd',
                                      'publisher': 'p', 'bytes': 1, 'installed_bytes': 2, 'sha256': '0' * 64, 'requires': {}}), encoding='utf-8')
         return entry
 
@@ -59,18 +59,30 @@ class PublishGithubTests(unittest.TestCase):
                                        publish=True)
             self.assertLess({'--draft=false', '--prerelease=true'}, set(run.call_args_list[-1].args[0]))
 
-    def test_only_the_run_that_names_components_uploads_the_catalog(self):
-        # The last run replaces the latest release's catalog, so a run without components must leave it as it is.
+    def test_the_catalog_lists_the_components_of_every_run_of_a_release(self):
         with tempfile.TemporaryDirectory() as tmp:
-            mac = self.releases(tmp, 'osx-arm64-stable'); entry = self.component(tmp)
-            (Path(tmp) / 'service.mocap-1.0-macos-arm64.tar.gz').write_bytes(b'x')
-            for components in ([], [entry]):
-                run = mock.Mock()
-                with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
-                    publish_github.publish(VERSION, [mac], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'),
+            assets = {}
+
+            def run(command, **kwargs):
+                if command[:3] == ['gh', 'release', 'upload']: assets[Path(command[4]).name] = Path(command[4]).read_bytes()
+                if command[:3] == ['gh', 'release', 'download']:
+                    name = command[command.index('--pattern') + 1]
+                    (Path(command[command.index('--dir') + 1]) / name).write_bytes(assets[name])
+                return subprocess.CompletedProcess(command, 0, stdout='\n'.join(assets))
+            mac, win, none = (Path(tmp) / name for name in ('mac', 'win', 'none'))
+            for output, name, platform in ((mac, 'osx-arm64-stable', 'macos-arm64'), (win, 'win-x64-stable', 'windows-x64')):
+                output.mkdir(); self.releases(output, name); self.component(output / 'components', 'harness.pi', platform)
+                (output / f'components/harness.pi-1.0-{platform}.tar.gz').write_bytes(b'x')
+            none.mkdir(); self.releases(none, 'osx-arm64-stable')
+            mocap = self.component(Path(tmp) / 'mocap'); (mocap.parent / 'service.mocap-1.0-macos-arm64.tar.gz').write_bytes(b'x')
+            with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
+                for releases, components in ((mac / 'osx-arm64-stable', [mocap]), (win / 'win-x64-stable', []), (none / 'osx-arm64-stable', [])):
+                    publish_github.publish(VERSION, [releases], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'),
                                            run=run, components=components)
-                uploads = [Path(c.args[0][4]).name for c in run.call_args_list if c.args[0][:3] == ['gh', 'release', 'upload']]
-                self.assertEqual('components-index.json' in uploads, bool(components))
+            listed = json.loads(assets['components-index.json'])['components']
+            self.assertEqual({(entry['id'], entry['platform']) for entry in listed},
+                             {('harness.pi', 'macos-arm64'), ('harness.pi', 'windows-x64'), ('service.mocap', 'macos-arm64')})
+            self.assertLess({Path(entry['url']).name for entry in listed}, assets.keys())
 
     def test_a_stable_release_also_carries_its_feed_as_the_beta_feed_and_a_beta_one_does_not(self):
         with tempfile.TemporaryDirectory() as tmp:

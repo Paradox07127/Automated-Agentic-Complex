@@ -157,7 +157,7 @@ class CanonicalReleaseTests(unittest.TestCase):
                 fuses=dict(file='f',version='1',fuses={'RunAsNode':'disabled'}) if '--electron-app' in argv else None
                 output.mkdir(parents=True);(output/'Agentic Complex.app/Contents').mkdir(parents=True)
                 (output/'staging-manifest.json').write_text(json.dumps(dict(
-                    app='Agentic Complex.app',layout='portable',host=host,components=components,electron_fuses=fuses)), encoding='utf-8')
+                    app='Agentic Complex.app',layout='portable',host=host,components=components,downloads=[],electron_fuses=fuses)), encoding='utf-8')
                 (output/'source-manifest.json').write_text(json.dumps(dict(fingerprint='F'*64)), encoding='utf-8')
             if argv[1:2]==['pack']:
                 releases=Path(argv[argv.index('--outputDir')+1]);releases.mkdir()

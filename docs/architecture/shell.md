@@ -32,7 +32,7 @@
 
 `build.mjs` 往 `dist/main.mjs` 里写三个值：检出的提交（`git rev-parse --short HEAD`）和发行 profile 的 `ui_art`、`game_ui` 目录。C3 `hello.build.git` 取第一个，没有时为 `unknown`。`agentic-complex-ui://app/art/` 从第二个读；没有美术目录时页面不设 `html[data-art]`，按没有贴图的样子显示。`agentic-complex-ui://app/game-ui/` 是游戏界面贴图（牌桌的牌面、商店图标和 HUD 件）：仓库启动时从第三个读，app 里从页面的 `game-ui/` 读；没有时牌桌不显示牌。公开 profile 两者都不带。
 
-牌桌、椅子这些各角色共用的 3D 道具在一个道具包 `cardtable.acchar` 里，随 app 发，不在角色包里。app 里它是 `props.cardtable` 组件载荷里的 `cardtable.acchar`；仓库启动时是环境变量 `AAC_PROPS` 指的文件，没设时是 `<检出>/.local/props/cardtable.acchar`。这个文件在时，外壳每次启动渲染器都带上 `--agentic-complex-props <绝对路径>`，agentd 开牌桌时 C3 `room` 的 `open` 是 `<道具包>/interaction/cardtable`。文件不在时不带这个参数，开牌桌的回执是失败。
+牌桌、椅子这些各角色共用的 3D 道具在一个道具包 `cardtable.acchar` 里，不在角色包里，也不在安装包里。打包版里它是可下载组件 `props.cardtable` 载荷里的 `cardtable.acchar`；仓库启动时是环境变量 `AAC_PROPS` 指的文件，没设时是 `<检出>/.local/props/cardtable.acchar`。这个文件在时，外壳每次启动渲染器都带上 `--agentic-complex-props <绝对路径>`，agentd 开牌桌时 C3 `room` 的 `open` 是 `<道具包>/interaction/cardtable`。文件不在时不带这个参数，开牌桌的回执是失败。
 
 ## 开发模式
 

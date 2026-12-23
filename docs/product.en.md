@@ -68,7 +68,7 @@ Only troubleshooting rows show in developer mode alone: the AI Engine troublesho
 
 Configure the active AI Engine under **Settings › AI Engine**:
 
-- **Pi** (default, bundled Node SDK runtime): configure providers under **Settings › AI Engine › 账号**, supporting **Anthropic API**, **DeepSeek**, **Grok / xAI**, **OpenAI API**, **OpenAI-compatible APIs** (including keyless local loopback servers, also manageable under **Settings › AI Engine**), Pi's offline provider catalog, and **ChatGPT subscriptions**.
+- **Pi** (default, downloaded when first used): configure providers under **Settings › AI Engine › 账号**, supporting **Anthropic API**, **DeepSeek**, **Grok / xAI**, **OpenAI API**, **OpenAI-compatible APIs** (including keyless local loopback servers, also manageable under **Settings › AI Engine**), Pi's offline provider catalog, and **ChatGPT subscriptions**.
 - **Local Codex / Claude Code / ACP agents** (requires **External AI Engines**): executables are auto-detected, or chosen manually in developer mode; accounts reuse each CLI's own login by default; Claude Code and Codex can also sign in inside the app, and Codex can use API credentials. Turning **External AI Engines** on or off for the first time needs a restart of the background service.
 
 With **Developer mode** enabled, **Settings › AI Engine › 模型** unlocks per-purpose routing to assign distinct AI Engines, models, and reasoning efforts for **chat**, **background tasks**, **proactive judge**, **screen understanding**, **memory & journal**, and **computer control** (any engine other than Pi needs **External AI Engines**). Reply language is configured globally under **Settings › General › Language** (follow conversation / Simplified Chinese / English / Japanese / AI Engine default).

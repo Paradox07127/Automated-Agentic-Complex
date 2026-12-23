@@ -7,6 +7,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest import mock
@@ -87,7 +88,6 @@ def stub_app(root, fingerprint=F, hello=True, reap=True, sockets=True, library=L
     write(service / 'tools/fbx-motion', '#!/bin/sh\necho \'{"tool":"fbx-motion/1","ufbx":"0.23.1"}\'\n', 0o755)
     write(components / 'runtime.python/payload/bin/agentic-complex-python', f'#!/bin/sh\nexec "{sys.executable}" -I -B "$@"\n', 0o755)
     (components / 'runtime.python/payload/bin/python').symlink_to('agentic-complex-python')
-    write(components / 'harness.pi/payload/node/bin/node', '#!/bin/sh\nexit 0\n', 0o755)
     write(components / 'web-ui/payload/ui/main.html', '<html></html>')
     write(components / 'renderer/payload/MacOS/AgenticComplexMetalAvatar', '#!/bin/sh\nexit 0\n', 0o755)
     stub = STUB.replace('@REAP@', 'kill $child; wait $child;' if reap else '')
@@ -96,8 +96,7 @@ def stub_app(root, fingerprint=F, hello=True, reap=True, sockets=True, library=L
     write(components / 'host/payload/MacOS/AgenticComplex', stub, 0o755)
     entries = {'host': {'executable': 'MacOS/AgenticComplex'}, 'renderer': {'executable': 'MacOS/AgenticComplexMetalAvatar'},
         'web-ui': {'index': 'ui/main.html'}, 'runtime.python': {'python': 'bin/python'},
-        'agentd': {'launcher': 'agentd_launcher.py'},
-        'harness.pi': {'node': 'node/bin/node'}}
+        'agentd': {'launcher': 'agentd_launcher.py'}}
     catalog = json.loads((library / 'current.json').read_text(encoding='utf-8'))
     if catalog['characters']:
         row = catalog['characters'][0]
@@ -170,6 +169,20 @@ class ArtifactSmokeTests(unittest.TestCase):
         with mock.patch.object(artifact_smoke, 'health_ok', return_value=True):
             result = self.socketless_smoke(app, hello_s=0)
         self.assertEqual(result['result'], 'PASS', result)
+
+    def test_the_release_directory_s_components_are_installed_for_the_run(self):
+        app = stub_app(self.root)
+        component = self.root / 'staged/component'
+        write(component / 'payload/node/bin/node', 'node')
+        component_manifest.write_component(component / 'payload', 'harness.pi', '2.0', {'node': 'node/bin/node'}, {}, {})
+        archives = self.root / 'components'; archives.mkdir()
+        with tarfile.open(archives / 'harness.pi-2.0-macos-arm64.tar.gz', 'w:gz') as tar: tar.add(component, 'component')
+        write(archives / 'harness.pi-macos-arm64.json', json.dumps(dict(id='harness.pi', version='2.0', platform='macos-arm64')))
+        support = self.root / 'probe'
+        config = artifact_smoke.build_config(app, json.loads((app / 'Contents/Resources/distribution.json').read_text(encoding='utf-8')), support)
+        self.assertEqual((Path(config['harness_sites']['harness.pi']) / 'node/bin/node').read_text(encoding='utf-8'), 'node')
+        # agentd's store deletes at its start what installed.json does not name.
+        self.assertEqual(json.loads((support / 'components/installed.json').read_text(encoding='utf-8')), {'harness.pi': '2.0'})
 
     def test_child_left_running_after_quit_fails_and_is_killed(self):
         result = self.smoke(stub_app(self.root, reap=False), quit_s=1)

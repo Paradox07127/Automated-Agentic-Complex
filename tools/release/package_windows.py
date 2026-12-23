@@ -5,8 +5,8 @@ Velopack release of it.
 Takes the official Electron win32-x64 root, app/electron after `npm run build`, ac-helper.exe, private\\renderer\\windows\\build
 (efw.exe and its product .spv), fbx-motion.exe, music-decode.exe, lzfse-decode.dll, image-decode.dll, fbx-model.exe, the web build, the prepared harness
 runtime, a CPython 3.12 base prefix, a character library, vpk, the release profile and, optionally, the UI art (as release.py's ui_art: the pages' art and the
-exe's icon). `vpk pack` turns the directory into <output>/releases/ (Setup.exe, .nupkg, portable zip, feed files); no
-signing. Prints one JSON line, the receipt.
+exe's icon). The archives of the components the app leaves to download go to <output>/components/. `vpk pack` turns the
+directory into <output>/releases/ (Setup.exe, .nupkg, portable zip, feed files); no signing. Prints one JSON line, the receipt.
 """
 import argparse
 import json
@@ -79,6 +79,14 @@ LARGE_FILE = 100 * 1024 * 1024
 # The longest package path that fits MAX_PATH (259 characters and the NUL) under the longest installed root,
 # C:\Users\<20-character user name>\AppData\Local\AgenticComplex\current\ (67 characters).
 MAX_RELATIVE_PATH = 259 - len('C:\\Users\\' + 'u' * 20 + '\\AppData\\Local\\' + PACK_ID + '\\current\\')
+# The same for a downloaded component, in the directory agentd's component store unpacks it to.
+MAX_DOWNLOAD_PATH = 259 - len('C:\\Users\\' + 'u' * 20 + '\\AppData\\Local\\Agentic Complex\\components\\.staging\\'
+                              'harness.pi-1.10.0\\component.unpacking\\component\\')
+
+
+def check_paths(root, limit):
+    too_long = [p for p in (path.relative_to(root).as_posix() for path in root.rglob('*') if path.is_file()) if len(p) > limit]
+    if too_long: raise ValueError(f'package_path_too_long: {len(too_long)} over {limit}, longest {max(too_long, key=len)}')
 
 
 def stage_host(host, electron_runtime, electron_dir, helper, product_name, app_version):
@@ -217,7 +225,7 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
           ui_art=None, channel='stable', game_ui=None, props=None):
     """Write output/Agentic Complex/, vpk pack it into output/releases/ and
     return the receipt: its path, file count, bytes, the fuses and the exe's resources read back per exe, the UI art shipped,
-    contents(), the release version and files."""
+    contents(), the entries of output/components, the release version and files."""
     output = Path(output).resolve()
     if output.exists(): raise ValueError('output already exists')
     product_name, app_version = product_name or 'Agentic Complex', app_version or build_components.DEFAULT_APP_VERSION
@@ -229,10 +237,15 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
     # Not mkdtemp: on Windows that directory admits only the building user, and the trees moved out of it keep its ACL.
     component_stage = output / '.components'; component_stage.mkdir()
     try:
-        components = build_components.stage_components(component_stage, python=python,
+        components, downloads = build_components.stage_components(component_stage, python=python,
             harness_runtime=harness_runtime, web_dist=web_dist, ui_art=ui_art, build_version=build_version,
             fbx_tool=fbx_tool, music_tool=music_tool, lzfse_lib=lzfse_lib, image_lib=image_lib, fbx_model_tool=fbx_model_tool,
             platform=PLATFORM, game_ui=game_ui, props=props)
+        staged_python = component_stage / 'runtime.python/payload/python.exe'
+        check_runtime_python(staged_python, RUNTIME_IMPORTS)
+        check_runtime_python(staged_python, VOICE_IMPORTS, component_stage / 'voice.gsv/payload/text-frontend/site')
+        for component in downloads: check_paths(component_stage / component['id'], MAX_DOWNLOAD_PATH)
+        downloads = build_components.write_downloads(component_stage, downloads, output / 'components', PLATFORM)
         host = component_stage / 'host/payload'
         host_paths = stage_host(host, electron_runtime, electron_dir, helper, product_name, app_version)
         if ui_art:
@@ -253,20 +266,13 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
         references = build_components.write_manifests(component_stage, components, platform=PLATFORM)
         # Same volume: the staged trees move into place instead of being copied again.
         build_components.place_components(component_stage, components, resources, package, move=True)
-        write_json(resources / 'distribution.json', build_components.distribution(build_components.DEFAULT_ID, 'portable',
-            build_components.DEFAULT_PORT, build_version, catalog))
+        write_json(resources / 'distribution.json', build_components.distribution(build_version, catalog))
         host_ref = next(ref for ref in references if ref['id'] == 'host')
         build_components.component_manifest.write_lock(resources / 'composition.lock.json', 'portable', host_ref,
             [ref for ref in references if ref['id'] != 'host'], platform=PLATFORM)
     finally:
         shutil.rmtree(component_stage)
-    python = resources / 'components/runtime.python/payload/python.exe'
-    check_runtime_python(python, RUNTIME_IMPORTS)
-    check_runtime_python(python, VOICE_IMPORTS, resources / 'components/voice.gsv/payload/text-frontend/site')
-    too_long = [p for p in (path.relative_to(package).as_posix() for path in package.rglob('*') if path.is_file())
-                if len(p) > MAX_RELATIVE_PATH]
-    if too_long:
-        raise ValueError(f'package_path_too_long: {len(too_long)} over {MAX_RELATIVE_PATH}, longest {max(too_long, key=len)}')
+    check_paths(package, MAX_RELATIVE_PATH)
     # The .ico brand() embeds, for Setup.exe and Update.exe.
     icon = output / 'AppIcon.ico' if ui_art else None
     if icon: icon.write_bytes(windows_exe.ico(windows_exe.icon((Path(ui_art) / ICON_SOURCE).read_bytes())))
@@ -277,12 +283,11 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
     files = [path for path in package.rglob('*') if path.is_file()]
     # Of the manifest's characters/ the package carries only the library's.
     shipped = resources / 'components/web-ui/payload/ui/art'
-    receipt = dict(package=package.name, files=len(files), bytes=sum(path.stat().st_size for path in files), fuses=fuses,
-                   branding=branding, contents=contents(package),
-                   ui_art=ui_art and dict(files=sum(path.is_file() for path in shipped.rglob('*')),
-                                          manifest_sha256=digest(Path(ui_art) / 'art-manifest.json')),
-                   pack_id=PACK_ID, version=version, releases=releases)
-    return receipt
+    return dict(package=package.name, files=len(files), bytes=sum(path.stat().st_size for path in files), fuses=fuses,
+                branding=branding, contents=contents(package), downloads=downloads,
+                ui_art=ui_art and dict(files=sum(path.is_file() for path in shipped.rglob('*')),
+                                       manifest_sha256=digest(Path(ui_art) / 'art-manifest.json')),
+                pack_id=PACK_ID, version=version, releases=releases)
 
 
 if __name__ == '__main__':

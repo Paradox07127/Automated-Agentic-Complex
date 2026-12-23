@@ -1,15 +1,11 @@
-#!/usr/bin/env python3
-"""Write the components-index.json that lists the archives agentd's component store installs.
-
-  index --entry <json> ... --base-url <https url> --out <dir>
-                                        components-index.json
-"""
-import argparse
+"""The component archives agentd's component store installs, their index entries and the components-index.json of a release."""
 from datetime import datetime, timezone
+import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
-import sys
+import tarfile
 
 # agentd's own index rules, loaded by path: it imports only the standard library.
 _spec = importlib.util.spec_from_file_location(
@@ -23,48 +19,47 @@ def archive_name(doc):
     return f"{doc['id']}-{doc['version']}-{doc['platform']}.tar.gz"
 
 
-def index(entries, base_url, out):
-    if not base_url.startswith("https://"):
-        raise ValueError(f"--base-url {base_url!r} is not https")
-    base_url = base_url if base_url.endswith("/") else base_url + "/"
-    components, seen = [], set()
-    for path in entries:
-        doc = json.loads(Path(path).read_bytes())
-        if not isinstance(doc, dict):
-            raise ValueError(f"{path}: not an object")
-        if all(isinstance(doc.get(key), str) for key in ("id", "version", "platform")):
-            doc["url"] = base_url + archive_name(doc)
-        try:
-            agentd_index._entry(doc, path)
-        except agentd_index.BadIndex as error:
-            raise ValueError(f"{path}: {error}: a field is missing or malformed") from None
-        identity = (doc["id"], doc["version"], doc["platform"])
-        if identity in seen:
-            raise ValueError(f"{path}: {'-'.join(identity)} is listed twice")
-        seen.add(identity)
-        components.append(doc)
-    components.sort(key=lambda doc: (doc["id"], doc["version"]))
-    raw = (json.dumps({"schema": agentd_index.SCHEMA, "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                       "components": components}, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
-    out = Path(out)
+def write_archive(component, out, kind, title, description):
+    """Pack component, a directory of component.json and payload/, into out with its entry <id>-<platform>.json, which lacks
+    only the url; return the entry. The archive is replaced only once whole, and has no entry until then."""
+    manifest = json.loads((component / "component.json").read_text(encoding="utf-8"))
     out.mkdir(parents=True, exist_ok=True)
-    (out / INDEX).write_bytes(raw)
+    archive, entry_file = out / archive_name(manifest), out / f"{manifest['id']}-{manifest['platform']}.json"
+    entry_file.unlink(missing_ok=True)
+    installed = 0
+
+    def plain(info):
+        """Without the packing user's name."""
+        nonlocal installed
+        if not (info.isfile() or info.isdir()):  # agentd's component store unpacks no links
+            raise ValueError(f"component_link: {info.name}")
+        info.uid = info.gid = 0
+        info.uname = info.gname = ""
+        installed += info.size
+        return info
+    part = archive.with_name(archive.name + ".part")
+    with tarfile.open(part, "w:gz") as tar:
+        tar.add(component, "component", filter=plain)
+    with open(part, "rb") as file:
+        sha256 = hashlib.file_digest(file, "sha256").hexdigest()
+    os.replace(part, archive)
+    entry = {**{key: manifest[key] for key in ("id", "version", "platform", "requires")}, "kind": kind, "title": title,
+             "description": description, "sha256": sha256, "bytes": archive.stat().st_size, "installed_bytes": installed,
+             "publisher": "Agentic Complex"}
+    entry_file.write_text(json.dumps(entry, indent=2) + "\n", encoding="utf-8")
+    return entry
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    commands = parser.add_subparsers(dest="command", required=True)
-    command = commands.add_parser("index", help="write components-index.json")
-    command.add_argument("--entry", type=Path, action="extend", nargs="+", required=True,
-                         help="a JSON file holding one entry without url")
-    command.add_argument("--base-url", required=True, help="the https URL the archives are published under")
-    command.add_argument("--out", type=Path, required=True)
-    args = parser.parse_args(argv)
-    try:
-        index(args.entry, args.base_url, args.out)
-    except (OSError, ValueError) as error:
-        sys.exit(f"{args.command}: {error}")
-
-
-if __name__ == "__main__":
-    main()
+def index(entries, base_url, out):
+    """Write out/components-index.json of the entry files, whose archives are published under base_url. The components of an
+    index already there, another run's of the same release, stay."""
+    path = Path(out) / INDEX
+    docs = json.loads(path.read_bytes())["components"] if path.is_file() else []
+    for entry in entries:
+        doc = json.loads(Path(entry).read_bytes())
+        docs.append({**doc, "url": base_url + archive_name(doc)})
+    components = {(doc["id"], doc["platform"]): doc for doc in docs}
+    raw = json.dumps({"schema": agentd_index.SCHEMA, "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                      "components": [components[key] for key in sorted(components)]}, ensure_ascii=False, indent=2) + "\n"
+    agentd_index.parse(raw)
+    path.write_text(raw, encoding="utf-8")

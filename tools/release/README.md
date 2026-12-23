@@ -9,7 +9,7 @@ bash app/build_app.sh
 codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Complex.app"
 ```
 
-- `build_app.sh` 是唯一的 macOS 发行入口，读公开 profile `app/packaging/release.json`，最后一行 JSON 给出 app 和 DMG 的路径。`sign_bundle.sh` 先签好 app 里的每个二进制，再由 Velopack 的 `vpk pack`（通道 `osx-arm64-stable`，`--channel beta` 时为 `osx-arm64-beta`；不出 .pkg）把装着全部组件的 `Agentic Complex.app` 打进 `releases/`：完整 `.nupkg`、`AgenticComplex-osx-arm64-stable-Portable.zip` 和更新 feed。vpk 往 app 里加 `UpdateMac` 和 `sq.version`，所以外层由 vpk 用 Developer ID 签名、公证并装订。输出目录里的 `Agentic Complex.app` 是从这个 Portable.zip 解出来的；首次安装用的 `Agentic Complex.dmg` 也由它做成，DMG 自己再签名、公证、装订。此外只有 JSON 构建回执。`tools/release/publish_github.py` 用 `vpk upload github` 把两个平台的 `releases/` 发到同一个 tag `v<版本>` 的 release（stable 通道是正式 release，beta 通道是预发布；app 按设置「关于 › 更新渠道」检查：稳定版只看正式 release，开发版也看预发布，没选过时跟随打包时的通道），再上传 DMG。打包版读取的组件索引 `components-index.json` 只由带 `--component` 的那次运行上传；最新 release 里没有它时，打包版的组件设置显示没有可下载的版本。
+- `build_app.sh` 是唯一的 macOS 发行入口，读公开 profile `app/packaging/release.json`，最后一行 JSON 给出 app 和 DMG 的路径。`sign_bundle.sh` 先签好 app 里的每个二进制，再由 Velopack 的 `vpk pack`（通道 `osx-arm64-stable`，`--channel beta` 时为 `osx-arm64-beta`；不出 .pkg）把 `Agentic Complex.app` 打进 `releases/`：完整 `.nupkg`、`AgenticComplex-osx-arm64-stable-Portable.zip` 和更新 feed。vpk 往 app 里加 `UpdateMac` 和 `sq.version`，所以外层由 vpk 用 Developer ID 签名、公证并装订。输出目录里的 `Agentic Complex.app` 是从这个 Portable.zip 解出来的；首次安装用的 `Agentic Complex.dmg` 也由它做成，DMG 自己再签名、公证、装订。输出目录的 `components/` 里是不随 app 带的组件。此外只有 JSON 构建回执。`tools/release/publish_github.py` 用 `vpk upload github` 把两个平台的 `releases/` 发到同一个 tag `v<版本>` 的 release（stable 通道是正式 release，beta 通道是预发布；app 按设置「关于 › 更新渠道」检查：稳定版只看正式 release，开发版也看预发布，没选过时跟随打包时的通道），再上传 DMG。每次运行还上传各 `releases/` 旁边 `components/` 里的组件压缩包，并把它们的条目并进这个 release 的组件索引 `components-index.json`，打包版从最新 release 读它。动捕组件不由发行打包产出，每个 release 都要用 `--component <条目>` 另加，否则索引里没有它。
 - 组件、安装和缺组件时的表现见 [components.md](../../docs/components.md)。
 - **Windows（开发中）**：`tools/release/package_windows.py` 在 Windows 上生成 `Agentic Complex\` 目录并用 `vpk pack` 出安装包与便携 zip，细节见[发行组件 · Windows 便携版](#windows-便携版)。
 - 执行器把源码指纹与门禁结果写入 `.local/gate-receipts/`，可用 `--gate-receipt <文件>` 指定回执。
@@ -22,7 +22,7 @@ codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Com
 - `python3 -I tools/release/release.py --print-profile` 打印实际用的发行配置路径。
 - 公开 profile 不带角色库。`ui_art` 指仓库里的自绘 UI 美术 `app/packaging/ui-art`：源是 `app/packaging/ui-art-src/` 的 SVG，改完跑 `python3 -I tools/release/render_ui_art.py` 重出 PNG、`AppIcon.icns` 和 `art-manifest.json`。
 - profile 的 `game_ui` 指游戏界面贴图目录，app 把它作为页面的 `game-ui/` 带上；它不进仓库，公开 profile 没有。profile 指的目录不存在时，出的 app 不带这部分贴图。
-- profile 的 `props` 指牌桌道具包文件 `cardtable.acchar`，app 把它作为 `props.cardtable` 组件（入口 `package`，载荷里的 `cardtable.acchar`）带上，Windows 便携版同样带。它不进仓库，公开 profile 没有。profile 指的文件不存在时，出的 app 不带这个组件，牌桌打不开。
+- profile 的 `props` 指牌桌道具包文件 `cardtable.acchar`，打包时写成可下载组件 `props.cardtable`（入口 `package`，载荷里的 `cardtable.acchar`），Windows 同样。这个文件变了就把 `build_components.py` 的 `PROPS_VERSION` 加一，否则装过的人收不到。它不进仓库，公开 profile 没有。profile 指的文件不存在时，这次发行没有这个组件。
 
 ## 准备内核运行时
 
@@ -70,9 +70,10 @@ bash app/build_app.sh --check            # 只检查前提，不构建
 
 | 文件 | 内容 |
 |---|---|
-| `Agentic Complex.app` | 全部组件 |
-| `release-receipt.json` | 发行回执：提交、layout、组件引用、门禁回执、冒烟结果 |
-| `staging-manifest.json` | 组装清单：layout、host 和组件引用 |
+| `Agentic Complex.app` | app 和它带的组件 |
+| `components/` | `harness.pi`、`voice.gsv`、`props.cardtable` 的压缩包和目录条目 |
+| `release-receipt.json` | 发行回执：提交、layout、组件引用、可下载组件的条目（`downloads`）、门禁回执、冒烟结果 |
+| `staging-manifest.json` | 组装清单：layout、host、组件引用和可下载组件的条目 |
 | `source-manifest.json` | 打包的源码文件和源码指纹 |
 | `bundle-manifest.json` | 签名后 app 的文件清单 |
 | `artifact-smoke.json` | 产物冒烟的结果 |
@@ -88,8 +89,9 @@ bash app/build_app.sh --check            # 只检查前提，不构建
 
 - `release.py`：主线发行。检查 main 和未提交的产品源码、门禁回执和 UI 美术，构建网页、Electron 外壳和 Swift 二进制（helper、渲染器），再调 `package_app.py`、签名、`inventory_app.py` 和产物冒烟，写 `release-receipt.json`。
 - `package_app.py`：装配 `Agentic Complex.app` 和 C11 组件，写 `source-manifest.json` 和 `staging-manifest.json`。
-- `build_components.py`：签名前暂存各组件的载荷，签名后写它们的 `component.json`。
-- `component_manifest.py`：写组件清单和组合锁，算载荷的树哈希。
+- `build_components.py`：签名前暂存各组件的载荷，签名后写它们的 `component.json`；`DOWNLOADS` 列的组件写进 `components/`，不进 app。
+- `component_manifest.py`：写组件清单和组合锁。
+- `component_index.py`：写组件压缩包、它的条目和 `components-index.json`。
 - `harness_runtime.py`：准备并校验内核运行时（Python 依赖、Pi 与 Node），见下面的[内核运行时](#内核运行时)。
 - `inventory_app.py`：签名后的 app 文件清单 `bundle-manifest.json`。
 - `source_fingerprint.py`、`gate_receipt.py`：发行由哪些文件构建（`shipping_path`：发行携带的文件加发行工具）、它们的源码指纹，以及门禁回执，由 `tools/qa/gate.py` 写、`release.py` 查。
@@ -181,7 +183,7 @@ osx-sign 的文件取自提交 `ca7726ffb7da556a20ba95ab9c013049afdda6fb`（[ent
 
 ### 内核运行时
 
-发行只带一个内核：Pi，在 `harness.pi` 组件里。不打包 Claude Agent SDK、Codex 包或 Claude、Codex 的 CLI；Claude 和 Codex 用用户机器上装好的 CLI。也不打包任何用户凭据。
+发行只带一个内核：Pi，在可下载组件 `harness.pi` 里。不打包 Claude Agent SDK、Codex 包或 Claude、Codex 的 CLI；Claude 和 Codex 用用户机器上装好的 CLI。也不打包任何用户凭据。
 
 - Python 依赖按 `agent/agentd/requirements-character-agent.lock` 和 `app/packaging/requirements-content.lock`（给 VMD 导入用的 numpy）安装，必须带 wheel 哈希。每个平台 wheel 另带第二个 `--hash`（`win_amd64` 的 cp312 wheel）；`pywin32`（只在 Windows 上用）带 `; sys_platform == "win32"`，macOS 上跳过。
 - 准备时总是装 Pi 锁定的 npm 依赖树（不跑生命周期脚本），用 esbuild 打包，再加上官方的独立 Node 二进制。Node 的版本和 SHA256 锁在 `app/packaging/node-runtime.lock.json`：顶层字段是 `darwin-arm64` 的 tarball，`platforms.win32-x64` 给出官方 `node-v<版本>-win-x64.zip` 的 `archive`、`url`、`sha256`。macOS 上检查版本和 Mach-O 依赖库，拒收 Homebrew 的启动器；Windows 上只查版本。
@@ -199,5 +201,5 @@ Windows 由 `tools/release/package_windows.py` 把构建产物装成目录 `Agen
 安装版仅为当前用户安装，默认位置为 `%LOCALAPPDATA%\AgenticComplex`。安装时可选择本机固定磁盘上的专用目录。开始菜单默认有入口，桌面快捷方式由用户选择。重跑同版本安装包可在原目录修复。系统卸载保留应用数据。打包时从锁定的 Velopack 源码编译安装界面，再由 `vpk pack` 生成带安装载荷的 `Setup.exe`。
 
 - 根目录：`Agentic Complex.exe`（改名的 `electron.exe`，删掉 `resources\default_app.asar`，`flip_fuses.mjs` 直接翻 exe 里的熔丝）、Electron 的 DLL 和资源。用户只该启动这一个 exe，所以 `bin\` 里放外壳自己启动的 `ac-helper.exe`（和它加载的两个语音 DLL）、`efw.exe`（和它从自己目录读的 `*.spv`）。`resources\` 下是 `app\`、`AppIcon.png`（免安装版登记通知用的图标）、`parent_watch.py`、`distribution.json`、`composition.lock.json` 和 `components\<id>\`。清单和组合锁的平台是 `windows-x64`。
-- `runtime.python`：构建机上 CPython 3.12 的基础前缀（不含 `Scripts`、`Doc`、`include`、`libs`、`Tools`、`Lib\test` 和原来的 `Lib\site-packages`）。准备好的锁定站点包放进 `Lib\site-packages`，`pywin32.pth` 因此生效。入口是 `python.exe`，没有 shell 包装，`-I -B` 由外壳传。打包最后在成品目录里只带 `SYSTEMROOT` 运行它，导入失败或前缀、`sys.path` 落在目录外都报错。
+- `runtime.python`：构建机上 CPython 3.12 的基础前缀（不含 `Scripts`、`Doc`、`include`、`libs`、`Tools`、`Lib\test` 和原来的 `Lib\site-packages`）。准备好的锁定站点包放进 `Lib\site-packages`，`pywin32.pth` 因此生效。入口是 `python.exe`，没有 shell 包装，`-I -B` 由外壳传。组件暂存好后只带 `SYSTEMROOT` 运行它，连同 `voice.gsv` 的站点包，导入失败或前缀、`sys.path` 落在目录外都报错。
 - `harness.pi` 的入口是 `node\node.exe`；agentd 组件的 `fbx_tool` 是 `tools\fbx-motion.exe`。

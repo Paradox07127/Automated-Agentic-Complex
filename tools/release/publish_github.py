@@ -6,8 +6,8 @@ A release goes public in three runs:
   2. Windows: --version V --releases <package_windows.py output>/releases --vpk <vpk>     (joins the same draft)
   3. --version V --notes <notes.md> --title <title> --publish                             (makes it public)
 Updaters do not see a draft. A beta channel's release is a prerelease, which only beta builds read; a stable release also
-carries its feed as the beta channel's. The token is VPK_TOKEN, so it is not on the command line. Only a run with
---component uploads components-index.json, which lists only that run's components: name every platform's in one run.
+carries its feed as the beta channel's. The token is VPK_TOKEN, so it is not on the command line. A run also uploads the
+archives of components/ beside each --releases directory and adds them to the draft's components-index.json.
 """
 import argparse
 import json
@@ -78,6 +78,7 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
     names = [channel(path) for path in releases]
     # A beta channel makes the whole release a prerelease, which stable updaters do not see.
     if len({name.endswith('-beta') for name in names}) > 1: raise ValueError('stable and beta releases in one publish: ' + ', '.join(names))
+    components = [*components, *(entry for path in releases for entry in sorted((Path(path).parent / 'components').glob('*.json')))]
     archives = [Path(entry).parent / component_index.archive_name(json.loads(Path(entry).read_bytes())) for entry in components]
     for asset in (*archives, *([dmg] if dmg is not None else [])):
         if not Path(asset).is_file(): raise FileNotFoundError(f'{asset} is missing; nothing was uploaded')
@@ -85,8 +86,10 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
     def gh_run(command):
         commands.append(command)
         run(command, env=gh, check=True)
+
+    def write_index(): component_index.index(components, f'{repo}/releases/download/v{version}/', out)
     with tempfile.TemporaryDirectory() as out:
-        component_index.index(components, f'{repo}/releases/download/v{version}/', out)
+        write_index()
         for command in commands: run(command, env=os.environ | env, check=True)
         for path in releases:
             name = channel(path)
@@ -94,8 +97,14 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
                 beta = Path(out) / f"releases.{name.removesuffix('-stable')}-beta.json"
                 beta.write_bytes((Path(path) / f'releases.{name}.json').read_bytes())
                 gh_run(asset_command(repo, version, beta))
-        for asset in (*archives, *([Path(out) / component_index.INDEX] if components else [])):
-            gh_run(asset_command(repo, version, asset))
+        if components:
+            draft = ['v' + version, '--repo', repo.removeprefix('https://github.com/')]
+            listed = run(['gh', 'release', 'view', *draft, '--json', 'assets', '--jq', '.assets[].name'], env=gh, check=True,
+                         stdout=subprocess.PIPE, text=True, encoding='utf-8').stdout.split()
+            if component_index.INDEX in listed:
+                gh_run(['gh', 'release', 'download', *draft, '--pattern', component_index.INDEX, '--dir', out, '--clobber'])
+                write_index()
+            for asset in (*archives, Path(out) / component_index.INDEX): gh_run(asset_command(repo, version, asset))
     if dmg is not None:
         gh_run(asset_command(repo, version, dmg))
     if publish:
@@ -110,7 +119,7 @@ if __name__ == '__main__':
                         help="A releases directory vpk pack wrote, uploaded into the draft; repeat for each platform's")
     parser.add_argument('--dmg', type=Path, help="release.py's DMG, uploaded to the same draft after the macOS feed")
     parser.add_argument('--component', type=Path, action='append', default=[],
-                        help="A component's entry JSON, its archive beside it (build_mocap_component.py's output); repeat for each platform's")
+                        help="A component's entry JSON, its archive beside it (build_mocap_component.py's output), besides those of --releases; repeat for each")
     parser.add_argument('--notes', type=Path, help='A Markdown file whose text becomes the release notes when --publish makes the release public')
     parser.add_argument('--title', help='The release title --publish sets')
     parser.add_argument('--publish', action='store_true',

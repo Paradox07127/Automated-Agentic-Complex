@@ -12,6 +12,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
 from character_library import write_json
+import component_index
 import component_manifest
 from harness_runtime import LAYOUT
 from infra.platform import lock_file
@@ -47,6 +48,13 @@ GSV_WINDOWS_FILES = ('gsv_server.exe', 'ggml.dll', 'ggml-base.dll', 'ggml-cpu.dl
 BREEZE = ROOT / 'voice/breeze'
 # The built breeze-server per platform and build key; tools/qa/gate_daemon.py links it into each checkout.
 BREEZE_CACHE = ROOT / '.local/cache/breeze-server'
+# The components the app does not carry and the user installs from the component index: kind (agentd's components/index.py lists
+# the kinds an installed app takes), title and description.
+DOWNLOADS = {'harness.pi': ('runtime', 'Pi', 'The built-in AI engine: Pi and the Node that runs it.'),
+             'voice.gsv': ('engine', 'GPT-SoVITS engine', 'Speaks from a character\'s reference clips on this machine.'),
+             'props.cardtable': ('weights', 'Card table', 'The table, chairs and cards of the blackjack table.')}
+# props.cardtable's version: raise it when the props package file changes, or no installed copy updates.
+PROPS_VERSION = '1.0'
 # The built main process and the preview addon as app/electron/build.mjs writes them on either platform; source maps stay out.
 ELECTRON_APP_FILES = ('dist/main.mjs', 'dist/preload.cjs', 'dist/native/preview.node')
 
@@ -75,15 +83,15 @@ def stage_ui(web_dist, ui_art, target, game_ui=None):
     shutil.copy2(ROOT / 'protocol/ui-bridge/routes.json', target / 'ui-bridge/routes.json')
 
 
-def stage_props(props, payload, version):
+def stage_props(props, payload):
     """Copy the card table's props package `props` into payload as cardtable.acchar and return its arguments for
     write_component; None, with a line said, when that file is not there."""
     if not Path(props).is_file():
-        print('no props package at ' + str(props) + ': the app ships without the card table props', flush=True)
+        print('no props package at ' + str(props) + ': the release has no card table props', flush=True)
         return None
     Path(payload).mkdir(parents=True)
     shutil.copy2(props, Path(payload) / 'cardtable.acchar')
-    return dict(id='props.cardtable', version=version, entrypoints={'package': 'cardtable.acchar'}, provides={}, requires={})
+    return dict(id='props.cardtable', version=PROPS_VERSION, entrypoints={'package': 'cardtable.acchar'}, provides={}, requires={})
 
 
 def stage_agentd(service):
@@ -427,7 +435,8 @@ def pi_runtime_ignore(source):
 def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
                      build_version, fbx_tool, lzfse_lib, image_lib, fbx_model_tool, music_tool=None, platform='macos-arm64', game_ui=None,
                      props=None):
-    """Fill a new empty stage with payloads and return the arguments for write_component; music_tool is Windows' music-decode,
+    """Fill a new empty stage with payloads and return the arguments for write_component of the app's components
+    and of the DOWNLOADS; music_tool is Windows' music-decode,
     lzfse_lib the LZFSE decoder library build_lzfse.sh or .bat builds, image_lib and fbx_model_tool what model_import/native's
     build and build_fbx scripts build, props the card table's props package file."""
     stage, python, prepared = map(Path, (stage, python, harness_runtime))
@@ -444,8 +453,9 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     shutil.copy2(prepared / node, pi / node)
     shutil.copy2(prepared / 'node/LICENSE', pi / 'licenses/Node-LICENSE')
     shutil.copytree(prepared / 'pi-runtime', pi / 'pi-runtime', symlinks=True, ignore=pi_runtime_ignore(prepared / 'pi-runtime'))
-    components.append(dict(id='harness.pi', version=manifest['pi_version'], entrypoints={'node': node},
-                           provides={}, requires={}))
+    downloads = [dict(id='harness.pi', version=manifest['pi_version'], entrypoints={'node': node}, provides={}, requires={}),
+                 stage_gsv(stage / 'voice.gsv/payload', platform, python_version, prepared,
+                           stage / 'runtime.python/payload' / component['entrypoints']['python'])]
     service = stage / 'agentd/payload'
     stage_agentd(service / 'agentd')
     stage_docs(service / 'agentd/docs')
@@ -474,13 +484,12 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
                      'image_lib': 'tools/' + image_name, 'fbx_model_tool': 'tools/' + fbx_model_name,
                      **({'music_tool': 'tools/' + music_name} if music_name else {})},
         provides={'C6': '1', 'C9': '1'}, requires={'runtime.python': python_version}))
-    components.append(stage_gsv(stage / 'voice.gsv/payload', platform, python_version, prepared, runtime_python))
     components.append(stage_breeze(stage / 'voice.breeze/payload', platform, build_version))
     stage_ui(web_dist, ui_art, stage / 'web-ui/payload', game_ui)
     components.append(dict(id='web-ui', version=build_version, entrypoints={'index': 'ui/main.html'},
                            provides={}, requires={}))
-    if props and (component := stage_props(props, stage / 'props.cardtable/payload', build_version)): components.append(component)
-    return components
+    if props and (component := stage_props(props, stage / 'props.cardtable/payload')): downloads.append(component)
+    return components, downloads
 
 
 def stage_electron_app(app, electron_dir, sdk_files, product_name, app_version):
@@ -530,7 +539,13 @@ def write_manifests(stage, components, platform='macos-arm64'):
     return references
 
 
-def distribution(identity, layout, port, build_version, catalog):
+def write_downloads(stage, components, out, platform='macos-arm64'):
+    """Write the archives and the index entries of the staged and signed DOWNLOADS components to out; return the entries."""
+    write_manifests(stage, components, platform)
+    return [component_index.write_archive(Path(stage) / component['id'], out, *DOWNLOADS[component['id']]) for component in components]
+
+
+def distribution(build_version, catalog):
     """The app's Resources/distribution.json, as app/electron/src/main/packaged.ts reads it."""
-    return dict(schema='endfield-distribution/v3', id=identity, layout=layout, port=port, buildVersion=build_version,
-                defaultCharacter=catalog.get('default_character'))
+    return dict(schema='endfield-distribution/v3', id=DEFAULT_ID, layout='portable', port=DEFAULT_PORT,
+                buildVersion=build_version, defaultCharacter=catalog.get('default_character'))

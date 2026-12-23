@@ -343,8 +343,8 @@ def build(args,root=ROOT):
         layout='portable',app=app.name,dmg=dmg.name,distribution='portable',
         velopack=dict(pack_id=package_windows.PACK_ID,version=version,channel='osx-arm64-'+args.channel),
         electron_runtime={k:v for k,v in electron.items() if k!='files'},electron_fuses=staged['electron_fuses'],notarization=notarization,
-        host=staged['host'],components=staged['components'],**gated,artifact_smoke=smoke),indent=2)+'\n', encoding='utf-8')
-    print(json.dumps(dict(release_ready=True,app=str(app),dmg=str(dmg),**state)))
+        host=staged['host'],components=staged['components'],downloads=staged['downloads'],**gated,artifact_smoke=smoke),indent=2)+'\n', encoding='utf-8')
+    print(json.dumps(dict(release_ready=True,app=str(app),dmg=str(dmg),downloads=staged['downloads'],**state)))
 
 
 if __name__=='__main__':
