@@ -227,7 +227,7 @@ Each SIGTERM and SIGINT calls `app.quit()`, the same path as the tray's 退出 (
 - With a character library (`character_catalog`) the shell works out `--package <character dir>` for each character: the `current.json` entry → `components.render.native_bundle.file` of its `character.json` → that character's `vulkan_frame.file` in the bundle → the directory holding it. A character without `vulkan_frame` is not rendered on Windows, like a text-only character.
 - Switching characters: the shell passes efw `--package-of <id>=<character dir>` for each renderable character, and efw answers `set_character` in process without a renderer restart; switching to or from a text-only character restarts it.
 - 屏幕录制或共享时隐藏 (Hide While Screen Recording or Sharing, `hide_on_screen_capture`) defaults to on on Windows too; changing it restarts the renderer.
-- Default directories without `--config`: support directory `%APPDATA%\Agentic Complex`, agentd state directory `%LOCALAPPDATA%\Agentic Complex\agentd`, page logs `%LOCALAPPDATA%\Agentic Complex\Logs`.
+- Default directories without `--config`: support directory `%APPDATA%\local.agenticcomplex.companion`, agentd state directory `%LOCALAPPDATA%\Agentic Complex\agentd`, page logs `%LOCALAPPDATA%\Agentic Complex\Logs`.
 - The Windows helper implements every op family with Win32 and UI Automation, including push-to-talk (`ops_voice.cpp`), computer control (`ops_control.cpp`), accessibility reads (`ops_uia.cpp`) and OCR (`ops_ocr.cpp`).
 - The character page preview goes through the named pipe of `native/win/preview.cpp`; Velopack (`vpk pack`) makes the installer and updates; nothing is signed.
 
