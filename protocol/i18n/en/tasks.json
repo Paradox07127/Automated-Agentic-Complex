@@ -20,12 +20,6 @@
     "openChat": "Open Chat",
     "codeOff": "Agent Sessions isn’t on yet. Turn it on in Features › Agent Sessions to view Claude Code and Codex sessions here.",
     "agentOff": "Tasks & Schedules isn’t on yet. Turn it on in Features so the Operator can accept assigned tasks and run scheduled ones.",
-    "readFailed": {
-      "sched": "Couldn’t load scheduled tasks",
-      "list": "Couldn’t load the task list"
-    },
-    "pendFailed": "Couldn’t load all pending tasks",
-    "restFailed": "Couldn’t load the whole task list; some tasks aren’t shown",
     "noMatch": "No tasks match “{{q}}”",
     "loadMore_one": "Load {{count}} More",
     "loadMore_other": "Load {{count}} More",
@@ -153,8 +147,7 @@
     "cancel": "Cancel reminder “{{text}}”",
     "cancelled": "Cancelled reminder “{{text}}”",
     "cancelGone": "Reminder “{{text}}” wasn’t cancelled: it already went off, was cancelled or was deleted. The list was reloaded.",
-    "cancelFailed": "Reminder “{{text}}” wasn’t cancelled: {{reason}}. Try again in a moment.",
-    "readFailed": "Couldn’t load reminders"
+    "cancelFailed": "Reminder “{{text}}” wasn’t cancelled: {{reason}}. Try again in a moment."
   },
   "rows": {
     "queuedSub": "Starts when the current foreground task ends",
@@ -342,9 +335,6 @@
     "result": "Task result",
     "session": "Session",
     "lastLines": "Last 6 lines │ See the full output in Terminal",
-    "linesFailed": "Couldn’t load the session output",
-    "linesLoading": "Loading session output",
-    "linesLoadingText": "Loading session output…",
     "noOutput": "No output yet",
     "sendLabel": "Message the agent session",
     "sendPlaceholder": "Send more instructions to this session…",
@@ -415,5 +405,14 @@
     "deleteTitle": "Delete session “{{name}}”?",
     "deleteBody": "Only this session and its output in Agentic Complex are deleted; files in the working folder aren’t affected. This can’t be undone.",
     "deleted": "Session deleted"
+  },
+  "reads": {
+    "sched": "scheduled tasks",
+    "list": "the task list",
+    "pend": "pending tasks",
+    "rest": "older tasks",
+    "reminders": "reminders",
+    "options": "the folders and chats to pick from",
+    "lines": "the session output"
   }
 }

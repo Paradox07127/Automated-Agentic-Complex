@@ -7,7 +7,7 @@ import { gameClips } from '../../design/gameClips.generated';
 import type { Conversation } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { pronounOf } from '../../i18n';
-import { Btn, capCount, CharacterArt, ContextMenu, Field, Icon, Pill, SearchField, type MenuItem } from '../../ui';
+import { capCount, CharacterArt, ContextMenu, Field, Icon, Pill, SearchField, type MenuItem, ReadIssue } from '../../ui';
 import { Diamond, TopicCell, TopicGroup } from '../../ui/game';
 import { startClip } from '../../ui/fx/ToggleClip';
 import { Play } from './motion';
@@ -286,14 +286,7 @@ export function ConvList(p: ConvListProps) {
           <p className={styles.none}>{t('topics.noMatch', { name: p.who, query: needle })}</p>
         )}
         {tooShort && <p className={styles.none}>{t('topics.saidShort')}</p>}
-        {search.isError && (
-          <p className={styles.none}>
-            {t('topics.saidFailed')}{' '}
-            <Btn size="sm" variant="text" loading={search.isFetching} onClick={() => void search.refetch()}>
-              {t('common:actions.retry')}
-            </Btn>
-          </p>
-        )}
+        {needle !== '' && <ReadIssue q={search} what={t('reads.said')} />}
         {(home || live.length > 0) && <Play clip={gameClips.snsCellIn} root={root} />}
       </div>
       <button type="button" className={styles.fresh} data-stub="FieldKey" title={busy ? t('topics.busyNew') : undefined} disabled={busy} onClick={p.onNew}>

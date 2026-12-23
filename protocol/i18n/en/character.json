@@ -210,7 +210,6 @@
     "stop": "Stopping the expression",
     "search": "Search Expressions",
     "searchPlaceholder": "Search by name",
-    "readFailed": "Could not read expressions: {{error}}",
     "none": "This Operator pack contains no expressions",
     "noMatch": "No expressions match “{{q}}”",
     "holding": "Expression on the preview",
@@ -247,7 +246,6 @@
   "herMotions": {
     "title": "Operator’s Motions",
     "empty": "No generated motions for this Operator yet",
-    "readFailed": "Could not read Operator’s motions: {{error}}",
     "source": {
       "chat": "Generated in chat",
       "ambient": "Generated while idle",
@@ -308,7 +306,6 @@
     "untitled": "Motion",
     "stage": "Importing Motion │ {{stage}}",
     "failed": "Import failed",
-    "readFailed": "Could not read imported motions: {{error}}",
     "rename": "Rename",
     "removeNote": "Deleted motions cannot be restored; the Operator will reload afterward"
   },
@@ -404,7 +401,6 @@
     "resetAll": "Reset All",
     "atDefault": "Already at default",
     "allSwitches": "All Switches",
-    "readFailed": "Couldn’t read the mod settings: {{error}}",
     "jump": "Jump to category",
     "value": {
       "shown": "Shown",
@@ -543,7 +539,6 @@
       "library": "Library",
       "switches": "On / Off"
     },
-    "readFailed": "Couldn’t read the motions: {{error}}",
     "switches": "Motion switches",
     "generate": "Generate and try",
     "switching": "Switching",
@@ -642,17 +637,12 @@
       "dance": "Dances",
       "music": "Music"
     },
-    "listFailed": "Couldn’t read the Operator list: the Operator catalog is unavailable",
-    "listStale": "Couldn’t read the Operator list: the Operator catalog is unavailable. Showing the last cached data.",
     "empty": "No Operators available",
     "importOperator": "Import…",
     "importFolder": "Import Folder",
     "catalogChanged": "The Operator catalog changed and has been reloaded. Confirm the removal again.",
     "catalogChangedUnread": "The Operator catalog changed and couldn’t be reloaded.",
-    "stateFailed": "Couldn’t read the Operator state: {{reason}}",
-    "rereading": "Reloading…",
-    "agentdDown": "The background service isn’t running; showing the Operator’s state and settings from before{{at}}",
-    "recordedAt": " (recorded at {{time}})"
+    "rereading": "Reloading…"
   },
   "voice": {
     "param": {
@@ -1000,5 +990,12 @@
     "lost": "“{{name}}” couldn’t be carried over and is kept for you",
     "chains_one": "{{count}} Motion editor change couldn’t be carried over; you can redo it in Operator › Motion editor",
     "chains_other": "{{count}} Motion editor changes couldn’t be carried over; you can redo them in Operator › Motion editor"
+  },
+  "reads": {
+    "list": "the Operator list",
+    "state": "the Operator’s state",
+    "motions": "the motions",
+    "imported": "imported motions",
+    "mods": "the mod settings"
   }
 }

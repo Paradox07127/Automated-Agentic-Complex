@@ -31,8 +31,8 @@
   }
 }
 
-/* Still in a Region whose slow first read counts the wait in its head instead. */
-[data-stub='Region'][data-state='slow'] :is(.bar, .block) {
+/* Still where nothing comes: in a Region whose slow first read counts the wait in its head, and where the page says why it has no data. */
+:is([data-state='slow'], [data-state='failed'], [data-state='offline'], .skel[data-still]) > :is(.bar, .block) {
   animation: none;
 }
 

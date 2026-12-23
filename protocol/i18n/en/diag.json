@@ -1,7 +1,6 @@
 {
   "shared": {
     "agentd": "Background Service",
-    "agentdNotResponding": "Background service not responding",
     "agentdGone": "Background service not running",
     "renderHost": "Operator view process",
     "restart": "Restart",
@@ -200,7 +199,6 @@
     "agentd": {
       "goneSince": "Not responding since {{time}}",
       "unreadable": "Can’t read the background service’s state",
-      "unreadableSince": "Can’t read the background service’s state: it hit an error reading it. Showing the reading from {{time}}; if this persists, restart the background service",
       "upFor": "Up {{time}} │ Connected",
       "linkOk": "Connected"
     },
@@ -314,7 +312,6 @@
     "frame": "Today’s model calls",
     "byCall": "Calls by kind",
     "byChannel": "Tokens by channel",
-    "reading": "Reading",
     "tokens": {
       "in": "New Input",
       "cache": "Cache",
@@ -360,5 +357,9 @@
     "what": "error records",
     "none": "No error records",
     "toTurns": "Chat Turns ›"
+  },
+  "reads": {
+    "state": "the background service’s state",
+    "week": "the last 7 days’ counts"
   }
 }

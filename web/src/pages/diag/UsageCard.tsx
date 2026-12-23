@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { formatTokens, type WireDiagBudget, type WireUsage } from '../../domain';
 import { labelTable } from '../../features/labelTable';
 import i18next from '../../i18n';
-import { SecHead, Spinner } from '../../ui';
+import { SecHead, Skel } from '../../ui';
 import { GameFrame, MicroLabel, ReadTick } from '../../ui/game';
 import styles from './UsageCard.module.css';
 
@@ -54,7 +54,7 @@ export interface UsageCardProps {
   /** The bars by call and by channel under the sums. */
   calls: boolean;
   /** Why /diag/state could not be read, while nothing has been; null otherwise. */
-  unread: string | null;
+  unread: boolean;
 }
 
 export function UsageCard({ budget, calls: bars, unread }: UsageCardProps) {
@@ -81,7 +81,7 @@ export function UsageCard({ budget, calls: bars, unread }: UsageCardProps) {
       <GameFrame label={t('usage.frame')}>
         <div className={styles.calls}>
           {!m ? (
-            <p className={styles.note}>{unread != null ? i18next.t('ui:readFailed', { reason: unread }) : <><Spinner /> {t('usage.reading')}</>}</p>
+            <Skel rows={2} still={unread} />
           ) : (
             <div className={styles.sums}>
               <ReadTick value={`$${(m.cost_usd + m.estimated_usd).toFixed(2)}`} label={t('usage.cost')} />

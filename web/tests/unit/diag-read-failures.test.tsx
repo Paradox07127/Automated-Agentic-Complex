@@ -42,15 +42,13 @@ afterEach(() => {
 });
 
 describe('diag read failures', () => {
-  it('the week\'s counts that could not be read keep saying so, with 重试 there, while they are read again', async () => {
+  it('the week\'s counts that could not be read are told in the page\'s bar, whose 重试 reads them', async () => {
     const bridge = install('/proactive/stats');
     mount(DiagPage, '');
-    const week = await screen.findByText('LAST 7 DAYS');
-    const retry = within(week.nextElementSibling as HTMLElement).getByRole('button', { name: '重试' });
-    const again = vi.spyOn(bridge.agentd, 'request').mockReturnValue(new Promise(() => {}));
-    fireEvent.click(retry);
-    await waitFor(() => expect(again).toHaveBeenCalled());
-    expect(retry.isConnected).toBe(true);
+    const bar = (await screen.findByText(/^读取近 7 天的统计失败/)).closest('[role="alert"]') as HTMLElement;
+    const again = vi.spyOn(bridge.agentd, 'request');
+    fireEvent.click(within(bar).getByRole('button', { name: '重试' }));
+    await waitFor(() => expect(again.mock.calls.some(([, path]) => path.startsWith('/proactive/stats'))).toBe(true));
   });
 
   it('a gone agentd offers 重启后台服务, which asks first and restarts only on yes', async () => {
@@ -59,8 +57,8 @@ describe('diag read failures', () => {
     vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => (cb({ ...snap, agentd_connection: 'offline' }), () => {}));
     const restart = vi.spyOn(bridge.supervisor, 'restart').mockResolvedValue(undefined as never);
     mount(DiagPage, '');
-    const bar = await screen.findByText('后台服务没有响应');
-    const row = bar.closest('[role="alert"]') as HTMLElement;
+    const bar = await screen.findByText('后台服务正在恢复');
+    const row = bar.closest('[role="status"]') as HTMLElement;
     expect(within(row).queryByRole('button', { name: '重试' })).toBeNull();
     fireEvent.click(within(row).getByRole('button', { name: '重启后台服务' }));
     const dialog = await screen.findByRole('dialog', { name: '重启后台服务？' });
@@ -75,6 +73,6 @@ describe('diag read failures', () => {
     const row = await waitFor(() => document.querySelector<HTMLElement>('[data-row="agentd"]') ?? Promise.reject(new Error('no agentd row')));
     await waitFor(() => expect(row.textContent).toContain('无法读取后台状态'));
     expect(row.textContent).not.toContain('无响应');
-    expect(screen.queryByText('后台服务没有响应')).toBeNull();
+    expect(screen.queryByText('后台服务正在恢复')).toBeNull();
   });
 });

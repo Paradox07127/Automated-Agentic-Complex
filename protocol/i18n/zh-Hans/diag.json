@@ -1,7 +1,6 @@
 {
   "shared": {
     "agentd": "后台服务",
-    "agentdNotResponding": "后台服务没有响应",
     "agentdGone": "后台服务未运行",
     "renderHost": "角色画面进程",
     "restart": "重启",
@@ -39,13 +38,34 @@
   },
   "process": {
     "service": {
-      "tts": { "name": "口型同步接口", "sub": "连接口型同步接口" },
-      "tts_api": { "name": "GPT-SoVITS 接口", "sub": "连接 GPT-SoVITS 接口" },
-      "tts_openai": { "name": "OpenAI 兼容接口", "sub": "连接 OpenAI 兼容接口" },
-      "tts_breeze": { "name": "Breeze 服务", "sub": "连接自己部署的 Breeze 服务" },
-      "motion": { "name": "动作生成服务", "sub": "连接动作生成服务" },
-      "mocap": { "name": "动捕服务", "sub": "连接视频动捕服务" },
-      "llm": { "name": "模型服务", "sub": "连接兼容模型服务" }
+      "tts": {
+        "name": "口型同步接口",
+        "sub": "连接口型同步接口"
+      },
+      "tts_api": {
+        "name": "GPT-SoVITS 接口",
+        "sub": "连接 GPT-SoVITS 接口"
+      },
+      "tts_openai": {
+        "name": "OpenAI 兼容接口",
+        "sub": "连接 OpenAI 兼容接口"
+      },
+      "tts_breeze": {
+        "name": "Breeze 服务",
+        "sub": "连接自己部署的 Breeze 服务"
+      },
+      "motion": {
+        "name": "动作生成服务",
+        "sub": "连接动作生成服务"
+      },
+      "mocap": {
+        "name": "动捕服务",
+        "sub": "连接视频动捕服务"
+      },
+      "llm": {
+        "name": "模型服务",
+        "sub": "连接兼容模型服务"
+      }
     },
     "voice": {
       "voice": "GPT-SoVITS 引擎",
@@ -177,7 +197,6 @@
     "agentd": {
       "goneSince": "自 {{time}} 起无响应",
       "unreadable": "无法读取后台状态",
-      "unreadableSince": "无法读取后台状态，后台服务读取时出错；显示的是 {{time}} 的读数，持续出错可重启后台服务",
       "upFor": "运行 {{time}} │ 连接正常",
       "linkOk": "连接正常"
     },
@@ -286,7 +305,6 @@
     "frame": "今天的模型调用",
     "byCall": "按调用次数",
     "byChannel": "按通道 token",
-    "reading": "正在读取",
     "tokens": {
       "in": "新输入",
       "cache": "缓存",
@@ -331,5 +349,9 @@
     "what": "错误记录",
     "none": "没有错误记录",
     "toTurns": "对话轮次 ›"
+  },
+  "reads": {
+    "state": "后台状态",
+    "week": "近 7 天的统计"
   }
 }

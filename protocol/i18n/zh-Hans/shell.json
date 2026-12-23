@@ -1,6 +1,5 @@
 {
   "listSep": "、",
-  "agentdOffline": "后台服务未运行",
   "switches": {
     "offReason": "已关闭：请在「功能」开启「{{name}}」"
   },
@@ -152,10 +151,6 @@
     "home": "返回主页"
   },
   "saveRefused": "桌面端没有接受这次修改",
-  "readFailed": {
-    "tasks": "读取任务失败：{{reason}}",
-    "pending": "读取待处理失败：{{reason}}"
-  },
   "platform": {
     "mac": {
       "fileManager": "在 Finder 中"
@@ -163,5 +158,6 @@
     "win": {
       "fileManager": "在资源管理器中"
     }
-  }
+  },
+  "agentdOffline": "后台服务未运行"
 }

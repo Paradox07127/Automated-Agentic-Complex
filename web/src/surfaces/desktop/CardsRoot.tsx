@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type CardFaces, type CardsSeat } from '../../bridge';
-import { bridgeFailure } from '../../domain/errorText';
+import { bridgeFailure, canReadAgain } from '../../domain/errorText';
 import { Confirm } from '../../shell/feedback';
 import { Icon } from '../../ui/Icon';
 import { useCountdown } from '../../ui/useCountdown';
@@ -30,6 +30,8 @@ function useTable() {
   const [game, setGame] = useState<WireGame | null>(null);
   const [read, setRead] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  /** Whether 重试 can bring the table after a failed read; agentd's return reads it by itself. */
+  const [helps, setHelps] = useState(false);
   /** The step whose request is out: a key, `leave`, `retry` or a shop step. */
   const [busy, setBusy] = useState<string | null>(null);
   const running = useRef(false);
@@ -50,6 +52,7 @@ function useTable() {
       if (mine !== asked.current) return;
       readFailed.current = true;
       setFailure(t('error.read', { reason: reasonText(e) }));
+      setHelps(canReadAgain(e));
     }
   }, [t]);
   useEffect(() => {
@@ -87,7 +90,7 @@ function useTable() {
   };
   // A failed read leaves the table on screen out of date: its keys wait for one that succeeds.
   const stale = !read || (failure != null && readFailed.current);
-  return { game, read, failure, stale, busy, press, shop, retry, leave: () => void run('leave', leaveGame) };
+  return { game, read, failure, helps, stale, busy, press, shop, retry, leave: () => void run('leave', leaveGame) };
 }
 
 /** The HUD pieces the stylesheet lays as backgrounds, masks and frames, each as `--<game name>`. */
@@ -118,7 +121,7 @@ function usePage() {
 export function CardsRoot() {
   const { t } = useTranslation(['play', 'common']);
   const ref = useRef<HTMLDivElement>(null);
-  const { game, read, failure, stale, busy, press, shop, retry, leave } = useTable();
+  const { game, read, failure, helps, stale, busy, press, shop, retry, leave } = useTable();
   const [seat, setSeat] = useState<CardsSeat | null>(null);
   useEffect(() => getBridge().cards.onSeat(setSeat), []);
   const page = usePage();
@@ -172,7 +175,7 @@ export function CardsRoot() {
               {v.main && keyOf(v.main)}
               {stand.shown && keyOf(stand.shown, stand.out)}
             </>
-          ) : (
+          ) : helps && (
             <TableKey tone="go" state={busy === 'retry' ? 'choice' : 'normal'} reason={t('reason.busy')} onPress={retry}>
               {t('common:actions.retry')}
             </TableKey>

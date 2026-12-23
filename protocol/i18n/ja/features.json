@@ -536,7 +536,8 @@
       "open_tasks": "タスクを開く"
     },
     "ask": "オペレーターに聞く",
-    "askDraft": "さっきエラーが出ました：{{reason}}（{{code}}）。何が起きていて、どう直せばいいですか？"
+    "askDraft": "さっきエラーが出ました：{{reason}}（{{code}}）。何が起きていて、どう直せばいいですか？",
+    "readsWhenBack": "復旧すると自動で読み込み直します"
   },
   "guides": {
     "localModels": {

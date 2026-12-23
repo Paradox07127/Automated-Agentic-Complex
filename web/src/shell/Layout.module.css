@@ -59,14 +59,37 @@
   padding-top: 0;
 }
 
+/* What the page says of its reads, in the main's flow above it. */
+.bars {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  flex: none;
+  gap: var(--ef-sp-8);
+  padding: var(--ef-sp-12) var(--ef-space-page) var(--ef-sp-8);
+}
+
+.bars:empty {
+  display: none;
+}
+
 /* The computer-use banner sits in the main's flow above the page: below the top, not under its keys and window-drag strip. */
 .main[data-under-top] > [data-stub='Banner'] {
   margin-top: var(--shell-top-h);
 }
 
+/* The bars lie on the page's ground, which keeps their height (--bars-h, Layout.tsx) free. */
+.main[data-under-top] > .bars {
+  margin: var(--shell-top-h) 0 calc(-1 * (var(--shell-top-h) + var(--bars-h, 0px)));
+}
+
+.main[data-under-top] > [data-stub='Banner'] ~ .bars {
+  margin: 0 0 calc(-1 * var(--bars-h, 0px));
+}
+
 .main[data-under-top] > .content > :not([data-page-exit]) {
   /* --under-top-pad: the page's own room above its content, on top of the top's height. */
-  padding-top: calc(var(--shell-top-h) + var(--under-top-pad, 0px));
+  padding-top: calc(var(--shell-top-h) + var(--bars-h, 0px) + var(--under-top-pad, 0px));
 }
 
 /* The edge ornaments on the shell's own ground, before the page and its bottom bar; a page with a ground of its own lays them on that. */

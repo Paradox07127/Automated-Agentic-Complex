@@ -1,11 +1,10 @@
 import { useState } from 'react';
-import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
 import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
-import { Btn, Empty, ErrBar, SearchField, Skel } from '../../ui';
+import { Btn, Empty, ReadIssue, SearchField, Skel } from '../../ui';
 import { DarkRow, FootBar } from '../../ui/game';
 import { failed } from './operatorScene';
 import styles from './ExpressionList.module.css';
@@ -59,9 +58,10 @@ export function ExpressionList(p: ExpressionListProps) {
   const held = mine?.find((r) => r.id === p.playing);
   return (
     <div className={styles.pane} data-expressions="">
+      <ReadIssue shell q={read} what={t('common:nav.expressions')} />
       <SearchField value={q} label={t('expressions.search')} placeholder={t('expressions.searchPlaceholder')} onChange={setQ} />
       {!mine ? (
-        read.isError ? <ErrBar message={t('expressions.readFailed', { error: errorText(read.error) })} onRetry={() => void read.refetch()} /> : <Skel rows={8} />
+        <Skel rows={8} still={read.isError} />
       ) : mine.length === 0 ? (
         <Empty size="compact" title={t('expressions.none')} />
       ) : rows.length === 0 ? (

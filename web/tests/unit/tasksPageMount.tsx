@@ -6,6 +6,7 @@ import { vi } from 'vitest';
 import type { AgentdResponse, StreamEvent } from '../../src/bridge/protocol';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
+import { PageReads } from '../../src/features/fix';
 import { TasksPage } from '../../src/pages/tasks/Page';
 import { ToastHost } from '../../src/shell/toast';
 
@@ -38,7 +39,7 @@ export function mountTasksPage(search = '') {
   const root = createRootRoute({
     component: () => (
       <>
-        <TasksPage />
+        <PageReads><TasksPage /></PageReads>
         <ToastHost />
       </>
     ),

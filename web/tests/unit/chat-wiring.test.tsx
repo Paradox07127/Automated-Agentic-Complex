@@ -185,7 +185,7 @@ describe('a hit in what was said', () => {
     expect(await within(topics()).findByText(/至少要两个字/)).toBeTruthy();
     expect(b.calls.some((x) => x.path.startsWith('/history'))).toBe(false);
     search('那只猫');
-    const retry = await within(topics()).findByRole('button', { name: '重试' });
+    const retry = await screen.findByRole('button', { name: '重试' });
     expect(within(topics()).queryByText(/未找到/)).toBeNull();
     fails = false;
     fireEvent.click(retry);

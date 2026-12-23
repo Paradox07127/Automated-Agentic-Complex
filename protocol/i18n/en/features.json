@@ -538,7 +538,8 @@
       "open_tasks": "Open tasks"
     },
     "ask": "Ask the Operator",
-    "askDraft": "An error just came up: {{reason}} ({{code}}). What happened, and how do I fix it?"
+    "askDraft": "An error just came up: {{reason}} ({{code}}). What happened, and how do I fix it?",
+    "readsWhenBack": "Everything is read again once it’s back"
   },
   "guides": {
     "localModels": {

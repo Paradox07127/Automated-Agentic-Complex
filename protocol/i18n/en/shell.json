@@ -1,6 +1,5 @@
 {
   "listSep": ", ",
-  "agentdOffline": "Background service not running",
   "switches": {
     "offReason": "Off: turn on “{{name}}” in Features"
   },
@@ -154,10 +153,6 @@
     "home": "Back to Home"
   },
   "saveRefused": "The desktop app didn’t accept this change",
-  "readFailed": {
-    "tasks": "Couldn’t load tasks: {{reason}}",
-    "pending": "Couldn’t load pending items: {{reason}}"
-  },
   "platform": {
     "mac": {
       "fileManager": "in Finder"
@@ -165,5 +160,6 @@
     "win": {
       "fileManager": "in File Explorer"
     }
-  }
+  },
+  "agentdOffline": "Background service not running"
 }

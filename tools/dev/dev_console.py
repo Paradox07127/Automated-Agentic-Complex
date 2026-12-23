@@ -47,7 +47,7 @@ MAIN = Path(subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', '--pat
                                     text=True, encoding='utf-8').strip()).parent
 RUN = MAIN / '.local/cache/dev-console'
 DEV_LIBRARY = MAIN / '.local/dev-library'
-PORT, AGENTD_PORT, WEB_PORT = 48780, 48790, 5190
+PORT, AGENTD_PORT, WEB_PORT, REVIEW_PORT, DEBUG_PORT = 48780, 48790, 5190, 48781, 9333
 LOG_TAIL = 262144
 RECORD_ROWS = 1000
 FIELD_CHARS = 400
@@ -63,7 +63,9 @@ RECEIPTS = MAIN / '.local/gate-receipts'
 GATE_LOCKS = ('gate', 'win-gate', 'land', 'private-build', 'gpu', 'runner', 'runner-mac', 'runner-win', 'pack')
 FAILURE_LINES, FAILURE_BLOCKS = 40, 20
 # Test runs leave push-to-talk and the observation samplers off, so the helper registers no key and samples nothing.
-SHELL_ARGS = ['--no-push-to-talk', '--no-attention']
+# The rest is for ui_review.mjs: its way into the main window, which must go on drawing under the browser that shows it.
+SHELL_ARGS = ['--no-push-to-talk', '--no-attention', f'--remote-debugging-port={DEBUG_PORT}',
+              '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding']
 # 'debug', or 'release' with --release-renderer: the renderer at the app's frame rate, a whole-module recompile per edit.
 RENDERER_BUILD = 'debug'
 RENDERER = 'private/renderer'
@@ -335,6 +337,9 @@ class Component:
                 steps.append(([npm, 'ci', '--ignore-scripts', '--prefer-offline'], {'cwd': web}, 'wait'))
             env = {**os.environ, 'EF_DEV_HMR_PORT': str(WEB_PORT)}
             return steps + [([npx, 'vite', '--host', '127.0.0.1', '--port', WEB_PORT, '--strictPort'], {'cwd': web, 'env': env}, 'run')]
+        if self.name == 'review':
+            env = {**os.environ, 'EF_REVIEW_CDP': f'http://127.0.0.1:{DEBUG_PORT}', 'EF_REVIEW_PORT': str(REVIEW_PORT)}
+            return [(['node', checkout / 'tools/dev/ui_review.mjs'], {'env': env}, 'run')]
         electron, agentd, renderer = checkout / 'app/electron', Path(PARTS['agentd']), Path(PARTS['renderer'])
         steps = []
         if not (electron / 'node_modules').exists():
@@ -398,8 +403,8 @@ class Component:
             proc.wait()
 
 
-COMPONENTS = {name: Component(name) for name in ('web', 'shell')}
-LOGS = {'web': RUN / 'web.log', 'shell': RUN / 'shell.log', 'companion': SUPPORT_DIR / 'logs/companion.log',
+COMPONENTS = {name: Component(name) for name in ('web', 'shell', 'review')}
+LOGS = {'web': RUN / 'web.log', 'review': RUN / 'review.log', 'shell': RUN / 'shell.log', 'companion': SUPPORT_DIR / 'logs/companion.log',
         'agentd': SUPPORT_DIR / 'logs/agentd.log', 'renderer': SUPPORT_DIR / 'logs/avatar.log', 'helper': SUPPORT_DIR / 'logs/helper.log'}
 
 
@@ -487,7 +492,7 @@ RECORDS = {'trace': (trace_lines, lambda: STATE_DIR / 'agentd.sqlite'),
 
 def stop_all():
     """The shell first: its pages and the renderer's link go before vite does."""
-    for name in ('shell', 'web'):
+    for name in ('review', 'shell', 'web'):
         COMPONENTS[name].stop()
 
 
@@ -644,7 +649,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             running, renderer = components['shell']['phase'] == 'running', renderer_sources(Path(PARTS['renderer']))
             self._json(200, {'worktrees': worktrees(), 'components': components, 'parts': PARTS, 'gpu_lock': owner,
                              'config': str(CONFIG), 'catalog': CATALOG, 'renderer_build': RENDERER_BUILD,
-                             'ports': {'console': PORT, 'web': WEB_PORT, 'agentd': AGENTD_PORT},
+                             'ports': {'console': PORT, 'web': WEB_PORT, 'agentd': AGENTD_PORT, 'review': REVIEW_PORT},
                              'logs': {**{n: str(p) for n, p in LOGS.items()}, **{n: str(f()) for n, (_, f) in RECORDS.items()}},
                              'has_renderer': renderer,
                              'agentd': agentd_health() if running else None,
@@ -747,7 +752,8 @@ def renderer_link(start):
 
 def startup_failure(log_start):
     """Why the start failed; None while it has not."""
-    for name, component in COMPONENTS.items():
+    for name in ('web', 'shell'):
+        component = COMPONENTS[name]
         if (phase := component.snapshot()['phase']).startswith('failed'):
             return f'{name} {phase}; log {component.log}'
     return next((f'shell config: {line.strip()}; log {companion_log()}'
@@ -778,7 +784,7 @@ def run_check(tmp, args):
             for name, probe in probes:
                 deadline = time.time() + CHECK_SECONDS[name]
                 while failure is None and not probe():
-                    ended = [f'{n} {p}' for n, c in COMPONENTS.items() if (p := c.snapshot()['phase']) not in ('preparing', 'gpuHold', 'running')]
+                    ended = [f'{n} {p}' for n in ('web', 'shell') if (p := COMPONENTS[n].snapshot()['phase']) not in ('preparing', 'gpuHold', 'running')]
                     if ended or time.time() > deadline:
                         failure = f'{name} ({", ".join(ended) or f"not within {CHECK_SECONDS[name]} s"})'
                     time.sleep(0.5)

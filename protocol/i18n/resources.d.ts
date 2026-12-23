@@ -872,7 +872,6 @@ export interface Resources {
       "stop": "停止表情",
       "search": "搜索表情",
       "searchPlaceholder": "搜索表情名",
-      "readFailed": "读取表情失败：{{error}}",
       "none": "当前角色包未包含表情数据",
       "noMatch": "未找到包含「{{q}}」的表情",
       "holding": "正在预览的表情",
@@ -909,7 +908,6 @@ export interface Resources {
     "herMotions": {
       "title": "{{ta}}的动作",
       "empty": "{{ta}}尚未生成动作",
-      "readFailed": "读取角色动作失败：{{error}}",
       "source": {
         "chat": "对话中生成",
         "ambient": "空闲时自动生成",
@@ -970,7 +968,6 @@ export interface Resources {
       "untitled": "动作",
       "stage": "导入动作 │ {{stage}}",
       "failed": "导入失败",
-      "readFailed": "读取导入的动作失败：{{error}}",
       "rename": "重命名",
       "removeNote": "删除后将无法恢复，角色会自动重新加载"
     },
@@ -1060,7 +1057,6 @@ export interface Resources {
       "resetAll": "全部恢复默认",
       "atDefault": "已是默认",
       "allSwitches": "全部开关",
-      "readFailed": "读取模组设置失败：{{error}}",
       "jump": "跳到类别",
       "value": {
         "shown": "显示",
@@ -1193,7 +1189,6 @@ export interface Resources {
         "library": "动作库",
         "switches": "开关"
       },
-      "readFailed": "读取动作失败：{{error}}",
       "switches": "动作开关",
       "generate": "生成试播",
       "switching": "切换中",
@@ -1287,17 +1282,12 @@ export interface Resources {
         "dance": "舞蹈",
         "music": "音乐"
       },
-      "listFailed": "读取角色列表失败：角色目录不可用",
-      "listStale": "读取角色列表失败：角色目录不可用，以下为上次缓存的数据",
       "empty": "当前无可用角色",
       "importOperator": "导入…",
       "importFolder": "导入文件夹",
       "catalogChanged": "角色目录已更新并重新加载，请再次确认卸载操作。",
       "catalogChangedUnread": "角色目录已更新，但未能重新加载。",
-      "stateFailed": "读取角色状态失败：{{reason}}",
-      "rereading": "正在重新读取…",
-      "agentdDown": "后台服务未运行，当前显示断开前的角色状态与参数{{at}}",
-      "recordedAt": "（记录时间：{{time}}）"
+      "rereading": "正在重新读取…"
     },
     "voice": {
       "param": {
@@ -1640,6 +1630,13 @@ export interface Resources {
       },
       "lost": "「{{name}}」没能带过来，已为你保留",
       "chains_other": "有 {{count}} 条动作编排的修改没能带过来，可在「角色 › 动作编排」里重新调整"
+    },
+    "reads": {
+      "list": "角色列表",
+      "state": "角色状态",
+      "motions": "动作",
+      "imported": "导入的动作",
+      "mods": "模组设置"
     }
   };
   "charts": {
@@ -1663,7 +1660,6 @@ export interface Resources {
     "page": {
       "messages": "消息",
       "notOnDesk": "{{ta}}不在桌面上",
-      "listFailed": "读取对话失败：后台服务未响应",
       "older": "加载更早的消息",
       "thisChat": "当前对话"
     },
@@ -1676,23 +1672,6 @@ export interface Resources {
     },
     "head": {
       "meta": "{{name}} · {{count}} 轮"
-    },
-    "readBanner": {
-      "disconnected": "后台服务未运行：当前显示上次读取的对话与任务缓存",
-      "restarting": "后台服务已停止，约 {{seconds}} 秒后自动重启：当前显示上次读取的对话与任务缓存",
-      "restartingLater": "后台服务短时间内反复崩溃，已暂停，约一分钟后自动重启：当前显示上次读取的对话与任务缓存",
-      "openDiag": "查看诊断 →",
-      "readFailed": "对话记录读取失败",
-      "errorCode": "错误码",
-      "errorCodeValue": "错误码：{{code}}"
-    },
-    "load": {
-      "conversations": "读取对话失败",
-      "tasks": "读取任务失败",
-      "turns": "读取对话记录失败",
-      "offline": "{{what}}：后台服务未运行",
-      "withReason": "{{what}}：{{reason}}",
-      "noResponse": "后台服务未响应"
     },
     "composer": {
       "noAttach": "{{reason}}，无法附带文件",
@@ -1761,7 +1740,6 @@ export interface Resources {
       "search": "搜索话题",
       "said": "说过的话",
       "saidShort": "搜说过的话至少要两个字",
-      "saidFailed": "说过的话没查成",
       "whose": "{{name}}的话题",
       "archived": "已归档 {{n}}",
       "noMatch": "{{name}}的话题中未找到「{{query}}」",
@@ -1856,8 +1834,6 @@ export interface Resources {
       "view": "查看任务"
     },
     "roster": {
-      "failed": "读取角色列表失败：{{reason}}",
-      "noAnswer": "后台服务未响应",
       "import": "前往角色页导入",
       "empty": "尚无可用角色",
       "emptyDesc": "对话需要一位角色来回复，目前还没有导入角色。AI 引擎的设置会保留；请先在角色页导入角色包，再回来开始对话。"
@@ -1927,6 +1903,13 @@ export interface Resources {
       "offline": "后台服务未运行",
       "kernelNotReady": "AI 引擎未就绪",
       "refused": "后台服务拒绝了该请求，原因未知。请再试一次；反复出现时在「诊断」复制诊断信息"
+    },
+    "reads": {
+      "conversations": "对话",
+      "turns": "对话记录",
+      "tasks": "任务",
+      "roster": "角色列表",
+      "said": "说过的话"
     }
   };
   "common": {
@@ -2039,7 +2022,6 @@ export interface Resources {
   "diag": {
     "shared": {
       "agentd": "后台服务",
-      "agentdNotResponding": "后台服务没有响应",
       "agentdGone": "后台服务未运行",
       "renderHost": "角色画面进程",
       "restart": "重启",
@@ -2236,7 +2218,6 @@ export interface Resources {
       "agentd": {
         "goneSince": "自 {{time}} 起无响应",
         "unreadable": "无法读取后台状态",
-        "unreadableSince": "无法读取后台状态，后台服务读取时出错；显示的是 {{time}} 的读数，持续出错可重启后台服务",
         "upFor": "运行 {{time}} │ 连接正常",
         "linkOk": "连接正常"
       },
@@ -2345,7 +2326,6 @@ export interface Resources {
       "frame": "今天的模型调用",
       "byCall": "按调用次数",
       "byChannel": "按通道 token",
-      "reading": "正在读取",
       "tokens": {
         "in": "新输入",
         "cache": "缓存",
@@ -2390,6 +2370,10 @@ export interface Resources {
       "what": "错误记录",
       "none": "没有错误记录",
       "toTurns": "对话轮次 ›"
+    },
+    "reads": {
+      "state": "后台状态",
+      "week": "近 7 天的统计"
     }
   };
   "domain": {
@@ -3828,7 +3812,8 @@ export interface Resources {
         "open_tasks": "打开任务页"
       },
       "ask": "问{{ta}}",
-      "askDraft": "刚才出了个错：{{reason}}（{{code}}）。这是怎么回事，怎么修？"
+      "askDraft": "刚才出了个错：{{reason}}（{{code}}）。这是怎么回事，怎么修？",
+      "readsWhenBack": "恢复后会自动重新读取"
     },
     "guides": {
       "localModels": {
@@ -4122,21 +4107,11 @@ export interface Resources {
     "copyLink": "复制链接",
     "readFailed": "未能标为已读：{{reason}}。下次打开仍会显示为未读，可点重试。",
     "updaterFailed": "未能打开更新器：应用没有响应。请重启应用后再检查更新。",
-    "checkFailed": {
-      "offline": "未能查找新版本说明：现在连不上 GitHub。列表是之前保存的，可稍后再点检查更新。",
-      "down": "未能查找新版本说明：后台没有回应。列表是之前保存的，可稍后再点检查更新。"
-    },
-    "stale": {
-      "offline": "现在连不上 GitHub，显示的是 {{time}} 的内容",
-      "down": "后台服务没有回应，显示的是 {{time}} 保存的内容。可点「检查更新」重试，仍不行请到托盘菜单选「重启后台服务与角色」"
-    },
     "none": {
       "noMessages": "还没有消息，任务做完、提醒到点时会出现在这里",
-      "messagesDown": "后台没有回应，读不到消息",
-      "offline": "现在连不上 GitHub，还没有取到更新日志",
-      "down": "后台没有回应，读不到更新日志",
       "empty": "还没有版本更新，有新版本时会寄到这里"
-    }
+    },
+    "noGithub": "现在连不上 GitHub"
   };
   "memory": {
     "contentEmpty": "内容不能为空",
@@ -7114,7 +7089,6 @@ export interface Resources {
         "join": "任一前置开启即可"
       },
       "plugin": "插件",
-      "capabilitiesFailed": "无法确认功能开关状态：{{reason}}",
       "effect": {
         "light_ai": "与{{ta}}对话并记忆重要内容",
         "voice": "语音回复，按住或点按说话",
@@ -7263,7 +7237,8 @@ export interface Resources {
       "permWhy": "已打开但没在运行：系统还没给本应用{{perms}}权限。在下方「权限与费用」的「系统权限」一栏点未授权的项去授权，授权后才能运行。",
       "awarenessPermWhy": "部分运行：系统还没给本应用{{perms}}权限，需要这项权限的记录暂时做不了；你在用的应用名和使用时长仍会记录，并随对话发给模型。在下方「权限与费用」的「系统权限」一栏点未授权的项去授权，授权后才能完整运行。",
       "customEmpty": "用「导入插件…」可以装上别人做的插件，装之前会先给你看它要的权限",
-      "listOr": " 或 "
+      "listOr": " 或 ",
+      "reads": "各项功能的状态"
     },
     "load": {
       "gpu": "显卡负载",
@@ -8636,7 +8611,6 @@ export interface Resources {
   };
   "shell": {
     "listSep": "、",
-    "agentdOffline": "后台服务未运行",
     "switches": {
       "offReason": "已关闭：请在「功能」开启「{{name}}」"
     },
@@ -8788,10 +8762,6 @@ export interface Resources {
       "home": "返回主页"
     },
     "saveRefused": "桌面端没有接受这次修改",
-    "readFailed": {
-      "tasks": "读取任务失败：{{reason}}",
-      "pending": "读取待处理失败：{{reason}}"
-    },
     "platform": {
       "mac": {
         "fileManager": "在 Finder 中"
@@ -8799,7 +8769,8 @@ export interface Resources {
       "win": {
         "fileManager": "在资源管理器中"
       }
-    }
+    },
+    "agentdOffline": "后台服务未运行"
   };
   "surfaces": {
     "shared": {
@@ -8982,7 +8953,6 @@ export interface Resources {
       "openSettings": "打开设置",
       "viewDiagnostics": "查看诊断",
       "agentdStatus": "后台服务状态",
-      "agentdStarting": "后台服务启动中，就绪后将自动连接",
       "retryIn": "{{seconds}} 秒后自动重试",
       "openMain": "打开主窗口",
       "more_other": "另有 {{count}} 项",
@@ -9259,12 +9229,6 @@ export interface Resources {
       "openChat": "打开对话",
       "codeOff": "智能体会话尚未开启。请在「功能 › 智能体会话」中开启，开启后将在此显示 Claude Code 与 Codex 会话。",
       "agentOff": "派发任务与定时任务尚未开启。请在「功能」中开启，开启后{{ta}}即可接收派发任务并自动执行定时任务。",
-      "readFailed": {
-        "sched": "未能读取定时任务",
-        "list": "未能读取任务列表"
-      },
-      "pendFailed": "待处理任务未能完整读取",
-      "restFailed": "任务列表未能完整读取，部分任务未显示",
       "noMatch": "未找到匹配「{{q}}」的任务",
       "loadMore_other": "加载更多（{{count}} 项）",
       "pick": {
@@ -9391,8 +9355,7 @@ export interface Resources {
       "cancel": "取消提醒「{{text}}」",
       "cancelled": "已取消提醒「{{text}}」",
       "cancelGone": "提醒「{{text}}」没有取消：它已经到点、已被取消或已删除。列表已重新读取。",
-      "cancelFailed": "提醒「{{text}}」没有取消：{{reason}}。请稍后再试一次。",
-      "readFailed": "未能读取提醒"
+      "cancelFailed": "提醒「{{text}}」没有取消：{{reason}}。请稍后再试一次。"
     },
     "rows": {
       "queuedSub": "等待当前前台任务结束后开始",
@@ -9578,9 +9541,6 @@ export interface Resources {
       "result": "任务结果",
       "session": "会话",
       "lastLines": "最近 6 行 │ 完整输出请在终端中查看",
-      "linesFailed": "未能读取会话输出",
-      "linesLoading": "正在读取会话输出",
-      "linesLoadingText": "正在读取会话输出…",
       "noOutput": "尚无输出",
       "sendLabel": "向智能体会话发送消息",
       "sendPlaceholder": "向该会话发送补充指令…",
@@ -9651,6 +9611,15 @@ export interface Resources {
       "deleteTitle": "确认删除会话「{{name}}」？",
       "deleteBody": "仅删除 Agentic Complex 中记录的该会话及其输出内容，工作目录中的文件不受影响。删除后无法恢复。",
       "deleted": "已删除会话"
+    },
+    "reads": {
+      "sched": "定时任务",
+      "list": "任务列表",
+      "pend": "待处理任务",
+      "rest": "较早的任务",
+      "reminders": "提醒",
+      "options": "可选的文件夹与对话",
+      "lines": "会话输出"
     }
   };
   "trace": {
@@ -9838,8 +9807,6 @@ export interface Resources {
       },
       "reportHead_other": "日志 {{count}} 条",
       "view": {
-        "readFailed": "无法读取日志",
-        "hostSilent": "原因未知，应用没有读出日志。请稍后重试；仍失败时请重启应用。",
         "noMatch": "无包含「{{q}}」的日志行",
         "noneFiltered": "当前筛选条件下无日志",
         "clearFilters": "清除筛选",
@@ -9900,8 +9867,6 @@ export interface Resources {
       "closeTurn": "关闭本轮详情"
     },
     "list": {
-      "readFailed": "无法读取对话轮次",
-      "agentdDown": "后台服务未运行，请在「诊断 › 总览」重启后台服务后重试。",
       "none": "近 24 小时无对话轮次",
       "toChat": "前往对话",
       "noMatch": "无符合条件的轮次",
@@ -9923,7 +9888,6 @@ export interface Resources {
       "recent": "近 24 小时的轮次"
     },
     "detail": {
-      "readFailed": "无法读取该轮次",
       "label": "本轮详情",
       "openInChat": "在对话中打开",
       "related_other": "本轮前后日志 │ {{count}} 行",
@@ -9944,6 +9908,11 @@ export interface Resources {
         "status": "状态",
         "process": "进程"
       }
+    },
+    "reads": {
+      "list": "对话轮次",
+      "detail": "该轮次",
+      "logs": "日志"
     }
   };
   "ui": {

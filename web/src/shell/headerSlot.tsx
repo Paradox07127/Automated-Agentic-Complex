@@ -9,6 +9,8 @@ export interface HeaderSlotValue {
   right: HTMLElement | null;
   action: HTMLElement | null;
   bottom?: HTMLElement | null;
+  /** Above the page: what it says of its reads (features/fix PageReads). */
+  bars?: HTMLElement | null;
   /** The tone of the window's edge ornaments (EdgeDeco); null on a page that has none. */
   deco?: DecoLayerProps | null;
   /** Hides the shell's top bar while a page's view draws its own top edge over the whole window; `dark` also turns the edge ornaments white. */
@@ -59,7 +61,7 @@ export interface PageHeaderSlotProps {
 }
 
 /** Outside the shell (unit tests) a slot renders in place. */
-function Slot({ name, children }: { name: 'tabs' | 'right' | 'action' | 'bottom'; children: ReactNode }) {
+export function Slot({ name, children }: { name: 'tabs' | 'right' | 'action' | 'bottom' | 'bars'; children: ReactNode }) {
   const slot = useContext(HeaderSlotContext);
   if (!children) return null;
   if (!slot) return children;

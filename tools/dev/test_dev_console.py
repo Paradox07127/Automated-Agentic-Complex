@@ -1,13 +1,17 @@
 import json
+import os
 from pathlib import Path
 import shutil
+import socket
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dev_console as dc
+from test_ui_review import free_port, PLAYWRIGHT_STUB, PRELOAD
 
 FIXTURE_LIBRARY = Path(__file__).resolve().parents[2] / 'protocol/character-library/fixtures/library'
 
@@ -121,6 +125,34 @@ class ShellTest(unittest.TestCase):
         with mock.patch.object(dc, 'PYTHON', sys.executable):
             config = dc.shell_config(None, dc.ROOT, dc.ROOT)
         self.assertEqual({'proactive_speech', 'system_notifications', 'sense_input_counts', 'plugins'} & config.keys(), set())
+
+
+class ReviewTest(unittest.TestCase):
+    def test_the_markup_page_runs_at_the_address_the_console_shows_and_ends_with_the_console(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        (tmp / 'playwright_stub.cjs').write_text(PLAYWRIGHT_STUB, encoding='utf-8')
+        (tmp / 'preload.cjs').write_text(PRELOAD, encoding='utf-8')
+        env = {'NODE_OPTIONS': f'--require "{(tmp / "preload.cjs").as_posix()}"', 'UI_REVIEW_SENT': str(tmp / 'sent')}
+        review = dc.COMPONENTS['review']
+
+        def listening():
+            with socket.socket() as s:
+                return s.connect_ex(('127.0.0.1', dc.REVIEW_PORT)) == 0
+
+        def wait_until(up):
+            deadline = time.time() + 20
+            while listening() != up and time.time() < deadline:
+                time.sleep(0.1)
+            return listening()
+
+        with mock.patch.object(dc, 'REVIEW_PORT', free_port()), mock.patch.object(review, 'log', tmp / 'review.log'), mock.patch.dict(os.environ, env):
+            self.addCleanup(review.stop)
+            review.start(str(dc.ROOT))
+            self.assertTrue(wait_until(True), review.snapshot())
+            dc.stop_all()
+            self.assertFalse(wait_until(False))
+
 
 if __name__ == '__main__':
     unittest.main()

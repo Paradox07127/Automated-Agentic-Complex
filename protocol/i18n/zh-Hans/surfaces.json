@@ -179,7 +179,6 @@
     "openSettings": "打开设置",
     "viewDiagnostics": "查看诊断",
     "agentdStatus": "后台服务状态",
-    "agentdStarting": "后台服务启动中，就绪后将自动连接",
     "retryIn": "{{seconds}} 秒后自动重试",
     "openMain": "打开主窗口",
     "more_other": "另有 {{count}} 项",

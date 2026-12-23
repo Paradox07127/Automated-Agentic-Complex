@@ -7,7 +7,7 @@ import { callErrorText } from '../../../../domain/errorText';
 import { useDevMode } from '../../../../shell/devMode';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
 import { usePlugins } from '../../../../shell/plugins';
-import { useRuntimeSnapshot } from '../../../../data/runtimeSnapshot';
+import { useRuntimeSnapshot, useBackendRecovering } from '../../../../data/runtimeSnapshot';
 import { resolveWorkRoute } from '../../../../shell/resolveWorkRoute';
 import { ErrBar } from '../../../../ui/ErrBar';
 import { Btn } from '../../../../ui/Btn';
@@ -53,12 +53,12 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const head = useActiveCharacter()?.head ?? null;
   const process = state ? runtime?.processes.agentd.state : undefined;
   const backoff = runtime?.processes.agentd.backoff ?? null;
-  const starting = process === 'starting' || process === 'backoff';
   const offline = process != null && process !== 'running';
+  const recovering = useBackendRecovering(offline);
   const configError = runtime?.config_error ?? null;
   const tight = maxHeight !== undefined && maxHeight < TIGHT_BELOW;
   const waiting = offline ? null : waitingOf(presence, state);
-  const unread = useMessages().messages?.filter((m) => m.unread) ?? [];
+  const unread = useMessages().data?.filter((m) => m.unread) ?? [];
   const character = state?.character ?? null;
   const newsHeight = tight ? 62 : 70;
   // The shared card and banner slabs, reshaped by the stylesheet; the banner keeps its sprite's margins.
@@ -149,9 +149,10 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
           </div>
         ) : (
           <>
-            {offline && starting && (
+            {offline && (
               <div data-fix="agentd" role="group" aria-label={t('console.agentdStatus')}>
-              <ErrBar tone="warning" message={t('console.agentdStarting')} detail={backoff != null ? t('console.retryIn', { seconds: backoff }) : undefined} />
+              <ErrBar tone="warning" message={t(recovering ? 'common:status.backendRecovering' : 'common:status.backendDown')} detail={recovering && backoff != null ? t('console.retryIn', { seconds: backoff }) : undefined}
+                actions={!recovering && <Btn size="xs" icon="radio" onClick={() => go({ page: 'diag', item: 'agentd' })}>{t('console.viewDiagnostics')}</Btn>} />
               </div>
             )}
             <div className={styles.hero}>

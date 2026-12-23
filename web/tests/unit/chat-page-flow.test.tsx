@@ -105,7 +105,7 @@ describe('a line and its files are never lost or sent unasked', () => {
 
   it('while the list of topics cannot be read, a line opens no new topic and stays in the input', async () => {
     const b = chatBridge([{ method: 'GET', path: '/conversations', handler: () => ({ status: 500, body: { error: 'internal_error' } }) }]);
-    const thread = await mountChat('', /读取对话失败/);
+    const thread = await mountChat('', /^读取对话失败/);
     type(thread, '在吗');
     press(thread);
     expect(await screen.findByText(/未发送：对话列表没能读取/)).toBeTruthy();

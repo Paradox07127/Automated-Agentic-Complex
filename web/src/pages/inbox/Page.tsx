@@ -7,18 +7,16 @@ import { gameClips } from '../../design/gameClips.generated';
 import { bridgeFailure, callErrorText } from '../../domain/errorText';
 import { isoToMs } from '../../domain/units';
 import { language } from '../../i18n';
+import { PageReads } from '../../features/fix';
 import { usePageParams } from '../../shell/feedback';
 import { navigate } from '../../shell/nav';
 import { toast } from '../../shell/toast';
-import { Btn, delayClip, Empty, pageKeysOff, Skel, useGameClip } from '../../ui';
+import { Btn, delayClip, Empty, pageKeysOff, ReadIssue, Skel, useGameClip } from '../../ui';
 import { Diamond, Ground, VersionMail, WikiTabs } from '../../ui/game';
 import { Mail, type VersionNote } from './Mail';
 import { readNote } from './notes';
 import { dayText, timeText } from './when';
 import styles from './Page.module.css';
-
-/** Why the last look for new mails brought none: GitHub out of reach, or 后台 not answering. */
-type Trouble = 'offline' | 'down';
 
 /** The rows come in this long after one another; those past the first screen come with its last. */
 const CELL_STEP_MS = 33;
@@ -34,7 +32,7 @@ export function InboxPage() {
   useEffect(() => setTab(linked), [q, linked]);
   const inbox = useMessages();
   const updates = useReleaseMail().unread;
-  const messages = inbox.messages?.filter((m) => m.unread).length ?? 0;
+  const messages = inbox.data?.filter((m) => m.unread).length ?? 0;
   const tabs = (
     <WikiTabs
       label={t('tabs.label')}
@@ -46,11 +44,12 @@ export function InboxPage() {
       ]}
     />
   );
-  return tab === 'messages' ? <Messages tabs={tabs} inbox={inbox} unread={messages} /> : <Updates tabs={tabs} />;
+  return <PageReads>{tab === 'messages' ? <Messages tabs={tabs} inbox={inbox} unread={messages} /> : <Updates tabs={tabs} />}</PageReads>;
 }
 
-function Messages({ tabs, inbox: { messages, failed }, unread }: { tabs: ReactNode; inbox: ReturnType<typeof useMessages>; unread: number }) {
+function Messages({ tabs, inbox, unread }: { tabs: ReactNode; inbox: ReturnType<typeof useMessages>; unread: number }) {
   const { t } = useTranslation(['inbox', 'common']);
+  const messages = inbox.data;
   const root = useRef<HTMLDivElement>(null);
   useGameClip(gameClips.mailIn, root, { autoplay: true });
   const read = (which: Parameters<typeof readMessages>[0]): void =>
@@ -60,6 +59,7 @@ function Messages({ tabs, inbox: { messages, failed }, unread }: { tabs: ReactNo
     );
   return (
     <div ref={root} className={styles.page} data-page="inbox">
+      <ReadIssue q={inbox} what={t('tabs.messages')} />
       <Deco />
       <section className={styles.col} aria-label={t('tabs.messages')}>
         <Head tabs={tabs} count={messages && messages.length > 0 ? (unread > 0 ? t('unreadMessage', { count: unread }) : t('caughtUp')) : null} />
@@ -72,7 +72,7 @@ function Messages({ tabs, inbox: { messages, failed }, unread }: { tabs: ReactNo
             ))}
           </div>
         ) : (
-          <div className={styles.none}>{messages || failed ? <Empty icon="bell" title={t(messages ? 'none.noMessages' : 'none.messagesDown')} /> : <Skel rows={5} height={70} />}</div>
+          <div className={styles.none}>{messages ? <Empty icon="bell" title={t('none.noMessages')} /> : <Skel rows={5} height={70} still={inbox.status === 'error'} />}</div>
         )}
       </section>
       <div className={styles.foot}>
@@ -116,20 +116,14 @@ function Updates({ tabs }: { tabs: ReactNode }) {
   const { status, mails: releases, read, checkedAt, sync, markRead } = useReleaseMail();
   const [busy, setBusy] = useState(true);
   const [checking, setChecking] = useState(false);
-  const [trouble, setTrouble] = useState<Trouble | null>(null);
+  /** Why the last look for new mails brought none. */
+  const [trouble, setTrouble] = useState<unknown>(null);
 
   const look = useCallback(async (force: boolean) => {
     setBusy(true);
-    let why: Trouble | null;
-    try {
-      why = (await sync(force)).ok ? null : 'offline';
-    } catch {
-      why = 'down';
-    }
-    setTrouble(why);
+    setTrouble(await sync(force).then((r) => (r.ok ? null : new Error(t('noGithub'))), (e: unknown) => e));
     setBusy(false);
-    return why;
-  }, [sync]);
+  }, [sync, t]);
   useEffect(() => void look(false), [look]);
 
   const lang = language();
@@ -144,11 +138,7 @@ function Updates({ tabs }: { tabs: ReactNode }) {
   const check = () => {
     update();
     setChecking(true);
-    void look(true).then((why) => {
-      setChecking(false);
-      // With no mail the page itself says why.
-      if (why && mails.length > 0) toast(t(`checkFailed.${why}`), { severity: 'danger' });
-    });
+    void look(true).then(() => setChecking(false));
   };
   const open = (url: string) =>
     void getBridge().open.url(url).catch(() =>
@@ -157,6 +147,7 @@ function Updates({ tabs }: { tabs: ReactNode }) {
     void markRead(ids, (e) =>
       toast(t('readFailed', { reason: callErrorText(e) }), { severity: 'danger', action: { label: t('common:actions.retry'), onClick: () => markAsRead(ids) } }));
 
+  const issue = <ReadIssue q={{ status: trouble ? 'error' : 'success', data: undefined, error: trouble, dataUpdatedAt: checkedAt ? isoToMs(checkedAt) : undefined, refetch: () => void look(true) }} what={t('tabs.updates')} />;
   const foot = (
     <span className={styles.keys} data-g="listBtns">
       <AllRead unread={unread.length} none={t('noUnread')} onRead={() => markAsRead(unread.map((m) => m.id))} />
@@ -173,7 +164,7 @@ function Updates({ tabs }: { tabs: ReactNode }) {
         tabs={tabs}
         foot={foot}
         count={unread.length > 0 ? t('unread', { count: unread.length }) : t('caughtUp')}
-        stale={trouble && checkedAt ? t(`stale.${trouble}`, { time: timeText(isoToMs(checkedAt)) }) : null}
+        issue={issue}
         onRead={(id) => markAsRead([id])}
         onOpen={open}
         onDownload={update}
@@ -181,25 +172,12 @@ function Updates({ tabs }: { tabs: ReactNode }) {
     );
   return (
     <div className={styles.page} data-page="inbox">
+      {issue}
       <Deco />
       <div className={styles.col}>
         <Head tabs={tabs} count={null} />
         <div className={styles.none}>
-          {loading ? (
-            <Skel rows={5} height={70} />
-          ) : trouble ? (
-            <Empty
-              icon="mail"
-              title={t(`none.${trouble}`)}
-              action={
-                <Btn loading={busy} onClick={() => void look(true)}>
-                  {t('common:actions.retry')}
-                </Btn>
-              }
-            />
-          ) : (
-            <Empty icon="mail" title={t('none.empty')} />
-          )}
+          {loading || trouble ? <Skel rows={5} height={70} still={!loading} /> : <Empty icon="mail" title={t('none.empty')} />}
         </div>
       </div>
       <div className={styles.foot}>{foot}</div>
@@ -214,15 +192,15 @@ interface BoxProps {
   tabs: ReactNode;
   foot: ReactNode;
   count: string;
-  /** How old the mails are, while new ones cannot be fetched. */
-  stale: string | null;
+  /** What the page's bar says of the last look for new mails. */
+  issue: ReactNode;
   onRead: (id: string) => void;
   onOpen: (url: string) => void;
   onDownload: () => void;
 }
 
 /** The list, the open mail and the keys. The first mail is open until another is picked or linked to (`?sel=<tag>`). */
-function Box({ mails, read, tabs, foot, count, stale, onRead, onOpen, onDownload }: BoxProps) {
+function Box({ mails, read, tabs, foot, count, issue, onRead, onOpen, onDownload }: BoxProps) {
   const { t } = useTranslation(['inbox', 'settingsItems']);
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -271,15 +249,11 @@ function Box({ mails, read, tabs, foot, count, stale, onRead, onOpen, onDownload
   const channel = (m: VersionNote) => t(`settingsItems:options.update_channel.${m.prerelease ? 'beta' : 'stable'}`);
   return (
     <div ref={root} className={styles.page} data-page="inbox">
+      {issue}
       <Deco />
       <div className={styles.main}>
         <section className={styles.col} aria-label={t('tabs.updates')}>
           <Head tabs={tabs} count={count} />
-          {stale && (
-            <p className={styles.stale} role="status">
-              {stale}
-            </p>
-          )}
           <div ref={list} className={styles.list} data-g="list">
             {mails.map((m, i) => (
               <Cell key={m.tag} i={i} tag={m.tag}>

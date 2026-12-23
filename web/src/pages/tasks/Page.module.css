@@ -139,34 +139,6 @@
 }
 
 /* LockTipsNode: red band with a left rule */
-.tipsR {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  min-height: 46px;
-  padding: 4px 8px 4px 12px;
-  font-size: 13px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--ef-danger) 22%, transparent), transparent);
-  box-shadow: inset 3px 0 0 var(--ef-danger-vivid);
-}
-
-.tipsR > svg {
-  color: var(--ef-danger-text);
-}
-
-.tipsR b {
-  display: block;
-  font-weight: 600;
-}
-
-.tipsR small {
-  display: block;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--ef-text-2);
-}
-
 /* 925×515: list column 292–360, tighter gutters */
 @container page (max-width: 1100px) {
   .page {

@@ -52,12 +52,12 @@ it('agentd leaving running in the shell\'s runtime push turns the header off 实
   );
   const lamp = () => screen.getAllByRole('status').map((s) => s.textContent ?? '').join(' ');
   await waitFor(() => expect(lamp()).toContain('实时'));
-  expect(screen.queryByText('后台服务没有响应')).toBeNull();
+  expect(screen.queryByText('后台服务正在恢复')).toBeNull();
   const reads = vi.spyOn(bridge.agentd, 'request');
   act(() => runtime({ ...snap, agentd_connection: 'offline', processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'stopped', pid: null } } }));
   await waitFor(() => expect(lamp()).toContain('已断开'));
   expect(lamp()).not.toContain('实时');
-  expect(screen.getByText('后台服务没有响应')).toBeTruthy();
+  expect(screen.getByText('后台服务正在恢复')).toBeTruthy();
   act(() => runtime({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'running', pid: 2 } } }));
   await waitFor(() => expect(lamp()).toContain('实时'));
   expect(reads).toHaveBeenCalledWith('GET', '/diag/state', undefined, undefined);

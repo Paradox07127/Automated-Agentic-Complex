@@ -6,7 +6,7 @@ import { canContinue, StopConfirm } from '../../features/task';
 import { appNow } from '../../bridge/clock';
 import { CONVERSATIONS_KEY } from '../../data/conversations';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
-import { bridgeFailure, codeText } from '../../domain/errorText';
+import { codeText } from '../../domain/errorText';
 import { canRetry, failedOf } from '../../domain/replyFailure';
 import { DAY } from '../../domain/units';
 import { pronounOf } from '../../i18n';
@@ -17,14 +17,13 @@ import { useDevMode } from '../../shell/devMode';
 import { usePageParams } from '../../shell/feedback';
 import { usePlugins } from '../../shell/plugins';
 import { pluginBlock } from '../../shell/switches';
-import { Btn, ErrBar, Skel, type MenuItem } from '../../ui';
+import { Btn, ReadIssue, Skel, type MenuItem } from '../../ui';
 import { MoreMenu, TimeMark } from '../../ui/game';
 import { navigate } from '../../shell/nav';
 import { createChatActions, type StopTarget } from './actions';
 import { CharTabs } from './CharTabs';
 import { ChatApproval } from './ChatApproval';
 import { PageHeaderSlot } from '../../shell/headerSlot';
-import { ChatReadBanner } from './ChatReadBanner';
 import { Composer } from './Composer';
 import { DeleteCard, SwapCard, type SwapAsk } from './ConvDialogs';
 import { ConvList } from './ConvList';
@@ -334,18 +333,9 @@ export function ChatPage() {
   );
   let body;
   if (!noChar && (convs.isPending || (conv != null && turns.query.isPending && replies.length === 0))) body = <Skel rows={6} />;
-  else if (noChar)
-    body = (
-      <RosterEnd
-        failed={chars.isError}
-        detail={bridgeFailure(chars.error).detail}
-        onRetry={() => {
-          void chars.refetch();
-          void presentQ.refetch();
-        }}
-      />
-    );
-  else if (listFailed) body = <ErrBar message={t('page.listFailed')} onRetry={() => void convs.refetch()} />;
+  // The bar on top says what could not be read.
+  else if (noChar ? chars.isError : listFailed || (turns.query.isLoadingError && replies.length === 0)) body = <Skel rows={6} still />;
+  else if (noChar) body = <RosterEnd />;
   else if (empty) body = tail;
   else
     body = (
@@ -381,9 +371,12 @@ export function ChatPage() {
 
   return (
     <div ref={motion.ref} className={styles.root} data-page="chat">
+      <ReadIssue shell q={chars} what={t('reads.roster')} />
+      <ReadIssue q={convs} what={t('reads.conversations')} />
+      <ReadIssue q={turns.query} what={t('reads.turns')} />
+      <ReadIssue q={tasksQ} what={t('reads.tasks')} />
       <PageHeaderSlot tabs={<CharTabs chars={charList} selected={character} present={present} onPick={pickChar} menuFor={tabMenuFor} />} />
       <aside className={styles.list} data-g="list" data-guide="chat-topics">
-        {/* A failed list read shows once, in the message area. */}
         {listFailed || noChar ? null : (
           <ConvList
             who={roleName}
@@ -414,7 +407,6 @@ export function ChatPage() {
           setDropped({ files: [...e.dataTransfer.files], topic: slot });
         }}>{motion.node}
         {current && !empty && <SnsHead title={current.title} meta={t('head.meta', { name: roleName, count: current.turn_count })} menu={<MoreMenu label={t('topics.manage', { title: current.title })} items={manageItems(current)} />} />}
-        {convs.data && <ChatReadBanner errors={[convs.error, turns.query.error, tasksQ.error]} disconnected={shell?.agentd_connection === 'offline'} agentd={agentdDown} readAt={convs.dataUpdatedAt} onRetry={reloadAll} />}
         {fresh && replies.length === 0 ? (
           <ChatEmpty>
             <Examples onPick={(text) => setDraft({ text, topic: slot })} />

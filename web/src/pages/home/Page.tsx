@@ -1,4 +1,5 @@
 // 主页：手表菜单。
+import { canReadAgain } from '../../domain/errorText';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type UIEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AgentdConnection } from '../../bridge';
@@ -244,7 +245,7 @@ export function HomePage() {
   const notices = unreadNotices.length;
   const { mails: releases, read, unread: mails, sync } = useReleaseMail();
   const { sync: syncNotices } = useCodex();
-  const messages = useMessages().messages?.filter((m) => m.unread).length ?? 0;
+  const messages = useMessages().data?.filter((m) => m.unread).length ?? 0;
   const letters = messages + mails;
   const nextAt = next ? reminderTime(next.due_at, now) : null;
   // With neither, the banner names the newest unread notice and mail.
@@ -326,7 +327,7 @@ export function HomePage() {
             <Disc
               title={pendingOn ? t('common:status.pending') : t('page.now')}
               her={herNow}
-              urgent={!pendingOn ? [] : q.data ? pending : q.isError ? null : []}
+              urgent={!pendingOn ? [] : q.data || !q.isError || !canReadAgain(q.error) ? pending : null}
               act={act}
               go={go}
               onRetry={() => void q.refetch()}

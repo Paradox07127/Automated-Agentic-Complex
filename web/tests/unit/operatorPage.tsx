@@ -1,6 +1,7 @@
 import type { CharacterEntry } from '../../src/bridge';
 import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import { CHARACTER_LOOKS } from '../../src/mock/fixtures';
+import { PageReads } from '../../src/features/fix';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
 
 const noop = () => {};
@@ -10,7 +11,7 @@ export const SI: CharacterEntry = { id: 'si', name: '示例乙', en: 'SI', activ
 /** The operator as CharacterPage renders it: 示例乙 alone, no switch, a confirm that says yes at once. It reads through react-query. */
 export function OperatorPage(over: Partial<OperatorProps>) {
   return (
-    <Operator
+    <PageReads><Operator
       roster={[SI]}
       current="si"
       sw={{ state: { phase: 'idle' }, request: noop, retry: noop, dismiss: noop }}
@@ -19,11 +20,10 @@ export function OperatorPage(over: Partial<OperatorProps>) {
       backoff={null}
       onRestart={noop}
       actions={MOTIONS}
-      motionsError={null}
-      onRetryMotions={noop}
+      motionsUnread={false}
       onMotionsChanged={noop}
       motionImport={{ running: false, note: null, run: noop }}
-      library={{ character: '', byId: {}, rename: noop, remove: noop, busy: false, error: null, refetch: noop }}
+      library={{ character: '', byId: {}, rename: noop, remove: noop, busy: false, list: { status: 'success', data: [] }, refetch: noop }}
       onImportPackage={noop}
       onRemovePackage={noop}
       onExportPackage={noop}
@@ -33,6 +33,6 @@ export function OperatorPage(over: Partial<OperatorProps>) {
       toast={noop}
       ask={(spec) => spec.onConfirm()}
       {...over}
-    />
+    /></PageReads>
   );
 }

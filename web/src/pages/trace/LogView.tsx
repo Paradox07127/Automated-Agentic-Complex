@@ -238,16 +238,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
   const toggle = (id: LogSourceId, alt: boolean) => onF({ on: alt ? [id] : on.has(id) ? [...on].filter((x) => x !== id) : [...on, id] });
 
   let body: ReactNode;
-  if (logs.status === 'error')
-    body = (
-      <Empty
-        size="compact"
-        title={tr('logs.view.readFailed')}
-        desc={logs.error ?? tr('logs.view.hostSilent')}
-        action={<Btn variant="secondary" size="sm" icon="refresh" onClick={logs.retry}>{tr('common:actions.retry')}</Btn>}
-      />
-    );
-  else if (logs.status === 'loading') body = Array.from({ length: 14 }, (_, i) => <div key={i} className={`${t.skel} ${g.skl}`} />);
+  if (logs.status !== 'ok' && logs.lines.length === 0) body = Array.from({ length: 14 }, (_, i) => <div key={i} className={`${t.skel} ${g.skl}`} data-still={logs.status === 'error' || undefined} />);
   else if (lines.length === 0)
     body = (
       <Empty

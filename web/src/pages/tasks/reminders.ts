@@ -13,15 +13,10 @@ import { dayText, toolLabel, triggerText } from './schedules';
 const failText = (e: unknown) => failureText(e instanceof AgentdCallError ? e : { status: 0 }).text;
 
 export function useReminders(enabled: boolean) {
-  return useQuery<WireCommitment[], Error>({
+  return useQuery({
     queryKey: ['reminders'],
     enabled,
-    queryFn: async () => {
-      const res = await get<{ commitments: WireCommitment[] }>('/commitments?state=armed').catch((e: unknown) => {
-        throw new Error(failText(e), { cause: e });
-      });
-      return res.commitments.filter((c) => c.state === 'armed');
-    },
+    queryFn: async () => (await get<{ commitments: WireCommitment[] }>('/commitments?state=armed')).commitments.filter((c) => c.state === 'armed'),
   });
 }
 

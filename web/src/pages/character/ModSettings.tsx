@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type ModSettingValues } from '../../bridge';
-import { Btn, Chips, ErrBar, SecHead, SRow } from '../../ui';
+import { Btn, Chips, ReadIssue, SecHead, SRow } from '../../ui';
 import { FootBar } from '../../ui/game';
 import { useAppTheme } from './useAppTheme';
 import type { Toast } from '../../shell/feedback';
@@ -138,7 +138,8 @@ export function ModSettings({ character, appearance: { id }, settings, ro, toast
   return (
     <div className={pane.look} role="group" aria-label={t('mods.label')}>
       <div className={pane.scroll}>
-        {failedRead && <ErrBar message={t('mods.readFailed', { error: failedRead })} />}
+        {/* Without refetch: this read has no retry key; opening the tab again reads. */}
+        <ReadIssue shell q={{ status: stored.status, error: stored.error, data: stored.data, dataUpdatedAt: stored.dataUpdatedAt }} what={t('reads.mods')} />
         <Chips
           label={t('mods.jump')}
           options={groups.map((g) => ({ value: g.category, label: g.title, count: g.rows.length, changed: g.rows.some(moved) }))}

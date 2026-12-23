@@ -536,7 +536,8 @@
       "open_tasks": "打开任务页"
     },
     "ask": "问{{ta}}",
-    "askDraft": "刚才出了个错：{{reason}}（{{code}}）。这是怎么回事，怎么修？"
+    "askDraft": "刚才出了个错：{{reason}}（{{code}}）。这是怎么回事，怎么修？",
+    "readsWhenBack": "恢复后会自动重新读取"
   },
   "guides": {
     "localModels": {

@@ -9,7 +9,7 @@ import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { verifyText } from '../../domain/errorText';
 import { unmarked } from '../../domain/markers';
 import { canContinue, RejectBox } from '../../features/task';
-import { Btn, Field, Fold, Pill, SecHead, Spinner, type PillProps } from '../../ui';
+import { Btn, Field, Fold, Pill, Region, SecHead, type PillProps } from '../../ui';
 import { KitGlyph } from '../../ui/game';
 import { MessageText } from '../../features/message';
 import { Artifacts } from './Artifacts';
@@ -193,19 +193,10 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
         {review && reject && <RejectPaper key={review.id} review={review} kernelName={desk.kernel.data ?? undefined} kernelSwitch={!!task.job_id} busy={desk.busy} onSubmit={(text, useCurrentKernel) => void actions.reject(task, review, text, useCurrentKernel)} onClose={() => onReject(false)} />}
         {liveSession && (
           <>
-            <SecHead
-              title={t('detail.session')}
-              right={
-                lines.isError ? (
-                  <Btn size="sm" variant="text" onClick={() => void lines.refetch()}>
-                    {t('common:actions.retry')}
-                  </Btn>
-                ) : (
-                  t('detail.lastLines')
-                )
-              }
-            />
-            <pre className={styles.logs}>{lines.isError ? t('detail.linesFailed') : lines.data == null ? <><Spinner label={t('detail.linesLoading')} /> {t('detail.linesLoadingText')}</> : lines.data.length ? lines.data.map((l) => `› ${l}`).join('\n') : t('detail.noOutput')}</pre>
+            <SecHead title={t('detail.session')} right={t('detail.lastLines')} />
+            <Region q={lines} what={t('reads.lines')} reserve={{ rows: 3 }} isEmpty={() => false}>
+              {(got) => <pre className={styles.logs}>{got.length ? got.map((l) => `› ${l}`).join('\n') : t('detail.noOutput')}</pre>}
+            </Region>
             {!liveSession.archived && (
               <div className={styles.send}>
                 <Field label={t('detail.sendLabel')} placeholder={t('detail.sendPlaceholder')} value={msg} onChange={setMsg} />

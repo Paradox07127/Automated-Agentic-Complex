@@ -80,7 +80,7 @@ it('复制 JSON keeps no text: every {len, head} head is blank and error_message
   ];
   const onCopy = vi.fn();
   render(
-    <TurnDetail row={ROW} no={1} turn={buildTurn({ row: ROW, events })} st="ok" emptyText="" convTitle={null} related={[]} onRetry={() => {}} onOpenChat={null} onLogs={() => {}} onCopy={onCopy} />,
+    <TurnDetail row={ROW} no={1} turn={buildTurn({ row: ROW, events })} st="ok" emptyText="" convTitle={null} related={[]} onOpenChat={null} onLogs={() => {}} onCopy={onCopy} />,
   );
   fireEvent.click(screen.getByRole('button', { name: '复制 JSON' }));
   const json = onCopy.mock.calls[0]![0] as string;

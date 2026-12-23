@@ -19,17 +19,15 @@ import { isPluginOff, usePlugins } from '../../shell/plugins';
 import { routeOff, switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { addFolder } from '../settings/api';
-import { Btn, Empty, focusNext, isTyping, overlayOpen, SearchField, Skel, Tabs, useKeepFocus } from '../../ui';
+import { Btn, Empty, focusNext, isTyping, overlayOpen, ReadIssue, SearchField, Skel, Tabs, useKeepFocus } from '../../ui';
 import { Ground, PowerState } from '../../ui/game';
-import { TasksLoadError } from '../../data/tasksBase';
 import type { Approval, Question, Task } from '../../domain';
 import { route as chatRoute } from '../chat/route';
 import { useCharacters } from '../chat/useChatData';
-import { failMessage } from './actions';
 import { BottomBar, canNote } from './Bottom';
 import { draftFromSchedule, NEW_DRAFT, problemOf, schedulePayload, type EditDraft } from './draft';
 import { Editor } from './Editor';
-import { TypeIcon, Warn } from './Glyphs';
+import { TypeIcon } from './Glyphs';
 import { ItemDetail } from './ItemDetail';
 import { Group, ListHead, ReminderGroup } from './List';
 import { parseTasksParams, type TasksTab } from './params';
@@ -139,7 +137,6 @@ export function TasksPage() {
   // 立即运行 waits only on what blocks it now: a scope no longer in force or not read, not the last run's error.
   const scopeGone = !!schedule?.scope_id && !!opts.data?.scopes && !opts.data.scopes.some((x) => x.id === schedule.scope_id);
   const scopeUnread = !!schedule?.scope_id && opts.data?.scopes === null;
-  const retryOpts = () => void opts.refetch();
 
   // A row that leaves 进行中 failed says so once, unless `sel` names it: only then does the detail follow it to 已完成.
   // So does a task created since the page opened that is failed when first read; older ones a later page brings in do not.
@@ -172,15 +169,9 @@ export function TasksPage() {
   const pendError = tab === 'run' && !listError ? (desk.pend.error ?? desk.pend.data?.failed) : null;
   const restError = tab !== 'sched' && !listError ? desk.list.rest?.error : null;
   const remError = tab === 'sched' ? rem.error : null;
+  const unread = [listError, pendError, restError, remError].some((e) => e && !isPluginOff(e));
   const reload = () => void desk.reload();
-  // A part whose plug-in is off has nothing to list.
-  const failures = [
-    { error: listError, title: t(tab === 'sched' ? 'page.readFailed.sched' : 'page.readFailed.list'), retry: tab === 'sched' ? () => void sched.refetch() : reload },
-    { error: pendError, title: t('page.pendFailed'), retry: reload },
-    { error: restError, title: t('page.restFailed'), retry: reload },
-    { error: remError, title: t('reminders.readFailed'), retry: () => void rem.refetch() },
-  ].flatMap((f) => (f.error && !isPluginOff(f.error) ? [{ ...f, text: f.error instanceof TasksLoadError ? f.error.reason : ((f.error === listError && failMessage(f.error)) || f.error.message) }] : []));
-  const empty = !loading && failures.length === 0 && ids.length === 0 && reminders.length === 0 && (tab !== 'done' || !q.trim());
+  const empty = !loading && !unread && ids.length === 0 && reminders.length === 0 && (tab !== 'done' || !q.trim());
 
   const problem = draft ? problemOf(draft) : null;
   const dirty = draft != null && JSON.stringify(draft) !== base;
@@ -325,26 +316,15 @@ export function TasksPage() {
     </PowerState>
   );
 
-  const listBody = loading ? (
+  const untold = !!listError && ids.length === 0;
+  const listBody = loading || untold ? (
     <div className={styles.scroll} data-g="listBody">
-      <Skel rows={3} height={66} />
+      <Skel rows={3} height={66} still={untold} />
     </div>
   ) : (
     <div className={styles.scroll} data-g="listBody">
       {codeOff}
       {agentOff}
-      {failures.map((f) => (
-        <div key={f.title} className={styles.tipsR} role="alert">
-          <Warn />
-          <span>
-            <b>{f.title}</b>
-            <small>{f.text}</small>
-          </span>
-          <Btn size="sm" variant="ghost" onClick={f.retry}>
-            {t('common:actions.retry')}
-          </Btn>
-        </div>
-      ))}
       {groups.map((g, gi) => (
         <Group key={g.key} group={g} start={groups.slice(0, gi).reduce((n, x) => n + x.rows.length, 0)} selected={draft ? null : sel} onSelect={pick} />
       ))}
@@ -372,7 +352,7 @@ export function TasksPage() {
   );
 
   const detailBody = draft ? (
-    <Editor draft={draft} dirty={dirty} onChange={setDraft} scopes={opts.data?.scopes} conversations={opts.data?.conversations} onRetry={retryOpts} canPick={getBridge().capabilities.nativeFilePicker} onAddScope={() => void addScope()} problem={problem} now={now} />
+    <Editor draft={draft} dirty={dirty} onChange={setDraft} scopes={opts.data?.scopes} conversations={opts.data?.conversations} canPick={getBridge().capabilities.nativeFilePicker} onAddScope={() => void addScope()} problem={problem} now={now} />
   ) : task && view && desk.actions ? (
     <TaskDetail key={task.id} task={task} desk={desk} who={who} convTitle={convTitle} note={note} onNote={setNote} reject={reject} onReject={setReject} focus={keyed ? (params.sel ?? undefined) : undefined} onOpenTurn={openTurn} />
   ) : item && desk.actions ? (
@@ -383,7 +363,6 @@ export function TasksPage() {
       s={schedule}
       now={now}
       scopes={opts.data?.scopes}
-      onRetry={retryOpts}
       convTitle={convTitle}
       onToggle={(on) => writes.toggle(schedule, on)}
       onEdit={() => open(draftFromSchedule(schedule))}
@@ -394,12 +373,19 @@ export function TasksPage() {
     />
   ) : (
     <div className={blank.empty} style={{ gridRow: '1 / -1' }}>
-      {!loading && <Empty size="compact" title={listError ? '—' : params.sel && !sel ? t('page.pick.notFound') : tab === 'sched' ? t('page.pick.sched') : t('page.pick.task')} />}
+      {!loading && !listError && <Empty size="compact" title={params.sel && !sel ? t('page.pick.notFound') : tab === 'sched' ? t('page.pick.sched') : t('page.pick.task')} />}
     </div>
   );
 
+  const readAt = (tab === 'sched' ? sched : desk.list.first).dataUpdatedAt;
+  const issue = (what: string, error: unknown, refetch: () => void) => <ReadIssue what={what} q={{ status: error ? 'error' : 'success', data: undefined, error, refetch, dataUpdatedAt: readAt }} />;
   return (
     <div ref={root} className={styles.page} data-page="tasks">
+      {issue(t(tab === 'sched' ? 'reads.sched' : 'reads.list'), listError, tab === 'sched' ? () => void sched.refetch() : reload)}
+      {issue(t('reads.pend'), pendError, reload)}
+      {issue(t('reads.rest'), restError, reload)}
+      {issue(t('reads.reminders'), remError, () => void rem.refetch())}
+      {issue(t('reads.options'), tab === 'sched' && opts.data?.error, () => void opts.refetch())}
       <span className={styles.paper}>
         <Ground tone="paper" />
       </span>

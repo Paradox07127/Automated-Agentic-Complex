@@ -8,12 +8,14 @@ export interface SkelProps {
   shape?: 'rows' | 'cards' | 'chart' | 'block';
   /** rows 每行的高（px），默认 14 的文字行；列表行骨架给行高，行铺满宽 */
   height?: number;
+  /** The page's bar says why there is nothing to show: no sweep, not busy. */
+  still?: boolean | undefined;
 }
 
-export function Skel({ rows = 4, label, shape = 'rows', height }: SkelProps) {
+export function Skel({ rows = 4, label, shape = 'rows', height, still }: SkelProps) {
   const { t } = useTranslation('ui');
   return (
-    <div className={styles.skel} aria-busy="true" role="status" aria-label={label ?? t('loading')} data-stub="Skel" data-shape={shape}>
+    <div className={styles.skel} data-still={still || undefined} aria-busy={!still} role={still ? undefined : 'status'} aria-label={still ? undefined : (label ?? t('loading'))} data-stub="Skel" data-shape={shape}>
       {label && <span className={styles.label}>{label}</span>}
       <SkelShapes rows={rows} shape={shape} height={height} />
     </div>

@@ -1,14 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
-import { useKeptError } from '../../data/keptError';
 import { type HeldLines, type WireDiagGate } from '../../domain';
 import i18next from '../../i18n';
 import { navigate, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { Btn } from '../../ui';
+import { Btn, ReadIssue } from '../../ui';
 import { GameFrame, MicroLabel, StatusLamp } from '../../ui/game';
 import { readProactiveStats } from '../settings/api';
-import { reasonOf } from './reason';
 import styles from './GatePanel.module.css';
 
 interface GatePanelProps {
@@ -42,7 +40,7 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
   const { t } = useTranslation(['diag', 'common']);
   const chat = usePlugins().light_ai;
   // /proactive/stats belongs to light_ai.
-  const stats = useKeptError(useQuery({ queryKey: ['proactive', 'stats'], queryFn: () => readProactiveStats(), enabled: chat, refetchInterval: STATS_REFRESH_MS, gcTime: 0 }));
+  const stats = useQuery({ queryKey: ['proactive', 'stats'], queryFn: () => readProactiveStats(), enabled: chat, refetchInterval: STATS_REFRESH_MS, gcTime: 0 });
   const entries = Object.entries(stats.data ?? {});
   const shown = entries.reduce((s, [, v]) => s + v.shown, 0);
   const replied = entries.reduce((s, [, v]) => s + v.replied, 0);
@@ -83,17 +81,7 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
             <span className={styles.v}>{gate.quiet_hours.length > 0 ? t('gate.quiet.set') : t('gate.quiet.unset')}</span>
           </div>
         )}
-        {!stats.data && stats.isError && (
-          <>
-            <MicroLabel>LAST 7 DAYS</MicroLabel>
-            <div className={styles.gr}>
-              <span className={styles.dim}>{i18next.t('ui:readFailed', { reason: reasonOf(stats.error) })}</span>
-              <Btn size="sm" variant="text" icon="refresh" onClick={() => void stats.refetch()}>
-                {t('common:actions.retry')}
-              </Btn>
-            </div>
-          </>
-        )}
+        <ReadIssue q={stats} what={t('reads.week')} />
         {stats.data && (
           <>
             <MicroLabel>LAST 7 DAYS</MicroLabel>

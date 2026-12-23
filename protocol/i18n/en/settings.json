@@ -950,7 +950,6 @@
       "join": "Any one on is enough"
     },
     "plugin": "Plug-in",
-    "capabilitiesFailed": "Couldn't confirm which features are on: {{reason}}",
     "effect": {
       "light_ai": "Talks with you, remembers what you say",
       "voice": "Speaks replies; hold or click to talk",
@@ -1099,7 +1098,8 @@
     "permWhy": "Turned on but not running: {{perms}} is not allowed for this app. Click what is not granted under Permissions in Permissions & cost below to allow it, and it can run.",
     "awarenessPermWhy": "Running in part: {{perms}} is not allowed for this app, so what needs it is not recorded. The apps you use and for how long are still recorded and sent to the model with your chats. Click what is not granted under Permissions in Permissions & cost below to allow it, and it can run in full.",
     "customEmpty": "Use “Import plug-in…” to add plug-ins made by others; before installing, you see the permissions each one needs",
-    "listOr": " or "
+    "listOr": " or ",
+    "reads": "the features’ state"
   },
   "load": {
     "gpu": "GPU Load",

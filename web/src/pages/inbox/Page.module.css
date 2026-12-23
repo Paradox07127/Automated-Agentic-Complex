@@ -140,13 +140,6 @@
   mask: url('/game-ui/kit/deco_mail_texture12.png') center / 100% 100% no-repeat;
 }
 
-.stale {
-  flex: none;
-  margin: 0 0 var(--ef-sp-8);
-  color: var(--ef-text-2);
-  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.45 var(--ef-font-sans);
-}
-
 /* The top padding leaves the first row's NEW its room above the scroller's edge. */
 .list {
   display: grid;

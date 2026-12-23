@@ -220,7 +220,7 @@ describe('approvals and questions', () => {
   it('approvals that could not be read are said to be missing', async () => {
     installBridge((_, p) => (p === '/approvals' ? refuse(503, 'unavailable') : null));
     mountTasksPage();
-    expect(await screen.findByText('待处理任务未能完整读取')).toBeTruthy();
+    expect(await screen.findByText(/^读取待处理任务失败/)).toBeTruthy();
   });
 });
 
@@ -325,7 +325,7 @@ describe('the list follows agentd', () => {
   it('a later page that fails says the list is incomplete', async () => {
     installBridge((m, p) => (!isList(m, p) ? null : p.includes('cursor=') ? refuse(500, 'internal') : listed(WIRE_TASK_ROWS, 'c2')));
     mountTasksPage();
-    expect(await screen.findByText('任务列表未能完整读取，部分任务未显示')).toBeTruthy();
+    expect(await screen.findByText(/^读取较早的任务失败/)).toBeTruthy();
   });
 
   it('history: a search lists every hit, and an address opens a task past the first screenful', async () => {

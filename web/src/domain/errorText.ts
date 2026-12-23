@@ -114,6 +114,14 @@ export function serverFaultText(f: { status: number; code?: string | null; body?
     : i18next.t('domain:errorText.serverFault.status', { status: f.status });
 }
 
+/** Whether reading again can change a failed read: not one that was refused or asks for what is not there, nor one made while agentd
+ *  was away, which agentdUp.ts reads again by itself. */
+export function canReadAgain(e: unknown): boolean {
+  const { code, status = 0 } = (e ?? {}) as { code?: string; status?: number };
+  if (code === 'offline' || code === 'not_implemented') return false;
+  return status < 400 || status >= 500 || failureEntry(code)?.retry === true;
+}
+
 /**
  * A failed read or write as one sentence: the code's sentence, the shell's words for the user (`failed`), else a sentence by status.
  * `code` is set only when the sentence is generic, so the page can keep it in a tooltip or a copy action.

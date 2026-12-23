@@ -66,6 +66,7 @@ export function useContextOptions(enabled: boolean, now: number) {
         readConversations(),
       ]);
       return {
+        error: [scopes, conversations].find((r) => r.status === 'rejected')?.reason as unknown,
         scopes:
           scopes.status === 'fulfilled'
             ? scopes.value.scopes

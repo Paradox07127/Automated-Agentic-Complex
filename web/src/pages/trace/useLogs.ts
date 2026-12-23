@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge } from '../../bridge';
 import type { LogSourceInfo } from '../../bridge/logs';
-import { bridgeFailure } from '../../domain/errorText';
 import type { LogLevel, LogLine, LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
 import i18next from '../../i18n';
 
@@ -18,7 +17,8 @@ export type Seq = LogLine & { seq: number; key: string };
 
 export interface Logs {
   status: 'loading' | 'ok' | 'error';
-  error: string | null;
+  /** Why the last read failed. */
+  error: unknown;
   sources: LogSourceInfo[];
   dirs: { support: string; web: string } | null;
   lines: Seq[];
@@ -55,8 +55,7 @@ export function useLogs(enabled: boolean, poll: boolean, at: string | null = nul
     let live = true;
     const bridge = getBridge();
     cursor.current = null;
-    // Only a `failed` detail is a sentence the shell wrote for the user; anything else falls back to the view's own words.
-    const fail = (e: unknown) => live && setState((s) => ({ ...s, status: 'error', error: (e as { code?: string } | null)?.code === 'failed' ? bridgeFailure(e).detail : null }));
+    const fail = (error: unknown) => live && setState((s) => ({ ...s, status: 'error', error }));
     void Promise.all([bridge.logs.sources(), ...LOG_IDS.map((id) => bridge.logs.read({ sources: [id] }))])
       .then(([info, ...reads]) => {
         if (!live) return;
@@ -94,10 +93,10 @@ export function useLogs(enabled: boolean, poll: boolean, at: string | null = nul
             truncated: r.truncated.length ? new Set([...s.truncated, ...r.truncated]) : s.truncated };
         });
         failures.current = 0;
-      } catch {
-        // One miss is asked again at the next tick; repeated misses show as a host that does not answer, with its retry.
+      } catch (error) {
+        // One miss is asked again at the next tick; repeated misses show on the page's bar, with its retry.
         failures.current += 1;
-        if (live && failures.current >= FAILS_SHOWN) setState((s) => ({ ...s, status: 'error', error: null }));
+        if (live && failures.current >= FAILS_SHOWN) setState((s) => ({ ...s, status: 'error', error }));
       } finally {
         pending = false;
       }

@@ -179,7 +179,6 @@
     "openSettings": "設定を開く",
     "viewDiagnostics": "診断を確認",
     "agentdStatus": "バックグラウンドサービスの状態",
-    "agentdStarting": "バックグラウンドサービスを起動中です。準備ができると自動で接続します",
     "retryIn": "{{seconds}} 秒後に自動で再試行",
     "openMain": "メイン画面",
     "more_other": "ほか {{count}} 件",

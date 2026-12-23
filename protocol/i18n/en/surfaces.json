@@ -184,7 +184,6 @@
     "openSettings": "Open Settings",
     "viewDiagnostics": "View Diagnostics",
     "agentdStatus": "Background service status",
-    "agentdStarting": "The background service is starting and will connect when ready",
     "retryIn": "Retrying in {{seconds}}s",
     "openMain": "Open App",
     "more_one": "{{count}} more",

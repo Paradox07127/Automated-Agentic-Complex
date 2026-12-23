@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { shellReason } from '../../domain/errorText';
+import { shellReason, bridgeFailure } from '../../domain/errorText';
 import { useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
@@ -15,7 +15,7 @@ import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as jump, useParam } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
-import { Btn, isTyping, Kbd, type KbdItem, overlayOpen, pageKeysOff, Sheet } from '../../ui';
+import { Btn, isTyping, Kbd, type KbdItem, overlayOpen, pageKeysOff, Sheet, ReadIssue } from '../../ui';
 import { StatusLamp } from '../../ui/game';
 import { useTurnFacts } from '../chat/useTurnData';
 import { useDiagStream } from '../diag/useDiag';
@@ -25,7 +25,7 @@ import { type ReadStatus, type ResFilter, shapeOf, type SrcGroup, useConvTitles,
 import { dayRange, DEFAULT_LEVELS, filledSources, type LogFilters, LogView, shownLines } from './LogView';
 import { buildTurn } from './steps';
 import { TurnDetail } from './TurnDetail';
-import { isOffline, TurnList, visibleTurns } from './TurnList';
+import { TurnList, visibleTurns } from './TurnList';
 import { logReport } from './logReport';
 import { LOG_IDS, useLogs } from './useLogs';
 import type { LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
@@ -231,7 +231,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   }, [tab, f.on, logLines, logSources, dayStart, dayEnd]);
   const lamp: [VisualStateKey, string] = tab === 'logs'
     ? logs.status === 'error' ? ['broken', tr('page.readFailed')] : !f.follow ? ['stopped', tr('common:status.paused')] : ['ok', tr('page.live')]
-    : listSt === 'error' ? ['broken', isOffline(rows.error) ? tr('page.agentdDown') : tr('page.readFailed')] : ['ok', tr('page.live')];
+    : listSt === 'error' ? ['broken', bridgeFailure(rows.error).code === 'offline' ? tr('page.agentdDown') : tr('page.readFailed')] : ['ok', tr('page.live')];
   const conv = selRow?.conversation_id ?? null;
   const detail = (
     <TurnDetail
@@ -239,11 +239,9 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
       no={no}
       turn={turn}
       st={detailSt}
-      error={listSt === 'error' ? rows.error : selRow ? ev.error : exact.error}
       emptyText={turnParam ? tr('page.noEvents') : all.length ? tr('page.pickTurn') : tr('page.turnHere')}
       convTitle={conv ? (convs.data?.get(conv) ?? null) : null}
       related={related}
-      onRetry={() => void (listSt === 'error' ? rows.refetch() : selRow ? ev.refetch() : selId != null && exact.refetch())}
       onOpenChat={conv && selTurn ? () => jump({ page: 'chat', conv, turn: selTurn }) : null}
       onLogs={toLogs}
       onCopy={copy}
@@ -252,6 +250,14 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
 
   return (
     <div className={t.page} data-page="diag" data-tab={tab}>
+      {tab === 'turns' ? (
+        <>
+          <ReadIssue q={rows} what={tr('reads.list')} />
+          <ReadIssue q={selRow ? ev : exact} what={tr('reads.detail')} />
+        </>
+      ) : (
+        <ReadIssue q={{ status: logs.status === 'error' ? 'error' : 'success', data: undefined, error: logs.error, refetch: logs.retry }} what={tr('reads.logs')} />
+      )}
       <span className={t.wm} aria-hidden="true">{tab === 'logs' ? 'LOG' : 'TRACE'}</span>
       <PageHeaderSlot
         tabs={tabs}
@@ -310,7 +316,6 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
             noOf={noOf}
             sel={selRow?.turn_id ?? selId}
             st={listSt}
-            error={rows.error}
             q={q}
             group={group}
             res={res}
@@ -322,7 +327,6 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
               put({ turn: id });
               setDrawer(true);
             }}
-            onRetry={() => void rows.refetch()}
             onChat={() => jump({ page: 'chat' })}
           />
           {narrow ? (

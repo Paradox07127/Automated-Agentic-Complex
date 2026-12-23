@@ -12,8 +12,9 @@ import { formatDuration, type RenderSample, type WireDiagState, type WireVoice }
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { ttsText, voiceLamp, voiceState } from '../../domain/voiceState';
 import { HOUR } from '../../domain/units';
-import { Btn, Kbd, type KbdItem, Menu, pageKeysOff } from '../../ui';
+import { Btn, ReadIssue, Kbd, type KbdItem, Menu, pageKeysOff } from '../../ui';
 import { StatusLamp } from '../../ui/game';
+import { PageReads } from '../../features/fix';
 import { useDemo } from '../../shell/demo';
 import { Confirm } from '../../shell/feedback';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
@@ -25,7 +26,7 @@ import { Overview, rowsOf, type OverviewProps } from './Overview';
 import { renderWhy } from './renderWhy';
 import { issuesOf, processesOf } from './status';
 import { useAgentdRuntime, useDiagSnap, useDiagStream, useRenderStats, useSideReads, useTurns } from './useDiag';
-import { confirmOf, useDiagActions, type RestartTarget } from './useDiagActions';
+import { confirmOf, useDiagActions, viewLogs, type RestartTarget } from './useDiagActions';
 import { reasonOf } from './reason';
 import type { WireDiagItem } from './wire';
 import bars from '../trace/Bars.module.css';
@@ -169,7 +170,6 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
     configError: runtime?.config_error ?? null,
     health,
     staleAt,
-    unreadAt,
     now,
     procs,
     runtime: side.runtime.data ?? null,
@@ -186,9 +186,9 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
       turns: hourTurns.length,
       fails: hourTurns.filter((x) => x.result === 'failed').length,
       approvals: work.pending.filter((x) => x.kind === 'approval' && !x.resolved).length,
-      unread: turns.isError && !turns.data ? reasonOf(turns.error) : null,
+      unread: turns.isError && !turns.data,
     },
-    stateUnread: ds.isError && !d ? reasonOf(ds.error) : null,
+    stateUnread: ds.isError && !d,
     source: side.app.data ?? null,
     highlight,
     go,
@@ -223,85 +223,104 @@ export function NowView({ dev, tabs }: { dev: boolean; tabs?: ReactNode }) {
   }, [dev, offline, togglePause]);
 
   return (
-    <div className={styles.page} data-page="diag" data-tab="overview">
-      <span className={styles.wm} aria-hidden="true">
-        DIAG
-      </span>
-      <PageHeaderSlot
-        {...(tabs ? { tabs } : {})}
-        right={
-          <span className={bars.reads}>
-            {!loading && (
-              <Trans
-                t={t}
-                i18nKey="now.linkReads"
-                values={{ ok: linkOk, bad: linkBad }}
-                components={{ long: <span className={styles.long} data-fold="1" />, num: <b className="num" />, sl: <span className={bars.sl} />, bad: <b className="num" data-bad={linkBad > 0 || undefined} /> }}
-              />
-            )}
-            <span className={styles.lamp} role="status" data-as-of={staleAt || unreadAt ? '' : undefined}>
-              <StatusLamp
-                state={offline ? 'broken' : unreadAt != null ? 'warning' : paused ? 'paused' : 'ok'}
-                label={offline ? t('common:status.disconnected') : unreadAt != null ? t('now.readFailed') : paused ? t('common:status.paused') : t('now.live')}
-              />
-              {staleAt || unreadAt ? <Trans t={t} i18nKey="now.asOf" values={{ time: formatClock(staleAt || unreadAt || 0) }} components={{ num: <span className="num" /> }} /> : null}
-            </span>
-          </span>
-        }
-      />
-      <BottomBarSlot
-        lead={
-          <span aria-hidden="true">
-            <Kbd
-              variant="bar"
-              held
-              items={[
-                ...(dev
-                  ? [
-                      { keys: ['Q', 'E'], label: t('now.keys.switchTab') },
-                      { keys: ['1', '3'], label: t('now.keys.jumpTab'), more: true },
-                      { keys: ['Space'], label: t('common:actions.pause'), more: true },
-                    ]
-                  : []),
-                { keys: ['esc'], label: t('common:nav.home') },
-              ].map((it: KbdItem) => ({ ...it, keys: it.keys.map((k) => keyText(k)) }))}
-            />
-          </span>
-        }
-        actions={
-          <>
-            {dev && (
-              <Btn icon={paused ? 'play' : 'stop'} disabled={offline} disabledReason={t('shared.agentdGone')} onClick={togglePause}>
-                {paused ? t('common:actions.continue') : t('common:actions.pause')}
-              </Btn>
-            )}
-            <Btn icon="copy" onClick={act.copyDiag}>
-              {t('now.copyDiag')}
+    <PageReads
+      away={offline}
+      onDiag
+      more={
+        <>
+          {dev && (
+            <Btn size="sm" go onClick={() => viewLogs('agentd')}>
+              {t('common:nav.logs')}
             </Btn>
-            <Menu
-              label={t('shared.restart')}
-              align="right"
-              items={[
-                { kind: 'item', label: t('common:actions.restartBackgroundService'), onSelect: () => setConfirm('agentd') },
-                { kind: 'item', label: t('shared.restartAvatar'), onSelect: () => setConfirm('avatar') },
-                { kind: 'sep' },
-                { kind: 'item', label: t('now.restartAll'), danger: true, onSelect: () => setConfirm('all') },
-              ]}
-            />
-          </>
-        }
-      />
-      <Overview {...ov} rows={rows} />
-      {confirm && (
-        <Confirm
-          {...confirmOf(confirm)}
-          onCancel={() => setConfirm(null)}
-          onConfirm={() => {
-            setConfirm(null);
-            void act.restart(confirm);
-          }}
+          )}
+          <Btn size="sm" variant="primary" icon="refresh" onClick={() => setConfirm('agentd')}>
+            {t('common:actions.restartBackgroundService')}
+          </Btn>
+        </>
+      }
+    >
+      <div className={styles.page} data-page="diag" data-tab="overview">
+        <ReadIssue q={ds} what={t('reads.state')} />
+        <ReadIssue q={turns} what={t('common:nav.chatTurns')} />
+        <span className={styles.wm} aria-hidden="true">
+          DIAG
+        </span>
+        <PageHeaderSlot
+          {...(tabs ? { tabs } : {})}
+          right={
+            <span className={bars.reads}>
+              {!loading && (
+                <Trans
+                  t={t}
+                  i18nKey="now.linkReads"
+                  values={{ ok: linkOk, bad: linkBad }}
+                  components={{ long: <span className={styles.long} data-fold="1" />, num: <b className="num" />, sl: <span className={bars.sl} />, bad: <b className="num" data-bad={linkBad > 0 || undefined} /> }}
+                />
+              )}
+              <span className={styles.lamp} role="status" data-as-of={staleAt || unreadAt ? '' : undefined}>
+                <StatusLamp
+                  state={offline ? 'broken' : unreadAt != null ? 'warning' : paused ? 'paused' : 'ok'}
+                  label={offline ? t('common:status.disconnected') : unreadAt != null ? t('now.readFailed') : paused ? t('common:status.paused') : t('now.live')}
+                />
+                {staleAt || unreadAt ? <Trans t={t} i18nKey="now.asOf" values={{ time: formatClock(staleAt || unreadAt || 0) }} components={{ num: <span className="num" /> }} /> : null}
+              </span>
+            </span>
+          }
         />
-      )}
-    </div>
+        <BottomBarSlot
+          lead={
+            <span aria-hidden="true">
+              <Kbd
+                variant="bar"
+                held
+                items={[
+                  ...(dev
+                    ? [
+                        { keys: ['Q', 'E'], label: t('now.keys.switchTab') },
+                        { keys: ['1', '3'], label: t('now.keys.jumpTab'), more: true },
+                        { keys: ['Space'], label: t('common:actions.pause'), more: true },
+                      ]
+                    : []),
+                  { keys: ['esc'], label: t('common:nav.home') },
+                ].map((it: KbdItem) => ({ ...it, keys: it.keys.map((k) => keyText(k)) }))}
+              />
+            </span>
+          }
+          actions={
+            <>
+              {dev && (
+                <Btn icon={paused ? 'play' : 'stop'} disabled={offline} disabledReason={t('shared.agentdGone')} onClick={togglePause}>
+                  {paused ? t('common:actions.continue') : t('common:actions.pause')}
+                </Btn>
+              )}
+              <Btn icon="copy" onClick={act.copyDiag}>
+                {t('now.copyDiag')}
+              </Btn>
+              <Menu
+                label={t('shared.restart')}
+                align="right"
+                items={[
+                  { kind: 'item', label: t('common:actions.restartBackgroundService'), onSelect: () => setConfirm('agentd') },
+                  { kind: 'item', label: t('shared.restartAvatar'), onSelect: () => setConfirm('avatar') },
+                  { kind: 'sep' },
+                  { kind: 'item', label: t('now.restartAll'), danger: true, onSelect: () => setConfirm('all') },
+                ]}
+              />
+            </>
+          }
+        />
+        <Overview {...ov} rows={rows} />
+        {confirm && (
+          <Confirm
+            {...confirmOf(confirm)}
+            onCancel={() => setConfirm(null)}
+            onConfirm={() => {
+              setConfirm(null);
+              void act.restart(confirm);
+            }}
+          />
+        )}
+      </div>
+    </PageReads>
   );
 }

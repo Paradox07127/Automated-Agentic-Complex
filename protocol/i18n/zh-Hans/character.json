@@ -207,7 +207,6 @@
     "stop": "停止表情",
     "search": "搜索表情",
     "searchPlaceholder": "搜索表情名",
-    "readFailed": "读取表情失败：{{error}}",
     "none": "当前角色包未包含表情数据",
     "noMatch": "未找到包含「{{q}}」的表情",
     "holding": "正在预览的表情",
@@ -244,7 +243,6 @@
   "herMotions": {
     "title": "{{ta}}的动作",
     "empty": "{{ta}}尚未生成动作",
-    "readFailed": "读取角色动作失败：{{error}}",
     "source": {
       "chat": "对话中生成",
       "ambient": "空闲时自动生成",
@@ -305,7 +303,6 @@
     "untitled": "动作",
     "stage": "导入动作 │ {{stage}}",
     "failed": "导入失败",
-    "readFailed": "读取导入的动作失败：{{error}}",
     "rename": "重命名",
     "removeNote": "删除后将无法恢复，角色会自动重新加载"
   },
@@ -395,7 +392,6 @@
     "resetAll": "全部恢复默认",
     "atDefault": "已是默认",
     "allSwitches": "全部开关",
-    "readFailed": "读取模组设置失败：{{error}}",
     "jump": "跳到类别",
     "value": {
       "shown": "显示",
@@ -528,7 +524,6 @@
       "library": "动作库",
       "switches": "开关"
     },
-    "readFailed": "读取动作失败：{{error}}",
     "switches": "动作开关",
     "generate": "生成试播",
     "switching": "切换中",
@@ -622,17 +617,12 @@
       "dance": "舞蹈",
       "music": "音乐"
     },
-    "listFailed": "读取角色列表失败：角色目录不可用",
-    "listStale": "读取角色列表失败：角色目录不可用，以下为上次缓存的数据",
     "empty": "当前无可用角色",
     "importOperator": "导入…",
     "importFolder": "导入文件夹",
     "catalogChanged": "角色目录已更新并重新加载，请再次确认卸载操作。",
     "catalogChangedUnread": "角色目录已更新，但未能重新加载。",
-    "stateFailed": "读取角色状态失败：{{reason}}",
-    "rereading": "正在重新读取…",
-    "agentdDown": "后台服务未运行，当前显示断开前的角色状态与参数{{at}}",
-    "recordedAt": "（记录时间：{{time}}）"
+    "rereading": "正在重新读取…"
   },
   "voice": {
     "param": {
@@ -975,5 +965,12 @@
     },
     "lost": "「{{name}}」没能带过来，已为你保留",
     "chains_other": "有 {{count}} 条动作编排的修改没能带过来，可在「角色 › 动作编排」里重新调整"
+  },
+  "reads": {
+    "list": "角色列表",
+    "state": "角色状态",
+    "motions": "动作",
+    "imported": "导入的动作",
+    "mods": "模组设置"
   }
 }

@@ -20,13 +20,15 @@ const IssuesCtx = createContext<Ctx | null>(null);
 const BannerAtCtx = createContext<ReadonlyMap<string | null, number>>(new Map());
 
 export interface PageIssuesProps {
+  /** Where the bars go; default: in place, above the children. */
+  into?: (bars: ReactNode, at?: number) => ReactNode;
   offline?: boolean;
-  /** 断开时页面自己的横幅写的数据时间（epoch ms） */
+  /** 断开时页面自己的横幅写的数据时间（epoch ms）；默认取各处数据里最早的 */
   at?: number;
   children: ReactNode;
 }
 
-export function PageIssues({ offline = false, at, children }: PageIssuesProps) {
+export function PageIssues({ into = (bars) => bars, offline = false, at, children }: PageIssuesProps) {
   const { t } = useTranslation('ui');
   const [issues, setIssues] = useState<ReadonlyMap<string, PageIssue>>(new Map());
   const report = useCallback((id: string, issue: PageIssue | null) => {
@@ -39,7 +41,7 @@ export function PageIssues({ offline = false, at, children }: PageIssuesProps) {
     });
   }, []);
   const ctx = useMemo(() => ({ offline, report }), [offline, report]);
-  const { bars, bannerAt } = useMemo(() => {
+  const { bars, bannerAt, awayAt } = useMemo(() => {
     const groups = new Map<string, PageIssue[]>();
     for (const i of issues.values()) {
       const list = groups.get(i.reason);
@@ -50,20 +52,25 @@ export function PageIssues({ offline = false, at, children }: PageIssuesProps) {
       const ats = list.flatMap((i) => (i.at != null ? [i.at] : []));
       return { reason, list, staleAt: ats.length ? Math.min(...ats) : undefined };
     });
+    const awayAt = at ?? bars.reduce<number | undefined>((min, b) => (b.staleAt != null && !(min! <= b.staleAt) ? b.staleAt : min), undefined);
     const bannerAt = new Map<string | null, number>();
-    if (offline && at != null) bannerAt.set(null, at);
+    if (offline && awayAt != null) bannerAt.set(null, awayAt);
     if (!offline) for (const b of bars) if (b.staleAt != null) bannerAt.set(b.reason, b.staleAt);
-    return { bars, bannerAt };
+    return { bars, bannerAt, awayAt };
   }, [issues, offline, at]);
   return (
     <IssuesCtx.Provider value={ctx}>
       <BannerAtCtx.Provider value={bannerAt}>
-        {!offline &&
+        {into(
+          !offline &&
+          bars.length > 0 &&
           bars.map(({ reason, list, staleAt }) => {
             const whats = [...new Set(list.map((i) => i.what))].join(t('pageIssues.listSeparator'));
             const retries = list.flatMap((i) => (i.retry ? [i.retry] : []));
             return <ErrBar key={reason} message={t('pageIssues.readFailed', { what: whats, reason })} staleAt={staleAt} onRetry={retries.length ? () => retries.forEach((r) => r()) : undefined} />;
-          })}
+          }),
+          awayAt,
+        )}
         {children}
       </BannerAtCtx.Provider>
     </IssuesCtx.Provider>

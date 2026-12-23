@@ -19,7 +19,7 @@ export interface ErrBarProps {
 }
 
 /** `14:31` today, else with its day: `10月29日 23:50`. */
-function staleTime(at: number): string {
+export function staleTime(at: number): string {
   if (localMidnight(at) === localMidnight(Date.now())) return formatClock(at);
   return `${new Intl.DateTimeFormat(intlLocale(), { month: 'short', day: 'numeric' }).format(at)} ${formatClock(at)}`;
 }

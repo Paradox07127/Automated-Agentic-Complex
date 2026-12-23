@@ -2,7 +2,6 @@
   "page": {
     "messages": "消息",
     "notOnDesk": "{{ta}}不在桌面上",
-    "listFailed": "读取对话失败：后台服务未响应",
     "older": "加载更早的消息",
     "thisChat": "当前对话"
   },
@@ -15,23 +14,6 @@
   },
   "head": {
     "meta": "{{name}} · {{count}} 轮"
-  },
-  "readBanner": {
-    "disconnected": "后台服务未运行：当前显示上次读取的对话与任务缓存",
-    "restarting": "后台服务已停止，约 {{seconds}} 秒后自动重启：当前显示上次读取的对话与任务缓存",
-    "restartingLater": "后台服务短时间内反复崩溃，已暂停，约一分钟后自动重启：当前显示上次读取的对话与任务缓存",
-    "openDiag": "查看诊断 →",
-    "readFailed": "对话记录读取失败",
-    "errorCode": "错误码",
-    "errorCodeValue": "错误码：{{code}}"
-  },
-  "load": {
-    "conversations": "读取对话失败",
-    "tasks": "读取任务失败",
-    "turns": "读取对话记录失败",
-    "offline": "{{what}}：后台服务未运行",
-    "withReason": "{{what}}：{{reason}}",
-    "noResponse": "后台服务未响应"
   },
   "composer": {
     "noAttach": "{{reason}}，无法附带文件",
@@ -100,7 +82,6 @@
     "search": "搜索话题",
     "said": "说过的话",
     "saidShort": "搜说过的话至少要两个字",
-    "saidFailed": "说过的话没查成",
     "whose": "{{name}}的话题",
     "archived": "已归档 {{n}}",
     "noMatch": "{{name}}的话题中未找到「{{query}}」",
@@ -195,8 +176,6 @@
     "view": "查看任务"
   },
   "roster": {
-    "failed": "读取角色列表失败：{{reason}}",
-    "noAnswer": "后台服务未响应",
     "import": "前往角色页导入",
     "empty": "尚无可用角色",
     "emptyDesc": "对话需要一位角色来回复，目前还没有导入角色。AI 引擎的设置会保留；请先在角色页导入角色包，再回来开始对话。"
@@ -266,5 +245,12 @@
     "offline": "后台服务未运行",
     "kernelNotReady": "AI 引擎未就绪",
     "refused": "后台服务拒绝了该请求，原因未知。请再试一次；反复出现时在「诊断」复制诊断信息"
+  },
+  "reads": {
+    "conversations": "对话",
+    "turns": "对话记录",
+    "tasks": "任务",
+    "roster": "角色列表",
+    "said": "说过的话"
   }
 }
