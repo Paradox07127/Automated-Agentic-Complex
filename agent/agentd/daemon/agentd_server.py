@@ -277,7 +277,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.dispatcher = Dispatcher(self.broker)
         self._decision_traces = OrderedDict()
         self._decision_lock = threading.Lock()
-        self.gate.on_decision = self.broker.on_decision = self._decision
+        self.gate.on_decision, self.broker.on_decision = self._decision, self._broker_decided
         self.diag = Feed(DIAG_ITEMS)
         self._diag_lock = threading.Lock()
         self._diag_seen = {}

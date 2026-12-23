@@ -1,4 +1,5 @@
 from collections import deque, namedtuple
+import hashlib
 import json
 import logging
 import math
@@ -14,12 +15,15 @@ import time
 import uuid
 
 import fsutil
+from character_library import read_json
 from brain.egress import redact
 from infra import plugins, service_ensure
 from infra.platform import new_group_options, plain_text
 from infra.localtime import ms_between
+from infra.service_http import ServiceError
 from motion import catalog, stage as stages
-from motion.provider import HttpMotionProvider, ServiceError
+from motion.catalog import prompt_key
+from motion.provider import HttpMotionProvider
 from character.director import ONE_SHOT_WAIT
 from observation.spatial import POLL
 from traces.trace_store import new_trace_id
@@ -107,7 +111,6 @@ class Performer:
         self.client = client or HttpMotionProvider()
         self.store = MotionStore()
         self.tried = TriedStore(Path(cache_dir).parent / TRIED_DIR, clock)
-        self._ran = set()
         self._retarget = retarget
         self._retargets = {}
         self._playable = (None, [])
@@ -234,9 +237,7 @@ class Performer:
     def _count(self, package, motion_id):
         def receipt(phase, reason):
             if phase == "running":
-                with self._lock:
-                    if self.tried.played(package, motion_id)[0] is None:
-                        self._ran.add(motion_id)
+                self.tried.played(package, motion_id)
         return receipt
 
     def _vary(self, parts):
@@ -277,8 +278,7 @@ class Performer:
             wanted, token, sent, **options), lambda: TRY_BUDGET)
         if checks:
             raise ServiceError("quality")
-        if not self._put_row(cleared, package, clip, parts, source):
-            raise ServiceError("reset")
+        self._put_row(cleared, package, clip, parts, source)
         return clip.id
 
     def _made(self, parts, retarget, model, generate, left):
@@ -349,20 +349,18 @@ class Performer:
                 raise ServiceError("reset")
             self.store.put(clip.id, clip.meta, clip.keys, _document(clip.tracks))
 
-    def _put_row(self, cleared, package, clip, parts, source, checks=()):
+    def _put_row(self, cleared, package, clip, parts, source, checks=(), trim=True):
         with self._lock:
             if self._cleared != cleared:
-                return False
+                raise ServiceError("reset")
             self.tried.put(package, clip.id, clip.meta, clip.keys, clip.tracks, prompt=written(parts),
-                           key=library_key(parts), source=source, length_s=clip.length_s, checks=list(checks))
-            return True
+                           key=library_key(parts), source=source, length_s=clip.length_s, checks=list(checks), trim=trim)
 
     def clear_library(self):
         with self._lock:
             self._cleared += 1
             self._pending = None
             self.store.clear()
-            self._ran.clear()
             self._recent.clear()
             self.tried.clear()
 
@@ -380,15 +378,16 @@ class Performer:
     def _row(self, motion_id):
         """(the current character's Package or None, its row of motion_id or None)."""
         package = self._current()
-        return package, package and next((r for r in self.tried.rows(package) if r["id"] == motion_id), None)
+        return package, next((r for r in self.library_rows() if r["id"] == motion_id), None)
 
     def library(self):
+        package = self._current()
         return [{key: row[key] for key in LIBRARY_FIELDS}
-                for row in sorted(self.library_rows(), key=lambda row: row["created"], reverse=True)]
+                for row in sorted(self.tried.rows(package) if package else [], key=lambda row: row["created"], reverse=True)]
 
     def library_rows(self):
         package = self._current()
-        return [] if package is None else self.tried.rows(package)
+        return [row for row in self.tried.rows(package) if row["playable"]] if package else []
 
     def recent_prompts(self):
         return list(self._recent)
@@ -408,10 +407,7 @@ class Performer:
 
     def forget(self, motion_id):
         package = self._current()
-        if package is None or not self.tried.delete(package, motion_id):
-            return False
-        self.store.delete(motion_id)
-        return True
+        return package is not None and self.tried.delete(package, motion_id)
 
     def add_to_table(self, motion_id, library):
         package, row = self._row(motion_id)
@@ -440,7 +436,7 @@ class Performer:
 
     def play_kept(self, motion_id, generation, source="user", offer=None):
         """POST /motions/library/<id>/play: the user's perform of a library motion; source tick: her own ambient one.
-        None for a motion the current package version lacks, else {accepted, reason?}; the user's waits RECEIPT_WAIT
+        None for a motion she lacks or that another body made, else {accepted, reason?}; the user's waits RECEIPT_WAIT
         for the renderer's rejection, her own never waits: it runs on the Director's thread."""
         package, row = self._row(motion_id)
         if row is None:
@@ -638,9 +634,7 @@ class Performer:
                 raise ServiceError("retarget_failed")
         except Exception as error:
             raise ServiceError(_reason(error, f"{stage}_failed")) from error
-        if not self._put_row(cleared, package, clip, parts, "try", checks):
-            raise ServiceError("reset")
-        self._keep(cleared, clip)
+        self._put_row(cleared, package, clip, parts, "try", checks)
         return _motion(clip.id, retarget.rig_package, clip.length_s, clip.tracks is not None)
 
     def _perform(self, parts, generation, trace_id, began, texts, asked):
@@ -673,29 +667,28 @@ class Performer:
             travels = clip.tracks is not None
             motion = _motion(clip.id, retarget.rig_package, clip.length_s, travels)
             spec = _perform_spec(f"b-{clip.id}", "motion", motion, generation, trace_id, asked=asked)
-            if "prompt" in texts:
-                spec["receipt"] = self._count(package, clip.id)
             spec["fits"] = lambda: self.fits(clip.tracks["path"] if travels else None)
-            self._keep(cleared, clip)
-            offered = self.clock()
+            offered, kept = self.clock(), "prompt" in texts
+            if kept:
+                try:
+                    self._put_row(cleared, package, clip, parts, "chat", trim=False)
+                    spec["receipt"] = self._count(package, clip.id)
+                except OSError as error:  # she still does it: only its reuse is lost
+                    LOG.warning("motion library write failed: %r", error)
+                    kept = False
+            if not kept:
+                self._keep(cleared, clip)
             admitted, reason = self.offer(spec)
-            if not admitted:
-                self.store.delete(clip.id)
+            if kept and admitted:
+                self.tried.trim(package)
+            elif kept:
+                self.tried.delete(package, clip.id)
         except Exception as error:
             admitted, reason = False, _reason(error, f"{stage}_failed")
         if not admitted:
             self.trace("motion.fallback", trace_id, texts=texts,
                        attrs={"reason": reason, "total_ms": ms_between(began, self.clock())})
             return
-        if "prompt" in texts:
-            try:
-                self._put_row(cleared, package, clip, parts, "chat")
-                with self._lock:
-                    if clip.id in self._ran:
-                        self._ran.discard(clip.id)
-                        self.tried.played(package, clip.id)
-            except OSError as error:  # it went out: only its reuse is lost, and the worker thread must go on
-                LOG.warning("motion library write failed: %r", error)
         self.trace("motion.published", trace_id, texts=texts, attrs={
             "motion_id": clip.id, "behavior_id": spec["behavior_id"], "made_ms": ms_between(called, offered),
             "tries": tries, "skin_offset_ratio": quality["skin_offset_ratio"],
@@ -761,12 +754,7 @@ VARIANTS = 3
 REMINDED = 12
 RECENT = 3
 ROW_KEYS = {"id", "prompt", "key", "source", "length_s", "checks", "created", "played", "plays", "kept"}
-LIBRARY_FIELDS = ("id", "prompt", "source", "length_s", "created", "plays", "kept")
-
-
-def prompt_key(prompt):
-    text = " ".join(re.sub(r"[^\w\s]", " ", prompt.lower()).split())
-    return re.sub(r"^(a person|she|her) ", "", text)
+LIBRARY_FIELDS = ("id", "prompt", "source", "length_s", "created", "plays", "kept", "playable")
 
 
 _ASKED = {prompt_key(written): act.get("ask", act["en"]) for act in catalog.ACTS for written in (act["en"], *act.get("also", ()))}
@@ -807,6 +795,12 @@ def _hull(path):
     return [list(point) for point in chain(points) + chain(reversed(points))]
 
 
+def _rig(package):
+    archive = read_json(package.resolve(package.native_entry["actor_archive"]))
+    paths = [node["path"] for node in read_json(package.resolve(archive["rig"]))["nodes"]]
+    return hashlib.sha256(json.dumps(paths).encode()).hexdigest()
+
+
 class TriedStore:
     """The index's only writer: each index is read from disk once."""
 
@@ -815,25 +809,64 @@ class TriedStore:
         self._lock = threading.Lock()
         self._rows = {}
         self._offered = {}
+        self._body = (None, None)  # the key of the latest package asked for, its _rig
 
     def _dir(self, package):
-        return self.root / package.id / package.version
+        return self.root / package.id
 
-    def _index(self, folder):
+    def _rig_of(self, package):
+        if self._body[0] != package.key:
+            self._body = package.key, _rig(package)
+        return self._body[1]
+
+    def _index(self, package):
         """OSError for an index it cannot read or that lacks a field: no write may replace the rows it holds."""
+        folder = self._dir(package)
         if folder not in self._rows:
-            try:
-                rows = fsutil.read_json(folder / "index.json")
-            except FileNotFoundError:
+            rows = self._read(folder)
+            if not self._move_versions(package, folder, rows) and not rows:
                 return []
-            except ValueError as error:
-                raise OSError(f"motion library index unreadable: {folder}") from error
-            if not isinstance(rows, list) or any(not isinstance(row, dict) or not ROW_KEYS <= row.keys() for row in rows):
-                raise OSError(f"motion library index unreadable: {folder}")
             self._rows[folder] = rows
             if dropped := self._excess(rows):
                 self._drop(folder, rows, dropped)
         return [dict(row) for row in self._rows[folder]]
+
+    def _read(self, folder):
+        try:
+            rows = fsutil.read_json(folder / "index.json")
+        except FileNotFoundError:
+            return []
+        except ValueError as error:
+            raise OSError(f"motion library index unreadable: {folder}") from error
+        if not isinstance(rows, list) or any(not isinstance(row, dict) or not ROW_KEYS <= row.keys() for row in rows):
+            raise OSError(f"motion library index unreadable: {folder}")
+        return rows
+
+    def _move_versions(self, package, folder, rows):
+        """Adds to rows, and to folder, those of the older layout, which had a folder for each package version."""
+        moved, known = [], {row["id"] for row in rows}
+        for index in folder.glob("*/index.json"):
+            old = index.parent
+            try:
+                found = self._read(old)
+            except OSError:
+                continue
+            rig = self._rig_of(package) if old.name == package.version else None
+            for row in found:
+                if (old / row["id"]).is_dir():
+                    (old / row["id"]).replace(folder / row["id"])
+                if row["id"] not in known:
+                    rows.append({**row, "rig": rig})
+            moved.append(old)
+        if moved:
+            rows.sort(key=lambda row: row["created"])
+            self._write(folder, rows)
+        for old in moved:
+            shutil.rmtree(old, ignore_errors=True)
+        return moved
+
+    def _seen(self, package, row):
+        return {**row, "playable": row["rig"] == self._rig_of(package)}
 
     def _excess(self, index):
         now = self.clock()
@@ -848,10 +881,11 @@ class TriedStore:
             self._offered[motion_id] = now
 
     def put(self, package, motion_id, meta_bytes, keys_bytes, tracks=None, *, prompt, key, source, length_s,
-            checks):
+            checks, trim=True):
+        """trim False: the caller deletes the row of a refused offer again, which must cost no other one, or calls trim."""
         folder = self._dir(package)
         with self._lock:
-            index = self._index(folder)
+            index = self._index(package)
             clip = folder / motion_id
             try:
                 clip.mkdir(parents=True, exist_ok=True)
@@ -862,19 +896,17 @@ class TriedStore:
                 index += [{
                     "id": motion_id, "prompt": prompt, "key": key, "source": source,
                     "length_s": length_s, "checks": checks, "created": time.time(), "played": None, "plays": 0,
-                    "kept": False, "path": None if tracks is None else _hull(tracks["path"])}]
-                self._drop(folder, index, self._excess(index))
+                    "kept": False, "path": None if tracks is None else _hull(tracks["path"]),
+                    "rig": self._rig_of(package)}]
+                self._drop(folder, index, self._excess(index) if trim else ())
             except OSError:
                 shutil.rmtree(clip, ignore_errors=True)
                 raise
-            for other in folder.parent.iterdir():
-                if other != folder and other.is_dir():
-                    try:
-                        rows = self._index(other)
-                    except OSError:
-                        continue
-                    if dropped := {row["id"] for row in rows if not row["kept"]}:
-                        self._drop(other, rows, dropped)
+
+    def trim(self, package):
+        with self._lock:
+            index = self._index(package)
+            self._drop(self._dir(package), index, self._excess(index))
 
     def _write(self, folder, index):
         fsutil.atomic_write_json(folder / "index.json", index)
@@ -890,7 +922,7 @@ class TriedStore:
         folder = self._dir(package)
         with self._lock:
             try:
-                row = next((r for r in self._index(folder) if r["id"] == motion_id), None)
+                row = next((r for r in self._index(package) if r["id"] == motion_id), None)
                 if row is None:
                     return None
                 tracks = None if row.get("path") is None else (folder / motion_id / "tracks.json").read_bytes()
@@ -909,13 +941,13 @@ class TriedStore:
     def rows(self, package):
         with self._lock:
             try:
-                return self._index(self._dir(package))
+                return [self._seen(package, row) for row in self._index(package)]
             except OSError:
                 return []
 
     def choose(self, package, key, fits):
         rows = [row for row in self.rows(package) if key and row["key"] == key and row["checks"] == []
-                and fits(row.get("path"))]
+                and row["playable"] and fits(row.get("path"))]
         return (min(rows, key=longest_ago), len(rows)) if rows else None
 
     def played(self, package, motion_id):
@@ -930,7 +962,7 @@ class TriedStore:
     def delete(self, package, motion_id):
         folder = self._dir(package)
         with self._lock:
-            index = self._index(folder)
+            index = self._index(package)
             left = [row for row in index if row["id"] != motion_id]
             if len(left) == len(index):
                 return False
@@ -942,7 +974,7 @@ class TriedStore:
         """(row updated with fields(row), None), or (None, unknown_motion or what refused(index, row) answers)."""
         folder = self._dir(package)
         with self._lock:
-            index = self._index(folder)
+            index = self._index(package)
             row = next((r for r in index if r["id"] == motion_id), None)
             if row is None:
                 return None, "unknown_motion"
@@ -951,7 +983,7 @@ class TriedStore:
                 return None, problem
             row.update(fields(row))
             self._drop(folder, index, self._excess(index))
-            return row, None
+            return self._seen(package, row), None
 
 
 class MotionStore:
@@ -968,10 +1000,6 @@ class MotionStore:
     def get(self, motion_id):
         with self._lock:
             return self._motions.get(motion_id)
-
-    def delete(self, motion_id):
-        with self._lock:
-            self._motions.pop(motion_id, None)
 
     def clear(self):
         with self._lock:

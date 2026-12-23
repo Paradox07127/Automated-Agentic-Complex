@@ -25,10 +25,12 @@ SERVICE_URL = "http://127.0.0.1:48830"  # --motion-url
 SERVICE = {"backend": "generated", "token": "service-secret"}
 
 
-def fixture_package(root, version="1.0.0"):
+def fixture_package(root, version="1.0.0", nodes=("Hips", "Spine")):
     """A stand-in for the library Package of the directory root: what the performer reads of one."""
     root = Path(root)
-    return SimpleNamespace(root=root, id=root.name, version=version, key=(root.name, version, root.name, None))
+    rig = json.dumps({"rig": {}, "nodes": [{"path": path} for path in nodes]}).encode()  # its actor archive too
+    return SimpleNamespace(root=root, id=root.name, version=version, key=(root.name, version, root.name, None),
+                           native_entry={"actor_archive": {}}, resolve=lambda ref: SimpleNamespace(read_bytes=lambda: rig))
 
 
 class Clock:
@@ -250,6 +252,9 @@ class SettingsRouteTest(MotionCase):
         reloaded = MotionSettings(self.state, self.settings.secrets)
         self.assertEqual((reloaded.backend, reloaded.token()), ("generated", "service-secret"))
         self.assertNotIn("service-secret", (self.state / "motion-settings.json").read_text(encoding="utf-8"))
+        # nor does one without a backend change it
+        self.assertEqual(self.request("PUT", "/motion/settings", {"parameters": {}})[1]["backend"], "generated")
+        self.assertEqual(self.request("PUT", "/motion/settings", {})[0], 400)
         status, saved = self.request("PUT", "/motion/settings", {"backend": "game", "token": ""})
         self.assertEqual((status, saved["token_set"]), (200, False))
         self.assertEqual(MotionSettings(self.state, MemorySecrets()).backend, "game")

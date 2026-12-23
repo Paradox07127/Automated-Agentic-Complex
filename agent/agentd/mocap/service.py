@@ -8,12 +8,10 @@ import secrets
 import shutil
 import threading
 import time
-import urllib.error
-from urllib.parse import urlencode, urlsplit
-import urllib.request
+from urllib.parse import urlencode
 
 from infra import service_ensure
-from infra.urls import is_loopback
+from infra.service_http import ServiceError, call
 
 KEPT = 8
 HEALTH_TIMEOUT = 3.0
@@ -30,12 +28,6 @@ MIN_SECONDS = 0.5
 MAX_SECONDS = 30.0
 CLEAR_TRIES = 5
 CLEAR_WAIT = 0.2  # s between two of them
-
-
-class ServiceError(Exception):
-    def __init__(self, reason):
-        super().__init__(reason)
-        self.reason = reason
 
 
 def default_retarget(package, cache_dir):
@@ -126,50 +118,14 @@ def _timing_ms(t0, analyze_ms, retarget_ms):
             "total": round((time.perf_counter() - t0) * 1000.0, 2)}
 
 
-def _origin(url):
-    parts = urlsplit(url)
-    port = parts.port if parts.port is not None else (443 if parts.scheme == "https" else 80)
-    return parts.scheme, parts.hostname, port
-
-
-class _MocapRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
-        if _origin(req.full_url) != _origin(newurl):
-            redirected.remove_header("Authorization")
-        return redirected
-
-
 class MocapClient:
-    def __init__(self):
-        self._opener = urllib.request.build_opener(_MocapRedirect())
-        # A service on this machine never goes through a proxy of the environment.
-        self._direct = urllib.request.build_opener(urllib.request.ProxyHandler({}), _MocapRedirect())
-
-    def _open(self, req, token, limit, timeout):
-        if token:
-            req.add_header("Authorization", f"Bearer {token}")
-        try:
-            with (self._direct if is_loopback(req.full_url) else self._opener).open(req, timeout=timeout) as resp:
-                raw = resp.read(limit + 1)
-                if len(raw) > limit:
-                    raise ServiceError("mocap_response_too_large")
-                return raw, {k.lower(): v for k, v in resp.headers.items()}
-        except urllib.error.HTTPError as err:
-            raise ServiceError(f"http_{err.code}") from err
-        except TimeoutError as err:
-            raise ServiceError("timeout") from err
-        except urllib.error.URLError as err:
-            raise ServiceError("timeout" if isinstance(err.reason, TimeoutError) else "unreachable") from err
-
     def health(self, url, token):
-        req = urllib.request.Request(url.rstrip("/") + "/v1/health")
-        return _json_object(self._open(req, token, MAX_HEALTH_BYTES, HEALTH_TIMEOUT)[0])
+        return _json_object(call(url.rstrip("/") + "/v1/health", token, HEALTH_TIMEOUT, limit=MAX_HEALTH_BYTES,
+                                 too_large="mocap_response_too_large")[0])
 
     def analyze(self, url, token, video_bytes, *, timeout=ANALYZE_TIMEOUT, **query):
-        req = urllib.request.Request(f"{url.rstrip('/')}/v1/analyze?{urlencode(query)}", data=video_bytes,
-                                     headers={"Content-Type": "application/octet-stream"}, method="POST")
-        return self._open(req, token, MAX_CLIP_BYTES, timeout)
+        return call(f"{url.rstrip('/')}/v1/analyze?{urlencode(query)}", token, timeout, video_bytes, limit=MAX_CLIP_BYTES,
+                    too_large="mocap_response_too_large", content_type="application/octet-stream")
 
     def stream(self, url, token, engine):
         from websockets.exceptions import InvalidStatus, WebSocketException

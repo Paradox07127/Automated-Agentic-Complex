@@ -90,6 +90,7 @@ export function HerMotions(p: HerMotionsProps) {
   }
   const at = kept.length === 0 ? 'recent' : recent.length === 0 ? 'kept' : (view ?? 'kept');
   const shown = at === 'kept' ? kept : recent;
+  const offFor = (m: MotionsLibraryItemResponse) => p.off ?? (m.playable ? undefined : t('herMotions.oldBody'));
   const groups = [
     { value: 'kept', label: `${t('herMotions.kept')} ${kept.length}`, disabled: kept.length === 0 },
     { value: 'recent', label: `${t('herMotions.recent')} ${recent.length}/${list.data?.recentLimit ?? 0}`, disabled: recent.length === 0 },
@@ -111,17 +112,17 @@ export function HerMotions(p: HerMotionsProps) {
               <DarkRow
                 compact
                 title={<span title={m.prompt}>{m.prompt}</span>}
-                sub={`${t(`herMotions.source.${m.source}`)} │ ${t('generate.seconds', { seconds: m.length_s.toFixed(1) })}`}
+                sub={`${t(`herMotions.source.${m.source}`)} │ ${t('generate.seconds', { seconds: m.length_s.toFixed(1) })}${m.playable ? '' : ` │ ${t('herMotions.oldBody')}`}`}
                 selected={p.selected === m.id}
-                onPress={p.off == null ? () => show(m) : undefined}
+                onPress={offFor(m) == null ? () => show(m) : undefined}
                 end={
                   <>
                     {m.kept && (
-                      <Btn size="sm" loading={addingId === m.id} disabled={p.off != null || addingId != null || busyId === m.id} disabledReason={p.off ?? (addingId != null ? t('herMotions.adding') : undefined)} onClick={() => add(m)}>
+                      <Btn size="sm" loading={addingId === m.id} disabled={offFor(m) != null || addingId != null || busyId === m.id} disabledReason={offFor(m) ?? (addingId != null ? t('herMotions.adding') : undefined)} onClick={() => add(m)}>
                         {t('herMotions.addToTable')}
                       </Btn>
                     )}
-                    <IconBtn icon="star" size="sm" label={m.kept ? t('herMotions.unkeep') : t('herMotions.keep')} pressed={m.kept} disabled={p.off != null || busyId === m.id} disabledReason={p.off} onClick={() => keep(m)} />
+                    <IconBtn icon="star" size="sm" label={m.kept ? t('herMotions.unkeep') : t('herMotions.keep')} pressed={m.kept} disabled={offFor(m) != null || busyId === m.id} disabledReason={offFor(m)} onClick={() => keep(m)} />
                     <IconBtn icon="del" size="sm" label={t('common:actions.delete')} disabled={busyId === m.id} onClick={() => setRemoving(m.id)} />
                   </>
                 }

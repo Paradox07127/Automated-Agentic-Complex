@@ -250,13 +250,13 @@ it('removes the web search key only after a confirm', async () => {
 });
 
 it.each([
-  ['/motion/settings', { backend: 'generated' }, <MotionTokenRow key="motion" pending={false} configured />],
-  ['/mocap/settings', { engine: 'gem_x' }, <MocapTokenRow key="mocap" pending={false} app={false} />],
-])('移除 clears the token saved at %s', async (path, src, row) => {
+  ['/motion/settings', { backend: 'generated' }, {}, <MotionTokenRow key="motion" pending={false} configured />],
+  ['/mocap/settings', { engine: 'gem_x' }, { engine: 'gem_x' }, <MocapTokenRow key="mocap" pending={false} app={false} />],
+])('移除 clears the token saved at %s', async (path, src, rest, row) => {
   request.mockImplementation((method) => Promise.resolve({ status: 200, body: { ...src, token_set: method === 'GET', ambient: false, parameters: {}, ranges: {} } } as never));
   render(<Harness d={d}>{row}</Harness>);
   await click(await screen.findByRole('button', { name: '移除' }));
-  expect(sent('PUT', path)).toEqual({ ...src, token: '' });
+  expect(sent('PUT', path)).toEqual({ ...rest, token: '' });
   expect(screen.getByLabelText(/令牌/, { selector: 'input' })).toBeTruthy();
 });
 
@@ -405,6 +405,21 @@ it('asks before 智能体会话 goes off, counting what its reading deletes, the
   await click(within(dialog).getByRole('button', { name: '关闭并删除' }));
   expect(save).toHaveBeenCalledTimes(1);
   expect(save).toHaveBeenCalledWith({ agent_sessions: false, 'plugins.coding_sessions': false });
+});
+
+it('MotionTokenRow saves one switch while the save of another is out, and neither answer undoes the other', async () => {
+  pluginsOn('motion_generation');
+  const src = { backend: 'generated', token_set: false, ambient: false, parameters: {}, ranges: { steps: { min: 1, max: 10, default: 8 } } };
+  const answers: Array<(body: object) => void> = [];
+  request.mockImplementation((method) => (method === 'GET' ? Promise.resolve({ status: 200, body: src } as never) : new Promise((done) => answers.push((body) => done({ status: 200, body: { ...src, ...body } } as never)))));
+  render(<Harness d={d}><MotionTokenRow pending={false} configured /></Harness>);
+  const [realtime, ambient] = await screen.findAllByRole('switch');
+  await click(ambient!);
+  await click(realtime!);
+  expect(request.mock.calls.filter(([method]) => method === 'PUT').map(([, , body]) => body)).toEqual([{ ambient: true }, { backend: 'game' }]);
+  await act(async () => answers[1]!({ backend: 'game' }));
+  await act(async () => answers[0]!({ ambient: true }));
+  expect(realtime!.getAttribute('aria-checked')).toBe('false');
 });
 
 it('MotionTokenRow keeps a newer number when an earlier save answers late, and opens the numbers once the service answers', async () => {

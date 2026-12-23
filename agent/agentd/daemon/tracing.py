@@ -60,14 +60,23 @@ class TracingMixin:
                 event_id = self._trace(kind, found["trace_id"], causation_id=found["last"], attrs=attrs, status=status,
                                        duration_ms=ms_since(found["at"]) if kind in ENDS else None)
                 found["last"] = event_id or found["last"]
-            if kind == "approval.decided":
-                self.focus.count("approvals")
-            if kind in ("approval.opened", "approval.decided", "approval.retired"):
-                self.feed.publish("approval", {"action": kind.split(".")[1], "request_id": key})
-            if kind == "judge.decided" and WANT_COMMENT["id"] in {a["id"] for a in attrs["answers"]}:
-                self._last_judge = {"backend": attrs["backend"], "answers": attrs["answers"], "at": wall(time.time())}
         except Exception:
             LOG.warning("%s not recorded", kind, exc_info=True)
+
+    def _broker_decided(self, kind, attrs, key, trace_id=None):
+        if kind in ("approval.opened", "approval.decided", "approval.retired"):
+            self.feed.publish("approval", {"action": kind.split(".")[1], "request_id": key})
+        self._decision(kind, attrs, key, trace_id=trace_id)
+        if kind == "approval.decided":
+            try:
+                self.focus.count("approvals")
+            except OSError:  # the broker has yet to wake the hook that waits for this decision
+                LOG.warning("focus count not saved", exc_info=True)
+
+    def _proactive_judged(self, kind, attrs, key, status):
+        if WANT_COMMENT["id"] in {a["id"] for a in attrs["answers"]}:
+            self._last_judge = {"backend": attrs["backend"], "answers": attrs["answers"], "at": wall(time.time())}
+        self._decision(kind, attrs, key, status)
 
     def _open_trace(self, line_id, generation, source, text, trace_id=None, causation=None, remember=True,
                     voice_timing=None, gift=None, detached=False):

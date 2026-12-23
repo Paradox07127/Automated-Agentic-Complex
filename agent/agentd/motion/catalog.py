@@ -18,6 +18,11 @@ def sentence(text):
     return f"{text if _SUBJECT.match(text) else 'A person ' + text[:1].lower() + text[1:]}."
 
 
+def prompt_key(prompt):
+    text = " ".join(re.sub(r"[^\w\s]", " ", prompt.lower()).split())
+    return re.sub(r"^(a person|she|her) ", "", text)
+
+
 def playable(package_root):
     animation = package_root / "animation"
     try:
@@ -43,9 +48,9 @@ def _members(group, found):
 
 
 def named(prompt, seconds, found):
-    key = re.sub("^(she|her) ", "", " ".join(prompt.casefold().split()).strip(" .!"))
+    key = prompt_key(prompt)
     for group in GROUPS:
-        members = _members(group, found) if group["en"].casefold() == key else ()
+        members = _members(group, found) if prompt_key(group["en"]) == key else ()
         if members:
             length, action_id = min(members, key=lambda member: abs(member[0] - seconds))
             return action_id, group["group"], length

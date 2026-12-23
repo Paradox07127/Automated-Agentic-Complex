@@ -988,6 +988,7 @@ export interface Resources {
       "unkeep": "取消收藏",
       "addToTable": "加入动作库",
       "added": "「{{title}}」已加入动作库",
+      "oldBody": "为角色的旧模型生成，只能删除",
       "remove": "确认删除此动作？",
       "removeNote": "删除后将无法恢复，{{ta}}也不会再触发此动作。",
       "failed": {

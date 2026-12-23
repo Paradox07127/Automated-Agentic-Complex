@@ -261,6 +261,7 @@
     "unkeep": "Remove from favorites",
     "addToTable": "Add to Library",
     "added": "“{{title}}” added to the Library",
+    "oldBody": "Made for an older model of the Operator; it can only be deleted",
     "remove": "Delete this motion?",
     "removeNote": "Once deleted, this motion cannot be restored and the Operator will no longer perform it.",
     "failed": {

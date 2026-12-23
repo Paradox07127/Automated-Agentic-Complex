@@ -53,7 +53,7 @@ export const testMotion = (body: { token?: string }) =>
   post<{ ok: boolean; total_ms?: number; model?: string; device?: string; reason?: string }>('/motion/test', body);
 export const readMotion = () => get<MotionSource>('/motion/settings');
 /** A token `''` removes the saved one; no `token` key keeps it. `parameters` replaces all the saved ones. */
-export const saveMotion = (body: { backend: MotionSource['backend']; token?: string; ambient?: boolean; parameters?: MotionSource['parameters'] }) => put<MotionSource>('/motion/settings', body);
+export const saveMotion = (body: { backend?: MotionSource['backend']; token?: string; ambient?: boolean; parameters?: MotionSource['parameters'] }) => put<MotionSource>('/motion/settings', body);
 
 export type MocapSource = MocapSettingsResponse;
 export interface MocapHealth extends MocapSource {

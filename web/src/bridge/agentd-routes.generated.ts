@@ -1641,6 +1641,7 @@ export interface MotionsLibraryResponse {
     created: number;
     plays: number;
     kept: boolean;
+    playable: boolean;
   }>;
   recent_limit: number;
 }
@@ -4085,6 +4086,7 @@ export interface MotionsLibraryItemResponse {
   created: number;
   plays: number;
   kept: boolean;
+  playable: boolean;
 }
 
 /** protocol/C6-agentd-api/schemas/context-activity.json */
@@ -5139,12 +5141,12 @@ export interface ObservationQuietRequestRequest { until: number | null }
 export interface ProactiveSettingsRequestRequest { companion_mode?: boolean; quiet_enabled?: boolean; quiet_ranges?: Array<number[]> }
 
 /** protocol/C6-agentd-api/schemas/motion-settings-request.json */
-export interface MotionSettingsRequestRequest {
-  backend: 'game' | 'generated';
+export type MotionSettingsRequestRequest = {
+  backend?: 'game' | 'generated';
   token?: string;
   ambient?: boolean;
   parameters?: { steps?: number; text_weight?: number; path_weight?: number };
-}
+};
 
 /** protocol/C6-agentd-api/schemas/motions-library-item-request.json */
 export interface MotionsLibraryItemRequestRequest { kept: boolean }

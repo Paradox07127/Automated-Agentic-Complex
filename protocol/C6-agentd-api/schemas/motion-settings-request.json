@@ -29,10 +29,13 @@
       "additionalProperties": false
     }
   },
-  "required": [
-    "backend"
-  ],
   "additionalProperties": false,
+  "anyOf": [
+    {"required": ["backend"]},
+    {"required": ["token"]},
+    {"required": ["ambient"]},
+    {"required": ["parameters"]}
+  ],
   "examples": [
     {
       "backend": "generated",

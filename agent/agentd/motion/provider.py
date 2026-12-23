@@ -2,12 +2,9 @@ import io
 import json
 import math
 import threading
-import urllib.error
-from urllib.parse import urlsplit
-import urllib.request
 import zipfile
 
-from infra.urls import is_loopback
+from infra.service_http import ServiceError, call
 
 WIRE_FORMAT = "endfield-soma30-npz/v1"
 MAX_MOTION_BYTES = 8 * 1024 * 1024
@@ -23,26 +20,6 @@ FOOT_NAMES = {"LeftFoot", "LeftToeBase", "RightFoot", "RightToeBase"}
 FPS = 30
 PARAMETERS = ("steps", "text_weight", "path_weight")
 DOCUMENT_TIMEOUT = 2.0  # s
-
-
-class ServiceError(Exception):
-    def __init__(self, reason):
-        super().__init__(reason)
-        self.reason = reason
-
-
-def _origin(url):
-    parts = urlsplit(url)
-    port = parts.port if parts.port is not None else (443 if parts.scheme == "https" else 80)
-    return parts.scheme, parts.hostname, port
-
-
-class _MotionRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
-        if _origin(req.full_url) != _origin(newurl):
-            redirected.remove_header("Authorization")
-        return redirected
 
 
 class HttpMotionProvider:
@@ -148,19 +125,4 @@ class HttpMotionProvider:
 
     @staticmethod
     def _call(url, path, token, timeout, data=None, *, limit=MAX_DOCUMENT_BYTES):
-        headers = {"Content-Type": "application/json"} | ({"Authorization": f"Bearer {token}"} if token else {})
-        request = urllib.request.Request(url.rstrip("/") + path, data=data, method="GET" if data is None else "POST",
-                                         headers=headers)
-        try:
-            direct = (urllib.request.ProxyHandler({}),) if is_loopback(url) else ()  # never a proxy of the environment
-            with urllib.request.build_opener(*direct, _MotionRedirect).open(request, timeout=timeout) as response:
-                raw = response.read(limit + 1)
-                if len(raw) > limit:
-                    raise ServiceError("motion_response_too_large")
-                return raw
-        except urllib.error.HTTPError as error:
-            raise ServiceError(f"http_{error.code}") from error
-        except TimeoutError as error:
-            raise ServiceError("timeout") from error
-        except urllib.error.URLError as error:
-            raise ServiceError("timeout" if isinstance(error.reason, TimeoutError) else "unreachable") from error
+        return call(url.rstrip("/") + path, token, timeout, data, limit=limit, too_large="motion_response_too_large")[0]

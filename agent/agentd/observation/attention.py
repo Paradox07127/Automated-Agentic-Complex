@@ -600,18 +600,22 @@ class AttentionStore:
         return data if duration >= GAZE_MIN and self.clock() - (start + duration) <= PULSE \
             and not self._now_hidden(data) else None
 
-    def front_window(self, app):
-        """None unless app, a display name or bundle id in any case, is the front app of a live beat and not hidden."""
+    def _live_front(self):
+        """{} when beats stopped or the front window is hidden."""
         with self.lock:
             last = self._last("window")
-        if last is None or self.clock() - (last[1] + last[2]) > PULSE:
-            return None
-        data = last[3]
-        if self._now_hidden(data):
-            return None
+        if last is None or self.clock() - (last[1] + last[2]) > PULSE or self._now_hidden(last[3]):
+            return {}
+        return last[3]
+
+    def front_window_id(self):
+        return self._live_front().get("window_id")
+
+    def front_window(self, app):
+        """None unless app, a display name or bundle id in any case, is the front app of a live beat and not hidden."""
+        data = self._live_front()
         names = {v.casefold() for v in (data.get("app"), data.get("bundle_id")) if isinstance(v, str)}
-        window_id = data.get("window_id")
-        return window_id if app.casefold() in names and type(window_id) is int else None
+        return data.get("window_id") if app.casefold() in names else None
 
     def focus_snapshot(self):
         with self.lock:

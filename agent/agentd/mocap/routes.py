@@ -1,5 +1,6 @@
+from infra.service_http import ServiceError
 from infra.websocket import accept
-from mocap.service import MAX_LIVE_MESSAGE, MAX_SECONDS, MIN_SECONDS, ServiceError
+from mocap.service import MAX_LIVE_MESSAGE, MAX_SECONDS, MIN_SECONDS
 from mocap.settings import DEFAULT
 from route_registry import MOCAP_CLIP_PATH
 

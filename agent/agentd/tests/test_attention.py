@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from infra import plugins  # noqa: E402
 from observation.attention import AFK_AFTER, AttentionStore  # noqa: E402
-from observation.blacklist import Blacklist  # noqa: E402
+from observation.blacklist import DEFAULTS, Blacklist  # noqa: E402
 from observation.summary import summarize  # noqa: E402
 from observation.timeline import SEGMENT_S  # noqa: E402
 from support import HANG, add_episode, deny_blacklist, wait_for  # noqa: E402
@@ -80,6 +80,17 @@ class AttentionTest(unittest.TestCase):
         self.assertGreater(summary["afk_s"], AFK_AFTER)
         # Once AFK is seen, the time since the last input counts as AFK too.
         self.assertLessEqual(self.items()["Safari"], 21.0)
+
+    def test_a_hidden_front_window_and_one_beats_ago_have_no_window_id(self):
+        self.store.ingest(beat(T0, CODE))
+        self.assertEqual(self.store.front_window_id(), 2)
+        self.now += 6
+        self.assertIsNone(self.store.front_window_id())
+        hides = Path(self.tmp.name) / "hides.json"
+        hides.write_text(json.dumps({**DEFAULTS, "mode": "deny", "bundle_ids": [CODE["bundle_id"]]}), encoding="utf-8")
+        self.store.blacklist = Blacklist(hides)
+        self.store.ingest(beat(self.now, CODE))
+        self.assertIsNone(self.store.front_window_id())
 
     def test_secure_input_drops_the_title_and_the_typed_text(self):
         self.feed(T0, 3, SAFARI, secure_input=True)
@@ -381,7 +392,8 @@ class ListsRun:
         reads += [("GET /integration/timeline", world.request("GET", f"/integration/timeline?until={time.time() + 1}",
                                                               token=INTEGRATION)[1], window["title"]),
                   ("current window", [attention.focus(), attention.focus_snapshot(), attention.dwell()], window["title"]),
-                  ("front window", attention.front_window(window["app"]), str(self.window_id(window)))]
+                  ("front window", [attention.front_window(window["app"]), attention.front_window_id()],
+                   str(self.window_id(window)))]
         for name, read, mark in reads:
             if mark not in json.dumps(read, ensure_ascii=False, default=str):
                 failures.append(f"{name} leaves out {mark}, which no entry hides: {read}")

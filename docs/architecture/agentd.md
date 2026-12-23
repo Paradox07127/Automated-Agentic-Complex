@@ -18,7 +18,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 |---|---|
 | `api/` | HTTP `Handler`（`api/handler.py`：`parse_request` 的关卡、`_dispatch` 把请求交给 `route_registry.py` 里这条路由的 owner）；按 URL 前缀分开的 mixin 和路由模块，例如 `hooks`、`sessions`、`memory`、`episodes`、`observation`、`context`、`speech`、`diag`、`character`、`settings`、`plugins`、`inbox`、`stack`、`voice_models`；`views.py` 是 `api/` 和 `daemon/` 共用的视图与字段检查；`integration.py` 是外部 agent 接入的 `/integration/*` 路由；`play.py` 是 `/play/*` 路由；`scene.py` 是 `/scene/*` 路由 |
 | `daemon/` | `main.py`（启动顺序、服务循环）、`arguments.py`（命令行参数），以及每个启动部分一个的 `start_*.py`；`agentd_server.py` 的 `AgentdServer` 和 `StateView`；按关注点分开的 mixin，例如 `announce`、`turns`、`speech_control`、`context`、`switches`、`ingest`、`character_switch`、`rituals_glue`、`memory_sync`、`tracing`、`diagnostics`、`lifecycle`；桌面的未读与最近消息（`inbox`）和卡片栈（`stack_view`）；`agentd-error.jsonl` 的写入（`error_record`）；共用常量 `constants.py` |
-| `infra/` | SQLite 存储、表结构与重置策略（`store`）、0600 令牌文件（`tokens`）、系统凭据存放（`secrets`）、状态路径（`paths`）、按需启动外置服务（`service_ensure`）、提示里的本地时间（`localtime`）、平台差异（`platform/`） |
+| `infra/` | SQLite 存储、表结构与重置策略（`store`）、0600 令牌文件（`tokens`）、系统凭据存放（`secrets`）、状态路径（`paths`）、按需启动外置服务（`service_ensure`）、动作与动捕服务的 HTTP 请求（`service_http`）、提示里的本地时间（`localtime`）、平台差异（`platform/`） |
 | `sessions/` | 事件归一化、会话登记、审批与危险判定（`approvals`、`danger`）、自有会话与派活（`own`、`dispatch`、`tasks`）、会话摘要、harness 账本与日报 |
 | `observation/` | 注意力时间线与黑名单、截图与看图（`capture`）、隐私与授权（`privacy`）、现场判断与用户状态、桌面时间线（`timeline`）、桌面呈现、空间行为与朝向 |
 | `personal/` | 事实记忆、个人时段、聊天记录与对话、提醒、定时任务、点按仪式、工作记忆 |
@@ -160,7 +160,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 用户自己的 Claude Code 会话用自带电脑操作（`mcp__computer-use__*`，输入里的 `app` 是应用名或 bundle id）开始一次调用时，如果这个应用是最新心跳里的前台应用，它的窗口又在她这块屏幕的窗口场景里，她的眼睛和头看一眼那扇窗（`observe`，触发 `session` / `computer_use`，3 s），同一应用 10 s 内只看一次。她隐藏、屏幕识读关闭、勿扰或安静舞台、观察暂停、自有会话时都不看；不说话、不指、不画框、不派单位。Codex 的电脑操作只在它运行的 JavaScript 里写应用，没有可读的目标，不处理。
 
-她主动开口（`proactive` 线，经 AI 内核）时先看一眼焦点窗口：眼睛和头看那扇窗（`observe`，触发 `speech` / `glance`），身体朝窗口那一侧转 15°–30°（`face`，窗口越远转得越多；窗口在她身后时朝屏幕中间转），两者租期都是 6 s。模型吐出第一个字、或这条线没出字就结束时，眼睛回到用户，身体转回正面；agentd 没做到时，租期一到渲染器自己结束它们。焦点窗口不在她的窗口场景里、没有 `body_state`、或她处在指引、让路、安静舞台等级别时不看。每次开始、结束、跳过在这条线的 trace 里记一条 `glance`。看屏幕期间不发说话时的面向用户。`avatar_face` 的 `hold_seconds` 最多 10 s，默认 10 s，到时自动转回面向用户。
+她主动开口（`proactive` 线，经 AI 内核）时先看一眼最前面的窗口（最新心跳里的，排除名单里的不看；没有「屏幕感知」时取窗口场景里的）：眼睛和头看那扇窗（`observe`，触发 `speech` / `glance`），身体朝窗口那一侧转 15°–30°（`face`，窗口越远转得越多；窗口在她身后时朝屏幕中间转），两者租期都是 6 s。模型吐出第一个字、或这条线没出字就结束时，眼睛回到用户，身体转回正面；agentd 没做到时，租期一到渲染器自己结束它们。这个窗口不在她的窗口场景里、没有 `body_state`、或她处在指引、让路、安静舞台等级别时不看。每次开始、结束、跳过在这条线的 trace 里记一条 `glance`。看屏幕期间不发说话时的面向用户。`avatar_face` 的 `hold_seconds` 最多 10 s，默认 10 s，到时自动转回面向用户。
 
 ## 自有会话
 

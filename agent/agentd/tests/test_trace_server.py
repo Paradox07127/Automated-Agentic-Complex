@@ -3,7 +3,9 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+import time
 import unittest
+from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -147,6 +149,16 @@ class HarnessTurnTest(test_character_agent_integration.IntegrationFixture):
         self.assertEqual(validate_stream(events), [])
 
 
+class BrokenTraceTest(TraceServerCase):
+    def test_an_approval_card_still_comes_and_goes(self):
+        self.server.trace.emit = Mock(side_effect=OSError("disk full"))
+        broker, before = self.server.broker, self.server.feed.stream_state()["latest_seq"]
+        request = broker.open("claude", "A", "Bash")
+        self.assertEqual(broker.decide(request.request_id, request.generation, "allow"), (True, None))
+        self.assertEqual([item["data"]["action"] for item in self.server.feed.items
+                          if item["seq"] > before and item.get("event") == "approval"], ["opened", "decided"])
+
+
 class ProactiveGlanceTest(test_character_agent_integration.IntegrationFixture):
     """A proactive line looks at the focus window first, eyes, head and body, and turns back to the user at its first
     word; its glance is in its trace."""
@@ -175,9 +187,15 @@ class ProactiveGlanceTest(test_character_agent_integration.IntegrationFixture):
         spatial.director.level = "idle"
 
     def look_at(self, window_id):
-        """The focus window is window_id."""
-        self.server.capture = build_capture(self.server.feed, None, self.tmp.name, False)
-        self.server.capture.focus = lambda: {"window_id": window_id}
+        """The user is just back in front of window_id: one beat has come."""
+        attention = self.server.attention = AttentionStore(Path(self.tmp.name) / "attention.sqlite", Blacklist(
+            deny_blacklist(Path(self.tmp.name) / "blacklist.json")))
+        self.addCleanup(attention.close)
+        self.server.capture = build_capture(self.server.feed, attention, self.tmp.name, False)
+        attention.ingest({"ts": time.time(), "front": {"app": "Code", "bundle_id": "com.microsoft.VSCode", "pid": 11,
+                                                       "window_id": window_id, "title": "server.py"},
+                          "mouse": None, "idle_s": 0.0, "locked": False, "asleep": False, "focus_role": None,
+                          "secure_input": False})
 
     def proactive(self):
         """Its line's glance events, and the behaviors and cancels it sent, once it ended."""

@@ -62,7 +62,7 @@ def start(server, store_db):
                 server.thoughts.interpreted(body)
                 server.proactive.interpreted(body)
         server.character_agent.observations.listeners.append(interpreted)
-        server.proactive.judge.on_decision = server._decision
+        server.proactive.judge.on_decision = server._proactive_judged
 
     if light:
         server.signals = Signals(server.gate, server.thoughts, server.registry, sessions=server.sessions,

@@ -5,8 +5,9 @@ from components.store import Store as ComponentStore
 from daemon.remote_services import ensurer
 from infra import paths, plugins
 from infra.platform import MODEL_MEMORY
+from infra.service_http import ServiceError
 from infra.urls import is_loopback
-from motion.provider import HttpMotionProvider, ServiceError
+from motion.provider import HttpMotionProvider
 from voice.providers.breeze_cpp_proc import list_devices
 from voice.voice_provider import VramHandoff
 

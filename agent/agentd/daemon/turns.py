@@ -310,8 +310,10 @@ class TurnsMixin:
     def _glance(self, trace):
         spatial, span = self.spatial, new_span_id()
         # capture is None without screen awareness and screen reading
-        window_id = ((self.capture.focus() if self.capture is not None else None) or {}).get("window_id")
-        scene, places = spatial.window_scene.last, spatial.body_state.places
+        scene, places, window_id = spatial.window_scene.last, spatial.body_state.places, None
+        if self.capture is not None:
+            window_id = self.attention.front_window_id() if self.attention is not None \
+                else scene["front"]["window_id"] if scene and scene["front"] else None
         window = next((w for w in scene["windows"] if w["window_id"] == window_id), None) if scene else None
         reason = "no_window" if window_id is None else "not_in_scene" if window is None \
             else "no_body_state" if places is None else None
