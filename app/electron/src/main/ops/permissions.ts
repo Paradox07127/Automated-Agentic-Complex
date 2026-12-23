@@ -7,7 +7,7 @@ import type { OpAnswer } from '../../common/op-types.ts';
 import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import { DRAG_GRANTS, type DragGrantKind, PERMISSION_KINDS, type PermissionKind, type ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 import { finite } from '../interactive-overlay.ts';
-import { grantPrompts } from '../platform/index.ts';
+import { traits } from '../platform/index.ts';
 import type { PageOps, OpsContext } from './context.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
@@ -59,7 +59,7 @@ const pluginGrants = (id: string): readonly string[] => (PLUGINS.find((p) => p.i
  *  so without this the system never shows its prompt nor lists the app. */
 export async function askForPluginGrants(ctx: Pick<OpsContext, 'helper' | 'platform' | 'log'>, plugins: readonly string[]): Promise<void> {
   const kinds = new Set(plugins.flatMap(pluginGrants));
-  if (!grantPrompts(ctx.platform) || kinds.size === 0) return;
+  if (!traits(ctx.platform).grantPrompts || kinds.size === 0) return;
   const status = await helperStatus(ctx, [...kinds]);
   if (status) for (const kind of kinds) if (status[kind] !== 'granted') await helperRequest(ctx, kind);
 }
@@ -81,7 +81,7 @@ const PANES: Record<ShellPlatform, Record<string, string>> = {
 export async function openSettings(ctx: OpsContext, pane: string, ask = true): Promise<void> {
   const platform = ctx.platform, url = PANES[platform][pane];
   // These two panes list the app only after it asked once.
-  if (ask && grantPrompts(platform) && (pane === 'screenRecording' || pane === 'accessibility')) await helperRequest(ctx, pane);
+  if (ask && traits(platform).grantPrompts && (pane === 'screenRecording' || pane === 'accessibility')) await helperRequest(ctx, pane);
   try {
     if (url === undefined) throw new Error(`no page for ${pane}`);
     await ctx.shell.openExternal(url);
@@ -92,7 +92,7 @@ export async function openSettings(ctx: OpsContext, pane: string, ask = true): P
 }
 
 export function permissionsOps(ctx: OpsContext): PageOps {
-  const prompts = grantPrompts(ctx.platform);
+  const prompts = traits(ctx.platform).grantPrompts;
   // Windows has a grant for the microphone and the toast setting only, so the page lists no other.
   const kinds = prompts ? PERMISSION_KINDS : ['microphone', 'notifications'];
   return {

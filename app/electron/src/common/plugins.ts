@@ -23,6 +23,11 @@ export const isPluginId = (id: string): id is PluginId => Object.hasOwn(DEFAULT_
  */
 export type Subsystem = typeof PLUGINS[number]['shell']['subsystems'][number];
 
+/** The plug-ins in use while a restart waits: of those agentd runs with, not one switched off in config.json's `plugins` (`saved`);
+ *  舞蹈, which starts nothing, as saved. */
+export const pluginsInUse = (running: Plugins, saved: Record<string, unknown> | null): Plugins =>
+  Object.fromEntries(PLUGIN_IDS.map((id) => [id, (saved?.[id] ?? DEFAULT_PLUGINS[id]) === true && (running[id] || id === 'dance')])) as Record<PluginId, boolean>;
+
 /** Whether a plug-in that is on runs: one part of each of its `requires` runs too (agentd infra/plugins.py `resolve`). */
 const runs = (id: PluginId, plugins: Plugins): boolean =>
   plugins[id] && PLUGINS.find((p) => p.id === id)!.requires.every((item) => item.split('|').some((part) => runs(part as PluginId, plugins)));

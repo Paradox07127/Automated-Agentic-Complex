@@ -30,7 +30,7 @@ import { hookCommand } from '../common/onboarding.ts';
 import { configStore } from './config-store.ts';
 import { PageSession } from '../common/page.ts';
 import { windowPage } from './page-session.ts';
-import { DEFAULT_PLUGINS, PLUGIN_IDS, shellPlan, type Subsystem } from '../common/plugins.ts';
+import { PLUGIN_IDS, pluginsInUse, shellPlan, type Subsystem } from '../common/plugins.ts';
 import { allowsOCR, contextPolicy } from '../common/screen-context.ts';
 import { DEV_WEB_FLAG, devWebServer } from '../common/dev-web.ts';
 import { type LookWindow, PushToTalk, replyLocale, voiceFrontWindow } from '../common/push-to-talk.ts';
@@ -111,10 +111,9 @@ import {
 import { AvatarPlacer } from './placement/controller.ts';
 import { lastCharacter, nextTraceEpoch, savedDevMode, savedDisplayKeys, saveUpdateTold, updateTold } from './placement/store.ts';
 import {
-  c3Dip, c3Space, c3Transport, captureBounds, grantPrompts, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, protectOverlays, pythonFlags, raiseOverlays, type Overlay,
-  chromiumSwitches, fileFilter, filesOrFolderProperties, forgetLoginItem, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
-  pageWindowOptions, picturesFolder, preparingWindowOptions, helperSharesDisplays, rendererExcludesCapture, setNotificationId, setTrayTitle, shellPlatform, singletonLockHeld, takesVoice, themedTrayIcon, trayImage,
-  watchForeground,
+  c3Dip, c3Space, captureBounds, fileFilter, filesOrFolderProperties, forgetLoginItem, helperExecutable, insertPageChrome, makeOverlay, openAtLogin, type Overlay,
+  overlayOptions, picturesFolder, playAlert, previewAddon, protectOverlays, pythonFlags, raiseOverlays, setNotificationId, shellPlatform, singletonLockHeld, takesVoice,
+  traits, watchForeground,
 } from './platform/index.ts';
 import { browserHostPlaces } from './platform/browser.ts';
 import { displayCache, DisplayKeys, placementScale } from './platform/screens.ts';
@@ -142,8 +141,8 @@ import { portableWindowsCopy, registerNotifications } from './platform/windows-n
 import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
 import { currentCharacterOf, handleNudge, handleSettingsChanged, pagesRoot } from './wiring.ts';
 import { uiLanguage, type UiLanguage } from '../../../../protocol/i18n/language.mts';
-import { errorText } from '../../../../protocol/ui-bridge/values.mts';
-import { SERVICE_IDS, type ServiceId, UPDATE_MESSAGE } from '../../../../protocol/ui-bridge/shell.mts';
+import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
+import { type RestartWait, SERVICE_IDS, type ServiceId, UPDATE_MESSAGE } from '../../../../protocol/ui-bridge/shell.mts';
 
 // Before any other startup code: a Velopack hook run (--veloapp-*) must exit without taking the lock, a window or a child.
 // Auto-apply is disabled here so a second launch never spawns Update.exe/UpdateMac over a running instance; it runs below
@@ -221,7 +220,7 @@ const log = (line: string): void => appendLog(supportDir, 'web-main', line);
 const CAPTURE_DIR = join(picturesFolder(app), 'Agentic Complex');
 // Chromium's profile stays with the support dir, so a `--config` run touches nothing of the installed app.
 app.setPath('userData', join(supportDir, 'electron'));
-for (const name of chromiumSwitches()) app.commandLine.appendSwitch(name);
+for (const name of traits().chromiumSwitches) app.commandLine.appendSwitch(name);
 let started = () => {};
 const shellStarted = new Promise<void>((resolve) => { started = resolve; });
 // One instance per support dir, taken before the packaged launch writes anything; a later launch shows the main window.
@@ -248,7 +247,7 @@ function preparingWindow(): PreparingView {
   return {
     open() {
       win = new BrowserWindow({ width: 360, height: 96, frame: false, resizable: false, minimizable: false, maximizable: false,
-        fullscreenable: false, title: 'Agentic Complex', ...preparingWindowOptions(), webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
+        fullscreenable: false, title: 'Agentic Complex', ...traits().preparingWindow, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
       const html = `<!doctype html><meta charset="utf-8"><title>Agentic Complex</title>
 <body style="font: 15px system-ui; margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center; color: #222; background: #fff">
 <p>${i18n.t('appMain:preparing.line')}</p></body>`;
@@ -322,9 +321,10 @@ let helperState: ChildState = { kind: 'stopped' };
 let rendererState: ChildState = { kind: 'stopped' };
 let launched = childCharacter(config);
 
-const transport = c3Transport();
+const transport = traits().c3Transport;
 const runtimePath = join(config.agentdStateDir, 'ui-runtime.json');
 const agentdClient = new AgentdClient(runtimePath);
+const runningClient = new AgentdClient(runtimePath, 5);
 const forwarding = agentdForwarding({
   epoch: Date.now(), post: agentdPost(agentdClient), log: hostlinkLog, agentdRunning: () => agentdState.kind === 'running',
 });
@@ -395,7 +395,7 @@ const hostLink = new HostLink({
   onMoving: (on) => desktop?.setMoving(on),
   onDrop: (d) => drops.drop(d),
   onDragRelease: (at, excludedPids) => {
-    if (readsUser) void dragRelease({ helper, settings: readObject, helperY: helperYFor(),
+    if (readsUser) void dragRelease({ helper, settings: readObject, helperY: traits().helperY,
       mainHeight: () => screen.getPrimaryDisplay().bounds.height, desktop: () => desktop }, at, excludedPids);
   },
   onPoseState: (s) => camera.poses.state(s), onCameraGesture: (g) => camera.camera.gesture(g),
@@ -513,23 +513,35 @@ const supervisor = new AgentdSupervisor({
     }
     desktop?.agentd(state.kind === 'running');
     if (state.kind !== 'running') annotations.clear();
-    syncTalk(switcher.busy === true);
-    syncAttentionDemand();
-    context?.agentd(state.kind === 'running' && plan().has('context'));
-    live?.agentd(state.kind === 'running');
     control?.agentd(state.kind === 'running');
-    if (state.kind !== 'running' || !supervisor.plugins.motion_capture) endLiveFollows();
-    recorders?.agentd(state.kind === 'running');
+    syncPlugins();
   },
 });
-const agentdRestart = coalescedRestart((full) => { void supervisor.restart(); restartServices('backend', full ? undefined : 'changed'); },
-  (restarting) => runtime.set({ restarting }));
+/** What works for a plug-in, started or stopped by whether agentd runs and the plug-in is on. */
+function syncPlugins(): void {
+  const running = agentdState.kind === 'running';
+  syncTalk(switcher.busy === true);
+  syncAttentionDemand();
+  context?.agentd(running && plan().has('context'));
+  live?.agentd(running);
+  if (!running || !pluginsNow().motion_capture) endLiveFollows();
+  recorders?.agentd(running);
+}
+const agentdRestart = coalescedRestart((full) => {
+  void supervisor.restart().then((began) => { if (!began) agentdRestart.over('failed'); });
+  restartServices('backend', full ? undefined : 'changed');
+}, async () => {
+  if (agentdState.kind !== 'running') return [];
+  // An agentd that does not answer in time has nothing to lose.
+  const found = await runningClient.json('GET', '/running').then((r) => (r.body?.running ?? []) as RestartWait[], () => []);
+  return found.filter((what) => what !== 'live' || pluginsNow().screen_live);
+}, (restarting, restartWaits) => runtime.set({ restarting, restartWaits }));
 const installs = startInstalls({
   agentd: agentdClient, used: () => composition?.inUse ?? null, saved: () => settingValues(readObject()), wait: sleep,
   changed: (list) => runtime.set({ installs: list }), restart: (id) => agentdRestart.restartSoon([id]),
 });
-/** shellPlan of the plug-ins agentd runs with: a 重启后台 after a plug-in changed applies it to what starts with agentd. */
-const plan = (): ReadonlySet<Subsystem> => shellPlan(supervisor.plugins ?? DEFAULT_PLUGINS);
+const pluginsNow = () => pluginsInUse(supervisor.plugins, asObject(peekObject().plugins));
+const plan = (): ReadonlySet<Subsystem> => shellPlan(pluginsNow());
 /** The platform addon: on macOS the preview's Mach rendezvous with the renderer and the desktop panels' `setPreventsActivation`,
  *  on Windows the preview's named pipe and the foreground our windows give back. */
 const nativeAddon = previewAddon(join(import.meta.dirname, 'native/preview.node'));
@@ -598,8 +610,14 @@ async function recoverRole(id: string, repaired = false, owner?: CharacterHold):
 const mmdSync = config.characterCatalog ? shellMmdSync({
   catalog: config.characterCatalog,
   runTool: (script, args, progress, signal) => runAgentdTool(config.python, PYTHON_FLAGS, config.agentdDir, script, args, progress, signal),
-  reload: () => reloadAvatar({ switcher, supervisor: { restartAvatar: restartAfterPackageChange },
-    log: companionLog }, hostLink),
+  // The restart takes her off the screen for a moment.
+  reload: async (signal) => {
+    while (hostLink.hello && !hostLink.hidden && (performance.now() - shownAt < 10_000 || hostLink.speaking || play.id !== null || desktop?.holdsWalks)) {
+      await sleep(500);
+      if (signal.aborted) return;
+    }
+    await reloadAvatar({ switcher, supervisor: { restartAvatar: restartAfterPackageChange }, log: companionLog }, hostLink);
+  },
   current: () => switcher.current,
   log: (line) => companionLog(`AVATAR ${line}`),
 }) : null;
@@ -671,13 +689,18 @@ async function seedTts(run: ChildState): Promise<void> {
 }
 store.subscribe((e) => { if (e.event === 'components_changed') installs.ended(e.data); });
 store.subscribe((e) => turnMarks.feed(e));
-store.subscribe((e) => void handleNudge(e, hostLink, helper, { helperY: helperYFor(), mainHeight: () => screen.getPrimaryDisplay().bounds.height },
+store.subscribe((e) => void handleNudge(e, hostLink, helper, { helperY: traits().helperY, mainHeight: () => screen.getPrimaryDisplay().bounds.height },
   companionLog));
 store.subscribe(annotations.receive);
 store.subscribe((e) => handleSettingsChanged(e, settingsKeysChanged));
 function settingsKeysChanged(keys: string[]): void {
   settingsChanges.changed(keys);
   if (keys.includes('reply_language') || keys.includes('ui_language')) pushToTalk?.refreshLocale();
+  if (keys.some((key) => key.startsWith('plugins.'))) {
+    if (collaborating && !pluginsNow().screen_live) void collaborate('stop');
+    syncPlugins();
+    if (hotkeysReading !== null) syncHotkeys();
+  }
   if (keys.includes('plugins.dance') && !danceOn({ config: { path: configPath } })) mmdSync?.sync.cancel();
 }
 const sharedBlacklist = readsUser || process.argv.includes('--control')
@@ -749,7 +772,7 @@ const pushToTalk = !noPushToTalk ? new PushToTalk(savedVoiceHotkey(), {
   },
   locale: () => replyLocale(agentdClient.json.bind(agentdClient), i18n.language as UiLanguage),
   micDevice: () => settingsNow().mic_device as string,
-  frontWindow: (): Promise<LookWindow | null> => voiceFrontWindow((supervisor.plugins ?? DEFAULT_PLUGINS).screen_reading,
+  frontWindow: (): Promise<LookWindow | null> => voiceFrontWindow(pluginsNow().screen_reading,
     attention?.reading ?? false, attention?.lastSample ?? null, ownPids(),
     async () => attention?.frontNow() ?? null),
   now: Date.now,
@@ -789,7 +812,7 @@ const attention = workspaceWatch && axWatch && sharedBlacklist ? shellAttention(
     live?.sampled(s);
   },
   onIntake: (on) => { recorders?.intake(on); context?.intake(on); },
-  helperY: helperYFor(),
+  helperY: traits().helperY,
   ownCaptureRecent: (): boolean => (context?.ownCaptureRecent() ?? false) || (live?.ownCaptureRecent() ?? false) || mocap.captureRecent(),
 }) : null;
 function attentionMediaNeeded(): boolean {
@@ -866,7 +889,7 @@ function collaborationAreas(): KeepClearRect[] {
 }
 const collaborate = collaborationEntry({
   client: agentdClient,
-  enabled: () => !!live && supervisor.plugins.screen_live === true,
+  enabled: () => !!live && pluginsNow().screen_live,
   paused: () => !attention?.reading || hostLink.hidden,
   focus: () => collaboration.focus(),
   permissions: () => helper.request('permissions.status', { kinds: ['screenRecording', 'accessibility'] }),
@@ -885,12 +908,12 @@ const collaborate = collaborationEntry({
   },
 });
 const media = new ScreenReader(PRELOAD);
-const helperDisplays = helperSharesDisplays() ? new HelperDisplays({
+const helperDisplays = traits().helperSharesDisplays ? new HelperDisplays({
   page: media, helper,
   screens: () => screen.getAllDisplays().map(d => ({ id: d.id, bounds: captureBounds(screen, d.bounds) })),
   log: companionLog,
 }) : null;
-const avatarExcluded = () => rendererExcludesCapture() && readObject().hide_on_screen_capture !== false;
+const avatarExcluded = () => traits().rendererExcludesCapture && readObject().hide_on_screen_capture !== false;
 protectOverlays(avatarExcluded);
 const frames: FrameHub | null = sharedBlacklist && new FrameHub({
   reader: helperDisplays ?? media, displays: helperDisplays ? () => helperDisplays.displays() : displays, screens: displays, cursorScreen, helper,
@@ -902,7 +925,7 @@ const frames: FrameHub | null = sharedBlacklist && new FrameHub({
     if (!pid || !windowId) return null;
     const box = avatarFigure();
     if (!box) return null;
-    return { pid, windowId, bounds: { x: box.x, y: helperYFor()(box.y, box.h, screen.getPrimaryDisplay().bounds.height), width: box.w, height: box.h } };
+    return { pid, windowId, bounds: { x: box.x, y: traits().helperY(box.y, box.h, screen.getPrimaryDisplay().bounds.height), width: box.w, height: box.h } };
   },
   uncaptured: ids => helperDisplays ? helperDisplays.uncaptured(ids) : avatarExcluded() ? ids.filter(id => id === hostLink.avatarWindowNumber) : [],
   avatarExcluded,
@@ -910,7 +933,7 @@ const frames: FrameHub | null = sharedBlacklist && new FrameHub({
   paused: () => !attention?.reading || hostLink.hidden, front: () => attention?.lastSample ?? null,
   panelFocused: () => collaboration.holdingFocus(),
 });
-const mocap = new MocapLive({ frames, link: hostLink, enabled: () => supervisor.plugins.motion_capture === true, changed: syncAttentionDemand });
+const mocap = new MocapLive({ frames, link: hostLink, enabled: () => pluginsNow().motion_capture, changed: syncAttentionDemand });
 const live = sharedBlacklist && attention ? new LiveStream({
   helper, agentd: agentdClient, frames: frames ?? undefined,
   pixels: picture => {
@@ -935,7 +958,7 @@ const live = sharedBlacklist && attention ? new LiveStream({
   notice: (code, request) => collaboration.notice(code, request),
   panelFocused: () => collaboration.holdingFocus(),
   feed: (onEvent, onReload) => store.subscribe(onEvent, onReload),
-  enabled: () => supervisor.plugins.screen_live ?? false,
+  enabled: () => pluginsNow().screen_live,
   blacklist: () => sharedBlacklist.rules(),
   ownPids,
   paused: () => !attention.reading || hostLink.hidden,
@@ -1063,7 +1086,7 @@ const applyLanguageNow = () => {
 function makeMainWindow(route: string): BrowserWindow {
   const win = new BrowserWindow({
     ...mainWindowSize(screen.getPrimaryDisplay().workAreaSize), ...(mainPlace && keptBounds(mainPlace.bounds, screen.getAllDisplays().map((d) => d.workArea))), show: false, title: 'Agentic Complex',
-    ...pageWindowOptions(),
+    ...traits().pageWindow,
     ...mainWindowGround(shellPlatform(), appearanceNow().glass),
     webPreferences: { ...pagePreferences(), backgroundThrottling: true },
   });
@@ -1116,7 +1139,7 @@ const mainOpener = mainWindowOpener({ current: () => mainWindow, make: makeMainW
 const trayImages = new Map<string, NativeImage>();
 /** The picture `file` of menus/icon.ts, white on a dark Windows task bar. */
 function trayIcon(file: string): NativeImage {
-  const white = themedTrayIcon() && nativeTheme.shouldUseDarkColorsForSystemIntegratedUI, key = `${white} ${file}`;
+  const white = traits().themedTrayIcon && nativeTheme.shouldUseDarkColorsForSystemIntegratedUI, key = `${white} ${file}`;
   let image = trayImages.get(key);
   if (!image) {
     image = nativeImage.createFromBuffer(readFileSync(join(import.meta.dirname, '../tray', file)), { scaleFactor: 2 });
@@ -1124,7 +1147,8 @@ function trayIcon(file: string): NativeImage {
       const { width, height } = image.getSize(), pixels = image.toBitmap({ scaleFactor: 2 });
       image = nativeImage.createFromBitmap(pixels.map((_, i) => pixels[i | 3]!) as Buffer, { width: width * 2, height: height * 2, scaleFactor: 2 });
     }
-    trayImages.set(key, image = trayImage(image));
+    if (!traits().themedTrayIcon) image.setTemplateImage(true);
+    trayImages.set(key, image);
   }
   return image;
 }
@@ -1169,7 +1193,7 @@ function opsContext(surface: Surface): OpsContext {
       restart: (id) => services.get(id)!.again(),
       saved: (id) => {
         restartServices('services save', id);
-        void supervisor.restart();
+        agentdRestart.restartSoon([`svc_${id}`], surface === 'onboarding');
       },
     },
     avatar: hostLink, setAvatarHidden,
@@ -1224,7 +1248,7 @@ function opsContext(surface: Surface): OpsContext {
         return true;
       },
     },
-    app: { version: app.getVersion(), os: `${osName()} ${process.getSystemVersion()}`, buildGit: typeof AAC_BUILD_GIT === 'string' ? AAC_BUILD_GIT : '',
+    app: { version: app.getVersion(), os: `${traits().osName} ${process.getSystemVersion()}`, buildGit: typeof AAC_BUILD_GIT === 'string' ? AAC_BUILD_GIT : '',
       build: bundleBuild(CONTENTS, companionLog, shellPlatform()), updateChannel: PACKED_UPDATE_CHANNEL },
     loginItem: {
       enabled: () => openAtLogin(app, configError === null && supportDir === DEFAULT_SUPPORT_DIR, windowsLauncher, explicitConfig),
@@ -1333,7 +1357,7 @@ function desktopState(): Record<string, unknown> {
     characters: config.characters.map((c) => ({ id: c.id, name: c.name })), hotkeys: desktopHotkeys(s, shellPlatform()),
     pips: { voice: pushToTalk?.voice ?? 'off' },
     ...(live && { live: { ...live.status(), voice: collaboration.voiceSelected() === true } }),
-    plugins: PLUGIN_IDS.filter((id) => (supervisor.plugins ?? DEFAULT_PLUGINS)[id]),
+    plugins: ((on) => PLUGIN_IDS.filter((id) => on[id]))(pluginsNow()),
     playing: play.id, poses: desktopPoses(camera.poses), playback: reports.playback(),
     capture: hostLink.capabilities.includes('capture') === true,
   };
@@ -1504,7 +1528,7 @@ function startDesktop(): void {
     sample: () => placer?.anchorSample() ?? { now: performance.now() / 1000, body: null, bodyAt: null, visual: null, placement: null, dragging: false },
     avatarHidden: () => hostLink.hidden,
     frontFullscreen: () => attention?.frontFullscreen ?? false,
-    remindersRoute: () => remindersRoute(supervisor.plugins ?? DEFAULT_PLUGINS),
+    remindersRoute: () => remindersRoute(pluginsNow()),
     covers: () => (hostLink.coveredBy ?? []).map((b) => space.rectFromC3(b)),
     reserved: () => collaborationAreas().map(area => area.frame),
     bust: () => {
@@ -1592,7 +1616,7 @@ ipcMain.handle(BRIDGE_INVOKE, (e, message: unknown): Reply | Promise<Reply> => {
 /** The Mac's app menu. Windows gets none, not
  *  Electron's default menu bar: its page keys are the main window's `pageShortcut`. */
 function setAppMenu(): void {
-  if (!menuBarKeys()) return Menu.setApplicationMenu(null);
+  if (!traits().menuBarKeys) return Menu.setApplicationMenu(null);
   Menu.setApplicationMenu(Menu.buildFromTemplate(appMenu({ openMain: openMainAt, quit: () => app.quit(), checkUpdates })));
 }
 
@@ -1676,7 +1700,7 @@ void app.whenReady().then(async () => {
   if (!explicitConfig && portableWindowsCopy(process.execPath, shellPlatform())) {
     await registerNotifications({ id: IDS.appId, name: app.getName(), icon: join(RESOURCES, 'AppIcon.png'), registry: regExe(), log });
   }
-  hideFromDock(app);
+  if (shellPlatform() === 'mac') app.setActivationPolicy('accessory');
   // SIGTERM and SIGINT quit as the tray's 退出 does (`will-quit` stops the renderer, agentd and the helper), on every signal.
   // Electron installs its handlers once the app is ready; they quit once and then restore the default action, so a second
   // signal while the children stop would kill the main process and leave them running.
@@ -1751,7 +1775,7 @@ void app.whenReady().then(async () => {
     return serve ? serve(request.url) : new Response(null, { status: 404 });
   });
   startDesktop();
-  if (configError === null && serve && grantPrompts()) overlays.startGrant(helper, log);
+  if (configError === null && serve && traits().grantPrompts) overlays.startGrant(helper, log);
   syncHotkeys();
   mainCtx = opsContext('main');
   ops = new Map([...registry(mainCtx), ['desktop.onState', watchDesktopState], ...dictationOps,
@@ -1775,10 +1799,10 @@ void app.whenReady().then(async () => {
   store.subscribe(table.feed);
   store.onReload(() => void table.reload());
   store.subscribe((e) => inbox.receive(e));
-  tray = new Tray(trayIcon(iconFile('normal', 0, themedTrayIcon())));
+  tray = new Tray(trayIcon(iconFile('normal', 0, traits().themedTrayIcon)));
   tray.setToolTip(statusTitle(supportDir, DEFAULT_SUPPORT_DIR));
   // Windows has no title beside the icon; the tooltip (statusTitle) says 测试 there.
-  setTrayTitle(tray, () => (configError === null && supportDir !== DEFAULT_SUPPORT_DIR ? i18n.t('appCommon:test') : ''));
+  if (shellPlatform() === 'mac' && configError === null && supportDir !== DEFAULT_SUPPORT_DIR) tray.setTitle(i18n.t('appCommon:test'));
   // No context menu on Windows either: with one set Electron shows it itself on a right click.
   const click = (right: boolean, bounds: Rectangle) => {
     trayClick(right, bounds, {
@@ -1790,7 +1814,7 @@ void app.whenReady().then(async () => {
   };
   tray.on('click', (_e, bounds) => click(false, bounds));
   tray.on('right-click', (_e, bounds) => click(true, bounds));
-  if (themedTrayIcon()) nativeTheme.on('updated', () => menus.refreshIcon());
+  if (traits().themedTrayIcon) nativeTheme.on('updated', () => menus.refreshIcon());
   menus.refreshIcon();
   // The theme before any window opens; the main window's glass again when the system's reduce transparency changes.
   applyAppearanceNow();
@@ -1803,7 +1827,8 @@ void app.whenReady().then(async () => {
     reports.dockChanged();
   };
   nativeTheme.on('updated', reducedMotionChanged);
-  onAccessibilityDisplayChange(systemPreferences, reducedMotionChanged);
+  // nativeTheme does not report it on macOS.
+  if (shellPlatform() === 'mac') systemPreferences.subscribeWorkspaceNotification('NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification', reducedMotionChanged);
   // The main window only for a config error or an empty roster; a first run gets the guide.
   const start = startupWindow({ configError: configError !== null, characters: blockedStartup === null ? config.characters.length : 0,
     onboardingDone: configError === null && !guide.firstRun() });

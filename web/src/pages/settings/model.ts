@@ -231,6 +231,7 @@ export function useSettingsModel(src: Sources) {
   return {
     vals,
     restarting: rt?.restarting ?? [],
+    restartWaits: rt?.restart_waits ?? [],
     ok,
     confirm,
     toast,

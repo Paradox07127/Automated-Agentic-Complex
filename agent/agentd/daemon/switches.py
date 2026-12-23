@@ -6,7 +6,7 @@ import threading
 from character.interactions import preset
 from infra import plugins
 from infra.store import checkpoint
-from observation.privacy import GONE_ROWID, forget_rescoped, read_consent, saved_settings, stored_grants
+from observation.privacy import GONE_ROWID, forget_rescoped, read_consent, saved_plugins, saved_settings, stored_grants
 from infra.localtime import wall
 from traces.trace_store import TURN_TRACE, new_trace_id
 
@@ -151,6 +151,7 @@ class SwitchesMixin:
     def apply_saved_settings(self, ui_language):
         saved = saved_settings(self.privacy_config, SAVED_LIVE)
         self.apply_live_settings({**saved, "ui_language": ui_language})
+        plugins.follow_live(saved_plugins(self.privacy_config))
 
     def apply_live_settings(self, settings):
         interaction = preset(settings["interaction_preset"])

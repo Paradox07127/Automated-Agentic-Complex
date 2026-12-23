@@ -8,7 +8,7 @@ import { fitArea, reloadOnceGone } from '../main-window.ts';
 import { windowPage } from '../page-session.ts';
 import { configStore } from '../config-store.ts';
 import { type OpsContext, registry } from '../ops/index.ts';
-import { insertPageChrome, pageWindowOptions, shellPlatform } from '../platform/index.ts';
+import { insertPageChrome, shellPlatform, traits } from '../platform/index.ts';
 import { guardWebContents, type WebGuardPorts } from '../web-guard.ts';
 import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 
@@ -23,7 +23,7 @@ function windowOptions(area: { width: number; height: number }, platform: ShellP
       minWidth, minHeight }, { width: area.width - FRAME, height: area.height - FRAME }),
     useContentSize: true, title: i18n.t('appMain:onboarding.title'), resizable: true, maximizable: false, fullscreenable: false,
     minimizable: true, closable: true, show: false,
-    ...pageWindowOptions(platform),
+    ...traits(platform).pageWindow,
   };
 }
 

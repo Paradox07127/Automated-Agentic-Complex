@@ -11,7 +11,7 @@ import { ActivityRecorder } from '../activity/recorder.ts';
 import type { AxWatchMux } from './ax-watch.ts';
 import { GiveWay } from '../give-way/loop.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
-import { helperYFor, rendererExcludesCapture } from '../platform/index.ts';
+import { traits } from '../platform/index.ts';
 import { AvatarBody } from '../renderer/body.ts';
 import type { HostLink, SurfaceTrackEvent } from '../renderer/link.ts';
 import { type SurfaceLink, type SurfacePorts, SurfaceSource } from '../surfaces/source.ts';
@@ -65,7 +65,7 @@ interface ShellWatchers {
 }
 
 export function shellWatchers(o: WatcherOptions): ShellWatchers {
-  const y = helperYFor();
+  const y = traits().helperY;
   const seconds = () => performance.now() / 1000;
   const link = o.link;
   // The renderer link connection's: new at each hello.
@@ -101,7 +101,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     helper: o.helper, workspace: o.workspace, ownPids: o.ownPids, reflex: () => o.attention()?.reflex ?? null,
     keepClear: (next) => { rects = next; },
     // A fullscreen app is given way to, not hidden from.
-    hideOnScreenCapture: () => !rendererExcludesCapture() && o.saved()?.hide_on_screen_capture !== false,
+    hideOnScreenCapture: () => !traits().rendererExcludesCapture && o.saved()?.hide_on_screen_capture !== false,
     avatarHidden: o.avatarHidden, systemPaused: () => o.attention()?.systemPaused ?? false,
     setHidden: (hidden, reason) => {
       o.setHidden(hidden, reason);

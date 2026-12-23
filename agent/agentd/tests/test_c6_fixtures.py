@@ -386,6 +386,7 @@ class C6SchemaTest(unittest.TestCase):
             "timestamp": datetime.datetime.fromtimestamp(nine).astimezone().isoformat(), "event_name": "gate.result",
             "severity_text": "INFO", "attributes": {"session.id": "s1", "outcome": "pass"}}) + "\n", encoding="utf-8")
         server.ledger_root = state / "ledger"
+        server.component_store = ComponentStore(state / "components")
         server.sessions = SessionManager(server.broker, lambda *a, **k: None, state, "http://127.0.0.1:48810",
                                          HOOK, 60, store=self.db)
         own = OwnSession("codex", "/Users/demo/work/orbit", "整理周报")

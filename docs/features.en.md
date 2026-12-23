@@ -22,7 +22,7 @@ The app has 15 features, each with its own switch on the Features page, except E
 | [Motion Generation](manual/character/motion-generation.md) | Write one sentence and get a new motion for her | A motion generation service you host, usually on a computer with a dedicated GPU | Off |
 | [Video Motion Capture](manual/character/motion-capture.md) | Play a video and she moves along with the person in it on your desktop, or take the motion from a video file and preview it | The motion capture component, installed with one click in Settings (Windows needs an NVIDIA GPU), or a motion capture service you deploy yourself; Screen Recording permission to follow live | Off |
 
-After you change a switch, the background service restarts by itself about 2 seconds later and applies it.
+After you change a switch, the background service restarts by itself and applies it. While a download, a task or a coding session runs, or she is replying, it waits for that to finish: the bottom of the page says what it waits for, and “Restart Now” does not wait. The “Dance” switch needs no restart and takes effect at once.
 
 ## Always there
 

@@ -11,7 +11,8 @@ import { AgentdSupervisor, type SupervisorOptions } from '../src/main/agentd/sup
 import { loadConfig } from '../src/main/config.ts';
 import { flushLogs, logPath } from '../src/main/log.ts';
 import { opsContext } from './ops-context.ts';
-import { sleep, until } from './wait.ts';
+import { settle, sleep, until } from './wait.ts';
+import type { RestartWait } from '../../../protocol/ui-bridge/shell.mts';
 import { coalescedRestart, supervisorOps } from '../src/main/ops/supervisor.ts';
 
 /** Appends its arguments to `launches`, answers /health with `health` on `--port`, and exits when its stdin ends (Windows' stop). */
@@ -80,7 +81,7 @@ test('restarting agentd passes config.json as saved since launch; an unreadable 
     assert.match(launches()[1]!, / --gsv-variant v5dev /);
     const { pid } = supervisor;
     write('{');
-    await supervisor.restart();
+    assert.equal(await supervisor.restart(), false, 'the marks of the restart end');
     await sleep(300);
     assert.deepEqual([supervisor.state.kind, supervisor.pid, launches().length], ['running', pid, 2]);
   });
@@ -260,11 +261,11 @@ test('a page that asks for a restart hears once the new agentd runs, and hears o
   });
 });
 
-test('switches turned one after another restart the backend once, 0.3 s after the last, and the pages name them until it runs', (t) => {
+test('switches turned one after another restart the backend once, 0.3 s after the last, and the pages name them until it runs', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const runs: boolean[] = [];
   let shown: string[] = [];
-  const { restartSoon, over } = coalescedRestart((full) => runs.push(full), (what) => { shown = what; });
+  const { restartSoon, over } = coalescedRestart((full) => runs.push(full), async () => [], (what) => { shown = what; });
   for (const id of ['plugins.voice', 'kernel', 'kernel']) {
     restartSoon([id]);
     t.mock.timers.tick(250);
@@ -273,10 +274,34 @@ test('switches turned one after another restart the backend once, 0.3 s after th
   over('running');
   assert.deepEqual([runs, shown], [[], ['plugins.voice', 'kernel']]);
   t.mock.timers.tick(50);
+  await settle();
   over('starting');
   assert.deepEqual([runs, shown], [[false], ['plugins.voice', 'kernel']]);
   over('portInUse');
   assert.deepEqual([runs, shown], [[false], []]);
+});
+
+test('a restart for a saved switch waits for a task, says so, and comes once it ended or at once when asked for', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let found: RestartWait[] = ['task'], runs = 0, shown: unknown[] = [];
+  const { restart, restartSoon, over } = coalescedRestart(() => { runs += 1; }, async () => found, (...now) => { shown = now; });
+  const pass = async (ms: number) => { t.mock.timers.tick(ms); await settle(); };
+  restartSoon(['plugins.voice']);
+  await pass(300);
+  await pass(1000);
+  // agentd crashed and runs again.
+  over('running');
+  assert.deepEqual([runs, shown], [0, [['plugins.voice'], ['task']]]);
+  found = [];
+  await pass(1000);
+  assert.deepEqual([runs, shown], [1, [['plugins.voice'], []]]);
+  over('running');
+  found = ['download'];
+  restartSoon(['kernel']);
+  await pass(300);
+  restart();
+  await pass(1000);
+  assert.deepEqual([runs, shown], [2, [['kernel'], []]]);
 });
 
 test('a VPN switched on while agentd runs gives it the new proxy once, and a proxy that stays the same is never sent', async () => {

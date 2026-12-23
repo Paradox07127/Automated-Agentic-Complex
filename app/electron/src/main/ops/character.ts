@@ -523,7 +523,7 @@ interface ShellMmdSyncOptions {
   /** config.json `character_catalog`. */
   catalog: string;
   runTool(script: string, args: string[], progress: (p: ImportProgress) => void, signal: AbortSignal): Promise<ToolResult>;
-  reload(): Promise<void>;
+  reload(signal: AbortSignal): Promise<void>;
   current(): string | null;
   log(line: string): void;
 }

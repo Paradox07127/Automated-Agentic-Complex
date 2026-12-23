@@ -65,7 +65,7 @@ export interface OpsContext {
   /** `avatar` is the renderer's state; `restartAvatar` and `avatarPid` are there once the renderer is supervised.
    *  `restart` and `restartSoon`: supervisor.ts coalescedRestart's. `whileStopped` and `resetLocalData`: AgentdSupervisor's. */
   supervisor: {
-    state(): ChildState; pid(): number | undefined; restart(): void; restartSoon(what: string[]): void; avatar(): ChildState; restartAvatar?(): void;
+    state(): ChildState; pid(): number | undefined; restart(): void; restartSoon(what: string[], now?: boolean): void; avatar(): ChildState; restartAvatar?(): void;
     avatarPid?(): number | undefined; whileStopped?<T>(work: () => Promise<T>): Promise<T>; resetLocalData?(): Promise<ToolResult>;
   } | null;
   /** The `services` supervisors (services/supervisor.ts). */

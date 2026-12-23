@@ -22,7 +22,7 @@ import { failureText } from '../domain/errorText';
 import { OPEN_HELP } from '../features/help';
 import type { CodexOpenDetail } from '../features/codex/types';
 import { GuideLayer, loadGuideRun } from '../guide/GuideLayer';
-import { setCapabilitiesFailure, setRunningPlugins } from './plugins';
+import { getPlugins, setCapabilitiesFailure, setRunningPlugins } from './plugins';
 import { prefetchIdle, prefetchPage } from './prefetch';
 import { findRoute, useVisibleRoutes } from './registry';
 import { ToastHost } from './toast';
@@ -108,6 +108,8 @@ export function Layout() {
   useEffect(() => {
     let last: DesktopState | null = null;
     return getBridge().desktop.onState((s) => {
+      // 舞蹈 alone is switched without a restart of agentd.
+      setRunningPlugins({ ...getPlugins(), dance: s.plugins.includes('dance') });
       if (last && (s.quiet !== last.quiet || s.quietUntil !== last.quietUntil)) dropRecordReads(qc);
       last = s;
     });

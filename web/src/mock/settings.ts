@@ -25,7 +25,7 @@ const itemLabel = (key: string) => tKey(itemKey(key));
 const optionLabel = (key: string, value: string) => tKey(optionKey(key, value));
 
 const DEMO_SCHEMA: SchemaRow[] = [
-  ...PLUGINS.map((p): Setting => ({ key: pluginKey(p.id), id: pluginKey(p.id), kind: 'toggle', default: p.default, restart: 'backend' })),
+  ...PLUGINS.map((p): Setting => ({ key: pluginKey(p.id), id: pluginKey(p.id), kind: 'toggle', default: p.default, restart: p.id === 'dance' ? 'none' : 'backend' })),
   ...SETTINGS,
 ].map((s) => ({
   id: s.id,

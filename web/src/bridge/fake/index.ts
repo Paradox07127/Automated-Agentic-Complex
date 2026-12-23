@@ -175,6 +175,7 @@ function runtimeSnapshot(
     services,
     installs: {},
     restarting: [],
+    restart_waits: [],
     update: fakeUpdate(),
   };
 }

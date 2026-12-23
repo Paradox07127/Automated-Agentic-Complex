@@ -15,6 +15,12 @@ def resolve(enabled, disabled):
         resolved.update(dict.fromkeys(held, False))
 
 
+def follow_live(saved):
+    """Takes over the switches that need no restart: nothing in agentd starts with them."""
+    on = saved.get("dance")
+    switches["dance"] = resolved["dance"] = on if type(on) is bool else DEFAULTS["dance"]
+
+
 def on(plugin_id: str) -> bool:
     return resolved[plugin_id]
 

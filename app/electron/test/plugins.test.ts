@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { agentdArguments } from '../src/common/agentd.ts';
 import { parseConfig } from '../src/common/config.ts';
-import { DEFAULT_PLUGINS, PLUGIN_IDS, type Plugins, shellPlan } from '../src/common/plugins.ts';
+import { DEFAULT_PLUGINS, PLUGIN_IDS, pluginsInUse, type Plugins, shellPlan } from '../src/common/plugins.ts';
 
 test('a plug-in that is off starts nothing here and is off for agentd', () => {
   const config = parseConfig(JSON.stringify({ agentd_dir: '/a/agentd', python: '/a/python', agentd_port: 48810, support_dir: '/s', agentd_state_dir: '/st',
@@ -20,4 +20,11 @@ test('a plug-in that is off starts nothing here and is off for agentd', () => {
   assert.deepEqual(started(asking), []);
   assert.deepEqual(started({ ...asking, harness_bridge: true }), ['context', 'reading']);
   assert.deepEqual(started({ voice: true }), ['pushToTalk']);
+});
+
+test('while a restart waits a plug-in switched off reads nothing more and one switched on waits for it; 舞蹈 follows its switch', () => {
+  const running = { ...DEFAULT_PLUGINS, screen_awareness: true, voice: false, dance: false };
+  const now = pluginsInUse(running, { screen_awareness: false, voice: true, dance: true });
+  assert.deepEqual([now.screen_awareness, now.voice, now.dance], [false, false, true]);
+  assert.equal(shellPlan(now).has('attention'), false);
 });

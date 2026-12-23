@@ -6,7 +6,7 @@ import {
   Reflex, type ReflexState, sampleKnown, windowPart,
 } from '../../common/attention.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
-import { helperFindsVideo, screenModeDecidesFullscreen } from '../platform/index.ts';
+import { traits } from '../platform/index.ts';
 import type { C12Screen } from '../../common/ops.generated.ts';
 import type { AxWatchMux } from './ax-watch.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
@@ -518,13 +518,13 @@ export class AttentionSampler {
       userSpeaking: this.ports.userSpeaking(), input,
       screenCaptured: this.capture.update(previous && !media ? previous.ts : raw.ts, raw.capture_indicator, raw.mic_active, raw.camera_active,
         this.ports.ownCaptureRecent()),
-      screenModeDecides: screenModeDecidesFullscreen(),
+      screenModeDecides: traits().screenModeDecidesFullscreen,
     });
     const callMic = this.callMic.update(raw.ts, raw.mic_active, raw.audio_clients, this.ports.ownPids());
     if (sample.frontVideo !== true) {
       this.videoActive = false;
       this.videoRect = null;
-    } else if (front && helperFindsVideo() && (full || !this.videoActive)) {
+    } else if (front && traits().helperFindsVideo && (full || !this.videoActive)) {
       this.videoActive = true;
       const video = await this.ports.helper.request('ax.video_rect', { pid: front.pid });
       this.videoRect = video.ok ? video.result.rect : null;

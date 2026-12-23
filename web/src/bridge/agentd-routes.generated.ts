@@ -3329,6 +3329,9 @@ export interface SettingsResetResponse { rows: string[] }
 /** protocol/C6-agentd-api/schemas/settings-changed.json */
 export interface SettingsChangedResponse { ok: true }
 
+/** protocol/C6-agentd-api/schemas/running.json */
+export interface RunningResponse { running: Array<'reply' | 'live' | 'task' | 'coding' | 'download'> }
+
 /** protocol/C6-agentd-api/schemas/avatar-visibility.json */
 export interface AvatarVisibilityResponse { visible: boolean; reason: string | null; since: string }
 
@@ -3679,6 +3682,7 @@ export interface AgentdResponses {
   'GET /settings/reset': SettingsResetResponse;
   'POST /settings/reset': SettingsResetResponse;
   'POST /settings/changed': SettingsChangedResponse;
+  'GET /running': RunningResponse;
   'PUT /avatar/visibility': AvatarVisibilityResponse;
   'PUT /character/state/switch': CharacterStateSwitchResponse;
   'PUT /memory/paused': MemoryPausedResponse;

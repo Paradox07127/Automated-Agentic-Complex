@@ -125,6 +125,13 @@ class LiveSettingsTest(unittest.TestCase):
         self.put(share_window_text=True, share_screenshots=True)
         self.assertFalse(any(self.server.consent.snapshot()[0].values()))
 
+    def test_the_dance_switch_and_no_other_plugin_takes_effect_live(self):
+        with patch.dict(plugins.resolved, dance=True, voice=True), patch.dict(plugins.switches):
+            self.put(plugins={"dance": False, "voice": False})
+            self.assertEqual((plugins.on("dance"), plugins.on("voice")), (False, True))
+            self.put(plugins={"dance": True})
+            self.assertTrue(plugins.on("dance"))
+
     def test_an_unreadable_config_or_a_wrong_body_changes_nothing(self):
         self.put(mute=True)
         self.saved("{not json")
