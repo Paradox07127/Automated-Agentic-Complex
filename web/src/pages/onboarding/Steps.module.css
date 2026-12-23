@@ -288,6 +288,10 @@
   cursor: default;
 }
 
+.rc[data-add][aria-busy='true'] {
+  cursor: progress;
+}
+
 /* Longer than zh's one line: wraps centered inside the card's side margins, at Japanese phrase breaks where it can. */
 .addTx {
   max-width: min(12em, calc(100% - var(--ef-sp-24)));

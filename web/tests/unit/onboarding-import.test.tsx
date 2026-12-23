@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { DesktopState } from '../../src/bridge';
+import type { PackageCheckResult } from '../../src/bridge/character';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
 import { ToastHost } from '../../src/shell/toast';
@@ -57,6 +58,24 @@ describe('首次设置 · 01 角色', () => {
     await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(reads));
     expect(importPackage).toHaveBeenLastCalledWith(expect.objectContaining({ step: 'install' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('the import cell shows it waits for the shell\'s picker at once, and a second press opens no second one', async () => {
+    const fake = createFakeBridge({ surface: 'onboarding', still: true });
+    let open: (r: PackageCheckResult) => void = () => {};
+    const importPackage = vi.fn(() => new Promise<PackageCheckResult>((r) => (open = r)));
+    window.agenticComplex = { ...fake, character: { ...fake.character, importPackage: importPackage as AgenticComplexBridge['character']['importPackage'] } };
+    mount();
+    const roster = await screen.findByRole('radiogroup', { name: '角色名册' });
+    await waitFor(() => expect(within(roster).getAllByRole('radio')).toHaveLength(3));
+    const cell = within(roster).getByRole('button', { name: /导入/ });
+    expect(cell.getAttribute('aria-busy')).toBeNull();
+    fireEvent.click(cell);
+    expect(cell.getAttribute('aria-busy')).toBe('true');
+    fireEvent.click(cell);
+    expect(importPackage).toHaveBeenCalledTimes(1);
+    await act(async () => open({ ok: false, reason: 'cancelled' }));
+    expect(cell.getAttribute('aria-busy')).toBeNull();
   });
 
   it('picks the character an import adds and scrolls her card into sight', async () => {

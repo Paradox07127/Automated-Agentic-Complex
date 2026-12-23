@@ -9,7 +9,7 @@ import { voiceLamp, voiceSource } from '../../domain/voiceState';
 import { ImportRun } from '../../features/character/ImportRun';
 import { useImportState } from '../../features/character/useImportState';
 import { usePlugins } from '../../shell/plugins';
-import { Btn, CharacterArt, Empty, ErrBar, Field, Icon, Select, useGameClip } from '../../ui';
+import { Btn, CharacterArt, Empty, ErrBar, Field, Icon, Select, Spinner, useGameClip } from '../../ui';
 import { isStill } from '../../ui/still';
 import { GameFrame, StatusLamp } from '../../ui/game';
 import { failure, readCatalog, saveModels } from '../settings/api';
@@ -79,7 +79,7 @@ export function StepChar({ o }: { o: Onboarding }) {
     <div ref={roll} className={styles.roll}>
       {o.rosterError && <ErrBar message={o.rosterError} onRetry={o.readCharacters} />}
       {list.length === 0 ? (
-        !o.rosterError && <Empty size="compact" title={t('char.none')} action={<Btn disabled={importing.running} onClick={o.importPackage}>{t('char.importPack')}</Btn>} />
+        !o.rosterError && <Empty size="compact" title={t('char.none')} action={<Btn disabled={importing.running} loading={o.packagePicking} onClick={o.importPackage}>{t('char.importPack')}</Btn>} />
       ) : (
         <div className={styles.roster} role="radiogroup" aria-label={t('char.rosterLabel')} data-g="root">
           {list.map((r) => (
@@ -98,9 +98,10 @@ export function StepChar({ o }: { o: Onboarding }) {
               </small>
             </button>
           ))}
-          <button type="button" className={styles.rc} data-add="" data-g="row" aria-label={t('char.importPack')} disabled={importing.running} onClick={o.importPackage}>
+          <button type="button" className={styles.rc} data-add="" data-g="row" aria-label={t('char.importPack')} disabled={importing.running} aria-busy={o.packagePicking || undefined} onClick={o.importPackage}>
             <span className={styles.addTx}>
-              ＋<br />
+              {o.packagePicking ? <Spinner /> : '＋'}
+              <br />
               {t('char.importPack')}
             </span>
           </button>
@@ -393,7 +394,7 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
       : g.blocker === 'missing_model' ? (g.modelsFailed ? ['broken', t('chat.modelsFailed', { reason: g.modelsFailed })] : ['waiting', blockerText('missing_model')])
       : ['waiting', t('done.noAccount')];
   const lines: Array<[string, ReactNode, ReactNode]> = [
-    [t('common:nav.operator'), her ? <StatusLamp size="sm" wrap state={DESK[o.desk]} label={o.desk === 'here' ? t('done.running', { name: her.name }) : `${her.name} │ ${t(`desk.${o.desk}`)}`} /> : <StatusLamp size="sm" wrap state="idle" label={t('done.noOperator')} />, !her && <Btn size="sm" onClick={o.importPackage}>{t('common:actions.import')}</Btn>],
+    [t('common:nav.operator'), her ? <StatusLamp size="sm" wrap state={DESK[o.desk]} label={o.desk === 'here' ? t('done.running', { name: her.name }) : `${her.name} │ ${t(`desk.${o.desk}`)}`} /> : <StatusLamp size="sm" wrap state="idle" label={t('done.noOperator')} />, !her && <Btn size="sm" loading={o.packagePicking} onClick={o.importPackage}>{t('common:actions.import')}</Btn>],
     [
       t('common:nav.chat'),
       !g.talks ? <StatusLamp size="sm" wrap state="stopped" label={t('done.chatOff')} />

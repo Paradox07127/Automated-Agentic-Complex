@@ -42,6 +42,8 @@ export interface Onboarding {
   /** `character.switchTo`; the roster marks her at once and the desk row says 正在出现… until the switch is done. */
   pick: (id: string) => void;
   importPackage: () => void;
+  /** The shell's file picker `importPackage` opened is not back yet: its key waits. */
+  packagePicking: boolean;
   /** The relation dialog of `importPackage`'s check; null while none is open. */
   packageDialog: ReactNode;
   desk: Desk;
@@ -169,5 +171,5 @@ export function useOnboarding(): Onboarding {
 
   const current = characters?.find((c) => c.active) ?? null;
   const desk: Desk = switching ? 'appearing' : state === null ? 'unread' : state.hidden ? 'hidden' : 'here';
-  return { s, characters, rosterError, current, readCharacters, pick, importPackage: () => packages.start(), packageDialog: packages.node, desk, hotkeys: state?.hotkeys ?? {}, loadError, elsewhere, busy, opError, run, reload };
+  return { s, characters, rosterError, current, readCharacters, pick, importPackage: () => packages.start(), packagePicking: packages.picking !== null, packageDialog: packages.node, desk, hotkeys: state?.hotkeys ?? {}, loadError, elsewhere, busy, opError, run, reload };
 }
