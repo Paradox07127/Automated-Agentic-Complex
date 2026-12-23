@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { appNow } from '../../bridge/clock';
 import { unmarked } from '../../domain/markers';
 import { canRetry, failedOf } from '../../domain/replyFailure';
-import { useDevMode } from '../../shell/devMode';
 import { Bubble } from '../../ui/game';
 import type { SendResult } from './Composer';
 import type { MessageMenuProps } from './MessageMenu';
@@ -75,7 +74,6 @@ function Thinking({ headUrl, roleName, since }: { headUrl: string | undefined; r
 /** The end of the stream: each line sent here with its live reply, then the run end (end line) and a gap note (system band). */
 export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, runEnd, onFront, onQueue, queueOff, onRetry, sending, mendedAt, onQuote, textOnly, onOpenTrace }: LiveTailProps) {
   const { t } = useTranslation(['chat', 'common', 'domain']);
-  const dev = useDevMode();
   // Lines whose 重试 is going ('going') or went ('sent'): each is sent again once; a retry the user called off ('kept') may be asked again.
   const [retried, setRetried] = useState<Record<string, 'going' | 'sent'>>({});
   const retry = (r: LiveReply) => {
@@ -109,7 +107,7 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, r
                 <ReplyFailure
                   reason={failed.reason}
                   code={failed.code}
-                  detail={dev ? failed.detail : null}
+                  detail={failed.detail}
                   helps={canRetry(failed.code, r.at, mendedAt)}
                   retry={retried[r.line_id] === 'sent' ? undefined : () => retry(r)}
                   busy={sending || retried[r.line_id] === 'going'}

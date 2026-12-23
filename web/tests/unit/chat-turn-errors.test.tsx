@@ -5,7 +5,6 @@ import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import type { MockRoute } from '../../src/mock';
 import { NOW, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { C1 } from '../../src/mock/fixtures/ids';
-import { setDevMode } from '../../src/shell/devMode';
 import { chatBridge, mountChat, sendLive, takesLines } from './chatPage';
 import { pluginsReset } from './plugins';
 
@@ -17,20 +16,15 @@ const fail = (b: ReturnType<typeof chatBridge>, code: string, detail?: string) =
 };
 
 describe('a failed reply says why and what to do', () => {
-  it.each([true, false])('live, with the raw text of the model service only in developer mode (%s)', async (dev) => {
-    setDevMode(dev);
+  it('live, with the text of the model service behind 详情', async () => {
     const b = chatBridge([takesLines()]);
     const row = await sendLive(await mountChat(), '你好', 'line-1');
     const cause = 'https://api.example/v1: 401: {"error":"Invalid API Key"}';
     fail(b, 'credentials_rejected', cause);
     expect(await within(row).findByText(/模型服务不接受当前的 API Key/)).toBeTruthy();
     expect(within(row).queryByText(cause)).toBeNull();
-    const details = within(row).queryByRole('button', { name: '详情' });
-    expect(details != null).toBe(dev);
-    if (details) {
-      fireEvent.click(details);
-      expect(within(row).getByText(cause)).toBeTruthy();
-    }
+    fireEvent.click(within(row).getByRole('button', { name: '详情' }));
+    expect(within(row).getByText(cause)).toBeTruthy();
     fireEvent.click(within(row).getByRole('button', { name: '检查 API Key' }));
     expect(window.location.hash).toContain('item=apikey');
   });

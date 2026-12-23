@@ -142,7 +142,7 @@ export function AboutGroup() {
           control={
             <>
               <StatusTag state={running ? 'ok' : recovering ? 'waiting' : 'broken'} label={running ? (agentd?.pid ? t('about.agentd.runningPid', { pid: agentd.pid }) : t('common:status.running')) : t(recovering ? 'common:status.backendRecovering' : 'common:status.backendDown')} />
-              {(running ? devMode : !recovering) && (
+              {!recovering && (
                 <Btn size="sm" go onClick={() => goPage({ page: 'diag', item: 'agentd' })}>
                   {t('about.agentd.goDiag')}
                 </Btn>

@@ -179,7 +179,6 @@ export function ChatPage() {
     const code = r.final && !r.cancelled && r.error ? failedOf(r).code : null;
     if (code) liveCodes.current.set(r.line_id, code);
   }
-  // The model service's own text is raw (addresses, status, JSON): only developer mode shows it.
   const failureOf = (turnId: string) => {
     const live = liveCodes.current.get(turnId);
     const f = (errorLog.data && storedFailure(errorLog.data.records, turnId)) || (live ? { reason: codeText(live)!, code: live, detail: null } : null);
@@ -192,7 +191,7 @@ export function ChatPage() {
     const answered = wire.slice(at + 1).some((w) => w.user_text === said && w.state !== 'failed');
     // A reply that came after it shows the engine answers again.
     const helps = canRetry(f?.code, (turn?.started_at ?? 0) * 1000, turn && runtime.data?.wire.mended_at) || (turn != null && wire.slice(at + 1).some((w) => w.state === 'completed'));
-    return { reason: f?.reason ?? t('turn.failedUnknown'), code: f?.code ?? null, detail: dev ? (f?.detail ?? null) : null, helps, ...(said && !answered ? { retry: () => void resend.current(said) } : {}) };
+    return { reason: f?.reason ?? t('turn.failedUnknown'), code: f?.code ?? null, detail: f?.detail ?? null, helps, ...(said && !answered ? { retry: () => void resend.current(said) } : {}) };
   };
   const memsOf = (turnId: string | undefined) => ({ mems: facts.data?.get(turnId ?? ''), learned: src && turnId ? learnedOf(src, turnId) : undefined });
 

@@ -9,7 +9,7 @@ import styles from './Messages.module.css';
 export interface ReplyFailureProps {
   reason: string;
   code: string | null;
-  /** The model service's own text; null outside 开发者模式. */
+  /** The model service's own text, its keys masked by agentd. */
   detail: string | null;
   /** Sending the line again can help (canRetry); without it the row offers only the step that fixes the cause. */
   helps: boolean;
