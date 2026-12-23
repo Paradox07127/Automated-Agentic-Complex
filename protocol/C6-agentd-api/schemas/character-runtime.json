@@ -1281,7 +1281,8 @@
     "pi_session",
     "product_login",
     "capabilities",
-    "provider_profiles"
+    "provider_profiles",
+    "models_by_backend"
   ],
   "additionalProperties": false,
   "examples": [
@@ -1549,6 +1550,7 @@
           }
         }
       },
+      "models_by_backend": {},
       "provider_profiles": [
         {
           "id": "deepseek",

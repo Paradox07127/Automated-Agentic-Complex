@@ -2850,7 +2850,7 @@ export interface CharacterRuntimeResponse {
       error: string | null;
     };
   };
-  models_by_backend?: { codex?: string; pi?: string; acp?: string; claude?: string };
+  models_by_backend: { codex?: string; pi?: string; acp?: string; claude?: string };
   acp_agent: string | null;
   acp_launcher: 'local' | 'npx' | 'uvx';
   workspace_dir: string | null;
