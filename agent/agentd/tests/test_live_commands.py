@@ -105,12 +105,12 @@ for goal in ("Enable bold if it is disabled, " * (n // 31), "Wi-Fi关闭的话" 
                        ("clicks_other", lambda: [desktop.clicks_other(label, click_words(goal)) for label in ("Cancel", "Delete (All)", "取消会议")]),
                        ("explicit_result", lambda: desktop.explicit_result(goal)), ("Effects", lambda: effects.Effects(goal)),
                        ("focus_rows", lambda: tables.focus_rows(data, goal))):
-        start = time.monotonic()
+        start = time.process_time()
         try:
             read()
         except desktop.Refused:
             pass
-        assert time.monotonic() - start < 1, (name, goal[:30])
+        assert time.process_time() - start < 1, (name, goal[:30])
 print('linear')
 """
         result = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1],
