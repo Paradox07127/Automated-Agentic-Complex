@@ -597,6 +597,21 @@ describe('onboarding page', () => {
     expect(kernels.nextElementSibling?.textContent).toContain('对话发给下面接入的模型服务，花费由你接入的账号承担：用订阅额度，或按用量付费');
   });
 
+  it('本地模型接入指南 opens the guide with window.open, which the guide window hands to the browser, not with open.url its surface lacks', async () => {
+    install();
+    const fake = window.agenticComplex!;
+    const opened: string[] = [];
+    window.agenticComplex = { ...fake, open: { ...fake.open, url: (u: string) => (opened.push(u), fake.open.url(u)) } };
+    const winOpen = vi.spyOn(window, 'open').mockImplementation(() => null);
+    mount(true);
+    await roster();
+    await toStep(2);
+    fireEvent.click(await screen.findByRole('button', { name: '本地模型接入指南' }));
+    expect(winOpen).toHaveBeenCalledWith(expect.stringMatching(/\/guides\/local-models\/$/), '_blank', 'noreferrer');
+    expect(opened).toEqual([]);
+    winOpen.mockRestore();
+  });
+
   it('drops an API key typed for one service when another is picked, so it is never saved for that one', async () => {
     install();
     mount();
