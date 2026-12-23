@@ -9,6 +9,7 @@ class Moment(NamedTuple):
     voice: bool  # False: a line that is said shows as text alone
     touched: bool  # her answer to a touch is said aloud
     ring: bool  # a card may sound
+    chime: bool  # a reminder or a result is not said, so its card sounds instead
     look: bool  # she may turn to the screen on her own
     still: str | None  # why she makes no gesture another program asks for
 
@@ -17,6 +18,7 @@ def moment(level, user, dnd=False, focus=False):
     """user: UserNow.snapshot(). A line the user asks for is not asked about here: it is always said."""
     own, doing, stage, flags = level == OWN, user["doing"], user["stage"], user["flags"]
     call, full = doing in ("meeting", "sharing"), flags["fullscreen"]
+    shown = full and doing in ("watching", "gaming")
     # a set minute does not wait for the user to touch the keyboard again; a result does
     gone = user["overrides"]["hidden"] or user["presence"] in ("locked", "asleep")
     why = [name for name, holds in (
@@ -26,7 +28,7 @@ def moment(level, user, dnd=False, focus=False):
         ("quiet", own and stage == "quiet"),
         ("focus", own and focus),
         ("user_speaking", flags["user_speaking"]),
-        ("fullscreen", full and (own or doing in ("watching", "gaming")))) if holds]
+        ("fullscreen", shown or full and own)) if holds]
     return Moment(tuple(why), voice=not (own and user["typing"]), touched=not (dnd or call), ring=not dnd,
-                  look=not (dnd or call or full) and stage == "normal",
+                  chime=not dnd and (call or shown), look=not (dnd or call or full) and stage == "normal",
                   still=next((name for name in why if name != "dnd"), None))

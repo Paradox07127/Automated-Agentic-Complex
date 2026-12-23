@@ -2778,6 +2778,7 @@ export interface Resources {
         "speech_ends": "{{ta}}播报结束",
         "meeting_ends": "会议结束",
         "fullscreen_ends": "退出全屏",
+        "screen_readable": "离开密码框或已排除的窗口",
         "focus_ends": "专注结束",
         "dnd_ends": "免打扰结束",
         "user_turn": "下次发起对话",

@@ -10,6 +10,7 @@ from route_registry import STACK_COLLAPSE_PATH
 
 NOTIFY_KEYS = {"done": "notify_done", "waiting": "notify_approval", "error": "notify_error", "brief": "notify_brief",
                "reminder": "notify_reminder"}
+SPOKEN = ("done", "error", "reminder")  # the cards whose text she also says
 
 
 def route(h, method, path):
@@ -30,7 +31,9 @@ def notify(server):
         saved = saved_settings(server.privacy_config, keys)
     except (OSError, ValueError, TypeError):
         saved = {key: setting({}, key) for key in keys}
-    modes = {kind: "card" if not server.gate.moment().ring and saved[key] == "sound" else saved[key] for kind, key in NOTIFY_KEYS.items()}
+    moment = server.gate.moment()
+    modes = {kind: saved[key] if saved[key] == "silent" else "card" if not moment.ring
+             else "sound" if moment.chime and kind in SPOKEN else saved[key] for kind, key in NOTIFY_KEYS.items()}
     return {"modes": modes, "system": saved["system_notifications"], "hidden": not server.avatar["visible"]}
 
 

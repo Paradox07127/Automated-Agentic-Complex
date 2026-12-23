@@ -99,8 +99,7 @@ class TurnsMixin:
                 return 503, {"error": chat["error"], "runtime": chat["backend"]}
         if conversation_id and conversation_id != self.history.conversations.active:
             return 409, {"error": "conversation_not_active"}
-        with self._announce_lock:  # nothing slotted before the user's input is voiced after it
-            self._announce_slots.clear()
+        self._user_took_over()
         self.guide.clear("user_spoke")
         if self.proactive is not None:
             self.proactive.said(reply_to)

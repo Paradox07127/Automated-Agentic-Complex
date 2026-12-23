@@ -172,6 +172,22 @@ class ProactiveServerTest(test_server.FeedServerCase):
         for raw in test_server.RAW_SENSING_VALUES:
             self.assertNotIn(raw, sent)
 
+    def test_in_front_of_a_password_field_no_judge_is_asked_and_she_says_nothing_until_it_is_gone(self):
+        backend = WantBackend()
+        ended = {"display_session": "claude:C", "source": "claude", "project": "garden-notes", "cwd": "/w/garden-notes", "title": None,
+                 "kind": "done", "ts": time.time()}
+        self.proactive(judge=Judge(backend), activity=self.server.activity, sessions=lambda: {"sessions": [], "outcomes": [ended]})
+        self.server.gate.spawn = lambda f: f()
+        now = time.time()
+        for i in range(DWELL + 2):
+            self.assertEqual(self.post(beat(now - DWELL - 1 + i, CODE, idle_s=10.0, secure_input=True))[0], 200)
+        self.server.proactive.back(1200.0)
+        self.assertEqual((backend.states, [i for i in self.server.feed.since(0) if i["event"] == "line"]), ([], []))
+        self.assertEqual(self.server.gate.diag()["waiting"], {"back": ["screen_readable"]})
+        self.post(beat(now + 2, CODE, idle_s=10.0))
+        self.assertTrue(test_turn.wait_for(lambda: not self.server._live_lines))
+        self.assertTrue([i for i in self.server.feed.since(0) if i["event"] == "line"], "the welcome held meanwhile")
+
     def test_do_not_disturb_silences_comments_until_it_is_off(self):
         self.proactive(judge=Judge(WantBackend()))
         comments = lambda: [(i["data"]["speak"], i["data"]["gate"]) for i in self.server.feed.since(0)  # noqa: E731

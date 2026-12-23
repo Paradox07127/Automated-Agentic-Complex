@@ -28,7 +28,7 @@ The three options:
 | Option | Effect |
 | --- | --- |
 | Card and Sound | A card appears next to her, with a sound |
-| Card Only | Only the card, no sound |
+| Card Only | Only the card, no sound. While you are in a meeting, share the screen, or watch a video or play a game in full screen, she does not say Completed, Error and Reminder; they sound once instead |
 | No Alert | Completed, Error and Usage Alerts show no card and make no sound. Awaiting Approval makes no sound, but its card still shows, so nothing gets stuck |
 
 When she finishes a task by herself in the background, she mentions it in the chat and leaves a card: whether it makes a sound follows the "Completed" row, and with "No Alert" the card still shows. A failed one follows the "Error" row. All results are on the [Tasks](app:tasks/done) page, so nothing is lost. Reminders have their own delivery rules; see [Reminders](../talk/reminders.md).
@@ -91,8 +91,8 @@ With the default settings:
 | --- | --- | --- | --- | --- |
 | Normal | Card; sound on Error | Yes | Card, with sound | Yes |
 | You are typing | Card; sound on Error | Yes | Card, with sound | As text only, without her voice |
-| In a meeting, sharing the screen | Card; sound on Error | No | Card, with sound | No |
-| A full-screen video or game | System notification | No | Card at the top of the screen | No |
+| In a meeting, sharing the screen | Card, all with sound | No | Card, with sound | No |
+| A full-screen video or game | System notification, all with sound | No | Card at the top of the screen | No |
 | Another full-screen app is in front | System notification | Yes | Card at the top of the screen | No |
 | Do Not Disturb | Card, no sound | No | Card, no sound | No |
 | She is hidden | System notification | No | Card at the top of the screen | No |

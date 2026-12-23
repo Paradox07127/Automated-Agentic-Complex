@@ -394,6 +394,7 @@
       "speech_ends": "The Operator finishes speaking",
       "meeting_ends": "Meeting ends",
       "fullscreen_ends": "Full screen ends",
+      "screen_readable": "You leave the password field or the excluded window",
       "focus_ends": "Focus ends",
       "dnd_ends": "Do Not Disturb ends",
       "user_turn": "You next talk to the Operator",

@@ -47,6 +47,7 @@ To put off a reminder that is due, click “Snooze 15 Min” in the bubble, or s
 | She is hidden | A system notification |
 | The screen is locked | She does not say it. The sound follows your “Notifications” settings. The bubble and “Messages” in the Mailbox show it as usual, and you see it after you unlock |
 | She is dancing | She reminds you when the dance ends |
+| You are talking to her by voice | Bubble with a sound; she says it when you have finished |
 | The computer is asleep | Less than 10 minutes late: it wakes and reminds you at once. More than 10 minutes: it counts as missed, and after waking the bubble shows “Missed reminder” and the time it was set for |
 
 > [!WARNING]

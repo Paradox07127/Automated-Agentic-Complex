@@ -8,7 +8,7 @@ from character.interactions import PRESETS
 from character.moment import OWN, moment
 
 WAITS_FOR = {"disabled": "proactive_on", "muted": "unmuted", "dnd": "dnd_ends", "meeting": "meeting_ends", "offstage": "stage_normal", "quiet": "stage_normal", "focus": "focus_ends",
-             "user_speaking": "user_speech_ends", "fullscreen": "fullscreen_ends", "away": "user_returns",
+             "user_speaking": "user_speech_ends", "fullscreen": "fullscreen_ends", "away": "user_returns", "unreadable": "screen_readable",
              "said": "user_turn", "dismissed": "subject_changes", "low_value": "subject_changes", "busy": "speech_ends"}
 NOT_RETRIED = ("said", "dismissed", "low_value", "offstage")
 LESS_STEP = 0.15

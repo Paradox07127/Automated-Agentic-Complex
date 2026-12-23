@@ -69,6 +69,11 @@ def _version(scene):
     return None if scene is None else (scene["activity"], scene["subject"], scene["focus_id"])
 
 
+def _unreadable(scene):
+    """A password field has the keyboard, or the window in front is one she may not see."""
+    return scene is not None and scene["activity"] == "unreadable"
+
+
 class Proactive:
     def __init__(self, store, gate, publish, busy, *, claim, activity, sessions, log, judge=None, clock=time.time,
                  spawn=_thread,
@@ -174,7 +179,10 @@ class Proactive:
             self._close()
         self.gate.refresh(self.busy())
         self._alert(body)
-        self._stuck()
+        scene = self.activity()
+        if not _unreadable(scene):
+            self.gate.wake("screen_readable")
+        self._stuck(scene)
         if self.judge is not None:
             self._dwell(body)
 
@@ -246,14 +254,22 @@ class Proactive:
             if self._resets == resets and self._returns == returns and self.clock() - now < BACK_HELD:
                 self._back_line(away_s, now)
 
-        said = self._say("back", "back", None, key, subject, text, lambda: self.gate.check("back") is None, line_reason,
+        said = self._say("back", "back", None, key, subject, text, lambda: self._check("back") is None, line_reason,
                          material, retry)
         return tuple(news) if said else ()
 
+    def _check(self, category, **candidate):
+        """gate.check for a line about what is on the screen."""
+        return "unreadable" if _unreadable(self.activity()) else self.gate.check(category, **candidate)
+
     def _say(self, kind, nudge, target, key, subject, text, recheck, line_reason, material=None, retry=None):
         category = "comment" if kind == "result" else kind
-        speak, reason = self.gate.admit(category, LEVEL, self._now(), key=key, subject=subject,
-                                        value=self._value(kind), retry=retry)
+        if _unreadable(self.activity()):
+            speak, reason = False, "unreadable"
+            self.gate.refuse(category, LEVEL, reason, key, subject, retry)
+        else:
+            speak, reason = self.gate.admit(category, LEVEL, self._now(), key=key, subject=subject,
+                                            value=self._value(kind), retry=retry)
         if speak and not self.claim(key, text, recheck, line_reason, material=material):
             speak, reason = False, "busy"
             self.gate.refuse(category, LEVEL, reason, key, subject, retry)
@@ -262,8 +278,7 @@ class Proactive:
         self._nudge(nudge, target, key if speak else None, speak, reason)
         return speak
 
-    def _stuck(self):
-        scene = self.activity()
+    def _stuck(self, scene):
         now = self.monotonic()
         stuck = scene is not None and scene.get("stuck")
         work = None if stuck or scene is None else self._work_stuck(now)
@@ -299,7 +314,7 @@ class Proactive:
                        "minutes": minutes}
 
         def recheck():
-            return self._resets == resets and self.gate.check("stuck") is None
+            return self._resets == resets and self._check("stuck") is None
 
         if self._resets != resets:
             return
@@ -348,7 +363,7 @@ class Proactive:
         key = secrets.token_hex(6)
         scene = self.activity()
         subject = f"result:{event['task_key']}"
-        reason = self.gate.check("comment", subject=subject, value=self._value("result"))
+        reason = self._check("comment", subject=subject, value=self._value("result"))
         if reason is not None:
             self.gate.refuse("comment", LEVEL, reason, key, subject, retry)
             self._nudge("comment", None, None, False, reason)
@@ -358,7 +373,7 @@ class Proactive:
             return
 
         def recheck():
-            return self._resets == resets and self.gate.check("comment") is None
+            return self._resets == resets and self._check("comment") is None
 
         user = self.user()
         text = cue("result", f"Something {user} was waiting for just got a result; what it is is in the live material.",
@@ -388,7 +403,7 @@ class Proactive:
         subject = scene and (scene["subject"] or scene["focus_id"])
         if self.busy():
             return "busy"
-        return self.gate.check("comment", subject=subject, value=self._value("comment"))
+        return self._check("comment", subject=subject, value=self._value("comment"))
 
     def _hold_comment(self, start, data, reason):
         with self._lock:
@@ -454,7 +469,7 @@ class Proactive:
             return
 
         def recheck():
-            return same_run() and _version(self.activity()) == asked and self.gate.check("comment") is None
+            return same_run() and _version(self.activity()) == asked and self._check("comment") is None
 
         scene = self.activity()
         subject = scene and (scene["subject"] or scene["focus_id"])
