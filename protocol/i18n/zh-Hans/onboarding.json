@@ -162,7 +162,7 @@
     "baseLoading": "正在下载语音底模 {{percent}}%",
     "breezeLoading": "正在下载语音模型 {{percent}}%",
     "progress": "已下载 {{done}} / {{total}}",
-    "waitsForCharacter": "导入角色后自动测试",
+    "waitsForCharacter": "测试要用角色的声音，目前还没有角色：回到「角色」一步导入角色后，可在这里测试",
     "testing": "测试中…",
     "testOk": "语音正常 │ 耗时 {{seconds}} s",
     "downloadFailed": "未能开始下载语音底模：{{reason}}",

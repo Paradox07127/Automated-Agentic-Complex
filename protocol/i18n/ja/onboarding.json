@@ -162,7 +162,7 @@
     "baseLoading": "音声ベースモデルをダウンロード中 {{percent}}%",
     "breezeLoading": "音声モデルをダウンロード中 {{percent}}%",
     "progress": "{{done}} / {{total}} ダウンロード済み",
-    "waitsForCharacter": "オペレーターのインポート後に自動でテストします",
+    "waitsForCharacter": "テストにはオペレーターの声を使いますが、まだオペレーターがいません。「オペレーター」のステップに戻ってインポートすると、ここでテストできます",
     "testing": "テスト中…",
     "testOk": "音声正常 │ {{seconds}} 秒",
     "downloadFailed": "音声ベースモデルのダウンロードを開始できませんでした：{{reason}}",

@@ -162,7 +162,7 @@
     "baseLoading": "Downloading the voice base model {{percent}}%",
     "breezeLoading": "Downloading the voice model {{percent}}%",
     "progress": "{{done}} of {{total}} downloaded",
-    "waitsForCharacter": "Tested once you import an Operator",
+    "waitsForCharacter": "The test speaks in an Operator’s voice, and no Operator is imported yet. Go back to the Operator step and import one to test here",
     "testing": "Testing…",
     "testOk": "Voice ready │ {{seconds}} s",
     "downloadFailed": "Could not start downloading the voice base model: {{reason}}",

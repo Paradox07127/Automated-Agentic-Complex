@@ -1,7 +1,7 @@
 {
   "tours": {
     "home": {
-      "1": "Welcome back! Use the left keys for main pages. On desktop, hover the Operator to talk, type, or read screen, and right-click for the Quick Wheel.",
+      "1": "This is Home. Use the left keys for main pages. On desktop, hover the Operator to talk, type, or read screen, and right-click for the Quick Wheel.",
       "2": "The right column holds quick tools and section shortcuts. Locked items are off—click one to enable it on the Features page.",
       "3": "「Notices」 at the top left holds news, the manual and troubleshooting; 「Mailbox」 beside it keeps what changed in each version. The top desktop status strip tracks pending cards and Do Not Disturb."
     },

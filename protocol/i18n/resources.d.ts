@@ -76,7 +76,8 @@ export interface Resources {
     },
     "handover": {
       "textOff": "未开启窗口文本读取，可在「功能 › 屏幕感知」中启用",
-      "noWindow": "当前位置没有可读取的窗口"
+      "noWindow": "当前位置没有可读取的窗口",
+      "readingOff": "「屏幕识读」未开启，没有读取这个窗口：请在「功能」中开启「屏幕识读」"
     },
     "mmdSync": {
       "busy": "正在为{{ta}}转换共享库中的 MMD 动作"
@@ -4382,7 +4383,7 @@ export interface Resources {
   "guide": {
     "tours": {
       "home": {
-        "1": "欢迎回来！左侧主按键可切换常用页面；桌面悬停可语音、输入或识屏，右键打开快捷轮盘。",
+        "1": "这里是主页。左侧主按键可切换常用页面；桌面悬停可语音、输入或识屏，右键打开快捷轮盘。",
         "2": "右侧为快捷工具与功能分区入口；带锁项目尚未开启，点击即可跳转「功能」页一键启用。",
         "3": "左上角「公告」里有新消息、使用手册和排障，旁边的「信箱」收着每个版本的更新内容；桌面顶部状态栏会汇总待处理事项与免打扰状态。"
       },
@@ -6067,7 +6068,7 @@ export interface Resources {
       "baseLoading": "正在下载语音底模 {{percent}}%",
       "breezeLoading": "正在下载语音模型 {{percent}}%",
       "progress": "已下载 {{done}} / {{total}}",
-      "waitsForCharacter": "导入角色后自动测试",
+      "waitsForCharacter": "测试要用角色的声音，目前还没有角色：回到「角色」一步导入角色后，可在这里测试",
       "testing": "测试中…",
       "testOk": "语音正常 │ 耗时 {{seconds}} s",
       "downloadFailed": "未能开始下载语音底模：{{reason}}",
