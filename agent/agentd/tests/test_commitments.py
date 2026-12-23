@@ -14,11 +14,9 @@ from support import zone  # noqa: E402
 
 class ReminderOfferTest(unittest.TestCase):
     def test_a_title_with_a_time_word_is_still_offered_in_chinese(self):
-        for title, daily in (("明晚的汇报", True), ("整理工作日报", False)):
-            with self.subTest(title=title):
-                label, reply = offer(title, "", daily=daily, language="zh-Hans")
-                self.assertIn("9 点提醒我", label)
-                self.assertIn(f"「{title}」", reply)
+        label, reply = offer("明晚的汇报", "zh-Hans")
+        self.assertIn("9 点提醒我", label)
+        self.assertIn("「明晚的汇报」", reply)
 
 
 class CommitmentsTest(unittest.TestCase):

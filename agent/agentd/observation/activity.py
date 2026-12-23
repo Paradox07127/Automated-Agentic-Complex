@@ -32,7 +32,6 @@ CONFIDENCE = {
     "gpu": 0.7,
     "sound": 0.6,
     "keyword": 0.6,
-    "interpreted": 0.6,
     "category": 0.5,
     "switches": 0.5,
     "none": 0.0,
@@ -70,8 +69,6 @@ APPROVAL_SURFACES = {COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID}
 GENERIC_DIRS = {"src", "app", "code", "work", "projects", "repos", "tmp", "home", "Desktop", "Documents",
                 "Downloads"}
 TITLE_TOKENS = re.compile(r"[\s/\\|·:\[\]()「」—–]+")
-INTERPRETED_FRESH = 180.0  # seconds after its newest evidence an interpreter task still describes its window
-INTERPRETED_ACTIVITY = {"reading": "reading", "comparing": "reading", "investigating": "reading"}
 
 NO_INTERRUPT = {"typing", "away", "unreadable", "unknown", "meeting", "gaming", "switching"}
 INTERRUPT_HOLDS = ("fullscreen", "approval_elsewhere", "typing")
@@ -118,21 +115,6 @@ def snapshot(attention, registry, capture, own, user=None, fullscreen=False):
             "observations": capture.observations_snapshot() if capture is not None else [],
             "own_sessions": [s.to_dict() for s in list(own.sessions.values())] if own is not None else [],
             "sessions": state["sessions"], "events": events}
-
-
-def interpreted(understanding, get, now):
-    """The tasks observed at most INTERPRETED_FRESH seconds ago, with the ids of the windows their evidence came from.
-    get(observation_id) -> its row, None for revoked or expired evidence."""
-    tasks = []
-    for task in understanding.get("tasks") or []:
-        at = task.get("last_observed_at")
-        if at is None or now - at > INTERPRETED_FRESH:
-            continue
-        rows = [row for e in task.get("evidence") or [] if (row := get(e.get("observation_id"))) is not None
-                and row["metadata"].get("kind") not in ("live_hook", "agent", "prompt")]
-        tasks.append({"title": task["title"], "summary": task["current_step"], "state": task["state"],
-                      "observed_at": at, "windows": [row["metadata"].get("window_id") for row in rows]})
-    return tasks
 
 
 def _host_in(host, hosts):
@@ -189,9 +171,6 @@ class _Scene:
             if self.kind == "browsing":
                 readable += [r for r in (self.page, inputs["selection"]) if r and r.get("url_host") != HIDDEN["app"]]
             self.readable = [r["text"] for r in readable if r and r.get("text")]
-        mine = [t for t in inputs.get("interpreted") or [] if window_id is not None and not self.withheld
-                and not self.secure and window_id in t["windows"]]
-        self.task = max(mine, key=lambda t: t["observed_at"], default=None)
         self.facts, self.related, self.identity = [], set(), set()
         self.flags = dict.fromkeys(INTERRUPT_HOLDS, False)
 
@@ -439,15 +418,10 @@ def assemble(inputs, correction=None):
         and scene.now < correction["until"]
     found = (correction["activity"], None, None) if corrected \
         else next(filter(None, (detect(scene) for detect in RULES)), None)
-    task = scene.task if found is None else None
-    if task is not None:
-        scene.fact(f"Continuous observation sees this in the window: {task['title']} ({task['summary']})")
-        if task["state"] in INTERPRETED_ACTIVITY:
-            found = INTERPRETED_ACTIVITY[task["state"]], "interpreted", task["title"]
     activity, evidence, subject = found or ("unknown", "none", None)
     holds = [h for h in INTERRUPT_HOLDS if scene.flags[h]]
     return {"activity": activity, "subject": subject, "facts": scene.facts,
             "confidence": 1.0 if corrected else CONFIDENCE[evidence], "related_session_ids": sorted(scene.related),
-            "focus_id": focus_id, "corrected": corrected, "interpreted": task, "holds": holds,
+            "focus_id": focus_id, "corrected": corrected, "holds": holds,
             "can_interrupt": activity not in NO_INTERRUPT and not holds
             and (scene.user is None or scene.user["stage"] not in ("offstage", "quiet"))}

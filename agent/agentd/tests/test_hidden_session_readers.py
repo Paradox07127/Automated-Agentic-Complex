@@ -72,7 +72,7 @@ class HiddenSessionReaders(test_server.FeedServerCase):
 
     def test_a_rule_that_names_one_session_s_folder_hides_it_from_every_reader_and_leaves_the_other(self):
         lists, titles = self.watched(), self.server.registry
-        self.server.session_logs = logs = SessionLogs(lambda *_: None, hides=self.server.title_hidden)
+        self.server.session_logs = logs = SessionLogs(lambda *_: None)
         garden = ("claude", "gardensession")
         for case, rule, hide, undo in (
                 ("its folder", "/x/garden", lambda: None, lambda: None),

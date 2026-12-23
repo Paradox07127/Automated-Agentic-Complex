@@ -18,7 +18,7 @@ from observation.attention import AFK_AFTER, AttentionStore  # noqa: E402
 from observation.blacklist import DEFAULTS, Blacklist  # noqa: E402
 from observation.summary import summarize  # noqa: E402
 from observation.timeline import SEGMENT_S  # noqa: E402
-from support import HANG, add_episode, deny_blacklist, wait_for  # noqa: E402
+from support import HANG, add_episode, add_session, deny_blacklist, wait_for  # noqa: E402
 from test_clear_properties import HOOK, UI, World, marker, tables  # noqa: E402
 
 T0 = 1792300000.0
@@ -261,7 +261,7 @@ INTEGRATION = "integration-token"
 RECALL_LINE = "刚才那个网页说了什么"  # asks for the page read before too
 # What the app, her model and an outside agent read of what was observed; the blacklist page itself lists the entries.
 LISTS_READS = ("/observation/sources", "/observation/briefs", "/task-understanding", "/episodes", "/brief/day",
-               "/trace/events", "/memory/export", "/memory/tasks", "/memory/sessions")
+               "/trace/events", "/memory/export", "/memory/projects", "/memory/sessions")
 
 
 class Watched(World):
@@ -443,8 +443,7 @@ class ListsRun:
         return self.stored(mark, window, ("GET /episodes", "/episodes"), ["episodes"])
 
     def work(self, windows):
-        """A coding session in each window's app, labelled with its title, the card they went to and the day summary
-        of them, which also names a session since deleted, as her work memory stores them; only the sessions name the
+        """A coding session in each window's app, labelled with its title, and the day summary of them, which also names a session since deleted, as her work memory stores them; only the sessions name the
         windows."""
         log, mark, now = self.world.server.worklog, marker(self.world.rng), time.time()
         made, sessions = [], []
@@ -456,37 +455,29 @@ class ListsRun:
             self.item(said, window, False)
             made.append(window)
             sessions.append(session)
-        card = log.upsert_task({"project": None, "title": f"任务{mark}", "goal": "g", "goal_authority": "inferred",
-                                "status": "active", "status_authority": "inferred", "progress": f"写了{mark}",
-                                "next_step": None, "blockers": [], "first_at": now, "last_at": now, "requires": []})
-        for session in sessions:
-            log.assign(session, card)
         today = datetime.fromtimestamp(now).date().isoformat()
-        log.put_day("day", today, {"headline": f"今天写{mark}", "body": {"projects": [], "open_loops": []},
-                                   "inject": f"写{mark}", "partial": True, "sources": [*sessions, "ses-gone"],
+        log.put_day("day", today, {"headline": f"今天写{mark}", "body": {
+            "projects": [{"project": "写东西", "summary": f"写了{mark}"}], "open_loops": []}, "inject": f"写{mark}", "partial": True, "sources": [*sessions, "ses-gone"],
                                    "requires": []})
         window = {"windows": made}
         self.item(mark, window, False)
-        failures = self.stored(mark, window, ("GET /memory/tasks", "/memory/tasks"), ["tasks", "days"])
+        failures = self.stored(mark, window, ("GET /memory/projects", "/memory/projects"), ["days"])
         if not self.lists.hides(window) and log.day(today) is None:
             failures.append(f"the day summary of {mark} is left out, which no entry hides")
         return failures
 
     def unwindowed(self, title):
-        """An activity summary of a chat and a card of her own errand, neither from any window, that mention title."""
+        """An activity summary of a chat and a work record, neither from any window, that mention title."""
         server, now = self.world.server, time.time()
         said, errand = marker(self.world.rng), marker(self.world.rng)
         window = {"app": None, "url_host": None, "title": title}
         self.episode_ids.append(add_episode(server.episodes, now - 600, now, f"聊到{said}", f"说起{title}",
                                             projects=[{"subject": "闲聊"}]))
-        server.worklog.upsert_task({"project": None, "title": f"差事{errand}", "goal": "g", "goal_authority": "inferred",
-                                    "status": "active", "status_authority": "inferred", "progress": f"查了{title}",
-                                    "next_step": None, "blockers": [], "first_at": now, "last_at": now,
-                                    "requires": []})
+        add_session(server.worklog, f"差事{errand}", outcome=f"查了{title}")
         self.item(said, window, False)
         self.item(errand, window, False)
         return self.stored(said, window, ("GET /episodes", "/episodes"), ["episodes"]) \
-            + self.stored(errand, window, ("GET /memory/tasks", "/memory/tasks"), ["tasks"])
+            + self.stored(errand, window, ("GET /memory/sessions", "/memory/sessions"), [])
 
     def stored(self, mark, window, route, sources):
         """The failures of a route and her knowledge search that leave out mark, stored just now, while no entry hides
@@ -494,9 +485,9 @@ class ListsRun:
         if self.lists.hides(window):
             return []
         world = self.world
-        reads = [(route[0], world.request("GET", route[1])[1]),
-                 ("knowledge_search", world.controller.knowledge().call("knowledge_search",
-                                                                        {"query": mark, "sources": sources}))]
+        reads = [(route[0], world.request("GET", route[1])[1])]
+        if sources:
+            reads.append(("knowledge_search", world.controller.knowledge().call("knowledge_search", {"query": mark, "sources": sources})))
         return [f"{name} leaves out {mark}, which no entry hides: {read}" for name, read in reads
                 if mark not in json.dumps(read, ensure_ascii=False, default=str)]
 
@@ -542,7 +533,7 @@ class ListsRun:
             places[f"GET {route}"] = dump(world.request("GET", route)[1])
         places["GET /integration/timeline"] = dump(world.request("GET", "/integration/timeline", token=INTEGRATION)[1])
         knowledge = world.controller.knowledge()
-        remembered = ["episodes", "tasks", "days"]
+        remembered = ["episodes", "days"]
         for mark in sorted({MARK.search(mark)[0] for mark in hidden}):
             places[f"search {mark}"] = dump([timeline.search_summaries(mark),
                                              knowledge.call("knowledge_search", {"query": mark, "sources": remembered}),
@@ -550,11 +541,10 @@ class ListsRun:
         today, now = datetime.fromtimestamp(time.time()).date(), time.time()
         log = server.worklog
         places["remembered"] = dump([
-            knowledge.call("knowledge_search", {"query": "", "sources": remembered}), world.controller.observations.context(),
+            knowledge.call("knowledge_search", {"query": "", "sources": remembered}), world.controller.observations.tasks(),
             [knowledge.call("knowledge_read", {"source": "episodes", "id": str(i)}) for i in self.episode_ids],
             server.episodes.between(now - 86400, now + 1), server.day_arc(today.isoformat()),
-            log.inject(now), log.tasks(), [log.sessions_for_task(card["id"]) for card in log.tasks()],
-            log.sessions_on(today.isoformat()), log.pending_sessions(), log.day(today.isoformat())])
+            log.inject(now), log.sessions(), log.sessions_on(today.isoformat()), log.day(today.isoformat())])
         places["turn context"] = server.context(said=RECALL_LINE)
         places["model prompts"] = "\n".join(prompts)
         places["current window"] = dump([attention.focus(), attention.focus_snapshot(), attention.dwell(),

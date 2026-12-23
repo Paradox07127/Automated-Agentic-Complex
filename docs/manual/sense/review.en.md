@@ -27,21 +27,18 @@ On the left, choose which kind to see:
 
 | Kind | What it is |
 | --- | --- |
-| Segments | A short piece she organized, saying what you were doing and how far you got. Each is marked with a state such as “Working”, “Reading” or “Blocked” |
+| Segments | One piece she writes every ten minutes, saying what you were doing and how far you got |
 | Observations | The original text she read at the time, not yet organized |
 
 The middle is in time order, in groups of 10 minutes.
 
 - **Find something**: type a few words in the search box and press Return.
 - **See older ones**: scroll to the bottom and click “Load Earlier Records”.
-- **See the latest**: click “Refresh”. She organizes at most once every ten minutes, so what you just did takes a while to appear.
+- **See the latest**: click “Refresh”. She organizes once every ten minutes, so what you just did takes a while to appear.
 
-### See what she based it on
+### Read the whole text
 
-1. Click a segment.
-2. Under “Original Evidence” on the right, click “View Evidence 1 ›”.
-3. You see the text, window controls or screenshot from that time. If the text is long, click “Continue Reading”.
-4. Click “Back to Segment” to return.
+Click a segment to read all of it on the right. To see the text or screenshots she read at the time, switch to “Observations” on the left and find the entries of the same time. If the text is long, click “Continue Reading”.
 
 “This source has expired, been excluded or can’t be read” means the original has expired and was deleted. The segment itself is still there.
 
@@ -51,13 +48,11 @@ The middle is in time order, in groups of 10 minutes.
 
 ## Projects
 
-She groups what you do with Claude Code and Codex, and the tasks you give her, into projects. When you come back to the same work days later, it stays in the same project.
+The left side lists your work by project, the latest first, and you can search it. It comes from your Claude Code and Codex sessions and from the daily reports.
 
-The left side is split into “In Progress”, “On Hold”, “Done” and “Unsure”, and you can search it. A project with no new progress for three days moves to “On Hold” by itself.
+Open a project to see how far each day got, the next step and every related session. Click “View in Report ›” to see that session in the [Daily Report](app:overview).
 
-Open a project to see its goal, progress, next step and every related session. Click “View in Report ›” to see that session in the [Daily Report](app:overview).
-
-**The goal is wrong**: click “Edit Goal”, write it, and save. From then on she organizes by the new goal and does not change it back by herself. Nothing other than the goal can be edited, and a single project cannot be deleted.
+This page can only be viewed. It cannot be edited, and a single project cannot be deleted.
 
 ## How long it is kept
 
@@ -66,7 +61,8 @@ Open a project to see its goal, progress, next step and every related session. C
 | Segments | 30 days |
 | Text in observations | 24 hours |
 | Screenshots | 2 hours |
-| Projects | Until you delete them |
+| Sessions in Projects | Until you delete them |
+| Daily progress in Projects | 30 days |
 
 For how long other records are kept, see [Local Data](../privacy/local-data.md).
 
@@ -77,10 +73,10 @@ For how long other records are kept, see [Local Data](../privacy/local-data.md).
 
 | Where | What is deleted | Projects |
 | --- | --- | --- |
-| [Clear Recent Observations](app:features/delrecent), choosing 15 minutes, 1 hour or today | Segments and observations of that period, memories taken from them, and the daily and weekly reports that used them. Other daily and weekly reports stay | Kept |
-| [Clear Activity Records](app:features/delact) | All segments and observations, memories taken from them, and every daily and weekly report | Kept |
-| Turning off [Agent Sessions](app:features/plugins.coding_sessions) | Session content, all segments and observations, and the daily and weekly reports that used them | Those organized from sessions are deleted |
-| Turning off a reading option of Screen Awareness, such as [Read Window Text](app:features/wintext) | All segments and observations, and the daily and weekly reports that used that content | Those that used that content are deleted |
+| [Clear Recent Observations](app:features/delrecent), choosing 15 minutes, 1 hour or today | Segments and observations of that period, memories taken from them, and the daily and weekly reports that used them. Other daily and weekly reports stay | Sessions are kept; the daily progress goes with its reports |
+| [Clear Activity Records](app:features/delact) | All segments and observations, memories taken from them, and every daily and weekly report | Sessions are kept; the daily progress is deleted |
+| Turning off [Agent Sessions](app:features/plugins.coding_sessions) | Session content, all segments and observations, and the daily and weekly reports that used them | Sessions and the progress that used them are deleted |
+| Turning off a reading option of Screen Awareness, such as [Read Window Text](app:features/wintext) | All segments and observations, and the daily and weekly reports that used that content | Sessions are kept; the progress that used that content is deleted |
 | [Delete All Local Data](app:settings/privacy/delall) | Everything, conversations and memories included | Deleted |
 
 Clearing activity records also takes back the replies that read observations. The words in the chat bubbles stay. But their step text on the Tasks and diagnostics pages, and the titles, instructions and results of the background tasks they sent, are emptied. Unfinished tasks stop, and what they delivered is marked “withdrawn”. Clearing recent observations takes back only replies of that period that are still running and read observations.
@@ -95,6 +91,6 @@ To stop her from recording an app, add it to the [Exclude List](../privacy/filte
 
 **It says “No readable screen observations right now”**: nothing was read in the last 24 hours. Check whether she is hidden or in DND, or whether the app is on the Exclude List.
 
-**Projects is empty**: after all three features are on, do some work with Claude Code or Codex, then stop and wait for her to organize it. Work in ordinary apps does not become a project.
+**Projects is empty**: after all three features are on, do some work with Claude Code or Codex, then stop and wait for her to organize it. Work done only in ordinary apps appears once that day’s report is written.
 
-**I cleared activity records and the projects are still there**: projects are stored separately. To delete them, follow the table above.
+**I cleared activity records and the projects are still there**: coding-session records are stored separately. To delete them, follow the table above.

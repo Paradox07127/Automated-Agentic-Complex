@@ -110,7 +110,7 @@ class ContextMixin:
         now = now or datetime.datetime.now().astimezone()
         shared = self.external_session_activity_allowed()
         snapshot, shows = session_judge(self) if shared else (self.registry.snapshot(), None)
-        titles = self.registry.titles() if shared and self.consent.snapshot()[0]["typed_text"] else None
+        titles = self.registry.titles() if shared else None
         names = session_names(snapshot["sessions"], titles) if shared else {}
         sessions = "; ".join(f"{names[s['display_session']]} {s['effective_state']}"
                              for s in snapshot["sessions"][:8]) \
@@ -130,7 +130,7 @@ class ContextMixin:
         return "\n".join(line for line in lines if line)
 
     def _approvals_context(self, snapshot, titles, shown):
-        """titles: None without typed_text; shown(card): not of a session the user hides."""
+        """shown(card): not of a session the user hides."""
         def card(r, limit):
             if r["kind"] == "dispatch":
                 d = r["dispatch"] or {}
@@ -164,12 +164,7 @@ class ContextMixin:
         correction = self.correction
         inputs = activity.snapshot(self.attention, self.registry, self.capture, self.sessions,
                                    self.user_now.snapshot(), self.gate.fullscreen)
-        service = getattr(self.character_agent, "observations", None)
-        understanding = service.understanding() if service else None
-        inputs["interpreted"] = activity.interpreted(understanding, service.get, inputs["now"]) if service else []
         scene = activity.assemble(inputs, correction=correction)
-        if understanding is not None:
-            scene = {**scene, "understanding": understanding}
         if correction is not None and not scene["corrected"] and self.correction is correction:
             self.correction = None
         now = inputs["now"]
@@ -223,8 +218,9 @@ class ContextMixin:
 
     def _consented_state(self, current):
         page, typed = self.page_text_allowed(), self.consent.snapshot()[0]["typed_text"]
-        return {"mode": current["mode"], "stuck": current["stuck"],
-                "thread": current["thread"] if page else None, "on_mind": current["on_mind"] if typed else None,
+        on_mind = current["on_mind"]
+        return {"mode": current["mode"], "stuck": current["stuck"], "thread": current["thread"] if page else None,
+                "on_mind": on_mind if typed or on_mind and on_mind["source"] == "prompt" else None,
                 "blocker": current["blocker"] if typed else None}
 
     def _attention_context(self, said=None, look=None, refused=None, used=None, directives=None, quoted=None):

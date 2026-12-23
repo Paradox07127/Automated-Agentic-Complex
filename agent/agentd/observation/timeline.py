@@ -16,7 +16,7 @@ READS = ("screen_text", "page")  # kinds whose tree is a window's or a web page'
 PAGE = "tree_mode IS 'page'"
 SCREEN = ("tree_mode IS NOT NULL AND tree_mode != 'page'"
           " OR json_extract(target, '$.role') IS 'AXStaticText' AND json_extract(target, '$.title') IS NOT NULL")
-FROM_WINDOW, FROM_PAGE = 1, 2  # bits of a summary's `screen`: the text it was made from
+FROM_WINDOW, FROM_PAGE, FROM_PICTURE = 1, 2, 4  # bits of a summary's `screen`: what of the screen it was made from
 TYPED = "text IS NOT NULL OR json_extract(target, '$.value') IS NOT NULL"
 COLUMNS = ("ts", "segment", "kind", "app", "bundle_id", "pid", "window_id", "window_title", "url_host", "target",
            "keys", "text", "tree_mode", "tree_text")
@@ -229,16 +229,25 @@ class Timeline:
             self.db.commit()
             self.db.truncate_wal()
 
-    def add_summary(self, segment, text, revision):
+    def clear_pictures(self):
+        with self.lock:
+            self._drop_summaries(f"screen & {FROM_PICTURE}", ())
+            self.db.commit()
+            self.db.truncate_wal()
+
+    def add_summary(self, segment, text, revision, sources=(), pictured=()):
+        """sources: the segments, besides the last hour's, whose summaries were read for it; pictured: the WINDOW fields
+        of each picture it was given."""
         with self.lock:
             window, page, typed = self.db.execute(f"SELECT MAX({SCREEN}), MAX({PAGE}), MAX({TYPED}) FROM timeline"
                                                   " WHERE segment = ?", (segment,)).fetchone()
-            screen, typed = (window and FROM_WINDOW or 0) | (page and FROM_PAGE or 0), typed or 0
+            screen, typed = (window and FROM_WINDOW or 0) | (page and FROM_PAGE or 0) | (pictured and FROM_PICTURE or 0), typed or 0
             windows = {tuple(w) for w in self.db.execute(f"SELECT DISTINCT {', '.join(WINDOW)} FROM timeline"
-                                                         " WHERE segment = ?", (segment,))}
+                                                         " WHERE segment = ?", (segment,))} | set(pictured)
             hides, _ = judges(self.blacklist)
             for earlier, screen_before, typed_before in self.db.execute(
-                    "SELECT windows, screen, typed FROM summaries WHERE rowid < ? AND rowid >= ?", (segment, segment - 3600)):
+                    "SELECT windows, screen, typed FROM summaries WHERE rowid < ? AND rowid >= ?"
+                    " OR rowid IN (SELECT value FROM json_each(?))", (segment, segment - 3600, json.dumps(list(sources)))):
                 screen, typed = screen | screen_before, typed | typed_before
                 if not _made_hidden(hides, earlier):
                     windows.update(tuple(w) for w in json.loads(earlier))
@@ -263,10 +272,6 @@ class Timeline:
         rows = self._read("rowid < ? AND rowid >= ? ORDER BY rowid DESC", (segment, segment - 3600), count)
         return [row["text"] for row in reversed(rows)]
 
-    def summary(self, segment):
-        """{segment, text} of one stored summary, or None."""
-        return next(iter(self._read("rowid = ?", (segment,))), None)
-
     def summaries_in(self, start, end):
         """Those that begin in the span, oldest first, each also with the consents and the WINDOW fields it was made from."""
         with self.lock:
@@ -275,6 +280,7 @@ class Timeline:
         hides, _ = judges(self.blacklist)
         return [{"segment": segment, "text": text, "windows": json.loads(windows),
                  "requires": [kind for kind, on in (("window_text", screen & FROM_WINDOW), ("page_text", screen & FROM_PAGE),
+                                                    ("background_screenshots", screen & FROM_PICTURE),
                                                     ("typed_text", typed)) if on]}
                 for segment, text, screen, typed, windows in rows if not _made_hidden(hides, windows)]
 

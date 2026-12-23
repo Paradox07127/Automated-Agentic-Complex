@@ -138,7 +138,6 @@ class SemanticService:
     def __init__(self, controller):
         self.controller = controller
         self.scheduler = SemanticScheduler()
-        self.observation_scheduler = SemanticScheduler()
         self.usage = controller.server.usage
         self.lock = threading.RLock()
         self.epoch = 0
@@ -152,8 +151,7 @@ class SemanticService:
         with self.lock:
             self.epoch += 1
             sessions = list(self.sessions.values())
-        for scheduler in (self.scheduler, self.observation_scheduler):
-            with scheduler.condition: scheduler.condition.notify_all()
+        with self.scheduler.condition: self.scheduler.condition.notify_all()
         for session in sessions: session.interrupt()
 
     def run(self, purpose, instructions, evidence, *, valid=lambda: True, image=None, validate_output=None, knowledge_service=None, character_id=None):
@@ -165,7 +163,6 @@ class SemanticService:
             failure = c.engine.route_error(config)
             if failure: raise ValueError(failure)
         meter = self.usage
-        scheduler = self.observation_scheduler if purpose=='observation_interpret' else self.scheduler
         conversation = purpose == 'memory_extract' and any(
             source.get('kind') == 'conversation' for source in evidence['sources'])
         with self.lock: epoch = self.epoch
@@ -177,7 +174,7 @@ class SemanticService:
             raise ValueError('usage_cap')
         queued_at = time.monotonic()
         try:
-            scheduler.acquire(purpose,queued_current)
+            self.scheduler.acquire(purpose,queued_current)
         except ValueError as exc:
             if meter: meter.attempt(purpose,'busy' if str(exc)=='semantic_busy' else 'cancelled',conversation=conversation)
             raise
@@ -187,7 +184,7 @@ class SemanticService:
                 attempt,outcome = meter.attempt(purpose,'admitted',conversation=conversation)
                 if outcome == 'usage_cap': paused(); raise ValueError('usage_cap')
         except BaseException:
-            scheduler.release()
+            self.scheduler.release()
             raise
         ident = 'semantic-' + uuid.uuid4().hex
         session, journal = None, None
@@ -211,7 +208,7 @@ class SemanticService:
             config = RuntimeSettings.route(settings, row.route)
             _, consent = s.sync_privacy()
             selected_character=s.character
-            if character_id is not None and purpose not in ('observation_interpret', 'memory_extract'): raise ValueError('invalid_semantic_character')
+            if character_id is not None and purpose != 'memory_extract': raise ValueError('invalid_semantic_character')
             cid = character_id or selected_character
             current = lambda: valid() and epoch == self.epoch and not s.closing and not s.resetting \
                 and s.character == selected_character and s.consent.snapshot()[1] == consent
@@ -233,8 +230,7 @@ class SemanticService:
             if row.shown and reply:
                 system += (f'\nWrite the free-text values in {language.SUPPORTED[reply]}; keep JSON keys, enum values, ids, '
                            'names and verbatim quotes as they are.')
-            context = knowledge.sanitize({'evidence': evidence},part='semantic_context',
-                complete=purpose=='observation_interpret')
+            context = knowledge.sanitize({'evidence': evidence},part='semantic_context')
             prompt = json.dumps(context, ensure_ascii=False, allow_nan=False)
             tools = [DEFINITIONS[name] for name in row.tools]
             if image is not None:
@@ -406,7 +402,7 @@ class SemanticService:
                                 sdk_result.get('cost_usd'), round((time.monotonic()-started)*1000)), ident)
                     finally:
                         with self.lock: self.sessions.pop(ident, None)
-                        scheduler.release()
+                        self.scheduler.release()
 
 
 class SemanticJudge:

@@ -49,15 +49,13 @@ def _thread(target):
 
 
 class SessionLogs:
-    def __init__(self, on_event, clock=time.monotonic, stat=os.stat, spawn=_thread, hides=lambda source, name: False):
+    def __init__(self, on_event, clock=time.monotonic, stat=os.stat, spawn=_thread):
         self._on_event = on_event
-        self._hides = hides
         self._clock, self._stat, self._spawn = clock, stat, spawn
         self._lock = threading.Lock()
         self._tailers = []
         self._claude, self._codex = OrderedDict(), OrderedDict()
         self._titles = {}
-        self._titles_allowed = lambda: False
         self._hidden = set()
         self._found = []
         self._generation = 0
@@ -73,13 +71,6 @@ class SessionLogs:
         with self._lock:
             return self._titles.get((source, session_id))
 
-    def forget_titles(self):
-        with self._lock:
-            for (source, session_id), name in self._titles.items():
-                if self._hides(source, name):
-                    self._hidden.add((source, session_id))
-            self._titles = {}
-
     def hide(self, source, session_id):
         with self._lock:
             self._hidden.add((source, session_id))
@@ -88,9 +79,8 @@ class SessionLogs:
         with self._lock:
             return (source, session_id) in self._hidden
 
-    def start(self, titles_allowed):
+    def start(self):
         with self._lock:
-            self._titles_allowed = titles_allowed
             if self._tailers:
                 return
             claude = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude", "projects")
@@ -184,10 +174,7 @@ class SessionLogs:
             self._named("codex", *named)
 
     def _named(self, source, session_id, name):
-        if self._titles_allowed():
-            self._titles[(source, session_id)] = name
-        elif self._hides(source, name):
-            self._hidden.add((source, session_id))
+        self._titles[(source, session_id)] = name
 
 
 def _latest(mappers, path):

@@ -31,6 +31,7 @@ def probe():
     from motion.performer import Performer
     from infra.store import open_store
     from observation.attention import AttentionStore
+    from observation import summary
     from observation.blacklist import Blacklist
     from personal.memory import Memory
     from test_plugin_routes import request
@@ -128,7 +129,7 @@ def probe():
                 if kept != "read":  # the settings the shell saves meanwhile; the daemon's poll alone applies them
                     Path(sys.argv[sys.argv.index("--privacy-config") + 1]).write_text(kept, encoding="utf-8")
                 server.sync_privacy()
-            snapshot["frames"] = len(observations.latest()) if observations is not None else \
+            snapshot["frames"] = len(observations.search(limit=30)["items"]) if observations is not None else \
                 server.memory.db.execute("SELECT count(*) FROM observation_frames").fetchone()[0]
             snapshot["episodes"] = sorted(e["title"] for e in server.episodes.between(0, time.time()))
             on_disk = b"".join(Path(f"{paths.agentd_db(state)}{suffix}").read_bytes() for suffix in ("", "-wal"))
@@ -153,18 +154,15 @@ def probe():
                     assert request(server, "DELETE", path)[0] == 200
                 snapshot["left"] = stored()
         if settle := os.environ.get("TEST_SETTLE"):
+            summary.CHECK_EVERY = 0
             # As the shell does once agentd is ready: whether she is shown.
             assert request(server, "PUT", "/avatar/visibility", {"visible": settle == "shown", "reason": "user"})[0] == 200
 
             now = time.time()
-            if plugins.on("screen_awareness"):  # a window's text kept from before, due for interpretation once she is shown
-                observations = agent.observations
-                frame = observations.ingest("native_ax", "draft: tea at nine " * 20, at=now - 700, source_key="draft",
-                                            metadata={"app": "Editor", "bundle_id": "x.Editor", "window_id": 8, "title": "draft"})
-                with observations.lock:
-                    observations.db.execute("UPDATE observation_content SET created_at=created_at-700 WHERE hash="
-                                            "(SELECT content_hash FROM observation_frames WHERE id=?)", (frame,))
-                    observations.db.commit()
+            if plugins.on("screen_awareness"):  # ten minutes that ended while she was hidden, due for their summary once she is shown
+                record = dict.fromkeys(("bundle_id", "pid", "window_id", "url_host", "target", "keys", "text", "tree"))
+                server.timeline.ingest([{**record, "ts": now // 600 * 600 - 1200 + i, "kind": "window", "app": "Editor",
+                                         "window_title": f"draft {i}"} for i in range(3)])
             # The shell's screen intake for each screen plug-in that runs: heartbeats and a window's text.
             before, intake = stored(), []
             if plugins.on("screen_awareness"):
@@ -220,8 +218,8 @@ class PluginStartupTest(unittest.TestCase):
                     flags = [arg for i in IDS for arg in ("--plugin-on" if on else "--plugin-off", i)]
                     state = self.snapshot(*flags, directory=directory, settings={"share_window_text": True}, TEST_SETTLE=shown)
                     self.assertEqual((state["caps"]["plugins"], state["degraded"]), (dict.fromkeys(IDS, on), []))
-                    self.assertEqual({"memory_extract", "observation_interpret"} & set(state["asked"]),
-                                     {"memory_extract", "observation_interpret"} if on and shown == "shown" else set())
+                    self.assertEqual({"memory_extract", "observation_summary"} & set(state["asked"]),
+                                     {"memory_extract", "observation_summary"} if on and shown == "shown" else set())
                     # Hidden, the screen intake takes nothing; shown, it takes the heartbeats.
                     answers, (before, after) = [answer for _, answer in state["intake"]], state["kept"]
                     if on and shown == "shown":

@@ -15,11 +15,13 @@ from personal.worklog import work_row_allowed
 
 def thought_work(server, allowed, cwds):
     projects = {project(cwd) for cwd in cwds} - {None}
-    cards = [c for c in server.worklog.tasks(("active",)) if c["project"] in projects and allowed(c)][:2]
-    lines = [f"- Active task: {c['title']}" + (f"; next step: {c['next_step']}" if c["next_step"] else "") for c in cards]
     today = server.worklog.day(datetime.date.fromtimestamp(server.clock()).isoformat())
-    if today is not None and today["headline"] and allowed(today):
-        lines.append(f"Today so far: {today['headline']}")
+    if today is None or not today["headline"] or not allowed(today):
+        return ""
+    body = today["body"]
+    lines = [f"- {p['project']}: {p['summary']}" for p in body.get("projects", []) if p["project"] in projects][:2]
+    lines.append(f"Today so far: {today['headline']}")
+    lines += [f"Still open: {loop}" for loop in body.get("open_loops", [])[:2]]
     return "\n".join(lines)[:400]
 
 
@@ -54,16 +56,14 @@ def start(server, store_db):
         server.thoughts.on_decision = server._decision
 
     if server.proactive is not None:
-        def interpreted(character, body):
-            if character == server.character:
-                server.thoughts.interpreted(body)
-                server.proactive.interpreted(body)
-        server.character_agent.observations.listeners.append(interpreted)
+        def followed(known, made):
+            server.thoughts.followed(known, made)
+            server.proactive.followed(known, made)
+        server.character_agent.observations.on_tasks = followed
         server.proactive.judge.on_decision = server._proactive_judged
 
     if light:
         server.signals = Signals(server.gate, server.thoughts, server.registry, sessions=server.sessions,
-                                 presence=lambda: server.user_now.snapshot()["presence"],
                                  allowed=lambda row: server.attention is not None and server._signals_allowed(row),
                                  pending=server.broker.pending, clock=server.clock, worklog=server.worklog,
                                  semantic=server.character_agent.semantic,

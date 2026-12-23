@@ -271,7 +271,7 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 - Does: the tabs 档案 (Profile, the default), 项目 (Projects) and 回顾 (Review).
 - Entry: `main.html#/memory`; `order` 30, hotkey `⌘3`. `pluginsAny` is `light_ai`, `daily_brief`, `screen_awareness`.
-- Data: agentd `/memory`, `/memory/tasks`, `/memory/paused`, `/memory/export`, `/memory/runs`, `/memory/facts`, `/episodes`, `/observation/sources`; bridge `feed.subscribe`, `files.saveAgentdExport`, `settings.onChange`; `data/accessReset`, `data/episodes`, `data/memory`, `data/roster`.
+- Data: agentd `/memory`, `/memory/projects`, `/memory/sessions`, `/memory/paused`, `/memory/export`, `/memory/runs`, `/memory/facts`, `/episodes`, `/observation/sources`; bridge `feed.subscribe`, `files.saveAgentdExport`, `settings.onChange`; `data/accessReset`, `data/episodes`, `data/memory`, `data/roster`.
 - Tests: unit `memory-page`, `power-shell-pages`, `home-list`; e2e `light-text`, `guide`; `e2e:smoke`.
 
 ### `pages/mmd/`

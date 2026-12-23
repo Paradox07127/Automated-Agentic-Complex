@@ -19,20 +19,12 @@ const SOURCES: ObservationSourcesResponse = {
     { id: FAILED, revision: 'd042161abb1a64b9dd55f2ea59f33581cb5e51cd13aceefbd0aa9fe1e83dc1e2', origin: 'browser', at: atS(14, 29, 50), metadata: PAGE, total_chars: 19, excerpt: '构建失败：render_test 超时' },
   ],
   next_cursor: null,
-  coverage: 'retained_authorized_observations_and_work_events',
+  coverage: 'retained_authorized_observations_and_summaries',
 };
 
-const WORK_ID = 'work-9d8c7b6a5f4e3d2c1b0a998877665544';
-const WORK = {
-  title: '核对渲染测试结果',
-  summary: '对比构建失败和本地重跑结果，确认重跑通过，仍需核对集成门禁。',
-  state: 'result_observed',
-  evidence: [{ observation_id: PASSED, quote: '本地重跑通过' }, { observation_id: FAILED, quote: '构建失败' }],
-};
-const WORK_SOURCE = {
-  id: WORK_ID, revision: WORK_ID, origin: 'work_event', at: atS(14, 32),
-  metadata: { title: WORK.title, summary: WORK.summary, state: WORK.state },
-  total_chars: JSON.stringify(WORK).length, excerpt: JSON.stringify(WORK),
+const SUMMARY: ObservationSourcesResponse['items'][number] = {
+  id: `tl-${atS(14, 30)}`, revision: 'fc3ff98e8c6a0d3087d515c0473f8677', origin: 'timeline_summary', at: atS(14, 30), metadata: { app: 'Chrome' },
+  total_chars: 31, excerpt: '对比构建失败和本地重跑结果，确认重跑通过，仍需核对集成门禁。',
 };
 
 /** services/worklog.py SETTINGS. */
@@ -74,14 +66,14 @@ export const routes: MockRoute[] = [
     method: 'GET', path: '/observation/sources', handler: ({ query }) => {
       const kind = query.get('kind');
       if (hashQuery().get('state') === 'empty') return ok({ ...SOURCES, items: [] });
-      const items = kind === 'work_events' ? [WORK_SOURCE] : kind === 'raw' ? SOURCES.items : [WORK_SOURCE, ...SOURCES.items];
+      const items = kind === 'summaries' ? [SUMMARY] : kind === 'raw' ? SOURCES.items : [SUMMARY, ...SOURCES.items];
       const phrase = query.get('query')?.trim().toLowerCase() ?? '';
       return ok({ ...SOURCES, items: items.filter((item) => `${item.metadata.title} ${item.excerpt}`.toLowerCase().includes(phrase)) });
     },
   },
   {
     method: 'GET', path: '/observation/sources/:id', handler: ({ params }) => {
-      const text = params.id === WORK_ID ? JSON.stringify(WORK) : SOURCES.items.find((item) => item.id === params.id)?.excerpt;
+      const text = [SUMMARY, ...SOURCES.items].find((item) => item.id === params.id)?.excerpt;
       return ok(text ? { text, next_offset: null } : { error: { code: 'source_unavailable' } });
     },
   },

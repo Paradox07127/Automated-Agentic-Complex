@@ -4340,56 +4340,35 @@ export interface Resources {
       "clearItem_other": "{{cat}} <num>{{count}}</num> 条"
     },
     "projects": {
-      "status": {
-        "parked": "搁置",
-        "done": "完成",
-        "uncertain": "不确定"
-      },
       "readFailed": "未能读取项目：{{reason}}",
       "none": "尚无项目记录。后台服务整理您的工作会话后，项目进展将自动汇总于此",
       "noMatch": "无匹配的项目",
       "sessions": "会话 <num>{{n}}</num>",
       "search": "搜索项目",
       "detailLabel": "项目详情",
-      "goalUpdated": "已更新目标，后续将继续沿此推进",
-      "goalEmpty": "目标不能为空",
-      "editGoal": "修改目标",
-      "editNote": "如有偏差可直接修改，后续任务将沿新目标推进",
-      "goal": "目标",
-      "loadLatest": "载入最新目标",
       "progress": "进展",
       "nextStep": "下一步",
-      "project": "项目",
       "sessionsTitle": "会话",
       "sessionCount_other": "<num>{{count}}</num> 次",
       "sessionsFailed": "未能读取会话：{{reason}}",
       "noSessions": "尚无关联会话",
-      "viewInBrief": "在简报中查看 ›"
+      "viewInBrief": "在简报中查看 ›",
+      "unnamed": "其他会话",
+      "noDays": "尚无每日进展"
     },
     "review": {
       "kinds": {
-        "work_events": "工作片段",
+        "summaries": "工作片段",
         "raw": "原始观察"
       },
       "origin": {
-        "work_event": "整理片段",
+        "timeline_summary": "整理片段",
         "native_ax": "窗口文字",
         "native_ax_tree": "窗口控件",
         "browser": "网页",
         "input_event": "交互",
         "selection": "选中文字",
         "screen_keyframe": "屏幕截图"
-      },
-      "state": {
-        "working": "处理中",
-        "reading": "阅读",
-        "comparing": "比较",
-        "investigating": "排查",
-        "blocked": "受阻",
-        "waiting": "等待",
-        "interrupted": "中断",
-        "resumed": "继续",
-        "result_observed": "已见结果"
       },
       "untitled": "活动记录",
       "observed": "观察",
@@ -4409,22 +4388,13 @@ export interface Resources {
       "detailLabel": "活动记录详情",
       "sourceGone": "该来源已过期、已被排除或无读取权限",
       "imageGone": "该截图已过期或无读取权限",
-      "back": "返回片段",
       "briefNote": "每日完整经过可在「每日简报」中查看",
       "toBrief": "前往简报 ›",
-      "evidenceTitle": "观察证据",
       "time": "时间",
       "type": "类型",
-      "rawImage": "原始截图",
-      "rawTree": "原始窗口控件",
-      "rawText": "原始观察文字",
       "reading": "正在读取出处",
       "readingText": "正在读取出处…",
       "imageAlt": "该片段引用的原始截图",
-      "evidence": "原始证据",
-      "noEvidence": "无关联的原始证据可供查看。",
-      "viewEvidence": "查看证据 {{n}} ›",
-      "noQuote": "无文字摘录",
       "raw": "原文",
       "continue": "继续读取"
     },
@@ -6929,7 +6899,7 @@ export interface Resources {
       },
       "coding_sessions": {
         "desc": "让{{ta}}读取本机 Claude Code 与 Codex 的会话记录，在「任务」页跟进进度并在桌面审批请求。安装「Claude Code 桌面审批」会在 Claude Code 的用户设置里加一条规则；卸载它或关闭本功能只删除这一条。",
-        "tip": "开启后读取本机 Claude Code 与 Codex 的会话日志以同步运行进度；在终端安装一次审批接入后可在桌面审批 Claude Code 的权限请求，Codex 仍在其自身界面审批。该审批接入会写入 Claude Code 自己的设置文件（~/.claude/settings.json），不改动 Codex 的设置；在「Claude Code 桌面审批」里卸载，或关闭本功能并重启后台服务，即从该文件中移除。会话详情在本机保留 48 小时；关闭并重启后台服务时将清除已存内容。修改后需重启后台服务生效。"
+        "tip": "开启后读取本机 Claude Code 与 Codex 的会话日志以同步运行进度，其中包括你对它们说的话，整理会话和写日报时会用到，与「允许读取当前输入文本」无关；在终端安装一次审批接入后可在桌面审批 Claude Code 的权限请求，Codex 仍在其自身界面审批。该审批接入会写入 Claude Code 自己的设置文件（~/.claude/settings.json），不改动 Codex 的设置；在「Claude Code 桌面审批」里卸载，或关闭本功能并重启后台服务，即从该文件中移除。会话详情在本机保留 48 小时；关闭并重启后台服务时将清除已存内容。修改后需重启后台服务生效。"
       },
       "daily_brief": {
         "desc": "按设定时间写日报和周报，并统计{{ta}}这一天的活动，在「每日简报」页查看。",

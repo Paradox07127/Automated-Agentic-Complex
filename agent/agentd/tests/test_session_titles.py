@@ -82,11 +82,10 @@ class SessionLogTitleTest(unittest.TestCase):
         self.worker = serve_in_thread(self.server)
         self.addCleanup(self.close)
         self.server.share_agent_sessions = True
-        self.server.share_typed_text = True
         self.now = 0.0
         self.server.session_logs = self.logs = SessionLogs(
             lambda event, body: self.server.observe_agent_event(event, body, logged=True),
-            clock=lambda: self.now, spawn=lambda target: None, hides=self.server.title_hidden)
+            clock=lambda: self.now, spawn=lambda target: None)
         self.addCleanup(self.logs.stop)
         self.server.sync_session_logs()
         self.logs.poll_once()
@@ -122,26 +121,28 @@ class SessionLogTitleTest(unittest.TestCase):
         self.assertEqual(self.rows("o"), [("prompt", "Fix the flaky upload test")])
         self.assertEqual(self.server.registry.sessions[("claude", "p")].state, "done")
 
-    def test_without_typed_text_a_blacklisted_name_still_keeps_the_session_out(self):
+    def test_a_blacklisted_name_keeps_the_session_out(self):
         self.attention.blacklist.add("title_patterns", "Payroll")
-        self.server.share_typed_text = False
-        self.server.sync_privacy()
         self.write(self.claude_dir / "x.jsonl", renamed("x", "Payroll export"), claude("x", "Run it"), stop("x"))
         self.write(self.codex_home / "session_index.jsonl", {"id": "y", "thread_name": "Payroll", "updated_at": stamp()})
         self.write(self.codex_dir / "rollout-y.jsonl", codex_meta("y"), *codex_prompt("u1", "Run it"))
         self.assertEqual((self.rows("x"), self.rows("y")), ([], []))
         self.assertEqual(self.titles(), {})
 
-    def test_turning_typed_text_off_forgets_the_names(self):
+    def test_turning_coding_sessions_off_forgets_the_names_and_typed_text_off_does_not(self):
         path = self.claude_dir / "f.jsonl"
         self.write(path, renamed("f", "Upload work"), claude("f", "Fix the flaky upload test"))
         self.assertEqual(self.titles(), {"claude:f": "Upload work"})
-        self.server.share_typed_text = False
+        self.server.sync_privacy(["typed_text"])
+        self.assertEqual(self.titles(), {"claude:f": "Upload work"})
+        self.server.share_agent_sessions = False
         self.server.sync_privacy()
-        self.server.share_typed_text = True
+        self.assertEqual(self.titles(), {})
+        self.server.share_agent_sessions = True
         self.server.sync_privacy()
+        self.logs.poll_once()
         self.write(path, claude("f", "next prompt"))
-        self.assertEqual(self.titles(), {"claude:f": "next prompt"})
+        self.assertEqual(self.titles(), {"claude:f": "Upload work"})
 
     def test_an_event_read_as_sharing_is_turned_off_does_not_go_in(self):
         def revoked_first(event, body):

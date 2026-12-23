@@ -51,9 +51,6 @@ def derive(events, inputs, scene, now):
     if stuck:
         blocker = max((seen[-1] for seen in repeats.values()), default=(None, None))[1]
         blocker = blocker and blocker[:BLOCKER_MAX]
-    task = scene["interpreted"]
-    if blocker is None and task is not None and task["state"] == "blocked":
-        blocker = task["title"][:BLOCKER_MAX]
     return {"mode": mode, "stuck": stuck, "thread": _thread(events, focus, hidden) or scene["subject"],
             "on_mind": _on_mind(events, focus, kind, now), "blocker": blocker}
 

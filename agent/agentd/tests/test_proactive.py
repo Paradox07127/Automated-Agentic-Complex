@@ -102,24 +102,14 @@ class ProactiveTest(unittest.TestCase):
         self.assertEqual(self.lines, [])
 
 
-def analysis(now, state, events=()):
-    """A committed interpreter analysis at now: the task "render" in state, observed 20 seconds before."""
-    return {"work_events": list(events),
-            "task_updates": [{"task_key": "render", "title": "修复渲染编译", "objective": "恢复构建", "current_step": "检查声明",
-                              "state": state, "unresolved": [], "next_steps": [], "confidence": 0.9, "evidence": [],
-                              "last_observed_at": now - 20.0}],
-            "batch": {"newest_observed_at": now - 20.0}}
-
-
 class WorkResultTest(unittest.TestCase):
     """A result ending a task the user waited on may start one comment, through the comment judge and gate."""
     setUp, claim, voice = ProactiveTest.setUp, ProactiveTest.claim, ProactiveTest.voice
 
     def test_a_result_comment_held_before_a_reset_is_not_said_after_it(self):
         self.backend.on_ask = lambda: setattr(self.gate, "user", lambda: user(typing=True))
-        self.p.interpreted(analysis(self.now, "waiting"))
-        self.p.interpreted(analysis(self.now, "result_observed", [{"title": "T", "summary": "secret summary", "task_key": "render",
-                                                                   "state": "result_observed", "evidence": []}]))
+        task = {"key": "render", "title": "修复渲染编译", "state": "waiting", "progress": "检查声明", "next_step": ""}
+        self.p.followed([task], [{**task, "state": "result", "progress": "secret progress"}])
         self.assertEqual(len(self.backend.states), 1)
         self.p.reset()
         self.gate.reset()
@@ -225,7 +215,7 @@ class ProactiveServerTest(test_server.FeedServerCase):
         hidden = set()
         self.server.session_logs = types.SimpleNamespace(
             running=True, title=lambda source, session_id: None, hidden=lambda *key: key in hidden,
-            hide=lambda *key: hidden.add(key), start=lambda titles_allowed: None, stop=hidden.clear)
+            hide=lambda *key: hidden.add(key), start=lambda: None, stop=hidden.clear)
         self.server.attention.blacklist.add("title_patterns", "bank")
         log = lambda *args, **extra: test_server.ServerTest.log(self, *args, **extra)  # noqa: E731
         asks = {"hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion"}

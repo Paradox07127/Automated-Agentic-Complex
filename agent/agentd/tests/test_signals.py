@@ -22,7 +22,7 @@ class SignalsTest(unittest.TestCase):
         self.gate = Gate(enabled=True)
         self.registry = Registry(clock=lambda: self.now)
         self.signals = Signals(self.gate, NS(post=lambda data: self.posts.append(data), log=NO_LOG), self.registry,
-                               semantic=NO_SEMANTIC, egress=EgressPolicy(), sessions=NS(own_id=lambda sid: sid), presence=lambda: 'present',
+                               semantic=NO_SEMANTIC, egress=EgressPolicy(), sessions=NS(own_id=lambda sid: sid),
                                allowed=lambda row: True, pending=lambda: [],
                                clock=lambda: self.now, absent=lambda: self.absent)
 
@@ -125,16 +125,13 @@ class FakeSemantic:
 class WorkSignalsTest(unittest.TestCase):
     def setUp(self):
         self.now, self.posts, self.allowed = T0, [], True
-        self.cards = [dict(id='task-A', title='修渲染', status='active', next_step='检查材质', last_at=T0 - 25 * 3600)]
         self.summaries = []
-        self.worklog = NS(tasks=lambda statuses: [c for c in self.cards if c['status'] in statuses],
-                          sessions_for_task=lambda ident: [],
-                          sessions_on=lambda day: [s for s in self.summaries if s['day'] == day],
+        self.worklog = NS(sessions_on=lambda day: [s for s in self.summaries if s['day'] == day],
                           generation=0, character=lambda: 'test')
         self.gate = Gate(enabled=True)
         self.client = FakeSemantic()
         self.signals = Signals(self.gate, NS(post=self.posts.append, log=NO_LOG), NS(snapshot=lambda now: {'sessions': []}),
-                               worklog=self.worklog, semantic=self.client, egress=EgressPolicy(), presence=lambda: 'present',
+                               worklog=self.worklog, semantic=self.client, egress=EgressPolicy(),
                                allowed=lambda row: self.allowed, clock=lambda: self.now, spawn=lambda fn: fn(),
                                absent=lambda: False)
 
@@ -143,7 +140,6 @@ class WorkSignalsTest(unittest.TestCase):
         self.signals.tick(self.now)
 
     def repeat_data(self):
-        self.cards = []
         self.summaries = [dict(id=ident, day=day, title='整理日报', body={}, state='completed',
                                agent='claude', session_key=ident)
                           for ident, day in (('a', '2026-10-31'), ('b', '2026-11-01'), ('c', '2026-11-02'))]

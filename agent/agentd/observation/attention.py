@@ -683,10 +683,11 @@ class AttentionStore:
 
     def clear_typed_text(self, dry=False):
         with self.lock:
+            typed = f"value IS NOT NULL AND kind NOT IN ({', '.join('?' * len(AGENT_KINDS))})"
             if dry:
-                return self.db.execute("SELECT COUNT(*) FROM events_raw WHERE value IS NOT NULL").fetchone()[0]
+                return self.db.execute(f"SELECT COUNT(*) FROM events_raw WHERE {typed}", AGENT_KINDS).fetchone()[0]
             self.typed_generation += 1
-            self.db.execute("UPDATE events_raw SET value = NULL WHERE value IS NOT NULL")
+            self.db.execute(f"UPDATE events_raw SET value = NULL WHERE {typed}", AGENT_KINDS)
             self.db.commit()
             self.db.truncate_wal()
 

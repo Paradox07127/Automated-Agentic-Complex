@@ -1,8 +1,9 @@
 import type { WireEpisode, WireFact } from '../domain/wire';
 import { isoWithOffset } from '../domain/units';
+import type { TaskUnderstandingResponse } from '../bridge/agentd-routes.generated';
 import type { MockResponse, MockRoute } from './types';
 import { bad, obj, ok } from './respond';
-import { CHARACTER, E3 } from './fixtures/ids';
+import { E3 } from './fixtures/ids';
 import {
   MINUTE,
   NOW,
@@ -58,18 +59,9 @@ const presenceOf = (e: WireEpisode) => (e === AWAY_EPISODE ? 'away' : e.start > 
 const episodes: WireEpisode[] = [...WIRE_EPISODES, AWAY_EPISODE]
   .sort((a, b) => a.start.localeCompare(b.start))
   .map((e) => ({ ...EPISODE_ROW, ...e, description: `${e.title}（${(e.apps ?? []).join('、')}）`, presence: presenceOf(e) }));
-const hypotheses = [
-  {
-    id: 'hyp-7c1e2a9b4d6f4e0a8b3c5d7e9f1a2b3c',
-    revision: 1,
-    state: 'active',
-    created_at: NOW_S - 600,
-    expires_at: NOW_S + 3000,
-    task: '在修 HostLink 断线重连', goal: '角色断线后自动恢复',
-    next_step: '跑 swift test 看心跳用例',
-    status: 'working', confidence: 0.6, evidence: [], authority: 'inferred_hypothesis', character_id: CHARACTER, conversation_id: null,
-    consent_epoch: 1, source: 'activity_summary', producer: 'character_semantic', source_refs: [], semantic_run_id: 'semantic-fixture',
-  },
+let tasks: TaskUnderstandingResponse['tasks'] = [
+  { id: 'hyp-7c1e2a9b4d6f4e0a8b3c5d7e9f1a2b3c', revision: 1, title: '在修 HostLink 断线重连', state: 'working', progress: '角色断线后已能自动恢复',
+    next_step: '跑 swift test 看心跳用例', at: NOW_S - 600, expires_at: NOW_S + 3000, corrected: false },
 ];
 
 /** memory.py `_records`: no owner reads every fact, `shared` the ones private to nobody, a character id hers. */
@@ -209,19 +201,17 @@ export const routes: MockRoute[] = [
   {
     method: 'GET',
     path: '/task-understanding',
-    handler: () =>
-      ok({ available: true, reason: null, character_id: CHARACTER, consent_epoch: 1, version: 'tu-1', hypotheses: hypotheses.filter((h) => h.state === 'active'),
-        segments: [], authority: 'inferred_hypothesis', not_user_authorization: true, task_corrections: {}, uncertainties: [] }),
+    handler: () => ok({ available: true, tasks }),
   },
   {
     method: 'POST',
     path: '/task-understanding/:id/correct',
     handler: ({ params, body }) => {
       const b = obj(body);
-      const h = hypotheses.find((x) => x.id === params.id && x.state === 'active');
-      if (!h || h.revision !== b.revision) return bad('task_hypothesis_changed', 409);
-      Object.assign(h, { revision: h.revision + 1, state: b.action === 'reject' ? 'rejected' : 'corrected' });
-      return ok(h);
+      const task = tasks.find((x) => x.id === params.id);
+      if (!task || task.revision !== b.revision) return bad('task_hypothesis_changed', 409);
+      tasks = tasks.filter((x) => x !== task);
+      return ok({ id: task.id, revision: task.revision + 1, action: b.action, text: b.text ?? null });
     },
   },
   {

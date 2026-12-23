@@ -51,7 +51,7 @@ class SwitchesMixin:
         if logs is None:
             return
         if self.external_session_activity_allowed():
-            logs.start(lambda: self.consent.snapshot()[0]["typed_text"])
+            logs.start()
         else:
             logs.stop()
 
@@ -108,6 +108,8 @@ class SwitchesMixin:
                 self.timeline.clear_trees()
             if "page_text" in kinds:
                 self.timeline.clear_pages()
+            if "background_screenshots" in kinds:
+                self.timeline.clear_pictures()
         if kinds and (worklog := self.stored_worklog()) is not None:
             worklog.delete_permissions(kinds)
         if kinds:
@@ -140,10 +142,8 @@ class SwitchesMixin:
                     self.character_agent.cancel("context_changed")
                 if self.capture is not None:
                     self.capture.clear()
-                if {"agent_sessions", "typed_text"} & revoked:
+                if "agent_sessions" in revoked:
                     self.registry.forget_titles()
-                if "typed_text" in revoked and self.session_logs is not None:
-                    self.session_logs.forget_titles()
                 self.forget_user_state()
                 if self.proactive is not None:
                     self.proactive.reset()

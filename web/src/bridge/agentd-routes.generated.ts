@@ -739,7 +739,7 @@ export interface MemoryResponse {
 
 /** protocol/C6-agentd-api/schemas/memory-sessions.json */
 export interface MemorySessionsResponse {
-  day: string;
+  day: string | null;
   sessions: Array<{
     id: string;
     kind: string;
@@ -754,71 +754,18 @@ export interface MemorySessionsResponse {
     outcome: string;
     did: Array<{ text: string }>;
     next_steps: string[];
-    task_id: string | null;
   }>;
 }
 
-/** protocol/C6-agentd-api/schemas/memory-tasks.json */
-export interface MemoryTasksResponse {
-  tasks: Array<{
-    id: string;
-    project: string | null;
-    title: string;
-    goal: string;
-    status: string;
-    progress: string;
-    next_step: string | null;
+/** protocol/C6-agentd-api/schemas/memory-projects.json */
+export interface MemoryProjectsResponse {
+  projects: Array<{
+    project: string;
     last_at: number;
     sessions: number;
-    revision: number;
-  }>;
-  counts: { active: number; done: number; parked: number; uncertain: number };
-}
-
-/** protocol/C6-agentd-api/schemas/memory-task.json */
-export interface MemoryTaskResponse {
-  task: {
-    id: string;
-    project: string | null;
-    title: string;
-    goal: string;
-    status: string;
-    progress: string;
-    next_step: string | null;
-    last_at: number;
-    sessions: number;
-    revision: number;
-  };
-  sessions: Array<{
-    id: string;
-    kind: string;
-    agent: string | null;
-    agent_name: string | null;
-    project: string | null;
-    title: string;
-    start: number;
-    end: number;
-    status: string;
-    goal: string;
-    outcome: string;
-    did: Array<{ text: string }>;
     next_steps: string[];
-    task_id: string | null;
+    days: Array<{ date: string; summary: string }>;
   }>;
-}
-
-/** protocol/C6-agentd-api/schemas/memory-task-card.json */
-export interface MemoryTaskCardResponse {
-  id: string;
-  project: string | null;
-  title: string;
-  goal: string;
-  status: string;
-  progress: string;
-  next_step: string | null;
-  last_at: number;
-  sessions: number;
-  revision: number;
 }
 
 /** protocol/C6-agentd-api/schemas/memory-export.json */
@@ -2305,36 +2252,17 @@ export interface AgentDeliveryResponse {
 /** protocol/C6-agentd-api/schemas/task-understanding.json */
 export interface TaskUnderstandingResponse {
   available: boolean;
-  reason: unknown;
-  character_id: string;
-  consent_epoch: number;
-  version: string;
-  hypotheses: Array<{
+  tasks: Array<{
     id: string;
     revision: number;
-    state: string;
-    created_at: number;
-    expires_at: number;
-    task: string;
-    goal: string;
-    status: string;
+    title: string;
+    state: 'working' | 'blocked' | 'waiting' | 'result';
+    progress: string;
     next_step: string;
-    confidence: number;
-    evidence: unknown[];
-    authority: string;
-    character_id: string;
-    conversation_id: string | null;
-    consent_epoch: number;
-    source: string;
-    producer: string;
-    source_refs: unknown[];
-    semantic_run_id: string | null;
+    at: number;
+    corrected: boolean;
+    expires_at: number;
   }>;
-  segments: unknown[];
-  authority: string;
-  not_user_authorization: boolean;
-  task_corrections: Record<string, unknown>;
-  uncertainties: unknown[];
 }
 
 /** protocol/C6-agentd-api/schemas/observation-sources.json */
@@ -3207,9 +3135,7 @@ export interface AgentdResponses {
   'GET /history': HistoryResponse;
   'GET /memory': MemoryResponse;
   'GET /memory/sessions': MemorySessionsResponse;
-  'GET /memory/tasks': MemoryTasksResponse;
-  'GET /memory/tasks/:task_id': MemoryTaskResponse;
-  'PATCH /memory/tasks/:task_id': MemoryTaskCardResponse;
+  'GET /memory/projects': MemoryProjectsResponse;
   'GET /memory/export': MemoryExportResponse;
   'GET /memory/facts/:fact_id/versions': MemoryVersionsResponse;
   'GET /memory/facts/:fact_id/cascade': MemoryCascadeResponse;
@@ -3437,14 +3363,6 @@ export interface AgentdResponses {
   'DELETE /voice/base': VoiceBaseResponse;
   'DELETE /voice/base/old/:version': VoiceBaseResponse;
   'DELETE /characters/:character_id/voice/references/:clip_id': CharacterVoiceBreezeSavedResponse;
-}
-
-/** protocol/C6-agentd-api/schemas/memory-task-request.json */
-export interface MemoryTaskRequestRequest {
-  expected_revision: number;
-  status?: 'active' | 'done' | 'parked' | 'uncertain';
-  title?: string;
-  goal?: string;
 }
 
 /** protocol/C6-agentd-api/schemas/desktop-sessions-seen-request.json */
@@ -4313,7 +4231,6 @@ export interface CharacterStateResetRequestRequest { character_id: string }
 
 /** The body type of each route with a request schema. */
 export interface AgentdRequests {
-  'PATCH /memory/tasks/:task_id': MemoryTaskRequestRequest;
   'POST /desktop/sessions/seen': DesktopSessionsSeenRequestRequest;
   'POST /desktop/inbox/unread': DesktopInboxUnreadRequestRequest;
   'POST /desktop/inbox/notice': DesktopInboxNoticeRequestRequest;

@@ -10,6 +10,7 @@ from daemon.error_record import WINDOW_S
 from daemon.turns import TEXT_HOLD_MAX_MS, TEXT_HOLD_MS
 from observation.privacy import saved_value
 from observation.summary import Summarizer
+from observation.user_now import ABSENT
 from personal.commitments import awaited
 from traces.trace_store import new_trace_id
 from voice.speech import TEXT_LANGUAGES
@@ -114,7 +115,7 @@ class AnnounceMixin:
                 self.signals.tick(self.clock())
             self.registry.tick()
             if summaries is not None and self.capture is not None and not self.screen_paused() and not self.resetting:
-                self.capture.tick()
+                self.capture.tick(away=self.user_now.snapshot()["presence"] in ABSENT)
             if self.switch is not None:
                 self._switch_due()
             if self._gift_pending is not None:

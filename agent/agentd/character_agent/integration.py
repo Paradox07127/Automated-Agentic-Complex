@@ -9,7 +9,6 @@ import time
 from types import SimpleNamespace
 import uuid
 
-from brain.markers import MarkerStream, unsounded
 from brain.persona import called, localized
 from brain.product_guide import ProductGuideTurn
 from character.binding import bound, effective, motion_service_available
@@ -530,8 +529,7 @@ class CharacterAgentController:
                      (row is None or row.get("source") in ("asserted_by_user", "confirmed_by_user")) and not s.resetting) if temporary else self._permitted
         return KnowledgeService(s.memory, s.history, s.episodes, s.commitments,
             egress=s.egress, permitted=permitted, character_id=character_id or s.character, behavior_context=self._behavior,
-            task_understanding=(lambda: self.observations.task_understanding_context(character_id))
-                if not temporary and self.observations else None,
+            tasks=self.observations.tasks if not temporary and self.observations and character_id in (None, s.character) else None,
             observations=self.observations if not temporary else None,
             worklog=s.worklog if not temporary else None)
 
@@ -743,8 +741,6 @@ class CharacterAgentController:
             self.engine.check_login()
         if owner and 'item_id' not in event and event['work_kind'] != 'semantic' and owner['character_id'] == self.server.character:
             self._role_outcome(event)
-            if event.get('phase') in ('completed', 'failed'):
-                self._role_worklog(event)
         if event.get('phase') in ('completed', 'failed', 'cancelled', 'interrupted') and run_id in self.server._erased:
             self.store.redact_items({run_id})
         if 'item_id' not in event and event.get('type') != 'plan':
@@ -766,28 +762,6 @@ class CharacterAgentController:
                 self.server.state.on_event(kind)
             except Exception as exc:
                 logging.getLogger(__name__).warning('role_affect_unavailable: %s', type(exc).__name__)
-
-    def _role_worklog(self, event):
-        s = self.server
-        task = s.tasks.get(event['task_id']) if s.worklog is not None and event.get('task_id') else None
-        run = self.store.get(event['run_id'])
-        if task is None or run is None or not run['delivery_eligible'] or run['delivery_revoked'] or s.memory.paused():
-            return
-        if event['phase'] == 'failed' or event.get('outcome') == 'failed':
-            status, blockers = 'active', [(event.get('error') or 'task_incomplete')[:80]]
-        else:
-            status, blockers = 'done' if event.get('outcome') == 'succeeded' else 'active', []
-        answer = next((item['text'] for item in reversed(self.store.items(run['run_id']))
-                       if item['kind'] == 'assistant_text' and item['phase'] != 'commentary'), '')
-        marks = MarkerStream()
-        answer = unsounded(marks.feed(answer)[0] + marks.close()[0])
-        try:
-            s.worklog.upsert_task({'id': 'task-role-' + task['task_id'], 'project': '',
-                'title': task['title'][:40], 'goal': '', 'goal_authority': '', 'status': status, 'status_authority': 'agent_claimed',
-                'progress': answer.strip()[:120], 'next_step': '', 'blockers': blockers,
-                'first_at': run['started_at'], 'last_at': time.time(), 'requires': []}, run_id=run['run_id'])
-        except Exception as exc:
-            logging.getLogger(__name__).warning('role_worklog_unavailable: %s', type(exc).__name__)
 
     def _interaction_event(self, event):
         self.server.feed.publish('agent_interaction', event)
@@ -1012,25 +986,13 @@ class CharacterAgentController:
         task_ids.update((job['result'] or {}).get('task_id') for job, _, _ in jobs)
         task_ids.discard(None)
         with memory.lock:
-            generated = {}
-            for task_id in task_ids:
-                row = memory.db.execute('SELECT title FROM tasks WHERE task_id=?', (task_id,)).fetchone()
-                generated[task_id] = (row and row[0] or '')[:40] or None
             memory.db.executemany("UPDATE tasks SET title='' WHERE task_id=?", [(task_id,) for task_id in task_ids])
             memory.db.executemany("UPDATE personal_deliveries SET title='' WHERE canonical_task_id=?",
                 [('job:' + job['job_id'],) for job, _, _ in jobs] + [('task:' + task_id,) for task_id in task_ids])
             memory.db.commit()
         DeliveryService(memory, None, None, None, validate_scope=None,
                         emit=lambda event: self.server.feed.publish('delivery', event)).revoke(run_ids | dispatched)
-        work = self.server.stored_worklog()
-        with work.lock:
-            # A title the user wrote is not the taken-back words': it stays unless it is still the generated one.
-            work.db.executemany("UPDATE task_cards SET title=CASE WHEN edited=0 OR ? IS NULL OR title=? THEN '' ELSE title END,"
-                                "progress='',revision=revision+1 WHERE id=?",
-                                [(generated[task_id], generated[task_id], 'task-role-' + task_id) for task_id in task_ids])
-            work.db.commit()
-        cards = {'task-role-' + task_id for task_id in task_ids}
-        work.forget_days(lambda source: source in cards)
+        self.server.stored_worklog().forget_days({'task-role-' + task_id for task_id in task_ids}.__contains__)
         for job, _, _ in jobs:
             current = store.get(job['job_id']) or job
             self.server.feed.publish('background_job', {'job_id': job['job_id'], 'state': current['state'],

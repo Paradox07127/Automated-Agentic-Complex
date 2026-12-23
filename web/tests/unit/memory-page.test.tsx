@@ -337,6 +337,17 @@ describe('what is private', () => {
   });
 });
 
+describe('项目', () => {
+  it('a project shows what each day got done, what is left and its sessions', async () => {
+    mount();
+    fireEvent.click(await screen.findByRole('tab', { name: /^项目/ }, T));
+    await screen.findByText('验证断线恢复', {}, T);
+    const shown = within(screen.getByRole('complementary', { name: '项目详情' }));
+    shown.getByText('断线重连已修好，重连检查通过');
+    shown.getByText('验证主窗口展示');
+  });
+});
+
 describe('an edit is not lost', () => {
   it('修改 does not write over a newer version, and keeps the draft', async () => {
     const id = v31Id('p2');
@@ -351,31 +362,6 @@ describe('an edit is not lost', () => {
     await screen.findByText('未能修改：已在其他位置更新，已重新读取');
     expect(writes()).toEqual([['PATCH', `/memory/facts/${id}`, { expected_version: 1, text: '晚上 9 点后不主动提醒' }]]);
     expect(editor().value).toBe('晚上 9 点后不主动提醒');
-  });
-
-  it('修改目标 does not write over a newer revision, and keeps the draft', async () => {
-    const path = '/memory/tasks/task-hostlink';
-    let latest: { revision: number; goal: string } | null = null;
-    answer = async (m, p) => {
-      if (p !== path) return undefined;
-      if (m === 'PATCH') return { status: 409, body: { error: 'revision_conflict' }, error: { code: 'revision_conflict' } };
-      const r = await read('GET', path);
-      const body = r.body as { task: { revision: number; goal: string } };
-      latest ??= body.task;
-      return { ...r, body: { ...body, task: { ...body.task, ...latest } } };
-    };
-    const { client } = mount();
-    fireEvent.click(await screen.findByRole('tab', { name: /^项目/ }, T));
-    await screen.findByText(/验证断线恢复/, {}, T);
-    fireEvent.click(screen.getByRole('button', { name: /^修改目标/ }));
-    const { revision } = latest!;
-    latest = { revision: revision + 1, goal: '断线后 10 秒内恢复' };
-    await act(() => client.invalidateQueries({ queryKey: ['memory', 'task'] }));
-    await screen.findByText(/已在其他位置更新为/);
-    type(screen.getByRole('textbox', { name: '目标' }), '断线 5 秒内恢复会话');
-    fireEvent.click(screen.getByRole('button', { name: /^保存/ }));
-    await waitFor(() => expect(writes()).toEqual([['PATCH', path, { expected_revision: revision, goal: '断线 5 秒内恢复会话' }]]));
-    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: '目标' }).value).toBe('断线 5 秒内恢复会话');
   });
 
   it('text typed while 修改 saves stays, in the same memory or in another opened meanwhile', async () => {

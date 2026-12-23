@@ -83,11 +83,10 @@ class TurnContextTests(unittest.TestCase):
 
     def test_an_observed_task_passes_the_current_egress(self):
         # Stored while sensitive-text masking was off.
-        observed = {'available': True, 'tasks': [{'id': 'hyp-1', 'title': '回复 alice@example.com', 'state': 'waiting',
-                                                  'current_step': '起草'}]}
-        with patch.object(self.c.observations, 'understanding', lambda: observed):
+        observed = [{'id': 'hyp-1', 'title': '回复 alice@example.com', 'state': 'waiting', 'progress': '起草', 'next_step': ''}]
+        with patch.object(self.c.observations, 'tasks', lambda: observed):
             self.prepare('帮我看看')
-        self.assertIn('- 回复 [已遮蔽:邮箱] [waiting] now: 起草', self.sessions[-1].calls[-1]['prompt'])
+        self.assertIn('- 回复 [已遮蔽:邮箱] [waiting] 起草', self.sessions[-1].calls[-1]['prompt'])
 
     def test_the_front_windows_text_is_whole_and_once(self):
         body = '预算第一段。' + '数' * 3500

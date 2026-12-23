@@ -23,7 +23,7 @@ def rec(ts, app="Code", kind="click", title="build.py"):
 
 
 def answer(title):
-    return {"title": title, "summary": "The build passed.", "threads": [{"name": "Build", "points": ["ran build.py"]}]}
+    return {"title": title, "summary": "The build passed.", "threads": [{"name": "Build", "points": ["ran build.py"]}], "tasks": []}
 
 
 class SummaryTest(unittest.TestCase):
@@ -80,7 +80,8 @@ class Server:
         self.resetting = self.closing = self.paused = False
         self.visible = True
         self.usage = UsageMeter(store, clock=self.clock)
-        self.character_agent = SimpleNamespace(semantic=SimpleNamespace(run=self.run, usage=None))
+        self.character_agent = SimpleNamespace(semantic=SimpleNamespace(run=self.run, usage=None), observations=SimpleNamespace(
+            tasks_before=lambda segment: None, pictures=lambda start, end: []))
         self.asked, self.sent, self.during = [], [], None
 
     def clock(self):

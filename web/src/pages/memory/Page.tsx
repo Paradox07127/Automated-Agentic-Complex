@@ -5,7 +5,7 @@ import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
 import { keyText } from '../../bridge/platformText';
 import { AgentdCallError, del, get, put } from '../../bridge/agentd';
-import type { MemoryPausedResponse, MemoryTasksResponse } from '../../bridge/agentd-routes.generated';
+import type { MemoryPausedResponse, MemoryProjectsResponse } from '../../bridge/agentd-routes.generated';
 import { dropRecordReads } from '../../data/accessReset';
 import { EPISODES_KEY } from '../../data/episodes';
 import { characterMemoryOwner, FACTS_KEY, factsKey, useMemory, type MemoryView } from '../../data/memory';
@@ -79,8 +79,8 @@ export function MemoryPage() {
   if (clearing && clearing.owner !== owner) setClearing(null);
   const view: View = picked ?? 'about';
   const work = useQuery({
-    queryKey: ['memory', 'tasks'],
-    queryFn: async () => (await get<MemoryTasksResponse>('/memory/tasks?status=active,parked,done,uncertain')).tasks,
+    queryKey: ['memory', 'projects'],
+    queryFn: async () => (await get<MemoryProjectsResponse>('/memory/projects')).projects,
     enabled: projectsOn && view === 'projects',
   });
   const sel = params.get('sel');
@@ -180,7 +180,7 @@ export function MemoryPage() {
   ];
   const projects = (
     <Projects
-      tasks={projectsOn ? work.data : []}
+      projects={projectsOn ? work.data : []}
       error={work.isError ? errorText(work.error) : null}
       onRetry={() => void work.refetch()}
       initialQ={arrivedQ}

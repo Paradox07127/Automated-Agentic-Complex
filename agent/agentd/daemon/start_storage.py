@@ -25,6 +25,23 @@ def remember_goals(memory):
             memory.db.commit()
 
 
+def follow_work_records(memory):
+    """Drops the copies an earlier version kept of her own tasks, which are in the task ledger, and unties the work records
+    it tied to typed_text for a prompt in them. Only a day report made from ten-minute
+    summaries, and its week, can hold text of an input field."""
+    without = "requires = (SELECT json_group_array(value) FROM json_each(requires) WHERE value != 'typed_text')"
+    typed = "requires LIKE '%\"typed_text\"%'"
+    with memory.lock:
+        memory.db.execute("DELETE FROM task_cards WHERE id LIKE 'task-role-%'")
+        for table, where in (("session_summaries", "1"), ("task_cards", "1"),
+                             ("observation_frames", "json_extract(metadata, '$.kind') = 'live_hook'"),
+                             ("day_summaries", "period = 'day' AND sources NOT LIKE '%\"tl-%'"),
+                             ("day_summaries", "period = 'week' AND NOT EXISTS (SELECT 1 FROM day_summaries d, json_each("
+                              f"day_summaries.sources) s WHERE d.id = s.value AND d.{typed})")):
+            memory.db.execute(f"UPDATE {table} SET {without} WHERE {typed} AND {where}")
+        memory.db.commit()
+
+
 def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     store_lock, state_dir, errors, attention = store_db.lock, server.state_dir, server.errors, server.attention
     light, awareness = plugins.on("light_ai"), plugins.on("screen_awareness")
@@ -65,6 +82,7 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
         server.tasks.on_change = lambda t: server.feed.publish("task", {"task_id": t["task_id"], "state": t["state"]})
     server.memory = memory
     remember_goals(memory)
+    follow_work_records(memory)
     if server.character is not None:
         server.character_since = memory.character_came(server.character)
     server.focus = Focus(paths.focus(state_dir), clock=lambda: server.clock(),

@@ -426,6 +426,16 @@ def deny_blacklist(path):
     return path
 
 
+def add_session(log, title, requires=(), *, start=None, generation=None, agent=None, outcome=""):
+    """A finished record of a coding session as the work log keeps one; its id, None when a delete has passed generation."""
+    start = time.time() - 600 if start is None else start
+    ident = log.add_segment("agent_session", title, start, start + 600, input_sha256=title, requires=requires, sources=[],
+                            agent=agent, generation=generation)
+    if ident is not None:
+        log.complete_segment(ident, {"title": title, "outcome": outcome, "next_steps": []}, generation=generation)
+    return ident
+
+
 def add_episode(episodes, start, end, title, description="", projects=(), requires=(), apps=(), hosts=(), titles=(),
                 run_id=None):
     """An episode row as the memory pipeline commits one (version 3); its id. projects: {"subject", ...} each, a thread

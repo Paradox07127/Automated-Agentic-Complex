@@ -1872,7 +1872,7 @@
           "pricing_unverified": 0,
           "estimated_usd": 0.00051,
           "by_call": {
-            "observation_interpret": {
+            "observation_summary": {
               "calls": 1,
               "input_tokens": 0,
               "cache_creation_input_tokens": 0,

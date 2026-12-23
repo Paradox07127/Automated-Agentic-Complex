@@ -1015,7 +1015,7 @@ class AttentionServerTest(FeedServerCase):
         hidden = set()
         self.server.session_logs = SimpleNamespace(
             running=True, title=lambda source, session_id: None, hidden=lambda *key: key in hidden,
-            hide=lambda *key: hidden.add(key), start=lambda titles_allowed: None, stop=hidden.clear,
+            hide=lambda *key: hidden.add(key), start=lambda: None, stop=hidden.clear,
             join=lambda timeout: None)
         self.server.attention.blacklist.add("title_patterns", "bank")
         asks = {"hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion"}
@@ -1162,14 +1162,13 @@ class RawEventsServerTest(ObservedCase):
         self.assertEqual(self.post(self.event()), (200, {"stored": 1, "dropped": 0}))
         self.assertEqual([r[4] for r in self.rows()], [None, "写一半"])
 
-    def test_a_shared_session_prompt_is_kept_only_with_typed_text(self):
+    def test_a_shared_session_prompt_is_kept_without_typed_text_and_stays_when_it_is_cleared(self):
         self.server.share_agent_sessions = True
         self.assertTrue(self.log("UserPromptSubmit", prompt="帮我看看"))
-        self.assertEqual(self.rows(), [("prompt", "claude", "/w", None, None, 4)])
-        self.server.share_typed_text = True
+        self.server.attention.clear_typed_text()
         self.assertTrue(self.log("UserPromptSubmit", session="B", prompt="长" * 600))
         self.assertTrue(self.log("UserPromptSubmit", session="C", prompt=""))
-        self.assertEqual(self.rows(), [("prompt", "claude", "/w", None, None, 4),
+        self.assertEqual(self.rows(), [("prompt", "claude", "/w", None, "帮我看看", 4),
                                        ("prompt", "claude", "/w", None, "长" * 500, 600)])
 
 

@@ -2,7 +2,10 @@
   "type": "object",
   "properties": {
     "day": {
-      "type": "string"
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "sessions": {
       "type": "array",
@@ -71,12 +74,6 @@
             "items": {
               "type": "string"
             }
-          },
-          "task_id": {
-            "type": [
-              "string",
-              "null"
-            ]
           }
         },
         "required": [
@@ -92,8 +89,7 @@
           "goal",
           "outcome",
           "did",
-          "next_steps",
-          "task_id"
+          "next_steps"
         ],
         "additionalProperties": false
       }
@@ -127,8 +123,7 @@
           ],
           "next_steps": [
             "验证主窗口展示"
-          ],
-          "task_id": "task-hostlink"
+          ]
         }
       ]
     }

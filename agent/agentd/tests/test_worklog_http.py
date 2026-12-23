@@ -30,15 +30,15 @@ def stored(session):
 
 def seed_worklog(server, db):
     work = server.worklog = WorkLog(db, lambda: server.character, clock=lambda: 1793808000)
-    card = fixture('tasks')['tasks'][0]
-    work.upsert_task({**card, 'goal_authority': 'inferred', 'status_authority': 'inferred', 'blockers': [],
-                      'first_at': card['last_at'], 'requires': []})
     session = fixture('sessions')['sessions'][0]
     ident = work.add_segment(session['kind'], 'session-1', session['start'], session['end'],
                              input_sha256='fixture', requires=[], sources=['source-1'],
                              agent=session['agent'], project=session['project'])
     work.complete_segment(ident, stored(session))
-    work.assign(ident, card['id'])
+    work.put_day('day', DAY, {'headline': '断线重连修好了', 'body': {'projects': [
+        {'project': day['project'], 'summary': day['summary']} for day in (
+            {'project': project['project'], **project['days'][0]} for project in fixture('projects')['projects'])],
+        'open_loops': []}, 'inject': '', 'partial': False, 'sources': [ident], 'requires': []})
     return ident
 
 
@@ -55,7 +55,6 @@ class WorklogHTTPTest(unittest.TestCase):
         self.addCleanup(self.server.server_close)
         seed_worklog(self.server, self.db)
         self.work = self.server.worklog
-        self.task_id = fixture('tasks')['tasks'][0]['id']
 
     def request(self, method, path, body=None, token='ui-token'):
         payload = b'' if body is None else json.dumps(body).encode()
@@ -69,36 +68,31 @@ class WorklogHTTPTest(unittest.TestCase):
         headers, response = handler.wfile.getvalue().split(b'\r\n\r\n', 1)
         return int(headers.split()[1]), json.loads(response)
 
-    def test_consent_filters_all_rows_and_counts(self):
-        for table in ('session_summaries', 'task_cards'):
+    def both(self):
+        return self.request('GET', '/memory/projects')[1]['projects'], self.request('GET', f'/memory/sessions?day={DAY}')[1]['sessions']
+
+    def test_consent_and_pause_hide_every_row(self):
+        for table in ('session_summaries', 'day_summaries'):
             self.db.execute(f'UPDATE {table} SET requires=?', ('["page_text"]',))
         self.db.commit()
-        status, body = self.request('GET', '/memory/tasks')
-        self.assertEqual(status, 200)
-        self.assertEqual(body, {'tasks': [], 'counts': dict.fromkeys(('active', 'done', 'parked', 'uncertain'), 0)})
-        self.assertEqual(self.request('GET', f'/memory/sessions?day={DAY}'), (200, {'day': DAY, 'sessions': []}))
-        for method in ('GET', 'PATCH'):
-            self.assertEqual(self.request(method, f'/memory/tasks/{self.task_id}', {'expected_revision': 1})[0], 404)
+        self.assertEqual(self.both(), ([], []))
         self.server.share_page_text = True
-        self.assertEqual(len(self.request('GET', '/memory/tasks')[1]['tasks']), 1)
-        self.assertEqual(len(self.request('GET', f'/memory/sessions?day={DAY}')[1]['sessions']), 1)
-
-    def test_pause_hides_even_rows_without_requires(self):
+        self.assertEqual([len(rows) for rows in self.both()], [1, 1])
         self.server.set_quiet_until(self.server.clock() + 60)
-        self.assertEqual(self.request('GET', f'/memory/sessions?day={DAY}'), (200, {'day': DAY, 'sessions': []}))
-        self.assertEqual(self.request('GET', '/memory/tasks')[1]['tasks'], [])
-        self.assertEqual(self.request('GET', f'/memory/tasks/{self.task_id}')[0], 404)
-        self.assertEqual(self.request('PATCH', f'/memory/tasks/{self.task_id}', {'expected_revision': 1, 'title': '改名'})[0], 404)
+        self.assertEqual(self.both(), ([], []))
 
-    def test_patch_revision_and_user_authority(self):
-        path = f'/memory/tasks/{self.task_id}'
-        status, card = self.request('PATCH', path, {'expected_revision': 1, 'goal': '保留会话', 'status': 'done', 'title': '已恢复'})
-        self.assertEqual(status, 200)
-        self.assertEqual(card['revision'], 2)
-        self.assertEqual((card['title'], card['goal'], card['status']), ('已恢复', '保留会话', 'done'))
-        [stored] = self.work.tasks()
-        self.assertEqual((stored['goal_authority'], stored['status_authority'], stored['edited']),
-                         ('user_corrected', 'user_corrected', True))
-        self.assertEqual(self.request('PATCH', path, {'expected_revision': 1, 'title': '覆盖'}),
-                         (409, {'error': 'revision_conflict', 'task': card}))
-        self.assertEqual(self.request('PATCH', '/memory/tasks/missing', {'expected_revision': 1, 'title': '未知'})[0], 404)
+    def test_a_day_with_two_projects_shows_both_with_their_days_sessions_and_what_is_left(self):
+        end = fixture('sessions')['sessions'][0]['end']
+        ident = self.work.add_segment('agent_session', 'session-2', end + 600, end + 1200, input_sha256='h', requires=[],
+                                      sources=['source-2'], agent='codex', project='网站')
+        self.work.complete_segment(ident, stored({'title': '换首页图片', 'status': 'ongoing', 'project': '', 'next_steps': ['压缩图片']}))
+        self.work.put_day('day', DAY, {'headline': '修好重连，开始换首页', 'body': {'projects': [
+            {'project': 'Endfield', 'summary': '断线重连修好了'}, {'project': '网站', 'summary': '首页换了一半'}], 'open_loops': []},
+            'inject': '', 'partial': True, 'sources': [], 'requires': []})
+        projects, sessions = self.both()
+        self.assertEqual([(p['project'], p['days'], p['sessions'], p['next_steps']) for p in projects],
+                         [('网站', [{'date': DAY, 'summary': '首页换了一半'}], 1, ['压缩图片']),
+                          ('Endfield', [{'date': DAY, 'summary': '断线重连修好了'}], 1, fixture('sessions')['sessions'][0]['next_steps'])])
+        self.assertEqual({s['project'] for s in sessions}, {'Endfield', '网站'})
+        [one] = self.request('GET', '/memory/sessions?project=%E7%BD%91%E7%AB%99')[1]['sessions']
+        self.assertEqual(one['title'], '换首页图片')
