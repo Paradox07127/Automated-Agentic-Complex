@@ -1,9 +1,8 @@
 """The character package file: one zip whose entries are all stored uncompressed, each entry's data starting on a 16-byte boundary.
 
-Readers map or seek the file and slice an entry by its offset; nothing is extracted. This module writes packages and reads them
+Readers map or seek the file and take an entry by its offset; nothing is extracted. This module writes packages and reads them
 for Python.
 """
-import mmap
 from pathlib import Path
 import re
 import shutil
@@ -99,15 +98,19 @@ class Package:
         """Entry names under `prefix` (a directory name ending in '/', or '' for all), sorted."""
         return sorted(n for n in self.entries if n.startswith(prefix))
 
-    def span(self, name, buf):
-        """(data start, size) of entry `name` in `buf`, the package file's bytes, once its local header puts the data there too."""
+    def span(self, name, f):
+        """(data start, size) of entry `name` in `f`, the open package file, once its local header puts the data there too."""
         (start, size), header = self.entries[name], self._headers[name]
-        if header + LOCAL_HEADER.size > len(buf) or buf[header:header + 4] != b'PK\x03\x04' or \
-                header + LOCAL_HEADER.size + sum(LOCAL_HEADER.unpack_from(buf, header)[-2:]) != start:
+        f.seek(header)
+        local = f.read(LOCAL_HEADER.size)
+        if len(local) < LOCAL_HEADER.size or local[:4] != b'PK\x03\x04' or \
+                header + LOCAL_HEADER.size + sum(LOCAL_HEADER.unpack(local)[-2:]) != start:
             raise BadPackage('broken local header: %s' % name)
         return start, size
 
     def read(self, name):
-        with open(self.path, 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mapped:
-            start, size = self.span(name, mapped)
-            return mapped[start:start + size]
+        # Not mapped: a slice of a mapping faults page by page, 60 times slower on a busy Mac.
+        with open(self.path, 'rb') as f:
+            start, size = self.span(name, f)
+            f.seek(start)
+            return f.read(size)

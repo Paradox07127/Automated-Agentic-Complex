@@ -509,7 +509,7 @@ def merged_entries(package, names):
             for name in names:
                 changed = package.root.joinpath(name)._file()
                 if changed is not None: entries[name] = changed; continue
-                start, size = package.root._archive.span(name, mapped)
+                start, size = package.root._archive.span(name, stream)
                 views.append(memoryview(mapped)[start:start + size]); entries[name] = views[-1]
             yield entries
         finally:
