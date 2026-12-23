@@ -7,7 +7,7 @@
  "app/electron": {
   "generated": 1036,
   "product": 42204,
-  "test": 18521
+  "test": 18526
  },
  "app/helpers/mac": {
   "generated": 1088,
@@ -301,6 +301,13 @@
    "from": 2598,
    "to": 2652,
    "why": "The page types the shell and the pages both wrote now have one copy here."
+  },
+  {
+   "area": "app/electron",
+   "kind": "test",
+   "from": 18521,
+   "to": 18526,
+   "why": "A test that the app reads its own release's component list."
   }
  ]
 }
