@@ -1,4 +1,5 @@
 // Memory, observation and conversation entities. All times are epoch milliseconds.
+import type { MemoryResponse } from '../bridge/agentd-routes.generated';
 import type { WireGuideAction } from './wire/context';
 import type { FactKind, MemorySource, StageStatus, TurnResult } from './states';
 
@@ -47,12 +48,7 @@ export interface Fact {
 }
 
 /** `GET /memory` counts by source. */
-export interface FactCounts {
-  asserted_by_user: number;
-  confirmed_by_user: number;
-  observed_context: number;
-  inferred_hypothesis: number;
-}
+export type FactCounts = MemoryResponse['counts'];
 
 /** `/episodes?date=` row. */
 export interface Episode {

@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { del, get, isConflict, patch, post, put, seg } from '../../bridge/agentd';
+import type { MemoryCascadeResponse, MemoryFactAddedResponse, MemoryFactVersionResponse } from '../../bridge/agentd-routes.generated';
 import { FACTS_KEY, factsKey, type MemoryView } from '../../data/memory';
 import { factWrite, type Fact, type FactCounts, type FactKind, type WireFactVersion } from '../../domain';
 import i18next from '../../i18n';
@@ -15,7 +16,7 @@ export const useVersions = (f: Fact) =>
   });
 
 /** `GET /memory/facts/{id}/cascade`: the other facts that correcting or deleting f deletes with it, those citing the same observation summary. */
-export const readCascade = async (f: Fact) => (await get<{ fact_ids: string[] }>(`/memory/facts/${seg(f.id)}/cascade`)).fact_ids;
+export const readCascade = async (f: Fact) => (await get<MemoryCascadeResponse>(`/memory/facts/${seg(f.id)}/cascade`)).fact_ids;
 
 interface FactsModel {
   facts: Fact[];
@@ -58,7 +59,7 @@ export function useFacts(facts: Fact[], owner: string | null): FactsModel {
     facts,
     confirm: (f) =>
       run(async () => {
-        const r = await post<{ version: number }>(`/memory/facts/${seg(f.id)}/confirm`, factWrite(f));
+        const r = await post<MemoryFactVersionResponse>(`/memory/facts/${seg(f.id)}/confirm`, factWrite(f));
         setRow(f.id, ({ state: _candidate, ...x }) => ({ ...x, version: r.version, source: 'confirmed_by_user', how: i18next.t('memory:fact.confirmedHow') }));
       }),
     reject: (f) =>
@@ -73,7 +74,7 @@ export function useFacts(facts: Fact[], owner: string | null): FactsModel {
       }),
     correct: (f, text) =>
       run(async () => {
-        const r = await patch<{ version: number }>(`/memory/facts/${seg(f.id)}`, factWrite(f, text));
+        const r = await patch<MemoryFactVersionResponse>(`/memory/facts/${seg(f.id)}`, factWrite(f, text));
         setRow(f.id, (x) => ({ ...x, text, version: r.version }));
       }),
     mark: (f, mark, on) =>
@@ -84,7 +85,7 @@ export function useFacts(facts: Fact[], owner: string | null): FactsModel {
     add: async (text, kind) => {
       let reinforced = false;
       const r = await run(async () => {
-        reinforced = (await post<{ fact_id: string; reinforced?: boolean }>('/memory/facts', { text, kind, ...(owner ? { owner: `character:${owner}` } : {}) })).reinforced === true;
+        reinforced = (await post<MemoryFactAddedResponse>('/memory/facts', { text, kind, ...(owner ? { owner: `character:${owner}` } : {}) })).reinforced === true;
       });
       return r.ok ? { ...r, reinforced } : r;
     },

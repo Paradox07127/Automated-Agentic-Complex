@@ -4,6 +4,7 @@ import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.gen
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { getBridge } from '../../bridge';
 import { put } from '../../bridge/agentd';
+import type { ObservationPausedResponse } from '../../bridge/agentd-routes.generated';
 import { appNow } from '../../bridge/clock';
 import { shellPlatform } from '../../bridge/platformText';
 import { paused } from '../../domain/bodies';
@@ -72,7 +73,7 @@ function ObservePause() {
     return () => clearTimeout(timer);
   }, [until]);
   const send = (minutes: number) =>
-    put<{ paused_until: string | null }>('/observation/paused', paused(minutes)).then(
+    put<ObservationPausedResponse>('/observation/paused', paused(minutes)).then(
       (r) => {
         const end = isoToMsOrNull(r.paused_until);
         setUntil(end);

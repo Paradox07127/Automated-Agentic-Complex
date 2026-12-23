@@ -1,6 +1,7 @@
 // 新建 requests: a role task is a background job, a coding task an own session.
 import { getBridge } from '../../bridge';
 import { post } from '../../bridge/agentd';
+import type { AgentJobResponse, SessionStartedResponse } from '../../bridge/agentd-routes.generated';
 import type { PickedHandle } from '../../bridge/protocol';
 import { ellipsize } from '../../domain';
 import i18next from '../../i18n';
@@ -51,14 +52,14 @@ export async function pickFolder(push: PushToast): Promise<PickedHandle | null> 
 export async function submitDraft(d: EditDraft): Promise<{ select: string; label: string }> {
   if (d.type === 'code') {
     const prompt = d.brief.trim();
-    const { session_id } = await post<{ session_id: string }>('/sessions', { target: d.agent, cwd: d.cwd, prompt, mode: d.mode });
+    const { session_id } = await post<SessionStartedResponse>('/sessions', { target: d.agent, cwd: d.cwd, prompt, mode: d.mode });
     const line = prompt.split('\n')[0] ?? '';
     return { select: session_id, label: ellipsize(line, 24) };
   }
   const title = d.title.trim();
   const artifact = d.artifact.trim();
   const sections = sectionsOf(d.sections);
-  const job = await post<{ job_id: string }>('/agent/jobs', {
+  const job = await post<AgentJobResponse>('/agent/jobs', {
     title,
     text: d.brief.trim(),
     scope_id: d.scopeId,

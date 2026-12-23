@@ -1,5 +1,6 @@
 // Character page agentd reads and writes: wire shapes in, domain objects out.
 import { AgentdCallError, del, get, isConflict, post, put, seg } from '../../bridge/agentd';
+import type { AgentTasksResponse, MotionsLibraryItemResponse, MotionsLibraryPlayResponse, MotionsLibraryResponse } from '../../bridge/agentd-routes.generated';
 import { codeText, conflictText, serverFaultText } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { getPlugins } from '../../shell/plugins';
@@ -13,7 +14,6 @@ import {
   type StatePoint,
   type WireCharacterState,
   type WireStatePoint,
-  type WireTaskRow,
 } from '../../domain';
 
 type StateRange = '24h' | '7d';
@@ -55,7 +55,7 @@ export async function resetState(s: CharacterState): Promise<CharacterState> {
 /** Character tasks running now among the newest 100 (`/agent/tasks`, agentd's page maximum); a switch pauses their input for a moment. None without 派发任务与定时任务. */
 export async function readRunningTasks(): Promise<Array<{ title: string }>> {
   if (!getPlugins().personal_agent) return [];
-  const r = await get<{ tasks: WireTaskRow[] }>('/agent/tasks?limit=100');
+  const r = await get<AgentTasksResponse>('/agent/tasks?limit=100');
   return r.tasks.map((row) => fromTaskRow(row)).filter((t) => t.status === 'running');
 }
 
@@ -71,21 +71,13 @@ export interface HerMotion {
   kept: boolean;
 }
 
-interface WireHerMotion {
-  id: string;
-  prompt: string;
-  source: HerMotionSource;
-  length_s: number;
-  created: number;
-  plays: number;
-  kept: boolean;
-}
+type WireHerMotion = MotionsLibraryItemResponse;
 
 const herMotion = (w: WireHerMotion): HerMotion => ({ id: w.id, prompt: w.prompt, source: w.source, seconds: w.length_s, kept: w.kept });
 
 /** GET /motions/library: newest first; `recentLimit` is how many not-kept ones agentd keeps. */
 export const readHerMotions = () =>
-  get<{ motions: WireHerMotion[]; recent_limit: number }>('/motions/library').then((r) => ({ rows: r.motions.map(herMotion), recentLimit: r.recent_limit }));
+  get<MotionsLibraryResponse>('/motions/library').then((r) => ({ rows: r.motions.map(herMotion), recentLimit: r.recent_limit }));
 
 /** PUT /motions/library/<id>: a kept motion stays until the user deletes it; 409 library_full past agentd's limit. */
 export const keepHerMotion = (id: string, kept: boolean) => put<WireHerMotion>(`/motions/library/${seg(id)}`, { kept }).then(herMotion);
@@ -94,7 +86,7 @@ export const keepHerMotion = (id: string, kept: boolean) => put<WireHerMotion>(`
 export const forgetHerMotion = (id: string) => del<void>(`/motions/library/${seg(id)}`);
 
 /** POST /motions/library/<id>/play: she does it once on the desktop; `reason` when she would not take it now (`busy`, …). */
-export const playHerMotion = (id: string) => post<{ accepted: boolean; reason?: string }>(`/motions/library/${seg(id)}/play`);
+export const playHerMotion = (id: string) => post<MotionsLibraryPlayResponse>(`/motions/library/${seg(id)}/play`);
 
 const HER_REASONS = ['offline', 'plugin_off', 'unknown_motion', 'library_full', 'busy', 'no_room'] as const;
 

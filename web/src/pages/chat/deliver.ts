@@ -1,5 +1,6 @@
 import { getBridge } from '../../bridge';
 import { AgentdCallError, get, isConflict, post, seg } from '../../bridge/agentd';
+import type { ConversationsResponse } from '../../bridge/agentd-routes.generated';
 import { appNow } from '../../bridge/clock';
 import i18next from '../../i18n';
 import { conversationCreate, conversationDelete, fromConversation, type Conversation, type WireConversation } from '../../domain';
@@ -34,7 +35,7 @@ export const postActivate = (row: Conversation) => post(`/conversations/${seg(ro
 
 /** Makes `id` the active topic of `character` from its row as agentd has it now, not as the page cached it. */
 async function activate(id: string, character: string | null) {
-  const row = (await get<{ conversations: WireConversation[] }>(`/conversations?character=${encodeURIComponent(character ?? '')}`)).conversations.find((c) => c.id === id);
+  const row = (await get<ConversationsResponse>(`/conversations?character=${encodeURIComponent(character ?? '')}`)).conversations.find((c) => c.id === id);
   if (row && !row.active) await postActivate(fromConversation(row, appNow()));
 }
 
@@ -99,7 +100,7 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
           // No topic yet: the line opens one, which the page then shows as her active one. A swap already selected one for her
           // (character_switch.py _swap_held → history.py Conversations._active), named in the desktop character's list; a POST would make a second.
           if (!convId) {
-            const given = swapped ? (await get<{ conversations: WireConversation[] }>('/conversations')).conversations.find((c) => c.active && c.character_id === who) : undefined;
+            const given = swapped ? (await get<ConversationsResponse>('/conversations')).conversations.find((c) => c.active && c.character_id === who) : undefined;
             convId = (given ?? (await post<WireConversation>('/conversations', who ? conversationCreate(who) : {}))).id;
             moveDraft(from, convId);
             d.settleReply(local, { conversation_id: convId });

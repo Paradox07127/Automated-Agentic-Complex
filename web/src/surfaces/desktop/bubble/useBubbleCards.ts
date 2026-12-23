@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getBridge, type DropItem, type SayResult, type StackPayload } from '../../../bridge';
 import { watchStack } from '../../../bridge/stackCards';
 import { AgentdCallError, call, get } from '../../../bridge/agentd';
-import type { CharacterRuntimeResponse } from '../../../bridge/agentd-routes.generated';
+import type { AgentScopeResponse, CharacterRuntimeResponse } from '../../../bridge/agentd-routes.generated';
 import type { NoticeVariant } from '../../../domain';
 import i18next from '../../../i18n';
 import type { ApprovalStackItem } from '../../../features/approval';
@@ -38,7 +38,7 @@ const newest = <T extends StackCard>(cards: T[]): T | null => cards.reduce<T | n
 async function scopeOf(card: DropCard, agent: boolean): Promise<DropScope | null> {
   const files = card.items.filter((i): i is Extract<DropItem, { kind: 'file' }> => i.kind === 'file');
   if (!agent || !files.length) return null;
-  return call<DropScope>('POST', '/agent/scopes', { files: files.map((f) => ({ handle: f.handle })) }).catch((e: unknown) => {
+  return call<AgentScopeResponse>('POST', '/agent/scopes', { files: files.map((f) => ({ handle: f.handle })) }).catch((e: unknown) => {
     if (e instanceof AgentdCallError && e.code === 'no_supported_files') return null;
     throw e;
   });

@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { request } from '../bridge/agentd';
+import type { AgentTasksResponse, ConversationsResponse, MemoryResponse } from '../bridge/agentd-routes.generated';
 import { appNow } from '../bridge/clock';
-import { effectiveState, fromDelivery, fromFact, fromLedgerTask, fromSession, fromTaskRow, mergeTasks, type Delivery, type Fact, type Task, type WireConversation, type WireFact, type WireLedgerTask, type WireSession, type WireTaskRow } from '../domain';
+import { effectiveState, fromDelivery, fromFact, fromLedgerTask, fromSession, fromTaskRow, mergeTasks, type Delivery, type Fact, type Task, type WireConversation, type WireLedgerTask, type WireSession } from '../domain';
 import type { HotkeyLabels } from './hotkeys';
 import i18next from '../i18n';
 import { settingPath } from '../domain/pageTabs';
@@ -43,11 +44,11 @@ export async function loadPaletteIndex(): Promise<PaletteIndex> {
   const plugins = getPlugins();
   const tasksRun = !pluginBlock('personal_agent', plugins);
   const [role, other, own, memory, topics] = await Promise.all([
-    tasksRun ? read<{ tasks: WireTaskRow[] }>('/agent/tasks', missing) : null,
+    tasksRun ? read<AgentTasksResponse>('/agent/tasks', missing) : null,
     tasksRun ? read<{ tasks: WireLedgerTask[] }>('/tasks', missing) : null,
     plugins.coding_sessions ? read<{ sessions: WireSession[] }>('/sessions', missing) : null,
-    read<{ facts: WireFact[] }>('/memory', missing),
-    pluginBlock('light_ai', plugins) ? null : read<{ conversations: WireConversation[] }>('/conversations', missing),
+    read<MemoryResponse>('/memory', missing),
+    pluginBlock('light_ai', plugins) ? null : read<ConversationsResponse>('/conversations', missing),
   ]);
   const rows = role?.tasks ?? [];
   const ledger = other?.tasks ?? [];

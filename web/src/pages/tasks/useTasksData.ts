@@ -3,6 +3,7 @@ import { replaceEqualDeep, useQuery, useQueryClient } from '@tanstack/react-quer
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge } from '../../bridge';
 import { get, seg } from '../../bridge/agentd';
+import type { AgentJobResponse, SessionLinesResponse } from '../../bridge/agentd-routes.generated';
 import { useRuntimePublic } from '../../data/runtime';
 import { type RunTools, toolsAfter } from '../../data/runTools';
 import { joinLater, loadRestOfList, loadTasksList, type TasksListPage } from '../../data/tasksBase';
@@ -66,14 +67,6 @@ interface WireTaskFile {
   added: number | null;
   removed: number | null;
   run_id: string;
-}
-
-/** own.py session line; GET /sessions/{id}/lines → {lines, next}. */
-interface WireSessionLine {
-  seq: number;
-  role: string;
-  text: string;
-  ts: number;
 }
 
 /** One run of the task with what its `result` says (store.py finish: `{error, failure}` or the checks of verify_run). */
@@ -205,7 +198,7 @@ export function useJobReason(task: Pick<Task, 'job_id' | 'status' | 'updated_at'
     // A resumed job keeps its job_id; updated_at tells a later interruption from the first.
     queryKey: ['job-reason', task.job_id, task.updated_at],
     queryFn: async () => {
-      const reason = asObject((await get<{ result: unknown }>(`/agent/jobs/${seg(task.job_id!)}`)).result)?.reason;
+      const reason = asObject((await get<AgentJobResponse>(`/agent/jobs/${seg(task.job_id!)}`)).result)?.reason;
       return typeof reason === 'string' ? reason : null;
     },
     enabled: task.status === 'interrupted' && task.job_id != null,
@@ -261,7 +254,7 @@ export function useSessionLines(sessionId: string | null, retry: number) {
       // Only the lines after the last one read; agentd keeps none for an external session.
       const had = qc.getQueryData<SessionLines>(key);
       const after = had?.next ?? 0;
-      const r = await get<{ lines: WireSessionLine[]; next: number }>(`/sessions/${seg(sessionId!)}/lines${after > 0 ? `?after=${after}` : ''}`);
+      const r = await get<SessionLinesResponse>(`/sessions/${seg(sessionId!)}/lines${after > 0 ? `?after=${after}` : ''}`);
       const lines = r.lines.map((l) => l.text);
       return { lines: [...(had?.lines ?? []), ...lines].slice(-SHOWN_LINES), next: r.next };
     },

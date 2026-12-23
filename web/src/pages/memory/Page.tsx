@@ -5,7 +5,7 @@ import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
 import { keyText } from '../../bridge/platformText';
 import { AgentdCallError, del, get, put } from '../../bridge/agentd';
-import type { MemoryTasksResponse } from '../../bridge/agentd-routes.generated';
+import type { MemoryPausedResponse, MemoryTasksResponse } from '../../bridge/agentd-routes.generated';
 import type { BridgeError } from '../../bridge/protocol';
 import { dropRecordReads } from '../../data/accessReset';
 import { EPISODES_KEY } from '../../data/episodes';
@@ -184,7 +184,7 @@ export function MemoryPage() {
     if (toggling.current) return;
     toggling.current = true;
     try {
-      const r = await put<{ paused: boolean }>('/memory/paused', { paused: !on });
+      const r = await put<MemoryPausedResponse>('/memory/paused', { paused: !on });
       setPausedDemo(false);
       qc.setQueryData<MemoryView>(factsKey(owner), (d) => d && { ...d, recording: !r.paused });
       toast(r.paused ? t('toast.paused') : t('toast.resumed'));

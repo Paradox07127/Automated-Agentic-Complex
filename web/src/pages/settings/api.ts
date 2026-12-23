@@ -3,7 +3,11 @@ import { AgentdCallError, del, get, isConflict, post, put, seg } from '../../bri
 import { appNow } from '../../bridge/clock';
 import { codeText, conflictText, serverFaultText } from '../../domain/errorText';
 import { getBridge, type PickedHandle } from '../../bridge';
-import type { ObservationBriefsSettingsResponse } from '../../bridge/agentd-routes.generated';
+import type {
+  AgentScopeRevokedResponse, AgentScopesResponse, AttentionDeleteResponse, BlacklistAddResponse, BlacklistDefaultsResponse, BlacklistRemoveResponse,
+  CharacterAcpInstallResponse, ChatgptLogoutResponse, HooksDisconnectResponse, LiveKeyResponse, LiveStateResponse, LiveTestResponse, MocapSettingsResponse,
+  MotionSettingsResponse, ObservationBriefsSettingsResponse, ProactiveStatsResponse,
+} from '../../bridge/agentd-routes.generated';
 import type { AllowField, BlacklistField, WireBlacklist, WireKernelModels, WireProductLogin, WireRuntimePublic, WireRuntimeSettings } from '../../domain/wire';
 import type {
   WireCatalog,
@@ -22,26 +26,18 @@ export const saveRuntime = (body: Partial<WireRuntimeSettings>) => put<WireRunti
 
 export type LiveScope = 'display' | 'window' | 'desktop';
 export type LiveState = { phase?: string; scope?: LiveScope; fps?: number; video?: boolean; on: boolean; receiving: boolean; ended: string | null; capture_error?: string };
-export const liveKey = () => get<{ has_key: boolean }>('/live/key');
-export const saveLiveKey = (body: { api_key: string } | { clear_key: true }) => post<{ has_key: boolean }>('/live/key', body);
-export const testLiveConnection = () => post<{ ok: boolean }>('/live/test');
-export const liveState = () => get<LiveState>('/live/state');
+export const liveKey = () => get<LiveKeyResponse>('/live/key');
+export const saveLiveKey = (body: { api_key: string } | { clear_key: true }) => post<LiveKeyResponse>('/live/key', body);
+export const testLiveConnection = () => post<LiveTestResponse>('/live/test');
+export const liveState = () => get<LiveStateResponse>('/live/state');
 
 export const readModels = () => get<WireModelSettings>('/model/settings');
 export const saveModels = (body: Record<string, unknown>) => post<WireModelSettings>('/model/settings', body);
 export const testModels = () => post<WireModelTest>('/model/test', {});
 
 export type MotionParameter = 'steps' | 'text_weight' | 'path_weight';
-export interface MotionSource {
-  backend: 'game' | 'generated';
-  token_set: boolean;
-  /** She makes up new motions while idle (generated backend only). */
-  ambient: boolean;
-  /** One left out is at the service's default. */
-  parameters: Partial<Record<MotionParameter, number>>;
-  /** Empty until the motion service has answered. */
-  ranges: Partial<Record<MotionParameter, { min: number; max: number; default: number }>>;
-}
+/** `ambient`: she makes up new motions while idle (generated backend only). A parameter left out is at the service's default; `ranges` is empty until the motion service has answered. */
+export type MotionSource = MotionSettingsResponse;
 /** POST /motion/test: health, skeleton and one short clip retargeted for the current character; total_ms is its generate and retarget. */
 export const testMotion = (body: { token?: string }) =>
   post<{ ok: boolean; total_ms?: number; model?: string; device?: string; reason?: string }>('/motion/test', body);
@@ -49,13 +45,7 @@ export const readMotion = () => get<MotionSource>('/motion/settings');
 /** A token `''` removes the saved one; no `token` key keeps it. `parameters` replaces all the saved ones. */
 export const saveMotion = (body: { backend: MotionSource['backend']; token?: string; ambient?: boolean; parameters?: MotionSource['parameters'] }) => put<MotionSource>('/motion/settings', body);
 
-export interface MocapSource {
-  engine: 'auto' | 'instant' | 'gemx_fah';
-  anime_style: boolean;
-  include_hands: boolean;
-  include_face: boolean;
-  token_set: boolean;
-}
+export type MocapSource = MocapSettingsResponse;
 export interface MocapHealth extends MocapSource {
   ok: boolean;
   configured: boolean;
@@ -78,7 +68,7 @@ export const chatgptStart = (profile_id?: string) => post<WireChatgpt>('/model/c
 export const chatgptCancel = () => post<WireChatgpt>('/model/chatgpt/cancel', {});
 export const chatgptSelect = (profile_id: string) => post<WireChatgpt>('/model/chatgpt/select', { profile_id });
 /** agentd answers only whether the provider revoked the refresh token; the account state comes from a reload. */
-export const chatgptLogout = (profile_id: string) => post<{ revoked: boolean }>('/model/chatgpt/logout', { profile_id });
+export const chatgptLogout = (profile_id: string) => post<ChatgptLogoutResponse>('/model/chatgpt/logout', { profile_id });
 
 /** Sign-in of the saved kernel in the app: agentd or the kernel opens the browser; the state comes back in `/character/runtime`. `method_id` picks an ACP agent's method. */
 export const loginStart = (method_id?: string) => post<WireProductLogin>('/character/login/start', method_id ? { method_id } : {});
@@ -108,23 +98,11 @@ export interface AcpAgents {
 /** `refresh` runs initialize on each local agent (about 10 s). */
 export const readAcpAgents = (refresh = false) => get<AcpAgents>(refresh ? '/character/acp/agents?refresh=1' : '/character/acp/agents');
 /** `exit` is null when the install ran past agentd's time limit. */
-export interface AcpInstall {
-  ok: boolean;
-  agent_id: string;
-  command: string[];
-  exit: number | null;
-  output_tail: string;
-}
+export type AcpInstall = CharacterAcpInstallResponse;
 /** A global `npm install -g` or `uv tool install` of a registry npx/uvx agent; it lists as local afterwards. */
 export const installAcpAgent = (agent_id: string) => post<AcpInstall>('/character/acp/install', { agent_id });
 
-interface ProactiveTriggerStats {
-  shown: number;
-  replied: number;
-  accepted: number;
-  feedback: number;
-}
-export type ProactiveStats = Record<string, ProactiveTriggerStats>;
+export type ProactiveStats = ProactiveStatsResponse;
 /** A quiet range: [start, end) in local minutes of the day 0-1439, start != end; start > end crosses midnight. */
 export type QuietRange = [number, number];
 /** companion_mode without a stored choice follows 主动说话; quiet_ranges hold proactive speech back only while quiet_enabled. */
@@ -144,23 +122,23 @@ export const readBriefSettings = () => get<BriefSettings>('/observation/briefs/s
 export const saveBriefSettings = (body: Partial<BriefSettings>) => post<BriefSettings>('/observation/briefs/settings', body);
 
 export const addBlacklist = (field: BlacklistField, value: string, delete_existing: boolean) =>
-  post<{ added: boolean; deleted: Record<string, number> }>('/blacklist', { field, value, delete_existing });
-export const removeBlacklist = (field: BlacklistField, value: string) => del<{ removed: boolean }>('/blacklist', { field, value });
-export const restoreBlacklist = () => post<{ added: number }>('/blacklist/defaults', {});
+  post<BlacklistAddResponse>('/blacklist', { field, value, delete_existing });
+export const removeBlacklist = (field: BlacklistField, value: string) => del<BlacklistRemoveResponse>('/blacklist', { field, value });
+export const restoreBlacklist = () => post<BlacklistDefaultsResponse>('/blacklist/defaults', {});
 export const setBlacklistMode = (mode: WireBlacklist['mode']) => post<{ mode: WireBlacklist['mode'] }>('/blacklist/mode', { mode });
-export const addAllow = (field: AllowField, value: string) => post<{ added: boolean }>('/blacklist', { list: 'allow', field, value });
-export const removeAllow = (field: AllowField, value: string) => del<{ removed: boolean }>('/blacklist', { list: 'allow', field, value });
+export const addAllow = (field: AllowField, value: string) => post<BlacklistAddResponse>('/blacklist', { list: 'allow', field, value });
+export const removeAllow = (field: AllowField, value: string) => del<BlacklistRemoveResponse>('/blacklist', { list: 'allow', field, value });
 
 export type Range = '15m' | '1h' | 'today';
 export const forgetRecent = (range: Range) => del<Record<string, number>>(`/observation?range=${range}`);
-export const clearAttention = () => del<{ deleted: number; trace_deleted: number }>('/attention');
+export const clearAttention = () => del<AttentionDeleteResponse>('/attention');
 
-export const disconnectHooks = (target: 'claude') => post<{ target: string; installed: false }>('/integrations/hooks/disconnect', { target });
+export const disconnectHooks = (target: 'claude') => post<HooksDisconnectResponse>('/integrations/hooks/disconnect', { target });
 
-export const readScopes = () => get<{ scopes: WireScope[] }>('/agent/scopes');
+export const readScopes = () => get<AgentScopesResponse>('/agent/scopes');
 /** The bridge swaps each picked handle for its path; a path string is refused. */
 export const createScope = (root: PickedHandle, output: PickedHandle) => post<WireScope>('/agent/scopes', { roots: [root], output_root: output });
-export const revokeScope = (id: string) => post<{ revoked: boolean }>(`/agent/scopes/${seg(id)}/revoke`, {});
+export const revokeScope = (id: string) => post<AgentScopeRevokedResponse>(`/agent/scopes/${seg(id)}/revoke`, {});
 
 /** The codes with their own reason in `settings:api.reason`. */
 const REASON = [

@@ -2,8 +2,9 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { get, seg } from '../../bridge/agentd';
+import type { SummaryRunsResponse } from '../../bridge/agentd-routes.generated';
 import { useEpisodes } from '../../data/episodes';
-import { dayKey, fromSummaryRun, type SummaryRun, type WireSummaryRun } from '../../domain';
+import { dayKey, fromSummaryRun, type SummaryRun } from '../../domain';
 import { secToMs } from '../../domain/units';
 import i18next from '../../i18n';
 
@@ -20,7 +21,7 @@ export function useInterp(enabled: boolean, day: string) {
   const runs = useQuery({
     queryKey: ['pipeline', 'interp', day],
     queryFn: async () =>
-      (await get<{ runs: WireSummaryRun[] }>(`/summary/runs?date=${day}&kinds=observation_interpret`)).runs.map(fromSummaryRun).sort((a, b) => b.at - a.at),
+      (await get<SummaryRunsResponse>(`/summary/runs?date=${day}&kinds=observation_interpret`)).runs.map(fromSummaryRun).sort((a, b) => b.at - a.at),
     enabled,
     refetchInterval: INTERP_POLL_MS,
   });
@@ -162,7 +163,7 @@ export function useRuns(enabled: boolean, day: string, summary: boolean) {
     queryKey: [...RUNS_KEY, 'today', day, summary],
     queryFn: async () =>
       summary
-        ? (await get<{ runs: WireSummaryRun[] }>(`/summary/runs?date=${day}&kinds=memory_extract`)).runs.map(fromSummaryRun).sort((a, b) => b.at - a.at).map(batchOf)
+        ? (await get<SummaryRunsResponse>(`/summary/runs?date=${day}&kinds=memory_extract`)).runs.map(fromSummaryRun).sort((a, b) => b.at - a.at).map(batchOf)
         : (await get<{ runs: WireRun[] }>(`/memory/runs?limit=${RUNS_SCAN}`)).runs.map(runOf).filter((r) => r.purpose === 'extract' && dayKey(r.at) === day),
     enabled,
   });

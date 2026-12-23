@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState } from '../../../../bridge';
 import { post } from '../../../../bridge/agentd';
+import type { DesktopInboxReadResponse } from '../../../../bridge/agentd-routes.generated';
 import { bridgeFailure, callErrorText, failureText } from '../../../../domain/errorText';
 import { useDevMode } from '../../../../shell/devMode';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
@@ -94,7 +95,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
     }
   };
   const openAnnouncement = (id: string) => {
-    void post<{ session_id: string | null }>('/desktop/inbox/read', { id }).then(
+    void post<DesktopInboxReadResponse>('/desktop/inbox/read', { id }).then(
       (r) => (r.session_id === null ? close() : go({ page: 'overview', sel: r.session_id })),
       (e: unknown) => {
         console.error('open announcement failed', e);

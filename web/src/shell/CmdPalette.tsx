@@ -5,6 +5,7 @@ import { getBridge, type SettingValue } from '../bridge';
 import { saveRefused } from '../bridge/settings';
 import { openHelp } from '../features/help';
 import { AgentdCallError, get, post, put, seg } from '../bridge/agentd';
+import type { AgentJobResponse } from '../bridge/agentd-routes.generated';
 import { appNow } from '../bridge/clock';
 import { keyText } from '../bridge/platformText';
 import { refreshRuntime, RUNTIME_KEY, useRuntimePublic } from '../data/runtime';
@@ -160,7 +161,7 @@ async function ask(text: string, key: string = crypto.randomUUID()) {
 async function dispatch(qc: QueryClient, text: string) {
   const title = ellipsize(text, 16);
   try {
-    const { job_id } = await post<{ job_id: string }>('/agent/jobs', { title, text });
+    const { job_id } = await post<AgentJobResponse>('/agent/jobs', { title, text });
     void qc.invalidateQueries({ queryKey: ['cmd-palette'] });
     toast(i18next.t('shell:palette.dispatch.done', { title }), { action: { label: i18next.t('common:actions.view'), onClick: () => navigate({ page: 'tasks', sel: `job:${job_id}` }) } });
   } catch (e) {

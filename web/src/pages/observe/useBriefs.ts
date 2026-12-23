@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
 import { AgentdCallError, del, get, post, seg } from '../../bridge/agentd';
-import type { ObservationBriefsResponse } from '../../bridge/agentd-routes.generated';
+import type { ObservationBriefDismissedResponse, ObservationBriefResponse, ObservationBriefsRequestedResponse, ObservationBriefsResponse } from '../../bridge/agentd-routes.generated';
 import i18next from '../../i18n';
 import { errorText, isOne } from './data';
 
@@ -69,12 +69,12 @@ export function useBriefs(pollSince: number | null = null) {
   // agentd sends them by end time, newest first; a week ends with its Sunday's daily.
   const reports = [...(list.data?.reports ?? [])].sort((a, b) => b.end - a.end || a.period.localeCompare(b.period));
   const dismiss = async (id: string) => {
-    await del<{ id: string; state: string }>(`/observation/briefs/${seg(id)}`);
+    await del<ObservationBriefDismissedResponse>(`/observation/briefs/${seg(id)}`);
     qc.setQueryData<ObservationBriefsResponse>(LIST, (d) => d && { ...d, reports: d.reports.filter((r) => r.id !== id) });
   };
   /** Yesterday's daily; agentd writes it in the background and answers 202 at once. */
   const generate = async (period = 'daily', date?: string) => {
-    const r = await post<{ id: string; state: string }>('/observation/briefs', { period, ...(date ? { date } : {}), retry: true });
+    const r = await post<ObservationBriefsRequestedResponse>('/observation/briefs', { period, ...(date ? { date } : {}), retry: true });
     void qc.invalidateQueries({ queryKey: LIST });
     return r.id;
   };
@@ -84,7 +84,7 @@ export function useBriefs(pollSince: number | null = null) {
 export function useBrief(id: string | null) {
   return useQuery({
     queryKey: ['observe', 'brief', id],
-    queryFn: () => get<BriefStatus>(`/observation/briefs/${seg(id ?? '')}`),
+    queryFn: () => get<ObservationBriefResponse>(`/observation/briefs/${seg(id ?? '')}`),
     enabled: id != null,
     // The text quotes what was observed; nothing is kept after the sheet closes.
     gcTime: 0,

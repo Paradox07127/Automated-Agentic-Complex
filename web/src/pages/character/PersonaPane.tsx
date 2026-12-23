@@ -3,6 +3,7 @@ import { useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode }
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { get, put, seg } from '../../bridge/agentd';
+import type { CharacterBindingResponse } from '../../bridge/agentd-routes.generated';
 import type { Toast } from '../../shell/feedback';
 import { ErrBar, Skel } from '../../ui';
 import { DocCard, DocList, DocRow, PhraseRow, RowMenu, type RowMenuItem } from '../../ui/game';
@@ -53,7 +54,7 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
   const { t } = useTranslation(['character', 'common']);
   const qc = useQueryClient();
   const key = ['character', 'persona', character];
-  const q = useQuery({ queryKey: key, queryFn: () => get<{ persona: WirePersona }>(`/characters/${seg(character)}/binding`).then((b) => b.persona), enabled: character !== '' });
+  const q = useQuery({ queryKey: key, queryFn: () => get<CharacterBindingResponse>(`/characters/${seg(character)}/binding`).then((b) => b.persona), enabled: character !== '' });
   const [open, setOpen] = useState<TextKey | null>(() => textKey(linked?.edit));
   // The field whose ··· menu is open.
   const [menu, setMenu] = useState<TextKey | null>(() => textKey(linked?.more));
@@ -65,7 +66,7 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
   const save = (next: (saved: Partial<Persona>) => Partial<Persona>): Promise<boolean> => {
     const run = queue.current.then(() => {
       const overrides = next(qc.getQueryData<WirePersona>(key)?.overrides ?? {});
-      return put<{ persona: WirePersona }>(`/characters/${seg(character)}/binding`, { persona: Object.keys(overrides).length ? { overrides } : null }).then(
+      return put<CharacterBindingResponse>(`/characters/${seg(character)}/binding`, { persona: Object.keys(overrides).length ? { overrides } : null }).then(
         (b) => {
           qc.setQueryData(key, b.persona);
           toast(t('persona.saved'));

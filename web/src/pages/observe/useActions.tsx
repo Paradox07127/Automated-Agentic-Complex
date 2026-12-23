@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { del, post, put, seg } from '../../bridge/agentd';
+import type { BlacklistAddResponse, EpisodeDeletedResponse } from '../../bridge/agentd-routes.generated';
 import { dropRecordReads } from '../../data/accessReset';
 import { BLACKLIST_KEY } from '../../data/blacklist';
 import { DIAG_STATE_KEY } from '../../data/diag';
@@ -61,7 +62,7 @@ export function useActions(): ObserveActions {
         onConfirm: () =>
           void (async () => {
             try {
-              const r = await del<{ facts: number }>(`/episodes/${seg(e.id)}`);
+              const r = await del<EpisodeDeletedResponse>(`/episodes/${seg(e.id)}`);
               toast(r.facts > 0 ? t('actions.deletedFacts', { count: r.facts }) : t('actions.deleted'));
               done();
             } catch (err) {
@@ -78,7 +79,7 @@ export function useActions(): ObserveActions {
         onConfirm: () =>
           void run(
             'exclude',
-            () => post<{ added: boolean }>('/blacklist', { field: 'app_names', value: app, delete_existing: false }),
+            () => post<BlacklistAddResponse>('/blacklist', { field: 'app_names', value: app, delete_existing: false }),
             t('actions.added', { rule: app }),
             [BLACKLIST_KEY],
             (r) => (r.added ? () => void run('undo', () => del('/blacklist', { field: 'app_names', value: app }), t('actions.undone'), [BLACKLIST_KEY]) : undefined),

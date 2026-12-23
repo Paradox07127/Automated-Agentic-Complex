@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { get, put } from '../../../bridge/agentd';
+import type { AgentWebSearchResponse } from '../../../bridge/agentd-routes.generated';
 import i18next from '../../../i18n';
 import { Btn, Field, Select } from '../../../ui';
 import { failure } from '../api';
@@ -14,7 +15,7 @@ import { SetSection } from '../SetSection';
 /** capabilities.features.web_access (capabilities.py describe). */
 interface WebFeature { mode: string; search_via: 'kernel' | 'agentd' | null; fetch_via: 'kernel' | 'agentd' | null; backend_required: boolean }
 /** GET /agent/web-search (tool_gateway/web.py WebSearchSettings.public). */
-interface SearchBackend { provider: string | null; url: string | null; key_set: boolean }
+type SearchBackend = AgentWebSearchResponse;
 
 const LEVELS = ['off', 'search', 'search_and_fetch'] as const;
 const PROVIDERS = [

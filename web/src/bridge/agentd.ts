@@ -1,5 +1,5 @@
 // Shared agentd request helper: body defaults and the thrown error shape every page uses.
-import { AGENTD_ROUTES } from './agentd-routes.generated';
+import { AGENTD_ROUTES, type CharacterBindingResponse, type ObservationMeetingStateResponse, type ObservationQuietResponse } from './agentd-routes.generated';
 import { getBridge } from './index';
 import type { AgentdHeaders, AgentdResponse, HttpMethod, PickedHandle } from './protocol';
 import { meeting, quiet } from '../domain/bodies';
@@ -117,10 +117,10 @@ export const del = <T>(path: string, body?: unknown) => call<T>('DELETE', path, 
 
 /** 免打扰 until `untilMs`, null ends it; resolves with the end agentd keeps (main and stack). */
 export const setQuiet = (untilMs: number | null) =>
-  put<{ quiet_until: string | null }>('/observation/quiet', quiet(untilMs)).then((r) => isoToMsOrNull(r.quiet_until));
+  put<ObservationQuietResponse>('/observation/quiet', quiet(untilMs)).then((r) => isoToMsOrNull(r.quiet_until));
 
 /** 开会 on or off; resolves with the switch as agentd keeps it (main and stack). */
-export const setMeeting = (on: boolean) => put<{ meeting: boolean }>('/observation/meeting', meeting(on)).then((r) => r.meeting);
+export const setMeeting = (on: boolean) => put<ObservationMeetingStateResponse>('/observation/meeting', meeting(on)).then((r) => r.meeting);
 
 /** Clears the TTS negative cache and probes the voice again (main surface only). */
 export const resetVoice = () => post<{ tts: WireVoice }>('/voice/reset');
@@ -161,7 +161,7 @@ export const testVoice = (body: { url?: string; token?: string }) => post<WireVo
 
 /** The voice a character speaks with, from her effective binding; null when neither her package nor the user names one (main surface only). */
 export const readVoiceBinding = (character: string) =>
-  get<{ voice: { voice_id: string; language: string } | null }>(`/characters/${seg(character)}/binding`).then((b) => (b.voice ? { voiceId: b.voice.voice_id, language: b.voice.language } : null));
+  get<CharacterBindingResponse>(`/characters/${seg(character)}/binding`).then((b) => (b.voice ? { voiceId: b.voice.voice_id, language: b.voice.language } : null));
 
 /** Her voice tuning, its language and the TTS profiles she can speak with (main surface only). */
 export const readCharacterVoice = (character: string) => get<WireCharacterVoice>(`/characters/${seg(character)}/voice`);

@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
 import { Trans, useTranslation } from 'react-i18next';
 import { get, isConflict, patch, seg } from '../../bridge/agentd';
-import type { MemoryTaskResponse, MemoryTasksResponse } from '../../bridge/agentd-routes.generated';
+import type { MemoryTaskCardResponse, MemoryTaskResponse, MemoryTasksResponse } from '../../bridge/agentd-routes.generated';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { secToMs } from '../../domain/units';
 import { useDevMode } from '../../shell/devMode';
@@ -151,7 +151,7 @@ function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession
     const text = sent?.trim();
     if (!text || busy) return;
     setBusy(true);
-    patch<{ revision: number }>(`/memory/tasks/${seg(t.id)}`, { expected_revision: rev, goal: text })
+    patch<MemoryTaskCardResponse>(`/memory/tasks/${seg(t.id)}`, { expected_revision: rev, goal: text })
       .then(
         (r) => {
           // Text typed while the save ran stays in the editor, now over the revision just written.

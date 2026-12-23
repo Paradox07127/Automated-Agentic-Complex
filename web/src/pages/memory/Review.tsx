@@ -6,6 +6,7 @@ import i18next, { intlLocale } from '../../i18n';
 import { unmasked } from '../../i18n/unmask';
 import { keyText } from '../../bridge/platformText';
 import { get, seg } from '../../bridge/agentd';
+import type { ObservationSourcesResponse } from '../../bridge/agentd-routes.generated';
 import { Btn, Empty, ErrBar, InfoTip, KV, Pill, SearchField, Skel, Spinner } from '../../ui';
 import { IndexCell } from '../../ui/game';
 import { useGo } from '../../shell/nav';
@@ -27,10 +28,6 @@ interface Activity {
   origin: string;
   metadata: Metadata;
   excerpt: string;
-}
-interface ActivityPage {
-  items: Activity[];
-  next_cursor: string | null;
 }
 interface SourceRead {
   text?: string;
@@ -102,7 +99,7 @@ export function Review({ reads = true }: { reads?: boolean }) {
     queryFn: ({ pageParam }) => {
       const params = new URLSearchParams({ kind, limit: '18', query });
       if (pageParam) params.set('cursor', pageParam);
-      return get<ActivityPage>(`/observation/sources?${params}`);
+      return get<ObservationSourcesResponse>(`/observation/sources?${params}`);
     },
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     enabled: reads,

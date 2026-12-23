@@ -1,7 +1,8 @@
 import { useQuery, type UseQueryOptions } from '@tanstack/react-query';
 import { get } from '../bridge/agentd';
+import type { MemoryResponse } from '../bridge/agentd-routes.generated';
 import { appNow } from '../bridge/clock';
-import { fromFact, type Fact, type FactCounts, type WireFact } from '../domain';
+import { fromFact, type Fact, type FactCounts } from '../domain';
 
 /** The one cache entry for `GET /memory`: the memory, home, pipeline, observe, chat and trace pages read it. */
 export const FACTS_KEY = ['memory', 'facts'] as const;
@@ -21,7 +22,7 @@ export const characterMemoryOwner = (id: string): string => encodeURIComponent(`
 
 /** `owner`: a character id, to read only the facts private to her. */
 export async function readMemory(now: number, owner: string | null = null): Promise<MemoryView> {
-  const w = await get<{ paused: boolean; facts: WireFact[]; counts: FactCounts }>(owner ? `/memory?owner=${characterMemoryOwner(owner)}` : '/memory');
+  const w = await get<MemoryResponse>(owner ? `/memory?owner=${characterMemoryOwner(owner)}` : '/memory');
   return { recording: !w.paused, facts: w.facts.map((f) => fromFact(f, now)), counts: w.counts };
 }
 

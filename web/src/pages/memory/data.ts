@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { get, seg } from '../../bridge/agentd';
+import type { MemoryRunsResponse } from '../../bridge/agentd-routes.generated';
 import { EPISODES_KEY, useEpisodes } from '../../data/episodes';
 import { fromEpisode, type Fact } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
@@ -47,7 +48,7 @@ const runKey = (id: string) => [...RUN_KEY, id] as const;
 export function useLastConsolidation(enabled: boolean) {
   const runs = useQuery({
     queryKey: RUNS_KEY,
-    queryFn: () => get<{ runs: WireRun[]; paused: 'usage_cap' | null }>(`/memory/runs?kinds=memory_extract&limit=${RUNS_READ}`),
+    queryFn: () => get<MemoryRunsResponse>(`/memory/runs?kinds=memory_extract&limit=${RUNS_READ}`),
     enabled,
   });
   const last = (runs.data?.runs ?? []).find(isExtract);

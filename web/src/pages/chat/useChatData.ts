@@ -3,6 +3,7 @@ import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@
 import { getBridge, type AgentdConnection } from '../../bridge';
 import type { CharacterEntry } from '../../bridge/character';
 import { AgentdCallError, get, seg } from '../../bridge/agentd';
+import type { ConversationsResponse } from '../../bridge/agentd-routes.generated';
 import { appNow } from '../../bridge/clock';
 import { ROSTER_KEY, readRoster } from '../../data/roster';
 import { refreshRuntime, runtimeQuery, useRuntimePublic } from '../../data/runtime';
@@ -18,7 +19,6 @@ import {
   turnsToMessages,
   type Conversation,
   type Message,
-  type WireConversation,
   type WireInteraction,
   type WireLedgerTask,
   type WireRun,
@@ -60,7 +60,7 @@ export function useConversations(character: string | null, fail: boolean, enable
     queryKey: ['chat-convs', character, fail, demo],
     queryFn: async (): Promise<ConvIndex> => {
       const conn = await getBridge().agentd.connection();
-      const body = await get<{ conversations: WireConversation[]; busy: boolean }>(`/conversations?character=${encodeURIComponent(character ?? '')}${demoQuery(fail, '&fail=1') || demo}`).catch((e: unknown) => {
+      const body = await get<ConversationsResponse>(`/conversations?character=${encodeURIComponent(character ?? '')}${demoQuery(fail, '&fail=1') || demo}`).catch((e: unknown) => {
         throw loadError(e, conn, i18next.t('chat:load.conversations'));
       });
       const now = appNow();
@@ -361,7 +361,7 @@ export function useConvOwner(conv: string | null, others: string[], enabled: boo
     queryKey: ['chat-conv-owner', conv, others],
     queryFn: async () => {
       for (const id of others) {
-        const body = await get<{ conversations: WireConversation[] }>(`/conversations?character=${encodeURIComponent(id)}`);
+        const body = await get<ConversationsResponse>(`/conversations?character=${encodeURIComponent(id)}`);
         if (body.conversations.some((c) => c.id === conv)) return id;
       }
       return null;

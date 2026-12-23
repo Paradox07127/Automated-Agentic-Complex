@@ -2,6 +2,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AgentdCallError, del, get, post, put, seg } from '../../bridge/agentd';
+import type { AgentScopesResponse, ScheduleResponse, SchedulesResponse } from '../../bridge/agentd-routes.generated';
 import { appNow } from '../../bridge/clock';
 import { readConversations } from '../../data/conversations';
 import { failureText } from '../../domain/errorText';
@@ -11,7 +12,7 @@ import { fromSchedule, weekdayLabel, type Schedule, type ScheduleTrigger, type W
 import i18next from '../../i18n';
 import type { DemoState } from '../../shell/demo';
 import type { PushToast } from '../../shell/toast';
-import { scopeLive, type WireScope } from '../settings/wire';
+import { scopeLive } from '../settings/wire';
 
 /** Why a schedule could not run or be saved, for the codes that name a fix. */
 export function scheduleError(code: string | null): string | null {
@@ -38,7 +39,7 @@ export function useSchedules(state: DemoState | null, enabled: boolean) {
     enabled: enabled && state !== 'loading',
     queryFn: async () => {
       if (state === 'empty') return [];
-      const res = await get<{ schedules: WireSchedule[] }>(`/schedules${!window.agenticComplex && state === 'error' ? '?fail=1' : ''}`).catch((e: unknown) => {
+      const res = await get<SchedulesResponse>(`/schedules${!window.agenticComplex && state === 'error' ? '?fail=1' : ''}`).catch((e: unknown) => {
         throw new Error(scheduleErrMsg(e), { cause: e });
       });
       return res.schedules.map(fromSchedule);
@@ -61,7 +62,7 @@ export function useContextOptions(enabled: boolean, now: number) {
     queryKey: ['schedule-context-options'],
     queryFn: async () => {
       const [scopes, conversations] = await Promise.allSettled([
-        get<{ scopes: Array<WireScope & { files?: Array<{ path: string }> }> }>('/agent/scopes'),
+        get<AgentScopesResponse>('/agent/scopes'),
         readConversations(),
       ]);
       return {
@@ -137,7 +138,7 @@ export function useScheduleWrites(push: PushToast) {
         const text = JSON.stringify(sent);
         if (unsaved.current?.body !== text) unsaved.current = { body: text, key: crypto.randomUUID() };
         const headers = { 'Idempotency-Key': unsaved.current.key };
-        const send = () => post<{ schedule: WireSchedule }>('/schedules', sent, headers);
+        const send = () => post<ScheduleResponse>('/schedules', sent, headers);
         let r: { schedule: WireSchedule };
         try {
           r = await send();
@@ -149,7 +150,7 @@ export function useScheduleWrites(push: PushToast) {
         return r;
       };
       const r = await run(
-        () => (id ? put<{ schedule: WireSchedule }>(`/schedules/${seg(id)}`, body) : create()),
+        () => (id ? put<ScheduleResponse>(`/schedules/${seg(id)}`, body) : create()),
         i18next.t(id ? 'tasks:schedules.updated' : 'tasks:schedules.created', { title: body.title }),
       );
       return r ? r.schedule.schedule_id : null;
