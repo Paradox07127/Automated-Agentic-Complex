@@ -180,6 +180,14 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual(rows(), {"mmd_late"})
 
     @needs_numpy
+    def test_a_dance_another_character_brought_is_deleted_before_this_one_has_it(self):
+        import motion_tool
+        library, motion = self.installed(others=["second"])
+        dance = motion("import", "--source", self.vmd(), character="second")["action"]["id"]
+        self.assertTrue(motion("remove", "--action", dance)["ok"])
+        self.assertEqual([e["id"] for e in motion_tool.load_mmd(library)["entries"] if e["removed_at"] is None], [])
+
+    @needs_numpy
     def test_a_new_version_takes_the_chain_edits_its_clips_can_take(self):
         import contextlib
         from unittest import mock

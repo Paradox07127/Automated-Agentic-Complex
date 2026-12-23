@@ -658,16 +658,16 @@ def edit(args):
         named = {} if remove else dict(title=title)
         return dict(ok=True, character=package.id, version=package.version, id=args.action, **named)
     with import_lock(library) as stages:
-        entry = None
+        entry, title = None, None
         if args.action.startswith("mmd_"):
             shared = load_mmd(library)
             entry = live_entry(shared, args.action)
             if not remove:
-                args.title = args.title.strip()
-                if not 1 <= len(args.title) <= 64: fail("bad_title", "bad_title")
+                title = args.title = args.title.strip()
+                if not 1 <= len(title) <= 64: fail("bad_title", "bad_title")
             if entry is not None and not any(row["id"] == args.action for row in animation_rows(package)):
-                change(entry, args.title); save_mmd(library, shared)
-                return result(args.title)
+                change(entry, title); save_mmd(library, shared)
+                return result(title)
         with publishing(library, package, stages) as (staged, stage):
             wanted = dict(remove=True) if remove else dict(title=args.title)
             try: report = motion_import(".edit").edit_package(staged, stage, action=args.action, **wanted)

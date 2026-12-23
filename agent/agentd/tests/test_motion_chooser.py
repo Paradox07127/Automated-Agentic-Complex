@@ -23,6 +23,22 @@ class ChooserTest(unittest.TestCase):
     def test_a_clip_the_manifest_lacks_is_never_drawn(self):
         self.assertNotIn("ghost", {c["clip"] for c in replay(MotionChooser(PACK), 240)})
 
+    def test_an_optional_file_that_does_not_read_costs_only_its_own_feature(self):
+        for name in ("composites", "locomotion", "directional-locomotion", "affordance-uses"):
+            for text in ("{", "[]", None):
+                with self.subTest(file=name, text=text), tempfile.TemporaryDirectory() as tmp:
+                    pack = Path(tmp) / "pack"
+                    shutil.copytree(PACK, pack)
+                    presentation = json.loads((pack / "presentation.json").read_text(encoding="utf-8"))
+                    rows = presentation["interaction"]["data"]
+                    if not any(r["file"] == f"interaction/{name}.json" for r in rows):
+                        rows.append({"file": f"interaction/{name}.json"})
+                    (pack / "presentation.json").write_text(json.dumps(presentation), encoding="utf-8")
+                    (pack / "interaction" / f"{name}.json").unlink(missing_ok=True)
+                    if text is not None:
+                        (pack / "interaction" / f"{name}.json").write_text(text, encoding="utf-8")
+                    self.assertTrue(replay(MotionChooser(pack), 60))
+
 
 ROWS = {"animation": [{"id": "idle_nod", "section": "idle", "clips": ["nod"]},
                       {"id": "idle_shrug", "section": "idle", "clips": ["shrug"]},

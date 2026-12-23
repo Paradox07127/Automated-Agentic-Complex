@@ -217,6 +217,19 @@ def _outside_bust(row):
     return not root or not excursion("yaw", 1) or excursion("x", 0.01) or excursion("z", 0.01)
 
 
+def _object(value):
+    return value if isinstance(value, dict) else {}
+
+
+def _optional(find):
+    """The JSON object at find()'s path, {} for none or a broken one: only the feature it is for goes."""
+    try:
+        path = find()
+        return _object(_read(path)) if path is not None else {}
+    except (OSError, ValueError):
+        return {}
+
+
 class Pack:
     """The policy tables of one character package; root: its root, a Traversable."""
 
@@ -241,8 +254,7 @@ class Pack:
         self.outside_bust = {c for c, row in metadata.items() if _outside_bust(row)}
         # Walk cycles too, whose translation the spatial executor supplies.
         for name in ("locomotion.json", "directional-locomotion.json"):
-            path = pack_rows.find(root, pack, "interaction", name)
-            doc = _read(path) if path is not None else {}
+            doc = _optional(lambda: pack_rows.find(root, pack, "interaction", name))
             self.outside_bust.update(c for role, c in (doc.get("clips") or {}).items() if role.startswith("walk"))
             self.outside_bust.update(r["clip"] for r in doc.get("profiles") or [])
         # A stationary intro must not take us into a walk or strand us before a flying exit.
@@ -310,7 +322,7 @@ class Pack:
                            for name, lists in m["activities"].items()}
         self.gesture_interval_s = _floats(m["speech_gestures"]["interval_seconds"])
         # The clips the pack declares her point and her ink chain start with; None when it declares none.
-        self.point_clip, self.ink_clip = m.get("point_clip"), m.get("ink_clip")
+        self.point_clip, self.ink_clip = ((kept([m.get(k)]) or [None])[0] for k in ("point_clip", "ink_clip"))
         # Standing pool clips that start, or whose chain comes to rest, in a family no desktop pool draws from.
         pooled = {c for clips in self.contexts.values() for c in clips}
         pooled |= {c for x in [*self.events.values(), *self.tiers] for c, _ in x.pool}
@@ -327,17 +339,16 @@ class Pack:
             self.edges.setdefault(e["from"], {})[e["to"]] = e
         # the game's clips, which keep the game's blend in
         self.game_clips = {c["name"] for c in graph["clips"] if c.get("origin") == "game"}
-        uses = table("interaction/affordance-uses.json")["uses"]
+        uses = _optional(lambda: root / "interaction/affordance-uses.json").get("uses", [])
         self.seat_use = next((u for u in uses if u.get("surface") == "seat" and u.get("enter")), None)
-        path = pack_rows.find(root, pack, "interaction", "composites.json")
-        composites = _read(path) if path is not None else {}
+        composites = _optional(lambda: pack_rows.find(root, pack, "interaction", "composites.json"))
         # whether the pack declares a floating unit, which a dispatch_unit flies
-        self.unit = bool((composites.get("unit") or {}).get("entity"))
+        self.unit = bool(_object(composites.get("unit")).get("entity"))
         # the style her annotations on other windows are drawn in, {"stroke", "color"}; None: the shell's plain lines
-        annotate = composites.get("annotate") or {}
+        annotate = _object(composites.get("annotate"))
         self.annotate = {"stroke": annotate["stroke"], "color": annotate["color"]} \
             if annotate.get("stroke") in ANNOTATE_STROKES \
-            and re.fullmatch(r"#[0-9A-Fa-f]{6}", annotate.get("color") or "") else None
+            and re.fullmatch(r"#[0-9A-Fa-f]{6}", str(annotate.get("color"))) else None
 
     def fill_events(self, keys):
         self.events = {**self.pack_events, **{k: self.empty_events[k] for k in keys if k in self.empty_events}}
