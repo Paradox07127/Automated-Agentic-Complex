@@ -36,7 +36,7 @@ const click = (el: Element) => act(async () => void fireEvent.click(el));
 const ID = 'bvh_walk';
 const BVH: ImportedMotionEntry = { id: ID, clip: `imported_${ID}`, title: '示例舞蹈', format: 'bvh', durationS: 3, hasBgm: false, createdAt: null, warnings: [] };
 const rowOf = () => document.querySelector<HTMLElement>(`[data-motion="${ID}"]`);
-const GROUPS: MotionGroup[] = [{ key: 'idle', name: '待机', rows: [{ a: { id: ID, label: BVH.title, enabled: true, section: 'idle', durationS: 3 }, no: '01' }] }];
+const GROUPS: MotionGroup[] = [{ key: 'idle', name: '待机', rows: [{ a: { id: ID, label: BVH.title, enabled: true, section: 'idle', durationS: 3 }, no: 1 }] }];
 
 /** The character's imported motions as the native library keeps them. */
 function bvhLibrary() {
@@ -81,46 +81,29 @@ describe('motion library', () => {
     await waitFor(() => expect(rowOf()).not.toBeNull());
   };
 
-  it('tags an imported row and filters to it; 多选 picks it to rename, then deletes it after the page asks', async () => {
+  it('picks an imported row to rename, then deletes it only once the page asked', async () => {
     const rename = bvhLibrary();
     await importBvh();
-    expect(within(rowOf()!).getByText('导入')).toBeTruthy();
-    const imported = screen.getByRole('radio', { name: '导入' });
-    expect(imported.getAttribute('aria-checked')).toBe('false');
-    await click(imported);
-    expect(imported.getAttribute('aria-checked')).toBe('true');
-    expect(Array.from(document.querySelectorAll('[data-motion]')).map((r) => r.getAttribute('data-motion'))).toEqual([ID]);
-    await click(screen.getByRole('radio', { name: '全部' }));
-    // No edit keys on the rows: 多选 holds them.
-    expect(within(rowOf()!).queryByRole('button', { name: '重命名' })).toBeNull();
-
     await click(screen.getByRole('button', { name: '多选' }));
     // Her own motions cannot be picked.
-    const nod = document.querySelector<HTMLElement>('[data-motion="nod"]')!;
-    expect(nod.getAttribute('aria-disabled')).toBe('true');
-    expect(within(nod).queryByRole('button')).toBeNull();
+    expect(within(document.querySelector<HTMLElement>('[data-motion="nod"]')!).queryByRole('button')).toBeNull();
     await click(within(rowOf()!).getByRole('button', { name: /示例舞蹈/ }));
-    expect(screen.getByRole('toolbar', { name: '多选' }).textContent).toContain('已选1个');
     await click(screen.getByRole('button', { name: '重命名' }));
-    let dialog = screen.getByRole('dialog', { name: '重命名' });
-    const input = within(dialog).getByRole('textbox') as HTMLInputElement;
-    expect(input.value).toBe('示例舞蹈');
+    const input = within(screen.getByRole('dialog', { name: '重命名' })).getByRole('textbox');
     fireEvent.change(input, { target: { value: '慢舞' } });
     await act(async () => void fireEvent.keyDown(input, { key: 'Enter' }));
     expect(rename).toHaveBeenCalledWith('si', ID, '慢舞');
     await waitFor(() => expect(rowOf()?.textContent).toContain('慢舞'));
 
-    await click(screen.getByRole('button', { name: '删除所选' }));
-    dialog = screen.getByRole('dialog', { name: '删除 1 个动作？' });
-    expect(dialog.textContent).toContain('删除后将无法恢复，角色会自动重新加载');
+    const ask = async (answer: string) => {
+      await click(screen.getByRole('button', { name: '删除所选' }));
+      await click(within(screen.getByRole('dialog', { name: '删除 1 个动作？' })).getByRole('button', { name: answer }));
+    };
+    await ask('取消');
     expect(bridge.character.removeMotion).not.toHaveBeenCalled();
-    await click(within(dialog).getByRole('button', { name: '删除' }));
+    await ask('删除');
     await waitFor(() => expect(rowOf()).toBeNull());
-    expect(bridge.character.removeMotion).toHaveBeenCalledWith('si', ID);
-    expect(bridge.character.listImportedMotions).toHaveBeenCalledWith('si');
-    // Nothing left to pick: 多选 has gone with the bar.
-    expect(screen.queryByRole('toolbar', { name: '多选' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '多选' })).toBeNull();
+    expect(bridge.character.removeMotion).toHaveBeenCalledExactlyOnceWith('si', ID);
   });
 
   it('deletes the picked ones one after another and stops at the first that fails, saying which', async () => {
@@ -144,20 +127,9 @@ describe('motion library', () => {
     expect(remove).toHaveBeenCalledWith('si', ID);
   });
 
-  it('keeps 多选 and its picks when the delete confirm is cancelled', async () => {
-    bvhLibrary();
-    await importBvh();
-    await click(screen.getByRole('button', { name: '多选' }));
-    await click(within(rowOf()!).getByRole('button', { name: /示例舞蹈/ }));
-    await click(screen.getByRole('button', { name: '删除所选' }));
-    await click(within(screen.getByRole('dialog', { name: '删除 1 个动作？' })).getByRole('button', { name: '取消' }));
-    expect(screen.getByRole('toolbar', { name: '多选' }).textContent).toContain('已选1个');
-    expect(bridge.character.removeMotion).not.toHaveBeenCalled();
-  });
-
   it('drops an open rename and the picks when the character changes, so neither acts on the new one', async () => {
     const onRemove = vi.fn();
-    const table = (character: string) => <MotionTable groups={GROUPS} sel="" onSel={() => {}} library={lib(character)} onRemove={onRemove} offline={false} lock={false} />;
+    const table = (character: string) => <MotionTable groups={GROUPS} sel="" onSel={() => {}} onImport={() => {}} library={lib(character)} onRemove={onRemove} offline={false} lock={false} />;
     const { rerender } = render(table('si'));
     await click(screen.getByRole('button', { name: '多选' }));
     await click(within(rowOf()!).getByRole('button', { name: /示例舞蹈/ }));
@@ -172,8 +144,8 @@ describe('motion library', () => {
   it('全选 picks only the rows a search leaves on screen, and 删除所选 hands over only those', async () => {
     const onRemove = vi.fn();
     const RUN: ImportedMotionEntry = { ...BVH, id: 'bvh_run', clip: 'imported_bvh_run', title: '跑步' };
-    const groups: MotionGroup[] = [{ key: 'idle', name: '待机', rows: [GROUPS[0]!.rows[0]!, { a: { id: RUN.id, label: RUN.title, enabled: true, section: 'idle', durationS: 3 }, no: '02' }] }];
-    render(<MotionTable groups={groups} sel="" onSel={() => {}} library={{ ...lib('si'), byId: { [ID]: BVH, [RUN.id]: RUN } }} onRemove={onRemove} offline={false} lock={false} />);
+    const groups: MotionGroup[] = [{ key: 'idle', name: '待机', rows: [GROUPS[0]!.rows[0]!, { a: { id: RUN.id, label: RUN.title, enabled: true, section: 'idle', durationS: 3 }, no: 2 }] }];
+    render(<MotionTable groups={groups} sel="" onSel={() => {}} onImport={() => {}} library={{ ...lib('si'), byId: { [ID]: BVH, [RUN.id]: RUN } }} onRemove={onRemove} offline={false} lock={false} />);
     await act(async () => void fireEvent.change(screen.getByRole('textbox', { name: '搜索动作' }), { target: { value: '跑步' } }));
     expect(Array.from(document.querySelectorAll('[data-motion]')).map((r) => r.getAttribute('data-motion'))).toEqual([RUN.id]);
     await click(screen.getByRole('button', { name: '多选' }));

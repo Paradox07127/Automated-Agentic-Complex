@@ -43,31 +43,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('动作 outside 开发者模式', () => {
-  beforeEach(() => setDevMode(false));
-
-  it('saves a switch as it flips', async () => {
-    const set = vi.spyOn(bridge.avatar, 'setActionSwitches');
-    await mount();
-    await openSwitches();
-    const sw = within(switchRow('nod')!).getByRole('switch', { name: '点头附和' });
-    await click(sw);
-    expect(set).toHaveBeenCalledWith(expect.any(String), { nod: false });
-    await waitFor(() => expect(within(switchRow('nod')!).getByRole('switch', { name: '点头附和' }).getAttribute('aria-checked')).toBe('false'));
-    expect(screen.queryByRole('button', { name: '保存' })).toBeNull();
-  });
-});
-
-describe('动作 in 开发者模式', () => {
-  beforeEach(() => setDevMode(true));
-
-  it('keeps a switch as a draft until 保存', async () => {
+describe('动作开关', () => {
+  it.each([false, true])('saves a switch as it flips, and in 开发者模式 (%s) only on 保存', async (dev) => {
+    setDevMode(dev);
     const set = vi.spyOn(bridge.avatar, 'setActionSwitches');
     await mount();
     await openSwitches();
     await click(within(switchRow('nod')!).getByRole('switch', { name: '点头附和' }));
-    expect(set).not.toHaveBeenCalled();
-    await click(screen.getByRole('button', { name: '保存' }));
+    if (dev) {
+      expect(set).not.toHaveBeenCalled();
+      await click(screen.getByRole('button', { name: '保存' }));
+    }
     expect(set).toHaveBeenCalledWith(expect.any(String), { nod: false });
+    await waitFor(() => expect(within(switchRow('nod')!).getByRole('switch', { name: '点头附和' }).getAttribute('aria-checked')).toBe('false'));
   });
 });

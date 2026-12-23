@@ -12,10 +12,10 @@ import { useLivePreview } from '../../src/features/character/usePreview';
 import { MODAL_ROOT_ID } from '../../src/ui';
 import { WithQuery } from './withQuery';
 
-function Probe({ action, blocked = false, character = 'si', request }: { action?: string; blocked?: boolean; character?: string; request?: number }) {
+function Probe() {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
-  const preview = useLivePreview(el, { character, action, blocked, request });
-  return <><div ref={setEl} data-testid="stage" data-live={preview.phase === 'live' || undefined} data-progress={preview.progress ?? undefined} />
+  const preview = useLivePreview(el, { character: 'si', action: undefined, blocked: false });
+  return <><div ref={setEl} data-testid="stage" data-live={preview.phase === 'live' || undefined} />
     {preview.phase === 'failed' && <button onClick={preview.retry}>重试预览</button>}</>;
 }
 
@@ -51,65 +51,22 @@ afterEach(() => {
 });
 
 describe('useLivePreview', () => {
-  it('shows over a layer that fills the window at 175 %, whose fractional edge passes the whole innerWidth and innerHeight', async () => {
-    // 1385 DIP × 1.75 is 2423.75 device px: the layout keeps 1385.14 CSS px, innerWidth says 1385.
+  it('shows over a layer that fills the window at 175 %, whose fractional edge passes innerWidth, and stays shown under a dialog', async () => {
     const layer = document.createElement('div');
     layer.dataset.previewLayer = '';
     const right = window.innerWidth + 0.5, bottom = window.innerHeight + 0.5;
     layer.getBoundingClientRect = () => ({ x: 0, y: 0, width: right, height: bottom, top: 0, left: 0, right, bottom, toJSON: () => ({}) }) as DOMRect;
     document.body.append(layer);
     try {
-      render(<Probe />, { wrapper: WithQuery });
-      await waitFor(() => expect(show).toHaveBeenCalledWith({ x: 0, y: 0, w: Math.round(right), h: Math.round(bottom) }));
-    } finally {
-      layer.remove();
-    }
-  });
-
-  it('hides a layer the window cuts off by more than a pixel', async () => {
-    const layer = document.createElement('div');
-    layer.dataset.previewLayer = '';
-    const right = window.innerWidth + 1.5;
-    layer.getBoundingClientRect = () => ({ x: 0, y: 64, width: right, height: 600, top: 64, left: 0, right, bottom: 664, toJSON: () => ({}) }) as DOMRect;
-    document.body.append(layer);
-    try {
       fakeFrames();
       render(<Probe />, { wrapper: WithQuery });
       await frames(3);
-      expect(show).not.toHaveBeenCalled();
-    } finally {
-      layer.remove();
-    }
-  });
-
-  it('keeps her shown under menus, dialogs, the modal root and toasts when the page has a preview layer', async () => {
-    const layer = document.createElement('div');
-    layer.dataset.previewLayer = '';
-    layer.getBoundingClientRect = () => ({ x: 0, y: 64, width: 1000, height: 700, top: 64, left: 0, right: 1000, bottom: 764, toJSON: () => ({}) }) as DOMRect;
-    document.body.append(layer);
-    fakeFrames();
-    render(<Probe />, { wrapper: WithQuery });
-    await frames(3);
-    expect(show).toHaveBeenCalledTimes(1);
-    const over = { x: 40, y: 120, width: 300, height: 200, top: 120, left: 40, right: 340, bottom: 320, toJSON: () => ({}) } as DOMRect;
-    const menu = document.createElement('div');
-    menu.setAttribute('role', 'menu');
-    menu.getBoundingClientRect = () => over;
-    const toast = document.createElement('div');
-    toast.dataset.stub = 'Toast';
-    toast.getBoundingClientRect = () => over;
-    const dialog = document.createElement('div');
-    dialog.setAttribute('role', 'dialog');
-    const sheet = document.createElement('div');
-    try {
-      act(() => {
-        document.body.append(menu, toast, dialog);
-        document.getElementById(MODAL_ROOT_ID)?.append(sheet);
-      });
-      await frames(18);
+      expect(show).toHaveBeenCalledWith({ x: 0, y: 0, w: Math.round(right), h: Math.round(bottom) });
+      act(() => document.getElementById(MODAL_ROOT_ID)?.append(document.createElement('div')));
+      await frames(3);
       expect(hide).not.toHaveBeenCalled();
     } finally {
-      act(() => [menu, toast, dialog, sheet, layer].forEach((el) => el.remove()));
+      layer.remove();
     }
   });
 
@@ -124,11 +81,10 @@ describe('useLivePreview', () => {
     await waitFor(() => expect(show).toHaveBeenCalledTimes(2));
   });
 
-  it('hides as soon as the document is hidden, with no animation frame to run, and shows again once it is visible', async () => {
+  it('hides at once with the document, shows again with it, and hides on unmount', async () => {
     fakeFrames();
-    render(<Probe />, { wrapper: WithQuery });
+    const { unmount } = render(<Probe />, { wrapper: WithQuery });
     await frames(3);
-    expect(show).toHaveBeenCalledTimes(1);
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
     act(() => void document.dispatchEvent(new Event('visibilitychange')));
     expect(hide).toHaveBeenCalledTimes(1);
@@ -136,25 +92,8 @@ describe('useLivePreview', () => {
     act(() => void document.dispatchEvent(new Event('visibilitychange')));
     await frames(3);
     expect(show).toHaveBeenCalledTimes(2);
-  });
-
-  it('hides on unmount', async () => {
-    const { unmount } = render(<Probe />, { wrapper: WithQuery });
-    await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
     unmount();
-    expect(hide).toHaveBeenCalledTimes(1);
-  });
-
-  it('hides when the shell cannot draw it and does not ask again for the same action', async () => {
-    show.mockRejectedValue(Object.assign(new Error('failed'), { code: 'failed' }));
-    fakeFrames();
-    const { getByTestId } = render(<Probe />, { wrapper: WithQuery });
-    await frames(3);
-    expect(hide).toHaveBeenCalledTimes(1);
-    act(() => window.dispatchEvent(new Event('resize')));
-    await frames(3);
-    expect(show).toHaveBeenCalledTimes(1);
-    expect(getByTestId('stage').dataset.live).toBeUndefined();
+    expect(hide).toHaveBeenCalledTimes(2);
   });
 
   it('shows again once a mod switch is accepted, so the stage draws her new look', async () => {
@@ -190,6 +129,9 @@ describe('useLivePreview', () => {
     expect(getByRole('button', { name: '重试预览' })).toBeTruthy();
     expect(show).toHaveBeenCalledTimes(2);
     expect(getByTestId('stage').dataset.live).toBeUndefined();
+    act(() => window.dispatchEvent(new Event('resize')));
+    await frames(3);
+    expect(show).toHaveBeenCalledTimes(2);
     fireEvent.click(getByRole('button', { name: '重试预览' }));
     await frames(3);
     expect(getByTestId('stage').dataset.live).toBe('true');

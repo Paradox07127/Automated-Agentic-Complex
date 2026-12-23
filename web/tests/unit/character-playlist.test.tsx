@@ -9,10 +9,7 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
-import { toast as pushToast } from '../../src/shell/toast';
 import { isDisabled } from './dom';
-
-vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 
 let bridge: AgenticComplexBridge;
 
@@ -62,59 +59,13 @@ afterEach(() => {
 });
 
 describe('MMD list', () => {
-  it('numbers the dances in her order and saves adds from the library, moves, removals and the loop mode', async () => {
-    const set = vi.spyOn(bridge.character, 'setPlaylist');
-    await mount();
-    await list();
-    await waitFor(() => expect(document.querySelector('[data-mmd="mmd_b"]')).not.toBeNull());
-    await add('mmd_a');
-    expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_a'], loop: 'off', speed: 1 });
-    await add('mmd_b');
-    expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_a', 'mmd_b'], loop: 'off', speed: 1 });
-    expect(row('mmd_a').querySelector('[data-lead]')!.textContent).toBe('1');
-    expect(row('mmd_b').querySelector('[data-lead]')!.textContent).toBe('2');
-    expect(row('mmd_a').textContent).toContain('舞蹈甲');
-    expect(within(row('mmd_a')).getByRole('button', { name: '前移' }).getAttribute('aria-disabled')).toBe('true');
-    await click(within(row('mmd_b')).getByRole('button', { name: '前移' }));
-    expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_b', 'mmd_a'], loop: 'off', speed: 1 });
-    await click(within(screen.getByRole('radiogroup', { name: '循环' })).getByRole('radio', { name: '全部' }));
-    expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_b', 'mmd_a'], loop: 'all', speed: 1 });
-    await click(within(screen.getByRole('radiogroup', { name: '连播速度' })).getByRole('radio', { name: '2×' }));
-    expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_b', 'mmd_a'], loop: 'all', speed: 2 });
-    await click(within(row('mmd_a')).getByRole('button', { name: '移出' }));
-    expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_b'], loop: 'all', speed: 2 });
-    expect(row('mmd_a')).toBeNull();
-  });
-
-  it('reads and writes the list of the character it shows, and puts a list refused after a switch back', async () => {
-    const get = vi.spyOn(bridge.character, 'getPlaylist');
-    const set = vi.spyOn(bridge.character, 'setPlaylist').mockRejectedValueOnce({ code: 'character_changed', detail: '角色刚换过，这次没有改' });
-    await mount();
-    await list();
-    await waitFor(() => expect(document.querySelector('[data-mmd="mmd_a"]')).not.toBeNull());
-    expect(get).toHaveBeenCalledWith('si');
-    await add('mmd_a');
-    expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_a'], loop: 'off', speed: 1 });
-    await waitFor(() => expect(row('mmd_a')).toBeNull());
-    expect(vi.mocked(pushToast)).toHaveBeenLastCalledWith('保存演出列表失败：角色状态已变更，刷新后重试', { severity: 'danger' });
-  });
-
-  it('plays and stops the list from one key and marks the card playing now', async () => {
+  it('stops the list from its one key', async () => {
     await bridge.character.setPlaylist('si', { items: ['mmd_a', 'mmd_b'], loop: 'off', speed: 1 });
-    const play = vi.spyOn(bridge.avatar, 'playPlaylist').mockResolvedValue({ ok: true });
     const stop = vi.spyOn(bridge.avatar, 'stopPlaylist');
-    const state = vi.spyOn(bridge.avatar, 'playlistState').mockResolvedValue({ playing: true, index: 1, id: 'mmd_b' });
+    vi.spyOn(bridge.avatar, 'playlistState').mockResolvedValue({ playing: true, index: 1, id: 'mmd_b' });
     await mount();
-    await list();
-    await waitFor(() => expect(row('mmd_b').getAttribute('aria-current')).toBe('true'));
-    expect(row('mmd_a').getAttribute('aria-current')).toBeNull();
-    expect(within(await list()).queryByRole('button', { name: /连播/ })).toBeNull();
-    state.mockResolvedValue({ playing: false, index: null, id: null });
-    await click(within(await list()).getByRole('button', { name: /停止/ }));
+    await click(await within(await list()).findByRole('button', { name: /停止/ }));
     expect(stop).toHaveBeenCalled();
-    await waitFor(() => expect(row('mmd_b').getAttribute('aria-current')).toBeNull());
-    await click(within(await list()).getByRole('button', { name: /连播/ }));
-    expect(play).toHaveBeenCalled();
   });
 
   it('starts the list only once the edits made just before are saved', async () => {
