@@ -273,9 +273,6 @@ class SpeechMixin:
 
     def _voice_test(self, body):
         relay, voice = self.server.speech, self.server.voice
-
-        def failed(reason):
-            self.json(200, {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": reason})
         url = self.server.tts_urls.get("tts_openai")
         if relay is None and "url" not in body and url is not None and isinstance(voice, NoVoice) \
                 and voice.reason == UNSUPPORTED_NO_OPENAI_VOICE:

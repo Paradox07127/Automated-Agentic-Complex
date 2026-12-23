@@ -55,7 +55,7 @@ class StandaloneNativeHostTest(unittest.TestCase):
         self.rules = {"mode": "deny", "domains": ["ICBC.com.cn", "straße.de"], "title_patterns": ["private", "工资"]}
         self.config = {"type": "config", "enabled": False, "text_enabled": False, **self.rules, "allow_domains": []}
         self.messages = [{"type": kind, "url_host": "github.com", "title": "PR", "text": "secret"}
-                         for kind in ("heartbeat", "page", "selection", "metrics", "selection_cleared")]
+                         for kind in ("heartbeat", "page", "selection", "selection_cleared")]
         self.requests = []
 
         def urlopen(request, timeout):
@@ -223,7 +223,7 @@ class NativeHostTest(unittest.TestCase):
         blacklist = native_host.Blacklist(self.state / "blacklist.json")
         self.assertIsNone(native_host.scrub({"type": "page", "url_host": "example.com", "title": "x", "text": "y"},
                                             blacklist))
-        self.assertIsNone(native_host.scrub({"type": "metrics", "url_host": None, "title": None}, blacklist))
+        self.assertIsNone(native_host.scrub({"type": "page", "url_host": None, "title": None}, blacklist))
 
     def test_requests_bypass_proxies(self):
         self.server.share_page_text = True
@@ -253,7 +253,7 @@ class NativeHostTest(unittest.TestCase):
         self.assertTrue(all(not c["enabled"] for c in configs))
         blacklist = self.server.attention.blacklist
         blacklist.add("title_patterns", "private")
-        self.assertIsNone(native_host.scrub({"type": "metrics", "url_host": "github.com", "title": "private"},
+        self.assertIsNone(native_host.scrub({"type": "page", "url_host": "github.com", "title": "private"},
                                             native_host.Blacklist(self.state / "blacklist.json")))
 
 

@@ -4867,7 +4867,7 @@ export interface ObservationBriefsSettingsRequestRequest { enabled?: boolean; da
 export type TaskUnderstandingCorrectionRequestRequest = { revision: number; action: 'correct'; text: string } | { revision: number; action: 'reject' };
 
 /** protocol/C6-agentd-api/schemas/context-browser-request.json */
-export interface ContextBrowserRequestRequest { type: 'heartbeat' | 'page' | 'selection' | 'selection_cleared' | 'metrics' | 'live' }
+export interface ContextBrowserRequestRequest { type: 'heartbeat' | 'page' | 'selection' | 'selection_cleared' | 'live' }
 
 /** protocol/C6-agentd-api/schemas/integration-line-request.json */
 export interface IntegrationLineRequestRequest { text: string; source?: string }

@@ -219,7 +219,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - AFK：`idle_s` ≥ 180、锁屏或睡眠。
 - 注视：键盘 5 s 内有输入时看前台窗口，否则看鼠标所在窗口；同一窗口 ≥ 5 s 算注视。
 - 浏览器扩展的心跳进 `browser` bucket（pulsetime 80 s），保存聚焦和可见状态。只有聚焦、可见的发声页面能补充活跃区间。
-- `share_page_text` 开启后，网页正文和选区存本机 context 表，给「嘴」时选区最多 500 字符、正文最多 1500 字符。失焦后不用当前页文字。滚动、媒体和标签数只留最新一份内存快照，15 秒过期，不进模型。
+- `share_page_text` 开启后，网页正文和选区存本机 context 表，给「嘴」时选区最多 500 字符、正文最多 1500 字符。失焦后不用当前页文字。
 
 黑名单文件 `blacklist.json` 由 `observation/blacklist.py` 的 `Blacklist` 读写，默认内容是其中的 `DEFAULTS`。
 
@@ -229,7 +229,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 - 传输：Chrome Native Messaging。每条消息是 4 字节本机字节序长度加 UTF-8 JSON，扩展发来的最多 1 MiB。native host 是 `agent/browser/native_host.py`，按 `--state-dir` 读 `hook.token` 和 `ui-runtime.json` 里的 `base_url`，不读 ui token。
 - 连上和每次收到 `{"type": "policy"}` 时，host 先调 `GET /context/browser/policy` 取 `{enabled, text_enabled}`，再回扩展一条 `{"type": "config", enabled, text_enabled, domains, title_patterns, mode, allow_domains}`（黑名单取自 `blacklist.json`）。取不到策略时 `enabled` 为 false。
-- 扩展发的消息：`heartbeat`、`page`、`selection`、`selection_cleared`、`metrics`。共同字段 `ts`（Unix 秒）、`url_host`、`title`，以及文档身份 `browser_session`、`tab_id`、`document_id`、`revision`。`heartbeat` 另带 `audible`、`visible`、`window_focused`；`page`、`selection` 带 `text`（最多 2000 字符）；`metrics` 带 `metrics`（滚动百分比、媒体状态、标签数）。
+- 扩展发的消息：`heartbeat`、`page`、`selection`、`selection_cleared`。共同字段 `ts`（Unix 秒）、`url_host`、`title`，以及文档身份 `browser_session`、`tab_id`、`document_id`、`revision`。`heartbeat` 另带 `audible`、`visible`、`window_focused`；`page`、`selection` 带 `text`（最多 2000 字符）。
 - host 在 `enabled` 为 false 时什么都不转；`text_enabled` 为 false 时丢掉 `page`、`selection`。黑名单命中的心跳改成 `url_host: "<hidden>"`、`title: null`，其他类型整条丢掉。其余原样 `POST /context/browser`（hook token）。
 - agentd 再查一次：类型或字段不对 400 `invalid_browser`；网页文字开关关着时 `page`、`selection` 回 200 但不存。
 

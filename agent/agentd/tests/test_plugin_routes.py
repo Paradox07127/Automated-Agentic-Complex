@@ -105,7 +105,7 @@ class PluginRoutesTest(unittest.TestCase):
                         self.assertNotIn(fact_id, [fact["fact_id"] for fact in server.memory.active()])
                     elif name == "DELETE /memory":
                         self.assertEqual((server.memory.active(), history.page()[0]), ([], []))
-                elif route.plugin or route.shared_plugins:
+                elif route.plugins:
                     status, body = request(server, route.method, path, token=getattr(server, route.tokens[0]))
                     self.assertEqual((status, body["error"]), (409, "plugin_off"))
 

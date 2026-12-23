@@ -103,14 +103,6 @@ async function sample() {
     pages.set(tab.id, { key: nextKey, text: result.text, at: Date.now() });
   }
   if (!policy.text_enabled) pages.clear();
-  const tabs = await chrome.tabs.query({}).catch(() => []);
-  if (seq !== sequence || Date.now() - started > 15000) return;
-  send({ type: "metrics", ts: captured / 1000, url_host: hostOf(tab.url), title: tab.title || null,
-    tab_id: tab.id, ...ids(state), metrics: {
-      scroll_percent: result.scroll_percent, max_scroll_percent: result.max_scroll_percent, media: result.media,
-      tab_count: tabs.filter(t => !t.incognito).length,
-      audible_tab_count: tabs.filter(t => !t.incognito && t.audible && !hidden(t)).length,
-    } });
 }
 // A live action is always document-bound. A one-use search ticket may collect visible
 // external link titles and origins if page text sharing is enabled. Never forward URL paths.

@@ -253,8 +253,6 @@ class ContextInputMixin:
         store = self.server.attention
         if store is None:
             return self.json(503, {"error": "no_attention"})
-        if body["type"] == "metrics":  # the extension still sends them; nothing reads them
-            return self.json(200, {})
         if body["type"] == "live":
             # The extension can only collect a locally requested navigation for its current document.
             identity = tuple(body.get(k) for k in ("browser_session", "tab_id", "document_id", "revision", "url_host"))

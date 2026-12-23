@@ -4,7 +4,7 @@ import vm from "node:vm";
 import { readFile } from "node:fs/promises";
 const source = await readFile(new URL("content.js", import.meta.url), "utf8");
 function harness() {
-  let receive, reads = 0, selected = "", media = [], selectionReads = 0;
+  let receive, reads = 0, selected = "", selectionReads = 0;
   const anchors = [];
   const handlers = {}, sent = [];
   const runtime = { id: "test-extension", onMessage: {
@@ -18,8 +18,7 @@ function harness() {
   ];
   const document = {
     activeElement: article, visibilityState: "visible", documentElement: {}, body: article,
-    scrollingElement: { scrollHeight: 2000, clientHeight: 1000, scrollTop: 250 },
-    querySelector: () => article, querySelectorAll: selector => selector === "video, audio" ? media : selector === "a[href]" ? anchors : [],
+    querySelector: () => article, querySelectorAll: selector => selector === "a[href]" ? anchors : [],
     hasFocus: () => true,
     createTreeWalker: (root, _show, filter) => { let i = 0; const texts = root.texts || nodes; return { nextNode() {
       while (i < texts.length) { const node = texts[i++]; if (filter.acceptNode(node) === 1) return node; } return null;
@@ -37,7 +36,7 @@ function harness() {
   });
   return { document, handlers, sent,
     reads: () => reads, selectionReads: () => selectionReads,
-    media: m => { media = m; }, selection: s => { selected = s; },
+    selection: s => { selected = s; },
     snapshot: (enabled = true, text_enabled = false) => {
       let value; receive({ type: "snapshot", enabled, text_enabled }, {}, v => { value = v; }); return value;
     },
@@ -50,10 +49,9 @@ function harness() {
   };
 }
 
-test("numeric-only sampling never reads text nodes or selection strings", () => {
+test("a sample without text never reads text nodes or selection strings", () => {
   const h = harness();
-  const result = h.snapshot();
-  assert.equal(result.scroll_percent, 25);
+  assert.equal(h.snapshot().text, undefined);
   h.selection("secret"); h.handlers.mouseup();
   assert.equal(h.reads(), 0);
   assert.equal(h.selectionReads(), 0);
@@ -63,14 +61,6 @@ test("numeric-only sampling never reads text nodes or selection strings", () => 
 test("text extraction skips editors", () => {
   const h = harness();
   assert.equal(h.snapshot(true, true).text, "Article one");
-});
-
-test("media sampling reads playback numbers without URLs, titles, subtitles or audio", () => {
-  const h = harness();
-  h.media([{ tagName: "VIDEO", paused: false, ended: false, readyState: 4, currentTime: 42.2,
-    duration: 180.4, playbackRate: 1.5, muted: false,
-    get src() { throw Error("private media URL"); }, get textContent() { throw Error("private captions"); } }]);
-  assert.equal(h.snapshot().media.position_s, 42);
 });
 
 test("moving into an editor clears the shared selection without reading it", () => {

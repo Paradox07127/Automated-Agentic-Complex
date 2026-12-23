@@ -219,7 +219,7 @@ Stored in `<state-dir>/attention.sqlite` and kept for 7 days, except the raw eve
 - AFK: `idle_s` ≥ 180, a locked screen, or sleep.
 - Gaze: with keyboard input in the last 5 s the front window counts, otherwise the window under the mouse; 5 s or more on one window counts as a gaze.
 - Browser extension heartbeats go into the `browser` bucket (pulsetime 80 s) and keep the focused and visible state. Only focused, visible pages playing sound can add active time.
-- With `share_page_text` on, page text and selections are stored in the local context table; the mouth gets at most 500 characters of selection and 1500 of page text. After focus leaves, the current page's text is not used. Scroll, media, and tab counts are kept only as the latest in-memory snapshot, expire after 15 seconds, and never reach a model.
+- With `share_page_text` on, page text and selections are stored in the local context table; the mouth gets at most 500 characters of selection and 1500 of page text. After focus leaves, the current page's text is not used.
 
 The blacklist file `blacklist.json` is read and written by `Blacklist` in `observation/blacklist.py`; its default contents are `DEFAULTS` there.
 
@@ -229,7 +229,7 @@ Installation and use for users are in the [browser extension](../guides/browser-
 
 - Transport: Chrome Native Messaging. Each message is a 4-byte native-endian length followed by UTF-8 JSON; messages from the extension are at most 1 MiB. The native host is `agent/browser/native_host.py`; from `--state-dir` it reads `hook.token` and the `base_url` in `ui-runtime.json`, never the ui token.
 - On connect, and on every `{"type": "policy"}`, the host calls `GET /context/browser/policy` for `{enabled, text_enabled}` and sends the extension `{"type": "config", enabled, text_enabled, domains, title_patterns, mode, allow_domains}` (blacklist values from `blacklist.json`). If the policy cannot be fetched, `enabled` is false.
-- Messages from the extension: `heartbeat`, `page`, `selection`, `selection_cleared`, `metrics`. Common fields are `ts` (Unix seconds), `url_host`, `title`, and the document identity `browser_session`, `tab_id`, `document_id`, `revision`. `heartbeat` adds `audible`, `visible`, `window_focused`; `page` and `selection` carry `text` (at most 2000 characters); `metrics` carries `metrics` (scroll percentages, media state, tab counts).
+- Messages from the extension: `heartbeat`, `page`, `selection`, `selection_cleared`. Common fields are `ts` (Unix seconds), `url_host`, `title`, and the document identity `browser_session`, `tab_id`, `document_id`, `revision`. `heartbeat` adds `audible`, `visible`, `window_focused`; `page` and `selection` carry `text` (at most 2000 characters).
 - The host forwards nothing while `enabled` is false and drops `page` and `selection` while `text_enabled` is false. A blacklisted heartbeat becomes `url_host: "<hidden>"`, `title: null`; any other blacklisted message is dropped. Everything else goes as is to `POST /context/browser` (hook token).
 - agentd checks again: a wrong type or field gets 400 `invalid_browser`; with the page-text switch off, `page` and `selection` get 200 and are not stored.
 

@@ -1,6 +1,6 @@
-// Only numeric state is sampled by default. Text is requested explicitly by the local policy.
+// Text is requested explicitly by the local policy.
 let enabled = false, textEnabled = false, dirty = true, lastText = null, lastSelection = "";
-let lastURL = location.href, maxScroll = 0;
+let lastURL = location.href;
 let stopped = false, timer = null, observer = null;
 const listeners = [];
 const excluded = 'input, textarea, select, option, form, [contenteditable]:not([contenteditable="false"]), [role="textbox"], script, style, noscript, [hidden], [aria-hidden="true"]';
@@ -55,20 +55,8 @@ function renderedText(root, limit) {
 }
 
 function snapshot(collectText, forceText) {
-  if (location.href !== lastURL) { lastURL = location.href; maxScroll = 0; dirty = true; lastText = null; }
-  const el = document.scrollingElement;
-  const range = el ? el.scrollHeight - el.clientHeight : 0;
-  const scroll = range > 0 ? Math.round(Math.max(0, Math.min(1, el.scrollTop / range)) * 100) : null;
-  if (scroll !== null) maxScroll = Math.max(maxScroll, scroll);
-  const elements = [...document.querySelectorAll("video, audio")];
-  const media = elements.find(e => !e.paused && !e.ended) || elements.find(e => e.checkVisibility?.()) || null;
-  const result = { captured_at: Date.now(), scroll_percent: scroll, max_scroll_percent: scroll === null ? null : maxScroll, media: media ? {
-    kind: media.tagName === "VIDEO" ? "video" : "audio",
-    state: media.ended ? "ended" : media.paused ? "paused" : media.readyState < 3 ? "buffering" : "playing",
-    position_s: Number.isFinite(media.currentTime) ? Math.round(media.currentTime) : null,
-    duration_s: Number.isFinite(media.duration) ? Math.round(media.duration) : null,
-    playback_rate: media.playbackRate, muted: media.muted,
-  } : null };
+  if (location.href !== lastURL) { lastURL = location.href; dirty = true; lastText = null; }
+  const result = { captured_at: Date.now() };
   if (collectText && (dirty || forceText)) {
     const text = pageText();
     if (text !== lastText || forceText) result.text = text;
@@ -139,6 +127,6 @@ listen("selectionchange", () => { if (alive() && lastSelection && !String(getSel
 listen("visibilitychange", () => { enabled = false; textEnabled = false; send({ type: "sample" }); });
 // A back-forward cache restore runs no script again: background still holds the document shown before it.
 listen("pageshow", (e) => { if (e.persisted) send({ type: "hello" }); }, window);
-// Coalesce mutations, scrolling and media events; background verifies window focus and policy before reading.
+// Coalesce mutations; background verifies window focus and policy before reading.
 timer = setInterval(() => { if (alive() && enabled && document.visibilityState === "visible") send({ type: "sample" }); }, 5000);
 send({ type: "hello" });

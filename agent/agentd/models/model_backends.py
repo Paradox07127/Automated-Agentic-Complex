@@ -10,8 +10,6 @@ import httpx
 
 from fsutil import atomic_write_json
 from models.model_auth import ChatGPTAuth, RESOURCE, read_json
-import re
-
 from character_agent.harness.transport import classify_failure, failure_detail
 from character_agent.services.providers import DEEPSEEK_BASE_URL, XAI_BASE_URL
 from infra import service_ensure

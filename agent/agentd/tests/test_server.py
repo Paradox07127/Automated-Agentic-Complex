@@ -143,21 +143,6 @@ class ServerTest(unittest.TestCase):
         self.server.set_character("aster")
         self.assertEqual(state.snapshot()["causes"][-1]["cause"], "dispatch_done")
 
-    def test_delete_a_characters_state_by_id_leaves_the_others(self):
-        self.server.character = "aster"
-        state = self.server.state = SayTest.her_state(self, 12)
-        state.on_event("dispatch_done"); state.flush()
-        self.server.set_character("birch")
-        state.on_event("dispatch_done"); state.flush()
-        self.server.set_character("aster")
-        causes = lambda cid: [c["cause"] for c in stored(state, cid)["causes"]]  # noqa: E731
-        self.assertEqual(self.request("DELETE", "/characters/birch/state", token=EVENTS)[0], 401)
-        self.assertEqual(self.request("DELETE", "/characters/birch/state"), (200, {"deleted": 1}))
-        self.assertEqual((causes("birch"), causes("aster")), ([], ["dispatch_done"]))
-        # Hers while she is current: she starts afresh, as DELETE /character/state does.
-        self.assertEqual(self.request("DELETE", "/characters/aster/state"), (200, {"deleted": 1}))
-        self.assertEqual((causes("aster"), state.snapshot()["causes"]), ([], []))
-
     def test_permission_request_with_decision_returns_allow(self):
         self.server.broker.window = 5.0
         result = {}

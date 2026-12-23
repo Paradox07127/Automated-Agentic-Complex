@@ -1767,7 +1767,6 @@ class MotionChooser:
         return last is not None and last in p.stances and p.stances[last][1] == "stand"
 
     def _start_exact(self, clip, blend, verbatim, acquiring):
-        p = self.pack
         if self._seated_blocks(clip):
             return False
         if self.deferred and self.deferred.clip == clip and self.deferred.entry:

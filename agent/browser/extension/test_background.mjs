@@ -11,7 +11,6 @@ async function harness() {
   const out = [], requests = [], writes = [];
   let results = [], contentText = false;
   const tab = { id: 1, windowId: 1, url: "https://example.com/private-path?secret=1", title: "Article", active: true, audible: false };
-  let tabs = [tab];
   let policy = { type: "config", enabled: true, text_enabled: true, mode: "deny", domains: [], allow_domains: [], title_patterns: [] };
   const port = { onMessage: event(), onDisconnect: event(), postMessage(m) {
     if (m.type === "policy") queueMicrotask(() => port.onMessage.fire(policy)); else out.push(m);
@@ -21,7 +20,7 @@ async function harness() {
     runtime: { connectNative: () => port, onStartup: event(), onInstalled: event(), onMessage: event() },
     alarms: { create() {}, onAlarm: event() }, windows: { get: async () => windowDelayed || ({ focused, state: "normal" }), onFocusChanged: event() },
     tabs: { onActivated: event(), onUpdated: event(), onRemoved: event(), get: async () => ({ ...tab }),
-      query: async q => q.active ? [{ ...tab }] : tabs,
+      query: async () => [{ ...tab }],
       sendMessage: async (_id, message) => {
         requests.push(message);
         // Like the content script: links only while text is on for this request or its last snapshot.
@@ -29,7 +28,7 @@ async function harness() {
         contentText = message.enabled === true && message.text_enabled === true;
         if (!message.enabled) return null;
         if (delayed) return delayed;
-        const result = { captured_at: now, scroll_percent: 25, max_scroll_percent: 50, media: null };
+        const result = { captured_at: now };
         if (message.text_enabled && (message.force_text || !sent)) { result.text = "First article"; sent = true; }
         return result;
       },
@@ -43,7 +42,7 @@ async function harness() {
   return { out, requests, writes, chrome, tab, port, flush, emit,
     tick: async (ms = 5000) => { now += ms; emit("sample"); await flush(); },
     focus: value => { focused = value; chrome.windows.onFocusChanged.fire(value ? 1 : -1); },
-    setPolicy: p => { policy = { ...policy, ...p }; }, setTabs: t => { tabs = t; },
+    setPolicy: p => { policy = { ...policy, ...p }; },
     delay: p => { delayed = p; }, delayWindow: p => { windowDelayed = p; },
     setResults: r => { results = r; } };
 }
@@ -74,44 +73,35 @@ test("blur closes the foreground interval and a delayed snapshot cannot leak int
   let release;
   h.delay(new Promise(resolve => { release = resolve; }));
   h.emit("sample"); await h.flush();
-  const before = h.out.filter(m => m.type === "metrics" || m.type === "page").length;
+  const before = h.out.filter(m => m.type === "page").length;
   h.focus(false); await h.flush();
   assert.equal(h.out.filter(m => m.type === "heartbeat").at(-1).window_focused, false);
-  release({ text: "late stale text", scroll_percent: 90, max_scroll_percent: 90, media: null }); await h.flush();
-  assert.equal(h.out.filter(m => m.type === "metrics" || m.type === "page").length, before);
+  release({ text: "late stale text" }); await h.flush();
+  assert.equal(h.out.filter(m => m.type === "page").length, before);
   h.emit("selection", { text: "background selection" }); await h.flush();
   assert.equal(h.out.some(m => m.text === "background selection"), false);
 });
 
-test("sharing off keeps numeric telemetry but never asks the DOM for text", async () => {
+test("sharing off never asks the DOM for text", async () => {
   const h = await harness(); h.setPolicy({ text_enabled: false }); await h.tick();
   assert.equal(h.requests.at(-1).text_enabled, false);
   assert.equal(h.out.some(m => m.type === "page"), false);
-  assert.ok(h.out.some(m => m.type === "metrics"));
   h.emit("selection", { text: "secret" }); await h.flush();
   assert.equal(h.out.some(m => m.type === "selection"), false);
 });
 
-test("blacklisted pages and paused policy disable DOM sampling, incognito tabs excluded from counts", async () => {
+test("blacklisted pages and paused policy disable DOM sampling", async () => {
   const h = await harness();
-  h.setTabs([h.tab, { ...h.tab, id: 2, incognito: true }, { ...h.tab, id: 3, url: "https://bank.test", audible: true }]);
-  h.setPolicy({ domains: ["bank.test"] }); await h.tick();
-  const metrics = h.out.filter(m => m.type === "metrics").at(-1).metrics;
-  assert.equal(metrics.tab_count, 2);
-  assert.equal(metrics.audible_tab_count, 0);
   h.setPolicy({ domains: ["example.com"] }); await h.tick();
   assert.equal(h.requests.at(-1).enabled, false);
-  const count = h.out.filter(m => m.type === "metrics").length;
   h.setPolicy({ enabled: false }); await h.tick();
   assert.equal(h.requests.at(-1).enabled, false);
-  assert.equal(h.out.filter(m => m.type === "metrics").length, count);
+  assert.equal(h.out.some(m => m.type === "page"), false);
 });
 
-test("allow mode samples only allowed hosts, keeps a denied allowed host out and still leaves incognito tabs out", async () => {
+test("allow mode samples only allowed hosts", async () => {
   const h = await harness();
-  h.setTabs([h.tab, { ...h.tab, id: 2, incognito: true, audible: true }, { ...h.tab, id: 3, url: "https://bank.test", audible: true },
-    { ...h.tab, id: 4, url: "https://m.example.com", audible: true }]);
-  const sampled = () => h.out.filter(m => m.type === "page" || m.type === "metrics").length;
+  const sampled = () => h.out.filter(m => m.type === "page").length;
   const before = sampled();
   h.setPolicy({ mode: "allow", allow_domains: [] }); await h.tick(); await h.tick();
   assert.equal(h.requests.at(-1).enabled, false);
@@ -126,8 +116,6 @@ test("allow mode samples only allowed hosts, keeps a denied allowed host out and
   h.setPolicy({ title_patterns: [] }); await h.tick(); await h.tick();
   assert.equal(h.requests.at(-1).enabled, true);
   assert.equal(h.out.filter(m => m.type === "page").at(-1).url_host, "example.com");
-  // m.example.com is allowed through example.com but denied itself: the deny entry wins.
-  assert.equal(h.out.filter(m => m.type === "metrics").at(-1).metrics.audible_tab_count, 0);
   h.emit("selection", { text: "allowed selection" }); await h.flush();
   assert.ok(h.out.some(m => m.type === "selection" && m.text === "allowed selection"));
 });
@@ -145,12 +133,12 @@ test("a title pattern JavaScript cannot compile hides every tab", async () => {
 
 test("incognito focus and subframe messages never produce text or numeric samples", async () => {
   const h = await harness(); await h.tick();
-  const before = h.out.filter(m => m.type === "page" || m.type === "selection" || m.type === "metrics").length;
+  const before = h.out.filter(m => m.type === "page" || m.type === "selection").length;
   const sender = { tab: h.tab, url: "https://embedded.example", frameId: 8, documentId: "CHILD" };
   for (const type of ["hello", "selection", "sample"]) h.chrome.runtime.onMessage.fire({ type, text: "FRAME_SECRET" }, sender);
   await h.flush();
   h.tab.incognito = true; await h.tick(); h.emit("selection", { text: "PRIVATE_SECRET" }); await h.flush();
-  assert.equal(h.out.filter(m => m.type === "page" || m.type === "selection" || m.type === "metrics").length, before);
+  assert.equal(h.out.filter(m => m.type === "page" || m.type === "selection").length, before);
   assert.equal(h.out.filter(m => m.type === "heartbeat").at(-1).window_focused, false);
   assert.equal(h.out.some(m => /SECRET/.test(m.text || "")), false);
 });
