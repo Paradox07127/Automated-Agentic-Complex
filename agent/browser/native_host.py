@@ -15,7 +15,6 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
-HIDDEN = {"app": "<hidden>"}
 MAX_MESSAGE = 1024 * 1024  # Chrome's limit for messages from the extension
 BASE_URL = re.compile(r"http://127\.0\.0\.1:([1-9][0-9]{0,4})")  # the only agentd address the bearer goes to
 
@@ -109,28 +108,11 @@ def read_token(path):
 
 def live_base(runtime_path):
     try:
-        record = json.loads(runtime_path.read_text(encoding="utf-8"))
-        base = record["base_url"]
+        base = json.loads(runtime_path.read_text(encoding="utf-8"))["base_url"]
         match = BASE_URL.fullmatch(base)
-        if match is None or int(match[1]) > 65535:
-            return None
-        if "pid" in record:
-            pid = record["pid"]
-            if type(pid) is not int or pid <= 0:
-                return None
-            if os.name == "nt":
-                import _winapi
-                process = _winapi.OpenProcess(_winapi.SYNCHRONIZE, False, pid)
-                try:
-                    if _winapi.WaitForSingleObject(process, 0) != _winapi.WAIT_TIMEOUT:
-                        return None
-                finally:
-                    _winapi.CloseHandle(process)
-            else:
-                os.kill(pid, 0)
-        return base
-    except (OSError, ValueError, KeyError, TypeError, OverflowError):
+    except (OSError, ValueError, KeyError, TypeError):
         return None
+    return base if match and int(match[1]) <= 65535 else None
 
 
 def read_message(stream):
@@ -175,14 +157,13 @@ def scrub(message, blacklist):
     blacklist._load()
     if blacklist.data is None:
         return None
-    host = message.get("url_host")
-    if not blacklist.hides({"url_host": host, "title": message.get("title")}):
+    if not blacklist.hides(message):
         if message.get("type") == "live" and "links" in message:
             return {**message, "links": result_origins(message["links"], blacklist)}
         return message
     if message.get("type") != "heartbeat":
         return None
-    return {**message, "url_host": HIDDEN["app"], "title": None}
+    return {**message, "url_host": "<hidden>", "title": None}
 
 
 def serve(state_dir, stdin, stdout, timeout=3.0):
@@ -215,27 +196,26 @@ def serve(state_dir, stdin, stdout, timeout=3.0):
                                "allow_domains": blacklist.allow_domains})
         return policy
     policy = config()
-    while True:
-        message = read_message(stdin)
-        if message is None:
-            return
-        if isinstance(message, dict) and message.get("type") == "policy":
+    while (message := read_message(stdin)) is not None:
+        if not isinstance(message, dict):
+            continue
+        kind = message.get("type")
+        if kind == "policy":
             policy = config()
             continue
-        if not policy.get("enabled") or (isinstance(message, dict) and message.get("type") in ("page", "selection")
-                                          and not policy.get("text_enabled")):
+        if not policy.get("enabled") or (kind in ("page", "selection") and not policy.get("text_enabled")):
             continue
-        message = scrub(message, blacklist) if isinstance(message, dict) else None
-        if message and message.get("type") == "live" and not policy.get("text_enabled"):
-            message.pop("links", None)
+        message = scrub(message, blacklist)
         if message is None or live_base(runtime) != base:
             continue
+        if kind == "live" and not policy.get("text_enabled"):
+            message.pop("links", None)
         request = urllib.request.Request(
             base + "/context/browser", data=json.dumps(message).encode(), method="POST",
             headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"})
         try:
             with OPENER.open(request, timeout=timeout) as response:
-                if message.get("type") == "live":
+                if kind == "live":
                     data = json.load(response)
                     write_message(stdout, {"type": "navigate", **data,
                                            **{k: message.get(k) for k in ("browser_session", "tab_id", "document_id", "revision", "url_host")}})

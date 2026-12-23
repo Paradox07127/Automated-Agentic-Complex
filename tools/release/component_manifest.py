@@ -3,17 +3,12 @@
 import argparse
 from datetime import datetime, timezone
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
 import stat
 
 EXCLUDED = (".DS_Store", "__pycache__")
-_spec = importlib.util.spec_from_file_location(
-    "c11_validate", Path(__file__).resolve().parents[2] / "protocol/C11-components/validate.py")
-c11 = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(c11)
 
 
 def _tree(root):
@@ -59,7 +54,6 @@ def write_component(root, id, version, entrypoints, provides, requires, placed=N
                files=files, bytes=byte_count, entrypoints=entrypoints, provides=provides,
                requires=requires, platform=platform)
     if placed is not None: doc["placed"] = placed
-    if error := c11.check_component(doc): raise ValueError(error)
     (root.parent / "component.json").write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return doc
 

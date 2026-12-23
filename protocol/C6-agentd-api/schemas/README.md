@@ -33,4 +33,3 @@ A schema uses only this subset of JSON Schema (`agent/agentd/infra/schema.py` re
 A schema with none of these keywords (`{}`) accepts any value; the schema `false` accepts none, which as a property's schema
 says the key is absent.
 The message definitions of C3, C1 and C2 (`protocol/<contract>/messages/`) use the same subset.
-Routes that have no schema yet are listed in `../undeclared.json`; a new route needs its schemas instead of a line there.

@@ -7,6 +7,10 @@ def ts_str(text):
     return "'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
+def ts_key(name):
+    return name if re.fullmatch(r"[A-Za-z_$][\w$]*", name) else ts_str(name)
+
+
 def _ts_literal(value):
     return ts_str(value) if isinstance(value, str) else json.dumps(value)
 
@@ -50,9 +54,8 @@ def _ts_object(schema, indent, refs):
     for key, item in schema["properties"].items():
         if item is False:
             continue
-        name = key if re.fullmatch(r"[A-Za-z_$][\w$]*", key) else ts_str(key)
         optional = "" if key in schema.get("required", ()) else "?"
-        fields.append(f"{name}{optional}: {ts_type(item, indent + '  ', refs)}")
+        fields.append(f"{ts_key(key)}{optional}: {ts_type(item, indent + '  ', refs)}")
     inline = "{ " + "; ".join(fields) + " }"
     if len(indent) + len(inline) <= 110 and "\n" not in inline:
         return inline

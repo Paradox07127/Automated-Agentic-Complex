@@ -2,21 +2,16 @@
 
 usage: python3 -I protocol/tools/gen_all.py --write | --check
 """
+from importlib import import_module
 from pathlib import Path
-import subprocess
 import sys
 
-TOOLS = Path(__file__).resolve().parent
-GENERATORS = ("gen_plugins.py", "gen_settings.py", "gen_routes.py", "gen_c12.py", "gen_event_pools.py", "gen_errors.py", "gen_voice_reasons.py", "gen_outfit_reasons.py", "gen_messages.py")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from emit import run  # noqa: E402
 
-def main(argv):
-    if argv not in (["--write"], ["--check"]):
-        print(__doc__.strip().splitlines()[-1], file=sys.stderr)
-        return 2
-    codes = [subprocess.run([sys.executable, "-I", str(TOOLS / name), argv[0]]).returncode for name in GENERATORS]
-    return 1 if any(codes) else 0
-
+GENERATORS = ("gen_plugins", "gen_settings", "gen_routes", "gen_c12", "gen_event_pools", "gen_errors", "gen_voice_reasons",
+              "gen_outfit_reasons", "gen_messages")
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    run(*(import_module(name).outputs for name in GENERATORS))

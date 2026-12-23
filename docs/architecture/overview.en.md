@@ -18,7 +18,7 @@ See the [product guide](../product.en.md) for features and interaction design.
 | `motion/` | The motion generation service, an HTTP service that generates a motion from a text description. See [Character package tools and motion generation](characters.en.md#motion-generation-service). |
 | `mocap/` | Optional external video motion capture HTTP service (off by default; its code ships in the app, its runtime and models are the downloadable component `service.mocap`). See [Character package tools and motion generation](characters.en.md#video-motion-capture-service-optional-add-on). |
 | `voice/` | TTS service code in `tts-service/`. The service runs on a TTS host. See [Speech synthesis service](voice.en.md) and [Deploying the voice service](../guides/tts-deploy.en.md). |
-| `protocol/` | Interfaces between components: the process protocols C1, C2, C3, C6, C8, C9, and C12, the shared file C10, the component manifest C11, `ui-bridge` (app host ↔ web UI), and the character library format. It contains registries, validators, and test fixtures. |
+| `protocol/` | Interfaces between components: the process protocols C1, C2, C3, C6, C8, C9, and C12, the shared file C10, `ui-bridge` (app host ↔ web UI), and the character library format. It contains registries, validators, and test fixtures. |
 | `tools/` | `dev/` provides the Dev Console, `qa/` gates and path checks, `release/` releases, packaging, development deployment, and gate receipts, and `platform/` GPU locking and signing. See [development and releases](../development.en.md) for commands. |
 | `docs/` | Current architecture, development, and design documentation. |
 | `private` | Local content, not in the public repository. |

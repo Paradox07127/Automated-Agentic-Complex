@@ -62,7 +62,7 @@ RELEASE_TOOLS = ['tools/release/' + name for name in (
     'component_manifest.py', 'electron_runtime.py', 'harness_runtime.py', 'inventory_app.py',
     'notarize.py', 'flip_fuses.mjs', 'gate_receipt.py', 'source_fingerprint.py', 'publish_github.py',
     'component_index.py')] + [
-    'tools/qa/gate.py', 'tools/qa/artifact_smoke.py', 'protocol/C11-components/validate.py',
+    'tools/qa/gate.py', 'tools/qa/artifact_smoke.py',
     'tools/platform/agentd-python.sh', 'tools/platform/gpu-lock.sh', 'tools/platform/fifo_lock.py',
     'tools/platform/sign_bundle.sh',
     'app/electron/build.mjs', 'app/electron/native/mac/build.mjs', 'web/vite.config.ts',

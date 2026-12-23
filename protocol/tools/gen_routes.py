@@ -1,22 +1,15 @@
-"""Write or check the files generated from agent/agentd/route_registry.py and the schemas its routes name."""
-from pathlib import Path
-import argparse
+"""The files generated from agent/agentd/route_registry.py and the schemas its routes name."""
 import json
+from pathlib import Path
 import pprint
 import re
 import sys
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "agent" / "agentd"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from emit import ROOT, run  # noqa: E402
 from route_registry import REGISTRY  # noqa: E402
 from ts_types import ts_str, ts_type  # noqa: E402
-
-ROUTES_JSON = ROOT / "protocol" / "ui-bridge" / "routes.json"
-TS_ROUTES = ROOT / "web" / "src" / "bridge" / "agentd-routes.generated.ts"
-PY_REQUESTS = ROOT / "agent" / "agentd" / "infra" / "request_schemas_generated.py"
-SCHEMAS = ROOT / "protocol" / "C6-agentd-api" / "schemas"
 
 
 def render_routes_json():
@@ -37,11 +30,7 @@ def render_routes_json():
 
 
 def _schema(name):
-    return json.loads((SCHEMAS / name).read_text(encoding="utf-8"))
-
-
-def _type_name(name, suffix):
-    return "".join(w.capitalize() for w in re.split(r"[^A-Za-z0-9]+", name.removesuffix(".json"))) + suffix
+    return json.loads((ROOT / "protocol/C6-agentd-api/schemas" / name).read_text(encoding="utf-8"))
 
 
 def _ts_schemas(part, suffix, comment):
@@ -52,11 +41,12 @@ def _ts_schemas(part, suffix, comment):
         if name is None:
             continue
         if name not in names:
-            names[name] = _type_name(name, suffix)
+            words = re.split(r"[^A-Za-z0-9]+", name.removesuffix(".json"))
+            names[name] = "".join(w.capitalize() for w in words) + suffix
             schema = _schema(name)
             body = ts_type(schema, "")
             out += ["", f"/** protocol/C6-agentd-api/schemas/{name} */",
-                    f"export interface {names[name]} {body}" if body.startswith("{") and "anyOf" not in _schema(name) else
+                    f"export interface {names[name]} {body}" if body.startswith("{") and "anyOf" not in schema else
                     f"export type {names[name]} = {body};"]
         for t in r.templates or (r.path,):
             entries.append(f"  {ts_str(f'{r.method} {t}')}: {names[name]};")
@@ -119,26 +109,11 @@ def render_py_requests():
             "REQUEST_SCHEMAS = " + pprint.pformat(dict(sorted(schemas.items())), sort_dicts=False, width=110) + "\n")
 
 
-OUTPUTS = ((ROUTES_JSON, render_routes_json), (TS_ROUTES, render_ts_routes), (PY_REQUESTS, render_py_requests))
-
-
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--write", action="store_true")
-    mode.add_argument("--check", action="store_true")
-    args = parser.parse_args(argv)
-    stale = []
-    for path, render in OUTPUTS:
-        text = render()
-        if args.write:
-            path.write_text(text, encoding="utf-8")
-        elif path.read_text(encoding="utf-8") != text:
-            stale.append(path.relative_to(ROOT))
-    for path in stale:
-        print(f"stale: {path}; run python3 -I protocol/tools/gen_routes.py --write", file=sys.stderr)
-    return 1 if stale else 0
+def outputs():
+    return {"protocol/ui-bridge/routes.json": render_routes_json(),
+            "web/src/bridge/agentd-routes.generated.ts": render_ts_routes(),
+            "agent/agentd/infra/request_schemas_generated.py": render_py_requests()}
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    run(outputs)

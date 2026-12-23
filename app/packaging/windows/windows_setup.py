@@ -1,9 +1,4 @@
-"""Build the product's Velopack Setup template and give it to the pinned vpk.
-
-The package, updater, launcher, feeds and embedded Setup bundle are generated
-by Velopack. The isolated tool copy supplies only the interactive Setup
-template, leaving the shared vpk installation untouched.
-"""
+"""Build the product's Velopack Setup template and give it to a copy of the pinned vpk; the shared installation stays."""
 from contextlib import contextmanager
 import hashlib
 import json
@@ -16,7 +11,6 @@ import tempfile
 import urllib.request
 
 SOURCES = Path(__file__).resolve().parent
-ROOT = SOURCES.parents[2]
 LOCK = SOURCES.parent / 'velopack.lock.json'
 RUSTUP_URL = 'https://static.rust-lang.org/rustup/archive/1.28.2/x86_64-pc-windows-msvc/rustup-init.exe'
 RUSTUP_SHA256 = '88d8258dcf6ae4f7a80c7d1088e1f36fa7025a1cfd1343731b4ee6f385121fc0'
@@ -135,11 +129,3 @@ def tool_with_setup(vpk, cache):
         # The dotnet tool shim can keep pointing at the original installation.
         # Start the copied CLI directly so its own vendor directory is used.
         yield (dotnet, str(isolated / entrypoint))
-
-
-if __name__ == '__main__':
-    import argparse
-
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--cache', type=Path, default=ROOT / '.local/build/windows-setup')
-    print(build(parser.parse_args().cache), flush=True)

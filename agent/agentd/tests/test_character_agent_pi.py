@@ -469,6 +469,13 @@ class PiSDKTests(unittest.TestCase):
         result = self.run_session(free)[-1]
         self.assertTrue(result['success'], result)
 
+    def test_a_tool_result_reaches_the_model(self):
+        model = self.model([{'name': 'receipt_check', 'args': {}}, 'Checked.'])
+        definitions = [{'name': 'receipt_check', 'description': 'Check receipt.', 'input_schema': {'type': 'object', 'properties': {}}}]
+        events = self.run_session(self.session(model, definitions, lambda *_, **__: {'receipt': 'canned'}))
+        self.assertTrue(events[-1]['success'], events)
+        self.assertIn('canned', json.dumps(model.requests[1]['messages']))
+
     def test_max_turns_prevents_host_side_effect_after_limit(self):
         model = self.model([{'name': 'effect', 'args': {}}])
         calls = []

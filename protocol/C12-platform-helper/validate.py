@@ -1,43 +1,31 @@
-"""Check one C12 platform-helper NDJSON session (both directions, in order) against ops.json. Exit 0 when valid.
+"""Checks one C12 platform-helper NDJSON session (both directions, in order) against ops.json.
 
 params, result, event data and types are schemas in the subset protocol/C6-agentd-api/schemas/README.md lists; a
 {"$ref": "#/types/<name>"} stands for that type."""
 import json
-import os
+from pathlib import Path
 import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "..", "agent", "agentd"))
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1] / "agent" / "agentd"))
 
 from infra import schema  # noqa: E402
 
-TYPE_REF = "#/types/"
 
-
-def load_spec(path=os.path.join(HERE, "ops.json")):
-    with open(path, encoding="utf-8") as f:
-        return json.load(f)
+def load_spec():
+    return json.loads((HERE / "ops.json").read_text(encoding="utf-8"))
 
 
 def expand(node, types):
-    """node with each {"$ref": "#/types/<name>"} replaced by that type, as schema.load joins a file's."""
+    """node with each {"$ref": "#/types/<name>"} replaced by that type; keywords beside it replace the type's."""
     if isinstance(node, list):
         return [expand(item, types) for item in node]
     if not isinstance(node, dict):
         return node
-    node = {k: v if k in ("enum", "const", "examples") else expand(v, types) for k, v in node.items()}
-    ref = node.pop("$ref", None)
-    if ref is None:
+    node = {k: v if k == "enum" else expand(v, types) for k, v in node.items()}
+    if "$ref" not in node:
         return node
-    merged = dict(expand(types[ref[len(TYPE_REF):]], types))
-    for key, value in node.items():
-        if key == "properties":
-            merged[key] = {**merged.get(key, {}), **value}
-        elif key == "required":
-            merged[key] = list(dict.fromkeys([*merged.get(key, []), *value]))
-        else:
-            merged[key] = value
-    return merged
+    return {**expand(types[node.pop("$ref").removeprefix("#/types/")], types), **node}
 
 
 def fits(definition, value, path, types):
@@ -47,74 +35,7 @@ def fits(definition, value, path, types):
     return None
 
 
-def schema_error(node, types, path):
-    """None when node uses only the subset and names only known types, else the first problem."""
-    if not isinstance(node, dict):
-        return None
-    unknown = set(node) - schema.KEYWORDS - {"$ref"}
-    if unknown:
-        return f"{path}: keywords outside the subset: {sorted(unknown)}"
-    ref = node.get("$ref")
-    if ref is not None and (not ref.startswith(TYPE_REF) or ref[len(TYPE_REF):] not in types):
-        return f"{path}: unknown type {ref}"
-    children = [(f"{path}.{key}", child) for key, child in node.get("properties", {}).items()]
-    children += [(f"{path}.{key}", node[key]) for key in ("items", "additionalProperties", "propertyNames") if key in node]
-    children += [(f"{path}.{key}[{i}]", child) for key in ("anyOf", "prefixItems") for i, child in enumerate(node.get(key, ()))]
-    return next((e for e in (schema_error(child, types, where) for where, child in children) if e), None)
-
-
-def check_spec(spec):
-    """None when ops.json is internally consistent, else the first problem."""
-    types, groups, platforms = spec["types"], spec["groups"], set(spec["platforms"])
-    for name, shape in types.items():
-        problem = schema_error(shape, types, f"type {name}")
-        if problem:
-            return problem
-    for name, op in spec["ops"].items():
-        if op.get("group") not in groups:
-            return f"op {name}: unknown group"
-        if not op.get("platforms") or not set(op["platforms"]) <= platforms:
-            return f"op {name}: platforms"
-        for section in ("params", "result"):
-            problem = schema_error(op[section], types, f"op {name}.{section}")
-            if problem:
-                return problem
-        for key in op.get("params_one_of", []):
-            if key not in op["params"].get("properties", {}) or key in op["params"].get("required", []):
-                return f"op {name}: params_one_of key {key} is not an optional param"
-        for event in op.get("events", []):
-            opened = spec["events"].get(event, {})
-            if name not in opened.get("after", []) + opened.get("during", []):
-                return f"op {name}: event {event} does not name it in after or during"
-        if set(op.get("errors", [])) & set(spec["common_errors"]):
-            return f"op {name}: repeats a common error"
-        if not isinstance(op.get("timeout_ms"), int) or op["timeout_ms"] <= 0:
-            return f"op {name}: timeout_ms"
-    for name, event in spec["events"].items():
-        if not event.get("platforms") or not set(event["platforms"]) <= platforms:
-            return f"event {name}: platforms"
-        for op in event.get("after", []) + event.get("during", []):
-            if name not in spec["ops"].get(op, {}).get("events", []):
-                return f"event {name}: op {op} does not list it"
-        problem = schema_error(event["data"], types, f"event {name}.data")
-        if problem:
-            return problem
-    act = spec["ops"]["control.act"]["params"]["properties"]
-    keys = set(act["key"]["enum"])
-    modifiers = set(act["modifiers"]["items"]["enum"])
-    if set(spec["refused_keys"]) != platforms:
-        return "refused_keys: one list per platform"
-    for platform, combos in spec["refused_keys"].items():
-        for combo in combos:
-            parts = combo.split("+")
-            named = [part for part in parts if part not in modifiers]
-            if not parts[0] or len(set(parts)) != len(parts) or len(named) > 1 or (named and named[0] not in keys):
-                return f"refused_keys {platform}: {combo}"
-    return None
-
-
-def check(lines, spec=None):
-    spec = spec or load_spec()
+def check(lines, spec):
     ops, events, types = spec["ops"], spec["events"], spec["types"]
     pending, answered, enabled = {}, set(), set()
     last_id = last_seq = 0
@@ -185,9 +106,12 @@ def check(lines, spec=None):
                 if op == "shutdown":
                     closed = True
             elif msg["ok"] is False:
-                err = check_error(msg.get("error"), spec_op, spec["common_errors"])
+                error = {"type": "object", "required": ["code", "message"], "properties": {
+                    "code": {"enum": spec["common_errors"] + spec_op["errors"]}, "message": {"type": "string"},
+                    "retryable": {"type": "boolean"}}}
+                err = fits(error, msg.get("error"), f"{op}.error", types)
                 if err:
-                    return f"line {n}: {op}: {err}"
+                    return f"line {n}: {err}"
                 if op == "hello":
                     return f"line {n}: hello failed"
             else:
@@ -229,26 +153,3 @@ def check_hello(result, spec):
         if result["platform"] not in spec["events"][event]["platforms"]:
             return f"hello: lists {event}, which {result['platform']} does not emit"
     return None
-
-
-def check_error(error, spec_op, common):
-    if not isinstance(error, dict):
-        return "error not an object"
-    if not isinstance(error.get("code"), str) or not isinstance(error.get("message"), str):
-        return "error.code and error.message must be strings"
-    if "retryable" in error and not isinstance(error["retryable"], bool):
-        return "error.retryable not bool"
-    if error["code"] not in common and error["code"] not in spec_op.get("errors", []):
-        return f"error code {error['code']!r} not listed"
-    return None
-
-
-if __name__ == "__main__":
-    loaded = load_spec()
-    problem = check_spec(loaded)
-    if not problem:
-        with open(sys.argv[1], encoding="utf-8") as f:
-            problem = check(f.readlines(), loaded)
-    if problem:
-        print(problem)
-    sys.exit(1 if problem else 0)

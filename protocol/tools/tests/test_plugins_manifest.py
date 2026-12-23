@@ -3,18 +3,13 @@ import json
 from pathlib import Path
 import unittest
 
-PROTOCOL = Path(__file__).resolve().parents[2]
-MANIFEST = json.loads((PROTOCOL / "plugins" / "plugins.json").read_text(encoding="utf-8"))
-
-
-
-def entry(manifest, plugin_id):
-    return next(p for p in manifest if p["id"] == plugin_id)
+PLUGINS = Path(__file__).resolve().parents[2] / "plugins" / "plugins.json"
 
 
 class PluginManifestTest(unittest.TestCase):
     def test_screen_awareness_declares_what_goes_with_each_turn(self):
-        self.assertIn("activity", entry(MANIFEST, "screen_awareness")["outbound"])
+        outbound = {p["id"]: p["outbound"] for p in json.loads(PLUGINS.read_text(encoding="utf-8"))}
+        self.assertIn("activity", outbound["screen_awareness"])
         # With the action timeline on, each turn carries the latest actions' time, kind and keys.
-        self.assertIn("actions", entry(MANIFEST, "screen_awareness")["outbound"])
-        self.assertIn("memory", entry(MANIFEST, "external_access")["outbound"])
+        self.assertIn("actions", outbound["screen_awareness"])
+        self.assertIn("memory", outbound["external_access"])

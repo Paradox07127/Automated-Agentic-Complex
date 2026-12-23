@@ -1,34 +1,26 @@
-"""Write or check the files generated from the message definitions of C3, C1 and C2 (protocol/<contract>/messages/).
+"""The files generated from the message definitions of C3, C1 and C2 (protocol/<contract>/messages/).
 
 The shell's C3 types and the check of what the renderer sends as TS; and, beside the renderer sources, one C header and
 C++ source per contract: a POD struct per message and a parse that reads a line once, checks it against its definition
-and fills the struct.
-
-usage: python3 -I protocol/tools/gen_messages.py --write | --check
-"""
+and fills the struct."""
 from pathlib import Path
 import json
 import re
 import sys
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "agent" / "agentd"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from infra import schema  # noqa: E402
-from ts_types import ts_str, ts_type  # noqa: E402
+from emit import ROOT, run, schema  # noqa: E402
+from ts_types import ts_key, ts_str, ts_type  # noqa: E402
 
-PROTOCOL = ROOT / "protocol"
 CONTRACTS = {"c3": ("C3-host-ipc", ("a2c", "c2a")), "c1": ("C1-agent-events", (None,)), "c2": ("C2-speech-stream", (None,))}
-TS_C3 = ROOT / "app" / "electron" / "src" / "common" / "c3.generated.ts"
-COMMON = ROOT / "private" / "renderer" / "common"
 C_KEYWORDS = frozenset((
     "auto break case char const continue default do double else enum extern float for goto if inline int long register "
     "restrict return short signed sizeof static struct switch typedef union unsigned void volatile while bool true false "
     "class delete new operator private protected public template this throw try catch namespace using virtual friend "
     "export and or not xor").split())
-# C3's line limit; a parse refuses a longer line before reading it.
-MAX_LINE = {"c3": 65536}
+# C3's line limit in bytes, its newline included.
+MAX_LINE = 65536
 # A string with at most this many bytes is a char array in its struct, a longer or unbounded one a pointer and length.
 INLINE_BYTES = 256
 
@@ -38,7 +30,7 @@ def definitions(contract):
     folder, directions = CONTRACTS[contract]
     out = []
     for direction in directions:
-        base = PROTOCOL / folder / "messages" / (direction or "")
+        base = ROOT / "protocol" / folder / "messages" / (direction or "")
         out += [(direction, p.stem, schema.load(p)) for p in sorted(base.glob("*.json"))]
     return out
 
@@ -47,7 +39,7 @@ SHAPE_KEYWORDS = ("type", "required", "enum", "const", "properties", "items", "p
 
 
 def shape(node):
-    """node with only what the shell checks: kinds, required keys, enum and const; ranges and lengths are the renderer's."""
+    """node with only what the shell checks; ranges and lengths are the renderer's."""
     out = {}
     for key in SHAPE_KEYWORDS:
         if key not in node or (key == "additionalProperties" and not isinstance(node[key], dict)):
@@ -107,8 +99,7 @@ function problem(s: Shape, v: unknown, path: string): string | null {
 
 def render_ts_c3():
     def table(direction):
-        key = (lambda name: name if re.fullmatch(r"[A-Za-z_$][\w$]*", name) else ts_str(name))
-        return [f"  {key(name)}: {ts_type(d, '  ')};" for dr, name, d in definitions("c3") if dr == direction]
+        return [f"  {ts_key(name)}: {ts_type(d, '  ')};" for dr, name, d in definitions("c3") if dr == direction]
 
     shapes = [f"  {ts_str(name)}: {json.dumps(shape(d), ensure_ascii=False, separators=(',', ':'))},"
               for dr, name, d in definitions("c3") if dr == "a2c"]
@@ -134,10 +125,6 @@ def ident(name):
 
 def kinds_of(node):
     """The JSON kinds a schema admits, integer folded into number when both appear."""
-    if node is False:
-        return set()
-    if node is True or not isinstance(node, dict):
-        return {"any"}
     if "type" in node:
         kinds = {node["type"]} if isinstance(node["type"], str) else set(node["type"])
     elif "const" in node:
@@ -155,14 +142,12 @@ def kinds_of(node):
 
 def strings_of(node):
     """Every string a const, enum or anyOf of them allows, or None when any string fits."""
-    if not isinstance(node, dict):
-        return None
     if "const" in node:
         return [node["const"]] if isinstance(node["const"], str) else []
     if "enum" in node:
         return [v for v in node["enum"] if isinstance(v, str)]
     if "anyOf" in node:
-        found = [strings_of(b) for b in node["anyOf"] if b is not False]
+        found = [strings_of(b) for b in node["anyOf"]]
         return None if any(f is None for f in found) else [s for f in found for s in f]
     return None
 
@@ -171,18 +156,16 @@ def merged_properties(node):
     """An object's properties with those only its anyOf branches name."""
     props = dict(node.get("properties", {}))
     for branch in node.get("anyOf", ()):
-        if isinstance(branch, dict):
-            for key, value in branch.get("properties", {}).items():
-                if key not in props and value is not False:
-                    props[key] = value
+        for key, value in branch.get("properties", {}).items():
+            if key not in props and value is not False:
+                props[key] = value
     return props
 
 
 class Gen:
     """The structs and fill functions of one contract."""
 
-    def __init__(self, prefix):
-        self.prefix = prefix
+    def __init__(self):
         self.structs = []  # (name, [declaration lines]) in dependency order
         self.fills = []  # C++ fill functions
         self.entries = set()  # the structs of a map's entries
@@ -247,8 +230,8 @@ class Gen:
             return [f"double {field};"], [f"{dest} = ({src}).number;"]
         if kind == "string":
             options = strings_of(node)
-            limit = node.get("maxBytes") if isinstance(node, dict) else None
-            if options is not None and options:
+            limit = node.get("maxBytes")
+            if options:
                 limit = max(len(s.encode("utf-8")) for s in options)
             if limit is not None and limit <= INLINE_BYTES:
                 return [f"char {field}[{limit + 1}];"], [f"copy_text({dest}, sizeof {dest}, ({src}).text);"]
@@ -269,13 +252,12 @@ class Gen:
             if "prefixItems" in node:
                 name = self.tuple_struct(f"{cname}_tuple", node["prefixItems"])
                 return [f"{name} {field};"], [f"fill_{name}({src}, {dest}, a);"]
-            item = node.get("items", True)
+            item = node.get("items", {})
             item_kinds = kinds_of(item)
-            if len(item_kinds) == 1 and next(iter(item_kinds)) in ("boolean", "integer", "number", "string"):
-                ctype = {"boolean": "uint8_t", "integer": "int64_t", "number": "double", "string": "const char*"}[
-                    next(iter(item_kinds))]
-                read = {"boolean": "it.boolean ? 1 : 0", "integer": "static_cast<int64_t>(it.number)",
-                        "number": "it.number", "string": "a.text(it.text)"}[next(iter(item_kinds))]
+            scalars = {"boolean": ("uint8_t", "it.boolean ? 1 : 0"), "integer": ("int64_t", "static_cast<int64_t>(it.number)"),
+                       "number": ("double", "it.number"), "string": ("const char*", "a.text(it.text)")}
+            if len(item_kinds) == 1 and item_kinds <= scalars.keys():
+                ctype, read = scalars[next(iter(item_kinds))]
                 ptr = "const char* const*" if ctype == "const char*" else f"const {ctype}*"
                 return ([f"{ptr} {field};", f"size_t {field}_count;"],
                         [f"{{ const pc::Json& l = {src}; {ctype}* e = a.make<{ctype}>(l.items.size());",
@@ -584,7 +566,7 @@ def render_c(contract):
     folder = CONTRACTS[contract][0]
     p = f"hc_{contract}"
     P = p.upper()
-    gen = Gen(p)
+    gen = Gen()
     messages = []  # (kind constant, member, struct, direction, name, schema text)
     skip = {"c3": ("v", "type"), "c2": ("event",), "c1": ()}[contract]
     for direction, name, definition in definitions(contract):
@@ -653,7 +635,7 @@ def render_c(contract):
     c += [f"int {p}_msg_parse({signature}, {p}_msg** out, char* why, size_t why_len) {{", "    *out = nullptr;",
           '    say(why, why_len, "");', "    try {"]
     if contract == "c3":
-        c += [f"        if (len + 1 > {MAX_LINE['c3']}) {{", f'            say(why, why_len, "line longer than {MAX_LINE["c3"]} bytes");',
+        c += [f"        if (len + 1 > {MAX_LINE}) {{", f'            say(why, why_len, "line longer than {MAX_LINE} bytes");',
               "            return 1;", "        }"]
     src = "data" if contract == "c1" else "line"
     c += ["        pc::Json j;", f"        if (!pc::parse_json(std::string({src}, len), j) || !j.is_object()) {{",
@@ -690,37 +672,15 @@ def render_c(contract):
 
 
 def outputs():
-    out = [(TS_C3, render_ts_c3)]
-    # A public checkout has no renderer sources: without host-common there is no C to generate.
-    if COMMON.is_dir():
+    out = {"app/electron/src/common/c3.generated.ts": render_ts_c3()}
+    common = "private/renderer/common"
+    # A public checkout has no renderer sources.
+    if (ROOT / common).is_dir():
         for contract in CONTRACTS:
-            texts = {}
-
-            def header(contract=contract, texts=texts):
-                texts.update(zip(("h", "c"), render_c(contract)))
-                return texts["h"]
-
-            out.append((COMMON / "include" / f"hc_{contract}.generated.h", header))
-            out.append((COMMON / "src" / f"hc_{contract}.generated.cpp", lambda texts=texts: texts["c"]))
+            out[f"{common}/include/hc_{contract}.generated.h"], out[f"{common}/src/hc_{contract}.generated.cpp"] = \
+                render_c(contract)
     return out
 
 
-def main(argv):
-    if argv not in (["--write"], ["--check"]):
-        print(__doc__.strip().splitlines()[-1], file=sys.stderr)
-        return 2
-    stale = []
-    for path, render in outputs():
-        text = render()
-        if not path.is_file() or path.read_text(encoding="utf-8") != text:
-            if argv == ["--write"]:
-                path.write_text(text, encoding="utf-8", newline="\n")
-            else:
-                stale.append(path.relative_to(ROOT))
-    for path in stale:
-        print(f"stale: {path}; run python3 -I protocol/tools/gen_messages.py --write", file=sys.stderr)
-    return 1 if stale else 0
-
-
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    run(outputs)

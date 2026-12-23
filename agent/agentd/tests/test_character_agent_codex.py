@@ -238,7 +238,7 @@ class CodexLocalProtocolTests(unittest.TestCase):
                         "input_schema": {"type": "object", "properties": {}, "additionalProperties": False}}]
         with closing(ManagedCodexSession(config, definitions)) as session:
             events = list(session.stream("Use the fixture tool, then report its result.", system_prompt="Synthetic personal assistant.",
-                                         tool_handler=lambda *_: {"checked": True}))
+                                         tool_handler=lambda *_, **__: {"checked": True}))
         return events
 
     def test_guessed_hidden_apply_patch_cannot_read_or_change_private_file(self):
@@ -304,6 +304,13 @@ class CodexLocalProtocolTests(unittest.TestCase):
                     events = self.run_fixture(binary, fixture, root)
                     self.assertTrue(events[-1]["success"], events)
                     self.assertEqual(set(tool_names(fixture.requests[0])), {"fixture_read", "request_user_input"})
+
+    def test_a_tool_result_reaches_the_model(self):
+        for binary in binaries():
+            with self.subTest(binary=binary), tempfile.TemporaryDirectory() as tmp, ResponsesFixture({
+                    'type': 'function_call', 'name': 'fixture_read', 'arguments': '{}'}) as fixture:
+                self.assertTrue(self.run_fixture(binary, fixture, Path(tmp))[-1]['success'])
+                self.assertIn('checked', json.dumps(fixture.requests[1]['input']))
 
     def test_interrupt_does_not_wait_for_domain_tool_callback(self):
         for binary in binaries():

@@ -1,4 +1,3 @@
-// Pure helpers for background.js; tested with node (test_lib.mjs).
 export const HEARTBEAT_MINUTES = 1;
 export const PAGE_AFTER_MS = 5000;
 export const TEXT_MAX = 2000;
@@ -29,38 +28,30 @@ export function blocked(host, policy) {
   return listed(host, policy.domains) || (policy.mode !== "deny" && !listed(host, policy.allow_domains));
 }
 
-// ids: { browser_session, document_id, revision }; a missing one is sent as null.
-function identity(tab, ids) {
-  return {
-    browser_session: ids.browser_session ?? null, tab_id: tab.id ?? null, document_id: ids.document_id ?? null,
-    revision: ids.revision ?? null,
-  };
-}
-
-export function heartbeat(tab, windowFocused, policy, nowMs, ids = {}) {
+// ids: { browser_session, document_id, revision }.
+export function heartbeat(tab, windowFocused, policy, nowMs, ids) {
   const host = hostOf(tab.url);
   const hide = blocked(host, policy);
   return {
     type: "heartbeat", ts: nowMs / 1000, url_host: hide ? HIDDEN : host, title: hide ? null : tab.title || null,
-    audible: Boolean(tab.audible), visible: windowFocused, window_focused: windowFocused, ...identity(tab, ids),
+    audible: Boolean(tab.audible), visible: windowFocused, window_focused: windowFocused, tab_id: tab.id, ...ids,
   };
 }
 
 // null when the page is not http(s), blacklisted, or the text is empty.
-export function textMessage(kind, tab, text, policy, nowMs, ids = {}) {
+export function textMessage(kind, tab, text, policy, nowMs, ids) {
   const host = hostOf(tab.url);
   if (!host || blocked(host, policy) || typeof text !== "string" || !text.trim()) return null;
   return {
     type: kind, ts: nowMs / 1000, url_host: host, title: tab.title || null, text: text.trim().slice(0, TEXT_MAX),
-    ...identity(tab, ids),
+    tab_id: tab.id, ...ids,
   };
 }
 
-// null when the page is not http(s) or blacklisted.
-export function clearedMessage(tab, policy, nowMs, ids = {}) {
+export function clearedMessage(tab, policy, nowMs, ids) {
   const host = hostOf(tab.url);
   if (!host || blocked(host, policy)) return null;
-  return { type: "selection_cleared", ts: nowMs / 1000, url_host: host, title: tab.title || null, ...identity(tab, ids) };
+  return { type: "selection_cleared", ts: nowMs / 1000, url_host: host, title: tab.title || null, tab_id: tab.id, ...ids };
 }
 
 // What background.js knows of a tab's document; a new URL or title on the same document is the next revision.

@@ -134,42 +134,39 @@ def check_right_drag(m, _):
     return check_message(m, "a2c")
 
 
-def check_capability(m, direction, caps):
-    """The capabilities the message's definition names for what it holds, each one the sender's hello must list."""
-    if not isinstance(m, dict) or caps is None or check_message(m, direction):
-        return []
-    needs = dict.fromkeys(schema.needs(MESSAGES[direction][m["type"]], m))
-    return [f"{m['type']} needs {n!r} in this side's hello.capabilities" for n in needs if n not in caps]
+def reject_constant(name):
+    """NaN and Infinity are not JSON numbers."""
+    raise ValueError(f"non-finite number {name}")
 
 
 def check_lines(raw, direction, session):
     """Return error strings; session=True also requires hello first."""
     errors = []
     caps = None
-    if raw and not raw.endswith(b"\n"):
+    if not raw.endswith(b"\n"):
         errors.append("last line must end with \\n")
-    for n, line in enumerate(raw.split(b"\n")[:-1] if raw.endswith(b"\n") else raw.split(b"\n"), 1):
+    for n, line in enumerate(raw.removesuffix(b"\n").split(b"\n"), 1):
         if len(line) + 1 > MAX_LINE:
             errors.append(f"line {n}: longer than {MAX_LINE} bytes")
             continue
         try:
             m = json.loads(line.decode("utf-8"), parse_constant=reject_constant)
-        except (UnicodeDecodeError, ValueError) as e:
+        except ValueError as e:
             errors.append(f"line {n}: not one JSON object per line ({e.__class__.__name__})")
             continue
-        if isinstance(m, dict) and m.get("type") == "motion_request" and len(line) + 1 > MAX_MOTION_REQUEST_LINE:
-            errors.append(f"line {n}: motion_request longer than {MAX_MOTION_REQUEST_LINE} bytes")
-        if session and n == 1 and (not isinstance(m, dict) or m.get("type") != "hello"):
-            errors.append("line 1: first message must be hello")
-        errors += [f"line {n}: {e}" for e in check_message(m, direction) + check_capability(m, direction, caps)]
-        if isinstance(m, dict) and m.get("type") == "hello":
-            caps = m["capabilities"] if isinstance(m.get("capabilities"), list) else []
+        found = check_message(m, direction)
+        if not found:
+            if m["type"] == "motion_request" and len(line) + 1 > MAX_MOTION_REQUEST_LINE:
+                found.append(f"motion_request longer than {MAX_MOTION_REQUEST_LINE} bytes")
+            if session and n == 1 and m["type"] != "hello":
+                found.append("first message must be hello")
+            if caps is not None:
+                found += [f"{m['type']} needs {need!r} in this side's hello.capabilities"
+                          for need in dict.fromkeys(schema.needs(MESSAGES[direction][m["type"]], m)) if need not in caps]
+            if m["type"] == "hello":
+                caps = m["capabilities"]
+        errors += [f"line {n}: {e}" for e in found]
     return errors
-
-
-def reject_constant(name):
-    """NaN and Infinity are not JSON numbers."""
-    raise ValueError(f"non-finite number {name}")
 
 
 def direction_of(path):
@@ -195,33 +192,23 @@ def main():
             bad += bool(errors)
             print(f"{'FAIL' if errors else 'ok  '} {f}" + "".join(f"\n     {e}" for e in errors))
         return 1 if bad else 0
-    examples = HERE / "examples"
-    failures = passed = 0
+    results = []
     for direction, table in MESSAGES.items():
         for t, definition in table.items():
-            found = [e for example in definition.get("examples", []) for e in check_message(example, direction)]
-            if not definition.get("examples") or found or definition["properties"]["type"].get("const") != t:
-                failures += 1
-                print(f"FAIL messages/{direction}/{t}.json: needs its type as const and examples that fit"
-                      + "".join(f"\n     {e}" for e in found))
-            else:
-                passed += 1
-    for f in sorted(examples.glob("*.ndjson")):
-        errors = check_lines(f.read_bytes(), direction_of(f), session=True)
-        if errors:
-            failures += 1
-            print(f"FAIL valid example rejected: {f.name}" + "".join(f"\n     {e}" for e in errors))
-        else:
-            passed += 1
-    for f in sorted((examples / "invalid").glob("*.ndjson")):
-        errors = check_lines(f.read_bytes(), direction_of(f), session=False)
-        if errors:
-            passed += 1
-            print(f"ok   {f.name}: {errors[0]}")
-        else:
-            failures += 1
-            print(f"FAIL invalid example accepted: {f.name}")
-    print(f"C3 examples: {passed} passed, {failures} failed")
+            examples = definition.get("examples", [])
+            found = [e for example in examples for e in check_message(example, direction)]
+            if not examples or definition["properties"]["type"].get("const") != t:
+                found.append("needs its type as const and examples")
+            results.append((f"messages/{direction}/{t}.json", found))
+    for f in sorted((HERE / "examples").glob("*.ndjson")):
+        results.append((f.name, check_lines(f.read_bytes(), direction_of(f), session=True)))
+    for f in sorted((HERE / "examples" / "invalid").glob("*.ndjson")):
+        accepted = not check_lines(f.read_bytes(), direction_of(f), session=False)
+        results.append((f"invalid/{f.name}", ["accepted"] if accepted else []))
+    failures = [(name, found) for name, found in results if found]
+    for name, found in failures:
+        print(f"FAIL {name}" + "".join(f"\n     {e}" for e in found))
+    print(f"C3 examples: {len(results) - len(failures)} passed, {len(failures)} failed")
     return 1 if failures else 0
 
 

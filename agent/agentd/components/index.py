@@ -9,7 +9,7 @@ import urllib.request
 SCHEMA = "endfield-component-index/v1"
 TIMEOUT_S = 30
 MAX_INDEX_BYTES = 4 * 1024 * 1024
-ID = re.compile(r"[a-z][a-z0-9._-]{0,63}")  # protocol/C11-components/validate.py
+ID = re.compile(r"[a-z][a-z0-9._-]{0,63}")
 INTERFACE = re.compile(r"[A-Z][A-Za-z0-9.-]{0,63}")
 VERSION = re.compile(r"[0-9]+(?:\.[0-9]+)*")
 SHA256 = re.compile(r"[0-9a-f]{64}")
