@@ -113,6 +113,17 @@ class FullCoverTest(WindowSceneCase):
                                  ("full_cover_front", [], 640))
 
 
+class SeatedCoverTest(WindowSceneCase):
+    def test_a_window_over_her_floor_seat_stays_sent_while_she_stands_up(self):
+        front = {**scene([COVER]), "front": {"window_id": 640, "generation": 1, "fraction": 1.0}}
+        sent = lambda at_s: (self.post(at_s, front)["covered"] or {}).get("window_id")  # noqa: E731
+        self.assertEqual([sent(t) for t in (0.0, 0.4)], [None, 640])
+        self.answer("started", at=0.5, kind="give_way_stand")
+        self.assertEqual([sent(t) for t in (3.6, 5.4)], [640, 640])
+        self.answer("ended", at=5.5, kind="give_way_stand")
+        self.assertEqual([sent(t) for t in (8.4, 8.6)], [640, None], "no walk came within 3 s of standing")
+
+
 class SeqTest(WindowSceneCase):
     def test_an_older_seq_is_stale_until_the_companion_restarts(self):
         post = self.sp.window_scene.post

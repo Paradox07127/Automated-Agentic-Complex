@@ -1,4 +1,5 @@
 """Boxes are {x, y, w, h} in C3 global points."""
+import math
 import random
 import threading
 import time
@@ -22,6 +23,7 @@ FAR_WALK = 2.0  # her widths' walk to the nearest spot clear of a full cover pas
 GAP = 16  # points; the renderer's give-way kGap
 # share of her behind a window past which she turns back; walking out stays under the shortest walk, 1.37 m
 DEEP = 0.6  # 0.6 x 0.4 m wide + kGap 0.05 m + kLeeway 0.3 m
+FAR_WINDOW = 300  # points between her middle and a new front window's from which she glances at it
 PARTIAL_ENTER, PARTIAL_LEAVE, PARTIAL_DWELL = 0.15, 0.05, 0.3  # the front app's window over her: share, share, seconds
 
 
@@ -95,6 +97,13 @@ def _covered(window):
     return {"window_id": window["window_id"], "generation": window["generation"], "frame": dict(window["frame"])}
 
 
+def _far(scene, window_id):
+    """A window the scene does not list is out of her reach."""
+    frame = next((w["frame"] for w in scene["windows"] if w["window_id"] == window_id), None)
+    middle = lambda b: (b["x"] + b["w"] / 2, b["y"] + b["h"] / 2)  # noqa: E731
+    return frame is None or math.dist(middle(frame), middle(scene["body"])) > FAR_WINDOW
+
+
 class WindowScene:
     def __init__(self, spatial, clock=time.monotonic, rng=None):
         self.spatial, self.clock, self.rng = spatial, clock, rng or random.Random()
@@ -109,6 +118,7 @@ class WindowScene:
         self._sent = None
         self._sent_at = None  # clock time since which _sent waits for the renderer's answer
         self._answer = None
+        self._front = None  # the last front window, kept while there is none
         self.last = None
         self.reset()
 
@@ -159,13 +169,15 @@ class WindowScene:
             return self._sent is not None
 
     def body_action(self, kind, phase, window_id, reason):
-        if kind not in ("give_way", "peek"):
+        if kind not in ("give_way", "give_way_stand", "peek"):
             return
         with self._lock:
             if window_id is None or window_id != self._sent:
                 return
             if phase == "refused" and reason in ("walking", "busy"):
                 phase = "waiting"
+            if kind == "give_way_stand":  # she walks once she stands
+                phase = "standing" if phase == "started" else "waiting"
             self._answer = {"phase": phase, "at": self.clock()}
 
     def post(self, seq, scene, session):
@@ -177,6 +189,11 @@ class WindowScene:
                 return None
             self._session, self._seq = session, seq
             previous, self.last = self.last, scene
+            front, focused = self._front, None
+            if scene is not None and scene["front"] is not None:
+                self._front = scene["front"]["window_id"]
+                if front not in (None, self._front) and _far(scene, self._front):
+                    focused = self._front
             self._stop_walk = False
             reply, climb, end_seat = self._decide(scene, ctx, now)
             stop_walk = self._stop_walk
@@ -199,6 +216,8 @@ class WindowScene:
             self.spatial.end_walk_for_cover()
         self.spatial.window_climb(climb)
         self.spatial.director.guide_scene(previous, scene)
+        if focused is not None:
+            self.spatial.user_focus(focused)
         return {"seq": seq, **reply}
 
     def _decide(self, scene, ctx, now):
@@ -370,7 +389,7 @@ class WindowScene:
                 self._no_climb[target["window_id"]] = self._state(target["window_id"])
                 reply["covered"] = _covered(target)
                 answer = self._answer if self._sent == target["window_id"] else None
-                if (answer is None or answer["phase"] == "waiting") and elapsed < FULL_LIMIT:
+                if (answer is None or answer["phase"] in ("standing", "waiting")) and elapsed < FULL_LIMIT:
                     reply["why"] = "full_cover_give_way"
                     recheck.append(min(FULL_RECHECK, FULL_LIMIT - elapsed))
                     return True
@@ -398,6 +417,8 @@ class WindowScene:
         if self._sent != window_id:
             return GIVE_WAY_WAIT
         answer = self._answer
+        if answer is not None and answer["phase"] == "standing":
+            return GIVE_WAY_WAIT
         if answer is not None and answer["phase"] not in ("started", "waiting"):
             return 0.0
         return GIVE_WAY_WAIT - (now - (self._sent_at if answer is None else answer["at"]))

@@ -780,6 +780,13 @@ class Spatial:
         with self._lock:
             self.director.typing(s, self.clock())
 
+    def user_focus(self, window_id):
+        if not self.avatar_visible():
+            return
+        s = self.observe()
+        with self._lock:
+            self.director.focus_change(s, self.clock(), window_id)
+
     def computer_use(self, app, window_id):
         """window_id: app's front window as the latest heartbeat saw it, None when app is not in front."""
         if window_id is None or not self.avatar_visible() or not plugins.on("screen_reading"):

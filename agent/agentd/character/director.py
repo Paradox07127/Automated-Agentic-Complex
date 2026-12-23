@@ -39,6 +39,7 @@ POSTURE = ("full_body", "contact")
 REST_EXITS = ("speech_start", "session_state", "user_typing", "user_drag")
 TYPING_GLANCE = 3.0  # seconds
 COMPUTER_USE_GLANCE = 3.0  # seconds
+FOCUS_GLANCE = 1.0  # seconds
 EDGE = {"kind": "edge", "side": "nearest"}
 STRIDES = (0.5, 3.3)  # strides of a short walk's step; the renderer cuts them to the room on its side
 RETURN_EVERY = 3  # every this many short walks, she walks back to where she began, on the stage to its front line
@@ -948,9 +949,8 @@ class Director:
         return _spec("sit", None, "user", "rest", 1, POSTURE, REST_EXITS, 0.1, 600.0,
                      variant="rest" if rest else None)
 
-    def _look(self, s, now, window_id, source, event, seconds):
-        return self._offer(_spec("observe", _window(window_id), source, event, 1, EYES,
-                                 ("focus_change", "target_gone"), 0.3, seconds), s, now)
+    def _look(self, s, now, window_id, source, event, seconds, exits=("focus_change", "target_gone")):
+        return self._offer(_spec("observe", _window(window_id), source, event, 1, EYES, exits, 0.3, seconds), s, now)
 
     def resting(self, s, now):
         return self._asleep and not _speech(s) and not s["typing"]
@@ -959,6 +959,11 @@ class Director:
         if s["window_id"] is None or self.level == "guide":
             return
         self._look(s, now, s["window_id"], "user", "typing", TYPING_GLANCE)
+
+    def focus_change(self, s, now, window_id):
+        if self.level != "guide":
+            # s may still name the window left: its own focus_change would end the look at once
+            self._look(s, now, window_id, "user", "focus_change", FOCUS_GLANCE, ("target_gone",))
 
     def computer_use(self, s, now, app, window_id):
         if self._computer_use.get(app.casefold()) == window_id or self.level == "guide":

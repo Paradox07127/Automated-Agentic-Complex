@@ -41,11 +41,11 @@ class DirectedCase(SpatialCase):
             self.spatial.motion_step()
             self.flush()
 
-    def scene(self, scene):
+    def scene(self, scene, seq=1):
         """The shell's window scene, her body its visual too."""
-        self.spatial.window_scene.post(1, {"visual": dict(scene["body"]), "her": "free",
-                                           "attached_visible": None, "window_drag": False, "front": None,
-                                           "pointed": [], **scene}, "shell")
+        self.spatial.window_scene.post(seq, {"visual": dict(scene["body"]), "her": "free",
+                                             "attached_visible": None, "window_drag": False, "front": None,
+                                             "pointed": [], **scene}, "shell")
 
     def seat(self):
         """Her routine sits her down on the floor with rising_pack's chooser, and her seat's enter plays."""
@@ -102,6 +102,27 @@ class ComputerUseGlanceTest(DirectedCase):
                 self.spatial.computer_use("com.apple.Notes", window_id)
                 self.flush()
                 self.assertEqual([m["type"] for m in self.sent], ["observe"] if case == "shown" else [])
+
+
+class FocusGlanceTest(DirectedCase):
+    def test_a_new_front_window_far_from_her_gets_one_look_and_a_near_one_none(self):
+        body = {"x": 380, "y": 600, "w": 60, "h": 160}
+        near = {"window_id": 101, "generation": 1, "display_id": 1, "order": 0, "edges": [],
+                "frame": {"x": 300, "y": 500, "w": 300, "h": 400}}
+        wide = {**near, "window_id": 202, "frame": {"x": 400, "y": 0, "w": 1200, "h": 900}}
+        for case, windows, front, looks in (("near", [near], 101, []), ("wide", [near, wide], 202, [202]),
+                                            ("out of reach", [near], 303, [303])):
+            with self.subTest(case=case):
+                self.setUp()
+                for seq, window_id in enumerate((100, front, front), 1):
+                    self.scene({"display_id": 1, "y_down": True, "body": body, "windows": windows,
+                                "front": {"window_id": window_id, "generation": 1, "fraction": 0.0}}, seq)
+                    self.flush()
+                self.assertEqual([m["target"]["window_id"] for m in self.sent if m["type"] == "observe"], looks)
+                self.step(0.2, window_id=front)
+                self.assertEqual(self.cancels(), [], "the attention beat that names it next does not end the look")
+                if looks:
+                    self.assertValid()
 
 
 def rising_pack(root):
