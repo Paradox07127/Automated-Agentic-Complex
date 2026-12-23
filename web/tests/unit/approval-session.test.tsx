@@ -60,6 +60,10 @@ const said = (approval: Approval) => {
   return text;
 };
 
+it('a dangerous call says which rule it hit', () => {
+  expect(said(pick(APPROVALS, A1))).toContain('会递归删除文件夹');
+});
+
 it('a session grant says what later calls it lets through', () => {
   const all = said({ ...pick(APPROVALS, A2), session_scope: { kind: 'all_edits', detail: 'Bash(npm test)' } });
   expect(all).toContain('工作区内的所有编辑及 mkdir/touch/rm/rmdir/mv/cp/sed');

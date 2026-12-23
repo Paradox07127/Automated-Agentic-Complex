@@ -38,12 +38,12 @@ it('a consent change drops what the pages cached under the old consent and reads
   const observer = new QueryObserver(client, { queryKey: ['today', null, 'l1', '2026-10-31'], queryFn: async () => rows });
   const off = observer.subscribe(() => {});
   await waitFor(() => expect(observer.getCurrentResult().data).toEqual(['写了 HostLink 重连']));
-  const cached = [['memory', 'run', 'r1'], ['brief', 'day', '2026-10-31'], ['pipeline', 'episodes', '2026-10-31']];
+  const cached = [['memory', 'run', 'r1'], ['brief', 'day', '2026-10-31'], ['pipeline', 'episodes', '2026-10-31'], ['observe', 'evidence', 'e1']];
   for (const key of cached) client.setQueryData(key, '引用');
   push({ ids: ['beh.sit'] });
   for (const key of cached) expect(client.getQueryData(key)).toBe('引用');
   rows = [];
-  push({ ids: ['agent_sessions'] });
+  push({ ids: ['wintext'] });
   expect(observer.getCurrentResult().data).toBeUndefined();
   for (const key of cached) expect(client.getQueryData(key), key.join()).toBeUndefined();
   await waitFor(() => expect(observer.getCurrentResult().data).toEqual([]));

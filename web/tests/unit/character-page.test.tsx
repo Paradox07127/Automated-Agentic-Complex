@@ -82,6 +82,19 @@ it('works without a character: one import key, and the roster read again after a
   await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(reads));
 });
 
+it('a slow first read of her state does not undo a newer one: hidden stays hidden', async () => {
+  const shown = await bridge.avatar.state();
+  let late = () => {};
+  vi.spyOn(bridge.avatar, 'state').mockReturnValue(new Promise((r) => { late = () => r({ ...shown, visible: true }); }));
+  let push: (s: typeof shown) => void = () => {};
+  vi.spyOn(bridge.avatar, 'onState').mockImplementation((cb) => ((push = cb), () => {}));
+  await mount('&pane=motion');
+  await act(async () => push({ ...shown, visible: false }));
+  await screen.findByRole('button', { name: /显示角色并预览/ });
+  await act(async () => late());
+  expect(screen.queryByRole('button', { name: /显示角色并预览/ })).not.toBeNull();
+});
+
 it('asks before 动作编排 drops unsaved motion switches', async () => {
   const router = await mount('&pane=motion');
   await turnNodOff();

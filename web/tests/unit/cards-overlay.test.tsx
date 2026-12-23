@@ -84,6 +84,19 @@ describe('CardsRoot', () => {
     expect(screen.getByRole('button', { name: '继续' })).toBeTruthy();
   });
 
+  it.each(['read', 'step'])('a %s answered after a newer read does not bring the old table back', async (kind) => {
+    const { answer, feed, request } = await mount(game());
+    let late = () => {};
+    request.mockImplementationOnce(() => new Promise((r) => { late = () => r({ status: 200, body: { game: game() } } as never); }));
+    await (kind === 'read' ? feed() : press('停牌'));
+    answer.table = game({ to_move: 'character', legal_actions: ['advance'], choice_left_s: null });
+    await feed();
+    late();
+    await settle();
+    expect(screen.getByRole('button', { name: '继续' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '抽牌' })).toBeNull();
+  });
+
   it('offers 重试 in place of the game keys while a read has failed', async () => {
     const { feed, request } = await mount(game());
     request.mockImplementationOnce(async () => ({ status: 500, body: {}, error: { code: 'internal_error' } }) as never);

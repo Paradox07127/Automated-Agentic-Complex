@@ -121,6 +121,20 @@ describe('her wheel', () => {
     await waitFor(() => expect(notice).toHaveBeenCalledWith('免打扰未能结束 │ 请重试'));
   });
 
+  it('a 免打扰 request on its way takes no second one, and its answer does not close a wheel opened since', async () => {
+    const { request, notice, close, press, open, wheel } = await wheelOn();
+    let answer = () => {};
+    request.mockImplementation(() => new Promise((r) => { answer = () => r({ status: 200, body: { quiet_until: null } } as never); }));
+    await press('2', '1');
+    await open();
+    await press('2', '2');
+    expect(writes(request)).toHaveLength(1);
+    await flush(async () => answer());
+    await waitFor(() => expect(notice).toHaveBeenCalled());
+    expect(close).not.toHaveBeenCalled();
+    expect(wheel()).toBeTruthy();
+  });
+
   it('暂停观察 pauses observation and says when it ends', async () => {
     const { action, notice, press } = await wheelOn({ plugins: ['screen_awareness'] });
     await press('2', '6');

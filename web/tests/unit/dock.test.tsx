@@ -26,7 +26,8 @@ async function mount(state: Partial<DesktopState> = {}, presence: unknown = {}) 
   const bridge = createFakeBridge({ surface: 'stack', still: true });
   window.agenticComplex = bridge;
   window.location.hash = '#/dock?still=1';
-  vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => (queueMicrotask(() => cb({ ...STATE, ...state })), () => {}));
+  let push: (s: DesktopState) => void = () => {};
+  vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => ((push = cb), queueMicrotask(() => cb({ ...STATE, ...state })), () => {}));
   vi.spyOn(bridge.desktop, 'onPresence').mockImplementation((cb) => (queueMicrotask(() => cb(presence)), () => {}));
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ x: 0, y: 0, width: 200, height: 40 }));
   const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
@@ -35,7 +36,8 @@ async function mount(state: Partial<DesktopState> = {}, presence: unknown = {}) 
   const notice = vi.spyOn(bridge.desktop, 'notice');
   render(<DockRoot />);
   await flush(async () => {});
-  return { action, openMain, notice, at: (ms: number) => now.mockReturnValue(1000 + ms) };
+  return { action, openMain, notice, at: (ms: number) => now.mockReturnValue(1000 + ms),
+    talking: (on: boolean) => flush(async () => push({ ...STATE, dock: { ...STATE.dock!, talking: on } })) };
 }
 
 const row = (name: string | RegExp) => screen.getByRole('button', { name });
@@ -92,6 +94,15 @@ describe('her hover buttons', () => {
     expect(action).not.toHaveBeenCalled();
     if (setting) expect(openMain.mock.calls[0]![0]).toMatch(setting);
     else expect(openMain).not.toHaveBeenCalled();
+  });
+
+  it('a recording the system ended does not stay on screen as running', async () => {
+    const { talking } = await mount();
+    await fire('click', row(TALK));
+    await talking(true);
+    expect(live()).toBeTruthy();
+    await talking(false);
+    expect(row(TALK)).toBeTruthy();
   });
 
   it('a recording the shell refused does not stay on screen as running, and she says why', async () => {

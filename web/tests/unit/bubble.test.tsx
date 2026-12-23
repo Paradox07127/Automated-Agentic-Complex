@@ -69,13 +69,17 @@ describe('an approval', () => {
     within(asking()!).getByRole('button', { name: '拒绝' });
   });
 
-  it('a dangerous one takes two clicks that are no double click', async () => {
+  it('a dangerous one takes two clicks that are no double click, and no key', async () => {
     const h = mount();
     await h.push.cards(approval(true));
     await click(/批准$/);
     await click(/批准/);
     expect(h.posted(DECISION)).toEqual([]);
     await act(() => new Promise((r) => setTimeout(r, DOUBLE_CLICK_MS)));
+    // As the browser does: Enter or Space on a button clicks it unless the key was taken.
+    const approve = within(asking()!).getByRole('button', { name: /批准/ });
+    for (const key of ['Enter', ' ']) if (fireEvent.keyDown(approve, { key }) && fireEvent.keyUp(approve, { key })) await click(/批准/);
+    expect(h.posted(DECISION)).toEqual([]);
     await click(/批准/);
     expect(h.posted(DECISION)).toHaveLength(1);
   });
