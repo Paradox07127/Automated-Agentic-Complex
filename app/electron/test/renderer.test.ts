@@ -7,14 +7,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock, test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
-import { Backoff, type ChildState, crashState, restartDelay, stateText } from '../src/common/agentd.ts';
+import { Backoff, type ChildState, crashState, restartDelay, stateText, rendererExit } from '../src/common/agentd.ts';
 import { handle } from '../src/common/bridge.ts';
 import { type Failure, WATCHDOG } from '../src/common/c3.ts';
-import { rendererExit } from '../src/common/components.ts';
 import type { Config } from '../src/common/config.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
-import { AgentdSupervisor } from '../src/main/agentd/supervisor.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { avatarOps } from '../src/main/ops/avatar.ts';
 import type { OpsContext } from '../src/main/ops/index.ts';
@@ -254,7 +252,6 @@ test('any renderer or agentd exit nobody asked for waits to restart or fails nam
   const s = setup('process.exit(0);');
   try {
     const starts: [string, Partial<Config>, RendererLink | null][] = [
-      ['no renderer component', { missingComponents: { renderer: 'componentMissing' } }, null],
       ['link held by another', {}, fakeLink(s.dir, { listening: false, startFailure: { code: 'pipe_in_use', detail: 'EADDRINUSE' } }).link],
       ['link not listening', {}, fakeLink(s.dir, { listening: false }).link],
       ['no executable', { avatarExecutable: null }, null],
@@ -267,14 +264,6 @@ test('any renderer or agentd exit nobody asked for waits to restart or fails nam
       holds(r.state, `renderer start, ${at}`);
       const failed = r.state as Extract<ChildState, { kind: 'failed' }>;
       assert.deepEqual([seen, told], [[failed], [failed.reason]], `renderer start, ${at}`);
-    }
-    for (const [at, over] of [['no agentd component', { missingComponents: { agentd: 'requirementUnmet' } }],
-      ['no runtime.python', { missingComponents: { 'runtime.python': 'componentMissing' } }]] as [string, Partial<Config>][]) {
-      const seen: ChildState[] = [];
-      const agentd = new AgentdSupervisor({ config: { ...s.config, ...over }, launcherScript: s.prefix[0]!, character: '', onStatus: (x) => seen.push(x) });
-      agentd.start();
-      holds(agentd.state, `agentd start, ${at}`);
-      assert.deepEqual(seen, [agentd.state], `agentd start, ${at}`);
     }
     assert.equal(s.count(), 0);
   } finally {
@@ -374,7 +363,7 @@ test('on Windows the link dials the renderer\'s pipe until it is there and after
   });
   const beat = setInterval(() => send({ type: 'heartbeat', seq: 1, click_through: true, render: 'active', frames: 1 }), 100);
   const limits = WATCHDOG as { -readonly [K in keyof typeof WATCHDOG]: number }, saved = { ...WATCHDOG };
-  Object.assign(limits, { receiving: .6, clickThrough: .6, startupGrace: 0 });
+  Object.assign(limits, { silence: .6, startupGrace: 0 });
   try {
     await link.start();
     link.rendererStarted();

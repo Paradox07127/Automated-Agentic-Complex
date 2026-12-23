@@ -14,13 +14,16 @@ test('免打扰 agentd tells of stops the intake at once, and an older /state an
     paused: () => { paused += 1; },
     changed: () => {},
   });
-  const event = (observation: object) => o.receive({ event: 'observation', id: '1', data: JSON.stringify({ off: false, ...observation }) });
+  const event = (observation: object) => o.receive({ event: 'observation_state', id: '1', data: JSON.stringify({ off: false, ...observation }) });
   const read = o.load();
   event({ quiet: true, quiet_until: LATER });
   answer({ status: 200, body: { observation: { quiet: false, quiet_until: null, off: false } } });
   await read;
   assert.deepEqual([o.state, paused], [{ quiet: true, quietUntil: Date.parse(LATER) }, 1]);
   event({ quiet: true, quiet_until: null });
+  assert.deepEqual([o.state, paused], [{ quiet: true, quietUntil: null }, 2]);
+  // A screen read and its analysis say nothing of 免打扰.
+  for (const data of [{ id: 'o1', state: 'captured' }, { analysis_id: 'a1', state: 'current' }]) o.receive({ event: 'observation', id: '2', data: JSON.stringify(data) });
   assert.deepEqual([o.state, paused], [{ quiet: true, quietUntil: null }, 2]);
   event({ quiet: false, quiet_until: null });
   assert.deepEqual([o.state, paused], [{ quiet: false, quietUntil: null }, 2]);

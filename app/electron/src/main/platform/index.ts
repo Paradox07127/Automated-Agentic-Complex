@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { chmodSync, readlinkSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir, hostname } from 'node:os';
-import { dirname, join, posix, win32 } from 'node:path';
+import { join, posix, win32 } from 'node:path';
 import type {
   App, BaseWindow, BrowserWindow, BrowserWindowConstructorOptions, NativeImage, Rectangle, SystemPreferences, Tray, WebContents,
 } from 'electron';
@@ -150,11 +150,6 @@ export function forgetLoginItem(app: Pick<App, 'setAppUserModelId' | 'setLoginIt
   platform: ShellPlatform = shellPlatform()): void {
   setNotificationId(app, platform);
   app.setLoginItemSettings({ path: launcher, openAtLogin: false });
-}
-
-/** The packaged app around `resources`: the .app bundle on macOS (`Contents/Resources`), the portable directory on Windows. */
-export function packagedAppDir(resources: string, platform: ShellPlatform = shellPlatform()): string {
-  return platform === 'windows' ? dirname(resources) : dirname(dirname(resources));
 }
 
 /** Where a packaged app (`contents`) keeps its build number and how to read it: CFBundleVersion of `Info.plist` (XML, as

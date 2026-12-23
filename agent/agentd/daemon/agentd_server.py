@@ -188,7 +188,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.broker = broker or ApprovalBroker()
         self.feed = Feed()
         self.inbox = Inbox(self.feed.publish)
-        self.stack_view = StackView(self.feed.publish, ServerSources(self), lambda: stack_notify(self), self.inbox)
+        self.stack_view = StackView(self.feed, ServerSources(self), lambda: stack_notify(self), self.inbox)
         self.guide = Guide(self.feed.publish)
         self.presence_feed = PresenceFeed(self)
         self._announce_slots = {}

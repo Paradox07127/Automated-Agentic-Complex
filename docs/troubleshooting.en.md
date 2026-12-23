@@ -30,7 +30,7 @@ In `<app data directory>/logs/`:
 
 The page log directory holds `ui.log`, the web panel's log. The backend state directory holds `agentd.sqlite` (conversations, memory, trace events); the local voice engine writes `gsv_cpp/logs/server.out` and `gsv_cpp/logs/sidecar.out` there, and Breeze `breeze_cpp/logs/server.out`. A log over 20 MiB is renamed `<name>.1` (replacing the previous one) and a new file starts.
 
-With **Settings › 关于 › 开发者模式** (developer mode) on, the 日志 tab of the 诊断 page shows these files.
+With **Settings › About › Developer Mode** on, the log tab of the Diagnostics page shows these files.
 
 ## The error record
 
@@ -65,14 +65,14 @@ Each row is one event of a turn: `kind` such as `input.received`, `tool.started`
 
 ## Copying diagnostics
 
-**Settings › 关于 › 复制诊断信息** (copy diagnostics) puts plain text on the clipboard: version and build, platform, the state of each child process (agentd, the Operator view, external services), the count and latest time of each code in `error.jsonl`, and the number of error lines in `companion.log` and `agentd.log`, and the file names of the crash dumps, if any. It holds no conversation text or memory. Attach it to an issue together with excerpts of the relevant logs. The 日志目录 row beside it opens `<app data directory>/logs`; that row shows only in developer mode, so turn on 开发者模式 in the same group first.
+**Settings › About › Copy Diagnostic Info** puts plain text on the clipboard: version and build, platform, the state of each child process (agentd, the Operator view, external services), the count and latest time of each code in `error.jsonl` and `agentd-error.jsonl`, and the file names of the crash dumps, if any. It holds no conversation text or memory. Attach it to an issue together with excerpts of the relevant logs. The 日志目录 row beside it opens `<app data directory>/logs`; that row shows only in developer mode, so turn on 开发者模式 in the same group first.
 
 ## Troubleshooting by component
 
 ### Character packages and the picture
 
 - No character, text only: a build from source has no Operator view; that is expected (see [Contributing](../CONTRIBUTING.md)). In a release, read the last `error: <code>: <detail>` line of `avatar.log`, then `host_exit` in `error.jsonl`.
-- Codes such as `pack_*`, `invalid_*` and `missing_*` mean the package itself is incomplete or malformed: import it again in the import pane of the 角色 page; if it still fails, use a complete package.
+- Codes such as `pack_*`, `invalid_*` and `missing_*` mean the package itself is incomplete or malformed: import it again in the import pane of the Operator page; if it still fails, use a complete package.
 - `gpu_unavailable`: update the graphics driver; on Windows the Operator view needs a driver with Vulkan.
 - When the live preview fails (`preview_*`), retry first; for `preview_adapter_mismatch`, assign the app one GPU in the system's graphics settings.
 - A failed character switch (`switch_failed`) has the `message` `<from> -> <to> <code>`; look that code up below.
@@ -80,17 +80,17 @@ Each row is one event of a turn: `kind` such as `input.received`, `tool.started`
 ### Conversation and models
 
 - A failed turn leaves a `<source> turn failed: …` line in `agentd-error.jsonl` with a code: the class of the model service's error (`quota_exhausted` balance or quota used up, `rate_limited`, `provider_overloaded`, `provider_error` internal error, `auth_expired`, `access_denied`, `context_too_long`, `model_unavailable`, `request_rejected`, `refusal`), or `timeout`, `network`, `cli_exit_<n>`, `unknown` and others. Services put the same class under different HTTP statuses (an empty balance is 402 at DeepSeek and 429 at OpenAI, Kimi and Zhipu), so the error text decides the class and the status only when the text is not recognized.
-- Open **Settings › AI Engine** and press 重新检测 (re-check) to see which step it stops at; an expired login or a missing model is fixed there. With the Pi AI Engine, its 模型 section has 测试连接 (test connection).
-- `network`: check the network and **Settings › General › Network**. `rate_limited`, `provider_overloaded`, `provider_error`: wait and try again; `quota_exhausted`: top up or check the model account's quota with the service; the app's own daily caps are in **Settings › AI Engine › 用量上限**.
-- The backend does not answer (the interface says 后台服务没有恢复): read the last lines of `agentd.log` and `agentd_exit` in `error.jsonl`. The 诊断 (Diagnostics) page has 重启后台服务 (restart backend) under 重启.
+- Open **Settings › AI Engine** and press Check Again to see which step it stops at; an expired login or a missing model is fixed there. With the Pi AI Engine, its Model section has Test Connection.
+- `network`: check the network and **Settings › General › Network**. `rate_limited`, `provider_overloaded`, `provider_error`: wait and try again; `quota_exhausted`: top up or check the model account's quota with the service; the app's own daily caps are in **Settings › AI Engine › Usage Limit**.
+- The backend does not answer (the interface says “Background service didn’t come back”): read the last lines of `agentd.log` and `agentd_exit` in `error.jsonl`. The Diagnostics page has Restart Background Service.
 - To see what the character was given and which tools it called in a turn, read `trace_events` as above.
 
 ### Voice
 
-- `speech_failed`: a line got no audio. Read the voice state in **Features › Voice**; with an external voice service, press 测试连接 there to see whether it answers.
+- `speech_failed`: a line got no audio. Read the voice state in **Features › Voice**; with an external voice service, press Test Connection there to see whether it answers.
 - `tts_token_missing`: the voice service has an address but no token; enter it in the same place.
 - The local voice engines write to `breeze_cpp/logs/server.out` (Breeze; emptied at the next start once over 1 MiB) and `gsv_cpp/logs/` (the built-in GPT-SoVITS) in the backend state directory; the local command of an external voice service goes to `services.log`. Deploying one is in [Deploying the voice service](guides/tts-deploy.en.md).
-- With Breeze, the voice state's reason codes (`connections.tts.reason` in `/diag/state`, shown in the UI as "不支持: …" or "启动失败: …") and what to do:
+- With Breeze, the voice state's reason codes (`connections.tts.reason` in `/diag/state`, shown in the UI as "Not supported: …" or "Failed to start: …") and what to do:
   - `not_configured:breeze_cpp` (Breeze voice engine isn't set up properly): the app has no `voice.breeze` component.
   - `breeze_model_absent` (No Breeze voice model yet): download or import one in Features › Voice. A model is never downloaded by itself.
   - Model download failed: the reason is shown in **Features › Voice** and is not a voice reason code. `download` means the file did not arrive whole, and pressing download again resumes from what is on disk; `disk_space` means too little free disk space; `error:<exception type>` is any other error, the exception's type name after the colon.
@@ -101,7 +101,7 @@ Each row is one event of a turn: `kind` such as `input.received`, `tool.started`
 
 ### System permissions
 
-- `permission_denied`: the system has not granted a permission; the `message` names it. **Settings › Privacy & Data › 系统权限** shows each one; grant it in the system settings as the row says.
+- `permission_denied`: the system has not granted a permission; the `message` names it. **Settings › Privacy & Data › System Permissions** shows each one; grant it in the system settings as the row says.
 - `helper_exit`, `helper_protocol_mismatch`: read `helper.log`; the latter means the helper and the app are different versions, so reinstall the app.
 - When screen awareness reads no window, look for `blacklist_unreadable` in `agentd-error.jsonl`: while the exclusion list cannot be read every window is hidden. Save the list again under **Features › Screen Awareness** (Excluded Apps and Sites).
 
@@ -114,129 +114,130 @@ Each row is one event of a turn: `kind` such as `input.received`, `tool.started`
 
 ## Error codes
 
-The Fix column lists the action ids the interface offers for the code (their labels are in `actions` of `protocol/errors/errors.json`). Reasons and next steps are the Chinese text the app shows. `cli_exit_<n>` stands for every code that starts with `cli_exit_`. The table is written by `python3 -I protocol/tools/gen_errors.py --write` from `protocol/errors/errors.json`; do not edit it by hand.
+The Fix column lists the actions the interface offers for the code. `cli_exit_<n>` stands for every code that starts with `cli_exit_`. The table is written by `python3 -I protocol/tools/gen_errors.py --write` from `protocol/errors/errors.json` and `protocol/i18n/en/`; do not edit it by hand.
 
 <!-- BEGIN:error-codes -->
 | Code | Component | Reason | Next step | Fix |
 |---|---|---|---|---|
-| `switching` | renderer | 另一次角色切换还没有完成 | 等当前切换结束后再试 | — |
-| `load_failed` | renderer | 角色画面没能载入这个角色 | 查看日志里的详情；反复出现时重新导入这个角色包 | `reveal_logs`, `open_import` |
-| `pack_rejected` | renderer | 角色包没有通过角色画面的检查 | 重新导入这个角色包 | `open_import` |
-| `pack_frame_missing` | renderer | 角色包缺少渲染数据文件 | 重新导入这个角色包 | `open_import` |
-| `pack_clip_missing` | renderer | 角色包缺少它要用的动作文件 | 重新导入这个角色包 | `open_import` |
-| `expression_mapping_unadaptable` | renderer | 角色包的表情设置与当前版本的 app 不兼容 | 更新 app，或重新导入这个角色包 | `open_import` |
-| `gpu_unavailable` | renderer | 这台电脑的显卡现在无法运行角色画面 | 更新系统和显卡驱动后重新打开 app；仍不行时复制诊断信息 | `copy_diagnostics` |
-| `host_exit` | renderer | 角色画面意外退出 | 查看日志；app 会自动重启它 | `reveal_logs` |
-| `startup_timeout` | renderer | 角色画面没有在限定时间内完成启动 | 重新打开 app；仍失败时查看日志 | `reveal_logs` |
-| `unknown_character` | library | 角色库里没有这个角色 | 重新导入这个角色包 | `open_import` |
-| `catalog_character_identity_mismatch` | library | 角色库条目指向的是另一个角色的包 | 重新导入这个角色包 | `open_import` |
-| `missing_or_escaping_file` | library | 角色包缺少文件，或有文件指向包外 | 重新导入这个角色包 | `open_import` |
-| `invalid_persona_or_lore` | library | 角色包里的人设或设定资料已损坏 | 重新导入这个角色包 | `open_import` |
-| `missing_character_definition` | library | 角色包缺少角色定义文件 | 换一个完整的角色包再导入 | `open_import` |
-| `invalid_json` | library | 角色包里有文件内容损坏，无法读取 | 重新导入这个角色包 | `open_import` |
-| `invalid_character_id` | library | 角色包里的角色标识写法不对，或已被另一个角色占用 | 换一个正确的角色包再导入 | `open_import` |
-| `invalid_character_version` | library | 角色包的版本号无效 | 换一个正确的角色包再导入 | `open_import` |
-| `missing_display_name` | library | 角色包缺少角色名 | 换一个正确的角色包再导入 | `open_import` |
-| `character_definition_too_large` | library | 角色包的角色定义文件过大 | 换一个正确的角色包再导入 | `open_import` |
-| `invalid_package` | library | 角色包内容损坏或格式不对 | 重新导入这个角色包 | `open_import` |
-| `catalog_sync_unconfirmed` | library | 角色库变更已可见，但可能没有存到磁盘 | 再操作一次 | — |
-| `upgrade_base_changed` | library | 升级时这个角色同时在别处被改动了，这次升级没有生效 | 再升级一次 | — |
-| `runtime_symlink` | library | 角色包里有链接或快捷方式 | 换一个不含链接的角色包再导入 | `open_import` |
-| `unsupported_package_file` | import | 所选文件不是角色包 | 选择角色包文件后重试 | `open_import` |
-| `duplicate_character_in_selection` | import | 所选位置里有多个同一角色的包，只导入了其中一个 | 只选一个版本的包再导入 | `open_import` |
-| `character_installed_requires_replace` | import | 已装有同一角色 | 打开「覆盖已安装版本」后再导入 | `open_import` |
-| `same_version_different_content` | import | 与已装角色版本相同、内容不同 | 确认要替换时打开「覆盖已安装版本」后再导入 | `open_import` |
-| `alias_collision` | import | 角色别名与已装角色冲突 | 先删除冲突的角色，或换一个角色包 | `open_import` |
-| `unsupported_model` | import | 这个模型文件不能导入 | 看具体原因，修好或换一个模型文件后再导入 | `open_import` |
-| `unsupported_base` | import | 这个角色不能给模型提供动作和光照 | 在「动作和光照取自」里换一个角色 | `open_import` |
-| `missing_base` | import | 给模型提供动作和光照的角色不在角色库里 | 先导入那个角色包，或换一个角色 | `open_import` |
-| `unsupported_archive` | import | 只支持 ZIP 压缩包，或这个 ZIP 已损坏 | 请先解压，再选整个文件夹；压缩包可能已损坏，请重新下载或重新打包 | `open_import` |
-| `unsupported_texture` | import | 模型的贴图用不了：有一张读不出来、放在模型文件之外，或者贴图加起来太大 | 把贴图转成 PNG 并嵌进模型文件；太大时先缩小或合并贴图，再导入 | `open_import` |
-| `plugin_not_archive` | import | 这个文件不是插件包，或已经损坏 | 选择 .acplugin 或 .zip 文件，或含 plugin.json 的文件夹 | — |
-| `plugin_unsupported_kind` | import | 只能导入 .acplugin、.zip 文件或文件夹 | 重新选择 | — |
-| `plugin_too_large` | import | 插件包超过 16 MB | 换一个更小的插件包，或联系插件作者 | — |
-| `plugin_too_many_files` | import | 插件包里的文件超过 64 个 | 联系插件作者精简后再导入 | — |
-| `plugin_has_link` | import | 插件包里有快捷方式或链接文件 | 去掉其中的链接后再导入 | — |
-| `plugin_manifest_missing` | import | 插件包里没有 plugin.json，或 plugin.json 读不出 | 确认文件夹里直接放着 plugin.json | — |
-| `plugin_invalid_id` | import | 插件的标识写法不对 | 联系插件作者修正 plugin.json 里的 id | — |
-| `plugin_invalid_manifest` | import | plugin.json 里有一项写法不对 | 联系插件作者修正 | — |
-| `preview_adapter_mismatch` | preview | 实时预览与本窗口不在同一块显卡上，画面无法共享 | 查看日志；在系统图形设置里给 app 指定同一块显卡后重试 | `reveal_logs` |
-| `preview_first_frame_timeout` | preview | 实时预览没有按时送来第一帧画面 | 点击重试 | — |
-| `preview_pack_load_failed` | preview | 实时预览没能载入这个角色包 | 重新导入这个角色包 | `open_import` |
-| `preview_request_invalid` | preview | 实时预览收到了它不能执行的请求 | 重试；仍失败时查看日志 | `reveal_logs` |
-| `preview_render_failed` | preview | 实时预览画这一帧时出错 | 点击重试；反复出现时查看日志 | `reveal_logs` |
-| `preview_disconnected` | preview | 实时预览服务断开了 | 点击重试 | — |
-| `preview_failed` | preview | 实时预览没有显示出来 | 重新打开实时预览；反复出现时重新导入这个角色包，仍失败时查看日志 | `open_import`, `reveal_logs` |
-| `superseded` | shell | 这次请求已被之后的请求取代 | 无需处理 | — |
-| `not_connected` | shell | 角色还没在桌面上运行 | 先让角色出现在桌面上，再试一次 | — |
-| `connection_lost` | shell | app 与角色画面的连接中断了 | 稍后重试；app 会自动重连 | — |
-| `switch_timeout` | shell | 角色画面没有在限定时间内完成角色切换 | 重试；仍失败时查看日志 | `reveal_logs` |
-| `same_character` | shell | 当前已是这个角色 | 无需处理 | — |
-| `wrong_character` | shell | 桌面上载入的是另一个角色 | 查看日志里所请求角色的失败原因 | `reveal_logs` |
-| `pipe_in_use` | shell | 角色连接通道被另一个进程占用 | 退出其他正在运行的 app 后重新打开 | — |
-| `link_start_failed` | shell | app 没能建立与角色画面的连接通道 | 重新打开 app；仍失败时查看日志 | `reveal_logs` |
-| `crash_loop` | shell | 这个进程短时间内反复崩溃，现在隔一会儿自动再试一次 | 稍等它自己恢复；一直不好时查看日志或重新打开 app | `reveal_logs`, `copy_diagnostics` |
-| `op_failed` | shell | 界面要求的一项操作没有完成 | 再试一次；反复出现时复制诊断信息 | `copy_diagnostics` |
-| `host_message_rejected` | shell | 角色画面送来的一项内容 app 认不出，已跳过 | 无需处理；反复出现时复制诊断信息 | `copy_diagnostics` |
-| `shell_exception` | shell | 应用内部出错了，刚才的操作可能没有完成 | 再试一次；反复出现时重新打开 app 并复制诊断信息 | `copy_diagnostics` |
-| `shell_process_gone` | shell | 应用的一个画面进程意外退出，已自动恢复 | 无需处理；反复出现时复制诊断信息 | `copy_diagnostics` |
-| `page_exception` | shell | 页面出错了，部分内容可能没有显示 | 切到别的页面再回来；反复出现时复制诊断信息 | `copy_diagnostics` |
-| `switch_failed` | shell | 角色没有切换成功 | 换回之前的角色，或重新导入这个角色包后再切换 | `reveal_logs` |
-| `import_failed` | shell | 角色包没有导入成功 | 检查文件是否完整后再导入一次；仍失败时打开详情复制诊断信息 | `open_import` |
-| `config_unreadable` | shell | 设置文件读不出来，这次修改没有保存 | 在「设置」里点「打开配置文件」，改好内容后再试 | — |
-| `write_failed` | shell | 没能写入设置文件，这次修改没有保存 | 关掉正在使用 config.json 的程序，再试一次 | — |
-| `disk_full` | shell | 磁盘空间不足，这次修改没有保存 | 腾出一些空间后再试 | — |
-| `no_state` | agentd | 后台服务尚未就绪 | 稍后重试 | — |
-| `no_library` | agentd | 后台服务没有角色库 | 导入一个角色包 | `open_import` |
-| `character_changed` | agentd | 角色状态已变更 | 刷新后重试 | — |
-| `unknown_switch` | agentd | 后台服务找不到这次切换的记录 | 重新发起切换 | — |
-| `commit_failed` | agentd | 后台服务没能完成角色切换 | 查看日志后重试 | `reveal_logs` |
-| `internal_error` | agentd | 后台服务处理这项请求时出错 | 查看日志 | `open_diag`, `copy_diagnostics` |
-| `agentd_exit` | agentd | 后台服务意外退出 | 查看日志；app 通常会自动重启它，一直起不来时复制诊断信息 | `reveal_logs`, `copy_diagnostics` |
-| `local_data_newer_version` | agentd | 本地数据来自更新版本的 app，当前版本无法读取 | 在「设置 › 隐私与数据」里「删除所有本地数据」，或装回更新版本的 app | `open_data_settings` |
-| `no_disk_space` | agentd | 磁盘满了，后台服务启动不了 | 腾出一些空间，再重启后台服务 | `open_diag` |
-| `task_already_accepted` | agentd | 这项任务已被接受，不能再继续 | 在对话里把要做的事再说一次 | `open_tasks` |
-| `delete_incomplete` | agentd | 模型文件没能全部删掉，可能有别的程序正打开着它 | 稍后再删一次；仍删不掉时重启 app 后再删 | — |
-| `http_4xx` | agentd | 后台服务没有接受这项请求 | 检查填写的内容后重试；反复出现时复制诊断信息 | `copy_diagnostics` |
-| `http_5xx` | agentd | 后台服务处理这项请求时出错 | 稍后重试；反复出现时重启后台服务 | `open_diag`, `copy_diagnostics` |
-| `speech_failed` | agentd | 这句回复没有合成出声音 | 重新测试语音服务；仍不行时到「功能」里检查「语音合成」 | `retest_voice`, `open_voice_settings` |
-| `tts_token_missing` | agentd | 语音服务填了地址，但还没有填令牌 | 在「功能」页填好语音服务的令牌 | `open_voice_settings` |
-| `blacklist_pattern_invalid` | agentd | 排除名单里有一条窗口标题规则写法不对，或用了应用读不了的写法；修好之前角色看不到任何带标题的窗口 | 在「功能 › 屏幕感知」里改正这条规则（去掉开头的 (?i) 这类标志），出错的是哪一条写在错误详情里 | `open_exclude_list` |
-| `blacklist_unreadable` | agentd | 排除名单读不出来，修好之前角色看不到任何窗口 | 在「功能 › 屏幕感知」里重新保存排除名单 | `open_exclude_list` |
-| `timeout` | agentd | 这次请求等了太久仍无响应，已经超时 | 再试一次；反复出现时测试一下模型连接 | `retest_model` |
-| `auth_expired` | provider | 对话用的模型账号登录已过期 | 在设置的「AI 引擎」页重新登录后再试 | `open_kernel`, `retest_model` |
-| `credentials_rejected` | provider | 模型服务不接受当前的 API Key | 在设置的「AI 引擎」页检查或重新填写 API Key 后再试 | `open_kernel`, `retest_model` |
-| `model_list_unavailable` | provider | 这个模型服务没有提供可用的模型列表 | 在设置的「AI 引擎」页直接填写模型 ID | `open_kernel` |
-| `rate_limited` | provider | 向模型发得太频繁，被暂时限制了 | 等一会儿再发 | — |
-| `network` | provider | 连不上需要的网络服务 | 检查网络和系统的代理设置后重试 | `retest_model` |
-| `cli_exit_<n>` | agentd | 负责对话的程序意外退出了 | 再发一次；反复出现时在设置的「AI 引擎」页重新检测 | `open_kernel`, `reveal_logs` |
-| `quota_exhausted` | provider | 模型账号余额不足或可用额度已经用完 | 去模型服务那边充值或换个账号，再到设置的「AI 引擎」页重新检测 | `open_kernel` |
-| `refusal` | provider | 模型拒绝回答这次的内容 | 换个说法再试 | — |
-| `tool_failed` | agentd | 角色这次用到的工具没有做成 | 检查相关的文件或操作后重试 | — |
-| `provider_overloaded` | provider | 模型服务现在太忙，暂时接不了请求 | 过一会儿再试；一直这样可以在设置的「AI 引擎」页换个模型 | `open_kernel` |
-| `provider_error` | provider | 模型服务那边出了错，这次请求没有完成 | 再试一次；反复出现时等模型服务恢复后再用 | `retest_model` |
-| `access_denied` | provider | 当前模型账号没有权限用这个模型，或所在地区不受支持 | 在设置的「AI 引擎」页换个模型或账号 | `open_kernel` |
-| `context_too_long` | provider | 这次发给模型的内容太长，超过了模型能读的上限 | 开一个新对话再试，或在设置的「AI 引擎」页换个能读更长内容的模型 | `open_kernel` |
-| `model_unavailable` | provider | 模型服务找不到当前选的模型，它可能已经下线或改了名字 | 在设置的「AI 引擎」页重新选一个模型 | `open_kernel` |
-| `request_rejected` | provider | 模型服务不接受这次请求的内容或参数 | 再试一次；反复出现时在设置的「AI 引擎」页换个模型 | `open_kernel` |
-| `model_tools_unsupported` | provider | 当前选的模型不支持工具调用，角色没法用它 | 在设置的「AI 引擎」页换一个支持工具调用的模型 | `open_kernel` |
-| `local_model_offline` | provider | 本机的模型服务没有运行 | 先启动它（如 Ollama、LM Studio），再到设置的「AI 引擎」页重新测试连接 | `retest_model` |
-| `context_window_too_small` | provider | 这个模型一次能读的内容太少，角色设定和工具说明没有送全 | 在 Ollama 的设置里把上下文长度（Context length）调到 16384 或更大，再到设置的「AI 引擎」页重新测试连接 | `retest_model` |
-| `no_llm` | agentd | 还没有可用的对话模型 | 在设置的「AI 引擎」页登录账号或配置模型后再试 | `open_kernel`, `retest_model` |
-| `select_model` | agentd | 还没有选好对话用的模型 | 在设置的「AI 引擎」页选好模型后再试 | `open_kernel` |
-| `run_timeout` | agentd | 这件事做得太久，已被停下 | 再试一次；事情较大时分成几步让角色做 | — |
-| `run_busy` | agentd | 角色还在处理上一件事 | 等当前回复结束，或先停下它再发 | — |
-| `runner_disconnected` | agentd | 负责对话的程序中途断开了 | 再发一次；反复出现时重启后台服务 | `open_diag` |
-| `restarted_mid_reply` | agentd | 回复写到一半时程序重新启动了，这条回复没有写完 | 点「重试」再发一次 | — |
-| `runner_not_running` | agentd | 负责对话的程序没有在运行 | 在设置的「AI 引擎」页重新检测；仍不行时重启后台服务 | `open_kernel`, `open_diag` |
-| `sdk_startup_timeout` | agentd | 负责对话的程序没有按时启动 | 在设置的「AI 引擎」页重新检测后再试 | `open_kernel` |
-| `sdk_unavailable` | agentd | 负责对话的程序缺少需要的部分 | 在设置的「AI 引擎」页重新检测；仍不行时重新安装 | `open_kernel` |
-| `pi_runtime_unavailable` | agentd | 内置的对话程序没能启动 | 在设置的「AI 引擎」页重新检测后再试 | `open_kernel`, `reveal_logs` |
-| `tool_unavailable` | agentd | 角色想用的工具现在用不了 | 再发一次；反复出现时复制诊断信息 | `copy_diagnostics` |
-| `unknown_tool` | agentd | 角色想用一个不存在的工具 | 再发一次；反复出现时复制诊断信息 | `copy_diagnostics` |
-| `frame_too_large` | agentd | 这次要传给模型的内容太大，没能送出 | 缩短内容或少带几个文件后再试 | — |
-| `plugin_invalid_setting` | agentd | 这个设置值插件不接受 | 重新选择或输入 | — |
-| `helper_exit` | helper | 系统助手进程意外退出 | 查看日志；app 会自动重启它，一直不好时重新打开 app | `reveal_logs` |
-| `helper_protocol_mismatch` | helper | 系统助手与当前 app 的版本不一致 | 重新安装 app | — |
-| `permission_denied` | helper | 系统没有授予 app 这项操作所需的权限 | 在系统设置里授权后重试；在 Windows 上，如果目标窗口是以管理员身份运行的也会这样，请以管理员身份运行本应用，或换一个窗口 | `open_permissions` |
+| `switching` | renderer | Another Operator switch hasn’t finished yet | Try again after the current switch finishes | — |
+| `load_failed` | renderer | The Operator view couldn’t load this Operator | Check the details in the log; if it keeps happening, re-import this Operator pack | Open log folder, Import Operator pack |
+| `pack_rejected` | renderer | The Operator pack didn’t pass the Operator view’s checks | Re-import this Operator pack | Import Operator pack |
+| `pack_frame_missing` | renderer | The Operator pack is missing its render data file | Re-import this Operator pack | Import Operator pack |
+| `pack_clip_missing` | renderer | The Operator pack is missing a motion file it needs | Re-import this Operator pack | Import Operator pack |
+| `expression_mapping_unadaptable` | renderer | The Operator pack’s expression settings don’t work with this version of the app | Update the app, or re-import this Operator pack | Import Operator pack |
+| `gpu_unavailable` | renderer | This computer’s graphics card can’t run the Operator view right now | Update the system and graphics driver, then reopen the app; if it still fails, copy the diagnostics | Copy diagnostics |
+| `host_exit` | renderer | The Operator view quit unexpectedly | Check the log; the app restarts it automatically | Open log folder |
+| `startup_timeout` | renderer | The Operator view didn’t finish starting in time | Reopen the app; if it still fails, check the log | Open log folder |
+| `unknown_character` | library | This Operator isn’t in the Operator library | Re-import this Operator pack | Import Operator pack |
+| `catalog_character_identity_mismatch` | library | The Operator library entry points to another Operator’s pack | Re-import this Operator pack | Import Operator pack |
+| `missing_or_escaping_file` | library | The Operator pack is missing files, or a file points outside the pack | Re-import this Operator pack | Import Operator pack |
+| `invalid_persona_or_lore` | library | The persona or background data in the Operator pack is damaged | Re-import this Operator pack | Import Operator pack |
+| `missing_character_definition` | library | The Operator pack is missing its character definition file | Import a complete Operator pack instead | Import Operator pack |
+| `invalid_json` | library | A file in the Operator pack is damaged and can’t be read | Re-import this Operator pack | Import Operator pack |
+| `invalid_character_id` | library | The Operator pack’s Operator identifier is malformed or already used by another Operator | Import a valid Operator pack instead | Import Operator pack |
+| `invalid_character_version` | library | The Operator pack’s version number is invalid | Import a valid Operator pack instead | Import Operator pack |
+| `missing_display_name` | library | The Operator pack is missing the Operator’s name | Import a valid Operator pack instead | Import Operator pack |
+| `character_definition_too_large` | library | The Operator pack’s character definition file is too large | Import a valid Operator pack instead | Import Operator pack |
+| `invalid_package` | library | The Operator pack is damaged or in the wrong format | Re-import this Operator pack | Import Operator pack |
+| `catalog_sync_unconfirmed` | library | The Operator library change is visible, but it may not have been saved to disk | Try again | — |
+| `upgrade_base_changed` | library | This Operator was changed elsewhere during the upgrade, so the upgrade didn’t take effect | Upgrade again | — |
+| `runtime_symlink` | library | The Operator pack contains links or shortcuts | Import an Operator pack without links instead | Import Operator pack |
+| `unsupported_package_file` | import | The selected file isn’t an Operator pack | Select an Operator pack file and try again | Import Operator pack |
+| `duplicate_character_in_selection` | import | The selection has several packs of the same Operator; only one of them was imported | Select only one version of the pack, then import | Import Operator pack |
+| `character_installed_requires_replace` | import | This Operator is already installed | Turn on Replace Installed Version, then import | Import Operator pack |
+| `same_version_different_content` | import | Same version as the installed Operator, but with different content | To replace it, turn on Replace Installed Version, then import | Import Operator pack |
+| `alias_collision` | import | The Operator’s alias conflicts with an installed Operator | Delete the conflicting Operator first, or use another Operator pack | Import Operator pack |
+| `unsupported_model` | import | This model file can’t be imported | Check the exact reason, fix the file or choose another one, then import again | Import Operator pack |
+| `unsupported_base` | import | This Operator can’t lend its motions and lighting to the model | Choose another Operator for motions and lighting | Import Operator pack |
+| `missing_base` | import | The Operator that lends the model its motions and lighting isn’t in the library | Import that Operator pack first, or choose another Operator | Import Operator pack |
+| `unsupported_archive` | import | Only ZIP archives are supported, or this ZIP is damaged | Unpack it first, then select the whole folder; if the archive is damaged, download it again or re-pack it | Import Operator pack |
+| `unsupported_texture` | import | The model’s textures can’t be used: one can’t be read, one is outside the model file, or together they are too large | Convert the textures to PNG and embed them in the model file; if they are too large, shrink or merge them first, then import again | Import Operator pack |
+| `plugin_not_archive` | import | This file isn’t a plug-in package, or it’s damaged | Select an .acplugin or .zip file, or a folder that contains plugin.json | — |
+| `plugin_unsupported_kind` | import | Only .acplugin and .zip files or folders can be imported | Select again | — |
+| `plugin_too_large` | import | The plug-in package is larger than 16 MB | Use a smaller plug-in package, or contact the plug-in’s author | — |
+| `plugin_too_many_files` | import | The plug-in package has more than 64 files | Ask the plug-in’s author to trim it, then import again | — |
+| `plugin_has_link` | import | The plug-in package contains shortcuts or links | Remove the links, then import again | — |
+| `plugin_manifest_missing` | import | The plug-in package has no plugin.json, or plugin.json can’t be read | Make sure plugin.json sits directly in the folder | — |
+| `plugin_invalid_id` | import | The plug-in’s identifier isn’t written correctly | Ask the plug-in’s author to fix the id in plugin.json | — |
+| `plugin_invalid_manifest` | import | An entry in plugin.json isn’t written correctly | Ask the plug-in’s author to fix it | — |
+| `preview_adapter_mismatch` | preview | The live preview isn’t on the same graphics card as this window, so the image can’t be shared | Check the log; set the app to one graphics card in the system graphics settings, then try again | Open log folder |
+| `preview_first_frame_timeout` | preview | The live preview didn’t send its first frame in time | Click Retry | — |
+| `preview_pack_load_failed` | preview | The live preview couldn’t load this Operator pack | Re-import this Operator pack | Import Operator pack |
+| `preview_request_invalid` | preview | The live preview received a request it can’t carry out | Try again; if it still fails, check the log | Open log folder |
+| `preview_render_failed` | preview | The live preview hit an error while drawing this frame | Click Retry; if it keeps happening, check the log | Open log folder |
+| `preview_disconnected` | preview | The live preview service disconnected | Click Retry | — |
+| `preview_failed` | preview | The live preview failed to display | Open the live preview again; if it keeps happening, re-import this Operator pack, and if it still fails, check the log | Import Operator pack, Open log folder |
+| `superseded` | shell | This request was replaced by a later one | No action needed | — |
+| `not_connected` | shell | The Operator isn’t running on the desktop yet | Bring the Operator onto the desktop first, then try again | — |
+| `connection_lost` | shell | The app lost its connection to the Operator view | Try again later; the app reconnects automatically | — |
+| `switch_timeout` | shell | The Operator view didn’t finish switching Operators in time | Try again; if it still fails, check the log | Open log folder |
+| `same_character` | shell | This Operator is already the current one | No action needed | — |
+| `wrong_character` | shell | A different Operator is loaded on the desktop | Check the log for why the requested Operator failed | Open log folder |
+| `pipe_in_use` | shell | The Operator connection channel is in use by another process | Quit other running copies of the app, then reopen it | — |
+| `link_start_failed` | shell | The app couldn’t set up its connection channel to the Operator view | Reopen the app; if it still fails, check the log | Open log folder |
+| `crash_loop` | shell | This process keeps crashing; it now tries again by itself every so often | Wait a moment for it to recover; if the issue persists, check the log or reopen the app | Open log folder, Copy diagnostics |
+| `op_failed` | shell | An action the window asked for didn’t finish | Try again; if it keeps happening, copy the diagnostics | Copy diagnostics |
+| `host_message_rejected` | shell | The app didn’t recognize something the Operator view sent, so it skipped it | Nothing to do; if it keeps happening, copy the diagnostics | Copy diagnostics |
+| `shell_exception` | shell | Something went wrong inside the app; the last action may not have finished | Try again; if it keeps happening, reopen the app and copy the diagnostics | Copy diagnostics |
+| `shell_process_gone` | shell | One of the app’s display processes quit unexpectedly and was restarted | Nothing to do; if it keeps happening, copy the diagnostics | Copy diagnostics |
+| `page_exception` | shell | Something went wrong on this page; some content may be missing | Switch to another page and come back; if it keeps happening, copy the diagnostics | Copy diagnostics |
+| `switch_failed` | shell | The Operator didn’t switch | Switch back to the previous Operator, or re-import this Operator pack and switch again | Open log folder |
+| `role_not_saved` | shell | The chosen Operator couldn’t be saved, so nothing was switched | Check the free disk space, then try again | — |
+| `import_failed` | shell | The Operator pack wasn’t imported | Check that the file is complete and import it again; if it still fails, open the details and copy the diagnostics | Import Operator pack |
+| `config_unreadable` | shell | The settings file can’t be read, so this change wasn’t saved | Click Open Config File in Settings, correct the file, then try again | — |
+| `write_failed` | shell | The settings file couldn’t be written, so this change wasn’t saved | Close any program that is using config.json, then try again | — |
+| `disk_full` | shell | The disk is full, so this change wasn’t saved | Free up some space, then try again | — |
+| `no_state` | agentd | The background service isn’t ready yet | Try again later | — |
+| `no_library` | agentd | The background service has no Operator library | Import an Operator pack | Import Operator pack |
+| `character_changed` | agentd | The Operator’s state has changed | Refresh and try again | — |
+| `unknown_switch` | agentd | The background service can’t find a record of this switch | Start the switch again | — |
+| `commit_failed` | agentd | The background service couldn’t finish switching Operators | Check the log, then try again | Open log folder |
+| `internal_error` | agentd | The background service hit an error while handling this request | Check the log | Open Diagnostics, Open log folder, Copy diagnostics |
+| `agentd_exit` | agentd | The background service quit unexpectedly | Check the log; the app usually restarts it by itself, and if it never comes back, copy the diagnostics | Open log folder, Copy diagnostics |
+| `local_data_newer_version` | agentd | Local data comes from a newer version of the app, which this version can’t read | Use Delete All Local Data in Settings › Privacy & Data, or reinstall the newer version of the app | Open data settings |
+| `no_disk_space` | agentd | The disk is full, so the background service can’t start | Free up some space, then restart the background service | Open Diagnostics |
+| `task_already_accepted` | agentd | This task has already been accepted and can’t continue | Ask again in the conversation | Open tasks |
+| `delete_incomplete` | agentd | Some model files couldn’t be deleted; another program may have them open | Delete again in a moment; if it still fails, restart the app and delete again | — |
+| `http_4xx` | agentd | The background service didn’t accept this request | Check what you entered and try again; if it keeps happening, copy the diagnostics | Copy diagnostics |
+| `http_5xx` | agentd | The background service hit an error with this request | Try again later; if it keeps happening, restart the background service | Open Diagnostics, Copy diagnostics |
+| `speech_failed` | agentd | This reply couldn’t be turned into speech | Test the voice service again; if it still fails, check Voice Synthesis in Features | Test voice service again, Open Voice Synthesis settings |
+| `tts_token_missing` | agentd | The voice service has an address but no token yet | Enter the voice service token in Features | Open Voice Synthesis settings |
+| `blacklist_pattern_invalid` | agentd | A window-title rule in the exclude list is invalid or written in a form the app can’t read; until it is fixed, the Operator cannot see any titled window | Fix this rule in Features › Screen Awareness (remove a leading flag such as (?i)); the error details name the rule | Open exclusion list |
+| `blacklist_unreadable` | agentd | The exclude list can’t be read; until it’s fixed, the Operator sees no windows | Save the exclude list again in Features › Screen Awareness | Open exclusion list |
+| `timeout` | agentd | This request waited too long without a reply and timed out | Try again; if it keeps happening, test the model connection | Test model connection again |
+| `auth_expired` | provider | The sign-in of the model account used for chat has expired | Sign in again in Settings › AI Engine, then try again | Open AI Engine settings, Test model connection again |
+| `credentials_rejected` | provider | The model service doesn’t accept the current API Key | Check or re-enter the API Key in Settings › AI Engine, then try again | Open AI Engine settings, Test model connection again |
+| `model_list_unavailable` | provider | This model service gave no usable model list | Enter the model ID yourself in Settings › AI Engine | Open AI Engine settings |
+| `rate_limited` | provider | Too many messages were sent to the model; it’s limited for now | Wait a moment, then send again | — |
+| `network` | provider | Unable to connect to the required network service | Check the network and the system proxy settings, then try again | Test model connection again |
+| `cli_exit_<n>` | agentd | The program that runs the chat quit unexpectedly | Send again; if it keeps happening, check again in Settings › AI Engine | Open AI Engine settings, Open log folder |
+| `quota_exhausted` | provider | The model account is out of balance or has used up its quota | Top up or switch accounts with the model service, then check again in Settings › AI Engine | Open AI Engine settings |
+| `refusal` | provider | The model declined to answer this | Try saying it another way | — |
+| `tool_failed` | agentd | A tool used by the Operator failed | Check the related files or action, then try again | — |
+| `provider_overloaded` | provider | The model service is too busy to take requests right now | Try again in a while; if it keeps happening, switch models in Settings › AI Engine | Open AI Engine settings |
+| `provider_error` | provider | The model service ran into an error and didn’t finish this request | Try again; if it keeps happening, wait until the model service recovers | Test model connection again |
+| `access_denied` | provider | This model account can’t use this model, or your region isn’t supported | Switch to another model or account in Settings › AI Engine | Open AI Engine settings |
+| `context_too_long` | provider | This request is too long for the model to read | Start a new conversation, or switch to a model that reads longer content in Settings › AI Engine | Open AI Engine settings |
+| `model_unavailable` | provider | The model service can’t find the selected model; it may have been retired or renamed | Pick a model again in Settings › AI Engine | Open AI Engine settings |
+| `request_rejected` | provider | The model service didn’t accept the content or settings of this request | Try again; if it keeps happening, switch models in Settings › AI Engine | Open AI Engine settings |
+| `model_tools_unsupported` | provider | The selected model doesn’t support tool calls, so the character can’t use it | Switch to a model that supports tool calls in Settings › AI Engine | Open AI Engine settings |
+| `local_model_offline` | provider | The model service on this computer isn’t running | Start it (for example Ollama or LM Studio), then test the connection again in Settings › AI Engine | Test model connection again |
+| `llm_ensure_failed` | provider | The Self-Hosted Model API didn’t start | Check the self-hosted service in Settings › AI Engine, then try again | Open AI Engine settings |
+| `context_window_too_small` | provider | This model can read only a little at once, so her character notes and tool descriptions were cut off | In Ollama’s settings, raise Context length to 16384 or more, then test the connection again in Settings › AI Engine | Test model connection again |
+| `no_llm` | agentd | No chat model is available yet | Sign in or set up a model in Settings › AI Engine, then try again | Open AI Engine settings, Test model connection again |
+| `select_model` | agentd | No model has been chosen for chat yet | Choose a model in Settings › AI Engine, then try again | Open AI Engine settings |
+| `run_timeout` | agentd | This took too long and was stopped | Try again; for a big job, give it to the Operator in a few steps | — |
+| `run_busy` | agentd | The Operator is still working on the last thing | Wait for the current reply to finish, or stop it first, then send | — |
+| `runner_disconnected` | agentd | The program that runs the chat disconnected partway | Send again; if it keeps happening, restart the background service | Open Diagnostics |
+| `restarted_mid_reply` | agentd | The app restarted while this reply was being written, so it didn’t finish | Select Retry to send it again | — |
+| `runner_not_running` | agentd | The program that runs the chat isn’t running | Check again in Settings › AI Engine; if it still fails, restart the background service | Open AI Engine settings, Open Diagnostics |
+| `sdk_startup_timeout` | agentd | The program that runs the chat didn’t start in time | Check again in Settings › AI Engine, then try again | Open AI Engine settings |
+| `sdk_unavailable` | agentd | The program that runs the chat is missing a part it needs | Check again in Settings › AI Engine; if it still fails, reinstall it | Open AI Engine settings |
+| `pi_runtime_unavailable` | agentd | The built-in chat program couldn’t start | Check again in Settings › AI Engine, then try again | Open AI Engine settings, Open log folder |
+| `unknown_tool` | agentd | The Operator tried to use a tool that doesn’t exist | Send again; if it keeps happening, copy the diagnostics | Copy diagnostics |
+| `frame_too_large` | agentd | What would go to the model this time is too large to send | Shorten it or attach fewer files, then try again | — |
+| `plugin_invalid_setting` | agentd | The plug-in doesn’t accept this setting value | Choose or enter it again | — |
+| `helper_exit` | helper | The system helper quit unexpectedly | Check the log; the app restarts it automatically, and if it keeps failing, reopen the app | Open log folder |
+| `helper_protocol_mismatch` | helper | The system helper’s version doesn’t match this app | Reinstall the app | — |
+| `permission_denied` | helper | The system hasn’t given the app the permission this action needs | Allow it in the system settings, then try again. On Windows this also happens when the target window runs as administrator; run this app as administrator, or pick another window | Open system permissions |
 <!-- END:error-codes -->

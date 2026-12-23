@@ -50,10 +50,6 @@ TAPS = ("{user_title} touched {place} {count} times in a row.",
         "your attention, so you may ask curiously; the more touches, the more you may sound a little exasperated, or "
         "tease them back, still within your usual bounds. If the earlier topic is not finished, pick it up. Do not "
         "state the count.")
-GREETING = ("{user_title} has just finished setting you up on this computer and chose to talk with you; you now stand "
-            "on their desktop for the first time.",
-            "Give them your opening line as a first hello. Do not describe the setup, do "
-            "not list what you can do, and do not ask them for a task.")
 COUNTS = ("sessions","agents_done", "agents_failed", "gates_green", "gates_red", "guard_blocks", "own_sessions")
 
 

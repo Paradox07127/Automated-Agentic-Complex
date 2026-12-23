@@ -195,9 +195,9 @@ class ModelSettings:
             pi["user_key"] = False
         pi["has_key"] = pi["has_key"] or pi["user_key"]
         with self.lock:
-            cleared = self._cleared or any(slot in self.data["backends"][slot].get("key_refs", {}) for slot in self._moved)
+            cleared = sorted(self._cleared | {slot for slot in self._moved if slot in self.data["backends"][slot].get("key_refs", {})})
         return {**data, "chatgpt": self.auth.state(), "error": self._unreadable(),
-                **({"key_cleared": True} if cleared else {})}
+                **({"key_cleared": cleared} if cleared else {})}
 
     def save(self, body):
         provider = body["provider"]
@@ -291,13 +291,15 @@ class ModelSettings:
                 atomic_write_json(self.path, self._with_broken(updated, broken), ensure_ascii=False)
             self.data = updated
             self.error, self.broken = None, broken
-            if key_value is not None:
+            if moved and old_ref:
+                self._cleared.add(provider)
+            elif not moved and key_value is not None:
                 self._cleared.discard(provider)
             if key_value is not None and provider in self._moved:
                 self._moved.discard(provider)
                 if provider == "compatible" and self.key_saved:
                     self.key_saved()
-        return {**self.public(), "key_cleared": moved and bool(old_ref)}
+        return self.public()
 
     def clear_key(self, slot):
         with self.lock:

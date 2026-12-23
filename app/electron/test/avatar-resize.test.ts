@@ -39,7 +39,7 @@ function overlayOn(k = 1, ground = 0) {
   return { overlay, calls, emit, placed, call, pushed, press };
 }
 
-test('resize keys and clicks: Esc cancels back to the entry, Return is left to the page, a press outside cancels', () => {
+test('取消 puts her size and her line back, and a press outside cancels', () => {
   const o = overlayOn();
   o.overlay.begin();
   const panel = { x: 1000, y: 600, width: 260, height: 140 };
@@ -52,11 +52,8 @@ test('resize keys and clicks: Esc cancels back to the entry, Return is left to t
   assert.equal(o.overlay.open, true);
   o.call('resize.set', 1.5);
   o.call('resize.setGround', 80);
-  let prevented = 0;
-  for (const key of ['a', 'Enter']) o.emit('before-input-event', { preventDefault: () => { prevented += 1; } }, { type: 'keyDown', key });
-  assert.deepEqual([o.overlay.open, prevented], [true, 0], 'Return reaches the page, whose number boxes take it');
-  o.emit('before-input-event', { preventDefault: () => { prevented += 1; } }, { type: 'keyDown', key: 'Escape' });
-  assert.deepEqual([o.overlay.open, prevented, o.placed.slice(-2)], [false, 1, ['preview 1', 'ground 0']]);
+  o.call('resize.act', 'cancel');
+  assert.deepEqual([o.overlay.open, o.placed.slice(-2)], [false, ['preview 1', 'ground 0']]);
   assert.equal(o.placed.filter((l) => l.startsWith('commit')).length, 0);
 
   o.overlay.begin();

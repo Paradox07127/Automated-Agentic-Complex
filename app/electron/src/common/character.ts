@@ -1,4 +1,5 @@
 // The values of `character.*` and `mmd.*`: character.list entries, motion_tool's lines and failures, config.json `motion_playlist`.
+import type { ImportedMotionEntry, MmdEntry, MotionPlaylist } from '../../../../web/src/bridge/protocol.ts';
 import { BridgeFailure } from './bridge.ts';
 import { characterDefinitionFromObject } from './config.ts';
 import { isKey, isObject, parseJson } from './json.ts';
@@ -51,17 +52,10 @@ export function motionTitle(value: unknown): string | null {
 
 export interface MotionFailure { reason: string; detail: string }
 
-const REASONS = new Set(['too_many_actions', 'too_many_media', 'bad_vmd', 'too_long', 'missing_bones', 'busy', 'validate_failed',
-  'internal', 'unsupported_format', 'bad_source', 'no_animation', 'unmapped_skeleton', 'already_imported', 'travels', 'unknown_action',
-  'not_imported', 'bad_title', 'bad_zip', 'linked_motion', 'outside_package']);
-
-/** A tool's failure: its last stderr line `{reason, detail}` with a reason of `reasons` (any reason for null; motion_tool's by
- *  default), else `internal` with the stderr's end. */
-export function toolFailure(stderr: string, reasons: ReadonlySet<string> | null = REASONS): MotionFailure {
+/** A tool's failure: its last stderr line `{reason, detail}`, else `internal` with the stderr's end. */
+export function toolFailure(stderr: string): MotionFailure {
   const line = parseJson(stderr.split(/\r?\n/).filter((l) => l !== '').at(-1) ?? '');
-  if (isObject(line) && typeof line.reason === 'string' && (reasons === null || reasons.has(line.reason))) {
-    return { reason: line.reason, detail: typeof line.detail === 'string' ? line.detail : '' };
-  }
+  if (isObject(line) && typeof line.reason === 'string') return { reason: line.reason, detail: typeof line.detail === 'string' ? line.detail : '' };
   return { reason: 'internal', detail: stderr.slice(-2000).trim() };
 }
 
@@ -84,43 +78,41 @@ export class MotionFailureError extends Error {
 }
 
 /** motion_tool `list`'s motions as `character.listImportedMotions` sends them. */
-export function importedMotions(line: Json): Json[] {
+export function importedMotions(line: Json): ImportedMotionEntry[] {
   return (line.motions as Json[]).map((m: Json) => ({ id: m.id, clip: m.clip, title: m.title, format: m.format, durationS: m.duration_s,
-    hasBgm: m.has_bgm, createdAt: m.created_at ?? null, warnings: m.warnings }));
+    hasBgm: m.has_bgm, createdAt: m.created_at ?? null, warnings: m.warnings }) as ImportedMotionEntry);
 }
 
 /** motion_tool `mmd-list`'s entries as `mmd.list` sends them. */
-export function mmdEntries(line: Json): Json[] {
+export function mmdEntries(line: Json): MmdEntry[] {
   return (line.entries as Json[]).map((e: Json) => ({ id: e.id, title: e.title, durationS: e.duration_s, hasBgm: e.has_bgm, hasCamera: e.has_camera,
     hasFace: e.has_face === true, project: e.project ?? null, role: e.role ?? null, createdAt: e.created_at,
-    characters: (e.characters as Json[]).map((c: Json) => ({ id: c.id, state: c.state, reason: c.reason ?? null })) }));
+    characters: (e.characters as Json[]).map((c: Json) => ({ id: c.id, state: c.state, reason: c.reason ?? null })) }) as MmdEntry);
 }
 
 /** The files `characters/<id>/<kind>.png` may name. */
 export type ArtKind = 'head' | 'portrait';
 
-export interface Playlist { items: string[]; loop: 'off' | 'one' | 'all'; speed: number }
-
 const LOOPS = ['off', 'one', 'all'];
 /** The play speeds a page may ask for. */
-export const SPEEDS = [0.5, 1, 2];
+export const SPEEDS: readonly number[] = [0.5, 1, 2];
 
 /** config.json `motion_playlist`, the one list of every character: without an `items` array it is empty; invalid ids are
  *  dropped, an unknown `loop` is `off`, an unknown `speed` is 1. */
-export function decodePlaylist(raw: unknown): Playlist {
+export function decodePlaylist(raw: unknown): MotionPlaylist {
   if (!isObject(raw) || !Array.isArray(raw.items)) return { items: [], loop: 'off', speed: 1 };
   const items = raw.items.filter((i): i is string => motionID(i) !== null).slice(0, 192);
-  const loop = typeof raw.loop === 'string' && LOOPS.includes(raw.loop) ? raw.loop as Playlist['loop'] : 'off';
-  const speed = typeof raw.speed === 'number' && SPEEDS.includes(raw.speed) ? raw.speed : 1;
+  const loop = typeof raw.loop === 'string' && LOOPS.includes(raw.loop) ? raw.loop as MotionPlaylist['loop'] : 'off';
+  const speed = typeof raw.speed === 'number' && SPEEDS.includes(raw.speed) ? raw.speed as MotionPlaylist['speed'] : 1;
   return { items, loop, speed };
 }
 
 /** `character.setPlaylist`'s argument: at most 192 action ids, `off|one|all`, 0.5, 1 or 2. */
-export function playlistArg(value: unknown): Playlist {
+export function playlistArg(value: unknown): MotionPlaylist {
   if (!isObject(value) || !Array.isArray(value.items) || value.items.length > 192 || typeof value.loop !== 'string'
     || !LOOPS.includes(value.loop) || typeof value.speed !== 'number' || !SPEEDS.includes(value.speed)) {
     throw new BridgeFailure('invalid_args', '{items, loop: off|one|all, speed: 0.5|1|2}');
   }
   if (!value.items.every((i) => motionID(i) !== null)) throw new BridgeFailure('invalid_args', 'items: action ids of 1-64 bytes');
-  return { items: value.items as string[], loop: value.loop as Playlist['loop'], speed: value.speed };
+  return { items: value.items as string[], loop: value.loop as MotionPlaylist['loop'], speed: value.speed as MotionPlaylist['speed'] };
 }

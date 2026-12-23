@@ -63,6 +63,7 @@
     "pause": "一時停止",
     "play": "再生",
     "assignTask": "タスクを依頼",
+    "findSettings": "設定を検索",
     "restartBackgroundService": "バックグラウンドサービスを再起動",
     "quitAgenticComplex": "Agentic Complexを終了"
   },

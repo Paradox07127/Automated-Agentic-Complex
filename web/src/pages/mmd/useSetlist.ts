@@ -3,12 +3,12 @@ import { getBridge, type MotionPlaylist, type PlaylistState } from '../../bridge
 import { ONCE, type PlayModes } from '../../features/character/PlayBar';
 import { toast } from '../../shell/toast';
 import i18next from '../../i18n';
-import { refusal } from './labels';
+import { shellReason } from '../../domain/errorText';
 
 const EMPTY: MotionPlaylist = { items: [], ...ONCE };
 const IDLE: PlaylistState = { playing: false, index: null, id: null };
 
-const said = (what: 'readFailed' | 'saveFailed' | 'stopFailed' | 'playFailed', e: unknown) => i18next.t(`mmd:setlist.${what}`, { reason: refusal(e) });
+const said = (what: 'readFailed' | 'saveFailed' | 'stopFailed' | 'playFailed', e: unknown) => i18next.t(`mmd:setlist.${what}`, { reason: shellReason(e) });
 const failed = (what: 'saveFailed' | 'stopFailed' | 'playFailed') => (e: unknown) => toast(said(what, e), { severity: 'danger' });
 
 export interface Setlist {

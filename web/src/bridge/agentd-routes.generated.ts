@@ -465,8 +465,14 @@ export interface AgentSnapshotResponse {
       revision: number;
       data: {
         questions: Array<{ id: string; question: string; options?: Array<{ label: string; description?: string }> }>;
-        preview: unknown;
-        preview_text?: string;
+        preview: {
+          source: string;
+          agent?: string;
+          title: string | null;
+          kind: string | null;
+          locations?: string[] | null;
+          raw_input: unknown;
+        } | null;
         dangerous?: boolean;
         danger_rule?: string | null;
         approval_answers?: Array<'allow' | 'deny'>;
@@ -1076,7 +1082,6 @@ export interface BlacklistResponse {
   app_names?: string[];
   domains?: string[];
   title_patterns?: string[];
-  incognito?: boolean;
   mode: 'allow' | 'deny';
   allow: { bundle_ids: string[]; app_names: string[]; domains: string[] };
 }
@@ -1084,41 +1089,28 @@ export interface BlacklistResponse {
 /** protocol/C6-agentd-api/schemas/desktop-presence.json */
 export interface DesktopPresenceResponse {
   sampled_at: number;
-  character_id: string | null;
   role: {
     state: string;
-    doing: string;
-    intention: string | null;
-    run_id: string;
-    background_runs: number;
-    background: Array<{ run_id: string; generation: number; title: string }>;
-    since: number;
+    tool: string | null;
+    run_id: string | null;
+    since: number | null;
+    background: Array<{ run_id: string; title: string | null }>;
     body: { activity: string | null; mood: string | null };
   };
-  sessions: Array<{ id: string; state: string; updated_at: number; own_app: boolean; approvals: string[]; status: string }>;
+  sessions: Array<{ id: string; status: 'needs_you' | 'error' | 'done'; own_app: boolean; updated_at: number }>;
   pending: {
-    questions: Array<{ id: string; generation: number; title: string; since: number }>;
-    approvals: Array<{ id: string; generation: number; title: string; since: number }>;
-    results: Array<{
-      id: string;
-      generation: number;
-      revision: number;
-      title: string;
-      since: number;
-      state: string;
-      canonical_task_id: string;
-    }>;
-    reminders: Array<{ due_at: number; state: string }>;
+    questions: Array<{ title: string }>;
+    approvals: Array<{ title: string | null }>;
+    results: Array<{ title: string }>;
     questions_more: number;
     approvals_more: number;
     results_more: number;
-    reminders_more: number;
+    reminders: Array<{ due_at: number; state: string }>;
     observed_waiting: number;
   };
   ritual: { kind: string; since: number } | null;
-  agent: { state: string; since: number | null; count: number };
-  focus: { until: number; minutes: number } | null;
-  proactive_speech: boolean;
+  agent: { state: string; since: number | null };
+  focus: { until: number } | null;
   voice: { muted: boolean };
   observation: { active: boolean };
 }
@@ -1145,8 +1137,75 @@ export interface StackResponse {
     kind: 'approval' | 'question' | 'review' | 'delivery' | 'error' | 'notice';
     at: number;
     collapsed?: true;
-    receipt?: string;
-    outcome?: { kind: 'approved' | 'denied' | 'expired' | 'failed' | 'elsewhere'; at: number; text?: string };
+    fetched_at?: number;
+    approval?: {
+      request_id: string;
+      generation: number;
+      display_session: string | null;
+      source: string;
+      session_id: string;
+      agent_id: string | null;
+      tool_name: string | null;
+      tool_summary: string | null;
+      kind: 'tool' | 'dispatch';
+      dispatch: null | {
+        target: string;
+        cwd: string;
+        prompt: string;
+        source: 'text' | 'voice' | 'agent';
+        utterance: string | null;
+        modes: string[];
+        mode: string;
+        cwd_from: null | { source: 'explicit' } | { source: 'focus'; display_session: string; state: string } | { source: 'agent'; project: string | null; matched: 'cwd' | 'project' | 'focus' | 'workspace' };
+        title?: string;
+        requested_by?: { run_id: string; conversation_id: string | null };
+      };
+      summary_truncated: boolean;
+      summary_length: number | null;
+      content_preview: string | null;
+      content_preview_truncated: boolean;
+      content_preview_length: number;
+      cwd: string | null;
+      dangerous: boolean;
+      danger_rule: string | null;
+      trace_id: string | null;
+      options: Array<'allow' | 'allow_session' | 'deny'>;
+      session_scope: { kind: string; detail: string } | null;
+      status: 'pending' | 'decided' | 'consumed' | 'expired' | 'cancelled' | 'abandoned';
+      created_at: number;
+      window_s: number;
+      seconds_left: number;
+    };
+    request?: {
+      request_id: string;
+      run_id: string;
+      kind: 'question' | 'approval';
+      state: 'pending' | 'answered' | 'resuming';
+      revision: number;
+      data: {
+        questions: Array<{ id: string; question: string; options?: Array<{ label: string; description?: string }> }>;
+        preview: {
+          source: string;
+          agent?: string;
+          title: string | null;
+          kind: string | null;
+          locations?: string[] | null;
+          raw_input: unknown;
+        } | null;
+        dangerous?: boolean;
+        danger_rule?: string | null;
+        approval_answers?: Array<'allow' | 'deny'>;
+        character_id: string | null;
+        scope_id: string | null;
+        user_text: string;
+        job_id: string | null;
+      } | null;
+      answer: unknown;
+      created_at: number;
+      expires_at: number;
+      conversation_id: string | null;
+      generation: number;
+    };
     presentation: {
       mode: 'sound' | 'card' | 'silent';
       system_note: boolean;
@@ -1158,19 +1217,6 @@ export interface StackResponse {
         commitment_id: string | null;
         task_id?: string;
       };
-    };
-  }>;
-  history: Array<{
-    id: string;
-    at: number;
-    title: string;
-    card: {
-      id: string;
-      kind: 'approval' | 'question' | 'review' | 'delivery' | 'error' | 'notice';
-      at: number;
-      collapsed?: true;
-      receipt?: string;
-      outcome?: { kind: 'approved' | 'denied' | 'expired' | 'failed' | 'elsewhere'; at: number; text?: string };
     };
   }>;
   pending_count: number;
@@ -1216,7 +1262,7 @@ export interface ModelSettingsResponse {
     profiles: Array<{ id: string; email: string; connected: boolean; sharing: boolean }>;
   };
   error: unknown;
-  key_cleared?: boolean;
+  key_cleared?: string[];
 }
 
 /** protocol/C6-agentd-api/schemas/motion-settings.json */
@@ -2598,8 +2644,14 @@ export interface AgentInteractionsResponse {
     revision: number;
     data: {
       questions: Array<{ id: string; question: string; options?: Array<{ label: string; description?: string }> }>;
-      preview: unknown;
-      preview_text?: string;
+      preview: {
+        source: string;
+        agent?: string;
+        title: string | null;
+        kind: string | null;
+        locations?: string[] | null;
+        raw_input: unknown;
+      } | null;
       dangerous?: boolean;
       danger_rule?: string | null;
       approval_answers?: Array<'allow' | 'deny'>;
@@ -2693,6 +2745,7 @@ export type SayResponse = {
   command?: 'look';
   run_id: string;
   runtime: string | null;
+  side: boolean;
 } | { command: 'stop' | 'mute' | 'unmute' | 'deny'; request_id?: string };
 
 /** protocol/C6-agentd-api/schemas/speech-playback.json */
@@ -2774,9 +2827,6 @@ export interface UserCoarseResponse {
   typing: boolean;
   paused: boolean;
 }
-
-/** protocol/C6-agentd-api/schemas/context-attention.json */
-export type ContextAttentionResponse = Record<string, unknown> | { paused: true };
 
 /** protocol/C6-agentd-api/schemas/context-batch.json */
 export type ContextBatchResponse = { stored: number; dropped: number } | { paused: true };
@@ -2896,47 +2946,6 @@ export type TapResponse = { kind: null } | { line_id: string; kind: string };
 /** protocol/C6-agentd-api/schemas/gift.json */
 export interface GiftResponse { gift_id: string }
 
-/** protocol/C6-agentd-api/schemas/character-greeting.json */
-export interface CharacterGreetingResponse { line_id: string | null }
-
-/** protocol/C6-agentd-api/schemas/model-settings-saved.json */
-export interface ModelSettingsSavedResponse {
-  provider: string;
-  backends: {
-    anthropic: { model: string; base_url: string; max_output_tokens: number; reasoning_effort: string; has_key: boolean };
-    deepseek: { model: string; base_url: string; max_output_tokens: number; reasoning_effort: string; has_key: boolean };
-    xai: { model: string; base_url: string; max_output_tokens: number; reasoning_effort: string; has_key: boolean };
-    openai: { model: string; base_url: string; max_output_tokens: number; reasoning_effort: string; has_key: boolean };
-    compatible: {
-      model: string;
-      max_output_tokens: number;
-      reasoning_effort: string;
-      supports_images: boolean;
-      context_window: number;
-      reasoning: boolean;
-      has_key: boolean;
-    };
-    pi_catalog: {
-      model: string;
-      base_url: string;
-      pi_provider: string;
-      max_output_tokens: number;
-      reasoning_effort: string;
-      has_key: boolean;
-      user_key: boolean;
-    };
-    chatgpt: { model: string; base_url: string; max_output_tokens: number; reasoning_effort: string; has_key: boolean };
-  };
-  chatgpt: {
-    active: string | null;
-    pending: boolean;
-    error: unknown;
-    profiles: Array<{ id: string; email: string; connected: boolean; sharing: boolean }>;
-  };
-  error: unknown;
-  key_cleared: boolean;
-}
-
 /** protocol/C6-agentd-api/schemas/model-test.json */
 export interface ModelTestResponse {
   ok: true;
@@ -3054,6 +3063,7 @@ export type ConversationActionResponse = {
   command?: 'look';
   run_id: string;
   runtime: string | null;
+  side: boolean;
 } | { command: 'stop' | 'mute' | 'unmute' | 'deny'; request_id?: string } | { run_id: string; cancellation_requested: true } | {
   request_id: string;
   run_id: string;
@@ -3062,8 +3072,14 @@ export type ConversationActionResponse = {
   revision: number;
   data: {
     questions: Array<{ id: string; question: string; options?: Array<{ label: string; description?: string }> }>;
-    preview: unknown;
-    preview_text?: string;
+    preview: {
+      source: string;
+      agent?: string;
+      title: string | null;
+      kind: string | null;
+      locations?: string[] | null;
+      raw_input: unknown;
+    } | null;
     dangerous?: boolean;
     danger_rule?: string | null;
     approval_answers?: Array<'allow' | 'deny'>;
@@ -3132,6 +3148,7 @@ export type CharacterTaskResponse = { task_id: string; cancellation_requested: t
   command?: 'look';
   run_id: string;
   runtime: string | null;
+  side: boolean;
 };
 
 /** protocol/C6-agentd-api/schemas/agent-run-cancel.json */
@@ -3157,8 +3174,14 @@ export type AgentInteractionActionResponse = { dismissed: true } | {
   revision: number;
   data: {
     questions: Array<{ id: string; question: string; options?: Array<{ label: string; description?: string }> }>;
-    preview: unknown;
-    preview_text?: string;
+    preview: {
+      source: string;
+      agent?: string;
+      title: string | null;
+      kind: string | null;
+      locations?: string[] | null;
+      raw_input: unknown;
+    } | null;
     dangerous?: boolean;
     danger_rule?: string | null;
     approval_answers?: Array<'allow' | 'deny'>;
@@ -3195,6 +3218,7 @@ export type AgentInteractionActionResponse = { dismissed: true } | {
   command?: 'look';
   run_id: string;
   runtime: string | null;
+  side: boolean;
 } | { command: 'stop' | 'mute' | 'unmute' | 'deny'; request_id?: string };
 
 /** protocol/C6-agentd-api/schemas/agent-job.json */
@@ -3569,7 +3593,6 @@ export interface AgentdResponses {
   'POST /turn/cancel': TurnCancelResponse;
   'POST /character': CharacterSetResponse;
   'POST /user/coarse': UserCoarseResponse;
-  'POST /context/attention': ContextAttentionResponse;
   'POST /context/events': ContextBatchResponse;
   'POST /annotations/gone': AnnotationGoneResponse;
   'POST /annotations/pressed': AnnotationPressedResponse;
@@ -3603,8 +3626,8 @@ export interface AgentdResponses {
   'POST /motions/library/:motion_id/play': MotionsLibraryPlayResponse;
   'POST /interaction/tap': TapResponse;
   'POST /interaction/gift': GiftResponse;
-  'POST /character/greeting': CharacterGreetingResponse;
-  'POST /model/settings': ModelSettingsSavedResponse;
+  'POST /character/greeting': OkResponse;
+  'POST /model/settings': ModelSettingsResponse;
   'POST /model/test': ModelTestResponse;
   'POST /model/chatgpt/start': ChatgptAuthResponse;
   'POST /model/chatgpt/cancel': ChatgptAuthResponse;
@@ -3904,42 +3927,18 @@ export interface UserCoarseRequestRequest {
   screen_mode?: 'windowed' | 'fullscreen' | 'exclusive' | 'presentation' | null;
   input?: {
     key_idle_s?: number;
-    pointer_idle_s?: number;
     keys_10s?: number;
     keys_60s?: number;
     switches_60s?: number;
-  };
-}
-
-/** protocol/C6-agentd-api/schemas/context-attention-request.json */
-export interface ContextAttentionRequestRequest {
-  ts: number;
-  idle_s: number | null;
-  front: { url_host?: string | null; category?: string | null };
-  mouse?: null | { url_host?: string | null };
-  focus_window?: null | { role?: string | null; subrole?: string | null };
-  fullscreen?: boolean;
-  camera_active?: boolean;
-  mic_active?: boolean;
-  user_speaking?: boolean;
-  input?: {
-    key_idle_s?: number;
-    pointer_idle_s?: number;
     scroll_idle_s?: number;
     click_idle_s?: number;
-    keys_10s?: number;
-    keys_60s?: number;
-    clicks_10s?: number;
-    scrolls_30s?: number;
-    moves_10s?: number;
-    switches_60s?: number;
   };
-  front_audio_out?: boolean | null;
-  front_video?: boolean | null;
-  screen_captured?: boolean | null;
-  front_gpu?: number | null;
-  screen_mode?: 'windowed' | 'fullscreen' | 'exclusive' | 'presentation' | null;
-  edge?: 'lock' | 'unlock' | 'sleep' | 'wake' | null;
+  window?: {
+    front: { url_host?: string | null; category?: string | null };
+    mouse?: null | { url_host?: string | null };
+    secure_input?: boolean;
+    focus_window?: null | { role?: string | null; subrole?: string | null };
+  };
 }
 
 /** protocol/C6-agentd-api/schemas/context-events-request.json */
@@ -4360,6 +4359,28 @@ export interface BehaviorCapabilitiesRequestRequest {
     'sit/rest'?: string | null;
     'perform/chain'?: string | null;
   };
+  body_state: {
+    rev: number;
+    at_ms: number;
+    holder: 'agent' | 'local' | 'user' | 'drag' | 'pose' | 'give_way' | 'seat' | 'window_seat' | 'edge' | 'walk' | 'turn' | null;
+    blocks: Array<'local_holds' | 'body_locked:pose' | 'body_locked:give_way' | 'user_plays' | 'framing_fixed' | 'framing_locked' | 'dragging'>;
+    places: {
+      floor_seat: boolean;
+      window_tops: Array<{ window_id: number; generation: number; why: string | null; sit: boolean; climb: boolean }>;
+      edges: Array<{ window_id: number; generation: number; why: string | null; side: 'left' | 'right'; reach: boolean }>;
+      walk: { left_pt: number; right_pt: number; free_left: number; free_right: number };
+      stage?: {
+        x_m: number;
+        depth_m: number;
+        near_m: number;
+        far_m: number;
+        width_m: number;
+        z0_m: number;
+        least_m: number;
+      };
+    };
+    facing_yaw?: number;
+  } | null;
 }
 
 /** protocol/C6-agentd-api/schemas/behavior-motion-prefs-request.json */
@@ -4386,6 +4407,9 @@ export interface BehaviorSwitchesRequest {
 
 /** protocol/C6-agentd-api/schemas/settings-changed-request.json */
 export interface SettingsChangedRequestRequest { ui_language: 'zh-Hans' | 'en' | 'ja' }
+
+/** protocol/C6-agentd-api/schemas/network-proxies-request.json */
+export type NetworkProxiesRequestRequest = Record<string, string>;
 
 /** protocol/C6-agentd-api/schemas/avatar-visibility-request.json */
 export interface AvatarVisibilityRequestRequest { visible: boolean; reason?: string | null }
@@ -4614,7 +4638,6 @@ export interface AgentdRequests {
   'POST /turn/cancel': TurnCancelRequestRequest;
   'POST /character': CharacterRequestRequest;
   'POST /user/coarse': UserCoarseRequestRequest;
-  'POST /context/attention': ContextAttentionRequestRequest;
   'POST /context/events': ContextEventsRequestRequest;
   'POST /context/panel': ContextPanelRequestRequest;
   'POST /annotations/gone': AnnotationGoneRequestRequest;
@@ -4696,6 +4719,7 @@ export interface AgentdRequests {
   'PUT /behavior/motion_prefs': BehaviorMotionPrefsRequestRequest;
   'PUT /behavior/switches': BehaviorSwitchesRequest;
   'POST /settings/changed': SettingsChangedRequestRequest;
+  'PUT /network/proxies': NetworkProxiesRequestRequest;
   'PUT /avatar/visibility': AvatarVisibilityRequestRequest;
   'PUT /character/state/switch': CharacterStateSwitchRequest;
   'PUT /memory/paused': MemoryPausedRequest;

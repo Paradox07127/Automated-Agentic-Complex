@@ -2,7 +2,7 @@ from infra.service_http import ServiceError
 from infra.websocket import accept
 from mocap.service import MAX_LIVE_MESSAGE, MAX_SECONDS, MIN_SECONDS
 from mocap.settings import DEFAULT
-from route_registry import MOCAP_CLIP_PATH
+from route_registry import MOCAP_FILES_PATH
 
 
 def _capture(h, svc):
@@ -41,19 +41,15 @@ def _live_stream(h, svc):
 
 def route(h, method, path):
     svc = h.server.mocap
-    clip = MOCAP_CLIP_PATH.fullmatch(path)
+    clip = MOCAP_FILES_PATH.fullmatch(path)
     if path not in ("/mocap/settings", "/mocap/health", "/mocap/capture", "/mocap/live/stream") and clip is None:
         return False
     if svc is None:
         h.json(503, {"error": "no_mocap"})
         return True
     if clip is not None:
-        found = svc.store.get(clip[1])
-        if found is None:
-            h.json(404, {"error": "unknown_mocap_clip"})
-        else:
-            h.send_bytes(*((found[1], "application/octet-stream") if clip[2] == "keys" else
-                           (found[0], "application/json")))
+        files = svc.store.files(clip[1])
+        h.json(*(404, {"error": "unknown_mocap_clip"}) if files is None else (200, files))
     elif path == "/mocap/health":
         h.json(200, svc.health())
     elif path == "/mocap/capture":

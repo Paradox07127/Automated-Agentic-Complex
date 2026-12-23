@@ -8,7 +8,7 @@ Agentic Complex 的安装包由 6 种组件组成，不带角色。macOS 和 Win
 
 | ID | 内容 | 依赖 | 位置 |
 |---|---|---|---|
-| `host` | Electron 外壳 `MacOS/AgenticComplex` 和它的 `Resources/app/`、平台 helper `MacOS/ac-helper`；解析组件，监督子进程 | 接口 C6、C9（由 agentd 提供） | app 内固定位置 |
+| `host` | Electron 外壳 `MacOS/AgenticComplex` 和它的 `Resources/app/`、平台 helper `MacOS/ac-helper`；监督子进程 | 接口 C6、C9（由 agentd 提供） | app 内固定位置 |
 | `renderer` | Metal 渲染器 `MacOS/AgenticComplexMetalAvatar`（也提供角色页预览） | — | app 内固定位置 |
 | `web-ui` | 网页 UI `ui/` 和桥路由表 `ui-bridge/` | — | `Contents/Resources/components/web-ui/` |
 | `runtime.python` | CPython（标准库在 `python312.zip`）和 agentd 用的 Python 依赖，都带预编译 .pyc；入口 `bin/agentic-complex-python` | — | `Contents/Resources/components/<ID>/` |
@@ -26,18 +26,16 @@ Agentic Complex 的安装包由 6 种组件组成，不带角色。macOS 和 Win
 
 ## 3. 缺组件时
 
-宿主每次启动都读组合锁，逐个核对组件清单、入口和依赖。没通过的组件写进 `<支持目录>/config.json` 的 `missing_components`（ID → 原因），它的子进程不启动，也不进重启循环。`web-ui` 例外：它没通过时启动准备直接失败，主窗口显示「界面组件无法加载」、原因和下一步（重新下载完整安装包），不写 config.json。打包版的页面只来自 `web-ui`，不读仓库的 `web/dist`。
-
-原因的取值：`componentMissing`、`manifestInvalid`、`manifestMismatch`、`entrypointMissing`、`requirementUnmet`。依赖没满足的组件也记为缺：缺 `runtime.python` 时，`agentd` 记为 `requirementUnmet`。
+随 app 带的 `renderer`、`runtime.python`、`agentd` 和 `web-ui` 在 app 内的位置固定（`app/electron/src/main/components.ts`），宿主启动时不核对它们，也不写进 config.json。少了哪个，它的子进程启动失败，其余照常。`web-ui` 例外：少了它启动准备直接失败，主窗口显示「界面组件无法加载」和下一步（重新下载完整安装包），不写 config.json。打包版的页面只来自 `web-ui`，不读仓库的 `web/dist`。组合锁只给发行工具用。
 
 状态栏菜单里每个子进程一行：「角色」是 renderer，「后台」是 agentd。
 
 | 缺的组件 | 状态栏菜单 | 照常工作的 |
 |---|---|---|
-| `renderer` | 「角色」：失败：缺少 renderer 组件 | 后台、网页面板 |
-| `agentd` | 「后台」：失败：缺少 agentd 组件。导入角色包、导入动作时提示「缺少 agentd 组件」 | 角色照常显示 |
-| `runtime.python` | 「后台」：失败：缺少 agentd 组件 | 角色照常显示 |
-| `web-ui` | 主窗口打开后备页「启动准备失败」：界面组件无法加载（`web-ui <原因>`），请重新下载完整安装包；状态栏菜单：配置错误：同一句 | 只有状态栏菜单；角色和后台都不启动 |
+| `renderer` | 「角色」：失败：找不到程序和它的路径 | 后台、网页面板 |
+| `agentd` | 「后台」：反复崩溃，约一分钟再试一次 | 角色照常显示 |
+| `runtime.python` | 「后台」：失败：找不到程序和它的路径 | 角色照常显示 |
+| `web-ui` | 主窗口打开后备页「启动准备失败」：界面组件无法加载，请重新下载完整安装包；状态栏菜单：配置错误：同一句 | 只有状态栏菜单；角色和后台都不启动 |
 
 子进程崩溃时按退避重启：300 秒内崩 5 次进入「失败」，之后每 60 秒再启动一次。渲染器以退出码 78（角色包和程序版本不符）或 69（无法使用 GPU）退出时直接进「失败」，不重启。
 
@@ -58,9 +56,9 @@ Agentic Complex 的安装包由 6 种组件组成，不带角色。macOS 和 Win
 
 ## 5. 可下载组件
 
-agentd 的组件商店把从目录下载的组件装在本地支持目录的 `components/` 下（macOS 是 `~/Library/Application Support/AgenticComplex/components/`，Windows 是 `%LOCALAPPDATA%\Agentic Complex\components\`，`--component-store` 可另指）。`<id>/<版本>/` 是一个 C11 组件目录（`component.json` 和 `payload/`），`installed.json` 记着每个已装 id 的版本。agentd 只装和删，不启动它们，`service.mocap` 除外。外壳把这个目录用 `--component-store` 传给 agentd，并在每次启动 agentd 时读 `installed.json`：`harness.pi`、`voice.gsv` 和 `voice.breeze` 的已装版本合格（比随 app 带的新，清单的 id、版本、平台对得上，入口在，依赖满足）时就用它，否则在 `companion.log` 记一行原因；`harness.pi` 和 `voice.breeze` 随 app 带一份，这时用随包的，`voice.gsv` 就没有。在「设置 › 关于 › 组件」里装好或删除一个组件后，外壳重启 agentd，新组合从这次启动生效。安装、删除和接口见 [agentd · 组件](architecture/agentd.md#组件)。
+agentd 的组件商店把从目录下载的组件装在本地支持目录的 `components/` 下（macOS 是 `~/Library/Application Support/AgenticComplex/components/`，Windows 是 `%LOCALAPPDATA%\Agentic Complex\components\`，`--component-store` 可另指）。`<id>/<版本>/` 是一个 C11 组件目录（`component.json` 和 `payload/`），`installed.json` 记着每个已装 id 的版本。agentd 只装和删，不启动它们，`service.mocap` 除外。外壳把这个目录用 `--component-store` 传给 agentd，并在每次启动 agentd 时读 `installed.json`：`harness.pi`、`voice.gsv` 和 `voice.breeze` 的已装版本合格（比随 app 带的新，清单的 id、版本、平台对得上，入口在）时就用它，否则在 `companion.log` 记一行原因；`harness.pi` 和 `voice.breeze` 随 app 带一份，这时用随包的，`voice.gsv` 就没有。在「设置 › 关于 › 组件」里装好或删除一个组件后，外壳重启 agentd，新组合从这次启动生效。安装、删除和接口见 [agentd · 组件](architecture/agentd.md#组件)。
 
-`props.cardtable` 是牌桌的 3D 道具，版本是 `tools/release/build_components.py` 的 `PROPS_VERSION`，素材变了才加。`voice.gsv` 是本机 gsv.cpp 引擎的 `gsv_server` 和文本前端，用 app 的 `runtime.python` 运行，版本是 `voice/gsv/lock.json` 的：它的构建输入变了（同一文件的 `inputs` 对不上，打包会失败）或 Python 换了次版本，都要把版本加大；`voice.breeze` 是本机 Breeze 引擎的 `breeze-server`（入口 `server`，Windows 上带 VC++ 运行库，不带模型），外壳用它填 config.json 的 `breeze_server`，并以 `--breeze-server` 传给 agentd，没有它时 Breeze 不可用。Breeze 的模型不在组件里，用户在「功能 › 语音」下载或导入，见[语音合成服务 · 本机 Breeze 引擎](architecture/voice.md#本机-breeze-引擎)。
+`props.cardtable` 是牌桌的 3D 道具，版本是 `tools/release/build_components.py` 的 `PROPS_VERSION`，素材变了才加。`voice.gsv` 是本机 gsv.cpp 引擎的 `gsv_server` 和文本前端，用 app 的 `runtime.python` 运行，版本是 `voice/gsv/lock.json` 的：它的构建输入变了（同一文件的 `inputs` 对不上，打包会失败）或 Python 换了次版本，都要把版本加大；`voice.breeze` 是本机 Breeze 引擎的 `breeze-server`（入口 `server`，Windows 上带 VC++ 运行库，不带模型），外壳以 `--breeze-server` 传给 agentd，没有它时 Breeze 不可用。Breeze 的模型不在组件里，用户在「功能 › 语音」下载或导入，见[语音合成服务 · 本机 Breeze 引擎](architecture/voice.md#本机-breeze-引擎)。
 
 `service.mocap` 是视频动捕服务的 Python、依赖包、InstantHMR 代码和模型（Windows 上还有 onnxruntime 要的 CUDA 库），用户在「动捕服务」里选「应用内置」后安装，由 agentd 运行。`python3 -I tools/release/build_mocap_component.py --version <版本> --out <目录>` 在对应的系统上（Apple 芯片的 Mac，或带 NVIDIA 显卡的 Windows）打出压缩包和它的目录条目，并确认模型跑在显卡上；依赖锁是 `mocap/requirements-instant-*.lock`，要用 Python 3.12 运行。
 

@@ -140,7 +140,7 @@ class TurnsMixin:
                         generation = self._cut("supersede")[1]
                         cancel = self._line_cancel = threading.Event()
                     self.guide.own(cancel)
-                line_id, body, wait, refused = secrets.token_hex(6), {}, None, None
+                line_id, body, wait, refused = secrets.token_hex(6), {"side": side}, None, None
                 cancel.line_id = line_id
                 if scope_warning:
                     body["scope_warning"] = scope_warning

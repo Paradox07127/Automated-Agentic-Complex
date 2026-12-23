@@ -9,9 +9,8 @@ import { Btn, CountBadge, ErrBar, Icon, IconBtn, Pill, Row, Select, Skel } from 
 import { Canvas, revealView, useKept, type CanvasLegendItem, type CanvasPoint, type CanvasView } from '../../../ui/canvas';
 import { pageKeysOff } from '../../../ui/overlay';
 import { Diamond, RoundKey } from '../../../ui/game';
-import { bridgeFailure } from '../../../domain/errorText';
+import { bridgeFailure, shellReason } from '../../../domain/errorText';
 import { failure } from '../api';
-import { shellFailure } from '../labels';
 import { go } from '../Side';
 import { proposedSegs } from './chainEdit';
 import { indexGraph } from './chainPath';
@@ -54,7 +53,7 @@ function Reader(p: MotionGraphProps) {
   const groups = useQuery({ queryKey: ['character', 'motion-groups', id], queryFn: () => motionGroups(id), enabled: id !== '', ...KEPT });
   const back = <RoundKey kind="back" label={t('graph.back')} onClick={() => go({ pane: 'motion' })} />;
   const graphFailed = graph.isError && <ErrBar message={t('settings.readGraphFailed', { reason: failure(graph.error).text })} onRetry={() => void graph.refetch()} />;
-  const ovFailed = ov.isError && <ErrBar message={t('settings.readOverridesFailed', { reason: shellFailure(ov.error) })} onRetry={() => void ov.refetch()} />;
+  const ovFailed = ov.isError && <ErrBar message={t('settings.readOverridesFailed', { reason: shellReason(ov.error) })} onRetry={() => void ov.refetch()} />;
   let body;
   if (id === '') body = <p className={styles.hint}>{t('graph.noCharacter')}</p>;
   else if (graph.data === null) body = <p className={styles.hint}>{t('settings.noGraph')}</p>;
@@ -213,7 +212,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
           if (f.code === 'not_implemented') {
             setNoPlay(true);
             toast(t('settings.noPlay'), { severity: 'warning' });
-          } else toast(t('settings.playFailed', { reason: f.code === 'unknown_action' ? t('shared.noChain') : (f.detail ?? t('shared.rendererNoResponse')) }), { severity: 'danger' });
+          } else toast(t('settings.playFailed', { reason: f.code === 'unknown_action' ? t('shared.noChain') : shellReason(e) }), { severity: 'danger' });
         },
       );
   };

@@ -1,5 +1,5 @@
 import type { ImportedMotion } from '../../bridge';
-import { bridgeFailure, failureEntry, failureWords } from '../../domain/errorText';
+import { failureEntry } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { hostReason, motionFormatLabel, motionWarnings, quoted } from '../../features/character/labels';
 import { labelTable } from '../../features/labelTable';
@@ -30,17 +30,6 @@ const OUTFIT_IMPORT_REASON: Record<string, string> = labelTable(
   ] as const,
   (id) => i18next.t(`features:character.outfitImport.${id}`),
 );
-
-/** A rejected shell op in words: 当前版本暂不支持 for `not_implemented`, the shared table's reason for a code it has, the shell's own
- *  sentence (written in the UI's language) for `failed`; anything else reads as not finished and goes to the console as it came. */
-export function shellFailure(e: unknown): string {
-  const { code, detail } = bridgeFailure(e);
-  if (code === 'not_implemented') return i18next.t('features:character.notSupported');
-  if (code && failureEntry(code)) return failureWords({ code }).reason;
-  if (code === 'failed' && detail) return detail;
-  console.warn('shell op failed', e);
-  return i18next.t('domain:errorText.unfinished.any');
-}
 
 /** Codes whose detail names the mod's file or section after the code: `n` is that name. */
 const OUTFIT_IMPORT_NAMED: Record<string, (n: string) => string> = labelTable(

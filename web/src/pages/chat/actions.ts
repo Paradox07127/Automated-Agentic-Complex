@@ -61,8 +61,6 @@ export interface ChatDeps {
   present: string | null;
   /** Shows the swap card for a line to the selected character, who is not on the desktop; true once the user asks to bring her out. On no, the line stays in the input. */
   askSwap: (text: string) => Promise<boolean>;
-  /** A foreground run is going (any conversation): a new line gets a read-only side answer. */
-  busy: boolean;
   /** Keeps a failed line in its topic, in place of the one with its id. */
   setFailed: (f: Failed) => void;
   dropFailed: (id: string) => void;

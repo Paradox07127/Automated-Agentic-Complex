@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { i18n } from '../common/i18n.ts';
 import {
-  type Catalog, CatalogError, characterDefinitionFromObject, type Config, ConfigError, parseConfig, parseVulkanFrame,
+  type Catalog, CatalogError, characterDefinitionFromObject, type Config, ConfigError, type ConfigPaths, parseConfig, parseVulkanFrame,
 } from '../common/config.ts';
 import { configStore } from './config-store.ts';
 import { readCatalogDocument, readCatalogEntry } from './catalog.ts';
@@ -67,7 +67,8 @@ export function readCatalog(path: string, platform: ShellPlatform): Catalog | nu
   };
 }
 
-export function loadConfig(path: string, platform: ShellPlatform = shellPlatform()): Config {
+/** `paths`: a packaged launch's (components.ts `compose`). */
+export function loadConfig(path: string, platform: ShellPlatform = shellPlatform(), paths?: ConfigPaths): Config {
   let text: string;
   try {
     text = readFileSync(path, 'utf8');
@@ -75,7 +76,7 @@ export function loadConfig(path: string, platform: ShellPlatform = shellPlatform
     throw new ConfigError(i18n.t('appMain:config.notFound', { path }));
   }
   const config = parseConfig(text, { supportDir: DEFAULT_SUPPORT_DIR, agentdStateDir: DEFAULT_AGENTD_STATE_DIR,
-    catalog: (p) => readCatalog(p, platform), platform });
+    catalog: (p) => readCatalog(p, platform), platform, paths });
   for (const warning of config.warnings) appendLog(config.supportDir, 'companion', `WARN config ${warning}`);
   return config;
 }

@@ -1,13 +1,11 @@
-import type { PendingItem } from '../../domain';
+import { topicTitle, type PendingItem } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { codeText } from '../../domain/errorText';
-import { toCanonical } from '../../domain/ids';
+import { isAgentdTask, toCanonical } from '../../domain/ids';
 import { secToMs } from '../../domain/units';
 import type { WireBriefError } from '../../domain/wire';
-import type { Task } from '../../domain/work';
 import i18next, { tKey } from '../../i18n';
 import type { BriefDay } from './briefDay';
-import type { DayConv } from './loadBrief';
 import type { NavTarget } from '../../shell/nav';
 import { dur } from './stats';
 
@@ -31,10 +29,8 @@ export interface DayEvent {
 
 export interface EventInput {
   day: BriefDay;
-  done: Task[];
   /** Today's open requests; none on another day. */
   pending: PendingItem[];
-  convs: readonly DayConv[];
   dev: boolean;
 }
 
@@ -42,10 +38,9 @@ const t = (key: string, opts?: Record<string, unknown>) => tKey(`overview:events
 
 const selOf = (item: PendingItem) => (item.kind === 'review' ? (item.task_id ?? item.id) : item.id);
 
-function delivered(task: Task): string {
-  const files = task.delivery && !task.delivery.redacted ? task.delivery.artifacts : [];
+function delivered(files: string[]): string {
   if (files.length === 0) return '';
-  const ext = files[0]!.name.split('.').pop()?.toLowerCase() ?? '';
+  const ext = files[0]!.split('.').pop()?.toLowerCase() ?? '';
   const kind = ['xlsx', 'xls', 'csv', 'numbers'].includes(ext) ? 'sheet' : ['md', 'txt', 'docx', 'pdf', 'pages'].includes(ext) ? 'doc' : ['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext) ? 'image' : 'file';
   return t(`note.delivered.${kind}`, { count: files.length });
 }
@@ -65,10 +60,12 @@ export function errorOpen(e: WireBriefError, dev: boolean): NavTarget | undefine
   return e.task_id ? { page: 'tasks', sel: toCanonical(e.task_id) } : turn ? { page: 'diag', ...(dev && { tab: 'turns' as const }), turn } : undefined;
 }
 
-export function dayEvents({ day, done, pending, convs, dev }: EventInput): DayEvent[] {
+export function dayEvents({ day, pending, dev }: EventInput): DayEvent[] {
   const out: DayEvent[] = [];
-  for (const task of done) {
-    out.push({ key: `done:${task.id}`, at: task.updated_at, kind: 'done', who: t('who.done'), title: task.title || t('untitled'), note: delivered(task), open: { page: 'tasks', sel: task.id } });
+  // One that waits for review shows once, as its request below.
+  const reviewed = new Set(pending.flatMap((item) => (item.kind === 'review' ? [item.task_id as string] : [])));
+  for (const d of day.done.filter((x) => !reviewed.has(x.id))) {
+    out.push({ key: `done:${d.id}`, at: secToMs(d.at), kind: 'done', who: t('who.done'), title: d.title || tKey('overview:running.withdrawn'), note: delivered(d.files), open: isAgentdTask(d.id) ? { page: 'tasks', sel: d.id } : undefined });
   }
   for (const e of day.errors) {
     out.push({ key: `err:${e.kind}:${e.id}:${e.at}`, at: secToMs(e.at), kind: 'err', who: t(`who.err.${e.kind}`), title: e.title ?? tKey(`overview:errors.untitled.${e.kind}`), note: reasonText(e.reason, dev), tone: 'err', open: errorOpen(e, dev) });
@@ -84,10 +81,8 @@ export function dayEvents({ day, done, pending, convs, dev }: EventInput): DayEv
   day.reminders.forEach((r, i) => {
     out.push({ key: `rem:${r.due_at}:${i}`, at: secToMs(r.due_at), kind: 'rem', who: t('who.rem'), title: r.title, note: t(r.state === 'armed' ? 'note.ahead' : r.state === 'missed' ? 'note.missed' : 'note.reminded') });
   });
-  for (const c of convs) {
-    // A failed turns read or a topic whose turns were all on another day has nothing of this day to show.
-    if (!c.turns?.length) continue;
-    out.push({ key: `talk:${c.id}`, at: Math.min(...c.turns), kind: 'talk', who: t('who.talk'), title: c.title, note: t('note.turns', { count: c.turns.length }), open: { page: 'chat', conv: c.id } });
+  for (const c of day.talks) {
+    out.push({ key: `talk:${c.id}`, at: secToMs(c.at), kind: 'talk', who: t('who.talk'), title: topicTitle(c.title), note: t('note.turns', { count: c.turns }), open: { page: 'chat', conv: c.id } });
   }
   for (const l of day.her.lines) {
     out.push({ key: `her:${l.kind}:${l.at}`, at: secToMs(l.at), kind: 'her', who: t('who.her'), title: l.text, note: t(`note.line.${l.kind}`) });

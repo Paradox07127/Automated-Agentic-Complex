@@ -251,6 +251,10 @@
     "reason": "角色没有切换成功",
     "next": "换回之前的角色，或重新导入这个角色包后再切换"
   },
+  "role_not_saved": {
+    "reason": "没能保存所选的角色，这次没有切换",
+    "next": "检查磁盘空间后再试一次"
+  },
   "import_failed": {
     "reason": "角色包没有导入成功",
     "next": "检查文件是否完整后再导入一次；仍失败时打开详情复制诊断信息"
@@ -407,6 +411,10 @@
     "reason": "本机的模型服务没有运行",
     "next": "先启动它（如 Ollama、LM Studio），再到设置的「AI 引擎」页重新测试连接"
   },
+  "llm_ensure_failed": {
+    "reason": "未能启动自建模型接口",
+    "next": "在设置的「AI 引擎」页检查自建服务后再试"
+  },
   "context_window_too_small": {
     "reason": "这个模型一次能读的内容太少，角色设定和工具说明没有送全",
     "next": "在 Ollama 的设置里把上下文长度（Context length）调到 16384 或更大，再到设置的「AI 引擎」页重新测试连接"
@@ -450,10 +458,6 @@
   "pi_runtime_unavailable": {
     "reason": "内置的对话程序没能启动",
     "next": "在设置的「AI 引擎」页重新检测后再试"
-  },
-  "tool_unavailable": {
-    "reason": "角色想用的工具现在用不了",
-    "next": "再发一次；反复出现时复制诊断信息"
   },
   "unknown_tool": {
     "reason": "角色想用一个不存在的工具",

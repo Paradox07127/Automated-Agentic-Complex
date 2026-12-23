@@ -3,18 +3,16 @@ import { QueryClientContext } from '@tanstack/react-query';
 import { getBridge, type ActionProgress, type ActionSpeed, type AvatarAction } from '../../bridge';
 import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
-import { bridgeFailure, failureLine } from '../../domain/errorText';
-import { hostText, PLAY_REFUSED, playRefusedSeverity, playStopped } from '../../features/character/labels';
+import { bridgeFailure, failureLine, shellReason } from '../../domain/errorText';
+import { PLAY_REFUSED, playRefusedSeverity, playStopped } from '../../features/character/labels';
 import { ADJUSTED, SECTIONS } from './labels';
 import type { MotionGroup } from './MotionTable';
-import { failureReason } from './operatorScene';
 import type { StageStatus } from './Stage';
 
 const ORDER = Object.keys(SECTIONS);
 const SAVE_REFUSED = ['wrong_character', 'switching', 'not_ready', 'character_changed'] as const;
 const saveRefused = (code: string) =>
-  code === 'not_implemented' ? i18next.t('features:character.notSupported')
-    : (SAVE_REFUSED as readonly string[]).includes(code) ? i18next.t(`character:save.refused.${code as (typeof SAVE_REFUSED)[number]}`) : undefined;
+  (SAVE_REFUSED as readonly string[]).includes(code) ? i18next.t(`character:save.refused.${code as (typeof SAVE_REFUSED)[number]}`) : undefined;
 /** How long the stage says 桌面播放中 for a motion without a duration. */
 const UNTIMED_MS = 3000;
 
@@ -140,7 +138,7 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
             }));
           if (back.length) o.toast(i18next.t('character:save.restored', { items: back.join(i18next.t('character:save.join')) }));
         },
-        (e: unknown) => failed(bridgeFailure(e).code ?? '', failureReason(e)),
+        (e: unknown) => failed(bridgeFailure(e).code ?? '', shellReason(e)),
       );
   };
 
@@ -176,7 +174,7 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
       .then(
         () => setPlay(null),
         (e: unknown) =>
-          o.toast(i18next.t('character:preview.stopFailed', { reason: hostText(e) }), { severity: 'danger' }),
+          o.toast(i18next.t('character:preview.stopFailed', { reason: shellReason(e) }), { severity: 'danger' }),
       );
 
   // A loop has no end of its own: leaving the page ends it, so the desktop does not loop on unseen.

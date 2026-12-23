@@ -31,7 +31,7 @@ test('filter: a blacklisted window in deny mode, or one off the allow list, is d
 test('filter: our own pid, an incognito window, a browser of unknown state and text not shared are dropped', () => {
   assert.equal(filterRecord(record(), open(), NO_RULES, [702], ALL), null);
   const safari = front({ app: 'Safari', bundleId: 'com.apple.Safari', urlHost: 'example.com' });
-  assert.equal(filterRecord(record(), open({ window: safari, incognito: true }), parseBlacklist({ mode: 'deny', incognito: true }), [], ALL), null);
+  assert.equal(filterRecord(record(), open({ window: safari, incognito: true }), NO_RULES, [], ALL), null);
   assert.equal(filterRecord(record(), open({ window: safari, incognito: null }), NO_RULES, [], ALL), null);
   const untyped = filterRecord(record(), open(), NO_RULES, [], { ...ALL, allowTypedText: false })!;
   assert.deepEqual([untyped.text, untyped.target!.value, untyped.tree!.text], [null, null, '+ button "Saved"']);

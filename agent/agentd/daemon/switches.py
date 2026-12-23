@@ -242,7 +242,7 @@ class SwitchesMixin:
             self.memory.set_setting("quiet_until", None if until is None or by_hours else repr(until))
         self.sync_session_logs()
         self.refresh_quiet()
-        self.feed.publish("observation", self.observation_state())
+        self.feed.publish("observation_state", self.observation_state())
 
     def _withdraw_screen(self, reason):
         self.live.stop(reason)

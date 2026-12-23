@@ -7,6 +7,7 @@ from fsutil import atomic_write_json
 from infra.secrets import ModelError
 from models.model_auth import read_json
 from models.usage import NO_LIMITS
+from infra import proxies
 from infra.paths import character_runtime
 from infra.set_aside import set_aside
 from infra.tokens import ensure_state_dir
@@ -52,6 +53,11 @@ def session_part(route):
     """What a session of `route` (RuntimeSettings.route) is built from."""
     skipped = OUTSIDE_SESSION if route["backend"] == "pi" else OUTSIDE_SESSION | COST
     return {key: value for key, value in route.items() if key not in skipped}
+
+
+def kernel_part(route):
+    """What a kernel process of `route` starts with; another one makes the next turn start a new kernel."""
+    return session_part(route), proxies.current()
 
 
 # history_retention -> seconds that trace events, run items and the character state log are kept; None: for good

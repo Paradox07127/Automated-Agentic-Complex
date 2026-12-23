@@ -280,7 +280,7 @@ export class SurfaceSource {
     const now = this.seconds();
     const fresh = c.inputFresh;
     const body = c.body.box;
-    let interval = Infinity;
+    let interval = Infinity, pressed = false;
     if (body) {
       // Geometry notifications need Accessibility: follow a pointer moving near her or a title bar.
       const p = this.ports.cursor();
@@ -289,11 +289,12 @@ export class SurfaceSource {
         if (near) c.geometryUntil = now + 0.16;
       }
       c.pointer = p;
-      if (now < c.geometryUntil || this.pressedWindow(c, body) !== null) interval = TRACKING.trackInterval;
+      pressed = this.pressedWindow(c, body) !== null;
+      if (now < c.geometryUntil || pressed) interval = TRACKING.trackInterval;
       else if (c.playPose.rects.length) interval = Math.min(interval, SCENE.maskedRead);
     }
     if (c.followed) interval = Math.min(interval, SCENE.maskedRead);
-    if (c.tracks.size > 0) interval = c.tracking.interval;
+    if (c.tracks.size > 0) interval = c.tracking.interval(now, pressed);
     if (now >= c.recheckAt) {
       c.recheckAt = Infinity;
       c.recheckDue = c.readRequested = true;

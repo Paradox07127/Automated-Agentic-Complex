@@ -6,6 +6,7 @@ from urllib.parse import parse_qs, urlparse
 
 from api.views import _query_date
 from character.gate import NO_QUIET
+from infra import proxies
 from infra.secrets import ModelError
 from personal.brief_day import RANGE_DAYS, brief_day, brief_range
 
@@ -127,12 +128,19 @@ class SettingsMixin:
             if character != self.server.character:
                 return self.json(409, {"error": "character_changed"})
             self.server.spatial.set_capabilities(character, caps)
+            if body["body_state"] is not None:
+                with self.server._write_lock:
+                    self.server.spatial.body_report(body["body_state"], traced=not self.server.resetting)
         return self.json(200, {"character_id": character, "capabilities": caps})
 
     def _switches_put(self):
         with self.server._switch_lock:
             switches = self.server.spatial.set_switches(self.body())
         self.json(200, switches)
+
+    def _proxies_put(self):
+        proxies.replace(self.body())
+        self._no_content()
 
     def _settings_changed_post(self, body):
         try:

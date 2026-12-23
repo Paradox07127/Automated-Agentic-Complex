@@ -331,6 +331,12 @@ class SwitchServerTest(ServerCase):
         self.assertEqual(self.request("PUT", "/behavior/switches", changed), (200, changed))
         self.assertEqual(self.request("GET", "/diag/state")[1]["behavior"]["switches"], changed)
 
+    def test_her_body_is_known_right_after_her_capabilities_and_unknown_when_the_renderer_has_not_said(self):
+        body = {"character_id": self.server.character, "capabilities": {"sit": None}}
+        for state, holder in ({**BODY, "holder": "seat"}, "seat"), (None, None):
+            self.assertEqual(self.request("PUT", "/behavior/capabilities", {**body, "body_state": state})[0], 200)
+            self.assertEqual((self.server.spatial.body_state.known, self.server.spatial.body_state.holder), (state is not None, holder))
+
 
 PACK = Path(__file__).resolve().parent / "fixtures" / "motion-chooser" / "demo"  # a runtime character directory
 

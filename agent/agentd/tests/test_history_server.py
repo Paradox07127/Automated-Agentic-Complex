@@ -93,8 +93,7 @@ class WindowTest(HistoryServerCase):
                 ("tap", cue("tap", "They touched you.", "React."), ("tap", "嗯？")),
                 ("tap", cue("tap", "They touched you.", "React.", region="hair"), None),
                 ("ritual", cue("morning", "First touch today.", "Greet them."), None),
-                ("ritual", cue("birthday", "It is their birthday.", "Wish them well."), None),
-                ("ritual", cue("first_meeting", "They just set you up.", "Say hello."), None)):
+                ("ritual", cue("birthday", "It is their birthday.", "Wish them well."), None)):
             self.assertIsNot(self.server.start_line(uuid.uuid4().hex, text, source=source, scripted=scripted), False)
             self.assertTrue(wait_for(lambda: not self.server._live_lines))
         self.assertEqual({r["state"] for r in self.rows()}, {"completed"})

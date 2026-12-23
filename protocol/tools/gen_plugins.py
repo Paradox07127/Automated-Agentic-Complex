@@ -30,13 +30,13 @@ SHAPE = {"type": "array", "items": strict(
     outbound={"type": "array", "items": {"enum": [
         "collaboration", "kernel", "activity", "actions", "memory", "wintext", "web", "typing", "shot", "bgshot",
         "agent_sessions", "tts", "motion", "mocap", "voice_audio"]}},
-    agentd=strict(routes=TEXTS), shell=strict(subsystems=TEXTS), web=strict(pages=TEXTS, settings=TEXTS))}
+    agentd=strict(routes=TEXTS), shell=strict(subsystems=TEXTS), web=strict(settings=TEXTS))}
 
 
 def problems(plugins):
     ids = [plugin["id"] for plugin in plugins]
     out = [f"{name}: repeated" for name in repeated(ids)]
-    # Routes, shell subsystems and pages may be shared, on while any of their owners is.
+    # Routes and shell subsystems may be shared, on while any of their owners is.
     for field, items in (("web.settings", [item for plugin in plugins for item in plugin["web"]["settings"]]),
                          ("required_services", [item for plugin in plugins for item in plugin["required_services"]])):
         out += [f"{field}: {item} is another plug-in's already" for item in repeated(items)]

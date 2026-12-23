@@ -108,6 +108,9 @@
             "string",
             "null"
           ]
+        },
+        "side": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -115,7 +118,8 @@
         "generation",
         "trace_id",
         "run_id",
-        "runtime"
+        "runtime",
+        "side"
       ],
       "additionalProperties": false
     }

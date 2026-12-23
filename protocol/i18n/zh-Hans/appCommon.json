@@ -10,8 +10,6 @@
   "downloadError": "下载出错",
   "child": {
     "crashLoop_other": "{{window}} 秒内崩溃 {{count}} 次",
-    "contractMismatch": "后台服务与当前应用的版本不一致，请重新安装应用",
-    "missingComponent": "缺少 {{id}} 组件",
     "notFound": "未找到可执行程序：{{path}}",
     "noPermission": "缺少运行权限：{{path}}",
     "cannotRun": "无法启动程序：{{path}}",
@@ -59,6 +57,7 @@
     "cannotStop": "当前版本角色暂不支持停止动作"
   },
   "hotkey": {
+    "right": "右",
     "title": "快捷键注册失败",
     "voiceTitle": "按住语音输入快捷键注册失败",
     "taken": "{{name}} 可能已被其他应用占用，请前往「设置 › 快捷键」更换",
@@ -67,10 +66,9 @@
   "diagnostics": {
     "platform": "平台 {{os}}",
     "children": "子进程",
-    "codes": "错误码（error.jsonl：{{fields}}）",
+    "codes": "错误码（{{fields}}）",
     "count": "次数",
     "latest": "最近一次",
-    "errorLines": "错误行数：companion.log {{companion}}，agentd.log {{agentd}}",
     "dumps": "崩溃转储（logs/crashes）"
   },
   "handover": {
@@ -100,12 +98,6 @@
     "reminder": "提醒"
   },
   "onboarding": {
-    "steps": {
-      "operator": "角色",
-      "chat": "对话",
-      "voice": "声音",
-      "finish": "完成"
-    },
     "notSaved": "配置未能保存，请检查配置文件写入权限后重试"
   },
   "pushToTalk": {
@@ -178,10 +170,6 @@
     }
   },
   "cards": {
-    "approvalSource": "角色 │ 请求批准",
-    "operator": "角色",
-    "taskSource": "角色任务 │ {{title}}",
-    "coding": "请人工复核结果。",
     "voice": {
       "listening": "正在录音",
       "sent": "已发送",
@@ -216,19 +204,6 @@
     }
   },
   "stack": {
-    "computerUse": {
-      "observing": "正在查看",
-      "executing": "正在操作",
-      "verifying": "正在检查结果",
-      "paused": "已暂停",
-      "failed": "操作未完成"
-    },
-    "speech": {
-      "http_401": "语音服务令牌无效",
-      "http_503": "语音服务暂不可用",
-      "unreachable": "语音服务连接失败"
-    },
-    "speechFailed": "语音播报失败：{{why}}",
     "lookReceipt": "正在识读：{{title}}",
     "drop": "拖给{{ta}}",
     "dropItems_other": "{{count}} 项",

@@ -5,6 +5,7 @@ import { get } from '../../bridge/agentd';
 import { writeSettings } from '../../data/settings';
 import { saveRefused } from '../../domain/errorText';
 import type { WireRuntimePublic, WireRuntimeSettings } from '../../domain';
+import { codeText } from '../../domain/errorText';
 import { runtimeErrorOr } from '../../domain/runtimeError';
 import { pluginKey } from '../../shell/plugins';
 import i18next from '../../i18n';
@@ -50,7 +51,7 @@ export type GuideSettings = ReturnType<typeof useGuideSettings>;
 const signInEnded = (error: string | null) =>
   error === null || error === 'sign_in_expired' || error === 'sign_in_denied'
     ? i18next.t(`onboarding:signIn.${error ?? 'canceled'}`)
-    : i18next.t('onboarding:signIn.failed', { reason: i18next.t(`settings:api.reason.${error}`, { defaultValue: i18next.t('settings:api.refused') }) });
+    : i18next.t('onboarding:signIn.failed', { reason: codeText(error) ?? i18next.t('settings:api.refused') });
 
 /** The kinds the guide asks for (按住说话), and what a grant unlocks. */
 export const GUIDE_PERMS: readonly PermissionKind[] = ['microphone', 'inputMonitoring'];
@@ -129,7 +130,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
     if (target === 'models') loadModels();
   }, [loadModels]);
   const view = useMemo(() => diagView(diag), [diag]);
-  const model = useSettingsModel({ native, models, runtime, merge, reload: reloadTarget, agentdStartedAt: view.agentdStartedAt });
+  const model = useSettingsModel({ native, models, runtime, merge, reload: reloadTarget });
 
   const { setVals, notify, save } = model;
 

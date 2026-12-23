@@ -1,7 +1,7 @@
 from character.binding import effective
 from motion import performer
-from route_registry import MOTION_FILE_PATH, MOTION_LIBRARY_PATH, MOTION_LIBRARY_PLAY_PATH, MOTION_LIBRARY_TABLE_PATH, \
-    MOTION_TRACKS_PATH
+from route_registry import MOTION_FILE_PATH, MOTION_FILES_PATH, MOTION_LIBRARY_PATH, MOTION_LIBRARY_PLAY_PATH, \
+    MOTION_LIBRARY_TABLE_PATH, MOTION_TRACKS_PATH
 
 
 def _generate(h, motion):
@@ -49,12 +49,13 @@ def _library_item(h, motion, method, motion_id):
 def route(h, method, path):
     motion = h.server.motion
     file = MOTION_FILE_PATH.fullmatch(path)
+    files = MOTION_FILES_PATH.fullmatch(path)
     tracks = MOTION_TRACKS_PATH.fullmatch(path)
     item = MOTION_LIBRARY_PATH.fullmatch(path)
     play = MOTION_LIBRARY_PLAY_PATH.fullmatch(path)
     table = MOTION_LIBRARY_TABLE_PATH.fullmatch(path)
     if path not in ("/motion/settings", "/motion/test", "/motions/generate", "/motions/try", "/motions/library") \
-            and file is None and tracks is None and item is None and play is None and table is None:
+            and file is None and files is None and tracks is None and item is None and play is None and table is None:
         return False
     if motion is None:
         h.json(503, {"error": "no_motion"})
@@ -85,6 +86,9 @@ def route(h, method, path):
             h.json(404, {"error": "unknown_tracks"})
         else:
             h.send_bytes(found[2], "application/json")
+    elif files is not None:
+        found = motion.files(files[1])
+        h.json(*(404, {"error": "unknown_motion"}) if found is None else (200, found))
     elif file is not None:
         found = motion.clip(file[1])
         if found is None:

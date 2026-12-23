@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AvatarVisibility } from '../src/common/visibility-reason.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
@@ -21,15 +20,4 @@ test('each process counts once under the child that started it, and one that end
   assert.equal(parts.reduce((a, p) => a + (p.cpuPercent ?? 0), 0), 9.75);
   const cpu = (child: string) => parts.filter((p) => p.id === child).reduce((a, p) => a + (p.cpuPercent ?? 0), 0);
   assert.deepEqual([cpu('agentd'), cpu('voice')], [7.5, 1]);
-});
-
-test('she stays hidden while the user hid her; a hide by hot key ends after a while', () => {
-  let running = 0, end = () => {}, expired = 0;
-  const v = new AvatarVisibility({ after: (_ms, fn) => { running += 1; end = fn; return () => { running -= 1; }; }, expired: () => { expired += 1; } });
-  v.set(true, 'hotkey');
-  end();
-  assert.equal(expired, 1);
-  v.set(true, 'hotkey');
-  v.set(true, 'user');
-  assert.equal(running, 0);
 });

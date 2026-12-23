@@ -858,8 +858,6 @@ export class ControlHost {
     this.events.send(this.computerUse);
     this.ports.onState({
       phase, active: this.active, targetApp: name ? displayText(name, 48) : null, action: displayText(action, 180),
-      scopeChips: t ? [i18n.t('appMain:control.chipWindow', { id: t.target.windowId }),
-        i18n.t('appMain:control.chipSession', { id: t.session.slice(-12) })] : [],
     });
   }
 

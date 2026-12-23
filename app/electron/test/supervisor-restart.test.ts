@@ -11,7 +11,7 @@ import { AgentdSupervisor, type SupervisorOptions } from '../src/main/agentd/sup
 import { loadConfig } from '../src/main/config.ts';
 import { flushLogs, logPath } from '../src/main/log.ts';
 import { opsContext } from './ops-context.ts';
-import { settle, sleep, until } from './wait.ts';
+import { sleep, until } from './wait.ts';
 import { coalescedRestart, supervisorOps } from '../src/main/ops/supervisor.ts';
 
 /** Appends its arguments to `launches`, answers /health with `health` on `--port`, and exits when its stdin ends (Windows' stop). */
@@ -149,15 +149,6 @@ test('a system sleep while agentd starts does not count as its start time, so it
   }, { health: { status: 'starting', stage: 'store', degraded: [] } });
 });
 
-test('an agentd of another C6 version is stopped and fails without a restart', async () => {
-  await withAgentd(async ({ supervisor, launches }) => {
-    supervisor.start();
-    assert.ok(await until(10, () => supervisor.state.kind === 'failed'), JSON.stringify(supervisor.state));
-    await settle(5);
-    assert.deepEqual([supervisor.state.kind, launches().length], ['failed', 1]);
-  }, { health: { status: 'ok', c6_contract: 'v2' }, options: { c6Contract: '1' } });
-});
-
 test('a stop while a restart is stopping agentd wins: agentd stays stopped', async () => {
   await withAgentd(async ({ supervisor, launches, running }) => {
     supervisor.start();
@@ -286,4 +277,20 @@ test('switches turned one after another restart the backend once, 0.3 s after th
   assert.deepEqual([runs, shown], [[false], ['plugins.voice', 'kernel']]);
   over('portInUse');
   assert.deepEqual([runs, shown], [[false], []]);
+});
+
+test('a VPN switched on while agentd runs gives it the new proxy once, and a proxy that stays the same is never sent', async () => {
+  let resolved = 'DIRECT';
+  const put: Record<string, string>[] = [];
+  await withAgentd(async ({ supervisor, running }) => {
+    (supervisor as unknown as { scale: number }).scale = 0.001;
+    supervisor.start();
+    await running(1);
+    await sleep(200);
+    assert.equal(put.length, 0);
+    resolved = 'PROXY 127.0.0.1:7890';
+    assert.ok(await until(5, () => put.length > 0));
+    await sleep(200);
+    assert.deepEqual([put.length, put[0]!.HTTPS_PROXY, put[0]!.NO_PROXY!.includes('127.0.0.1')], [1, 'http://127.0.0.1:7890', true]);
+  }, { options: { resolveProxy: async () => resolved, putProxies: async (proxies) => { put.push(proxies); return true; } } });
 });

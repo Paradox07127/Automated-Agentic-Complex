@@ -5,7 +5,7 @@ import { getBridge, type CharacterEntry } from '../../bridge';
 import type { PackageCleanup } from '../../bridge/character';
 import type { CharacterProfile } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { bridgeFailure, CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine } from '../../domain/errorText';
+import { bridgeFailure, CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine, shellReason } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { EdgeDeco } from '../../shell/EdgeDeco';
@@ -14,7 +14,7 @@ import { Btn, CharacterArt, Empty, ErrBar, Spinner, Switch } from '../../ui';
 import { BackendDown } from '../../features/fix';
 import { GameSeg, Ground, TrainingRoom } from '../../ui/game';
 import { failure, readRunningTasks } from './api';
-import { shellFailure, sizeText } from './labels';
+import { sizeText } from './labels';
 import { useFeedback, usePageParams, type Toast } from '../../shell/feedback';
 import { navigate } from '../../shell/nav';
 import { MmdPage } from '../mmd/Page';
@@ -204,7 +204,7 @@ export function CharacterPage() {
       .supervisor.restart('avatar')
       .then(
         () => fb.toast(t('page.restarting')),
-        (e: unknown) => fb.toast(t('page.restartFailed', { reason: shellFailure(e) }), { severity: 'danger' }),
+        (e: unknown) => fb.toast(t('page.restartFailed', { reason: shellReason(e) }), { severity: 'danger' }),
       );
   // A package installed over hers keeps her id: what the page read of her is read again, and the operator starts anew.
   const [replaced, setReplaced] = useState(0);
@@ -340,7 +340,7 @@ export function CharacterPage() {
         (e: unknown) => fb.toast(t('page.exportFailed', { reason: opFailure(e) }), { severity: 'danger' }),
       );
   // Her actions are read once she runs; a stopped renderer would leave the list loading.
-  const motionsError = motions.isError ? t(bridgeFailure(motions.error).code === 'not_implemented' ? 'packages.notSupported' : 'features:character.rendererNoResponse')
+  const motionsError = motions.isError ? shellReason(motions.error)
     : offline && motions.data == null ? t('commit.offline') : null;
 
   let body;

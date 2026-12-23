@@ -141,7 +141,7 @@ class TracingMixin:
         if status == "failed":
             self.errors.record(code or "unknown", f"{trace['source']} turn failed: {message or 'unknown'}", detail=detail,
                                turn_id=trace["turn_id"], trace_id=trace["trace_id"],
-                               component=ERRORS.get(code, {}).get("component", "agentd"))
+                               component=ERRORS.get(code, "agentd"))
         for ident, (span, called, name) in trace.pop("tools", {}).items():
             self._step(trace, "tool.settled", span, duration_ms=ms_since(called),
                        attrs={"tool": name, "call_id": ident[:128], "outcome": "waiting_user" if state == "waiting_user" else "failed",

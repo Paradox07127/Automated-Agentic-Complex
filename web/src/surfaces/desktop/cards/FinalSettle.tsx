@@ -5,7 +5,7 @@ import { useOverlayFocus } from '../../../ui/Dialog';
 import type { SideView } from './model';
 import type { Seat } from './Settle';
 import { Avatar } from './Avatar';
-import { entryOf, isExtra, ItemIcon, TableCard } from './art';
+import { entryOf, GameKey, isExtra, ItemIcon, TableCard } from './art';
 import { hud } from './gameUi';
 import styles from './FinalSettle.module.css';
 
@@ -75,10 +75,9 @@ export function FinalSettle({ me, faces, user, winner, busy, onLobby, onAgain }:
       <div className={styles.keys}>
         {([['lobby', onLobby, 'icon_settlement_5'], ['again', onAgain, 'deco_card_game_hud_158']] as const).map(([key, press, icon]) => (
           <span key={key} className={styles[key]}>
-            <button type="button" disabled={busy} aria-busy={busy || undefined} title={busy ? t('reason.busy') : undefined} onClick={press}>
+            <GameKey label={t(`final.${key}`)} busy={busy} off={busy ? t('reason.busy') : null} onPress={press}>
               <img src={hud(icon)} alt="" draggable={false} />
-              <span>{t(`final.${key}`)}</span>
-            </button>
+            </GameKey>
           </span>
         ))}
       </div>

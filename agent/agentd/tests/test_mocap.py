@@ -148,11 +148,11 @@ class MocapRoutesTests(unittest.TestCase):
             clip = json.loads(craw)["clip"]
             self.assertTrue(clip["has_hands"])
             self.assertTrue(clip["has_face"])
-            for part in ("meta", "keys"):
-                pcode, praw = _req(self.server, "GET", f"/mocap/clips/{clip['id']}/{part}")
-                self.assertEqual(pcode, 200)
-                if part == "keys":
-                    self.assertTrue(praw.startswith(keys_v2.MAGIC1))
+            pcode, praw = _req(self.server, "GET", f"/mocap/clips/{clip['id']}/files")
+            self.assertEqual(pcode, 200)
+            files = json.loads(praw)
+            json.loads(Path(files["meta"]).read_bytes())
+            self.assertTrue(Path(files["keys"]).read_bytes().startswith(keys_v2.MAGIC1))
 
             bcode, _ = _req(self.server, "POST", "/mocap/capture", {"video_path": "/nonexistent/file.mp4"})
             self.assertEqual(bcode, 400)
@@ -260,7 +260,7 @@ class CaptureCharacterTests(unittest.TestCase):
                                    root / "clips", root / "fits", service_url="http://127.0.0.1:1", retarget=retarget)
             with patch.object(service.client, "analyze", lambda *a, **k: (b"npz", {})):
                 kept = service.capture_video(root / "sample.mp4")["id"]
-            self.assertIsNotNone(service.store.get(kept))
+            self.assertIsNotNone(service.store.files(kept))
 
             def analyze(*args, **kwargs):
                 service.store.clear()  # the user resets everything while the video is analysed
@@ -278,7 +278,7 @@ class CaptureCharacterTests(unittest.TestCase):
                 with patch.object(Path, "read_bytes", reset_while_read), self.assertRaises(ServiceError) as caught:
                     service.capture_video(root / "sample.mp4")
                 self.assertEqual((caught.exception.reason, list((root / "clips").iterdir())), ("reset", []))
-                self.assertIsNotNone(service.store.get(service.capture_video(root / "sample.mp4")["id"]))
+                self.assertIsNotNone(service.store.files(service.capture_video(root / "sample.mp4")["id"]))
 
 
 class MocapStoreTests(unittest.TestCase):
@@ -287,7 +287,7 @@ class MocapStoreTests(unittest.TestCase):
             root = Path(directory) / "clips"
             MocapStore(root).put("mc-0000000000000000", b"{}", b"keys", generation=0)
             store = MocapStore(root)
-            self.assertIsNone(store.get("mc-0000000000000000"))
+            self.assertIsNone(store.files("mc-0000000000000000"))
             self.assertEqual(list(root.iterdir()), [])
 
     def test_clear_tries_a_held_clip_again_and_counts_what_it_could_not_delete(self):
@@ -305,7 +305,7 @@ class MocapStoreTests(unittest.TestCase):
                 held.clear()
                 store.put("mc-0000000000000000", b"{}", b"keys", generation=store.generation)
                 store.clear()
-                self.assertEqual((store.left, store.get("mc-0000000000000000")), (left, None))
+                self.assertEqual((store.left, store.files("mc-0000000000000000")), (left, None))
                 self.assertEqual(len([path for path in store.root.rglob("*") if path.is_file()]), left)
 
 

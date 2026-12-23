@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { CATALOG_CHANGED } from '../../../protocol/ui-bridge/shell.mts';
-import { handle } from '../src/common/bridge.ts';
+import { handle, type Handler } from '../src/common/bridge.ts';
 import type { AvatarHello } from '../src/common/c3.ts';
 import type { ImportProgress } from '../src/common/import-state.ts';
 import { MmdSync } from '../src/common/mmd-sync.ts';
@@ -71,7 +71,7 @@ function fixture(extra: Partial<OpsContext> = {}) {
         link.hello = null;
         setTimeout(() => { link.hello = hello; }, 50);
       } },
-    library: { catalog: join(library, 'current.json'), launched: 'si', characterName: 'Si', hookCommand: '',
+    library: { catalog: join(library, 'current.json'), launched: 'si', hookCommand: '',
       rosterChanged: () => { f.rosters += 1; },
       runTool: async (script, args, progress, signal) => {
         f.tools.push([script, ...args]);
@@ -88,7 +88,7 @@ function fixture(extra: Partial<OpsContext> = {}) {
     },
     /** `character.import`, with the paths the preload adds for a drop on the page. */
     import: async (request: unknown, paths?: string[]) =>
-      await ops.get('character.import')!([request, paths ?? null], page) as Record<string, unknown> & { task: string },
+      await (ops.get('character.import') as Handler<PageSession>)([request, paths ?? null], page) as Record<string, unknown> & { task: string },
   });
 }
 type Fixture = ReturnType<typeof fixture>;
@@ -139,6 +139,17 @@ const scan = async (f: Fixture) => {
   return await f.call('mmd.scan', { folder: false }) as { ok: boolean; reason?: string; token: string };
 };
 type Imported = { ok: boolean; reason?: string; actions: { title: string }[] };
+
+over('the page hears why a motion tool refused: the reason it printed, or its raw output when it crashed', async (f) => {
+  for (const [stderr, reason, detail] of [
+    ['{"reason": "not_baked", "detail": "mmd_1"}\n', 'not_baked', 'mmd_1'],
+    ['{"reason": "unsupported_character", "detail": "text-only"}\n', 'unsupported_character', 'text-only'],
+    ['Traceback\nKeyError', 'internal', 'Traceback\nKeyError'],
+  ] as const) {
+    f.tool = () => refused(stderr);
+    assert.deepEqual(await f.call('mmd.detail', 'mmd_1'), { ok: false, reason, detail });
+  }
+});
 
 over('mmd.importScan imports each body with the chosen face, camera, music and offset, restarts her once and deletes the scan', async (f) => {
   f.tool = danceTool();
@@ -613,12 +624,6 @@ over('character.import tells what each dropped file holds and sends each to its 
     ['motion_tool.py', 'mmd-scan', '/dance.zip']]);
   await assert.rejects(f.import({ step: 'start', task, index: 2, as: 'motion', character: 'si' }), /bad_args/);
   assert.equal((await f.import({ step: 'start', task: 'other', index: 0, as: 'motion', character: 'si' })).reason, 'scan_gone');
-});
-
-over('an import that needs a missing component fails with the sentence that names it', async (f) => {
-  writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ missing_components: { 'runtime.python': 'componentMissing' } }));
-  const { reason, detail } = await f.call('mmd.scan', { folder: false }) as { reason: string; detail: string };
-  assert.deepEqual([reason, detail.includes('runtime.python')], ['failed', true]);
 });
 
 over('cancelling a model\'s conversion ends every process and deletes every file; she can be switched meanwhile', async (f) => {

@@ -11,7 +11,7 @@ import { opsContext } from './ops-context.ts';
 const dir = mkdtempSync(join(tmpdir(), 'logs-ops-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
 mkdirSync(join(dir, 'logs'));
-const read = (req: unknown) => logsOps(opsContext(dir))['logs.read']!([req], null as never) as
+const read = (req: unknown) => logsOps(opsContext(dir))['logs.read']!([req as never], null as never) as
   { lines: LogLine[]; cursor: Record<string, number>; truncated: string[] };
 
 test('logs.read over MAX_LINES new lines in two sources returns the rest at the next read, none lost', () => {
@@ -32,6 +32,12 @@ test('logs.read over MAX_LINES new lines in two sources returns the rest at the 
 test('a renderer line that starts with a bracket after its time is an entry of its own', () => {
   writeFileSync(join(dir, 'logs', 'avatar.log'), '2026-11-22T00:00:00.000Z first\n2026-11-22T00:00:01.000Z [gpu] device failed\n  its detail\n');
   assert.deepEqual(read({ sources: ['avatar'] }).lines.map((l) => [l.text, l.more]), [['first', []], ['[gpu] device failed', ['  its detail']]]);
+});
+
+test('a normal refusal in the shell\'s log is a warning; a process that ended with an error or a failure is an error', () => {
+  writeFileSync(join(dir, 'logs', 'companion.log'), ['QUICKINPUT web say attach refused(paused)', 'exit child=agentd status=1', 'exit child=agentd status=0',
+    'host link: denied, failed'].map((l) => `2026-11-22T00:00:00.000Z ${l}\n`).join(''));
+  assert.deepEqual(read({ sources: ['companion'] }).lines.map((l) => l.level), ['warn', 'err', 'info', 'err']);
 });
 
 test('the default voice engine\'s failure shows as an error in its own source', () => {

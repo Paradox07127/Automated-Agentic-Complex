@@ -35,7 +35,7 @@ def attention_context(attention):
 
 def beat(ts, front, idle=0.0, mouse=None, **extra):
     return {"ts": ts, "front": front, "mouse": mouse, "idle_s": idle, "locked": False, "asleep": False,
-            "focus_role": None, "secure_input": False, **extra}
+            "secure_input": False, **extra}
 
 
 def raw(ts, kind="value", **extra):
@@ -358,7 +358,7 @@ class ListsRun:
         world, ts = self.world, time.time()
         for _ in range(7):
             world.now += 1
-            self.post("/context/attention", {"ts": world.now, "idle_s": 0, "front": self.front(window)})
+            self.post("/user/coarse", {"ts": world.now, "idle_s": 0, "window": {"front": self.front(window)}})
         typed, said, shown, page = (marker(world.rng) for _ in range(4))
         self.post("/context/events", {"events": [{"ts": ts, "kind": "value", "app": window["app"],
                                                   "window": window["title"], "url_host": window["url_host"],

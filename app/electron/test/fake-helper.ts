@@ -6,7 +6,7 @@ export const attentionSample = (over: Partial<AttentionSample> = {}): AttentionS
   ts: 0, front: { app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 702, windowId: 640, title: 'notes.txt', urlHost: null }, frontIncognito: false,
   mouse: null, idleSeconds: 0, locked: false, asleep: false, focusRole: null, secureInput: false, fullscreen: false, cameraActive: false,
   micActive: false, userSpeaking: null, focusWindow: null, input: null, frontAudioOut: null, frontVideo: null, frontGpu: null,
-  screenCaptured: false, screenMode: null, edge: null, frontBounds: null, ...over,
+  screenCaptured: false, screenMode: null, frontBounds: null, ...over,
 });
 
 /** A fake helper's answer to any op: a test gives only the result fields the code under test reads. */

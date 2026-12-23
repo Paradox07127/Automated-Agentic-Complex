@@ -213,7 +213,6 @@
     "quoteJoin": "”, “",
     "notSupported": "Not supported in this version yet",
     "rendererNoResponse": "The Operator did not respond. Make sure the Operator is running on the desktop, then try again",
-    "notOnDesktop": "The Operator is not running on the desktop yet; start the Operator, then try again",
     "doing": {
       "sit": "Sitting idle",
       "observe": "Watching the screen",
@@ -506,7 +505,6 @@
     "transport": {
       "label": "Player",
       "progress": "Playback position",
-      "dragging": "the Operator is being dragged",
       "failed": {
         "pause": "Can’t pause: {{reason}}",
         "resume": "Can’t resume: {{reason}}",

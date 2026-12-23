@@ -281,7 +281,6 @@
     "hotkeyNeedsPermission": "Shortcut {{keys}} needs the Input Monitoring permission turned on in System Settings before it can work",
     "loginDev": "The Windows portable version and development builds can’t open at login. To use this, open the app installed with the installer",
     "noBust": "This Operator’s version does not support Upper Body framing yet",
-    "launchKey": "“{{key}}” is a launch setting; change it in the config file",
     "notHere": "“{{id}}” cannot be changed here",
     "choices": "Allowed values: {{list}}",
     "choice": "{{value}} ({{label}})",
@@ -292,7 +291,6 @@
     "proxyRule": "Must start with http://, https://, socks5:// or socks5h:// and hold only a host and port, without credentials; or leave it empty",
     "boolRule": "Allowed values: true / false",
     "cannotSet": "“{{label}}” cannot be set to {{value}}: {{allowed}}",
-    "palette": "Search",
     "hotkeyTaken": "{{keys}} is already used by “{{other}}”"
   }
 }

@@ -116,21 +116,29 @@ it('says the model could not be checked, and 重试 checks again', async () => {
   await waitFor(() => expect(screen.queryByText('未能检查模型状态')).toBeNull());
 });
 
-it('重启后台服务 asks once, and clears the failure once agentd went away and answers again', async () => {
-  const bridge = withBridge();
-  let push: (p: unknown) => void = () => {};
-  vi.spyOn(bridge.desktop, 'onPresence').mockImplementation((cb) => ((push = cb), () => {}));
-  const presence = (p: unknown) => flush(async () => push(p));
-  const restart = vi.spyOn(bridge.supervisor, 'restart').mockResolvedValue();
-  vi.spyOn(bridge.desktop, 'say').mockResolvedValue({ ok: false, reason: 'agentd' });
-  render(box(1));
-  type('你好');
-  await enter();
-  for (let i = 0; i < 2; i++) await flush(async () => fireEvent.click(screen.getByRole('button', { name: '重启后台服务' })));
-  expect(restart).toHaveBeenCalledExactlyOnceWith('agentd');
-  expect(screen.getByText('正在重启后台服务…')).toBeTruthy();
-  await presence({ offline: true });
-  await presence({});
-  expect(screen.queryByText('正在重启后台服务…')).toBeNull();
-  expect(input().value).toBe('你好');
+it('a line that found no agentd goes by itself once agentd is back, and one that asks for the window in front waits for ⏎', async () => {
+  for (const front of [false, true]) {
+    const bridge = withBridge();
+    const now = await bridge.app.runtime();
+    let push: (s: typeof now) => void = () => {};
+    vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => (cb(now), (push = cb), () => {}));
+    const link = (agentd_connection: 'offline' | 'connected') => flush(async () => push({ ...now, agentd_connection }));
+    const say = vi.spyOn(bridge.desktop, 'say').mockResolvedValueOnce({ ok: false, reason: 'agentd' }).mockResolvedValue({ ok: true });
+    render(box(1));
+    if (front) await flush(async () => fireEvent.click(screen.getByRole('button', { name: '附上当前窗口' })));
+    type('你好');
+    const field = input();
+    await link('offline');
+    await enter();
+    // The same field, so it keeps the keyboard.
+    expect(input()).toBe(field);
+    expect(field.value).toBe('你好');
+    screen.getByText('后台服务正在恢复');
+    await link('connected');
+    expect(screen.queryByText('后台服务正在恢复')).toBeNull();
+    expect(say).toHaveBeenCalledTimes(front ? 1 : 2);
+    expect(input().value).toBe(front ? '你好' : '');
+    type('');
+    cleanup();
+  }
 });

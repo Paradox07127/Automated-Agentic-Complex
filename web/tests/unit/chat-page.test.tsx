@@ -40,7 +40,7 @@ it('a role approval is answered in the chat only by the user, also with 派发�
   pluginsReset();
   const now = NOW / 1000;
   const ask = { ...WIRE_INTERACTION_APPROVAL, conversation_id: C1, created_at: now - 5, expires_at: now + 120,
-    data: { ...WIRE_INTERACTION_APPROVAL.data, questions: [{ id: 'decision', question: '忘记记忆', options: [{ label: '允许' }, { label: '拒绝' }] }], preview: null, preview_text: '内容：青色', job_id: null } };
+    data: { ...WIRE_INTERACTION_APPROVAL.data, questions: [{ id: 'decision', question: '忘记记忆', options: [{ label: '允许' }, { label: '拒绝' }] }], preview: { source: 'agentd', title: null, kind: 'other', raw_input: { 内容: '青色' } }, job_id: null } };
   let pending = [ask];
   const b = chatBridge([
     { method: 'GET', path: '/agent/interactions', handler: () => ({ status: 200, body: { requests: pending } }) },

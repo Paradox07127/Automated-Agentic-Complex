@@ -247,7 +247,7 @@ class LifecycleMixin:
                 from character_agent.services.store import RunStore
                 runs = dormant.enter_context(closing(RunStore(paths.runs_db(self.state_dir))))
             run_ids = history.clear(runs)
-        self.stack_view.forget_runs(run_ids, self.feed)
+        self.stack_view.forget_runs(run_ids)
         if self.memory is not None:
             with self.memory.lock:
                 self.memory.content_epoch += 1

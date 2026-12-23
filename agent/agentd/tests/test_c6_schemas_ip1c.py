@@ -51,7 +51,7 @@ class WriteBodiesTest(unittest.TestCase):
     def test_context_inputs(self):
         now = time.time()
         front = {"window_id": 101, "app": "Code", "bundle_id": "com.microsoft.VSCode", "title": "diagnostics.ts"}
-        self.call("POST", "/context/attention", {"ts": now, "idle_s": 0.0, "front": front, "mouse": None})
+        self.call("POST", "/user/coarse", {"ts": now, "idle_s": 0.0, "window": {"front": front, "mouse": None}})
         self.call("POST", "/context/events", {"events": [{"ts": now, "kind": "focus", "app": "Code"}, {"kind": "key"}]})
         self.call("POST", "/context/timeline", {"records": [{"ts": now, "kind": "window", "app": "Code"}]})
         self.call("POST", "/context/browser", {"type": "heartbeat", "ts": now, "url_host": "github.com",

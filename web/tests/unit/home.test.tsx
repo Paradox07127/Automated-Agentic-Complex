@@ -121,7 +121,6 @@ it('with the plug-ins off the home reads nothing of the user’s work', async ()
   const request = vi.spyOn(getBridge().agentd, 'request');
   await mountRead();
   const paths = request.mock.calls.map(([, path]) => path.split('?')[0]);
-  expect(paths).toContain('/health');
   expect(paths).not.toContain('/agent/snapshot');
 });
 

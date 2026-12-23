@@ -34,7 +34,7 @@ A change of the account or the model takes effect at once.
 
 **The test passes, but chat shows an error**: “Test Connection” does not check tool calls, and chat needs them. Switch to a model that supports tool calls. See [AI Chat](../talk/ai-chat.md).
 
-**You changed the system proxy**: the app reads the proxy once when it starts. After you change it, right-click the app icon in the menu bar (on Windows, at the bottom right of the taskbar) and choose “Restart Background Service and Operator”.
+**You changed the system proxy or turned a VPN on or off**: the app takes the new proxy within half a minute, without a restart. Wait a moment and send again.
 
 **With Claude Code or Codex**: when it stops at “Account”, the step shows the sign-in command, and you can click “Run in Terminal”. After you sign in, come back and click “Check Again”.
 

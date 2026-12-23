@@ -1,4 +1,5 @@
 import { minSec } from '../../domain/time';
+import { shellReason } from '../../domain/errorText';
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MmdEntry, MmdListResult } from '../../bridge';
@@ -31,8 +32,8 @@ export function filtered(entries: MmdEntry[], current: string, filter: MmdFilter
 
 interface LibraryProps {
   data: MmdListResult | undefined;
-  /** `mmd.list` threw: its error code. */
-  error: string | null | false;
+  /** What `mmd.list` threw; null when it answered. */
+  error: unknown;
   onRetry: () => void;
   current: string;
   sel: string | undefined;
@@ -78,16 +79,16 @@ export function Library(p: LibraryProps) {
       {p.under}
     </>
   );
-  if (p.error !== false || d?.ok === false)
+  if (p.error !== null || d?.ok === false)
     return (
       <>
         {head()}
         <ReadError
           message={t('library.readFailed', {
             reason:
-              p.error === false && d?.ok === false
+              p.error === null && d?.ok === false
                 ? motionImportReason(d.reason, d.detail)
-                : t(p.error === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse'),
+                : shellReason(p.error),
           })}
           onRetry={p.onRetry}
         />
