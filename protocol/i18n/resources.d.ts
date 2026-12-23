@@ -8196,7 +8196,7 @@ export interface Resources {
         "coding_sessions": "跟进你交给编程智能体的任务",
         "personal_agent": "在后台执行长任务与定时计划",
         "harness_bridge": "使用本机已安装的外部 AI 引擎",
-        "computer_use": "在排除名单以外的应用窗口里代为点击与输入，浏览器除外",
+        "computer_use": "代为点击与输入，排除名单和浏览器除外",
         "external_access": "本机其他智能体能和{{ta}}对话",
         "motion_generation": "用一句话为{{ta}}生成新动作",
         "motion_capture": "提取视频动作并应用到角色",

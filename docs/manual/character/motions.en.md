@@ -23,7 +23,7 @@ The "Motion editor" on the right is an advanced feature; see [Motion Editor](mot
 ## Preview a motion
 
 1. Click a row in "Library", and she does it once in the view on the left.
-2. To see it on the desktop, click "Desktop Preview" at the bottom. When she is hidden, the button says "Show Operator & Preview" and shows her first.
+2. To see it on the desktop, click "Desktop Preview" at the bottom. When she is hidden, the button says "Show & Preview" and shows her first.
 
 Before you click "Desktop Preview", you can choose:
 

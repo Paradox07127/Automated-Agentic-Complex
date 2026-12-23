@@ -208,7 +208,7 @@ for (const lang of ['en', 'ja'] as const) {
 
 test('an outfit import leaves the panel tabs uncovered', async ({ page }) => {
   await open(page, 'still=1&pane=look', 'en');
-  await page.getByRole('button', { name: 'Import Appearance Mod…' }).first().click();
+  await page.getByRole('button', { name: 'Import Mod…' }).first().click();
   await expect(page.getByRole('status').filter({ hasText: 'Imported' }).first()).toBeVisible();
   await page.waitForTimeout(500);
   const covered = await page.locator('[data-g="detail"] [role="tab"]').evaluateAll((tabs) =>

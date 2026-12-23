@@ -297,7 +297,7 @@
     "toOn": "Off→On",
     "toOff": "On→Off",
     "preview": "Desktop Preview",
-    "showAndPreview": "Show Operator & Preview",
+    "showAndPreview": "Show & Preview",
     "speed": "Playback Speed",
     "mode": "Play Mode",
     "once": "Once",
@@ -507,7 +507,7 @@
     "actions": "Appearance actions",
     "wardrobeCount_one": "{{count}} outfit",
     "wardrobeCount_other": "{{count}} outfits",
-    "importKey": "Import Appearance Mod…",
+    "importKey": "Import Mod…",
     "importedOn": "Imported {{date}}"
   },
   "name": {
@@ -534,7 +534,7 @@
     "pack": "Operator Package",
     "onDesk": "On the desktop",
     "voice": "Voice",
-    "voiceLine": "{{lang}} │ {{voice}}",
+    "voiceLine": "{{lang}} · {{voice}}",
     "lang": {
       "zh": "Chinese",
       "en": "English",

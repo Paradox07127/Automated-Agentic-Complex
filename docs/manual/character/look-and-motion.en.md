@@ -31,7 +31,7 @@ The app reads mods in the EFMI format: a folder with a `mod.ini` in it.
 
 1. First [switch](switch-character.md) to the Operator the mod is for. A mod works only on its own Operator.
 2. If the mod is an archive, unpack it first.
-3. Under "Outfits", click "Import Appearance Mod…" and choose the folder that has the `mod.ini` in it.
+3. Under "Outfits", click "Import Mod…" and choose the folder that has the `mod.ini` in it.
 4. Wait for it to finish. She reloads once, and you can't switch Operators during this time.
 
 When it's done, she puts on the new look by herself, and "Outfits" has one more item. If the mod has switches, "Mod Switches" opens right away.

@@ -291,8 +291,8 @@
     "noLoop": "このバージョンのオペレーターはまだループ再生に対応していません",
     "toOn": "OFF→ON",
     "toOff": "ON→OFF",
-    "preview": "デスクトップでプレビュー",
-    "showAndPreview": "オペレーターを表示してプレビュー",
+    "preview": "デスクトップで再生",
+    "showAndPreview": "表示して再生",
     "speed": "再生速度",
     "mode": "再生方法",
     "once": "1回",
@@ -491,7 +491,7 @@
     "switchCount_other": "スイッチ {{count}} 個",
     "actions": "外見の操作",
     "wardrobeCount_other": "{{count}} 着",
-    "importKey": "外見MODをインポート…",
+    "importKey": "MODインポート…",
     "importedOn": "{{date}} インポート"
   },
   "name": {
