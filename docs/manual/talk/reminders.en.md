@@ -31,7 +31,7 @@ Reminders repeat only every day or on weekdays, and can be set up to one year ah
 Ask her “What reminders do I have?” and she lists them. To cancel or change a time, just say so: “Move the meeting one to 10”, “Cancel the water reminder”.
 
 > [!NOTE]
-> For a reminder that repeats every day, “Snooze 10 minutes” changes only this time. Every other day keeps the original time. To change the time for every day, say “From now on, make it 9”.
+> For a reminder that repeats every day, “Snooze 15 Min” in the bubble, or saying “Snooze 10 minutes”, changes only this time. Every other day keeps the original time. To change the time for every day, say “From now on, make it 9”.
 
 ## When it is time
 
