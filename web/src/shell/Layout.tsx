@@ -35,6 +35,7 @@ const HelpPanel = lazy(() => loadHelp().then((m) => ({ default: m.HelpPanel })))
 /** Pages whose own ground (设置's frost, 功能's canvas, 记忆's paper, 任务's and 简报's sheets, 信箱's grey) starts at the window's top edge,
  *  under the top, as 角色's stage does: the top has no band of its own. */
 const UNDER_TOP = new Set(['settings', 'features', 'memory', 'tasks', 'overview', 'inbox']);
+const NO_LATTICE = new Set(['onboarding', 'chat', 'settings', 'diag']);
 
 /** Set once 主页 has started loading the rest of the code ahead. */
 let prefetched = false;
@@ -150,13 +151,16 @@ export function Layout() {
   }, [name]);
   const themeNow = useSystemTheme(theme);
   // The edge ornaments: ink on paper and on 角色's light stage, white on dark grounds; 主页 draws its own watch face and 信箱 its
-  // own mailbox marks. 角色's rail runs along the right edge, so its screens have no right edge mark or lattice.
+  // own mailbox marks. 角色's rail and 功能's panel run along the right edge, so their screens have no right edge mark or lattice;
+  // the half-clear boxes of the pages in NO_LATTICE reach its corner and would show it through.
   const stage = route?.id === 'character';
+  const panel = stage || route?.id === 'features';
+  const lattice = !NO_LATTICE.has(route?.id ?? '');
   const ornate = route?.id !== 'home' && route?.id !== 'inbox';
   const tone = fullWindow !== 'dark' && !guide && (themeNow === 'light' || stage) ? 'paper' : 'dark';
   const slot = useMemo(
-    () => ({ tabs, right, action, bottom, fullWindow: setFullWindow, deco: ornate ? { tone, panel: stage } as const : null }),
-    [tabs, right, action, bottom, ornate, tone, stage],
+    () => ({ tabs, right, action, bottom, fullWindow: setFullWindow, deco: ornate ? { tone, panel, lattice } as const : null }),
+    [tabs, right, action, bottom, ornate, tone, panel, lattice],
   );
   // Reduce Motion and Reduce Transparency come from the tokens' media queries.
 

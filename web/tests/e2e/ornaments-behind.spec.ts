@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { settle } from './shots.ts';
 
-// The edge ornaments and page marks are ground art: where one shares a point with a key, a field or words, the content is painted over it.
+// The edge ornaments and page marks are ground art: where one shares a point with a key, a field or words, the content is painted over it,
+// and the lattice and the right edge's mark show through no half-clear box.
 const PAGES = ['chat', 'character', 'character?pane=motion', 'character?pane=chain', 'memory', 'memory?view=projects', 'tasks', 'overview', 'features', 'features?view=list', 'settings', 'settings?group=behavior', 'settings?demo=search&q=a', 'onboarding', 'diag', 'trace', 'nope'];
 
 for (const theme of ['dark', 'light'] as const)
@@ -34,6 +35,11 @@ for (const theme of ['dark', 'light'] as const)
                   for (let y = b.top + 1; y < b.bottom; y += 8) {
                     const stack = document.elementsFromPoint(x, y);
                     const i = stack.indexOf(e);
+                    const through = e.matches('[data-deco="lattice"], [data-deco="right"]') && stack.slice(0, Math.max(i, 0)).find((n) => {
+                      const alpha = Number(/[,/] ?([\d.]+)\)$/.exec(getComputedStyle(n).backgroundColor.replace(/^rgb\(.*/, ''))?.[1] ?? 1);
+                      return n.getBoundingClientRect().width < innerWidth * 0.9 && alpha > 0.02 && alpha < 0.9;
+                    });
+                    if (through) over.add(`${e.dataset.deco} through ${through.textContent!.trim().slice(0, 20)}`);
                     const under = i < 0 ? undefined : stack.slice(i + 1).find((n) => n.matches('button, input, a, label, h1, h2, h3, p, [role="switch"], [role="tab"]') && n.textContent !== '');
                     if (under) over.add(`${e.dataset.deco ?? 'mark'} over ${under.textContent!.trim().slice(0, 20)}`);
                   }

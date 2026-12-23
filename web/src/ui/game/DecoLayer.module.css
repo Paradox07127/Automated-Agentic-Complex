@@ -1,7 +1,6 @@
 /* Edge ornaments on a whole screen's ground, under its content (z-index -1 in the isolated root that draws the ground) and held to the
-   window while the page scrolls; kept to the 30 px side margins and the 16 px bottom margin where no screen puts
-   content (the lattice sits in the top bar's right end): the game's decoration sprites in white on dark grounds, ink on
-   paper, each at the strength the game lays it. */
+   window while the page scrolls; kept to the 30 px side margins where no screen puts content (the lattice sits in the top
+   bar's right end): the game's decoration sprites in white on dark grounds, ink on paper, each at the strength the game lays it. */
 .layer {
   --ink: var(--ef-hud-ink);
   position: fixed;
@@ -23,36 +22,6 @@
 
 .layer i {
   position: absolute;
-}
-
-.corner {
-  width: 13px;
-  height: 13px;
-  border: 0 solid currentColor;
-}
-
-.corner[data-at='tl'] {
-  top: 5px;
-  left: 5px;
-  border-width: 2px 0 0 2px;
-}
-
-.corner[data-at='tr'] {
-  top: 5px;
-  right: 5px;
-  border-width: 2px 2px 0 0;
-}
-
-.corner[data-at='bl'] {
-  bottom: 5px;
-  left: 5px;
-  border-width: 0 0 2px 2px;
-}
-
-.corner[data-at='br'] {
-  right: 5px;
-  bottom: 5px;
-  border-width: 0 2px 2px 0;
 }
 
 /* Left edge: a short yellow bar, the HUD mark deco_mainhud_line, a ruler of deco_bg_line01 under it. */
@@ -117,26 +86,6 @@
   top: calc(50% + 57px);
   right: 12px;
   height: 120px;
-}
-
-/* Bottom edge: a rule fading in the middle under a stretch of code. */
-.rule {
-  right: 150px;
-  bottom: 8px;
-  left: 220px;
-  height: 1px;
-  background: linear-gradient(90deg, currentColor, transparent 30%, transparent 70%, currentColor);
-  opacity: 0.6;
-}
-
-.hud {
-  /* Half strength under the rule's 60 %. */
-  --a: 30%;
-  --s: url('/game-ui/kit/deco_hud_03.png');
-  bottom: 5px;
-  left: calc(50% - 17px);
-  width: 104px;
-  height: 7px;
 }
 
 .lattice {
