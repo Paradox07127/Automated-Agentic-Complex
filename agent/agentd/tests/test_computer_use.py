@@ -363,11 +363,11 @@ for line in sys.stdin:
 class OwnComputerEndToEndTest(unittest.TestCase):
     def test_user_task_approval_mcp_native_action_fresh_observation_and_result(self):
         with tempfile.TemporaryDirectory(prefix="ce-", dir=SOCKET_DIR) as folder:
-            native = Native(folder)
+            native, store = Native(folder), open_store(Path(folder) / "own.sqlite")
             broker = ApprovalBroker(hook_timeout=10)
             manager = SessionManager(broker, lambda *_: None, Path(folder), "http://localhost", "hook", 10,
                                      argv=lambda *_a, **_k: [sys.executable, "-u", "-c", DESKTOP_CODEX],
-                                     store=open_store(Path(folder) / "own.sqlite"),
+                                     store=store,
                                      computer_control=native.config)
             manager.codex_checked = True
             try:
@@ -395,6 +395,7 @@ class OwnComputerEndToEndTest(unittest.TestCase):
                 manager.close()
                 time.sleep(.05)  # let this task's bounded cancel reach the fake native endpoint before closing it
                 native.close()
+                store.close()
 
 
 class ControlTokenAuthTest(unittest.TestCase):

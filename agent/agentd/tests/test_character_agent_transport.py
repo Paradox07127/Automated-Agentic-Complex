@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.harness.cli_transports import AcpConfig, CodexConfig, ManagedAcpSession
-from character_agent.harness.transport import HarnessError, ManagedRunnerSession, runner_environment
+from character_agent.harness.transport import HarnessError, join_reapers, ManagedRunnerSession, runner_environment
 from infra.platform import make_private_dir
 from support import assert_private
 
@@ -87,6 +87,7 @@ class ManagedTransportTests(unittest.TestCase):
     def tearDown(self):
         for session in self.sessions:
             session.close()
+        join_reapers()  # a runner still open holds the directory it works in
         self.tmp.cleanup()
 
     def session(self, permission_handler=None, **config):

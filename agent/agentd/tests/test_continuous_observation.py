@@ -113,7 +113,6 @@ class ObservationTests(unittest.TestCase):
 
     def test_an_unread_frame_of_a_window_now_left_out_does_not_send_the_read_page_again(self):
         self.ready();attention=self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
-        self.addCleanup(attention.close)
         base=time.time(); now=[base]; self.o.clock=lambda:now[0]
         calls=[]; run=self.c.semantic.run
         self.c.semantic.run=lambda *a,**k:(calls.append(now[0]-base),run(*a,**k))[1]
@@ -127,6 +126,7 @@ class ObservationTests(unittest.TestCase):
         self.assertIsNone(self.o.get(hidden))
         for _ in range(3):
             now[0]+=600; self.source(); self.o.run_once()
+        attention.close()
         self.assertEqual(len(calls),1)
 
     def test_a_restart_keeps_the_briefs_of_a_character_that_is_not_current(self):
