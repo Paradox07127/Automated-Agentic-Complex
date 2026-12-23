@@ -69,6 +69,8 @@ export interface OperatorProps {
   library: MotionLibrary;
   /** The import window from 角色管理; `folder` picks a folder where the picker cannot take both. */
   onImportPackage: (folder?: boolean) => void;
+  /** The picker of `onImportPackage` is open. */
+  importPicking?: 'files' | 'folder' | null;
   /** 重做 of a character made from the user's own model. */
   onRebuild?: (c: CharacterProfile) => void;
   /** `character.removePackage` from 角色管理, one or several after the page's one confirm. */
@@ -567,7 +569,7 @@ export function Operator(p: OperatorProps) {
         <CharKeys {...who} onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={setBare} name={ch?.name} en={ch?.en} />
       )}
       {view.parts && s.mode === 'overview' && manage && (
-        <Manage {...who} onBack={() => go({})} backoff={p.backoff} hidden={hidden} onRestart={wake.onClick} onImport={p.onImportPackage} onRebuild={p.onRebuild} onRemove={p.onRemovePackage} onExport={p.onExportPackage} run={packageRun} unloadable={cantLoad} />
+        <Manage {...who} onBack={() => go({})} backoff={p.backoff} hidden={hidden} onRestart={wake.onClick} onImport={p.onImportPackage} picking={p.importPicking} onRebuild={p.onRebuild} onRemove={p.onRemovePackage} onExport={p.onExportPackage} run={packageRun} unloadable={cantLoad} />
       )}
       <div ref={midRef} className={styles.mid} data-character-preview="">
         <Stage

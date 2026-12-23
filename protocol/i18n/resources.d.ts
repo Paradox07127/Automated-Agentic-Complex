@@ -1112,7 +1112,8 @@ export interface Resources {
         "text": "成功 {{installed}}、跳过 {{skipped}}、失败 {{failed}}{{pending}}{{details}}{{lost}}",
         "pending": "、同步待确认 {{count}}",
         "detail": "；{{name}}：{{reason}}",
-        "lost": "；「{{name}}」未能迁移至新版本"
+        "lost": "；「{{name}}」未能迁移至新版本",
+        "chains_other": "；有 {{count}} 条动作编排的修改没能带到新版本，可在「角色 › 动作编排」里重新调整"
       },
       "canceled": "已取消导入"
     },
@@ -1770,7 +1771,8 @@ export interface Resources {
         "in_between": "形态键的中间帧：没有带进来，表情变化途中的样子可能和原模型不同",
         "texture_layer": "叠了多层的贴图：只用了第一层"
       },
-      "lost": "「{{name}}」没能带过来"
+      "lost": "「{{name}}」没能带过来",
+      "chains_other": "有 {{count}} 条动作编排的修改没能带过来，可在「角色 › 动作编排」里重新调整"
     }
   };
   "charts": {

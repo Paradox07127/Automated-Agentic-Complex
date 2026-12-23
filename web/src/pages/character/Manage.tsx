@@ -32,6 +32,8 @@ export interface ManageProps {
   onPick: (c: CharacterProfile) => void;
   /** Absent when the shell cannot import packages; `folder` picks a folder where the picker cannot take both. */
   onImport?: ((folder?: boolean) => void) | undefined;
+  /** The picker of `onImport` is open: its key waits. */
+  picking?: 'files' | 'folder' | null | undefined;
   /** Makes a character of the user's own model again; absent when the shell cannot. */
   onRebuild?: ((c: CharacterProfile) => void) | undefined;
   /** Absent when the shell cannot uninstall packages; one confirm for all of them. */
@@ -124,11 +126,11 @@ export function Manage(p: ManageProps) {
             {p.onImport && (
               <>
                 {!getBridge().capabilities.filesOrFolderPicker && (
-                  <Btn size="sm" disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.(true)}>
+                  <Btn size="sm" disabled={busy != null} disabledReason={busy ?? undefined} loading={p.picking === 'folder'} onClick={() => p.onImport?.(true)}>
                     {t('manage.importFolder')}
                   </Btn>
                 )}
-                <Btn variant="primary" size="sm" icon="plus" disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.()} data-guide="char-import">
+                <Btn variant="primary" size="sm" icon="plus" disabled={busy != null} disabledReason={busy ?? undefined} loading={p.picking === 'files'} onClick={() => p.onImport?.()} data-guide="char-import">
                   {t('manage.import')}
                 </Btn>
               </>

@@ -355,7 +355,9 @@
       "text": "Installed {{installed}}, skipped {{skipped}}, failed {{failed}}{{pending}}{{details}}{{lost}}",
       "pending": ", awaiting sync confirmation {{count}}",
       "detail": "; {{name}}: {{reason}}",
-      "lost": "; “{{name}}” could not be carried over to the new version"
+      "lost": "; “{{name}}” could not be carried over to the new version",
+      "chains_one": "; {{count}} Motion editor change could not be carried over to the new version; you can redo it in Operator › Motion editor",
+      "chains_other": "; {{count}} Motion editor changes could not be carried over to the new version; you can redo them in Operator › Motion editor"
     },
     "canceled": "Import canceled"
   },
@@ -1035,6 +1037,8 @@
       "in_between": "In-between shapes of shape keys: not carried over, so expressions may look different partway through",
       "texture_layer": "Layered textures: only the first layer is used"
     },
-    "lost": "“{{name}}” couldn’t be carried over"
+    "lost": "“{{name}}” couldn’t be carried over",
+    "chains_one": "{{count}} Motion editor change couldn’t be carried over; you can redo it in Operator › Motion editor",
+    "chains_other": "{{count}} Motion editor changes couldn’t be carried over; you can redo them in Operator › Motion editor"
   }
 }

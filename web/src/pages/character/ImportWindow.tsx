@@ -551,6 +551,8 @@ export interface Made {
   rebuilt: boolean;
   /** What the rebuilt one could not take over. */
   lost: string[];
+  /** How many of her motion chain edits the rebuilt one could not take over. */
+  chains: number;
   /** The parts of the model the conversion did without that the confirm did not name. */
   leftOut: string[];
 }
@@ -597,6 +599,7 @@ export function MadeWindow({ made, onSwitch, onShow, onEngine, onClose }: { made
             </Btn>
           )}
           {made.lost.map((name, i) => <p key={i} className={styles.note}>{t('importer.lost', { name })}</p>)}
+          {made.chains > 0 && <p className={styles.note}>{t('importer.chains', { count: made.chains })}</p>}
         </div>
         <LeftOut codes={made.leftOut} />
       </div>

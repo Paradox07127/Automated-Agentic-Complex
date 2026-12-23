@@ -214,20 +214,27 @@ it('hands all dances over at once, says so when that fails, and while 舞蹈 is 
 it('tells what a conversion newly left out and could not carry over, also once its window is closed', async () => {
   const error = vi.spyOn(console, 'error');
   const model = { ...MODEL, leftOut: ['ik:左足'], missingTextures: ['a.png', 'a.png'] };
-  const result = { ok: true, id: 'box', name: '方块', leftOut: ['ik:左足', 'missing_texture:a.png', 'gaze'], notCarriedOver: ['雨衣', '雨衣'] };
+  const result = { ok: true, id: 'box', name: '方块', leftOut: ['ik:左足', 'missing_texture:a.png', 'gaze'], notCarriedOver: ['雨衣', '雨衣'], chainEditsNotCarriedOver: 3 };
   await open(held({ model }), () => result);
   await press(key('导入'));
   const made = await screen.findByRole('dialog', { name: '「方块」已导入' });
   await press(within(made).getByRole('button', { name: /没有用上的内容/ }));
   expect(made.textContent).toContain('眼神');
   expect(made.textContent).not.toMatch(/左足|a\.png/);
+  expect(made.textContent).toContain('有 3 条动作编排的修改没能带过来');
   cleanup();
   let end: (r: unknown) => void = () => {};
   const { toast } = await open(held({ model }), () => new Promise((r) => (end = r)));
   await press(key('导入'));
   await press(within(screen.getByRole('dialog')).getAllByRole('button', { name: '关闭' })[0]!);
   await act(async () => end(result));
-  await waitFor(() => expect(toast).toHaveBeenCalledWith('「方块」已导入；「雨衣」未能迁移至新版本；「雨衣」未能迁移至新版本', expect.objectContaining({ severity: 'warning' })));
+  await waitFor(() => expect(toast).toHaveBeenCalledWith('「方块」已导入；「雨衣」未能迁移至新版本；「雨衣」未能迁移至新版本；有 3 条动作编排的修改没能带到新版本，可在「角色 › 动作编排」里重新调整', expect.objectContaining({ severity: 'warning' })));
+  cleanup();
+  const edits = await open(held({ model }), () => new Promise((r) => (end = r)));
+  await press(key('导入'));
+  await press(within(screen.getByRole('dialog')).getAllByRole('button', { name: '关闭' })[0]!);
+  await act(async () => end({ ok: true, id: 'box', name: '方块', leftOut: [], chainEditsNotCarriedOver: 1 }));
+  await waitFor(() => expect(edits.toast).toHaveBeenCalledWith('「方块」已导入；有 1 条动作编排的修改没能带到新版本，可在「角色 › 动作编排」里重新调整', expect.objectContaining({ severity: 'warning' })));
   expect(error).not.toHaveBeenCalled();
 });
 

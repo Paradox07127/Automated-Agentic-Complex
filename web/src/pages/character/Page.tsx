@@ -385,11 +385,11 @@ export function CharacterPage() {
           title={t('page.empty')}
           action={
             <>
-              <Btn size="sm" variant="secondary" onClick={() => packages.start()} data-guide="char-import">
+              <Btn size="sm" variant="secondary" loading={packages.picking === 'files'} onClick={() => packages.start()} data-guide="char-import">
                 {t('page.importOperator')}
               </Btn>
               {!bridge.capabilities.filesOrFolderPicker && (
-                <Btn size="sm" variant="secondary" onClick={() => packages.start(true)}>
+                <Btn size="sm" variant="secondary" loading={packages.picking === 'folder'} onClick={() => packages.start(true)}>
                   {t('page.importFolder')}
                 </Btn>
               )}
@@ -446,6 +446,7 @@ export function CharacterPage() {
           library={library}
           // ImportPane's 导入文件夹 passes `folder` through Operator.
           onImportPackage={packages.start}
+          importPicking={packages.picking}
           onRebuild={packages.rebuild}
           onRemovePackage={removePackages}
           rereading={rereading}

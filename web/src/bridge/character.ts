@@ -112,6 +112,8 @@ export interface PackageOutcome {
   detail?: string;
   /** An installed one's: the names of the replaced package's imports it could not take. */
   notCarriedOver?: string[];
+  /** An installed one's: how many of the replaced package's motion chain edits it could not take; absent from an older shell. */
+  chainEditsNotCarriedOver?: number;
 }
 
 /** `reason` when nothing ran: a stale token, a running switch or import, a missing library or component. */
@@ -163,8 +165,9 @@ type Refused = { ok: false; reason: string; detail?: string };
 /** `character.import`'s inspection: packages by candidate, every other file; `reason` `cancelled` also when a later one took its place. */
 export type ImportInspection = { ok: true; task: string; files: HeldFile[]; packages: PackageCandidate[] } | Refused;
 
-/** The character a model became; `notCarriedOver` names the imports a rebuilt one lost. */
-export type ModelImportResult = { ok: true; id: string; name: string; leftOut: string[]; notCarriedOver?: string[] } | Refused;
+/** The character a model became; `notCarriedOver` names the imports a rebuilt one lost, `chainEditsNotCarriedOver` counts the
+ *  motion chain edits it lost. */
+export type ModelImportResult = { ok: true; id: string; name: string; leftOut: string[]; notCarriedOver?: string[]; chainEditsNotCarriedOver?: number } | Refused;
 
 /** What to inspect: the panel's choice (`folder` as in `importPackage`), a drop on her by its token, the kept source of an installed
  *  character, or another model file of an inspected one. */

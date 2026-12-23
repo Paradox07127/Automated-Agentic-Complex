@@ -163,6 +163,18 @@ describe('usePackageImport', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('opens one picker for two presses of a key that shows no wait, and another once the picker is back', async () => {
+    const inspect = vi.spyOn(bridge.character, 'import').mockImplementation((() => new Promise(() => {})) as never);
+    render(<Harness toast={noop} onInstalled={noop} folder />);
+    const start = screen.getByRole('button', { name: '开始' });
+    await act(async () => void fireEvent.click(start));
+    await act(async () => void fireEvent.click(start));
+    expect(inspect).toHaveBeenCalledTimes(1);
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await act(async () => void fireEvent.click(start));
+    expect(inspect).toHaveBeenCalledTimes(2);
+  });
+
   it('says when nothing chosen can be imported, and opens no window', async () => {
     answer([], []);
     const toast = vi.fn();
@@ -173,7 +185,7 @@ describe('usePackageImport', () => {
   });
 
   it('names each import the new package could not take in the result', async () => {
-    answer(CANDIDATES.slice(1, 2), [{ index: 1, source: '/picked/si', name: '较新', id: 'si', outcome: 'installed', notCarriedOver: ['雨衣', '跳舞'] }]);
+    answer(CANDIDATES.slice(1, 2), [{ index: 1, source: '/picked/si', name: '较新', id: 'si', outcome: 'installed', notCarriedOver: ['雨衣', '跳舞'], chainEditsNotCarriedOver: 2 }]);
     render(<Harness toast={noop} onInstalled={noop} />);
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
     const dialog = await screen.findByRole('dialog', { name: '导入「较新」' });
@@ -181,6 +193,21 @@ describe('usePackageImport', () => {
     const made = await screen.findByRole('dialog', { name: '「较新」已导入' });
     expect(made.textContent).toContain('「雨衣」没能带过来');
     expect(made.textContent).toContain('「跳舞」没能带过来');
+    expect(made.textContent).toContain('有 2 条动作编排的修改没能带过来，可在「角色 › 动作编排」里重新调整');
+  });
+
+  it.each([2, 0, undefined])('counts the motion chain edits the new packages could not take in the summary, only when there are some (%s)', async (chains) => {
+    answer(CANDIDATES.slice(0, 2), [
+      { index: 0, source: '/picked/aurora', name: '新角色', id: 'aurora', outcome: 'installed' },
+      { index: 1, source: '/picked/si', name: '较新', id: 'si', outcome: 'installed', ...(chains === undefined ? {} : { chainEditsNotCarriedOver: chains }) },
+    ]);
+    const toast = vi.fn();
+    render(<Harness toast={toast} onInstalled={noop} />);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
+    const dialog = await screen.findByRole('dialog', { name: '导入 2 个文件' });
+    await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: '导入 2 个' })));
+    if (chains) await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 2、跳过 0、失败 0；有 2 条动作编排的修改没能带到新版本，可在「角色 › 动作编排」里重新调整', { severity: 'warning', persistent: true }));
+    else await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 2、跳过 0、失败 0'));
   });
 
   it.each([false, true])('says she is on the desktop, with 显示角色, only once the import leaves her the current one (%s)', async (current) => {
@@ -339,6 +366,21 @@ describe('the character page', () => {
     expect(inspect).toHaveBeenCalledWith({ step: 'inspect', folder: true }, undefined);
     const dialog = await screen.findByRole('dialog', { name: '导入 5 个文件' });
     expect(within(dialog).getAllByRole('listitem')).toHaveLength(5);
+  });
+
+  it('marks 导入… busy at once while the picker opens, and opens no second picker on a second press', async () => {
+    let end: (r: unknown) => void = () => {};
+    const inspect = vi.spyOn(bridge.character, 'import').mockImplementation((() => new Promise((r) => (end = r))) as never);
+    const pane = await openManage();
+    const key = pane.getByRole('button', { name: '导入…' });
+    await act(async () => void fireEvent.click(key));
+    expect(key.getAttribute('aria-busy')).toBe('true');
+    await act(async () => void fireEvent.click(key));
+    expect(inspect).toHaveBeenCalledTimes(1);
+    await act(async () => end({ ok: false, reason: 'cancelled' }));
+    expect(key.getAttribute('aria-busy')).toBeNull();
+    await act(async () => void fireEvent.click(key));
+    expect(inspect).toHaveBeenCalledTimes(2);
   });
 
   it('uninstalls a character from 角色管理 after a confirm and reads the roster again', async () => {
@@ -503,6 +545,8 @@ describe('the character page', () => {
     vi.spyOn(bridge.character, 'import').mockImplementation((() => new Promise((r) => answers.push(r))) as never);
     render(<Harness toast={noop} onInstalled={noop} />);
     fireEvent.click(screen.getByRole('button', { name: '开始' }));
+    // The first picker is back; its inspection still runs.
+    act(() => void window.dispatchEvent(new Event('focus')));
     fireEvent.click(screen.getByRole('button', { name: '开始' }));
     await act(async () => answers[0]!({ ok: true, task: 't1', files: [], packages: first }));
     expect(screen.queryByRole('dialog')).toBeNull();

@@ -25,8 +25,9 @@ type Phase =
   | { at: 'running'; name: string; rebuild: boolean }
   | { at: 'made'; made: Made; desk: boolean; engine: boolean };
 
-/** What the import ended with, for one line of the summary; `notes`: what else to say of a file that is in. */
-interface Tally { installed: string[]; done: number; skipped: number; failed: string[]; pending: string[]; notes: string[]; lost: string[] }
+/** What the import ended with, for one line of the summary; `notes`: what else to say of a file that is in; `chains`: the motion
+ *  chain edits not carried over. */
+interface Tally { installed: string[]; done: number; skipped: number; failed: string[]; pending: string[]; notes: string[]; lost: string[]; chains: number }
 
 /** How long a read runs before its window shows. */
 const PATIENCE = 300;
@@ -47,7 +48,8 @@ const thrown = (e: unknown) => {
   const { code, detail } = bridgeFailure(e);
   return code === 'not_implemented' ? i18next.t('character:packages.notSupported') : inLine(failed(code ?? '', detail ?? undefined));
 };
-const lostText = (names: string[]) => names.map((name) => i18next.t('character:packages.sum.lost', { name })).join('');
+const lostText = (names: string[], chains: number) =>
+  names.map((name) => i18next.t('character:packages.sum.lost', { name })).join('') + (chains > 0 ? i18next.t('character:packages.sum.chains', { count: chains }) : '');
 /** Brings the current character back onto the desktop when she was hidden. */
 const showHer = (toast: Toast) => void getBridge().avatar.setVisible(true).catch(sceneFailed(i18next.t('character:name.show'), toast));
 const openEngine = () => navigate({ page: 'settings', group: 'kernel' });
@@ -97,6 +99,8 @@ export interface PackageImport {
   take: (token: string) => void;
   /** Makes a character again from the source the library keeps of her model. */
   rebuild: (c: Rebuild) => void;
+  /** The picker `start` opened, until it is back: the key that opened it shows it waits. */
+  picking: 'files' | 'folder' | null;
   /** The window. */
   node: ReactNode;
 }
@@ -119,6 +123,9 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
   page.current = { onChanged, current, onSwitch, leave };
   // A drop's token is read once; an effect may run twice.
   const taken = useRef('');
+  // The shell's picker can take seconds to show: its key waits meanwhile, and another press opens no second one. `picker`: its read.
+  const [picking, setPicking] = useState<'files' | 'folder' | null>(null);
+  const picker = useRef(0);
 
   const say = (reason: string) => toast(i18next.t('character:shared.importFailed', { reason }), { severity: 'danger', persistent: true });
   const close = () => {
@@ -128,16 +135,31 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
 
   const read = (request: InspectRequest | { step: 'inspect' }, files?: File[], rebuild: Rebuild | null = null) => {
     if (importFlow.busy) return toast(i18next.t('character:heads.importing'), { severity: 'warning' });
+    const pick = 'folder' in request;
+    if (pick && picker.current !== 0) return;
     const n = ++reads.current;
     const mine = () => n === reads.current && live.current;
     let timer = 0;
     const wait = () => void (timer = window.setTimeout(() => mine() && setPhase({ at: 'reading' }), PATIENCE));
+    const back = () => {
+      if (picker.current !== n) return;
+      picker.current = 0;
+      setPicking(null);
+    };
+    const focused = () => {
+      back();
+      wait();
+    };
     // The panel takes the focus while the user picks; the read starts when it comes back.
-    if ('folder' in request) window.addEventListener('focus', wait, { once: true });
-    else wait();
+    if (pick) {
+      picker.current = n;
+      setPicking(request.folder ? 'folder' : 'files');
+      window.addEventListener('focus', focused, { once: true });
+    } else wait();
     const answered = () => {
-      window.removeEventListener('focus', wait);
+      window.removeEventListener('focus', focused);
       window.clearTimeout(timer);
+      back();
       return mine();
     };
     inspect(request, files).then(
@@ -222,11 +244,11 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
     if (live.current && shown.current?.at === 'running') return setPhase({ at: 'made', made, desk, engine });
     // The toast may outlast the page and the character it was shown over.
     const press = () => (live.current ? switchTo(made)?.() : navigate({ page: 'character', pane: 'manage' }));
-    const done = (desk ? i18next.t('character:importer.madeOnDesk', { made: madeText(made), ta: pronounOf(made.gender) }) : madeText(made)) + lostText(made.lost);
+    const done = (desk ? i18next.t('character:importer.madeOnDesk', { made: madeText(made), ta: pronounOf(made.gender) }) : madeText(made)) + lostText(made.lost, made.chains);
     const text = engine ? i18next.t('character:importer.withNext', { made: done, next: i18next.t('character:importer.noEngine', { ta: pronounOf(made.gender) }) }) : done;
     // A toast holds one key: hers comes first.
     const action = desk ? { label: i18next.t('character:name.show'), onClick: () => showHer(toast) } : to ? { label: switchText(made), onClick: press } : engine ? { label: i18next.t('character:importer.openEngine'), onClick: toEngine } : null;
-    toast(text, { severity: made.lost.length > 0 ? 'warning' : 'success', persistent: true, ...(action ? { action } : {}) });
+    toast(text, { severity: made.lost.length + made.chains > 0 ? 'warning' : 'success', persistent: true, ...(action ? { action } : {}) });
   };
 
   const run = async (confirm: Confirm, plan: ImportPlan) => {
@@ -234,7 +256,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
     // The motions and appearances are hers, whoever is current by their turn.
     const her = page.current.current?.id ?? '';
     const chosen = held.packages.length + held.files.length, only = chosen === 1;
-    const t: Tally = { installed: [], done: 0, skipped: chosen - plan.items.length - plan.files.length, failed: [], pending: [], notes: [], lost: [] };
+    const t: Tally = { installed: [], done: 0, skipped: chosen - plan.items.length - plan.files.length, failed: [], pending: [], notes: [], lost: [], chains: 0 };
     const join = i18next.t('character:outfitImport.warningJoin');
     const detail = (name: string, reason: string) => i18next.t('character:packages.sum.detail', { name, reason });
     const running = (name: string) => {
@@ -266,9 +288,10 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         // The skipped ones and those the check could not read are the plan's, counted above.
         else if (x.outcome === 'failed' && plan.items.some((i) => i.index === x.index)) t.failed.push(detail(x.name, packageReason(x.reason, x.detail)));
         t.lost.push(...(x.notCarriedOver ?? []));
+        t.chains += x.chainEditsNotCarriedOver ?? 0;
       }
       if (t.done > 0 || t.pending.length > 0) page.current.onChanged([...t.installed]);
-      if (only && t.done === 1 && !('error' in of)) made = { id: of.id, name: of.name, art: of.about?.head ?? undefined, gender: genderOf(of), rebuilt: false, lost: t.lost, leftOut: [] };
+      if (only && t.done === 1 && !('error' in of)) made = { id: of.id, name: of.name, art: of.about?.head ?? undefined, gender: genderOf(of), rebuilt: false, lost: t.lost, chains: t.chains, leftOut: [] };
     }
     let dances = plan.files.filter((x) => x.choice.as === 'dance').map((x) => x.file.index);
     const files = plan.files.filter((x) => x.choice.as !== 'dance');
@@ -281,10 +304,11 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         if (r.ok) {
           t.done++;
           t.lost.push(...(r.notCarriedOver ?? []));
+          t.chains += r.chainEditsNotCarriedOver ?? 0;
           page.current.onChanged([r.id]);
           const told = new Set([...(file.model?.leftOut ?? []), ...(file.model?.missingTextures ?? []).map((n) => `missing_texture:${n}`)]);
           made = { id: r.id, name: r.name, art: rebuild?.head ?? file.model?.info.thumbnail ?? undefined, rebuilt: rebuild !== null, lost: r.notCarriedOver ?? [],
-            leftOut: r.leftOut.filter((code) => !told.has(code)) };
+            chains: r.chainEditsNotCarriedOver ?? 0, leftOut: r.leftOut.filter((code) => !told.has(code)) };
           // The list of several files names none of these.
           if (!only && r.leftOut.length > 0)
             t.notes.push(detail(name, i18next.t('character:save.backItem', { label: i18next.t('character:importer.fields.leftOut'), reason: leftOutGroups(r.leftOut).map((g) => g.what).join(join) })));
@@ -355,10 +379,10 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         failed: t.failed.length,
         pending: t.pending.length > 0 ? i18next.t('character:packages.sum.pending', { count: t.pending.length }) : '',
         details: [...t.failed, ...t.pending, ...t.notes].join(''),
-        lost: lostText(t.lost),
+        lost: lostText(t.lost, t.chains),
       });
       if (t.failed.length > 0) toast(sum, { severity: 'danger', persistent: true });
-      else if (t.pending.length + t.notes.length + t.lost.length > 0) toast(sum, { severity: 'warning', persistent: true });
+      else if (t.pending.length + t.notes.length + t.lost.length + t.chains > 0) toast(sum, { severity: 'warning', persistent: true });
       else toast(sum);
     }
     if (dances.length > 0) openDance(held.task, dances);
@@ -407,6 +431,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
       read({ step: 'inspect', drop: token });
     },
     rebuild: (c) => read({ step: 'inspect', rebuild: c.id }, undefined, c),
+    picking,
     node,
   };
 }
