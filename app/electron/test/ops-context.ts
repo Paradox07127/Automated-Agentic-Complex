@@ -10,12 +10,13 @@ import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 export function opsContext(dir: string, extra: Partial<OpsContext> = {}): OpsContext {
   return {
     platform: 'mac', feedSource: null, components: () => [], processHistory: new ProcessHistory(),
-    surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null,
+    surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null, agentdStateDir: join(dir, 'agentd') }, agentd: null,
     store: null, diag: null, supervisor: null, library: null, confirm: async () => true,
     shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} },
     clipboard: { writeText: () => {} },
     dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => false },
     app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource, log: () => {},
+    openOnboarding: () => {}, quit: () => {}, openMain: () => {},
     ...extra,
   };
 }

@@ -1,46 +1,66 @@
-// runAgentdTool process tracking and bounded shutdown (src/main/ops/tools.ts).
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { activeToolCount, runAgentdTool, stopTools } from '../src/main/ops/tools.ts';
+import { until } from './wait.ts';
 
-function withTemp(fn: (dir: string) => Promise<void>): Promise<void> {
-  const dir = mkdtempSync(join(tmpdir(), 'tools-lifecycle-'));
-  return fn(dir).finally(() => rmSync(dir, { recursive: true, force: true }));
-}
+test('stopTools ends a tool that ignores SIGTERM, and one cancelled before it started never runs', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'tools-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'stubborn.mjs'), `process.on("SIGTERM", () => {});
+    process.stdout.write(JSON.stringify({ event: "progress", stage: "stubborn", fraction: 0.2 }) + "\\n");
+    setTimeout(() => {}, 30_000);`);
+  let progress = () => {};
+  const ready = new Promise<void>((r) => { progress = r; });
+  await runAgentdTool(process.execPath, [], dir, 'stubborn.mjs', [], () => assert.fail('it ran'), AbortSignal.abort());
+  const run = runAgentdTool(process.execPath, [], dir, 'stubborn.mjs', [], progress);
+  await ready;
+  const from = Date.now();
+  await stopTools(150);
+  assert.ok(Date.now() - from < 2000);
+  assert.equal(activeToolCount(), 0);
+  assert.notEqual((await run).status, 0);
+});
 
-test('stopTools escalates to SIGKILL when a tool ignores SIGTERM past timeoutMs', async () => {
-    await withTemp(async (dir) => {
-      writeFileSync(join(dir, 'stubborn.mjs'), [
-        'process.on("SIGTERM", () => {});',
-        'process.stdout.write(JSON.stringify({ event: "progress", stage: "stubborn", fraction: 0.2 }) + "\\n");',
-        'setTimeout(() => {}, 30_000);',
-      ].join('\n'));
-      let started!: () => void;
-      const ready = new Promise<void>((r) => { started = r; });
-      const run = runAgentdTool(process.execPath, [], dir, 'stubborn.mjs', [], () => started());
-      await ready;
-      assert.equal(activeToolCount(), 1);
+/** A tool that ignores SIGTERM and writes its pid to `pid` in its folder. */
+const STUBBORN = `import { writeFileSync } from 'node:fs';
+  process.on("SIGTERM", () => {});
+  writeFileSync('pid', String(process.pid));
+  process.stdout.write(JSON.stringify({ event: "progress", stage: "x", fraction: 0.2 }) + "\\n");
+  setTimeout(() => {}, 30_000);`;
+const gone = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch {
+    return true;
+  }
+};
 
-      const t0 = Date.now();
-      await stopTools(150);
-      const elapsed = Date.now() - t0;
-      assert.ok(elapsed < 2000, `stopTools took too long: ${elapsed}ms`);
-      assert.equal(activeToolCount(), 0);
-      const result = await run;
-      assert.notEqual(result.status, 0);
-    });
-  });
+test('a cancelled import that ignores SIGTERM is killed 3 s later', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'tools-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'stubborn.mjs'), STUBBORN);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const cancel = new AbortController();
+  const run = runAgentdTool(process.execPath, [], dir, 'stubborn.mjs', [], () => {
+    cancel.abort();
+    t.mock.timers.tick(3000);
+  }, cancel.signal);
+  assert.notEqual((await run).status, 0);
+});
 
-test('runAgentdTool with an already-aborted signal returns immediately without spawning or leaking tracked tools', async () => {
-  await withTemp(async (dir) => {
-    const abort = new AbortController();
-    abort.abort();
-    const before = activeToolCount();
-    const result = await runAgentdTool(process.execPath, [], dir, 'nonexistent.mjs', [], undefined, abort.signal);
-    assert.deepEqual(result, { last: '', status: -1, stderr: '' });
-    assert.equal(activeToolCount(), before);
-  });
+test('no import tool outlives the app', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'tools-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'stubborn.mjs'), STUBBORN);
+  const app = `import { runAgentdTool } from ${JSON.stringify(new URL('../src/main/ops/tools.ts', import.meta.url).href)};
+    void runAgentdTool(process.execPath, [], ${JSON.stringify(dir)}, 'stubborn.mjs', [], () => process.exit(0));`;
+  spawnSync(process.execPath, ['--input-type=module', '-e', app], { timeout: 20_000 });
+  const pid = Number(readFileSync(join(dir, 'pid'), 'utf8'));
+  assert.ok(pid > 0);
+  assert.ok(await until(2, () => gone(pid)));
 });

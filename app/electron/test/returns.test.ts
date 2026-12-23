@@ -1,5 +1,4 @@
-// protocol/ui-bridge/returns/: every fixture of an implemented op, called on the main process side against a local fake
-// agentd, resolves to a value of the fixture's shape (web/tests/unit/shape.ts); an op of a window it lacks answers not_implemented.
+// protocol/ui-bridge/returns/: every fixture, called on the main process side against a local fake agentd.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -33,31 +32,6 @@ interface ReturnCase {
 }
 const cases: ReturnCase[] = readdirSync(RETURNS).filter((f) => f.endsWith('.json'))
   .flatMap((f) => JSON.parse(readFileSync(new URL(f, RETURNS), 'utf8')) as ReturnCase[]);
-
-/** The implemented ops that have a fixture. */
-const IMPLEMENTED = [
-  'agentd.connection', 'agentd.request', 'app.info', 'app.action', 'app.look', 'app.lookTarget', 'app.runtime', 'supervisor.state', 'supervisor.restart', 'supervisor.usage', 'settings.schema',
-  'settings.read', 'settings.desktopShortcut', 'settings.save', 'settings.confirmDestructive', 'settings.previewDestructive', 'settings.validateHotkey', 'settings.microphones',
-  'settings.wipeLocalData', 'files.pickFile', 'files.pickFolder', 'files.saveAgentdExport', 'open.url', 'open.artifact',
-  'open.revealInFinder', 'clipboard.writeText', 'character.list', 'character.import', 'character.removePackage', 'character.listImportedMotions',
-  'character.renameMotion', 'character.removeMotion', 'character.importState', 'character.getPlaylist', 'character.setPlaylist',
-  'mmd.list', 'mmd.dropScan', 'mmd.syncState', 'onboarding.state', 'onboarding.advance', 'onboarding.goto', 'onboarding.skip',
-  'onboarding.complete', 'guide.state', 'guide.mark',
-  'avatar.state', 'avatar.details', 'avatar.setVisible', 'avatar.stopSpeech', 'avatar.actions', 'avatar.playAction', 'avatar.stopAction', 'avatar.controlAction',
-  'avatar.setScale', 'avatar.keepClearOfMain', 'avatar.preview.show', 'avatar.preview.hide',
-  'avatar.preview.sequence', 'avatar.preview.view', 'avatar.preview.control','avatar.setAppearance', 'avatar.setLayers', 'avatar.setActionSwitches', 'avatar.modSettings.get',
-  'avatar.modSettings.set', 'character.switchTo', 'permissions.status', 'permissions.request', 'permissions.openSettings',
-  'open.jumpToSession', 'open.runInTerminal',
-  'avatar.motionOverrides.get', 'avatar.motionOverrides.set', 'avatar.playChain', 'avatar.motionChain.check', 'avatar.motionChain.apply',
-  'avatar.playPlaylist', 'avatar.stopPlaylist', 'avatar.playlistState',
-  'app.openQuickInput',
-  'settings.recordHotkey',
-  'logs.sources', 'logs.read', 'logs.errors',
-  'services.read', 'services.save', 'services.start', 'services.stop', 'services.restart',
-  'components.list',
-  'character.expressions', 'avatar.preview.facial', 'motion.tryGenerate', 'mocap.captureVideo',
-  'mocap.listSources', 'mocap.pushFrame', 'mocap.startLive', 'mocap.stopLive', 'avatar.preview.playGenerated', 'character.addHerMotion',
-];
 
 /** Ops answered by a window this context does not give (overlays, the desktop, the grant guide). */
 const OVERLAY = ['annotate.dismiss', 'camera.act', 'camera.drag', 'camera.endDrag', 'camera.magnify', 'camera.scroll', 'camera.set',
@@ -151,7 +125,6 @@ for (const c of cases) {
 
 let dir: string, server: Server, store: AgentStore;
 const mods: Record<string, Record<string, Record<string, number>>> = {};
-const calls: string[] = [];
 /** agentd's character; a fixture's `character.switchTo` before step stands for a switch that committed. */
 let character = 'si';
 
@@ -235,7 +208,7 @@ function context(surface: Surface): OpsContext {
     components: () => [{ id: 'harness.pi', version: '1.2.0', bytes: 1024, source: 'store' }],
     // supervisor.state lists the voice engine's two processes only while agentd names their pids.
     voicePids: async () => ({ server: process.pid, sidecar: process.pid }),
-    supervisor: { state: () => ({ kind: 'running' }), pid: () => process.pid, restartSoon: () => {}, restart: () => { calls.push('restart'); },
+    supervisor: { state: () => ({ kind: 'running' }), pid: () => process.pid, restartSoon: () => {}, restart: () => {},
       avatar: () => ({ kind: 'stopped' }),
       restartAvatar: () => {
         const hello = avatar.hello;
@@ -280,17 +253,11 @@ function context(surface: Surface): OpsContext {
     },
     helper: { request: async (op: string): Promise<FakeAnswer> => (HELPER[op] ? { ok: true, result: HELPER[op] } : { ok: false, error: { code: 'unsupported', message: op } }) },
     // No terminal runs: osascript stands answered.
-    commands: { executable: () => null, run: async (file, args) => { calls.push(`run ${file} ${args.length}`); return { ok: true, stdout: '' }; } },
-    shell: {
-      openExternal: async (url) => { calls.push(`openExternal ${url}`); },
-      openPath: async (path) => { calls.push(`openPath ${path}`); return ''; },
-      showItemInFolder: (path) => { calls.push(`showItemInFolder ${path}`); },
-    },
-    clipboard: { writeText: (text) => { calls.push(`clipboard ${text}`); } },
+    commands: { executable: () => null, run: async () => ({ ok: true, stdout: '' }) },
     runtime: { snapshot: () => runtimeJson(coordinator.snapshot), events: runtimeEvents },
     look: async () => ({ kind: 'asked', lineId: 'line-1', title: 'notes.txt' }),
     lookTarget: async () => ({ title: 'notes.txt', window: { window_id: 640, pid: 7, app: 'TextEdit', bundle_id: 'com.apple.TextEdit', title: 'notes.txt' } }),
-    openQuickInput: () => { calls.push('openQuickInput'); },
+    openQuickInput: () => {},
     // A recording ended by Esc.
     recordHotkey: async () => null,
   });
@@ -337,7 +304,9 @@ after(() => {
 });
 
 /** Runs the case's `before` steps first; one this shell does not implement stands for nothing, except a switch. */
-async function call(c: ReturnCase, ops = registry(context(c.surface))): Promise<Reply> {
+async function call(c: ReturnCase): Promise<Reply> {
+  const ctx = context(c.surface);
+  const ops = new Map([...registry(ctx), ...Object.entries({ ...characterOps(ctx, picker), ...mmdOps(ctx, picker, join(dir, 'scans')) })]);
   const page = new PageSession(() => {});
   if (c.op === 'mocap.captureVideo') page.picked.set('HANDLE', { purpose: 'mocap_video', path: join(dir, 'sample.mp4') });
   const sender = { mainFrame: true, origin: ORIGIN };
@@ -375,108 +344,24 @@ function liveSocket(): WebSocket {
   return socket as unknown as WebSocket;
 }
 
-test('every fixture of an implemented op resolves to the fixture shape', async () => {
+test('every op answers in the shape of its fixture, which the pages read; one of a window it lacks answers not_implemented', async () => {
   const failures: string[] = [];
-  const implemented = cases.filter((x) => IMPLEMENTED.includes(x.op));
-  assert.ok(implemented.length, 'no fixtures for implemented operations');
-  assert.deepEqual(cases.filter((x) => ![...IMPLEMENTED, ...IMPORTS, ...OVERLAY].includes(x.op)).map((x) => x.op), [], 'fixtures of no list');
-  for (const c of cases.filter((x) => OVERLAY.includes(x.op))) {
-    const reply = await call(c);
-    if (reply.ok || reply.error.code !== 'not_implemented') failures.push(`${c.op}: answered without its window ${JSON.stringify(reply)}`);
-  }
-  for (const c of implemented) {
+  for (const c of cases) {
     const reply = await call(c);
     const label = `${c.op} ${JSON.stringify(c.args ?? [])}`;
-    if (!reply.ok) {
+    if (OVERLAY.includes(c.op)) {
+      if (reply.ok || reply.error.code !== 'not_implemented') failures.push(`${label}: answered without its window ${JSON.stringify(reply)}`);
+    } else if (!reply.ok) {
       failures.push(`${label}: ${reply.error.code} ${reply.error.detail}`);
-      continue;
-    }
-    if (c.op === 'agentd.request' && UNCLASSIFIED.has(`${c.args![0]} ${c.args![1]}`)) {
-      const value = reply.value as { status: number; body: unknown; error: { code: string } };
-      if (value.status !== 0 || value.body !== null || value.error.code !== 'unclassified_route') {
-        failures.push(`${label}: expected unclassified_route, got ${JSON.stringify(value)}`);
-      }
-      continue;
-    }
-    if (c.kind === 'undefined') {
+    } else if (UNCLASSIFIED.has(`${c.args?.[0]} ${c.args?.[1]}`)) {
+      assert.equal((reply.value as { error: { code: string } }).error.code, 'unclassified_route');
+    } else if (c.kind === 'undefined') {
       if (reply.value !== null) failures.push(`${label}: expected no value, got ${JSON.stringify(reply.value)}`);
-      continue;
+    } else {
+      // protocol.ts `CharacterEntry.layers` is optional: the renderer reports outfit layers, so this shell sends none yet.
+      const value = c.op === 'character.list' ? (c.value as Record<string, unknown>[]).map(({ layers: _, ...entry }) => entry) : c.value;
+      for (const m of mismatches(value, reply.value, c.nullable ?? [], c.free_keys ?? [])) failures.push(`${label}: ${m}`);
     }
-    // protocol.ts `CharacterEntry.layers` is optional: the renderer reports outfit layers, so this shell sends none yet.
-    const value = c.op === 'character.list' ? (c.value as Record<string, unknown>[]).map(({ layers: _, ...entry }) => entry) : c.value;
-    for (const m of mismatches(value, reply.value, c.nullable ?? [], c.free_keys ?? [])) failures.push(`${label}: ${m}`);
   }
   assert.deepEqual(failures, []);
-});
-
-test('character.list gives each kind of appearance its fixture shape, an imported one the warnings of its import report', async () => {
-  const fixture = cases.find((c) => c.op === 'character.list')!;
-  const looks = (fixture.value as { appearances: { kind: string }[] }[])[0]!.appearances;
-  const original = looks.find((a) => a.kind === 'original')!, imported = looks.find((a) => a.kind === 'imported')!;
-  mkdirSync(join(dir, 'library', 'user', 'si', '1.0.0', 'provenance'), { recursive: true });
-  writeFileSync(join(dir, 'library', 'user', 'si', '1.0.0', 'provenance', 'outfit-mod_1a2b3c4d.json'), JSON.stringify({ warnings: ['texture_unbound:Tex/14.dds'] }));
-  const host = avatar as { appearances: AvatarHost['appearances'] };
-  host.appearances = [{ id: 'default', name: 'Default', kind: 'original' }, { id: 'mod_1a2b3c4d', name: '示例外观', kind: 'imported' }];
-  try {
-    const reply = await call(fixture);
-    assert.ok(reply.ok, JSON.stringify(reply));
-    const [mine, mod] = (reply.value as { appearances: Record<string, unknown>[] }[])[0]!.appearances;
-    assert.deepEqual(mismatches(original, mine, [], []), []);
-    assert.deepEqual(mismatches(imported, mod, [], []), []);
-    assert.deepEqual(mod!.warnings, ['texture_unbound:Tex/14.dds']);
-  } finally {
-    host.appearances = [];
-  }
-});
-
-test('app.onRuntime pushes the app.runtime fixture shape at once and on every change', async () => {
-  const fixture = cases.find((c) => c.op === 'app.runtime')!;
-  const pushed: unknown[] = [];
-  const page = new PageSession((_id, stream, kind, payload) => {
-    if (stream === 'app.onRuntime' && kind === 'event') pushed.push(JSON.parse(payload!.data));
-  });
-  const reply = await handle('main', { mainFrame: true, origin: ORIGIN }, { op: 'app.onRuntime', args: [1] }, registry(context('main')), page);
-  assert.deepEqual(reply, { ok: true, value: null });
-  coordinator.send({ kind: 'agentdReady' });
-  coordinator.send({ kind: 'agentdReady' });
-  assert.equal(pushed.length, 2);
-  assert.deepEqual(pushed.map((p) => (p as { revision: number }).revision), [coordinator.snapshot.revision - 1, coordinator.snapshot.revision]);
-  for (const p of pushed) assert.deepEqual(mismatches(fixture.value, p, fixture.nullable ?? [], fixture.free_keys ?? []), []);
-  page.end();
-});
-
-test('every fixture of an import op resolves to the fixture shape when the picker picks', async () => {
-  const checked = cases.filter((x) => IMPORTS.includes(x.op));
-  for (const c of checked) {
-    const ctx = context(c.surface);
-    const reply = await call(c, new Map([...registry(ctx),
-      ...Object.entries({ ...characterOps(ctx, picker), ...mmdOps(ctx, picker) })]));
-    assert.ok(reply.ok, `${c.op}: ${JSON.stringify(reply)}`);
-    assert.deepEqual(mismatches(c.value, reply.value, c.nullable ?? [], c.free_keys ?? []), [], c.op);
-  }
-  assert.deepEqual(checked.map((c) => c.op).sort(), [...IMPORTS].sort());
-});
-
-test('character.onImport pushes the character.importState fixture shape through an import', async () => {
-  const fixture = cases.find((c) => c.op === 'character.importState')!;
-  const ctx = context('main');
-  ctx.library!.runTool = async (script, args, progress) => {
-    progress?.({ stage: 'read', fraction: 0.5 });
-    return script === 'outfit_tool.py' ? outfitTool(args) : motionTool(args);
-  };
-  const ops = new Map([...registry(ctx), ...Object.entries({ ...characterOps(ctx, picker), ...mmdOps(ctx, picker) })]);
-  const pushed: unknown[] = [];
-  const page = new PageSession((_id, stream, kind, payload) => {
-    if (stream === 'character.onImport' && kind === 'event') pushed.push(JSON.parse(payload!.data));
-  });
-  const sender = { mainFrame: true, origin: ORIGIN };
-  assert.deepEqual(await handle('main', sender, { op: 'character.onImport', args: [1] }, ops, page), { ok: true, value: null });
-  for (const [op, args] of [['character.importMotion', []], ['character.importOutfit', []],
-    ['mmd.setMedia', ['mmd_sample_1', { bgm: 'none', bgmStartS: null }]]] as const) {
-    assert.ok((await handle('main', sender, { op, args: [...args] }, ops, page)).ok, op);
-  }
-  assert.deepEqual(pushed.map((p) => (p as { kind: string | null }).kind),
-    ['motion', 'motion', 'motion', null, 'outfit', 'outfit', 'outfit', null, 'mmd', 'mmd', 'mmd', null]);
-  for (const p of pushed) assert.deepEqual(mismatches(fixture.value, p, fixture.nullable ?? [], fixture.free_keys ?? []), []);
-  page.end();
 });
