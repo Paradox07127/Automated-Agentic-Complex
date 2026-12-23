@@ -151,7 +151,7 @@ class StackView:
 
     def _place(self, a, now):
         ident, terminal, reminder = f"announce-{a['seq']}", a.get("state") == "terminal", a["kind"].startswith("reminder_")
-        kind = "reminder" if reminder else "done" if a["kind"] == "focus_done" else "error" if a["level"] == "P1" \
+        kind = "reminder" if reminder else "done" if a["kind"] in ("focus_done", "dispatch_done") else "error" if a["level"] == "P1" \
             else "done" if terminal else "brief"
         settings = self._notify()
         mode = settings["modes"].get(kind, "silent")
@@ -160,8 +160,6 @@ class StackView:
         noted = settings["system"] and kind != "brief"
         if settings["hidden"] and not noted:
             return
-        if a.get("silent") is True and reminder:
-            mode = "card"
         due = _occurrences(a.get("commitment_revisions")) if a["kind"] == "reminder_due" else {}
         until = None
         if kind == "error":

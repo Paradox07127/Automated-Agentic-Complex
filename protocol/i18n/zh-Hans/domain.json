@@ -380,17 +380,17 @@
       "repeat": "重复事项"
     },
     "until": {
-      "typing_stops": "停止打字",
+      "user_returns": "您回来",
       "stage_normal": "不再忙碌",
       "user_speech_ends": "语音输入结束",
       "speech_ends": "{{ta}}播报结束",
       "meeting_ends": "会议结束",
       "fullscreen_ends": "退出全屏",
+      "screen_readable": "离开密码框或已排除的窗口",
       "focus_ends": "专注结束",
       "dnd_ends": "免打扰结束",
       "user_turn": "下次发起对话",
       "subject_changes": "出现新话题",
-      "scene_changes": "当前画面可以打断",
       "unmuted": "取消静音",
       "proactive_on": "开启主动发言"
     }

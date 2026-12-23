@@ -114,7 +114,7 @@ Choose in [Features › AI Chat › Proactive Interaction](app:features/speakWhe
 - **Balanced** (default): she says something now and then, when you come back after being away, or when you seem stuck in one place.
 - **Frequent**: she speaks up more often.
 
-To notice these moments, she needs [Screen Awareness](app:features/plugins.screen_awareness) on. It is off by default, so right after you install the app she will hardly ever speak up by herself. She does not speak up while you are in a meeting, typing, watching something full screen, or when you have hidden her.
+To notice these moments, she needs [Screen Awareness](app:features/plugins.screen_awareness) on. It is off by default, so right after you install the app she will hardly ever speak up by herself. She does not speak up while you are in a meeting, watching something full screen, or when you have hidden her; while you type, her words show as text only.
 
 ## Common settings
 

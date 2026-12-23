@@ -380,17 +380,17 @@
       "repeat": "繰り返しの用件"
     },
     "until": {
-      "typing_stops": "入力が止まる",
+      "user_returns": "戻ってくる",
       "stage_normal": "忙しくなくなる",
       "user_speech_ends": "音声入力が終わる",
       "speech_ends": "オペレーターが話し終わる",
       "meeting_ends": "会議が終わる",
       "fullscreen_ends": "全画面が終わる",
+      "screen_readable": "パスワード欄や除外したウィンドウから離れる",
       "focus_ends": "集中が終わる",
       "dnd_ends": "サイレントが終わる",
       "user_turn": "次にオペレーターに話しかけたとき",
       "subject_changes": "新しい話題が出る",
-      "scene_changes": "現在の画面に割り込める",
       "unmuted": "ミュート解除",
       "proactive_on": "自発的な交流をONにする"
     }

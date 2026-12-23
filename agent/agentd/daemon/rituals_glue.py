@@ -179,7 +179,7 @@ class RitualsGlueMixin:
         with self._announce_lock:
             utterance = None
             if self.speech is not None and not self._text_only("proactive") and not self.closing \
-                    and not self.spatial.dancing() and not self._occupied():
+                    and self.gate.moment().voice and not self.spatial.dancing() and not self._occupied():
                 utterance = self._voice_announcement(data["id"], data["text"], event)
             return self.feed.publish("line", {"line_id": data["id"], "text_delta": data["text"], "intents": [], "final": True,
                                               "speak": utterance is not None, "utterance_id": utterance, "cancelled": False,
@@ -230,7 +230,7 @@ class RitualsGlueMixin:
     def _text_only(self, source, language=True):
         """language False: whatever the language she speaks in."""
         return not self.character_voice_enabled or self.muted or not self.avatar["visible"] and source not in ("text", "voice", "gift") \
-            or source in ("ritual", "tap") and (self.gate.meeting or self.gate.dnd) \
+            or source in ("ritual", "tap") and not self.gate.moment().touched \
             or language and self.speech is not None and not self._speaks(TEXT_LANGUAGES.get(self.reply_language_now()))
 
     def _tell_unspoken(self, source):

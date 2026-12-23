@@ -9,7 +9,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from support import until, HANG, dev_character, model_services
+from support import until, HANG, dev_character, model_services, user
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent import turn_context
@@ -1199,17 +1199,15 @@ class JobReportTests(IntegrationFixture):
         again = self.controller.deliveries.produce(self.controller.jobs.store.get(job['job_id'])['run_id'])
         self.assertTrue(self.controller.deliveries.was_told(again['delivery_id']))
 
-    def test_a_finished_job_is_shown_not_said_with_proactive_speech_off(self):
-        published = []
-        publish = self.server.feed.publish
-        self.server.feed.publish = lambda kind, data: published.append((kind, data)) or publish(kind, data)
+    def test_a_finished_job_is_said_with_proactive_speech_off_and_waits_out_a_call(self):
         _, job = self.handed_off()
         self.server.speech = test_server.FakeRelay()
         self.server.gate.enabled = False
-        self.server._schedules_due(None)
-        self.settled()
-        self.assertEqual([call for call in self.server.speech.calls if call[0] == 'speak'], [])
-        self.assertFalse([data for kind, data in published if kind == 'line' and data['line_id'].startswith('job-report-')])
-        self.assertTrue([data for kind, data in published if kind == 'delivery' and data['run_id'] == job['run_id']])
+        said = lambda: [call for call in self.server.speech.calls if call[0] == 'speak']  # noqa: E731
+        for doing, times in (('meeting', 0), ('idle', 1)):
+            self.server.gate.user = lambda doing=doing: user(doing)
+            self.server._schedules_due(None)
+            self.settled()
+            self.assertEqual(len(said()), times)
         delivery = self.controller.deliveries.produce(job['run_id'])
-        self.assertFalse(self.controller.deliveries.was_told(delivery['delivery_id']))
+        self.assertTrue(self.controller.deliveries.was_told(delivery['delivery_id']))

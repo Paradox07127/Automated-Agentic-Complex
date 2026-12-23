@@ -8,7 +8,7 @@
     {"t": 20, "kind": "window_text", "body": {"app": "WezTerm", "title": "cargo build", "text": "error[E0425]: cannot find value `spool` in this scope"}}
   ],
   "checks": [
-    {"t": 0, "activity": "unknown", "can_interrupt": false},
+    {"t": 0, "activity": "unknown"},
     {"t": 10, "activity": "terminal"},
     {"t": 30, "activity": "build_failed"}
   ]

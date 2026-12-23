@@ -16,9 +16,8 @@ SAVED_LIVE = ("mute", "proactive_speech", "interaction_preset", "redact_sensitiv
               "share_typed_text", "share_agent_sessions", "share_screenshots", "share_background_screenshots", "voice_volume")
 SAVE_WAIT_S = 10.0
 # user_now event -> the gate event lines held for it wait for
-GATE_WAKES = {"user.typing_ended": "typing_stops", "user.fullscreen_ended": "fullscreen_ends",
-              "user.user_speaking_ended": "user_speech_ends", "user.leave.meeting": "meeting_ends",
-              "user.leave.sharing": "meeting_ends", "stage.normal": "stage_normal"}
+GATE_WAKES = {"user.fullscreen_ended": "fullscreen_ends", "user.user_speaking_ended": "user_speech_ends",
+              "user.leave.meeting": "meeting_ends", "user.leave.sharing": "meeting_ends", "stage.normal": "stage_normal"}
 
 
 class SwitchesMixin:
@@ -257,7 +256,6 @@ class SwitchesMixin:
             # a restart finds what the quiet hours turned on in the hours themselves
             self.memory.set_setting("quiet_until", None if until is None or by_hours else repr(until))
         self.sync_session_logs()
-        self.refresh_quiet()
         self.feed.publish("observation_state", self.observation_state())
 
     def _withdraw_screen(self, reason):
@@ -304,14 +302,11 @@ class SwitchesMixin:
             if end != self.quiet_until:
                 self._set_quiet(end, by_hours=end is not None)
 
-    def refresh_quiet(self):
-        self.registry.set_quiet(self.user_now.snapshot()["stage"] in ("offstage", "quiet") or self.gate.dnd)
-
     def user_event(self, event):
         if event["name"] in GATE_WAKES:
             self.gate.wake(GATE_WAKES[event["name"]])
         if event["name"].startswith("stage."):
-            self.refresh_quiet()
+            self.registry.set_quiet(event["name"] != "stage.normal")
             self.spatial.stage_event(event["name"])
         elif event["name"] == "user.typing":
             self.spatial.user_typing()
