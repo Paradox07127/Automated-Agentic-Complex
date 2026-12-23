@@ -8,7 +8,8 @@ import unicodedata
 import uuid
 
 from infra import localtime
-from personal.episodes import SELECT as SELECT_EPISODE, judges, _hidden as episode_hidden
+from observation.blacklist import judges
+from personal.episodes import SELECT as SELECT_EPISODE, _hidden as episode_hidden
 from personal.history import match_query, terms
 
 SOURCES = ("asserted_by_user", "observed_context", "inferred_hypothesis", "confirmed_by_user")

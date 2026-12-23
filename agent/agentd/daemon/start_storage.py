@@ -26,6 +26,7 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
         server.live.blacklist = attention.blacklist if attention is not None else Blacklist(paths.blacklist(state_dir), errors)
     server.privacy_config = args.privacy_config
     server.consent.unread_at_start = args.settings_unread
+    server.consent.mark = paths.revoked(state_dir)
     server.muted = args.mute
     server.voice_volume = args.voice_volume
     server.ui_language = args.ui_language
@@ -52,7 +53,6 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     server.focus = Focus(paths.focus(state_dir), clock=lambda: server.clock(),
                          language=lambda: server.character_agent.semantic.reply() if server.character_agent else None)
     server.gate.focus = server.focus.running()
-    server.user_now.set_overrides(focus_timer=server.gate.focus)
     server.load_receipts(store_db, lock=store_lock)
     server.trace = TraceStore(store_db, lock=store_lock, producer_epoch=server.registry.epoch, retention=server.history_retention)
     server.load_quiet()  # after trace: the daily brief reads the start of a do not disturb there
@@ -61,4 +61,6 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
         server.her_tally = AttentionStore(paths.attention_db(state_dir), Blacklist(paths.blacklist(state_dir), errors))
     if server.tally is not None:
         server.tally.retention = server.history_retention
+    if server.timeline is not None:
+        server.timeline.retention = server.history_retention
     server.spatial.director.parked = lambda on: server.desk.span("edge", on)

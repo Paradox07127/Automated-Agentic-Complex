@@ -90,6 +90,20 @@ it('says so when the open requests cannot be read, and offers to read again', as
   expect(within(list).getByRole('button', { name: '重新读取' })).toBeTruthy();
 });
 
+it.each([
+  ['a day 29 back', '&date=29', 29],
+  ['a day 30 back as today', '&date=30', 0],
+  ['the summary of a session 60 days back, over today', '&date=60&sum=ses-old', 0],
+])('reads %s', async (_, search, days) => {
+  pluginsOn();
+  const asked: string[] = [];
+  serve((path) => void asked.push(path));
+  const [, back] = /date=(\d+)/.exec(search)!;
+  mount(search.replace(`date=${back}`, `date=${shift(today(), -Number(back))}`));
+  await waitFor(() => expect(asked).toContain(`/brief/day?date=${shift(today(), -days)}`), T);
+  if (search.includes('sum')) await waitFor(() => expect(asked).toContain(`/memory/sessions?day=${shift(today(), -60)}`), T);
+});
+
 it('says the backend is coming back, leads to 诊断 once it failed, and goes on by itself when it is back', async () => {
   pluginsOn();
   const bridge = getBridge();

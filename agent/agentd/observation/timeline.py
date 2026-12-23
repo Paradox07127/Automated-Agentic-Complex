@@ -5,14 +5,18 @@ import time
 
 from infra.store import open_derived
 from observation import now as now_rules
-from observation.blacklist import HIDDEN
+from observation.blacklist import HIDDEN, judges
 from personal.history import match_query, terms
 
 SCHEMA_VERSION = 2
 SEGMENT_S = 600
 KEEP_S = 24 * 3600
-SCREEN = ("tree_mode IS NOT NULL"
+SUMMARY_KEEP_S = 30 * 86400
+READS = ("screen_text", "page")  # kinds whose tree is a window's or a web page's text as lines, mode = the kind
+PAGE = "tree_mode IS 'page'"
+SCREEN = ("tree_mode IS NOT NULL AND tree_mode != 'page'"
           " OR json_extract(target, '$.role') IS 'AXStaticText' AND json_extract(target, '$.title') IS NOT NULL")
+FROM_WINDOW, FROM_PAGE = 1, 2  # bits of a summary's `screen`: the text it was made from
 TYPED = "text IS NOT NULL OR json_extract(target, '$.value') IS NOT NULL"
 COLUMNS = ("ts", "segment", "kind", "app", "bundle_id", "pid", "window_id", "window_title", "url_host", "target",
            "keys", "text", "tree_mode", "tree_text")
@@ -23,6 +27,7 @@ WINDOW = ("app", "bundle_id", "url_host", "window_title")
 class Timeline:
     def __init__(self, path, blacklist, clock=time.time):
         self.blacklist, self.clock = blacklist, clock
+        self.retention = lambda: None  # seconds of history_retention; None keeps summaries SUMMARY_KEEP_S
         self.lock = threading.Lock()
         self.db = open_derived(path, SCHEMA_VERSION)
         self.db.execute("PRAGMA secure_delete=ON")  # deleted rows are zeroed, so free pages keep no copy of them
@@ -63,10 +68,12 @@ class Timeline:
         with self.lock:
             self.db.close()
 
-    def ingest(self, records, typed_generation=None, tree_generation=None):
+    def ingest(self, records, typed_generation=None, tree_generation=None, live=True):
+        """live False: records that do not follow the window in front, so the current window stays."""
         with self.lock:
             # Under the lock, so a clear() or a delete_hidden() meanwhile counts.
-            kept = [r for r in records if r["ts"] > self.floor and not self._hidden(r)]
+            hides, _ = judges(self.blacklist)
+            kept = [r for r in records if r["ts"] > self.floor and not _hidden(hides, r)]
             stale = typed_generation is not None and typed_generation != self.typed_generation
             stale_tree = tree_generation is not None and tree_generation != self.tree_generation
             latest = self.db.execute("SELECT ts FROM timeline ORDER BY segment DESC, ts DESC LIMIT 1").fetchone()
@@ -77,14 +84,20 @@ class Timeline:
                     if stale_tree and target and target["role"] == "AXStaticText":
                         target = {**target, "title": None}
                     tree = {} if stale_tree else r["tree"] or {}
-                    row = (r["ts"], int(r["ts"] // SEGMENT_S) * SEGMENT_S, r["kind"], r["app"], r["bundle_id"],
+                    segment = int(r["ts"] // SEGMENT_S) * SEGMENT_S
+                    if r["kind"] in READS and (stale_tree or self.db.execute(
+                            "SELECT 1 FROM timeline WHERE segment = ? AND kind = ? AND app IS ? AND window_title IS ?"
+                            " AND url_host IS ? AND tree_text = ?", (segment, r["kind"], r["app"], r["window_title"],
+                                                                     r["url_host"], tree["text"])).fetchone()):
+                        continue
+                    row = (r["ts"], segment, r["kind"], r["app"], r["bundle_id"],
                            r["pid"], r["window_id"], r["window_title"], r["url_host"],
                            None if target is None else json.dumps(target, ensure_ascii=False), r["keys"],
                            None if stale else r["text"], tree.get("mode"), tree.get("text"))
                     ident = self.db.execute(f"INSERT INTO timeline ({', '.join(COLUMNS)}) VALUES"
                                             f" ({', '.join('?' * len(COLUMNS))})", row).lastrowid
                     stored.append({**r, "id": ident, "target": target})
-                if stored:
+                if stored and live:
                     latest_ts = latest[0] if latest and self.state["start_id"] is not None else None
                     self._save(now_rules.advance(self.state, stored, self.clock(), latest_ts))
         return len(kept)
@@ -96,10 +109,10 @@ class Timeline:
             ids = [i for i in (state["window_src"], *(a["id"] for a in state["actions"])) if i is not None]
             rows = self.db.execute(f"SELECT {', '.join(columns)} FROM timeline WHERE id IN"
                                    f" ({', '.join('?' * len(ids))})", ids).fetchall()
-        live = {}
+        live, (hides, _) = {}, judges(self.blacklist)
         for row in rows:
             r = dict(zip(columns, row))
-            if not self._hidden(r):
+            if not _hidden(hides, r):
                 live[r["id"]] = {**r, "target": None if r["target"] is None else json.loads(r["target"])}
         return now_rules.shown(state, live)
 
@@ -118,21 +131,22 @@ class Timeline:
             self._save(state)
 
     def segments(self, since=None):
-        sql, args = "SELECT segment, COUNT(*), MIN(ts), MAX(ts) FROM timeline", ()
+        sql, args = f"SELECT segment, COUNT(*), MIN(ts), MAX(ts), MAX(kind IN {READS}) FROM timeline", ()
         if since is not None:
             sql, args = sql + " WHERE segment > ?", (since - SEGMENT_S,)
         with self.lock:
             rows = self.db.execute(sql + " GROUP BY segment ORDER BY segment", args).fetchall()
-        return [{"segment": s, "records": n, "first_ts": first, "last_ts": last} for s, n, first, last in rows]
+        return [{"segment": s, "records": n, "first_ts": first, "last_ts": last, "read": bool(read)}
+                for s, n, first, last, read in rows]
 
     def records(self, segment):
         with self.lock:
             rows = self.db.execute(f"SELECT id, {', '.join(COLUMNS)} FROM timeline WHERE segment = ?"
                                    " ORDER BY ts, id", (segment,)).fetchall()
-        records = []
+        records, (hides, _) = [], judges(self.blacklist)
         for row in rows:
             r = dict(zip(("id", *COLUMNS), row))
-            if self._hidden(r):
+            if _hidden(hides, r):
                 continue
             del r["segment"]
             r["target"] = None if r["target"] is None else json.loads(r["target"])
@@ -142,12 +156,15 @@ class Timeline:
         return records
 
     def expire(self, now):
+        oldest = now - min(SUMMARY_KEEP_S, self.retention() or SUMMARY_KEEP_S)
         with self.lock:
             if self.db.execute("SELECT 1 FROM timeline WHERE ts < ? AND segment NOT IN (SELECT rowid FROM summaries)"
                                " LIMIT 1", (now - KEEP_S,)).fetchone():
                 self._revision += 1
             self.db.execute("DELETE FROM timeline WHERE ts < ?", (now - KEEP_S,))
             self._prune(lambda _, ts: ts < now - KEEP_S)
+            if self.db.execute("SELECT 1 FROM summaries WHERE rowid < ? LIMIT 1", (oldest,)).fetchone():
+                self._drop_summaries("rowid < ?", (oldest,))
             self.db.commit()
 
     def clear(self, since=None):
@@ -173,7 +190,7 @@ class Timeline:
             ids = {rowid for rowid, _ in gone}
             self._prune(lambda rowid, _: rowid in ids)
             made = [segment for segment, windows in self.db.execute("SELECT rowid, windows FROM summaries")
-                    if any(hides(_window(dict(zip(WINDOW, w)))) for w in json.loads(windows))]
+                    if _made_hidden(hides, windows)]
             if gone or made:
                 self._drop_summaries("rowid IN (SELECT value FROM json_each(?))",
                                      (json.dumps(sorted({segment for _, segment in gone} | set(made))),))
@@ -196,31 +213,41 @@ class Timeline:
     def clear_trees(self):
         with self.lock:
             self.tree_generation += 1
+            self.db.execute("DELETE FROM timeline WHERE kind = 'screen_text'")
             self.db.execute("UPDATE timeline SET tree_mode = NULL, tree_text = NULL, target = CASE"
                             " WHEN json_extract(target, '$.role') = 'AXStaticText' THEN json_set(target, '$.title', NULL)"
                             f" ELSE target END WHERE {SCREEN}")
-            self._drop_summaries("screen = 1", ())
+            self._drop_summaries(f"screen & {FROM_WINDOW}", ())
+            self.db.commit()
+            self.db.truncate_wal()
+
+    def clear_pages(self):
+        with self.lock:
+            self.tree_generation += 1
+            self.db.execute("DELETE FROM timeline WHERE kind = 'page'")
+            self._drop_summaries(f"screen & {FROM_PAGE}", ())
             self.db.commit()
             self.db.truncate_wal()
 
     def add_summary(self, segment, text, revision):
         with self.lock:
-            screen, typed = self.db.execute(f"SELECT MAX({SCREEN}), MAX({TYPED}) FROM timeline WHERE segment = ?",
-                                            (segment,)).fetchone()
-            before = self.db.execute("SELECT MAX(screen), MAX(typed) FROM summaries WHERE rowid < ? AND rowid >= ?",
-                                     (segment, segment - 3600)).fetchone()
+            window, page, typed = self.db.execute(f"SELECT MAX({SCREEN}), MAX({PAGE}), MAX({TYPED}) FROM timeline"
+                                                  " WHERE segment = ?", (segment,)).fetchone()
+            screen, typed = (window and FROM_WINDOW or 0) | (page and FROM_PAGE or 0), typed or 0
             windows = {tuple(w) for w in self.db.execute(f"SELECT DISTINCT {', '.join(WINDOW)} FROM timeline"
                                                          " WHERE segment = ?", (segment,))}
-            for earlier, in self.db.execute("SELECT windows FROM summaries WHERE rowid < ? AND rowid >= ?",
-                                            (segment, segment - 3600)):
-                if not self._made_hidden(earlier):
+            hides, _ = judges(self.blacklist)
+            for earlier, screen_before, typed_before in self.db.execute(
+                    "SELECT windows, screen, typed FROM summaries WHERE rowid < ? AND rowid >= ?", (segment, segment - 3600)):
+                screen, typed = screen | screen_before, typed | typed_before
+                if not _made_hidden(hides, earlier):
                     windows.update(tuple(w) for w in json.loads(earlier))
             if revision != self.revision:  # after _made_hidden, so lists changed while it judged count
                 return False
             with self.db:
                 if self.db.execute("DELETE FROM summaries WHERE rowid = ?", (segment,)).rowcount:
                     self._revision += 1
-                self._insert_summary(segment, text, int(bool(screen or before[0])), int(bool(typed or before[1])),
+                self._insert_summary(segment, text, screen, typed,
                                      json.dumps(sorted(windows, key=str), ensure_ascii=False))
         return True
 
@@ -260,12 +287,10 @@ class Timeline:
     def _read(self, where, args, limit=None):
         with self.lock:
             rows = self.db.execute("SELECT rowid, text, windows FROM summaries WHERE " + where, args)
+            hides, _ = judges(self.blacklist)
             shown = ({"segment": segment, "text": text} for segment, text, windows in rows
-                     if not self._made_hidden(windows))
+                     if not _made_hidden(hides, windows))
             return list(itertools.islice(shown, limit))
-
-    def _made_hidden(self, windows):
-        return any(self.blacklist.hides(_window(dict(zip(WINDOW, w)))) for w in json.loads(windows))
 
     def _drop_summaries(self, where, args):
         """Under the lock; the caller commits. optimize rewrites the index, which keeps the words of a plain delete."""
@@ -273,8 +298,13 @@ class Timeline:
         if self.db.execute(f"DELETE FROM summaries WHERE {where}", args).rowcount:
             self.db.execute("INSERT INTO summaries (summaries) VALUES ('optimize')")
 
-    def _hidden(self, record):
-        return record["app"] == HIDDEN["app"] or self.blacklist.hides(_window(record))
+
+def _hidden(hides, record):
+    return record["app"] == HIDDEN["app"] or hides(_window(record))
+
+
+def _made_hidden(hides, windows):
+    return any(hides(_window(dict(zip(WINDOW, w)))) for w in json.loads(windows))
 
 
 def _window(record):

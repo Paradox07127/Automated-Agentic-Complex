@@ -51,7 +51,7 @@ export function OverviewPage({ path, search }: { path: string; search: string })
   const lostOf = (connection: AgentdConnection) => t(connection === 'unauthorized' ? 'page.lostUnauthorized' : 'page.lostNoResponse');
 
   const retention = useKernelRead((r) => r.history_retention).data;
-  const back = retention === '7d' ? 6 : retention === '30d' ? 29 : MAX_BACK;
+  const back = retention === '7d' ? 6 : MAX_BACK;
   const url = new URLSearchParams(search);
   const ep = url.get('ep');
   const sum = url.get('sum');
@@ -59,9 +59,8 @@ export function OverviewPage({ path, search }: { path: string; search: string })
   const view: View = VIEWS.find((v) => v === url.get('range')?.replaceAll('"', '')) ?? 'd';
   const today = dayKey(appNow());
   const asked = url.get('date');
-  // A linked session summary keeps its day: agentd keeps those past the retention, and answers /brief/day back to 90 days.
-  const reach = sum ? MAX_BACK : back;
-  const date = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked >= shift(today, -reach) && asked <= today ? asked : today;
+  const past = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked <= today ? asked : today;
+  const date = past >= shift(today, -back) ? past : today;
   const isToday = date === today;
   const navigate = useNavigate();
   const put = (next: { range?: View; date?: string; sum?: undefined; ep?: undefined }) =>
@@ -90,8 +89,9 @@ export function OverviewPage({ path, search }: { path: string; search: string })
   const pending = sortPending(waiting.filter((p) => !isExpired(p, now, snap.now)));
 
   const sumQ = useQuery({
-    queryKey: ['today', 'l1', date],
-    queryFn: async () => (await get<MemorySessionsResponse>(`/memory/sessions?day=${date}`)).sessions,
+    // agentd keeps session summaries past the days this page can show.
+    queryKey: ['today', 'l1', past],
+    queryFn: async () => (await get<MemorySessionsResponse>(`/memory/sessions?day=${past}`)).sessions,
     enabled: reads && !!sum,
   });
   const sumRow = sumQ.data?.find((r) => r.id === sum) ?? null;

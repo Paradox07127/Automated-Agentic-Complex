@@ -1,5 +1,6 @@
 """Full-content evidence -> native harness -> task continuity -> report/memory, with revocation."""
 import copy
+import dataclasses
 import datetime
 import hashlib
 import json
@@ -15,7 +16,8 @@ import test_character_agent_semantic as fixture
 from observation.capture import CaptureManager
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist, entry_hides
-from observation.privacy import GONE
+from observation.privacy import GONE, ConsentPolicy
+from daemon.start_observation import startup_privacy
 from infra import plugins
 from support import budget_store, deny_blacklist  # noqa: E402
 from sessions.events import normalize_codex
@@ -338,6 +340,26 @@ class ObservationTests(unittest.TestCase):
         self.o.forget_hidden(lambda window:window.get('app')=='codex',True);self.assertEqual(self.left(),0)
         self.assert_deleted_by_the_thread(self.source('new line, the old window',key='k1'))
 
+    def test_a_switch_turned_off_just_before_the_process_ends_still_deletes_after_it_is_on_again(self):
+        self.filled();consent=self.server.consent;consent.mark=self.root/'revoked.json'
+        self.switches(share_page_text=False);consent.snapshot()  # a reader's look, and the process ends before the next sync
+        self.switches()
+        self.server.consent=ConsentPolicy(consent.path,consent.capabilities);self.server.consent.mark=consent.mark
+        startup_privacy(self.server)
+        self.c.observations=self.o=ObservationService(self.c)
+        self.assertEqual([name for name,rows in self.shown().items() if rows],[])
+        self.server.sync_privacy()
+        self.assertEqual([name for name,rows in self.shown().items() if rows],[])
+        self.assertFalse(consent.mark.exists())
+        self.assert_deleted_by_the_thread(self.source('new line, the old window',key='k1'))
+
+    def test_a_start_with_screen_awareness_off_finishes_a_deletion_without_readable_switches(self):
+        self.filled();self.switches(share_page_text=False);self.server.sync_privacy();self.assertGreater(self.left(),0)
+        self.server.privacy_config.write_text('{',encoding='utf-8')
+        self.server.consent=ConsentPolicy(self.server.consent.path,self.server.consent.capabilities);self.server._stored_scope=None
+        with patch.dict(plugins.resolved,{'screen_awareness':False}): startup_privacy(self.server)
+        self.wait_deleted();self.assertEqual(self.left(),0)
+
     def test_a_start_under_a_narrower_scope_hides_the_rows_and_leaves_them_to_the_thread(self):
         self.filled();self.switches(share_page_text=False);self.server.consent.snapshot();self.server.consent.revoked.clear()  # a new process
         self.c.observations=self.o=ObservationService(self.c)
@@ -363,7 +385,7 @@ class ObservationTests(unittest.TestCase):
         body='Compile failed: private body'
         text=self.source(body,nodes=nodes,title='Private title')
         hook=self.o.ingest('input_event',dump({'tool_response':'ok'}),source_key='hook',metadata={'kind':'live_hook','app':'claude',
-            'label':'s1','doc':'/repo','role':'tool_end','subrole':'Bash','ts':now,'id':'event-one','cwd_title':'Private'})
+            'label':'s1','doc':'/repo','role':'tool_end','subrole':'Bash','ts':now,'id':'event-one','prompt_origin':'human','cwd_title':'Private'})
         content_hash=self.o.get(text)['content_hash']
         def stored(ident):
             row=self.db.execute('SELECT c.text,c.image,f.metadata FROM observation_frames f JOIN observation_content c ON c.hash=f.content_hash WHERE f.id=?',(ident,)).fetchone()
@@ -378,7 +400,8 @@ class ObservationTests(unittest.TestCase):
         at(TEXT_KEEP_S+1)
         self.assertEqual(stored(text),('',None,{'app':'Xcode','bundle_id':'fixture.editor','title':'Private title'}))
         self.assertEqual(stored(image)[2],{'app':'Canvas','bundle_id':'fixture.canvas','title':'Private board'})
-        self.assertEqual(stored(hook),('',None,{'kind':'live_hook','app':'claude','label':'s1','doc':'/repo','role':'tool_end','subrole':'Bash','ts':now}))
+        self.assertEqual(stored(hook),('',None,{'kind':'live_hook','app':'claude','label':'s1','doc':'/repo','role':'tool_end','subrole':'Bash',
+            'ts':now,'id':'event-one','prompt_origin':'human'}))
         self.assertEqual((self.o.get(text)['text'],self.o.get(text)['content_hash']),('',content_hash))
         # An unchanged recapture brings back the text the frame had lost.
         self.assertEqual(self.source(body,nodes=nodes,title='Private title'),text)
@@ -387,6 +410,20 @@ class ObservationTests(unittest.TestCase):
         at(FRAME_KEEP_S+1)
         self.assertIsNone(stored(image));self.assertIsNone(stored(hook));self.assertEqual(stored(text)[0],'')
         self.assertIsNone(self.db.execute('SELECT 1 FROM observation_content WHERE hash=?',(hashlib.sha256(png).hexdigest(),)).fetchone())
+
+    def test_an_equal_event_gets_its_own_frame_whose_metadata_the_text_expiry_leaves_as_it_was(self):
+        self.ready();attention=self.attend();now=time.time();self.o.clock=lambda:now
+        prompt={'session_id':'s1','prompt':'run the tests again'}
+        event=lambda n:dataclasses.replace(normalize_codex({**prompt,'hook_event_name':'UserPromptSubmit'}),seq=n)
+        hook=[self.o.ingest_hook(event(n),prompt,origin='human',typed_generation=attention.typed_generation) for n in range(2)]
+        rows=[{'id':n,'ts':now,'kind':'value','app':'Code','bundle_id':'x.Code','window':'a.py','role':'AXTextArea','value':'same words',
+            'value_len':10,'shrink':0,'edits':1,'input_near':1} for n in range(2)]
+        self.o.ingest_inputs(rows)
+        stored=lambda:dict(self.db.execute('SELECT id,metadata FROM observation_frames'))
+        before=stored()
+        self.assertEqual((len(set(hook)),len(before)),(2,4))
+        self.o.clock=lambda:now+TEXT_KEEP_S+9;self.o.prune()
+        self.assertEqual(stored(),before)
 
     def test_a_start_drops_the_pages_of_a_text_an_older_version_was_still_joining(self):
         self.ready();whole=self.source()

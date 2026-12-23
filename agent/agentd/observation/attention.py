@@ -1,6 +1,7 @@
 from bisect import bisect_right
 import collections
 from datetime import datetime
+import itertools
 import json
 import math
 import threading
@@ -9,7 +10,7 @@ import time
 from character.behavior import category as category_of, overlay
 from infra import plugins
 from infra.store import open_derived
-from observation.blacklist import HIDDEN, TITLE_MAX, bare_host, normal_host
+from observation.blacklist import HIDDEN, TITLE_MAX, bare_host, judges, normal_host
 
 SCHEMA_VERSION = 4
 PULSE = 5.0  # C6: beats further apart leave an unknown gap
@@ -19,7 +20,7 @@ GAZE_INPUT = 5.0  # seconds since a scroll or click that makes the window under 
 WINDOW_KEYS = ("bundle_id", "pid", "window_id", "app", "own")
 RETENTION = 7 * 86400
 RAW_RETENTION = 48 * 3600
-ROLLUP_RETENTION = 90 * 86400
+ROLLUP_RETENTION = 30 * 86400
 HER_GAP = 120.0  # seconds between two samples of her stance past which the time between them is unknown
 PRUNE_EVERY = 3600
 FLUSH_EVERY = 15.0  # seconds between batch flushes of open-span duration extensions to SQLite
@@ -36,6 +37,8 @@ KEYS = {"app": "app", "title": "title", "domain": "url_host"}
 IDENTITY = ("browser_session", "tab_id", "document_id", "revision")
 CHROMIUM = {"com.google.Chrome", "com.google.Chrome.canary", "com.microsoft.edgemac", "com.brave.Browser",
             "company.thebrowser.Browser", "chrome.exe", "msedge.exe", "brave.exe"}
+# Spans of a bucket never overlap: of those that start before :since only the last can reach it.
+REACHES = "AND start >= COALESCE((SELECT MAX(start) FROM events WHERE bucket = :bucket AND start < :since), :since)"
 RAW_COLUMNS = ("ts", "kind", "app", "bundle_id", "window", "url_host", "doc", "role", "subrole", "label", "value",
                "value_len", "shrink", "edits")
 AGENT_KINDS = ("agent", "prompt")
@@ -295,8 +298,9 @@ class AttentionStore:
             self._prune()
             stale = typed_generation is not None and typed_generation != self.typed_generation
             revoked = agent_generation is not None and agent_generation != self.agent_generation
+            hides, _ = judges(self.blacklist)
             kept = [{**event, "value": None if self._secure or stale else event.get("value")}
-                    for event in events if event["ts"] > self.raw_floor and not self._raw_hidden(event)
+                    for event in events if event["ts"] > self.raw_floor and not self._raw_hidden(event, hides)
                     and not (revoked and event["kind"] in AGENT_KINDS)]
             for event in kept:
                 event["id"] = self.db.execute(
@@ -314,11 +318,12 @@ class AttentionStore:
         with self.lock:
             rows = self.db.execute(sql + " ORDER BY ts DESC, id DESC", args).fetchall()
         events = (dict(zip(("id", *RAW_COLUMNS), row)) for row in rows)
-        kept = [event for event in events if not self._raw_hidden(event)][:limit]
+        hides, _ = judges(self.blacklist)
+        kept = list(itertools.islice((event for event in events if not self._raw_hidden(event, hides)), limit))
         return kept[::-1]
 
-    def _raw_hidden(self, event):
-        return event.get("app") == HIDDEN["app"] or self.blacklist.hides(_raw_window(event))
+    def _raw_hidden(self, event, hides=None):
+        return event.get("app") == HIDDEN["app"] or (hides or self.blacklist.hides)(_raw_window(event))
 
     def ingest_browser(self, message, generation=None):
         """Returns the page or selection it kept, with its whole text, else None."""
@@ -491,14 +496,15 @@ class AttentionStore:
 
     def _range(self, bucket, since, until):
         self._flush_bucket(bucket)
-        rows = self.db.execute("SELECT start, duration, data FROM events WHERE bucket = ? AND start < ?"
-                               " AND start + duration > ? ORDER BY start", (bucket, until, since)).fetchall()
+        rows = self.db.execute("SELECT start, duration, data FROM events WHERE bucket = :bucket AND start < :until"
+                               f" AND start + duration > :since {REACHES} ORDER BY start",
+                               {"bucket": bucket, "since": since, "until": until}).fetchall()
         return [(max(s, since), min(s + d, until), json.loads(data)) for s, d, data in rows]
 
     def events(self, bucket, since=None):
-        sql, args = "SELECT start, duration, data FROM events WHERE bucket = ?", (bucket,)
+        sql, args = "SELECT start, duration, data FROM events WHERE bucket = :bucket", {"bucket": bucket, "since": since}
         if since is not None:
-            sql, args = sql + " AND start + duration >= ?", (bucket, since)
+            sql += f" AND start + duration >= :since {REACHES}"
         with self.lock:
             self._flush_bucket(bucket)
             rows = self.db.execute(sql + " ORDER BY start", args).fetchall()
@@ -509,18 +515,19 @@ class AttentionStore:
             afk = self._range("afk", since, until)
             spans = self._range(BUCKETS[by], since, until)
             browser = self._range("browser", since, until)
+        hides, _ = judges(self.blacklist)
         not_afk = [(a, b) for a, b, data in afk if data["status"] == "not-afk"]
         # As in ActivityWatch: an audible tab keeps the time active even while AFK.
         active = _union(not_afk + [(a, b) for a, b, data in browser if data.get("audible") and data["window_focused"]
-                               and data["visible"] and not self.blacklist.hides(data)])
+                               and data["visible"] and not hides(data)])
         active_ends = [end for _, end in active]
         totals = {}
         for a, b, data in spans:
-            if self._now_hidden(data):
+            if data.get("app") != HIDDEN["app"] and hides(data):
                 continue
             if by == "domain" and data.get("url_host") is None and data.get("bundle_id") in CHROMIUM:
                 parts = [(max(a, x), min(b, y), d.get("url_host")) for x, y, d in browser if min(b, y) > max(a, x)
-                         and d["window_focused"] and d["visible"] and not self.blacklist.hides(d)]
+                         and d["window_focused"] and d["visible"] and not hides(d)]
             else:
                 key = data.get(KEYS[by]) or (None if by == "domain" else data.get("app"))
                 parts = [(a, b, key)]

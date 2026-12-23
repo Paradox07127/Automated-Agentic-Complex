@@ -85,9 +85,8 @@ LORE_TOPICS_NOTE = ("Topics of your own past and world (a topic's note comes in 
 RELATED_FACTS = 4
 RELATED_FACTS_CHARS = 1200
 RECALLED_EPISODE_CHARS = 1500
-SOURCE_PREVIEW_CHARS = 600
-OBSERVATIONS_NOTE = ("Screen observations (inferred, not facts: never state them as fact; look back with knowledge_read, "
-                     "source observations, or observation_image, which also read changes not yet analyzed):")
+OBSERVATIONS_NOTE = ("Screen observations (inferred, not facts: never state them as fact; look further back with "
+                     "knowledge_search or knowledge_read, source observations, or observation_image):")
 _LOCAL_TIME_SECONDS = re.compile(r"^(Local time: \d{4}-\d{2}-\d{2} \d{2}:\d{2}):\d{2}\b")
 
 
@@ -99,8 +98,8 @@ def _extract_local_time(context):
     return _LOCAL_TIME_SECONDS.sub(r"\1", first), rest if sep else ""
 
 
-def render_observations(observed, offered, front):
-    """front: the front window, whose text the turn's context already holds, or None."""
+def render_observations(observed, screen):
+    """screen: what server.recent_screen() gives."""
     lines = []
     if observed.get('error'):
         lines.append('Screen reading is not working right now.')
@@ -114,25 +113,8 @@ def render_observations(observed, offered, front):
         if task.get('next_steps'):
             line += "; next: " + "; ".join(task['next_steps'][:2])
         lines.append(line)
-    facts = observed.get('observed_facts', [])
-    if facts:
-        lines.append('Seen:')
-    lines += [f"- {fact['text']}" for fact in facts]
-    sources = observed.get('current_sources', [])
-    if sources:
-        lines.append('Windows now:')
-    shown = set()
-    for source in sources:
-        meta = source.get('metadata') or {}
-        where = " — ".join(part for part in (meta.get('app'), meta.get('title')) if part) or source['origin']
-        if where in shown:
-            continue
-        shown.add(where)
-        if front is not None and (meta.get('app'), meta.get('title')) == (front['app'], front['title']):
-            line = "- the front window, text below"
-        else:
-            line = f"- {where}: {' '.join(source['preview'].split())[:SOURCE_PREVIEW_CHARS]}"
-        lines.append(line + (f" (id {source['id']})" if 'knowledge_read' in offered else ""))
+    if screen:
+        lines.append(screen)
     return "\n".join([OBSERVATIONS_NOTE] + lines) if lines else ""
 
 
@@ -202,8 +184,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     used = []
     directives = []
     quoted = []
-    observed = controller.observations.context() if controller.observations and trace.get('remember', True) else None
-    front = server.capture.window_text() if server.capture is not None else None
+    observed = controller.observations.understanding() if controller.observations and trace.get('remember', True) else None
     local_time_line, context = _extract_local_time(
         server.context(text, wait, refused, used, now=turn_started, directives=directives, quoted=quoted))
     if trace.get('controls'):
@@ -278,11 +259,10 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         if worked:
             parts.append(egress.observed(worked))
     if observed is not None:
-        seen = render_observations(observed, offered, front)
+        seen = render_observations(observed, server.recent_screen())
         if seen:
             parts.append(egress.observed(seen))
         used += [('observation_task', t['id']) for t in observed.get('tasks', [])]
-        used += [('observation_source', s['id']) for s in observed.get('current_sources', [])]
     if local_time_line:
         parts.append(local_time_line)
     context = "\n".join(parts)

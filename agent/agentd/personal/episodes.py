@@ -3,6 +3,7 @@ import itertools
 import json
 import threading
 import time
+from observation.blacklist import judges
 from personal.history import match_query, terms
 
 COLUMNS = ("id", "start", "end", "title", "description", "threads", "open_questions", "apps", "hosts", "created_at",
@@ -35,11 +36,6 @@ def hides_any(hides, sources, texts, hides_text=None):
         return any(judge(text) for text in [text for text in texts if text] or [""])
     return any(hides({**source, "title": None}) for source in sources) \
         or any(hides({**sources[0], "title": text}) for text in texts if text)
-
-
-def judges(blacklist):
-    rules = blacklist.rules()
-    return (lambda window: blacklist.hides(window, rules)), (lambda text: blacklist.hides_text(text, rules))
 
 
 def _strings(raw):

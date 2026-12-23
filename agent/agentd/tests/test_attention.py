@@ -82,6 +82,24 @@ class AttentionTest(unittest.TestCase):
         # Once AFK is seen, the time since the last input counts as AFK too.
         self.assertLessEqual(self.items()["Safari"], 21.0)
 
+    def test_a_read_from_any_time_gives_the_spans_that_reach_it(self):
+        rng, spans, at = random.Random(7), [], T0
+        for i in range(120):
+            start = at + rng.choice((0.0, rng.uniform(0, 9000)))
+            length = 30 * 3600.0 if i == 40 else rng.choice((0.0, rng.uniform(0, 4000)))
+            spans.append((start, length, {"app": f"App{i}"}))
+            at = start + length
+        self.store.db.executemany("INSERT INTO events (bucket, start, duration, data) VALUES ('window', ?, ?, ?)",
+                                  [(start, length, json.dumps(data)) for start, length, data in spans])
+        edges = [edge for start, length, _ in spans for edge in (start, start + length, start + length / 2)]
+        for since in edges + [T0 - 10, at + 10]:
+            self.assertEqual([(e["start"], e["duration"], e["data"]) for e in self.store.events("window", since)],
+                             [span for span in spans if span[0] + span[1] >= since])
+            until = since + rng.uniform(0, 40 * 3600)
+            self.assertEqual(self.store._range("window", since, until),
+                             [(max(s, since), min(s + d, until), data) for s, d, data in spans
+                              if s < until and s + d > since])
+
     def test_a_hidden_front_window_and_one_beats_ago_have_no_window_id(self):
         self.store.ingest(beat(T0, CODE))
         self.assertEqual(self.store.front_window_id(), 2)
@@ -410,7 +428,7 @@ class ListsRun:
         """The segment of now summarized by a model that repeats every marker it reads."""
         def run(instructions, evidence, current):
             text = json.dumps(evidence, ensure_ascii=False)
-            return {"title": "十分钟", "summary": " ".join(MARK.findall(text)), "threads": [], "not_seen": []}
+            return {"title": "十分钟", "summary": " ".join(MARK.findall(text)), "threads": []}
         summarize(self.world.server.timeline, int(time.time() // SEGMENT_S) * SEGMENT_S, run)
         return []
 

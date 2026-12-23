@@ -6,7 +6,8 @@ import secrets
 import threading
 import time
 
-from personal.episodes import NO_WINDOW, hides_any, judges
+from observation.blacklist import judges
+from personal.episodes import NO_WINDOW, hides_any
 
 SESSION_COLUMNS = ("id", "character_id", "kind", "agent", "session_key", "project", "cwd", "day", "start", "end",
                    "status", "title", "body", "task_id", "yours", "agent_events", "away", "requires", "sources",

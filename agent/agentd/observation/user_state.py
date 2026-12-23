@@ -93,10 +93,12 @@ def _normal(line):
 
 
 def _errors(events, now):
-    seen = {}
+    seen, normal_of = {}, {}
     for e in events:
         if e["kind"] == "value" and e.get("value") and now - e["ts"] <= ERROR_WINDOW:
-            for normal, line in {_normal(line): line for line in _error_lines(e["value"])}.items():
+            lines = _error_lines(e["value"])
+            normal_of.update((line, _normal(line)) for line in lines if line not in normal_of)
+            for normal, line in {normal_of[line]: line for line in lines}.items():
                 seen.setdefault(normal, []).append((e["ts"], line))
     return seen
 

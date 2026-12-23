@@ -12,6 +12,8 @@ import test_observation_briefs_http as fixture
 from observation.attention import AttentionStore
 from observation.capture import CaptureManager
 from observation.blacklist import Blacklist
+from observation.summary import Summarizer, summarize
+from observation.timeline import Timeline
 from support import budget_store, deny_blacklist  # noqa: E402
 
 
@@ -36,6 +38,49 @@ class ObservationHTTPTests(fixture.BriefHTTPFixture):
         path='/observation/sources/'+row['id']
         self.assertEqual(self.request('GET',path+'?offset=64000')[1]['text'],text[64000:80000])
         self.assertEqual(self.request('GET',path+'?offset=-1')[0],400)
+
+    def test_the_ten_minute_summary_reads_what_each_text_switch_lets_in(self):
+        """A switch of its own text is enough; turned off, its text and the summaries made from it go."""
+        window=self.ready();blacklist=self.server.capture.blacklist
+        self.server.attention=AttentionStore(self.root/'attention.sqlite',blacklist)
+        self.addCleanup(self.server.attention.close)
+        self.server.timeline=timeline=Timeline(self.root/'timeline.sqlite',blacklist)
+        self.addCleanup(timeline.close)
+        self.server.privacy_config=config=self.root/'config.json'
+        def share(**on):
+            config.write_text(json.dumps({'observe_activity':True,'share_actions':False}|{f'share_{k}':v for k,v in on.items()}),encoding='utf-8')
+            self.server.sync_privacy()
+        def summary(marks):
+            """The marks the one summary of this ten minutes read, stored with it."""
+            read=[]
+            def run(instructions,evidence,current):
+                read.extend(m for m in marks if m in evidence['record'])
+                return {'title':'t','summary':' '.join(read),'threads':[]}
+            for segment in timeline.segments(): summarize(timeline,segment['segment'],run,Summarizer(self.server).recording)
+            return read
+        tab={'url_host':'news.test','title':'News','browser_session':'s','tab_id':1}
+        marks={'window_text':'屏幕上的字','page_text':'网页里的字','typed_text':'打出来的字'}
+        def observe():
+            self.request('POST','/context/text',{**window,'source':'ax','text':'x'})
+            asked=[r['request_id'] for r in self.server.capture.observations_snapshot() if r['mode']=='ocr' and r['status']=='pending']
+            for ident in asked: self.request('POST','/context/text',{**window,'source':'ocr','request_id':ident,'text':marks['window_text']+'\n第二行'})
+            self.request('POST','/context/browser',{'type':'page','ts':time.time(),**tab,'text':marks['page_text']},test_server.HOOK)
+            self.request('POST','/context/events',{'events':[{'ts':time.time()+n/100,'kind':'value','app':'Fixture','window':'Long log','label':str(n),
+                                                              'value':marks['typed_text']+str(n)} for n in range(3)]})
+        for switch,mark in marks.items():
+            with self.subTest(switch=switch):
+                timeline.clear();self.server.capture.clear();self.server.capture.windows.clear()
+                share(**{switch:True})
+                observe()
+                self.assertEqual(summary(marks.values()),[mark])
+                self.assertTrue(timeline.summarized())
+                share()
+                self.assertEqual((timeline.summarized(),[r for s in timeline.segments() for r in timeline.records(s['segment']) if r['text'] or r['tree']]),(set(),[]))
+                self.assertFalse(Summarizer(self.server).recording())
+        blacklist.add('app_names','Fixture')
+        share(window_text=True,typed_text=True);timeline.clear();self.server.capture.clear();self.server.capture.windows.clear()
+        observe()
+        self.assertEqual(timeline.segments(),[])
 
     def test_excluding_an_app_keeps_records_or_deletes_only_that_apps(self):
         self.ready();o=self.c.observations;now=time.time()

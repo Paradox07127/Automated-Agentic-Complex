@@ -89,6 +89,21 @@ def _timeline_record(record, now):
     return row
 
 
+def _read_record(kind, ts, text, *, app, bundle_id, pid, window_id, title, url_host):
+    """The timeline record of a window's or a web page's text."""
+    return {"ts": ts, "kind": kind, "app": app or None, "bundle_id": bundle_id, "pid": pid, "window_id": window_id,
+            "window_title": title and title[:TIMELINE_TEXT["window_title"]], "url_host": url_host, "target": None,
+            "keys": None, "text": None, "tree": {"mode": kind, "text": text[:TREE_MAX]}}
+
+
+def _typed_record(row):
+    """The timeline record of a stored value or selection of POST /context/events."""
+    return {"ts": row["ts"], "kind": "selection" if row["kind"] == "selection" else "text_input", "app": row["app"],
+            "bundle_id": row["bundle_id"], "pid": None, "window_id": None, "window_title": row["window"],
+            "url_host": row["url_host"], "keys": None, "tree": None, "text": row["value"][:TIMELINE_TEXT["text"]],
+            "target": {**dict.fromkeys(TARGET_TEXT), "role": row["role"], "subrole": row["subrole"], "title": row["label"]}}
+
+
 def _without_input(server, body):
     config = server.privacy_config  # None: no saved settings, the startup flags alone decide
     drop = "input" in body and not saved_switch(config, "sense_input_counts")
@@ -96,6 +111,10 @@ def _without_input(server, body):
 
 
 class ContextInputMixin:
+    def _actions_recorded(self):
+        config = self.server.privacy_config  # None: no saved settings, the startup flags alone decide
+        return config is None or saved_switch(config, "share_actions")
+
     def _user_coarse(self, body):
         beat = _without_input(self.server, body)
         window = beat.pop("window", None)
@@ -147,7 +166,11 @@ class ContextInputMixin:
         if not typed:
             for row in kept:
                 row["value"] = None
+        timeline = self.server.timeline
+        typed_generation = timeline and timeline.typed_generation
         stored = store.ingest_events(kept, typed_generation=generation)
+        if timeline is not None and not self._actions_recorded():  # else the timeline's own records hold it
+            timeline.ingest([_typed_record(row) for row in stored if row["value"]], typed_generation, live=False)
         agent = self.server.character_agent
         observations = agent and agent.observations
         if observations:
@@ -158,10 +181,9 @@ class ContextInputMixin:
         timeline = self.server.timeline
         if timeline is None:
             return self.json(503, {"error": "no_timeline"})
-        config = self.server.privacy_config  # None: no saved settings, the startup flags alone decide
 
         def off():
-            return self.server.observation_paused() or (config is not None and not saved_switch(config, "share_actions"))
+            return self.server.observation_paused() or not self._actions_recorded()
         if off():
             return self.json(200, {"paused": True})
         tree_generation = timeline.tree_generation
@@ -190,10 +212,19 @@ class ContextInputMixin:
         if not _url_host(body.get("url_host")):
             return self.json(400, {"error": "invalid_payload"})
         paused = self.server.screen_paused()
+        timeline = self.server.timeline
+        generation = timeline and timeline.tree_generation  # before consent, so a revocation in between drops the text
         result = self.server.capture.text(body, one_shot=paused or not plugins.on("screen_awareness"))
         agent = self.server.character_agent
         observations = agent and agent.observations
         if result.get('accepted') and observations and not paused: observations.ingest_text(body)
+        # Recorded actions bring the text the window's controls give; its OCR text only comes here.
+        if timeline is not None and result.get("accepted") and not paused and body["text"].strip() \
+                and self.server.consent.snapshot()[0]["window_text"] \
+                and (body["source"] == "ocr" or not self._actions_recorded()):
+            timeline.ingest([_read_record("screen_text", self.server.clock(), body["text"],
+                                          **{k: body.get(k) for k in ("app", "bundle_id", "pid", "window_id", "title", "url_host")})],
+                            tree_generation=generation, live=False)
         self.json(202,result)
 
     def _context_image(self, body):
@@ -256,10 +287,16 @@ class ContextInputMixin:
         if self.server.paused_at(body["ts"]):
             return self.json(200, {})
         generation = store.context_generation  # before consent, so a revocation in between drops the text
+        timeline = self.server.timeline
+        tree_generation = timeline and timeline.tree_generation
         # Enforce the switch again: an older extension or a policy response in flight cannot bypass it.
         if body["type"] in ("page", "selection") and not self.server.page_text_allowed():
             return self.json(200, {})
         record = store.ingest_browser(body, generation=generation)
+        if timeline is not None and record is not None and record["type"] == "page" and record["text"].strip():
+            timeline.ingest([_read_record("page", record["ts"], record["text"], app=None, bundle_id=None, pid=None,
+                                          window_id=None, title=record["title"], url_host=record["url_host"])],
+                            tree_generation=tree_generation, live=False)
         agent = self.server.character_agent
         observations = agent and agent.observations
         if observations and record is not None:

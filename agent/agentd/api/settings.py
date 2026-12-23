@@ -8,7 +8,7 @@ from api.views import _query_date
 from character.gate import NO_QUIET
 from infra import proxies
 from infra.secrets import ModelError
-from personal.brief_day import RANGE_DAYS, brief_day, brief_range
+from personal.brief_day import DAYS_BACK, brief_day, brief_range
 
 
 def _backends_read(agent, saved):
@@ -206,7 +206,7 @@ class SettingsMixin:
         if day is None:
             return self.json(400, {"error": "invalid_date"})
         now = self.server.clock()
-        if not 0 <= (date.fromtimestamp(now) - day).days <= 90:
+        if not 0 <= (date.fromtimestamp(now) - day).days <= DAYS_BACK:
             return self.json(400, {"error": "date_out_of_range"})
         if self.server.trace is not None:
             self.server.trace.flush()
@@ -219,11 +219,9 @@ class SettingsMixin:
             return self.json(400, {"error": "invalid_date"})
         if last < first:
             return self.json(400, {"error": "invalid_range"})
-        if (last - first).days >= RANGE_DAYS:
-            return self.json(400, {"error": "range_too_long"})
         now = self.server.clock()
         today = date.fromtimestamp(now)
-        if last > today or (today - first).days > 90:
+        if last > today or (today - first).days > DAYS_BACK:
             return self.json(400, {"error": "date_out_of_range"})
         return self.json(200, brief_range(self.server, first, last, now))
 

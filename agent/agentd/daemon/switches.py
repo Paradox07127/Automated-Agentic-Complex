@@ -15,7 +15,7 @@ SAVED_LIVE = ("mute", "proactive_speech", "interaction_preset", "redact_sensitiv
 # user_now event -> the gate event lines held for it wait for
 GATE_WAKES = {"user.typing_ended": "typing_stops", "user.fullscreen_ended": "fullscreen_ends",
               "user.user_speaking_ended": "user_speech_ends", "user.leave.meeting": "meeting_ends",
-              "user.leave.sharing": "meeting_ends", "stage.normal": "stage_normal", "stage.engaged": "stage_normal"}
+              "user.leave.sharing": "meeting_ends", "stage.normal": "stage_normal"}
 
 
 class SwitchesMixin:
@@ -89,6 +89,8 @@ class SwitchesMixin:
                 self.timeline.clear_typed_text()
             if "window_text" in kinds:
                 self.timeline.clear_trees()
+            if "page_text" in kinds:
+                self.timeline.clear_pages()
         if kinds and (worklog := self.stored_worklog()) is not None:
             worklog.delete_permissions(kinds)
         if kinds and self.episodes is not None:

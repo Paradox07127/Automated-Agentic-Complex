@@ -7,7 +7,7 @@ import math
 import c1
 from infra import plugins
 from observation.attention import CHROMIUM, RETENTION, ROLLUP_RETENTION, _union
-from observation.blacklist import HIDDEN
+from observation.blacklist import HIDDEN, judges
 from personal.history import HEARD, RUNNING
 from voice.speech import SAMPLE_RATE
 
@@ -15,7 +15,7 @@ from voice.speech import SAMPLE_RATE
 STANCES = ('sit', 'sit_window', 'stand', 'walk')
 AWAY_LISTED = 30 * 60  # seconds away before a span is listed in focus.away
 CLIPS = 10
-RANGE_DAYS = 31
+DAYS_BACK = 29  # the trace keeps 30 days: an older day would show smaller numbers than it had
 # seconds a producer's clock may run ahead, so that an event's stored_at is before its t_wall
 STORED_EARLY = 86400
 
@@ -78,13 +78,13 @@ def _focus(server, enabled, sites_allowed, start, end):
             yield max(a, x), min(b, y)
             i += 1
 
+    hides, _ = judges(attention.blacklist)
     apps, hosts = Counter(), Counter()
     ends = [b for _, b in active]
     browser_spans = []
     for a, duration, app, bundle, host, private, title in windows:
         if not app or app == HIDDEN['app'] or duration <= 0 \
-                or attention.blacklist.hides({'app': app, 'bundle_id': bundle, 'url_host': host,
-                                              'title': title}):
+                or hides({'app': app, 'bundle_id': bundle, 'url_host': host, 'title': title}):
             continue
         for x, y in overlaps(a, a + duration, active, ends):
             apps[app] += y - x
@@ -92,7 +92,7 @@ def _focus(server, enabled, sites_allowed, start, end):
                 continue
             # Safari cannot rule out private browsing, so only a Chrome or Edge host counts here (C12).
             if host and bundle in ('com.google.Chrome', 'chrome.exe', 'msedge.exe'):
-                if host != HIDDEN['app'] and not attention.blacklist.hides_domain(host):
+                if host != HIDDEN['app']:
                     hosts[host] += y - x
             elif bundle in CHROMIUM:
                 browser_spans.append((x, y))
@@ -101,7 +101,7 @@ def _focus(server, enabled, sites_allowed, start, end):
     for a, b, data in sites:
         host = data.get('url_host')
         if host and host != HIDDEN['app'] and not data.get('incognito') and data.get('window_focused', True) \
-                and data.get('visible', True) and not attention.blacklist.hides(data):
+                and data.get('visible', True) and not hides(data):
             for x, y in overlaps(a, b, browser_spans, browser_ends):
                 if y > x:
                     hosts[host] += y - x

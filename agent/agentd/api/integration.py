@@ -102,7 +102,7 @@ def _motion(h, body):
     motion = getattr(server, "motion", None)
     if motion is None:
         return h.json(503, {"error": "no_motion"})
-    refused = "hidden" if not server.avatar["visible"] else server.gate.user_reason()
+    refused = "hidden" if not server.avatar["visible"] else server.gate.user_reason(body=True)
     if refused is not None:
         return h.json(200, {"accepted": False, "reason": refused})
     played = motion.gesture([(phrase, seconds)], server.turn_generation, new_trace_id(), remember=False)
