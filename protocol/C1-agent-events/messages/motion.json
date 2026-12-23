@@ -2,7 +2,8 @@
   "type": "object",
   "properties": {
     "seq": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0
     },
     "request_id": {
       "type": "string",

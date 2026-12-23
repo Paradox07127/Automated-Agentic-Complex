@@ -2,10 +2,12 @@
   "type": "object",
   "properties": {
     "seq": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0
     },
     "turn_generation": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0
     },
     "display_session": {
       "type": "string"

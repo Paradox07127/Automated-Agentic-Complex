@@ -50,7 +50,7 @@ export type ActionPlayed = A2c['action_played'];
 /** What this shell takes and sends, as its `hello` lists it. */
 const COMPANION_CAPABILITIES = ['capsules_global', 'watchdog', 'actions', 'keep_clear', 'action_loop', 'layers', 'mod_settings', 'trace',
   'behavior_receipt', 'pointer', 'motion_requests', 'presentation', 'drop', 'reactions', 'touch', 'poses', 'camera_gesture', 'right_drag', 'moving',
-  'pass_through', 'motion_overrides', 'play_chain', 'action_transport', 'render_live', 'photo', 'capture', 'camera_free', 'camera_track',
+  'pass_through', 'motion_overrides', 'play_chain', 'action_transport', 'render_live', 'capture', 'camera_free', 'camera_track',
   'camera_bust', 'camera_lens', 'live_pose', 'room_switch', 'capture_looks'];
 /** Listed too while the windows around her are read. */
 const SURFACE_CAPABILITIES = ['surfaces', 'opacity', 'layering', 'window_play'];

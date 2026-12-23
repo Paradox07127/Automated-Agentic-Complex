@@ -1,11 +1,10 @@
 {
+  "$ref": "intent.json",
   "type": "object",
   "properties": {
-    "seq": {
-      "type": "integer"
-    },
     "turn_generation": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0
     },
     "behaviors": {
       "type": "array",
@@ -136,7 +135,6 @@
     }
   },
   "required": [
-    "seq",
     "turn_generation",
     "behaviors"
   ],

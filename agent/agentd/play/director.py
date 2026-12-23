@@ -79,7 +79,7 @@ def table(game, n):
         rows += [{"id": ident, "face": "down", "place": deck_place, "order": k, "enh": enh}
                  for k, (ident, enh) in enumerate(deck)]
     rows = [row for row in rows if not row["id"].startswith("u") or int(row["id"][1:]) < BACKS]
-    return {"cards": rows[:BACKS], "deal": None,
+    return {"cards": rows[:BACKS],
             "busted": {"her": _busted(game, n, CHARACTER), "user": _busted(game, n, USER)}}
 
 
@@ -170,6 +170,6 @@ class Director:
             self._publish("cards", {**cards, "turn_generation": generation, "trace_id": trace_id})
             places = [row["place"] for row in cards["cards"]]
             self._trace("table.cards", trace_id, attrs={
-                "event": label, "deal": cards["deal"], "her": [row["id"] for row in cards["cards"] if row["place"] == "hand_her"],
+                "event": label, "her": [row["id"] for row in cards["cards"] if row["place"] == "hand_her"],
                 "user": places.count("hand_user"), "deck": places.count("deck_her") + places.count("deck_user"),
                 "gone": places.count("gone")})

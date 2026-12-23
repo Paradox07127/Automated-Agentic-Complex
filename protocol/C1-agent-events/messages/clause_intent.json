@@ -2,22 +2,52 @@
   "type": "object",
   "properties": {
     "seq": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0
     },
     "turn_generation": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0
     },
     "intent": {
-      "type": "string"
+      "enum": [
+        "none",
+        "idle",
+        "listen",
+        "think",
+        "greet",
+        "acknowledge",
+        "explain",
+        "offer",
+        "uncertain",
+        "reassure",
+        "celebrate",
+        "apologize"
+      ]
     },
     "emotion": {
-      "type": [
-        "string",
-        "null"
+      "enum": [
+        null,
+        "happy",
+        "sad",
+        "angry",
+        "surprised",
+        "afraid",
+        "shy",
+        "worried",
+        "puzzled",
+        "serious",
+        "confident",
+        "sulky",
+        "disdain",
+        "hurt",
+        "sleepy",
+        "calm"
       ]
     },
     "line_id": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1
     },
     "trace_id": {
       "type": "string"

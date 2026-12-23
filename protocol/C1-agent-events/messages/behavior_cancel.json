@@ -2,13 +2,16 @@
   "type": "object",
   "properties": {
     "seq": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0
     },
     "turn_generation": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0
     },
     "behavior_id": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1
     },
     "reason": {
       "enum": [

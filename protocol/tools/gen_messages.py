@@ -211,7 +211,7 @@ class Gen:
         if len(kinds) > 1 or kinds == {"any"}:
             decls.append(f"const char* {field}_json;")
             decls.append(f"size_t {field}_json_len;")
-            fill += [f"{{ const std::string t = dump(*f); {dest}_json = a.text(t); {dest}_json_len = t.size(); }}"]
+            fill += [f"{{ const std::string t = pc::dump_json(*f); {dest}_json = a.text(t); {dest}_json_len = t.size(); }}"]
         else:
             (kind,) = kinds
             d, fl = self.value(cname, field, node, kind, dest, "*f")
@@ -334,27 +334,6 @@ void copy_text(char* dest, size_t size, const std::string& s) {
     dest[n] = '\0';
 }
 
-std::string dump(const pc::Json& j) {
-    char b[32];
-    switch (j.kind) {
-        case pc::Json::Kind::kNull: return "null";
-        case pc::Json::Kind::kBool: return j.boolean ? "true" : "false";
-        case pc::Json::Kind::kNumber: std::snprintf(b, sizeof b, "%.17g", j.number); return b;
-        case pc::Json::Kind::kString: return pc::json_string(j.text);
-        case pc::Json::Kind::kArray: {
-            std::string out = "[";
-            for (size_t i = 0; i < j.items.size(); ++i) out += (i ? "," : "") + dump(j.items[i]);
-            return out + "]";
-        }
-        case pc::Json::Kind::kObject: {
-            std::string out = "{";
-            for (const auto& kv : j.fields) out += (out.size() > 1 ? "," : "") + pc::json_string(kv.first) + ":" + dump(kv.second);
-            return out + "}";
-        }
-    }
-    return "null";
-}
-
 const char* kind_name(const pc::Json& v) {
     switch (v.kind) {
         case pc::Json::Kind::kNull: return "null";
@@ -448,17 +427,17 @@ bool fits(const pc::Json& s, const pc::Json& v, const std::string& path, std::st
         if (!one) return fail(why, "", first);
     }
     if (const pc::Json* c = s.get("const"))
-        if (!same(*c, v)) return fail(why, path, "expected " + dump(*c));
+        if (!same(*c, v)) return fail(why, path, "expected " + pc::dump_json(*c));
     if (const pc::Json* e = s.get("enum")) {
         bool found = false;
         for (const pc::Json& option : e->items) found = found || same(option, v);
-        if (!found) return fail(why, path, "expected one of " + dump(*e));
+        if (!found) return fail(why, path, "expected one of " + pc::dump_json(*e));
     }
     if (const pc::Json* t = s.get("type")) {
         bool ok = false;
         if (t->is_string()) ok = kind_fits(t->text, v);
         for (const pc::Json& k : t->items) ok = ok || kind_fits(k.text, v);
-        if (!ok) return fail(why, path, "expected " + dump(*t) + ", got " + kind_name(v));
+        if (!ok) return fail(why, path, "expected " + pc::dump_json(*t) + ", got " + kind_name(v));
     }
     if (v.is_string()) {
         size_t points = 0;
@@ -496,12 +475,7 @@ bool fits(const pc::Json& s, const pc::Json& v, const std::string& path, std::st
         const pc::Json* names = s.get("propertyNames");
         for (const auto& kv : v.fields) {
             const std::string child = path.empty() ? kv.first : path + "." + kv.first;
-            if (names) {
-                pc::Json key;
-                key.kind = pc::Json::Kind::kString;
-                key.text = kv.first;
-                if (!fits(*names, key, child, why)) return false;
-            }
+            if (names && !fits(*names, kv.first, child, why)) return false;
             const pc::Json* sub = props ? props->get(kv.first) : nullptr;
             if (!sub) sub = extra;
             if (sub && !fits(*sub, kv.second, child, why)) return false;
@@ -571,7 +545,8 @@ def render_c(contract):
     skip = {"c3": ("v", "type"), "c2": ("event",), "c1": ()}[contract]
     for direction, name, definition in definitions(contract):
         member = ident(f"{direction}_{name}" if direction else name)
-        struct = gen.struct(f"{p}_{member}", definition, skip)
+        # hc_c1.h has its own hc_c1_behavior.
+        struct = gen.struct(f"{p}_msg_{member}" if contract == "c1" else f"{p}_{member}", definition, skip)
         text = json.dumps({k: v for k, v in definition.items() if k != "examples"}, ensure_ascii=False,
                           separators=(",", ":"))
         messages.append((f"{P}_MSG_{member.upper()}", member, struct, direction, name, text))

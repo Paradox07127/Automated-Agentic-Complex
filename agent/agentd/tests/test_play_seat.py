@@ -78,7 +78,7 @@ class SeatRouteTest(unittest.TestCase):
         game = self.call("GET", "/play/blackjack")[1]["game"]
         start = self.cards()
         self.assertEqual(len(start), 3)  # the round's start and each side's forced card
-        self.assertEqual(({row["place"] for row in start[0]["cards"]}, start[0]["deal"]), ({"deck_her", "deck_user"}, None))
+        self.assertEqual({row["place"] for row in start[0]["cards"]}, {"deck_her", "deck_user"})
         # Every draw and discard of the game, in order: each sends one table.
         drawn = [(e["type"], e["side"], e["card"]) for e in game["events"] if e["type"] in ("draw", "discard")]
         while game["phase"] != "game_over":
@@ -88,7 +88,6 @@ class SeatRouteTest(unittest.TestCase):
         for item in sent:
             self.assertEqual(c1_files.check_message(item), [], item)
             self.assertLessEqual(len(item["cards"]), 64)
-            self.assertIsNone(item["deal"])
         self.assertEqual(len(sent), len(drawn) + 2 * game["round"])  # each draw or discard, and each round's start and end
         tables = iter(item for item in sent if {r["place"] for r in item["cards"]} != {"deck_her", "deck_user"})
         for kind, side, card in drawn:  # each draw's table has the card at its side's place

@@ -1,0 +1,123 @@
+{
+  "type": "object",
+  "properties": {
+    "seq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "epoch": {
+      "type": "integer"
+    },
+    "turn_generation": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "intent": {
+      "enum": [
+        null,
+        "none",
+        "idle",
+        "listen",
+        "think",
+        "greet",
+        "acknowledge",
+        "explain",
+        "offer",
+        "uncertain",
+        "reassure",
+        "celebrate",
+        "apologize"
+      ]
+    },
+    "state": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "display_session": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "tool_category": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "priority": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "line_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "activity": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "mood": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "expires_at_ms": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "quiet": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "occurrence_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxBytes": 64
+    }
+  },
+  "required": [
+    "seq",
+    "epoch"
+  ],
+  "examples": [
+    {
+      "epoch": 1,
+      "seq": 4,
+      "display_session": "cc-1",
+      "state": "thinking",
+      "tool_category": null,
+      "intent": "think",
+      "emotion": {
+        "v": 0.1,
+        "a": 0.4,
+        "d": 0.0
+      },
+      "line_id": null,
+      "priority": 4,
+      "expires_at_ms": null,
+      "activity": "normal",
+      "mood": "calm",
+      "quiet": false,
+      "turn_generation": 3
+    }
+  ]
+}

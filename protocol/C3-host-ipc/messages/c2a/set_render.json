@@ -176,33 +176,6 @@
         }
       },
       "additionalProperties": false
-    },
-    "photo": {
-      "type": "object",
-      "properties": {
-        "active": {
-          "type": "boolean"
-        },
-        "aperture": {
-          "type": "number",
-          "minimum": 1.4,
-          "maximum": 32
-        },
-        "focus": {
-          "anyOf": [
-            {
-              "const": "auto"
-            },
-            {
-              "type": "number",
-              "minimum": 0.1,
-              "maximum": 10
-            }
-          ]
-        }
-      },
-      "additionalProperties": false,
-      "x-capability": "photo"
     }
   },
   "required": [
@@ -239,11 +212,6 @@
     {
       "required": [
         "steps"
-      ]
-    },
-    {
-      "required": [
-        "photo"
       ]
     }
   ],

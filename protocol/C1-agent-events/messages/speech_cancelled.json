@@ -1,0 +1,51 @@
+{
+  "type": "object",
+  "properties": {
+    "seq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "turn_generation": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "session_epoch": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "speech_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "utterance_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "seq",
+    "turn_generation"
+  ],
+  "examples": [
+    {
+      "seq": 7,
+      "turn_generation": 3,
+      "session_epoch": "1",
+      "speech_id": "s-1",
+      "utterance_id": "u-1",
+      "reason": "client_cancel"
+    }
+  ]
+}

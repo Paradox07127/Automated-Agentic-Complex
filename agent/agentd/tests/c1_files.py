@@ -5,7 +5,6 @@ from pathlib import Path
 import re
 
 import support  # noqa: F401  (puts agentd on sys.path)
-from brain.markers import EMOTIONS, INTENTS  # noqa: E402
 from c1 import (ENDED, HOLD_TRIGGERS, LAYER_CHANNELS, MOVING, PAYLOADS, PLAY_FIELDS, STROKE_TRIGGERS, TYPING_MAX,  # noqa: E402
                 UNIT_FIELDS, contends)
 from infra import schema  # noqa: E402
@@ -112,13 +111,6 @@ def _behavior(m):
     return problems
 
 
-def _clause_intent(m):
-    problems = [] if m["intent"] in INTENTS else [f"unknown intent {m['intent']!r}"]
-    if m["emotion"] is not None and m["emotion"] not in EMOTIONS:
-        problems.append(f"emotion is null or one of {sorted(EMOTIONS)}")
-    return problems
-
-
 def _cards(m):
     problems, listed = [], set()
     for n, card in enumerate(m["cards"]):
@@ -157,7 +149,7 @@ def _snapshot(m):
 
 
 # What protocol/C1-agent-events/messages/<event>.json cannot say, for a message that fits it.
-RULES = {"snapshot": _snapshot, "behavior": _behavior, "clause_intent": _clause_intent, "receipt": _receipt,
+RULES = {"snapshot": _snapshot, "behavior": _behavior, "receipt": _receipt,
          "cards": _cards}
 
 

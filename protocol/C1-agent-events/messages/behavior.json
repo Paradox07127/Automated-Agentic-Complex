@@ -2,7 +2,8 @@
   "type": "object",
   "properties": {
     "seq": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0
     },
     "behavior_id": {
       "type": "string",
@@ -328,7 +329,8 @@
       "minLength": 1
     },
     "turn_generation": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0
     },
     "priority": {
       "type": "integer",

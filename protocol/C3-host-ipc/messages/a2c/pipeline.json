@@ -193,15 +193,6 @@
             }
           },
           "additionalProperties": false
-        },
-        "photo": {
-          "type": "object",
-          "properties": {
-            "active": {
-              "type": "boolean"
-            }
-          },
-          "additionalProperties": false
         }
       },
       "required": [

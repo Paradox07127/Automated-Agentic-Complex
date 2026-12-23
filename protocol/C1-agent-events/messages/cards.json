@@ -2,10 +2,12 @@
   "type": "object",
   "properties": {
     "seq": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0
     },
     "turn_generation": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 0
     },
     "cards": {
       "type": "array",
@@ -57,9 +59,6 @@
         "additionalProperties": false
       }
     },
-    "deal": {
-      "type": "null"
-    },
     "busted": {
       "type": "object",
       "properties": {
@@ -84,7 +83,6 @@
     "seq",
     "turn_generation",
     "cards",
-    "deal",
     "busted",
     "trace_id"
   ],
@@ -233,7 +231,6 @@
           "enh": null
         }
       ],
-      "deal": null,
       "busted": {
         "her": false,
         "user": false
