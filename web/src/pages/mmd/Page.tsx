@@ -97,7 +97,10 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     void qc.invalidateQueries({ queryKey: ['mmd', 'detail'] });
     void qc.invalidateQueries({ queryKey: ['character', 'motions'] });
   };
-  const mmdImport = useMmdImport(refresh);
+  const mmdImport = useMmdImport((added) => {
+    refresh();
+    if (added[0]) setSel(added[0].id);
+  });
   // Files dropped on her open this page with `?drop=`: they are scanned as if picked here, once, as the token is good for one scan.
   const dropped = params.get('drop');
   const scanned = useRef('');

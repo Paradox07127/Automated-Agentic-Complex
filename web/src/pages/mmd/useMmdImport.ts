@@ -33,8 +33,8 @@ const importedText = (actions: ImportedMotion[]) => {
 type Fail = 'importFailed' | 'parseFailed' | 'audioFailed';
 
 /** `mmd.scan`, then `mmd.pickScanAudio`, `mmd.importScan` of the choices or `mmd.dropScan`; `mmd.setMedia`. One at a time; `onImported` runs once the
- *  avatar is back with a new dance. */
-export function useMmdImport(onImported: () => void): MmdImport {
+ *  avatar is back with a new dance, with the dances an import added (none after `mmd.setMedia`). */
+export function useMmdImport(onImported: (added: ImportedMotion[]) => void): MmdImport {
   const [running, setRunning] = useState(false);
   const [note, setNote] = useState<MmdImport['note']>(null);
   const [pending, setPending] = useState<MmdImport['pending']>(null);
@@ -90,7 +90,7 @@ export function useMmdImport(onImported: () => void): MmdImport {
       .then(
         (r) => {
           setRunning(false);
-          if (r.actions.length > 0) onImported();
+          if (r.actions.length > 0) onImported(r.actions);
           if (r.ok) setNote({ ok: true, text: importedText(r.actions) });
           else {
             const reason = motionImportReason(r.reason, r.detail);
@@ -148,7 +148,7 @@ export function useMmdImport(onImported: () => void): MmdImport {
           setRunning(false);
           if (r.ok) {
             setNote({ ok: true, text: i18next.t(media.bgm === 'pick' ? 'mmd:note.audioChanged' : 'mmd:note.audioRemoved', { title: r.action.title }) });
-            onImported();
+            onImported([]);
           } else if (r.reason !== 'cancelled') failed(motionImportReason(r.reason, r.detail), 'audioFailed');
         },
         (e: unknown) => {

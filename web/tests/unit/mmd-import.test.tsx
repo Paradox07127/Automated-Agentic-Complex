@@ -123,6 +123,20 @@ describe('导入 MMD 确认单', () => {
     expect(tick(2).disabled).toBe(false);
   });
 
+  it('selects the dance just imported, not the first one of the library, and keeps its result line', async () => {
+    const selected = (id: string) => document.querySelector(`[data-mmd="${id}"]`)?.hasAttribute('data-selected');
+    await mount();
+    await open();
+    await click(within(sheet()).getByRole('button', { name: '导入' }));
+    await waitFor(() => expect(selected('mmd_dance_1')).toBe(true), SLOW);
+    await open();
+    fireEvent.change(field('舞蹈名称'), { target: { value: 'B' } });
+    await click(within(sheet()).getByRole('button', { name: '导入' }));
+    await waitFor(() => expect(selected('mmd_dance_2')).toBe(true), SLOW);
+    expect(selected('mmd_dance_1')).toBe(false);
+    expect(document.querySelector('[data-motion-import]')?.textContent).toBe('已导入「B · SampleDancerA」');
+  });
+
   it('holds 导入 while the offset is not a number or the title is empty', async () => {
     await mount();
     await open();
