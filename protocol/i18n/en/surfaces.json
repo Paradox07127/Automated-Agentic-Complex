@@ -21,6 +21,7 @@
     "failed": "{{title}}: {{reason}}",
     "justNow": "Just now",
     "adjustLimit": "Adjust Limit",
+    "snooze15": "Snooze 15 Min",
     "voicePreparing": "Preparing voice",
     "think": "Thought",
     "talkMeta": "{{time}} │ {{count}} lines",

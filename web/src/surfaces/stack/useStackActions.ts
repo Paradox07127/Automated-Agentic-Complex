@@ -125,9 +125,9 @@ export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard |
       case 'download':
         return void bridge.stack.decide(a.id, { kind: 'download' }).catch(notSent);
       case 'snooze':
-        snoozeReminder(a.commitment, a.minutes).then(
+        Promise.all(a.commitments.map((id) => snoozeReminder(id, a.minutes))).then(
           (due) => {
-            const until = formatClock(due * 1000);
+            const until = formatClock(Math.max(...due) * 1000);
             // The reminder is settled in agentd.
             collapse(a.id);
             say(a.minutes === 60 ? t('surfaces:stack.toast.snoozedHour', { time: until }) : t('surfaces:stack.toast.snoozedMinutes', { count: a.minutes, time: until }));

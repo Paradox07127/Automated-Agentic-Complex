@@ -431,6 +431,8 @@ export function BubbleRoot() {
     sub = due.body;
     time = formatAgo(Date.now() - due.at);
     card = due.id;
+    if (due.repeats)
+      one = <Btn variant="link" size="sm" onClick={() => act({ type: 'snooze', id: due.id, commitments: dueIds, minutes: 15 })}>{t('bubble.snooze15')}</Btn>;
     // It has no time of its own: it stays until 关闭, the only sign the user saw it (agentd's seen settles a one-off, and
     // its card leaves the stack). A failed complete keeps the card up, so 关闭 can be pressed again.
     const revisions = Object.entries(due.commitment_revisions ?? {});

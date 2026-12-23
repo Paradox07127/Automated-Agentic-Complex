@@ -21,6 +21,7 @@
     "failed": "{{title}}：{{reason}}",
     "justNow": "たった今",
     "adjustLimit": "上限を調整",
+    "snooze15": "15分後に再通知",
     "voicePreparing": "音声を準備中",
     "think": "思考",
     "talkMeta": "{{time}} │ {{count}} 件",

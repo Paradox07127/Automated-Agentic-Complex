@@ -45,7 +45,7 @@ describe('reminder replies from agentd', () => {
   it('延后 waits for agentd: a failure keeps the card and says so in Chinese', async () => {
     vi.spyOn(getBridge().agentd, 'request').mockResolvedValue({ status: 503, body: null, error: { code: 'no_commitments' } });
     const h = reminderHook();
-    await flush(async () => h.act({ type: 'snooze', id: reminder.id, commitment, minutes: 15 }));
+    await flush(async () => h.act({ type: 'snooze', id: reminder.id, commitments: [commitment], minutes: 15 }));
     expect(h.texts()).toHaveLength(1);
     expect(h.texts()[0]).toMatch(/^未能延后提醒/);
     expect(h.texts()[0]).not.toMatch(/[a-z_]{3,}/);

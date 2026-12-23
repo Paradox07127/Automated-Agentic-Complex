@@ -2,6 +2,7 @@ import { act as flush, cleanup, fireEvent, render, screen, waitFor, within } fro
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse, DesktopAnchor, DesktopCommand, AgenticComplexBridge, StackPayload, StreamEvent } from '../../src/bridge/protocol';
+import { formatClock } from '../../../protocol/ui-bridge/time.mts';
 import { navRoute } from '../../src/shell/nav';
 import { DEFAULT_PLUGINS, setRunningPlugins } from '../../src/shell/plugins';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
@@ -515,6 +516,36 @@ describe('the bubble’s thought and acts', () => {
     expect(seen()).toHaveLength(0);
     await flush(async () => fireEvent.click(screen.getByRole('button', { name: '关闭' })));
     expect(seen()).toEqual([['POST', '/commitments/a/seen', { revision: 2 }, undefined], ['POST', '/commitments/b/seen', { revision: 4 }, undefined]]);
+  });
+
+  it('a due reminder that repeats can be put off 15 minutes, every commitment of its card with it; one that does not repeat has no such key', async () => {
+    const b = mountBubble();
+    const again = SAMPLED + 900;
+    const request = vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 200, body: { commitment: { due_at: again } } });
+    const collapse = vi.spyOn(b.bridge.stack, 'collapse');
+    const card = { id: 'announce-7', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000 + 1, title: '两条到点', commitment_revisions: { a: 2, b: 4 } } as const;
+    await b.presence(presenceOf());
+    await b.cards([{ ...card, repeats: false }]);
+    screen.getByText('两条到点');
+    expect(screen.queryByRole('button', { name: '15 分钟后再提醒' })).toBeNull();
+    await b.cards([{ ...card, repeats: true }]);
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '15 分钟后再提醒' })));
+    const sent = request.mock.calls.filter(([method]) => method === 'POST').map(([, path, body]) => [path, body]);
+    expect(sent).toEqual([['/commitments/a/snooze', { minutes: 15 }], ['/commitments/b/snooze', { minutes: 15 }]]);
+    expect(collapse).toHaveBeenCalledWith('announce-7');
+    screen.getByText(`已延后 15 分钟 │ ${formatClock(again * 1000)} 再提醒`);
+  });
+
+  it('a due reminder that could not be put off stays and says why', async () => {
+    const b = mountBubble();
+    vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 503, body: { error: 'shutting_down' } });
+    const collapse = vi.spyOn(b.bridge.stack, 'collapse');
+    await b.presence(presenceOf());
+    await b.cards([{ id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: '喝水', commitment_id: 'c1', commitment_revisions: { c1: 2 }, repeats: true }]);
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '15 分钟后再提醒' })));
+    expect(collapse).not.toHaveBeenCalled();
+    screen.getByText('喝水');
+    screen.getByText(/^未能延后提醒：/);
   });
 
   it('a due reminder over a voice hint stays until 关闭, a newer one first, and none comes back after it was closed', async () => {

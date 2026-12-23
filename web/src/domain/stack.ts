@@ -66,6 +66,8 @@ export type StackCard =
       commitment_id?: string;
       /** `reminder` due card: every commitment it stands for. */
       commitment_revisions?: Record<string, number>;
+      /** `reminder` due card: one of them comes again by itself, daily or on weekdays. */
+      repeats?: boolean;
     });
 
 /** History row: the original card, so a click can bring it back. */
@@ -106,7 +108,7 @@ export type CardAction =
   | { type: 'archive'; id: string }
   /** 下载 or 重试 on the voice hint's recognition model card. */
   | { type: 'download'; id: string }
-  | { type: 'snooze'; id: string; commitment: string; minutes: 5 | 15 | 60 }
+  | { type: 'snooze'; id: string; commitments: string[]; minutes: 5 | 15 | 60 }
   | { type: 'complete'; id: string; commitment: string }
   /** Opens the main window at a target (shell/nav.ts). */
   | { type: 'open'; to: NavTarget; message: string }

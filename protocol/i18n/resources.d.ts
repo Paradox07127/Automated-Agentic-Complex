@@ -10063,6 +10063,7 @@ export interface Resources {
       "failed": "{{title}}：{{reason}}",
       "justNow": "刚刚",
       "adjustLimit": "调整上限",
+      "snooze15": "15 分钟后再提醒",
       "voicePreparing": "语音准备中",
       "think": "想",
       "talkMeta": "{{time}} │ {{count}} 句",

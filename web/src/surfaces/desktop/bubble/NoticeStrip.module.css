@@ -169,6 +169,7 @@
 .one {
   display: flex;
   flex: none;
+  align-items: center;
 }
 
 .one::before {
