@@ -74,7 +74,7 @@ class Server:
 
 class StreamTest(Case):
     def stream(self, parts):
-        stream = GsvCppEngine(self.base, Ready(Server(self, parts).url), self.repository, "v5turbo").synthesize_clause(clause())
+        stream = GsvCppEngine(self.base, Ready(Server(self, parts).url), self.repository).synthesize_clause(clause())
         self.addCleanup(stream.close)
         return stream
 

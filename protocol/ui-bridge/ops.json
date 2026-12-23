@@ -94,7 +94,6 @@
     "mocap.pushFrame": {"on": ["main"]},
     "mocap.startLive": {"on": ["main"]},
     "mocap.stopLive": {"on": ["main"]},
-    "voice.importPack": {"on": ["main"]},
     "avatar.playPlaylist": {"on": ["main", "stack"]},
     "avatar.stopPlaylist": {"on": ["main"]},
     "avatar.playlistState": {"on": ["main"]},

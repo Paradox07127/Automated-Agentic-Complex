@@ -13,6 +13,7 @@ export interface StateResponse {
   not_loaded: { id: string; code: string; detail?: string } | null;
   turn_generation: number;
   reply_language: string | null;
+  listen_language: string | null;
   observation: { quiet: boolean; quiet_until: string | null; off: boolean };
   avatar: { visible: boolean; reason: string | null; since: string };
 }
@@ -62,8 +63,6 @@ export interface CharacterBindingResponse {
 /** protocol/C6-agentd-api/schemas/character-voice.json */
 export interface CharacterVoiceResponse {
   tuning: {
-    profile: string | null;
-    postprocess: 'fix' | 'none' | null;
     reference_id: string | null;
     temperature: number | null;
     top_k: number | null;
@@ -74,9 +73,6 @@ export interface CharacterVoiceResponse {
   language: string | null;
   service: {
     profiles: Array<{
-      id: string;
-      variant: string;
-      postprocess: string | null;
       version: string | null;
       defaults: {
         temperature: number | null;
@@ -108,78 +104,8 @@ export interface CharacterVoiceBreezeResponse {
     temperature: number | null;
     top_k: number | null;
     seed: number | null;
-    instructions: {
-      zh?: {
-        afraid?: string;
-        angry?: string;
-        confident?: string;
-        disdain?: string;
-        happy?: string;
-        hurt?: string;
-        puzzled?: string;
-        sad?: string;
-        serious?: string;
-        shy?: string;
-        sleepy?: string;
-        sulky?: string;
-        surprised?: string;
-        worried?: string;
-      };
-      en?: {
-        afraid?: string;
-        angry?: string;
-        confident?: string;
-        disdain?: string;
-        happy?: string;
-        hurt?: string;
-        puzzled?: string;
-        sad?: string;
-        serious?: string;
-        shy?: string;
-        sleepy?: string;
-        sulky?: string;
-        surprised?: string;
-        worried?: string;
-      };
-    } | null;
   };
-  defaults: {
-    emotion_strength: number;
-    instructions: {
-      zh: {
-        afraid?: string;
-        angry?: string;
-        confident?: string;
-        disdain?: string;
-        happy?: string;
-        hurt?: string;
-        puzzled?: string;
-        sad?: string;
-        serious?: string;
-        shy?: string;
-        sleepy?: string;
-        sulky?: string;
-        surprised?: string;
-        worried?: string;
-      };
-      en: {
-        afraid?: string;
-        angry?: string;
-        confident?: string;
-        disdain?: string;
-        happy?: string;
-        hurt?: string;
-        puzzled?: string;
-        sad?: string;
-        serious?: string;
-        shy?: string;
-        sleepy?: string;
-        sulky?: string;
-        surprised?: string;
-        worried?: string;
-      };
-    };
-  };
+  defaults: { emotion_strength: number };
 }
 
 /** protocol/C6-agentd-api/schemas/voice-references.json */
@@ -205,7 +131,6 @@ export interface VoiceBaseResponse {
   bytes_total: number;
   reason: string | null;
   version: string;
-  variant: 'v5turbo' | 'v5dev' | null;
   in_use: boolean;
   old: Array<{ version: string; bytes: number; modified: number }>;
 }
@@ -997,7 +922,7 @@ export interface DiagStateResponse {
       configured: boolean;
       result: string | null;
       at: string | null;
-      provider: 'remote-ws' | 'local-gsv' | 'local-breeze' | 'breeze-api' | 'gsv-api' | 'openai-speech' | 'none';
+      provider: 'local-gsv' | 'local-breeze' | 'breeze-api' | 'gsv-api' | 'openai-speech' | 'none';
       state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off';
       reason: string | null;
       retry_after_s: number | null;
@@ -1008,6 +933,7 @@ export interface DiagStateResponse {
       fraction?: number | null;
       bytes_total?: number | null;
       sources?: string[];
+      retired?: boolean;
     };
     browser: { last_message_at: string | null };
     avatar: { speech_readers: number };
@@ -2754,7 +2680,7 @@ export interface SpeechPlaybackResponse { applied: boolean; why: string | null }
 /** protocol/C6-agentd-api/schemas/voice-reset.json */
 export interface VoiceResetResponse {
   tts: {
-    provider: 'remote-ws' | 'local-gsv' | 'local-breeze' | 'breeze-api' | 'gsv-api' | 'openai-speech' | 'none';
+    provider: 'local-gsv' | 'local-breeze' | 'breeze-api' | 'gsv-api' | 'openai-speech' | 'none';
     state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off';
     reason: string | null;
     retry_after_s: number | null;
@@ -3354,8 +3280,6 @@ export interface SessionResponse {
 /** protocol/C6-agentd-api/schemas/character-voice-saved.json */
 export interface CharacterVoiceSavedResponse {
   tuning: {
-    profile: string | null;
-    postprocess: 'fix' | 'none' | null;
     reference_id: string | null;
     temperature: number | null;
     top_k: number | null;
@@ -3381,40 +3305,6 @@ export interface CharacterVoiceBreezeSavedResponse {
     temperature: number | null;
     top_k: number | null;
     seed: number | null;
-    instructions: {
-      zh?: {
-        afraid?: string;
-        angry?: string;
-        confident?: string;
-        disdain?: string;
-        happy?: string;
-        hurt?: string;
-        puzzled?: string;
-        sad?: string;
-        serious?: string;
-        shy?: string;
-        sleepy?: string;
-        sulky?: string;
-        surprised?: string;
-        worried?: string;
-      };
-      en?: {
-        afraid?: string;
-        angry?: string;
-        confident?: string;
-        disdain?: string;
-        happy?: string;
-        hurt?: string;
-        puzzled?: string;
-        sad?: string;
-        serious?: string;
-        shy?: string;
-        sleepy?: string;
-        sulky?: string;
-        surprised?: string;
-        worried?: string;
-      };
-    } | null;
   };
 }
 
@@ -3870,8 +3760,6 @@ export interface VoicePreviewRequestRequest {
   character: string;
   text: string;
   tuning: {
-    profile: string | null;
-    postprocess: 'fix' | 'none' | null;
     reference_id: string | null;
     temperature: number | null;
     top_k: number | null;
@@ -3882,14 +3770,11 @@ export interface VoicePreviewRequestRequest {
   emotion?: 'happy' | 'sad' | 'angry' | 'surprised' | 'afraid' | 'shy' | 'worried' | 'puzzled' | 'serious' | 'confident' | 'sulky' | 'disdain' | 'hurt' | 'sleepy' | 'calm';
 }
 
-/** protocol/C6-agentd-api/schemas/voice-packs-request.json */
-export interface VoicePacksRequestRequest { path: string; character: string }
-
 /** protocol/C6-agentd-api/schemas/voice-reference-request.json */
 export interface VoiceReferenceRequestRequest { pcm_base64: string; name: string; text: string; language: 'zh' | 'en' }
 
 /** protocol/C6-agentd-api/schemas/voice-token-request.json */
-export interface VoiceTokenRequestRequest { token: string; service?: 'tts_api' | 'tts_openai' | 'tts_breeze' }
+export interface VoiceTokenRequestRequest { token: string; service: 'tts_api' | 'tts_openai' | 'tts_breeze' }
 
 /** protocol/C6-agentd-api/schemas/turn-cancel-request.json */
 export interface TurnCancelRequestRequest { reason: 'barge_in' | 'client_cancel'; generation?: number | null; line_id?: string | null }
@@ -4482,8 +4367,6 @@ export interface AgentWebSearchRequestRequest { provider?: 'brave' | 'tavily' | 
 /** protocol/C6-agentd-api/schemas/character-voice-request.json */
 export interface CharacterVoiceRequestRequest {
   tuning: {
-    profile: string | null;
-    postprocess: 'fix' | 'none' | null;
     reference_id: string | null;
     temperature: number | null;
     top_k: number | null;
@@ -4509,40 +4392,6 @@ export interface CharacterVoiceBreezeRequestRequest {
     temperature: number | null;
     top_k: number | null;
     seed: number | null;
-    instructions: {
-      zh?: {
-        afraid?: string;
-        angry?: string;
-        confident?: string;
-        disdain?: string;
-        happy?: string;
-        hurt?: string;
-        puzzled?: string;
-        sad?: string;
-        serious?: string;
-        shy?: string;
-        sleepy?: string;
-        sulky?: string;
-        surprised?: string;
-        worried?: string;
-      };
-      en?: {
-        afraid?: string;
-        angry?: string;
-        confident?: string;
-        disdain?: string;
-        happy?: string;
-        hurt?: string;
-        puzzled?: string;
-        sad?: string;
-        serious?: string;
-        shy?: string;
-        sleepy?: string;
-        sulky?: string;
-        surprised?: string;
-        worried?: string;
-      };
-    } | null;
   };
 }
 
@@ -4617,7 +4466,6 @@ export interface AgentdRequests {
   'POST /play/blackjack/shop': PlayBlackjackShopRequestRequest;
   'POST /voice/test': VoiceTestRequest;
   'POST /voice/preview': VoicePreviewRequestRequest;
-  'POST /voice/packs': VoicePacksRequestRequest;
   'POST /characters/:character_id/voice/references': VoiceReferenceRequestRequest;
   'POST /voice/token': VoiceTokenRequestRequest;
   'POST /turn/cancel': TurnCancelRequestRequest;

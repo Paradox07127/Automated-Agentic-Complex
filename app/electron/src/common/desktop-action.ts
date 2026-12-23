@@ -1,9 +1,9 @@
-import { DESKTOP_ACTIONS, type DesktopActionName } from '../../../../protocol/ui-bridge/desktop.mts';
+import { DESKTOP_ACTIONS, PRESS_PHASES, type DesktopActionName, type PressPhase } from '../../../../protocol/ui-bridge/desktop.mts';
 import { BridgeFailure, type Handler } from './bridge.ts';
 import type { ActionPlayed } from './c3.ts';
 import type { C2a } from './c3.generated.ts';
 import { i18n } from './i18n.ts';
-import { parseJson, utf8Bytes } from './json.ts';
+import { oneOf, parseJson, utf8Bytes } from './json.ts';
 import type { Heard } from './push-to-talk.ts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 
@@ -27,7 +27,7 @@ export interface DesktopActionPorts {
   claimRitual?(): Promise<string | null>;
   resize(): void;
   photo(): void;
-  talk?(phase: 'start' | 'stop', page: unknown): void;
+  talk?(phase: PressPhase, page: unknown): void;
   stopPlay?(): void;
   /** `id` null: 自动. */
   pose?(id: string | null): Promise<void>;
@@ -101,7 +101,7 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
         break;
       }
       case 'talk':
-        if (id !== 'start' && id !== 'stop') throw new BridgeFailure('invalid_args', i18n.t('appCommon:desktopAction.talkArg'));
+        if (!oneOf(PRESS_PHASES, id)) throw new BridgeFailure('invalid_args', PRESS_PHASES.join(' | '));
         given(ports.talk)(id, page);
         break;
       case 'stopPlay': given(ports.stopPlay)(); break;
@@ -120,15 +120,11 @@ export function mainDesktopAction(collaborate?: (op: 'start' | 'stop') => Promis
   };
 }
 
-/** `desktop.dictate`: `start` answers the take's words, or is declined with why there are none; `stop` ends the take. */
-export function dictation<P>(voice: { dictate(page: P): Promise<Heard>; endDictation(): void }): Handler<P> {
+/** `desktop.dictate`: the `down` that begins a take answers its words, or is declined with why there are none. */
+export function dictation<P>(dictate: (phase: PressPhase, page: P) => Promise<Heard>): Handler<P> {
   return async ([phase], page) => {
-    if (phase !== 'start' && phase !== 'stop') throw new BridgeFailure('invalid_args', 'start | stop');
-    if (phase === 'stop') {
-      voice.endDictation();
-      return '';
-    }
-    const heard = await voice.dictate(page);
+    if (!oneOf(PRESS_PHASES, phase)) throw new BridgeFailure('invalid_args', PRESS_PHASES.join(' | '));
+    const heard = await dictate(phase, page);
     if ('why' in heard) throw new BridgeFailure('declined', heard.why);
     return heard.text;
   };

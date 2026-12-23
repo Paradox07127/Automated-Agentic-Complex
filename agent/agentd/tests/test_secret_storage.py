@@ -133,12 +133,12 @@ class CredentialStorageTest(unittest.TestCase):
         path = self.state / "tts-token"
         handler = SpeechMixin()
         handler.json = Mock()
-        handler.server = SimpleNamespace(tts_credentials={"tts": TtsCredential(path, self.store)}, speech=SimpleNamespace(), voice_kind="gsv_remote")
-        handler._voice_token({"token": "old-service"})
+        handler.server = SimpleNamespace(tts_credentials={"tts_api": TtsCredential(path, self.store)}, speech=SimpleNamespace(), voice_kind="gsv_api")
+        handler._voice_token({"token": "old-service", "service": "tts_api"})
         self.assertEqual(handler.server.speech.token, "old-service")
         self.assert_private("old-service")
-        handler.server.tts_credentials["tts"].ref.rename(path.with_suffix(".revoked"))
-        self.assertIsNone(handler.server.tts_credentials["tts"].get())
+        handler.server.tts_credentials["tts_api"].ref.rename(path.with_suffix(".revoked"))
+        self.assertIsNone(handler.server.tts_credentials["tts_api"].get())
         self.assertFalse(self.store._values)
         self.assertFalse(path.with_suffix(".revoked").exists())
 

@@ -75,8 +75,7 @@ class CharacterSwitchMixin:
                 self._swap_held(cid, mouth)
         if self.thoughts is not None:
             self.thoughts.forget()
-        if self._follow_voice():
-            self.voice.warm()
+        self._follow_voice()
         return True
 
     def _new_mouth(self, cid):
@@ -211,8 +210,6 @@ class CharacterSwitchMixin:
         self.avatar = {"visible": visible, "reason": reason, "since": since}
         self.avatar_reported.set()
         self.user_now.set_overrides(hidden=not visible)
-        if hiding or showing:
-            self.voice.set_hidden(hiding)
         self.spatial.wake()
         if self.desk is not None:
             self.desk.span("visible", visible)

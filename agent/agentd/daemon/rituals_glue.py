@@ -9,6 +9,7 @@ from daemon.named_sessions import named_sessions
 from personal.rituals import TAP, TAPS, TEMPLATES, pick_line
 from sessions import day_summary, threads
 from infra.localtime import wall
+from voice.speech import TEXT_LANGUAGES
 
 TAP_REGION_TEXT = {
     "head_top": "the top of your head",
@@ -227,9 +228,17 @@ class RitualsGlueMixin:
     def polls_paused(self):
         return self.resetting
 
-    def _text_only(self, source):
+    def _text_only(self, source, language=True):
+        """language False: whatever the language she speaks in."""
         return not self.character_voice_enabled or self.muted or not self.avatar["visible"] and source not in ("text", "voice", "gift") \
-            or source in ("ritual", "tap") and (self.gate.meeting or self.gate.dnd)
+            or source in ("ritual", "tap") and (self.gate.meeting or self.gate.dnd) \
+            or language and self.speech is not None and not self._speaks(TEXT_LANGUAGES.get(self.reply_language_now()))
+
+    def _tell_unspoken(self, source):
+        """Tells the app once a run that she stays silent only because her voice does not speak the language."""
+        if not self._unspoken_told and self._text_only(source) and not self._text_only(source, language=False):
+            self._unspoken_told = True
+            self.feed.publish("voice_unspoken", {})
 
     def busy(self):
         return self._mouth_lock.locked() or self._streaming_lines > 0 or (self.speech is not None and self.speech.busy()) or \

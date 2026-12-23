@@ -139,9 +139,7 @@ class CharacterAgentController:
         from character_agent.services.semantic import SemanticService
         from character_agent.services.memory_pipeline import MemoryPipeline
         from brain.language import ReplyLanguage
-        self.reply_language = ReplyLanguage(server.ui_language, voice=lambda: (
-            server.speech.language if server.speech is not None and server.character_voice_enabled and not server.muted
-            else None))
+        self.reply_language = ReplyLanguage(server.ui_language)
         self.semantic = SemanticService(self)
         self.memory_pipeline = MemoryPipeline(self) if plugins.on("light_ai") else None
         from character_agent.services.observation_briefs import ObservationBriefs
@@ -1346,8 +1344,9 @@ class CharacterAgentController:
             mouth = server.mouth
             if not current():
                 return PreparedReply("", runtime.model, error="cancelled")
+            before = self.reply_language.current(setting)
             if source in ("text", "voice"):
-                self.reply_language.observe(setting, text)
+                self.reply_language.observe(setting, text, typed=source == "text")
             turn_ids, history = [], []
             for turn_id, turn in server.window():
                 turn_ids.append(turn_id)
@@ -1359,6 +1358,8 @@ class CharacterAgentController:
                                  service_available=motion_service_available(server))
             package = server.characters.package(server.character)
             lore = mouth.pick_lore(text)
+        if self.reply_language.current(setting) != before:
+            server.wake_voice(source)  # the turn began in a language her voice may not speak
         building = time.monotonic()
         if not current():
             return PreparedReply("", runtime.model, error="cancelled")

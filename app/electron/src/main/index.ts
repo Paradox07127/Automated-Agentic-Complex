@@ -141,6 +141,7 @@ import { portableWindowsCopy, registerNotifications } from './platform/windows-n
 import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
 import { currentCharacterOf, handleNudge, handleSettingsChanged, pagesRoot } from './wiring.ts';
 import { uiLanguage, type UiLanguage } from '../../../../protocol/i18n/language.mts';
+import type { PressPhase } from '../../../../protocol/ui-bridge/desktop.mts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { SERVICE_IDS, type ServiceId, UPDATE_MESSAGE } from '../../../../protocol/ui-bridge/shell.mts';
 
@@ -824,7 +825,8 @@ const collaboration: CollaborationPanel = new CollaborationPanel({
   log: message => companionLog('LIVE panel ' + message),
   draftTarget: () => live?.draftTarget() ?? null,
   dictation: pushToTalk ? { recorder: pushToTalk.recorder,
-    locale: () => replyLocale(agentdClient.json.bind(agentdClient), i18n.language as UiLanguage) } : undefined,
+    locale: () => replyLocale(agentdClient.json.bind(agentdClient), i18n.language as UiLanguage),
+    press: pushToTalk.button.bind(pushToTalk) } : undefined,
   // The saved scope and quality, not the ended session's.
   restart: async (options) => { await collaborate('start', options); },
   withdraw: cause => live?.withdraw(cause),
@@ -1122,8 +1124,8 @@ let stackRegistry: ReturnType<typeof registry> | undefined;
 const stackOps = () => stackRegistry ??= registry(opsContext('stack'));
 
 /** The microphone inside an input box, of the chat page and of 快速输入. */
-const dictationOps: [string, Handler<PageSession>][] = pushToTalk ? [['desktop.dictate', dictation<PageSession>({
-  dictate: (page) => pushToTalk.dictate(pageContents.get(page) ?? null), endDictation: () => pushToTalk.endDictation() })]] : [];
+const dictationOps: [string, Handler<PageSession>][] = pushToTalk ? [['desktop.dictate', dictation<PageSession>(
+  (phase, page) => pushToTalk.dictate(phase, pageContents.get(page) ?? null))]] : [];
 
 function opsContext(surface: Surface): OpsContext {
   return {
@@ -1496,7 +1498,7 @@ function startDesktop(): void {
     state: desktopState,
     actions: {
       ...interaction.actions,
-      ...(pushToTalk && { talk: (phase: 'start' | 'stop', page: unknown) => pushToTalk.talk(phase, pageContents.get(page as PageSession) ?? null) }),
+      ...(pushToTalk && { talk: (phase: PressPhase, page: unknown) => pushToTalk.talk(phase, pageContents.get(page as PageSession) ?? null) }),
       collaborate,
       look: () => { void context?.look(); },
       setHidden: (hidden) => { setAvatarHidden(hidden); },

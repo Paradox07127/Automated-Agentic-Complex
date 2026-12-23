@@ -4,19 +4,6 @@
     "tuning": {
       "type": "object",
       "properties": {
-        "profile": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "postprocess": {
-          "enum": [
-            "fix",
-            "none",
-            null
-          ]
-        },
         "reference_id": {
           "type": [
             "string",
@@ -55,8 +42,6 @@
         }
       },
       "required": [
-        "profile",
-        "postprocess",
         "reference_id",
         "temperature",
         "top_k",
@@ -80,18 +65,6 @@
           "items": {
             "type": "object",
             "properties": {
-              "id": {
-                "type": "string"
-              },
-              "variant": {
-                "type": "string"
-              },
-              "postprocess": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
               "version": {
                 "type": [
                   "string",
@@ -164,9 +137,6 @@
               }
             },
             "required": [
-              "id",
-              "variant",
-              "postprocess",
               "version",
               "defaults",
               "default_reference_id",
@@ -268,8 +238,6 @@
   "examples": [
     {
       "tuning": {
-        "profile": "turbo",
-        "postprocess": "fix",
         "reference_id": "ref-2",
         "temperature": 0.7,
         "top_k": 30,
@@ -281,9 +249,6 @@
       "service": {
         "profiles": [
           {
-            "id": "",
-            "variant": "v5dev",
-            "postprocess": null,
             "version": null,
             "defaults": {
               "temperature": 0.8,
@@ -295,26 +260,6 @@
             "references": [
               {
                 "id": "ref-base",
-                "duration_s": 3.5,
-                "text": "你好"
-              }
-            ]
-          },
-          {
-            "id": "turbo",
-            "variant": "v5turbo",
-            "postprocess": "fix",
-            "version": "20261130.1",
-            "defaults": {
-              "temperature": 0.6,
-              "top_k": 20,
-              "sample_steps": 8,
-              "cfg_rate": 0.5
-            },
-            "default_reference_id": "ref-turbo",
-            "references": [
-              {
-                "id": "ref-turbo",
                 "duration_s": 3.5,
                 "text": "你好"
               }

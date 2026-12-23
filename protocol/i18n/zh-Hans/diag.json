@@ -39,7 +39,6 @@
   },
   "process": {
     "service": {
-      "tts": { "name": "口型同步接口", "sub": "连接口型同步接口" },
       "tts_api": { "name": "GPT-SoVITS 接口", "sub": "连接 GPT-SoVITS 接口" },
       "tts_openai": { "name": "OpenAI 兼容接口", "sub": "连接 OpenAI 兼容接口" },
       "tts_breeze": { "name": "Breeze 服务", "sub": "连接自己部署的 Breeze 服务" },

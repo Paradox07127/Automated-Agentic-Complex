@@ -5,7 +5,6 @@ import type { ServicesOps } from '../services';
 import type { ServiceId, ServiceRecord } from '../../../../protocol/ui-bridge/shell.mts';
 
 const DEFAULTS: Record<ServiceId, ServiceRecord> = {
-  tts: { mode: 'off', url: 'http://127.0.0.1:9888', command: [], cwd: '' },
   tts_api: { mode: 'off', url: 'http://127.0.0.1:9880', command: [], cwd: '' },
   tts_openai: { mode: 'off', url: 'http://127.0.0.1:8880', command: [], cwd: '' },
   tts_breeze: { mode: 'off', url: 'http://127.0.0.1:8090', command: [], cwd: '' },
@@ -14,7 +13,7 @@ const DEFAULTS: Record<ServiceId, ServiceRecord> = {
   llm: { mode: 'off', url: 'http://127.0.0.1:11434/v1', command: [], cwd: '' },
 };
 
-const TTS_IDS: ReadonlySet<ServiceId> = new Set(['tts', 'tts_api', 'tts_openai', 'tts_breeze']);
+const TTS_IDS: ReadonlySet<ServiceId> = new Set(['tts_api', 'tts_openai', 'tts_breeze']);
 const origin = (url: string) => URL.parse(url)?.origin ?? url;
 
 const copy = (r: Record<ServiceId, ServiceRecord>) =>

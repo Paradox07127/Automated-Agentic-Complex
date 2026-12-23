@@ -531,7 +531,7 @@ class ScriptedMouth(Mouth):
 class FakeRelay:
     """Records what the server asks: ("speak", turn_id, text) per clause sent to TTS, ("cancel", reason, immediate)."""
     language, epoch = "zh", "1"
-    engine = SimpleNamespace(provider="gsv_remote", wire_provider="remote-ws")  # names the voice; never asked
+    engine = SimpleNamespace(provider="gsv_api", wire_provider="gsv-api")  # names the voice; never asked
 
     def __init__(self):
         self.calls = []
@@ -598,6 +598,31 @@ class SayTest(FeedServerCase):
         super().setUp()
         self.server.mouth = FakeMouth(["[intent:gr", "eet]你来了", "，管理员。"])
         self.server.speech = FakeRelay()
+
+    def test_a_reply_in_a_language_the_voice_cannot_speak_is_text_only(self):
+        self.server.speech.engine = SimpleNamespace(provider="breeze_cpp", wire_provider="local-breeze")
+        for language, spoken in (("ja", False), ("en", True)):
+            self.server.reply_language_now = lambda: language
+            conn, response = self.open_feed()
+            self.start_line("你好")
+            events = self.lines_until_final(response)
+            conn.close()
+            self.assertEqual({event["speak"] for event in events}, {spoken}, language)
+            self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
+            self.assertEqual("speak" in [c[0] for c in self.server.speech.calls], spoken, language)
+
+    def test_the_first_line_left_unspoken_for_its_language_is_told_once(self):
+        self.server.speech.engine = SimpleNamespace(provider="breeze_cpp", wire_provider="local-breeze")
+        told = lambda: [e["event"] for e in self.server.feed.since(0)].count("voice_unspoken")  # noqa: E731
+        for language, muted, count in (("ja", True, 0), ("en", False, 0), ("ja", False, 1), ("ja", False, 1)):
+            self.server.reply_language_now = lambda: language
+            self.server.muted = muted
+            conn, response = self.open_feed()
+            self.start_line("你好")
+            self.lines_until_final(response)
+            conn.close()
+            self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
+            self.assertEqual(told(), count, (language, muted))
 
     def test_stop_and_mute_cancel_speech(self):
         self.server.mouth = FakeMouth(["[intent:explain]一"] + ["二"] * 50, delay=0.05)
@@ -923,10 +948,12 @@ class SpeechStreamTest(FeedServerCase):
 
     def test_a_voice_rebuilt_for_another_engine_ends_the_speech_stream_on_the_old_relay(self):
         from voice.speech import SpeechRelay
-        self.server.speech = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh")
-        new = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_b", language="zh")
+        self.server.speech = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh",
+                                         engine=unittest.mock.Mock())
+        new = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_b", language="zh",
+                          engine=unittest.mock.Mock())
         self.server.bindings = SimpleNamespace(voice_provider="gsv_cpp", voice=lambda cid: ("voice_b", "zh"))
-        self.server.voice_kind = "gsv_remote"
+        self.server.voice_kind = "gsv_api"
         self.server.voice = SimpleNamespace(close=lambda: None)
         self.server.rebuild_voice = lambda cid: setattr(self.server, "speech", new)
         conn, response = self.open_speech()

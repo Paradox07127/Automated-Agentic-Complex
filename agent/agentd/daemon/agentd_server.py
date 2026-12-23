@@ -265,6 +265,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._assembled = None
         self._refused = None
         self._speech_failed = None
+        self._unspoken_told = False
         self._tts_last = None
         self._speaking = None
         self._audible = deque(maxlen=SPEECH_TRACES)
@@ -342,7 +343,6 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.voice = NoVoice()
         self.tts_ensurer = None
         self.tts_credentials = {}
-        self.gsv_variant = "v5turbo"
         self.tts_urls = {}
         self.voice_speed = None
         self.motion = None

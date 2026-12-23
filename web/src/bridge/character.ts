@@ -176,7 +176,7 @@ export type ModelImportResult = { ok: true; id: string; name: string; leftOut: s
  *  character, or another model file of an inspected one. */
 export type InspectRequest = { step: 'inspect' } & ({ folder: boolean } | { drop: string } | { rebuild: string } | { task: string; index: number; member: string });
 
-export interface LibraryChange { id: string; until: number; bytes: number; characters: { id: string; name: string; kind: 'imported' | 'updated' | 'removed' | 'edited' }[] }
+interface LibraryChange { id: string; until: number; bytes: number; characters: { id: string; name: string; kind: 'imported' | 'updated' | 'removed' | 'edited' }[] }
 
 export interface PackageCleanup {
   id: string;
@@ -248,20 +248,6 @@ type MotionTryResult = { ok: true; id: string; seconds: number } | { ok: false; 
 export interface MotionOps {
   /** Generates a clip of the current character from `prompt` (at most MOTION_PROMPT_MAX characters) with the motion model. */
   tryGenerate(prompt: string): Promise<MotionTryResult>;
-}
-
-/** The installed pack and the voice she now speaks with. `reason`: `cancelled`, `offline` (agentd did not answer), the result's
- *  error (`invalid_pack`, `base_mismatch`, `voice_id_mismatch`, `disk_full`, `unreachable`, `timeout`, `http_<n>` …) or
- *  agentd's error code (`no_tts`, `invalid_payload`, `unknown_character` …). */
-type VoicePackImportResult =
-  | { ok: true; voiceId: string; version: string; languages: string[]; bound: { voiceId: string; language: string } }
-  | { ok: false; reason: string; detail?: string };
-
-/** Main surface only. */
-export interface VoiceOps {
-  /** Opens the file panel for one `.endfield-voice` pack, uploads it to the voice service and binds it to `character`; the
-   *  upload and install show on `character.onImport` as kind `voice`. */
-  importPack(o: { character: string }): Promise<VoicePackImportResult>;
 }
 
 export type MocapEngine = 'auto' | 'instant' | 'gemx_fah';

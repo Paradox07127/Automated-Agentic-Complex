@@ -2,7 +2,7 @@
   "general": {
     "uiLang": {
       "desc": "メインウィンドウ、デスクトップの吹き出し、メニューの表示言語",
-      "info": "「システム」では、システムの優先言語のうち本アプリが対応する最初の言語を使います。どれにも対応していない場合は English になります。返答言語が「会話に合わせる」で、オペレーターが声で話していないときは、会話が始まる前もこの言語で返答します。"
+      "info": "「システム」では、システムの優先言語のうち本アプリが対応する最初の言語を使います。どれにも対応していない場合は English になります。返答言語が「会話に合わせる」のときは、会話が始まるまでこの言語で返答します。"
     }
   },
   "listSep": "、",
@@ -245,7 +245,7 @@
       "token_not_cleared": "古いボイスのトークンを消去できなかったため、サービスの URL は変更していません",
       "unknown_service": "アプリがこのサービスを認識できません"
     },
-    "tokenCleared": "リップシンクインターフェースの URL が変わったため、以前のトークンを消去しました。「機能 › ボイス」でトークンをもう一度保存してください",
+    "tokenCleared": "{{name}}の URL が変わったため、以前のトークンを消去しました。「機能 › ボイス」でトークンをもう一度保存してください",
     "tokenRemoved": "{{name}}のアドレスを削除し、保存していたトークンまたは API Keyも消去しました",
     "notSaved": "{{name}}を保存できませんでした：{{why}}",
     "noReply": "アプリが応答しません",
@@ -569,7 +569,7 @@
     },
     "mute": "ミュート テキストのみ ボイス 音声",
     "voice_volume": "音量 ボリューム 大きく 小さく ボイス",
-    "tts": "tts TTS 音声サービス GPT-SoVITS API OpenAI 互換API リップシンク アプリ内蔵 ローカルエンジン プロバイダー トークン テスト 接続できません 再接続",
+    "tts": "tts TTS 音声サービス GPT-SoVITS API OpenAI 互換API アプリ内蔵 ローカルエンジン プロバイダー トークン テスト 接続できません 再接続",
     "uiLang": "表示 言語 表示言語 中国語 英語 日本語 English ui_language",
     "replyLang": "返答 言語 中国語 英語 日本語 English reply_language エンジン 音声認識 長押しで音声入力 音声の言語",
     "speakWhen": "自発的 話しかけ ヒント 会話にだけ返答 積極性 標準 活発 控えめ",
@@ -640,11 +640,11 @@
     "unpricedOut": "見積もり 単価 価格 利用量 unpriced_usd_per_mtok",
     "workspace": "workspace 作業フォルダ フォルダ AgenticComplex",
     "exe": "パス",
-    "voiceProvider": "音声サービス TTS GPT-SoVITS API OpenAI 互換API リップシンク アプリ内蔵 エンジン ローカルエンジン プロバイダー 実行方法 ボイスモデル ベースモデル",
-    "gsvVariant": "高速 高精細 v5turbo v5dev アプリ内蔵 ベースモデル ステップ数 音声合成",
+    "voiceProvider": "音声サービス TTS GPT-SoVITS API OpenAI 互換API アプリ内蔵 エンジン ローカルエンジン プロバイダー 実行方法 ボイスモデル ベースモデル",
     "voiceModelSource": "ダウンロード元 ミラー hf-mirror Hugging Face Breeze 音声モデル ダウンロード",
+    "voiceUnload": "音声モデル 自動 解放 アンロード メモリ VRAM 常駐 待機 Breeze GPT-SoVITS",
     "voiceInlineSounds": "笑い声 ため息 せき Breeze 音声",
-    "svc_tts": "tts TTS ボイス 音声サービス GPT-SoVITS API OpenAI リップシンク URL ローカル コマンド 詳細設定 ログ トークン API Key テスト",
+    "svc_tts": "tts TTS ボイス 音声サービス GPT-SoVITS API OpenAI URL ローカル コマンド 詳細設定 ログ トークン API Key テスト",
     "svc_motion": "Kimodo モーション URL ローカル コマンド 詳細設定 ログ",
     "motionBackend": "モーション 生成 会話 motion generated",
     "motionAmbient": "モーション 待機 新しい 生成 電源",

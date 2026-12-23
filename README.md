@@ -43,7 +43,7 @@
 
 - **桌面陪伴与 3D 表现**：无边框透明悬浮（全身/半身构图）、摸头/捏脸/送礼/目光跟随与闲时自主活动；支持窗口遮挡探身、爬坐窗口顶部、靠边扶窗、遮挡让位、全屏/录屏自动避让、透明背景「拍照」模式，以及实时画质/抗锯齿/光照/镜头/天气调节。
 - **角色、外观、动作与 MMD**：独立角色包自由导入、导出与批量管理；支持 EFMI 外观模组（实时开关部件与配色）；支持导入 **VMD、BVH、glTF、GLB、VRMA、FBX** 与 **MMD 整包工程**（身体/表情/镜头/音频与 `[fN]` 偏移对齐），共享跨角色舞蹈库；可选接入动作生成（按文字描述）与视频动捕。
-- **本机优先的自然语音**：支持本机按住说话（macOS 系统语音识别 / Windows 本机 SenseVoice）与打断；语音合成默认使用内置 **Breeze 引擎**，用角色的参考音频在本机克隆声音（首次使用在「功能 › 语音」下载语音模型或从本地导入），也可改用内置 **GPT-SoVITS（`gsv.cpp`）引擎**读取角色包声音模型（首次使用经确认下载共用底模或从本地文件夹导入），还支持标准 GPT-SoVITS、OpenAI TTS 与自部署口型同步服务；不可用时仅显示文字并写明原因，不静默回退系统朗读。
+- **本机优先的自然语音**：支持本机按住说话（macOS 系统语音识别 / Windows 本机 SenseVoice）与打断；语音合成默认使用内置 **Breeze 引擎**，用角色的参考音频在本机克隆声音（首次使用在「功能 › 语音」下载语音模型或从本地导入），也可改用内置 **GPT-SoVITS（`gsv.cpp`）引擎**读取角色包声音模型（首次使用经确认下载共用底模或从本地文件夹导入），还支持标准 GPT-SoVITS 与 OpenAI TTS 接口；不可用时仅显示文字并写明原因，不静默回退系统朗读。
 - **可切换 AI 引擎的个人智能体**：手表盘风格主页与完整控制台；默认内置 **Pi** 引擎（支持 Anthropic、OpenAI、DeepSeek、Grok/xAI、ChatGPT 订阅、兼容/本机回环 API），可选桥接本机 **Claude Code / Codex / ACP** 及按用途路由；内置联网搜索/抓取、候选确认记忆、提醒、授权目录内后台任务与定时任务，以及单次与每日用量上限。
 - **按需感知、协作与隐私**：可选屏幕感知与每日/每周简报、按需识读屏幕/选区、Chrome 扩展、Claude Code/Codex 智能体会话进度跟踪与桌面审批、逐窗口授权的电脑操作，以及 MCP/CLI 外部智能体接入；默认采用排除名单（已内置密码管理器、聊天、银行等），也可改为仅允许名单，无痕窗口与安全输入永不读取，凭据存入系统钥匙串/DPAPI。
 
@@ -116,7 +116,7 @@ flowchart LR
 
 全部使用细节、协议契约、外置服务部署与源码开发步骤均维护在 [`docs/`](docs/README.md)：
 
-- **使用指南**：[产品指南](docs/product.md) · [组件与安装](docs/components.md) · [导入外部动作](docs/guides/motion-import.md) · [部署语音服务](docs/guides/tts-deploy.md) · [浏览器扩展](docs/guides/browser-extension.md)
+- **使用指南**：[产品指南](docs/product.md) · [组件与安装](docs/components.md) · [导入外部动作](docs/guides/motion-import.md) · [浏览器扩展](docs/guides/browser-extension.md)
 - **架构与接口**：[仓库与运行架构](docs/architecture/overview.md) · [Electron 外壳与 Helper](docs/architecture/shell.md) · [agentd 后台](docs/architecture/agentd.md) · [网页 UI](docs/architecture/web-ui.md) · [工具网关](docs/architecture/tool-gateway.md) · [角色包与动作/动捕服务](docs/architecture/characters.md) · [语音服务架构](docs/architecture/voice.md)
 - **从源码开发**：环境准备、单组件构建、公开校验门禁（`python3 -I tools/qa/gate.py --profile public`）与前端假桥调试见[开发](docs/development.md)和[参与贡献](CONTRIBUTING.md)。
 
@@ -138,13 +138,12 @@ flowchart LR
 
 ### 语音合成与语音识别
 
-- **[GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS)**：角色语音合成与可选自部署口型同步语音服务的核心基础（不随仓库携带模型权重）。
+- **[GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS)**：角色语音合成的核心基础（不随仓库携带模型权重）。
 - **[Breeze-TTS-2.cpp](https://github.com/HoppouAI/Breeze-TTS-2.cpp)**：内置本机 Breeze 语音引擎（Metal / Vulkan）的基础。
 - **[gsv.cpp](https://github.com/KakaruHayate/gsv.cpp)** & **[llama.cpp / ggml](https://github.com/ggml-org/llama.cpp)**：内置本机 GPT-SoVITS 语音引擎（Metal / Vulkan）与共用底模推理基础。
 - **[GPT-SoVITS-mlx](https://github.com/baicai-1145/GPT-SoVITS-mlx)** & **[MLX](https://github.com/ml-explore/mlx)**：可选的 Apple 芯片语音引擎（`voice/mlx/`）的模型代码来源与运行框架。
 - **[SenseVoice](https://github.com/FunAudioLLM/SenseVoice)** & **[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)**：Windows 端本机按住说话语音识别模型（首次使用确认后下载）与 ONNX 推理运行时。
 - **[Silero VAD](https://github.com/snakers4/silero-vad)**：Windows 端按住说话的语音分段。
-- **[Montreal Forced Aligner (MFA)](https://github.com/MontrealCorpusTools/Montreal-Forced-Aligner)**：外部语音服务音素强制对齐与口型时间点（cue）生成方案。
 
 ### 动作、三维导入与视频动捕
 

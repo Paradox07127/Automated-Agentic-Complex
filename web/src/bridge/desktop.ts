@@ -1,7 +1,7 @@
 // Desktop panel types and the `desktop` ops of the bridge, re-exported by protocol.ts.
 import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import type { AnnotationStyle, PageAnnotation } from '../../../protocol/ui-bridge/annotations.mts';
-import type { CollaborationState, DesktopActionName, DockReason, PanelSide, UnreadItem } from '../../../protocol/ui-bridge/desktop.mts';
+import type { CollaborationState, DesktopActionName, DockReason, PanelSide, PressPhase, UnreadItem } from '../../../protocol/ui-bridge/desktop.mts';
 import type { SayRequestRequest } from './agentd-routes.generated';
 import type { RuntimeSnapshot } from './runtimeSnapshot';
 import type { AnchorState, Rect, Unsubscribe } from './protocol';
@@ -165,11 +165,11 @@ export interface DesktopOps {
   onCommand(cb: (c: DesktopCommand) => void): Unsubscribe;
   /** 快速输入: the main process sends it to agentd's `POST /say` for the page. */
   say(r: SayRequest): Promise<SayResult>;
-  /** The microphone inside an input box: `start` resolves with the words once the take ends, by `stop` or on its own, and
-   *  rejects `declined` (detail: why there are none); `stop` resolves empty. Nothing is sent. */
-  dictate(phase: 'start' | 'stop'): Promise<string>;
+  /** The microphone inside an input box: the `down` that begins a take resolves with the words once it ends, empty when the user
+   *  dropped them, and rejects `declined` (detail: why there are none); every other call resolves empty. Nothing is sent. */
+  dictate(phase: PressPhase): Promise<string>;
   /**
-   * `arg` is `start` | `stop` for `talk`, which sends what it heard. `quickInput` opens
+   * `arg` is a PressPhase for `talk`, which sends what it heard. `quickInput` opens
    * 快速输入 in the bubble; its optional `arg`, `{"scopeId", "files"}` as JSON, opens it with that drop scope.
    */
   action(name: DesktopActionName, arg?: string): Promise<void>;

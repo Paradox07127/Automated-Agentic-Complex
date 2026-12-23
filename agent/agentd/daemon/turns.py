@@ -177,10 +177,7 @@ class TurnsMixin:
                     accepted["plugin"] = plugin
                 self.feed.publish("turn_accepted", accepted)
                 self.spatial.wake()
-                if not self._text_only(source):
-                    self.voice.wake()
-                    if self.tts_ensurer is not None and self.voice.voiced():
-                        self.tts_ensurer.request()
+                self.wake_voice(source)
                 threading.Thread(target=self._run_character_line,
                                  args=(line_id, text, cancel, generation, wait, refused, source, trace),
                                  kwargs=options, daemon=True).start()
@@ -192,10 +189,14 @@ class TurnsMixin:
                 return 409, {"error": "conversation_not_active"}
             return self._run_command(command)
 
+    def wake_voice(self, source):
+        if not self._text_only(source):
+            self.voice.wake()
+            if self.tts_ensurer is not None and self.voice.voiced():
+                self.tts_ensurer.request()
+
     def set_mute(self, on):
         self.muted = on
-        if self.voice is not None:
-            self.voice.set_muted(on)
         if on:
             self._cut("mute")
 
@@ -898,3 +899,5 @@ class TurnsMixin:
                                            "conversation_id": trace["conversation_id"],
                                            **({'final_item_id': trace['final_item_id']} if final and 'final_item_id' in trace else {}),
                                            **({'guide_actions': trace['guide_actions']} if final and trace.get('guide_actions') else {})})
+                if text and not stale:
+                    self._tell_unspoken(source)

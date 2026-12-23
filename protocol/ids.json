@@ -10,12 +10,10 @@
   },
   "ports": {
     "agentd": 48800,
-    "tts": 9888,
     "motion": 48830,
     "dev": {"console": 48780, "agentd": 48790, "web": 5190}
   },
   "urls": {
-    "tts": "http://127.0.0.1:9888",
     "update_repo": "https://github.com/Paradox07127/Automated-Agentic-Complex",
     "docs_site": "https://paradox07127.github.io/Automated-Agentic-Complex"
   },
@@ -35,9 +33,7 @@
     "ports.agentd": ["agent/agentd/infra/paths.py", "agent/agentd/codex_hook_forward.py", "tools/qa/gate.py",
       "tools/qa/artifact_smoke.py",
       "tools/release/build_components.py"],
-    "ports.tts": ["voice/tts-service/serve_tts.py", "voice/tts-service/deploy/Dockerfile", "app/electron/src/common/config.ts"],
     "ports.motion": ["motion/server.py", "app/electron/src/common/config.ts"],
-    "urls.tts": ["app/electron/src/common/config.ts"],
     "urls.update_repo": ["agent/agentd/brain/release_mail.py", "app/electron/build.mjs", "tools/release/publish_github.py"],
     "urls.docs_site": ["agent/agentd/brain/release_mail.py"],
     "ports.dev.console": ["tools/dev/dev_console.py"],

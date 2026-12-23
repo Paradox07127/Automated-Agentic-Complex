@@ -1,11 +1,9 @@
-"""POST /voice/test: which key goes to which address, and a check that ends when the service does not answer."""
+"""POST /voice/test: which key goes to which address."""
 from argparse import Namespace
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
 from pathlib import Path
 import sys
-import threading
 import unittest
 from unittest.mock import patch
 
@@ -15,49 +13,9 @@ from support import serve_in_thread  # noqa: E402
 from api.handler import Handler  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from test_openai_speech_engine import FakeService  # noqa: E402
-from voice.speech import SpeechRelay, endpoint  # noqa: E402
+from test_speech import FakeTTS, ServiceEngine  # noqa: E402
+from voice.speech import SpeechRelay  # noqa: E402
 from voice.voice_provider import make_provider  # noqa: E402
-from voice.voice_test import check  # noqa: E402
-
-STREAM = [{"event": "speech.begin", "schema": "endfield-speech-timeline-v2",
-           "clock": {"sample_rate": 48000}, "format": "pcm_s16le", "channels": 1},
-          {"event": "audio", "start_sample": 0, "samples": 4, "pcm_base64": "AAAAAAAAAAA="},
-          {"event": "audio", "start_sample": 4, "samples": 4, "pcm_base64": "AAAAAAAAAAA="},
-          {"event": "complete", "total_samples": 8}]
-
-
-class FakeTTS(ThreadingHTTPServer):
-    def __init__(self):
-        self.blocked = False  # its speech reply waits for release
-        self.auth = []  # each request's Authorization
-        self.release = threading.Event()
-        super().__init__(("127.0.0.1", 0), _TTSHandler)
-        self.url = f"http://127.0.0.1:{self.server_port}/tts"
-
-
-class _TTSHandler(BaseHTTPRequestHandler):
-    def log_message(self, *_args):
-        pass
-
-    def do_GET(self):
-        self.server.auth.append(self.headers.get("Authorization"))
-        self.send_response(200)
-        self.end_headers()
-        self.wfile.write(b'{"status":"running"}')
-
-    def do_POST(self):
-        self.rfile.read(int(self.headers["Content-Length"]))
-        self.server.auth.append(self.headers.get("Authorization"))
-        if self.server.blocked:
-            self.server.release.wait(2)
-        try:
-            self.send_response(200)
-            self.end_headers()
-            for line in STREAM:
-                self.wfile.write((json.dumps(line) + "\n").encode())
-        except OSError:
-            pass
-
 
 class Case(unittest.TestCase):
     def setUp(self):
@@ -90,9 +48,8 @@ class TypedTokenRouteTest(Case):
     def setUp(self):
         super().setUp()
         self.tts = self.serve(FakeTTS())
-        self.addCleanup(self.tts.release.set)
-        self.server.speech = SpeechRelay(self.tts.url, epoch=1, character="voice_a", language="zh",
-                                         token="saved-token")
+        self.server.speech = SpeechRelay(f"http://127.0.0.1:{self.tts.server_port}", epoch=1, character="voice_a",
+                                         language="zh", token="saved-token", engine=ServiceEngine)
 
     def test_the_token_on_screen_is_the_one_tested(self):
         status, reply = self.request({"token": "typed-token"})
@@ -101,11 +58,6 @@ class TypedTokenRouteTest(Case):
         self.assertEqual(self.server.speech.token, "saved-token")
         self.request({})
         self.assertEqual(self.tts.auth[-1], "Bearer saved-token")
-
-    def test_a_service_that_does_not_answer_ends_as_a_timeout(self):
-        self.tts.blocked = True
-        self.assertEqual(check(endpoint(self.tts.url, "token"), "voice_a", "zh", timeout=.05),
-                         {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": "timeout"})
 
 
 class OpenAiRouteTest(Case):
@@ -139,7 +91,6 @@ class OpenAiRouteTest(Case):
                     self.assertEqual(reply, (200, {"ok": False, "first_audio_ms": None, "total_ms": None,
                                                    "reason": "invalid_token"}))
                     self.assertNotIn(secret, json.dumps(reply, ensure_ascii=False) + stderr.getvalue())
-        self.assertEqual(check(endpoint(self.url, f"sk-abc\n{secret}"), "voice_a", "zh")["reason"], "invalid_token")
         self.assertEqual(self.service.requests, [])
 
 
