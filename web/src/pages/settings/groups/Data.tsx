@@ -112,7 +112,7 @@ export function DataSections() {
   return (
     <>
       <SetSection title={t('data.retention')}>
-        <SetRow id="archive" title={labelOf('archive')} desc={t('data.archiveDesc')} control={c.seg('archive', ARCHIVE)} />
+        <SetRow id="archive" title={labelOf('archive')} desc={t('data.archiveDesc')} control={c.choice('archive', ARCHIVE)} />
         <SetRow
           id="datadir"
           title={labelOf('datadir')}

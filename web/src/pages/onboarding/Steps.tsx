@@ -111,7 +111,7 @@ export function StepChar({ o }: { o: Onboarding }) {
         id="rnd.quality"
         title={t('char.quality')}
         info={t('char.qualityTip')}
-        control={controls.select('rnd.quality', [...QUALITIES, ...(quality === 'custom' ? ['custom'] : [])].map((v) => ({ value: v, label: tKey(`settingsItems:options.render_quality.${v}`) })))}
+        control={controls.choice('rnd.quality', [...QUALITIES, ...(quality === 'custom' ? ['custom'] : [])].map((v) => ({ value: v, label: tKey(`settingsItems:options.render_quality.${v}`) })))}
       />
       {o.packageDialog}
     </div>
@@ -306,7 +306,7 @@ function AccountRows({ g, onKey, onService }: { g: GuideSettings; onKey: () => v
           desc={noKey ? t('settingsGroups:model.noKeyNeeded') : cfg?.user_key ? t('settingsGroups:apiKey.fromPi') : cfg?.has_key ? keyStoredText() : t('chat.keyNotSaved')}
           descTone={noKey || cfg?.has_key ? undefined : 'attention'}
           control={<>
-            {(noKey || (svc === 'compatible' && url !== null && isLoopback(url))) && c.seg('acct', keyOptions(model.value('acct')), false, 'API Key')}
+            {(noKey || (svc === 'compatible' && url !== null && isLoopback(url))) && c.choice('acct', keyOptions(model.value('acct')), false, 'API Key')}
             {noKey ? null : cfg?.has_key && !cfg.user_key && !replacing ? (
               <>
                 <Masked>{t('common:status.saved')}</Masked>

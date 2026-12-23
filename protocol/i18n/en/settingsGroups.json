@@ -204,9 +204,6 @@
     "none": "No settings available right now",
     "restarting": "Restarting the Operator view…",
     "restartFailed": "Couldn’t restart the Operator view: the Operator isn’t responding. Try again later; if it keeps failing, copy diagnostic info in Settings › About",
-    "saveFailed": "Couldn’t save “{{label}}”",
-    "changedAgain": "“{{label}}” has changed again, so it wasn’t undone",
-    "resetFailed": "Couldn’t reset this page to defaults",
     "desktopOperator": "Desktop Operator",
     "offline": "The Operator view isn’t running; changes take effect after it restarts",
     "restartProcess": "Restart Operator View"

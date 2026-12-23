@@ -203,9 +203,6 @@
     "none": "当前无可用设置项",
     "restarting": "正在重启角色画面…",
     "restartFailed": "未能重启角色画面：角色没有响应。请稍后再试；仍不行请在「设置 › 关于」复制诊断信息",
-    "saveFailed": "未能保存「{{label}}」",
-    "changedAgain": "「{{label}}」已被再次修改，未执行撤销",
-    "resetFailed": "未能恢复这一页的默认值",
     "desktopOperator": "桌面角色",
     "offline": "角色画面未运行，修改将在重启角色画面后生效",
     "restartProcess": "重启角色画面"

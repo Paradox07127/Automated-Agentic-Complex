@@ -377,7 +377,7 @@ export function BreezeRows({ b, v, breeze, sounds, voiceOn, gsvEstimate, disable
               desc={t('breeze.sourceDesc')}
               info={t('breeze.sourceInfo')}
               indent
-              control={c.select('voiceModelSource', SOURCES.map((value) => ({ value, label: t(`breeze.source.${value}`) })))}
+              control={c.choice('voiceModelSource', SOURCES.map((value) => ({ value, label: t(`breeze.source.${value}`) })))}
             />
           </div>
         </Fold>

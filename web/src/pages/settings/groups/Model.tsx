@@ -225,7 +225,7 @@ export function PiSections({ provider, routes, llm: llmCard }: { provider?: Reac
             descTone={!noKey && !cfg?.has_key ? 'attention' : undefined}
             control={
               <>
-                {keyless && c.seg('acct', keyOptions(model.value('acct')), false, 'API Key')}
+                {keyless && c.choice('acct', keyOptions(model.value('acct')), false, 'API Key')}
                 <Btn go onClick={() => goRow('svc_llm')}>
                   {t('shared.goConfigure')}
                 </Btn>

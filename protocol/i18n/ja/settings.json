@@ -331,7 +331,6 @@
     "switchOff": "「{{name}}」をオフにする",
     "switchRow": "「{{name}}」を変更する",
     "resetPage": "このページを既定値に戻す",
-    "saving": "変更を保存中",
     "regionPage": "このページの設定",
     "back": "戻る",
     "resetNone": "このページはすでに既定値です",

@@ -66,7 +66,7 @@ function WebAccessSection() {
   };
   return (
     <>
-      <SetRow id="webAccess" title={labelOf('webAccess')} desc={desc} descTone={web?.backend_required ? 'attention' : undefined} control={c.seg('webAccess', LEVELS.map((value) => ({ value, label: t(`webAccess.level.${value}`) })))} />
+      <SetRow id="webAccess" title={labelOf('webAccess')} desc={desc} descTone={web?.backend_required ? 'attention' : undefined} control={c.choice('webAccess', LEVELS.map((value) => ({ value, label: t(`webAccess.level.${value}`) })))} />
       {needsService && !backend && readFailed && (
         <SetRow
           id="webSearchProvider"

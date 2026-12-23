@@ -62,9 +62,6 @@ export const PADS: readonly Pad[] = [LIGHT_PAD, { yaw: 'rnd.yaw', pitch: 'rnd.pi
 /** 触碰互动: one switch for these two rows, on while either is; each works without the other (a click's region, a rub on her head). */
 export const TOUCH_PAIR = { regions: 'beh.touch', pat: 'beh.pat' } as const;
 
-/** Option rows drawn as a dropdown whatever their option count: 画面增强's three labels do not fit segments at 900 px. */
-export const DROPDOWN_ROWS: ReadonlySet<string> = new Set(['rnd.aa', 'rnd.detail', 'rnd.texLimit']);
-
 const bust = (saved: Readonly<Record<string, unknown>>) => saved['beh.framing'] === 'bust';
 const full = (saved: Readonly<Record<string, unknown>>) => !bust(saved);
 

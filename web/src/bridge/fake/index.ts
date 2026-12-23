@@ -20,6 +20,8 @@ import type { MockRoute } from '../../mock/types';
 import { chatRoutes } from '../../mock/chat';
 import { componentsBody, componentsInUse } from '../../mock/components';
 import { offerOf } from '../../../../protocol/ui-bridge/components.mts';
+import { withQuality } from '../../../../protocol/settings/quality.mts';
+import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { fakeAnnotate, fakeCamera, fakeCards, fakeGrant, fakeResize, PHOTO_DEMO } from './overlays';
 import { mockRoutes } from '../../mock';
 import { MOTIONS } from '../../mock/character';
@@ -348,11 +350,16 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         return { saved: { ...(await demoNative()).saved, ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }, statuses: {}, statusActions: {} };
       },
       save: async (changes) => {
-        Object.assign(saved, changes);
+        const now: Record<string, SettingValue> = { ...(await demoNative()).saved, ...saved };
+        const byKey = (v: Record<string, SettingValue>) => Object.fromEntries(SETTINGS.filter((s) => s.id in v).map((s) => [s.key, v[s.id]!]));
+        const old = byKey(now);
+        const next = withQuality(old, byKey(changes));
+        const values = Object.fromEntries(SETTINGS.filter((s) => s.id in changes || next[s.key] !== old[s.key]).map((s) => [s.id, next[s.key]!]));
+        Object.assign(saved, changes, values);
         // As the shell's preload does for 界面语言; 跟随系统 reads the browser's languages.
         const lng = changes.uiLang === 'system' ? systemLanguage(navigator.languages) : changes.uiLang;
         if (isUiLanguage(lng)) document.documentElement.lang = HTML_LANG[lng];
-        return { restart: 'none', notApplied: [] };
+        return { restart: 'none', values, notApplied: [] };
       },
       previewDestructive: async () => ({
         total: 188,

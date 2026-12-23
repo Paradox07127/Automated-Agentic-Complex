@@ -79,7 +79,7 @@ export function AboutGroup() {
           </>
         }
       />
-      <SetRow id="updateChannel" title={labelOf('updateChannel')} desc={t('about.updateChannel.desc')} indent control={c.seg('updateChannel')} />
+      <SetRow id="updateChannel" title={labelOf('updateChannel')} desc={t('about.updateChannel.desc')} indent control={c.choice('updateChannel')} />
 
       <RowSource of="agentd">
         <ComponentsSection c={components} />

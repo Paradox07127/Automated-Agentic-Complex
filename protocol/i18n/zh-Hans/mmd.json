@@ -9,7 +9,6 @@
     "switching": "角色切换中",
     "editBusy": "上一项修改尚未完成",
     "importing": "导入中",
-    "saveFailed": "未能保存「{{label}}」",
     "playFailed": "播放失败：角色没有确认开始播放。请确认角色已显示在桌面后重试",
     "stopFailed": "停止失败：{{reason}}",
     "previewControlFailed": "预览控制失败：{{reason}}",

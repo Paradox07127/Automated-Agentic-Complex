@@ -57,16 +57,7 @@
   },
   "settings": {
     "configUnreadable": "The settings file can’t be read; it may be damaged or being changed by another program. Try the change again later; if it keeps failing, copy diagnostic info in Settings › About",
-    "noResponse": "The app’s settings service is not responding",
-    "restart": {
-      "none": "Takes effect now",
-      "avatar": "Reloading the Operator view",
-      "backend": "Takes effect after the background service restarts"
-    },
-    "failed": "{{fail}}: {{reason}}",
-    "saved": "{{ok}} │ {{restart}}",
-    "notApplied_one": "{{names}} takes effect after you restart Agentic Complex",
-    "notApplied_other": "{{names}} take effect after you restart Agentic Complex"
+    "noResponse": "The app’s settings service is not responding"
   },
   "rows": {
     "light": {

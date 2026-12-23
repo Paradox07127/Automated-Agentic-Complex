@@ -55,15 +55,7 @@
   },
   "settings": {
     "configUnreadable": "設定ファイルを読み込めません。破損しているか、別のプログラムが変更中の可能性があります。しばらくしてからもう一度変更し、直らない場合は「設定 › アプリ情報」で診断情報をコピーしてください",
-    "noResponse": "アプリの設定サービスが応答しません",
-    "restart": {
-      "none": "すぐに反映されます",
-      "avatar": "オペレーター表示を再読み込み中",
-      "backend": "バックグラウンドサービスの再起動後に反映されます"
-    },
-    "failed": "{{fail}}：{{reason}}",
-    "saved": "{{ok}} │ {{restart}}",
-    "notApplied_other": "{{names}}は Agentic Complex の再起動後に反映されます"
+    "noResponse": "アプリの設定サービスが応答しません"
   },
   "rows": {
     "light": {

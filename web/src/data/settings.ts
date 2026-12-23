@@ -37,12 +37,12 @@ export function useNative(enabled = true) {
   };
 }
 
-export const mergeSaved = (client: QueryClient, changes: Record<string, SettingValue>) =>
+const mergeSaved = (client: QueryClient, changes: Record<string, SettingValue>) =>
   void client.setQueryData<SettingsSnapshot>(SAVED_QUERY.queryKey, (s) => s && { ...s, saved: { ...s.saved, ...changes } });
 
 /** Saves rows for every reader: the shell pushes `settings.onChange` only for changes made outside the pages. */
 export async function writeSettings(client: QueryClient, changes: Record<string, SettingValue>) {
   const reply = await getBridge().settings.save(changes);
-  if (!reply.error) mergeSaved(client, changes);
+  if (!reply.error) mergeSaved(client, { ...changes, ...reply.values });
   return reply;
 }

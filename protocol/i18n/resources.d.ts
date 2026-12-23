@@ -751,15 +751,7 @@ export interface Resources {
     },
     "settings": {
       "configUnreadable": "设置文件无法读取，可能已损坏或正被其他程序改动。请稍后再改一次；仍不行请在「设置 › 关于」复制诊断信息",
-      "noResponse": "应用设置服务无响应",
-      "restart": {
-        "none": "立即生效",
-        "avatar": "正在重载角色画面",
-        "backend": "重启后台服务后生效"
-      },
-      "failed": "{{fail}}：{{reason}}",
-      "saved": "{{ok}} │ {{restart}}",
-      "notApplied_other": "{{names}}须重启 Agentic Complex 后生效"
+      "noResponse": "应用设置服务无响应"
     },
     "rows": {
       "light": {
@@ -4576,7 +4568,6 @@ export interface Resources {
       "switching": "角色切换中",
       "editBusy": "上一项修改尚未完成",
       "importing": "导入中",
-      "saveFailed": "未能保存「{{label}}」",
       "playFailed": "播放失败：角色没有确认开始播放。请确认角色已显示在桌面后重试",
       "stopFailed": "停止失败：{{reason}}",
       "previewControlFailed": "预览控制失败：{{reason}}",
@@ -6547,7 +6538,6 @@ export interface Resources {
       "switchOff": "关闭「{{name}}」",
       "switchRow": "更改「{{name}}」",
       "resetPage": "恢复这一页的默认值",
-      "saving": "正在保存更改",
       "regionPage": "本页设置",
       "back": "返回",
       "resetNone": "这一页已经是默认值",
@@ -7641,9 +7631,6 @@ export interface Resources {
       "none": "当前无可用设置项",
       "restarting": "正在重启角色画面…",
       "restartFailed": "未能重启角色画面：角色没有响应。请稍后再试；仍不行请在「设置 › 关于」复制诊断信息",
-      "saveFailed": "未能保存「{{label}}」",
-      "changedAgain": "「{{label}}」已被再次修改，未执行撤销",
-      "resetFailed": "未能恢复这一页的默认值",
       "desktopOperator": "桌面角色",
       "offline": "角色画面未运行，修改将在重启角色画面后生效",
       "restartProcess": "重启角色画面"

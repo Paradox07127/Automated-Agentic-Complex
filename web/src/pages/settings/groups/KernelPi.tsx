@@ -89,7 +89,7 @@ export function KernelPi({ children }: { children?: ReactNode }) {
         control={c.num('maxCost', { min: 0.5, max: 20, step: 0.5, format: (n) => `$${n.toFixed(2)}`, snap: true, unread: true })}
       />
       <WorkspaceRow off={toolsOff} />
-      <SetRow id="runsrc" title={labelOf('runsrc')} desc={i18next.t('settings:rowDesc.runsrc')} control={c.seg('runsrc', RUNSRC)} />
+      <SetRow id="runsrc" title={labelOf('runsrc')} desc={i18next.t('settings:rowDesc.runsrc')} control={c.choice('runsrc', RUNSRC)} />
       {children}
       {shown('piTools') &&
         (piSession ? (

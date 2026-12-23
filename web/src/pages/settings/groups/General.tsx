@@ -71,7 +71,7 @@ export function GeneralGroup() {
   return (
     <>
       <SetSection title={t('general.appearance')}>
-        <SetRow id="appTheme" title={labelOf('appTheme')} desc={t('general.appTheme.desc')} info={t('general.appTheme.info')} control={c.seg('appTheme')} />
+        <SetRow id="appTheme" title={labelOf('appTheme')} desc={t('general.appTheme.desc')} info={t('general.appTheme.info')} control={c.choice('appTheme')} />
         <SetRow
           id="winBg"
           title={labelOf('winBg')}
@@ -80,7 +80,7 @@ export function GeneralGroup() {
           info={winBgInfoText()}
           disabled={noGlass != null}
           disabledReason={noGlass}
-          control={c.seg('winBg', noGlass != null ? opaque : undefined, noGlass != null, undefined, SEG_2)}
+          control={c.choice('winBg', noGlass != null ? opaque : undefined, noGlass != null, undefined, SEG_2)}
         />
         <SetRow
           id="glassAlpha"
@@ -98,19 +98,19 @@ export function GeneralGroup() {
           subtitle={t('general.reduceMotion.subtitle')}
           desc={t('general.reduceMotion.desc')}
           info={reduceMotionInfoText()}
-          control={c.seg('reduceMotion', undefined, undefined, undefined, SEG_2)}
+          control={c.choice('reduceMotion', undefined, undefined, undefined, SEG_2)}
         />
       </SetSection>
 
       <SetSection title={t('general.language')}>
-        <SetRow id="uiLang" title={labelOf('uiLang')} desc={t('settings:general.uiLang.desc')} info={t('settings:general.uiLang.info')} control={c.select('uiLang')} />
+        <SetRow id="uiLang" title={labelOf('uiLang')} desc={t('settings:general.uiLang.desc')} info={t('settings:general.uiLang.info')} control={c.choice('uiLang')} />
         <SetRow
           id="replyLang"
           title={labelOf('replyLang')}
           subtitle={t('general.replyLang.subtitle')}
           desc={t('general.replyLang.desc')}
           info={t('general.replyLang.info')}
-          control={c.select('replyLang', REPLY_LANGUAGE)}
+          control={c.choice('replyLang', REPLY_LANGUAGE)}
         />
       </SetSection>
 

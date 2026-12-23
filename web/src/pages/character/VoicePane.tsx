@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { previewVoice, put, readBreezeReferences, readBreezeVoice, readCharacterVoice, readVoiceBinding, readVoiceModels, readVoiceReference, seg } from '../../bridge/agentd';
-import { bridgeFailure } from '../../domain/errorText';
+import { useNative } from '../../data/settings';
+import { bridgeFailure, settingsReadFail } from '../../domain/errorText';
 import { speechGain } from '../../domain/pcm';
 import { ttsText, voiceInterface, voiceUnsupported, VOICE_PROVIDERS } from '../../domain/voiceState';
 import type { WireCharacterVoice, WireCharacterVoiceSave, WireGsvApiVoice, WireOpenaiVoice, WireVoiceProfile, WireVoiceTuning } from '../../domain/wire';
@@ -22,7 +23,6 @@ import { BreezeVoice, EMOTIONS, failText, refsKey, voiceKey } from './BreezeVoic
 import { useAppTheme } from './useAppTheme';
 import { SETTLE_MS, useAutosave } from './useAutosave';
 import { Panel } from './Panel';
-import { readFail, useCharSettings } from './settings';
 import { usePcmPlayer } from './usePcmPlayer';
 import { voiceLanguage } from '../../domain/pcm';
 import { voiceLines } from './voiceLines';
@@ -136,7 +136,7 @@ export function VoicePane({ character, toast, tab: opensOn }: VoicePaneProps) {
   const plugins = usePlugins();
   const [tab, setTab] = useState<VoiceTab>(opensOn ?? 'log');
   const q = useQuery({ queryKey: ['character', 'voice', character], queryFn: () => readCharacterVoice(character), enabled: character !== '' && plugins.voice });
-  const settings = useCharSettings().q;
+  const settings = useNative();
   const provider = settings.data?.saved.voiceProvider;
   const volume = settings.data?.saved.voice_volume;
   const pack = usePackImport(character, toast);
@@ -163,7 +163,7 @@ export function VoicePane({ character, toast, tab: opensOn }: VoicePaneProps) {
   const body = q.isError ? (
     <ErrBar message={t('voice.readFailed', { error: failText(q.error) })} onRetry={() => void q.refetch()} />
   ) : settings.isError ? (
-    <ErrBar message={t('voice.settingsFailed', { error: readFail(settings.error) })} onRetry={() => void settings.refetch()} />
+    <ErrBar message={t('voice.settingsFailed', { error: settingsReadFail(settings.error) })} onRetry={() => void settings.refetch()} />
   ) : !q.data || !settings.data ? (
     <Skel rows={8} />
   ) : packed && q.data.service.reason === 'no_voice' ? (

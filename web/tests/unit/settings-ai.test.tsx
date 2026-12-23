@@ -121,7 +121,7 @@ describe('another engine', () => {
 
   it('turns its plug-in on only once agentd took it, and goes back when the plug-in is refused', async () => {
     plugIn(false);
-    const save = vi.spyOn(window.agenticComplex!.settings, 'save').mockResolvedValue({ restart: 'none', notApplied: [], error: 'disk_full' });
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save').mockResolvedValue({ restart: 'none', values: {}, notApplied: [], error: 'disk_full' });
     draw(<KernelGroup />, { ...PI, ...OWN } as WireRuntimePublic);
     refuseRuntime = true;
     await pick('Codex');

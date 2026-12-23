@@ -52,6 +52,9 @@ function deleteConfirm(id: string, onConfirm: ConfirmSpec['onConfirm'], count?: 
 
 const VOICE_PLUGIN = 'plugins.voice';
 
+interface Saved { saved: boolean; notApplied: boolean; changed: Vals }
+const NO_VALUES: Vals = {};
+
 /** When each row that restarts the backend was last saved, until a newer agentd runs; 设置 and 功能 read one record. */
 let restartingRows: Readonly<Record<string, number>> = {};
 const NONE: typeof restartingRows = {};
@@ -66,6 +69,7 @@ export function useSettingsModel(src: Sources = {}) {
   }));
   const [pending, setPending] = useState(restartingRows);
   const rt = useRuntimeSnapshot();
+  const [reloading, setReloading] = useState<Readonly<Record<string, boolean>>>({});
   const [ok, setOk] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
   const [toast, setToast] = useState<ToastSpec | null>(null);
@@ -83,6 +87,14 @@ export function useSettingsModel(src: Sources = {}) {
     setPending((p) => (Object.values(p).some((at) => at < started) ? Object.fromEntries(Object.entries(p).filter(([, at]) => at >= started)) : p));
   }, [src.agentdStartedAt]);
   useEffect(() => void (restartingRows = pending), [pending]);
+
+  const avatar = rt?.processes.avatar.state;
+  const drawn = useRef(true);
+  drawn.current = avatar === undefined || avatar === 'running';
+  useEffect(() => {
+    if (avatar === undefined) return;
+    setReloading((was) => (avatar === 'running' ? Object.fromEntries(Object.entries(was).filter(([, left]) => !left)) : Object.fromEntries(Object.keys(was).map((id) => [id, true]))));
+  }, [avatar]);
 
   // The compatible API's address last shown and, once it moved while agentd held the key, that agentd start, or 'gone' once a read says the key was dropped.
   const [llmKey, setLlmKey] = useState<{ endpoint: string; moved: { at: number | null } | 'gone' | null } | null>(null);
@@ -111,8 +123,9 @@ export function useSettingsModel(src: Sources = {}) {
 
   /** config.json through the shell. `notApplied`: saved, but a live effect did not take, and its warning is on screen. */
   const saveNative = useCallback(
-    async (changes: Vals, what: string): Promise<{ saved: boolean; notApplied: boolean }> => {
-      const failed = { saved: false, notApplied: false };
+    async (changes: Vals, what: string): Promise<Saved> => {
+          const failed = { saved: false, notApplied: false, changed: NO_VALUES };
+      const before = now.current;
       const rows = s.current.native?.rows ?? {};
       const restart = Object.keys(changes).filter((id) => rows[id]?.restart === 'backend');
       let res;
@@ -126,10 +139,13 @@ export function useSettingsModel(src: Sources = {}) {
         setToast({ message: i18next.t('settings:model.notSaved', { what, reason: saveRefused(res) }), severity: 'danger' });
         return failed;
       }
-      setVals((v) => ({ ...v, ...changes }));
+      const changed = Object.fromEntries(Object.entries(res.values).filter(([id, v]) => before[id] !== v));
+      setVals((v) => ({ ...v, ...changes, ...res.values }));
+      const redraws = Object.keys(changed).filter((id) => rows[id]?.restart === 'avatar');
+      if (redraws.length) setReloading((r) => ({ ...r, ...Object.fromEntries(redraws.map((id) => [id, !drawn.current])) }));
       if (restart.length) setPending((p) => ({ ...p, ...Object.fromEntries(restart.map((id) => [id, appNow()])) }));
       if (res.notApplied.length) setToast({ message: i18next.t('settings:model.savedNeedsRestart', { list: res.notApplied.map(labelOf).join(i18next.t('settings:listSep')) }), severity: 'warning' });
-      return { saved: true, notApplied: res.notApplied.length > 0 };
+      return { saved: true, notApplied: res.notApplied.length > 0, changed };
     },
     [qc],
   );
@@ -176,15 +192,15 @@ export function useSettingsModel(src: Sources = {}) {
   }, []);
 
   const commit = useCallback(
-    async (changes: Vals, what: string) =>
-      Object.keys(changes).every((id) => targetOf(id)) ? { saved: await saveAgentd(changes, what), notApplied: false } : saveNative(changes, what),
+    async (changes: Vals, what: string): Promise<Saved> =>
+      Object.keys(changes).every((id) => targetOf(id)) ? { saved: await saveAgentd(changes, what), notApplied: false, changed: NO_VALUES } : saveNative(changes, what),
     [saveAgentd, saveNative],
   );
   const save = useCallback(async (changes: Vals, what: string) => (await commit(changes, what)).saved, [commit]);
 
   // Values sent and not yet answered: `vals` still holds the one before them.
   const writing = useRef<Vals>({});
-  /** Writes one setting, its row's mark says so; `extra`: values saved with it, which its notice undoes with it. Resolves whether it was saved. */
+  /** Writes one setting, its row's mark says so; `extra`: values saved with it. Where a save changed several rows its notice undoes all of them. Resolves whether it was saved. */
   const set = useCallback(
     (id: string, v: SettingValue, extra: Vals = {}): void | Promise<boolean> => {
       const { native, everyUndo } = s.current;
@@ -194,16 +210,17 @@ export function useSettingsModel(src: Sources = {}) {
       if (v === old) return;
       const all: Vals = { ...extra, [id]: v };
       const write = async (): Promise<boolean> => {
-        const extraOld = Object.fromEntries(Object.keys(extra).map((k) => [k, now.current[k] ?? null]));
+        const before = now.current;
         writing.current[id] = v;
         const r = await commit(all, labelOf(id)).finally(() => {
           if (writing.current[id] === v) delete writing.current[id];
         });
         if (!r.saved) return false;
         flash(id);
+        const others = Object.keys({ ...extra, ...r.changed }).filter((k) => k !== id);
         // The warning that it did not take stays on screen.
-        if (!r.notApplied && (everyUndo || Object.keys(all).length > 1)) {
-          setToast({ message: i18next.t('settings:model.changed', { label: labelOf(id) }), action: { label: i18next.t('common:actions.undo'), onClick: () => void set(id, old ?? null, extraOld) } });
+        if (!r.notApplied && (everyUndo || others.length > 0)) {
+          setToast({ message: i18next.t('settings:model.changed', { label: labelOf(id) }), action: { label: i18next.t('common:actions.undo'), onClick: () => void set(id, old ?? null, Object.fromEntries(others.map((k) => [k, before[k] ?? null]))) } });
         }
         return true;
       };
@@ -242,7 +259,6 @@ export function useSettingsModel(src: Sources = {}) {
     if (await saveAgentd({ [id]: h.displayName }, labelOf(id), { [id]: h })) flash(id);
   }, [saveAgentd, flash]);
 
-  /** True once the new agentd runs; `pending` empties when its start time arrives (`agentdStartedAt`). */
   /** 恢复默认: the schema defaults of these rows. */
   const resetTo = useCallback(
     async (defaults: Vals): Promise<boolean> => {
@@ -256,6 +272,8 @@ export function useSettingsModel(src: Sources = {}) {
     vals,
     // A restart that failed is under way for nothing.
     pending: rt?.processes.agentd.state === 'failed' ? NONE : pending,
+    /** Saved rows that restart the renderer, true once she has left `running` since; her next `running` drops those. */
+    reloading,
     ok,
     confirm,
     toast,

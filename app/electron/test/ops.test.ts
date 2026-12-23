@@ -184,9 +184,10 @@ test('settings.save writes only what changed, says what was not applied, and a f
     saved: { fps: () => {}, hotkey: (...a) => { hotkeys.push(a); }, touch: () => { throw new Error('touch port broke'); } },
     loginItem: { enabled: () => login, set: (on) => { if (on) login = on; } } })));
   assert.equal(await save({ 'beh.pat': false }), 'failed');
-  assert.deepEqual(await save({ mute: true, login: true, 'plugins.daily_brief': true, hk_quick: '⌃⌥K' }), { restart: 'backend', notApplied: [] });
+  assert.deepEqual(await save({ mute: true, login: true, 'plugins.daily_brief': true, hk_quick: '⌃⌥K' }),
+    { restart: 'backend', values: { login: true, mute: true, 'plugins.daily_brief': true, hk_quick: '⌃⌥K' }, notApplied: [] });
   assert.deepEqual([login, hotkeys], [true, [['hotkey_quick_input', 'control+option+k']]]);
-  assert.deepEqual(await save({ login: false }), { restart: 'none', notApplied: ['login'] });
+  assert.deepEqual(await save({ login: false }), { restart: 'none', values: { login: false }, notApplied: ['login'] });
   for (const bad of [{ python: '/x' }, { appTheme: 'nope' }, { hk_quick: '⌃⌥H' }]) {
     const reply = await save(bad) as { error: string; message: string };
     assert.deepEqual([reply.error, typeof reply.message], ['refused', 'string']);

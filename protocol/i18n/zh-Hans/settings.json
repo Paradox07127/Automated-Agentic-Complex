@@ -331,7 +331,6 @@
     "switchOff": "关闭「{{name}}」",
     "switchRow": "更改「{{name}}」",
     "resetPage": "恢复这一页的默认值",
-    "saving": "正在保存更改",
     "regionPage": "本页设置",
     "back": "返回",
     "resetNone": "这一页已经是默认值",

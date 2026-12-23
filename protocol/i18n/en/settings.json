@@ -334,7 +334,6 @@
     "switchOff": "turn off “{{name}}”",
     "switchRow": "change “{{name}}”",
     "resetPage": "Restore This Page’s Defaults",
-    "saving": "Saving changes",
     "regionPage": "This page’s settings",
     "back": "Back",
     "resetNone": "This page already uses the defaults",

@@ -36,7 +36,7 @@ it('功能 says that the switches could not be read while agentd runs, 重试 re
   await screen.findByRole('navigation', { name: '主导航' });
   const bar = () => screen.queryAllByRole('alert').find((a) => a.textContent?.includes('无法确认功能开关状态'));
 
-  act(() => runtime({ processes: { agentd: { state: 'running', pid: 2 } }, installs: {} }));
+  act(() => runtime({ processes: { agentd: { state: 'running', pid: 2 }, avatar: { state: 'running' } }, installs: {} }));
   await act(async () => reads.at(-1)!({ status: 503, body: null }));
   await act(async () => void fireEvent.click(within(bar()!).getByRole('button', { name: '重试' })));
   await act(async () => reads.at(-1)!(running(true)));

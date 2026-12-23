@@ -9,7 +9,6 @@
     "switching": "Switching Operators",
     "editBusy": "The last change hasn’t finished yet",
     "importing": "Importing",
-    "saveFailed": "Couldn’t save “{{label}}”",
     "playFailed": "Couldn’t play: the Operator didn’t confirm. Make sure the Operator is shown on the desktop, then try again",
     "stopFailed": "Couldn’t stop: {{reason}}",
     "previewControlFailed": "Preview control failed: {{reason}}",

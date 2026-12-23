@@ -1,12 +1,15 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { CharTab } from '../../src/pages/settings/sections';
-import { gameControl } from '../../src/pages/character/settings';
+import { useNative } from '../../src/data/settings';
+import { RowControl } from '../../src/pages/settings/controls';
+import { useSettingsModel } from '../../src/pages/settings/model';
+import { SettingsOverlays } from '../../src/pages/settings/SettingsOverlays';
 import type { SchemaRow } from '../../src/pages/settings/native';
 import { SettingsCtx, type PageReset, type SettingsCtxValue } from '../../src/pages/settings/ctx';
 import { CharGroup } from '../../src/pages/settings/groups/Character';
@@ -17,7 +20,6 @@ import { toast as shellToast } from '../../src/shell/toast';
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 
 const toast = vi.mocked(shellToast);
-const saved = vi.fn();
 
 beforeEach(() => {
   localStorage.clear();
@@ -37,16 +39,17 @@ const client = () => createQueryClient();
 const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
-/** The settings page's foot as far as the group hands it 恢复这一页的默认值, with the count of rows it puts back while any is changed;
- *  its white card is confirmed at once. */
+/** The settings page as far as the group needs it: the model, its confirms and 恢复这一页的默认值. */
 function Bar({ tab }: { tab: CharTab }) {
   const [reset, setPageReset] = useState<PageReset | null>(null);
-  const model = { ask: (c: { onConfirm: () => void }) => c.onConfirm(), value: () => undefined, flash: saved, ok: null };
+  const model = useSettingsModel({ native: useNative().data });
   return (
     <SettingsCtx.Provider value={{ setPageReset, model } as unknown as SettingsCtxValue}>
       <CharGroup tab={tab} />
+      <SettingsOverlays model={model} />
+      <output data-testid="ok">{model.ok}</output>
       {reset && reset.n > 0 && (
-        <Btn size="sm" disabled={reset.busy} onClick={reset.run}>
+        <Btn size="sm" onClick={reset.run}>
           {`恢复这一页的默认值（${reset.n}）`}
         </Btn>
       )}
@@ -78,7 +81,7 @@ describe('CharGroup', () => {
     [{ error: 'write_failed' }, /^未能保存「泛光」：没能写入设置文件，这次修改没有保存.*关掉正在使用 config\.json 的程序/],
     [{ error: 'refused', message: '「⌘M」已用于「静音」' }, /^未能保存「泛光」：「⌘M」已用于「静音」$/],
   ])('keeps the saved value and says why when a save is refused: %o', async (refusal, words) => {
-    vi.spyOn(getBridge().settings, 'save').mockResolvedValue({ restart: 'none', notApplied: [], ...refusal });
+    vi.spyOn(getBridge().settings, 'save').mockResolvedValue({ restart: 'none', values: {}, notApplied: [], ...refusal });
     view('render');
     const bloom = await screen.findByRole('switch', { name: '泛光' });
     fireEvent.click(bloom);
@@ -105,38 +108,48 @@ describe('CharGroup', () => {
     await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.closeup': 'session' }));
     await waitFor(() => expect(resetBtn()?.textContent).toBe('恢复这一页的默认值（2）'));
     fireEvent.click(resetBtn()!);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '恢复默认' }));
     await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightPitch': 0, 'rnd.closeup': 'off' }));
     await waitFor(() => expect(resetBtn()).toBeNull());
   });
 
-  it('undoes a 画质总档 change with all rows the tier wrote, in one save', async () => {
+  it('undoes 画质总档 with every row the tier wrote, and a row of a tier with the tier it broke', async () => {
+    const saved = async () => {
+      const all = (await getBridge().settings.read()).saved;
+      return Object.fromEntries(Object.entries(all).filter(([id]) => id.startsWith('rnd.')));
+    };
+    const undo = async (label: string) => {
+      await waitFor(() => expect(toast).toHaveBeenCalledWith(`已更改「${label}」`, { action: expect.objectContaining({ label: '撤销' }) }));
+      const { onClick } = (toast.mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action;
+      toast.mockClear();
+      return onClick;
+    };
     view('render');
-    fireEvent.click(await screen.findByRole('button', { name: '画质总档' }));
-    const save = vi.spyOn(getBridge().settings, 'save');
-    fireEvent.click(await screen.findByRole('option', { name: /^低/ }));
-    await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.quality': 'low' }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^已保存/), { action: expect.objectContaining({ label: '撤销' }) }));
-    const undo = (toast.mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action;
-    undo.onClick();
-    await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.quality': 'high', 'rnd.aa': 'taa', 'rnd.shadow': '1024', 'rnd.ground': 'cast', 'rnd.sharpen': 0,
-      'rnd.scale': 1, 'rnd.detail': '100', 'rnd.texLimit': '0', 'rnd.bloom': true, 'rnd.particles': true, 'rnd.lights': true, 'rnd.selfShadow': true }));
+    fireEvent.click(await screen.findByRole('switch', { name: '泛光' }));
+    await undo('泛光');
+    const mine = await saved();
+    expect(mine).toMatchObject({ 'rnd.quality': 'custom', 'rnd.bloom': false });
+    fireEvent.click(screen.getByRole('button', { name: '画质总档' }));
+    fireEvent.click(await screen.findByRole('option', { name: /^中/ }));
+    const back = await undo('画质总档');
+    expect(await saved()).toMatchObject({ 'rnd.quality': 'medium', 'rnd.bloom': true, 'rnd.scale': 0.85, 'rnd.shadow': '512' });
+    expect(screen.getByRole('switch', { name: '泛光' }).getAttribute('aria-checked')).toBe('true');
+    back();
+    await undo('画质总档');
+    expect(await saved()).toEqual(mine);
   });
 
   it('undoes one row of the tier alone when another row of the tier has changed since, so that change stays', async () => {
     view('render');
-    const bloom = await screen.findByRole('switch', { name: '泛光' });
-    const save = vi.spyOn(getBridge().settings, 'save');
-    fireEvent.click(bloom);
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^已保存/), { action: expect.objectContaining({ label: '撤销' }) }));
+    fireEvent.click(await screen.findByRole('switch', { name: '泛光' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
     const undoBloom = (toast.mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action.onClick;
-    toast.mockClear();
     fireEvent.click(screen.getByRole('switch', { name: '角色粒子特效' }));
-    await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.particles': false }));
-    await waitFor(() => expect(saved).toHaveBeenLastCalledWith('rnd.particles'));
+    await waitFor(() => expect(screen.getByTestId('ok').textContent).toBe('rnd.particles'));
     // One value changed: its row says so, no notice does.
-    expect(toast).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledTimes(1);
     undoBloom();
-    await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.bloom': true }));
+    await waitFor(async () => expect((await getBridge().settings.read()).saved).toMatchObject({ 'rnd.bloom': true, 'rnd.particles': false, 'rnd.quality': 'custom' }));
   });
 });
 
@@ -147,7 +160,7 @@ describe('a settings slider', () => {
   it('sends what still waits when the page is left', async () => {
     fakeClock();
     const send = vi.fn(async () => true);
-    render(<>{gameControl(row, 0, false, send)}</>);
+    render(<RowControl row={row} value={0} onChange={send} />);
     fireEvent.change(slider(), { target: { value: '20' } });
     cleanup();
     expect(send.mock.calls).toEqual([[0.2]]);
