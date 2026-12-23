@@ -30,7 +30,7 @@ In `<app data directory>/logs/`:
 
 The page log directory holds `ui.log`, the web panel's log. The backend state directory holds `agentd.sqlite` (conversations, memory, trace events); the local voice engine writes `gsv_cpp/logs/server.out` and `gsv_cpp/logs/sidecar.out` there, and Breeze `breeze_cpp/logs/server.out`. A log over 20 MiB is renamed `<name>.1` (replacing the previous one) and a new file starts.
 
-With **Settings › 关于 › 开发者模式** (developer mode) on, the 日志 tab of the 诊断 page shows these files.
+With **Settings › About › Developer Mode** on, the log tab of the Diagnostics page shows these files.
 
 ## The error record
 
@@ -65,14 +65,14 @@ Each row is one event of a turn: `kind` such as `input.received`, `tool.started`
 
 ## Copying diagnostics
 
-**Settings › 关于 › 复制诊断信息** (copy diagnostics) puts plain text on the clipboard: version and build, platform, the state of each child process (agentd, the Operator view, external services), the count and latest time of each code in `error.jsonl` and `agentd-error.jsonl`, and the file names of the crash dumps, if any. It holds no conversation text or memory. Attach it to an issue together with excerpts of the relevant logs. The 日志目录 row beside it opens `<app data directory>/logs`; that row shows only in developer mode, so turn on 开发者模式 in the same group first.
+**Settings › About › Copy Diagnostic Info** puts plain text on the clipboard: version and build, platform, the state of each child process (agentd, the Operator view, external services), the count and latest time of each code in `error.jsonl` and `agentd-error.jsonl`, and the file names of the crash dumps, if any. It holds no conversation text or memory. Attach it to an issue together with excerpts of the relevant logs. The 日志目录 row beside it opens `<app data directory>/logs`; that row shows only in developer mode, so turn on 开发者模式 in the same group first.
 
 ## Troubleshooting by component
 
 ### Character packages and the picture
 
 - No character, text only: a build from source has no Operator view; that is expected (see [Contributing](../CONTRIBUTING.md)). In a release, read the last `error: <code>: <detail>` line of `avatar.log`, then `host_exit` in `error.jsonl`.
-- Codes such as `pack_*`, `invalid_*` and `missing_*` mean the package itself is incomplete or malformed: import it again in the import pane of the 角色 page; if it still fails, use a complete package.
+- Codes such as `pack_*`, `invalid_*` and `missing_*` mean the package itself is incomplete or malformed: import it again in the import pane of the Operator page; if it still fails, use a complete package.
 - `gpu_unavailable`: update the graphics driver; on Windows the Operator view needs a driver with Vulkan.
 - When the live preview fails (`preview_*`), retry first; for `preview_adapter_mismatch`, assign the app one GPU in the system's graphics settings.
 - A failed character switch (`switch_failed`) has the `message` `<from> -> <to> <code>`; look that code up below.
@@ -80,17 +80,17 @@ Each row is one event of a turn: `kind` such as `input.received`, `tool.started`
 ### Conversation and models
 
 - A failed turn leaves a `<source> turn failed: …` line in `agentd-error.jsonl` with a code: the class of the model service's error (`quota_exhausted` balance or quota used up, `rate_limited`, `provider_overloaded`, `provider_error` internal error, `auth_expired`, `access_denied`, `context_too_long`, `model_unavailable`, `request_rejected`, `refusal`), or `timeout`, `network`, `cli_exit_<n>`, `unknown` and others. Services put the same class under different HTTP statuses (an empty balance is 402 at DeepSeek and 429 at OpenAI, Kimi and Zhipu), so the error text decides the class and the status only when the text is not recognized.
-- Open **Settings › AI Engine** and press 重新检测 (re-check) to see which step it stops at; an expired login or a missing model is fixed there. With the Pi AI Engine, its 模型 section has 测试连接 (test connection).
-- `network`: check the network and **Settings › General › Network**. `rate_limited`, `provider_overloaded`, `provider_error`: wait and try again; `quota_exhausted`: top up or check the model account's quota with the service; the app's own daily caps are in **Settings › AI Engine › 用量上限**.
-- The backend does not answer (the interface says 后台服务没有恢复): read the last lines of `agentd.log` and `agentd_exit` in `error.jsonl`. The 诊断 (Diagnostics) page has 重启后台服务 (restart backend) under 重启.
+- Open **Settings › AI Engine** and press Check Again to see which step it stops at; an expired login or a missing model is fixed there. With the Pi AI Engine, its Model section has Test Connection.
+- `network`: check the network and **Settings › General › Network**. `rate_limited`, `provider_overloaded`, `provider_error`: wait and try again; `quota_exhausted`: top up or check the model account's quota with the service; the app's own daily caps are in **Settings › AI Engine › Usage Limit**.
+- The backend does not answer (the interface says “Background service didn’t come back”): read the last lines of `agentd.log` and `agentd_exit` in `error.jsonl`. The Diagnostics page has Restart Background Service.
 - To see what the character was given and which tools it called in a turn, read `trace_events` as above.
 
 ### Voice
 
-- `speech_failed`: a line got no audio. Read the voice state in **Features › Voice**; with an external voice service, press 测试连接 there to see whether it answers.
+- `speech_failed`: a line got no audio. Read the voice state in **Features › Voice**; with an external voice service, press Test Connection there to see whether it answers.
 - `tts_token_missing`: the voice service has an address but no token; enter it in the same place.
 - The local voice engines write to `breeze_cpp/logs/server.out` (Breeze; emptied at the next start once over 1 MiB) and `gsv_cpp/logs/` (the built-in GPT-SoVITS) in the backend state directory; the local command of an external voice service goes to `services.log`. Deploying one is in [Deploying the voice service](guides/tts-deploy.en.md).
-- With Breeze, the voice state's reason codes (`connections.tts.reason` in `/diag/state`, shown in the UI as "不支持: …" or "启动失败: …") and what to do:
+- With Breeze, the voice state's reason codes (`connections.tts.reason` in `/diag/state`, shown in the UI as "Not supported: …" or "Failed to start: …") and what to do:
   - `not_configured:breeze_cpp` (Breeze voice engine isn't set up properly): the app has no `voice.breeze` component.
   - `breeze_model_absent` (No Breeze voice model yet): download or import one in Features › Voice. A model is never downloaded by itself.
   - Model download failed: the reason is shown in **Features › Voice** and is not a voice reason code. `download` means the file did not arrive whole, and pressing download again resumes from what is on disk; `disk_space` means too little free disk space; `error:<exception type>` is any other error, the exception's type name after the colon.
@@ -101,7 +101,7 @@ Each row is one event of a turn: `kind` such as `input.received`, `tool.started`
 
 ### System permissions
 
-- `permission_denied`: the system has not granted a permission; the `message` names it. **Settings › Privacy & Data › 系统权限** shows each one; grant it in the system settings as the row says.
+- `permission_denied`: the system has not granted a permission; the `message` names it. **Settings › Privacy & Data › System Permissions** shows each one; grant it in the system settings as the row says.
 - `helper_exit`, `helper_protocol_mismatch`: read `helper.log`; the latter means the helper and the app are different versions, so reinstall the app.
 - When screen awareness reads no window, look for `blacklist_unreadable` in `agentd-error.jsonl`: while the exclusion list cannot be read every window is hidden. Save the list again under **Features › Screen Awareness** (Excluded Apps and Sites).
 

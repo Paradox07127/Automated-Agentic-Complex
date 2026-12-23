@@ -35,10 +35,10 @@ export function playChainArg(value: unknown): { start: string; speed: number } {
 /** The `play_chain` rejections with a text of their own. */
 const PLAYED_REJECTED = ['missing', 'unknown_action', 'not_playable', 'busy'] as const;
 
-/** `action_played` `rejected` takes its reason as the code. */
+/** `failed` is the code whose words the pages show as they are; `unknown_action` has its own there. */
 export const chainRejected = (reason: string) => {
   const own = PLAYED_REJECTED.find((r) => r === reason);
-  return new BridgeFailure(reason, i18n.t(own ? `appCommon:motionChain.rejected.${own}` : 'appCommon:motionChain.switching'));
+  return new BridgeFailure(own === 'unknown_action' ? own : 'failed', i18n.t(own ? `appCommon:motionChain.rejected.${own}` : 'appCommon:motionChain.switching'));
 };
 
 /** `play_chain`'s `ack` error: `timeout` and other refusals are `failed`, `unsupported` is `not_implemented`. */
