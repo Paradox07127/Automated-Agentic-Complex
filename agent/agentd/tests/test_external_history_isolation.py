@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from support import deny_blacklist, enable_plugins, request, serve_in_thread
+from support import deny_blacklist, enable_plugins, link_dir, linked_file, request, serve_in_thread
 from daemon.agentd_server import AgentdServer
 from infra import plugins
 from observation.attention import AGENT_KINDS, AttentionStore
@@ -187,10 +187,10 @@ class SessionLogIsolationTest(unittest.TestCase):
                    self.claude_dir / "dir-link" / "x.jsonl": self.outside / "claude-dir" / "x.jsonl",
                    self.codex_dir / "rollout-link.jsonl": self.outside / "rollout-linked.jsonl",
                    self.codex_dir / "dir-link" / "rollout-x.jsonl": self.outside / "codex-dir" / "rollout-x.jsonl"}
-        os.symlink(self.outside / "linked.jsonl", self.claude_dir / "link.jsonl")
-        os.symlink(self.outside / "claude-dir", self.claude_dir / "dir-link")
-        os.symlink(self.outside / "rollout-linked.jsonl", self.codex_dir / "rollout-link.jsonl")
-        os.symlink(self.outside / "codex-dir", self.codex_dir / "dir-link")
+        linked_file(self.claude_dir / "link.jsonl", self.outside / "linked.jsonl")
+        link_dir(self.claude_dir / "dir-link", self.outside / "claude-dir")
+        linked_file(self.codex_dir / "rollout-link.jsonl", self.outside / "rollout-linked.jsonl")
+        link_dir(self.codex_dir / "dir-link", self.outside / "codex-dir")
         for path in [*beside, *targets.values()]:
             self.append(path, b"")
         stop = self.watch()

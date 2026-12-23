@@ -89,7 +89,7 @@ def inventory_tree(directory):
     for path in sorted(root.rglob('*')):
         relative = path.relative_to(root).as_posix()
         if relative == 'manifest.json' or '__pycache__' in path.parts or path.suffix == '.pyc': continue
-        if path.is_symlink():
+        if path.is_symlink() or path.is_junction():
             if not path.resolve().is_relative_to(root): raise ValueError('runtime_external_symlink: ' + relative)
             files[relative] = {'symlink': os.readlink(path)}
         elif path.is_file():

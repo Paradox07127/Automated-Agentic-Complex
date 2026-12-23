@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions import tail  # noqa: E402
 from sessions.tail import Tailer  # noqa: E402
+from support import link_dir, linked_file  # noqa: E402
 
 WINDOW = 60.0
 
@@ -88,8 +89,8 @@ class TailerTest(unittest.TestCase):
         outside.mkdir()
         target = outside / "secret.jsonl"
         self.write(target, b"{}\n")
-        (self.root / "linked").symlink_to(outside, target_is_directory=True)
-        (self.root / "project" / "link.jsonl").symlink_to(target)
+        link_dir(self.root / "linked", outside)
+        linked_file(self.root / "project" / "link.jsonl", target)
         self.tailer.poll_once()
         self.write(target, b'{"secret":1}\n')
         self.discover()
