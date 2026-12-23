@@ -1,11 +1,12 @@
 // 任务页（游戏任务面板）：页签 进行中 / 定时 / 已完成，左列表右详情，底栏放对选中项的操作；地址里是 tab=、sel=、create=。
 // 新任务在对话里交代；派发任务与定时任务开着时，底栏的新建、⌘N、create= 也打开新建任务和定时任务的编辑器。只开智能体会话时没有定时和新建。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { GameClip } from '../../design/gameClips.generated';
 import { useTranslation } from 'react-i18next';
 import { useBlocker, useNavigate, useRouterState } from '@tanstack/react-router';
 import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
-import { resumeOf, StopConfirm } from '../../features/task';
+import { canContinue, StopConfirm } from '../../features/task';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { EdgeDeco } from '../../shell/EdgeDeco';
@@ -22,8 +23,8 @@ import { route as chatRoute } from '../chat/route';
 import { useCharacters } from '../chat/useChatData';
 import { failMessage } from './actions';
 import { BottomBar, canNote, NewButton } from './Bottom';
-import { dispatchFailText, pickFolder, submitDraft } from './create';
-import { draftFromSchedule, newDraft, problemOf, schedulePayload, type EditDraft } from './draft';
+import { dispatchFailText, pickFolder, problemOf, submitDraft } from './create';
+import { draftFromSchedule, newDraft, schedulePayload, type EditDraft } from './draft';
 import { Editor } from './Editor';
 import { TypeIcon, Warn } from './Glyphs';
 import { ItemDetail } from './ItemDetail';
@@ -34,7 +35,7 @@ import { doneGroups, endedTasks, matches, schedGroups, type RowGroup } from './r
 import { ScheduleDetail } from './ScheduleDetail';
 import { useContextOptions, useSchedules, useScheduleWrites } from './schedules';
 import { TaskDetail } from './TaskDetail';
-import { useInfoIn, useListIn } from './motion';
+import { INFO_IN, LIST_IN, useClipIn } from './motion';
 import { useTaskDesk } from './useTaskDesk';
 import blank from './Empty.module.css';
 import styles from './Page.module.css';
@@ -42,19 +43,10 @@ import styles from './Page.module.css';
 /** 已完成 shows this many more per 再往前. */
 const PAGE = 20;
 
-function ListCol({ label, children }: { label: string; children: ReactNode }) {
-  const ref = useListIn<HTMLElement>();
+function Col({ clip, className, g, label, children }: { clip: GameClip; className: string | undefined; g: string; label: string; children: ReactNode }) {
+  const ref = useClipIn<HTMLElement>(clip);
   return (
-    <section ref={ref} className={styles.list} data-g="list" aria-label={label}>
-      {children}
-    </section>
-  );
-}
-
-function DetailCol({ label, children }: { label: string; children: ReactNode }) {
-  const ref = useInfoIn<HTMLElement>();
-  return (
-    <section ref={ref} className={styles.detail} data-g="body" aria-label={label}>
+    <section ref={ref} className={className} data-g={g} aria-label={label}>
       {children}
     </section>
   );
@@ -91,15 +83,19 @@ export function TasksPage() {
   const [limit, setLimit] = useState(PAGE);
   const [busy, setBusy] = useState(false);
   const [del, setDel] = useState<string | null>(null);
+  const [stopId, setStopId] = useState<Task['id'] | null>(null);
   const [stopping, setStopping] = useState<readonly Task['id'][]>([]);
 
   const chars = useCharacters();
   const who = (chars.data?.shown && chars.data.names[chars.data.shown]) || t('common:nav.operator');
   // The task in the detail, known only after the desk's rows are read; the feed asks for it per event.
   const shown = useRef<string | null>(null);
-  const desk = useTaskDesk(state, demo, () => shown.current, (id) => {
+  const closeNotes = () => {
     setNote(false);
     setReject(false);
+  };
+  const desk = useTaskDesk(state, demo, () => shown.current, (id) => {
+    closeNotes();
     put({ sel: id ?? undefined });
   });
   const sched = useSchedules(state, agentOn);
@@ -114,29 +110,29 @@ export function TasksPage() {
   const ended = useMemo(() => (view ? endedTasks(view) : []), [view]);
   const hits = useMemo(() => ended.filter((t) => matches(t, q.trim())), [ended, q]);
   const scheds = agentOn ? (sched.data ?? []) : [];
-  const runList = desk.runs;
+  const selEnded = ended.some((t) => t.id === params.sel);
   // A task picked in 进行中 that has ended since (stopped, done, failed) goes on in 已完成.
-  const endedSel = params.tab === 'run' && !!params.sel && ended.some((t) => t.id === params.sel) && !runList.some((g) => g.rows.some((r) => r.id === params.sel || r.keys?.includes(params.sel!)));
+  const endedSel = params.tab === 'run' && selEnded && !desk.runs.some((g) => g.rows.some((r) => r.id === params.sel || r.keys?.includes(params.sel!)));
   // A bare `sel` picks the tab it belongs to.
-  const tab: TasksTab = (params.tab === 'sched' && !agentOn ? undefined : endedSel ? 'done' : params.tab) ?? (params.sel && scheds.some((s) => s.schedule_id === params.sel) ? 'sched' : params.sel && ended.some((t) => t.id === params.sel) ? 'done' : 'run');
+  const tab: TasksTab = (params.tab === 'sched' && !agentOn ? undefined : endedSel ? 'done' : params.tab) ?? (scheds.some((s) => s.schedule_id === params.sel) ? 'sched' : selEnded ? 'done' : 'run');
   const groups: RowGroup[] = useMemo(() => {
     if (tab === 'sched') return schedGroups(scheds, now);
     if (!view) return [];
-    if (tab === 'run') return runList;
+    if (tab === 'run') return desk.runs;
     return doneGroups(hits.slice(0, limit), view, now);
-  }, [tab, scheds, view, runList, hits, limit, now]);
+  }, [tab, scheds, view, desk.runs, hits, limit, now]);
   const ids = groups.flatMap((g) => g.rows.map((r) => r.id));
   const reminders = tab === 'sched' ? pendingReminders(rem.data ?? [], now) : [];
   // A `sel` naming an open item or an external session picks the row that holds it.
   const keyed = params.sel && !ids.includes(params.sel) ? groups.flatMap((g) => g.rows).find((r) => r.keys?.includes(params.sel!))?.id : undefined;
   // An explicit `sel` that is not in the tab selects nothing; the detail says so. 已完成 knows it past the search and the page shown.
-  const sel = params.sel ? (keyed ?? (ids.includes(params.sel) || (tab === 'done' && ended.some((t) => t.id === params.sel)) ? params.sel : null)) : (ids[0] ?? null);
+  const sel = params.sel ? (keyed ?? (ids.includes(params.sel) || (tab === 'done' && selEnded) ? params.sel : null)) : (ids[0] ?? null);
   const task = tab !== 'sched' && sel ? (view?.tasks.find((t) => t.id === sel) ?? null) : null;
   shown.current = task?.id ?? null;
   const item = tab === 'run' && sel && !task ? (view?.pending.find((p): p is Approval | Question => p.id === sel && p.kind !== 'review') ?? null) : null;
   const openTurn = dev ? (turn: string) => go({ page: 'diag', tab: 'turns', turn }) : undefined;
   const schedule = tab === 'sched' && sel ? (scheds.find((s) => s.schedule_id === sel) ?? null) : null;
-  const waiting = runList.some((g) => g.key === 'wait');
+  const waiting = desk.runs.some((g) => g.key === 'wait');
   // 立即运行 waits only on what blocks it now: a scope no longer in force or not read, not the last run's error.
   const scopeGone = !!schedule?.scope_id && !!opts.data?.scopes && !opts.data.scopes.some((x) => x.id === schedule.scope_id);
   const scopeUnread = !!schedule?.scope_id && opts.data?.scopes === null;
@@ -150,7 +146,7 @@ export function TasksPage() {
   useEffect(() => {
     if (!view) return;
     const was = running.current;
-    const ids = new Set(runList.flatMap((g) => g.rows.map((r) => r.id)));
+    const ids = new Set(desk.runs.flatMap((g) => g.rows.map((r) => r.id)));
     running.current = ids;
     const seen = known.current;
     known.current = new Set(view.tasks.map((x) => x.id));
@@ -160,7 +156,7 @@ export function TasksPage() {
       const title = view.tasks.find((x) => x.id === id)?.title || t('overview:events.untitled');
       push(t('page.failedNotice', { title }), { severity: 'danger', action: { label: t('common:actions.view'), onClick: () => latest.current.goTo({ tab: 'done', sel: id }) } });
     }
-  }, [view, runList, params.sel]);
+  }, [view, desk.runs, params.sel]);
 
   const readError = tab === 'sched' ? sched.error : desk.list.first.error;
   // agentd still has 派发任务与定时任务 off: nothing to list and nothing to create.
@@ -169,15 +165,19 @@ export function TasksPage() {
   // A bare `sel` picks its tab only once the schedules and the rest of the list are read.
   const settling = !!params.sel && !params.tab && ((agentOn && sched.isPending) || !!desk.list.rest?.isPending);
   const loading = state === 'loading' || (!listError && (settling || (tab === 'sched' ? sched.isPending || rem.isPending : !desk.listReady)));
-  const errText = listError instanceof TasksLoadError ? listError.reason : listError ? (failMessage(listError) ?? listError.message) : null;
-  // A failed approvals or questions read lists none of them; 进行中 says so. A part whose plug-in is off has nothing to list.
-  const pendFail = tab === 'run' && !listError ? (desk.pend.error ?? desk.pend.data?.failed ?? null) : null;
-  const pendText = pendFail && !isPluginOff(pendFail) ? (pendFail instanceof TasksLoadError ? pendFail.reason : pendFail.message) : null;
-  // A later page that failed leaves its rows out of 进行中 and 已完成.
-  const restFail = tab !== 'sched' && !listError ? (desk.list.rest?.error ?? null) : null;
-  const restText = restFail ? (restFail instanceof TasksLoadError ? restFail.reason : restFail.message) : null;
-  const remText = tab === 'sched' && rem.error && !isPluginOff(rem.error) ? rem.error.message : null;
-  const empty = !loading && !listError && !pendText && !restText && !remText && ids.length === 0 && reminders.length === 0 && (tab !== 'done' || !q.trim());
+  // A failed approvals or questions read lists none of them, and a later page that failed leaves its rows out: the list says so.
+  const pendError = tab === 'run' && !listError ? (desk.pend.error ?? desk.pend.data?.failed) : null;
+  const restError = tab !== 'sched' && !listError ? desk.list.rest?.error : null;
+  const remError = tab === 'sched' ? rem.error : null;
+  const reload = () => void desk.reload();
+  // A part whose plug-in is off has nothing to list.
+  const failures = [
+    { error: listError, title: t(tab === 'sched' ? 'page.readFailed.sched' : 'page.readFailed.list'), retry: tab === 'sched' ? () => void sched.refetch() : reload },
+    { error: pendError, title: t('page.pendFailed'), retry: reload },
+    { error: restError, title: t('page.restFailed'), retry: reload },
+    { error: remError, title: t('reminders.readFailed'), retry: () => void rem.refetch() },
+  ].flatMap((f) => (f.error && !isPluginOff(f.error) ? [{ ...f, text: f.error instanceof TasksLoadError ? f.error.reason : ((f.error === listError && failMessage(f.error)) || f.error.message) }] : []));
+  const empty = !loading && failures.length === 0 && ids.length === 0 && reminders.length === 0 && (tab !== 'done' || !q.trim());
 
   const canPick = getBridge().capabilities.nativeFilePicker;
   const problem = draft ? problemOf(draft, canPick) : null;
@@ -185,8 +185,7 @@ export function TasksPage() {
   const open = (d: EditDraft) => {
     setDraft(d);
     setBase(JSON.stringify(d));
-    setNote(false);
-    setReject(false);
+    closeNotes();
   };
   const close = () => {
     setDraft(null);
@@ -212,8 +211,7 @@ export function TasksPage() {
   const goTo = (next: Parameters<typeof put>[0], then?: () => void) =>
     guard(() => {
       setDraft(null);
-      setNote(false);
-      setReject(false);
+      closeNotes();
       put(next);
       then?.();
     });
@@ -221,8 +219,8 @@ export function TasksPage() {
     if (agentOn) guard(() => open(newDraft(kind, title)));
   };
   const chooseFolder = async () => {
-    const h = await pickFolder(push);
-    if (h && draft) setDraft({ ...draft, cwd: h });
+    const cwd = await pickFolder(push);
+    if (cwd) setDraft((d) => d && { ...d, cwd });
   };
   const submit = async () => {
     if (!draft || problem || busy) return;
@@ -240,8 +238,7 @@ export function TasksPage() {
           put({ tab: 'run', sel: r.select });
         }
       } else {
-        const body = schedulePayload(draft);
-        const id = body ? await writes.save(draft.scheduleId, body) : null;
+        const id = await writes.save(draft.scheduleId, schedulePayload(draft));
         if (id && untouched()) {
           close();
           put({ tab: 'sched', sel: id });
@@ -324,7 +321,7 @@ export function TasksPage() {
   // Stable, so a clock tick does not redraw every row.
   const pick = useCallback((id: string) => latest.current.goTo({ tab: latest.current.tab, sel: id }), []);
   const setTab = (t: string) => goTo({ tab: t as TasksTab, sel: undefined });
-  const stopTasks = view && desk.stopIds ? view.tasks.filter((t) => desk.stopIds?.includes(t.id)) : [];
+  const stopTask = view?.tasks.find((t) => t.id === stopId);
   const delSched = del ? scheds.find((s) => s.schedule_id === del) : undefined;
   const newKind: CreateKind = tab === 'sched' ? 'sched' : 'role';
   const newLabel = tab === 'sched' ? t('page.newSchedule') : t('common:actions.assignTask');
@@ -353,54 +350,18 @@ export function TasksPage() {
     <div className={styles.scroll} data-list="" data-g="listBody">
       {codeOff}
       {agentOff}
-      {errText && (
-        <div className={styles.tipsR} role="alert">
+      {failures.map((f) => (
+        <div key={f.title} className={styles.tipsR} role="alert">
           <Warn />
           <span>
-            <b>{tab === 'sched' ? t('page.readFailed.sched') : t('page.readFailed.list')}</b>
-            <small>{errText}</small>
+            <b>{f.title}</b>
+            <small>{f.text}</small>
           </span>
-          <Btn size="sm" variant="ghost" onClick={() => void (tab === 'sched' ? sched.refetch() : desk.reload())}>
+          <Btn size="sm" variant="ghost" onClick={f.retry}>
             {t('common:actions.retry')}
           </Btn>
         </div>
-      )}
-      {pendText && (
-        <div className={styles.tipsR} role="alert">
-          <Warn />
-          <span>
-            <b>{t('page.pendFailed')}</b>
-            <small>{pendText}</small>
-          </span>
-          <Btn size="sm" variant="ghost" onClick={() => void desk.reload()}>
-            {t('common:actions.retry')}
-          </Btn>
-        </div>
-      )}
-      {restText && (
-        <div className={styles.tipsR} role="alert">
-          <Warn />
-          <span>
-            <b>{t('page.restFailed')}</b>
-            <small>{restText}</small>
-          </span>
-          <Btn size="sm" variant="ghost" onClick={() => void desk.reload()}>
-            {t('common:actions.retry')}
-          </Btn>
-        </div>
-      )}
-      {remText && (
-        <div className={styles.tipsR} role="alert">
-          <Warn />
-          <span>
-            <b>{t('reminders.readFailed')}</b>
-            <small>{remText}</small>
-          </span>
-          <Btn size="sm" variant="ghost" onClick={() => void rem.refetch()}>
-            {t('common:actions.retry')}
-          </Btn>
-        </div>
-      )}
+      ))}
       {groups.map((g, gi) => (
         <Group key={g.key} group={g} start={groups.slice(0, gi).reduce((n, x) => n + x.rows.length, 0)} selected={draft ? null : sel} onSelect={pick} />
       ))}
@@ -450,7 +411,7 @@ export function TasksPage() {
     />
   ) : (
     <div className={blank.empty} style={{ gridRow: '1 / -1' }}>
-      {!loading && <Empty size="compact" title={errText ? '—' : params.sel && !sel ? t('page.pick.notFound') : tab === 'sched' ? t('page.pick.sched') : t('page.pick.task')} />}
+      {!loading && <Empty size="compact" title={listError ? '—' : params.sel && !sel ? t('page.pick.notFound') : tab === 'sched' ? t('page.pick.sched') : t('page.pick.task')} />}
     </div>
   );
 
@@ -463,7 +424,7 @@ export function TasksPage() {
       <PageHeaderSlot
         tabs={<Tabs label={t('page.tabs.label')} keys={false} value={tab} onChange={setTab} tabs={tabList.map((x) => (x.id === 'run' && waiting ? { ...x, mark: t('page.tabs.waiting') } : x))} />}
       />
-      {empty && !draft && !errText ? (
+      {empty && !draft ? (
         <div className={`${blank.empty} ${blank.whole}`}>
           <span className={blank.big}>
             <TypeIcon kind={tab === 'sched' ? 'sched' : 'role'} />
@@ -482,7 +443,7 @@ export function TasksPage() {
         </div>
       ) : (
         <>
-          <ListCol label={t('page.list')}>
+          <Col clip={LIST_IN} className={styles.list} g="list" label={t('page.list')}>
             {/* Grouped lists count per group; 历史记录 keeps its own line, so the search box stays put while hits come and go. */}
             {tab === 'done' && (
               <ListHead
@@ -496,11 +457,11 @@ export function TasksPage() {
               />
             )}
             {listBody}
-          </ListCol>
+          </Col>
           <div className={styles.vdiv} aria-hidden="true" />
-          <DetailCol key={draft ? 'edit' : `${tab}:${sel ?? ''}`} label={t('common:actions.details')}>
+          <Col key={draft ? 'edit' : `${tab}:${sel ?? ''}`} clip={INFO_IN} className={styles.detail} g="body" label={t('common:actions.details')}>
             {detailBody}
-          </DetailCol>
+          </Col>
         </>
       )}
       {/* The foot bar under the list and the detail; nothing when it would be empty. */}
@@ -517,6 +478,7 @@ export function TasksPage() {
         desk={desk}
         dev={dev}
         schedule={schedule}
+        onStop={() => setStopId(task?.id ?? null)}
         onNote={() => setNote(true)}
         reject={reject}
         stopping={!!task && stopping.includes(task.id)}
@@ -530,15 +492,15 @@ export function TasksPage() {
         onDelete={() => schedule && setDel(schedule.schedule_id)}
       />
       <StopConfirm
-        open={stopTasks.length > 0}
-        target={stopTasks.length === 1 ? (stopTasks[0]?.title ?? '') : stopTasks.length}
-        resume={resumeOf(stopTasks)}
-        onCancel={() => desk.setStopIds(null)}
+        open={!!stopTask}
+        target={stopTask?.title ?? ''}
+        resume={!!stopTask && canContinue(stopTask)}
+        onCancel={() => setStopId(null)}
         onConfirm={() => {
-          const stop = stopTasks.filter((t) => t.source !== 'ext').map((t) => t.id);
-          desk.setStopIds(null);
-          setStopping((s) => [...s, ...stop]);
-          void desk.actions?.stopNow(stop).finally(() => setStopping((s) => s.filter((id) => !stop.includes(id))));
+          if (!stopTask) return;
+          setStopId(null);
+          setStopping((s) => [...s, stopTask.id]);
+          void desk.actions?.stopNow(stopTask).finally(() => setStopping((s) => s.filter((id) => id !== stopTask.id)));
         }}
       />
       <Dialog

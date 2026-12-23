@@ -1,12 +1,10 @@
 // Work entities: tasks, runs, pending items, deliveries, sessions. All times are epoch milliseconds.
 import type {
   DeliveryState,
-  ItemStatus,
   PendingKind,
   RunPhase,
   RunState,
   SessionState,
-  StepPhase,
   StepStatus,
   TaskSource,
   TaskStatus,
@@ -105,31 +103,6 @@ export interface ActiveRun {
   /** Current tool name while state is running_tool. */
   tool?: string;
   plan: Plan | null;
-}
-
-/** `/agent/tasks/{id}/steps` event. */
-export interface StepEvent {
-  step_id: string;
-  run_id: string | null;
-  generation: number;
-  /** lifecycle, tool_call, tool_result, assistant_text, reasoning_summary, plan, other. */
-  kind: string;
-  status: string | null;
-  /** The wire `phase` mapped onto the lanes. */
-  phase: StepPhase;
-  name: string | null;
-  summary?: string;
-  at: number;
-}
-
-/** Tool call item from `/agent/runs/{id}/items` (waterfall ticks, tool distribution). */
-export interface ToolItem {
-  kind: 'tool_call';
-  name: string;
-  status: ItemStatus;
-  created_at: number;
-  updated_at: number | null;
-  summary?: string;
 }
 
 interface PendingBase {

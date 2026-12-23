@@ -61,10 +61,6 @@
     "reason": "「{{agent}}」と「{{code}}」はいずれも有効になっていません。「機能」でどちらかをONにすると、ここにタスクやセッションが表示されます。"
   },
   "actions": {
-    "nativeOff": {
-      "artifact": "この環境ではファイルを開けません",
-      "copy": "この環境ではパスをコピーできません"
-    },
     "reason": {
       "invalid_state": "タスクの現在の状態ではこの操作はできません",
       "task_not_active": "タスクは終了しており、実行中ではありません",
@@ -88,7 +84,6 @@
       "unknown_artifact": "この成果物ファイルが見つかりません",
       "no_previous_version": "この成果物には前の版がありません"
     },
-    "pickEach": "各質問に回答を1つ選んでください",
     "incomplete": "操作を完了できませんでした。原因は不明です。しばらくしてから再試行するか、診断情報をコピーして報告してください",
     "incompleteWith": "操作を完了できませんでした：{{message}}",
     "offline": "バックグラウンドサービスが停止しています。しばらくしてから再試行してください。復旧しない場合は Agentic Complex を終了して開き直してください",
@@ -99,7 +94,6 @@
     "copyCodeFailed": "診断情報をコピーできませんでした",
     "clientFailed": "アプリがこの操作を完了できませんでした",
     "stoppedOne": "「{{title}}」を停止しました │ {{time}}",
-    "stoppedMany_other": "選択した {{count}} 件のタスクを停止しました │ {{time}}",
     "accepted": "v{{version}} を受け入れました",
     "rejected": "v{{version}} を差し戻しました",
     "rejectedWithNote": "v{{version}} を差し戻しました。オペレーターが追加の要望に沿って続けます",
@@ -111,14 +105,10 @@
     "revealed": "{{where}}で表示しました：{{name}}",
     "copied": "パスをコピーしました：{{path}}",
     "latest": "最新の版に切り替えました",
-    "noSession": "このタスクのエージェントセッションが見つかりません",
     "sentToSession": "エージェントセッションに送りました",
     "sessionBusy": "セッションは現在のターンを実行中です。終わってから送ってください",
-    "retryingSteps": "ステップを再読み込み中…",
     "approved": "承認しました │ {{session}}",
-    "approvedMany_other": "{{count}} 件を承認しました │ {{session}}",
     "denied": "拒否しました │ {{session}}",
-    "deniedMany_other": "{{count}} 件を拒否しました │ {{session}}",
     "answered": "回答しました：{{answer}}",
     "resumed": "タスクの実行を再開しました",
     "questionCanceled": "この質問をキャンセルしました",
@@ -223,8 +213,7 @@
   },
   "draft": {
     "noTitle": "タイトルを入力してください",
-    "noBrief": "指示を入力してください",
-    "badTime": "時刻を HH:MM 形式（例：18:30）で入力し、曜日を1つ以上選んでください"
+    "noBrief": "指示を入力してください"
   },
   "steps": {
     "title": "ステップ",

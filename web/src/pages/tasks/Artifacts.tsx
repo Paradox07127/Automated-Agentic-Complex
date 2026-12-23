@@ -10,7 +10,6 @@ import { failedChecks } from '../../features/delivery';
 import i18next from '../../i18n';
 import { Btn, ContextMenu, Dialog, type MenuItem } from '../../ui';
 import { ItemSlot, KitGlyph } from '../../ui/game';
-import type { NativeOff } from './actions';
 import { versionWord } from './Papers';
 import styles from './Artifacts.module.css';
 
@@ -18,12 +17,11 @@ interface ArtifactsProps {
   /** The latest version. */
   delivery: Delivery;
   canReveal: boolean;
-  nativeOff: NativeOff;
-  onOpen: (path: string) => void;
-  onReveal: (path: string) => void;
-  onCopy: (path: string) => void;
+  onOpen: (a: Artifact) => void;
+  onReveal: (a: Artifact) => void;
+  onCopy: (a: Artifact) => void;
   /** Settles once agentd has answered; until then that file cannot be restored again. */
-  onRevert: (d: Delivery, a: Artifact) => void | Promise<unknown>;
+  onRevert: (a: Artifact) => Promise<unknown>;
 }
 
 const check = (a: Artifact) => {
@@ -36,20 +34,13 @@ const verdict = (d: Delivery) =>
     ? d.decided_at ? i18next.t('tasks:artifacts.verdict.acceptedAt', { time: formatClock(d.decided_at) }) : i18next.t('tasks:artifacts.verdict.accepted')
     : i18next.t(d.state === 'rejected' ? 'tasks:artifacts.verdict.rejected' : 'tasks:artifacts.verdict.pending');
 
-interface MenuAt {
-  x: number;
-  y: number;
-  a: Artifact;
-}
-
-export function Artifacts({ delivery: d, canReveal, nativeOff, onOpen, onReveal, onCopy, onRevert }: ArtifactsProps) {
+export function Artifacts({ delivery: d, canReveal, onOpen, onReveal, onCopy, onRevert }: ArtifactsProps) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const [hot, setHot] = useState<string | null>(null);
-  const [menu, setMenu] = useState<MenuAt | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; a: Artifact } | null>(null);
   const [revert, setRevert] = useState<Artifact | null>(null);
-  const [reverting, setReverting] = useState<Readonly<Record<string, true>>>({});
+  const [reverting, setReverting] = useState<readonly string[]>([]);
   const where = t('shell:platform.mac.fileManager');
-  const openOff = nativeOff.artifact;
   // The name beside the cells: the one pointed at, else the first not yet opened.
   const named = d.artifacts.find((a) => a.absolute_path === hot) ?? d.artifacts.find((a) => !a.opened) ?? d.artifacts[0];
   const at = (e: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>, a: Artifact) => {
@@ -60,18 +51,16 @@ export function Artifacts({ delivery: d, canReveal, nativeOff, onOpen, onReveal,
   };
   const items = (a: Artifact): MenuItem[] => [
     { kind: 'head', label: a.name },
-    { kind: 'item', label: t('common:actions.open'), disabled: !!openOff, reason: openOff, onSelect: () => onOpen(a.absolute_path) },
-    ...(canReveal ? [{ kind: 'item' as const, label: revealText(t('artifacts.reveal', { where })), onSelect: () => onReveal(a.absolute_path) }] : []),
-    { kind: 'item', label: t('artifacts.copyPath'), disabled: !!nativeOff.copy, reason: nativeOff.copy, onSelect: () => onCopy(a.absolute_path) },
-    ...(a.version > 1 && !d.redacted
-      ? [{ kind: 'item' as const, label: t('artifacts.revertTo', { version: a.version - 1 }), danger: true, ...(reverting[a.absolute_path] ? { disabled: true, reason: t('artifacts.reverting', { version: a.version - 1 }) } : {}), onSelect: () => setRevert(a) }]
+    { kind: 'item', label: t('common:actions.open'), onSelect: () => onOpen(a) },
+    ...(canReveal ? [{ kind: 'item' as const, label: revealText(t('artifacts.reveal', { where })), onSelect: () => onReveal(a) }] : []),
+    { kind: 'item', label: t('artifacts.copyPath'), onSelect: () => onCopy(a) },
+    ...(a.version > 1
+      ? [{ kind: 'item' as const, label: t('artifacts.revertTo', { version: a.version - 1 }), danger: true, ...(reverting.includes(a.absolute_path) ? { disabled: true, reason: t('artifacts.reverting', { version: a.version - 1 }) } : {}), onSelect: () => setRevert(a) }]
       : []),
   ];
   const sendRevert = (a: Artifact) => {
-    setReverting((r) => ({ ...r, [a.absolute_path]: true }));
-    void Promise.resolve(onRevert(d, a)).finally(() =>
-      setReverting((r) => Object.fromEntries(Object.entries(r).filter(([p]) => p !== a.absolute_path)) as Record<string, true>),
-    );
+    setReverting((r) => [...r, a.absolute_path]);
+    void onRevert(a).finally(() => setReverting((r) => r.filter((p) => p !== a.absolute_path)));
   };
   const checked = d.verification_source === 'auto' ? t('verify.auto') : t('verify.none');
   const seen = (a: Artifact) => t(a.opened ? 'artifacts.opened' : 'artifacts.unopened');
@@ -93,10 +82,9 @@ export function Artifacts({ delivery: d, canReveal, nativeOff, onOpen, onReveal,
                   type="button"
                   className={styles.item}
                   data-seen={a.opened ? '' : undefined}
-                  data-off={openOff ? '' : undefined}
                   aria-label={`${a.name} v${a.version}`}
-                  title={openOff ? `${a.path} │ ${openOff}` : tip(a)}
-                  onClick={() => !openOff && onOpen(a.absolute_path)}
+                  title={tip(a)}
+                  onClick={() => onOpen(a)}
                   onPointerEnter={() => setHot(a.absolute_path)}
                   onPointerLeave={() => setHot(null)}
                   onFocus={() => setHot(a.absolute_path)}
@@ -118,7 +106,7 @@ export function Artifacts({ delivery: d, canReveal, nativeOff, onOpen, onReveal,
             </div>
             <span className={styles.nm} title={named ? tip(named) : undefined}>
               <b>{named ? named.name : t('artifacts.noFiles')}</b>
-              {named && reverting[named.absolute_path] ? t('artifacts.reverting', { version: named.version - 1 }) : named ? t('artifacts.sub', { version: versionWord(named.version), seen: t(named.opened ? 'artifacts.seenYes' : 'artifacts.seenNo') }) : `${versionWord(d.version)} ${verdict(d)}`}
+              {named && reverting.includes(named.absolute_path) ? t('artifacts.reverting', { version: named.version - 1 }) : named ? t('artifacts.sub', { version: versionWord(named.version), seen: t(named.opened ? 'artifacts.seenYes' : 'artifacts.seenNo') }) : `${versionWord(d.version)} ${verdict(d)}`}
             </span>
           </>
         )}

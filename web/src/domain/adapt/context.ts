@@ -1,8 +1,8 @@
-// agentd step, conversation and memory rows → domain objects.
+// agentd conversation and memory rows → domain objects.
 // Pure functions: anything clock-dependent takes the clock as an argument.
 import i18next from '../../i18n';
 import type { AppTime, Conversation, Episode, Fact, FactUse, Message } from '../context';
-import type { FactKind, ItemStatus, StepPhase } from '../states';
+import type { FactKind } from '../states';
 import { localMidnight } from '../time';
 import { DAY, isoToMs, secToMs, secToMsOrNull } from '../units';
 import type {
@@ -11,61 +11,11 @@ import type {
   WireEpisode,
   WireFact,
   WireObservationDetail,
-  WireRunItem,
-  WireStep,
   WireSummaryRun,
   WireTurn,
 } from '../wire';
-import type { StepEvent, ToolItem } from '../work';
 
-// ---- steps and conversation ----
-
-const STEP_PHASE: Readonly<Record<string, StepPhase>> = {
-  queued: 'prepare',
-  task_started: 'prepare',
-  started: 'prepare',
-  verifying: 'verify',
-  returned: 'verify',
-  waiting_user: 'awaiting',
-  awaiting_approval: 'awaiting',
-  interrupted: 'suspended',
-  suspended: 'suspended',
-  completed: 'end',
-  succeeded: 'end',
-  failed: 'end',
-  cancelled: 'end',
-  needs_review: 'end',
-  accepted: 'end',
-  rejected: 'end',
-};
-
-export function fromStep(w: WireStep): StepEvent {
-  return {
-    step_id: w.step_id,
-    run_id: w.run_id,
-    generation: w.generation,
-    kind: w.kind,
-    status: w.status,
-    phase: (w.phase ? STEP_PHASE[w.phase] : undefined) ?? 'execute',
-    name: w.name,
-    summary: w.summary,
-    at: secToMs(w.at),
-  };
-}
-
-/** Tool call item; other kinds give null. Only a terminal status ends the call: RunStore sets updated_at on insert. */
-export function fromToolItem(w: WireRunItem): ToolItem | null {
-  if (w.kind !== 'tool_call') return null;
-  const status: ItemStatus = w.status === 'completed' || w.status === 'failed' ? w.status : 'in_progress';
-  return {
-    kind: 'tool_call',
-    name: w.name ?? i18next.t('domain:tool'),
-    status,
-    created_at: secToMs(w.created_at),
-    updated_at: status === 'in_progress' ? null : secToMs(w.updated_at),
-    ...(w.summary ? { summary: w.summary } : {}),
-  };
-}
+// ---- conversation ----
 
 const sameLocalDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
 

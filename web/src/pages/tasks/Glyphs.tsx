@@ -30,7 +30,7 @@ export function Pin() {
   );
 }
 
-export function Clock({ size = 12 }: { size?: number }) {
+export function Clock({ size }: { size: number }) {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true">
       <path fillRule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zM12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14z" />
@@ -39,9 +39,9 @@ export function Clock({ size = 12 }: { size?: number }) {
   );
 }
 
-export function Warn({ size = 22 }: { size?: number }) {
+export function Warn() {
   return (
-    <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width={22} height={22} fill="currentColor" aria-hidden="true">
       <path fillRule="evenodd" d="M12 2l11 19H1zM11 9v6h2V9zM11 16.5v2h2v-2z" />
     </svg>
   );

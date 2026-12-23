@@ -13,7 +13,7 @@ import i18next from '../i18n';
 import { ellipsize, fromRuntimePublic, quiet as quietBody, runCancel, splitCanonical, type Task, type WireRuntimePublic } from '../domain';
 import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN } from '../domain/runtimeError';
 import { useHotkeyLabels, useSavedSettingsRead } from './hotkeys';
-import { notStopped, resumeOf, StopConfirm } from '../features/task';
+import { canContinue, notStopped, StopConfirm } from '../features/task';
 import { errText } from '../features/error';
 import { Empty, Icon, Kbd, pickTracks, Spinner, useExitFade, useGameClip, useOverlayFocus } from '../ui';
 import { FeatureIcon, FootBar, isKitGlyph, KitGlyph, PalRow } from '../ui/game';
@@ -303,7 +303,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
       <StopConfirm
         open
         target={stopping.title}
-        resume={resumeOf([stopping])}
+        resume={canContinue(stopping)}
         onCancel={onClose}
         onConfirm={() => {
           onClose();

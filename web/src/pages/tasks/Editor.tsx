@@ -6,13 +6,13 @@ import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { Btn, Field, Fold, parseTime, TextArea, TimeField, timeText } from '../../ui';
 import { GameSeg, MicroLabel } from '../../ui/game';
-import { draftNext, type EditDraft } from './draft';
+import { triggerOf, type EditDraft } from './draft';
 import { Clock } from './Glyphs';
-import { dayText, spanText, toolLabel, type Choice } from './schedules';
+import { dayText, nextRun, spanText, toolLabel, type Choice } from './schedules';
 import detail from './Detail.module.css';
 import styles from './Editor.module.css';
 
-export interface EditorProps {
+interface EditorProps {
   draft: EditDraft;
   onChange: (d: EditDraft) => void;
   /** The role's name in 交给谁. */
@@ -44,7 +44,6 @@ function Row({ label, note, top, children }: { label: string; note?: string; top
 
 function Pick({ label, value, options, onChange, missing, onRetry }: { label: string; value: string | null; options: Choice[] | null | undefined; onChange: (v: string | null) => void; missing: string; onRetry: () => void }) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
-  const gone = value != null && options != null && !options.some((o) => o.id === value);
   if (options === null)
     return (
       <>
@@ -59,8 +58,8 @@ function Pick({ label, value, options, onChange, missing, onRetry }: { label: st
       <select aria-label={label} value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
         {options == null && value != null && <option value={value}>{t('editor.loading')}</option>}
         <option value="">{missing}</option>
-        {gone && <option value={value}>{t('editor.gone')}</option>}
-        {(options ?? []).map((o) => (
+        {value != null && options && !options.some((o) => o.id === value) && <option value={value}>{t('editor.gone')}</option>}
+        {options?.map((o) => (
           <option key={o.id} value={o.id}>
             {o.label}
           </option>
@@ -77,11 +76,11 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, onRetry
   const repeat = d.when === 'repeat';
   const role = d.type === 'role';
   const title = d.scheduleId ? t('editor.title.edit') : repeat ? t('editor.title.new') : t('common:actions.assignTask');
-  const next = repeat && d.trig !== 'session_done' ? draftNext(d, now) : null;
+  const next = repeat ? nextRun(triggerOf(d), now) : null;
   const toggleDay = (w: number) => {
     if (d.trig === 'weekly') return set({ weekday: w });
     const has = d.weekdays.includes(w);
-    if (has && d.weekdays.length <= 1) return;
+    if (has && d.weekdays.length === 1) return;
     set({ weekdays: has ? d.weekdays.filter((x) => x !== w) : [...d.weekdays, w].sort((a, b) => a - b) });
   };
   const tool = toolLabel(d.target);
@@ -209,13 +208,7 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, onRetry
         {repeat && (
           <div className={styles.preview}>
             <Clock size={18} />
-            {d.trig === 'session_done' ? (
-              <b>{project ? t('editor.next.sessionIn', { tool, project }) : t('editor.next.session', { tool })}</b>
-            ) : next != null ? (
-              <b>{t('editor.next.at', { when: dayText(next, now), left: spanText(next - now) })}</b>
-            ) : (
-              <span className={styles.err}>{t('draft.badTime')}</span>
-            )}
+            <b>{next != null ? t('editor.next.at', { when: dayText(next, now), left: spanText(next - now) }) : project ? t('editor.next.sessionIn', { tool, project }) : t('editor.next.session', { tool })}</b>
           </div>
         )}
         {problem && (

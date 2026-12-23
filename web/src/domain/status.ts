@@ -9,7 +9,7 @@ export function isReviewableDelivery(d: Delivery, task?: Pick<Task, 'status'>): 
 }
 
 /** What `effectiveState` needs besides the task row. Every page passes the same three sources. */
-export interface EffectiveContext {
+interface EffectiveContext {
   /** Live run per task id (presence / overview running rows). */
   activeRuns?: Readonly<Record<string, { state: RunState } | undefined>>;
   /** `/sessions` rows. */
@@ -41,21 +41,6 @@ function stateOf(task: Pick<Task, 'status'>, open: boolean, session: { state: Se
 export function effectiveState(task: Pick<Task, 'id' | 'status'>, ctx: EffectiveContext = {}): EffectiveState {
   const open = !!ctx.pending?.some((p) => p.task_id === task.id && !p.resolved);
   return stateOf(task, open, ctx.sessions?.find((s) => s.task_id === task.id), ctx.activeRuns?.[task.id]?.state);
-}
-
-/** The single "等你" count: waiting tasks and unresolved items. Sidebar, overview, tasks and desktop all use it. */
-export function countWaiting(
-  tasks: ReadonlyArray<Pick<Task, 'id' | 'status'>>,
-  ctx: EffectiveContext = {},
-): { tasks: number; items: number } {
-  const unresolved = (ctx.pending ?? []).filter((p) => !p.resolved);
-  const open = new Set(unresolved.map((p) => p.task_id));
-  // Reversed so a task's first session wins, as a find would.
-  const sessions = new Map([...(ctx.sessions ?? [])].reverse().map((x) => [x.task_id, x]));
-  return {
-    tasks: tasks.filter((t) => stateOf(t, open.has(t.id), sessions.get(t.id), ctx.activeRuns?.[t.id]?.state) === 'waiting').length,
-    items: unresolved.length,
-  };
 }
 
 /** jobs.py cancel settles a job only from these. */

@@ -7,11 +7,13 @@ import { keyText } from '../../bridge/platformText';
 import { stoppable, type Task } from '../../domain';
 import type { Schedule } from '../../domain/schedules';
 import { canContinue } from '../../features/task';
+import { navigate } from '../../shell/nav';
 import { Btn, IconBtn, InfoTip } from '../../ui';
 import { KeyHint } from '../../ui/game';
 import type { EditDraft } from './draft';
-import type { TasksView } from './model';
+import { isEnded, type TasksView } from './model';
 import { versionWord, waitsOf } from './Papers';
+import { isProposal } from './schedules';
 import type { TaskDesk } from './useTaskDesk';
 import styles from './Bar.module.css';
 
@@ -19,7 +21,7 @@ import styles from './Bar.module.css';
 const RESUMABLE = ['interrupted', 'needs_review', 'failed', 'waiting_user', 'rejected'];
 
 /** Whether F (补充说明) opens the note for a task still going: agentd resumes a role job with a note only in RESUMABLE. */
-export const canNote = (task: Task, view: TasksView) => task.source === 'role' && !!task.job_id && RESUMABLE.includes(task.status) && !['done', 'failed', 'stopped'].includes(view.effective[task.id] ?? '');
+export const canNote = (task: Task, view: TasksView) => task.source === 'role' && !!task.job_id && RESUMABLE.includes(task.status) && !isEnded(view, task.id);
 
 /** The editor for a new task or schedule, as ⌘N opens it. */
 export function NewButton({ label, onClick }: { label: string; onClick: () => void }) {
@@ -30,7 +32,7 @@ export function NewButton({ label, onClick }: { label: string; onClick: () => vo
   );
 }
 
-export interface BottomBarProps {
+interface BottomBarProps {
   empty: boolean;
   newLabel: string;
   /** Absent while 派发任务与定时任务 is off. */
@@ -44,6 +46,7 @@ export interface BottomBarProps {
   desk: TaskDesk;
   dev: boolean;
   schedule: Schedule | null;
+  onStop: () => void;
   onNote: () => void;
   /** Absent when the page cannot create a task. */
   onAgain?: (() => void) | undefined;
@@ -66,7 +69,6 @@ export function BottomBar(p: BottomBarProps) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const { task, desk, schedule } = p;
   let tip = '';
-  let hint = false;
   let right: ReactNode = null;
   if (p.draft) {
     const repeat = p.draft.when === 'repeat';
@@ -82,39 +84,40 @@ export function BottomBar(p: BottomBarProps) {
       </>
     );
   } else if (task && desk.view && desk.actions) {
-    const act = desk.actions.onTask(task);
-    const w = waitsOf(desk.view, task);
-    const ended = ['done', 'failed', 'stopped'].includes(desk.view.effective[task.id] ?? '');
+    const { view, actions } = desk;
+    const w = waitsOf(view, task);
+    const { review, codeReview } = w;
     // An approval on its card holds the screen's yellow key; then accepting waits as a dark key. A question does not.
     const yellow = w.asks.length === 0 ? 'primary' : 'secondary';
-    const decision = w.review ? (
-      <>
+    const decision = review ? (
+      <Fragment key="decision">
         <Btn variant="secondary" size="lg" tail="close" aria-expanded={p.reject} onClick={p.onReject}>
           {p.reject ? t('papers.review.collapse') : t('papers.review.reject')}
         </Btn>
-        <Btn variant={yellow} size="lg" loading={desk.busy} onClick={() => act({ kind: 'accept', deliveryId: w.review!.id })}>
-          {t('papers.review.accept', { version: versionWord(w.review.version) })}
+        <Btn variant={yellow} size="lg" loading={desk.busy} onClick={() => void actions.accept(task, review)}>
+          {t('papers.review.accept', { version: versionWord(review.version) })}
         </Btn>
-      </>
-    ) : w.codeReview ? (
-      <>
-        <Btn variant="secondary" size="lg" tail="close" disabled={desk.busy} disabledReason={t('papers.review.submitting')} onClick={() => void desk.actions!.review(task, 'reject')}>
+      </Fragment>
+    ) : codeReview ? (
+      <Fragment key="decision">
+        <Btn variant="secondary" size="lg" tail="close" disabled={desk.busy} disabledReason={t('papers.review.submitting')} onClick={() => void actions.review(codeReview, 'reject')}>
           {t('common:actions.reject')}
         </Btn>
-        <Btn variant={yellow} size="lg" loading={desk.busy} onClick={() => void desk.actions!.review(task, 'accept')}>
+        <Btn variant={yellow} size="lg" loading={desk.busy} onClick={() => void actions.review(codeReview, 'accept')}>
           {t('papers.code.accept')}
         </Btn>
-      </>
+      </Fragment>
     ) : null;
     // A role task's topic is a link under its title; a coding task has none, so it keeps this key.
     const chat = task.conversation_id && task.source === 'code' ? <IconBtn key="chat" icon="send" label={t('bottom.openInChat')} onClick={() => p.onGoChat(task.conversation_id!)} /> : null;
+    // 对话轮次 selects a turn by its run id; without one, the turn list.
     const trace = p.dev ? (
-      <Btn key="trace" variant="ghost" size="lg" icon="history" onClick={() => act({ kind: 'open_timeline' })}>
+      <Btn key="trace" variant="ghost" size="lg" icon="history" onClick={() => navigate({ page: 'diag', tab: 'turns', turn: view.activeRuns[task.id]?.run_id ?? task.run_id ?? undefined })}>
         {t('common:nav.chatTurns')}
       </Btn>
     ) : null;
     let keys: ReactNode[];
-    if (ended) {
+    if (isEnded(view, task.id)) {
       if (p.dev) tip = t('bottom.tip.ended');
       const more = (task.source === 'role' && !w.stopped && ['failed', 'rejected', 'interrupted'].includes(task.status)) || (w.stopped && canContinue(task));
       keys = [
@@ -132,30 +135,27 @@ export function BottomBar(p: BottomBarProps) {
         ),
       ];
     } else {
-      hint = canNote(task, desk.view);
-      const live = stoppable(task, desk.view) && !w.stopped;
       keys = [
         chat,
         trace,
-        live && (
+        stoppable(task, view) && !w.stopped && (
           <Fragment key="stop">
             <InfoTip label={t('bottom.stopTip')}>{t(canContinue(task) ? 'bottom.stopTipBodyResume' : 'bottom.stopTipBody')}</InfoTip>
-            <Btn variant="secondary" size="lg" tail="close" loading={p.stopping} onClick={() => act({ kind: 'stop' })}>
+            <Btn variant="secondary" size="lg" tail="close" loading={p.stopping} onClick={p.onStop}>
               {t('bottom.stop')}
             </Btn>
           </Fragment>
         ),
-        decision && <Fragment key="decision">{decision}</Fragment>,
+        decision,
       ];
     }
     const shown = keys.filter(Boolean);
     right = shown.length ? <>{shown}</> : null;
   } else if (schedule) {
     // Her unhandled proposal carries its own 删除 and 编辑后再启用.
-    const proposal = schedule.created_from === 'agent_proposal' && schedule.accepted_at == null;
     right = (
       <>
-        {!proposal && (
+        {!isProposal(schedule) && (
           <>
             <IconBtn icon="del" label={t('bottom.deleteSchedule')} onClick={p.onDelete} />
             <Btn variant="ghost" size="lg" onClick={p.onEdit}>
@@ -169,6 +169,7 @@ export function BottomBar(p: BottomBarProps) {
       </>
     );
   }
+  const hint = !p.draft && !!task && !!desk.view && canNote(task, desk.view);
   const left = !p.draft && !p.empty ? p.onNew : undefined;
   if (!left && !hint && !right && !tip) return null;
   return (

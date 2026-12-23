@@ -62,10 +62,6 @@
     "reason": "Both “{{agent}}” and “{{code}}” are off. Turn on either one in Features to view and manage tasks or sessions here."
   },
   "actions": {
-    "nativeOff": {
-      "artifact": "Opening files isn’t supported here",
-      "copy": "Copying paths isn’t supported here"
-    },
     "reason": {
       "invalid_state": "The task can’t do this in its current state",
       "task_not_active": "The task has ended and isn’t running",
@@ -89,7 +85,6 @@
       "unknown_artifact": "Output file not found",
       "no_previous_version": "This output has no earlier version"
     },
-    "pickEach": "Choose an answer for each question",
     "incomplete": "Couldn’t finish the action, and the cause is unknown. Try again later, or copy the diagnostics to report it",
     "incompleteWith": "Couldn’t finish the action: {{message}}",
     "offline": "The background service isn’t running. Try again in a moment; if it doesn’t come back, quit and reopen Agentic Complex",
@@ -100,8 +95,6 @@
     "copyCodeFailed": "Couldn’t copy diagnostics",
     "clientFailed": "The app couldn’t finish this action",
     "stoppedOne": "Stopped “{{title}}” │ {{time}}",
-    "stoppedMany_one": "Stopped {{count}} selected task │ {{time}}",
-    "stoppedMany_other": "Stopped {{count}} selected tasks │ {{time}}",
     "accepted": "Accepted v{{version}}",
     "rejected": "Rejected v{{version}}",
     "rejectedWithNote": "Rejected v{{version}}; the Operator will continue with your notes",
@@ -113,16 +106,10 @@
     "revealed": "Shown {{where}}: {{name}}",
     "copied": "Path copied: {{path}}",
     "latest": "Switched to the latest version",
-    "noSession": "No agent session found for this task",
     "sentToSession": "Sent to the agent session",
     "sessionBusy": "The session is busy with its current turn; send when it finishes",
-    "retryingSteps": "Loading steps again…",
     "approved": "Approved │ {{session}}",
-    "approvedMany_one": "Approved {{count}} request │ {{session}}",
-    "approvedMany_other": "Approved {{count}} requests │ {{session}}",
     "denied": "Denied │ {{session}}",
-    "deniedMany_one": "Denied {{count}} request │ {{session}}",
-    "deniedMany_other": "Denied {{count}} requests │ {{session}}",
     "answered": "Answered: {{answer}}",
     "resumed": "The task is continuing",
     "questionCanceled": "Question canceled",
@@ -228,8 +215,7 @@
   },
   "draft": {
     "noTitle": "Enter a title",
-    "noBrief": "Enter the instructions",
-    "badTime": "Enter the time as HH:MM (like 18:30) and pick at least one day"
+    "noBrief": "Enter the instructions"
   },
   "steps": {
     "title": "Steps",

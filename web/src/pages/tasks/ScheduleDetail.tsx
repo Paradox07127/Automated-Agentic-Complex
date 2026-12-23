@@ -7,7 +7,7 @@ import type { TaskStatus } from '../../domain/states';
 import { stateVisual } from '../../domain/status';
 import { Btn, KV, Pill, SecHead, Switch } from '../../ui';
 import { Clock, Pin, Warn } from './Glyphs';
-import { dayText, scheduleError, spanText, toolLabel, triggerText, type Choice } from './schedules';
+import { dayText, isProposal, scheduleError, spanText, toolLabel, triggerText, type Choice } from './schedules';
 import page from './Page.module.css';
 import paper from './Paper.module.css';
 import styles from './Detail.module.css';
@@ -27,17 +27,18 @@ interface ScheduleDetailProps {
   onOpenJob: (taskId: string) => void;
   onGoChat: (id: string) => void;
   /** How the last run's job stands, while it is in the task list. */
-  lastStatus?: TaskStatus | null;
+  lastStatus: TaskStatus | undefined;
 }
 
 const SCOPE_ERR = new Set(['scope_expired', 'scope_revoked', 'unknown_scope', 'scope_changed']);
 
 export function ScheduleDetail({ s, now, scopes, onRetry, convTitle, onToggle, onEdit, onDecline, onOpenJob, onGoChat, lastStatus }: ScheduleDetailProps) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
-  const proposal = s.created_from === 'agent_proposal' && s.accepted_at == null;
+  const proposal = isProposal(s);
   const scope = s.scope_id ? scopes?.find((x) => x.id === s.scope_id) : null;
   const unread = !!s.scope_id && scopes === null;
   const tr = s.trigger;
+  const trigger = s.created_from === 'agent_proposal' ? t('schedule.proposed', { trigger: triggerText(tr) }) : triggerText(tr);
   const tool = tr.kind === 'session_done' ? toolLabel(tr.target) : '';
   const expires = scope?.expires != null ? new Date(scope.expires) : null;
   // Stays busy after a write that went through: the paper goes once the schedules are read again.
@@ -62,7 +63,7 @@ export function ScheduleDetail({ s, now, scopes, onRetry, convTitle, onToggle, o
         </div>
         <div className={styles.where}>
           <Pin />
-          <span title={s.created_from === 'agent_proposal' ? t('schedule.proposed', { trigger: triggerText(tr) }) : triggerText(tr)}>{s.created_from === 'agent_proposal' ? t('schedule.proposed', { trigger: triggerText(tr) }) : triggerText(tr)}</span>
+          <span title={trigger}>{trigger}</span>
           <span className={styles.when}>
             {s.last_run_at != null ? (
               <>

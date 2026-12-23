@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import type { Approval, Question } from '../../domain';
 import { StatusTag } from '../../ui';
 import { Pin } from './Glyphs';
-import { AskPaper, isAsk, QuestionPaper } from './Papers';
+import { isAsk } from './model';
+import { AskPaper, QuestionPaper } from './Papers';
 import type { TaskDesk } from './useTaskDesk';
 import styles from './Detail.module.css';
 
@@ -47,7 +48,7 @@ export function ItemDetail({ item, desk, onOpenTurn, onOpenTask }: ItemDetailPro
             onOpenTimeline={onOpenTurn && item.kind === 'approval' && item.trace_id ? () => onOpenTurn(item.trace_id!) : undefined}
           />
         ) : (
-          <QuestionPaper key={item.id} question={item} now={desk.now} onAnswer={(ans, unmounted?: boolean) => actions.answer(item, ans, unmounted)} onCancel={() => void actions.cancelQuestion(item)} />
+          <QuestionPaper key={item.id} question={item} now={desk.now} onAnswer={(ans, unmounted) => actions.answer(item, ans, unmounted)} onCancel={() => void actions.cancelQuestion(item)} />
         )}
       </div>
     </>

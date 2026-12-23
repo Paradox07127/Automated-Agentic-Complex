@@ -1,5 +1,5 @@
 // 定时 tab's 提醒: the reminders not yet due (GET /commitments?state=armed), what each row says, and 取消.
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AgentdCallError, get, post, seg } from '../../bridge/agentd';
 import { failureText } from '../../domain/errorText';
@@ -45,12 +45,9 @@ export function reminderWhen(c: WireCommitment, now: number): string {
 /** 取消: POST /commitments/{id}/cancel, then the row leaves the list; each outcome is a toast. */
 export function useReminderCancel(state: DemoState | null, push: PushToast) {
   const client = useQueryClient();
-  const sending = useRef(new Set<string>());
-  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const [busy, setBusy] = useState<readonly string[]>([]);
   const cancel = async (c: WireCommitment) => {
-    if (sending.current.has(c.id)) return;
-    sending.current.add(c.id);
-    setBusy(new Set(sending.current));
+    setBusy((b) => [...b, c.id]);
     try {
       await post(`/commitments/${seg(c.id)}/cancel`);
       client.setQueryData<WireCommitment[]>(['reminders', state], (l) => l?.filter((x) => x.id !== c.id));
@@ -64,9 +61,8 @@ export function useReminderCancel(state: DemoState | null, push: PushToast) {
         : i18next.t('tasks:reminders.cancelFailed', { text: c.text, reason: failText(e).replace(/[。.]+$/, '') });
       push(text, { severity: 'danger' });
     } finally {
-      sending.current.delete(c.id);
-      setBusy(new Set(sending.current));
+      setBusy((b) => b.filter((id) => id !== c.id));
     }
   };
-  return { cancel, busy: (id: string) => busy.has(id) };
+  return { cancel, busy: (id: string) => busy.includes(id) };
 }

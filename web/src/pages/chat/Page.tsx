@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { ActiveRun, Conversation, Question, Task } from '../../domain';
-import { resumeOf, StopConfirm } from '../../features/task';
+import { canContinue, StopConfirm } from '../../features/task';
 import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
@@ -452,7 +452,7 @@ export function ChatPage() {
       <StopConfirm
         open={stopAsk != null}
         target={stopAsk?.title ?? ''}
-        resume={resumeOf(stopAsk?.task ? [stopAsk.task] : [])}
+        resume={!!stopAsk?.task && canContinue(stopAsk.task)}
         onCancel={() => setStopAsk(null)}
         onConfirm={() => {
           setStopAsk(null);

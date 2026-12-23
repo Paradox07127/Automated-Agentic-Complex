@@ -75,16 +75,6 @@ function Countdown({ seconds }: { seconds: number }) {
   return <ClockTag label={t('rows.left', { time: text })}>{text}</ClockTag>;
 }
 
-function Tag({ tag }: { tag: NonNullable<ListRow['tag']> }) {
-  if (tag.clock != null) return <Countdown seconds={tag.clock} />;
-  return (
-    <Pill tone={tag.tone === 'y' ? 'attention' : 'paper'}>
-      {tag.icon === 'chat' && <Icon name="send" size={12} />}
-      {tag.text}
-    </Pill>
-  );
-}
-
 interface RowProps {
   row: ListRow;
   index: number;
@@ -93,24 +83,10 @@ interface RowProps {
 }
 
 /** Rows are rebuilt on every clock tick; one redraws only when what it shows changed. */
-const sameRow = (a: RowProps, b: RowProps) =>
-  a.index === b.index &&
-  a.selected === b.selected &&
-  a.onSelect === b.onSelect &&
-  a.row.id === b.row.id &&
-  a.row.title === b.row.title &&
-  a.row.state === b.row.state &&
-  a.row.sub.join('\n') === b.row.sub.join('\n') &&
-  a.row.shape === b.row.shape &&
-  a.row.category === b.row.category &&
-  a.row.src === b.row.src &&
-  a.row.tag?.tone === b.row.tag?.tone &&
-  a.row.tag?.text === b.row.tag?.text &&
-  a.row.tag?.clock === b.row.tag?.clock &&
-  a.row.tag?.icon === b.row.tag?.icon;
+const sameRow = (a: RowProps, b: RowProps) => a.index === b.index && a.selected === b.selected && a.onSelect === b.onSelect && JSON.stringify(a.row) === JSON.stringify(b.row);
 
 const Row = memo(function Row({ row, index, selected, onSelect }: RowProps) {
-  const { t } = useTranslation('tasks');
+  const { t } = useTranslation(['tasks', 'common']);
   const ref = useRowIn<HTMLDivElement>(index);
   const tracked = row.shape === 'trk' || row.shape === 'trkY';
   const sub = [row.state, ...row.sub].join(' · ');
@@ -127,7 +103,16 @@ const Row = memo(function Row({ row, index, selected, onSelect }: RowProps) {
         title={row.title}
         sub={sub}
         tip={`${row.title} │ ${sub}`}
-        badge={row.tag && <Tag tag={row.tag} />}
+        badge={
+          row.tag === 'proposal' ? (
+            <Pill tone="attention">
+              <Icon name="send" size={12} />
+              {t('common:status.pending')}
+            </Pill>
+          ) : (
+            row.tag != null && <Countdown seconds={row.tag} />
+          )
+        }
         right={!tracked && <ShapeMark shape={row.shape} />}
         track={tracked ? t('rows.track') : undefined}
         onClick={() => onSelect(row.id)}
@@ -137,15 +122,7 @@ const Row = memo(function Row({ row, index, selected, onSelect }: RowProps) {
   );
 }, sameRow);
 
-interface ReminderRowProps {
-  c: WireCommitment;
-  index: number;
-  now: number;
-  busy: boolean;
-  onCancel: (c: WireCommitment) => void;
-}
-
-function ReminderRow({ c, index, now, busy, onCancel }: ReminderRowProps) {
+function ReminderRow({ c, index, now, busy, onCancel }: { c: WireCommitment; index: number; now: number; busy: boolean; onCancel: (c: WireCommitment) => void }) {
   const { t } = useTranslation(['tasks', 'common']);
   const ref = useRowIn<HTMLDivElement>(index);
   const when = reminderWhen(c, now);
@@ -168,32 +145,37 @@ function ReminderRow({ c, index, now, busy, onCancel }: ReminderRowProps) {
   );
 }
 
-/** 提醒 under the schedules: what and when, and 取消 on the row; a row selects nothing. */
-export function ReminderGroup({ rows, start, now, busy, onCancel }: { rows: readonly WireCommitment[]; start: number; now: number; busy: (id: string) => boolean; onCancel: (c: WireCommitment) => void }) {
-  const { t } = useTranslation('tasks');
-  const title = t('reminders.group');
+/** One chapter of `count` rows under its title. */
+function Chapter({ title, count, children }: { title: string; count: number; children: ReactNode }) {
   return (
     <section className={gs.grp} aria-label={title}>
-      <MissionHead title={title} count={rows.length} />
+      <MissionHead title={title} count={count} />
       <div className={gs.rows} role="group" aria-label={title}>
-        {rows.map((c, i) => (
-          <ReminderRow key={c.id} c={c} index={start + i} now={now} busy={busy(c.id)} onCancel={onCancel} />
-        ))}
+        {children}
       </div>
     </section>
   );
 }
 
-/** One chapter of rows; `start` numbers the rows' fade-in across groups. */
+/** 提醒 under the schedules: what and when, and 取消 on the row; a row selects nothing. */
+export function ReminderGroup({ rows, start, now, busy, onCancel }: { rows: readonly WireCommitment[]; start: number; now: number; busy: (id: string) => boolean; onCancel: (c: WireCommitment) => void }) {
+  const { t } = useTranslation('tasks');
+  return (
+    <Chapter title={t('reminders.group')} count={rows.length}>
+      {rows.map((c, i) => (
+        <ReminderRow key={c.id} c={c} index={start + i} now={now} busy={busy(c.id)} onCancel={onCancel} />
+      ))}
+    </Chapter>
+  );
+}
+
+/** `start` numbers the rows' fade-in across groups. */
 export function Group({ group, start, selected, onSelect }: { group: RowGroup; start: number; selected: string | null; onSelect: (id: string) => void }) {
   return (
-    <section className={gs.grp} aria-label={group.title}>
-      <MissionHead title={group.title} count={group.rows.length} />
-      <div className={gs.rows} role="group" aria-label={group.title}>
-        {group.rows.map((r, i) => (
-          <Row key={r.id} row={r} index={start + i} selected={r.id === selected} onSelect={onSelect} />
-        ))}
-      </div>
-    </section>
+    <Chapter title={group.title} count={group.rows.length}>
+      {group.rows.map((r, i) => (
+        <Row key={r.id} row={r} index={start + i} selected={r.id === selected} onSelect={onSelect} />
+      ))}
+    </Chapter>
   );
 }

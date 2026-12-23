@@ -3847,12 +3847,10 @@ export interface Resources {
         "action": "停止任务",
         "keep": "不停止",
         "titleOne": "停止「{{title}}」？",
-        "titleMany_other": "停止选中的 {{count}} 个任务？",
         "body": "正在执行的步骤会被中断。{{after}}外部会话不受影响。",
         "after": {
           "all": "已生成的产物会保留，后续可在任务详情中「继续」。",
-          "none": "已生成的产物会保留，停止后无法恢复执行。",
-          "some": "已生成的产物会保留；角色任务后续可「继续」，其余任务停止后无法恢复执行。"
+          "none": "已生成的产物会保留，停止后无法恢复执行。"
         },
         "notStopped": {
           "needsReview": "当前任务待复核，无法停止",
@@ -10539,10 +10537,6 @@ export interface Resources {
       "reason": "「{{agent}}」与「{{code}}」均尚未开启。请在「功能」中开启任意一项，开启后即可在此查看与管理任务或会话。"
     },
     "actions": {
-      "nativeOff": {
-        "artifact": "当前客户端环境暂不支持打开文件",
-        "copy": "当前客户端环境暂不支持复制路径"
-      },
       "reason": {
         "invalid_state": "任务当前状态不支持此操作",
         "task_not_active": "任务已结束，不在运行中",
@@ -10566,7 +10560,6 @@ export interface Resources {
         "unknown_artifact": "未找到该产物文件",
         "no_previous_version": "该产物无可用的上一版本"
       },
-      "pickEach": "请为每个问题选择一项回答",
       "incomplete": "操作未完成，原因未知。可稍后重试，或复制诊断信息反馈",
       "incompleteWith": "操作未完成：{{message}}",
       "offline": "后台服务未运行。请稍候再试；一直不恢复请退出并重新打开 Agentic Complex",
@@ -10577,7 +10570,6 @@ export interface Resources {
       "copyCodeFailed": "未能复制诊断信息",
       "clientFailed": "客户端未完成该操作",
       "stoppedOne": "已停止「{{title}}」 │ {{time}}",
-      "stoppedMany_other": "已停止选中的 {{count}} 个任务 │ {{time}}",
       "accepted": "已接受 v{{version}}",
       "rejected": "已驳回 v{{version}}",
       "rejectedWithNote": "已驳回 v{{version}}，{{ta}}将按补充要求继续执行",
@@ -10589,14 +10581,10 @@ export interface Resources {
       "revealed": "已{{where}}显示：{{name}}",
       "copied": "已复制路径：{{path}}",
       "latest": "已切换至最新版本",
-      "noSession": "未找到该任务的智能体会话",
       "sentToSession": "已发送至智能体会话",
       "sessionBusy": "会话正在执行当前轮次，请等待结束后发送",
-      "retryingSteps": "正在重新读取步骤…",
       "approved": "已批准 │ {{session}}",
-      "approvedMany_other": "已批准 {{count}} 张 │ {{session}}",
       "denied": "已拒绝 │ {{session}}",
-      "deniedMany_other": "已拒绝 {{count}} 张 │ {{session}}",
       "answered": "已回答：{{answer}}",
       "resumed": "任务已继续执行",
       "questionCanceled": "已取消本次提问",
@@ -10701,8 +10689,7 @@ export interface Resources {
     },
     "draft": {
       "noTitle": "请填写标题",
-      "noBrief": "请填写指令",
-      "badTime": "请按 HH:MM 格式填写时间（如 18:30）并至少选择一天"
+      "noBrief": "请填写指令"
     },
     "steps": {
       "title": "步骤",

@@ -21,9 +21,6 @@ export type RunState =
 /** Presence `role.phase`. */
 export type RunPhase = 'prepare' | 'tool' | 'verify' | 'awaiting';
 
-/** `/agent/tasks/{id}/steps` phase (run waterfall lanes). */
-export type StepPhase = 'prepare' | 'execute' | 'verify' | 'awaiting' | 'suspended' | 'end';
-
 /** Job / task status (`/agent/tasks`, `/tasks`; tasks.py TRANSITIONS plus job states). */
 export type TaskStatus =
   | 'proposed'
@@ -54,9 +51,6 @@ export type PendingKind = 'approval' | 'question' | 'review';
 
 /** Plan step status (`/feed plan steps[].status`). */
 export type StepStatus = 'pending' | 'in_progress' | 'waiting' | 'completed' | 'failed';
-
-/** Tool call item status (`/agent/runs/{id}/items`). */
-export type ItemStatus = 'in_progress' | 'completed' | 'failed';
 
 /** Personal delivery state (deliveries.py). */
 export type DeliveryState = 'produced' | 'presented' | 'viewed' | 'accepted' | 'rejected';

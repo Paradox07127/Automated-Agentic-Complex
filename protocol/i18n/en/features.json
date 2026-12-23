@@ -185,13 +185,10 @@
       "action": "Stop Task",
       "keep": "Don’t Stop",
       "titleOne": "Stop “{{title}}”?",
-      "titleMany_one": "Stop {{count}} selected task?",
-      "titleMany_other": "Stop {{count}} selected tasks?",
       "body": "Steps in progress will be interrupted. {{after}} External sessions are not affected.",
       "after": {
         "all": "Outputs made so far are kept; you can “Continue” later from the task details.",
-        "none": "Outputs made so far are kept; a stopped task can’t resume.",
-        "some": "Outputs made so far are kept; Operator tasks can “Continue” later, the others can’t resume."
+        "none": "Outputs made so far are kept; a stopped task can’t resume."
       },
       "notStopped": {
         "needsReview": "This task is awaiting review and can’t be stopped",

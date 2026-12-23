@@ -2,7 +2,6 @@
 import { getBridge } from '../../bridge';
 import { post, postJob } from '../../bridge/agentd';
 import type { SessionStartedResponse } from '../../bridge/agentd-routes.generated';
-import type { PickedHandle } from '../../bridge/protocol';
 import { ellipsize } from '../../domain';
 import i18next from '../../i18n';
 import { isPluginOff } from '../../shell/plugins';
@@ -15,8 +14,9 @@ const artifactOk = (p: string) => !/^[/~]|\\/.test(p) && p.split('/').every((s) 
 
 const sectionsOf = (s: string) => s.split(/[、,，;；\n]+/).map((x) => x.trim()).filter(Boolean);
 
-/** Why a dispatch-now draft cannot be sent yet; null when it can. */
-export function draftProblem(d: EditDraft, canPick: boolean): string | null {
+/** Why the draft cannot be sent yet; null when it can. */
+export function problemOf(d: EditDraft, canPick: boolean): string | null {
+  if (d.when === 'repeat') return d.title.trim() ? (d.brief.trim() ? null : i18next.t('tasks:draft.noBrief')) : i18next.t('tasks:draft.noTitle');
   if (d.type === 'code') {
     if (!canPick) return i18next.t('tasks:create.noPicker');
     if (!d.cwd) return i18next.t('tasks:create.noDir');
@@ -37,7 +37,7 @@ export function dispatchFailText(e: unknown, kind: EditDraft['type']): string | 
 }
 
 /** The folder a coding task runs in, from the native picker; null when none was picked or the picker failed, either said in a toast. */
-export async function pickFolder(push: PushToast): Promise<PickedHandle | null> {
+export async function pickFolder(push: PushToast) {
   try {
     const h = await getBridge().files.pickFolder({ purpose: 'session_cwd' });
     if (!h) push(i18next.t('tasks:page.pickFolder.none'));
@@ -53,8 +53,7 @@ export async function submitDraft(d: EditDraft): Promise<{ select: string; label
   if (d.type === 'code') {
     const prompt = d.brief.trim();
     const { session_id } = await post<SessionStartedResponse>('/sessions', { target: d.agent, cwd: d.cwd, prompt, mode: d.mode });
-    const line = prompt.split('\n')[0] ?? '';
-    return { select: session_id, label: ellipsize(line, 24) };
+    return { select: session_id, label: ellipsize(prompt.split('\n')[0]!, 24) };
   }
   const title = d.title.trim();
   const artifact = d.artifact.trim();

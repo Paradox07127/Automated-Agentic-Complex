@@ -1,22 +1,19 @@
 // Tasks data, local overrides and actions behind the task page's 进行中 and 已完成.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { appNow } from '../../bridge/clock';
 import type { Delivery } from '../../domain';
-import type { DecideFailCode } from '../../features/task';
 import type { DemoState } from '../../shell/demo';
 import { useToast } from '../../shell/toast';
 import { joinTasks, PENDING_KEY, usePending, type PendingBase, type TasksList, type TasksListPage } from '../../data/tasksBase';
-import { createTasksActions, NATIVE_OFF, type NativeOff } from './actions';
-import { buildCards, sortCards } from './board';
+import { createTasksActions, type DecideFailCode } from './actions';
 import { useClock, useReceipts } from './live';
-import { deriveView, emptyLocal, withPlans, type TasksLocal } from './model';
+import { deriveView, emptyLocal, withFeed, type TasksLocal } from './model';
 import { runGroups } from './rows';
 import { useKernelName, useTasksFeed, useTasksList, type TaskExtras } from './useTasksData';
 
 const EMPTY_LIST: TasksList = { tasks: [], deliveries: [], sessions: [], goals: [], activeRuns: {}, roleMissing: false };
 const NO_PENDING: PendingBase = { approvals: [], questions: [] };
-export const REST_GAP_MS = 30_000;
+const REST_GAP_MS = 30_000;
 
 /** `selected` reads the task the page shows; its run's live events refresh its steps. `select` moves the page's selection. */
 export function useTaskDesk(state: DemoState | null, demo: string | null, selected: () => string | null, select: (id: string | null) => void) {
@@ -76,7 +73,7 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
   }, [key, live, queryClient, reload]);
   const listData = loading ? undefined : state === 'empty' ? EMPTY_LIST : list.data;
   const pendData = loading ? undefined : state === 'empty' ? NO_PENDING : pend.data;
-  const data = useMemo(() => (listData || pendData ? withPlans(joinTasks(listData ?? EMPTY_LIST, pendData ?? NO_PENDING), plans, tools) : null), [listData, pendData, plans, tools]);
+  const data = useMemo(() => (listData || pendData ? withFeed(joinTasks(listData ?? EMPTY_LIST, pendData ?? NO_PENDING), plans, tools) : null), [listData, pendData, plans, tools]);
   // A receipt's reply carries the delivery's next revision; put it where the next decision reads it, unless a newer or redacted copy is there.
   const patchDelivery = useCallback(
     (d: Delivery) => {
@@ -89,19 +86,15 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
   );
   const receipt = useReceipts(data?.deliveries ?? [], patchDelivery, reload);
   const [local, setLocal] = useState<TasksLocal>(emptyLocal);
-  const [stopIds, setStopIds] = useState<string[] | null>(null);
   // A failed decision belongs to the task it was sent for; another task's detail does not show it.
   const [decided, setDecided] = useState<{ sel: string | null; code: DecideFailCode } | null>(null);
   const decideFailFor = (id: string) => (decided?.sel === id ? decided.code : null);
   const setDecideFail = (code: DecideFailCode | null, taskId: string | null = null) => setDecided(code ? { sel: taskId, code } : null);
   const [busy, setBusy] = useState(false);
-  const [retry, setRetry] = useState(0);
-  const [nativeOff, setNativeOff] = useState<NativeOff>({});
   const push = useToast();
 
   const view = useMemo(() => (data ? deriveView(data, local) : null), [data, local]);
-  const cards = useMemo(() => (view ? sortCards(buildCards(view, now)) : []), [view, now]);
-  const runs = useMemo(() => (view ? runGroups(view, cards, now) : []), [view, cards, now]);
+  const runs = useMemo(() => (view ? runGroups(view, now) : []), [view, now]);
   // Items are decided on 进行中, so the selection moves along its rows.
   const order = useMemo(() => runs.flatMap((g) => g.rows.map((r) => r.id)), [runs]);
 
@@ -117,21 +110,13 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
         },
         setDecideFail,
         setBusy,
-        askStop: setStopIds,
-        retrySteps: () => setRetry((r) => r + 1),
         reload,
-        now: appNow,
-        nativeOff: (entry) => setNativeOff((o) => ({ ...o, [entry]: NATIVE_OFF[entry] })),
       })
     : null;
 
   selectedRun.current = (runId) => {
     const id = selected();
-    return (
-      id != null &&
-      (view?.activeRuns[id]?.run_id === runId ||
-        queryClient.getQueriesData<TaskExtras>({ queryKey: ['task-extras', id] }).some(([, x]) => !!x && (x.steps.some((s) => s.run_id === runId) || x.runs.some((r) => r.run_id === runId))))
-    );
+    return id != null && (view?.activeRuns[id]?.run_id === runId || !!queryClient.getQueryData<TaskExtras>(['task-extras', id])?.runIds.includes(runId));
   };
 
   return {
@@ -143,17 +128,11 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
     listReady: listData != null,
     reload,
     receipt,
-    push,
-    cards,
     /** 进行中's groups. */
     runs,
     actions,
-    stopIds,
-    setStopIds,
     decideFailFor,
     busy,
-    retry,
-    nativeOff,
   };
 }
 

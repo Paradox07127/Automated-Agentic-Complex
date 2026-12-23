@@ -34,7 +34,7 @@ export function SessionMenu({ sessionId }: { sessionId: string }) {
   const [title, setTitle] = useState('');
   const s = row.data ?? null;
   const name = s?.title ?? t('session.current');
-  const off = s?.revision == null ? (row.isError ? t('session.readFailed') : t('session.reading')) : null;
+  const off = s?.revision == null ? { disabled: true, reason: row.isError ? t('session.readFailed') : t('session.reading') } : {};
 
   const write = async (send: (v: number) => Promise<unknown>, done: string) => {
     if (s?.revision == null) return;
@@ -57,15 +57,15 @@ export function SessionMenu({ sessionId }: { sessionId: string }) {
         icon="more"
         align="right"
         items={[
-          { kind: 'item', label: t('session.rename'), ...(off ? { disabled: true, reason: off } : {}), onSelect: () => (setTitle(s?.title ?? ''), setDialog('rename')) },
+          { kind: 'item', label: t('session.rename'), ...off, onSelect: () => (setTitle(s?.title ?? ''), setDialog('rename')) },
           {
             kind: 'item',
             label: s?.archived ? t('session.unarchive') : t('session.archive'),
-            ...(off ? { disabled: true, reason: off } : {}),
+            ...off,
             onSelect: () => void write((v) => put(`/sessions/${seg(sessionId)}`, { expected_version: v, archived: !s?.archived }), s?.archived ? t('session.unarchived') : t('session.archived')),
           },
           { kind: 'sep' },
-          { kind: 'item', label: t('session.delete'), danger: true, ...(off ? { disabled: true, reason: off } : {}), onSelect: () => setDialog('delete') },
+          { kind: 'item', label: t('session.delete'), danger: true, ...off, onSelect: () => setDialog('delete') },
         ]}
       />
       {dialog === 'rename' && (

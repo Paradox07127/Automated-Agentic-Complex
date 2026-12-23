@@ -1,86 +1,56 @@
 // Page clock and delivery receipts.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AgentdCallError } from '../../bridge/agentd';
-import type { Delivery } from '../../domain';
+import { AgentdCallError, post, seg } from '../../bridge/agentd';
+import { deliveryReceipt, fromDelivery, type Delivery, type WireDelivery } from '../../domain';
 import { appNow } from '../../bridge/clock';
-import { sendReceipt } from './deliveryCalls';
 
 /** Wall clock, re-read every 30 s while the window shows; the fake bridge freezes it at the fixtures' NOW. */
 export function useClock(): number {
-  const real = !!window.agenticComplex;
   const [now, setNow] = useState(appNow);
   useEffect(() => {
-    if (!real) return;
-    let id: ReturnType<typeof setInterval> | null = null;
+    if (!window.agenticComplex) return;
+    let id: ReturnType<typeof setInterval> | undefined;
     const sync = () => {
-      if (document.hidden) {
-        if (id !== null) clearInterval(id);
-        id = null;
-        return;
-      }
+      clearInterval(id);
+      if (document.hidden) return;
       setNow(Date.now());
-      id ??= setInterval(() => setNow(Date.now()), 30_000);
+      id = setInterval(() => setNow(Date.now()), 30_000);
     };
     sync();
     document.addEventListener('visibilitychange', sync);
     return () => {
-      if (id !== null) clearInterval(id);
+      clearInterval(id);
       document.removeEventListener('visibilitychange', sync);
     };
-  }, [real]);
+  }, []);
   return now;
 }
 
-type ReceiptKind = 'presented' | 'viewed';
-
 /**
- * Sends each receipt once per delivery, one at a time per delivery: every receipt raises its revision, so the next one
- * uses the reply. `onDelivery` gets each reply; `onConflict` runs when agentd says the row changed elsewhere.
+ * Sends a delivery's presented and viewed receipts, once. Every receipt raises the delivery's revision, so the second uses
+ * the first's reply; `onDelivery` gets each reply. A 409 (the row changed elsewhere) runs `onConflict` and may be sent once more.
  */
 export function useReceipts(deliveries: readonly Delivery[], onDelivery: (d: Delivery) => void, onConflict: () => void) {
-  const latest = useRef(new Map<string, Delivery>());
-  const chain = useRef(new Map<string, Promise<void>>());
-  const sent = useRef(new Set<string>());
-  const retried = useRef(new Set<string>());
-  const handlers = useRef({ onDelivery, onConflict });
-  handlers.current = { onDelivery, onConflict };
-  for (const d of deliveries) {
-    const known = latest.current.get(d.id);
-    if (!known || d.revision >= known.revision) latest.current.set(d.id, d);
-  }
-  // A delivery no longer listed (deleted) gets no receipt.
-  const listed = new Set<string>(deliveries.map((d) => d.id));
-  for (const id of latest.current.keys()) if (!listed.has(id)) latest.current.delete(id);
-  for (const set of [sent.current, retried.current]) for (const key of set) if (!listed.has(key.slice(0, key.lastIndexOf(':')))) set.delete(key);
-  return useCallback((id: string, kind: ReceiptKind) => {
-    const key = `${id}:${kind}`;
-    if (sent.current.has(key)) return;
-    sent.current.add(key);
-    const prev = chain.current.get(id) ?? Promise.resolve();
-    const next = prev.then(async () => {
-      const d = latest.current.get(id);
-      if (!d || d.redacted || (kind === 'presented' ? d.presented_at != null : d.presented_at != null && d.viewed_at != null)) return;
-      try {
-        // Opening a detail is also presentation. Serialize both against the
-        // returned revisions so no entry point can leave presented_at empty.
-        let reply = d;
-        for (const action of kind === 'viewed' ? ['presented', 'viewed'] as const : ['presented'] as const) {
-          if ((action === 'presented' ? reply.presented_at : reply.viewed_at) != null) continue;
-          reply = await sendReceipt(reply, action);
-          latest.current.set(id, reply);
-          handlers.current.onDelivery(reply);
-        }
-      } catch (e) {
-        // A receipt is bookkeeping: a stale row reloads and tries once more; other failures wait for the next page load.
-        if (!(e instanceof AgentdCallError && e.status === 409) || retried.current.has(key)) return;
-        retried.current.add(key);
-        sent.current.delete(key);
-        handlers.current.onConflict();
-      }
-    });
-    chain.current.set(id, next);
-    void next.then(() => {
-      if (chain.current.get(id) === next) chain.current.delete(id);
-    });
+  const latest = useRef({ deliveries, onDelivery, onConflict });
+  latest.current = { deliveries, onDelivery, onConflict };
+  /** Sends left per delivery; 2 when absent. */
+  const left = useRef(new Map<string, number>());
+  return useCallback(async (id: string) => {
+    let d = latest.current.deliveries.find((x) => x.id === id);
+    const tries = left.current.get(id) ?? 2;
+    if (!d || d.redacted || tries === 0) return;
+    left.current.set(id, 0);
+    const sent = (r: { delivery: WireDelivery }) => {
+      d = fromDelivery(r.delivery);
+      latest.current.onDelivery(d);
+    };
+    try {
+      if (d.presented_at == null) sent(await post(`/agent/deliveries/${seg(id)}/presented`, deliveryReceipt(d)));
+      if (d.viewed_at == null) sent(await post(`/agent/deliveries/${seg(id)}/viewed`, deliveryReceipt(d)));
+    } catch (e) {
+      if (!(e instanceof AgentdCallError && e.status === 409)) return;
+      left.current.set(id, tries - 1);
+      if (tries > 1) latest.current.onConflict();
+    }
   }, []);
 }
