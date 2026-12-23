@@ -9,6 +9,8 @@ import { demoNative } from '../../src/mock/settings';
 import { runtimeView, useSettings } from '../../src/pages/settings/ctx';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { PiSections } from '../../src/pages/settings/groups/Model';
+import { KernelRoutes } from '../../src/pages/settings/groups/KernelRoutes';
+import type { AcpAgent } from '../../src/pages/settings/api';
 import type { SettingsModel } from '../../src/pages/settings/model';
 import type { Native } from '../../src/pages/settings/native';
 import type { WireModelSettings } from '../../src/pages/settings/wire';
@@ -170,6 +172,25 @@ it('a key replaced on the service card takes down the red answer of the model st
   fireEvent.change(document.querySelector('[data-row="svc_llm_key"] input')!, { target: { value: 'right-0123456789' } });
   await click(inRow('svc_llm_key').getByRole('button', { name: '保存' }));
   expect(document.querySelector('[data-row="mtest"]')!.textContent).not.toContain('未能连通');
+});
+
+it('offers an agent whose own tools stay on for chat and computer control only, and says why', async () => {
+  const unlockable = { ready: false, error: 'acp_agent_unlockable' };
+  draw(<KernelRoutes agents={ACP_AGENTS.agents as AcpAgent[]} models={{ lists: {}, failed: {}, refreshing: null, refresh: () => {} }} />,
+    { ...PI, routes: { ...PI.routes, memory: { ...PI.routes.memory, ...unlockable } } } as WireRuntimePublic);
+  const row = (id: string) => document.querySelector<HTMLElement>(`tr[data-row-id="${id}"]`)!;
+  const offers = async (id: string) => {
+    const head = within(row(id)).getAllByRole('button')[0]!;
+    await click(head);
+    const labels = screen.getAllByRole('option').map((o) => o.textContent);
+    await click(head);
+    return labels;
+  };
+  for (const id of ['chat', 'computer']) expect(await offers(id)).toContain('Goose');
+  for (const id of ['background', 'judge', 'understand', 'memory']) expect(await offers(id)).not.toContain('Goose');
+  expect(row('memory').textContent).toContain('关不掉自带的工具');
+  expect(row('judge').textContent).not.toContain('关不掉自带的工具');
+  expect(screen.getByText('Goose 关不掉自带的工具，只能用于对话和电脑操作')).toBeTruthy();
 });
 
 it('keeps both of two route changes made before agentd answers the first', async () => {

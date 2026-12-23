@@ -540,6 +540,8 @@
     "setUpMessage": "Help me set up \"{{title}}\": read its manual article and check the current state first, then walk me through it step by step.",
     "noEngine": "Connect a model in AI Engine first, then the Operator can help",
     "quickActions": "Quick actions",
+    "undone": "Undone",
+    "undoFailed": "Could not undo: {{reason}}",
     "moreOnWeb": "Read the rest on the website",
     "troubleLink": "See troubleshooting steps",
     "manualLanguages": "The manual is only in Chinese and English for now. This is the English version",

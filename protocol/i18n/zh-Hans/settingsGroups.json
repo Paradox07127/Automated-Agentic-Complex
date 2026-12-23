@@ -654,6 +654,8 @@
       "memory": "记忆与日志",
       "computer": "电脑操作"
     },
+    "withheld": "{{names}} 关不掉自带的工具，只能用于对话和电脑操作",
+    "nameJoin": "、",
     "followMain": "跟随主 AI 引擎",
     "label": "按用途指定",
     "purposeHead": "用途",

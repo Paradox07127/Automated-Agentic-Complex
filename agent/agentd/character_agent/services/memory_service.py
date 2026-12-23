@@ -7,10 +7,9 @@ import uuid
 from character_agent.services.interactions import REFUSED, approved
 from character_agent.services.memory_pipeline import DENY_WRITE, current_name
 from personal.memory import normalized_text
-from tool_gateway.registry import tool_error
+from tool_gateway.registry import ToolSource, tool_error
 from brain.language import localized
 from infra.canonical_json import dump
-from infra.schema import first_problem
 
 DETAIL_KEEP = 48 * 3600
 RUN_KEEP = 30 * 86400
@@ -109,12 +108,12 @@ class MemoryJournal:
             self.memory.db.execute('UPDATE memory_agent_runs SET detail=NULL,redacted_reason=? WHERE detail IS NOT NULL', (reason,))
             self.memory.db.commit()
 
-    def turn(self, run_id, text, backend, model, character_id, request, *, allowed=True, purpose='conversation'):
-        return MemoryTurn(self, run_id, text, backend, model, character_id, request, allowed, purpose)
+    def turn(self, run_id, text, backend, model, character_id, request, *, allowed=True, purpose='conversation', knowledge=None):
+        return MemoryTurn(self, run_id, text, backend, model, character_id, request, allowed, purpose, knowledge)
 
 
-class MemoryTurn:
-    def __init__(self, journal, run_id, text, backend, model, character_id, request, allowed, purpose='conversation'):
+class MemoryTurn(ToolSource):
+    def __init__(self, journal, run_id, text, backend, model, character_id, request, allowed, purpose='conversation', knowledge=None):
         self.journal, self.memory = journal, journal.memory
         self.run_id, self.text, self.backend, self.model = run_id, text, backend, model
         self.character_id, self.request, self.allowed = character_id, request, allowed
@@ -122,6 +121,7 @@ class MemoryTurn:
         self.changed, self.receipts = [], {}
         self.stored = []
         self.purpose = purpose
+        self.knowledge = knowledge
         self.detail = None
 
     @staticmethod
@@ -135,22 +135,18 @@ class MemoryTurn:
     @staticmethod
     def tool_definitions():
         return [{"name": "memory_propose", "description":
-            "Remember, correct or forget a durable fact about the user when it should be saved or updated. "
-            "An add is stored at once: as the user's own when evidence_quote is a verbatim excerpt of the current user message, otherwise as a note of yours. "
-            "When the user says what to call them ('叫我小林就行', 'call me Sam'), add kind name; 叫我 with an action (叫我开会, 叫我起床) asks for a reminder or a call and is no name. "
-            "For correct and forget, first find the fact (knowledge_search or knowledge_read), then pass its fact_id and current version "
-            "as expected_version; an explicit user-quoted correction (evidence_quote, a verbatim excerpt of the current user message that contains the new text) applies directly, "
-            "while an inferred correction or forget shows a confirmation card and changes nothing until allowed (otherwise error user_declined, approval_expired when the card went unanswered, or user_dismissed). "
-            "Read the outcome it returns (stored, unchanged, corrected, forgotten) before telling the user what happened.",
+            "Save, correct or forget a lasting fact about the user; an add is stored at once. For correct and forget pass the fact_id "
+            "and version knowledge_search gives. Say what happened only from the outcome returned.",
             "input_schema": {"type": "object", "properties": {
-                "operation": {"type": "string", "enum": ["add", "correct", "forget"], "description": "add a new fact, correct an existing one, or forget one."},
-                "text": {"type": "string", "maxLength": 2000, "description": "The fact as stored (required for add and correct); for kind name only the bare title (小林)."},
-                "scope": {"type": "string", "enum": ["shared", "character"], "description": "For add, use character for nicknames, promises, private jokes and instructions specific to this relationship. General user facts are shared (default)."},
-                "kind": {"type": "string", "enum": ["fact", "preference", "experience", "agreement", "birthday", "name"], "description": "Category; defaults to fact. Ignored for correct/forget. name is what every character calls the user: scope shared, evidence_quote with the title in it required; it replaces the name in use."},
-                "evidence_quote": {"type": "string", "maxLength": 2000, "description": "Optional verbatim excerpt of the current user message this change is based on."},
-                "fact_id": {"type": "string", "maxLength": 128, "description": "correct/forget only: id of the existing fact."},
-                "expected_version": {"type": "integer", "minimum": 1, "description": "correct/forget only: the fact's current version."},
-                "target_quote": {"type": "string", "maxLength": 2000, "description": "Optional phrase identifying the target fact."}},
+                "operation": {"type": "string", "enum": ["add", "correct", "forget"]},
+                "text": {"type": "string", "maxLength": 2000, "description": "The fact as stored; for kind name only the title (小林)."},
+                "scope": {"type": "string", "enum": ["shared", "character"], "description": "character: nicknames, promises, jokes between you two; shared (default): the rest."},
+                "kind": {"type": "string", "enum": ["fact", "preference", "experience", "agreement", "birthday", "name"],
+                         "description": "name: what everyone calls the user (叫我小林就行, not 叫我开会, a reminder); needs scope shared and evidence_quote."},
+                "evidence_quote": {"type": "string", "maxLength": 2000, "description": "The user's own words in this message, verbatim; without them a change asks the user."},
+                "fact_id": {"type": "string", "maxLength": 128},
+                "expected_version": {"type": "integer", "minimum": 1},
+                "target_quote": {"type": "string", "maxLength": 2000}},
                 "required": ["operation"], "additionalProperties": False}}]
 
     def open(self, current):
@@ -227,10 +223,17 @@ class MemoryTurn:
                 db.execute("UPDATE memory_agent_runs SET detail=? WHERE run_id=?", (dump(detail), self.run_id))
 
     def call(self, name, args, call_id=None):
-        if isinstance(args, dict):  # a model may send null for an argument it leaves out
-            args = {key: value for key, value in args.items() if value is not None}
-        if first_problem(self.tool_definitions()[0]['input_schema'], args) is not None:
-            return tool_error("invalid_memory_proposal")
+        result = self._propose(args, call_id)
+        if self.knowledge is not None and not result.get("error"):
+            if result["outcome"] in ("corrected", "forgotten"):
+                self.knowledge.own_memory_change(result["fact_id"])
+            if result["outcome"] != "forgotten":
+                self.knowledge.call("knowledge_read", {"source": "memory", "id": result["fact_id"]})
+                self.knowledge.record_prompt_uses(self.run_id)
+                self.context(self.knowledge.dependencies())
+        return result
+
+    def _propose(self, args, call_id):
         digest = hashlib.sha256(dump(args).encode()).hexdigest()
         with self.memory.lock:
             if not self._valid():
@@ -341,7 +344,7 @@ class MemoryTurn:
             kind = row[1]
         if op == "add":
             if ident is not None or version is not None:
-                raise ValueError("invalid_memory_proposal")
+                raise ValueError("invalid_arguments")
             explicit = self._is_explicit_change(args)
             if kind == "name":
                 return self._name(args)

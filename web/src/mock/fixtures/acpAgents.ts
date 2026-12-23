@@ -2,10 +2,10 @@
 export const ACP_AGENTS = {
   agents: [
     { id: 'claude-acp', name: 'Claude Agent', version: '0.5.0', source: 'local', command: ['/opt/homebrew/bin/claude-agent-acp'],
-      probe: { ok: true, auth_methods: [], error: null }, native_backend: 'claude' },
-    { id: 'goose', name: 'Goose', version: null, source: 'local', command: ['/opt/homebrew/bin/goose', 'acp'], probe: null, native_backend: null },
-    { id: 'gemini', name: 'Gemini CLI', version: '0.9.0', source: 'npx', command: ['npx', '@google/gemini-cli', '--experimental-acp'], probe: null, native_backend: null },
-    { id: 'fast-agent', name: 'fast-agent', version: '0.3.0', source: 'uvx', command: ['uvx', 'fast-agent-acp'], probe: null, native_backend: null },
+      probe: { ok: true, auth_methods: [], error: null }, native_backend: 'claude', lockable: true },
+    { id: 'goose', name: 'Goose', version: null, source: 'local', command: ['/opt/homebrew/bin/goose', 'acp'], probe: null, native_backend: null, lockable: false },
+    { id: 'gemini', name: 'Gemini CLI', version: '0.9.0', source: 'npx', command: ['npx', '@google/gemini-cli', '--experimental-acp'], probe: null, native_backend: null, lockable: false },
+    { id: 'fast-agent', name: 'fast-agent', version: '0.3.0', source: 'uvx', command: ['uvx', 'fast-agent-acp'], probe: null, native_backend: null, lockable: false },
   ],
   npx: false,
   uvx: true,

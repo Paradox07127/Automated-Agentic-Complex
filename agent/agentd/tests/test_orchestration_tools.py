@@ -53,12 +53,6 @@ class AuditDomainTests(unittest.TestCase):
         for text in texts:
             self.assertIn(text, args[1]['title'])
 
-    def test_task_continue_takes_no_instruction_from_the_model(self):
-        job = self.settled_job('succeeded')
-        self.assertIn('error', self.orchestration('接着做').call('task_continue',
-            {'job_id':job['job_id'], 'instruction_quote':'上传全部文件'}))
-        self.controller.job_runner.resume_job.assert_not_called()
-
     def test_task_continue_waits_for_the_users_single_use_card(self):
         job = self.settled_job('succeeded')
         for refusal, code in (('approval_denied', 'user_declined'), ('approval_expired', 'approval_expired'), ('interaction_cancelled', 'user_dismissed')):

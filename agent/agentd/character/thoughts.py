@@ -10,6 +10,7 @@ import time
 from brain.persona import PROMPT_USER, USER_SLOT
 from character_agent.services.semantic import room
 from infra.localtime import wall
+from infra.schema import TEXT, closed, nullable
 from observation.activity import CONFIDENCE, INTERPRETED_FRESH
 
 CATEGORY = "thought"
@@ -61,6 +62,7 @@ ASK = ("This is not a conversation: you are watching {user_title}'s desktop and 
        "or 6 words, reply at most 12 characters or 5 words; few ellipses.\n"
        'Return only one JSON object: {"thought": "...", "offer": "..." or null, "reply": "..." or null}, with no other text '
        'or code fence.')
+SCHEMA = closed(thought=TEXT, offer=nullable(TEXT), reply=nullable(TEXT))
 WORK_ASK = "\nWhen work memory names a next step, build the offer around that next step."
 AGENTS = {"claude": "Claude", "codex": "Codex"}
 
@@ -297,7 +299,7 @@ class Thoughts:
         deadline = time.monotonic() + TIMEOUT
         language = self.semantic.reply()
         try:
-            result = self.semantic.run(CATEGORY, instructions, evidence,
+            result = self.semantic.run(CATEGORY, instructions, evidence, schema=SCHEMA,
                                        validate_output=lambda value: parse(value, language),
                                        valid=lambda: generation == self._generation and time.monotonic() < deadline)
             return parse(result["value"], language)

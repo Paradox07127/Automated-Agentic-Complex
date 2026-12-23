@@ -9,6 +9,8 @@ from character_agent.services.semantic import room
 from character_agent.services.worklog_digest import digest, segments
 from infra import canonical_json
 from infra.localtime import day_span
+from infra.schema import TEXT, array_of, closed
+from models.usage import CAPS
 from observation.privacy import GONE_ROWID
 from observation.timeline import SEGMENT_S
 from personal.worklog import TASK_FIELDS, work_row_allowed
@@ -20,7 +22,7 @@ TICK = 60
 RECENT = 24 * 3600
 ATTEMPTS = 3
 RETRY = 600  # seconds before a failed segment is asked again
-UNAVAILABLE = {"semantic_busy", "semantic_cancelled", "runtime_unavailable", "acp_agent_missing",
+UNAVAILABLE = {"semantic_cancelled", "runtime_unavailable", "acp_agent_missing", "acp_agent_unlockable",
                "pi_connection_missing", "pi_models_unreadable", "select_model", "memory_journal_unavailable", "auth_expired", "quota_exhausted",
                "rate_limited", "network", "provider_overloaded", "provider_error", "access_denied", "model_unavailable",
                "settings_unreadable", "secret_store_unavailable", "local_model_offline", "runner_disconnected"}
@@ -99,30 +101,21 @@ The material is evidence.material: days are the week's daily reports; tasks are 
 headline at most {headline} characters.'''
 
 
-def _object(**properties):
-    return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
-
-
-def _list(item):
-    return {"type": "array", "items": item}
-
-
 def _enum(values):
     return {"type": "string", "enum": [*values, ""]}
 
 
-TEXT = {"type": "string"}
-SCHEMA = _object(title=TEXT, goal=TEXT, goal_authority=_enum(GOAL_AUTHORITIES),
-                 did=_list(_object(text=TEXT, verified={"type": "boolean"})),
-                 outcome=TEXT, status=_enum(STATUSES), next_steps=_list(_object(text=TEXT)), task_hint=TEXT, project=TEXT)
-TASK_SCHEMA = _object(assign=_list(_object(session_id=TEXT, task=TEXT)),
-                      new_tasks=_list(_object(ref=TEXT, title=TEXT, goal=TEXT, goal_authority=_enum(GOAL_AUTHORITIES),
+SCHEMA = closed(title=TEXT, goal=TEXT, goal_authority=_enum(GOAL_AUTHORITIES),
+                 did=array_of(closed(text=TEXT, verified={"type": "boolean"})),
+                 outcome=TEXT, status=_enum(STATUSES), next_steps=array_of(closed(text=TEXT)), task_hint=TEXT, project=TEXT)
+TASK_SCHEMA = closed(assign=array_of(closed(session_id=TEXT, task=TEXT)),
+                      new_tasks=array_of(closed(ref=TEXT, title=TEXT, goal=TEXT, goal_authority=_enum(GOAL_AUTHORITIES),
                                               project=TEXT)),
-                      updates=_list(_object(task_id=TEXT, status=_enum(TASK_STATUSES), progress=TEXT, next_step=TEXT,
-                                            blockers=_list(TEXT))),
-                      merge=_list(_object(**{"from": TEXT, "into": TEXT})))
-DAY_SCHEMA = _object(headline=TEXT,
-                     projects=_list(_object(project=TEXT, summary=TEXT)), open_loops=_list(TEXT), suggestions=_list(TEXT))
+                      updates=array_of(closed(task_id=TEXT, status=_enum(TASK_STATUSES), progress=TEXT, next_step=TEXT,
+                                            blockers=array_of(TEXT))),
+                      merge=array_of(closed(**{"from": TEXT, "into": TEXT})))
+DAY_SCHEMA = closed(headline=TEXT,
+                     projects=array_of(closed(project=TEXT, summary=TEXT)), open_loops=array_of(TEXT), suggestions=array_of(TEXT))
 
 
 def _settings(memory):
@@ -177,7 +170,6 @@ class WorkLogService:
         self.failed = {}  # (period, date) -> {code, attempts, at, retry_at} of the last write, None retry_at: no more
         self.writing = None  # the (period, date) being written
         self.write_lock = threading.Lock()
-        self.capped = {}
         self.landed = Landed()
 
     def start(self):
@@ -244,7 +236,7 @@ class WorkLogService:
                 continue
             if self.stopped.is_set() or self.server.memory.paused():
                 return
-            if self.run_session(segment, now) in ("usage_cap", "unavailable"):
+            if self.run_session(segment, now) in (*CAPS, "unavailable"):
                 break
         if self.stopped.is_set() or self.server.memory.paused():
             return
@@ -293,8 +285,8 @@ class WorkLogService:
             return before["state"]
         if self.log.session_hidden(*key):
             return "skipped"
-        if before is not None and self.capped.get(FAST, 0.0) > now:
-            return "usage_cap"
+        if before is not None and (cap := self.server.usage.refusal(FAST)):
+            return cap
         generation = self.log.generation
         observations = self.controller.observations
         frames = [row for frame in segment["frames"] if (row := observations.get(frame["id"])) is not None]
@@ -322,7 +314,7 @@ class WorkLogService:
                                 snapshot(full["cwd"]) if full["sessions"] == 1 else None)
             row = self.log.stored_session(ident) or row
         self.held[key] = (segment["sources"], row)
-        return outcome if outcome in ("usage_cap", "unavailable") else row["state"]
+        return outcome if outcome in (*CAPS, "unavailable") else row["state"]
 
     def _previous(self, segment):
         if segment["kind"] != "agent_session":
@@ -342,34 +334,25 @@ class WorkLogService:
     def _call(self, purpose, system, material, schema, generation, automatic=True):
         """(None or an error code, model, value, reply language); generation: the log's, read before material was, so a
         delete since cancels the run."""
-        now = self.clock()
-        if self.capped.get(purpose, 0.0) > now:
-            return "usage_cap", None, None, None
+        if cap := self.server.usage.refusal(purpose):
+            return cap, None, None, None
         knowledge = self.controller.knowledge()
         material = knowledge.sanitize(material, part="worklog_source")
         reply = self.controller.semantic.reply()
         system = system.format(title=f"{TITLE[0]}-{room(TITLE[1], reply)}", headline=room(HEADLINE, reply), suggestions=SUGGESTIONS)
-        instructions = system + "\nThe returned object follows this JSON Schema: " + json.dumps(schema, ensure_ascii=False)
         try:
-            result = self.controller.semantic.run(purpose, instructions, {"material": material},
+            result = self.controller.semantic.run(purpose, system, {"material": material}, schema=schema,
                                                   valid=lambda: self.log.generation == generation and not
                                                   (self.server.screen_paused() if automatic else self.server.observation_paused()))
         except ValueError as error:
-            code = str(error)
-            if code == "usage_cap":
-                daily = self.server.usage.capped(purpose)
-                start = datetime.datetime.fromtimestamp(now).replace(minute=0, second=0, microsecond=0)
-                start = start.replace(hour=0) + datetime.timedelta(days=1) if daily else start + datetime.timedelta(hours=1)
-                self.capped[purpose] = start.timestamp()
-                return code, None, None, reply
-            return code, None, None, reply
+            return str(error), None, None, reply
         return None, result["model"], result["value"], reply
 
     def _ask(self, ident, segment, material, generation, git=None):
         """git: kept in the summary and never shown to a model."""
         code, model, value, reply = self._call(FAST, INSTRUCTIONS, material, SCHEMA, generation)
-        if code == "usage_cap" or code in UNAVAILABLE:
-            return "usage_cap" if code == "usage_cap" else "unavailable"
+        if code in CAPS or code in UNAVAILABLE:
+            return code if code in CAPS else "unavailable"
         result = None if value is None else self.validate_session(value, material, reply)
         if result is not None:
             if segment["cut"] == "length":
@@ -431,8 +414,8 @@ class WorkLogService:
                          for s in sessions],
             "done_recently": [c["title"] for c in done]}
         code, _, value, reply = self._call(DEEP, TASK_INSTRUCTIONS, material, TASK_SCHEMA, generation)
-        if code == "usage_cap" or code in UNAVAILABLE:
-            return "usage_cap" if code == "usage_cap" else "unavailable"
+        if code in CAPS or code in UNAVAILABLE:
+            return code if code in CAPS else "unavailable"
         self.tasks_at = now
         self.tasks_asked.update(s["id"] for s in sessions)
         if value is None:
@@ -535,7 +518,7 @@ class WorkLogService:
         for period, date, partial in self._days_due(now):
             with self.write_lock:
                 code = self._write(period, date, partial)
-            if code == "usage_cap" or code in UNAVAILABLE:
+            if code in CAPS or code in UNAVAILABLE:
                 return
 
     def _days_due(self, now):
@@ -678,11 +661,11 @@ class WorkLogService:
             self.failed.pop(key, None)
             if partial:
                 self.refreshed = (date, (self.refreshed[1] if self.refreshed[0] == date else 0) + 1)
-        elif not (automatic and code == "semantic_busy" or code == "semantic_cancelled"
+        elif not (code == "semantic_cancelled"
                   and (automatic or self.log.day_state(date, period) is not None)):  # else asked again, or dismissed
-            attempts = self.failed.get(key, {"attempts": 0})["attempts"] + (code != "usage_cap" and code not in UNAVAILABLE)
+            attempts = self.failed.get(key, {"attempts": 0})["attempts"] + (code not in CAPS and code not in UNAVAILABLE)
             self.failed[key] = {"code": code, "attempts": attempts, "at": now,
-                                "retry_at": self.capped.get(DEEP) if code == "usage_cap" else
+                                "retry_at": day_span(datetime.date.fromtimestamp(now))[1] if code in CAPS else
                                 None if attempts >= ATTEMPTS else now + RETRY}
         if not partial:
             self._tell(period, date, "completed" if code is None else "failed")

@@ -20,12 +20,9 @@ OUTFITS_LIST_TOOL = {"name": "avatar_outfits_list", "description":
 
 _ID = {"type": "string", "minLength": 1, "maxLength": 64}
 OUTFIT_TOOL = {"name": "avatar_outfit", "description":
-    "Change your own outfit when it fits the conversation: wear another appearance, hide or show layers, or set mod "
-    "switches of one appearance; give at least one of appearance, layers and mods, with ids and values from "
-    "avatar_outfits_list. Companion carries it out and remembers it as if the user had picked it. Returns {ok, "
-    "appearance, values} (what you now wear and its switch values) once Companion is done; ok false comes with a "
-    "reason (unknown_appearance, unknown_layer, unknown_mod_setting, invalid_mod_value, character_changed, timeout or "
-    "the renderer's own), and then do not describe the change as done.",
+    "Change your own outfit when it fits the conversation: give at least one of appearance, layers and mods, with ids and "
+    "values from avatar_outfits_list. It is remembered as if the user had picked it. Returns what you now wear; with ok false "
+    "do not describe the change as done.",
     "input_schema": {"type": "object", "properties": {
         "appearance": {**_ID, "description": "An appearance id to wear."},
         "layers": {"type": "object", "description": "Layer ids to hide and to show; the other layers stay as they are.",
@@ -33,7 +30,7 @@ OUTFIT_TOOL = {"name": "avatar_outfit", "description":
                    "additionalProperties": False},
         "mods": {"type": "object", "description": "Switch values of one appearance's mod settings; the switches left "
                  "out keep their value.",
-                 "properties": {"appearance": _ID, "values": {"type": "object", "minProperties": 1, "maxProperties": 64,
+                 "properties": {"appearance": _ID, "values": {"type": "object", "maxProperties": 64,
                                 "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 255}}},
                  "required": ["appearance", "values"], "additionalProperties": False},
         "reason": {"type": "string", "minLength": 1, "maxLength": 200,

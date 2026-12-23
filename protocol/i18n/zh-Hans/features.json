@@ -537,6 +537,8 @@
     "setUpMessage": "帮我配置「{{title}}」：先看手册里的这一篇和现在的状态，再一步一步带我设好。",
     "noEngine": "先在 AI 引擎里连上模型，才能让{{ta}}帮忙",
     "quickActions": "快捷操作",
+    "undone": "已撤销",
+    "undoFailed": "没能撤销：{{reason}}",
     "moreOnWeb": "在文档网站看全文",
     "troubleLink": "看排障说明",
     "manualLanguages": "使用手册暂时只有中文和英文，这里显示的是英文版",

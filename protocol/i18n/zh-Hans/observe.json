@@ -69,11 +69,10 @@
   "health": {
     "error": {
       "invalid_brief_shape": "输出结构不符合要求",
-      "usage_cap": "已达用量上限",
+      "usage_cap": "今天的用量已到你设的上限",
+      "day_cap": "今天的次数已用完，明天继续",
       "timeout": "生成超时",
-      "invalid_semantic_json": "模型返回的内容无法识别",
-      "semantic_repair_budget": "结构修复已达到本次限额",
-      "semantic_output_limit": "输出超过长度上限"
+      "invalid_semantic_json": "模型返回的内容无法识别"
     },
     "errorOther": "原因未知",
     "label": "简报生成状态",

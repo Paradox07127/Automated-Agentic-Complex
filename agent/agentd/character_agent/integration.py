@@ -33,8 +33,7 @@ from character_agent.turn_context import STEER_NOTE, _egressed
 from character_agent.harness.registry import native_web
 from character_agent.harness.transport import HarnessError
 from character_agent.services.semantic import usage_attrs
-from character_agent.services.workspace import (READ_SUFFIXES, WorkspaceError, WorkspaceService, _is_env_file,
-                                                _validate_arguments)
+from character_agent.services.workspace import (READ_SUFFIXES, WorkspaceError, WorkspaceService, _is_env_file)
 from character.looks import OUTFITS_LIST_TOOL, Looks
 from infra import paths, plugins
 from infra.secrets import MemorySecrets
@@ -46,12 +45,11 @@ from sessions.danger import COMMAND_TOOLS, FILE_TOOLS
 from tool_gateway.desktop import recent_input
 from tool_gateway.gateway import SessionKey, ToolGateway
 from tool_gateway.policy import POLICY
-from tool_gateway.registry import native_definitions, offer
+from tool_gateway.registry import native_definitions
 from tool_gateway.web import WebSearchSettings, WebTurn, page_host
 from traces.trace_store import new_span_id, new_trace_id
 
-AVATAR_SCHEMAS = {t["name"]: t["input_schema"] for t in (FACING_TOOL, MOTIONS_LIST_TOOL, MOTION_TOOL,
-                                                         MOVE_TOOL, OUTFITS_LIST_TOOL)}
+AVATAR_TOOLS = frozenset(t["name"] for t in (FACING_TOOL, MOTIONS_LIST_TOOL, MOTION_TOOL, MOVE_TOOL, OUTFITS_LIST_TOOL))
 _INFER_CONVERSATION = object()
 
 
@@ -193,6 +191,7 @@ class CharacterAgentController:
             route = self.engine.public()['routes']['background']
             if not route['ready']: raise KernelNotReady(route['error'], route['backend'])
         config = dict(config or self.settings.snapshot())
+        self.engine.route(config, 'background')  # raises when nothing may run it
         _, epoch = self.server.sync_privacy()
         if not valid() or self.server.resetting or self.server.closing: raise ValueError('run_cancelled')
         require_conversation = conversation_id is not _INFER_CONVERSATION and conversation_id is not None
@@ -248,10 +247,10 @@ class CharacterAgentController:
                     self.server.tasks.transition(original['task_id'], job['state'])
         for runtime in runtimes: runtime.cancel(reason, interrupted=interrupted)
 
-    def _web_turn(self, web_access, native, run_id, character_id, scope_id, current, egress, job_id=None, read_url=None):
+    def _web_turn(self, web_access, native, run_id, character_id, scope_id, current, egress, job_id=None, read_url=None, said=""):
         language = self.semantic.reply()
         return WebTurn(web_access, self.web_search.backend(), observed=egress.observed, language=language, native=native,
-                       consented=read_url and page_host(read_url),
+                       consented=read_url and page_host(read_url), said=said,
                        approve=lambda title, raw_input: approved(self.interactions, run_id, title, raw_input, valid=current,
                            character_id=character_id, scope_id=scope_id, language=language, job_id=job_id))
 
@@ -544,11 +543,7 @@ class CharacterAgentController:
             return {"error": {"code": "run_cancelled"}}
         if name == 'avatar_outfit':
             return self.looks.change(args)
-        if name in AVATAR_SCHEMAS:
-            try:
-                _validate_arguments(args, AVATAR_SCHEMAS[name])
-            except WorkspaceError:
-                return {'error': {'code': 'invalid_arguments'}}
+        if name in AVATAR_TOOLS:
             return self._avatar(name, args, run_id)
         if name == 'desktop_task':
             from tool_gateway.computer_toolset import run_desktop_task
@@ -1373,22 +1368,23 @@ class CharacterAgentController:
             utterance=text, live_offer=live_offer) if main_session and trace.get('remember', True) else None
         question = QuestionTurn(self.interactions, snapshot['interactive_tools'], line_id, server.character,
             egress.user_text(text), scope_id) if main_session and trace.get("remember", True) and plugins.on("personal_agent") else None
-        product_guide = ProductGuideTurn(self, line_id, server.character, scope_id) if not trace.get("plugin") else None
+        product_guide = trace["product_guide"] = ProductGuideTurn(self, line_id) if not trace.get("plugin") else None
         mode = turn_mode(trace, source, main_session, native)
-        offered = {d['name'] for d in offer(mode, [
-            *self.knowledge(temporary=not trace.get("remember", True)).tool_definitions(), *runtime.native_tools,
-            *runtime.task_tool_definitions(),
-            *(orchestration.tool_definitions() if orchestration else []),
-            *(question.tool_definitions() if question else []),
-            *(product_guide.tool_definitions() if product_guide else [])]).definitions}
-        system, before_input, history, unheard, context, quoted, knowledge, directives = turn_context.build_turn_prompts(
+        route_config = RuntimeSettings.route(snapshot, "chat")
+        knowledge = self.knowledge(temporary=not trace.get("remember", True))
+        journal = self.memory_journal.turn(line_id, egress.user_text(text), runtime.backend, runtime.model, server.character, {},
+            allowed=source in ("text", "voice") and trace.get("remember", True), knowledge=knowledge) if main_session else None
+        web = self._web_turn(snapshot['web_access'], native_web(route_config) if native else frozenset(), line_id,
+                             server.character, scope_id, current, egress, read_url=read_url,
+                             said=text if source in ("text", "voice") else "") \
+            if trace.get("remember", True) and (main_session or read_url) else None
+        offer = runtime.offer(mode, knowledge, journal, orchestration, question, product_guide, web)
+        system, before_input, history, unheard, context, quoted, directives = turn_context.build_turn_prompts(
             self, server, trace, text, wait, refused, turn_started, cancel, line_id,
             source, side, resume_run_id, scope_id, setting, card, motion, package.render_enabled, own_model(package.document), mouth,
-            history, lore, unheard, egress, offered, mode)
-        route_config = RuntimeSettings.route(snapshot, "chat")
-        memory_session = self.memory_journal.turn(line_id, egress.user_text(text), runtime.backend, runtime.model,
-            server.character, {"system_prompt": system, "history": history, "context": context + quoted},
-            allowed=source in ("text", "voice") and trace.get("remember", True)) if main_session else None
+            history, lore, unheard, egress, offer, knowledge)
+        if journal:
+            journal.request = {"system_prompt": system, "history": history, "context": context + quoted}
         span, started = new_span_id(), time.monotonic()
         server._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent", "kernel": runtime.backend})
 
@@ -1404,15 +1400,8 @@ class CharacterAgentController:
                 answer = runtime.run(run_id=line_id, text=egress.user_text(text), system_prompt=system, history=history,
                     character_id=server.character, generation=generation, scope_id=scope_id, context=context, quoted=quoted, directives=directives, unheard=unheard, before_input=before_input, language=self.semantic.reply(),
                     cancelled=cancel, is_current=current, expected_outputs=expected_outputs, resume_run_id=resume_run_id,
-                    allow_actions=native, mode=mode,
-                    remember=trace.get("remember", True),
-                    knowledge=knowledge, memory_session=memory_session, harness_tools=native,
-                    orchestration_session=orchestration, question_session=question,
-                    product_guide_session=product_guide,
-                    web_session=self._web_turn(snapshot['web_access'],
-                                               native_web(route_config) if native else frozenset(), line_id,
-                                               server.character, scope_id, current, egress, read_url=read_url)
-                        if trace.get("remember", True) and (main_session or read_url) else None,
+                    allow_actions=native, remember=trace.get("remember", True),
+                    knowledge=knowledge, offer=offer, journal=journal, harness_tools=native,
                     conversation_id=trace.get("conversation_id") or (server.history.conversations.active if server.history else None),
                     on_first_token=first_token,
                     on_tool=lambda *event: server._trace_tool(trace, *event),
@@ -1427,11 +1416,11 @@ class CharacterAgentController:
         if self.jobs: self.job_runner._settle_background_parent(line_id)
         if self.deliveries:
             self.deliveries.produce(line_id, remember=trace.get('remember', True), summary=answer.text)
-        for fact_id, deleted in memory_session.changed if memory_session else []:
+        for fact_id, deleted in journal.changed if journal else []:
             checkpoint(server.memory)
             server.feed.publish("memory", {"action": "deleted" if deleted else "corrected", "fact_id": fact_id})
             if deleted: server._memories_changed([fact_id])
-        for fact_id in memory_session.stored if memory_session else []:
+        for fact_id in journal.stored if journal else []:
             server.feed.publish('memory', {'action': 'added', 'fact_id': fact_id})
         provider, channel = account(route_config)
         trace["model_route"] = {"provider": provider, "account_label": channel, "model": answer.model}

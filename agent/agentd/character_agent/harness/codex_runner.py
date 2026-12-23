@@ -619,10 +619,23 @@ class CodexRunner(Runner):
             if facts:
                 check_listed(facts["catalog"], self.model)
 
+    async def dynamic_tools(self, definitions):
+        """Codex loads a deferred tool of a namespace through its tool search, which only the models it lists have."""
+        tools = [{"type": "function", **tool} for tool in self.parse_tools(definitions)]
+        later = [definition["name"] for definition in definitions if definition.get("deferred")]
+        if not later or not self.config.get("native_tools"):
+            return tools
+        listed = (await self.client.request("model/list", {"includeHidden": True})).get("data", [])
+        if self.model not in {model.get("model", model.get("id")) for model in listed}:
+            return tools
+        return [*(tool for tool in tools if tool["name"] not in later),
+                {"type": "namespace", "name": "agentic_complex", "description": "More tools of this app: " + ", ".join(later),
+                 "tools": [{**tool, "deferLoading": True} for tool in tools if tool["name"] in later]}]
+
     async def initialize(self, message):
         config, native = self.config, bool(self.config.get("native_tools"))
         start = {"model": self.model, "modelProvider": self.settings.get("model_provider"), "ephemeral": True,
-                 "dynamicTools": [{"type": "function", **tool} for tool in self.parse_tools(message["tools"])]}
+                 "dynamicTools": await self.dynamic_tools(message["tools"])}
         if native:
             workspace = config["workspace_dir"]
             start.update(cwd=workspace, developerInstructions=message["system_prompt"],
@@ -743,7 +756,8 @@ class CodexRunner(Runner):
             if run["cancelled"]:
                 raise asyncio.CancelledError
             result = await self.client.request("turn/start", {"threadId": self.thread_id,
-                "input": [] if pending else [{"type": "text", "text": message["prompt"]}]})
+                "input": [] if pending else [{"type": "text", "text": message["prompt"]}],
+                **({"outputSchema": self.config["output_schema"]} if self.config.get("output_schema") else {})})
             self.turn_id = result["turn"]["id"]
             if run["cancelled"]:
                 # The cancel came while the turn started, when interrupt() had no turn id to send.

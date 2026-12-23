@@ -1,11 +1,9 @@
 """Offline admission, replay, scheduling and private generation regressions."""
-import contextlib
 import time
 import unittest
 
 import test_character_agent_semantic as fixtures
-from infra.store import open_store
-from models.usage import UsageMeter, HOUR_CAP
+from models.usage import PURPOSES, UsageMeter
 
 
 class SemanticAdmissionTests(unittest.TestCase):
@@ -30,25 +28,15 @@ class SemanticAdmissionTests(unittest.TestCase):
             self.c.semantic.run('worklog_deep','private-instructions',{'source':'private-evidence'})
         self.assertFalse('private-' in str(stored),'pending request is persisted as plaintext')
 
-    def test_saturated_hour_survives_restart_and_resets_at_boundary(self):
-        meter = self.meter()
-        for _ in range(HOUR_CAP): meter.attempt('memory_extract','admitted')
-        self.assertFalse(meter.admit('memory_extract'))
-        with contextlib.closing(open_store(self.root/'domain.sqlite')) as db:
-            restarted = UsageMeter(db,clock=lambda:self.now)
-            self.assertFalse(restarted.admit('memory_extract'))
-            self.now += 3600
-            self.assertTrue(restarted.admit('memory_extract'))
-
     def test_only_a_users_look_passes_the_spent_background_caps(self):
         from character_agent.services.semantic import SemanticVision
         meter = self.meter()
-        for _ in range(HOUR_CAP): meter.attempt('observation_vision','admitted')
+        for _ in range(PURPOSES['observation_vision'].day): meter.attempt('observation_vision','admitted')
         self.reply = {'description':'一个终端窗口'}
-        with self.assertRaisesRegex(ValueError,'usage_cap'):
+        with self.assertRaisesRegex(ValueError,'day_cap'):
             SemanticVision(self.c.semantic).describe(b'png')
         self.assertFalse(self.sessions)
         self.assertEqual(SemanticVision(self.c.semantic).describe(b'png',user=True),'一个终端窗口')
         self.assertEqual(self.db.execute("SELECT purpose,outcome,counted FROM semantic_attempts"
-                                         " WHERE outcome='usage_cap' OR purpose='user_vision'").fetchall(),
-                         [('observation_vision','usage_cap',0),('user_vision','succeeded',0)])
+                                         " WHERE outcome='day_cap' OR purpose='user_vision'").fetchall(),
+                         [('observation_vision','day_cap',0),('user_vision','succeeded',0)])

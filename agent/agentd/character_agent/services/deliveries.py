@@ -297,6 +297,8 @@ class DeliveryService:
                 result = json.loads(runs[0]['result'] or 'null')
                 if runs[0]['state'] == 'failed' and result:
                     failed = {'error': result.get('error'), 'failure': result.get('failure')}
+            if job and job['state'] == 'failed' and job['run_id'] not in [run['run_id'] for run in runs] and (job['result'] or {}).get('error'):
+                failed = {'error': job['result']['error'], 'failure': None}  # it ended before its run began
         return {'run_ids': [run['run_id'] for run in runs], 'steps': json.loads(steps[0]) if steps else [], 'failed': failed,
                 'interrupted_reason': (job['result'] or {}).get('reason') if job and job['state'] == 'interrupted' else None}
 

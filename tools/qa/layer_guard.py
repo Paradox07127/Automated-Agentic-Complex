@@ -32,7 +32,6 @@ CORE_RULE = ('core packages (brain, observation, character, voice, infra) do not
 RELATIVE_RULE = 'agentd imports absolutely outside character_agent/harness/'
 # Known exceptions and what each is for; the list only shrinks.
 ALLOWED = {
-    'agent/agentd/brain/product_guide.py -> character_agent': 'its tools ask for approval and check arguments as the others do',
     'agent/agentd/brain/product_guide.py -> tool_gateway': 'it registers its tools',
     'agent/agentd/character/guide.py -> tool_gateway': 'it reads windows through computer use',
     'agent/agentd/character/proactive.py -> sessions': 'own_app_wait says what a session waits for',

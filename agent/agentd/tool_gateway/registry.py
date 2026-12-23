@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 from infra.mcp_stdio import schema
+from infra.schema import problems
 from tool_gateway.computer_use import GUIDE_TOOLS, TOOLS as DESKTOP_TOOLS, desktop_task_tool
 
 
@@ -23,10 +24,20 @@ def paged(records, args):
 class ToolSpec:
     family: str
     modes: tuple
+    start: tuple  # the modes whose runs hold it from the start; in the other modes of STARTS the model loads it when needed
+
+
+# A mode that is not named here has few tools, and its runs hold them all.
+STARTS = {
+    "actions": ("knowledge_search", "knowledge_read", "web_search", "web_fetch", "memory_propose", "reminder_create",
+                "app_docs_search", "app_config_change", "avatar_move", "ask_user"),
+    "background": ("knowledge_search", "knowledge_read", "web_search", "web_fetch", "document_read", "artifact_write",
+                   "artifact_read", "ask_user"),
+}
 
 
 def _family(family, modes, names):
-    return {name: ToolSpec(family, modes) for name in names}
+    return {name: ToolSpec(family, modes, tuple(mode for mode in modes if name in STARTS.get(mode, (name,)))) for name in names}
 
 
 EFFECT_TOOLS = ("desktop_act", "desktop_task")
@@ -48,7 +59,7 @@ BUILTIN = {
     **_family("task", ("actions", "background"), ("task_plan", "artifact_read_previous")),
     **_family("memory", ("actions",), ("memory_propose",)),
     **_family("orchestration", ("actions",), (
-        "desktop_live", "schedule_propose", "schedules_list", "schedule_update", "settings_read", "settings_update",
+        "desktop_live", "schedule_propose", "schedules_list", "schedule_update",
         "dispatch_session", "dispatch_status", "reminders_list", "reminder_create", "reminder_update",
         "background_start", "background_status", "background_cancel", "task_continue",
         "focus_start", "focus_stop")),
@@ -57,29 +68,51 @@ BUILTIN = {
     **_family("web", ("actions", "read_only", "background"), ("web_search", "web_fetch")),
     **_family("product_guide", ("actions", "read_only"), (
         "app_capabilities_read", "app_docs_search", "app_docs_read", "app_diagnostics_read", "app_guide_action")),
-    **_family("product_guide", ("actions",), ("app_config_propose",)),
+    **_family("product_guide", ("actions",), ("app_config_change",)),
 }
 
 
-@dataclass(frozen=True)
+class ToolSource:
+    """Tools of one run. open(current): current() is False once the run may no longer act."""
+    spawned = guide_actions = ()
+
+    def open(self, current):
+        self.current = current
+
+
+def check(definition, args):
+    """The error for arguments outside the tool's schema, else None. The one place they are checked against it."""
+    found = next(problems(definition["input_schema"], args), None)
+    return None if found is None else tool_error("invalid_arguments", message=f"{found[0] or '$'}: {found[1]}")
+
+
 class Offer:
-    definitions: list
-    families: dict
-    mode: str
-    refused: frozenset
+    """The tools of a run's sources that its mode allows. Keeps the order of the sources, which feeds the session key."""
 
-    def refusal(self, name):
-        if name not in self.refused: return None
-        return {"error": {"code": "tool_not_allowed_in_mode", "mode": self.mode,
-                          "message": f"{name} is not available in this run's {self.mode} mode."}}
+    def __init__(self, mode, sources):
+        self.mode, self.sources = mode, sources
+        self.definitions, self.tools = [], {}
+        for source in sources:
+            for definition in source.tool_definitions():
+                if definition["name"] in BUILTIN:
+                    self.tools[definition["name"]] = source, definition
+                    spec = BUILTIN[definition["name"]]
+                    if mode in spec.modes:
+                        self.definitions.append(definition if mode in spec.start else {**definition, "deferred": True})
 
-
-def offer(mode, definitions):
-    """Keeps the order of definitions, which feeds the session key."""
-    kept = [d for d in definitions if d["name"] in BUILTIN]
-    refused = frozenset(d["name"] for d in kept if mode not in BUILTIN[d["name"]].modes)
-    return Offer([d for d in kept if d["name"] not in refused], {d["name"]: BUILTIN[d["name"]].family for d in kept},
-                 mode, refused)
+    def admit(self, name, args):
+        """(the source to call, the arguments, None), or the error as the third."""
+        if name not in self.tools:
+            return None, args, {"error": {"code": "tool_not_available"}}
+        spec = BUILTIN[name]
+        if self.mode not in spec.modes:
+            return None, args, {"error": {"code": "tool_not_allowed_in_mode", "mode": self.mode,
+                                          "message": f"{name} is not available in this run's {self.mode} mode."}}
+        source, definition = self.tools[name]
+        if isinstance(args, dict):  # a model may send null for an argument it leaves out
+            args = {key: value for key, value in args.items() if value is not None}
+        # computer_use.validate checks a desktop call on every path that leads to one.
+        return source, args, None if spec.family == "desktop" else check(definition, args)
 
 
 def native_definitions(*, desktop, act=False, desktop_task=()):

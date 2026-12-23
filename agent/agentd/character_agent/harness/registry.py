@@ -22,6 +22,8 @@ class Harness:
     login_suffix: Optional[str]
     native_web: frozenset
     session: Callable
+    # It holds the final answer to config['_output_schema'].
+    output_schema: bool = False
 
 
 def _effort(config):
@@ -98,7 +100,7 @@ def selected_cli(integration, config):
 
 def _cli_common(integration, config, common):
     common.update(python=integration.python, cli_path=selected_cli(integration, config)["path"],
-                  auth_mode=config["auth_source"], effort=_effort(config))
+                  auth_mode=config["auth_source"], effort=_effort(config), output_schema=config.get("_output_schema"))
     if config["auth_source"] == "product_login":
         common["native_home"] = str(integration.logins.home(config["backend"]))
 
@@ -162,13 +164,13 @@ def _acp_session(integration, config, common, definitions):
 
 HARNESSES = {
     "codex": Harness(title="Codex", default_model="default", provider="openai", discovery_name="codex",
-        login_suffix=" login", native_web=frozenset({"search"}), session=_codex_session),
+        login_suffix=" login", native_web=frozenset({"search"}), session=_codex_session, output_schema=True),
     "pi": Harness(title="Pi", default_model="", provider=None, discovery_name=None, login_suffix=None,
         native_web=frozenset(), session=_pi_session),
     "acp": Harness(title="ACP", default_model="", provider="acp", discovery_name=None, login_suffix=None,
         native_web=frozenset(), session=_acp_session),
     "claude": Harness(title="Claude Code", default_model="", provider="anthropic", discovery_name="claude",
-        login_suffix=" auth login", native_web=frozenset({"search", "fetch"}), session=_claude_session),
+        login_suffix=" auth login", native_web=frozenset({"search", "fetch"}), session=_claude_session, output_schema=True),
 }
 
 

@@ -38,7 +38,7 @@ EVENT_METADATA = frozenset(("backend", "model", "tool", "tool_call_id", "task_id
                             "revision", "source_run_id", "attempt", "tool_inventory_verified", "tool_count",
                             "queue_ms", "session_reused", "context_setup_ms", "adapter_ready_ms", "model_wait_ms",
                             "elapsed_ms", "duration_ms", "cli_version", "sdk_version", "work_kind",
-                            "memory_open_ms", "tools_offer_ms",
+                            "memory_open_ms",
                             "context_build_ms", "lock_wait_ms", "look_wait_ms", "effort", "reasoning_tokens",
                             "model_applied", "effort_applied"))
 
@@ -191,9 +191,12 @@ class RunStore:
         if state not in TERMINAL | {"waiting_user"}:
             raise ValueError("invalid_run_state")
         with self.lock:
-            old = self.db.execute("SELECT state FROM character_runs WHERE run_id=?", (run_id,)).fetchone()
+            old = self.db.execute("SELECT state,json_extract(result,'$.guide_actions') FROM character_runs WHERE run_id=?",
+                                  (run_id,)).fetchone()
             if old is None or old[0] in TERMINAL:
                 return False
+            if old[1]:
+                result = {"guide_actions": json.loads(old[1]), **(result or {})}
             self.db.execute("UPDATE character_runs SET state=?,task_id=?,sdk_session_id=?,dependencies=?,"
                             "result=?,ended_at=? WHERE run_id=?",
                             (state, task_id, sdk_session_id, json.dumps(list(dependencies)),
@@ -230,6 +233,13 @@ class RunStore:
                 self.db.execute(f"PRAGMA synchronous={synchronous}")
             self._role_projection = None
             self._redacted_runs.difference_update(run_ids)
+
+    def keep_guide_actions(self, run_id, actions):
+        """At once, so that a run that is stopped, fails or never ends still has them; finish() leaves them in place."""
+        with self.lock:
+            self.db.execute("UPDATE character_runs SET result=json_set(COALESCE(result,'{}'),'$.guide_actions',json(?)) WHERE run_id=?",
+                            (json.dumps(actions, ensure_ascii=False), run_id))
+            self.db.commit()
 
     def guide_actions_for_runs(self, run_ids):
         ids = list(set(run_ids))

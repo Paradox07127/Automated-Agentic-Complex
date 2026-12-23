@@ -24,7 +24,7 @@ class FailingBackend:
 
 class JudgeTest(unittest.TestCase):
     def test_a_failed_judgement_is_reported_failed_with_a_sanitized_reason(self):
-        for error, reason in ((OSError("secret document"), "decision_failed"), (ValueError("semantic_busy"), "semantic_busy")):
+        for error, reason in ((OSError("secret document"), "decision_failed"), (ValueError("day_cap"), "day_cap")):
             with self.subTest(reason=reason):
                 seen = []
                 judge = Judge(FailingBackend(error))

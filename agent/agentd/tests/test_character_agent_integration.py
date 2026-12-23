@@ -484,6 +484,44 @@ class IntegrationTests(IntegrationFixture):
         finally:
             release.set(); self.controller.jobs.close()
 
+    def test_a_job_no_engine_may_run_says_why_when_it_is_asked_for_and_when_the_engine_changed_while_it_waited(self):
+        def script(session, prompt, options):
+            answers.append(options['tool_handler']('background_start', {'title': '整理', 'instruction': '整理资料'}))
+            yield from chat(session, prompt, options)
+        self.script, answers, route = script, [], self.controller.engine.route
+        def refused(config, purpose):
+            if purpose != 'background': return route(config, purpose)
+            raise ValueError('acp_agent_unlockable')
+        with patch.object(self.controller.engine, 'route', refused):
+            self.line('在后台整理资料')
+            self.assertEqual(answers, [{'error': {'code': 'acp_agent_unlockable'}}])
+        self.assertEqual(self.controller.jobs.store.list(), [])
+        with patch.object(self.controller.jobs, 'start'):
+            job = self.controller.submit_job('整理', '整理资料', '整理资料')
+        with patch.object(self.controller.engine, 'route', refused):
+            self.controller.jobs.start()
+            until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] == 'failed', 3)
+            self.assertRaisesRegex(ValueError, 'acp_agent_unlockable', self.controller.job_runner.resume_job, job['job_id'])
+        self.assertEqual(self.controller.deliveries.detail('job:' + job['job_id'])['failed'], {'error': 'acp_agent_unlockable', 'failure': None})
+
+    def test_a_job_opens_the_links_the_user_sent_without_a_card_but_not_those_of_a_schedule(self):
+        def script(session, prompt, options):
+            if options['run_id'].startswith('bg-'):
+                yield {'type': 'result', 'success': True, 'text': '已读'}
+                return
+            options['tool_handler']('background_start', {'title': '读网页', 'instruction': '读 https://hers.example/'})
+            yield from chat(session, prompt, options)
+        self.script, said, web_turn = script, [], self.controller._web_turn
+        def recorded(*args, job_id=None, **kwargs):
+            if job_id: said.append(kwargs['said'])
+            return web_turn(*args, job_id=job_id, **kwargs)
+        with patch.object(self.controller, '_web_turn', recorded):
+            self.line('后台读 https://hill.example/a')
+            until(self, lambda: said, 3)
+            self.controller.submit_job('日程', '读 https://hers.example/', '读 https://hers.example/')
+            until(self, lambda: len(said) == 2, 3)
+        self.assertEqual(said, ['后台读 https://hill.example/a', ''])
+
     def test_background_assignment_and_bridged_paths_pass_egress(self):
         seen = []
         def script(session, prompt, options):
@@ -636,7 +674,7 @@ class IntegrationTests(IntegrationFixture):
         call = self.sessions[1].calls[0]
         self.assertIn('整理资料 TASK', call['prompt'])
         self.assertNotIn('<main_session>', call['system_prompt'])
-        self.assertNotIn('app_config_propose', call['system_prompt'])
+        self.assertNotIn('app_config_change', call['system_prompt'])
         self.assertEqual(results['task_plan']['error']['code'], 'tool_not_allowed_in_mode')
         self.gates['TASK'].set()
         until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
@@ -946,10 +984,10 @@ class ScopedCancelTests(unittest.TestCase):
         return job
 
     def foreground(self, ident='foreground', generation=7, scope_id=None):
-        runtime = self.c._ensure_runtime()
+        runtime, knowledge = self.c._ensure_runtime(), self.c.knowledge()
         worker = threading.Thread(target=lambda: runtime.run(run_id=ident, text='synthetic foreground',
             system_prompt='role', history=[], character_id='aster', generation=generation, conversation_id=self.a,
-            scope_id=scope_id, knowledge=self.c.knowledge()))
+            scope_id=scope_id, knowledge=knowledge, offer=runtime.offer('actions', knowledge)))
         worker.start(); self.addCleanup(lambda: (self.release.set(), worker.join(3)))
         self.wait(lambda: ident in self.sessions)
         return runtime
