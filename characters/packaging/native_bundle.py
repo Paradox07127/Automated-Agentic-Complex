@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
-"""Build/verify relocatable native character assets without Unity, Metal or network.
-build writes a bundle directory (pack_v2's input) whose references are SHA-bound; only the generated HDRI/lighting
-descriptors may be rebased. verify and prune also take an extracted package (character.json beside bundle.json), whose
-references name entries from its root.
-"""
+"""Build/verify relocatable native character assets. build writes a bundle directory (pack_v2's input) whose references are
+SHA-bound; verify and prune also take an extracted package (character.json beside bundle.json), whose references name
+entries from its root."""
 from __future__ import annotations
 import argparse, hashlib, json, os, pathlib, shutil, uuid, sys
 from dataclasses import dataclass
@@ -46,9 +44,7 @@ def pointers(value,prefix=(),pinned=True):
         for i,child in enumerate(value):yield from pointers(child,prefix+(i,),pinned)
 
 def references(doc,kind):
-    """Only fields actually consumed by the current typed native readers.
-    Other absolute paths are provenance, not silently treated as runtime inputs.
-    """
+    """(path, row, kind) of each reference a native reader follows in a document of kind."""
     if kind=='source':
         for i,draw in enumerate(doc['draws']):
             yield ('draws',i,'indices'),draw['indices'],'blob'
@@ -164,9 +160,9 @@ class Builder:
             self.files.pop(target);original=self.record(target,hashlib.sha256(data).hexdigest(),len(data),'runtime_'+kind)
         self.documents[identity]=original;return original
 
-def character_coverage(root,entry,required=(),package=False):
-    """required: appearances besides the default that must show the default clip fully prepared; package: root is an extracted
-    package."""
+def check_coverage(root,entry,required,package):
+    """The frame graph prepares every draw of the default clip in the default appearance and in required; package: root is an
+    extracted package."""
     source=load(root/entry['source']['file']);graph=load(root/entry['graph']['file']);pack=load(root/entry['presentation']['file']);archive=load(root/entry['actor_archive']['file'])
     presentation=(root/entry['presentation']['file']).parent
     contract=load(pack_rows.resolve(presentation,pack_rows.single(pack,'animation','palette_contract')))
@@ -183,11 +179,11 @@ def character_coverage(root,entry,required=(),package=False):
     for i,d in enumerate(source['draws']):
         # NativeEndfieldRenderer source schedule: opaque PreGBuffer only.
         if (d['pass_name']!='PreGBuffer' or d['queue']<=2500) and d.get('serialized_disabled_lightmode_match') is not True:by_mesh.setdefault(d['mesh'],[]).append(i)
-    blocked={};appearances=[a['id'] for a in pack['appearances']]
+    appearances=[a['id'] for a in pack['appearances']];default=entry['default_clip'];worn=set()
     require(pack['id']==entry['id'],'bundle/presentation document character identity mismatch')
     require(entry['default_appearance'] in appearances,'default appearance absent from the presentation document')
-    require(entry['default_clip'] in {c['name'] for c in archive['clips']},'default clip absent from ActorArchive')
-    composites={}
+    owner_clips={c['name'] for c in archive['clips']}
+    require(default in owner_clips,'default clip absent from ActorArchive')
     composite_path=pack_rows.find(presentation,pack,'interaction','composites.json')
     if composite_path:
         base=presentation/'interaction'
@@ -204,56 +200,33 @@ def character_coverage(root,entry,required=(),package=False):
             names=[m['mesh'] for m in palette['meshes']]
             require(names and all(n.startswith('entity:'+entity['id']+'/') for n in names),'invalid composite mesh namespace')
             entities[entity['id']]=(names,{c['name'] for c in aux['clips']})
-        owner_clips={c['name'] for c in archive['clips']}
         for binding in doc['bindings']:
             require(binding['ownerClip'] in owner_clips and binding['entity'] in entities,'invalid composite binding owner')
             names,clips=entities[binding['entity']]
             require(binding['animation'] in clips,'absent composite source animation')
-            composites.setdefault(binding['ownerClip'],set()).update(names)
-    # Draw coverage depends on the mesh alone. Only deficient meshes can block a clip.
-    def failure(name):
-        indices=by_mesh.get(name)
-        if not indices:return dict(mesh=name,reason='absent_source_mesh')
-        missing=[i for i in indices if i not in prepared]
-        if missing:return dict(mesh=name,reason='unprepared_source_draws',draws=missing)
-        return None
-
-    deficient=[(mesh,problem) for mesh in contract['meshes'] if (problem:=failure(mesh['mesh']))]
-    extra={clip:[problem for name in sorted(names) if (problem:=failure(name))]
-           for clip,names in composites.items()}
-    for appearance in appearances:
-        for clip in archive['clips']:
-            name=clip['name']
-            visibility_clip=aliases.get(name,name)
-            missing=[problem for mesh,problem in deficient
-                     if (mesh.get('visible_with_clips') is None or visibility_clip in mesh['visible_with_clips'])
-                     and (mesh.get('appearances') is None or appearance in mesh['appearances'])]
-            missing.extend(extra.get(name,()))
-            if missing:blocked[appearance+':'+name]=missing
-    require(entry['default_appearance']+':'+entry['default_clip'] not in blocked,'default clip is not fully prepared')
-    for appearance in required:
-        require(appearance in appearances and appearance+':'+entry['default_clip'] not in blocked,'default clip is not fully prepared in appearance '+appearance)
-    return dict(clip_count=len(archive['clips']),appearances=appearances,prepared_draws=len(prepared),source_draws=len(source['draws']),blocked_clip_appearance_count=len(blocked),blocked=blocked,scope='geometry draw closure only; no GPU, fidelity, missing-UV or material acceptance inferred')
+            if binding['ownerClip']==default:worn|=set(names)
+    unprepared=lambda mesh:not by_mesh.get(mesh) or not prepared.issuperset(by_mesh[mesh])
+    clip=aliases.get(default,default)
+    missing=[m for m in contract['meshes'] if (m.get('visible_with_clips') is None or clip in m['visible_with_clips']) and unprepared(m['mesh'])]
+    held=any(unprepared(mesh) for mesh in worn)
+    for appearance in (entry['default_appearance'],*required):
+        require(appearance in appearances and not held and not any(m.get('appearances') is None or appearance in m['appearances'] for m in missing),
+                'default clip is not fully prepared in appearance '+appearance)
 
 def motion_media_faces(root,entry):
-    pack=load(root/entry['presentation']['file']);base=(root/entry['presentation']['file']).parent/'animation'
-    def checked(file):
-        path=pack_rows.find(base.parent,pack,'animation',file)
-        if path is None:return None
-        return load(path)
-    media=checked('motion-media.json')
-    if media is None:return
-    faces=[t['face'] for t in media['tracks'] if 'face' in t]
+    path=root/entry['presentation']['file'];pack=load(path)
+    def rows(file,key):
+        found=pack_rows.find(path.parent,pack,'animation',file);return load(found)[key] if found else []
+    faces=[t['face'] for t in rows('motion-media.json','tracks') if 'face' in t]
     if not faces:return
-    library=checked('facial-animations.json');ids={row.get('id') for row in library['clips']} if library else set()
+    ids={row.get('id') for row in rows('facial-animations.json','clips')}
     require(all(isinstance(f,dict) and isinstance(f.get('facial_animation'),str) and f['facial_animation'] in ids for f in faces),'motion media face names an absent facial animation')
-
-def emitted(scene,record,metal):return neutral_package.dumps(neutral_package.emit_metal(scene,metal,record)).encode()
 
 def build(recipe_path,output):
     recipe_path=pathlib.Path(recipe_path).resolve();recipe=load(recipe_path);require(recipe.get('schema')=='metal-native-bundle-recipe/v1','unknown recipe')
     output=pathlib.Path(output).resolve();require(not output.exists(),'output already exists');output.parent.mkdir(parents=True,exist_ok=True)
     staging=output.with_name(output.name+'.partial-'+uuid.uuid4().hex);staging.mkdir();b=Builder(staging)
+    def add(item,target,kind,pool=None):return b.component(recipe_path.parent/item['file'],target,kind,item.get('sha256'),item.get('byte_count'),pool=pool).ref()
     try:
         entries=[]
         for c in recipe['characters']:
@@ -261,25 +234,21 @@ def build(recipe_path,output):
             e=dict(id=name,default_clip=c['default_clip'],default_appearance=c.get('default_appearance','default'))
             # The presentation document sits in the character folder; its rows name files from that folder.
             for field,kind,directory in [('presentation','presentation',None),('actor_archive','archive','actor'),('source','source','source'),('library','library','programs'),('graph','graph','graph'),('lighting','lighting','lighting')]:
-                item=c[field];path=pathlib.Path(item['file']);path=path if path.is_absolute() else recipe_path.parent/path
+                path=recipe_path.parent/c[field]['file']
                 dest=f'characters/{name}/presentation.json' if directory is None else f'characters/{name}/{directory}/{path.name}'
                 if field=='source':pool=(path.resolve().parent/'Files',pathlib.PurePosixPath(dest).parent/'Files')
-                e[field]=b.component(path,dest,kind,item.get('sha256'),item.get('byte_count'),pool=pool if kind=='graph' else None).ref()
+                e[field]=add(c[field],dest,kind,pool if kind=='graph' else None)
             require(load(staging/e['presentation']['file'])['id']==name,'presentation document/native character identity mismatch')
             # The Windows packager splits the frame graph into the neutral package: it must be in emit_metal's form.
             raw=(staging/e['graph']['file']).read_bytes();scene,metal,record=neutral_package.split(json.loads(raw))
-            require(emitted(scene,record,metal)==raw,'neutral package does not emit the frame graph byte for byte')
+            require(neutral_package.dumps(neutral_package.emit_metal(scene,metal,record)).encode()==raw,'neutral package does not emit the frame graph byte for byte')
             if 'library_ssaa1' in c:
                 # Fixed name beside manifest.json, whose artifacts it shares.
-                item=c['library_ssaa1'];path=pathlib.Path(item['file']);path=path if path.is_absolute() else recipe_path.parent/path
-                e['library_ssaa1']=b.component(path,f'characters/{name}/programs/manifest-ssaa1.json','library',item.get('sha256'),item.get('byte_count')).ref()
+                e['library_ssaa1']=add(c['library_ssaa1'],f'characters/{name}/programs/manifest-ssaa1.json','library')
             entries.append(e)
         # Scene data is shared by every character.
-        scene={}
-        if 'scene' in recipe:
-            item=recipe['scene']['objects'];path=pathlib.Path(item['file']);path=path if path.is_absolute() else recipe_path.parent/path
-            scene['objects']=b.component(path,'scene/objects.json','scene_objects',item.get('sha256'),item.get('byte_count')).ref()
-        manifest=dict(schema='metal-native-character-bundle/v1',characters=entries,**(dict(scene=scene) if scene else {}))
+        scene=dict(scene=dict(objects=add(recipe['scene']['objects'],'scene/objects.json','scene_objects'))) if 'scene' in recipe else {}
+        manifest=dict(schema='metal-native-character-bundle/v1',characters=entries,**scene)
         (staging/'bundle.json').write_bytes(json_bytes(manifest));verify(staging);staging.rename(output);return output
     except BaseException:
         shutil.rmtree(staging);raise
@@ -293,14 +262,14 @@ def file_names(value):
         for child in value:yield from file_names(child)
 
 def reached(root,manifest,indexed):
-    """The paths of indexed ({path: row}, the files under root but bundle.json) that manifest (root's bundle.json) and, in an
-    extracted package, its character.json reach."""
-    return (package_reached if (pathlib.Path(root)/DEFINITION).is_file() else bundle_reached)(root,manifest,indexed)
+    """The paths of indexed (those of the files under root but bundle.json) that manifest (root's bundle.json) and, in an extracted
+    package, its character.json reach."""
+    return (package_reached if (root/DEFINITION).is_file() else bundle_reached)(root,manifest,indexed)
 
 def package_reached(root,manifest,indexed):
-    """reached of an extracted package: character.json, each entry a "file" of a reached document or of manifest names from the
-    package root, each blob a reached vulkan frame table names, and the import reports. A name indexed lacks raises."""
-    root=pathlib.Path(root);runtime={DEFINITION};queue=[load(root/DEFINITION),manifest]
+    """reached of an extracted package: each entry a "file" of a reached document names from the package root, each blob a reached
+    vulkan frame table names, and the import reports. A name indexed lacks raises."""
+    runtime={DEFINITION};queue=[load(root/DEFINITION),manifest]
     frames={e[VULKAN[0]]['file'] for e in manifest['characters'] if VULKAN[0] in e}
     def add(name,what):require(name in indexed,what+' names no package entry: '+name);runtime.add(name)
     while queue:
@@ -323,11 +292,11 @@ def bundle_reached(root,manifest,indexed):
     """reached of a bundle directory build writes: references resolve from their document's folder, pinned by SHA."""
     visited=set();runtime=set();pools={}
     def visit(ref,kind,actor_root=None,pool=None):
-        named=path=str(relative(ref['file']));item=indexed.get(path)
+        named=path=str(relative(ref['file']))
         # As the runtime does, a graph blob absent under graph/ is read from the character's source Files by SHA.
-        if item is None and pool is not None:path=str(pool/(ref['sha256']+'.bytes'));item=indexed.get(path)
-        if item is None and kind=='optional_blob':return
-        require(item is not None,'reference names no bundle file: '+named);runtime.add(path)
+        if path not in indexed and pool is not None:path=str(pool/(ref['sha256']+'.bytes'))
+        if path not in indexed and kind=='optional_blob':return
+        require(path in indexed,'reference names no bundle file: '+named);runtime.add(path)
         if (path,kind) in visited:return
         visited.add((path,kind))
         if kind in ['opaque','blob','optional_blob']:return
@@ -366,19 +335,18 @@ def verify(root,required=None):
     root=pathlib.Path(root).resolve();manifest=load(root/'bundle.json')
     require(len({e['id'] for e in manifest['characters']})==len(manifest['characters']),'duplicate character ID')
     sizes={p.relative_to(root).as_posix():p.stat().st_size for p in root.rglob('*') if p.is_file() and p!=root/'bundle.json'}
-    indexed={rel:dict(file=rel) for rel in sizes};bytes_total=sum(sizes.values())
-    runtime=reached(root,manifest,indexed);package=(root/DEFINITION).is_file()
-    for e in manifest['characters']:character_coverage(root,e,required.get(e['id'],()),package);motion_media_faces(root,e)
-    unreached=sorted(set(indexed)-runtime);require(not unreached,'packaged files no runtime document names: '+', '.join(unreached))
-    return dict(schema='metal-native-bundle-verify/v1',bundle_sha256=digest(root/'bundle.json'),characters=[e['id'] for e in manifest['characters']],**({'scene':manifest['scene']} if 'scene' in manifest else {}),file_count=len(indexed),runtime_file_count=len(runtime),byte_count=bytes_total,all_runtime_dependencies_relative=True,unity_runtime_required=False)
+    runtime=reached(root,manifest,sizes);package=(root/DEFINITION).is_file()
+    for e in manifest['characters']:check_coverage(root,e,required.get(e['id'],()),package);motion_media_faces(root,e)
+    unreached=sorted(set(sizes)-runtime);require(not unreached,'packaged files no runtime document names: '+', '.join(unreached))
+    return dict(schema='metal-native-bundle-verify/v1',bundle_sha256=digest(root/'bundle.json'),characters=[e['id'] for e in manifest['characters']],**({'scene':manifest['scene']} if 'scene' in manifest else {}),file_count=len(sizes),runtime_file_count=len(runtime),byte_count=sum(sizes.values()),all_runtime_dependencies_relative=True,unity_runtime_required=False)
 
 def prune(root,manifest):
     """For a tool that edits the extracted package or bundle directory at root, before it lists root's files again: deletes each
     file under root that reached (manifest: its bundle.json as the tool will write it) leaves out, and each directory it leaves
     empty. Returns the deleted paths."""
     root=pathlib.Path(root)
-    present={rel:dict(file=rel) for rel in (p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file()) if rel!='bundle.json'}
-    gone=set(present)-reached(root,manifest,present)
+    present={p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file()}-{'bundle.json'}
+    gone=present-reached(root,manifest,present)
     for rel in gone:
         (root/rel).unlink();folder=(root/rel).parent
         while folder!=root and not any(folder.iterdir()):folder.rmdir();folder=folder.parent

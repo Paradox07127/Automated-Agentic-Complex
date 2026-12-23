@@ -1,13 +1,6 @@
-"""Split a Metal frame graph into the neutral scene, the Metal product data and the build record, and emit it back.
-
-  scene   the original passes, their targets, textures and samplers, the visible draws, per-frame overrides and the state
-          overrides as built today. uber-post writes post-gamma at render size.
-  metal   the product pipeline (smaa-* and other product passes, their targets, textures and samplers, spatial_antialiasing,
-          aa_product_profile, output, output_semantic) and which fused adapter rewrites uber-post.
-  record  build record, product_look, and the key order and positions the byte-identical emit needs.
-emit_metal applies the Mac boundary rules: fullscreen vertex adapters, source_coordinate_policy and the fused uber-post rewrite.
-Fullscreen stage 0 resources are absent from today's graph (frame_build.py skips them); the scene does not invent them.
-The scene still refers to source/manifest.json by draw index, bound by manifest_sha256.
+"""Split a Metal frame graph into the neutral scene, the Metal product data (smaa-* and other product passes, their targets,
+textures and samplers, and which fused adapter rewrites uber-post) and the build record, which keeps the key order and
+positions the byte-identical emit needs; emit_metal puts them back.
 """
 import copy
 import json

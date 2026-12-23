@@ -1,9 +1,5 @@
-"""Pose family of a baked clip at its first and last frame: the nearest base loop of the same stance.
-
-The gap between two poses is the largest key-bone distance in centimetres after moving the hips to the
-origin and turning the facing (the horizontal right-to-left thigh axis) onto +x about Unity up (y). Stances are
-stance.py's, from the same frames. Writes the endfield-pose-families/v1 document a presentation document lists.
-"""
+"""Pose family of a baked clip at its first and last frame: the nearest base loop of the same stance (stance.py). Writes the
+endfield-pose-families/v1 document a presentation document lists."""
 import numpy as np
 
 from .common import need
@@ -14,19 +10,17 @@ SCHEMA = 'endfield-pose-families/v1'
 # The key bones by their humanoid.json bones, the first one present wins.
 KEY_HUMANOID = (('hips',), ('spine',), ('upperChest', 'chest'), ('neck',), ('head',)) + tuple(
     (side+part,) for side in ('left', 'right') for part in ('UpperArm', 'LowerArm', 'Hand', 'UpperLeg', 'LowerLeg', 'Foot'))
-# An end farther than this from every base of its stance is 'other'.
-MATCH_CM = 8.0
+MATCH_CM = 8.0  # an end farther than this from every base of its stance is 'other'
 OTHER = 'other'
 
 
 def gap_cm(a, b):
-    """Largest key-bone distance between two aligned poses, in centimetres."""
+    """Largest key-bone distance between two poses Poses.endpoints aligned, in centimetres."""
     return float(np.linalg.norm(np.asarray(a)-np.asarray(b), axis=-1).max()*100)
 
 
 class Poses:
     def __init__(self, rig_document, humanoid=None):
-        """humanoid: the pack's humanoid.json document; without one, humanoid_map_missing."""
         self.rig = Rig(rig_document, humanoid)
         found = humanoid_ids(humanoid, [n['path'] for n in rig_document['nodes']])
         self.keys = []
@@ -37,11 +31,9 @@ class Poses:
         self.thighs = [KEY_HUMANOID.index(('leftUpperLeg',)), KEY_HUMANOID.index(('rightUpperLeg',))]
 
     def endpoints(self, rotations, positions, scales=None):
-        """[(stance, aligned key-bone points [bones, 3] in metres)] of the first and last of local TRS samples
-        [frames, nodes, 4|3] in rig node order."""
-        ends = [0, -1]
-        world = self.rig.world(*self.rig.checked(np.asarray(rotations, dtype=float)[ends], np.asarray(positions, dtype=float)[ends],
-                                                 None if scales is None else np.asarray(scales, dtype=float)[ends]))
+        """[(stance, key-bone points [bones, 3] in metres, the hips at the origin and the thigh axis turned onto +x about y)] of the
+        first and last of local TRS samples [frames, nodes, 4|3] in rig node order."""
+        world = self.rig.ends(rotations, positions, scales)
         stances = [self.rig.classify(h) for h in self.rig.measure(world)]
         points = world[:, self.keys][..., :3, 3]
         points = points-points[:, :1]
@@ -64,12 +56,9 @@ def nearest(end, bases):
 
 
 def families(rig_document, clips, bases, hub, bridges, references, humanoid=None):
-    """The pose-families document; humanoid as Poses takes it.
-
-    clips: {clip id: (rotations, positions, scales|None)} local TRS samples, at least its first and last frame;
-    bases: {family: clip id} of the standing bases that family_gaps_cm compares, hub one of them;
-    bridges: {'A>B': clip id}, each starting in A and ending in B; references: {family: clip id} of further bases
-    (e.g. a seat or floor loop) that classify clips without entering the gaps."""
+    """The pose-families document. clips: {clip id: (rotations, positions, scales|None)} local TRS samples, at least the first and
+    last frame; bases: {family: clip id} of the standing bases that family_gaps_cm compares, hub one of them; bridges: {'A>B':
+    clip id}; references: {family: clip id} of further bases that classify clips without entering the gaps."""
     need(hub in bases, 'pose_hub_not_a_base')
     poses = Poses(rig_document, humanoid)
     named = dict(bases, **references)

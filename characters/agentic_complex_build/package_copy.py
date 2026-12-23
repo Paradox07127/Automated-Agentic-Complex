@@ -1,9 +1,5 @@
-"""Stage what a user import writes into a character's overlay, name what it adds, and publish a library generation.
-
-An import never rewrites the package file: it writes the entries it changes or adds into a stage, a directory holding a copy of
-the package's overlay that the package reads as its overlay (overlay_stage); Library.publish_overlay then makes the stage the
-overlay.
-"""
+"""Stage what a user import writes into a character's overlay, name what it adds, and publish a library generation. An import never
+rewrites the package file: Library.publish_overlay makes its stage the package's overlay."""
 from pathlib import Path
 import re
 import shutil

@@ -1,21 +1,12 @@
-"""The 64-bit difference hash (dHash) XXMI computes on the GPU for a texture (DHash64Gpu.cpp), so that a mod's texture
-filter (`match_dhash`, `match_confidence`) can be matched to the original texture it names: 9x8 bilinear samples of one
-level, each bit whether a sample is greater than its right-hand neighbour. Only the blocks the samples touch are decoded.
-Standard library only: this module ships in the app's content.
-"""
+"""The 64-bit difference hash (dHash) XXMI computes on the GPU for a texture (DHash64Gpu.cpp), so that a mod's texture filter
+(`match_dhash`, `match_confidence`) can be matched to the original texture it names. Standard library only: this module ships
+in the app's content."""
 import math
 
 from .texture_mips import CODECS, filter_texel
 
 # XXMI's [Rendering] dhash_mip_size: the shorter side of the smallest level it prefers to hash.
 MIP_SIZE = 256
-
-
-def level_index(levels):
-    """The level XXMI hashes: the smallest whose shorter side is at least MIP_SIZE, else level 0."""
-    for i in range(len(levels)-1, 0, -1):
-        if min(levels[i][0], levels[i][1]) >= MIP_SIZE:return i
-    return 0
 
 
 def sampler(fmt, width, height, data):
@@ -54,7 +45,8 @@ def sampler(fmt, width, height, data):
 def dhash(rd_format_name, levels):
     """The dHash of a texture whose levels are [(width, height, data)] from level 0 down, `rd_format_name` a CODECS key."""
     if rd_format_name not in CODECS:raise ValueError('unsupported_texture_format')
-    width, height, data = levels[level_index(levels)]
+    # The level XXMI hashes: the smallest whose shorter side is at least MIP_SIZE, else level 0.
+    width, height, data = next((v for v in reversed(levels) if min(v[:2]) >= MIP_SIZE), levels[0])
     sample = sampler(rd_format_name, width, height, data)
     rows = [[0.25*sum(sample((x+0.5)/9, (y+0.5)/8)) for x in range(9)] for y in range(8)]
     h = 0

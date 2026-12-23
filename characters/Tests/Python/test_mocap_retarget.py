@@ -13,8 +13,7 @@ sys.path[:0] = [str(CHARACTERS), str(Path(__file__).resolve().parent), str(CHARA
                  str(CHARACTERS.parent / 'agent/agentd/tests')]
 
 from agentic_complex_build import secondary_fit  # noqa: E402
-from agentic_complex_build.live_motion import cache_stem  # noqa: E402
-from agentic_complex_build.mocap_retarget import LiveRetargetState, MHR70_FINGERS, MocapRetarget  # noqa: E402
+from agentic_complex_build.mocap_retarget import BODY_DIGITS, LiveRetargetState, MocapRetarget  # noqa: E402
 from test_import_generated import twisted_rig  # noqa: E402
 from test_motion_tool import motion_fixture  # noqa: E402
 from support import pack  # noqa: E402
@@ -39,7 +38,7 @@ def seed_secondary(package, cache_dir):
     """An empty secondary_fit model in cache_dir: the fixture's clip has no keys to fit one from."""
     Path(cache_dir).mkdir(parents=True, exist_ok=True)
     secondary_fit.save(dict(groups=[], envelope={}, fingers=dict(default={})),
-                       Path(cache_dir) / (cache_stem(package) + '.secondary-v2.npz'))
+                       Path(cache_dir) / (secondary_fit.cache_stem(package) + '.secondary-v2.npz'))
 
 
 def _synthetic_mhr70(frames=6):
@@ -69,6 +68,7 @@ def _synthetic_mhr70(frames=6):
         fps=np.int32(30),
         format=np.asarray('mhr70'),
         joints3d=joints,
+        foot_contacts=np.ones((frames, 4), np.float32),
     )
     return buf.getvalue()
 
@@ -119,7 +119,7 @@ class MocapRetargetTests(unittest.TestCase):
     def test_hand_switch_gates_body_keypoints_in_clips_and_live_frames(self):
         with np.load(io.BytesIO(_synthetic_mhr70())) as data:
             joints = data['joints3d']
-        for i, node in enumerate(MHR70_FINGERS['L']['Index']):
+        for i, node in enumerate(BODY_DIGITS['mhr70']['L'][1]):
             joints[:, node] = [0.32, 0.90 - 0.025 * i, 0.12]
         frame = dict(format='mhr70', joints3d=joints[0].tolist())
         state = LiveRetargetState()
@@ -131,7 +131,7 @@ class MocapRetargetTests(unittest.TestCase):
         self.assertTrue(state.has_hands)
         off = self.rt.step_live(frame, state, include_hands=False)
         self.assertFalse(state.has_hands)
-        fingers = set(self.rt.meta[2])
+        fingers = set(self.rt.finger_nodes)
         def tracked(pose):
             return [bone for bone in pose['bones'] if bone[0] in fingers]
         self.assertNotEqual(tracked(on), tracked(off))
@@ -141,7 +141,7 @@ class MocapRetargetTests(unittest.TestCase):
             no_data = self.rt.step_live(dict(format='mhr70', joints3d=bare['joints3d'][0].tolist()), LiveRetargetState())
         self.assertEqual(tracked(off), tracked(no_data))
         buffer = io.BytesIO()
-        np.savez(buffer, fps=30, format='mhr70', joints3d=joints)
+        np.savez(buffer, fps=30, format='mhr70', joints3d=joints, foot_contacts=np.ones((len(joints), 4)))
         for enabled in (False, True):
             _, _, _, quality = self.rt.retarget_npz(buffer.getvalue(), 'mc-1122334455667788', include_hands=enabled)
             self.assertEqual(quality['hand_frames'], len(joints) if enabled else 0)

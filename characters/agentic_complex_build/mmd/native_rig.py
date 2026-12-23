@@ -31,8 +31,6 @@ class NativeRig(Rig):
         self.restR = self.rotations(self.rest)
         self.humanoid = humanoid_ids(humanoid, [n['path'] for n in nodes])
         self.hips = self.humanoid['hips']
-        # The retargeter writes explicit reviewed arm twist shares afterwards.
-        self.twists = {}
 
     def unity_pose(self, rotations, positions):
         return rotations * [1, -1, -1, 1], positions * [-1, 1, 1]

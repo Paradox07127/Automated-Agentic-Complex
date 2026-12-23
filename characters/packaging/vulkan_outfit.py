@@ -1,21 +1,14 @@
 """Carry an imported appearance into the Windows frame table (vulkan/frame.bin, package_format.py) without rebuilding it.
 
-An outfit import (agentic_complex_build/import_outfit.py) adds `outfit:<appearance>/<mesh>` clones of palette meshes, each draw
-a copy of one of its template's draws with other vertex, index and texture blobs, and the switches' texture variants. Every
-program, state and sampler they draw with is already in the table, so this copies the template's records instead of reading
-the game's SPIR-V again: a clone's draw takes the template draw's programs, layout, states and samplers, and its own vertex
-buffers, indices, textures and dynamic address defaults; its palette mesh gets a mesh record and bone records, the new
-appearance an appearance record, and every mesh's appearance gate follows the palette. Each variant texture gets a Texture
-row, found by its blob's file, the variant's entry. drop takes an imported appearance out again; prune then drops the texture
-rows and blobs nothing uses.
-
-A blob record names a package entry holding its bytes as they are: the entry a manifest or graph reference names, or one that
-put(raw, name) stores for bytes no reference holds (an appearance gate, a uniform block cut to its size).
+An outfit import adds `outfit:<appearance>/<mesh>` clones of palette meshes, each draw a copy of one of its template's draws
+with other vertex, index and texture blobs, so this copies the template's records: a clone's draw takes the template draw's
+programs, layout, states and samplers. A blob record names a package entry holding its bytes: the entry a manifest or graph
+reference names, or one that put(raw, name) stores for bytes no reference holds.
 """
 import struct
 
 import package_format as fmt
-from package_format import text, write_table
+from package_format import blob_names, read_table, text, write_table  # noqa: F401 blob_names for the import tools
 
 E, NONE = fmt.ENUMS, fmt.NONE
 INDEX_FORMAT = {2: 57, 4: 42}
@@ -39,11 +32,6 @@ def need(ok, message):
 def rkey(r):return '%s:%s:%s' % (r.get('category'), r.get('set'), r.get('binding'))
 
 
-def read_table(data):
-    try:return fmt.read_table(data)
-    except ValueError as e:raise Failure('vulkan_outfit: '+str(e)) from None
-
-
 def texture_rows(spec, data):
     """(dimension, faces, subresources) of a 2D texture as windows_package.texture_layout lays it out."""
     name = spec.get('rd_format_name'); need(name in TEXTURE_FORMAT, 'texture encoding %s is not one an outfit carries' % name)
@@ -60,17 +48,11 @@ def texture_rows(spec, data):
     return dxgi, out
 
 
-def blob_names(data):
-    """The entry name of each blob record of frame table `data`."""
-    _, t = read_table(data)
-    return {text(t['strings'], b['file']) for b in t['blobs']}
-
-
 class Table:
     def __init__(self, data, read, put):
         """read(ref) returns the bytes of the entry a reference {file} names; put(raw, name) stores bytes no entry holds and
         returns their reference."""
-        self.header, self.t = fmt.read_table(data); self.read, self.put = read, put
+        self.header, self.t = read_table(data); self.read, self.put = read, put
         self.string_index = {}; at = 0; s = self.t['strings']
         while at < len(s):
             end = s.index(b'\0', at); self.string_index.setdefault(s[at:end].decode(), at); at = end+1
@@ -228,8 +210,7 @@ def extend(data, manifest, graph, palette, pack, rig, read, put):
 
 def drop(data, appearance, removed, geometry):
     """The bytes of frame table `data` without imported `appearance`, renumbered as outfit_compose.remove_appearance renumbers the
-    frame graph: its `outfit:<appearance>/` meshes (drop_meshes) and its appearance record. extend then gates the meshes again and
-    prune drops the textures and blobs left unused."""
+    frame graph."""
     return drop_meshes(data, lambda mesh: mesh.startswith('outfit:'+appearance+'/'), {appearance}, removed, geometry)
 
 
@@ -237,7 +218,7 @@ def drop_meshes(data, gone_mesh, appearances, removed, geometry):
     """The bytes of frame table `data` without the meshes gone_mesh accepts (their draws with their vertex buffers, bindings and
     dynamic addresses, their mesh and bone records) and without the appearance records `appearances`. removed: the manifest draw
     indices of those meshes; geometry: each pass id's geometry meshes before the removal."""
-    header, t = fmt.read_table(data); K, A, B = E['DrawKind'], E['ActorKind'], E['BindingSource']; s = t['strings']
+    header, t = read_table(data); K, A, B = E['DrawKind'], E['ActorKind'], E['BindingSource']; s = t['strings']
     def mine(o):return o != NONE and gone_mesh(text(s, o))
     def after(i, gone):return i-sum(g < i for g in gone)
     gone = {p: [j for j, m in enumerate(meshes) if gone_mesh(m)] for p, meshes in geometry.items()}
@@ -281,7 +262,7 @@ def drop_meshes(data, gone_mesh, appearances, removed, geometry):
 def prune(data, manifest):
     """The bytes of frame table `data` without the texture rows and blobs nothing uses. A texture row is used when a draw binds it,
     a pass reads it or a texture variant or cutout of `manifest` names its blob's file (the renderer finds those by it)."""
-    header, t = fmt.read_table(data); B, R = E['BindingSource'], E['ReadSource']
+    header, t = read_table(data); B, R = E['BindingSource'], E['ReadSource']
     named = {v['file'] for v in manifest.get('texture_variants') or []} | {d['cutout']['file'] for d in manifest['draws'] if 'cutout' in d}
     rows = sorted({b['index'] for b in t['bindings'] if b['source'] == B['texture']} | {r['index'] for r in t['pass_reads'] if r['source'] == R['texture']}
                   | {i for i, x in enumerate(t['textures']) if text(t['strings'], t['blobs'][x['blob']]['file']) in named})
@@ -338,8 +319,7 @@ def actors(t, palette, pack, rig):
 def rebody(data, renamed, rig, palette, pack, soles, spheres, clips, character, version, read, put):
     """The bytes of frame table `data` with another body and name: `rig`, `palette`, `pack` its documents; soles: four (node, node-local point);
     spheres: (node, radius, offset) of each shadow sphere; clips: clip name -> (key entry, its bytes, its wrap bytes); renamed:
-    mesh name -> its new one. The nodes keep their indices, new ones come
-    after them."""
+    mesh name -> its new one. The nodes keep their indices, new ones come after them."""
     t = Table(data, read, put); A, P = E['ActorKind'], E['ProducerKind']; moved = {t.string(old): new for old, new in renamed.items()}
     moved = {old: t.string(new) for old, new in moved.items()}
     for table in ('draws', 'dynamic_addresses'):

@@ -85,7 +85,7 @@ class VmdImportTests(unittest.TestCase):
         q,t=rig.unity_pose(rig.q0,rig.t0)
         np.testing.assert_allclose(t,[n['position']for n in doc['nodes']]);np.testing.assert_allclose(q,[n['rotation']for n in doc['nodes']])
         sk=MmdSkeleton(add_semi_standard_bones(build_pmd()));conv=VmdToNative(rig,Retarget,sk)
-        result=conv.bake(sk.evaluate_vmd(checked_vmd(self.motion()),31))
+        result=conv.bake(sk.evaluate_vmd(checked_vmd(self.motion()),np.arange(31)))
         self.assertEqual(result['Q'].shape,(31,len(doc['nodes']),4));self.assertTrue(np.isfinite(result['Q']).all())
         self.assertGreater(np.max(abs(result['Q'][0]-result['Q'][-1])),.05)
         doc['nodes'][1]['parent']=5

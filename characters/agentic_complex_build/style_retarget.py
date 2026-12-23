@@ -1,7 +1,5 @@
-"""Reference-pose calibration and per-kind IK corrections for generated SOMA-30 motion on a character's native rig.
-
-The bone-direction calibration carries SOMA's neutral posture (forward spine and neck, flat feet) onto the rig. The
-reference-pose calibration instead maps the motion model's mean standing pose onto the character's own idle clip.
+"""Reference-pose calibration and per-kind IK corrections for generated SOMA-30 motion on a character's native rig: the motion
+model's mean standing pose maps onto the character's own idle clip.
 
     python3 -m agentic_complex_build.style_retarget stand --skeleton skeleton.json --npz idle_s0.npz [...] --out stand.json
 """
@@ -17,102 +15,68 @@ from . import import_generated, secondary_fit
 from .import_vmd import package_rig
 from .mmd import rotation
 from .mmd.native_rig import NativeRig, package_humanoid
-from .mmd.rig_math import basis, bone, twist_angle, unit, units
+from .mmd.rig_math import basis, bone, spread_roll, twist_angle, unit, units
 
 STAND_SCHEMA = 'endfield-soma-stand-reference/v2'
 STAND_FILE = 'stand_reference.json'
-# Metres; motion services on different devices report neutral joints a few 1e-8 apart.
-NEUTRAL_TOLERANCE = 1e-5
-# A reference clip's median ankle spread over hip-joint distance; outside it the idle is a posed (feet together) stance.
-REFERENCE_STANCE = (1.0, 2.0)
-# Tried in archive order when every idle base is outside REFERENCE_STANCE: the dialog idle stands in an ordinary stance.
+NEUTRAL_TOLERANCE = 1e-5  # metres; motion services on different devices report neutral joints a few 1e-8 apart
+REFERENCE_STANCE = (1.0, 2.0)  # a reference clip's median ankle spread over hip-joint distance; outside it the idle is posed
+# Tried when every idle base is outside REFERENCE_STANCE.
 DIALOG_IDLE = re.compile(r'_dialog_state_idle(_loop)?$')
-# Last, its first frame only: the talking-hands idle starts in the dialog idle's pose (within 4.5 deg) and gestures after.
+# Its first frame only: it starts in the dialog idle's pose (within 4.5 deg) and gestures after.
 TALKHANDS_IDLE = re.compile(r'_dialog_virtual_single_idle_talkhands$')
-# rig_reference's cache file suffix; a new rule takes a new one so an older rule's null is not read.
-REFERENCE_CACHE = '.reference-v2.json'
-# Seated knee gap over hip width: the authored seated clips' medians are 0.51-0.62.
-SIT_KNEE = 0.6
-# Turning ankle spread over hip width: the authored turn clips' medians are 1.41-1.45.
-TURN_STANCE = 1.45
-# Walking and standing ankle spread targets over hip width for stylized anime female proportions.
-WALK_STANCE = 1.40
-STAND_STANCE = 1.55
-# Upright neck forward-pitch guard (degrees): keeps walk/sit/stand from slouching forward while preserving intentional bows.
-NECK_PITCH_MAX_DEG = 14.0
-UPRIGHT_TORSO_MAX_DEG = 25.0
+REFERENCE_CACHE = '.reference-v2.json'  # a new rule of rig_reference takes a new suffix, so an older rule's null is not read
+SIT_KNEE = 0.6  # seated knee gap over hip width: the authored seated clips' medians are 0.51-0.62
+NECK_PITCH_MAX_DEG = 14.0  # of a neck over an upright torso
+UPRIGHT_TORSO_DEG = (12.0, 25.0)  # torso pitch over which the neck guard fades out, so a bow keeps its head tilt
+NECK_GUARD_SHARE = 0.70  # of the excess the guard takes back
 NECK_GUARD_MAX_CORR_DEG = 24.0
 SWIVEL_MAX_DEG = 40.0
-# Thigh angle from straight down (degrees) over which knee_swivel's weight ramps from 0 to 1.
-SEATED_THIGH_DEG = (20.0, 50.0)
-# anime_shape. Degrees of hips->neck forward pitch over the stand pose's a bow's peak approaches: a polite anime bow.
-TORSO_PITCH_LIMIT_DEG = 38.0
-# Degrees of torso pitch kept as generated; a larger peak scales its whole bow down toward the limit.
-TORSO_PITCH_KNEE_DEG = 25.0
-# Seconds either side of a frame whose largest pitch sets its scale, so one bow scales as a whole.
-TORSO_PEAK_WINDOW_S = 0.75
-# Passes of the torso turn: the spine joints pivot above the hips, so one pass undershoots.
-TORSO_ITERATIONS = 3
-# Upper-arm elevation from hanging (degrees) over which the elbow rule ramps from off to full.
-ELBOW_RAISE_DEG = (35.0, 55.0)
-# Least elbow flexion (degrees) of a fully raised arm: an anime wave's bent elbow.
-ELBOW_MIN_FLEX_DEG = 75.0
-# Degrees of elbow flexion the added bend never passes: the forearm would fold onto the upper arm.
-ELBOW_MAX_FLEX_DEG = 140.0
-# Seconds either side over which a flexion deficit is held, so the added bend is an envelope under a wave's swing.
-ELBOW_HOLD_S = 0.3
-# Backward and outward over downward shares of a straight raised arm's elbow hint: down and back, where a raised arm never points.
+SEATED_THIGH_DEG = (20.0, 50.0)  # thigh angle from straight down over which knee_swivel's weight ramps from 0 to 1
+# anime_shape. Forward pitch of hips->neck is over the stand pose's.
+TORSO_PITCH_LIMIT_DEG = 38.0  # a bow's peak approaches it: a polite anime bow
+TORSO_PITCH_KNEE_DEG = 25.0  # kept as generated up to here
+TORSO_PEAK_WINDOW_S = 0.75  # either side of a frame, whose largest pitch sets its scale, so one bow scales as a whole
+TORSO_ITERATIONS = 3  # the spine joints pivot above the hips, so one pass undershoots
+ELBOW_RAISE_DEG = (35.0, 55.0)  # upper-arm elevation from hanging over which the elbow rule ramps in
+ELBOW_MIN_FLEX_DEG = 75.0  # of a fully raised arm: an anime wave's bent elbow
+ELBOW_MAX_FLEX_DEG = 140.0  # past it the forearm folds onto the upper arm
+ELBOW_HOLD_S = 0.3  # either side, so the added bend is an envelope under a wave's swing
+# Backward and outward over downward shares of a straight raised arm's elbow hint.
 ELBOW_HINT_BACK = 0.6
 ELBOW_HINT_OUT = 0.3
-# Elbow flexion (degrees) over which the arm's own bend plane takes over from that hint.
-ELBOW_OWN_PLANE_DEG = (10.0, 40.0)
-# Degrees a frame the added bend's plane may turn about the reach (240 deg/s at 30 fps), and the length of the wish's
-# part across the reach under which that turn shrinks in proportion (the wish then says little about the plane).
-ELBOW_PLANE_TURN_DEG = 8.0
-ELBOW_PLANE_SURE = 0.3
-# Fraction of the hand's sideways offset from the upper chest removed at the full elbow rule.
-ELBOW_CENTRE_PULL = 0.3
-# Seconds of each end's ease to the stand pose, extended for a far end at ENDS_RETURN_DEG_S up to ENDS_MAX_FRACTION of the clip.
-ENDS_EASE_S = 0.25
-ENDS_MAX_FRACTION = 0.15
-# Degrees per second the farthest upper-body joint travels on average over a stretched ease; a held gesture lowers without a snap.
-ENDS_RETURN_DEG_S = 160.0
-# Pelvis height above the lower ankle, over the stand pose's, under which an end is a held low pose (sit, kneel, lie).
-LOW_POSE_PELVIS = 0.8
-# Degrees per second an arm joint's local rotation may turn; faster swings throw the sleeve cloth out.
-ARM_SPEED_CAP_DEG_S = 540.0
-# rad/s of the critically damped follower: it tracks motion under about 4 Hz within a few frames.
-ARM_FOLLOW_OMEGA = 25.0
-# Follower steps per frame, keeping omega*dt well inside the explicit step's stable range.
-ARM_SUBSTEPS = 2
-# Least fraction of each arm joint's excursion from its mean the speed limit keeps; under it the joint's cap is raised.
-ARM_EXCURSION_KEEP = 0.85
-# Factor and most times a joint's cap is raised: up to 3x, so a sharp short flick keeps most of its reach.
+ELBOW_OWN_PLANE_DEG = (10.0, 40.0)  # flexion over which the arm's own bend plane takes over from that hint
+ELBOW_PLANE_TURN_DEG = 8.0  # a frame
+ELBOW_PLANE_SURE = 0.3  # length of the hint across the reach under which that turn shrinks in proportion
+ELBOW_CENTRE_PULL = 0.3  # share of the hand's sideways offset from the upper chest removed at the full elbow rule
+ENDS_EASE_S = 0.25  # each end's ease to the stand pose, longer for a far end
+ENDS_MAX_FRACTION = 0.15  # of the clip
+ENDS_RETURN_DEG_S = 160.0  # mean speed of the farthest upper-body joint over a stretched ease
+LOW_POSE_PELVIS = 0.8  # pelvis height above the lower ankle over the stand pose's, under which an end is a held low pose
+ARM_SPEED_CAP_DEG_S = 540.0  # faster swings throw the sleeve cloth out
+ARM_FOLLOW_OMEGA = 25.0  # rad/s of the critically damped follower: it tracks motion under about 4 Hz
+ARM_SUBSTEPS = 2  # per frame, keeping omega*dt well inside the explicit step's stable range
+ARM_EXCURSION_KEEP = 0.85  # least share of a joint's excursion from its mean; under it the joint's cap is raised
 ARM_CAP_RAISE = 1.25
-ARM_CAP_RAISES = 5
-# The follower replaces frames within ARM_SPEED_REACH_S seconds of a joint turning faster than this fraction of its cap.
+ARM_CAP_RAISES = 5  # up to 3x, so a sharp short flick keeps most of its reach
+# The follower replaces frames within ARM_SPEED_REACH_S of a joint turning faster than this share of its cap.
 ARM_FAST_FRACTION = 0.8
 ARM_SPEED_REACH_S = 0.2
-# Collision capsule radii as fractions of the rig's own lengths: waist of the hip-joint distance, chest of the upper-arm
-# joint distance, head of the neck->head length, forearm of its length, palm of the hand->middle proximal length.
+# Collision capsule radii over the rig's own lengths: hip-joint distance, upper-arm joint distance, neck->head, forearm and
+# hand->middle proximal.
 WAIST_RADIUS_HIPW = 0.55
 CHEST_RADIUS_SHW = 0.55
 HEAD_RADIUS = 1.0
 FOREARM_RADIUS = 0.15
 PALM_RADIUS = 0.35
-# The chest capsule's axis lies this fraction of the upper-arm joint distance in front of the spine: the bust.
-CHEST_FORWARD_SHW = 0.15
-# The chest capsule ends this fraction of the way from the upper chest to the neck, leaving the collar and chin to the hands.
-CHEST_TOP = 0.35
-# The head sphere's centre: this many neck->head lengths above the head joint and HEAD_BACK of one behind it (the face is flatter than the hair).
+CHEST_FORWARD_SHW = 0.15  # of the chest capsule's axis in front of the spine, over the upper-arm joint distance: the bust
+CHEST_TOP = 0.35  # the chest capsule's end from the upper chest to the neck
+# The head sphere's centre above and behind the head joint, in neck->head lengths.
 HEAD_CENTRE = 0.9
 HEAD_BACK = 0.25
-# Push-out depth over the measured one, so the smoothed shoulder turn still clears the contact.
-CLEARANCE_MARGIN = 1.1
-# Seconds a push-out turn is held and smoothed either side of a contact.
-CLEARANCE_SMOOTH_S = 0.15
-# Push-out passes: turning one arm segment out can bring another sample into a capsule.
-PUSH_ITERATIONS = 2
+CLEARANCE_MARGIN = 1.1  # push-out depth over the measured one, so the smoothed shoulder turn still clears the contact
+CLEARANCE_SMOOTH_S = 0.15  # a push-out turn is held and smoothed over, either side of a contact
+PUSH_ITERATIONS = 2  # turning one arm segment out can bring another sample into a capsule
 
 
 def mean_rot(R):
@@ -133,10 +97,6 @@ def yaw_to(lat_now, lat_ref):
 def smoothstep(x):
     x = np.clip(x, 0, 1)
     return x*x*(3-2*x)
-
-
-def world_rotations(world):
-    return world[..., :3, :3]/np.linalg.norm(world[..., :3, :3], axis=-2, keepdims=True)
 
 
 def hip_frame(rig, world):
@@ -177,15 +137,13 @@ def load_stand():
 
 
 def rig_reference(package):
-    """The character's mean idle pose in the rig's RH frame, heading-normalised to the rest L->R Thigh axis:
-    dict(clip, rotations: node name -> 3x3), or None without an idle clip of an ordinary stance. package: a
-    character_library Package. The declared idle bases come first, then DIALOG_IDLE and TALKHANDS_IDLE's first frame."""
+    """package's mean idle pose in the rig's RH frame, heading-normalised to the rest L->R Thigh axis: dict(clip, rotations:
+    node name -> 3x3), or None without an idle clip of an ordinary stance."""
     rig_doc = package_rig(package)[0]
     humanoid = package_humanoid(package); rig = NativeRig(rig_doc, humanoid)
     archive = package.resolve(package.native_entry['actor_archive'])
     rest = np.array([n['position']+n['rotation']+n['scale'] for n in rig_doc['nodes']], float)
     pack = package.resolve(package.native_entry['presentation'])
-    # The package's declared idle bases; a package without motion-bindings.json (the importer's fixtures) has none.
     bindings_path = package.root/'animation/motion-bindings.json'
     bindings = read_json(bindings_path) if bindings_path.exists() else {}
     wanted = bindings.get('idle_bases') or [bindings[k] for k in ('overview',) if k in bindings]
@@ -203,19 +161,17 @@ def rig_reference(package):
         times = np.linspace(0, clip['length'], max(2, int(round(clip['length']*import_generated.FPS))+1))
         if first: times = times[:1]
         pose = secondary_fit.sample_clip(package.root, clip, rest, times, list(range(rig.N)))
-        # Unity -> RH is NativeRig's mirrorX boundary.
-        world = rig.fk(pose[..., 3:7]*[1, -1, -1, 1], pose[..., :3]*[-1, 1, 1])
+        world = rig.fk(*rig.unity_pose(pose[..., 3:7], pose[..., :3]))
         lat, _, hipw = hip_frame(rig, world)
         stance = np.abs(np.sum((world[:, feet[1], :3, 3]-world[:, feet[0], :3, 3])*lat, -1))/hipw
         if not REFERENCE_STANCE[0] <= np.median(stance) <= REFERENCE_STANCE[1]: continue
-        H = yaw_to(lat, lat_rest); R = world_rotations(world)
+        H = yaw_to(lat, lat_rest); R = rig.rotations(world)
         return dict(clip=name, rotations={rig.nodes[j]['name']: mean_rot(H@R[:, j]).tolist() for j in nodes})
     return None
 
 
 def load_reference(package, cache_dir):
-    """rig_reference of package (None without one), cached in cache_dir; writing it removes the character's other
-    reference caches."""
+    """rig_reference of package, cached in cache_dir; writing it removes the character's other reference caches."""
     cache = Path(cache_dir)
     path = cache/(secondary_fit.cache_stem(package)+REFERENCE_CACHE)
     if not path.exists():
@@ -237,9 +193,8 @@ def calibrate(convert, stand, reference):
 
 
 def knee_swivel(rig, Q, T, target):
-    """Rotate each seated leg about its hip->ankle axis so the knees' lateral gap narrows toward target hip widths.
-    The weight follows the thigh's angle from straight down, so standing frames stay unchanged. Ankle positions and
-    foot world rotations are kept. Q, T: (F, N, 4/3) RH local; returns the edited copy of Q."""
+    """Q (F, N, 4), T (F, N, 3) RH local -> a copy of Q with each seated leg turned about its hip->ankle axis so the knees'
+    lateral gap narrows toward target hip widths; ankles and foot world rotations are kept."""
     Q = Q.copy(); ids = rig.humanoid; limit = np.radians(SWIVEL_MAX_DEG)
     world = rig.fk(Q, T); lat, centre, hipw = hip_frame(rig, world)
     for side, sign in (('L', -1), ('R', 1)):
@@ -258,17 +213,15 @@ def knee_swivel(rig, Q, T, target):
             theta = min((base+d, base-d), key=lambda x: abs(np.angle(np.exp(1j*(x-prev)))))
             theta = float(np.clip(np.angle(np.exp(1j*theta)), -limit, limit)); prev = theta
             turn = rotation.as_matrix(rotation.from_rotvec(u*theta))
-            P = world_rotations(world[f, rig.parent[th]]); thigh = P.T@turn@P@rotation.as_matrix(Q[f, th])
+            P = rig.rotations(world[f, rig.parent[th]]); thigh = P.T@turn@P@rotation.as_matrix(Q[f, th])
             Q[f, th] = rotation.from_matrix(thigh)
-            Q[f, fo] = rotation.from_matrix((P@thigh@rotation.as_matrix(Q[f, ca])).T@world_rotations(world[f, fo]))
+            Q[f, fo] = rotation.from_matrix((P@thigh@rotation.as_matrix(Q[f, ca])).T@rig.rotations(world[f, fo]))
     return Q
 
 
-def narrow_stance(rig, Q, T, contacts, ankle_column, target, max_shift=0.10):
-    """Move each planted foot toward the midline so its ankle sits at most target/2 hip widths from the hip centre.
-    One horizontal shift per contact interval, measured at its middle frame and capped at max_shift metres;
-    smoothstep between intervals, held before the first and after the last. Q, T: (F, N, 4/3) RH local; returns the
-    edited copy of Q."""
+def narrow_stance(rig, Q, T, contacts, ankle_column, target, max_shift):
+    """A copy of Q with each planted foot moved toward the midline so its ankle sits at most target/2 hip widths from the hip
+    centre: one shift of at most max_shift metres per contact interval, eased between intervals."""
     Q = Q.copy(); ids = rig.humanoid; F = len(Q)
     world = rig.fk(Q, T, [ids[bone(side, n)] for side in 'LR' for n in ('UpperLeg', 'LowerLeg', 'Foot', 'Toes')])
     lat, centre, hipw = hip_frame(rig, world)
@@ -288,45 +241,30 @@ def narrow_stance(rig, Q, T, contacts, ankle_column, target, max_shift=0.10):
     return Q
 
 
-def upright_neck_guard(rig, Q, T, max_neck_deg=NECK_PITCH_MAX_DEG, blend=0.70):
-    """Reduce excessive forward neck slouch during upright/seated motions while leaving intentional bows intact.
-    Rotates the neck (and softly the head) back about the hip lateral axis whenever upper-back pitch stays under
-    UPRIGHT_TORSO_MAX_DEG and neck forward pitch exceeds max_neck_deg. Returns an edited copy of Q."""
+def upright_neck_guard(rig, Q, T):
+    """Q with the neck of an upright torso turned back where it slouches forward past NECK_PITCH_MAX_DEG."""
     ids = rig.humanoid
-    if not ({'neck', 'head'} <= set(ids)) or not (('upperChest' in ids) or ('chest' in ids)):
+    if 'neck' not in ids or not {'upperChest', 'chest'} & set(ids):
         return Q
-    chest_j = ids['upperChest'] if 'upperChest' in ids else ids['chest']
-    neck_j, head_j = ids['neck'], ids['head']
-    Q = Q.copy()
+    chest, neck, head = ids.get('upperChest', ids.get('chest')), ids['neck'], ids['head']
     world = rig.fk(Q, T)
     lat, _, _ = hip_frame(rig, world)
-    fwd = np.cross(np.array([0.0, 1.0, 0.0]), lat)
-    fwd /= np.linalg.norm(fwd, axis=-1, keepdims=True).clip(min=1e-8)
-
-    v_up = world[:, neck_j, :3, 3] - world[:, chest_j, :3, 3]
-    v_nk = world[:, head_j, :3, 3] - world[:, neck_j, :3, 3]
-    upper_pitch = np.degrees(np.arctan2((v_up * fwd).sum(-1), v_up[:, 1]))
-    neck_pitch = np.degrees(np.arctan2((v_nk * fwd).sum(-1), v_nk[:, 1]))
-
-    # Smoothly fade out correction as torso bends forward (so bows/crouches keep their natural head tilt).
-    upright_w = 1.0 - smoothstep((upper_pitch - 12.0) / max(UPRIGHT_TORSO_MAX_DEG - 12.0, 1e-6))
-    excess = np.maximum(neck_pitch - max_neck_deg, 0.0)
-    corr_deg = np.minimum(excess * blend * upright_w, NECK_GUARD_MAX_CORR_DEG)
-    if float(corr_deg.max()) < 0.25:
+    fwd = np.cross([0.0, 1.0, 0.0], lat)
+    pitch = lambda v: np.degrees(np.arctan2((v * fwd).sum(-1), v[:, 1]))
+    torso_pitch = pitch(world[:, neck, :3, 3] - world[:, chest, :3, 3])
+    neck_pitch = pitch(world[:, head, :3, 3] - world[:, neck, :3, 3])
+    upright = 1.0 - smoothstep((torso_pitch - UPRIGHT_TORSO_DEG[0]) / (UPRIGHT_TORSO_DEG[1] - UPRIGHT_TORSO_DEG[0]))
+    back = np.minimum(np.maximum(neck_pitch - NECK_PITCH_MAX_DEG, 0.0) * NECK_GUARD_SHARE * upright, NECK_GUARD_MAX_CORR_DEG)
+    if back.max() < 0.25:
         return Q
-
-    # Temporally smooth the correction curve (3-frame moving average) to avoid sudden neck snaps.
-    if len(corr_deg) >= 3:
-        pad = np.pad(corr_deg, 1, mode='edge')
-        corr_deg = 0.25 * pad[:-2] + 0.5 * pad[1:-1] + 0.25 * pad[2:]
-
-    parent_n = rig.parent[neck_j]
-    for f in np.flatnonzero(corr_deg >= 0.1):
-        # In RH with lat = L->R and fwd = up x lat, rotating +up about +lat tilts it toward -fwd (upright/back).
-        delta = rotation.as_matrix(rotation.from_rotvec(lat[f] * np.radians(corr_deg[f])))
-        P = world_rotations(world[f, parent_n]) if parent_n >= 0 else np.eye(3)
-        R_new = P.T @ delta @ P @ rotation.as_matrix(Q[f, neck_j])
-        Q[f, neck_j] = rotation.from_matrix(R_new)
+    pad = np.pad(back, 1, mode='edge')
+    back = 0.25 * pad[:-2] + 0.5 * pad[1:-1] + 0.25 * pad[2:]
+    Q = Q.copy()
+    for f in np.flatnonzero(back >= 0.1):
+        # In RH with lat = L->R, rotating +up about +lat tilts it back.
+        delta = rotation.as_matrix(rotation.from_rotvec(lat[f] * np.radians(back[f])))
+        P = rig.rotations(world[f, rig.parent[neck]])
+        Q[f, neck] = rotation.from_matrix(P.T @ delta @ P @ rotation.as_matrix(Q[f, neck]))
     return Q
 
 
@@ -343,18 +281,21 @@ def _rotvecs(D):
     return v*np.arctan2(s, c)/np.maximum(s, 1e-12)
 
 
+def _windows(x, radius):
+    """x (F, ...) shifted by each of -radius..radius frames, edges held."""
+    pad = np.pad(x, ((radius, radius),)+((0, 0),)*(x.ndim-1), mode='edge')
+    return [pad[i:i+len(x)] for i in range(2*radius+1)]
+
+
 def _gaussian(x, sigma):
     """x (F, ...) smoothed over frames by a gaussian of sigma frames, edges held."""
-    if sigma <= 0: return x
     r = int(np.ceil(3*sigma)); k = np.exp(-.5*(np.arange(-r, r+1)/sigma)**2); k /= k.sum()
-    pad = np.concatenate([np.repeat(x[:1], r, 0), x, np.repeat(x[-1:], r, 0)])
-    return sum(k[i]*pad[i:i+len(x)] for i in range(2*r+1))
+    return sum(w*part for w, part in zip(k, _windows(x, r)))
 
 
 def _running_max(x, radius):
-    """x (F,) maximised over radius frames either side."""
-    pad = np.pad(x, radius, mode='edge')
-    return np.max(np.stack([pad[i:i+len(x)] for i in range(2*radius+1)]), 0)
+    """x (F, ...) maximised over radius frames either side."""
+    return np.max(_windows(x, radius), 0)
 
 
 class _Shape:
@@ -386,7 +327,7 @@ class _Shape:
     def world(self, Q, T):
         """World transforms and unscaled world rotations of the shaped nodes and their ancestors; other rows are zero."""
         W = self.rig.fk(Q, T, self.nodes); R = np.zeros(W.shape[:-2]+(3, 3))
-        R[..., self.filled, :, :] = world_rotations(W[..., self.filled, :, :])
+        R[..., self.filled, :, :] = self.rig.rotations(W[..., self.filled, :, :])
         return W, R
 
     def axes(self, W):
@@ -410,8 +351,8 @@ class _Shape:
 
 def _torso_limit(shape, Q, T, fps):
     """Soft-limit the forward bend of the hips->neck line over the stand pose's toward TORSO_PITCH_LIMIT_DEG. Each bow's
-    excursion is scaled by the factor its peak needs and the reduction is shared over the hips and spine joints in
-    proportion to their own forward bend; the neck and head keep their pose on the chest and the feet stay where they were."""
+    excursion is scaled by the factor its peak needs, shared over the hips and spine joints in proportion to their own
+    forward bend; the feet stay where they were."""
     rig = shape.rig; W, R = shape.world(Q, T); pitch = shape.pitch(W)-shape.stand_pitch
     knee, limit = TORSO_PITCH_KNEE_DEG, TORSO_PITCH_LIMIT_DEG
     if pitch.max() <= knee: return Q
@@ -470,8 +411,7 @@ def _raised_elbows(shape, Q, T, fps):
         perp = lambda v, f: v-d[f]*np.dot(v, d[f])
         own = smoothstep((flex-ELBOW_OWN_PLANE_DEG[0])/(ELBOW_OWN_PLANE_DEG[1]-ELBOW_OWN_PLANE_DEG[0]))[frames]
         wish = own[:, None]*units((e-s)[frames])+(1-own[:, None])*out[frames]
-        # The bend plane turns about the reach at most ELBOW_PLANE_TURN_DEG a frame, less where the wish is near the
-        # reach, so an arm passing straight or along the hint in the source does not flip its added bend.
+        # An arm passing straight or along the hint in the source must not flip its added bend.
         hints = np.empty_like(wish)
         for k in range(len(frames)):
             want = perp(wish[k], k); sure = min(1, np.linalg.norm(want)/ELBOW_PLANE_SURE); want = unit(want)
@@ -506,10 +446,9 @@ def _ends_at_rest(shape, Q, T, fps):
     return Q
 
 
-def _arm_speed_limit(shape, Q, fps, cap=None):
-    """Hold each shoulder, upper arm, forearm and hand rotation under ARM_SPEED_CAP_DEG_S: where a joint turns faster,
-    it follows its own motion through a speed-capped critically damped follower run forward and backward. A joint
-    whose excursion from its mean would fall under ARM_EXCURSION_KEEP gets a higher cap."""
+def _arm_speed_limit(shape, Q, fps):
+    """Hold each arm joint's rotation under ARM_SPEED_CAP_DEG_S: a faster joint follows its own motion through a speed-capped
+    critically damped follower run forward and backward."""
     joints = [j for side in 'LR' for j in shape.arms[side][:4]]
     q = Q[:, joints].copy()
     for f in range(1, len(q)):
@@ -517,7 +456,7 @@ def _arm_speed_limit(shape, Q, fps, cap=None):
     ref = q.sum(0); ref /= np.linalg.norm(ref, axis=-1, keepdims=True)
     x = secondary_fit.unwrap(rotation.as_rotvec(rotation.compose(rotation.inv(ref)[None], q)))
     speed = np.degrees(np.linalg.norm(np.diff(x, axis=0), axis=-1))*fps
-    caps = np.full(len(joints), ARM_SPEED_CAP_DEG_S if cap is None else cap)
+    caps = np.full(len(joints), ARM_SPEED_CAP_DEG_S)
     fast = speed.max(0) > caps
     if not fast.any() or len(q) < 3: return Q
     x, speed, caps, joints = x[:, fast], speed[:, fast], caps[fast], [j for j, k in zip(joints, fast) if k]
@@ -537,19 +476,14 @@ def _arm_speed_limit(shape, Q, fps, cap=None):
         if (kept >= ARM_EXCURSION_KEEP).all(): break
         caps = np.where(kept < ARM_EXCURSION_KEEP, caps*ARM_CAP_RAISE, caps)
     over = np.concatenate([speed, speed[-1:]]) > ARM_FAST_FRACTION*caps
-    mask = np.clip(_gaussian(_running_max_cols(over.astype(float), int(round(ARM_SPEED_REACH_S*fps))), ARM_SPEED_REACH_S*fps/3), 0, 1)
+    mask = np.clip(_gaussian(_running_max(over.astype(float), int(round(ARM_SPEED_REACH_S*fps))), ARM_SPEED_REACH_S*fps/3), 0, 1)
     y = x+mask[..., None]*(y-x); Q = Q.copy()
     for k, (j, r) in enumerate(zip(joints, ref[fast])):
         rows = mask[:, k] > 0; Q[rows, j] = rotation.compose(r, rotation.from_rotvec(y[rows, k]))
     return Q
 
 
-def _running_max_cols(x, radius):
-    """x (F, J) maximised over radius frames either side, per column."""
-    return np.stack([_running_max(x[:, k], radius) for k in range(x.shape[1])], 1)
-
-
-def _segment_closest(p, a, b):
+def segment_closest(p, a, b):
     """The closest points to p (F, 3) on segments a->b (F, 3)."""
     ab = b-a; u = np.clip(np.sum((p-a)*ab, -1)/np.maximum(np.sum(ab*ab, -1), 1e-12), 0, 1)
     return a+u[:, None]*ab
@@ -571,7 +505,7 @@ def _arm_push_out(shape, Q, T, fps):
             push = np.zeros((len(Q), 3)); lever = np.zeros((len(Q), 3))
             samples = [(pos(la)+k*(pos(ha)-pos(la)), shape.r_fore, False) for k in np.linspace(0, 1, 5)]+[(palm, shape.r_palm, True)]
             for p, r, is_palm in samples:
-                bodies = [(_segment_closest(p, hips, chest), shape.r_waist), (_segment_closest(p, chest+ahead, top+ahead), shape.r_chest)]
+                bodies = [(segment_closest(p, hips, chest), shape.r_waist), (segment_closest(p, chest+ahead, top+ahead), shape.r_chest)]
                 for c, radius in bodies+([(head, shape.r_head)] if is_palm else []):
                     d = p-c; dist = np.linalg.norm(d, axis=-1); depth = radius+r-dist
                     deeper = depth*CLEARANCE_MARGIN > np.linalg.norm(push, axis=-1)
@@ -583,10 +517,10 @@ def _arm_push_out(shape, Q, T, fps):
             turn = np.zeros((len(Q), 3)); a, b = lever[hit], lever[hit]+push[hit]
             axis = np.cross(a, b); ang = np.arctan2(np.linalg.norm(axis, axis=-1), np.sum(a*b, -1))
             turn[hit] = units(axis)*ang[:, None]
-            # Each frame holds the largest turn within CLEARANCE_SMOOTH_S, direction and all: a held size laid on the
-            # smoothed direction flips with it where the push swings round and the smoothed turn passes near zero.
-            n = int(round(CLEARANCE_SMOOTH_S*fps)); size = np.pad(np.linalg.norm(turn, axis=-1), n, mode='edge')
-            held = np.clip(np.argmax(np.stack([size[i:i+len(Q)] for i in range(2*n+1)]), 0)+np.arange(len(Q))-n, 0, len(Q)-1)
+            # Each frame holds the largest turn within CLEARANCE_SMOOTH_S, direction and all: a held size laid on the smoothed
+            # direction flips with it where that turn passes near zero.
+            n = int(round(CLEARANCE_SMOOTH_S*fps)); size = np.linalg.norm(turn, axis=-1)
+            held = np.clip(np.argmax(_windows(size, n), 0)+np.arange(len(Q))-n, 0, len(Q)-1)
             turn = _gaussian(turn[held], CLEARANCE_SMOOTH_S*fps/3); size = np.linalg.norm(turn, axis=-1)
             frames = np.flatnonzero(size > 1e-4)
             Q[frames, ua] = _turn(R[frames, rig.parent[ua]], turn[frames], Q[frames, ua]); moved = True
@@ -594,21 +528,16 @@ def _arm_push_out(shape, Q, T, fps):
     return Q
 
 
-def _respread_twists(Q_before, Q, rig, twist):
-    """Turn each twist node by its share of the change of its segment's roll between Q_before and Q, in place."""
+def respread_twists(before, Q, rig, twist):
+    """Turn each twist node by its share of the change of its segment's roll between before and Q, in place."""
     for u, E, nodes, shares in twist:
         roll = lambda q: twist_angle(rotation.compose(q[:, E], rotation.inv(rig.q0[E])), u)
-        change = np.unwrap(np.angle(np.exp(1j*(roll(Q)-roll(Q_before)))))
-        prev = 0.0
-        for (j, axis), share in zip(nodes, shares):
-            Q[:, j] = rotation.compose(rotation.from_rotvec(axis*((share-prev)*change)[:, None]), Q[:, j]); prev = share
+        spread_roll(nodes, shares, np.unwrap(np.angle(np.exp(1j*(roll(Q)-roll(before))))), Q)
 
 
-def anime_shape(rig, Q, T, stand, fps, twist=()):
-    """A perform clip shaped for an anime girl: the torso's forward bend soft-limited, raised arms bent at the elbow,
-    both ends eased to the stand pose, arm joint speeds capped and forearms and palms pushed out of the torso and head.
-    Q, T: (F, N, 4/3) RH local at fps frames per second; stand: the stand pose's (Q, T), each (1, N, 4/3); twist:
-    SomaToRig.twist, whose nodes follow the arms' roll. Returns the edited copy of Q."""
+def anime_shape(rig, Q, T, stand, fps, twist):
+    """The copy of a perform clip's Q shaped for an anime girl. stand: the stand pose's (Q, T), each (1, N, 4/3); twist:
+    SomaToRig.twist, whose nodes follow the arms' roll."""
     shape = _Shape(rig, stand); before = Q
     Q = _torso_limit(shape, Q, T, fps)
     Q = _raised_elbows(shape, Q.copy(), T, fps)
@@ -617,7 +546,7 @@ def anime_shape(rig, Q, T, stand, fps, twist=()):
     Q = _arm_push_out(shape, Q.copy(), T, fps)
     # The push-out's turns are not speed-capped; capping again keeps the speed limit the last change to the arms.
     Q = _arm_speed_limit(shape, Q, fps)
-    _respread_twists(before, Q, rig, twist)
+    respread_twists(before, Q, rig, twist)
     return Q
 
 

@@ -20,16 +20,9 @@ def load_slots():
     return {morph_key(name): slot for name, slot in doc['slots'].items()}
 
 
-def load_rules():
-    """{slot: rule} from face-slots.json."""
-    return json.loads(resources.files(__package__).joinpath('face-slots.json').read_text(encoding='utf-8'))['slots']
-
-
 def resolve(face_controls, emotion_map, override, blink):
-    """{morph_key of an MMD name: [(control, weight)]}: the override's morphs first, then each slot's rule from
-    face-slots.json: a vowel through the default lipsync group's pose, a blink through blink ({control: value with the eyes
-    closed}, None leaves blinks unmapped) on its _L_/_R_ side, direct through its {control: weight}, any other one through
-    one class of the controls of the first of its poses that drives a control of that class; only controls with bones."""
+    """{morph_key of an MMD name: [(control, weight)]}: the override's morphs first, then each slot's rule from face-slots.json;
+    only controls with bones. blink: {control: value with the eyes closed}, None leaves blinks unmapped."""
     usable = {c['name'] for c in face_controls['controls'] if c['bones']}
     poses = {p['name']: p['weights'] for p in face_controls['poses']}
     mapping = {}
@@ -40,7 +33,7 @@ def resolve(face_controls, emotion_map, override, blink):
             pairs += [(w['control'], w['weight'] * weight) for w in poses[row['pose']]] if 'pose' in row else [(row['control'], weight)]
         mapping[morph_key(name)] = pairs
     vowels = {g['label']: g['vowels'] for g in face_controls['lipsync_groups']}[emotion_map['default']]
-    rules = load_rules()
+    rules = json.loads(resources.files(__package__).joinpath('face-slots.json').read_text(encoding='utf-8'))['slots']
     sides = dict(both=('_L_', '_R_'), left=('_L_',), right=('_R_',))
     for name, slot in load_slots().items():
         rule = rules[slot]
@@ -66,17 +59,16 @@ def resolve(face_controls, emotion_map, override, blink):
 
 
 def pchip_slopes(times, values):
-    """Fritsch-Carlson monotone piecewise cubic Hermite derivatives (C1 continuous, zero overshoot)."""
-    n = len(values)
-    if n <= 1:
-        return [0.0] * n
+    """fritsch_carlson's slopes of one curve's knots."""
+    if len(values) <= 1:
+        return [0.0] * len(values)
     h = np.diff(np.asarray(times, float))
     return fritsch_carlson(h, np.diff(np.asarray(values, float)) / h).tolist()
 
 
 def fritsch_carlson(h, m):
-    """pchip_slopes' derivatives at the len(m)+1 knots of segments of widths h (n-1,) and slopes m (n-1, ...), each trailing
-    component apart."""
+    """Monotone piecewise cubic Hermite derivatives at the len(m)+1 knots of segments of widths h (n-1,) and slopes m
+    (n-1, ...)."""
     h, m = np.asarray(h, float), np.asarray(m, float)
     if len(m) == 1:
         return np.stack([m[0], m[0]])
@@ -109,9 +101,7 @@ def bake(morph_keys, first, count, mapping, frame_times=None):
 
 
 def simplify(values, tol):
-    """[(frame, value)] of a Ramer-Douglas-Peucker polyline keeping the first and last frame.
-
-    Deviation is measured in value units at each frame, so tol is a weight error."""
+    """[(frame, value)] of a Ramer-Douglas-Peucker polyline within tol, in value units, at each frame."""
     v = np.asarray(values, float); n = len(v)
     keep = np.zeros(n, bool); keep[[0, -1]] = True
     stack = [(0, n - 1)]
@@ -133,14 +123,11 @@ def clip_document(name, duration, curves, pause_auto_blink, fps=FPS, tangent_mod
         times = [time_offset + f / fps for f, _ in points]
         vals = [v for _, v in points]
         if tangent_mode == 'pchip':
-            d = pchip_slopes(times, vals)
-            rows = [dict(time=t, value=v, inSlope=d[k], outSlope=d[k], weightedMode=0)
-                    for k, (t, v) in enumerate(zip(times, vals))]
+            into = out = pchip_slopes(times, vals)
         else:
             slopes = [(v1 - v0) * fps / (f1 - f0) for (f0, v0), (f1, v1) in zip(points, points[1:])]
-            rows = [dict(time=t, value=v, inSlope=slopes[k - 1] if k else 0.0,
-                         outSlope=slopes[k] if k < len(slopes) else 0.0, weightedMode=0)
-                    for k, (t, v) in enumerate(zip(times, vals))]
+            into, out = [0.0] + slopes, slopes + [0.0]
+        rows = [dict(time=t, value=v, inSlope=a, outSlope=b, weightedMode=0) for t, v, a, b in zip(times, vals, into, out)]
         tracks.append(dict(control=control, curve=dict(m_Curve=rows)))
     return dict(schema='endfield-original-named-facial-animation/v1', name=name, duration=duration, additive=False,
                 override=False, pause_auto_blink=pause_auto_blink, curves=tracks)

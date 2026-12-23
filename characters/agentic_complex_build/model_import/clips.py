@@ -152,7 +152,7 @@ def written(header, rows, pieces):
     payload = b''.join(pieces); rows = rows.copy(); rows['offset'] = np.cumsum([0]+[len(p) for p in pieces])[:-1]
     magic, _, frames, rate, length, _, _, *weights = header; codec = keys_v2.LZFSE if keys_v2.lzfse_available() and payload else keys_v2.RAW
     stored = keys_v2._lzfse(keys_v2._LIB.compression_encode_buffer, payload, len(payload)+len(payload)//4+65536) if codec == keys_v2.LZFSE else payload
-    keys_v2._need(stored or not payload, 'LZFSE compression failed')
+    keys_v2.need(stored or not payload, 'LZFSE compression failed')
     return keys_v2.HEADER.pack(magic, codec, frames, rate, length, len(rows), len(payload), *weights)+rows.tobytes()+stored
 
 
@@ -172,7 +172,7 @@ def moved(raw, fit, keep, base_soles, soles, wrap=(0, 0)):
     if not legs:return result, len(rows)
     # All four components of a leg bone, for a clip leaves out one that keeps its rest value.
     other = [k for k, row in enumerate(rows) if row['attribute'] != 1 or int(row['node']) not in legs]; n = frames(header)
-    keys_v2._need(all(np.isfinite(q).all() for q in legs.values()), 'unsupported_model:clip_not_finite')
+    keys_v2.need(all(np.isfinite(q).all() for q in legs.values()), 'unsupported_model:clip_not_finite')
     # Past the frames the header counts, which its other curves of a key a frame keep, the keys go by their times.
     times = moments(header); kind = keys_v2.CONST if n == 1 else keys_v2.UNIFORM if header[2] in (0, n) and times[-1] == np.float32((n-1)/header[3]) else keys_v2.EXPLICIT; at = times.astype('<f4').tobytes() if kind == keys_v2.EXPLICIT else b''
     added = np.array([(i, 1, c, kind, b'', len(q), 0) for i, q in legs.items() for c in range(4)], keys_v2.ENTRY_DTYPE)

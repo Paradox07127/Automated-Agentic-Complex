@@ -64,22 +64,22 @@ class GeneratedImportTests(unittest.TestCase):
         """secondary_fit.dataset's document for clips of the right forearm turning by (theta, theta+e, 0), theta over [0, 1.2]
         rad and e a 0.03 rad wobble, with Bip001_R_ForeTwist moving 0.05*theta+0.5*e along x and turning theta+2e about x.
         No finger pose is fitted."""
-        doc=self.doc;humanoid=humanoid_map(doc);body,kinds,_=secondary_fit.roles(doc,humanoid);fingers=dict(L=set(),R=set())
+        doc=self.doc;body,kinds,_=secondary_fit.roles(doc,humanoid_map(doc));fingers=dict(L=set(),R=set())
         names=secondary_fit.node_names(doc);nodes=[i for i,n in enumerate(names)if n in body or n in kinds]
         rest=np.array([n['position']+n['rotation']+n['scale']for n in doc['nodes']],float)[nodes]
         sub=[names[i]for i in nodes];arm,twist=sub.index('Bip001_R_Forearm'),sub.index('Bip001_R_ForeTwist')
         pose=np.repeat(rest[None],clips*frames,0)
         theta=np.tile(np.linspace(0,1.2,frames),clips);e=.03*np.sin(7*theta+np.repeat(np.arange(clips),frames))
-        pose[:,arm,3:7]=secondary_fit.qmul(rest[arm,3:7],secondary_fit.qexp(np.stack([theta,theta+e,0*e],1)))
+        pose[:,arm,3:7]=secondary_fit.qmul(rest[arm,3:7],rotation.from_rotvec(np.stack([theta,theta+e,0*e],1)))
         pose[:,twist,0]+=.05*theta+.5*e
-        pose[:,twist,3:7]=secondary_fit.qmul(rest[twist,3:7],secondary_fit.qexp(np.stack([theta+2*e,0*e,0*e],1)))
-        return dict(rig=doc,humanoid=humanoid,body=body,kinds=kinds,fingers=fingers,names=sub,pose=pose,rate=15.,
-                    groups=np.repeat(np.arange(clips),frames),sub_rig=dict(nodes=[dict(doc['nodes'][i],index=k)for k,i in enumerate(nodes)]))
+        pose[:,twist,3:7]=secondary_fit.qmul(rest[twist,3:7],rotation.from_rotvec(np.stack([theta+2*e,0*e,0*e],1)))
+        return dict(rig=doc,body=body,kinds=kinds,fingers=fingers,names=sub,pose=pose,
+                    groups=np.repeat(np.arange(clips),frames),rest=rest)
     def forearm_pose(self,rotvecs):
         """Unity local (q, t) of the rig at rest with the right forearm turned by rotvecs (F, 3) relative to rest."""
         q=np.repeat(np.array([n['rotation']for n in self.doc['nodes']],float)[None],len(rotvecs),0)
         t=np.repeat(np.array([n['position']for n in self.doc['nodes']],float)[None],len(rotvecs),0)
-        j=self.rig.ids['Bip001_R_Forearm'];q[:,j]=secondary_fit.qmul(q[:,j],secondary_fit.qexp(rotvecs));return q,t
+        j=self.rig.ids['Bip001_R_Forearm'];q[:,j]=secondary_fit.qmul(q[:,j],rotation.from_rotvec(rotvecs));return q,t
     def testSecondaryBonesStayWithinTheirTrainingPosesFarOutsideTheTrainingInputs(self):
         data=self.secondary_data();model=secondary_fit.fit_data(data);k=data['names'].index('Bip001_R_ForeTwist')
         truth=data['pose'][:,k];j=self.rig.ids['Bip001_R_ForeTwist']

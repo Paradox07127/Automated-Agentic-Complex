@@ -1,14 +1,13 @@
-"""Vertex and index codecs for importing an EFMI mod's geometry: packed TBN (ch1), outline normals (ch6), weights, bones, indices.
-
-ch1 follows the bit layout the game's character vertex shader decodes. Buffers go in and out as bytes (native-endian items) or
-arrays, independent of the package format. Standard library only: this module ships in the app's content.
+"""Vertex and index codecs for importing an EFMI mod's geometry: packed TBN (ch1, laid out as the game's character vertex shader
+decodes it), outline normals (ch6), weights, indices. Buffers go in as bytes (native-endian items) or arrays. Standard
+library only: this module ships in the app's content.
 """
 from array import array
 import math
 
 PACKED = 1 << 30
 SIGN = 1 << 31
-WELD_TOLERANCE = 1e-4
+WELD_CELLS = 1.0/1e-4  # grid cells per metre
 INFLUENCES = 4
 # A ch1 field is a 10-bit two's complement value over 511.
 FIELD = [(v - 1024 if v >= 512 else v)/511.0 for v in range(1024)]
@@ -63,9 +62,7 @@ def decode_tbn(ch1):
 
 
 def encode_tbn(normals, tangents, signs):
-    """Packed ch1 words of (normals xyz, tangents xyz, signs ±1), with bit 30 set; the inverse of `decode_tbn`.
-
-    The tangent is coded against the basis of the quantized normal, the one the shader rebuilds."""
+    """The inverse of `decode_tbn`; the tangent is coded against the basis of the quantized normal, the one the shader rebuilds."""
     sqrt = math.sqrt; field = FIELD
     n = _array(normals, 'd'); t = _array(tangents, 'd')
     out = []
@@ -90,27 +87,27 @@ def encode_tbn(normals, tangents, signs):
     return array('I', out)
 
 
-def weld(positions, tolerance=WELD_TOLERANCE):
-    """(group of each vertex, group count): vertices whose xyz round to the same cell of a `tolerance` grid share a group."""
-    xs, ys, zs = _columns(positions, 'f', 3); k = 1.0/tolerance
+def weld(positions):
+    """(group of each vertex, group count): vertices whose xyz round to the same cell share a group."""
     table = {}
-    keys = zip([round(v*k) for v in xs], [round(v*k) for v in ys], [round(v*k) for v in zs])
+    keys = zip(*([round(v*WELD_CELLS) for v in column] for column in _columns(positions, 'f', 3)))
     groups = array('I', [table.setdefault(key, len(table)) for key in keys])
     return groups, len(table)
 
 
-def _groups(positions, groups):
-    if groups is None:return weld(positions)
-    return groups, max(groups) + 1 if len(groups) else 0
+def _unit(ax, ay, az):
+    """Normalizes the vectors of three component lists in place; a zero one becomes +Z."""
+    for k, (x, y, z) in enumerate(zip(ax, ay, az)):
+        l = math.sqrt(x*x + y*y + z*z)
+        if l > 0.0:ax[k] = x/l; ay[k] = y/l; az[k] = z/l
+        else:az[k] = 1.0
 
 
-def recompute_normals(positions, indices, groups=None):
-    """Unit vertex normals xyz: the area-weighted sum of cross(p1-p0, p2-p0) over the triangles at each weld group.
-
-    `groups` defaults to `weld(positions)`; a group no triangle reaches gets +Z."""
+def recompute_normals(positions, indices, groups):
+    """Unit vertex normals xyz: the area-weighted sum of cross(p1-p0, p2-p0) over the triangles at each of weld's groups; +Z for a
+    group no triangle reaches."""
     xs, ys, zs = _columns(positions, 'f', 3)
-    groups, count = _groups(positions, groups)
-    g = groups.tolist() if isinstance(groups, array) else list(groups)
+    g = list(groups); count = max(g, default=-1) + 1
     i = _array(indices, 'I')
     ax = [0.0]*count; ay = [0.0]*count; az = [0.0]*count
     for a, b, c in zip(i[0::3], i[1::3], i[2::3]):
@@ -121,19 +118,13 @@ def recompute_normals(positions, indices, groups=None):
         a = g[a]; ax[a] += fx; ay[a] += fy; az[a] += fz
         b = g[b]; ax[b] += fx; ay[b] += fy; az[b] += fz
         c = g[c]; ax[c] += fx; ay[c] += fy; az[c] += fz
-    sqrt = math.sqrt
-    for k in range(count):
-        x = ax[k]; y = ay[k]; z = az[k]; l = sqrt(x*x + y*y + z*z)
-        if l > 0.0:ax[k] = x/l; ay[k] = y/l; az[k] = z/l
-        else:az[k] = 1.0
+    _unit(ax, ay, az)
     return _interleave([[ax[k] for k in g], [ay[k] for k in g], [az[k] for k in g]], 'd')
 
 
 def recompute_tangents(positions, uvs, indices, normals):
-    """(unit tangents xyz, signs ±1): per vertex, the triangles' dP/dU summed and made orthogonal to the normal (Gram-Schmidt).
-
-    sign is that of (N×T)·dP/dV, so cross(N, T)·sign is the bitangent the shader rebuilds. A vertex with no usable UV area gets
-    the shader's zero-code tangent of its normal."""
+    """(unit tangents xyz, signs ±1): per vertex, the triangles' dP/dU summed and made orthogonal to the normal, and the sign of
+    (N×T)·dP/dV; a vertex with no usable UV area gets the shader's zero-code tangent of its normal."""
     xs, ys, zs = _columns(positions, 'f', 3)
     us, vs = _columns(uvs, 'f', 2)
     nx, ny, nz = _columns(normals, 'd', 3)
@@ -165,21 +156,15 @@ def recompute_tangents(positions, uvs, indices, normals):
     return _interleave([sx, sy, sz], 'd'), array('b', signs)
 
 
-def outline_normals(positions, ch1, groups=None):
-    """ch6 xy of each vertex: its weld group's summed unit ch1 normals, normalized, in the vertex's ch1 TBN, rounded to 1/127.
-
-    Only xy is kept even when the smoothed normal lies behind the vertex; the shader takes z ≥ 0. `groups` defaults to
-    `weld(positions)`."""
+def outline_normals(positions, ch1, groups):
+    """ch6 xy of each vertex: its weld group's summed unit ch1 normals, normalized, in the vertex's ch1 TBN, rounded to 1/127;
+    the shader takes z ≥ 0."""
     normals, tangents, signs = decode_tbn(ch1)
-    groups, count = _groups(positions, groups)
-    g = groups.tolist() if isinstance(groups, array) else list(groups)
+    g = list(groups); count = max(g, default=-1) + 1
     nx, ny, nz = _columns(normals, 'd', 3)
     ax = [0.0]*count; ay = [0.0]*count; az = [0.0]*count
     for k, x, y, z in zip(g, nx, ny, nz):ax[k] += x; ay[k] += y; az[k] += z
-    sqrt = math.sqrt
-    for k in range(count):
-        x = ax[k]; y = ay[k]; z = az[k]; l = sqrt(x*x + y*y + z*z)
-        if l > 0.0:ax[k] = x/l; ay[k] = y/l; az[k] = z/l
+    _unit(ax, ay, az)
     out = []
     for k, x, y, z, tx, ty, tz, w in zip(g, nx, ny, nz, tangents[0::3], tangents[1::3], tangents[2::3], signs):
         px = ax[k]; py = ay[k]; pz = az[k]

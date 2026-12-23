@@ -7,10 +7,6 @@ FINGER_LAYOUT = {  # base offset (along forearm f, along index-side a, along pal
     '薬指': ((0.95, -0.15, 0.0), (0.42, 0.30)), '小指': ((0.85, -0.36, 0.0), (0.32, 0.24))}
 
 
-def mirror_pos(p):
-    return np.asarray(p, float) * [-1, 1, 1]
-
-
 def rh_bones():
     """[(name, parent, pos RH, type, influence source, tail weight)] for a standard PMD skeleton."""
     out = []
@@ -29,7 +25,7 @@ def rh_bones():
     a = np.array([0, 0, 1.0])
     n = np.cross(f, a)  # palmar normal of the palm-down left hand
     for s, sx in [('左', 1), ('右', -1)]:
-        P = (lambda p: np.asarray(p, float)) if sx > 0 else mirror_pos
+        P = lambda p: np.asarray(p, float) * [sx, 1, 1]
         add(s + '肩', '上半身', P((0.3, 15.25, 0.0)))
         add(s + '腕', s + '肩', P((1.3, 15.0, -0.05)))
         add(s + '腕捩', s + '腕', P((2.45, 14.1, -0.075)), 8)
@@ -48,13 +44,13 @@ def rh_bones():
             add(s + fn + '２', s + fn + '１', P(p1 + sp[0] * f))
             add(s + fn + '３', s + fn + '２', P(p1 + (sp[0] + sp[1]) * f))
     for s, sx in [('左', 1), ('右', -1)]:
-        P = (lambda p: np.asarray(p, float)) if sx > 0 else mirror_pos
+        P = lambda p: np.asarray(p, float) * [sx, 1, 1]
         add(s + '足', '下半身', P((0.95, 10.4, 0.1)))
         add(s + 'ひざ', s + '足', P((0.95, 5.85, 0.15)), 4)
         add(s + '足首', s + 'ひざ', P((0.95, 1.25, 0.05)), 4)
         add(s + 'つま先', s + '足首', P((0.95, 0.15, 1.15)), 6)
     for s, sx in [('左', 1), ('右', -1)]:
-        P = (lambda p: np.asarray(p, float)) if sx > 0 else mirror_pos
+        P = lambda p: np.asarray(p, float) * [sx, 1, 1]
         add(s + '足ＩＫ', None, P((0.95, 1.25, 0.05)), 2)
         add(s + 'つま先ＩＫ', s + '足ＩＫ', P((0.95, 0.15, 1.15)), 2)
     return out
@@ -74,9 +70,6 @@ def build_pmd():
         ik = ix[src] if src is not None else 0
         lh = pos * [1, 1, -1]
         bones.append(PmdBone(name, -1 if parent is None else ix[parent], tail, typ, ik, tuple(float(x) for x in lh)))
-    iks = []
-    for s in '左右':
-        iks.append(PmdIK(ix[s + '足ＩＫ'], ix[s + '足首'], 40, 0.5, [ix[s + 'ひざ'], ix[s + '足']]))
-    for s in '左右':
-        iks.append(PmdIK(ix[s + 'つま先ＩＫ'], ix[s + 'つま先'], 3, 1.0, [ix[s + '足首']]))
-    return Pmd(name='w4合成ミク', comment='synthetic w4 fixture', bones=bones, iks=iks)
+    iks = [PmdIK(ix[s + '足ＩＫ'], ix[s + '足首'], 40, 0.5, [ix[s + 'ひざ'], ix[s + '足']]) for s in '左右']
+    iks += [PmdIK(ix[s + 'つま先ＩＫ'], ix[s + 'つま先'], 3, 1.0, [ix[s + '足首']]) for s in '左右']
+    return Pmd(name='w4合成ミク', bones=bones, iks=iks)

@@ -5,11 +5,8 @@ naming rules in naming-design.md section 2).
   python3 -I characters/packaging/pack_v2.py convert <package tree>... --out <dir>
 
 A package tree is a directory holding character.json, such as a chain build out, whose renderer files sit under
-runtime/characters/<id>/; it is read without the chain's receipt and _chain/ scratch. The v2 package has them at
-its root, names every payload after what it holds, stores each payload once, and every `file` reference of its JSON documents
-names an entry from the package root. No JSON key names a sha256: a stage names its program by `program` (the program id), an
-index block is named by its entry (`indices`). vulkan/frame.bin (package_format.VERSION) has its blob names renamed as the
-references are.
+runtime/characters/<id>/. The v2 package has them at its root, names every payload after what it holds, stores each payload
+once, and every `file` reference of its JSON documents names an entry from the package root. No JSON key names a sha256.
 """
 import argparse
 import collections
@@ -79,18 +76,15 @@ def refs(value, path=()):
 
 
 def json_format(raw, doc):
-    """(json.dumps arguments, tail, exact): the ones that reproduce raw from doc (exact), else the nearest by raw's indent and
-    separators (a writer other than Python's json, or hand layout)."""
+    """(json.dumps arguments, tail) that reproduce raw from doc, else the nearest by raw's indent and separators."""
     indent = 2 if raw.startswith((b'{\n  "', b'[\n  ')) else 1 if raw.startswith((b'{\n "', b'[\n ')) else None
     tail = '\n' if raw.endswith(b'\n') else ''
-    options = [((',', ': '), False), ((',', ': '), True)] if indent else [((', ', ': '), False), ((',', ':'), False), ((', ', ': '), True), ((',', ':'), True)]
-    for seps, sort in options:
-        kw = dict(indent=indent, ensure_ascii=raw.isascii(), separators=seps, sort_keys=sort)
-        if (json.dumps(doc, **kw)+tail).encode() == raw: return kw, tail, True
-    return dict(indent=indent, ensure_ascii=raw.isascii(), separators=(',', ':') if indent is None and b'": ' not in raw[:200] else None), tail, False
+    for sort in (False, True):
+        for seps in [(',', ': ')] if indent else [(', ', ': '), (',', ':')]:
+            kw = dict(indent=indent, ensure_ascii=raw.isascii(), separators=seps, sort_keys=sort)
+            if (json.dumps(doc, **kw)+tail).encode() == raw: return kw, tail
+    return dict(indent=indent, ensure_ascii=raw.isascii(), separators=(',', ':') if indent is None and b'": ' not in raw[:200] else None), tail
 
-
-# ---- frame.bin -------------------------------------------------------------------------------------------------------
 
 # String offset fields of the tables (windows_package.Package.debug); an appearance actor's first, parent and node are strings too.
 STRING_FIELDS = ('name', 'phase', 'mesh', 'semantic_name', 'entry')
@@ -98,7 +92,7 @@ STRING_FIELDS = ('name', 'phase', 'mesh', 'semantic_name', 'entry')
 
 def frame_v6(data, names, version):
     """The frame.bin of data with blob records whose file is names[old file], the header's package_version the string
-    `version`, and a strings table holding each string a field names once. Returns (bytes, old strings bytes, new strings bytes)."""
+    `version`, and a strings table holding each string a field names once."""
     h, rows = pf.read_table(data)
     old, strings, at = rows['strings'], bytearray(b'\0'), {'': 0}
 
@@ -118,10 +112,8 @@ def frame_v6(data, names, version):
                 if f in r: r[f] = move(r[f])
             if t == 'actors' and r['kind'] == KIND['appearance']:
                 for f in ('first', 'parent', 'node'): r[f] = move(r[f])
-    return pf.write_table(head, dict(rows, strings=strings)), len(old), len(strings)
+    return pf.write_table(head, dict(rows, strings=strings))
 
-
-# ---- conversion ------------------------------------------------------------------------------------------------------
 
 class User:
     """One reference to a payload: `order` sorts users (section 5), `names` are its name and qualified names in ladder order
@@ -130,16 +122,11 @@ class User:
         self.order, self.target, self.names = order, target, names
 
 
-def members(path):
-    """{v1 entry name: bytes} of the package tree at path."""
-    files = {p.relative_to(path).as_posix(): p for p in sorted(path.rglob('*')) if p.is_file()}
-    return {n: p.read_bytes() for n, p in files.items() if not CHAIN_ONLY.fullmatch(n)}
-
-
 class Conversion:
     def __init__(self, path):
         self.path = Path(path)
-        v1 = members(self.path)
+        files = {p.relative_to(self.path).as_posix(): p for p in sorted(self.path.rglob('*')) if p.is_file()}
+        v1 = {n: p.read_bytes() for n, p in files.items() if not CHAIN_ONLY.fullmatch(n)}
         ids = {n.split('/')[2] for n in v1 if n.startswith('runtime/characters/')}
         require(len(ids) == 1, '%s: expected one character under runtime/characters/, found %s' % (self.path.name, sorted(ids)))
         self.cid = ids.pop(); self.C = 'runtime/characters/%s/' % self.cid
@@ -149,15 +136,11 @@ class Conversion:
             require(name not in self.data, '%s: %s and %s both become %s' % (self.path.name, self.v1.get(name), n, name))
             self.data[name] = data; self.v1[name] = n
         self.flat_of = {v: k for k, v in self.v1.items()}
-        self.dropped = sorted(n for n in self.data if DROPPED.fullmatch(n))
-        self.kept = [n for n in self.data if n not in set(self.dropped)]
+        self.kept = [n for n in self.data if not DROPPED.fullmatch(n)]
         self.content = {n: hashlib.sha256(self.data[n]).hexdigest() for n in self.data}
         self.by_content = collections.defaultdict(list)
         for n in sorted(self.kept): self.by_content[self.content[n]].append(n)
         self.docs = {n: json.loads(self.data[n]) for n in self.kept if n.endswith('.json')}
-        self.report = dict(package=self.path.name, character=self.cid, dropped_entries=len(self.dropped), counters=[],
-                           removed_keys=collections.Counter(), replaced_keys=collections.Counter(), dropped_refs=collections.Counter(),
-                           external_refs=[], sha_mismatch=0, json_layout_changed=[])
 
     def flat(self, name):
         if name.startswith(self.C): return name[len(self.C):]
@@ -165,8 +148,6 @@ class Conversion:
         if name.startswith('runtime/scene/'): return name[len('runtime/'):]
         require(not name.startswith('runtime/'), '%s: no v2 place for %s' % (self.path.name, name))
         return name
-
-    # -- references
 
     def resolve(self, doc, path, row):
         """The kept entry row names, read as the v1 readers do: beside the document or a folder above it (presentation rows
@@ -191,9 +172,8 @@ class Conversion:
         return self.by_content[sha][0] if isinstance(sha, str) and self.by_content.get(sha) else None
 
     def link(self):
-        """Resolves every reference: self.links {(doc, path): target}; unresolvable optional rows, rows naming dropped entries and
-        program rows no draw stage names are listed in self.cut, the artifacts only those rows name dropped; rows naming files outside
-        the package (build provenance) stay as they are; bundle.json's files list goes."""
+        """Sets self.links, {(doc, path): the entry a reference names}, self.cut, the (doc, path) of each row to delete, and
+        self.external, those of rows naming files outside the package (build provenance)."""
         self.links, self.cut, self.external = {}, [], []
         archive = self.docs.get('actor/manifest.json') or {}
         clips = {r.get('name'): self.resolve('actor/manifest.json', ('clips', i), r) for i, r in enumerate(archive.get('clips') or [])}
@@ -204,7 +184,7 @@ class Conversion:
         for doc in (d for d in self.docs if PROGRAM_MANIFEST.fullmatch(d)):
             for i, p in enumerate(self.docs[doc].get('programs') or []):
                 if (p.get('source_sha256'), p.get('stage')) in self.drawn: continue
-                undrawn.add((doc, i)); self.cut.append((doc, ('programs', i))); self.report['dropped_refs']['program no draw names'] += 1
+                undrawn.add((doc, i)); self.cut.append((doc, ('programs', i)))
         for doc in sorted(self.docs):
             for path, row in list(refs(self.docs[doc])):
                 if doc == 'bundle.json' and path[:1] == ('files',): continue
@@ -213,35 +193,31 @@ class Conversion:
                 if any(p == 'previous_probe_resource' for p in path[:-1]): continue
                 if path and path[-1] == 'previous_probe_resource':
                     # An old probe's bytes, read by nothing (the build's graph stage leaves it out of the graph).
-                    self.cut.append((doc, path)); self.report['dropped_refs']['previous_probe_resource'] += 1; continue
+                    self.cut.append((doc, path)); continue
                 target = self.resolve(doc, path, row)
                 if target is None and path and path[-1] == 'native_clip':
                     # A copy of the archive's clip row, taken before that clip was rebuilt: the clip of that name.
                     target = clips.get(row.get('name'))
                     if target is None:
                         # A record of a clip the archive no longer holds: the row keeps its name, not the dead file.
-                        self.cut.append((doc, path+('file',))); self.report['dropped_refs']['native_clip file (clip absent)'] += 1; continue
+                        self.cut.append((doc, path+('file',))); continue
                 if target is None and path == ('oracle',) and str(self.docs[doc].get('schema')).startswith('metal-actor-clip-'):
                     # A release package leaves the clip oracles out (native_bundle.references: optional_blob).
-                    self.cut.append((doc, path)); self.report['dropped_refs']['oracle (absent)'] += 1; continue
+                    self.cut.append((doc, path)); continue
                 if target is None and path and (doc.startswith('provenance/') or 'provenance' in path):
                     # Build provenance naming a file outside the package (a tool, a game source): kept as `path`, not `file`.
-                    self.external.append((doc, path)); self.report['external_refs'].append('%s %s: %s' % (doc, '.'.join(map(str, path)), row['file'])); continue
+                    self.external.append((doc, path)); continue
                 require(target is not None, '%s: %s %s names no entry: %s' % (self.path.name, doc, list(path), row['file']))
                 if DROPPED.fullmatch(target):
-                    self.cut.append((doc, path)); self.report['dropped_refs'][target.split('/')[-2]] += 1; continue
-                if isinstance(row.get('sha256'), str) and row['sha256'] != self.content[target]: self.report['sha_mismatch'] += 1
+                    self.cut.append((doc, path)); continue
                 self.links[(doc, path)] = target
         # character.json's inventory lists every entry: its rows naming a dropped artifact are dropped too.
         inventory = {k for k in self.links if k[0] == 'character.json' and k[1][:1] == ('inventory',)}
         orphans = artifacts - {t for k, t in self.links.items() if k not in inventory} - {None}
         for k in sorted(inventory):
             if self.links[k] in orphans:
-                del self.links[k]; self.cut.append(k); self.report['dropped_refs']['inventory (program no draw names)'] += 1
-        self.dropped = sorted(set(self.dropped) | orphans); self.kept = [n for n in self.kept if n not in orphans]
-        self.report['dropped_entries'] = len(self.dropped)
-
-    # -- naming
+                del self.links[k]; self.cut.append(k)
+        self.kept = [n for n in self.kept if n not in orphans]
 
     def users(self):
         """Every User in section 5 order."""
@@ -251,11 +227,11 @@ class Conversion:
         def add(family, target, names):
             order[0] += 1; out.append(User((family, order[0]), target, names))
         source = self.docs.get('source/manifest.json')
-        buffers = []  # (prefix, buffer name, scope, target, order index)
+        buffers = []  # (prefix, buffer name, (mesh, material, pass), target, order index)
         if source:
             ordinal = collections.defaultdict(list)
             for i, d in enumerate(source['draws']):
-                mesh = segment(d['mesh']); scope = dict(mesh=mesh, material=segment(d.get('material')), pass_=segment(d.get('pass_name')))
+                mesh, material, pas = scope = segment(d['mesh']), segment(d.get('material')), segment(d.get('pass_name'))
                 for path, row in refs(d, ('draws', i)):
                     target = self.links.get(('source/manifest.json', path))
                     if target is None: continue
@@ -272,7 +248,7 @@ class Conversion:
                     elif rest[:1] == ('resources',) and len(rest) == 2:
                         buffers.append(('source', self.buffer(row), scope, target, len(out))); add(SOURCE, target, None)
                     elif rest == ('cutout',):
-                        add(SOURCE, target, ['source/cutouts/%s.%s.%s.tex' % (mesh, scope['pass_'], scope['material'])])
+                        add(SOURCE, target, ['source/cutouts/%s.%s.%s.tex' % (mesh, pas, material)])
                     else: add(SOURCE, target, None)
             for j, v in enumerate(source.get('texture_variants') or []):
                 target = self.links.get(('source/manifest.json', ('texture_variants', j)))
@@ -328,7 +304,7 @@ class Conversion:
         for pi, p in enumerate(g.get('passes') or []):
             pid = segment(p.get('id') or 'pass%d' % pi)
             for gi, row in enumerate(p.get('geometry') or []):
-                mesh = segment(row.get('mesh')); scope = dict(mesh=mesh, material=segment(row.get('material')), pass_=pid)
+                mesh = segment(row.get('mesh')); scope = mesh, segment(row.get('material')), pid
                 for path, r in refs(row, ('passes', pi, 'geometry', gi)):
                     target = self.links.get((doc, path))
                     if target is None: continue
@@ -354,32 +330,25 @@ class Conversion:
             target = self.links.get((doc, ('frame_inputs', 'overrides', oi, 'resource')))
             if target is None: continue
             di = o.get('draw_index'); d = source['draws'][di] if isinstance(di, int) and 0 <= di < len(source['draws']) else None
-            scope = dict(mesh=segment(d['mesh']), material=segment(d.get('material')), pass_=segment(d.get('pass_name'))) if d else dict(mesh='draw%s' % di, material='draw%s' % di, pass_='draw%s' % di)
+            scope = (segment(d['mesh']), segment(d.get('material')), segment(d.get('pass_name'))) if d else ('draw%s' % di,)*3
             buffers.append(('graph/inputs', self.buffer(o['resource']), scope, target, len(out))); add(GRAPH, target, None)
 
     def ladder(self, buffers, out):
         """Names each buffer user at the widest scope where every user of that buffer name has the same bytes (section 2)."""
+        def levels(prefix, scope, name):
+            """[(what the level's users share, the name there)], the widest first."""
+            mesh, material, pas = scope; inputs = prefix == 'graph/inputs'
+            return [((), '%s/%s.bin' % (prefix if inputs else prefix+'/buffers', name)),
+                    ((mesh,), '%s/%s/%s.bin' % (prefix if inputs else prefix+'/meshes', mesh, name)),
+                    ((material,), '%s/materials/%s/%s.bin' % (prefix, material, name)),
+                    ((material, pas), '%s/materials/%s/%s.%s.bin' % (prefix, material, pas, name)),
+                    ((material, pas, mesh), '%s/materials/%s/%s.%s.%s.bin' % (prefix, material, pas, mesh, name))]
         same = collections.defaultdict(set)
         for prefix, name, scope, target, _ in buffers:
-            for level in self.LEVELS: same[(prefix, level, self.scope_key(level, scope), name)].add(self.content[target])
+            for level, (key, _) in enumerate(levels(prefix, scope, name)): same[prefix, name, level, key].add(self.content[target])
         for prefix, name, scope, target, index in buffers:
-            names = [self.buffer_name(prefix, level, scope, name) for level in self.LEVELS if len(same[(prefix, level, self.scope_key(level, scope), name)]) == 1]
-            out[index].names = names[:1] or [self.buffer_name(prefix, 'global', scope, name)]
-
-    LEVELS = ('global', 'mesh', 'material', 'material+pass', 'material+pass+mesh')
-
-    def scope_key(self, level, scope):
-        return {'global': (), 'mesh': (scope['mesh'],), 'material': (scope['material'],), 'material+pass': (scope['material'], scope['pass_']),
-                'material+pass+mesh': (scope['material'], scope['pass_'], scope['mesh'])}[level]
-
-    def buffer_name(self, prefix, level, scope, name):
-        root = prefix if prefix == 'graph/inputs' else prefix+'/buffers'
-        meshes = prefix if prefix == 'graph/inputs' else prefix+'/meshes'
-        materials = prefix+'/materials'
-        return {'global': '%s/%s.bin' % (root, name), 'mesh': '%s/%s/%s.bin' % (meshes, scope['mesh'], name),
-                'material': '%s/%s/%s.bin' % (materials, scope['material'], name),
-                'material+pass': '%s/%s/%s.%s.bin' % (materials, scope['material'], scope['pass_'], name),
-                'material+pass+mesh': '%s/%s/%s.%s.%s.bin' % (materials, scope['material'], scope['pass_'], scope['mesh'], name)}[level]
+            named = levels(prefix, scope, name)
+            out[index].names = [next((n for level, (key, n) in enumerate(named) if len(same[prefix, name, level, key]) == 1), named[0][1])]
 
     def actor_order(self):
         """Actor documents: each archive manifest, then the clips it lists in archive order."""
@@ -390,8 +359,6 @@ class Conversion:
                 clip = self.links.get((doc, ('clips', i)))
                 if clip and clip not in out: out.append(clip)
         return out
-
-    # -- frame.bin
 
     def read_frame(self):
         self.frame = None
@@ -480,7 +447,7 @@ class Conversion:
                     qualifier[key] = segment(material)
                 else:
                     base[key] = program_base('program', stage); qualifier[key] = 'unmapped'
-        return self.settle({k: [base[k], base[k]+'.'+qualifier[k]] for k in base}, 'program id', count=lambda name, n: '%s-%d' % (name, n))
+        return self.settle({k: [base[k], base[k]+'.'+qualifier[k]] for k in base}, count=lambda name, n: '%s-%d' % (name, n))
 
     def stages(self, value):
         """Each dict with a source_spirv_sha256 under value: the stages of draws and graph geometry."""
@@ -530,11 +497,9 @@ class Conversion:
             self.frame_targets[name] = target
             for names in uses.get(i) or [None]: add(FRAME, target, names)
 
-    # -- names
-
-    def settle(self, candidates, what, fixed=(), count=counted):
+    def settle(self, candidates, fixed=(), count=counted):
         """{key: name}: each key takes its first candidate no other key also takes (case-folded), else its next; when its
-        candidates run out it takes a counter suffix, which is reported. Keys in `fixed` keep their one name."""
+        candidates run out it takes a counter suffix. Keys in `fixed` keep their one name."""
         pos = {k: 0 for k in candidates}
         while True:
             by = collections.defaultdict(list)
@@ -556,7 +521,6 @@ class Conversion:
                 n = 2
                 while count(names[k], n).casefold() in taken: n += 1
                 old = names[k]; names[k] = count(old, n); taken.add(names[k].casefold())
-                self.report['counters'].append('%s %s: %s (%s)' % (what, old, names[k], ', '.join(c for c in candidates[k][1:]) or 'no qualifier'))
                 print('counter: %s %s -> %s' % (self.path.name, old, names[k]), file=sys.stderr)
         return names
 
@@ -579,15 +543,13 @@ class Conversion:
             require(first is not None, '%s: nothing names %s (%d users)' % (self.path.name, ', '.join(sorted(ns)), len(us)))
             candidates[g] = first.names if first.names and HASHED.fullmatch(first.target) else [first.target]
             if not hashed: fixed.add(g)
-        names = self.settle(candidates, 'entry', fixed)
+        names = self.settle(candidates, fixed)
         return {n: names[group[n]] for n in self.kept}
-
-    # -- output
 
     def rewrite(self, doc, names):
         """The v2 bytes of document doc, or its v1 bytes when nothing in it changes."""
         value = self.docs[doc]
-        fmt = json_format(self.data[doc], value)
+        kw, tail = json_format(self.data[doc], value)
         changed = False
         for path, row in list(refs(value)):
             target = self.links.get((doc, path))
@@ -595,15 +557,14 @@ class Conversion:
             new = names[target]
             if row['file'] != new: row['file'] = new; changed = True
             for key in ('sha256', 'byte_count'):
-                if key in row:
-                    del row[key]; changed = True; self.report['removed_keys']['%s (file reference)' % key] += 1
+                if key in row: del row[key]; changed = True
         for d, path in self.external:
             if d != doc: continue
             parent = value
             for p in path[:-1]: parent = parent[p]
             parent[path[-1]] = {('path' if k == 'file' else k): v for k, v in parent[path[-1]].items()}; changed = True
         if doc == 'bundle.json' and 'files' in value:
-            del value['files']; changed = True; self.report['removed_keys']['files'] += 1
+            del value['files']; changed = True
         # Later list items first, so earlier indices stay valid; a list left empty goes with them.
         for path in sorted((p for d, p in self.cut if d == doc), key=lambda p: [(isinstance(x, str), x) for x in p], reverse=True):
             parent = value
@@ -616,8 +577,6 @@ class Conversion:
         changed |= self.rekey(value, doc, names, ())
         changed |= self.strip(value)
         if not changed: return self.data[doc]
-        kw, tail, exact = fmt
-        if not exact: self.report['json_layout_changed'].append(doc)
         return (json.dumps(value, **kw)+tail).encode()
 
     def rekey(self, value, doc, names, path):
@@ -632,9 +591,8 @@ class Conversion:
                 if not m: out[k] = v; continue
                 program = self.program_ids.get((m['sha'], int(m['stage'])))
                 # A key no program of the package has is never looked up: it goes.
-                if program is None: self.report['removed_keys']['sampler_overrides key without a program'] += 1; continue
+                if program is None: continue
                 out['%s%s:%s:%s' % (m['draw'] or '', m['stage'], program, m['slot'])] = v
-                self.report['replaced_keys']['sampler_overrides key'] += 1
             changed = out != value
             value.clear(); value.update(out)
             return changed
@@ -660,7 +618,6 @@ class Conversion:
                     block = self.by_content.get(v)
                     require(block, '%s names no index block: %s' % (where, v))
                     out['indices'] = names[block[0]]
-                self.report['replaced_keys'][k] += 1
             value.clear(); value.update(out); changed = True
         elif isinstance(value, list):
             for i, v in enumerate(value): changed |= self.rekey(v, doc, names, path+(i,))
@@ -671,7 +628,7 @@ class Conversion:
         changed = False
         if isinstance(value, dict):
             for k in list(value):
-                if 'sha256' in k: del value[k]; changed = True; self.report['removed_keys'][k] += 1
+                if 'sha256' in k: del value[k]; changed = True
                 else: changed |= self.strip(value[k])
         elif isinstance(value, list):
             for v in value: changed |= self.strip(v)
@@ -689,13 +646,9 @@ class Conversion:
             if new in out: continue
             if n.endswith('.json') and n in self.docs: out[new] = self.rewrite(n, names)
             elif n == 'vulkan/frame.bin':
-                out[new], before, after = frame_v6(self.data[n], {old: names[t] for old, t in self.frame_targets.items()},
-                                                   self.docs['character.json']['version'])
-                self.report.update(frame_strings_bytes=[before, after])
+                out[new] = frame_v6(self.data[n], {old: names[t] for old, t in self.frame_targets.items()}, self.docs['character.json']['version'])
             else: out[new] = self.data[n]
-        self.report.update(entries=len(out), hashed_v1=sum(1 for n in self.data if HASHED.fullmatch(n)), shared=len(self.kept)-len(out),
-                           bytes_v1=sum(len(b) for b in self.data.values()), bytes_v2=sum(len(b) for b in out.values()),
-                           longest=max(out, key=len), renamed={n: names[n] for n in self.kept if names[n] != n})
+        self.report = dict(package=self.path.name, character=self.cid, entries=len(out), bytes=sum(len(b) for b in out.values()))
         return out
 
 
@@ -720,9 +673,7 @@ def main(argv=None):
     Path(a.out).mkdir(parents=True, exist_ok=True)
     for p in a.packages:
         target, report = convert(p, a.out)
-        summary = {k: v for k, v in report.items() if k != 'renamed'}
-        for k in ('removed_keys', 'replaced_keys', 'dropped_refs'): summary[k] = dict(report[k])
-        print(json.dumps(dict(summary, output=str(target)), ensure_ascii=False), flush=True)
+        print(json.dumps(dict(report, output=str(target)), ensure_ascii=False), flush=True)
     return 0
 
 

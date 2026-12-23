@@ -256,18 +256,17 @@ def header_text():
     return '\n'.join(out)
 
 
-def main(argv=None):
+def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     group = ap.add_mutually_exclusive_group(required=True)
-    group.add_argument('--write-header', metavar='PATH')
-    group.add_argument('--check-header', metavar='PATH')
-    a = ap.parse_args(argv)
+    group.add_argument('--write-header', metavar='PATH', type=Path)
+    group.add_argument('--check-header', metavar='PATH', type=Path)
+    a = ap.parse_args()
     if a.write_header:
-        Path(a.write_header).parent.mkdir(parents=True, exist_ok=True); Path(a.write_header).write_text(header_text(), encoding='utf-8'); return 0
-    path = Path(a.check_header)
-    if not path.is_file() or path.read_text(encoding='utf-8') != header_text():
-        print('%s differs from the generated package format header' % path, file=sys.stderr); return 1
-    print('%s matches the package format' % path); return 0
+        a.write_header.parent.mkdir(parents=True, exist_ok=True); a.write_header.write_text(header_text(), encoding='utf-8'); return
+    if not a.check_header.is_file() or a.check_header.read_text(encoding='utf-8') != header_text():
+        sys.exit('%s differs from the generated package format header' % a.check_header)
+    print('%s matches the package format' % a.check_header)
 
 
-if __name__ == '__main__':sys.exit(main())
+if __name__ == '__main__':main()

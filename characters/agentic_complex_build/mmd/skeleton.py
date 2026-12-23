@@ -1,11 +1,9 @@
 """MMD skeleton evaluation in right-handed space: FK, CCD IK (PMD IK list, knee hinge), rotation-influence bones.
 
-Conversion from MMD (left-handed, Y up, faces -Z): position z -> -z, quaternion (x, y, z, w) -> (-x, -y, z, w).
-After it the model faces +Z with its left side on +X, like the VoiceA GLB. Units stay MMD units.
-"""
+From MMD (left-handed, Y up, faces -Z): position z -> -z, quaternion (x, y, z, w) -> (-x, -y, z, w); units stay MMD's."""
 from dataclasses import replace
 import numpy as np
-from .io import PmdBone, name_key, sample_vmd, ik_enabled, last_frame
+from .io import PmdBone, name_key, sample_vmd, ik_enabled
 
 FLIP = np.array([1.0, 1.0, -1.0])
 QFLIP = np.array([-1.0, -1.0, 1.0, 1.0])
@@ -54,14 +52,6 @@ def qpow(q, w):
     return qaxis(axis, ang * w)
 
 
-def to_rh_pos(p):
-    return np.asarray(p, float) * FLIP
-
-
-def to_rh_quat(q):
-    return np.asarray(q, float) * QFLIP
-
-
 class MmdSkeleton:
     """Bones from a PMD; rest heads in right-handed MMD units; local frames are world-aligned at rest."""
 
@@ -72,73 +62,26 @@ class MmdSkeleton:
         self.idx = {n: i for i, n in enumerate(self.names)}
         self.key_idx = {name_key(n): i for i, n in enumerate(self.names)}  # VMD names are cut at 15 bytes
         self.parent = np.array([b.parent for b in pmd.bones])
-        self.rest = to_rh_pos([b.pos for b in pmd.bones])
-        self.order = []
-        seen = set()
-
-        def visit(i):
-            if i in seen:
-                return
-            if self.parent[i] >= 0:
-                visit(self.parent[i])
-            seen.add(i)
-            self.order.append(i)
-        for i in range(self.B):
-            visit(i)
+        self.rest = np.asarray([b.pos for b in pmd.bones], float) * FLIP
         self.children = {i: [] for i in range(self.B)}
+        for i, p in enumerate(self.parent):
+            if p >= 0:
+                self.children[p].append(i)
+        # Parents first; a parent may follow its child in the file.
+        above = {}
         for i in range(self.B):
-            if self.parent[i] >= 0:
-                self.children[self.parent[i]].append(i)
-        rank = {b: k for k, b in enumerate(self.order)}
-        self.subtree = {}
-        for i in range(self.B):
-            sub, stack = [], [i]
-            while stack:
-                j = stack.pop()
-                sub.append(j)
-                stack.extend(self.children[j])
-            self.subtree[i] = sorted(sub, key=rank.get)
-        # PMD type 5 (回転影響下): copies the local rotation of bone `ik`; type 9 (回転運動): same with weight tail/100
-        # (MMD Tools PMD import convention). Influences are applied to VMD local rotations before IK.
-        self.influence = []
-        for i, b in enumerate(pmd.bones):
-            if b.type == 5 and 0 <= b.ik < self.B:
-                self.influence.append((i, b.ik, 1.0))
-            elif b.type == 9 and 0 <= b.ik < self.B:
-                self.influence.append((i, b.ik, b.tail * 0.01))
-        self.influence.sort(key=lambda x: rank[x[0]])
-        self.iks = []
-        for k in pmd.iks:
-            self.iks.append({'bone': k.bone, 'target': k.target, 'iterations': k.iterations, 'limit': k.limit * 4.0,
-                             'chain': list(k.chain), 'knee': [('ひざ' in self.names[c]) for c in k.chain],
-                             'name': self.names[k.bone]})
-
-    def locals_from_vmd(self, vmd, n_frames=None, frame_times=None):
-        """Local (F,B,4) rotations and (F,B,3) translations in RH, the keyed bone names and unknown names."""
-        if frame_times is not None:
-            frame_times = np.asarray(frame_times, float)
-            n_frames = len(frame_times)
-        elif n_frames is None:
-            n_frames = last_frame(vmd) + 1
-        samples = sample_vmd(vmd, n_frames, frame_times=frame_times)
-        lq = np.zeros((n_frames, self.B, 4))
-        lq[..., 3] = 1
-        lt = np.zeros((n_frames, self.B, 3))
-        missing = []
-        for name, (pos, rot) in samples.items():
-            i = self.key_idx.get(name_key(name))
-            if i is None:
-                missing.append(name)
-                continue
-            lq[:, i] = to_rh_quat(rot)
-            lt[:, i] = to_rh_pos(pos)
-        return lq, lt, sorted(samples), sorted(missing)
-
-    def apply_influence(self, lq):
-        lq = lq.copy()
-        for b, src, w in self.influence:
-            lq[:, b] = qmul(qpow(lq[:, src], w), lq[:, b])
-        return lq
+            chain = [i]
+            while self.parent[chain[-1]] >= 0:
+                chain.append(self.parent[chain[-1]])
+            above[i] = chain[::-1]
+        self.order = list(dict.fromkeys(int(j) for i in range(self.B) for j in above[i]))
+        self.subtree = {i: [j for j in self.order if i in above[j]] for i in range(self.B)}
+        # PMD type 5 (回転影響下) copies the local rotation of bone `ik`, type 9 (回転運動) tail/100 of it (MMD Tools' import).
+        self.influence = [(i, b.ik, 1.0 if b.type == 5 else b.tail * 0.01) for i in self.order
+                          for b in [pmd.bones[i]] if b.type in (5, 9) and 0 <= b.ik < self.B]
+        self.iks = [{'bone': k.bone, 'target': k.target, 'iterations': k.iterations, 'limit': k.limit * 4.0,
+                     'chain': list(k.chain), 'knee': ['ひざ' in self.names[c] for c in k.chain], 'name': self.names[k.bone]}
+                    for k in pmd.iks]
 
     def fk(self, lq, lt, bones=None, wq=None, wp=None, mask=None):
         """World rotations (F,B,4) and positions (F,B,3). With `bones`, recompute only those (parents first)
@@ -158,22 +101,6 @@ class MmdSkeleton:
                 wq[mask, b] = qmul(wq[mask, p], lq[mask, b])
                 wp[mask, b] = wp[mask, p] + qrot(wq[mask, p], self.rest[b] - self.rest[p] + lt[mask, b])
         return wq, wp
-
-    def solve_ik(self, lq, lt, wq, wp, enabled=None):
-        """PMD IK entries in list order, every frame from its own VMD pose as in three.js MMDAnimationHelper.
-        Two-bone knee chains are solved in closed form (`_knee_from_reach`); the rest use CCD (three.js
-        CCDIKSolver rules, knee links projected to a positive rotation about +X). Returns updated lq, wq, wp."""
-        F = lq.shape[0]
-        lq = lq.copy()
-        on = {}
-        for ik in self.iks:
-            on[ik['name']] = np.ones(F, bool)
-            if enabled is not None:
-                for nm, arr in enabled.items():
-                    if name_key(nm) == name_key(ik['name']):
-                        on[ik['name']] = arr[:F].copy()
-        self._ccd(lq, lt, wq, wp, on)
-        return lq, wq, wp
 
     def _knee_from_reach(self, ik, lq, lt, wq, wp, on):
         """Set the knee hinge so that |hip -> ankle| equals |hip -> goal|, clamped to KNEE_RANGE. CCD from a
@@ -198,10 +125,14 @@ class MmdSkeleton:
         lq[on, knee] = qaxis(np.array([1.0, 0.0, 0.0]), t[on])
         self.fk(lq, lt, self.subtree[knee], wq, wp, on)
 
-    def _ccd(self, lq, lt, wq, wp, on_by_ik):
+    def solve_ik(self, lq, lt, wq, wp, enabled):
+        """PMD IK entries in list order, in place on lq, wq and wp, every frame from its own VMD pose. Two-bone knee chains are
+        solved in closed form (`_knee_from_reach`); the rest use CCD (three.js CCDIKSolver rules, knee links projected to a
+        positive rotation about +X). enabled: ik_enabled's."""
         F = lq.shape[0]
+        enabled = {name_key(name): on for name, on in enabled.items()}
         for ik in self.iks:
-            on = on_by_ik[ik['name']]
+            on = enabled.get(name_key(ik['name']), np.ones(F, bool))
             if not on.any():
                 continue
             goal = wp[:, ik['bone']].copy()
@@ -242,25 +173,27 @@ class MmdSkeleton:
                 if not rotated.any():
                     break
 
-    def evaluate(self, lq, lt, enabled=None):
-        """Full pose: influence bones, FK, CCD IK. Returns dict with lq, wq, wp, R (F,B,3,3)."""
-        lq = self.apply_influence(lq)
+    def evaluate_vmd(self, vmd, frame_times):
+        """The pose at the source frames frame_times (F,): local rotations lq and world rotations wq (F,B,4), positions wp
+        (F,B,3) and rotation matrices R (F,B,3,3), RH."""
+        frame_times = np.asarray(frame_times, float)
+        lq, lt = np.zeros((len(frame_times), self.B, 4)), np.zeros((len(frame_times), self.B, 3))
+        lq[..., 3] = 1
+        for name, (pos, rot) in sample_vmd(vmd, frame_times).items():
+            i = self.key_idx.get(name_key(name))
+            if i is not None:
+                lq[:, i], lt[:, i] = rot * QFLIP, pos * FLIP
+        for b, src, w in self.influence:
+            lq[:, b] = qmul(qpow(lq[:, src], w), lq[:, b])
         wq, wp = self.fk(lq, lt)
-        lq, wq, wp = self.solve_ik(lq, lt, wq, wp, enabled)
+        self.solve_ik(lq, lt, wq, wp, ik_enabled(vmd, frame_times))
         return {'lq': lq, 'wq': wq, 'wp': wp, 'R': qmat(wq)}
 
-    def evaluate_vmd(self, vmd, n_frames=None, frame_times=None):
-        lq, lt, keyed, missing = self.locals_from_vmd(vmd, n_frames, frame_times=frame_times)
-        out = self.evaluate(lq, lt, ik_enabled(vmd, lq.shape[0], frame_times=frame_times))
-        out.update(lt=lt, keyed=keyed, missing=missing)
-        return out
 
 def add_semi_standard_bones(pmd):
-    """Copy of a PMD with the semi-standard body bones it lacks appended (全ての親, グルーブ, 上半身2, 足IK親, 親指０, 足先EX), so
-    VMDs made for semi-standard models keep those keys. Each new bone is inserted between an existing bone and its
-    children, at rest identity, so a VMD that does not key it gives the same pose. Placement: 全ての親 at the origin;
-    グルーブ on センター; 上半身2 halfway 上半身-首; 足IK親 under 足ＩＫ on the floor; 親指０ halfway 手首-親指１; 足先EX
-    halfway 足首-つま先 (on 足首 without つま先)."""
+    """Copy of a PMD with the semi-standard body bones it lacks (全ての親, グルーブ, 上半身2, 足IK親, 親指０, 足先EX), so VMDs made for
+    semi-standard models keep those keys. Each new bone is inserted between an existing bone and its children at rest identity,
+    so a VMD that does not key it gives the same pose."""
     bones = [replace(b) for b in pmd.bones]
     idx = {b.name: i for i, b in enumerate(bones)}
 

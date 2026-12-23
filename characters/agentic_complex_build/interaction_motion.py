@@ -1,8 +1,4 @@
-"""Offline shared biped motion adaptation; target bind pose and model scale stay intact.
-
-Derived clips are explicit products, never labelled as original animations of the
-target character. Animation evaluation uses the existing native curve/key ABI.
-"""
+"""Offline reading of a character's baked clips, their retarget between two game rigs, and the writer of derived clips."""
 from pathlib import Path
 import json
 import struct
@@ -27,8 +23,7 @@ def write_json(path, data):
 
 class BipedRig:
     def __init__(self, document, humanoid=None):
-        """humanoid: the rig's humanoid.json document; without one, humanoid_map_missing. names: the Bip001 nodes by name,
-        which retarget() pairs between two game rigs."""
+        """humanoid: the rig's humanoid.json document. names: the Bip001 nodes by name, which retarget pairs between two rigs."""
         require(document['schema'] == 'metal-actor-rig-v1', 'unsupported_rig')
         self.document, self.nodes = document, document['nodes']
         self.parent = [n['parent'] for n in self.nodes]
@@ -75,8 +70,7 @@ class BipedRig:
 
 
 def baked_times(meta):
-    """Seconds of a clip's baked frames."""
-    # Preserve both endpoints. Runtime loop/clamp policy remains explicit in the presentation document.
+    """Seconds of a clip's baked frames, both endpoints included."""
     times = np.arange(int(round(meta['length'] * meta['frame_rate'])) + 1) / meta['frame_rate']
     times = times[times < meta['length'] - 1e-6]
     return np.append(times, meta['length'])
@@ -84,7 +78,6 @@ def baked_times(meta):
 
 class MotionArchive:
     def __init__(self, manifest, humanoid=None):
-        """humanoid: the humanoid.json document of the archive's rig, as BipedRig takes it."""
         self.path = Path(manifest)
         self.root, self.document = self.path.parent, read_json(self.path)
         require(self.document['schema'] == 'metal-actor-source-export-v1', 'unsupported_archive')
@@ -150,11 +143,8 @@ class MotionArchive:
 
 
 def retarget(source, target, rotations, positions):
-    """Transfer bind-relative world rotations; retain every target bone's length.
-
-    Only the hips translation carries the scaled source displacement. Unmapped
-    facial, garment and prop nodes retain the target's local bind transforms.
-    """
+    """(rotations, positions, hips scale, {target node: source node}): bind-relative world rotations on the target's bones, whose
+    lengths and unmapped nodes stay; only the hips carry the scaled source displacement."""
     ratio = target.leg_length / source.leg_length
     require(.5 <= ratio <= 2, 'unsupported_biped_proportion_ratio')
     world = source.fk(rotations, positions)
@@ -179,7 +169,6 @@ def retarget(source, target, rotations, positions):
         local[:, :3, :3] = rotation.as_matrix(q[:, index]) * target.scales[index][None, None, :]
         local[:, :3, 3] = t[:, index]
         target_world[:, index] = parent_world @ local
-    # Quaternions q and -q encode the same orientation; keep interpolation continuous.
     for frame in range(1, count):
         q[frame] *= np.where(np.sum(q[frame]*q[frame-1], axis=-1) < 0, -1, 1)[:, None]
     require(np.isfinite(q).all() and np.isfinite(t).all(), 'nonfinite_retargeted_pose')

@@ -1,6 +1,4 @@
 """Evaluated MMD skeleton -> the supplied native rig's body/finger tracks, its bones by NativeRig.humanoid.
-The rig adapter preserves each character's node count, original units and rest scales.
-Uses the local rig_math module; no runtime dependency on research directories.
 
 Mapping (MMD -> SOMA name -> humanoid bone):
   センター/グルーブ/全ての親 (FK ancestors) + 下半身 -> Hips -> hips (translation from the 足 midpoint,
@@ -122,16 +120,16 @@ class VmdToNative:
         self.ret = Retarget(rig, self.src.skeleton())
         r, C, b = rig, self.ret.C, sk.idx
         self.C = C
-        self.fingers = []  # (voice_a node, mmd bone or None, cal)
+        self.fingers = []  # (VoiceA node, MMD bone, cal)
         ids = r.humanoid
         for side, s, _ in SIDES:
             foot = ids[bone(side, 'Foot')]
             self.ret.cal[foot] = r.restR[foot]
             h = ids[bone(side, 'Hand')]
             p_across = r.rest[ids[bone(side, 'IndexProximal')], :3, 3] - r.rest[ids[bone(side, 'LittleProximal')], :3, 3]
-            s_across = sk.rest[b[s + '人指１']] - sk.rest[b[s + '小指１']] if s + '人指１' in b and s + '小指１' in b else None
-            if s_across is None:
+            if s + '人指１' not in b or s + '小指１' not in b:
                 raise ValueError('PMD lacks 人指１/小指１ for the hand frame')
+            s_across = sk.rest[b[s + '人指１']] - sk.rest[b[s + '小指１']]
             p_fwd = r.rest[ids[bone(side, 'MiddleProximal')], :3, 3] - r.rest[h, :3, 3]
             s_fwd = sk.rest[b[s + '中指１']] - sk.rest[b[s + '手首']]
             self.ret.cal[h] = basis(C @ s_fwd, C @ s_across) @ basis(p_fwd, p_across).T @ r.restR[h]
@@ -143,14 +141,12 @@ class VmdToNative:
                     p = chain[k]
                     m = b.get(s + mname)
                     if m is None:
-                        self.fingers.append((p, None, None, s + mname))
                         continue
                     pd = r.rest[chain[k + 1], :3, 3] - r.rest[p, :3, 3]
                     G = basis(C @ mmd_child_dir(sk, m), C @ s_across) @ basis(pd, p_across).T
-                    self.fingers.append((p, m, G @ r.restR[p], s + mname))
+                    self.fingers.append((p, m, G @ r.restR[p]))
         self.leg = {side: tuple(ids[bone(side, x)] for x in ['UpperLeg', 'LowerLeg', 'Foot', 'Toes']) for side in 'LR'}
         self.src_ankle = {'L': b['左足首'], 'R': b['右足首']}
-        assert np.linalg.det(C) > 0  # a roll angle keeps its sense from MMD to VoiceA
         # (MMD twist bone or None, roll axis (MMD rest frame, or the VoiceA segment's frame for None), VoiceA segment
         # child, [(VoiceA node, roll axis in its parent's frame)], shares)
         self.twist = []
@@ -167,21 +163,13 @@ class VmdToNative:
 
     def mapping_table(self):
         """MMD bone -> VoiceA nodes it drives directly."""
-        r, sk = self.rig, self.sk
-        inv = {v: k for k, v in self.ret.si.items()}
-        table = {}
+        drives = []
         for j, k in self.ret.mapping.items():
-            soma = inv[k]
-            src_j = self.src.names.index(soma)
-            bone, _, rot = self.src.attach[src_j]
-            bones = [rot[1]] if rot[0] == 'bone' else [rot[1], rot[2]]
-            if soma == 'Hips':
-                bones = [sk.idx['下半身']]
-            for m in bones:
-                table.setdefault(sk.names[m], []).append(r.nodes[j]['name'])
-        for p, m, _, _ in self.fingers:
-            if m is not None:
-                table.setdefault(sk.names[m], []).append(r.nodes[p]['name'])
+            rot = self.src.attach[k][2]
+            drives += [(m, j) for m in (rot[1:] if rot[0] == 'half' else rot[1:2])]
+        table = {}
+        for m, j in drives + [(m, p) for p, m, _ in self.fingers]:
+            table.setdefault(self.sk.names[m], []).append(self.rig.nodes[j]['name'])
         return table
 
     def apply_world(self, q, t, targets):
@@ -213,34 +201,25 @@ class VmdToNative:
             last[i] = tau[-1]
             spread_roll(nodes, shares, tau, q)
 
-    def bake(self, ev, foot_ik=False, frames=None, init=None, progress=None):
-        """ev: MmdSkeleton.evaluate output. init: source hips position the root offset is measured from (None = frame 0;
-        a single-frame pose needs the source rest hips, or a crouch keeps the rest hip height and lifts the feet).
-        progress: called with the fraction of frames baked, at least every 2% of them, the last time with 1.
-        Returns Q (F,N,4), T (F,N,3), P world positions (F,N,3), info."""
+    def bake(self, ev, foot_ik=False, progress=None):
+        """{'Q': (F,N,4), 'T': (F,N,3)} of MmdSkeleton.evaluate_vmd's output. progress: called with the fraction of frames baked, at
+        least every 2% of them, the last time with 1."""
         r, ret, C = self.rig, self.ret, self.C
-        wq, wp = ev['wq'], ev['wp']
-        F = wq.shape[0] if frames is None else frames
-        xyz = self.src.positions(wp[:F], wq[:F])
-        srcR = self.src.rotations(wq[:F])
-        Rm = ev['R'][:F]
+        wq, wp, Rm = ev['wq'], ev['wp'], ev['R']
+        F = len(wq)
+        xyz, srcR = self.src.positions(wp, wq), self.src.rotations(wq)
         lower = self.sk.idx['下半身']
-        init = xyz[0, ret.si['Hips']] if init is None else init
-        Q = np.zeros((F, r.N, 4))
-        T = np.zeros((F, r.N, 3))
-        P = np.zeros((F, r.N, 3))
-        overshoot, rolls = 0.0, {}
-        # Frames are baked in blocks; they depend on each other only through foot IK's frame-0 ankles.
+        Q, T, rolls = np.zeros((F, r.N, 4)), np.zeros((F, r.N, 3)), {}
+        # Frames are baked in blocks; they depend on each other only through foot IK's frame-0 ankles and the unwrapped rolls.
         step = max(1, F // 50)
         for first in range(0, F, step):
             s = slice(first, first + step)
-            q, t, world = ret.frames(xyz[s], srcR[s], init)
+            q, t, world = ret.frames(xyz[s], srcR[s], xyz[0, ret.si['Hips']])
             R = r.rotations(world)
             targets = {j: R[:, j] for j in ret.mapping}
             targets[r.hips] = C @ Rm[s, lower] @ C.T @ r.restR[r.hips]
-            for p, m, cal, _ in self.fingers:
-                if m is not None:
-                    targets[p] = C @ Rm[s, m] @ C.T @ cal
+            for p, m, cal in self.fingers:
+                targets[p] = C @ Rm[s, m] @ C.T @ cal
             w = self.apply_world(q, t, targets)
             if first == 0:
                 ankle0 = {side: w[0, self.leg[side][2], :3, 3].copy() for side in 'LR'}
@@ -253,13 +232,12 @@ class VmdToNative:
                     fwd = w[:, to, :3, 3] - w[:, fo, :3, 3]
                     fwd[:, 1] = 0
                     hint = (w[:, ca, :3, 3] - w[:, th, :3, 3]) + .05 * units(fwd)
-                    overshoot = max(overshoot, r.solve_limb_frames(q, t, (th, ca, fo), goal, endR=Rw[:, fo], hints=hint))
+                    r.solve_limb_frames(q, t, (th, ca, fo), goal, endR=Rw[:, fo], hints=hint)
             self.spread_twists(q, ev['lq'][s], rolls)
             Q[s], T[s] = q, t
-            P[s] = r.fk(q, t)[..., :3, 3]
             if progress is not None:
                 progress(min(first + step, F) / F)
-        return {'Q': Q, 'T': T, 'P': P, 'xyz': xyz, 'overshoot_max_m': float(overshoot), 'scale': float(ret.scale)}
+        return {'Q': Q, 'T': T}
 
 
 def coverage(conv, vmd, face=False):

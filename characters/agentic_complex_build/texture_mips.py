@@ -17,8 +17,15 @@ POOL_BLOCKS = 4096
 # The level-0 pixel rows of one worker task.
 BAND_ROWS = 128
 
-SRGB_TO_LINEAR = [((v/255+0.055)/1.055)**2.4 if v > 10 else v/255/12.92 for v in range(256)]
-UNORM = [v/255 for v in range(256)]
+
+
+def to_linear(v):
+    """An sRGB value 0..255, whole or not (a BC3 palette color), in linear light."""
+    v /= 255
+    return ((v+0.055)/1.055)**2.4 if v > 0.04045 else v/12.92
+
+
+SRGB_TO_LINEAR = [to_linear(v) for v in range(256)]
 LINEAR_STEPS = 16384
 LINEAR_TO_SRGB = [255*(12.92*x if x <= 0.0031308 else 1.055*x**(1/2.4)-0.055) for x in (i/LINEAR_STEPS for i in range(LINEAR_STEPS+1))]
 # The pixels of a 4x4 block that each texel of the level below averages.
@@ -59,6 +66,7 @@ BC7_SHAPES = {1: [((0,)*16, (0,))],
               3: [(tuple(map(int, p)), (0, a, b)) for p, a, b in zip(BC7_PARTITIONS3, BC7_ANCHORS3_1, BC7_ANCHORS3_2)]}
 # The index of BC7_WEIGHTS[4] nearest each weight 0..64 out of 64.
 NEAREST4 = [min(range(16), key=lambda i: abs(BC7_WEIGHTS[4][i]-t)) for t in range(65)]
+MODE6_SHARES = [w/64 for w in BC7_WEIGHTS[4]]
 
 
 def expand(value, bits):return (value << (8-bits)) | (value >> (2*bits-8))
@@ -138,10 +146,9 @@ def mode6_fit(channels, ends):
     return err, (q0, q1), (p0, p1), idx
 
 
-def bc7_encode(px):
-    """A BC7 mode 6 block of 16 RGBA pixels, each channel a float 0..255: endpoints along the pixels' principal axis, then
-    refitted by least squares to the indices they give, whichever fits better."""
-    channels = list(zip(*px))
+def best_fit(channels, fit, weights):
+    """fit's result for endpoints along the principal axis of 16 pixels' four channels, or for those refitted by least squares to
+    the indices they give, whichever fits better; weights: each index's share of the second endpoint."""
     mean = [sum(ch)/16 for ch in channels]
     d = [[x-m for x in ch] for ch, m in zip(channels, mean)]
     cov = [[sumprod(d[i], d[j]) for j in range(4)] for i in range(4)]
@@ -152,16 +159,20 @@ def bc7_encode(px):
         if m < 1e-9:break
         axis = [a/m for a in new]
     ts = [r*axis[0]+g*axis[1]+b*axis[2]+a*axis[3] for r, g, b, a in zip(*d)]
-    ends = [[min(255.0, max(0.0, m+t*a)) for m, a in zip(mean, axis)] for t in (min(ts), max(ts))]
-    best = mode6_fit(channels, ends)
-    w = [BC7_WEIGHTS[4][i]/64 for i in best[3]]; u = [1-x for x in w]
+    best = fit(channels, [[min(255.0, max(0.0, m+t*a)) for m, a in zip(mean, axis)] for t in (min(ts), max(ts))])
+    w = [weights[i] for i in best[3]]; u = [1-x for x in w]
     uu, uw, ww = sumprod(u, u), sumprod(u, w), sumprod(w, w)
     det = uu*ww-uw*uw
     if best[0] and det > 1e-9:
         su, sw = [sumprod(u, ch) for ch in channels], [sumprod(w, ch) for ch in channels]
         refit = [[min(255.0, max(0.0, (ww*a-uw*b)/det)) for a, b in zip(su, sw)], [min(255.0, max(0.0, (uu*b-uw*a)/det)) for a, b in zip(su, sw)]]
-        best = min(best, mode6_fit(channels, refit), key=lambda f: f[0])
-    _, q, p, idx = best
+        best = min(best, fit(channels, refit), key=lambda f: f[0])
+    return best
+
+
+def bc7_encode(px):
+    """A BC7 mode 6 block of 16 RGBA pixels, each channel a float 0..255."""
+    _, q, p, idx = best_fit(list(zip(*px)), mode6_fit, MODE6_SHARES)
     q, p = list(q), list(p)
     if idx[0] >= 8:
         q.reverse(); p.reverse(); idx = [15-i for i in idx]
@@ -213,46 +224,26 @@ BC3_WEIGHTS = (0, 1, 1/3, 2/3)
 def bc3_fit(channels, ends):
     """(squared error, color 0, color 1, indices) of the RGB565 endpoints nearest `ends` for the pixels' `channels`, color 0
     the greater."""
-    c0, c1 = (int(min(255.0, max(0.0, r))*31/255+0.5) << 11 | int(min(255.0, max(0.0, g))*63/255+0.5) << 5 |
-              int(min(255.0, max(0.0, b))*31/255+0.5) for r, g, b in ends)
+    c0, c1 = (int(r*31/255+0.5) << 11 | int(g*63/255+0.5) << 5 | int(b*31/255+0.5) for r, g, b, _ in ends)
     if c0 < c1:c0, c1 = c1, c0
     e0, e1 = rgb565(c0), rgb565(c1)
     dv = [b-a for a, b in zip(e0, e1)]; dd = sumprod(dv, dv)
     if dd:
         base = sumprod(e0, dv)
-        idx = [0 if t < 1/6 else 2 if t < 1/2 else 3 if t < 5/6 else 1 for t in ((r*dv[0]+g*dv[1]+b*dv[2]-base)/dd for r, g, b in zip(*channels))]
+        idx = [0 if t < 1/6 else 2 if t < 1/2 else 3 if t < 5/6 else 1 for t in ((r*dv[0]+g*dv[1]+b*dv[2]-base)/dd for r, g, b, _ in zip(*channels))]
     else:idx = [0]*16
     err = sum((a+BC3_WEIGHTS[i]*d-x)**2 for a, d, values in zip(e0, dv, channels) for i, x in zip(idx, values))
     return err, c0, c1, idx
 
 
 def bc3_encode(px):
-    """A BC3 block of 16 RGBA pixels (floats 0..255): its colors along their principal axis, then refitted by least squares to
-    the indices they give, whichever fits better; its alpha its range."""
-    channels = list(zip(*px))[:3]
-    mean = [sum(ch)/16 for ch in channels]
-    d = [[x-m for x in ch] for ch, m in zip(channels, mean)]
-    cov = [[sumprod(d[i], d[j]) for j in range(3)] for i in range(3)]
-    axis = [max(ch)-min(ch) for ch in channels]
-    for _ in range(3):
-        new = [sumprod(row, axis) for row in cov]
-        m = max(abs(a) for a in new)
-        if m < 1e-9:break
-        axis = [a/m for a in new]
-    ts = [r*axis[0]+g*axis[1]+b*axis[2] for r, g, b in zip(*d)]
-    best = bc3_fit(channels, [[m+t*a for m, a in zip(mean, axis)] for t in (max(ts), min(ts))])
-    w = [BC3_WEIGHTS[i] for i in best[3]]; u = [1-x for x in w]
-    uu, uw, ww = sumprod(u, u), sumprod(u, w), sumprod(w, w)
-    det = uu*ww-uw*uw
-    if best[0] and det > 1e-9:
-        su, sw = [sumprod(u, ch) for ch in channels], [sumprod(w, ch) for ch in channels]
-        refit = [[(ww*a-uw*b)/det for a, b in zip(su, sw)], [(uu*b-uw*a)/det for a, b in zip(su, sw)]]
-        best = min(best, bc3_fit(channels, refit), key=lambda f: f[0])
-    _, c0, c1, idx = best
+    """A BC3 block of 16 RGBA pixels (floats 0..255), its alpha's endpoints its range."""
+    r, g, b, alpha = zip(*px)
+    _, c0, c1, idx = best_fit([r, g, b, (0.0,)*16], bc3_fit, BC3_WEIGHTS)
     v = 0
     if c0 != c1:
         for k, i in enumerate(idx):v |= i << (2*k)
-    return bc4_encode([p[3] for p in px])+bytes([c0 & 255, c0 >> 8, c1 & 255, c1 >> 8])+v.to_bytes(4, 'little')
+    return bc4_encode(alpha)+bytes([c0 & 255, c0 >> 8, c1 & 255, c1 >> 8])+v.to_bytes(4, 'little')
 
 
 def bc5_decode(block):
@@ -265,17 +256,14 @@ def bc5_decode(block):
 def bc5_encode(px):return bc4_encode([p[0] for p in px])+bc4_encode([p[1] for p in px])
 
 
-def rgba8_decode(block):return list(block)
-
-
 def rgba8_encode(px):return bytes(min(255, max(0, int(x+0.5))) for x in px[0])
 
 
 # Format -> (block width, block bytes, decode, encode, the filter space of a byte value of each channel, normal map).
 CODECS = {'BC7_SRGB_BLOCK': (4, 16, bc7_decode, bc7_encode, True, False), 'BC7_UNORM_BLOCK': (4, 16, bc7_decode, bc7_encode, False, False),
           'BC5_UNORM_BLOCK': (4, 16, bc5_decode, bc5_encode, False, True), 'BC3_SRGB_BLOCK': (4, 16, bc3_decode, bc3_encode, True, False),
-          'BC3_UNORM_BLOCK': (4, 16, bc3_decode, bc3_encode, False, False), 'R8G8B8A8_SRGB': (1, 4, rgba8_decode, rgba8_encode, True, False),
-          'R8G8B8A8_UNORM': (1, 4, rgba8_decode, rgba8_encode, False, False)}
+          'BC3_UNORM_BLOCK': (4, 16, bc3_decode, bc3_encode, False, False), 'R8G8B8A8_SRGB': (1, 4, list, rgba8_encode, True, False),
+          'R8G8B8A8_UNORM': (1, 4, list, rgba8_encode, False, False)}
 
 
 def to_filter(fmt, values):
@@ -293,16 +281,9 @@ def to_filter(fmt, values):
 def filter_texel(srgb, px):
     """A decoded pixel (4 channel values 0..255, whole or not) in filter space: RGBA 0..1, the color linear where `srgb`."""
     r, g, b, a = px
-    if isinstance(r, int):
-        color = SRGB_TO_LINEAR if srgb else UNORM
-        return (color[r], color[g], color[b], a/255)
-    return (to_linear(r) if srgb else r/255, to_linear(g) if srgb else g/255, to_linear(b) if srgb else b/255, a/255)
-
-
-def to_linear(v):
-    """An sRGB value 0..255 that need not be whole (a BC3 palette color) in linear light."""
-    v /= 255
-    return ((v+0.055)/1.055)**2.4 if v > 0.04045 else v/12.92
+    if not srgb:return (r/255, g/255, b/255, a/255)
+    if isinstance(r, int):return (SRGB_TO_LINEAR[r], SRGB_TO_LINEAR[g], SRGB_TO_LINEAR[b], a/255)
+    return (to_linear(r), to_linear(g), to_linear(b), a/255)
 
 
 def from_filter(fmt, texel):
@@ -315,8 +296,10 @@ def from_filter(fmt, texel):
     return (texel[0]*255, texel[1]*255, texel[2]*255, a)
 
 
-def normalize(texel):
-    x, y, z, _ = texel
+def average(a, b, c, d, normal):
+    """The mean of four filter-space texels, of unit length for a normal map."""
+    x, y, z, w = ((a[0]+b[0]+c[0]+d[0])*0.25, (a[1]+b[1]+c[1]+d[1])*0.25, (a[2]+b[2]+c[2]+d[2])*0.25, (a[3]+b[3]+c[3]+d[3])*0.25)
+    if not normal:return (x, y, z, w)
     n = math.sqrt(x*x+y*y+z*z)
     return (x/n, y/n, z/n, 0.0) if n > 1e-12 else (0.0, 0.0, 1.0, 0.0)
 
@@ -345,9 +328,7 @@ def downsample(fmt, texels, width, height):
         r0, r1 = min(2*y, height-1)*width, min(2*y+1, height-1)*width
         for x in range(w):
             x0, x1 = min(2*x, width-1), min(2*x+1, width-1)
-            a, b, c, d = texels[r0+x0], texels[r0+x1], texels[r1+x0], texels[r1+x1]
-            t = ((a[0]+b[0]+c[0]+d[0])*0.25, (a[1]+b[1]+c[1]+d[1])*0.25, (a[2]+b[2]+c[2]+d[2])*0.25, (a[3]+b[3]+c[3]+d[3])*0.25)
-            out.append(normalize(t) if normal else t)
+            out.append(average(texels[r0+x0], texels[r0+x1], texels[r1+x0], texels[r1+x1], normal))
     return out, w, h
 
 
@@ -365,12 +346,8 @@ def first_level(fmt, data, width, height):
             block = data[k:k+nb]
             quads = seen.get(block)
             if quads is None:
-                t = to_filter(fmt, decode(block)); quads = []
-                for q in QUADS:
-                    a, b, c, d = (t[p] for p in q)
-                    s = ((a[0]+b[0]+c[0]+d[0])*0.25, (a[1]+b[1]+c[1]+d[1])*0.25, (a[2]+b[2]+c[2]+d[2])*0.25, (a[3]+b[3]+c[3]+d[3])*0.25)
-                    quads.append(normalize(s) if normal else s)
-                seen[block] = quads
+                t = to_filter(fmt, decode(block))
+                quads = seen[block] = [average(t[a], t[b], t[c], t[d], normal) for a, b, c, d in QUADS]
             row = (2*j)*w+2*i
             out[row], out[row+1], out[row+w], out[row+w+1] = quads
     return out, w, height//2

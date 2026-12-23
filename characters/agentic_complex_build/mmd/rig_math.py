@@ -55,10 +55,8 @@ def swings(a,b):
     return out
 def basis(right,up):
     x=unit(right);y=unit(up-x*np.dot(up,x));return np.stack([x,y,np.cross(x,y)],axis=1)
-# Segment, its child (humanoid bones), twist nodes (extras.twist names) and the cumulative share of the roll on each (node
-# at the segment start, then mid-segment, its child). Upper arm: the centre of the half segment each node skins, as miku_v2
-# spreads 腕捩 (腕捩1/2/3 at 25/50/75%). Forearm: VoiceA's own clips keep the twist on Hand and put 1/3 and 2/3 of it on
-# these nodes; the skin weights are painted for that split.
+# Segment, its child (humanoid bones), twist nodes (extras.twist names) and the cumulative share of the roll on each. Upper
+# arm: the centre of the half segment each node skins. Forearm: the split the game's clips use and its skin weights are painted for.
 TWIST_SHARES=(('UpperArm','LowerArm',('UpperArmTwist','UpperArmTwist1'),(.25,.75)),
               ('LowerArm','Hand',('LowerArmTwist','LowerArmTwist1'),(1/3,2/3)))
 def twist_angle(q,u):
@@ -89,7 +87,7 @@ def spread_twists(rig,twist,q):
         if tau.ndim and len(tau)>1:tau=np.unwrap(tau,axis=0)
         spread_roll(nodes,shares,tau,q)
 class Rig:
-    """Rig math over nodes, parent, order, t0, q0, s, rest, restR, ids, humanoid, hips and twists, which a subclass sets."""
+    """Rig math over nodes, parent, order, t0, q0, s, rest, restR, ids, humanoid and hips, which a subclass sets."""
     def chain(self,j):
         c=[]
         while j>=0:c.append(j);j=self.parent[j]
@@ -178,16 +176,13 @@ class Retarget:
         self.rest_local=rotation.as_matrix(r.q0)*r.s[:,None,:]
         # The hips' world rotation when the SOMA body basis equals the neutral's (sb).
         self.root_cal=r.restR[r.hips]
-    def frames(self,xyz,srcR,initialroot,offset=None):
+    def frames(self,xyz,srcR,initialroot):
         """One retarget step per frame: xyz (F,J,3), srcR (F,J,3,3) -> q (F,N,4), t (F,N,3), world (F,N,4,4)."""
         r=self.rig;si=self.si;C=self.C;F=len(xyz);q=np.repeat(r.q0[None],F,0);t=np.repeat(r.t0[None],F,0);world=np.zeros((F,)+r.rest.shape)
-        # basis, the root position and the hips' translation stay per frame, so their 1-D norms, dots and
-        # matrix-vector products keep the per-frame rounding.
         body=np.array([basis(x[si['RightLeg']]-x[si['LeftLeg']],x[si['Neck1']]-x[si['Hips']]) for x in xyz]);rootDelta=C@body@self.sb.T@C.T
         desired={j:C@srcR[:,k]@C.T@self.cal[j] for j,k in self.mapping.items()}
         if not self.hips_from_rotation:desired[r.hips]=rootDelta@self.root_cal
-        for j,b in r.twists.items():desired[j]=desired[b]@r.restR[b].T@r.restR[j]
-        rootpos=[r.rest[r.hips,:3,3]+self.scale*C@(x[si['Hips']]-initialroot)+(np.zeros(3) if offset is None else offset) for x in xyz]
+        rootpos=[r.rest[r.hips,:3,3]+self.scale*C@(x[si['Hips']]-initialroot) for x in xyz]
         eye=np.broadcast_to(np.eye(4),(F,4,4))
         for j in r.order:
             par=r.parent[j];pw=eye if par<0 else world[:,par]
