@@ -44,13 +44,13 @@ BUILTIN = {
     # Companion saves what she wears as the user's own choice: only the user's own turn may change it.
     **_family("embodied", ("actions",), ("avatar_outfit",)),
     **_family("workspace", ("actions", "background"), (
-        "artifact_write", "artifact_read", "artifact_verify", "document_read")),
+        "artifact_write", "artifact_read", "document_read")),
     **_family("task", ("actions", "background"), ("task_plan", "artifact_read_previous")),
     **_family("memory", ("actions",), ("memory_propose",)),
     **_family("orchestration", ("actions",), (
         "desktop_live", "schedule_propose", "schedules_list", "schedule_update", "settings_read", "settings_update",
-        "dispatch_session", "dispatch_status", "reminders_list", "reminder_create", "reminder_update", "goals_list",
-        "goal_create", "goal_update", "background_start", "background_status", "background_cancel", "task_continue",
+        "dispatch_session", "dispatch_status", "reminders_list", "reminder_create", "reminder_update",
+        "background_start", "background_status", "background_cancel", "task_continue",
         "focus_start", "focus_stop")),
     **_family("orchestration", ("actions", "read_only"), ("focus_status",)),
     **_family("interaction", ("actions", "background"), ("ask_user",)),

@@ -17,13 +17,21 @@ export function parseNumber(text: string): number {
 
 const NOTE_MS = 4000;
 
+/** Shows the note in the top layer at its field: a fold's clip and the page's foot bar would cut it off. jsdom has no popovers. */
+const lift = (el: HTMLElement | null) => {
+  if (!el?.showPopover) return;
+  el.popover = 'manual';
+  el.showPopover({ source: el.parentElement! });
+};
+
 /** The field's own note for a few seconds: `tell(n)` with a typed number out of range, which took the limit, or NaN, which was refused. */
-export function useValueNote({ label, min, max, unit = '' }: { label: string; min: number; max: number; unit?: string | undefined }) {
+export function useValueNote({ label, min, max, unit: given }: { label: string; min: number; max: number; unit?: string | undefined }) {
   const { t } = useTranslation('ui');
+  const unit = given ? ` ${given}` : '';
   const [note, setNote] = useBrief<string>(NOTE_MS);
   const tell = (n: number) =>
     setNote(Number.isNaN(n) ? t('valueNote.notNumber', { label }) : n > max ? t('valueNote.atMax', { label, value: max, unit }) : n < min ? t('valueNote.atMin', { label, value: min, unit }) : null);
-  return [note && <span className={styles.limit} data-part="limit" role="status">{note}</span>, tell] as const;
+  return [note && <span ref={lift} className={styles.limit} data-part="limit" role="status">{note}</span>, tell] as const;
 }
 
 export function Slot({ children }: { children?: ReactNode }) {

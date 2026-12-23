@@ -21,7 +21,6 @@
   },
   "disc": {
     "dangerHit": "危険ルールに該当：{{rule}}",
-    "goReview": "レビューへ",
     "goAnswer": "回答へ",
     "itemLabel": "{{kind}}：{{title}}",
     "pendingCount_other": "未対応 {{count}} 件"

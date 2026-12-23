@@ -68,9 +68,6 @@ REMOTE = {
     "motion.started": CLIP,
     "motion.ended": CLIP,
     "trace.dropped": {"count": _int, "since": valid_wall},
-    "ui.submitted": {},
-    "ui.ack": {},
-    "ui.first_text": {},
 }
 KINDS = frozenset({
     *REMOTE,

@@ -39,7 +39,7 @@ When it's done, she puts on the new look by herself, and "Outfits" has one more 
 > [!NOTE]
 > "Import notes" means some parts weren't used, for example a texture with no matching part. If she looks fine, you can ignore it. Click "Hide Notes" to close them; you can still see them later under this outfit.
 
-Mods exist only on your computer, and the app keeps a copy of the mod's folder. When you install a new version of the Operator pack, the app moves them over; when you export the Operator pack, they are left out.
+Mods are kept on your computer, and the app keeps a copy of the mod's folder. When you install a new version of the Operator pack, the app moves them over; when you export the Operator pack, you choose whether to include them.
 
 If an appearance says "Needs the original mod folder", click "Choose Folder…" and pick its original folder to wear it again. The switches you set are still there.
 
@@ -50,14 +50,11 @@ When she wears a mod with switches, there is a "Mod Switches" tab. The options a
 | To do this | Do this |
 | --- | --- |
 | Show or hide a part | Click its switch |
-| Change a color or style | Click the arrows on either side, or click the middle and choose from the list |
-| Compare with the last value | Click "Compare", then click it again to switch back |
+| Change a color or style | Click the one you want, or choose it from the list when there are many |
 | Reset a group | Click "Reset to default" on the right of that group |
 | Reset everything | Click "Reset All" at the bottom |
 
-You can also use the keyboard: ↑↓ choose a row, ←→ change the value, X compares with the last value.
-
-There is no save button; changes are saved as you make them. When a change fails, the reason is shown and the old value comes back. Click "Retry" to try again.
+There is no save button; changes are saved as you make them. When a change fails, the reason is shown and the old value comes back.
 
 ## Delete a mod
 

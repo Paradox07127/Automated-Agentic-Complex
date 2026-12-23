@@ -97,8 +97,10 @@ Clip = namedtuple("Clip", "id quality meta keys tracks length_s")
 class Performer:
     def __init__(self, settings, publish, package, cache_dir, *, offer, trace=lambda kind, trace_id, **fields: None,
                  client=None, retarget=live_retarget, clock=time.monotonic, service_url=None, ensurer=None,
-                 stage=lambda: None, generation=None):
-        """service_url: None when the service is off; stage() None keeps her motions in place."""
+                 stage=lambda: None, generation=None, titles=lambda: {}):
+        """service_url: None when the service is off; stage() None keeps her motions in place; titles(): the names the user
+        gave her motions, by action id."""
+        self.titles = titles
         self.stage, self.generation = stage, generation
         self.settings, self.publish, self.package, self.cache_dir = settings, publish, package, cache_dir
         self.service_url, self.ensurer = service_url, ensurer
@@ -166,7 +168,8 @@ class Performer:
             return self._playable[1]
 
     def motions(self):
-        return [{"id": row["id"], "name": row.get("name"), "description": row.get("description"),
+        titles = self.titles()
+        return [{"id": row["id"], "name": titles.get(row["id"], row.get("name")), "description": row.get("description"),
                  "section": row["section"], "tags": row.get("tags") or [], "length_s": length}
                 for row, length in self._rows()]
 

@@ -1,7 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
 async function open(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('ef.devMode', '1'));
   await page.setViewportSize({ width: 1385, height: 770 });
   await page.goto('main.html#/home?plugins=all&still=1');
   await expect(page.getByRole('button', { name: '搜索' })).toBeVisible();

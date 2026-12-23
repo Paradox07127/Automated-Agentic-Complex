@@ -25,7 +25,7 @@
 }
 
 /* The room draws her shadow around the stage's span (Stage.module.css): on a detail page between the
-   left edge and the panel (rail 96 inset 22, gaps 22 and 12, the panel's tier from OperatorPart1.css) above the status slot and the action bar.
+   left edge and the panel (rail 96 inset 22, gaps 22 and 12, the panel's tier from Operator.module.css) above the status slot and the action bar.
    总览 keeps the room's own camera, the game's 总览 one (floor line at 76.9 %). Every other
    section stands her left of a panel as the game's 档案 does, so it takes that closer camera: the floor line at 87.6 %,
    raised by what lifts her off the bottom. */
@@ -39,7 +39,7 @@
   --room-close: 1;
 }
 
-/* The panel is a drawer over the stage there (OperatorPart1.css). */
+/* The panel is a drawer over the stage there (Operator.module.css). */
 @container page (max-width: 1040px) {
   .page[data-stage-span] > [data-training-room] {
     --room-panel: 0px;
@@ -57,7 +57,7 @@
   --room-rail: 72px;
 }
 
-/* The rail stays wider outside Chinese (OperatorPart1.css). */
+/* The rail stays wider outside Chinese (Operator.module.css). */
 .page[data-compact][data-stage-span]:not(:lang(zh)) > [data-training-room] {
   --room-rail: 92px;
 }
@@ -128,6 +128,14 @@
   justify-content: space-between;
   gap: var(--ef-sp-12);
   margin-top: var(--ef-sp-12);
+}
+
+/* The export confirm's additions, by kind. */
+.exportRows {
+  display: grid;
+  gap: var(--ef-sp-12);
+  margin-top: var(--ef-sp-12);
+  text-align: start;
 }
 
 /* The batch uninstall's characters: a head, the name and what she takes. */

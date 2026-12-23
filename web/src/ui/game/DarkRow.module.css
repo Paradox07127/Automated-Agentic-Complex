@@ -366,37 +366,3 @@ button.hit:focus-visible {
 .row[data-compact] .title {
   font-weight: var(--ef-fw-medium);
 }
-
-/* The dance list's end marks: its place in the setlist on a 24 px yellow square (.in), or a 24 px white round + (.add). */
-.queue,
-.add {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-}
-
-.queue {
-  background: var(--ef-accent);
-  color: var(--ef-bubble-me-text);
-  font: 700 var(--ef-fs-body) / 1 var(--ef-font-num);
-}
-
-.add > button {
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--ef-btn-light);
-  color: var(--ef-k-pp-text);
-  font: var(--ef-fw-regular) var(--ef-fs-17) / 1 var(--ef-font-sans);
-  cursor: pointer;
-}
-
-.add > button[aria-disabled='true'] {
-  background: var(--ef-kit-cap-off);
-  color: var(--ef-kit-cap-ink-off);
-  cursor: not-allowed;
-}

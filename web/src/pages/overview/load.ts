@@ -1,8 +1,12 @@
 import { get } from '../../bridge/agentd';
 import type { AgentSnapshotResponse } from '../../bridge/agentd-routes.generated';
 import { appNow } from '../../bridge/clock';
-import { fromApproval, fromDelivery, fromInteraction, reviewsOf, secToMs, taskList, type Delivery, type PendingItem, type Task } from '../../domain';
-import type { Reminder } from './briefModel';
+import { fromApproval, fromDelivery, fromInteraction, secToMs, taskList, type Delivery, type PendingItem, type Task } from '../../domain';
+
+export interface Reminder {
+  title: string;
+  due_at: number;
+}
 
 export interface OverviewSnapshot {
   /** Clock when `/agent/snapshot` was read; approval countdowns count from it. */
@@ -33,7 +37,6 @@ export function overviewOf(read: SnapshotRead | undefined): OverviewSnapshot {
     pending: [
       ...(s?.interactions?.requests ?? []).map((q) => fromInteraction(q, now)),
       ...(s?.approvals?.approvals ?? []).map((a) => fromApproval(a, now)),
-      ...reviewsOf(tasks),
     ],
     tasks,
     deliveries: (s?.deliveries?.deliveries ?? []).map(fromDelivery),

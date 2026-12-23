@@ -1,8 +1,6 @@
-/* Game stepper ◀ value ▶: a dark capsule well, arrow cells at both ends, position ticks under the value. */
+/* Game stepper ◀ number ▶: a dark capsule well, arrow cells at both ends, a typed number between them; changed draws a yellow frame and a yellow number. */
 .wrap {
   --st-well: rgb(0 0 0 / 30%);
-  --st-list: #1e1e1e;
-  --st-hatch: repeating-linear-gradient(-45deg, transparent 0 4px, rgb(255 255 255 / 10%) 4px 5px);
   --st-light: #fff;
   --st-light-press: #444;
   --st-light-a: 0.502;
@@ -14,17 +12,16 @@
   color: #fff;
 }
 
-/* Nearest theme light (a light row): the list's opaque dark plate is the well, so the white value keeps its contrast. */
+/* Nearest theme light (a light row): an opaque dark well, so the white value keeps its contrast. */
 :global([data-theme='light']) .wrap:not(:global([data-theme='dark']) .wrap) {
-  --st-well: var(--st-list);
+  --st-well: #1e1e1e;
 }
 
 .step {
-  --st-h: 36px;
+  --st-h: 24px;
 
   display: flex;
   align-items: stretch;
-  width: 210px;
   height: var(--st-h);
   overflow: hidden;
   border-radius: calc(var(--st-h) / 2);
@@ -32,16 +29,12 @@
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 13%);
 }
 
-.step[data-open] {
-  box-shadow: inset 0 0 0 1px var(--ef-accent);
-}
-
 .ar {
   position: relative;
   display: grid;
   flex: none;
   place-items: center;
-  width: 30px;
+  width: 16px;
   padding: 0;
   border: 0;
   /* A small key in the well: lighter on top, a light rim over a dark seam. */
@@ -86,196 +79,22 @@
   box-shadow: none;
 }
 
-.ar:focus-visible,
-.val:focus-visible {
+.ar:focus-visible {
   outline-offset: -3px;
-}
-
-.mid {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  min-width: 0;
-  padding: 0 var(--ef-sp-6);
-}
-
-.val {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--ef-sp-6);
-  max-width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: 600 var(--ef-fs-text) / 1 var(--ef-font-ui);
-}
-
-button.val {
-  cursor: pointer;
-}
-
-.text {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.caret {
-  flex: none;
-  width: 0;
-  height: 0;
-  margin-top: 3px;
-  border: 4px solid transparent;
-  border-top-color: rgb(255 255 255 / 80%);
-}
-
-/* Position ticks: one per value, the current yellow, the default one notched above in white. */
-.pips {
-  display: flex;
-  gap: 3px;
-  max-width: 100%;
-}
-
-.pips i {
-  position: relative;
-  flex: 0 1 9px;
-  min-width: 3px;
-  height: 2px;
-  background: rgb(255 255 255 / 22%);
-}
-
-.pips i[data-on] {
-  background: var(--ef-accent);
-}
-
-.pips i[data-default]::before {
-  content: '';
-  position: absolute;
-  inset: -3px 0 auto;
-  height: 2px;
-  background: rgb(255 255 255 / 60%);
 }
 
 .step[aria-disabled='true'] {
   opacity: 0.5;
 }
 
-.step[aria-disabled='true'] .mid {
-  background: var(--st-hatch);
-}
-
-/* The value list (>6 values): a dark chamfered plate, the current option with a yellow bar, a hatch strip at the foot. */
-.list {
-  position: fixed;
-  z-index: calc(var(--ef-z-modal) + 1);
-  box-sizing: border-box;
-  max-height: 260px;
-  margin: 0;
-  padding: var(--ef-sp-4) 0 0;
-  overflow: auto;
-  list-style: none;
-  background: var(--st-list);
-  color: #fff;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 12%);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
-}
-
-.list::after {
-  content: '';
-  display: block;
-  height: 6px;
-  margin: 3px var(--ef-sp-8) var(--ef-sp-6);
-  background: var(--st-hatch);
-}
-
-.list:focus-visible {
-  outline: none;
-}
-
-.opt {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--ef-sp-8);
-  height: 30px;
-  padding: 0 var(--ef-sp-12) 0 var(--ef-sp-16);
-  color: rgb(255 255 255 / 82%);
-  font: 500 var(--ef-fs-body) / 1 var(--ef-font-ui);
-  cursor: pointer;
-}
-
-.opt[aria-selected='true'] {
-  background: rgb(255 255 255 / 8%);
-  color: #fff;
-  font-weight: 600;
-}
-
-.opt[aria-selected='true']::before {
-  content: '';
-  position: absolute;
-  top: 4px;
-  bottom: 4px;
-  left: 0;
-  width: 3px;
-  background: var(--ef-accent);
-}
-
-.opt[data-active] {
-  background: rgb(255 255 255 / 16%);
-}
-
-.list:focus-visible .opt[data-active] {
-  outline: 1px solid rgb(255 241 0 / 70%);
-  outline-offset: -1px;
-}
-
-.ix {
-  width: 16px;
-  font: 600 11px / 1 var(--ef-font-num);
-  opacity: 0.4;
-}
-
-.optLabel {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.dt {
-  flex: none;
-  padding: 0 var(--ef-sp-4);
-  border: 1px solid rgb(255 255 255 / 30%);
-  color: rgb(255 255 255 / 60%);
-  font: 500 12px / 16px var(--ef-font-sans);
-}
-
-/* Number款: a typed number between the arrows, sized to its digits; changed draws a yellow frame and a yellow number. */
-.step[data-num] {
-  --st-h: 27px;
-
-  width: auto;
-}
-
-.step[data-num] .ar {
-  width: 22px;
-}
-
 .num {
-  width: 56px;
+  width: 38px;
   min-width: 0;
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
-  font: 600 var(--ef-fs-body) / 1 var(--ef-font-num);
+  font: 600 12px / 1 var(--ef-font-num);
   font-variant-numeric: tabular-nums;
   text-align: center;
   appearance: textfield;
@@ -297,38 +116,4 @@ button.val {
 
 .wrap[data-changed] .num {
   color: var(--ef-accent);
-}
-
-/* Compact (925 and alike): lower and narrower. */
-.wrap[data-size='compact'] .step {
-  --st-h: 27px;
-
-  width: 150px;
-}
-
-.wrap[data-size='compact'] .ar {
-  width: 22px;
-}
-
-.wrap[data-size='compact'] .val {
-  font-size: var(--ef-fs-body);
-}
-
-.wrap[data-size='compact'] .mid {
-  gap: 3px;
-}
-
-.wrap[data-size='compact'] .step[data-num] {
-  --st-h: 24px;
-
-  width: auto;
-}
-
-.wrap[data-size='compact'] .step[data-num] .ar {
-  width: 16px;
-}
-
-.wrap[data-size='compact'] .num {
-  width: 38px;
-  font-size: 12px;
 }

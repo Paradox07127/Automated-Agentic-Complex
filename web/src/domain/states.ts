@@ -5,7 +5,6 @@ export type RunState =
   | 'queued'
   | 'thinking'
   | 'running_tool'
-  | 'verifying'
   | 'running'
   | 'awaiting_input'
   | 'awaiting_approval'
@@ -28,12 +27,7 @@ export type TaskStatus =
   | 'queued'
   | 'running'
   | 'waiting_user'
-  | 'returned'
-  | 'verifying'
-  | 'needs_review'
   | 'succeeded'
-  | 'accepted'
-  | 'rejected'
   | 'failed'
   | 'denied'
   | 'expired'
@@ -47,15 +41,13 @@ export type TaskSource = 'role' | 'code' | 'ext';
 export type SessionState = 'running' | 'awaiting_approval' | 'awaiting_input' | 'error' | 'idle' | 'accepted' | 'thinking' | 'running_tool';
 
 /** Kind of an item waiting for the user. */
-export type PendingKind = 'approval' | 'question' | 'review';
+export type PendingKind = 'approval' | 'question';
 
 /** Plan step status (`/feed plan steps[].status`). */
 export type StepStatus = 'pending' | 'in_progress' | 'waiting' | 'completed' | 'failed';
 
 /** Personal delivery state (deliveries.py). */
-export type DeliveryState = 'produced' | 'presented' | 'viewed' | 'accepted' | 'rejected';
-
-export type VerificationSource = 'auto' | 'unverified';
+export type DeliveryState = 'produced' | 'presented' | 'viewed';
 
 /** Trace turn result (diag timeline, turn waterfall header). */
 export type TurnResult = 'ok' | 'failed' | 'interrupted' | 'skipped' | 'running' | 'unknown';

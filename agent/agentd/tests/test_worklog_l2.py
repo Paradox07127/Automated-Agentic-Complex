@@ -11,6 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.services.worklog import WorkLogService
 from infra.store import open_store
 from models.usage import UsageMeter
+from personal.episodes import Episodes
+from personal.memory import Memory
 from personal.worklog import WorkLog
 
 T0 = datetime.datetime(2026, 11, 4, 10, 0).timestamp()
@@ -83,10 +85,16 @@ class WorkLogCase(unittest.TestCase):
         self.lock = threading.RLock()
         self.now, self.paused, self.hidden = self.start, False, False
         self.obs = self.observations(self.db, self.lock)
-        memory = NS(db=self.db, lock=self.lock, paused=lambda: self.paused)
+        memory = Memory(self.db, lock=self.lock, clock=lambda: self.now)
+        memory.paused = lambda: self.paused
+        self.permissions = dict.fromkeys(("agent_sessions", "typed_text", "window_text", "page_text", "screenshots",
+                                          "background_screenshots"), True)
         self.server = NS(memory=memory, character="aster", usage=UsageMeter(self.db, clock=lambda: self.now),
-                         models=None, attention=None, spatial=NS(stage=lambda: "normal"),
-                         screen_paused=lambda: self.hidden)
+                         models=None, attention=None, timeline=None, episodes=Episodes(self.db, self.lock),
+                         spatial=NS(stage=lambda: "normal"), feed=NS(publish=lambda name, data: self.told.append((name, data))),
+                         consent=NS(snapshot=lambda: (self.permissions, 0)),
+                         screen_paused=lambda: self.hidden, observation_paused=lambda: self.hidden)
+        self.told = []
         self.server.worklog = WorkLog(self.db, lambda: self.server.character, lock=self.lock, clock=lambda: self.now)
 
         def run(purpose, *args, **kwargs):
@@ -95,7 +103,8 @@ class WorkLogCase(unittest.TestCase):
                 raise ValueError("semantic_busy")
             return client.run(purpose, *args, **kwargs)
         controller = NS(semantic=NS(run=run, reply=lambda: "zh-Hans"), server=self.server, observations=self.obs,
-                        knowledge=lambda: NS(sanitize=lambda value, part="knowledge", observed=None: value))
+                        knowledge=lambda: NS(sanitize=lambda value, part="knowledge", observed=None: value),
+                        retention=lambda: None, _permitted=lambda source, row=None: True)
         self.service = WorkLogService(controller, clock=lambda: self.now)
         self.service.client, self.service.deep = Client([]), None
         self.log = self.service.log
@@ -129,6 +138,27 @@ class WorkLogL2Test(WorkLogCase):
                          ("HostLink 断线重连", "parked", "user_corrected", True))
         self.assertEqual((task["progress"], task["next_step"], task["sessions"]), ("加了重连", None, 1))
         self.assertIsNotNone(self.log.task(other))
+
+    def test_a_renamed_card_still_takes_the_status_and_goal_the_model_reads(self):
+        ident = self.log.upsert_task(card("修 HostLink 断线", last_at=T0 - 100 * HOUR))
+        self.log.edit_task(ident, 1, title="断线重连")
+        self.assertEqual(self.log.park_stale(self.now), [ident])
+        old = self.log.task(ident)
+        self.log.upsert_task({**old, "title": "模型起的名字", "goal": "新目标", "status": "active",
+                              "status_authority": "inferred", "last_at": self.now})
+        task = self.log.task(ident)
+        self.assertEqual((task["title"], task["goal"], task["status"]), ("断线重连", "新目标", "active"))
+        self.assertIn("断线重连", str(self.log.inject(self.now)))
+
+    def test_a_renamed_card_is_done_once_its_work_landed_and_one_the_user_marked_is_not(self):
+        for title, changes, status in (("改名", {"title": "新名"}, "done"), ("标记", {"status": "active"}, "active")):
+            with self.subTest(title):
+                ident = self.log.upsert_task(card(title))
+                self.log.assign(self.l1(title, T0, title, git={"dirty": 0, "linked": True, "committed_at": T0 + MIN,
+                                                               "root": "/w", "head": "h"}), ident)
+                self.log.edit_task(ident, self.log.task(ident)["revision"], **changes)
+                self.log.finish_landed(lambda root, head: True)
+                self.assertEqual(self.log.task(ident)["status"], status)
 
 
 if __name__ == "__main__":

@@ -8,7 +8,6 @@ import { BackendDown } from '../../features/fix';
 import { gameClips } from '../../design/gameClips.generated';
 import i18next from '../../i18n';
 import { BLACKLIST_KEY } from '../../data/blacklist';
-import { bridgeFailure } from '../../domain/errorText';
 import { dropRecordReads } from '../../data/accessReset';
 import { DIAG_STATE_KEY } from '../../data/diag';
 import { refreshRuntime, RUNTIME_QUERY } from '../../data/runtime';
@@ -19,10 +18,11 @@ import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as navTo } from '../../shell/nav';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
-import { Banner, Btn, ErrBar, Region, SRowFootScope, type RegionSource, useKeepFocus } from '../../ui';
+import { Banner, Region, SRowFootScope, useKeepFocus } from '../../ui';
 import { Ground, PageMark } from '../../ui/game';
-import { startClip } from '../../ui/ToggleClip';
+import { startClip } from '../../ui/fx/ToggleClip';
 import { ApplyBar } from './ApplyBar';
+import { ConfigErrorBar } from './ConfigErrorBar';
 import { runtimeView, SettingsCtx, type PageReset, type Reloadable, type SettingsCtxValue } from './ctx';
 import type { Target } from './fields';
 import { switchingText } from './flip';
@@ -34,7 +34,6 @@ import { engineStop, stepRow } from './groups/KernelSteps';
 import { KeysGroup } from './groups/Keys';
 import { SeeGroup } from './groups/See';
 import { useSettingsModel } from './model';
-import type { Native } from './native';
 import { permUsers, usePerms } from './perms';
 import { DEFAULT_GROUP, entryTarget, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, pluginsSavedOn, rowOf, searchSettings, type RegEntry, type RowGroup } from './registry';
 import type { GroupId } from '../../domain/pageTabs';
@@ -85,18 +84,6 @@ function moveRow(e: KeyboardEvent<HTMLElement>) {
   next?.focus();
 }
 
-/** `?state=loading` / `?state=error` stand in for the config.json read; the agentd reads stay real. */
-const DEMO_NATIVE: Record<'loading' | 'error', RegionSource<Native>> = {
-  loading: { status: 'pending', data: undefined },
-  error: {
-    status: 'error',
-    data: undefined,
-    get error() {
-      return new Error(i18next.t('settings:page.configUnreadable'));
-    },
-  },
-};
-
 function useSearchParams(features: boolean) {
   const search = useRouterState({ select: (s) => s.location.searchStr });
   return useMemo(() => {
@@ -123,13 +110,12 @@ export const SettingsPage = () => <SettingsBody />;
 /** 设置, or with `features` the 功能 page; `board` replaces the scrolling list. */
 export function SettingsBody({ features = false, board }: { features?: boolean; board?: ReactNode }) {
   const { t } = useTranslation(['settings', 'common', 'settingsGroups']);
-  const { state, still } = useDemo();
+  const { still } = useDemo();
   const { group, item, away, q: urlQ } = useSearchParams(features);
   const navigate = useNavigate();
   const bridge = getBridge();
   const qc = useQueryClient();
   const data = useSettingsData();
-  const nativeQ: RegionSource<Native> = state === 'loading' || state === 'error' ? DEMO_NATIVE[state] : data.native;
   const runtime = useMemo(() => (data.runtime.data ? runtimeView(data.runtime.data) : null), [data.runtime.data]);
   const reload = useCallback(
     (what: Reloadable) => (what === 'purged' ? dropRecordReads(qc) : void qc.invalidateQueries({ queryKey: what === 'runtime' ? RUNTIME_QUERY.queryKey : QUERY[what] })),
@@ -143,7 +129,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     [qc],
   );
   const model = useSettingsModel({
-    native: nativeQ.data ?? null,
+    native: data.native.data ?? null,
     runtime: data.runtime.data ?? null,
     models: data.models.data ?? null,
     merge,
@@ -159,8 +145,8 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   const page = useRef<HTMLDivElement>(null);
   useKeepFocus(page);
   const agentdOff = data.connection === 'offline';
-  const nativeErr = nativeQ.status === 'error';
-  const nativeRead = nativeQ.data != null;
+  const nativeErr = data.native.status === 'error';
+  const nativeRead = data.native.data != null;
   const nativeRo = nativeErr && NATIVE_GROUPS.includes(group);
   const ro = (agentdOff && NEEDS_AGENTD.includes(group)) || nativeRo;
 
@@ -246,7 +232,9 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     if ((p.state === 'denied' || p.state === 'notDetermined') && users.length) attention[p.kind] = t('perms.attention', { perm: p.label, features: users.join(t('listSep')) });
   }
   const engine = runtime && engineStop(model.vals, runtime, data.models.data ?? null);
-  const update = useRuntimeSnapshot()?.update;
+  const shell = useRuntimeSnapshot();
+  const update = shell?.update;
+  const configError = shell?.config_error ?? null;
   if (engine) attention[stepRow(engine.step, runtime!.selected === 'pi')] = engine.reason;
   const reasons: Partial<Record<RowGroup, string[]>> = {};
   for (const [id, why] of Object.entries(attention)) {
@@ -267,7 +255,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     sel,
     item,
     caps: bridge.capabilities,
-    native: nativeQ.data ?? null,
+    native: data.native.data ?? null,
     schema: data.schema.data ?? null,
     runtime,
     runtimeChecking,
@@ -304,27 +292,10 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     const row = (e.target as Element).closest(ROW)?.getAttribute('data-row');
     if (row) setSel(row);
   };
-  const openConfig = () =>
-    void bridge.app.action('open_config').then(
-      () => model.notify({ message: t('page.configOpened') }),
-      (e: unknown) => {
-        model.notify(bridgeFailure(e).code === 'not_implemented' ? { message: t('page.configCannotOpen'), severity: 'warning' } : { message: t('page.configOpenFailed'), severity: 'danger' });
-      },
-    );
-
-  const roBar = nativeRo && (
-    <ErrBar
-      message={nativeRoText()}
-      extra={
-        <Btn go onClick={openConfig}>
-          {t('page.openConfig')}
-        </Btn>
-      }
-    />
-  );
+  const roBar = (nativeRo || configError !== null) && <ConfigErrorBar error={configError} />;
 
   // Only the groups holding config.json rows wait for it; a failed read leaves them read-only under the error bar.
-  const nativePending = NATIVE_GROUPS.includes(group) && nativeQ.status === 'pending';
+  const nativePending = NATIVE_GROUPS.includes(group) && data.native.status === 'pending';
   const onBoard = board != null && !away && !nativePending;
   // data-more while rows lie below the list's bottom edge: the edge fades, so a row cut there reads as more to scroll to.
   useEffect(() => {
@@ -346,7 +317,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   else if (results) body = <SearchResults q={q} results={results} onPick={pickResult} />;
   else if (nativePending)
     body = (
-      <Region q={nativeQ} what={t(features ? 'common:nav.features' : 'common:nav.settings')} reserve={{ rows: 8 }} onRetry={() => void data.native.refetch()}>
+      <Region q={data.native} what={t(features ? 'common:nav.features' : 'common:nav.settings')} reserve={{ rows: 8 }} onRetry={() => void data.native.refetch()}>
         {() => null}
       </Region>
     );

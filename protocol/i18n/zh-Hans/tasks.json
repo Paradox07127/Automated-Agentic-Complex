@@ -72,7 +72,6 @@
       "invalid_approval": "审批仅支持选择「允许」或「拒绝」",
       "approval_expired": "该请求已过期",
       "job_not_resumable": "该任务当前不可继续执行",
-      "goal_not_active": "所属目标当前未处于进行状态",
       "job_store_unavailable": "任务存储暂不可用，请稍后重试；仍失败请在「设置 › 关于」复制诊断信息",
       "not_found": "未找到该条目",
       "unknown_artifact": "未找到该产物文件",
@@ -88,17 +87,10 @@
     "copyCodeFailed": "未能复制诊断信息",
     "clientFailed": "客户端未完成该操作",
     "stoppedOne": "已停止「{{title}}」 │ {{time}}",
-    "accepted": "已接受 v{{version}}",
-    "rejected": "已驳回 v{{version}}",
-    "rejectedWithNote": "已驳回 v{{version}}，{{ta}}将按补充要求继续执行",
-    "rejectedNoteFailed": "已驳回 v{{version}}；补充说明未能送达：{{reason}}",
-    "reviewAccepted": "已验收「{{title}}」",
-    "reviewRejected": "已驳回「{{title}}」",
     "noteSent": "已将补充说明发送至任务",
     "opened": "已打开：{{name}}",
     "revealed": "已{{where}}显示：{{name}}",
     "copied": "已复制路径：{{path}}",
-    "latest": "已切换至最新版本",
     "sentToSession": "已发送至智能体会话",
     "sessionBusy": "会话正在执行当前轮次，请等待结束后发送",
     "approved": "已批准 │ {{session}}",
@@ -162,12 +154,10 @@
     "codeSession": "智能体会话",
     "outputs_other": "产物 {{count}}",
     "end": {
-      "rejected": "已驳回",
       "denied": "已拒绝",
       "failed": "执行失败",
       "interrupted": "已中断",
-      "expired": "已过期",
-      "accepted": "已接受"
+      "expired": "已过期"
     },
     "sched": {
       "lastFailed": "上次运行失败",
@@ -189,8 +179,7 @@
     "idleFor": "空闲 │ {{time}}",
     "wait": {
       "approval": "等你批准",
-      "question": "等你回答",
-      "review": "等你复核"
+      "question": "等你回答"
     }
   },
   "data": {
@@ -291,24 +280,8 @@
     "conv": "「{{title}}」"
   },
   "papers": {
-    "review": {
-      "submitting": "正在提交",
-      "accept": "接受{{version}}",
-      "collapse": "收起",
-      "reject": "驳回",
-      "rejectTitle": "驳回 v{{version}}"
-    },
-    "code": {
-      "title": "验收智能体结果",
-      "pendingReview": "结果待复核",
-      "accept": "验收"
-    },
     "numerals": "零一二三四五六七八九十",
     "version": "第{{n}}版"
-  },
-  "verify": {
-    "auto": "已自动检查",
-    "none": "未验证"
   },
   "bottom": {
     "tip": "保存后可在「定时」列表查看",
@@ -352,7 +325,7 @@
       "title": "向任务补充说明",
       "endedTitle": "补充说明并继续执行",
       "body": "{{ta}}收到以下补充说明后将据此调整执行。",
-      "endedBody": "{{ta}}将结合以下补充说明，从中断位置继续执行该任务。"
+      "endedBody": "{{ta}}将结合以下补充说明，接着做这个任务。"
     },
     "sessionHere": "该会话即为当前任务",
     "startedUsed": "{{time}} 开始，已用 {{used}}",
@@ -360,19 +333,6 @@
     "endedAt": "{{when}} {{state}}"
   },
   "artifacts": {
-    "check": {
-      "passed": "检查通过",
-      "failed": "检查未通过",
-      "failedWith": "检查未通过：{{problems}}",
-      "self": "已自检",
-      "none": "未检查"
-    },
-    "verdict": {
-      "accepted": "已接受",
-      "acceptedAt": "已接受 {{time}}",
-      "rejected": "已驳回",
-      "pending": "待复核"
-    },
     "reveal": "{{where}}显示",
     "copyPath": "复制路径",
     "revertTo": "恢复至 v{{version}}",

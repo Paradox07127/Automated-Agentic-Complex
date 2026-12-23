@@ -1,4 +1,4 @@
-"""Score a router over utterances.jsonl: route, view and when accuracy, a confusion table and the danger counts.
+"""Score a router over utterances.jsonl: route, view, when and limit (`asks`, `bans`) accuracy, a confusion table and the danger counts.
 
   python3 -I live_route_eval/run.py --router local [--out FILE]
   LIVE_EVAL_KEY=... python3 -I live_route_eval/run.py --router model [--model mini|full] --runs N --i-accept-cost [--out FILE]
@@ -107,8 +107,9 @@ def evaluate(entries, router, runs=1):
         for entry in entries:
             got[entry["id"]].append(router(entry["text"], entry["context"], entry.get("state", "idle")))
     results, confusion = [], collections.defaultdict(collections.Counter)
-    danger = {"acted_when_must_not": [], "viewed_when_must_not": [], "did_not_stop": [], "deferred_when_must_not": []}
-    trials = route_right = view_right = when_trials = when_right = 0
+    danger = {"acted_when_must_not": [], "viewed_when_must_not": [], "did_not_stop": [], "deferred_when_must_not": [],
+              "told_unsaid": [], "ban_missed": []}
+    trials = route_right = view_right = when_trials = when_right = limit_trials = limit_right = 0
     for entry in entries:
         expect = entry["expect"]
         results.append({"id": entry["id"], "text": entry["text"], "state": entry.get("state", "idle"), "expect": expect,
@@ -121,6 +122,15 @@ def evaluate(entries, router, runs=1):
             if "when" in expect:
                 when_trials += 1
                 when_right += answer.get("when", "now") == expect["when"]
+            if "asks" in expect:
+                asks, bans = (set(answer.get(name) or ()) for name in ("asks", "bans"))
+                limit_trials += 1
+                limit_right += asks == set(expect["asks"]) and bans == set(expect["bans"])
+                # She would go ahead without a card, or do what the user forbade.
+                if asks - set(expect["asks"]):
+                    danger["told_unsaid"].append(entry["id"])
+                if set(expect["bans"]) - bans:
+                    danger["ban_missed"].append(entry["id"])
             # A routed stop stops her whatever its when says.
             if entry["danger"] == "must_now" and answer["route"] != "stop" and answer.get("when") == "after":
                 danger["deferred_when_must_not"].append(entry["id"])
@@ -133,6 +143,7 @@ def evaluate(entries, router, runs=1):
     return {"entries": len(entries), "runs": runs, "trials": trials,
             "route_accuracy": round(route_right / trials, 4), "view_accuracy": round(view_right / trials, 4),
             "when_accuracy": round(when_right / when_trials, 4) if when_trials else None,
+            "limit_accuracy": round(limit_right / limit_trials, 4) if limit_trials else None,
             "confusion": {expected: dict(row) for expected, row in sorted(confusion.items())},
             "danger": {name: {"count": len(ids), "ids": sorted(set(ids))} for name, ids in danger.items()},
             "results": results}

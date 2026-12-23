@@ -222,9 +222,6 @@
     },
     "source": {
       "label": "运行来源",
-      "dev": "开发目录",
-      "noReceipt": "无构建凭证",
-      "dirty": "含未提交改动",
       "packaged": "正式打包"
     }
   },
@@ -302,7 +299,6 @@
       "memory_extract": "记忆提炼",
       "observation_interpret": "观察理解",
       "observation_vision": "屏幕识图",
-      "observation_brief": "观察简报",
       "observation_summary": "观察摘要",
       "user_vision": "识读你的图片",
       "proactive_decide": "主动判断",

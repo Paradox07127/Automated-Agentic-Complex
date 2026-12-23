@@ -8,6 +8,7 @@ import { CONVERSATIONS_KEY } from '../../data/conversations';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { bridgeFailure, codeText } from '../../domain/errorText';
 import { canRetry, failedOf } from '../../domain/replyFailure';
+import { DAY } from '../../domain/units';
 import { pronounOf } from '../../i18n';
 import { stopSpeech } from '../../shell/desktopOps';
 import { toast } from '../../shell/toast';
@@ -17,7 +18,7 @@ import { usePageParams } from '../../shell/feedback';
 import { usePlugins } from '../../shell/plugins';
 import { pluginBlock } from '../../shell/switches';
 import { Btn, ErrBar, Skel, type MenuItem } from '../../ui';
-import { MoreMenu, SnsHead, TimeMark } from '../../ui/game';
+import { MoreMenu, TimeMark } from '../../ui/game';
 import { navigate } from '../../shell/nav';
 import { createChatActions, type StopTarget } from './actions';
 import { CharTabs } from './CharTabs';
@@ -34,7 +35,8 @@ import { RosterEnd } from './RosterEnd';
 import { chatStream, runEndLabel } from './stream';
 import { kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, usePiKeyMissing, usePresent, useRuntime, useTurns, type ChatCharacter } from './useChatData';
 import { useChatFeed } from './useChatFeed';
-import { useTurnDemo, useTraceRows, useTurnFacts } from './useTurnData';
+import { useSettledTurns, useTurnFacts } from './useTurnData';
+import { SnsHead } from './SnsHead';
 import styles from './Chat.module.css';
 import { newTopic, useSendState } from './useSendState';
 import { useStreamScroll } from './useStreamScroll';
@@ -46,7 +48,6 @@ const ENGINE_CHECKED: ReadonlySet<string> = new Set(['pi_connection_missing', 'n
 
 export function ChatPage() {
   const { t } = useTranslation(['chat', 'common']);
-  const { state, off, live } = useTurnDemo();
   const dev = useDevMode();
   const q = usePageParams();
   const qc = useQueryClient();
@@ -59,12 +60,12 @@ export function ChatPage() {
   const character = pickedChar ?? present ?? chars.data?.shown ?? charList[0]?.id ?? null;
   const who = charList.find((c) => c.id === character);
   const queueOff = character != null && present != null && character !== present ? t('page.notOnDesk', { ta: pronounOf(who?.gender) }) : null;
-  const convs = useConversations(character, !off);
+  const convs = useConversations(character);
   const [picked, setPicked] = useState<string | null>(q.get('conv'));
   // The turn a link points at: it is marked and scrolled to.
   const linked = () => (q.get('turn') ? { turn: q.get('turn')!, conv: q.get('conv') } : null);
   const [aim, setAim] = useState<{ turn: string; conv: string | null } | null>(linked);
-  const list = state === 'empty' ? [] : (convs.data?.conversations ?? []);
+  const list = convs.data?.conversations ?? [];
   const archived = convs.data?.archived ?? [];
   const found = picked ? [...list, ...archived].find((c) => c.id === picked) : undefined;
   // A link names a topic of another character: her tab opens.
@@ -81,13 +82,16 @@ export function ChatPage() {
   }, [holder.data]);
   const convRef = useRef(slot);
   convRef.current = slot;
-  const turns = useTurns(live ? conv : null);
-  const { query: tasksQ, refetch: refetchTasks } = useChatTasks(conv, live);
-  const { query: runtime, recheck: recheckRuntime } = useRuntime(live);
+  const turns = useTurns(conv);
+  const { query: tasksQ, refetch: refetchTasks } = useChatTasks(conv);
+  const { query: runtime, recheck: recheckRuntime } = useRuntime();
   const plugins = usePlugins();
   const lookOff = pluginBlock('screen_reading', plugins)?.reason ?? null;
-  const traceRows = useTraceRows(live);
-  const facts = useTurnFacts(live);
+  // A line whose run stopped to ask the user a question is stored as a completed turn with no words too: only a trace
+  // that settled completed, today's, makes such a turn an empty reply.
+  const wordless = useMemo(() => turns.messages.filter((m) => m.kind === 'ai' && m.state === 'completed' && !m.text.trim() && !m.guide_actions?.length), [turns.messages]);
+  const settled = useSettledTurns(wordless.flatMap((m) => ('turn_id' in m && m.turn_id && m.at >= now - DAY ? [m.turn_id] : [])));
+  const facts = useTurnFacts();
   const [stopAsk, setStopAsk] = useState<{ target: StopTarget; task: Task | null; title: string } | null>(null);
   const [deleting, setDeleting] = useState<Conversation | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -102,7 +106,7 @@ export function ChatPage() {
   const reloadTurns = (newest = false) => {
     if (newest) turns.refetchNewest();
     else turns.refetch();
-    void traceRows.refetch();
+    if (wordless.length > 0) void settled.refetch();
     void convs.refetch();
   };
   const reloadAll = () => {
@@ -115,7 +119,7 @@ export function ChatPage() {
   const textOnly = plugins.voice && shell?.tts.state === 'off' && shell.tts.reason === 'breeze_model_absent';
   // Backoff and failed last until agentd starts again; a quick restart's lines end with the feed's reset.
   const agentdDown = agentd?.state === 'backoff' || agentd?.state === 'failed' ? agentd : null;
-  const feed = useChatFeed(conv, { turns: () => reloadTurns(true), tasks: () => refetchTasks(), memory: turns.refetch, reload: reloadAll }, agentdDown != null);
+  const feed = useChatFeed(conv, { turns: () => reloadTurns(true), tasks: () => refetchTasks(), list: () => void convs.refetch(), memory: turns.refetch, reload: reloadAll }, agentdDown != null);
 
   useEffect(() => {
     setPicked(q.get('conv'));
@@ -132,9 +136,7 @@ export function ChatPage() {
   // A role approval is decided at the stream's end, under the reply that waits for it.
   const asks = waits.filter((r) => r.interaction_kind === 'approval');
   const requests = useMemo(() => waits.filter((r) => r.interaction_kind !== 'approval'), [waits]);
-  // A line whose run stopped to ask the user a question is stored as a completed turn with no words too: only a trace
-  // that settled completed makes such a turn an empty reply.
-  const kept = useMemo(() => turns.messages.filter((m) => !(m.kind === 'ai' && m.state === 'completed' && !m.text.trim() && !m.guide_actions?.length && (!m.turn_id || traceRows.data?.get(m.turn_id)?.turn_state !== 'completed'))), [turns.messages, traceRows.data]);
+  const kept = useMemo(() => turns.messages.filter((m) => !wordless.includes(m) || ('turn_id' in m && settled.data?.has(m.turn_id ?? ''))), [turns.messages, settled.data]);
   const messages = useMemo(() => chatStream(kept, requests), [kept, requests]);
   // A line shows under her no-topic key only until the list names the topic it opened: once that topic is deleted it stays gone.
   const named = useRef(new Set<string>());
@@ -277,8 +279,8 @@ export function ChatPage() {
     setAim(null);
   });
 
-  const empty = state === 'empty' || (convs.data != null && list.length === 0);
-  const topicShown = current != null && !empty && state == null;
+  const empty = convs.data != null && list.length === 0;
+  const topicShown = current != null && !empty;
   const stopsRun = topicShown && stopRun != null && conv != null;
   const stopsSpeech = topicShown && speaking;
   const openTask = () => navigate(defaultTask ? { page: 'tasks', sel: defaultTask.id } : { page: 'tasks' });
@@ -296,7 +298,7 @@ export function ChatPage() {
   const chatReady = runtime.data?.info.ready === true && runtime.data.wire.routes.chat.ready;
   // agentd's ready reading checks the engine reasons itself, so for those it is enough.
   const sendError = chatReady && (rechecked === failed || (failed?.code != null && ENGINE_CHECKED.has(failed.code))) ? null : failed?.code;
-  const lineError = sendError ?? (chatReady ? null : (failed?.code ?? replies.at(-1)?.error ?? traceRows.data?.get(wire.at(-1)?.turn_id ?? '')?.error_code));
+  const lineError = sendError ?? (chatReady ? null : (failed?.code ?? replies.at(-1)?.error ?? wire.at(-1)?.failure?.code));
   const modelError = lineError ?? (selected?.id === 'pi' && runtime.data?.info.error === 'pi_connection_missing' ? 'pi_connection_missing' : null);
   const piKey = usePiKeyMissing(modelError === 'pi_connection_missing' && selected?.id === 'pi', runtime.data?.info.runtimes);
 
@@ -308,9 +310,9 @@ export function ChatPage() {
   // No character to read topics of, though both reads are done: an end state with its way out, not a skeleton.
   const noChar = character == null && !chars.isPending && !presentQ.isPending;
   // No topic yet: the input is there with example lines, and the first line opens a topic.
-  const fresh = empty && !noChar && (state == null || state === 'empty');
+  const fresh = empty && !noChar;
   useOneTabStop(scroller, !(fresh && replies.length === 0));
-  const writable = (current != null && state == null && !empty) || fresh || listFailed;
+  const writable = (current != null && !empty) || fresh || listFailed;
   const words = useChatInput((s) => s.words);
   useEffect(() => {
     if (words == null) return;
@@ -331,7 +333,7 @@ export function ChatPage() {
     </>
   );
   let body;
-  if (state === 'loading' || (!noChar && ((convs.isPending && !off) || (live && conv != null && turns.query.isPending && replies.length === 0)))) body = <Skel rows={6} />;
+  if (!noChar && (convs.isPending || (conv != null && turns.query.isPending && replies.length === 0))) body = <Skel rows={6} />;
   else if (noChar)
     body = (
       <RosterEnd
@@ -348,7 +350,7 @@ export function ChatPage() {
   else
     body = (
       <>
-        {turns.query.hasNextPage && state == null ? (
+        {turns.query.hasNextPage ? (
           <div className={styles.older}>
             <Btn size="sm" variant="text" loading={turns.query.isFetchingNextPage} onClick={() => void turns.query.fetchNextPage()}>
               {t('page.older')}
@@ -371,20 +373,18 @@ export function ChatPage() {
           textOnly={textOnly && replies.length === 0}
           onQuote={history ? undefined : quoteLine}
           onOpenTrace={onOpenTrace}
-          onExample={!history && state == null && replies.length === 0 && turns.query.data != null ? (text) => setDraft({ text, topic: slot }) : undefined}
+          onExample={!history && replies.length === 0 && turns.query.data != null ? (text) => setDraft({ text, topic: slot }) : undefined}
         />
         {tail}
       </>
     );
 
   return (
-    <div ref={motion.ref} className={styles.root} data-page="chat" data-state={state ?? 'ok'}>
+    <div ref={motion.ref} className={styles.root} data-page="chat">
       <PageHeaderSlot tabs={<CharTabs chars={charList} selected={character} present={present} onPick={pickChar} menuFor={tabMenuFor} />} />
       <aside className={styles.list} data-g="list" data-guide="chat-topics">
         {/* A failed list read shows once, in the message area. */}
-        {state === 'loading' ? (
-          <Skel rows={5} />
-        ) : listFailed || noChar ? null : (
+        {listFailed || noChar ? null : (
           <ConvList
             who={roleName}
             contact={who ?? null}
@@ -413,8 +413,8 @@ export function ChatPage() {
           e.preventDefault();
           setDropped({ files: [...e.dataTransfer.files], topic: slot });
         }}>{motion.node}
-        {current && !empty && state == null && <SnsHead title={current.title} meta={t('head.meta', { name: roleName, count: current.turn_count })} menu={<MoreMenu label={t('topics.manage', { title: current.title })} items={manageItems(current)} />} />}
-        {convs.data && state !== 'empty' && <ChatReadBanner errors={[convs.error, turns.query.error, tasksQ.error]} disconnected={shell?.agentd_connection === 'offline'} agentd={agentdDown} readAt={convs.dataUpdatedAt} onRetry={reloadAll} />}
+        {current && !empty && <SnsHead title={current.title} meta={t('head.meta', { name: roleName, count: current.turn_count })} menu={<MoreMenu label={t('topics.manage', { title: current.title })} items={manageItems(current)} />} />}
+        {convs.data && <ChatReadBanner errors={[convs.error, turns.query.error, tasksQ.error]} disconnected={shell?.agentd_connection === 'offline'} agentd={agentdDown} readAt={convs.dataUpdatedAt} onRetry={reloadAll} />}
         {fresh && replies.length === 0 ? (
           <ChatEmpty>
             <Examples onPick={(text) => setDraft({ text, topic: slot })} />

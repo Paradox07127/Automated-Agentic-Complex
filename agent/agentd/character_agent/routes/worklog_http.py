@@ -4,11 +4,12 @@ from urllib.parse import parse_qs, urlparse
 
 from character_agent.routes import service_or_refusal
 from personal.worklog import WorkLog, work_row_allowed
-from route_registry import MEMORY_TASK_PATH
+from route_registry import BRIEF_PATH, MEMORY_TASK_PATH
 from sessions.registry import APPS
 
 STATUSES = ('active', 'done', 'parked', 'uncertain')
 SESSION_FIELDS = ('id', 'kind', 'agent', 'project', 'title', 'start', 'end', 'status', 'task_id')
+PERIODS = {'daily': 'day', 'weekly': 'week'}  # the reports' name -> day_summaries'
 TASK_FIELDS = ('id', 'project', 'title', 'goal', 'status', 'progress', 'next_step', 'last_at', 'sessions',
                'revision')
 
@@ -29,6 +30,25 @@ def _session(row):
             'next_steps': [step['text'] for step in row['body'].get('next_steps', [])]}
 
 
+def _report(handler, method, path, reply):
+    server, match = handler.server, BRIEF_PATH.fullmatch(path)
+    refused, service = service_or_refusal(server, getattr(server.character_agent, 'worklog', None), 'worklog_unavailable')
+    if match:
+        refused, work = service_or_refusal(server, server.stored_worklog(), 'worklog_unavailable')
+        if refused: return reply(*refused)
+        (work.dismiss_day if service is None else service.dismiss)(_date(match[2]).isoformat(), PERIODS[match[1]])
+        return reply(200, {'id': path.rpartition('/')[2], 'state': 'dismissed'})
+    if refused: return reply(*refused)
+    if path == '/observation/briefs/settings':
+        return reply(200, service.settings() if method == 'GET' else service.configure(handler.body()))
+    if method == 'GET':
+        reports, attempts = service.reports()
+        return reply(200, {'settings': service.settings(), 'reports': reports, 'attempts': attempts})
+    body = handler.body()
+    date = body.get('date')
+    return reply(202, service.request(PERIODS[body.get('period', 'daily')], date and _date(date).isoformat()))
+
+
 def route(handler, method, path):
     task_match = MEMORY_TASK_PATH.fullmatch(path)
     server = handler.server
@@ -37,6 +57,11 @@ def route(handler, method, path):
         handler.json(code, body)
         return True
 
+    if path.startswith('/observation/briefs'):
+        try:
+            return _report(handler, method, path, reply)
+        except ValueError as error:
+            return reply(409 if str(error) == 'brief_busy' else 400, {'error': str(error)})
     refused, work = service_or_refusal(server, server.worklog or WorkLog(
         server.memory.db, lambda: server.character, lock=server.memory.lock, blacklist=server.stored_blacklist()),
         'worklog_unavailable')

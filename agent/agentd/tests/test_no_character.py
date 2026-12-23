@@ -26,11 +26,10 @@ class NoCharacterTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory(prefix="efnc-"); self.addCleanup(temp.cleanup)
         root = Path(temp.name)
         character_tool.compose([], None, root / "library") if self.broken is None else self.library(root)
-        state, ledger = root / "state", root / "ledger"
-        ledger.mkdir()
+        state = root / "state"
         self.log = open(root / "agentd.log", "wb")
         self.proc = subprocess.Popen([sys.executable, str(AGENTD / "server.py"), "--port", "0", "--state-dir", str(state),
-                                      "--ledger-root", str(ledger), *(() if self.broken is None else ("--character", self.broken)), "--character-catalog", str(root / "library/current.json"),
+                                      *(() if self.broken is None else ("--character", self.broken)), "--character-catalog", str(root / "library/current.json"),
                                       *support.saved_config(root, proactive_speech=False), "--plugin-on", "screen_reading", "--plugin-on", "motion_generation",
                                       "--voice-provider", "gsv_cpp", "--gsv-server", str(root / "gsv_server"), "--gsv-sidecar-python", sys.executable,
                                       "--gsv-sidecar-script", str(root / "text_sidecar.py")],

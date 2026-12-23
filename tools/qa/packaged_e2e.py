@@ -123,10 +123,13 @@ def cpu_seconds(pids):
 
 
 def private_bytes(pids):
-    """The processes' summed physical footprint, which leaves out what they share with others."""
+    """{process name: the summed physical footprint of its processes}, which leaves out what they share with others."""
     argv = ['footprint', '-f', 'bytes', *(arg for pid in pids for arg in ('-p', str(pid)))]
-    out = subprocess.run(argv, capture_output=True, text=True).stdout
-    return sum(int(n) for n in re.findall(r'^\s*phys_footprint: (\d+) B', out, re.M))
+    out, sizes, name = subprocess.run(argv, capture_output=True, text=True).stdout, {}, ''
+    for line in out.splitlines():
+        if head := re.match(r'(.+) \[\d+\]: ', line): name = head[1]
+        elif size := re.match(r'\s*phys_footprint: (\d+) B', line): sizes[name] = sizes.get(name, 0) + int(size[1])
+    return sizes
 
 
 def budget(values):
@@ -225,7 +228,7 @@ class Run:
         self.result['kernel'] = kernel_settings(self.support / 'agentd')
         self.characters, packages = library_characters(args.library)
         self.settings = build_config(self.app, self.support, args.port, self.characters[0])
-        compose(self.settings, packages, self.characters[0])
+        compose(self.settings, packages)
         self.config = self.support / 'config.json'
         self.config.write_text(json.dumps(self.settings, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
 
@@ -269,8 +272,9 @@ class Run:
         time.sleep(IDLE_S)
         before, began = cpu_seconds(pids), time.monotonic()
         time.sleep(IDLE_S)
-        self.idle = dict(idle_cpu=round(100 * (cpu_seconds(pids) - before) / (time.monotonic() - began), 1),
-                         private_memory=round(private_bytes(pids) / 1e9, 3) or None)
+        idle_cpu = round(100 * (cpu_seconds(pids) - before) / (time.monotonic() - began), 1)
+        memory = self.result['private_bytes'] = private_bytes(pids)
+        self.idle = dict(idle_cpu=idle_cpu, private_memory=round(sum(memory.values()) / 1e9, 3) or None)
 
     def budget_report(self):
         turns = [turn for turn in self.result['turns'] if turn['ok']]
@@ -519,7 +523,7 @@ class Run:
                     self.page.call('Emulation.setDeviceMetricsOverride', width=width, height=height,
                                    deviceScaleFactor=1, mobile=False)
                     self.page.call('Page.bringToFront')
-                    if route in DEV_ROUTES: self.page.evaluate("localStorage.setItem('ef.devMode', '1')")
+                    if route in DEV_ROUTES: self.page.evaluate("window.agenticComplex.settings.save({dev: true}).then(() => true)")
                     self.page.evaluate("location.hash = %s" % json.dumps('#' + route))
                     time.sleep(2.5)
                     hash_now = self.page.evaluate('location.hash')
@@ -552,7 +556,7 @@ class Run:
                       '; '.join(row.get('errors', []) + (['error page'] if row['error_page'] else [])
                                 + [c['kind'] + ': ' + str(c['text'])[:200] for c in row['console'] if c['kind'] == 'exception']) or None,
                       console_errors=len(row['console']))
-        self.page.evaluate("localStorage.removeItem('ef.devMode')")
+        self.page.evaluate("window.agenticComplex.settings.save({dev: false}).then(() => true)")
         self.page.call('Emulation.clearDeviceMetricsOverride')
         self.page.evaluate("location.hash = '#/home'")
 

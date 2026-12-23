@@ -6,7 +6,8 @@ Takes the official Electron win32-x64 root, app/electron after `npm run build`, 
 (efw.exe and its product .spv), fbx-tool.exe, music-decode.exe, lzfse-decode.dll, image-decode.dll, the web build, the prepared harness
 runtime, a CPython 3.12 base prefix, vpk, the release profile and, optionally, the UI art (as release.py's ui_art: the pages' art and the
 exe's icon). The archives of the components the app leaves to download go to <output>/components/. `vpk pack` turns the
-directory into <output>/releases/ (Setup.exe, .nupkg, portable zip, feed files); no signing. Prints one JSON line, the receipt.
+directory into <output>/releases/ (Setup.exe, .nupkg, portable zip, feed files); no signing. Writes the receipt to
+<output>/release-receipt.json, as release.py does, and prints it as one JSON line.
 """
 import argparse
 import json
@@ -220,10 +221,11 @@ def check_runtime_python(python, imports, *sites):
 
 def stage(*, python, harness_runtime, web_dist, electron_runtime, electron_dir, helper, renderer,
           fbx_tool, music_tool, lzfse_lib, image_lib, output, build_version, vpk, profile, product_name=None, app_version=None,
-          ui_art=None, channel='stable', game_ui=None, props=None):
+          ui_art=None, channel='stable', game_ui=None, props=None, commit, publish=False, trial=False):
     """Write output/Agentic Complex/ and output/symbols/, vpk pack the first into output/releases/ and
     return the receipt: its path, file count, bytes, the fuses and the exe's resources read back per exe, the UI art shipped,
-    contents(), the entries of output/components, the release version and files."""
+    contents(), the entries of output/components, the release version and files, the commit it is built from, whether it may
+    be published and whether it is a trial of an uncommitted tree."""
     output = Path(output).resolve()
     if output.exists(): raise ValueError('output already exists')
     product_name, app_version = product_name or 'Agentic Complex', app_version or build_components.DEFAULT_APP_VERSION
@@ -275,10 +277,12 @@ def stage(*, python, harness_runtime, web_dist, electron_runtime, electron_dir, 
     releases = vpk_pack(vpk, package, output / 'releases', version, product_name, Path(ui_art) / ICON if ui_art else None, channel)
     files = [path for path in package.rglob('*') if path.is_file()]
     shipped = resources / 'components/web-ui/payload/ui/art'
-    return dict(package=package.name, files=len(files), bytes=sum(path.stat().st_size for path in files), fuses=fuses,
+    receipt = dict(commit=commit, publish=publish, trial=trial, package=package.name, files=len(files), bytes=sum(path.stat().st_size for path in files), fuses=fuses,
                 branding=branding, contents=contents(package), downloads=downloads,
                 ui_art=ui_art and dict(files=sum(path.is_file() for path in shipped.rglob('*'))),
                 pack_id=PACK_ID, version=version, releases=releases)
+    write_json(output / 'release-receipt.json', receipt)
+    return receipt
 
 
 if __name__ == '__main__':
@@ -296,6 +300,9 @@ if __name__ == '__main__':
                       ('output', 'A new directory; Agentic Complex\\ is written in it'),
                       ('profile', "The release config, as release.py's profile")]:
         parser.add_argument('--' + key, type=Path, required=True, help=help)
+    parser.add_argument('--commit', required=True, help='The commit of the sources; with --trial, the one they started from')
+    parser.add_argument('--publish', action='store_true', help='The package may be published: release.releasable holds for the commit')
+    parser.add_argument('--trial', action='store_true', help='The sources hold uncommitted changes')
     parser.add_argument('--ui-art', type=Path, help='The UI art directory, with ' + ICON)
     parser.add_argument('--game-ui', type=Path, help="The game UI art directory, as release.py's game_ui")
     parser.add_argument('--props', type=Path, help="The card table's props package file, as release.py's props")

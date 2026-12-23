@@ -9,7 +9,7 @@ from infra.urls import is_loopback
 from models.usage import UNPRICED_USD_PER_MTOK
 from tool_gateway.policy import WINDOWS
 
-from .transport import STARTUP_TIMEOUT, TOOL_TIMEOUT, HarnessConfig
+from .transport import STARTUP_TIMEOUT, HarnessConfig
 
 
 def resolve_pi_runtime(site=None):
@@ -35,15 +35,12 @@ class PiConfig(HarnessConfig):
     api: str | None = None
     supports_images: bool = False
     effort: str | None = None
-    max_output_tokens: int = 4096
     context_window: int = 128000
     reasoning: bool = False
-    max_turns: int = 80
     max_budget_usd: float = 10.0
     # USD per million {input, output} tokens a model without catalog prices spends toward max_budget_usd.
     unpriced_usd_per_mtok: dict = field(default_factory=lambda: dict(UNPRICED_USD_PER_MTOK))
     startup_timeout: float = STARTUP_TIMEOUT
-    tool_timeout: float = TOOL_TIMEOUT
     workspace_dir: str | None = None
     native_tools: bool = False
     tool_approval: bool = True

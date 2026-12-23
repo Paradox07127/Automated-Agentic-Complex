@@ -183,7 +183,7 @@
     "markReadFailed": "Couldn't mark as read. Please try again.",
     "quitFailed": "Couldn't quit the app. Please try again.",
     "configError": "Settings error",
-    "configReadFailed": "Couldn’t read the settings file; it may be damaged, so the background service and Operator weren’t started. Open Settings to check it",
+    "configReadFailed": "Couldn’t read the settings file; it may be damaged, so the background service and Operator weren’t started. They start by themselves once the file is fixed",
     "openSettings": "Open Settings",
     "viewDiagnostics": "View Diagnostics",
     "agentdStatus": "Background service status",
@@ -197,9 +197,6 @@
     "quitWarn": "The background service and the desktop Operator will stop too",
     "quit": "Quit",
     "keys": "Quick Access",
-    "waiting": {
-      "reviews": "Awaiting Review"
-    },
     "process": {
       "running": "Running",
       "starting": "Starting",
@@ -439,7 +436,6 @@
     "listening": "Recording",
     "transcribing": "Transcribing",
     "responding": "Responding",
-    "practice": "Your turn",
     "paused": "Paused",
     "error": "Check collaboration settings",
     "focus": "Open collaboration bar"

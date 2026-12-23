@@ -23,6 +23,7 @@ DEFAULTS = {"backend": "pi", "runtime_source": "bundled", "executable": None,
             # Daily caps over every kernel's calls (None: none) and the USD per million tokens of an unpriced call.
             **NO_LIMITS}
 BACKENDS = ("codex", "pi", "acp", "claude")
+WEB_ACCESS = ("off", "search", "search_and_fetch")  # each allows what the one before it does
 ROUTES = ("chat", "background", "judge", "understand", "memory", "computer")
 EFFORTS = (None, "low", "medium", "high", "xhigh", "max")
 
@@ -118,7 +119,7 @@ class RuntimeSettings:
         if not isinstance(data, dict) or set(data) - set(DEFAULTS):
             raise ValueError("invalid_runtime_settings")
         result = {**DEFAULTS, **data}
-        if result['web_access'] not in ('off', 'search', 'search_and_fetch'):
+        if result['web_access'] not in WEB_ACCESS:
             raise ValueError('invalid_web_access')
         if result["backend"] not in BACKENDS:
             raise ValueError("invalid_runtime_backend")

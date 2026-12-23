@@ -355,6 +355,12 @@ it.each([
   for (const v of picks) await act(async () => void (await model.save({ [id]: v }, id)));
   act(() => push({ ...snap, restarting: [id] }));
   expect(screen.getByRole('status').textContent).toContain(line);
+  act(() => push({ ...snap, restarting: [id], restart_waits: ['task', 'download'] }));
+  expect(screen.getByRole('status').textContent).toContain('等任务、下载结束后重启');
+  const restart = vi.spyOn(window.agenticComplex!.supervisor, 'restart').mockResolvedValue();
+  fireEvent.click(screen.getByRole('button', { name: '现在就重启' }));
+  expect(restart).toHaveBeenCalledWith('agentd');
+  act(() => push({ ...snap, restarting: [id] }));
   rerender(bar({ agentdOff: true }));
   expect(screen.getByRole('status').textContent).toContain(line);
   act(() => push({ ...snap, processes: { ...snap.processes, agentd: { ...snap.processes.agentd, state: 'failed' } } }));
@@ -393,7 +399,7 @@ it('asks before 智能体会话 goes off, counting what its reading deletes, the
   await click(toggle());
   let dialog = await screen.findByRole('dialog');
   expect(preview).toHaveBeenCalledWith('agent_sessions');
-  await waitFor(() => expect(dialog.textContent).toContain('将删除共 188 条已收集的智能体会话内容、屏幕观察记录和由此生成的记忆；全部日报和周报也会一并删除'));
+  await waitFor(() => expect(dialog.textContent).toContain('将删除共 188 条已收集的智能体会话内容、屏幕观察记录和由此生成的记忆；用到它的日报和周报也会一并删除'));
   await click(within(dialog).getByRole('button', { name: '取消' }));
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(save).not.toHaveBeenCalled();

@@ -35,7 +35,8 @@ class AvatarMotionToolTest(integration.IntegrationFixture):
         self.server.trace = TraceStore(open_store(self.root / "trace.sqlite"), producer_epoch=self.server.registry.epoch)
         self.server.motion = Performer(MotionSettings(self.root, MemorySecrets()), self.server.registry.publish_event,
                                        lambda: package, self.root / "cache", offer=self.server.spatial.offer,
-                                       trace=self.server._trace, client=NoGenerator(), service_url=None)
+                                       trace=self.server._trace, client=NoGenerator(), service_url=None,
+                                       titles=lambda: {"wave": "招手"})
         self.addCleanup(setattr, self.server.spatial, "chooser", self.server.spatial.chooser)
         self.server.spatial.chooser = SimpleNamespace(pack=SimpleNamespace(missing={"gone"}, seat_use=None, lengths={}),
                                                       switches={"wave": True, "nod": False, "gone": False})
@@ -48,3 +49,7 @@ class AvatarMotionToolTest(integration.IntegrationFixture):
                                                          run_id="turn-motion", is_current=lambda: True),
                                  {"accepted": False, "reason": reason})
         self.assertEqual([e for e in self.server.registry.intents if e.get("event") == "behavior"], [])
+
+    def test_she_reads_a_motion_by_the_name_the_user_gave_it(self):
+        listed = self.controller._native("avatar_motions_list", {}, run_id="turn-motion", is_current=lambda: True)["motions"]
+        self.assertEqual([(m["id"], m["name"]) for m in listed], [("wave", "招手")])

@@ -12,11 +12,11 @@ import { useRoster } from '../../data/roster';
 import { useSavedSettings } from '../../data/settings';
 import { gameClips } from '../../design/gameClips.generated';
 import { localMidnight, sortPending, unhidden, type WireDiagState } from '../../domain';
-import { isoToMs } from '../../domain/units';
+import { DAY, isoToMs } from '../../domain/units';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { doing as doingOr, doingWord, stateWord } from '../../features/character/labels';
 import { noticeText, openHelp } from '../../features/help';
-import { language } from '../../i18n';
+import i18next, { language } from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { look, openQuickInput, stopSpeech } from '../../shell/desktopOps';
@@ -28,9 +28,9 @@ import { pluginBlock, routeBlock } from '../../shell/switches';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { Btn, Dialog, fxCalm, useGameClip } from '../../ui';
 import { CharCard, CloseKey, NewsBanner, TopIcon, WatchKey, type NewsItem } from '../../ui/game';
-import { nextReminder, reminderTime } from '../overview/briefModel';
 import { useNow } from '../../shell/clock';
-import { isExpired } from '../overview/pending';
+import { isExpired } from '../../features/approval';
+import type { Reminder } from '../overview/load';
 import { useOverview } from '../overview/useOverview';
 import { useOverviewActions } from '../overview/useOverviewActions';
 import { failed } from '../character/operatorScene';
@@ -39,6 +39,7 @@ import { noteTitle } from '../inbox/notes';
 import { dayText } from '../inbox/when';
 import { isCandidate } from '../memory/model';
 import { toast } from '../../shell/toast';
+import { ConfigErrorBar } from '../settings/ConfigErrorBar';
 import { BottomBar, Counters, LiveCharMeta } from './Cards';
 import { Disc } from './Disc';
 import { at, BANNER, CARD, CLOSE, COUNTERS, KEY_SHIFT, LEFT_KEYS, QUIT, STAGE, STATUS, TOP_ICONS, type Box } from './geometry';
@@ -90,12 +91,23 @@ function connOf(connection: AgentdConnection | null, { data, isError }: { data: 
   return isError ? 'stale' : 'ok';
 }
 
+function reminderTime(due: number, now: number): string {
+  const days = Math.round((localMidnight(due) - localMidnight(now)) / DAY);
+  if (days === 0) return formatClock(due);
+  if (days === 1) return i18next.t('overview:load.tomorrow', { time: formatClock(due) });
+  const d = new Date(due);
+  return `${d.getMonth() + 1}/${d.getDate()} ${formatClock(due)}`;
+}
+
+const nextReminder = (rs: readonly Reminder[], now: number): Reminder | null =>
+  rs.filter((r) => r.due_at > now).sort((a, b) => a.due_at - b.due_at)[0] ?? null;
+
 /** The foreground app she reads and what her body does. */
 const doingOf = (s: WireDiagState) => ({ app: s.context?.window?.app ?? null, activity: s.behavior?.running[0]?.type ?? s.body?.activity });
 
 export function HomePage() {
   const { t } = useTranslation(['home', 'common', 'character']);
-  const { state, still } = useDemo();
+  const { still } = useDemo();
   const plugins = usePlugins();
   const routes = useVisibleRoutes();
   const routeOf = (id: string) => routes.find((r) => r.id === id);
@@ -120,7 +132,7 @@ export function HomePage() {
   const remindersOn = plugins.personal_agent || plugins.external_access || todayOn;
   const deliveriesOn = plugins.personal_agent;
   const snapshotOn = pendingOn || todayOn;
-  const { q, data: snap } = useOverview(state, snapshotOn);
+  const { q, data: snap } = useOverview(snapshotOn);
   const now = useNow();
   const act = useOverviewActions(() => void q.refetch());
   const [quitting, setQuitting] = useState(false);
@@ -139,7 +151,7 @@ export function HomePage() {
       });
   };
   // 档案's 待确认 count: the memory page's own read, so either page fills the other's cache.
-  const facts = useMemory({ enabled: plugins.light_ai && state !== 'loading' });
+  const facts = useMemory({ enabled: plugins.light_ai });
   const pending = useMemo(
     () => sortPending(snap.pending.filter((p) => !p.resolved && !act.decided[p.id])).filter((p) => !isExpired(p, now, snap.now)),
     [snap, now, act.decided],
@@ -263,9 +275,9 @@ export function HomePage() {
   }, [lookForUpdates, sync, syncNotices]);
   // agentd keeps her body's state while the shell hides her.
   const hidden = shell?.visibility.hidden === true;
-  const role = useDiagState({ enabled: state !== 'loading', select: doingOf }).data;
+  const role = useDiagState({ select: doingOf }).data;
   const doing = [role?.app ? t('page.currentApp', { app: unhidden(role.app) }) : null, hidden ? t('status.process.hidden') : doingWord(role?.activity)].filter(Boolean).join(' │ ');
-  const her = useCharacterState({ enabled: state !== 'loading', refetchInterval: 60_000 }).data;
+  const her = useCharacterState({ refetchInterval: 60_000 }).data;
   const herNow = her ? [doingOr(her.activity), her.labels.mood ? t('page.mood', { mood: stateWord('mood', her.labels.mood) }) : null].filter(Boolean).join(' │ ') || null : null;
   const card = useMemo(
     () =>
@@ -310,6 +322,7 @@ export function HomePage() {
             </span>
             {inbox && <TopIcon box={TOP_ICONS[2]} icon="mail" label={letters > 0 ? t('page.mailDot', { name: pageTitle(inbox.id), count: letters }) : pageTitle(inbox.id)} dot={letters > 0} g="topBtn4" onClick={() => go({ page: 'inbox', ...(messages === 0 && mails > 0 && { tab: 'updates' }) })} />}
             </div>
+            {shell?.config_error == null && (
             <div className={styles.layer} style={z(12)}>
             <Disc
               title={pendingOn ? t('common:status.pending') : t('page.now')}
@@ -320,6 +333,7 @@ export function HomePage() {
               onRetry={() => void q.refetch()}
             />
             </div>
+            )}
             {leftKeys}
             {rightKeys}
             <div className={styles.layer} style={z(40)}>
@@ -351,6 +365,11 @@ export function HomePage() {
           </div>
           </div>
       </div>
+      {shell?.config_error != null && (
+        <div className={styles.configError}>
+          <ConfigErrorBar error={shell.config_error} />
+        </div>
+      )}
       <Dialog
         open={quitting}
         danger

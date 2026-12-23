@@ -35,7 +35,7 @@ When you are away for a long time, she falls asleep. See [When she sleeps](sleep
 | Watching a video, playing a full-screen game | Same as above |
 | Working in the same app for about 10 minutes in a row | Same as above. She goes back to normal about a minute after you switch apps |
 | A [focus session](../talk/focus.md) is running | She does not start small talk |
-| You turned on **DND** | See [Quick Wheel](wheel.md) |
+| You turned on **DND** | She does not start a conversation and moves as usual. See [Quick Wheel](wheel.md) |
 | Recording or sharing the screen | See [Show or hide her](hide.md) |
 
 For how she gets out of your way when she covers something, see [Playing with windows](../look/window-play.md). To change how often she starts talking, see [AI Chat](../talk/ai-chat.md).
@@ -76,6 +76,6 @@ When [Operator State Affects Behavior](app:settings/behavior/beh.mood) is on, sh
 
 **She always stands still**: First check whether Movement Mode is **Stay in Place** and whether Framing is **Upper Body**. If neither, you are most likely typing, watching a video or in a meeting, and she is staying out of your way.
 
-**Her walking around distracts me**: Switch to **Stay in Place**, or turn on **DND** in the [Quick Wheel](wheel.md).
+**Her walking around distracts me**: Switch to **Stay in Place**. **DND** only stops her from starting to talk; she still walks.
 
 **She did not greet me when I came back**: Being away for less than two or three minutes does not count. Time with the screen locked or the computer asleep counts as time away.

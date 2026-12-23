@@ -31,7 +31,7 @@ export function buildPreviewAddonWin(out) {
       'lib /nologo /def:"%AAC_DEF%" /name:node.exe /machine:x64 /out:"%AAC_NODE_LIB%" || exit /b 1',
       'cl /nologo /std:c++17 /O2 /MT /EHsc /W4 /WX /utf-8 /DUNICODE /D_UNICODE /DWINVER=0x0A00 /D_WIN32_WINNT=0x0A00 /DNAPI_VERSION=8'
         + ' /I"%AAC_INCLUDE%" "%AAC_SOURCE%" /Fo"%AAC_WORK%\\\\" /LD /Fe"%AAC_TARGET%"'
-        + ' /link /IMPLIB:"%AAC_IMPLIB%" "%AAC_NODE_LIB%" delayimp.lib /DELAYLOAD:node.exe advapi32.lib dxgi.lib user32.lib || exit /b 1',
+        + ' /link /IMPLIB:"%AAC_IMPLIB%" "%AAC_NODE_LIB%" delayimp.lib /DELAYLOAD:node.exe dxgi.lib user32.lib || exit /b 1',
     ].join('\r\n') + '\r\n');
     execFileSync('cmd.exe', ['/d', '/c', script], { cwd: work, stdio: 'inherit', env: { ...process.env, ...paths } });
   } finally {

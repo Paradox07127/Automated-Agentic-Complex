@@ -35,8 +35,7 @@
     "brief_disabled": "レポートがOFFか、画面認識がOFFまたは一時停止中です。「機能」でスイッチを確認してください。",
     "brief_period_incomplete": "現在の集計期間はまだ終わっていません",
     "brief_period_expired": "この期間の観察記録は消去されました",
-    "brief_not_found": "この簡易レポートはすでに存在しません",
-    "observation_briefs_unavailable": "バックグラウンドの簡易レポート機能が動作していません"
+    "worklog_unavailable": "バックグラウンドの簡易レポート機能が動作していません"
   },
   "briefs": {
     "period": {
@@ -44,77 +43,47 @@
       "weekly": "週報"
     },
     "state": {
-      "completed": "作成済み",
-      "queued": "待機中",
       "running": "作成中",
-      "scheduled": "予約済み",
       "empty": "この期間に使える内容はありません",
-      "interrupted": "作成中断",
       "dismissed": "非表示",
-      "disabled": "作成済みですが、参照元は現在非表示です",
-      "invalidated": "無効：引用した記録または権限が変わりました"
+      "disabled": "作成済みですが、参照元は現在非表示です"
     },
-    "source": {
-      "timeline_summary": "タスクセグメント",
-      "episode": "アクティビティセグメント",
-      "work_event": "作業記録"
-    },
-    "sourceOther": "出典",
-    "quote": "「{{quote}}」",
     "date": "{{month}}月{{day}}日",
     "week": "{{month}}月{{day}}日からの1週間",
     "report": "簡易レポート",
-    "caption_other": "{{period}} │ {{date}} │ 記録 <num>{{count}}</num> 件を抽出（使用記録の全体ではありません）",
-    "details": "観察の詳細",
-    "problems": "繰り返し起きている問題",
-    "fix": "改善：{{text}}",
-    "steps": "次のステップの提案",
-    "why": "根拠：{{text}}",
-    "unknowns": "不確かな点",
-    "disclaimer": "提案は参考用です。自動では実行されず、記憶にも書き込まれません。",
+    "disclaimer": "提案は参考用です。自動では実行されません。",
     "hidden": "この簡易レポートを非表示にしました",
     "actionFailed": "完了しませんでした：{{reason}}",
     "dismiss": "今後表示しない",
     "written": "前日の日報を作成しました",
-    "nothingToWrite": "前日の日報は作成されませんでした。前日には日報に書ける内容が記録されていませんでした。「AIチャット」をONのままにして記憶の記録を一時停止しないか、「画面認識」をONにしてください。今日記録された内容は明日 {{hour}} に日報になります",
+    "nothingToWrite": "前日の日報は作成されませんでした。前日には日報に書ける内容が記録されていませんでした。「画面認識」で文字の読み取りをONにするか、もっと話しかけてみてください",
     "started": "前日の日報の作成を開始しました。完了するとここに表示されます",
     "generateFailed": "作成できませんでした：{{reason}}",
     "generate": "今すぐ作成",
-    "empty": "レポートはまだありません。毎日 {{hour}} 以降に前日の会話とタスクから自動作成され、「画面認識」がONならパソコンでの活動も含まれます。「今すぐ作成」で手動作成もできます。",
-    "emptyOn": "レポートはまだありません。毎日 {{hour}} 以降に前日の記録から自動作成されます。「今すぐ作成」で手動作成もできます。",
-    "otherState": "不明な状態"
+    "empty": "レポートはまだありません。毎日 {{hour}} 以降に前日の会話とエージェントセッションから自動作成され、「画面認識」がONならパソコンでしたことも含まれます。「今すぐ作成」で手動作成もできます。",
+    "emptyOn": "レポートはまだありません。毎日 {{hour}} 以降に前日の分が自動作成されます。「今すぐ作成」で手動作成もできます。",
+    "otherState": "不明な状態",
+    "open": "まだ終わっていないこと",
+    "suggestions": "次のステップの提案"
   },
   "health": {
-    "state": {
-      "completed": "作成済み",
-      "empty": "使える資料がありません",
-      "queued": "待機中",
-      "running": "作成中",
-      "failed": "作成失敗",
-      "interrupted": "作成中断",
-      "invalidated": "無効：引用した記録または権限が変わりました"
-    },
     "error": {
       "invalid_brief_shape": "出力の構造が要件を満たしていません",
-      "invalid_brief_evidence": "引用が原文と一致しませんでした",
-      "unsupported_brief_recurrence": "繰り返しの根拠が不足しています",
       "usage_cap": "利用上限に達しました",
       "timeout": "作成がタイムアウトしました",
-      "brief_sources_changed": "作成中に出典または権限が変わりました",
       "invalid_semantic_json": "モデルの応答を解釈できませんでした",
       "semantic_repair_budget": "構造の修復が今回の上限に達しました",
       "semantic_output_limit": "出力が長さの上限を超えました"
     },
     "errorOther": "原因不明",
-    "empty": "この日は使える記録がないため、レポートは作成されませんでした",
     "label": "簡易レポートの作成状況",
-    "failedField": "失敗した出力フィールド：{{path}}",
     "attempts_other": "{{count}} 回試行",
     "retryAt": "{{time}} 以降に自動で再試行",
     "retryStopped": "自動再試行は停止しました",
     "retryRequested": "再作成を要求しました。利用上限は引き続き適用されます",
     "retryFailed": "再試行できませんでした：{{reason}}",
-    "retry": "この回を再試行"
+    "retry": "この回を再試行",
+    "failed": "作成失敗"
   },
   "episode": {
     "plate": "選択中のセグメント",
@@ -147,7 +116,6 @@
     "result": "結果：{{text}}",
     "taskDone": "タスク完了",
     "taskNotDone": "タスク未完了",
-    "taskReview": "タスクの結果あり、レビュー待ち",
     "user": "ユーザー：{{text}}",
     "reply": "返答：{{text}}",
     "nothing": "この項目には表示できる内容がありません",

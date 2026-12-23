@@ -9,7 +9,6 @@ export interface MmdSyncResult {
   character: string;
   version: string;
   baked: string[];
-  renamed: string[];
   /** Dances whose music alone was swapped for the library's. */
   music: string[];
   removed: string[];
@@ -25,8 +24,8 @@ export const mmdSyncResult = (line: string): MmdSyncResult => resultLine(line) a
 interface MmdSyncPorts {
   /** `mmd-sync` for a character with its progress lines; null once `signal` stopped it. Throws the tool's failure. */
   run(character: string, progress: (p: ImportProgress) => void, signal: AbortSignal): Promise<MmdSyncResult | null>;
-  /** Restarts the renderer and waits until it is back. */
-  reload(): Promise<void>;
+  /** Restarts the renderer once she is idle and waits until it is back; at once and without it when `signal` ends the wait. */
+  reload(signal: AbortSignal): Promise<void>;
   /** The switch's current character. */
   current(): string | null;
   /** Gets every state. */
@@ -44,6 +43,8 @@ export class MmdSync {
   /** The character the last sync was started for. */
   private followed: string | null = null;
   private paused = false;
+  /** The character with a bake the renderer has not loaded. */
+  private unloaded: string | null = null;
 
   constructor(ports: MmdSyncPorts) {
     this.ports = ports;
@@ -62,6 +63,8 @@ export class MmdSync {
   follow(current: string | null): Promise<void> {
     if (this.paused || current === null || current === this.followed) return this.task;
     this.followed = current;
+    // A switch loads the package as it is now.
+    if (this.unloaded !== current) this.unloaded = null;
     const previous = this.task;
     this.abort?.abort();
     const abort = this.abort = new AbortController();
@@ -80,8 +83,11 @@ export class MmdSync {
         }, abort.signal);
         if (result === null) return;
         failed = result.failed.length;
-        if (result.baked.length + result.renamed.length + result.music.length + result.removed.length > 0 && this.ports.current() === current) {
-          await this.ports.reload();
+        const shown = this.ports.current() === current;
+        if (shown && result.baked.length + result.music.length + result.removed.length > 0) this.unloaded = current;
+        if (shown && this.unloaded !== null) {
+          await this.ports.reload(abort.signal);
+          if (!abort.signal.aborted) this.unloaded = null;
         }
       } catch (e) {
         this.ports.log(`mmd-sync ${current} failed: ${errorText(e)}`);

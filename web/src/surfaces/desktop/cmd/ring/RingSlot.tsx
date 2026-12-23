@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type AvatarAction, type DesktopCommand, type DesktopState } from '../../../../bridge';
+import { getBridge, type AvatarAction, type DesktopState } from '../../../../bridge';
 import { commandKey } from '../../../../bridge/platformText';
 import { GameWheel, type WheelPress } from '../../../../ui/game/GameWheel';
 import { actionItems, danceItems, giftOff, liveLabel, placeItems, playItems, poseItems, quietItems, viewItems, wheelItems, type CmdItem, type CmdLevel } from '../actions';
@@ -39,31 +39,21 @@ function useCommandHeld(): boolean {
 }
 
 /** Her wheel, centred where she was right-clicked. A `deeper` item opens its level in place, 自定义时长 its card in the wheel's
- *  place; any other closes the panel, and its receipt goes to her bubble. `command`: the last one native sent; the opening one
- *  arrives before the slot mounts. */
-export function RingSlot({ state, command, close }: { state: DesktopState | null; command: DesktopCommand | null; close: () => void }) {
+ *  place; any other closes the panel, and its receipt goes to her bubble. Mounted anew for each open. */
+export function RingSlot({ state, at, close }: { state: DesktopState | null; at: { x: number; y: number } | undefined; close: () => void }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const bridge = getBridge();
-  const [at, setAt] = useState<{ x: number; y: number } | undefined>(undefined);
   const [press, setPress] = useState<WheelPress | undefined>(undefined);
   const [level, setLevel] = useState<CmdLevel | null>(null);
   const [custom, setCustom] = useState(false);
   const [busy, setBusy] = useState(out !== null);
   const keys = useCommandHeld();
-  // Every open starts from the first level with nothing selected. `opening` counts the opens and the unmount: a pick's answer
-  // closes only the open that sent it.
-  const [round, setRound] = useState(0);
-  const opening = useRef(0);
-  useEffect(() => () => void (opening.current += 1), []);
+  /** A pick's answer closes only the open that sent it. */
+  const open = useRef(true);
   useEffect(() => {
-    if (command?.kind !== 'open' || command.mode !== 'ring') return;
-    setAt(command.at);
-    setPress(undefined);
-    setLevel(null);
-    setCustom(false);
-    opening.current += 1;
-    setRound((r) => r + 1);
-  }, [command]);
+    open.current = true;
+    return () => void (open.current = false);
+  }, []);
   // The card stays grey until the pick out, this open's or an earlier one's, has answered.
   useEffect(() => {
     if (!busy) return;
@@ -91,17 +81,16 @@ export function RingSlot({ state, command, close }: { state: DesktopState | null
     return () => {
       live = false;
     };
-  }, [bridge, round, who]);
+  }, [bridge, who]);
 
   // 结束协作 does not wait on the pick out: the shell stops a share while its start still awaits consent.
   const go = (item: RunItem) => {
     const stop = item.id === 'stopShare';
     if (out && !stop) return;
-    const mine = opening.current;
     const done = runCmdAction(item, state).then((text) => {
       if (!stop) out = null;
       if (text) bridge.desktop.notice(text);
-      if (opening.current === mine) close();
+      if (open.current) close();
     });
     if (stop) return;
     setBusy(true);
@@ -149,7 +138,6 @@ export function RingSlot({ state, command, close }: { state: DesktopState | null
         <QuietCustom busy={busy} onStart={(minutes) => go({ id: 'quietFor', label: t('ring.custom'), minutes })} onBack={toWheel} />
       ) : (
         <GameWheel
-          key={round}
           items={items}
           center={center}
           origin={at}

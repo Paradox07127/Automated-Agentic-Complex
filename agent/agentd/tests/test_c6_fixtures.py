@@ -18,7 +18,6 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from urllib.parse import quote
-from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -28,7 +27,6 @@ from support import enable_plugins, dev_character
 from brain.egress import EgressPolicy  # noqa: E402
 from brain.provider import Mouth  # noqa: E402
 from character_agent.integration import CharacterAgentController  # noqa: E402
-from character_agent.services.observation_briefs import window  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
 from personal.commitments import Commitments  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
@@ -105,7 +103,7 @@ BAD_BODIES = {
     "observation-quiet-request.json": ({"on": True, "until": float("inf")}, "until"),
 }
 # GET routes whose bodies need rows or files seed_reads does not make; no body of theirs is checked here.
-NOT_SEEDED = {"/components", "/live/key", "/motion/settings", "/motions/library", "/mocap/settings", "/mocap/health",
+NOT_SEEDED = {"/behavior/action_switches", "/components", "/live/key", "/motion/settings", "/motions/library", "/mocap/settings", "/mocap/health",
               "/character/models", "/voice/base", "/voice/models", "/recognizer/model", CHARACTER_BINDING_PATH, CHARACTER_VOICE_PATH,
               CHARACTER_VOICE_BREEZE_PATH, CHARACTER_VOICE_REFERENCES_PATH, CHARACTER_MOTION_GROUPS_PATH}
 
@@ -303,6 +301,7 @@ class C6SchemaTest(unittest.TestCase):
         server.registry.ingest(normalize_claude({"hook_event_name": "UserPromptSubmit", "session_id": "s1",
                                                  "cwd": "/Users/demo/work/orbit"}))
         server.usage = UsageMeter(self.db, lock=lock)
+        seed_worklog(server, self.db)
         controller = server.character_agent = CharacterAgentController(server, state)
         server.usage.limits = controller.settings.snapshot
         # A logged-in local Codex row as DiscoveryService._inspect builds it, so selected_runtime and
@@ -315,14 +314,13 @@ class C6SchemaTest(unittest.TestCase):
         server.history.record(turn_id="tr1", source="text", character_id=server.character, persona_revision="1",
                               user_text="你好", reply="在呢", state="completed", started_at=time.time())
         jobs = controller.jobs.store
-        goal = jobs.create_goal("周报", "每周五整理提交")
         # The payload keys CharacterAgentController.submit_job stores.
         jobs.submit("整理本周提交", {"user_request": "整理本周提交", "instruction": "整理本周提交", "scope_id": None,
                                  "config": None, "character_id": server.character, "consent_epoch": None,
                                  "source_run_id": None, "expected_outputs": None},
-                    goal["goal_id"], conversation_id=conversation)
+                    conversation_id=conversation)
         server.tasks.create("a" * 32, "character", self.tmp.name, "整理周报", "workspace_write")
-        for task_state in ("approved", "running", "returned", "verifying", "needs_review"):
+        for task_state in ("approved", "running", "succeeded"):
             server.tasks.transition("a" * 32, task_state)
         server.commitments = Commitments(self.db, lock=lock)
         server.commitments.add("提醒喝水", time.time() + 3600)
@@ -334,8 +332,7 @@ class C6SchemaTest(unittest.TestCase):
         runs = controller.store
         runs.begin("run-1", conversation, server.character, 1, delivery_eligible=True)
         runs.finish("run-1", "completed", task_id="a" * 32, result={"artifacts": [
-            {"artifact_id": "art-1", "path": "周报.md", "absolute_path": "/tmp/周报.md", "version": 1,
-             "self_checked": True, "sha256": "0" * 64}]})
+            {"artifact_id": "art-1", "path": "周报.md", "absolute_path": "/tmp/周报.md", "version": 1}]})
         with self.assertRaisesRegex(ValueError, "interaction_pending"):
             controller.interactions.ask("run-1", [{"id": "scope", "question": "包含外部会话吗？",
                                                    "options": [{"label": "包含"}]}],
@@ -343,7 +340,6 @@ class C6SchemaTest(unittest.TestCase):
         self.assertIsNotNone(controller.deliveries.produce("run-1"))
         server.broker.open("claude", "session", tool_name="Read", tool_summary="file")
         self.params = {"conversation_id": conversation}
-        seed_worklog(server, self.db)
         self.params["task_id"] = "task-hostlink"
         self.seed_day(state, lock)
         self.seed_observation()
@@ -380,12 +376,7 @@ class C6SchemaTest(unittest.TestCase):
                                                           {}, purpose="memory_extract")
         turn.open(lambda: True)
         turn.finish("committed", "")
-        folder = state / "ledger" / "-Users-demo-work-orbit" / datetime.date.today().isoformat()
-        folder.mkdir(parents=True)
-        (folder / "s1.jsonl").write_text(json.dumps({
-            "timestamp": datetime.datetime.fromtimestamp(nine).astimezone().isoformat(), "event_name": "gate.result",
-            "severity_text": "INFO", "attributes": {"session.id": "s1", "outcome": "pass"}}) + "\n", encoding="utf-8")
-        server.ledger_root = state / "ledger"
+        server.component_store = ComponentStore(state / "components")
         server.sessions = SessionManager(server.broker, lambda *a, **k: None, state, "http://127.0.0.1:48810",
                                          HOOK, 60, store=self.db)
         own = OwnSession("codex", "/Users/demo/work/orbit", "整理周报")
@@ -393,7 +384,7 @@ class C6SchemaTest(unittest.TestCase):
         server.sessions.sessions[own.session_id] = own
 
     def seed_observation(self):
-        """An analysed page with one task rejected, a newer unanalysed page, and yesterday's brief, so the observation
+        """An analysed page with one task rejected, a newer unanalysed page, and yesterday's report, so the observation
         routes' lists, queue counts and corrections are filled; their model calls go to a fake session."""
         server, now = self.server, time.time()
         controller, observations = server.character_agent, server.character_agent.observations
@@ -414,30 +405,20 @@ class C6SchemaTest(unittest.TestCase):
                          "task_updates": [{**task, "task_key": "fix-render-test"}, {**task, "task_key": "other-task"}],
                          "uncertainties": ["未看到本地日志"]}
             else:
-                refs = [{"source_id": source["source_id"], "quote": "预算报告"} for source in evidence["sources"]]
-                value = {"observed_details": [{"detail": "在改预算报告", "evidence": refs[:1]}],
-                         "recurring_problems": [{"problem": "预算报告反复返工", "optimization": "先定模板", "evidence": refs}],
-                         "next_steps": [{"action": "核对来源", "reason": "数据待核验", "evidence": refs[:1]}],
-                         "unknowns": ["覆盖不全"]}
-            yield {"type": "result", "success": True, "final_text": json.dumps(value, ensure_ascii=False), "model": "fixture"}
+                value = {"headline": "预算报告改到第二版", "projects": [{"project": "预算", "summary": "核对了来源"}],
+                         "open_loops": ["数据待核验"], "suggestions": ["先定模板"]}
+            yield {"type": "result", "success": True, "text": json.dumps(value, ensure_ascii=False), "model": "fixture"}
         controller.engine.session_factory_override = lambda definitions: FakeSession(script)
         self.assertEqual(observations.run_once()["state"], "completed")
         rejected = next(t for t in observations.context()["tasks"] if t["task_key"] == "other-task")
         observations.correct_task(rejected["id"], 1, action="reject")
         self.assertTrue(observations.ingest("browser", "本地重跑通过", metadata=page, source_key="browser:s:3:page"))
-        zone = "America/New_York"  # observation_briefs DEFAULTS
-        yesterday = (datetime.datetime.now(ZoneInfo(zone)).date() - datetime.timedelta(days=1)).isoformat()
-        start = window("daily", yesterday, zone)[1] + 3600
-        # Two episodes two hours apart, so the brief may call one problem recurring.
-        for n, doc in enumerate(("预算报告.md", "预算报告-v2.md")):
-            run = f"c6-brief-episode-run-{n}"
-            server.memory.db.execute(
-                "INSERT INTO memory_agent_runs(run_id,backend,model,character_id,started_at,state,prompt_version,input_sha256)"
-                " VALUES(?,?,?,?,?,'completed','fixture','fixture')",
-                (run, "codex", "fixture", server.character, start + n * 7200))
-            server.memory.db.commit()
-            add_episode(server.episodes, start + n * 7200, start + n * 7200 + 120, doc, f"{doc} 检查", run_id=run)
-        self.assertEqual(controller.observation_briefs.run_once("daily", yesterday)["state"], "completed")
+        day = datetime.date.today() - datetime.timedelta(days=1)
+        noon = datetime.datetime.combine(day, datetime.time(12)).timestamp()
+        add_episode(server.episodes, noon, noon + 120, "预算报告.md", "预算报告 检查", run_id="c6-episode-run")
+        self.assertEqual(controller.worklog._write("day", day.isoformat()), "completed")
+        controller.worklog.failed["day", (day - datetime.timedelta(days=1)).isoformat(), False] = {
+            "code": "invalid_brief_shape", "attempts": 1, "at": now, "retry_at": now + 600}
         controller.engine.session_factory_override = None
 
     def assert_schema(self, name, real, *, nonempty=None):
@@ -561,7 +542,7 @@ class C6SchemaTest(unittest.TestCase):
         """Attention, a capture request, a timeline summary, a gesture table and a reminder proposal for the GET routes
         that read them; paths: the path each such template is read at."""
         server, now = self.server, time.time()
-        self.params.update(run_id="native-extract", brief_id=server.character_agent.observation_briefs.list()[0]["id"])
+        self.params.update(run_id="native-extract", brief_id=server.character_agent.worklog.reports()[0][0]["id"])
         self.dir = Path(self.tmp.name)
         server.sessions.add_line(next(iter(server.sessions.sessions.values())), "assistant", "分组已核对")
         server.character_agent.store.item({"run_id": "run-1", "item_id": "item-1", "seq": 1, "kind": "assistant_text",

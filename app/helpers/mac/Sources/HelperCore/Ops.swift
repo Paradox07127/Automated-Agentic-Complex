@@ -89,7 +89,6 @@ enum Ops {
             "clipboard.read": Handler(onMain: true, run: Clipboard.read),
             "apps.running": Handler(onMain: true, run: Apps.running),
             "apps.activate": Handler(onMain: true, run: Apps.activate),
-            "process.usage": Handler(run: Processes.usage),
             "system.usage": Handler(run: SystemUsage.usage),
             "permissions.status": Handler(run: Permissions.status),
             "permissions.request": Handler(run: Permissions.request),
@@ -100,6 +99,7 @@ enum Ops {
             table["speech.model"] = Handler(cancellable: SpeechModel.model)
             table["speech.fetch"] = Handler(run: SpeechModel.fetch)
             table["mic.start"] = Handler(committing: Mic.start, answered: Mic.answered)
+            table["mic.pause"] = Handler(run: Mic.pause)
             table["mic.stop"] = Handler(run: Mic.stop)
         }
         return table

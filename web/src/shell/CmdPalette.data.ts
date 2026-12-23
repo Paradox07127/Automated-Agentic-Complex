@@ -296,7 +296,6 @@ export function paletteItems(
 function taskState(task: Task): string {
   const t = i18next.t;
   const eff = effectiveState(task);
-  if (task.status === 'needs_review') return t('tasks:board.wait.review');
   if (eff === 'waiting') return t('tasks:rows.groups.wait');
   if (eff === 'failed') return t('tasks:steps.failed');
   if (eff === 'done') return t('common:status.completed');

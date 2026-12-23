@@ -489,20 +489,20 @@ const card = (tone, name, pill, detail) =>
 
 function gateRuns(g) {
   const land = (g.land?.runs ?? []).map((r) => [`land ${r.n}`, `#${r.n} ${r.result === 'PASS' ? '通过' : r.result === 'FAIL' ? '红' : '运行中'}`, TONES[r.result] ?? 'wait', r]);
-  const daemon = g.daemon_runs.map((r) => [`daemon ${r.key}`, { last: '守护·验证', last_red: '守护·最近红', last_mac_red: '守护·mac 最近红' }[r.key], TONES[r.result] ?? 'off', r]);
+  const daemon = g.daemon_runs.map((r) => [`daemon ${r.key}`, { daily: '每日完整检查', mac: '显卡和窗口检查' }[r.key], TONES[r.result] ?? 'off', r]);
   return [...land, ...daemon];
 }
 
 function paintGate() {
   const g = gate, d = g.daemon;
   $('verdicts').innerHTML = card('off', 'main', short(g.main.sha), g.main.subject) + [
-    ['提交档', 'verified', 'current', 'last'], ['mac 档', 'mac_verified', 'current_mac', 'last_mac'], ['win 档', 'win_verified', 'current_win', 'last_win'],
-  ].map(([name, verified, current, last]) => {
+    ['提交档', 'green', 'current', 'daily'], ['mac 档', 'green-mac', 'current_mac', 'mac'], ['win 档', 'green-win', 'current_win', 'last_win'],
+  ].map(([name, ref, current, last]) => {
     const cur = d[current], l = d[last];
     if (cur) return card('wait', name, `验证中 ${short(cur.sha)}`, `${cur.kind ?? ''} 自 ${clock(cur.started_at)}`);
-    if (d[verified] === g.main.sha) return card('ok', name, `绿 ${short(g.main.sha)}`, '就是 main');
     if (l?.result === 'FAIL') return card('bad', name, `红 ${short(l.sha)}`, (l.red ?? []).join(', '));
-    return card('off', name, `绿停在 ${short(d[verified])}`, 'main 在它前面');
+    if (g.green[ref] === g.main.sha) return card('ok', name, `绿 ${short(g.main.sha)}`, '就是 main');
+    return card('off', name, `绿停在 ${short(g.green[ref])}`, 'main 在它前面');
   }).join('');
   $('flaky').textContent = g.flaky.length ? `最近 flaky: ${g.flaky.map((f) => `${short(f.sha)} ${f.suites.join('+')}`).join(' · ')}` : '';
   $('locks').innerHTML = g.locks.map((l) => card(l.waiting ? 'wait' : l.holders.length ? 'ok' : 'off', l.name,

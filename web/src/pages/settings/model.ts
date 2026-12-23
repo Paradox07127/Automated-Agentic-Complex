@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getBridge, type PickedHandle, type SettingValue } from '../../bridge';
 import { saveRefused } from '../../domain/errorText';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
@@ -8,6 +8,7 @@ import type { Severity } from '../../domain';
 import type { WireRuntimePublic } from '../../domain/wire';
 import type { CapabilitiesResponse } from '../../bridge/agentd-routes.generated';
 import i18next from '../../i18n';
+import { settled, type ToastOptions } from '../../shell/toast';
 import { failure, saveModels, saveRuntime } from './api';
 import { modelsBody, modelVals, runtimeBody, runtimeVals, targetOf, type Handles, type Target, type Vals } from './fields';
 import type { Native } from './native';
@@ -27,13 +28,13 @@ export interface ConfirmSpec {
   onCancel?: () => void;
 }
 
-export interface ToastSpec {
+export interface ToastSpec extends Pick<ToastOptions, 'about'> {
   message: string;
   severity?: Severity;
   action?: { label: string; onClick: () => void };
 }
 
-/** What the model writes against: the native schema and the last agentd reads; `merge` folds a write's reply into the read. */
+/** What the model shows and writes against: the saved settings (`SAVED_QUERY`) and the last agentd reads; `merge` folds a write's reply into the read. */
 export interface Sources {
   native?: Native | null;
   runtime?: WireRuntimePublic | null;
@@ -62,11 +63,10 @@ function deleteConfirm(id: string, onConfirm: ConfirmSpec['onConfirm'], count?: 
 export function useSettingsModel(src: Sources) {
   const bridge = getBridge();
   const qc = useQueryClient();
-  const [vals, setVals] = useState<Vals>(() => ({
-    ...src.native?.saved,
-    ...(src.runtime && runtimeVals(src.runtime)),
-    ...(src.models && modelVals(src.models)),
-  }));
+  const vals = useMemo<Vals>(
+    () => ({ ...src.native?.saved, ...(src.runtime && runtimeVals(src.runtime)), ...(src.models && modelVals(src.models)) }),
+    [src.native, src.runtime, src.models],
+  );
   const rt = useRuntimeSnapshot();
   const [ok, setOk] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
@@ -75,10 +75,6 @@ export function useSettingsModel(src: Sources) {
   s.current = src;
   const now = useRef(vals);
   now.current = vals;
-
-  useEffect(() => void (src.native && setVals((v) => ({ ...v, ...src.native?.saved }))), [src.native]);
-  useEffect(() => void (src.runtime && setVals((v) => ({ ...v, ...runtimeVals(src.runtime as WireRuntimePublic) }))), [src.runtime]);
-  useEffect(() => void (src.models && setVals((v) => ({ ...v, ...modelVals(src.models as WireModelSettings) }))), [src.models]);
 
   const value = useCallback((id: string): SettingValue | undefined => vals[id], [vals]);
 
@@ -92,19 +88,19 @@ export function useSettingsModel(src: Sources) {
   /** config.json through the shell. `notApplied`: saved, but a live effect did not take, and its warning is on screen. */
   const saveNative = useCallback(
     async (changes: Vals, what: string): Promise<{ saved: boolean; notApplied: boolean }> => {
-      const failed = { saved: false, notApplied: false };
+      const failed = { saved: false, notApplied: false }, about = Object.keys(changes);
       let res;
       try {
         res = await writeSettings(qc, changes);
       } catch {
-        setToast({ message: i18next.t('settings:model.notSaved', { what, reason: i18next.t('settings:api.noNative') }), severity: 'danger' });
+        setToast({ message: i18next.t('settings:model.notSaved', { what, reason: i18next.t('settings:api.noNative') }), severity: 'danger', about });
         return failed;
       }
       if (res.error) {
-        setToast({ message: i18next.t('settings:model.notSaved', { what, reason: saveRefused(res) }), severity: 'danger' });
+        setToast({ message: i18next.t('settings:model.notSaved', { what, reason: saveRefused(res) }), severity: 'danger', about });
         return failed;
       }
-      setVals((v) => ({ ...v, ...changes }));
+      settled(about);
       if (res.notApplied.length) setToast({ message: i18next.t('settings:model.savedNeedsRestart', { list: res.notApplied.map(labelOf).join(i18next.t('settings:listSep')) }), severity: 'warning' });
       return { saved: true, notApplied: res.notApplied.length > 0 };
     },
@@ -121,7 +117,7 @@ export function useSettingsModel(src: Sources) {
       if (t) by[t] = { ...by[t], [id]: v };
     }
     const refuse = (reason: string) => {
-      setToast({ message: i18next.t('settings:model.notSaved', { what, reason }), severity: 'danger' });
+      setToast({ message: i18next.t('settings:model.notSaved', { what, reason }), severity: 'danger', about: Object.keys(changes) });
       return false;
     };
     const send = async () => {
@@ -131,20 +127,19 @@ export function useSettingsModel(src: Sources) {
           const reply = await saveRuntime(runtimeBody(s.current.runtime, by.runtime, handles));
           s.current = { ...s.current, runtime: reply };
           s.current.merge?.('runtime', reply);
-          setVals((v) => ({ ...v, ...runtimeVals(reply) }));
         }
         if (by.models) {
           if (!s.current.models) return refuse(i18next.t('settings:model.noModels'));
           const reply = await saveModels(modelsBody(s.current.models, by.models));
           s.current = { ...s.current, models: reply };
           s.current.merge?.('models', reply);
-          setVals((v) => ({ ...v, ...modelVals(reply) }));
         }
       } catch (e) {
         const f = failure(e);
         if (f.conflict) (Object.keys(by) as Target[]).forEach((t) => s.current.reload?.(t));
         return refuse(f.text);
       }
+      settled(Object.keys(changes));
       return true;
     };
     const saved = agentdSaves.current.then(send);
@@ -231,6 +226,7 @@ export function useSettingsModel(src: Sources) {
   return {
     vals,
     restarting: rt?.restarting ?? [],
+    restartWaits: rt?.restart_waits ?? [],
     ok,
     confirm,
     toast,
@@ -240,7 +236,6 @@ export function useSettingsModel(src: Sources) {
     setHandle,
     save,
     resetTo,
-    setVals,
     ask: setConfirm,
     notify: setToast,
   };

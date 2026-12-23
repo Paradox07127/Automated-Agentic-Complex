@@ -17,7 +17,9 @@ import c1_files  # noqa: E402
 from character.routine import ACTS, FILLER_ACT, Routine  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
+from infra import schema  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
+from motion.edits import MotionEdits  # noqa: E402
 from observation import spatial  # noqa: E402
 from observation.spatial import Spatial  # noqa: E402
 from test_server import EVENTS, HOOK, UI  # noqa: E402
@@ -421,37 +423,75 @@ def whole_body(*clips):
 
 
 class MotionPrefsServerTest(ServerCase):
-    PATH = "/behavior/motion_prefs"
-    EXAMPLE = Path(__file__).resolve().parents[3] / "protocol" / "C6-agentd-api" / "fixtures" / "behavior-motion-prefs.json"
+    PATH, SWITCHES = "/behavior/motion_prefs", "/behavior/action_switches"
+    SCHEMA = Path(__file__).resolve().parents[3] / "protocol/C6-agentd-api/schemas/behavior-motion-prefs-request.json"
 
     def setUp(self):
         super().setUp()
-        root = tempfile.mkdtemp()
+        root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root)
         self.pack = prefs_pack(root)
-        self.server.spatial.use_motion(MotionChooser(self.pack))
-        self.body = {**json.loads(self.EXAMPLE.read_text(encoding="utf-8")), "character_id": self.server.character}
+        self.server.motion_edits = MotionEdits(root / "edits")
+        self.server.motion_chooser = self.chooser
+        self.server.spatial.use_motion(self.chooser(self.server.character))
+        [example] = json.loads(self.SCHEMA.read_text(encoding="utf-8"))["examples"]
+        self.body = {**example, "character_id": self.server.character}
 
-    def test_the_route_stores_the_settings_for_the_committed_character_and_a_switch_clears_them(self):
+    def chooser(self, cid):
+        chooser = MotionChooser(self.pack)
+        self.server.motion_edits.apply(cid, chooser)
+        return chooser
+
+    def become(self, cid):
+        self.assertEqual(self.request("POST", "/character", {"id": cid})[0], 200)
+
+    def switch(self, **switches):
+        return self.request("PUT", self.SWITCHES, {"character_id": self.server.character, "switches": switches})
+
+    def test_the_overrides_are_the_committed_character_s_and_a_switch_clears_them(self):
         status, reply = self.request("PUT", self.PATH, self.body)
         self.assertEqual(status, 200, reply)
-        chooser = self.server.spatial.chooser
-        self.assertEqual(reply, {"character_id": self.server.character,
-                                 "action_switches": {"switches": chooser.switches,
-                                                     "adjusted": [{"id": "react_wave", "reason": "last_in_section"}]},
-                                 "motion_overrides": {"applied": {"chains": 1, "pools": 1, "blend_in": 1},
-                                                      "adjusted": []}})
-        self.assertEqual((chooser.switches["touch_tap"], chooser.disabled_chains), (False, {"shrug"}))
-        reactions = self.snapshot()["reactions"]
-        self.assertEqual((reactions["click"], reactions["hover"]), (whole_body("nod"), whole_body("glance")))
+        spatial = self.server.spatial
+        self.assertEqual(reply, {"character_id": self.server.character, "switches": spatial.chooser.switches,
+                                 "motion_overrides": {"applied": {"pools": 1, "blend_in": 1}, "adjusted": []}})
         self.assertEqual(self.request("PUT", self.PATH, {**self.body, "character_id": "aster"}),
                          (409, {"error": "character_changed"}))
-        self.server.motion_chooser = lambda cid: MotionChooser(self.pack)
-        self.assertEqual(self.request("POST", "/character", {"id": "aster"})[0], 200)
-        chooser = self.server.spatial.chooser
-        self.assertEqual((chooser.switches["touch_tap"], chooser.disabled_chains), (True, set()))
-        self.assertEqual(self.snapshot()["reactions"]["click"], whole_body("tap", "nod"))
+        self.assertTrue(spatial.chooser.pool_overrides)
+        self.become("aster")
+        self.assertFalse(spatial.chooser.pool_overrides)
         self.assertEqual(self.request("PUT", self.PATH, {**self.body, "character_id": "aster"})[0], 200)
+
+    def test_a_switch_is_in_effect_at_once_and_kept_for_its_character(self):
+        me, spatial = self.server.character, self.server.spatial
+        status, reply = self.switch(touch_tap=False, idle_stretch=False)
+        self.assertEqual((status, reply["adjusted"]), (200, [{"id": "idle_stretch", "reason": "required"}]))
+        self.assertEqual((reply["switches"]["touch_tap"], reply["switches"]["idle_stretch"]), (False, True))
+        self.assertEqual(self.snapshot()["reactions"]["click"], whole_body("nod"))
+        self.assertEqual(self.switch(no_such=False), (400, {"error": "unknown_action"}))
+        self.assertFalse(self.switch(crouch=False)[1]["switches"]["crouch"])  # a chain that no action holds
+        self.assertEqual(self.request("PUT", self.SWITCHES, {"character_id": "aster", "switches": {"touch_tap": True}}),
+                         (409, {"error": "character_changed"}))
+        spatial.reload_motion(self.chooser(me))
+        self.assertFalse(spatial.chooser.switches["touch_tap"])
+        status, reply = self.request("GET", self.SWITCHES + "?character_id=" + me)
+        self.assertEqual((status, reply["switches"], reply["clips"]["touch_tap"]), (200, spatial.chooser.switches, ["tap"]))
+        self.assertEqual(list(schema.problems(schema.load(self.SCHEMA.with_name("behavior-action-switches.json")), reply)), [])
+        self.become("aster")
+        self.assertTrue(spatial.chooser.switches["touch_tap"])
+        self.assertEqual(self.request("GET", self.SWITCHES + "?character_id=" + me), (409, {"error": "character_changed"}))
+        self.become(me)
+        self.assertFalse(spatial.chooser.switches["touch_tap"])
+        self.assertTrue(self.switch(touch_tap=True)[1]["switches"]["touch_tap"])
+        self.assertTrue(self.chooser(me).switches["touch_tap"])
+
+    def test_a_reloaded_motion_package_is_asked_for_the_running_session_s_motion_again(self):
+        self.server.registry.set_role_focus(role("thinking"), generation=self.server.turn_generation)
+        asked = []
+        self.server.registry.on_intent = lambda intent, withheld: asked.append(intent["state"])
+        self.server.motion_chooser = lambda cid: MotionChooser(self.pack)
+        self.server._motion_key = "before the edit"
+        self.server._motion_package_due()
+        self.assertEqual(asked, ["thinking"])
 
 
 HELD_THINK = {  # a held think loop that leaves through its end once the request is over
@@ -500,6 +540,19 @@ class HandoverTest(SpatialCase):
     def after(self, message):
         return self.performs()[self.performs().index(message) + 1:]
 
+    def test_her_session_s_loop_comes_back_after_the_user_s_own_play_without_a_new_intent(self):
+        start = self.think()
+        self.state(start["behavior_id"], "think1_loop", "started")
+        self.spatial.user_play(True)
+        self.receipt(start["behavior_id"], "cancelled", "user_play")
+        play = {"behavior_id": None, "origin": "user", "clip": "wave"}
+        self.spatial.motion_state({**play, "phase": "started", "resting": False, "busy": True})
+        self.run_clock(1)
+        self.assertEqual(self.after(start), [])
+        self.spatial.motion_state({**play, "phase": "ended", "resting": True, "busy": False})
+        self.run_clock(1)
+        self.assertEqual([m["clip"]["id"] for m in self.after(start)], ["think1_start"])
+
     def test_a_held_think_chain_is_renewed_released_with_request_end_and_its_completed_ends_the_request(self):
         start = self.think()
         self.assertEqual((start["clip"], start["exit"], start["ttl_s"]),
@@ -509,7 +562,11 @@ class HandoverTest(SpatialCase):
         [renewal] = self.after(start)
         self.assertEqual((renewal["clip"], renewal["replaces"]), (start["clip"], start["behavior_id"]))
         chain, chooser = renewal["behavior_id"], self.spatial.chooser
+        written = []
+        self.spatial.lane.emit = lambda kind, trace_id, **fields: written.append((kind, fields["attrs"].get("phase")))
+        self.state(chain, "think1_loop", "started")
         self.state(chain, "think1_loop", "cycle_end")
+        self.assertEqual([w for w in written if w[0] == "motion.state"], [("motion.state", "started")])
         self.registry.set_role_focus(role("done"), generation=self.generation)
         self.run_clock(spatial.MOTION_WAKE)
         self.assertEqual(self.cancels(), [(chain, "exit", "request_end")])

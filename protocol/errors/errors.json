@@ -101,7 +101,6 @@
     {"code": "agentd_exit", "component": "agentd", "severity": "error", "retry": true, "actions": ["reveal_logs", "copy_diagnostics"]},
     {"code": "local_data_newer_version", "component": "agentd", "severity": "error", "actions": ["open_data_settings"]},
     {"code": "no_disk_space", "component": "agentd", "severity": "error", "actions": ["open_diag"]},
-    {"code": "task_already_accepted", "component": "agentd", "severity": "warning", "actions": ["open_tasks"]},
     {"code": "delete_incomplete", "component": "agentd", "severity": "error", "actions": []},
     {"code": "http_4xx", "component": "agentd", "severity": "error", "actions": ["copy_diagnostics"]},
     {"code": "http_5xx", "component": "agentd", "severity": "error", "retry": true, "actions": ["open_diag", "copy_diagnostics"]},

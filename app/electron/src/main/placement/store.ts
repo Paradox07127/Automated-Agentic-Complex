@@ -55,13 +55,6 @@ export function savedDisplayKeys(supportDir: string): { read(): DisplayKey[]; wr
   };
 }
 
-/** 开发者模式 as the main window last told it; undefined before it has. */
-export const savedDevMode = (supportDir: string) => readState(supportDir).dev_mode as boolean | undefined;
-
-export function saveDevMode(supportDir: string, on: boolean): void {
-  if (savedDevMode(supportDir) !== on) writeState(supportDir, { ...readState(supportDir), dev_mode: on });
-}
-
 /** The newest version 最近消息 told of. */
 export const updateTold = (supportDir: string) => readState(supportDir).update_told as string | undefined;
 export const saveUpdateTold = (supportDir: string, version: string) =>

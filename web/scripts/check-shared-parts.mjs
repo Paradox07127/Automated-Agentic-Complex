@@ -30,7 +30,7 @@ const FIX = {
   dialog: '用 ui/Dialog、ui/Sheet 或 ui/game/Pop 代替自绘对话框',
   tab: '用 ui/Tabs、ui/game/GameTabs 或 ui/game/WikiTabs 代替自绘页签',
   title: '用 ui/SecHead 或 ui/game/PanelHead 代替自绘标题',
-  tag: '用 ui/StatusTag、ui/Pill、ui/EffectTag 或 ui/game/TechTag 代替自绘标签',
+  tag: '用 ui/StatusTag、ui/Pill 或 ui/game/TechTag 代替自绘标签',
   card: '用 ui/game/GameFrame 代替自绘卡片',
 };
 

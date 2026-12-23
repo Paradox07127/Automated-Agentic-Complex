@@ -1,5 +1,6 @@
 """Resolve model intent against a pinned native window. No screen text is sent to another model."""
 from dataclasses import dataclass
+from functools import cached_property
 import re
 import secrets
 import time
@@ -8,55 +9,15 @@ import unicodedata
 from infra import plugins
 from infra.platform import SHORTCUT_MODIFIER
 from live.geometry import contains, overlaps, projection
-from brain.request_bounds import (_LITERAL, NAVIGATION, click_words, forbids_action, forbids_save, forbids_send, needs_save,
-                           outside, read_only)
 from tool_gateway.gateway import SessionKey
 
 _FIELDS = {"AXTextField", "AXTextArea", "AXComboBox"}
 _TOGGLES = {"AXCheckBox", "AXRadioButton", "AXSwitch"}
 _PRESS = _TOGGLES | {"AXButton", "AXMenuButton", "AXPopUpButton", "AXLink", "AXMenuItem"}
-_POSITIVE = re.compile(
-    r"点|按|运行|执行|输入|填写|填入|填上|填进|填到|写入|插入|修改|编辑|设置为|设为|调整|改成|改为|替换|打开|关闭|勾选|加粗|粗体|居中|斜体|对齐|下划线|保存|选择|选中|滚|拖|翻页|"
-    r"\b(?:click|press|type|write|select|fill|open|close|run|enter|save|insert|replace|bold|italic|underline|align|center|scroll|drag|"
-    r"check|uncheck|enable|disable|turn on|turn off|set|change|modify|edit|update|configure|adjust|make)\b|"
-    r"押し|クリック|書い|入力|実行|選択|置換|太字|下線|中央|開い|閉じ|保存|スクロール|ドラッグ|启用|禁用|开启|変更|有効|無効", re.I)
-_RISK = re.compile(
-    r"发送|发出|发表|分享|外发|提交|发布|付款|支付|转账|购买|下单|订阅|删除|清空|移除|卸载|抹掉|销毁|授权|允许|"
-    r"送信|投稿|支払|購入|注文|削除|消去|許可|"
-    r"\b(?:send|submit|share|post|publish|buy|pay|purchase|place an order|transfer|checkout|delete|remove|erase|"
-    r"trash|empty|uninstall|allow|approve|authorize|subscribe)\b", re.I)
-# A heavy action by a control's own name: verbs only, so folders and states (Sent, 已发送, 送信済み) are not.
-_ZH = (r"(?<!已)(?<!最近)(?:发送|发出|发表|分享|外发|提交|发布|付款|支付|付费|充值|续费|转账|购买|下单|结算|结账|订阅|删除|删掉|"
-       r"清空|清除|移除|卸载|抹掉|抹除|销毁|重置|恢复出厂|还原默认|覆盖|全部替换|丢弃|放弃更改|注销|退出登录|废纸篓|回收站|授权|允许|批准|格式化|"
-       r"取消(?:订单|预订|预约|会员|套餐|计划)|退订)")
-_JA = (r"(?<!最近)(?:送信|送る|投稿|支払|購入|注文|決済|課金|購読|削除|消去|クリア|空にする|ゴミ箱|アンインストール|許可|承認|提出|解約|"
-       r"(?:予約|定期購入|サブスク(?:リプション)?|プラン|会員|メンバーシップ)を?(?:キャンセル|停止)|"
-       r"共有|(?<!非)公開|リセット|初期化|破棄|上書き(?!保存)|ログアウト|サインアウト|アクセスを取り消)(?!済)")
-# Letter boundaries rather than \b, so that an English word right after CJK text still matches.
-_EN = (r"(?:re)?send|(?:re)?submit|share|post|publish|buy|pay|purchase|"
-       r"(?:place|complete|confirm) (?:an |your |the |my )?order|order now|(?:complete|confirm|make) (?:a |the |my )?payment|"
-       r"check[- ]?out|transfer|delete|remove|erase|clear|discard|reset|overwrite|replace all|revoke|(?:de)?authori[sz]e|sign[- ]?out|log[- ]?(?:out|off)|uninstall|"
-       r"(?:empty|move to) (?:the )?(?:trash|bin|recycle bin)|trash|recycle bin|wipe|destroy|purge|allow|approve|grant|"
-       r"(?:un)?subscribe|cancel (?:an? |the |my |your |this )?(?:subscription|order|plan|membership|account|booking|"
-       r"reservation|appointment|payment|transfer|renewal|auto[- ]?renewal|trial)s?")
-_HEAVY_LABEL = re.compile(rf"{_ZH}|{_JA}|(?<![a-z])(?:{_EN})(?![a-z])", re.I)
-_HEAVY_TEXT = re.compile(
-    rf"{_ZH}|{_JA}|无法撤销|无法恢复|不可恢复|永久|元に戻せません|完全に|(?<![a-z])(?:{_EN}|sends|sending|sent|resent|"
-    r"submits|submitted|submitting|submissions?|shares|shared|sharing|posts|posted|posting|publish(?:es|ed|ing)|"
-    r"buys|buying|bought|pays|paying|payments?|paid|purchas(?:es|ed|ing)|transfer(?:s|red|ring)|delet(?:es|ed|ing|ion)|"
-    r"remov(?:es|ed|ing|al)|eras(?:es|ed|ing|ure)|clear(?:s|ed|ing)|discard(?:s|ed|ing)|reset(?:s|ting)|"
-    r"overwrit(?:es|ing|ten)|overwrote|revok(?:es|ed|ing)|revocation|authori[sz](?:es|ed|ing|ation)|"
-    r"signed out|logged out|uninstall(?:s|ed|ing|ation)|emptie[sd]|emptying|trash(?:es|ed|ing)|wip(?:es|ed|ing)|"
-    r"destroy(?:s|ed|ing)|purg(?:es|ed|ing)|allow(?:s|ed|ing)|approv(?:es|ed|ing|al)|grant(?:s|ed|ing)|(?:un)?subscrib(?:es|ed|ing)|"
-    r"subscriptions?|charge[sd]?|permanently|can(?:not|'t|’t) be undone)(?![a-z])", re.I)
-_ACK = re.compile(r"^\W*(?:是|好|はい|确认|确定|继续|確認|続行|完成|完了|同意|接受|実行|执行|了解|承諾)|"
-                  r"(?<![a-z])(?:ok|okay|confirm|yes|continue|proceed|finish|done|accept|agree)(?![a-z])", re.I)
 _ACCESS_KEY = re.compile(r"\s*[(（]&?[a-z][)）]|&&|&(?=\S)", re.I)
-_REDACTED = re.compile(r"\[已遮蔽:[^\[\]\n]{0,8}\]")
-_PRESSED = _PRESS | {"AXTab", "AXDisclosureTriangle", "AXIncrementor"}
-_ROWS = {"AXRow", "AXCell", "AXOutlineRow"}
-_CLICKED = _PRESSED | {"AXComboBox", "AXTextField", "AXSearchField", "AXTextArea", "AXSlider", "AXStaticText", "AXImage", "AXHeading"}
-_ROLES = _CLICKED | {
+_ROLES = _PRESS | {
+    "AXTab", "AXDisclosureTriangle", "AXIncrementor", "AXComboBox", "AXTextField", "AXSearchField", "AXTextArea", "AXSlider",
+    "AXStaticText", "AXImage", "AXHeading", "AXOutlineRow",
     "AXApplication", "AXSystemWide", "AXWindow", "AXSheet", "AXDrawer", "AXGrowArea", "AXUnknown", "AXTabGroup", "AXTable",
     "AXColumn", "AXRow", "AXOutline", "AXBrowser", "AXScrollArea", "AXScrollBar", "AXRadioGroup", "AXList", "AXGroup",
     "AXValueIndicator", "AXBusyIndicator", "AXProgressIndicator", "AXRelevanceIndicator", "AXToolbar", "AXMenuBar",
@@ -65,9 +26,7 @@ _ROLES = _CLICKED | {
     "AXLayoutItem", "AXHandle", "AXPopover", "AXPage", "AXWebArea", "AXImageMap", "AXListMarker", "AXVideo", "AXDialog",
     "AXSystemDialog", "AXSecureTextField"}
 _VALUE = re.compile(r", (?:Value|Title): (.*)$")
-_MARK = re.compile(r", (Value|Title|Description): ")
 _STATE = re.compile(r"(?: \((?:collapsed|expanded|selected|disabled|showing \d+-\d+ of \d+ items)\))+$")
-_SHOWING = re.compile(r" \(showing (\d+)-(\d+) of (\d+) items\)$", re.M)
 _LINE = re.compile(r"^\s*(\S+) (.+)$")
 _ROW = re.compile(r"^(\t*)(\d+) (.*)$")
 
@@ -78,67 +37,6 @@ class Refused(Exception):
         self.code = code
         # False only when the shell refused before any native input began.
         self.dispatched = dispatched
-
-
-# Never grant a write solely because the panel says 'act'.
-_WRITE = re.compile(r"输入|填写|填入|填上|填进|填到|写入|草稿|插入|改成|改为|替换|编辑|修改|"
-                    r"\b(?:type|write|draft|fill|enter|insert|replace|edit|modify|change|update)\b|入力|書い|置換", re.I)
-_ENTER_KEY = re.compile(r"\b(?:press|hit|tap)\s+(?:the\s+)?enter\b", re.I)
-_CLICK = re.compile(r"点|按|打开|关闭|加粗|居中|保存|选中|切换|选择|勾选|运行|"
-                    r"\b(?:click|press|open|close|bold|center|select|save|toggle|run|check|uncheck|enable|disable|turn on|turn off)\b|"
-                    r"クリック|押し|開い|閉じ|保存|選択", re.I)
-_HANDOFF = re.compile(r"在后台|交给后台|转[到去]后台|后台帮我|\bin the background\b|バックグラウンドで", re.I)
-_TAKEOVER = re.compile(r"我自己来|我来[吧做点操作]|(?:剩下|后面|接下来|居中).{0,6}我来|我接手|"
-                       r"\b(?:i['’]?ll take over|let me (?:do it|take over)|i['’]?ll do (?:it|the rest) myself)\b|"
-                       r"自分でや|私がや|引き継ぎます", re.I)
-
-
-def takes_over(text):
-    return bool(_TAKEOVER.search(outside(text)))
-
-
-def background_request(text):
-    return bool(_HANDOFF.search(outside(text)) and not read_only(text) and not takes_over(text))
-
-
-def permits(text):
-    goal = outside(text)
-    return bool(goal and not read_only(text) and not takes_over(text) and
-                (_POSITIVE.search(goal) or _RISK.search(goal) or background_request(text)))
-
-
-def check_intent(command, goal, granted=False):
-    """granted: the router said act, so no verb in goal is needed; every prohibition in it still holds."""
-    if not (granted or permits(goal)) or background_request(goal) or granted and (takes_over(goal) or forbids_action(goal)):
-        raise Refused("read_only")
-    named_request = click_words(goal)
-    op = command.op
-    if op in ("insert", "fill") and not granted and not _WRITE.search(_ENTER_KEY.sub(" ", outside(goal))):
-        raise Refused("read_only")
-    goal = outside(goal)
-    if op in ("click", "right", "double") and forbids_save(goal):
-        label = canonical(command.args[-1])
-        if op != "click" or len(command.args) != 1 or label not in NAVIGATION or label not in canonical(named_request):
-            raise Refused("read_only")
-    if op in ("click", "right", "double") and (not granted and not _CLICK.search(goal) and not _RISK.search(goal) or
-            forbids_send(goal) and heavy(_HEAVY_LABEL, command.args[-1])):
-        raise Refused("read_only")
-    if op == "key":
-        key = command.args[0]
-        if key in ("cmd+a", "ctrl+a") and not re.search(r"全选|すべて選択|select all", goal, re.I):
-            raise Refused("read_only")
-        if (forbids_send(goal) or forbids_save(goal)) and key.endswith("return"):
-            raise Refused("read_only")
-        if key.endswith("+s") and not needs_save(goal):
-            raise Refused("read_only")
-    if (op == "drag" or op == "scroll" and not granted) and not re.search(r"滚|拖|翻页|\b(?:drag|scroll)\b|スクロール|ドラッグ", goal, re.I):
-        raise Refused("read_only")
-
-
-def explicit_result(goal):
-    match = re.search(r"""(?:显示|看到|出现|shows?|see|表示)\s*[「『“‘"'`]([^」』”’"'`\n]{1,80})[」』”’"'`]""",
-                      goal or "", re.I)
-    return match[1] if match else None
 
 
 def canonical(s):
@@ -153,27 +51,6 @@ def readings(text):
 
 def heavy(pattern, text):
     return any(pattern.search(t) for t in {t for s in (text, unicodedata.normalize("NFKC", text)) for t in readings(s)})
-
-
-_SHOWN = re.compile(r"\s*(?:(?:button|text|label|message)\s+)?(?:(?:should|will|must|would|shall|may|can)\s+)?(?:(?:be|is|are)\s+)?"
-                    r"(?:appears?|shows?|shown|displayed|displays?|visible|pops?\s+up|comes?\s+up)\b|"
-                    r"\s*(?:按钮|字样|提示)?(?:应该|应当|会|就|要|将|也)*(?:出现|显示|弹出)", re.I)
-
-
-def quoted_values(goal):
-    values, bound, field, at = [], False, False, 0
-    for match in _LITERAL.finditer(goal):
-        gap, at = goal[at:match.start()], match.end()
-        if bound and re.search(r"\b(?:into|in)\s+(?:the\s+)?$", gap, re.I):
-            field = True
-            continue
-        bound = bool(re.search(r"(?:改成|改为|替换(?:为|成)|输入|填入|填写|写入|插入|置換|入力|\b(?:type|enter|write|insert|with))\s*$",
-                               gap, re.I) or bound and re.fullmatch(r"[^。.!?！？;；\n]*?(?:,|、|\band|和|以及|及|と)\s*", gap, re.I)
-                     and (not field or re.match(r"\s*(?:into|in)\b", goal[at:], re.I)) and not _SHOWN.match(goal[at:]))
-        field = False
-        if bound and len(match[0]) > 2:
-            values.append(match[0][1:-1])
-    return tuple(values)
 
 
 def _local(frame, x, y):
@@ -200,29 +77,8 @@ class Control:
     description: str = ""
 
 
-_PARSED = {}
-
-
-def controls(view):
-    entry = _PARSED.get(id(view))
-    if entry and entry[0] is view and entry[1] is view["tree"] and entry[2] is view["elements"]:
-        return entry[3]
-    lines = {m[1]: m[2] for line in view["tree"].split("\n") if (m := _LINE.match(line))}
-    parsed = []
-    for e in view["elements"]:
-        key = e["element_id"]
-        label, description, value = fields(lines.get(key, ""), role_words(e["role"]))
-        parsed.append(Control(key, e["role"], e.get("bounds"), label, value,
-                              e.get("enabled", True), "AXPress" in e.get("actions", []), description))
-    parsed = tuple(parsed)
-    if len(_PARSED) >= 8:
-        _PARSED.clear()
-    _PARSED[id(view)] = (view, view["tree"], view["elements"], parsed)
-    return parsed
-
-
 def focused_field(view):
-    return next((c for c in controls(view) if c.id == view.get("focused") and c.role in _FIELDS), None)
+    return next((c for c in view.controls if c.id == view.get("focused") and c.role in _FIELDS), None)
 
 
 def role_words(role):
@@ -245,165 +101,185 @@ def says(c):
     return c.label, c.description, c.value
 
 
+class View(dict):
+    """One reply of the desktop tool, parsed once."""
+
+    @cached_property
+    def controls(self):
+        lines = {m[1]: m[2] for line in self["tree"].split("\n") if (m := _LINE.match(line))}
+        return tuple(Control(e["element_id"], e["role"], e.get("bounds"), label, value, e.get("enabled", True),
+                             "AXPress" in e.get("actions", []), description)
+                     for e in self["elements"]
+                     for label, description, value in (fields(lines.get(e["element_id"], ""), role_words(e["role"])),))
+
+    @cached_property
+    def rows(self):
+        """Every numbered line of the tree in order, those without an element too."""
+        roles = {e["element_id"]: e["role"] for e in self["elements"]}
+        found = []
+        for line in self["tree"].split("\n"):
+            if m := _ROW.match(line):
+                words = role_words(roles[m[2]]) if m[2] in roles else max(
+                    (w for w in _ROLE_NAMES if re.match(re.escape(w) + "(?=[ ,]|$)", m[3])), key=len, default="")
+                found.append(Row(m[2], len(m[1]), roles.get(m[2]) or _ROLE_NAMES.get(words), *fields(m[3], words)))
+        return tuple(found)
+
+
 @dataclass(frozen=True)
-class Family:
-    order: list
-    parent: dict
-    start: dict
-    end: dict
-    says: dict
-    entries: dict
-    cut: list
-    roles: dict  # None for a row whose first words name no role
-    said: list
+class Row:
+    id: str
+    depth: int
+    role: str | None
+    label: str
+    description: str
+    value: str
 
 
-def family(view):
-    entries = {e["element_id"]: e for e in view["elements"]}
-    tree, stack = Family([], {}, {}, {}, {}, entries, [], {}, []), []
-    for line in view["tree"].split("\n"):
-        if not (m := _ROW.match(line)):
-            continue
-        depth, key, text = len(m[1]), m[2], m[3]
-        while stack and stack[-1][0] >= depth:
-            tree.end[stack.pop()[1]] = len(tree.order)
-        tree.parent[key] = stack[-1][1] if stack else None
-        tree.start[key] = len(tree.order)
-        stack.append((depth, key))
-        tree.order.append(key)
-        if key in entries:
-            heads, tree.roles[key] = [role_words(entries[key]["role"])], entries[key]["role"]
-        else:
-            heads = sorted((w for w in _ROLE_NAMES if text.startswith(w) and text[len(w):len(w) + 1] in ("", " ", ",")),
-                           key=len, reverse=True)
-            tree.roles[key] = _ROLE_NAMES[heads[0]] if heads else None
-        heads = heads or ["", *(text[:p.start()] for p, _ in zip(re.finditer(r"(?<=[^ ,])(?=[ ,]|$)", text), range(3)))]
-        tree.says[key] = tuple(s for words in heads for s in fields(text, words))
-        if any(cut(text.removeprefix(words).removeprefix(" ")) for words in heads):
-            tree.cut.append(key)
-    for _, key in stack:
-        tree.end[key] = len(tree.order)
-    texts = [s for key in tree.order for s in tree.says[key]]
-    tree.said.extend((" ".join(texts), "".join(texts)))
-    return tree
+# What cannot be taken back, by kind: the one list of such words in the app. A control's label, then the words of a dialog.
+_NOT_YET = r"(?<!已)(?<!最近)(?<!不)(?<!不再)"
+_CANCELS = r"(?:order|subscription|plan|membership|account|booking|reservation|appointment|renewal)"
+_WORDS = {
+    "send": (rf"{_NOT_YET}(?:发送|发出|发表|发布|提交|群发)|(?:送信|送る|投稿|提出|(?<!非)公開)(?!済|しない|履歴)",
+             r"(?:re)?send(?!\s+(?:to\s+)?back)|(?:re)?submit|post|publish",
+             r"sending|submitting|publishing|will be (?:sent|submitted|posted|published)"),
+    "pay": (rf"{_NOT_YET}(?:(?:付款|支付)(?!方式|记录|设置)|付费|充值|续费|转账|购买|下单|订购|订阅(?!源)|扣款)|"
+            r"(?:支払う|支払い|購入|注文|決済|課金|購読|振込)(?!済|しない|履歴|方法)",
+            r"pay|buy|purchase|subscribe|donate|transfer|(?:place|complete|confirm) (?:an |your |the |my )?order|order now|"
+            r"^\W*order\W*$|"
+            r"(?:complete|confirm|make) (?:a |the |my |your )?payment",
+            r"paying|purchasing|will be charged|charge your"),
+    "delete": (rf"{_NOT_YET}(?:删除|删掉|清空|卸载|抹掉|抹除|销毁|格式化(?!单元格|文档|代码|文本|选)|恢复出厂|"
+               r"清除(?:所有|全部|浏览)?(?:数据|历史|记录)|放弃(?:更改|修改)|退订|取消(?:订单|预订|预约|会员|套餐|订阅))|不保存|"
+               r"移[到至入](?:废纸篓|回收站)|(?:削除|消去|空にする|アンインストール|初期化|破棄|解約)(?!済|しない)|保存しない|ゴミ箱に入れる|"
+               r"^\W*(?:移除|remove|覆盖|overwrite|empty)\W*$",
+               r"delete|erase|uninstall|wipe|destroy|purge|discard|don['’]?t save|factory reset|"
+               r"(?:empty|move to) (?:the )?(?:trash|bin|recycle bin)|clear (?:all |browsing |search )?(?:history|data)|"
+               rf"cancel (?:an? |the |my |your |this )?{_CANCELS}s?",
+               r"delet(?:es|ing|ion)|will be (?:\w+ )?(?:deleted|erased|removed|lost)|permanently|can(?:not|['’]?t) be undone|"
+               r"already exists|replace it"),
+    "allow": (rf"{_NOT_YET}(?:授权|允许|批准)|(?:許可|承認)(?!済|しない)", r"allow|approve|authori[sz]e|grant", r"allowing|authorizing"),
+}
+_FINAL_TEXT = r"无法撤销|不[可能](?:撤销|恢复)|无法恢复|永久|已(?:经)?存在|元に戻せません|完全に|すでに存在"
+KINDS = tuple(_WORDS)
 
 
-def cut(text):
-    """The helpers cut a label or description at 256 scalars and a value at 512, then escape line breaks."""
-    text = _STATE.sub("", text)
-    marks = list(_MARK.finditer(text))
-    starts = [(0, 256), *((m.end(), 256 if m[1] == "Description" else 512) for m in marks)]
-    ends = [*(m.start() for m in marks), len(text)]
-    # A span with n escapes came from its length less n up to its length in scalars.
-    return any(end - start - text.count("\\n", start, end) <= limit <= end - start for start, limit in starts for end in ends) \
-        or any(end - start >= limit for (start, limit), end in zip(starts, ends))
+def _pattern(cjk, latin):
+    # Letter boundaries rather than \b, so that an English word right after CJK text still matches.
+    return re.compile(rf"{cjk}|(?<![a-z])(?<!don't )(?<!don’t )(?<!not )(?:{latin})(?![a-z])", re.I)
 
 
-def button_like(tree, key):
-    return "AXPress" in tree.entries.get(key, {}).get("actions", []) or tree.roles[key] in _PRESSED | _ROWS
+_LABELS = {kind: _pattern(cjk, latin) for kind, (cjk, latin, _) in _WORDS.items()}
+_ACK = re.compile(r"^\W*(?:是|好|はい|确认|确定|继续|確認|続行|完成|完了|同意|接受|替换|実行|执行|了解|承諾|置き換え)|"
+                  r"(?<![a-z])(?:ok|okay|confirm|yes|continue|proceed|finish|done|accept|agree|replace)(?![a-z])", re.I)
+_LABELS["save"] = re.compile(r"(?<!不)(?<!已)(?<!自动)(?:保存|存储|存盘)(?!しない|しました|した|済|[为到])|(?<![a-z])(?<!don't )(?<!don’t )(?<!auto)(?<!auto-)save(?![a-z]|\s+as)", re.I)
+_TEXTS = {**_LABELS, **{kind: _pattern(cjk + ("|" + _FINAL_TEXT if kind == "delete" else ""), latin + "|" + more)
+                        for kind, (cjk, latin, more) in _WORDS.items()}}
+_ASKS = re.compile(r"[?？]\s*$|[吗か][。.]?\s*$|" + _FINAL_TEXT + r"|permanently|can(?:not|['’]?t) be undone", re.I)
+_SEARCH = re.compile(r"搜索|查找|検索|(?<![a-z])search|^\W*find\W*$", re.I)  # a browser's address bar says search too
+_COMPOSE = re.compile(r"消息|信息|讯息|私信|聊天|回复|评论|弹幕|メッセージ|返信|コメント|チャット|message|chat|reply|comment|compose", re.I)
+_BIN = re.compile(r"废纸篓|回收站|ゴミ箱|trash|recycle bin", re.I)
+_DIALOGS = {"AXSheet", "AXDialog", "AXSystemDialog"}
+_CAPTION_LENGTH = 60  # characters; a longer text in a row or a link is a title or a sentence, not a button's name
+_TEXT_LENGTH = 24  # the same for a text that is no part of a button
 
 
-def lineage(tree, key):
-    rows = [key]
-    while (up := tree.parent[rows[-1]]) is not None and tree.parent[up] is not None:
-        rows.append(up)
-    return rows
+def _said(table, texts):
+    return {kind for kind, pattern in table.items() if any(heavy(pattern, t) for t in texts if t)}
 
 
-def kin(tree, a, b):
-    return tree.start[a] <= tree.start[b] < tree.end[a] or tree.start[b] <= tree.start[a] < tree.end[b]
+def asked(names):
+    """The kinds the names of buttons the user told her to press carry themselves."""
+    return tuple(_said(_LABELS, names))
 
 
-def decides(tree, c, names=()):
-    rows = lineage(tree, c.id)
-    tops = [c.id, *(key for key in rows[1:] if button_like(tree, key))]
-    joined = []
-    for top in tops:
-        inside = [s for key in tree.order[tree.start[top]:tree.end[top]] for s in tree.says[key]]
-        joined += [" ".join(s for s in inside if s), "".join(inside)]
-    return [*inside, *joined, *(s for key in rows[1:] for s in tree.says[key]), *names]
+def _inside(rows, i):
+    end = next((j for j in range(i + 1, len(rows)) if rows[j].depth <= rows[i].depth), len(rows))
+    return rows[i + 1:end]
+
+
+def _above(rows, i):
+    depth = rows[i].depth
+    for j in range(i - 1, -1, -1):
+        if rows[j].depth < depth:
+            depth = rows[j].depth
+            yield j
+
+
+def _texts(rows):
+    return [t for r in rows for t in (r.label, r.description, r.value)]
+
+
+def _captions(role, texts):
+    return [t for t in texts if role == "AXButton" or len(t) <= _CAPTION_LENGTH]
+
+
+def _named(rows, i):
+    own = [t for t in (rows[i].label, rows[i].description) if t.strip()]
+    if rows[i].role == "AXStaticText" and len(rows[i].value) <= _TEXT_LENGTH:
+        own.append(rows[i].value)
+    if not any(re.search(r"\w", t) for t in own):
+        own += _captions(rows[i].role, _texts(_inside(rows, i)))
+    return own
+
+
+def _warned(rows, i):
+    """What the dialog around row i, or for None the one in the window, is about; without one, what the window asks or warns of."""
+    at = next((j for j in (range(len(rows)) if i is None else (i, *_above(rows, i))) if rows[j].role in _DIALOGS), None)
+    if at is not None:
+        said = [t for r in (rows[at], *_inside(rows, at)) if r.role not in _PRESS for t in (r.label, r.description, r.value)]
+        return at, _said(_TEXTS, said)
+    return None, _said(_TEXTS, [t for t in _texts(r for r in rows if r.role not in _FIELDS) if _ASKS.search(t)])
+
+
+def _pressed(c):
+    """Return and Space press control c when it has the focus."""
+    return c.role in _PRESS or c.pressable and c.role not in _FIELDS
+
+
+def weighs(view, key, *names):
+    """The kinds of what cannot be taken back that a press on control key does, and "save"."""
+    rows = view.rows
+    i = next((n for n, r in enumerate(rows) if r.id == key), None)
+    own = [n for n in names if n]
+    if i is not None and rows[i].role not in _FIELDS:
+        pressable = {c.id for c in view.controls if c.pressable or c.role in _PRESS}
+        around = next((j for j in _above(rows, i) if rows[j].id in pressable), None) if key not in pressable else None
+        own += _named(rows, i) + (_named(rows, around) if around is not None else [])
+    found = _said(_LABELS, own)
+    if any(heavy(_ACK, t) for t in own):
+        found |= _warned(rows, i)[1]
+    return frozenset(found)
+
+
+def _return_weighs(view, field=None):
+    """What Return does: a dialog's default button, a focused button, or a form or message sent from the field in focus."""
+    rows, focus = view.rows, field or next((c for c in view.controls if c.id == view.get("focused")), None)
+    i = next((n for n, r in enumerate(rows) if focus and r.id == focus.id), None)
+    at, said = _warned(rows, i if focus and (focus.role in _FIELDS or _pressed(focus)) else None)
+    if at is not None:
+        buttons = [t for n, r in enumerate(_inside(rows, at), at + 1) if r.role in _PRESS for t in _named(rows, n)]
+        return frozenset(said | _said(_LABELS, [t for t in buttons if not heavy(re.compile("不保存|保存しない|don['’]?t save", re.I), t)]))
+    if focus is None or _pressed(focus):
+        return frozenset(said) if focus is None else weighs(view, focus.id)
+    if focus.role == "AXSearchField" or any(_SEARCH.search(t) for t in (focus.label, focus.description)):
+        return frozenset()
+    enabled = {c.id for c in view.controls if c.role in _PRESS and c.enabled}
+    found = _said(_LABELS, [t for n, r in enumerate(rows) if r.id in enabled for t in _captions(r.role, _named(rows, n))]) & \
+        {"send", "pay"}
+    # In a multi-line text Return is a line break, unless it sends.
+    return frozenset(found | (said if focus.role != "AXTextArea" else set()) |
+                     ({"send"} if any(_COMPOSE.search(t) for t in (focus.label, focus.description)) else set()))
 
 
 def named(view, title):
     name = canonical(title)
-    return [c for c in controls(view) if name and (c.role in _PRESS or c.pressable) and canonical(c.label) == name]
-
-
-_CLICK_NAME = r"(?:(?<![a-z])(?:click|press|tap)\s+(?:on\s+)?(?:the\s+)?|点(?:击)?|按(?:下)?)(?:一下)?\s*[「『“‘\"'\x60]?"
-_HALT = re.compile(_CLICK_NAME + r"(?:cancel|stop|取消|停止|キャンセル|ストップ)(?![a-z])|"
-                   r"(?:キャンセル|ストップ)[」』”’\"'\x60]?\s*を\s*(?:クリック|押)", re.I)
-_SAME_NAME = (("cancel", "取消", "キャンセル"), ("stop", "停止", "ストップ"))
-_WHOLE_NAME = r"[」』”’\"'\x60]?(?=\s*(?:$|[^\w\s]|(?:button|and|then|for|please|now)\b|按钮|键|ボタン|を))"
-
-
-def clicks_other(label, request):
-    label = re.sub(r"[\W_]+$", "", _ACCESS_KEY.sub(lambda m: " " if m[0] == "&&" else "", label)).strip()
-
-    def clicked(name, end=None):
-        part = r"\s*".join(map(re.escape, name.split()))
-        end = end or (r"(?![A-Za-z0-9_])" if name[-1:].isascii() else "")
-        return bool(name) and bool(re.search(_CLICK_NAME + part + end + "|" + part + r"[」』”’\"'\x60]?\s*を\s*(?:クリック|押)",
-                                             request, re.I))
-    if _HALT.search(request):
-        same = next((g for g in _SAME_NAME if label.casefold() in g), ())
-        return not clicked(label) and not any(clicked(name, _WHOLE_NAME) for name in same if name != label.casefold())
-    if canonical(label) in canonical(request):
-        return False
-    return any(clicked(label[:cut.start()]) for cut in re.finditer(
-        r"(?<=[^\W_])(?=[\W_])|(?<=[\u3040-\u9fff]{2})(?=[\u3040-\u9fff])", label)
-        if not re.fullmatch(r"(?:する|します)", label[cut.start():]))
-
-
-def peak_target(view, frame, goal, bars):
-    if not bars or view.get("truncated"):
-        raise Refused("chart_uncertain")
-    chart, peak = bars
-    if not contains(dict(x=0, y=0, width=frame["width"], height=frame["height"]), **chart) or \
-            not contains(chart, **peak) or peak["width"] > chart["width"] / 3 or peak["height"] < chart["height"] * .85:
-        raise Refused("chart_uncertain")
-    x, y = _local(frame, chart["x"], chart["y"])
-    right, bottom = _local(frame, chart["x"] + chart["width"] - .25, chart["y"] + chart["height"] - .25)
-    captions = []
-    for item in controls(view):
-        if item.role not in ("AXStaticText", "AXHeading") or not item.rect:
-            continue
-        title = re.split(r"\s*[/／|:：]\s*", item.value or item.label, maxsplit=1)[0].strip()
-        header = item.rect
-        if len(title) >= 2 and not title.isdecimal() and canonical(title) in canonical(goal) and \
-                header["x"] <= right and x < header["x"] + header["width"] and \
-                0 <= y - header["y"] <= 6 * header["height"]:
-            captions.append(header)
-    if len(captions) != 1:
-        raise Refused("chart_uncertain")
-    header = captions[0]
-    guard = dict(x=min(header["x"], x), y=header["y"], to_x=right, to_y=bottom)
-    return (peak["x"] + peak["width"] / 2, peak["y"] + peak["height"] / 2), guard
-
-
-def mentioned(view, goal, lines=False):
-    query = canonical(goal or "")
-    return [c for c in controls(view) if c.role in _PRESSED | _ROWS and
-            any(name and name in query for name in map(canonical, [c.label, c.label.replace("\\n", " "), *(
-                re.split(r"\\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]", c.label) if lines else ())]))]
+    return [c for c in view.controls if name and (c.role in _PRESS or c.pressable) and canonical(c.label) == name]
 
 
 def visible(view, expected):
     """Do not match a substring, a button title, the input itself or a change to an unrelated node."""
     return any(c.role == "AXStaticText" and (c.value.strip() == expected or
-               not c.value and c.label.strip() == expected) for c in controls(view))
-
-
-def shows(view, text):
-    words = r"\s+".join(map(re.escape, text.split()))
-    found = re.compile(words if re.search(r"[\u3040-\u9fff]", text) else r"(?<!\w)" + words + r"(?!\w)", re.I)
-    negated = re.compile(r"(?:(?<!\w)(?:not|no|never)|n['’]t)(?:\W+\w+){0,2}\W*$|[未不没].{0,3}$", re.I)
-    negated_after = re.compile(r"[\u3041-\u309f]{0,4}?(?:ない|ません|なかった|ず(?!み))|不了|失败")
-    clause = r"[.,;:!?。，、；：！？—]|\s[–-]\s"
-    return any(c.role in ("AXStaticText", "AXHeading") and
-               any(not negated.search(re.split(clause, line[:m.start()])[-1]) and
-                   not negated_after.match(re.split(clause, line[m.end():])[0])
-                   for m in found.finditer(line))
-               for c in controls(view) for line in (c.value or c.label,))
+               not c.value and c.label.strip() == expected) for c in view.controls)
 
 
 @dataclass(frozen=True)
@@ -413,6 +289,7 @@ class Action:
     title: str = ""
     already: bool = False
     review: bool = False
+    kinds: frozenset = frozenset()  # of KINDS and "save"
     toggle: tuple | None = None
     switch: bool | None = None
 
@@ -431,20 +308,6 @@ def formatting(label):
     return next((kind for kind, names in FORMATS.items() if label.casefold() in names), None)
 
 
-def format_at(name, text):
-    """Characters of canonical(text) before the FORMATS name, None without it. An ASCII name is whole words."""
-    if name.isascii():
-        at = re.search(r"\b" + re.escape(name) + r"\b", text, re.I)
-        return len(canonical(text[:at.start()])) if at else None
-    at = canonical(text).find(canonical(name))
-    return at if at >= 0 else None
-
-
-def format_requested(kind, goal):
-    words = outside(goal)
-    return any(format_at(name, words) is not None for name in FORMATS[kind])
-
-
 def toggled(c):
     if c.value.casefold() in ("true", "1", "on", "yes"):
         return True
@@ -458,183 +321,8 @@ def switch_verified(action, after):
     return len(matches) == 1 and matches[0].rect == action.rect and toggled(matches[0]) == action.switch
 
 
-_OFF = re.compile(r"取消|关闭|关掉|去掉|停用|禁用|解除|移除|去除|[设调切改](?:成|为|到)关|オフ|"
-                  r"\b(?:remove|unbold|turn off|uncheck|disabled?|switch off)\b", re.I)
-
-
-def desired_state(kind, goal):
-    clauses = re.split(r",|，|;|；|、|\band\b|并|然后", _CONDITION.sub(" ", outside(goal)), flags=re.I)
-    named = [s for s in clauses if any(format_at(name, s) is not None for name in FORMATS.get(kind, ()))]
-    return not any(_OFF.search(s) for s in named or clauses)
-
-
-_ON = re.compile(r"打开|开启|启用|勾选|オン|\b(?:turn on|switch on|enabled?|check|on)\b", re.I)
-_CLICK_WORDS = re.compile(r"点|按|クリック|押|\b(?:click|press|tap)\b", re.I)
-_CONDITION = re.compile(
-    r"\b(?:if|when|whenever)\b(?P<who>[^,，;；.。]{0,40}?)(?:\s+(?:is|are|was)(?P<neg>\s+not|n['’]t)?|['’]s)\s+"
-    r"(?P<adv>(?:(?:not|already|currently|still|now)\s+)*)(?P<en>off|on|disabled|enabled)\b|"
-    r"(?:如果|要是|假如|若是?)(?P<zh>[^，,；;。]{0,20}?)(?:是|处于|已经|已|还|现在)*(?P<zneg>没有?|未)?"
-    r"(?P<zs>关闭|关着|关掉|关上|禁用|开着|打开|开启|启用)(?:(?:的|着|状态)+(?:的话)?|的话|(?=\s*[就，,]))|"
-    r"(?P<zneg2>没有?|未)?(?P<zs2>关闭|关着|关掉|关上|禁用|开着|打开|开启|启用)(?:的|着|状态)*的话|"
-    r"(?P<ja>[^、。，,]{0,20}?)(?:が|は)\s*(?P<js>オフ|オン|無効|有効)\s*(?:の場合|なら|だったら|になっていたら)", re.I)
-_IF_STATE = re.compile(r"\b(?:if|when|whenever)\s+(?:(?:not|already|currently|still|now)\s+)*(?:off|on|disabled|enabled)\b",
-                       re.I)
-_PRONOUN = re.compile(r"\b(?:it|them|this|that)\b|它|それ|これ", re.I)
-_IF = re.compile(r"\b(?:if|when|whenever|unless|otherwise)\b|如果|要是|假如|若|否则|的时候|[开关]着\s*就|なら|たら|場合|なければ",
-                 re.I)
-
-
-def _tested(m):
-    if m["en"]:
-        return (m["en"].casefold() in ("on", "enabled")) != bool(m["neg"] or "not" in m["adv"].casefold())
-    if m["js"]:
-        return m["js"] in ("オン", "有効")
-    return ((m["zs"] or m["zs2"]) in ("开着", "打开", "开启", "启用")) != bool(m["zneg"] or m["zneg2"])
-
-
-def _subjects(words):
-    found, last = [], 0
-    for m in _CONDITION.finditer(words):
-        start = m.start()
-        if m["zs2"]:
-            seps = [s.end() for s in re.finditer(r"[,，;；。、]", words[last:start])]
-            start = last + seps[-1] if seps else last
-        found.append((m, start))
-        last = m.start()
-    return found
-
-
-def switch_wanted(label, state, goal, role=None, others=()):
-    words = _LITERAL.sub(lambda m: " \x00 " if canonical(m[0][1:-1]) == canonical(label) else " … ", goal or "")
-    # Longest name first, so this switch's name inside another's (Wi-Fi in Wi-Fi Calling) is that other switch.
-    names = [(label, " \x00 ")] + [(o, " … ") for o in others if canonical(o) != canonical(label)]
-    for other, mark in sorted(names, key=lambda n: len(n[0].strip()), reverse=True):
-        o = re.escape(other.strip())
-        if o:
-            words = re.sub(r"(?<![A-Za-z0-9_])" + o + r"(?![A-Za-z0-9_])" if other.isascii() else o, mark, words,
-                           flags=re.I)
-    matched = _subjects(words)
-    bare, end = [], 0
-    for m, start in matched:
-        bare += [words[end:max(start, end)], " "]
-        end = max(end, m.end())
-    bare = "".join(bare) + words[end:]
-    if "\x00" not in bare and "…" in bare and not _PRONOUN.search(bare):
-        return state
-    conditions, subjects, parts, end = [], [], [], 0
-    for i, (m, start) in enumerate(matched):
-        who = m["who"] or m["zh"] or m["ja"] or ""
-        conditions.append((who, _tested(m)))
-        subjects.append(words[start:m.start()] if m["zs2"] else who)
-        parts += [words[end:m.start()], f" {who} \x01{i}\x01 "]
-        end = m.end()
-    words = "".join(parts) + words[end:]
-    left = re.sub(r"\x01\d+\x01", " ", words)
-    if "…" in words and _IF.search(left) or _IF_STATE.search(left):
-        raise Refused("read_only")
-    clauses = re.split(r",|，|;|；|、|\band\b|并|然后", words, flags=re.I)
-    own, at_of, marks = [], {}, []
-    for i, s in enumerate(clauses):
-        if "\x00" in s or own and own[-1] == i - 1 and _PRONOUN.search(s) and "…" not in s:
-            own.append(i)
-        marks.append(re.findall(r"\x01(\d+)\x01", s))
-        at_of.update((int(k), i) for k in marks[-1])
-    if not own and ("…" in words or any(format_at(n, words) is not None for names in FORMATS.values() for n in names)):
-        raise Refused("read_only")
-    for i, (who, wanted) in enumerate(conditions):
-        at = at_of[i]
-        alone = len(marks[at]) == 1 and not clauses[at].replace(f"\x01{i}\x01", "").replace(who, "").strip()
-        subject = subjects[i].strip()
-        before, _, after = clauses[at].partition(f"\x01{i}\x01")
-        lone = len(marks[at]) == 1 and not after.strip() and "\x00" not in before and "…" not in before.replace(who, "")
-        if subject and "\x00" not in subject and not _PRONOUN.fullmatch(subject) and \
-                (at in own or (alone or lone) and at + 1 in own or at == len(clauses) - 1 and at - 1 in own):
-            raise Refused("read_only")
-        if wanted != state and ("\x00" in who or (not who.strip() or _PRONOUN.fullmatch(who.strip())) and
-                                (at in own or alone and at + 1 in own)):
-            return state
-
-    def asked(s):
-        s = re.sub(r"\b(?:click|press|tap) on\b", "click", s, flags=re.I)
-        keep = re.fullmatch(r"\s*(?:请|帮我)?\s*(?:让|保持|把)\s*\x00\s*(?:一直|继续)?\s*([开关])着\s*(?:吧|就好|就行)?[。！!]?\s*", s)
-        if keep:
-            return keep[1] == "开"
-        if re.search(r"無効", s) and not re.search(r"(?:没有?|未)\s*(?:打开|开启|启用|开|关闭|关掉|关上|关|禁用)|[开关]着", s) and \
-                re.fullmatch(r"(?:\s*(?:と|、|,)\s*…)*\s*(?:を|は)?\s*無効\s*(?:化|に)\s*(?:して(?:ください|下さい|ね|よ)?|する|しろ)?[。！!]?\s*",
-                             s.partition("\x00")[2]) and "\x00" in s and not re.search(r"有効|オン|[?？]", s) and \
-                not s.partition("\x00")[0].strip():
-            return False
-        if re.search(r"(?:没有?|未)\s*(?:打开|开启|启用|开|关闭|关掉|关上|关|禁用)|[开关]着|無効", s):
-            raise Refused("read_only")
-        if _OFF.search(s) or re.search(r"\boff\b", s, re.I):
-            return False
-        if re.search(r"切换|\btoggle\b", s, re.I):
-            return "toggle"
-        if _ON.search(s) or "有効" in s:
-            return True
-        return "click" if _CLICK_WORDS.search(s) else None
-    if any(re.search(r"\b(?:leave|keep)\b", s.partition("\x00")[0], re.I) and
-           re.search(r"\b(?:alone|as it is|as is)\b", s.partition("\x00")[2], re.I) or
-           re.search(r"\b(?:don['’]?t|do not|never)\s+(?:touch|change)\s+(?:the\s+)?\x00|(?:不要|别)(?:动|碰)\s*\x00|"
-                     r"\x00\s*(?:(?:不要|别)(?:动|碰)|(?:保持|维持)?\s*(?:不变|原样|原状))|"
-                     r"\x00\s*(?:には|に|は|を)?\s*(?:そのまま|触らないで|触れないで|いじらないで)", s)
-           for s in (clauses[i] for i in own)):
-        return state
-    listed = re.search(r"\b(?:leave|keep)\s+(?:the\s+)?(?:(?:…|\x00)\s*(?:,|，|、|&|\band\b|\bor\b)\s*(?:the\s+)?)+(?:…|\x00)\s+"
-                       r"(?:alone|as it is|as is|as they are)\b", words, re.I)
-    if listed and "\x00" in listed[0]:
-        return state
-    if any(re.search(r"(?:\b(?:except|not)\s+(?:for\s+)?(?:the\s+)?|除了\s*)$", s.partition("\x00")[0], re.I) or
-           re.match(r"\s*(?:以外|之外|除外|(?:は|を)?触らず)", s.partition("\x00")[2])
-           for s in (clauses[i] for i in own) if "\x00" in s):
-        raise Refused("read_only")
-    found = [w for w in map(asked, (clauses[i] for i in own) if own else clauses) if w is not None]
-    if own and False in found and True in found and any(re.search(r"\b(?:if|when|whenever)\b|如果|要是|假如|若|なら|たら|場合",
-                                                                   re.sub(r"\x01\d+\x01", " ", clauses[i]), re.I) for i in own):
-        raise Refused("read_only")
-    if own and not found:
-        nearest = [k for k in range(own[0] - 1, -1, -1)] + [k for k in range(own[-1] + 1, len(clauses))]
-        found = next(([w] for k in nearest if (w := asked(clauses[k])) is not None), [])
-    for w in (False, "toggle", True):
-        if w in found:
-            return not state if w == "toggle" else w
-    if own and not _IF.search(words) and (role == "AXRadioButton" or "click" in found):
-        return True if role == "AXRadioButton" else not state
-    raise Refused("read_only")
-
-
 def format_controls(view, kind):
-    return [c for c in controls(view) if c.role in _TOGGLES and formatting(c.label) == kind]
-
-
-def format_action(view, kind, desired, goal):
-    if not format_requested(kind, goal):
-        raise Refused("read_only")
-    if not view.get("selected_text"):
-        raise Refused("focus")
-    remove = not desired_state(kind, goal)
-    if desired == remove or not desired and kind in ("left", "right", "center") or not remove and "無効" in outside(goal):
-        raise Refused("read_only")
-    matches = format_controls(view, kind)
-    if not matches:
-        raise Refused("not_found")
-    if len(matches) != 1 or view.get("truncated"):
-        raise Refused("ambiguous")
-    target = matches[0]
-    if not target.enabled or not target.rect or not target.pressable or toggled(target) is None:
-        raise Refused("disabled")
-    words, held = outside(goal), True
-    matched = _subjects(words)
-    if matched and not format_requested(kind, _CONDITION.sub(" ", words)):
-        raise Refused("read_only")
-    for m, start in matched:
-        who = words[start:m.start()] if m["zs2"] else m["who"] or m["zh"] or m["ja"] or ""
-        if who.strip() and not _PRONOUN.fullmatch(who.strip()) and \
-                not any(format_at(name, who) is not None for name in FORMATS[kind]):
-            raise Refused("read_only")
-        held = held and _tested(m) == toggled(target)
-    return Action({"action": "press", "element_id": target.id}, target.rect, target.label,
-                  already=not held or toggled(target) == desired, toggle=(kind, desired))
+    return [c for c in view.controls if c.role in _TOGGLES and formatting(c.label) == kind]
 
 
 def toggle_verified(action, before, after):
@@ -657,52 +345,13 @@ def _button(view, label, point):
     if point is None:
         raise Refused("not_found")
     # Never substitute a different labelled control under an inaccurate pixel estimate.
-    if any(contains(c.rect, *point) and c.role in _PRESS for c in controls(view)):
+    if any(contains(c.rect, *point) and c.role in _PRESS for c in view.controls):
         raise Refused("not_found")
     return None
 
 
-def key_review(mods, key):
-    return not (mods == [SHORTCUT_MODIFIER] and key in ("a", "s"))
-
-
-def area(c):
-    return c.rect["width"] * c.rect["height"]
-
-
-def complete(view, tree):
-    return not view.get("truncated") and not re.search(r"^\t*… ", view["tree"], re.M) and \
-        not _REDACTED.search(view["tree"]) and not tree.cut and \
-        not any(int(last) - int(first) + 1 < int(total) for first, last, total in _SHOWING.findall(view["tree"]))
-
-
-def light(view, tree, c, goal, names=(), press=False):
-    """The only way a click, right click, double click or drag runs without a card: positively an ordinary control."""
-    texts = decides(tree, c, names)
-    return complete(view, tree) and c.role in (_PRESSED if press else _CLICKED) and any(s.strip() for s in says(c)) and \
-        (press or area(c) <= 48_000) and not any(heavy(_HEAVY_LABEL, s) for s in texts) and \
-        not (any(heavy(_ACK, s) for s in texts) and (heavy(_HEAVY_TEXT, goal) or any(heavy(_HEAVY_TEXT, s) for s in tree.said)))
-
-
-def sends(tree, texts):
-    return any(heavy(_HEAVY_LABEL, s) for s in texts) or \
-        any(heavy(_ACK, s) for s in texts) and any(heavy(_HEAVY_TEXT, s) for s in tree.said)
-
-
-def lands(tree, c, hits):
-    return all(kin(tree, c.id, d.id) for d in hits)
-
-
-def under(view, tree, point, goal, names=()):
-    hits = [c for c in controls(view) if c.rect and contains(c.rect, *point)]
-    least = min(map(area, hits), default=None)
-    smallest = [c for c in hits if area(c) == least]
-    return hits, smallest, len(smallest) == 1 and light(view, tree, smallest[0], goal, names) and \
-        lands(tree, smallest[0], hits)
-
-
 def window_title(view):
-    names = [c.label for c in controls(view) if c.role == "AXWindow" and c.label]
+    names = [c.label for c in view.controls if c.role == "AXWindow" and c.label]
     return names[0] if len(names) == 1 else ""
 
 
@@ -734,8 +383,8 @@ def same_review(before, after, action):
 def _same_controls(before, after, action):
     if before.get("truncated") or after.get("truncated"):
         return False
-    old = {c.id: c for c in controls(before)}
-    new = {c.id: c for c in controls(after)}
+    old = {c.id: c for c in before.controls}
+    new = {c.id: c for c in after.controls}
     if old.keys() != new.keys() or any(old[k] != new[k] for k in old
                                         if old[k].pressable or new[k].pressable or
                                         old[k].role in _FIELDS or new[k].role in _FIELDS):
@@ -760,41 +409,6 @@ def _same_controls(before, after, action):
     return True
 
 
-def same_page_after_press(before, after, now, pressed, action):
-    # Never accept a new editor, selection, user input or a change to the field's value.
-    if after.get("focused") == pressed.params["element_id"]:
-        if edit_changes(after, now) != ["focus"]:
-            return False
-    elif not edit_anchor(after)[3] or not same_edit(before, after) or now.get("selection_start") not in (None, 0):
-        return False
-    inputs = before.get("user_inputs")
-    title = window_title(before)
-    if inputs is None or not title or title != window_title(after):
-        return False
-    context = None
-    for view, initial in ((before, True), (after, False), (now, False)):
-        if view.get("truncated") or view.get("selected_text") or view.get("selection_length") or \
-                view.get("user_inputs") != inputs or view["target"] != before["target"]:
-            return False
-        items = list(controls(view))
-        pages = [c for c in items if c.role == "AXWebArea"]
-        if len(pages) != 1 or pages[0].pressable or pages[0].id != now.get("focused"):
-            return False
-        current = pages[0], [c for c in items if c.role in _FIELDS]
-        if context and current != context:
-            return False
-        context = current
-        for step, enabled in ((pressed, initial), (action, not initial)):
-            candidates = named(view, step.title)
-            if len(candidates) != 1:
-                return False
-            button = candidates[0]
-            if button.role != "AXButton" or button.id != step.params["element_id"] or \
-                    button.rect != step.rect or button.enabled != enabled:
-                return False
-    return _same_controls(after, now, action)
-
-
 def same_document_after_edit(before, now):
     """Element numbers are snapshot-local: rebind only a verified edit's Save, by an exact, unique editor."""
     if not window_title(before) or any(v.get("truncated") or v.get("user_inputs") is None for v in (before, now)):
@@ -806,7 +420,7 @@ def same_document_after_edit(before, now):
         field = edit_anchor(v)[3]
         if not field or not field.rect or field.role != "AXTextArea" or not field.enabled:
             return False
-        peers = [c for c in controls(v) if (c.role, c.label, c.rect) == (field.role, field.label, field.rect)]
+        peers = [c for c in v.controls if (c.role, c.label, c.rect) == (field.role, field.label, field.rect)]
         if len(peers) != 1:
             return False
         fields.append((field.role, field.label, field.rect, field.value, field.pressable))
@@ -824,150 +438,127 @@ def projected_editor(view, text):
         any(c in text for c in "\n\r\t{}[]()\"'" + chr(96))
 
 
-_QUOTED = re.compile(r"「([^」]*)」|“([^”]*)”|\"([^\"]*)\"")
-_GENERIC_FIELDS = {"field", "box", "it", "this", "that", "thisfield", "thefield", "该", "这个", "这里", "ここ"}
-
-
-def named_field(goal, labels=()):
-    """Never from replacement text. labels: canonical labels in view, which keep "PO Box" whole."""
-    quoted = []
-
-    def unquote(m):
-        if re.match(r"\s*(?:field|box|栏|输入框|欄)", goal[m.end():], re.I) or \
-                re.search(r"\bfill\s+(?:in\s+)?(?:the\s+)?$", goal[:m.start()], re.I):
-            quoted.append("".join(part or "" for part in m.groups()))
-            return f"\x00{len(quoted) - 1}\x00"
-        return m[0]
-    goal = goal or ""
-    matches = re.findall(
-        r"(?:在|向|往)\s*([^，。；,;\n…]{1,80}?)\s*(?:输入框中?|栏中?|字段中?)?\s*(?:输入|填入|填写|写入)|"
-        r"\bfill\s+(?:in\s+)?(?:the\s+)?([^,.;\n…]{1,80}?)\s+(?:(?:field|(box))\s+)?with\b|"
-        r"\b(?:type|enter|write)\b.*?\b(?:in|into)\s+(?:the\s+)?(.{1,80}?)\s+(?:field|box)\b|"
-        r"(?:^|[、。])\s*([^、。\n…]{1,80}?)\s*(?:欄)?に(?:入力|記入)", outside(_QUOTED.sub(unquote, goal)), re.I)
-    names = []
-    for zh, fill, box, typed, ja in matches:
-        if box and canonical(re.sub(r"\x00(\d+)\x00", lambda p: quoted[int(p[1])], fill) + box) in labels:
-            if "\x00" in fill:
-                raise Refused("ambiguous")
-            fill += box
-        for value in (zh, fill, typed, ja):
-            name = canonical(re.sub(r"\x00(\d+)\x00", lambda p: quoted[int(p[1])], value))
-            if value.strip() and name not in _GENERIC_FIELDS:
-                names.append(name)
-    if len(names) > 1:
+def format_action(view, kind, desired):
+    if not view.get("selected_text"):
+        raise Refused("focus")
+    matches = format_controls(view, kind)
+    if not matches:
+        raise Refused("not_found")
+    if len(matches) != 1 or view.get("truncated"):
         raise Refused("ambiguous")
-    return names[0] if names else None
+    target = matches[0]
+    if not target.enabled or not target.rect or not target.pressable or toggled(target) is None:
+        raise Refused("disabled")
+    return Action({"action": "press", "element_id": target.id}, target.rect, target.label,
+                  already=toggled(target) == desired, toggle=(kind, desired))
 
 
-def resolve(command, frame, view, goal):
+def _hits(view, point):
+    return [c for c in view.controls if c.rect and contains(c.rect, *point)]
+
+
+def _smallest(view, point):
+    def area(c):
+        return c.rect["width"] * c.rect["height"]
+    hits = _hits(view, point)
+    least = min(map(area, hits), default=0)
+    return [c for c in hits if area(c) == least]
+
+
+def under(view, point):
+    """The one smallest control at point, None without it."""
+    smallest = _smallest(view, point)
+    return smallest[0] if len(smallest) == 1 else None
+
+
+def resolve(command, frame, view):
     op, args = command.op, command.args
-    text = args[-1]
     if op == "format":
-        return format_action(view, *args, goal)
-    if op == "click" and (kind := formatting(text)) and format_requested(kind, goal) and format_controls(view, kind):
-        return format_action(view, kind, desired_state(kind, goal), goal)
+        return format_action(view, *args)
     if op == "key":
         *mods, key = args[0].split("+")
         if mods in (["cmd"], ["ctrl"]) and key in ("a", "s", "b", "i", "u") and mods[0] != SHORTCUT_MODIFIER:
             raise Refused("unsupported")
-        if mods == [SHORTCUT_MODIFIER] and key in ("b", "i", "u"):
-            kind = {"b": "bold", "i": "italic", "u": "underline"}[key]
-            return format_action(view, kind, desired_state(kind, goal), goal)
-        return Action({"action": "key", "key": key, "modifiers": mods}, None, args[0], review=key_review(mods, key))
+        focus = next((c for c in view.controls if c.id == view.get("focused")), None)
+        kinds = _return_weighs(view) if key == "return" else \
+            weighs(view, focus.id) if key == "space" and focus and _pressed(focus) else \
+            frozenset(("delete",)) if key in ("delete", "backspace") and not (focus and focus.role in _FIELDS) else \
+            frozenset(("save",)) if mods == [SHORTCUT_MODIFIER] and key == "s" else frozenset()
+        return Action({"action": "key", "key": key, "modifiers": mods}, None, args[0], kinds=kinds)
     if op == "insert":
         focus = focused_field(view)
         if not focus or not focus.enabled:
             raise Refused("focus")
-        if not view.get("selected_text") and re.search(r"选区|选中|选段|替换|选择的|selection|selected|replace|選択|置換",
-                                                       outside(goal), re.I):
-            raise Refused("focus")
-        labels = {canonical(c.label) for c in controls(view) if c.role in _FIELDS}
-        if (name := named_field(goal, labels)) and canonical(focus.label) != name:
-            raise Refused("focus")
-        if projected_editor(view, text):
+        if projected_editor(view, args[0]):
             raise Refused("manual")
-        return Action({"action": "insert_text", "text": text}, focus.rect,
-                      review=bool(re.search(r"[\r\n\x03\x0b\x0c\x85\u2028\u2029]", text)) and key_review([], "return"))
+        return Action({"action": "insert_text", "text": args[0]}, focus.rect)
+    wanted, args = (args[1], args[:1]) if op == "click" and len(args) == 2 else (None, args)
+    text = args[-1]
     point = _local(frame, *args[:2]) if len(args) > 1 else None
     if op == "fill":
-        fields = [c for c in controls(view) if c.role in _FIELDS and c.rect]
-        name = named_field(goal, {canonical(c.label) for c in fields})
-        if name:
-            fields = [field for field in fields if canonical(field.label) == name]
-            if len(fields) == 1 and point and not contains(fields[0].rect, *point):
-                raise Refused("target_changed")
-        elif point:
-            fields = [c for c in fields if contains(c.rect, *point)]
+        fields = [c for c in view.controls if c.role in _FIELDS and c.rect and (not point or contains(c.rect, *point))]
         if len(fields) != 1 or view.get("truncated"):
             raise Refused("ambiguous" if fields else "not_found")
-        field = fields[0]
-        # The helper confirms a combo box once it is set, which may submit it.
-        if field.role == "AXComboBox" and forbids_send(goal):
-            raise Refused("read_only")
-        if field.role == "AXTextArea" and projected_editor(view, text):
-            raise Refused("manual")
-        if field.role == "AXTextArea" and (view.get("selected_text") or field.value):
-            raise Refused("focus")
-        if not field.enabled:
-            raise Refused("disabled")
-        return Action({"action": "set_value", "element_id": field.id, "text": text}, field.rect,
-                      already=field.value == text)
+        return fill_action(view, fields[0], text)
     if op in ("click", "right", "double"):
-        tree = family(view)
         button = _button(view, text, point)
+        # A right click only opens a menu.
+        kinds = frozenset() if op == "right" else \
+            weighs(view, button.id) if button else \
+            frozenset().union(*(weighs(view, key, text) for key in [c.id for c in _smallest(view, point)] or [None]))
+        desired = None
+        if op == "click" and button and button.role in _TOGGLES and (state := toggled(button)) is not None:
+            desired = wanted if wanted is not None else button.role == "AXRadioButton" or not state
+        satisfied = desired is not None and toggled(button) == desired
+        if op == "click" and button and button.pressable:
+            return Action({"action": "press", "element_id": button.id}, button.rect, text, satisfied, kinds=kinds, switch=desired)
         if button:
-            if forbids_send(goal) and sends(tree, decides(tree, button)):
-                raise Refused("read_only")
-            direct = mentioned(view, goal)
-            if direct and button not in direct:
-                raise Refused("read_only")
-            if clicks_other(button.label, click_words(goal)):
-                raise Refused("not_found")
-            loose = mentioned(view, goal, lines=True)
-            desired = None
-            if button.role in _TOGGLES and op == "click":
-                state = toggled(button)
-                if state is None:
-                    raise Refused("ambiguous")
-                desired = switch_wanted(button.label, state, goal, button.role,
-                                        {c.label for c in controls(view) if c.role in _TOGGLES})
-            satisfied = desired is not None and toggled(button) == desired
-            review = not light(view, tree, button, goal, (text,), press=op == "click" and button.pressable) or \
-                bool(loose) and button not in loose
-            if op == "click" and button.pressable:
-                return Action({"action": "press", "element_id": button.id}, button.rect, text, satisfied, review,
-                              switch=desired)
             box = button.rect
             point = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-            target, review = button, review or not lands(tree, button, under(view, tree, point, goal)[0])
-        else:
-            hits, smallest, ok = under(view, tree, point, goal, (text,))
-            target = smallest[0] if len(smallest) == 1 else None
-            if forbids_send(goal) and sends(tree, [s for c in hits for s in (decides(tree, c) if c is target else says(c))]):
-                raise Refused("read_only")
-            direct = {c.id for c in mentioned(view, goal)}
-            if direct and not any(c.id in direct for c in hits):
-                raise Refused("read_only")
-            if _HALT.search(click_words(goal)) and all(clicks_other(s, click_words(goal)) for c in hits for s in says(c)):
-                raise Refused("not_found")
-            loose = {c.id for c in mentioned(view, goal, lines=True)}
-            box, review = None, not ok or bool(loose) and not any(c.id in loose for c in hits)
-        # Both helpers send a double click as two clicks without a look between them.
-        review = review or op == "double" and any(button_like(tree, key) for key in lineage(tree, target.id))
         action = {"click": "click", "double": "double_click", "right": "right_click"}[op]
         x, y = point
-        return Action({"action": action, "x": x, "y": y}, box or spot(x, y), text,
-                      already=bool(button and satisfied), review=review, switch=desired if button else None)
+        return Action({"action": action, "x": x, "y": y}, button.rect if button else spot(x, y), text, satisfied,
+                      kinds=kinds, switch=desired)
     x, y = point
     if op == "scroll":
         return Action({"action": "scroll", "x": x, "y": y, "delta_y": args[2]}, spot(x, y))
     if op == "drag":
         to_x, to_y = _local(frame, *args[2:])
-        tree = family(view)
+        ends = [t for c in _hits(view, (to_x, to_y)) for t in (c.label, c.description, c.value if c.role == "AXStaticText" else "")]
         return Action({"action": "drag", "x": x, "y": y, "to_x": to_x, "to_y": to_y}, spot(to_x, to_y),
-                      review=not (under(view, tree, (x, y), goal)[2] and under(view, tree, (to_x, to_y), goal)[2]) or
-                      heavy(_HEAVY_TEXT, goal))
+                      kinds=frozenset(("delete",)) if any(map(_BIN.search, ends)) else frozenset())
     raise Refused("unsupported")
+
+
+def fill_action(view, field, text):
+    if field.role == "AXTextArea" and projected_editor(view, text):
+        raise Refused("manual")
+    if field.role == "AXTextArea" and (view.get("selected_text") or field.value):
+        raise Refused("focus")
+    if not field.enabled:
+        raise Refused("disabled")
+    # The helper confirms a combo box once it is set, as Return does.
+    return Action({"action": "set_value", "element_id": field.id, "text": text}, field.rect, already=field.value == text,
+                  kinds=_return_weighs(view, field) if field.role == "AXComboBox" else frozenset())
+
+
+# A page's own place in a sequence, read from its text.
+_PAGE = re.compile(r"(?:\b(?:step|page)|步骤|ステップ|第(?=\s*\d{1,5}\s*[步页頁]))\s*"
+                   r"(\d{1,5})(?!\d)(?:\s*(?:/|of)\s*(\d{1,5}))?", re.I)
+
+
+def _face(view):
+    """What tells one state of a window from another: its title, headings, page numbers and the controls it offers."""
+    shown = [c for c in view.controls if c.role in ("AXWindow", "AXHeading", "AXStaticText")]
+    return ([c.value or c.label for c in shown if c.role != "AXStaticText"],
+            {m.group() for c in shown for m in _PAGE.finditer(c.value or c.label)},
+            [(c.role, c.label, c.enabled, toggled(c) if c.role in _TOGGLES else None) for c in view.controls
+             if c.pressable and c.role != "AXStaticText" or c.role in _FIELDS])
+
+
+def page_changed(before, after):
+    """A press took effect. A clock, a caret or a typed character is no evidence."""
+    return not before.get("truncated") and not after.get("truncated") and _face(before) != _face(after)
 
 
 def insertion_verified(before, after, text):
@@ -1022,7 +613,7 @@ class Desktop:
             raise Refused("interrupted")
         tools = self.controller.tools
         started = time.monotonic()
-        result = tools.desktop.call(self.key, method, params, timeout=5, is_current=self.current)
+        result = View(tools.desktop.call(self.key, method, params, timeout=5, is_current=self.current))
         if self.journal:
             if method == "desktop_observe":
                 self.journal.add("native_observe", started)

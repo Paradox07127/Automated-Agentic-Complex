@@ -17,7 +17,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('the action-switch save', () => {
+describe('her motions on the page', () => {
   const nod = MOTIONS.find((a) => a.id === 'nod')!;
   const hook = () => renderHook(({ actions }) => useMotions({ character: 'si', actions, toast: () => {} }), { initialProps: { actions: MOTIONS } });
 

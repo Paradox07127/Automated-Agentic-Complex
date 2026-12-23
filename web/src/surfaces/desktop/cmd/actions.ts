@@ -186,7 +186,7 @@ export function poseItems(s: DesktopState | null): CmdItem[] {
   ];
 }
 
-/** 待处理 in the console: questions, approvals and results in agentd's `/desktop/presence`, counting the rows past the first 3. */
+/** 待处理 in the console: questions and approvals in agentd's `/desktop/presence`, counting the rows past the first 3. */
 export function pendingCount(presence: DesktopPresence | null, live?: DesktopState['live']): number {
-  return (live?.on && live.pending ? 1 : 0) + count(presence, 'questions') + count(presence, 'approvals') + count(presence, 'results');
+  return (live?.on && live.pending ? 1 : 0) + count(presence, 'questions') + count(presence, 'approvals');
 }

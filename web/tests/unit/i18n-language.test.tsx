@@ -79,3 +79,10 @@ it('closes the toasts written in the language before, but not a failure', async 
   expect(screen.queryByText('已修改')).toBeNull();
   screen.getByText('没保存');
 });
+
+it('sets a space between Chinese and a name that begins or ends in Latin letters, and leaves Chinese names alone', async () => {
+  await i18n.changeLanguage('zh-Hans');
+  expect(i18n.t('userPlugins:form.saveWith', { names: i18n.t('plugins:light_ai') })).toBe('保存并打开 AI 对话');
+  expect(i18n.t('userPlugins:form.saveWith', { names: i18n.t('plugins:voice') })).toBe('保存并打开语音');
+  expect(i18n.t('settingsGroups:services.restart', { name: 'GPT-SoVITS v2' })).toBe('重启 GPT-SoVITS v2');
+});

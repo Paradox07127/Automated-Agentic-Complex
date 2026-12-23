@@ -31,7 +31,7 @@ export interface StepStop {
 
 /** Rows a fix may name, by the step they belong to; any other row is the kernel's own. */
 const ACCOUNT_ROWS: ReadonlySet<string> = new Set(['svc', 'apiBase', 'apikey', 'acct', 'kernelLogin', 'provider', 'chatgpt']);
-const MODEL_ROWS: ReadonlySet<string> = new Set(['chatModel', 'think', 'mtest', 'ctxWindow', 'maxOut', 'images', 'reasoning', 'mainModel', 'mainEffort', 'routes',
+const MODEL_ROWS: ReadonlySet<string> = new Set(['chatModel', 'think', 'mtest', 'ctxWindow', 'images', 'reasoning', 'mainModel', 'mainEffort', 'routes',
   ...ROUTES.flatMap((p) => Object.values(routeIds(p)))]);
 const WHO_ROWS: ReadonlySet<string> = new Set(['aiState', 'kcur', 'kernel', 'acpAgent']);
 /** Readiness codes with no fix row that are about the account's credentials or sign-in. */

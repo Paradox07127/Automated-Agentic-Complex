@@ -27,6 +27,14 @@ test('日 / 7 天 / 30 天 switch the view and stay in the address across a relo
   expect(errors).toEqual([]);
 });
 
+test('while the service is away 这一天发生的事 keeps its height, so its place in the list stays', async ({ page }) => {
+  await page.goto('main.html#/overview?plugins=all&still=1&demo=disconnected');
+  await expect(page.locator('[data-stub="PowerState"]')).toBeVisible();
+  await events(page).hover();
+  await page.mouse.wheel(0, 40);
+  await expect.poll(() => events(page).evaluate((el) => Math.max(...[...el.querySelectorAll('div')].map((d) => d.scrollTop)))).toBe(40);
+});
+
 test('expired approvals leave 这一天发生的事', async ({ page }) => {
   const errors = collectErrors(page);
   await page.clock.install();

@@ -107,7 +107,7 @@ def snapshot(server, now=None):
                 approvals.append({'title': None, 'since': row['created_at']})
     asking = set()
     with server.broker.cv:
-        for row in server.broker.pending():
+        for row in reversed(server.broker.pending()):  # two of one clock tick stay newest first too
             approvals.append({'title': (row['tool_name'] or row['kind']) + ': ' + (row['tool_summary'] or ''),
                               'since': row['created_at']})
             asking.add(row['display_session'])
@@ -118,12 +118,9 @@ def snapshot(server, now=None):
                 and now - row['updated_at'] < DESKTOP_DONE_SECONDS:
             shown.append({'id': row['id'], 'status': status, 'own_app': row['own_app'], 'updated_at': row['updated_at']})
     shown.sort(key=lambda s: (STATUSES.index(s['status']), -s['updated_at'], s['id']))
-    deliveries = getattr(controller, 'deliveries', None)
-    results = [{'title': row['title'], 'since': row['produced_at']}
-               for row in (deliveries.pending(character_id=character_id) if deliveries else ())]
     waiting = [row['since'] for row in questions + approvals]
     pending = {}
-    for kind, rows in (('questions', questions), ('approvals', approvals), ('results', results)):
+    for kind, rows in (('questions', questions), ('approvals', approvals)):
         pending[kind], pending[kind + '_more'] = _titled(rows)
     reminders = _reminders(server.commitments, now) if server.commitments is not None else []
     pending['reminders'] = reminders[:REMINDERS_SHOWN]

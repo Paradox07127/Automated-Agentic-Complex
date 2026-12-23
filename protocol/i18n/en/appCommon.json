@@ -21,6 +21,7 @@
       "notObject": "Service {{id}} is not an object",
       "urlEmpty": "Enter the service address (required), such as http://127.0.0.1:8000",
       "scheme": "The URL must start with http:// or https://",
+      "invalid": "The host or port in the URL isn’t valid; a port is from 1 to 65535",
       "parts": "The URL can’t contain a user name, password, query or fragment",
       "loopback": "A local command needs a loopback address with a port",
       "https": "Use https:// here: plain http:// only works on this computer or the local network",

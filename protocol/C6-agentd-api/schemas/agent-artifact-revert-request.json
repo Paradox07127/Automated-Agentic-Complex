@@ -6,22 +6,17 @@
     },
     "path": {
       "type": "string"
-    },
-    "expected_version": {
-      "type": "integer"
     }
   },
   "required": [
     "run_id",
-    "path",
-    "expected_version"
+    "path"
   ],
   "additionalProperties": false,
   "examples": [
     {
       "run_id": "write-run",
-      "path": "notes.md",
-      "expected_version": 2
+      "path": "notes.md"
     }
   ]
 }

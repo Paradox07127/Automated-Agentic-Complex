@@ -17,7 +17,7 @@ The Operator writes a daily report every day and a weekly report every week. The
 3. Open [Daily Report](app:overview) in the main window. When the lower right says something like “Written at 09:00”, you are set.
 
 > [!TIP]
-> By default the daily report covers your conversations and background tasks. For it to also cover what you do on the computer, turn on [Screen Awareness](app:features/plugins.screen_awareness) as well, and under it [Read Window Text](app:features/wintext) or [Record Action Timeline](app:features/actions). This content is sent to the model you chose. See [Screen Awareness](screen-awareness.md).
+> The daily report covers your conversations, background tasks and [agent sessions](coding-sessions.md). For it to also cover what you do on the computer, turn on [Screen Awareness](app:features/plugins.screen_awareness) as well, and any of the reading options under it, such as [Read Window Text](app:features/wintext). This content is sent to the model you chose. See [Screen Awareness](screen-awareness.md).
 
 ## When it writes
 
@@ -28,13 +28,14 @@ The Operator writes a daily report every day and a weekly report every week. The
 
 The weekly report is on by default. If you do not want it, turn off [Enable Weekly Report](app:features/brief_weekly).
 
-If the app is not open at the set time, it writes the report when you open the app any time before the next set time. After that, that daily report is not written any more. A weekly report can still be written for a week.
+If the app is not open at the set time, it writes the report the next time you open the app, for up to 7 days back. A weekly report can still be written later in the same week.
 
 She does not write at these times, and writes once they are over:
 
 - She is hidden, or in DND
-- “Auto Record” on the [Memory](app:memory) page is off
 - She is busy with another task
+
+While “Auto Record” on the [Memory](app:memory) page is off, she still writes, only without the chats of that time.
 
 ## Get one now
 
@@ -45,9 +46,9 @@ It writes the daily report for **the day before**. It appears in the list once w
 
 ## Read a daily report
 
-The observation report is at the lower right of the page. Today’s page shows yesterday’s report. Open it to see “Observed Details”, “Recurring Problems” and “Suggested Next Steps”. Each suggestion states what it is based on. What she is not sure of is under “Uncertain Points”.
+The daily report is at the lower right of the page. Today’s page shows yesterday’s report. First comes one sentence about the day, then what you did in each project, then “Still Open” and “Suggested Next Steps”.
 
-The suggestions are for reference only. She does not act on them by herself and does not save them as memories. A daily report is written from samples. It is not a full record of use.
+The suggestions are for reference only. She does not act on them by herself.
 
 To stop seeing a report, click “Don’t Show Again”. It will not be written automatically again.
 
@@ -70,7 +71,7 @@ App use records are kept only 7 days, so a 30-day view has app data only for the
 
 ## Cost and retention
 
-Each report calls the model once, and once or twice more when the format is wrong. This counts toward the [daily limit](../basics/usage-cap.md). With no material, the model is not called.
+Each report calls the model once. On a busy day she also writes a short summary of today a few times, for use in chat. All of this counts toward the [daily limit](../basics/usage-cap.md). With no material, the model is not called.
 
 Daily and weekly reports are kept at most 30 days, or shorter when [History Retention](app:settings/privacy/archive) is set shorter. When you [clear observation records](screen-awareness.md), the daily and weekly reports that used those records are withdrawn, and you can write them again.
 
@@ -80,12 +81,12 @@ In [Features › Daily Report](app:features/plugins.daily_brief), turn the switc
 
 ## Common questions
 
-**It says “No observation report for this day”**: that day had no material such as chats and tasks, or the app was not open. See “When it writes” above.
+**It says “No daily report for this day”**: that day had no material such as chats and tasks, or the app was not open. See “When it writes” above. A change of character does this too: each character writes only about the time she was there, and her reports show again when you change back.
 
 **It says “Nothing to report for this period”**: she did not record enough to write a report. Talk with her a bit more, or turn on Screen Awareness.
 
-**It says “Failed to write”**: the reason follows. She tries again by herself after 1 hour, or you can click “Retry This One”.
+**It says “Failed to write”**: the reason follows. She tries again by herself every 10 minutes, 3 times in all, or you can click “Retry This One”.
 
-**It says “Usage limit reached”**: raise the [daily limit](../basics/usage-cap.md), or wait until tomorrow. It is written later by itself within 7 days.
+**It says “Usage limit reached”**: raise the [daily limit](../basics/usage-cap.md), or wait until tomorrow. Reports of the last 7 days are written later by themselves.
 
 **A daily report suddenly disappeared**: you cleared observation records it used, turned off an option of Screen Awareness, or changed the Exclude List. Once the material it used is gone, the report is withdrawn too.

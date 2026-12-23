@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { get, put } from '../../../bridge/agentd';
 import type { AgentWebSearchResponse } from '../../../bridge/agentd-routes.generated';
 import i18next from '../../../i18n';
+import { settled } from '../../../shell/toast';
 import { Btn, Field, Select } from '../../../ui';
 import { failure } from '../api';
 import { useControls } from '../controls';
@@ -37,6 +38,7 @@ function WebAccessSection() {
     setSaving(true);
     try {
       qc.setQueryData(queryKey, await put<AgentWebSearchResponse>('/agent/web-search', body));
+      settled(Object.keys(body));
       if ('key' in body) {
         model.notify({ message: body.key ? t('apiKey.saved') : t('apiKey.removed'), severity: body.key ? 'success' : undefined });
       } else {
@@ -44,7 +46,7 @@ function WebAccessSection() {
       }
       return true;
     } catch (e) {
-      model.notify({ message: t('webAccess.saveFailed', { error: failure(e).text }), severity: 'danger' });
+      model.notify({ message: t('webAccess.saveFailed', { error: failure(e).text }), severity: 'danger', about: Object.keys(body) });
       return false;
     } finally {
       setSaving(false);

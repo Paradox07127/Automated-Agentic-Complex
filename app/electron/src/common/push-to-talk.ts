@@ -9,7 +9,6 @@ import { i18n } from './i18n.ts';
 import { oneOf, parseJson } from './json.ts';
 import { Recorder, type SpeechModel, type StartFailure, type TakeSink } from './recorder.ts';
 import { canonicalHotkey, hotkeyCaps } from './settings.ts';
-import { markNow, type TurnMarks } from './turn-marks.ts';
 import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
 import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 import type { PressPhase } from '../../../../protocol/ui-bridge/desktop.mts';
@@ -67,6 +66,8 @@ const LOCALE_WAIT_MS = 150;
 const RESULT_LINGER_MS = 1500;
 /** A shorter hold of the key is discarded as too short; of a button on a page it listens on. */
 const MIN_HOLD_MS = 300;
+/** How long the microphone waits for agentd to hold her voice, which it would record from the loudspeakers. */
+const HOLD_WAIT_MS = 100;
 /** The longest take of a button on a page. */
 const MAX_TAKE_MS = 120_000;
 /** agentd ends a hold of her voice 10 s after it was last asked for. */
@@ -78,7 +79,7 @@ const MODEL_POLL_MS = 500;
 
 /** The ops push-to-talk calls on the hot key, the model and the microphone. The Mac helper leaves out the microphone and the
  *  model below macOS 26: voice is then off, and no key is registered. */
-const NEEDED_OPS = ['ptt.register', 'ptt.unregister', 'speech.model', 'mic.start', 'mic.stop'];
+const NEEDED_OPS = ['ptt.register', 'ptt.unregister', 'speech.model', 'mic.start', 'mic.pause', 'mic.stop'];
 
 /** The helper connection's own failures: they do not say which key the helper holds. */
 export const UNSURE = ['helper_timeout', 'protocol_error', 'helper_exited'] as const;
@@ -93,8 +94,6 @@ interface PushToTalkPorts {
   /** `hello` is the running helper's last hello answer, null while none runs. */
   helper: HelperPort & { readonly hello: Record<string, unknown> | null };
   agentd: AgentdApi['text'];
-  /** The T1 marks of the line `/say` took. */
-  marks?: TurnMarks;
   /** C3 `stop_speech` with reason `barge_in`. */
   stopSpeech(turnGeneration?: number): void;
   /** Every change of the recording hint; null is none shown. */
@@ -597,7 +596,7 @@ export class PushToTalk {
     this.unsure = false;
     this.failedHotkey = null;
     this.failedCode = null;
-    const grants = await this.ports.helper.request('permissions.status');
+    const grants = await this.ports.helper.request('permissions.status', { kinds: ['microphone'] });
     if (grants.ok) this.recorder.mic = grants.result.microphone;
   }
 
@@ -617,6 +616,7 @@ export class PushToTalk {
     if (this.phase !== 'idle') {
       // The key is held again, so the earlier release no longer counts.
       if (this.phase === 'starting') {
+        this.recorder.pause(false);
         this.releasedAt = null;
         this.dropAs = null;
       }
@@ -696,19 +696,21 @@ export class PushToTalk {
   }
 
   /** Silences her while her turn goes on. agentd holds first: what the avatar then drops is spoken again. Without its hold
-   *  that would be lost, so the press then ends her turn, as a short one does. */
-  private hold(): void {
+   *  that would be lost, so the press then ends her turn, as a short one does. Resolves once she is silent, or after
+   *  HOLD_WAIT_MS. */
+  private hold(): Promise<void> {
     const renew = () => {
       this.endRenewal = this.ports.after(HOLD_RENEW_MS, renew);
       return this.ask('/speech/hold', { on: true });
     };
     this.silentAt = Infinity;
-    void renew().then(({ status }) => {
+    const silent = renew().then(({ status }) => {
       if (status === 200) {
         this.ports.stopSpeech();
         this.silentAt = this.ports.now();
       } else if (this.endRenewal !== null) this.bargeIn();
     });
+    return this.within(HOLD_WAIT_MS, silent, undefined);
   }
 
   /** She says the cut clause again and goes on. Nothing once she was stopped. */
@@ -735,6 +737,17 @@ export class PushToTalk {
     });
   }
 
+  /** `answer`, or `late` when it takes longer than `ms`. */
+  private within<T>(ms: number, answer: Promise<T>, late: T): Promise<T> {
+    return new Promise((resolve) => {
+      const cancel = this.ports.after(ms, () => resolve(late));
+      void answer.then((a) => {
+        cancel();
+        resolve(a);
+      });
+    });
+  }
+
   private resolveLocale(): Promise<string> {
     if (this.localeRefresh !== null) return this.localeRefresh;
     const read = this.localeRefresh = this.ports.locale().then((locale) => {
@@ -752,13 +765,7 @@ export class PushToTalk {
   private async openingLocale(): Promise<string> {
     const read = this.pressLocale ?? this.resolveLocale();
     const guess = this.lastLocale !== null && this.lastLocale === this.recorder.readyLocale ? this.lastLocale : null;
-    const locale = guess === null ? await read : await new Promise<string>((resolve) => {
-      const cancel = this.ports.after(Math.max(0, this.pressedAt + LOCALE_WAIT_MS - this.ports.now()), () => resolve(guess));
-      void read.then((l) => {
-        cancel();
-        resolve(l);
-      });
-    });
+    const locale = guess === null ? await read : await this.within(Math.max(0, this.pressedAt + LOCALE_WAIT_MS - this.ports.now()), read, guess);
     this.inPressLanguage = read.then((l) => l === locale);
     return locale;
   }
@@ -855,6 +862,7 @@ export class PushToTalk {
         return;
       case 'starting':
         this.releasedAt ??= this.ports.now();
+        this.recorder.pause(true);
         return;
       case 'recording':
         this.releasedAt = this.ports.now();
@@ -901,11 +909,9 @@ export class PushToTalk {
     }
     if (box !== null) return box({ text });
     await this.asks;
-    const submitted = markNow();
     const { status, body } = await postSay(this.ports.agentd, { text, source: 'voice',
       voice_timing: { pressed_ms: Math.round(startedAt), released_ms: Math.round(releasedAt), final_ms: Math.round(finalAt) },
       ...(on && { look_window: { window_id: on.windowId, pid: on.pid } }) });
-    this.ports.marks?.acceptedBody(status, body, submitted);
     const sent = (status === 202 && typeof body?.line_id === 'string') || ((status === 200 || status === 202) && typeof body?.command === 'string');
     this.ports.log(`VOICE say chars=${[...text].length} status=${status}`);
     const error = typeof body?.error === 'string' ? body.error : '', runtime = typeof body?.runtime === 'string' ? body.runtime : null;

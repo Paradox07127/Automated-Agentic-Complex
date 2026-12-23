@@ -17,6 +17,13 @@ export interface CharacterAppearance {
   importedAt?: number;
 }
 
+/** An addition of the user's; `music` has the id of the dance or motion it plays with. */
+export interface ExportItem {
+  kind: 'outfit' | 'motion' | 'dance' | 'music';
+  id: string;
+  name: string;
+}
+
 export interface CharacterEntry {
   id: string;
   name: string;
@@ -213,8 +220,10 @@ export type CharacterOps = ImportStateOps & {
   lastChange(): Promise<LibraryChange | null>;
   /** Of the change `id` alone: `nothing_to_undo` once another is the last. */
   undo(id: string): Promise<{ ok: true } | { ok: false; reason: string; detail?: string }>;
-  /** Writes `id`'s package where the user picks, without the appearances imported on this machine (`stripped` counts them). */
-  exportPackage(id: string): Promise<{ ok: true; file: string; stripped: number } | { ok: false; reason: string; detail?: string }>;
+  /** What the user added to `id`, each of which the export can leave out; `voice`: her voice is never exported. */
+  exportContents(id: string): Promise<{ ok: true; items: ExportItem[]; voice: boolean } | { ok: false; reason: string; detail?: string }>;
+  /** Writes `id`'s package where the user picks, without the additions `leftOut`. */
+  exportPackage(id: string, leftOut: Pick<ExportItem, 'kind' | 'id'>[]): Promise<{ ok: true; file: string } | { ok: false; reason: string; detail?: string }>;
   importMotion(): Promise<MotionImportResult>;
   /** Her library motion `id` (agentd's `/motions/library`) joins `character`'s motion table; `title` names it while it runs. Resolves once the avatar is back with it; `already_imported` when it is there. */
   addHerMotion(character: string, id: string, title: string): Promise<MotionImportResult>;

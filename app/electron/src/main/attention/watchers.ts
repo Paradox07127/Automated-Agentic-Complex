@@ -11,16 +11,13 @@ import { ActivityRecorder } from '../activity/recorder.ts';
 import type { AxWatchMux } from './ax-watch.ts';
 import { GiveWay } from '../give-way/loop.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
-import { helperYFor, rendererExcludesCapture } from '../platform/index.ts';
+import { traits } from '../platform/index.ts';
 import { AvatarBody } from '../renderer/body.ts';
 import type { HostLink, SurfaceTrackEvent } from '../renderer/link.ts';
 import { type SurfaceLink, type SurfacePorts, SurfaceSource } from '../surfaces/source.ts';
 import { TimelineRecorder } from '../timeline/recorder.ts';
 import type { BlacklistFile } from './blacklist.ts';
 import { MouseDowns } from './mouse-downs.ts';
-
-/** SurfaceSource's tick. */
-const TICK_MS = 1000 / 60;
 
 interface WatcherOptions {
   helper: HelperPort;
@@ -65,12 +62,13 @@ interface ShellWatchers {
 }
 
 export function shellWatchers(o: WatcherOptions): ShellWatchers {
-  const y = helperYFor();
+  const y = traits().helperY;
   const seconds = () => performance.now() / 1000;
   const link = o.link;
   // The renderer link connection's: new at each hello.
   let controls = new ControlTargets();
-  const surfaceTicks = new Set<() => void>();
+  /** SurfaceSource's, while a renderer is linked. */
+  let surfaceTick: { ms: number; fn: () => void } | null = null;
   let clockCancel: (() => void) | null = null;
   let pausedFlushed = false;
   let ticking = false;
@@ -82,11 +80,10 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     clockCancel = null;
   };
   const sharedEvery = (ms: number, fn: () => void): (() => void) => {
-    if (ms !== TICK_MS) return every(ms, fn);
-    surfaceTicks.add(fn);
+    surfaceTick = { ms, fn };
     syncClock();
     return () => {
-      surfaceTicks.delete(fn);
+      surfaceTick = null;
       syncClock();
     };
   };
@@ -101,7 +98,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     helper: o.helper, workspace: o.workspace, ownPids: o.ownPids, reflex: () => o.attention()?.reflex ?? null,
     keepClear: (next) => { rects = next; },
     // A fullscreen app is given way to, not hidden from.
-    hideOnScreenCapture: () => !rendererExcludesCapture() && o.saved()?.hide_on_screen_capture !== false,
+    hideOnScreenCapture: () => !traits().rendererExcludesCapture && o.saved()?.hide_on_screen_capture !== false,
     avatarHidden: o.avatarHidden, systemPaused: () => o.attention()?.systemPaused ?? false,
     setHidden: (hidden, reason) => {
       o.setHidden(hidden, reason);
@@ -151,7 +148,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     let cached: { x: number; y: number } | null = null;
     readCachedCursor = () => (cached ??= o.cursor());
     try {
-      for (const fn of [...surfaceTicks]) fn();
+      surfaceTick?.fn();
     } finally {
       readCachedCursor = null;
       ticking = false;
@@ -164,14 +161,14 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     }
   }
   function syncClock(): void {
-    if (surfaceTicks.size === 0) {
+    if (surfaceTick === null) {
       stopClock();
       return;
     }
     const paused = isPaused();
     if (!paused) {
       pausedFlushed = false;
-      clockCancel ??= every(TICK_MS, runSharedTick);
+      clockCancel ??= every(surfaceTick.ms, runSharedTick);
       return;
     }
     if (!pausedFlushed) runSharedTick();
@@ -219,7 +216,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers {
     },
     get buttonsDown() { return mouse.buttonsDown; },
     stop() {
-      surfaceTicks.clear();
+      surfaceTick = null;
       stopClock();
       mouse.setWanted(false);
       unwatchWorkspace();

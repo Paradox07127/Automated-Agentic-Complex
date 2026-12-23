@@ -30,12 +30,6 @@
               "null"
             ]
           },
-          "goal_id": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "conversation_id": {
             "type": [
               "string",
@@ -76,25 +70,11 @@
             "enum": [
               "produced",
               "presented",
-              "viewed",
-              "accepted",
-              "rejected"
+              "viewed"
             ]
           },
           "outcome": {
             "type": "string"
-          },
-          "verification_source": {
-            "enum": [
-              "automatic_checks",
-              "unverified"
-            ]
-          },
-          "decision_source": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "title": {
             "type": "string"
@@ -109,12 +89,6 @@
             ]
           },
           "viewed_at": {
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "decided_at": {
             "type": [
               "number",
               "null"
@@ -146,53 +120,10 @@
                 "version": {
                   "type": "number"
                 },
-                "self_checked": {
-                  "type": "boolean"
-                },
-                "sha256": {
-                  "type": "string"
-                },
                 "opened_at": {
                   "type": [
                     "number",
                     "null"
-                  ]
-                },
-                "validation": {
-                  "anyOf": [
-                    {
-                      "type": "null"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "ok": {
-                          "type": "boolean"
-                        },
-                        "checks": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "check": {
-                                "type": "string"
-                              },
-                              "ok": {
-                                "type": "boolean"
-                              }
-                            },
-                            "required": [
-                              "check",
-                              "ok"
-                            ]
-                          }
-                        }
-                      },
-                      "required": [
-                        "ok",
-                        "checks"
-                      ]
-                    }
                   ]
                 }
               },
@@ -201,8 +132,6 @@
                 "path",
                 "absolute_path",
                 "version",
-                "self_checked",
-                "sha256",
                 "opened_at"
               ],
               "additionalProperties": false
@@ -222,7 +151,6 @@
           "run_id",
           "task_id",
           "job_id",
-          "goal_id",
           "conversation_id",
           "character_id",
           "source_run_id",
@@ -232,13 +160,10 @@
           "revision",
           "state",
           "outcome",
-          "verification_source",
-          "decision_source",
           "title",
           "produced_at",
           "presented_at",
           "viewed_at",
-          "decided_at",
           "redacted",
           "schema_version",
           "summary",
@@ -270,7 +195,6 @@
           "run_id": "run-1",
           "task_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "job_id": null,
-          "goal_id": null,
           "conversation_id": "28a3da4c6d81447cb44ec35d8a51abe5",
           "character_id": "birch",
           "source_run_id": null,
@@ -279,14 +203,11 @@
           "generation": 1,
           "revision": 1,
           "state": "produced",
-          "outcome": "needs_review",
-          "verification_source": "unverified",
-          "decision_source": null,
+          "outcome": "succeeded",
           "title": "整理周报",
           "produced_at": 1797803963.348966,
           "presented_at": null,
           "viewed_at": null,
-          "decided_at": null,
           "redacted": false,
           "schema_version": 1,
           "delivery_version": 1,
@@ -297,8 +218,6 @@
               "path": "周报.md",
               "absolute_path": "/tmp/周报.md",
               "version": 1,
-              "self_checked": true,
-              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
               "opened_at": null
             }
           ],

@@ -1,14 +1,11 @@
-// White decision papers inside a task's detail: approve a call, answer a question, the note a rejected version goes back with;
-// and what a task waits on, which the detail and the foot bar both read.
+// White decision papers inside a task's detail: approve a call, answer a question; and what a task waits on, which the detail
+// and the foot bar both read.
 import { useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { isCodingReview, isReviewableDelivery, type Delivery, type Question, type Task } from '../../domain';
+import { type Question, type Task } from '../../domain';
 import { ApprovalCard, QuestionBox, roleView } from '../../features/approval';
-import { RejectBox } from '../../features/task';
 import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
-import { Btn } from '../../ui';
-import { DECIDE_FAIL, type DecideFailCode, type Verdict } from './actions';
+import type { Verdict } from './actions';
 import { isAsk, pendingOf, type AskItem, type TasksView } from './model';
 import styles from './Paper.module.css';
 
@@ -18,13 +15,12 @@ export function versionWord(version: number): string {
   return i18next.t('tasks:papers.version', { n: own[version] ?? version });
 }
 
-/** What `task` waits on: its open approvals and questions, the version to review, a coding result to accept. */
+/** What `task` waits on: its open approvals and questions; and its latest version. */
 export function waitsOf(view: TasksView, task: Task) {
   const stopped = task.status === 'cancelled' || view.stopped[task.id] != null;
   const open = stopped ? [] : pendingOf(view, task.id);
   const latest = view.deliveries.filter((d) => d.task_id === task.id).sort((a, b) => b.version - a.version)[0] ?? null;
-  const review = latest && latest.id === task.delivery?.id && isReviewableDelivery(latest, task) && view.effective[task.id] === 'waiting' ? latest : null;
-  return { stopped, asks: open.filter(isAsk), questions: open.filter((p): p is Question => p.kind === 'question' && !isAsk(p)), latest, review, codeReview: !stopped && isCodingReview(task) ? task : null };
+  return { stopped, asks: open.filter(isAsk), questions: open.filter((p): p is Question => p.kind === 'question' && !isAsk(p)), latest };
 }
 
 interface AskPaperProps {
@@ -57,48 +53,8 @@ export function AskPaper({ item, position, onDecide, onOpenSession, sessionReaso
   );
 }
 
-interface RejectPaperProps {
-  review: Delivery;
-  kernelName?: string | undefined;
-  /** The note resumes a job, which can take the current kernel; a task with no job continues without that choice. */
-  kernelSwitch: boolean;
-  busy: boolean;
-  onSubmit: (note: string, useCurrentKernel: boolean) => void;
-  onClose: () => void;
-}
-
-/** 驳回 from the foot bar: the note the version goes back with, which she continues from. */
-export function RejectPaper({ review, kernelName, kernelSwitch, busy, onSubmit, onClose }: RejectPaperProps) {
-  const { t } = useTranslation(['tasks', 'common']);
-  return (
-    <div className={styles.paper} data-theme="light">
-      <h4>{t('papers.review.rejectTitle', { version: review.version })}</h4>
-      <RejectBox kernelName={kernelName} kernelSwitch={kernelSwitch} busy={busy} onCancel={onClose} onSubmit={onSubmit} />
-    </div>
-  );
-}
-
 /** 设置 › 权限's row of the folders a task may read. */
 export const openScopes = () => navigate({ page: 'features', item: 'scope' });
-
-/** Why the last accept or reject did not go through, and the step that fixes it. */
-export function DecideFail({ code, onLatest }: { code: DecideFailCode; onLatest: () => void }) {
-  const { t } = useTranslation('features');
-  const next = DECIDE_FAIL[code];
-  return (
-    <p className={styles.err} role="alert">
-      {t(`task.decideFail.${code}`)}
-      {next && (
-        <>
-          {' '}
-          <Btn size="sm" variant="text" onClick={next === 'permSettings' ? openScopes : onLatest}>
-            {t(`task.decideNext.${next}`)}
-          </Btn>
-        </>
-      )}
-    </p>
-  );
-}
 
 /** Her question: QuestionBox on paper. Without `onCancel` it is the one her step waits on: no 取消请求, and one item with
  *  options takes the step's small capsules. */

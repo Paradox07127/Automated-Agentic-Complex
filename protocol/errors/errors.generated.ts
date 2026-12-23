@@ -99,7 +99,6 @@ export type FailureCode =
   | 'agentd_exit'
   | 'local_data_newer_version'
   | 'no_disk_space'
-  | 'task_already_accepted'
   | 'delete_incomplete'
   | 'http_4xx'
   | 'http_5xx'

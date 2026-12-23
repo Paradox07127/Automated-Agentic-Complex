@@ -18,9 +18,10 @@ import support  # noqa: E402,F401  (the test environment for agentd imports)
 from character.guide import Guide  # noqa: E402
 from infra import plugins  # noqa: E402
 from live import provider, realtime  # noqa: E402
+from live.desktop import View  # noqa: E402
 from live.session import LiveSessions  # noqa: E402
 from live_bench.fake_realtime import FakeRealtime  # noqa: E402
-from test_live_session import arm  # noqa: E402
+from test_live_session import FakeRouter, arm  # noqa: E402
 
 SCENARIOS = Path(__file__).resolve().parent / "scenarios"
 TURN_LIMIT = 10
@@ -42,14 +43,14 @@ def _desktop(buttons, pages, picture):
         tree = "\n".join(f"{n + 1} button {name}" for n, name in enumerate(buttons))
         if pages:
             tree += f"\n{len(buttons) + 1} static text, Value: Step {state['page']} of {pages}"
-        lease.view = dict(target=lease.target, tree=tree, elements=elements, user_inputs=0)
+        lease.view = View(target=lease.target, tree=tree, elements=elements, user_inputs=0)
         return lease.view
 
     def perform(lease, action):
         state["presses"] += 1
         if pages and buttons[int(action.params["element_id"]) - 1] == "Next":
             state["page"] = min(state["page"] + 1, pages)
-        result = dict(view(lease), action_id=str(state["presses"]), verified=True)
+        result = View(view(lease), action_id=str(state["presses"]), verified=True)
         if pages:
             picture()
         return result
@@ -98,7 +99,7 @@ def bench(name, runs=50):
 
     live = LiveSessions(Guide(publish), publish, lambda: False, lambda: provider.REALTIME,
                         lambda: "en", lambda: None, api_key=lambda: "offline_bench", character=lambda: "Bench",
-                        trace=trace)
+                        trace=trace, router=lambda key: FakeRouter(always=scenario.get("route")))
     with FakeRealtime(scenario["replies"]) as server, patch.object(realtime, "URL", server.url), \
             patch.dict(plugins.resolved, computer_use=True), patch("live.turn.Desktop.acquire", view), \
             patch("live.turn.Desktop.observe", view), patch("live.turn.Desktop.perform", perform):

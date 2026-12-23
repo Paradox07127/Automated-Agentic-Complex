@@ -42,7 +42,7 @@ class RunnerProcess:
         self.config = {"agent_command": [sys.executable, "-I", "-B", str(FAKE)],
                        "agent_env": {"FAKE_ACP_SCRIPT": script, "FAKE_ACP_LOG": self.log, **(agent_env or {})},
                        "state_dir": os.path.join(self.dir.name, "state"), "model": "fake-large",
-                       "session_meta": {"endfield": {"character": "test"}}, "tool_timeout": 10, **config}
+                       "session_meta": {"endfield": {"character": "test"}}, **config}
         self.send({"type": "init", "config": self.config, "system_prompt": SYSTEM_PROMPT, "tools": TOOLS})
 
     def read(self):

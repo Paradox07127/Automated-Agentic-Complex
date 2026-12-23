@@ -8,7 +8,7 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import type { ActionPlayed, ActionRow, Stats } from '../../common/c3.ts';
 import { decodePlaylist, motionID, SPEEDS } from '../../common/character.ts';
 import { isObject } from '../../common/json.ts';
-import { modValues } from '../../common/looks.ts';
+import { modValues, SETTING_ROWS, settingRows } from '../../common/looks.ts';
 import { chainArgs, chainFailure, chainRefused, chainRejected, chainReply, playChainArg } from '../../common/motion-chain.ts';
 import {
   loadOverrides, overridesArg, overridesEmpty, storeOverrides,
@@ -16,6 +16,7 @@ import {
 import type { OpAnswer } from '../../common/op-types.ts';
 import type { EventSource } from '../../common/page.ts';
 import { PlaylistPlayer } from '../../common/playlist.ts';
+import { withSettings } from '../../common/settings.ts';
 import { configStore } from '../config-store.ts';
 import {
   ActionFailure, type ActionProgress, type ActionSpeed, type HostLink, type LinkEvent, type TransportOp,
@@ -24,12 +25,13 @@ import { playChain } from '../renderer/play-chain.ts';
 import type { PageOps, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 import { holdingMotions, listed, reloadAvatar } from './holding.ts';
+import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** What the ops need of the host link. */
 export type AvatarHost = Pick<HostLink, 'hello' | 'hidden' | 'currentCharacter' | 'currentAppearance' | 'appearances'
   | 'layers' | 'hiddenLayers' | 'lastStats' | 'lastPipeline' | 'lastPlacement' | 'stopSpeech' | 'actions' | 'playAction' | 'stopAction' | 'playListed'
-  | 'setMotionOverrides' | 'playChain' | 'on' | 'controlAction' | 'actionProgress' | 'livePlays' | 'linked'>;
+  | 'setMotionOverrides' | 'saveSwitches' | 'playChain' | 'on' | 'controlAction' | 'actionProgress' | 'livePlays' | 'linked'>;
 
 /** From the hello's build and capabilities and the last `pipeline` and `placement`. */
 function avatarDetails(host: AvatarHost): OpAnswer<'avatar.details'> {
@@ -56,6 +58,9 @@ const SCALES = { min: 0.5, max: 2 };
 const NO_LINK = () => i18n.t('appMain:shared.noLink');
 /** A renderer without `actions`. */
 const UNLISTED = () => i18n.t('appMain:shared.motionsUnsupported');
+/** agentd's switches of her motions. */
+export const SWITCHES = '/behavior/action_switches';
+const OFFLINE = () => new BridgeFailure('offline', 'agentd is unreachable');
 /** Said when the character a page meant is no longer the current one. */
 const CHANGED = () => i18n.t('appMain:shared.changed');
 
@@ -68,8 +73,7 @@ export function resendOverrides(link: Pick<AvatarHost, 'setMotionOverrides'>, co
   const stored = loadOverrides(configStore.read(configPath) ?? {}, character);
   if (stored === null || overridesEmpty(stored)) return;
   link.setMotionOverrides(character, stored).then(
-    (r) => log(`motion_overrides ${character} applied chains=${r.applied.chains} pools=${r.applied.pools} `
-      + `blend_in=${r.applied.blend_in} adjusted=${r.adjusted.length}`),
+    (r) => log(`motion_overrides ${character} applied pools=${r.applied.pools} blend_in=${r.applied.blend_in} adjusted=${r.adjusted.length}`),
     (err: unknown) => log(`motion_overrides ${character} failed: ${errorText(err)}`));
 }
 
@@ -160,7 +164,16 @@ export function avatarOps(ctx: OpsContext): PageOps {
     if (!ctx.placement) throw new BridgeFailure('failed', i18n.t('appMain:shared.notConnectedConfig'));
     return ctx.placement;
   };
-  let switchSaving: Promise<unknown> = Promise.resolve();
+  /** Runs each call it gets after the one before it ended. */
+  const inTurn = () => {
+    let last: Promise<unknown> = Promise.resolve();
+    return <T>(run: () => Promise<T>): Promise<T> => {
+      const task = last.then(run);
+      last = task.catch(() => {});
+      return task;
+    };
+  };
+  const switchTurn = inTurn(), layerTurn = inTurn();
   const fallback = () => ctx.library?.launched || null;
   const statsSource: EventSource = {
     subscribe: (onEvent) => {
@@ -253,14 +266,19 @@ export function avatarOps(ctx: OpsContext): PageOps {
       return null;
     },
     'avatar.actions': () => bridged(async () => {
-      const table = await host().actions(current());
+      const character = current(), table = await host().actions(character);
+      const kept = await ctx.agentd?.json('GET', `${SWITCHES}?character_id=${encodeURIComponent(character)}`).catch(() => null);
+      const own = kept?.status === 200 ? kept.body as unknown as { switches: Record<string, boolean>; clips: Record<string, string[]>; titles: Record<string, string> } : null;
+      const switches = { ...table.switches, ...own?.switches, ...settingRows(configStore.read(ctx.config.path) ?? {}) };
       return table.actions.map((a) => {
-        const row: OpAnswer<'avatar.actions'>[number] = { id: a.id, label: a.name, enabled: table.switches[a.id] ?? a.default_enabled ?? true, section: a.section,
+        const row: OpAnswer<'avatar.actions'>[number] = { id: a.id, label: own?.titles[a.id] ?? a.name, enabled: switches[a.id] ?? a.default_enabled ?? true, section: a.section,
           trigger: a.trigger === '' ? null : a.trigger, durationS: a.duration,
           missingReason: a.missing, playable: playsAlone(a) };
         if (a.missing !== null) row.missing = true;
         if (a.required_reason !== null) row.requiredReason = a.required_reason;
         if (a.media !== undefined) row.media = a.media;
+        const clips = own?.clips[a.id];
+        if (clips?.length) row.clips = clips;
         return row;
       });
     }),
@@ -304,11 +322,12 @@ export function avatarOps(ctx: OpsContext): PageOps {
       const ids = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string' && x !== '');
       if (!ids(c.hide) || !ids(c.show)) throw new BridgeFailure('invalid_args', '{hide, show: layer ids}');
       const hide = c.hide, show = c.show;
-      return bridged(async () => {
+      // The renderer takes one change at a time.
+      return layerTurn(() => bridged(async () => {
         sameCharacter(expected, current());
         await looks('avatar.setLayers').setLayers({ hide, show });
         return null;
-      });
+      }));
     },
     'avatar.setActionSwitches': ([of, raw]) => {
       const expected = characterArg(of);
@@ -316,20 +335,31 @@ export function avatarOps(ctx: OpsContext): PageOps {
         throw new BridgeFailure('invalid_args', 'switches');
       }
       const changes = raw as Record<string, boolean>;
-      // Each save merges into the table the one before it stored.
-      const task = switchSaving.then(async () => {
-        // The page sends only what it changed; the avatar stores the table it gets as the user's whole table.
-        const character = sameCharacter(expected, current());
-        const switches = (await host().actions(character)).switches;
-        if (host().currentCharacter !== character) throw new BridgeFailure('character_changed', CHANGED());
-        if (!Object.keys(changes).every((id) => Object.hasOwn(switches, id))) throw new BridgeFailure('invalid_args', 'unknown action');
-        const reply = await looks('avatar.setActionSwitches').saveSwitches(character, { ...switches, ...changes });
-        const value: OpAnswer<'avatar.setActionSwitches'> = { switches: reply.switches, adjusted: reply.adjusted };
-        if (reply.error !== undefined) value.error = reply.error;
-        return value;
+      // Each save waits for the one before it, so she gets the table agentd answered last.
+      return switchTurn(async () => {
+        const link = host(), character = sameCharacter(expected, current());
+        const mirror = (table: Record<string, boolean>) => {
+          link.saveSwitches(character, table).catch((e: unknown) => ctx.log(`switches of ${character} not sent: ${errorText(e)}`));
+        };
+        const rows = Object.fromEntries(Object.entries(changes).filter(([id]) => Object.hasOwn(SETTING_ROWS, id)));
+        if (Object.keys(rows).length > 0) {
+          const values = Object.fromEntries(Object.entries(rows).map(([id, on]) => [SETTING_ROWS[id]!, on]));
+          configStore.update(ctx.config.path, (doc) => withSettings(doc, values));
+          ctx.settingsChanged?.(Object.keys(values));
+          mirror(rows);
+        }
+        const motions = Object.fromEntries(Object.entries(changes).filter(([id]) => !Object.hasOwn(rows, id)));
+        if (Object.keys(motions).length === 0) return { switches: rows, adjusted: [] };
+        if (!ctx.agentd) throw OFFLINE();
+        const { status, body } = await ctx.agentd.json('PUT', SWITCHES, { character_id: character, switches: motions }).catch(() => { throw OFFLINE(); });
+        if (status !== 200) {
+          const e = agentdError(status, body);
+          throw new BridgeFailure(e.code, e.detail ?? '');
+        }
+        const { switches, adjusted } = body as unknown as OpAnswer<'avatar.setActionSwitches'>;
+        mirror(switches);
+        return { switches: { ...switches, ...rows }, adjusted };
       });
-      switchSaving = task.catch(() => {});
-      return task;
     },
     'avatar.modSettings.get': ([o]) => {
       const store = looks('avatar.modSettings.get');
@@ -351,13 +381,13 @@ export function avatarOps(ctx: OpsContext): PageOps {
     },
     'avatar.motionOverrides.get': ([of]) => {
       const id = sameCharacter(characterArg(of), characterOrFail());
-      return loadOverrides(configStore.read(ctx.config.path) ?? {}, id) ?? { chains: {}, pools: {}, blend_in: {} };
+      return loadOverrides(configStore.read(ctx.config.path) ?? {}, id) ?? { pools: {}, blend_in: {} };
     },
     'avatar.motionOverrides.set': ([of, value]) => {
       const expected = characterArg(of);
       const overrides = overridesArg(value);
       if (overrides === null) {
-        throw new BridgeFailure('invalid_args', '{chains ≤512, pools ≤64 of 1–64 {clip, weight 1–100000}, blend_in ≤512 of 0–2}');
+        throw new BridgeFailure('invalid_args', '{pools ≤64 of 1–64 {clip, weight 1–100000}, blend_in ≤512 of 0–2}');
       }
       const link = host();
       const character = sameCharacter(expected, characterOrFail());
@@ -371,7 +401,7 @@ export function avatarOps(ctx: OpsContext): PageOps {
       if (!listed(link).includes('actions')) throw new BridgeFailure('stored_not_applied', UNLISTED());
       return link.setMotionOverrides(character, overrides).then(
         // C3's schema pairs each `kind` with its reasons; the generated type does not.
-        (receipt) => ({ applied: { ...receipt.applied }, adjusted: receipt.adjusted as OpAnswer<'avatar.motionOverrides.set'>['adjusted'] }),
+        ({ applied: { pools, blend_in }, adjusted }) => ({ applied: { pools, blend_in }, adjusted: adjusted as OpAnswer<'avatar.motionOverrides.set'>['adjusted'] }),
         (e: unknown) => {
           if (e instanceof ActionFailure) throw new BridgeFailure('stored_not_applied', e.message);
           throw e;

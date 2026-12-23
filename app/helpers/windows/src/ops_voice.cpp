@@ -435,6 +435,7 @@ struct Session {
 
 std::mutex g_mic_lock;
 std::shared_ptr<Session> g_current;  // the one session
+std::string g_paused;                // the session that records nothing now; mic.pause may come before its mic.start reserves it
 
 // Gives up the reservation at once, while mic_start may still be loading the recognizer.
 bool start_cancelled(const std::shared_ptr<Session>& s) {
@@ -463,6 +464,10 @@ private:
 
 // Adds count samples, or silence for null samples.
 void record(Session& s, const float* samples, size_t count) {
+    {
+        std::lock_guard<std::mutex> hold(g_mic_lock);
+        if (g_paused == s.id) return;
+    }
     std::lock_guard<std::mutex> hold(s.lock);
     for (size_t k = 0; k < count; ++k) {
         float v = samples ? samples[k] : 0.0f;
@@ -1032,6 +1037,15 @@ Outcome mic_devices(const json::Value&) {
 
 Outcome audio_outputs(const json::Value&) { return audio_devices(eRender); }
 
+Outcome mic_pause(const json::Value& params) {
+    const std::string& id = params.get("session")->s;
+    const bool on = flag(params, "on");
+    std::lock_guard<std::mutex> hold(g_mic_lock);
+    if (on) g_paused = id;
+    else if (g_paused == id) g_paused.clear();
+    return success(json::object({{"paused", json::boolean(on)}}));
+}
+
 Outcome mic_stop(const json::Value& params) {
     const std::string& id = params.get("session")->s;
     std::shared_ptr<Session> s;
@@ -1041,6 +1055,7 @@ Outcome mic_stop(const json::Value& params) {
             return failure("not_recording", "no session with that id is recording");
         }
         s = std::move(g_current);
+        if (g_paused == id) g_paused.clear();
     }
     finish(s);
     std::string text;

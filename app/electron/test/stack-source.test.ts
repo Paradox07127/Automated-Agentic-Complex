@@ -85,8 +85,8 @@ test('agentd\'s stack: read at start, then each feed push; a new sounding card s
 test('a finished task sounds once and she hands nothing over for it: the bubble draws no card of it', () => {
   const h = new Harness();
   h.source.start(h.feed);
-  h.feed.push(view([{ id: 'r-1', kind: 'review', title: '周报', task_id: 'job:j1', at: 1, presentation: { mode: 'sound', system_note: false } }], { pending: 1 }));
-  assert.deepEqual([h.sounds, h.counts, h.ids.at(-1), h.source.presents('r-1')], [1, [1], [], false]);
+  h.feed.push(view([{ id: 'd-1', kind: 'delivery', title: '周报', task_id: 'job:j1', at: 1, presentation: { mode: 'sound', system_note: false } }], { pending: 0 }));
+  assert.deepEqual([h.sounds, h.counts, h.ids.at(-1), h.source.presents('d-1')], [1, [], [], false]);
 });
 
 test('speech that failed keeps its reason, and each reason is told once in ten minutes', (t) => {
@@ -221,4 +221,19 @@ test('the ask for the voice model says once that it replaces the tier no longer 
   assert.equal(h.card('voice-base')?.text, i18n.t('appCommon:cards.base.askTextRetired', words));
   h.source.setVoiceBase({ ...ask, retired: false });
   assert.equal(h.card('voice-base')?.text, i18n.t('appCommon:cards.base.askText', words));
+});
+
+test('稍后再说 on the ask for a voice model holds while agentd restarts and says something else in between', () => {
+  const h = new Harness();
+  const phase = () => h.card('voice-base')?.phase;
+  for (const ask of [{ reason: 'breeze_model_absent' }, { reason: 'base_absent', bytes_total: 5e8, sources: [] }]) {
+    h.source.setVoiceBase(ask);
+    assert.equal(phase(), 'download_ask');
+    h.source.collapse('voice-base');
+    h.source.setVoiceBase({ state: 'probing', reason: null });
+    h.source.setVoiceBase(ask);
+    assert.equal(phase(), undefined);
+  }
+  h.source.setVoiceBase({ reason: 'breeze_model_absent' });
+  assert.equal(phase(), undefined, 'the answer to one ask is kept past the other');
 });

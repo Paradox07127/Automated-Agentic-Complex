@@ -198,7 +198,6 @@
   },
   "page": {
     "nativeRo": "Couldn’t read the settings, so this group can’t be changed for now",
-    "configUnreadable": "The settings file can’t be read",
     "attention": {
       "voice": "Voice synthesis not connected",
       "group": "Settings need attention ({{list}})"
@@ -212,10 +211,10 @@
     "openConfig": "Open Config File"
   },
   "deleteConfirm": {
-    "counting": "Counting the {{what}} to delete… All screen observations, daily and weekly reports go with it. Collection stops right away.",
-    "unknown": "The collected {{what}} (amount unknown) will be deleted. All screen observations, daily and weekly reports go too. Collection stops right away.",
-    "counted_one": "{{count}} record in all will be deleted: the collected {{what}}, screen observations and the memories made from them. All daily and weekly reports go too. Collection stops right away.",
-    "counted_other": "{{count}} records in all will be deleted: the collected {{what}}, screen observations and the memories made from them. All daily and weekly reports go too. Collection stops right away.",
+    "counting": "Counting the {{what}} to delete… All screen observations and the daily and weekly reports that used it go with it. Collection stops right away.",
+    "unknown": "The collected {{what}} (amount unknown) will be deleted. All screen observations and the daily and weekly reports that used it go too. Collection stops right away.",
+    "counted_one": "{{count}} record in all will be deleted: the collected {{what}}, screen observations and the memories made from them. The daily and weekly reports that used it go too. Collection stops right away.",
+    "counted_other": "{{count}} records in all will be deleted: the collected {{what}}, screen observations and the memories made from them. The daily and weekly reports that used it go too. Collection stops right away.",
     "title": "Turn off “{{label}}” and delete what it collected?",
     "warning": "This can’t be undone",
     "confirm": "Turn Off and Delete"
@@ -276,6 +275,15 @@
   "applyBar": {
     "readOnly": "AI settings are read-only for now",
     "switching": "Restarting the background service to {{what}}; this usually takes under a minute",
+    "waiting": "Waiting for {{waits}} to finish, then restarting the background service to {{what}}",
+    "waits": {
+      "reply": "the conversation",
+      "live": "the live collaboration",
+      "task": "a task",
+      "coding": "a coding session",
+      "download": "a download"
+    },
+    "restartNow": "Restart Now",
     "switchOn": "turn on “{{name}}”",
     "switchOff": "turn off “{{name}}”",
     "switchRow": "change “{{name}}”",
@@ -381,7 +389,6 @@
     "withDetail": "{{label}} ({{detail}})",
     "unread": "Not Read",
     "off": "Off",
-    "shots": "Today’s shots ›",
     "chat": "Chat (voice and text; recent chats and your profile also go out as they are when memories are sorted)",
     "memory": "Memories for outside programs",
     "noAccessibility": "Can’t be read without the Accessibility permission; turn it on under System Permissions below",
@@ -408,7 +415,7 @@
     "shotsToday": "Last 24 hours {{used}}/{{limit}}",
     "erase": {
       "recent": "Deletes screen observations from the last 15 minutes, hour or today, with their activity summaries, derived memories and the daily and weekly reports that used them; can’t be undone",
-      "act": "Deletes every screen observation, the action timeline, activity summaries, derived memories, all daily and weekly reports and chat turn steps; can’t be undone. Left alone, screenshots are kept 2 hours, observed text 24 hours and work segments 30 days",
+      "act": "Deletes every screen observation, the action timeline, activity summaries, derived memories, all daily and weekly reports and chat turn steps; can’t be undone. Left alone, screenshots are kept 2 hours, observed text 24 hours, and activity summaries and work segments up to 30 days",
       "all": "Deletes memories, chats, tasks, activity records, chat turn steps and logs, keeping settings and API Keys; can’t be undone"
     }
   },
@@ -510,7 +517,6 @@
     "think": "Thinking Level",
     "mtest": "Test Connection",
     "ctxWindow": "Context Length",
-    "maxOut": "Max Output",
     "images": "Image Input",
     "reasoning": "Thinking",
     "mainModel": "Main Session Model",
@@ -548,7 +554,6 @@
     "logdir": "Log Folder",
     "onb": "Run First-Time Setup Again",
     "fonts": "Font Licenses",
-    "dev": "Developer Mode",
     "agentd": "Background Service",
     "devparams": "Launch Parameters",
     "about-you": "Name, Birthday and Other Basics",
@@ -631,7 +636,6 @@
     "think": "pi reasoning",
     "mtest": "test connectivity",
     "ctxWindow": "pi compatible context",
-    "maxOut": "pi compatible max tokens",
     "images": "pi compatible image picture vision",
     "reasoning": "pi compatible reasoning",
     "mainModel": "model default model",
@@ -800,7 +804,7 @@
     },
     "daily_brief": {
       "desc": "Writes daily and weekly reports on schedule and tallies the Operator’s day; view them on the Daily Report page.",
-      "tip": "At the set daily or weekly time, what memory kept from your chats and the Screen Awareness records are summed up into a report. Each report uses the model, a few more times when it retries after a failure or looks something up. Without Screen Awareness on, the report covers only what memory kept from chats, and computer and app time stay blank; while memory recording is paused, chats from that time don’t go into the report. Takes effect after the background service restarts."
+      "tip": "At the set daily or weekly time, your chats, agent sessions and the activity summaries of Screen Awareness are summed up into a report. Each report uses the model, a few more times when it retries after a failure. Without Screen Awareness on, the report covers only chats and agent sessions, and computer and app time stay blank; while memory recording is paused, chats from that time don’t go into the report. Takes effect after the background service restarts."
     },
     "computer_use": {
       "desc": "Ask in Chat or Live Collaboration to have the Operator click and type for you; once on, it can act in app windows not on the exclude list; browser windows are not supported.",
@@ -858,7 +862,6 @@
     "apiBase": "This provider’s API address",
     "chatModel": "The model Pi chats with by default",
     "ctxWindow": "The most text the model can take in at once",
-    "maxOut": "The longest reply the model gives at once",
     "images": "Whether the model can look at images",
     "reasoning": "Whether the model can think before it answers",
     "think": "How much the model thinks before it answers",

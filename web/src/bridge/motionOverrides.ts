@@ -11,24 +11,22 @@ export interface MotionPoolEntry {
 
 /**
  * The current character's whole override set as config.json `motion_overrides` keeps it. Keys are 1–128 bytes.
- * `chains`: chain key (its first clip) → on, ≤512. `pools`: event key (may end in `@posture`) or idle tier `idle.t<N>` →
+ * `pools`: event key (may end in `@posture`) or idle tier `idle.t<N>` →
  * the whole pool, ≤64 pools of 1–64 distinct clips. `blend_in`: clip → seconds 0–2, ≤512. `{}` leaves that kind to the pack.
  */
 export interface MotionOverrides {
-  chains: Record<string, boolean>;
   pools: Record<string, MotionPoolEntry[]>;
   blend_in: Record<string, number>;
 }
 
 /** An entry the avatar did not take, and why. */
 export type MotionOverrideAdjusted =
-  | { kind: 'chain'; key: string; reason: 'unknown_chain' | 'required' }
   | { kind: 'pool'; key: string; reason: 'unknown_pool' | 'unknown_clip' | 'excluded_family' | 'no_return' | 'stance_mismatch' }
   | { kind: 'blend_in'; key: string; reason: 'unknown_clip' };
 
 /** `avatar.motionOverrides.set`: entries taken per kind, and every entry not taken (one per pool). */
 interface MotionOverridesReply {
-  applied: { chains: number; pools: number; blend_in: number };
+  applied: { pools: number; blend_in: number };
   adjusted: MotionOverrideAdjusted[];
 }
 

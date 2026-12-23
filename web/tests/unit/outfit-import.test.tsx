@@ -5,9 +5,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { useRoster } from '../../src/data/roster';
-import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
-import { Operator } from '../../src/pages/character/Operator';
-import { pageProps } from './operatorPage';
+import { OperatorPage } from './operatorPage';
 import type { Toast } from '../../src/shell/feedback';
 
 const noop = () => {};
@@ -30,23 +28,7 @@ function Harness({ toast, current }: { toast: Toast; current?: string | undefine
   const list = useRoster(true);
   if (!list.data) return null;
   const cur = current ?? list.data.find((c) => c.active)?.id ?? list.data[0]?.id ?? '';
-  return (
-    <Operator
-      {...pageProps}
-      roster={list.data}
-      current={cur}
-      sw={{ state: { phase: 'idle' }, request: noop, retry: noop, dismiss: noop }}
-      offline={false}
-      backoff={null}
-      onRestart={noop}
-      actions={MOTIONS}
-      motionsError={null}
-      onRetryMotions={noop}
-      charState={STATE_WITH_CAUSES}
-      toast={toast}
-      pane="look"
-    />
-  );
+  return <OperatorPage roster={list.data} current={cur} toast={toast} pane="look" />;
 }
 
 /** Opens 外观 on 服装; `become` switches the character. */

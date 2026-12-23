@@ -1,6 +1,6 @@
 // One task's detail (MissionInfoNode): the title, a yellow location line with its times and the state tag; then failure,
 // queue, result, the coding session's last lines, the goal list with the decision she waits on under its step, the check,
-// the notes; the delivered files as the reward strip at the bottom. Accepting or rejecting a version is in the foot bar.
+// the notes; the delivered files as the reward strip at the bottom.
 import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
@@ -8,14 +8,14 @@ import { formatDuration, type Question, type Task } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { verifyText } from '../../domain/errorText';
 import { unmarked } from '../../domain/markers';
-import { canContinue, RejectBox } from '../../features/task';
+import { canContinue, NoteBox } from '../../features/task';
 import { Btn, Field, Fold, Pill, SecHead, Spinner, type PillProps } from '../../ui';
 import { KitGlyph } from '../../ui/game';
 import { MessageText } from '../../features/message';
 import { Artifacts } from './Artifacts';
 import { Clock, Warn } from './Glyphs';
 import { isAsk, isEnded, type AskItem } from './model';
-import { AskPaper, DecideFail, openScopes, QuestionPaper, RejectPaper, waitsOf } from './Papers';
+import { AskPaper, openScopes, QuestionPaper, waitsOf } from './Papers';
 import { endState } from './rows';
 import { dayText } from './schedules';
 import { SessionMenu } from './SessionMenu';
@@ -35,27 +35,23 @@ export interface TaskDetailProps {
   /** 补一句 from the bottom bar opens the note paper. */
   note: boolean;
   onNote: (open: boolean) => void;
-  /** 驳回 from the foot bar opens the note the version goes back with. */
-  reject: boolean;
-  onReject: (open: boolean) => void;
   /** The open item the address named; its card comes first. */
   focus?: string | undefined;
   /** 时间线 ↗ of a card asked in a turn; only in 开发者模式. */
   onOpenTurn?: ((trace: string) => void) | undefined;
 }
 
-export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, onReject, focus, onOpenTurn }: TaskDetailProps) {
+export function TaskDetail({ task, desk, who, convTitle, note, onNote, focus, onOpenTurn }: TaskDetailProps) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const view = desk.view!;
   const actions = desk.actions!;
   const extras = useTaskExtras(task).data;
-  const { stopped, asks, questions, latest, review, codeReview } = waitsOf(view, task);
+  const { stopped, asks, questions, latest } = waitsOf(view, task);
   const eff = view.effective[task.id];
-  const decideFail = desk.decideFailFor(task.id);
   const stoppedAt = view.stopped[task.id] ?? null;
   const code = task.source === 'code';
   const session = view.sessions.find((s) => s.task_id === task.id) ?? null;
-  const liveSession = code && task.status === 'running' && !stopped && session?.own ? session : null;
+  const liveSession = code && !stopped && !isEnded(view, task.id) && session?.own ? session : null;
   const lines = useSessionLines(liveSession && liveSession.id);
   const [msg, setMsg] = useState('');
   const [sendingMsg, setSendingMsg] = useState(false);
@@ -86,7 +82,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
 
   // The state word in its colour: yellow waits on you, blue runs, red failed, grey otherwise.
   const tag: { tone: NonNullable<PillProps['tone']>; text: string } = eff === 'waiting'
-    ? { tone: 'attention', text: t(asks.length ? 'board.wait.approval' : review || codeReview ? 'board.wait.review' : questions.length ? 'board.wait.question' : 'common:status.pending') }
+    ? { tone: 'attention', text: t(asks.length ? 'board.wait.approval' : questions.length ? 'board.wait.question' : 'common:status.pending') }
     : ended
       ? { tone: end.shape === 'forbid' ? 'danger' : 'paper', text: end.text }
       : task.status === 'queued'
@@ -130,8 +126,6 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
           : t('detail.notStarted');
   const v = task.verify;
   const ran = v ? (v.exit_code != null ? t('detail.exitCode', { check: verifyText(v), code: v.exit_code }) : verifyText(v)) : '';
-  const checkText = codeReview ? t('papers.code.pendingReview') : ran;
-  const checkTitle = codeReview ? t('papers.code.title') : t('detail.check');
   const summary = task.summary ? unmarked(task.summary, true).trim() : undefined;
 
   return (
@@ -189,8 +183,6 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
             <MessageText text={summary} />
           </section>
         )}
-        {review && decideFail && <DecideFail code={decideFail} onLatest={() => actions.openLatest(task)} />}
-        {review && reject && <RejectPaper key={review.id} review={review} kernelName={desk.kernel.data ?? undefined} kernelSwitch={!!task.job_id} busy={desk.busy} onSubmit={(text, useCurrentKernel) => void actions.reject(task, review, text, useCurrentKernel)} onClose={() => onReject(false)} />}
         {liveSession && (
           <>
             <SecHead
@@ -222,23 +214,23 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
         )}
         <Steps steps={steps} decision={decision} folded={ended && eff !== 'failed'} />
         {/* A task that is not coding work says why it ended elsewhere. */}
-        {(codeReview || (v && (code || v.output_tail || v.exit_code != null))) && (
-          v?.output_tail ? (
-            <Fold variant="head" id="check" label={checkTitle} right={checkText}>
+        {v && (code || v.output_tail || v.exit_code != null) && (
+          v.output_tail ? (
+            <Fold variant="head" id="check" label={t('detail.check')} right={ran}>
               <pre className={styles.logs}>{v.output_tail}</pre>
             </Fold>
           ) : (
-            <section aria-label={checkTitle}>
-              <SecHead title={checkTitle} right={checkText} />
+            <section aria-label={t('detail.check')}>
+              <SecHead title={t('detail.check')} right={ran} />
             </section>
           )
         )}
         {note && (
           <div className={paper.paper} data-theme="light">
-            <h4>{ended ? t('detail.note.endedTitle') : t('detail.note.title')}</h4>
-            <p>{ended ? t('detail.note.endedBody') : t('detail.note.body')}</p>
-            <RejectBox
-              mode="continue"
+            <h4>{code ? t('detail.sendLabel') : ended ? t('detail.note.endedTitle') : t('detail.note.title')}</h4>
+            {!code && <p>{ended ? t('detail.note.endedBody') : t('detail.note.body')}</p>}
+            <NoteBox
+              kernelSwitch={!!task.job_id}
               kernelName={desk.kernel.data ?? undefined}
               busy={noteBusy}
               onSubmit={async (text, useCurrentKernel) => {

@@ -6,6 +6,7 @@ from pathlib import Path
 import tarfile
 import tempfile
 import threading
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -127,8 +128,12 @@ class RoutesTest(unittest.TestCase):
                                          "state": "downloading", "fraction": 0.0, "reason": None}])
         self.assertEqual(self.request("POST", "/components/install", {"id": "engine.gsv", "version": "1.0.0"}),
                          (409, {"error": "busy"}))
+        self.server.sessions = SimpleNamespace(sessions={"own:1": SimpleNamespace(busy=True)})
+        self.assertEqual(self.request("GET", "/running"), (200, {"running": ["coding", "download"]}))
+        self.server.sessions = None
         self.gate.set()
         support.until(self, lambda: self.request("GET", "/components")[1]["jobs"][0]["state"] == "done")
+        self.assertEqual(self.request("GET", "/running"), (200, {"running": []}))
         code, body = self.request("GET", "/components")
         self.assertEqual(body["store"]["installed"], [{"id": "engine.gsv", "version": "1.0.0", "bytes": 4096 + 19,
                                                        "files": 2, "platform": HERE, "broken": None}])
@@ -136,7 +141,7 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual((code, body["store"]["installed"]), (200, []))
         self.assertEqual(self.request("POST", "/components/remove", {"id": "engine.gsv"}),
                          (404, {"error": "not_installed"}))
-        self.assertEqual(self.ended, [("engine.gsv", True, False)] * 2)  # the shell restarts agentd on these alone
+        self.assertEqual(self.ended, [("engine.gsv", True)] * 2)  # the shell restarts agentd on these alone
 
     def test_cancel_stops_a_running_install(self):
         self.request("POST", "/components/refresh")

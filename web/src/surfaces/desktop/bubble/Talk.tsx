@@ -11,7 +11,6 @@ import { CommFace, CommPlate, CommRule, CommTitle } from '../../../ui/game';
 import { isLive, type Bar } from '../comm/commReducer';
 import { Acts, CloseAct, StopAct, type ActsProps } from './Acts';
 import { Speech } from './Speech';
-import { Thought } from './Thought';
 import { Foot } from './TimerLine';
 import type { CollapseTimer } from './useCollapse';
 import { rowId, type HerRow, type TalkRow } from './useTalkLog';
@@ -155,7 +154,7 @@ export function Talk(p: TalkProps) {
     was.current = { size, wide, w, h };
     const line = el.querySelector<HTMLElement>('[data-live] [data-say]');
     if (size === 'bubble') {
-      const parts = line ? [log.ref.current!.parentElement!, ...line.querySelectorAll(`.${bubble.say}, .${bubble.text}`)] : [];
+      const parts = line ? [log.ref.current!.parentElement!, ...line.querySelectorAll(`.${bubble.say}`)] : [];
       if (parts.some((e) => e.scrollHeight > e.clientHeight + 1)) p.onOverflow();
     } else if (from && win && (from.size !== size || from.wide !== wide)) {
       const [frame, said] = [el.getBoundingClientRect(), line?.getBoundingClientRect()];
@@ -254,8 +253,7 @@ export function Talk(p: TalkProps) {
                 {hint && <p className={styles.plugin}>{hint}</p>}
                 <Line row={row} size={size} first={shown[i - 1]?.kind !== row.kind} live={id === current} name={name} head={p.head}>
                   {row.kind === 'you' ? row.text
-                    : row.of === 'thought' && thought?.id === id ? <Thought thought={thought} />
-                    : <Speech bar={row.bar} go={p.go} retry={p.retryOf(row.bar)} onRead={() => p.onRead(id)} />}
+                    : <Speech bar={row.bar} thinks={thought?.id === id} go={p.go} retry={p.retryOf(row.bar)} onRead={() => p.onRead(id)} />}
                 </Line>
               </Fragment>
             );

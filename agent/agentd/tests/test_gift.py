@@ -53,9 +53,13 @@ class GiftTest(unittest.TestCase):
                 self.server.history = None
                 db.close()
 
-    def test_a_tap_a_gift_and_a_character_switch_at_once_end_with_one_line(self):
+    def test_a_tap_a_gift_and_a_character_switch_at_once_have_one_line_at_a_time(self):
         self.server.set_character("aster")
-        hold = self.server._switch_lock
+        hold, asked = self.server._switch_lock, threading.Event()
+        self.addCleanup(asked.set)
+        answer = self.server.mouth.stream
+        # No line ends before all three are in; the thanks for a gift that finds her speaking come after that line.
+        self.server.mouth.stream = lambda *args: (chunk for _ in [asked.wait(HANG)] for chunk in answer(*args))
         calls = (lambda: self.server.tap(), lambda: self.server.gift({}), lambda: self.server.prepare_switch("birch"))
         with hold:  # all three wait for it, then go together
             threads = [threading.Thread(target=call, daemon=True) for call in calls]
@@ -64,8 +68,9 @@ class GiftTest(unittest.TestCase):
         for thread in threads:
             thread.join(HANG)
         self.assertFalse(any(thread.is_alive() for thread in threads))
+        self.assertLessEqual(len(self.server._live_lines), 1)
+        asked.set()
         until(self, lambda: not self.server._live_lines, timeout=HANG)
-        self.assertLessEqual(len({line["line_id"] for line in self.feed("line")}), 1)
 
 
 if __name__ == "__main__":

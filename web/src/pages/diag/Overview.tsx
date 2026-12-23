@@ -7,15 +7,17 @@ import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { ttsText, voiceShort, voiceSource, voiceText } from '../../domain/voiceState';
 import i18next from '../../i18n';
 import { Btn, ErrBar, SecHead, Skel } from '../../ui';
-import { Barcode, DeviceRow, ReadTick, type DeviceRowProps } from '../../ui/game';
+import { Barcode, ReadTick } from '../../ui/game';
 import type { NavTarget } from '../../shell/nav';
 import { ErrorPanel } from './ErrorPanel';
 import { gateHolds, GatePanel, SPEAK_WHEN } from './GatePanel';
 import { Processes, type ProcessesProps } from './Processes';
 import { CAP_REASON, lampOf, SERVICE_ROWS, type DiagIssue, type DiagProcess } from './status';
 import { UsageCard } from './UsageCard';
+import { ConfigErrorBar } from '../settings/ConfigErrorBar';
 import { serviceTarget, viewLogs } from './useDiagActions';
 import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
+import { DeviceRow, type DeviceRowProps } from './DeviceRow';
 import styles from './Diag.module.css';
 
 /** /capabilities items that land on the 角色内核 row; `voice` lands on the 语音 row, the rest go to the bar above. */
@@ -33,6 +35,8 @@ export interface OverviewProps {
   /** 开发者模式: process ids and numbers, the turns, what holds her speech back, and the way to a failure's turn. */
   dev: boolean;
   loading: boolean;
+  /** Why config.json did not load at the start: agentd was never started. */
+  configError: string | null;
   health: Health | null;
   /** agentd is gone: the time of the last data (0 when nothing was read). */
   staleAt: number | null;
@@ -84,7 +88,7 @@ export function Overview({ rows, ...p }: OverviewProps & { rows: ReturnType<type
   const others = p.issues.filter((i) => !KERNEL_CAPS.has(i.id) && i.id !== 'voice');
   return (
     <div className={styles.view}>
-      {gone && (
+      {p.configError !== null ? <ConfigErrorBar error={p.configError} /> : gone && (
         <ErrBar
           message={t('shared.agentdNotResponding')}
           staleAt={p.staleAt || undefined}
@@ -181,7 +185,7 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
     icon: 'data',
     name: t('diag:shared.agentd'),
     state: gone ? 'failed' : agentd ? lampOf(agentd) : 'idle',
-    stateLabel: gone ? t('common:status.notResponding') : (agentd?.status_text ?? unknown),
+    stateLabel: gone && p.configError === null ? t('common:status.notResponding') : (agentd?.status_text ?? unknown),
     why: gone
       ? at
         ? t('diag:overview.agentd.goneSince', { time: at })
@@ -369,36 +373,17 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
   return { link: [agentdRow, runtimeRow, avatarRow, voiceRow, ...serviceRows], run: [flowRow, gateRow] };
 }
 
-/** 运行来源: the packaged app, or a dev deployment marked in the warning colour so a test does not run the wrong build. */
 function Source({ info }: { info: AppInfo }) {
   const { t } = useTranslation('diag');
-  const dev = info.source === 'dev';
   return (
-    <p className={styles.source} data-dev={dev || undefined}>
+    <p className={styles.source}>
       <Barcode width={28} height={12} />
-      {dev && (
-        <span className={styles.warnMark} aria-hidden="true">
-          ▲
-        </span>
-      )}
       <span>{t('overview.source.label')}</span>
-      {dev ? (
-        <>
-          <b>{t('overview.source.dev')}</b>
-          <span className="num" data-selectable title={info.devCommit}>
-            {info.devCommit.slice(0, 9) || t('overview.source.noReceipt')}
-          </span>
-          {info.devDirty && <span>{t('overview.source.dirty')}</span>}
-        </>
-      ) : (
-        <>
-          <b>{t('overview.source.packaged')}</b>
-          {info.buildGit && (
-            <span className="num" data-selectable>
-              {info.buildGit.slice(0, 9)}
-            </span>
-          )}
-        </>
+      <b>{t('overview.source.packaged')}</b>
+      {info.buildGit && (
+        <span className="num" data-selectable>
+          {info.buildGit.slice(0, 9)}
+        </span>
       )}
     </p>
   );

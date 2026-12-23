@@ -65,10 +65,6 @@
   },
   "stepper": {
     "decrease": "{{label}}：减少",
-    "increase": "{{label}}：增加",
-    "prev": "{{label}}：上一个",
-    "next": "{{label}}：下一个",
-    "value": "{{label}}：{{value}}",
-    "default": "默认"
+    "increase": "{{label}}：增加"
   }
 }

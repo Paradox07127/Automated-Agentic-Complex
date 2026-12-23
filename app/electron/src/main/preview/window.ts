@@ -6,19 +6,13 @@ import { PREVIEW_CLEAR, PREVIEW_HIDE, PREVIEW_PLACE } from '../../common/channel
 import { isObject, parseJson } from '../../common/json.ts';
 import { PushSource } from '../../common/push.ts';
 import type { PreviewRect } from '../ops/preview.ts';
-import { sharedTextureHandle } from '../platform/index.ts';
+import { shellPlatform } from '../platform/index.ts';
 import { type CameraView, previewOutput, PreviewSession, type PreviewSelection, type PreviewSurface, type PreviewTransport,
   type StageControl } from './session.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
-/** The preview's transport to the renderer: the macOS addon itself, or the Windows addon under PipeTransport (pipe.ts). */
-export interface PreviewAddon extends PreviewTransport<PreviewSurface> {
-  /** The name the renderer gets as `--agentic-complex-preview-rendezvous`, the same on every call; null when this process has
-   *  none, and no preview then. */
-  rendezvous(): string | null;
-}
-
-/** The macOS addon (native/mac/preview.m): the Mach bootstrap name, each line as its text, and windows that must not activate
+/** The macOS addon (native/mac/preview.m): the Mach bootstrap name the renderer gets as
+ *  `--agentic-complex-preview-rendezvous`, the same on every call, each line as its text, and windows that must not activate
  *  the app. */
 export interface MacAddon {
   rendezvous(): string;
@@ -29,20 +23,19 @@ export interface MacAddon {
 }
 
 /** The macOS addon as the preview's transport: each line parsed once, a line that is not a JSON object dropped. */
-export function macTransport(addon: MacAddon): PreviewAddon {
+export function macTransport(addon: MacAddon): PreviewTransport<PreviewSurface> {
   return {
-    rendezvous: () => addon.rendezvous(),
     start: (onMessage) => addon.start((json, surface, sequence) => {
       const message = parseJson(json);
       if (isObject(message)) onMessage(message, surface, sequence);
     }),
-    send: (json) => addon.send(json),
+    send: (message) => addon.send(JSON.stringify(message)),
     stop: () => addon.stop(),
   };
 }
 
 interface WindowPreviewOptions {
-  addon: PreviewTransport<PreviewSurface>;
+  transport: PreviewTransport<PreviewSurface>;
   window(): BrowserWindow | null;
   log(line: string): void;
 }
@@ -139,7 +132,7 @@ export class WindowPreview {
     this.onScreen = false;
     const active = () => this.offScreen(win) === null;
     const session = this.session = new PreviewSession<PreviewSurface>({
-      transport: this.options.addon, log: this.options.log,
+      transport: this.options.transport, log: this.options.log,
       presenter: {
         get active() { return active(); },
         clear: () => { if (!win.isDestroyed()) win.webContents.send(PREVIEW_CLEAR); },
@@ -173,7 +166,7 @@ export class WindowPreview {
     let drawn = false;
     let imported: Electron.SharedTextureImported;
     // Electron holds the IOSurface itself, or duplicates the NT handle, when it imports a shared texture.
-    const handle = sharedTextureHandle(surface.handle);
+    const handle = shellPlatform() === 'mac' ? { ioSurface: surface.handle } : { ntHandle: surface.handle };
     try {
       imported = sharedTexture.importSharedTexture({
         textureInfo: { pixelFormat: 'bgra', codedSize: { width: surface.width, height: surface.height }, handle },

@@ -319,10 +319,6 @@
     "reason": "The disk is full, so the background service can’t start",
     "next": "Free up some space, then restart the background service"
   },
-  "task_already_accepted": {
-    "reason": "This task has already been accepted and can’t continue",
-    "next": "Ask again in the conversation"
-  },
   "delete_incomplete": {
     "reason": "Some model files couldn’t be deleted; another program may have them open",
     "next": "Delete again in a moment; if it still fails, restart the app and delete again"

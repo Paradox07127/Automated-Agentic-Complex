@@ -13,13 +13,13 @@ See the [product guide](../product.en.md) for features and interaction design.
 | `app/` | `electron/` is the Electron shell: windows, the tray, child process supervision, the agentd client, the C3 link, and the web bridge; see [shell](shell.en.md). `helpers/mac` is the platform helper `ac-helper`, written in Swift (protocol C12), and `helpers/windows` its Windows counterpart `ac-helper.exe`. In `Resources/`, `agentd_launcher.py` ships with agentd and `parent_watch.py` with host. `packaging/` contains `release.json`. The build entry point is `build_app.sh`. |
 | `web/` | The React and TypeScript UI that runs in the Electron shell's windows, bundled into `web-ui`; see [web UI](web-ui.en.md). |
 | `agent/` | `agentd/` contains the Python character agent, and `browser/` the browser extension and native host. See [agentd](agentd.en.md). |
-| Renderer (not in the public repository) | The macOS Metal host `metal-avatar-host` and the Windows Vulkan renderer `efw.exe` ship as private components. The desktop renderer serves live preview to Electron's native addon over a Mach port on macOS and a named pipe on Windows. The renderer interfaces are C1, C2 and C3. |
+| Renderer (not in the public repository) | The macOS Metal host `metal-avatar-host` and the Windows Vulkan renderer `efw.exe` ship as private components. The desktop renderer serves live preview to Electron's native addon over a Mach port on macOS and the C3 link on Windows. The renderer interfaces are C1, C2 and C3. |
 | `characters/` | Character package tools: import (`agentic_complex_build/`, entry point `build.py`), native package packing (`packaging/`). External tools generate character packages. See [character tools and motion generation](characters.en.md). |
 | `motion/` | The motion generation service, an HTTP service that generates a motion from a text description. See [Character package tools and motion generation](characters.en.md#motion-generation-service). |
 | `mocap/` | Optional external video motion capture HTTP service (off by default; its code ships in the app, its runtime and models are the downloadable component `service.mocap`). See [Character package tools and motion generation](characters.en.md#video-motion-capture-service-optional-add-on). |
 | `voice/` | Patches and build scripts of the voice engines that ship with the app (`gsv/`, `breeze/`) and the MLX gsv service (`mlx/`). See [Speech synthesis service](voice.en.md). |
 | `protocol/` | Interfaces between components: the process protocols C1, C2, C3, C6, C8, C9, and C12, the shared file C10, `ui-bridge` (app host ↔ web UI), and the character library format. It contains registries, validators, and test fixtures. |
-| `tools/` | `dev/` provides the Dev Console, `qa/` gates and path checks, `release/` releases, packaging, development deployment, and gate receipts, and `platform/` GPU locking and signing. See [development and releases](../development.en.md) for commands. |
+| `tools/` | `dev/` provides the Dev Console, `qa/` gates and path checks, `release/` releases, packaging, and gate receipts, and `platform/` GPU locking and signing. See [development and releases](../development.en.md) for commands. |
 | `docs/` | Current architecture, development, and design documentation. |
 | `private` | Local content, not in the public repository. |
 
@@ -28,7 +28,6 @@ Git excludes these generated or machine-local directories.
 | Directory | Contents |
 |---|---|
 | `.local/cache/` | Temporary gate files, GPU locks from `tools/platform/gpu-lock.sh`, and `personal-agent-runtime/` prepared for release builds by `tools/release/release.py`. |
-| `.local/dev-runtime/` | The web UI and agentd code deployed to the installed app by `tools/release/dev_deploy.py`. `current` points to the active deployment. |
 | `.local/pi-runtime/` | Node dependencies for the Pi SDK. In a source checkout, `agent/agentd/character_agent/harness/pi_config.py` resolves them. |
 | `app/build/` | Release output under `releases/` as configured by `output_root` in `release.json`. |
 | `app/helpers/mac/.build/` | SwiftPM build directories. |

@@ -6,6 +6,7 @@ from urllib.parse import parse_qs, urlparse
 
 from character.binding import INTERFACE_FIELDS, interface_voice
 from daemon.constants import MAX_MESSAGE, say_text
+from infra import plugins
 from infra.secrets import ModelError
 from voice.providers.gsv_cpp import package_profile, voice_clip
 from voice.providers.openai_speech import OpenAiSpeechEngine, voices
@@ -65,6 +66,8 @@ class SpeechMixin:
         if quote is not None:
             if not say_text(quote["text"], MAX_MESSAGE):
                 return 400, {"error": "invalid_payload", "field": "quote"}
+            if not quote.get("dropped") and not plugins.on("screen_reading"):
+                return 409, {"error": "plugin_off", "plugin": "screen_reading"}
             quote = {"text": quote["text"], "app": quote.get("app")}
         reply_to = body.get("reply_to")
         look_window = body.get("look_window")

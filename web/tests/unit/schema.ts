@@ -21,7 +21,7 @@ const KINDS: Record<string, (v: unknown) => boolean> = {
   boolean: (v) => typeof v === 'boolean',
   null: (v) => v === null,
 };
-const KEYWORDS = new Set(['type', 'properties', 'required', 'additionalProperties', 'items', 'enum', 'const', 'anyOf', 'examples']);
+const KEYWORDS = new Set(['type', 'properties', 'required', 'additionalProperties', 'items', 'enum', 'const', 'anyOf', 'examples', 'description']);
 
 const kind = (value: unknown) => ['null', 'boolean', 'integer', 'number', 'string', 'array', 'object'].find((k) => KINDS[k]?.(value)) ?? typeof value;
 

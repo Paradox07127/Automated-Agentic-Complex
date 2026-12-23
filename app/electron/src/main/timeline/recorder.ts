@@ -34,6 +34,13 @@ const READ_KINDS = new Set(['click', 'context_menu', 'submit']);
 /** A record and the window it was made in, which it is filtered against; `retried` once its read found no change. */
 interface Pending { record: TimelineRecord; window: CaptureWindow; retried?: boolean }
 
+/** A tree read, `tree` null with nothing to carry (`same`: nothing new in it); `lines` are its unnumbered lines, null for a
+ *  truncated tree, which a diff would miss lines of. */
+interface Read { tree: TimelineTree | null; lines: Set<string> | null; same?: boolean }
+
+/** A tree's lines, each without its number, which every line above an added or removed one shifts. */
+const unnumbered = (line: string): string => line.replace(/^(\t*)\d+ /, '$1');
+
 /** A front window as recorded: a tab switch keeps the pid and window id. */
 interface Shown { pid: number; windowId: number | null; title: string | null; urlHost: string | null; incognito: boolean | null }
 
@@ -80,16 +87,16 @@ export class TimelineRecorder {
   private loggedActions: string | null = null;
   /** The front window recorded last, blocked or not. */
   private shown: Shown | null = null;
-  /** The tree agentd last took for `shown`, which the helper diffs against. */
-  private treeId: string | null = null;
-  /** The record with the tree queued last for `shown`, whose id becomes `treeId` when a post of it succeeds. */
-  private unsent: { record: TimelineRecord; treeId: string } | null = null;
+  /** The lines of the tree agentd last took for `shown`: an action's tree is the lines not among them. */
+  private base: Set<string> | null = null;
+  /** The record with the tree queued last for `shown`, whose lines become `base` when a post of it succeeds. */
+  private unsent: { record: TimelineRecord; lines: Set<string> } | null = null;
   /** Bumped by each window change and stop, so an older window's tree is dropped. */
   private generation = 0;
   private reading = false;
   /** The answer of the read for `inflight`, held until a sample taken `after` it; `readClean` while every sample since the
    *  read began showed the batch's window at `readBounds`, the bounds the helper read the window at. */
-  private held: { reply: HelperAnswer<'ax.window_tree'>; windowRead: boolean; after: number } | null = null;
+  private held: { read: Read | null; after: number } | null = null;
   private readClean = true;
   private readBounds: Rect | null = null;
   private windowPending: Pending | null = null;
@@ -154,7 +161,7 @@ export class TimelineRecorder {
       const batch = this.inflight;
       this.held = null;
       this.inflight = [];
-      this.carry(batch, this.readClean ? held.reply : null, held.windowRead);
+      this.carry(batch, this.readClean ? held.read : null);
       this.next(false);
     }
     const early = this.early;
@@ -267,7 +274,7 @@ export class TimelineRecorder {
   /** The window's actions still waiting for a tree go without one; while the intake is paused they are dropped. */
   private leaveWindow(): void {
     this.generation += 1;
-    this.treeId = null;
+    this.base = null;
     this.unsent = null;
     this.held = null;
     this.cancelRead?.();
@@ -291,7 +298,7 @@ export class TimelineRecorder {
     this.cancelRead = cancel;
   }
 
-  /** One `ax.window_tree` at a time: the pending window's whole tree first, else the waiting actions' diff. A tree is
+  /** One `ax.window_tree` at a time: the pending window's whole tree first, else for the waiting actions what is new in it. A tree is
    *  carried once a sample taken after the read shows the batch's window still in front (`update`). */
   private async read(): Promise<void> {
     const shown = this.shown, s = this.latestSample;
@@ -303,26 +310,27 @@ export class TimelineRecorder {
     let retry = false;
     const last = batch.at(-1)!.window;
     if (!shows(s, last) || this.treeRefusal(s, last) !== null) {
-      this.carry(batch, null, windowRead !== null);
+      this.carry(batch, null);
     } else {
       this.reading = true;
       this.readClean = true;
       this.inflight = batch;
       this.readBounds = s?.frontBounds ?? null;
       const generation = this.generation;
-      const params = {
-        pid: shown.pid, ...(windowRead || this.treeId === null ? {} : { previous: this.treeId }),
-        ...(s?.frontBounds ? { window_bounds: s.frontBounds } : {}),
-      };
-      const reply = await this.ports.helper.request('ax.window_tree', params);
+      const reply = await this.ports.helper.request('ax.window_tree', { pid: shown.pid, ...(s?.frontBounds ? { window_bounds: s.frontBounds } : {}) });
       this.reading = false;
       if (generation === this.generation) {
-        if (reply.ok && reply.result.mode !== 'no_change') {
-          this.held = { reply, windowRead: windowRead !== null, after: this.seconds() };
+        const read = this.readOf(reply, windowRead ? null : this.base);
+        retry = read?.same === true && batch.some((p) => !p.retried);
+        if (read && !retry) {
+          this.held = { read, after: this.seconds() };
           return;
         }
         this.inflight = [];
-        retry = this.carry(batch, reply, windowRead !== null);
+        if (retry) {
+          for (const p of batch) if (p.retried) this.enqueue(p);
+          this.waiting.unshift(...batch.filter((p) => !p.retried).map((p) => ({ ...p, retried: true })));
+        } else this.carry(batch, read);
       }
     }
     this.next(retry);
@@ -333,37 +341,33 @@ export class TimelineRecorder {
     else if (this.waiting.length > 0) this.scheduleRead(retry ? RETRY_DELAY_MS : READ_DELAY_MS);
   }
 
-  /** The tree goes on the last record of the batch; the helper diffs against it next only when agentd gets it and it is
-   *  complete. An action batch's first no_change puts its first-read actions back to wait for one more read instead; true
-   *  then. A null `reply`, no tree read for the batch's window, sends the batch without one. */
-  private carry(batch: Pending[], reply: HelperAnswer<'ax.window_tree'> | null, windowRead: boolean): boolean {
-    if (reply?.ok && reply.result.mode === 'no_change' && !windowRead && batch.some((p) => !p.retried)) {
-      for (const p of batch) if (p.retried) this.enqueue(p);
-      this.waiting.unshift(...batch.filter((p) => !p.retried).map((p) => ({ ...p, retried: true })));
-      return true;
-    }
-    let tree: TimelineTree | null = null;
-    if (reply !== null && !reply.ok) {
+  /** The helper's answer against `base`, null for the whole tree; null for a failed read. */
+  private readOf(reply: HelperAnswer<'ax.window_tree'>, base: Set<string> | null): Read | null {
+    if (!reply.ok) {
       if (reply.error.code !== this.loggedFailure) this.ports.log(`TIMELINE ax.window_tree failed code=${reply.error.code}`);
       this.loggedFailure = reply.error.code;
-    } else if (reply?.ok) {
-      this.loggedFailure = null;
-      const r = reply.result, mode = r.mode;
-      if (r.matched && !r.secure && (mode === 'full' || (mode === 'diff' && !windowRead))) {
-        tree = { mode, text: r.text };
-      }
+      return null;
     }
-    const last = batch.at(-1)!;
+    this.loggedFailure = null;
+    const { matched, secure, truncated, text } = reply.result;
+    if (!matched || secure) return { tree: null, lines: null };
+    const lines = text.split('\n');
+    const read = { lines: truncated ? null : new Set(lines.map(unnumbered)) };
+    if (base === null) return { ...read, tree: { mode: 'full', text } };
+    const added = lines.filter((line) => !base.has(unnumbered(line)));
+    return { ...read, tree: added.length === 0 ? null : { mode: 'diff', text: added.map((line) => `+${line}`).join('\n') }, same: added.length === 0 };
+  }
+
+  /** The tree goes on the last record of the batch, none for a null `read` or one with nothing new; the next is compared with
+   *  it only when agentd gets it and it is complete. */
+  private carry(batch: Pending[], read: Read | null): void {
+    const tree = read?.tree ?? null, last = batch.at(-1)!;
     for (const p of batch.slice(0, -1)) this.enqueue(p);
     const kept = this.enqueue({ ...last, record: { ...last.record, tree } });
-    if (tree && kept?.tree) {
-      // Until agentd takes this tree, a diff would have no base there.
-      this.treeId = null;
-      // A truncated tree misses lines a diff against it would give as added.
-      this.unsent = reply?.ok && !reply.result.truncated
-        ? { record: kept, treeId: reply.result.tree_id } : null;
-    }
-    return false;
+    if (!kept?.tree) return;
+    // Until agentd takes this tree, a diff would have no base there.
+    this.base = null;
+    this.unsent = read?.lines ? { record: kept, lines: read.lines } : null;
   }
 
   private enqueue(p: Pending): TimelineRecord | null {
@@ -394,7 +398,7 @@ export class TimelineRecorder {
       } else {
         this.loggedRefusal = false;
         if (this.unsent && batch.includes(this.unsent.record)) {
-          this.treeId = this.unsent.treeId;
+          this.base = this.unsent.lines;
           this.unsent = null;
         }
       }

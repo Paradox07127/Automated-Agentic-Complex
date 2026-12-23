@@ -12,7 +12,6 @@ import {
   type ArtKind, characterEntry, type CharacterGender, characterGender, decodePlaylist, importCounts, importedMotions, mmdEntries, type MotionFailure,
   MotionFailureError, motionID, motionTitle, playlistArg, resultLine, toolFailure,
 } from '../../common/character.ts';
-import { silentSource } from '../../common/feed.ts';
 import { type ImportProgress, ImportTracker } from '../../common/import-state.ts';
 import { isObject } from '../../common/json.ts';
 import { MmdSync, mmdSyncArgs, mmdSyncResult } from '../../common/mmd-sync.ts';
@@ -22,7 +21,7 @@ import {
   BGM_EXTENSIONS, CHARACTER_DROP_EXTENSIONS, extensionOf, type HeldFile, heldPackage, IMPORT_EXTENSIONS, importedMotion, inspectedFile, MMD_SCAN_EXTENSIONS, mmdPlanArg,
   motionImportTitle, scannedMmd,
 } from '../../common/imports.ts';
-import { PushSource } from '../../common/push.ts';
+import { PushSource, silentSource } from '../../common/push.ts';
 import { storedModSettings, withModSettings } from '../../common/looks.ts';
 import { sleep } from '../../common/sleep.ts';
 import type { CharacterHold } from '../../common/switch.ts';
@@ -34,12 +33,12 @@ import { lastAppearance } from '../renderer/looks.ts';
 import { LiveFollow } from '../stream/follow.ts';
 import { type CatalogEntry, loadCatalogCharacter, readCatalogDocument, readCatalogEntry, readEntryJson } from '../catalog.ts';
 import type { CharacterPackage } from '../character-package.ts';
-import type { AvatarHost } from './avatar.ts';
+import { type AvatarHost, SWITCHES } from './avatar.ts';
 import type { OpsContext, PageOps, ToolResult } from './context.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
 import type { ImportedMotion, MmdDetail, PackageCleanup } from '../../../../../web/src/bridge/protocol.ts';
 import { watch } from './events.ts';
-import { holdingMotions, reloadAvatar } from './holding.ts';
+import { holdingMotions, idleCharacter, reloadAvatar } from './holding.ts';
 import { configStore } from '../config-store.ts';
 import { readJson, writeJson } from '../files.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
@@ -64,6 +63,7 @@ const CLEANUP_STAGES: readonly unknown[] = ['facts', 'state', 'complete', 'super
 const fail = (reason: string, detail = '') => new MotionFailureError({ reason, detail });
 /** A `{ok: false}` reply whose reason is a finished sentence (BridgeFailure's `failed`). */
 const refusal = (detail: string): { ok: false; reason: string; detail?: string } => ({ ok: false, reason: 'failed', detail });
+const EXPORT_KINDS = ['outfit', 'motion', 'dance', 'music'];
 const CANCELLED = { ok: false, reason: 'cancelled' } as const;
 const scanGone = () => fail('scan_gone', STALE_CHECK());
 
@@ -97,18 +97,17 @@ function folderBytes(folder: string): number {
     .reduce((n, e) => n + (e.isFile() ? statSync(join(e.parentPath, e.name), { throwIfNoEntry: false })?.size ?? 0 : 0), 0);
 }
 
-/** Beside what `character_tool.py undo` puts back: the switches and the look of every character before the change. */
+/** Beside what `character_tool.py undo` puts back: the mod settings and the look of every character before the change. */
 const keptSwitches = (root: string) => join(root, '.undo', String(asObject(readDoc(root, 'current.json'))?.revision), 'switches.json');
-const SWITCHES = ['mod_settings', 'action_switches'] as const;
 
-/** Reads the user's switches; the answer keeps them for undo when the library has changed since. */
+/** Reads them; the answer keeps them for undo when the library has changed since. */
 function keepingSwitches(ctx: OpsContext): () => void {
   if (!ctx.library?.catalog) return () => {};
-  const root = dirname(ctx.library.catalog), before = keptSwitches(root), { mod_settings, action_switches } = configStore.read(ctx.config.path) ?? {};
+  const root = dirname(ctx.library.catalog), before = keptSwitches(root), { mod_settings } = configStore.read(ctx.config.path) ?? {};
   const { last_appearance } = ctx.config.supportDir === null ? {} : readState(ctx.config.supportDir);
   return () => {
     const file = keptSwitches(root);
-    if (file !== before && existsSync(dirname(file)) && !existsSync(file)) writeJson(file, { mod_settings, action_switches, last_appearance }, ctx.log);
+    if (file !== before && existsSync(dirname(file)) && !existsSync(file)) writeJson(file, { mod_settings, last_appearance }, ctx.log);
   };
 }
 
@@ -193,29 +192,46 @@ export const stopTools = (): void => quitting.abort();
 /** `body` with the automatic dance sync out of its way; the caller holds the switch. */
 const withoutSync = <T>(ctx: OpsContext, body: () => Promise<T>): Promise<T> => ctx.mmdSync?.sync.without(body) ?? body();
 
-/** `body` on the current character while the switch is held and no dance is baked into her; `character_changed` when she is not
- *  `expected` (null: any). */
-async function editing<T>(ctx: OpsContext, expected: string | null,
-  body: (library: string, character: string, link: AvatarHost) => Promise<T>): Promise<T> {
+/** What an edit of the current character works on; `character_changed` when she is not `expected` (null: any). */
+function editable(ctx: OpsContext, expected: string | null) {
   const catalog = ctx.library?.catalog, link = ctx.avatar, sw = ctx.switcher;
   if (!catalog) throw fail('failed', NO_LIBRARY());
   if (!link || !sw) throw fail('failed', i18n.t('appMain:shared.noLink'));
-  return holdingMotions(link, sw, async (character) => {
-    if (expected !== null && character !== expected) throw fail('character_changed', CHANGED());
-    return withoutSync(ctx, () => body(dirname(catalog), character, link));
-  });
+  const character = idleCharacter(link, sw);
+  if (expected !== null && character !== expected) throw fail('character_changed', CHANGED());
+  return { library: dirname(catalog), link, sw, character };
+}
+
+/** `body` on the current character (`expected`: editable) while the switch is held and no dance is baked into her. */
+async function editing<T>(ctx: OpsContext, expected: string | null,
+  body: (library: string, character: string, link: AvatarHost) => Promise<T>): Promise<T> {
+  const { library, link, sw } = editable(ctx, expected);
+  return holdingMotions(link, sw, (character) => withoutSync(ctx, () => body(library, character, link)));
+}
+
+/** `editing` with what the panel of `choose` answers (null: cancelled). The switch is free while the panel is open; a character
+ *  changed by then is refused. */
+async function choosing<C, T>(ctx: OpsContext, expected: string | null, choose: () => Promise<C | null>,
+  body: (chosen: C, library: string, character: string, link: AvatarHost) => Promise<T>): Promise<T | typeof CANCELLED> {
+  const { character } = editable(ctx, expected), chosen = await choose();
+  return chosen === null ? CANCELLED : editing(ctx, character, (...on) => body(chosen, ...on));
 }
 
 const forHer = (library: string, character: string) => ['--library', library, '--character', character];
 
+/** The motion that `result` of an import names, switched on: one she had before may have been off when it was deleted. */
+async function newMotion(ctx: OpsContext, character: string, result: Json): Promise<ImportedMotion> {
+  const motion = importedMotion(result);
+  await ctx.agentd?.json('PUT', SWITCHES, { character_id: character, switches: { [motion.id]: true } })
+    .catch((e: unknown) => ctx.log(`motion ${motion.id} not switched on: ${errorText(e)}`));
+  return motion;
+}
+
 /** motion_tool's import of what `choose` answers (null: cancelled) into the current character (`expected`: editing). */
 export function importMotion(ctx: OpsContext, choose: () => Promise<{ source: string; bgm: string | null } | null>,
   expected: string | null = null): Promise<OpAnswer<'character.importMotion'>> {
-  return replying(() => editing(ctx, expected, async (library, character, link) => {
-    const chosen = await choose();
-    if (chosen === null) return CANCELLED;
-    const { source, bgm } = chosen;
-    const action = await imports(ctx).tracker.run('motion', motionImportTitle(source), async (progress) => importedMotion(await run(ctx, 'motion_tool',
+  return replying(() => choosing(ctx, expected, choose, async ({ source, bgm }, library, character, link) => {
+    const action = await imports(ctx).tracker.run('motion', motionImportTitle(source), async (progress) => newMotion(ctx, character, await run(ctx, 'motion_tool',
       ['import', ...forHer(library, character), '--source', source, ...(bgm === null ? [] : ['--bgm', bgm])], progress, quitting.signal)),
     () => reloadAvatar(ctx, link));
     return { ok: true as const, action };
@@ -224,20 +240,20 @@ export function importMotion(ctx: OpsContext, choose: () => Promise<{ source: st
 
 /** agentd's import of her library motion `motion` into the current character `expected`; `title` names it while it runs. */
 function addHerMotion(ctx: OpsContext, expected: string, motion: string, title: string): Promise<OpAnswer<'character.addHerMotion'>> {
-  return replying(() => editing(ctx, expected, async (_library, _character, link) => {
+  return replying(() => editing(ctx, expected, async (_library, character, link) => {
     const action = await imports(ctx).tracker.run('motion', title, async () => {
       const { status, body } = await ctx.agentd!.json('POST', `/motions/library/${encodeURIComponent(motion)}/table`);
-      if (status === 200) return importedMotion(body!);
+      if (status === 200) return newMotion(ctx, character, body!);
       throw fail(typeof body?.error === 'string' ? body.error : `http_${status}`, typeof body?.detail === 'string' ? body.detail : '');
     }, () => reloadAvatar(ctx, link));
     return { ok: true as const, action };
   }));
 }
 
-/** `editing` for outfit_tool; every failure is a BridgeFailure with its reason. */
-async function onOutfit<T>(...args: Parameters<typeof editing<T>>): Promise<T> {
+/** `work` of outfit_tool; every failure is a BridgeFailure with its reason. */
+async function onOutfit<T>(work: Promise<T>): Promise<T> {
   try {
-    return await editing(...args);
+    return await work;
   } catch (e) {
     const { reason, detail } = motionFailure(e);
     throw new BridgeFailure(reason, detail);
@@ -265,11 +281,8 @@ async function outfitFrom(ctx: OpsContext, library: string, character: string, s
 
 /** outfit_tool's import of the mod folder `choose` answers (null: cancelled) into the current character (`expected`: editing). */
 function importOutfit(ctx: OpsContext, choose: () => Promise<string | null>, expected: string | null = null, more: string[] = []): Promise<OpAnswer<'character.importOutfit'>> {
-  return onOutfit(ctx, expected, async (library, character, link) => {
-    const source = await choose();
-    if (source === null) return CANCELLED;
-    return outfitFrom(ctx, library, character, source, more, () => reloadAvatar(ctx, link));
-  });
+  return onOutfit(choosing(ctx, expected, choose, (source, library, character, link) =>
+    outfitFrom(ctx, library, character, source, more, () => reloadAvatar(ctx, link))));
 }
 
 /** agentd's character (`GET /state`); while agentd does not answer, the switch's current one. Null for none. */
@@ -548,7 +561,7 @@ interface ShellMmdSyncOptions {
   /** config.json `character_catalog`. */
   catalog: string;
   runTool(script: string, args: string[], progress: (p: ImportProgress) => void, signal: AbortSignal): Promise<ToolResult>;
-  reload(): Promise<void>;
+  reload(signal: AbortSignal): Promise<void>;
   current(): string | null;
   log(line: string): void;
 }
@@ -570,7 +583,7 @@ export function shellMmdSync(o: ShellMmdSyncOptions): { sync: MmdSync; events: P
   const sync = new MmdSync({
     run: async (character, progress, signal) => {
       if (stamps()[character] === danceStamp(o.catalog, character)) {
-        return { character, version: '', baked: [], renamed: [], music: [], removed: [], failed: [] };
+        return { character, version: '', baked: [], music: [], removed: [], failed: [] };
       }
       const { last, status, stderr } = await o.runTool('motion_tool.py', mmdSyncArgs(dirname(o.catalog), character), progress, signal);
       if (status === 0) {
@@ -604,9 +617,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
 
   /** Gives up the screen and her pose. */
   function releaseLive(streamId: string): void {
-    ctx.mocapLive!.stop(streamId);
-    ctx.mocapLive!.sendLivePose({ active: false });
-    ctx.mocapLive!.setActive(false);
+    ctx.mocapLive.stop(streamId);
+    ctx.mocapLive.sendLivePose({ active: false });
+    ctx.mocapLive.setActive(false);
   }
 
   function endFollowing(reason = 'stream_ended'): void {
@@ -653,8 +666,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     return { ok: false, reason: CATALOG_CHANGED } as const;
   }
 
-  /** `body` on `expected` while the switch is held, then the renderer restarts. */
-  function edit<T extends object>(expected: string, body: (character: string[]) => Promise<T>) {
+  /** `body` on `expected` while the switch is held; then the renderer restarts, unless `reload` is false. */
+  function edit<T extends object>(expected: string, body: (character: string[]) => Promise<T>, reload = true) {
     const hold = ctx.switcher?.hold();
     return replying(async () => {
       const library = libraryDir(ctx);
@@ -663,7 +676,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const character = await expectCurrent(ctx, expected);
       return withoutSync(ctx, async () => {
         const result = await body(forHer(library, character));
-        if (ctx.avatar) await reloadAvatar(ctx, ctx.avatar);
+        if (reload && ctx.avatar) await reloadAvatar(ctx, ctx.avatar);
         return { ...result, ok: true as const };
       });
     }).finally(() => hold?.release());
@@ -707,11 +720,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     if (current === null && supervisor) {
       ctx.log('first character imported: restarting children');
       supervisor.restart();
-      supervisor.restartAvatar?.();
+      supervisor.restartAvatar();
       return;
     }
     if (o.repaired.length > 0 && supervisor && supervisor.state().kind !== 'running') supervisor.restart();
-    if (o.repaired.length > 0 && supervisor && supervisor.avatar().kind !== 'running') supervisor.restartAvatar?.();
+    if (o.repaired.length > 0 && supervisor && supervisor.avatar().kind !== 'running') supervisor.restartAvatar();
     else if (current !== null && o.replaced.includes(current) && ctx.avatar) await reloadAvatar(ctx, ctx.avatar);
   }
 
@@ -1011,14 +1024,14 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         const had = asObject(readDoc(keptSwitches(dirname(catalog))));
         const { ids, characters } = await run(ctx, 'character_tool', ['undo', ...library, '--change', change, ...(ctx.agentd ? ['--state-dir', dirname(ctx.agentd.runtimePath)] : [])]) as { ids: string[]; characters: string[] };
         if (had) {
-          configStore.update(ctx.config.path, (config) => ({ ...config, ...Object.fromEntries(SWITCHES.map((key) => {
-            const all = { ...asObject(config[key]) }, before = asObject(had[key]);
+          configStore.update(ctx.config.path, (config) => {
+            const all = { ...asObject(config.mod_settings) }, before = asObject(had.mod_settings);
             for (const id of characters) {
               if (before?.[id] === undefined) delete all[id];
               else all[id] = before[id];
             }
-            return [key, all];
-          })) }));
+            return { ...config, mod_settings: all };
+          });
           for (const id of characters) {
             const wore = asObject(had.last_appearance)?.[id];
             if (typeof wore === 'string' && ctx.config.supportDir !== null) saveLastAppearance(ctx.config.supportDir, id, wore);
@@ -1077,7 +1090,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const cleanup = intent === null ? null : await forgetCharacter(id, intent), { supervisor } = ctx;
       if (!restartedWithout(ids, left.current, `character ${id} removed`) && removingDamage && supervisor) {
         if (supervisor.state().kind !== 'running') supervisor.restart();
-        if (supervisor.avatar().kind !== 'running') supervisor.restartAvatar?.();
+        if (supervisor.avatar().kind !== 'running') supervisor.restartAvatar();
       }
       return { ok: true, ...(cleanup && { cleanup }), ...(cleanup && cleanup.stage !== 'complete' && { forgetFailed: cleanup.detail ?? cleanup.stage }) };
     };
@@ -1130,7 +1143,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         const [model, ...stay] = ['model', 'outfit', 'motion', 'voice-refs'].map((kind) => folderBytes(join(doc.root, 'user', entry.id, 'imports', kind)));
         const kept = stay.reduce((n, size) => n + size, 0);
         const imported = importsOf(pkg, outfits, motions, dances), gender = genderOf(pkg, json);
-        const loadFailure = ctx.library?.unloadable?.(entry.id, entry.package);
+        const loadFailure = ctx.library?.unloadable(entry.id, entry.package);
         return { ...characterEntry(json, entry.id, active), version: json.version ?? '', stage, ...Object.fromEntries(art), bytes: pkg.bytes() + kept + model, keptBytes: kept,
           ...(at !== undefined && { installedAt: at }), ...(imported && { imports: imported }), ...(gender && { gender }),
           ...(isObject(json.origin) && { origin: json.origin }), ...(loadFailure && { loadFailure }), ...(active && looksOf(ctx, doc.root, entry.id, pkg, outfits)) };
@@ -1188,10 +1201,19 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         throw e;
       }
     },
-    /** Writes `id`'s package where the user chooses, without the appearances imported on this machine (`stripped` counts them). */
-    'character.exportPackage': async ([of]) => {
+    'character.exportContents': ([of]) => {
       const id = motionID(of);
-      if (id === null) throw new BridgeFailure('bad_args', 'character.exportPackage');
+      if (id === null) throw new BridgeFailure('bad_args', 'character.exportContents');
+      return replying(async () => {
+        const line = await run(ctx, 'character_tool', ['export-list', id, '--library', libraryDir(ctx)]);
+        return { ok: true as const, items: line.items as Extract<OpAnswer<'character.exportContents'>, { ok: true }>['items'], voice: line.recordings as boolean };
+      });
+    },
+    /** Writes `id`'s package where the user chooses, without the additions `leftOut`. */
+    'character.exportPackage': async ([of, leftOut]) => {
+      const id = motionID(of);
+      const without = Array.isArray(leftOut) ? leftOut.map((x) => (EXPORT_KINDS.includes(x?.kind) && motionID(x.id) !== null ? `--without=${x.kind}:${x.id}` : null)) : [null];
+      if (id === null || without.includes(null)) throw new BridgeFailure('bad_args', 'character.exportPackage');
       const catalog = ctx.library?.catalog;
       if (!catalog) return refusal(NO_LIBRARY_DIR());
       const found = loadCatalogCharacter(catalog, id);
@@ -1206,9 +1228,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       // character_tool refuses an existing output, and a failed export must not cost the file already there.
       const partial = join(dirname(file), `.${randomUUID()}.acchar`);
       try {
-        const line = await run(ctx, 'character_tool', ['export', id, '--library', dirname(catalog), '--output', partial], undefined, quitting.signal);
+        await run(ctx, 'character_tool', ['export', id, '--library', dirname(catalog), '--output', partial, ...without as string[]], undefined, quitting.signal);
         renameSync(partial, file);
-        return { ok: true, file, stripped: (line.stripped_appearances as string[]).length };
+        return { ok: true, file };
       } catch (e) {
         if (e instanceof MotionFailureError) return { ok: false, ...said(e.failure) };
         throw e;
@@ -1259,7 +1281,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     'character.removeOutfit': ([of, id]) => {
       const expected = motionID(of), appearance = motionID(id);
       if (expected === null || appearance === null) throw new BridgeFailure('bad_args', 'character.removeOutfit');
-      return onOutfit(ctx, expected, async (library, character, link) => {
+      return onOutfit(editing(ctx, expected, async (library, character, link) => {
         await run(ctx, 'outfit_tool', ['remove', ...forHer(library, character), '--appearance', appearance]);
         // C3: the first appearance of her list is her default.
         const supportDir = ctx.config.supportDir, original = link.appearances[0]?.id;
@@ -1272,7 +1294,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         });
         await reloadAvatar(ctx, link);
         return { ok: true, appearance: { id: appearance } };
-      });
+      }));
     },
     'character.listImportedMotions': ([of]) => {
       const expected = motionID(of);
@@ -1285,20 +1307,13 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     'character.renameMotion': ([of, id, title]) => {
       const expected = motionID(of), action = motionID(id), name = motionTitle(title);
       if (expected === null || action === null || name === null) throw new BridgeFailure('bad_args', 'character.renameMotion');
-      return edit(expected, async (her) => ({ id: action, title: (await run(ctx, 'motion_tool', ['rename', ...her, `--action=${action}`, `--title=${name}`])).title as string }));
+      return edit(expected, async (her) => ({ id: action, title: (await run(ctx, 'motion_tool', ['rename', ...her, `--action=${action}`, `--title=${name}`])).title as string }), false);
     },
     'character.removeMotion': ([of, id, more]) => {
       const expected = motionID(of), action = motionID(id);
       if (expected === null || action === null) throw new BridgeFailure('bad_args', 'character.removeMotion');
       return edit(expected, async (her) => {
         await run(ctx, 'motion_tool', ['remove', ...her, `--action=${action}`, ...(more === true ? ['--same-change'] : [])]);
-        // So the stored switch table does not keep ids past C3's 192-entry cap.
-        configStore.update(ctx.config.path, (config) => {
-          const table = asObject(asObject(config.action_switches)?.[expected]);
-          if (table === null || !(action in table)) return null;
-          delete table[action];
-          return config;
-        });
         return { id: action };
       });
     },
@@ -1344,9 +1359,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       return { ok: true, id: clip.id, seconds: clip.length_s, frames: clip.frames, engine: clip.engine, hasHands: clip.has_hands, hasFace: clip.has_face,
         faceFrames: clip.face_frames, quality: clip.quality, timingMs: clip.timing_ms };
     },
-    'mocap.listSources': () => ctx.mocapLive!.listSources(),
+    'mocap.listSources': () => ctx.mocapLive.listSources(),
     'mocap.pushFrame': async ([opts]) => {
-      const o = asObject(opts) ?? {}, streamId = o.streamId as string, live = ctx.mocapLive!;
+      const o = asObject(opts) ?? {}, streamId = o.streamId as string, live = ctx.mocapLive;
       const ended = (reason: string) => ({ ok: false as const, streamId, reason });
       if (!ctx.agentd) return ended('offline');
       const mine = following, flags = mocapFlags(o);
@@ -1388,7 +1403,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     'mocap.startLive': async ([opts]) => {
       const { streamId, sourceId } = asObject(opts) ?? {};
       if (typeof streamId !== 'string' || typeof sourceId !== 'string') throw new BridgeFailure('invalid_args', '{streamId, sourceId}');
-      const live = ctx.mocapLive!;
+      const live = ctx.mocapLive;
       endFollowing();
       const ticket: NonNullable<typeof following> = following = { streamId, follow: null, previewed: 0 };
       live.setActive(true);
@@ -1561,7 +1576,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker): 
               const body = scan.bodies[item.body]!;
               const reload = i === plan.items.length - 1 ? () => reloadAvatar(ctx, link) : async () => {};
               // `=` keeps a value that starts with `-` a value; the offset goes only with music.
-              done.push(await imports(ctx).tracker.run('mmd', item.title, async (progress) => importedMotion(await run(ctx, 'motion_tool', ['import',
+              done.push(await imports(ctx).tracker.run('mmd', item.title, async (progress) => newMotion(ctx, character, await run(ctx, 'motion_tool', ['import',
                 ...forHer(library, character), '--source', body.path, ...chosen('--morph', scan.faces, plan.face), ...chosen('--camera', scan.cameras, plan.camera),
                 ...chosen('--bgm', scan.audio, plan.audio), ...(plan.audio === null || plan.bgmStartS === null ? [] : [`--bgm-start=${plan.bgmStartS}`]),
                 `--title=${item.title}`, `--project=${plan.project}`, `--role=${body.label}`, ...(i > 0 ? ['--same-change'] : [])], progress, quitting.signal)), reload));
@@ -1585,10 +1600,12 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker): 
       }
       return replying(async () => {
         needDance(ctx);
-        return editing(ctx, null, async (library, character, link) => {
+        const choose = async () => {
           const bgm = choice === 'pick' ? await pickAudio() : null;
+          return choice === 'pick' && bgm === null ? null : { bgm };
+        };
+        return choosing(ctx, null, choose, async ({ bgm }, library, character, link) => {
           needDance(ctx);
-          if (choice === 'pick' && bgm === null) return CANCELLED;
           const changed = await imports(ctx).tracker.run('mmd', bgm === null ? '' : motionImportTitle(bgm), async (progress) => importedMotion(await run(ctx,
             'motion_tool', ['mmd-media', ...forHer(library, character), `--action=${action}`, ...(bgm === null ? ['--no-bgm'] : ['--bgm', bgm,
               ...(bgmStartS === null ? [] : [`--bgm-start=${bgmStartS}`])])], progress, quitting.signal)), () => reloadAvatar(ctx, link));

@@ -65,10 +65,6 @@
   },
   "stepper": {
     "decrease": "{{label}}：減らす",
-    "increase": "{{label}}：増やす",
-    "prev": "{{label}}：前へ",
-    "next": "{{label}}：次へ",
-    "value": "{{label}}：{{value}}",
-    "default": "デフォルト"
+    "increase": "{{label}}：増やす"
   }
 }

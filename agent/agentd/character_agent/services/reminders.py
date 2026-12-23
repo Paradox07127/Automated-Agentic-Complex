@@ -35,7 +35,7 @@ class ReminderTurn:
                   'limit': {'type': 'integer', 'minimum': 1, 'maximum': 20},
                   'active_only': {'type': 'boolean', 'description': 'Only armed or triggered reminders; defaults to true.'}}),
             tool('reminder_create', 'Save a reminder that notifies the user later; '
-                 'for work you should do on a schedule use schedule_propose, for a long-term objective goal_create. '
+                 'for work you should do on a schedule use schedule_propose, and a long-term wish is a memory of kind agreement. '
                  'Timing, exactly one of: due_in_seconds when the user says how long from now ("in 90 seconds", "in 2 hours"); '
                  'due_at for a clock time or date, plus repeat daily or weekdays (Mon-Fri) at that local time when repeating; '
                  'or trigger for when a session finishes or an approval has waited. Returns the saved id and exact time.',

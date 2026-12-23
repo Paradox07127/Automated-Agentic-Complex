@@ -62,7 +62,9 @@ class OwnershipTest(unittest.TestCase):
         server.memory.add('independent fact', 'asserted_by_user', manual=True)
         target, retained = topics['aster'], topics['birch']
         path, body = '/conversations/' + target['id'], {'expected_version': target['revision']}
+        server.memory.character_came('aster')  # as the start of agentd notes it
         self.assertTrue(server.set_character('birch'))
+        self.assertEqual([[server.memory.was_there(role)(at, at + 1) for at in (1, server.clock())] for role in ('aster', 'birch')], [[True, False], [False, True]])
         self.assertEqual(request(server, 'DELETE', path, body), (200, {'deleted': True}))
         self.assertIsNone(self.c.store.get('aster'))
         self.assertIsNone(self.c.memory_journal.get('aster'))

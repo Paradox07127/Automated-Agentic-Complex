@@ -6,22 +6,22 @@ import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
 import { keyText, revealText } from '../../bridge/platformText';
-import type { ChartStatus } from '../../charts';
 import { isoToMs } from '../../domain';
 import type { VisualStateKey } from '../../domain/states';
 import type { WireTraceTurn } from '../../domain/wire';
 import { intlLocale } from '../../i18n';
+import { useDemo } from '../../shell/demo';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as jump, useParam } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { Btn, isTyping, Kbd, type KbdItem, overlayOpen, pageKeysOff, Sheet } from '../../ui';
 import { StatusLamp } from '../../ui/game';
-import { useTurnDemo, useTraceRows, useTurnFacts } from '../chat/useTurnData';
+import { useTurnFacts } from '../chat/useTurnData';
 import { useDiagStream } from '../diag/useDiag';
 import type { WireDiagItem } from '../diag/wire';
 import { useMaxWidth } from '../../shell/pageHooks';
-import { type ResFilter, shapeOf, type SrcGroup, useConvTitles, useTraceRow, useTurnEvents, useTurnItems } from './data';
+import { type ReadStatus, type ResFilter, shapeOf, type SrcGroup, useConvTitles, useTraceRow, useTraceRows, useTurnEvents, useTurnItems } from './data';
 import { dayRange, DEFAULT_LEVELS, filledSources, type LogFilters, LogView, shownLines } from './LogView';
 import { buildTurn } from './steps';
 import { TurnDetail } from './TurnDetail';
@@ -44,12 +44,12 @@ export interface TraceViewProps {
 
 export function TraceView({ tab, tabs }: TraceViewProps) {
   const { t: tr } = useTranslation(['trace', 'common']);
-  const { state, still, live } = useTurnDemo();
+  const { still } = useDemo();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const plugins = usePlugins();
-  const rows = useTraceRows(live);
-  const all = useMemo(() => (state === 'empty' ? [] : [...(rows.data?.values() ?? [])].sort(newestFirst)), [rows.data, state]);
+  const rows = useTraceRows();
+  const all = useMemo(() => [...(rows.data?.values() ?? [])].sort(newestFirst), [rows.data]);
   const noOf = useMemo(() => new Map(all.map((r, i) => [r.turn_id, all.length - i])), [all]);
   const turnParam = useParam('turn');
   const srcParam = useParam('src');
@@ -58,8 +58,8 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const narrow = useMaxWidth(1199);
   const [drawer, setDrawer] = useState(() => turnParam != null);
   const showsTurnDetail = tab === 'turns' && (!narrow || drawer);
-  const facts = useTurnFacts(live && showsTurnDetail);
-  const convs = useConvTitles(live && showsTurnDetail);
+  const facts = useTurnFacts(showsTurnDetail);
+  const convs = useConvTitles(showsTurnDetail);
   const [q, setQ] = useState('');
   const [group, setGroup] = useState<SrcGroup>('all');
   const [res, setRes] = useState<ResFilter>('all');
@@ -71,7 +71,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const listed = turnParam ? all.find((r) => r.turn_id === turnParam || r.trace_id === turnParam) : undefined;
   const selId = listed?.turn_id ?? turnParam ?? (all.find((r) => shapeOf(r) !== 'run') ?? all[0])?.turn_id ?? null;
   const recent = selId ? (rows.data?.get(selId) ?? null) : null;
-  const ask = showsTurnDetail && live && rows.isSuccess && !recent;
+  const ask = showsTurnDetail && rows.isSuccess && !recent;
   const byTurn = useTraceRow(selId, 'turn_id', ask);
   const byTrace = useTraceRow(selId, 'trace_id', ask && byTurn.isSuccess && byTurn.data == null);
   const exact = byTurn.isSuccess && byTurn.data == null ? byTrace : byTurn;
@@ -79,7 +79,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const selTurn = selRow?.turn_id ?? selId;
   const no = selTurn ? (noOf.get(selTurn) ?? null) : null;
   const ev = useTurnEvents(showsTurnDetail ? selRow : null);
-  const items = useTurnItems(selRow, live && showsTurnDetail && plugins.personal_agent);
+  const items = useTurnItems(selRow, showsTurnDetail && plugins.personal_agent);
   const turn = useMemo(
     () => (selRow && ev.data ? buildTurn({ row: selRow, events: ev.data.events, skew: ev.data.skew_ms ?? {}, items: items.data ?? [], mems: facts.data?.get(selRow.turn_id) ?? [] }) : null),
     [selRow, ev.data, items.data, facts.data],
@@ -93,7 +93,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
       if (it.kind === 'turn.settled') void qc.invalidateQueries({ queryKey: ['chat-run-items', selTurn] });
     }
   }, [qc, selTurn]);
-  useDiagStream(live, onItem, () => {
+  useDiagStream(true, onItem, () => {
     void qc.invalidateQueries({ queryKey: ['chat-trace-rows'] });
     void qc.invalidateQueries({ queryKey: ['trace-turn-text'] });
   });
@@ -214,8 +214,8 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
     return () => window.removeEventListener('keydown', on);
   }, []);
 
-  const listSt: ChartStatus = state === 'loading' || (live && rows.isPending) ? 'loading' : state === 'error' || rows.isError ? 'error' : 'ok';
-  const detailSt: ChartStatus = listSt !== 'ok' ? listSt : !selRow ? (exact.isFetching ? 'loading' : exact.isError ? 'error' : 'empty') : ev.isError ? 'error' : ev.isPending ? 'loading' : 'ok';
+  const listSt: ReadStatus = rows.isPending ? 'loading' : rows.isError ? 'error' : 'ok';
+  const detailSt: ReadStatus = listSt !== 'ok' ? listSt : !selRow ? (exact.isFetching ? 'loading' : exact.isError ? 'error' : 'empty') : ev.isError ? 'error' : ev.isPending ? 'loading' : 'ok';
   const [dayStart, dayEnd] = dayRange(now);
   const { lines: logLines, sources: logSources } = logs;
   const today = useMemo(() => {
@@ -251,7 +251,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   );
 
   return (
-    <div className={t.page} data-page="diag" data-tab={tab} data-state={state ?? 'ok'}>
+    <div className={t.page} data-page="diag" data-tab={tab}>
       <span className={t.wm} aria-hidden="true">{tab === 'logs' ? 'LOG' : 'TRACE'}</span>
       <PageHeaderSlot
         tabs={tabs}

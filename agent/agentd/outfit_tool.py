@@ -79,7 +79,8 @@ def extend_frame(d, package):
     import vulkan_outfit
     root, stage, name = package.root, package.overlay, d.entry["vulkan_frame"]["file"]
     named = set()
-    if any(a.get("kind") == "imported" for a in d.pack["appearances"]):
+    # A package exported with an imported outfit has its draws in the table it ships.
+    if any(a.get("kind") == "imported" for a in d.pack["appearances"] + package.shipped(d.pack_name)["appearances"]):
         rig = read_json(root / read_json(root / d.entry["actor_archive"]["file"])["rig"]["file"])
         table = (root / name).read_bytes()
         for appearance, removed, geometry in d.dropped: table = vulkan_outfit.drop(table, appearance, removed, geometry)

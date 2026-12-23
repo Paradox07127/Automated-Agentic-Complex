@@ -1,17 +1,4 @@
-import type { PermissionRow } from '../../domain';
 import type { WireKernelModels } from '../../domain/wire';
-
-/**
- * System permissions. Screen recording is granted because today's screenshot budget is in use;
- * automation is the one open issue that diag links to.
- */
-export const PERMISSIONS: PermissionRow[] = [
-  { kind: 'screenRecording', label: '屏幕录制', state: 'granted', features: ['屏幕识读', '附上截图', '今日截图额度'] },
-  { kind: 'accessibility', label: '辅助功能', state: 'granted', features: ['读窗口文字', '操作电脑'] },
-  { kind: 'microphone', label: '麦克风与语音识别', state: 'granted', features: ['按住说话'] },
-  { kind: 'automation', label: '自动化', state: 'denied', features: ['读浏览器网址', '在终端运行命令'] },
-  { kind: 'notifications', label: '通知', state: 'granted', features: ['系统通知'] },
-];
 
 /** `GET /character/models` per kernel; ACP agents list none, so their rows keep the model id field. */
 export const KERNEL_MODELS: Partial<Record<string, WireKernelModels>> = {

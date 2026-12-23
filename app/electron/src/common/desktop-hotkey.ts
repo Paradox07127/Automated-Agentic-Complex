@@ -16,6 +16,8 @@ export interface HotkeyPorts {
   /** False when the system refused it. */
   register(accelerator: string, pressed: () => void): boolean;
   unregister(accelerator: string): void;
+  /** A saved name was refused: `name` is still held, and config.json goes back to it. */
+  kept(key: string, name: string): void;
   log(line: string): void;
   notify(title: string, body: string): void;
   platform: ShellPlatform;
@@ -39,6 +41,10 @@ export class GlobalHotkeys {
   readonly failed = new Map<string, string>();
   private readonly actions = new Map<string, () => void>();
   private readonly held = new Map<string, { accel: string; name: string }>();
+  /** The keys whose new name was refused in the save now handed on, which is one synchronous run. */
+  private readonly stays = new Set<string>();
+  /** The names given while a key was recorded, taken up after it. */
+  private readonly waiting = new Map<string, string>();
   private readonly ports: HotkeyPorts;
 
   constructor(ports: HotkeyPorts) {
@@ -47,27 +53,31 @@ export class GlobalHotkeys {
   }
 
   register(key: string, name: string, action: () => void): void {
-    // Kept even when nothing registers, so `update` can register a new name for it.
     this.actions.set(key, action);
-    this.failed.delete(key);
-    if (name === '') return;
-    const accel = accelerator(name, this.ports.platform);
-    if (accel === null) {
-      this.failed.set(key, name);
-      return this.ports.log(`HOTKEY bad_hotkey ${key} ${name}`);
-    }
-    this.held.set(key, { accel, name });
-    if (!paused) this.claim(key);
+    this.update(key, name);
   }
 
   has(key: string): boolean { return this.actions.has(key); }
 
+  /** A name the system refuses leaves the old one held; empty releases it. */
   update(key: string, name: string): void {
-    const held = this.held.get(key);
-    if (held !== undefined && !paused) this.ports.unregister(held.accel);
-    this.held.delete(key);
-    this.register(key, name, this.actions.get(key)!);
-    if (this.held.has(key)) this.ports.log(`HOTKEY updated ${key} ${name}`);
+    if (paused) return void this.waiting.set(key, name);
+    this.failed.delete(key);
+    const old = this.held.get(key), accel = name === '' ? null : accelerator(name, this.ports.platform);
+    if (accel !== null && accel === old?.accel) return;
+    // One save can move a key onto another row's old one: that row's own update follows, unless it was refused and keeps it.
+    if (old !== undefined) for (const [other, { accel: taken }] of this.held) if (taken === accel && !this.stays.has(other)) this.release(other);
+    if (name === '') {
+      if (old !== undefined) this.release(key);
+    } else if (accel !== null && this.claim(key, accel, name)) {
+      if (old !== undefined) this.ports.unregister(old.accel);
+    } else {
+      this.refused(key, name);
+      if (old === undefined) return;
+      this.stays.add(key);
+      queueMicrotask(() => this.stays.clear());
+      this.ports.kept(key, old.name);
+    }
   }
 
   /** The user saved `name`: a refusal is told again. */
@@ -82,8 +92,15 @@ export class GlobalHotkeys {
     const news = [...this.failed].filter(([key, name]) => told.get(key) !== name);
     if (news.length === 0) return;
     for (const [key, name] of news) told.set(key, name);
-    this.ports.notify(i18n.t('appCommon:hotkey.title'), i18n.t('appCommon:hotkey.taken', {
-      name: news.map(([key, name]) => `${itemLabel(key)} ${hotkeyCaps(name, this.ports.platform)}`).join(i18n.t('appCommon:listSeparator')) }));
+    const caps = (name: string) => hotkeyCaps(name, this.ports.platform), gone = news.filter(([key]) => !this.held.has(key));
+    const lines: string[] = news.flatMap(([key, name]) => {
+      const held = this.held.get(key);
+      return held ? [i18n.t('settingsItems:messages.unregisteredHotkeyKept', { keys: caps(name), kept: caps(held.name) })] : [];
+    });
+    if (gone.length > 0) {
+      lines.push(i18n.t('appCommon:hotkey.taken', { name: gone.map(([key, name]) => `${itemLabel(key)} ${caps(name)}`).join(i18n.t('appCommon:listSeparator')) }));
+    }
+    this.ports.notify(i18n.t('appCommon:hotkey.title'), lines.join('\n'));
   }
 
   stop(): void {
@@ -93,17 +110,31 @@ export class GlobalHotkeys {
   }
 
   hold(on: boolean): void {
-    for (const [key, { accel }] of [...this.held]) {
-      if (on) this.claim(key);
-      else this.ports.unregister(accel);
+    for (const [key, { accel, name }] of [...this.held]) {
+      if (!on) this.ports.unregister(accel);
+      else if (!this.claim(key, accel, name)) {
+        this.held.delete(key);
+        this.refused(key, name);
+      }
     }
-    if (on) this.tell();
+    if (!on) return;
+    for (const [key, name] of this.waiting) this.update(key, name);
+    this.waiting.clear();
+    this.tell();
   }
 
-  private claim(key: string): void {
-    const { accel, name } = this.held.get(key)!;
-    if (this.ports.register(accel, () => this.actions.get(key)?.())) return;
+  private claim(key: string, accel: string, name: string): boolean {
+    const held = this.ports.register(accel, () => this.actions.get(key)?.());
+    if (held) this.held.set(key, { accel, name });
+    return held;
+  }
+
+  private release(key: string): void {
+    this.ports.unregister(this.held.get(key)!.accel);
     this.held.delete(key);
+  }
+
+  private refused(key: string, name: string): void {
     this.failed.set(key, name);
     this.ports.log(`HOTKEY hotkey_failed ${key} ${name}`);
   }

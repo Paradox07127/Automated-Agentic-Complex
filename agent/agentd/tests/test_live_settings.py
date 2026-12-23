@@ -45,7 +45,7 @@ class LiveSettingsTest(unittest.TestCase):
                                      log=support.NO_LOG)
         server.egress = EgressPolicy()
         server.character_agent = SimpleNamespace(semantic=object(), cancel=lambda reason: None, busy=lambda: False, close=lambda: None,
-                                                 refresh_presentation=lambda: None, observation_briefs=None)  # the ticker's
+                                                 refresh_presentation=lambda: None)  # the ticker's
         server.capture = build_capture(server.feed, None, self.tmp, False, support.budget_store(self))
         self.plugins(True)
 
@@ -100,6 +100,16 @@ class LiveSettingsTest(unittest.TestCase):
                 end()
                 self.assertEqual(woken, [1])
 
+    def test_do_not_disturb_holds_her_lines_and_leaves_her_where_she_is(self):
+        gate, now = self.server.gate, self.server.user_now
+        self.server.set_quiet_until(self.server.clock() + 600)
+        self.assertEqual((gate.check("comment"), gate.check("comment", level="P1"), gate.user_reason(body=True)),
+                         ("dnd", "dnd", None))
+        self.assertTrue(self.server.observation_paused())
+        self.assertEqual(now.snapshot()["stage"], "normal")
+        self.server.set_quiet_until(None)
+        self.assertEqual((now.snapshot()["stage"], gate.check("comment")), ("normal", None))
+
     def test_each_sharing_switch_with_its_plugin(self):
         for key, kind in SWITCHES.items():
             with self.subTest(key):
@@ -124,6 +134,13 @@ class LiveSettingsTest(unittest.TestCase):
         self.server.capture = None  # neither screen awareness nor screen reading: no capture
         self.put(share_window_text=True, share_screenshots=True)
         self.assertFalse(any(self.server.consent.snapshot()[0].values()))
+
+    def test_the_dance_switch_and_no_other_plugin_takes_effect_live(self):
+        with patch.dict(plugins.resolved, dance=True, voice=True), patch.dict(plugins.switches):
+            self.put(plugins={"dance": False, "voice": False})
+            self.assertEqual((plugins.on("dance"), plugins.on("voice")), (False, True))
+            self.put(plugins={"dance": True})
+            self.assertTrue(plugins.on("dance"))
 
     def test_an_unreadable_config_or_a_wrong_body_changes_nothing(self):
         self.put(mute=True)

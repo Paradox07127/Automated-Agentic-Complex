@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, unwatchFile, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { componentStoreDir, parseConfig, SERVICE_DEFAULTS, launchCharacter, serviceRecord, ServiceRecordError, storedServiceRecord, startupCharacter } from '../src/common/config.ts';
-import { DEFAULT_SUPPORT_DIR, loadConfig, supportDirOf } from '../src/main/config.ts';
+import { configPathFromArgs, loadConfig, onceConfigLoads, supportDirOf } from '../src/main/config.ts';
 import { picturesFolder } from '../src/main/platform/index.ts';
 import { writeLibrary } from './character-package.ts';
+import { sleep, until } from './wait.ts';
 
 const EMPTY_LIBRARY = fileURLToPath(new URL('../../../protocol/character-library/fixtures/empty-library/current.json', import.meta.url));
 const BASE = { agentd_dir: '/a/agentd', python: '/a/python', agentd_port: 48810 };
@@ -61,12 +62,29 @@ test('a state dir of another name keeps the component store inside it: its start
   assert.equal(componentStoreDir('D:\\proj\\agentd', 'windows'), 'D:\\proj\\components');
 });
 
-test('the instance lock is on the support dir the app runs with, also when config.json names none', (t) => {
+test('the instance lock is on the support dir the app runs with; a config.json that names none, or is damaged, keeps to its own folder', (t) => {
   const { dir, path, write } = configFile(t);
-  for (const named of [{ support_dir: dir }, {}]) {
+  for (const named of [{ support_dir: join(dir, 'other') }, {}]) {
     write({ ...ASTER, ...named });
-    assert.equal(supportDirOf(path, DEFAULT_SUPPORT_DIR), loadConfig(path).supportDir);
+    assert.equal(supportDirOf(path), loadConfig(path).supportDir);
   }
+  assert.deepEqual([loadConfig(path).supportDir, loadConfig(path).agentdStateDir], [dir, join(dir, 'agentd')]);
+  writeFileSync(path, '{ damaged');
+  assert.equal(supportDirOf(configPathFromArgs(['app', '--config', path])), dir);
+});
+
+test('a config.json damaged at the start is noticed once it loads again', async (t) => {
+  const { path, write } = configFile(t);
+  writeFileSync(path, '{ damaged');
+  let healed = 0;
+  onceConfigLoads(path, () => loadConfig(path), () => { healed += 1; }, 20);
+  t.after(() => unwatchFile(path));
+  await sleep(60);
+  writeFileSync(path, '{ still damaged');
+  await sleep(100);
+  assert.equal(healed, 0);
+  write(BASE);
+  assert.ok(await until(5, () => healed === 1));
 });
 
 const VOICES = ['tts_api', 'tts_openai', 'tts_breeze'] as const;

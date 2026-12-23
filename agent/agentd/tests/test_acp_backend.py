@@ -58,7 +58,7 @@ class AcpSessionTest(AcpHarnessCase):
         self.decision = None
         self.interactions = InteractionService(self.store, emit=self.card)
         self.controller = SimpleNamespace(python=sys.executable, store=self.store, interactions=self.interactions, semantic=SimpleNamespace(reply=lambda: None),
-                                          _acp_logins={}, server=SimpleNamespace(_turn_trace=None, egress=EgressPolicy()))
+                                          _acp_logins={}, _runtime_changed=mock.Mock(), server=SimpleNamespace(_turn_trace=None, egress=EgressPolicy()))
         self.controller._harness_permission = MethodType(CharacterAgentController._harness_permission, self.controller)
 
     def card(self, event):
@@ -89,6 +89,7 @@ class AcpSessionTest(AcpHarnessCase):
                 session = self.session()
                 events = list(session.stream("Read my notes", system_prompt="Synthetic assistant.", run_id=run_id))
                 self.assertTrue(events[-1]["success"])
+                self.controller._runtime_changed.assert_called()  # the engine page hears of the sign-in
                 [card] = self.cards
                 self.assertEqual((card["kind"], card["run_id"]), ("approval", run_id))
                 self.assertEqual(card["data"]["preview"], {"source": "acp_agent", "agent": "Claude Agent",

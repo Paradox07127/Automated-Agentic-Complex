@@ -94,6 +94,7 @@ class NoVoice:
 class EngineVoice:
     """A TTS engine behind a SpeechRelay, plus the ServiceEnsurer that starts it on demand when one is given."""
     on_change = None  # callable(VoiceState), called once per change of what wire() shows
+    speaks = staticmethod(lambda: True)  # whether she may say a line aloud
 
     def __init__(self, speech, ensurer=None, clock=time.monotonic, base=None, processes=None):
         """processes: the Supervisor a local engine runs on, from wake() or a line until its idle time; None for a remote
@@ -165,7 +166,7 @@ class EngineVoice:
 
     def probe(self):
         """Folds the engine's health into the state in a background thread: when not healthy, cold if something can
-        start the TTS, unreachable else."""
+        start the TTS, unreachable else. A new engine file is started ahead of her first line."""
         self._probed("probing")
         threading.Thread(target=self._probe, daemon=True).start()
 
@@ -176,6 +177,8 @@ class EngineVoice:
         # start() restarts neither a failed engine nor a hung one, which runs but does not answer.
         startable = self.ensurer is not None \
             or self.processes is not None and why not in (f"engine_{FAILED}", "engine_unresponsive")
+        if self.processes is not None and self.speaks() and self.processes.new():
+            self.wake()
         self._probed("cold" if startable else "unreachable", f"probe:{why}")
 
     def _probed(self, state, reason=None):

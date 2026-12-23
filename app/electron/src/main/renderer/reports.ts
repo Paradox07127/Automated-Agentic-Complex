@@ -2,7 +2,6 @@
 import { type Body, type BodyState, behaviorCapabilities, touchSettings } from '../../common/c3.ts';
 import type { A2c } from '../../common/c3.generated.ts';
 import type { AgentdApi } from '../../common/c6.ts';
-import { storedSwitches } from '../../common/looks.ts';
 import { loadOverrides } from '../../common/motion-overrides.ts';
 import { behaviorSwitches } from '../../common/settings.ts';
 import { sleep } from '../../common/sleep.ts';
@@ -10,6 +9,9 @@ import { parseJson } from '../../common/json.ts';
 import { shellPlatform } from '../platform/index.ts';
 import type { LinkEvent, LinkOptions } from './link.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
+
+/** PUT /behavior/motion_prefs' answer (protocol/C6-agentd-api/schemas/behavior-motion-prefs.json). */
+interface MotionPrefsReply { switches: Record<string, boolean>; motion_overrides: { adjusted: unknown[] } }
 
 interface ReportPorts {
   agentd: Pick<AgentdApi, 'request'>;
@@ -26,6 +28,8 @@ interface ReportPorts {
   companionLog(line: string): void;
   /** An utterance's `playback()` changed. */
   playbackChanged?(): void;
+  /** agentd's switches of the character's motions, for the renderer. */
+  motionSwitches(character: string, switches: Record<string, boolean>): void;
   /** `put` in the order of her states, with her latest one: agentd takes both together. */
   withBodyState<T>(put: (state: BodyState | null) => Promise<T>): Promise<T>;
 }
@@ -51,15 +55,16 @@ export function rendererReports(o: ReportPorts) {
 
   /** One more each time agentd starts, and each lost link: what an earlier one took is put again. */
   let run = 0, link = 0;
-  /** A function that puts `table()` (null: nothing to put) once per agentd run and link while it stays the same, each put
-   *  after the one before it. agentd refuses her tables until it speaks as her: tried again after 250 ms
+  /** A function that puts `table()` (null: nothing to put) once per agentd run and link while it stays the same, or `again`,
+   *  each put after the one before it. agentd refuses her tables until it speaks as her: tried again after 250 ms
    *  doubling to 5 s until it takes the table or the table, run or link is another. */
   const putter = <T extends object>(path: string, table: () => T | null, early: (a: { status: number; reply: Record<string, unknown> }) => boolean,
     taken: (sent: T, reply: Record<string, unknown>) => void = () => {}, put = (sent: T) => request('PUT', path, sent)) => {
     let tail: Promise<void> = Promise.resolve(), delivered = '';
     const key = () => JSON.stringify([run, link, table()]);
-    return () => {
+    return (again = false) => {
       tail = tail.then(async () => {
+        if (again) delivered = '';
         const sent = table(), sentKey = key(), sentLink = link;
         if (sent === null || sentKey === delivered) return;
         for (let pause = 250; ; pause = Math.min(pause * 2, 5000)) {
@@ -84,19 +89,15 @@ export function rendererReports(o: ReportPorts) {
   const deliver = putter('/behavior/capabilities', () => capabilities, (a) => a.status === 409, undefined,
     (sent) => o.withBodyState((body_state) => request('PUT', '/behavior/capabilities', { ...sent, body_state })));
 
-  // Her action switches and motion overrides without notes as config.json has them now.
+  // Her motion overrides as config.json has them now; agentd answers with her switches.
   let character: string | null = null;
   const deliverMotion = putter('/behavior/motion_prefs', () => {
     if (character === null || !o.agentdRunning()) return null;
-    const raw = o.settings();
-    return { character_id: character, action_switches: storedSwitches(raw, character) ?? {},
-      motion_overrides: loadOverrides(raw, character) ?? { chains: {}, pools: {}, blend_in: {} } };
+    return { character_id: character, motion_overrides: loadOverrides(o.settings(), character) ?? { pools: {}, blend_in: {} } };
   }, (a) => a.reply.error === 'character_changed', (sent, reply) => {
-    const adjusted = (part: unknown) => (part as { adjusted?: unknown[] } | undefined)?.adjusted ?? [];
-    const switches = adjusted(reply.action_switches), overrides = adjusted(reply.motion_overrides);
-    if (switches.length > 0 || overrides.length > 0) {
-      o.log(`motion_prefs ${sent.character_id} adjusted switches=${JSON.stringify(switches)} overrides=${JSON.stringify(overrides)}`);
-    }
+    const { switches, motion_overrides: { adjusted } } = reply as unknown as MotionPrefsReply;
+    o.motionSwitches(sent.character_id, switches);
+    if (adjusted.length > 0) o.log(`motion_prefs ${sent.character_id} adjusted=${JSON.stringify(adjusted)}`);
   });
 
   // Each put waits for the one before it.
@@ -165,7 +166,7 @@ export function rendererReports(o: ReportPorts) {
       if (e.kind !== 'message' || e.message.type !== 'actions') return;
       if (e.message.error === undefined) {
         character = e.message.character;
-        deliverMotion();
+        deliverMotion(true);
       }
       const table = behaviorCapabilities(e.message);
       if (table === null) return;

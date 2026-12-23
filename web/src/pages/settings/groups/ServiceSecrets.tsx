@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { AgentdCallError } from '../../../bridge/agentd';
 import i18next from '../../../i18n';
 import { usePlugins } from '../../../shell/plugins';
+import { settled } from '../../../shell/toast';
 import { Btn, Field, NumberField, StatusTag, Switch } from '../../../ui';
 import { failure, readMocap, readMotion, saveMocap, saveMotion, testMocap, testMotion, type MocapSource, type MotionParameter, type MotionSource } from '../api';
 import { useSettings } from '../ctx';
@@ -13,7 +14,6 @@ import { ApiKeyControl, keyNote } from './ApiKey';
 import { ModelTestNote, ModelTestTag } from './Model';
 import { testFailure, testFailureNote, TestRow } from './SpeakService';
 import { useConnectionTest, useModelTest } from './useModelTest';
-import type { ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
 
 const PARAMETERS = [
   { id: 'motionSteps', key: 'steps', text: 'steps', int: true },
@@ -44,7 +44,7 @@ function mocapTestNote(reason: string | undefined, app: boolean, unpublished: bo
 }
 
 /** A service's secrets read while its plug-in `on` runs, and its token saved through `write`. */
-function useServiceSecret<S extends { token_set: boolean }>(on: boolean, read: () => Promise<S>, write: (src: S, body: { token: string }) => Promise<S>) {
+function useServiceSecret<S extends { token_set: boolean }>(id: string, on: boolean, read: () => Promise<S>, write: (src: S, body: { token: string }) => Promise<S>) {
   const { model, agentdOff } = useSettings();
   const [src, setSrc] = useState<S | null>(null);
   const [token, setToken] = useState('');
@@ -83,9 +83,10 @@ function useServiceSecret<S extends { token_set: boolean }>(on: boolean, read: (
           setSrc((s) => s && { ...s, token_set: r.token_set });
           setToken('');
           setSaves((n) => n + 1);
+          settled([id]);
           model.notify({ message: done, severity: 'success' });
         },
-        (e) => model.notify({ message: failed(failure(e).text), severity: 'danger' }),
+        (e) => model.notify({ message: failed(failure(e).text), severity: 'danger', about: [id] }),
       )
       .finally(() => setSavingToken(false));
   };
@@ -141,7 +142,7 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
   const [refused, setRefused] = useState<MotionSource['parameters']>({});
   /** The numbers last sent: an earlier save's answer is older than what the fields show. */
   const latest = useRef<MotionSource['parameters']>(null);
-  const { src, setSrc, token, setToken, savingToken, save, rev, notRead } = useServiceSecret<MotionSource>(motionOn, readMotion, (_, body) => saveMotion(body));
+  const { src, setSrc, token, setToken, savingToken, save, rev, notRead } = useServiceSecret<MotionSource>('motionToken', motionOn, readMotion, (_, body) => saveMotion(body));
   const { test, testing, runTest } = useConnectionTest(rev, async () => {
     const typed = token.trim();
     const r = await testMotion(typed ? { token: typed } : {});
@@ -155,15 +156,17 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
     const timer = setInterval(() => void readMotion().then(({ ranges }) => Object.keys(ranges).length > 0 && setSrc((s) => s && { ...s, ranges }), (e) => console.error('reading motion ranges failed', e)), 3000);
     return () => clearInterval(timer);
   }, [awaiting, setSrc]);
-  const saveFailed = (e: unknown) => model.notify({ message: t('secrets.motionSaveFailed', { error: failure(e).text }), severity: 'danger' });
+  const saveFailed = (row: string) => (e: unknown) => model.notify({ message: t('secrets.motionSaveFailed', { error: failure(e).text }), severity: 'danger', about: [row] });
   const flip = (body: Pick<MotionSource, 'backend'> | Pick<MotionSource, 'ambient'>, done: string) => {
-    const busy = (on: boolean) => setSaving((s) => ({ ...s, ['backend' in body ? 'backend' : 'ambient']: on }));
+    const row = 'backend' in body ? 'backend' : 'ambient';
+    const busy = (on: boolean) => setSaving((s) => ({ ...s, [row]: on }));
     busy(true);
     void saveMotion(body)
       .then(({ ranges }) => {
         setSrc((s) => s && { ...s, ...body, ranges });
+        settled([row]);
         model.notify({ message: done, severity: 'success' });
-      }, saveFailed)
+      }, saveFailed(row))
       .finally(() => busy(false));
   };
   const saveParameters = (parameters: MotionSource['parameters'], done: string) => {
@@ -171,10 +174,13 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
     latest.current = parameters;
     setSrc({ ...src, parameters });
     void saveMotion({ parameters }).then(
-      () => model.notify({ message: done, severity: 'success' }),
+      () => {
+        settled(['parameters']);
+        model.notify({ message: done, severity: 'success' });
+      },
       (e) => {
         if (latest.current === parameters) void readMotion().then((r) => setSrc((s) => s && { ...s, parameters: r.parameters }), (err) => console.error('reading motion settings failed', err));
-        saveFailed(e);
+        saveFailed('parameters')(e);
       },
     );
   };
@@ -302,7 +308,7 @@ export function MocapTokenRow({ pending, app, unpublished = false }: { pending: 
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { ro, agentdOff } = useSettings();
   const mocapOn = usePlugins().motion_capture;
-  const { src, token, setToken, savingToken, save, rev, notRead } = useServiceSecret<MocapSource>(mocapOn, readMocap, (s, body) => saveMocap({ engine: s.engine, ...body }));
+  const { src, token, setToken, savingToken, save, rev, notRead } = useServiceSecret<MocapSource>('mocapToken', mocapOn, readMocap, (s, body) => saveMocap({ engine: s.engine, ...body }));
   const { test, testing, runTest } = useConnectionTest(rev, async () => {
     const r = await testMocap();
     const detail = r.service_backend ? `${r.service_backend}${r.device ? ` (${r.device})` : ''}` : '';
@@ -343,22 +349,18 @@ export function MocapTokenRow({ pending, app, unpublished = false }: { pending: 
 }
 
 /** The test runs Pi's own connection, so it works only while Pi uses the compatible API. */
-export function LlmSecretRows({ pending, record }: { pending: boolean; record: ServiceRecord }) {
+export function LlmSecretRows({ pending }: { pending: boolean }) {
   const { t } = useTranslation('settingsGroups');
   const { model, ro, agentdOff, models } = useSettings();
   const inUse = model.vals.kernel === 'pi' && models?.provider === 'compatible';
-  // agentd's --llm-url, the address the key belongs to; none while the service is off.
-  const endpoint = record.mode === 'off' ? '' : record.url;
-  const saved = models?.backends.compatible;
-  const [keySaves, setKeySaves] = useState(0);
-  const { test, testing, runTest } = useModelTest([models?.provider, saved?.has_key, saved?.model, saved?.base_url, endpoint, keySaves].join('\n'));
+  const { test, testing, runTest } = useModelTest();
   return (
     <>
       <SetRow
         id="svc_llm_key"
         title="API Key"
         desc={keyNote(models, 'compatible')}
-        control={<ApiKeyControl provider="compatible" label={t('secrets.llmKeyLabel')} pending={pending} onSaved={() => setKeySaves((n) => n + 1)} />}
+        control={<ApiKeyControl provider="compatible" label={t('secrets.llmKeyLabel')} pending={pending} />}
       />
       <SetRow
         id="svc_llm_test"

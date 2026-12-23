@@ -3,7 +3,7 @@
 import { i18n } from '../../common/i18n.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import {
-  type ModReceipt, type ModValues, storedModSettings, storedSwitches, type SwitchReply, withModSettings, withSwitches, modArgument,
+  type ModReceipt, type ModValues, storedModSettings, settingRows, withModSettings, modArgument,
 } from '../../common/looks.ts';
 import { savedAppearance, savedHiddenLayers } from '../../common/placement.ts';
 import { agentdSwitchPorts, type SwitchPorts } from '../../common/switch.ts';
@@ -13,7 +13,7 @@ import { lastCharacter, readState, saveHiddenLayers, saveLastAppearance, saveLas
 import { ActionFailure, type HostLink, type LinkEvent, type Remembered } from './link.ts';
 
 type LooksLink = Pick<HostLink, 'on' | 'currentCharacter' | 'currentAppearance' | 'appearances' | 'layers' | 'hiddenLayers'
-  | 'appearanceSwitching' | 'layersSwitching' | 'sendSetAppearance' | 'sendSetLayers' | 'saveSwitches' | 'setModSettings'>;
+  | 'appearanceSwitching' | 'layersSwitching' | 'sendSetAppearance' | 'sendSetLayers' | 'setModSettings'>;
 
 const failed = (text: string) => new ActionFailure('failed', text);
 /** What the user reads for the code `reason` of a look or a split that failed. */
@@ -34,7 +34,7 @@ export function rememberedLooks(supportDir: string, configPath: string): Remembe
   return {
     hiddenLayers: (character) => hiddenLayers(supportDir, character),
     modSettings: (character) => storedModSettings(configStore.read(configPath) ?? {}, character),
-    switches: (character) => storedSwitches(configStore.read(configPath) ?? {}, character),
+    switches: () => settingRows(configStore.read(configPath) ?? {}),
   };
 }
 
@@ -160,12 +160,6 @@ export class AvatarLooks {
     const reason = await this.reply('layers', (e) => (e.kind === 'layers' && e.event.kind !== 'list'
       ? (e.event.kind === 'changed' ? 'ok' : e.event.reason) : null));
     if (link.currentCharacter !== character || !same(link.hiddenLayers)) throw failed(i18n.t('appMain:looks.layersFailed', { reason: said(reason) }));
-  }
-
-  /** Stores the user's table, then sends it; the store stays when this throws. */
-  async saveSwitches(character: string, switches: Record<string, boolean>): Promise<SwitchReply> {
-    configStore.update(this.o.configPath, (doc) => withSwitches(doc, character, switches));
-    return this.o.link.saveSwitches(character, switches);
   }
 
   modSettings(character: string): Record<string, ModValues> {

@@ -1,11 +1,11 @@
 // The only module that reads process.platform; the rest of the shell asks it.
 import { execFile } from 'node:child_process';
-import { chmodSync, readlinkSync, statSync } from 'node:fs';
+import { readlinkSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir, hostname } from 'node:os';
 import { join, posix, win32 } from 'node:path';
 import type {
-  App, BaseWindow, BrowserWindow, BrowserWindowConstructorOptions, NativeImage, Rectangle, SystemPreferences, Tray, WebContents,
+  App, BaseWindow, BrowserWindow, BrowserWindowConstructorOptions, Rectangle, WebContents,
 } from 'electron';
 import { appKitY, type HelperY, helperY } from '../../common/attention.ts';
 import { VOICE_INPUT_SINCE } from '../../common/bridge.ts';
@@ -13,7 +13,7 @@ import { IDS } from '../../common/config.ts';
 import type { PanelKind } from '../../common/desktop-layout.ts';
 import { i18n } from '../../common/i18n.ts';
 import type { Rect } from '../../common/placement.ts';
-import type { PipeAddon } from '../preview/pipe.ts';
+import type { WinAddon } from '../preview/pipe.ts';
 import type { MacAddon } from '../preview/window.ts';
 import { dipRect, DisplayKeys, type ElectronScreen, type PlacementSpace, placementSpace } from './screens.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
@@ -31,6 +31,58 @@ export function shellPlatform(): ShellPlatform {
   return process.platform === 'win32' ? 'windows' : 'mac';
 }
 
+/** What differs between the two systems and is no more than a value. */
+interface Traits {
+  /** `app.info`'s `os` without the version. */
+  osName: string;
+  /** The notification area icon is drawn square in the theme's colour, again at each theme change; else the menu bar colours a template image. */
+  themedTrayIcon: boolean;
+  /** A menu bar has the app menu's Command+ keys; else the main window reads Ctrl+ keys itself. */
+  menuBarKeys: boolean;
+  /** The helper reads right Ctrl alone as a hot key. */
+  loneRightControl: boolean;
+  /** efw reads its frame table from a `vulkan_frame` in the character's native bundle entry. */
+  rendererNeedsVulkanFrame: boolean;
+  /** The renderer keeps her out of screen captures (`--agentic-complex-hide-on-screen-capture`); else the give-way loop hides her. */
+  rendererExcludesCapture: boolean;
+  /** The desktop is shared from the helper's captures, which leave her window out: Chromium's cannot, and ScreenCaptureKit
+   *  ignores `NSWindow.sharingType` since 15.4. */
+  helperSharesDisplays: boolean;
+  /** The helper's `screen_mode` decides `fullscreen`; else the bounds of `screens.list` do. */
+  screenModeDecidesFullscreen: boolean;
+  /** The helper finds the video in the front window (`ax.video_rect`); else the window stands for it. */
+  helperFindsVideo: boolean;
+  /** The helper can ask for the system's privacy grants, each prompting once. */
+  grantPrompts: boolean;
+  /** C3: the shell listens on a Unix socket, or connects to the renderer's named pipe. */
+  c3Transport: 'unix' | 'pipe';
+  /** agentd stops once its stdin ends (agentd_launcher.py), as Windows has no SIGTERM. */
+  agentdStopsByStdin: boolean;
+  /** C3's y of the helper's coordinates: AppKit's, from the bottom of the main screen, or C3's own. */
+  helperY: HelperY;
+  /** Set before the app is ready. DXGI's high-performance order is efw's too, so the preview's shared textures open on the GPU
+   *  that drew them. */
+  chromiumSwitches: readonly string[];
+  /** 正在准备角色资源's window: a tool window (`WS_EX_TOOLWINDOW`) stays out of the taskbar and Alt+Tab. */
+  preparingWindow: BrowserWindowConstructorOptions;
+  /** The main window's and the guide's frame: the page draws up to the top edge, around the traffic lights; else the system's frame. */
+  pageWindow: BrowserWindowConstructorOptions;
+}
+
+const TRAITS: Readonly<Record<ShellPlatform, Readonly<Traits>>> = {
+  mac: {
+    osName: 'macOS', themedTrayIcon: false, menuBarKeys: true, loneRightControl: false, rendererNeedsVulkanFrame: false, rendererExcludesCapture: false,
+    helperSharesDisplays: true, screenModeDecidesFullscreen: false, helperFindsVideo: true, grantPrompts: true, c3Transport: 'unix', agentdStopsByStdin: false,
+    helperY: appKitY, chromiumSwitches: [], preparingWindow: {}, pageWindow: { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 17 } },
+  },
+  windows: {
+    osName: 'Windows', themedTrayIcon: true, menuBarKeys: false, loneRightControl: true, rendererNeedsVulkanFrame: true, rendererExcludesCapture: true,
+    helperSharesDisplays: false, screenModeDecidesFullscreen: true, helperFindsVideo: false, grantPrompts: false, c3Transport: 'pipe', agentdStopsByStdin: true,
+    helperY, chromiumSwitches: ['force_high_performance_gpu'], preparingWindow: { type: 'toolbar', skipTaskbar: true }, pageWindow: {},
+  },
+};
+export const traits = (platform: ShellPlatform = shellPlatform()): Readonly<Traits> => TRAITS[platform];
+
 /** Windows's known folders from `env`, each at its default place when its variable is unset or empty. */
 export function windowsFolders(env: Readonly<Record<string, string | undefined>>, home = homedir()):
   { appData: string; localAppData: string; systemRoot: string; programFiles: string } {
@@ -45,7 +97,7 @@ export function windowsFolders(env: Readonly<Record<string, string | undefined>>
  */
 export function defaultDirs(): { supportDir: string; agentdStateDir: string; webLogsDir: string } {
   const home = homedir();
-  if (process.platform !== 'win32') {
+  if (mac) {
     return { supportDir: posix.join(home, IDS.companionSupportDir), agentdStateDir: posix.join(home, IDS.agentdStateDir),
       webLogsDir: posix.join(home, IDS.webLogsDir) };
   }
@@ -83,54 +135,10 @@ export function picturesFolder(app: Pick<App, 'getPath'>, home = homedir()): str
   }
 }
 
-/** No Dock icon on macOS. */
-export function hideFromDock(app: App): void {
-  if (mac) app.setActivationPolicy('accessory');
-}
-
 /** Windows shows a toast only for an app with an AppUserModelID, known to Windows from the installed
  *  app's shortcut or a portable copy's own key (windows-notifications.ts); macOS takes the bundle's id. Before the first `Notification`. */
 export function setNotificationId(app: Pick<App, 'setAppUserModelId'>, platform: ShellPlatform = shellPlatform()): void {
   if (platform === 'windows') app.setAppUserModelId(IDS.appId);
-}
-
-/** `app.info`'s `os` without the version. */
-export function osName(): string {
-  return mac ? 'macOS' : process.platform === 'win32' ? 'Windows' : process.platform;
-}
-
-/** macOS draws a template image in the menu bar's own colour. */
-export function trayImage(image: NativeImage): NativeImage {
-  if (mac) image.setTemplateImage(true);
-  return image;
-}
-
-/** The Windows notification area icon is drawn square in the theme's colour, again at each theme change; macOS's menu bar
- *  colours its template image itself. */
-export function themedTrayIcon(): boolean {
-  return shellPlatform() === 'windows';
-}
-
-/** The title beside the menu bar icon on macOS; Windows has none, and its tooltip says the same. */
-export function setTrayTitle(tray: Pick<Tray, 'setTitle'>, title: () => string): void {
-  if (shellPlatform() === 'mac') tray.setTitle(title());
-}
-
-/** Whether the app menu's Command+ key equivalents work: macOS's menu bar has them; Windows has no menu bar, so the main
- *  window reads Ctrl+ keys itself and a menu shows no Command+ key. */
-export function menuBarKeys(platform: ShellPlatform = shellPlatform()): boolean {
-  return platform === 'mac';
-}
-
-/** Whether right Ctrl alone is a hot key: the Windows helper reads it; the macOS one knows no right Ctrl alone. */
-export function loneRightControl(platform: ShellPlatform = shellPlatform()): boolean {
-  return platform === 'windows';
-}
-
-/** `listener` hears each change of the system's reduce motion that nativeTheme does not report: macOS's accessibility display
- *  options; Windows's come through nativeTheme. */
-export function onAccessibilityDisplayChange(preferences: Pick<SystemPreferences, 'subscribeWorkspaceNotification'>, listener: () => void): void {
-  if (shellPlatform() === 'mac') preferences.subscribeWorkspaceNotification('NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification', listener);
 }
 
 /** Whether the app opens at login, read only by the instance that owns the system login item, else null: on macOS the one on
@@ -171,12 +179,6 @@ export function buildRecord(contents: string, log: (line: string) => void, platf
   return { file: join(contents, 'Info.plist'), build: (text) => /<key>CFBundleVersion<\/key>\s*<string>([^<]+)<\/string>/.exec(text)?.[1] ?? null };
 }
 
-/** A native host wrapper script runs on macOS only with its owner's exec bit; Windows runs a `.cmd` by its name and has no
- *  file modes. */
-export function makeOwnerExecutable(path: string, platform: ShellPlatform = shellPlatform()): void {
-  if (platform === 'mac') chmodSync(path, 0o700);
-}
-
 /** Whether Chromium's single-instance lock in `userData` names a running instance; true when that cannot be told. macOS: the
  *  `SingletonLock` symlink to `<host>-<pid>`; Windows: `lockfile`, which Chromium opens delete-on-close, so it exists only
  *  while its owner runs. */
@@ -211,57 +213,11 @@ function processAlive(pid: number): boolean {
   }
 }
 
-/** Whether the renderer needs a character's native bundle entry to name a `vulkan_frame`: efw reads its frame table there; the
- *  macOS renderer has none. */
-export function rendererNeedsVulkanFrame(platform: ShellPlatform = shellPlatform()): boolean {
-  return platform === 'windows';
-}
-
-/** Whether the renderer keeps her out of screen captures itself, told by `--agentic-complex-hide-on-screen-capture`: efw does;
- *  on macOS the shell's give-way loop hides her while the screen is recorded. */
-export function rendererExcludesCapture(platform: ShellPlatform = shellPlatform()): boolean {
-  return platform === 'windows';
-}
-
-/** Whether the shell shares the desktop from the helper's display captures, which leave her window out (`desktop.start`): on
- *  macOS Chromium's display capture cannot leave out a window, and ScreenCaptureKit ignores `NSWindow.sharingType` since 15.4;
- *  on Windows the renderer keeps her out of every capture itself. */
-export function helperSharesDisplays(): boolean {
-  return shellPlatform() === 'mac';
-}
-
 /** The renderer's executable when config.json names none: on macOS the one `fromBundle` reads from the avatar .app; Windows has
  *  no bundle, so none. With the failure the user reads without one. */
 export function bundledRenderer(fromBundle: () => string | null, platform: ShellPlatform = shellPlatform()): { executable: string | null; missing: string } {
   if (platform === 'windows') return { executable: null, missing: i18n.t('appMain:renderer.noExecutableWindows') };
   return { executable: fromBundle(), missing: i18n.t('appMain:renderer.noBundleExecutable') };
-}
-
-/** A preview frame's shared texture handle as Electron imports it: an IOSurfaceRef on macOS, an NT handle on Windows. */
-export function sharedTextureHandle(handle: Buffer): { ioSurface: Buffer } | { ntHandle: Buffer } {
-  return mac ? { ioSurface: handle } : { ntHandle: handle };
-}
-
-/** C3's y of the helper's coordinates: macOS's helper reads AppKit's, from the bottom of the main screen; Windows's C3's own. */
-export function helperYFor(): HelperY {
-  return shellPlatform() === 'mac' ? appKitY : helperY;
-}
-
-/** Whether the helper's `screen_mode` decides `fullscreen`: Windows's reads the shell's mode and a maximized window apart;
- *  macOS's is only the bounds rule, which the shell reads from `screens.list`. */
-export function screenModeDecidesFullscreen(): boolean {
-  return shellPlatform() === 'windows';
-}
-
-/** Whether the helper finds the video in the window in front (`ax.video_rect`): macOS's does; on Windows the window stands for it. */
-export function helperFindsVideo(): boolean {
-  return shellPlatform() === 'mac';
-}
-
-/** Whether the helper has the system's privacy grants to ask for and the settings page lists all of them: macOS's, each
- *  prompting once; Windows has only the microphone grant and the app's toast setting, both changed in Settings. */
-export function grantPrompts(platform: ShellPlatform = shellPlatform()): boolean {
-  return platform === 'mac';
 }
 
 /** Whether System Settings' privacy lists add an app dropped on them: macOS before 27.3. From 27.3 they refuse a drop and
@@ -294,28 +250,10 @@ export function terminalLaunch(command: string, executable: (paths: string[]) =>
   return { file: '/usr/bin/osascript', args: ['-e', runInTerminalScript(command)], appleScript: true, window: false };
 }
 
-/** C3's transport: the Companion listens on a Unix socket on macOS; on Windows it connects to the renderer's named pipe. */
-export function c3Transport(): 'unix' | 'pipe' {
-  return process.platform === 'win32' ? 'pipe' : 'unix';
-}
-
-/** The addon built to `path`: native/mac/preview.m on macOS, native/win/preview.cpp (the preview's pipe, under PipeTransport)
- *  on Windows. */
-export function previewAddon(path: string): { mac: MacAddon } | { pipe: PipeAddon } {
+/** The addon built to `path`: native/mac/preview.m on macOS, native/win/preview.cpp (under PipeTransport) on Windows. */
+export function previewAddon(path: string): { mac: MacAddon } | { win: WinAddon } {
   const addon: unknown = createRequire(import.meta.url)(path);
-  return mac ? { mac: addon as MacAddon } : { pipe: addon as PipeAddon };
-}
-
-/** Chromium switches set before the app is ready. On Windows the GPU process takes the first adapter of DXGI's
- *  high-performance order, as the efw does (device.cpp), so the preview's shared textures open on the GPU that drew them;
- *  by default Chromium may take another GPU of a two-GPU machine. */
-export function chromiumSwitches(): string[] {
-  return shellPlatform() === 'windows' ? ['force_high_performance_gpu'] : [];
-}
-
-/** How the shell asks agentd to stop: SIGTERM on macOS; Windows has none, so closing agentd's stdin (agentd_launcher.py). */
-export function agentdStopRequest(): 'sigterm' | 'stdin' {
-  return process.platform === 'win32' ? 'stdin' : 'sigterm';
+  return mac ? { mac: addon as MacAddon } : { win: addon as WinAddon };
 }
 
 /**
@@ -323,8 +261,8 @@ export function agentdStopRequest(): 'sigterm' | 'stdin' {
  * macOS app's `Contents`, `bin\ac-helper.exe` in the Windows portable directory; otherwise the build output under `appDir`
  * (the repo's app/): `swift build -c release` in app/helpers/mac on macOS, app\helpers\windows\build.bat on Windows.
  */
-export function helperExecutable(appDir: string, platform: NodeJS.Platform = process.platform, contents: string | null = null): string {
-  if (platform === 'win32') {
+export function helperExecutable(appDir: string, platform: ShellPlatform = shellPlatform(), contents: string | null = null): string {
+  if (platform === 'windows') {
     return contents === null ? win32.join(appDir, '..', '.local', 'build', 'helper-windows', 'ac-helper.exe') : win32.join(contents, 'bin', 'ac-helper.exe');
   }
   return contents === null ? posix.join(appDir, 'helpers/mac/.build/release/ac-helper') : posix.join(contents, 'MacOS/ac-helper');
@@ -338,9 +276,9 @@ export function pythonFlags(packaged: boolean, platform: ShellPlatform = shellPl
 }
 
 /** The open panel's properties for files or a folder: macOS's one panel takes both; Windows's takes either, so `folder` picks. */
-export function filesOrFolderProperties(folder: boolean, platform: NodeJS.Platform = process.platform):
+export function filesOrFolderProperties(folder: boolean, platform: ShellPlatform = shellPlatform()):
   ('openFile' | 'openDirectory' | 'multiSelections')[] {
-  if (platform === 'darwin') return ['openFile', 'openDirectory', 'multiSelections'];
+  if (platform === 'mac') return ['openFile', 'openDirectory', 'multiSelections'];
   return folder ? ['openDirectory'] : ['openFile', 'multiSelections'];
 }
 
@@ -354,8 +292,8 @@ export function fileFilter(name: string, extensions: string[]): { name: string; 
  * Windows), at most 4096 UTF-8 bytes, without control characters or `..` components. UNC (`\\server\share\…`) and device
  * (`\\.\…`, `\\?\…`) paths are rejected to prevent outbound SMB authentication or remote file execution.
  */
-export function localPath(path: string, platform: NodeJS.Platform = process.platform): boolean {
-  const win = platform === 'win32';
+export function localPath(path: string, platform: ShellPlatform = shellPlatform()): boolean {
+  const win = platform === 'windows';
   const absolute = win ? /^[A-Za-z]:[\\/]/.test(path) : path.startsWith('/') && !path.startsWith('//');
   // eslint-disable-next-line no-control-regex
   return absolute && new TextEncoder().encode(path).length <= 4096 && !/[\u0000-\u001f\u007f-\u009f]/.test(path)
@@ -414,19 +352,7 @@ export function overlayOptions(platform: ShellPlatform = shellPlatform()): Brows
   };
 }
 
-/** 正在准备角色资源's window: on Windows a tool window (`WS_EX_TOOLWINDOW`), out of the taskbar and Alt+Tab like the overlays,
- *  as the app lives in the tray; on macOS unchanged. */
-export function preparingWindowOptions(): BrowserWindowConstructorOptions {
-  return shellPlatform() === 'windows' ? { type: 'toolbar', skipTaskbar: true } : {};
-}
-
-/** A page window's frame (the main window, the guide): on macOS the page draws up to the top edge and its top bar holds
- *  the traffic lights; Windows keeps the system frame. */
-export function pageWindowOptions(platform: ShellPlatform = shellPlatform()): BrowserWindowConstructorOptions {
-  return platform === 'mac' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 17 } } : {};
-}
-
-/** Each document of a `pageWindowOptions` window gets `--ef-chrome-left`, the room its top bar leaves for the traffic lights. */
+/** Each document of a `pageWindow` window gets `--ef-chrome-left`, the room its top bar leaves for the traffic lights. */
 export function insertPageChrome(contents: WebContents, platform: ShellPlatform = shellPlatform()): void {
   if (platform === 'mac') contents.on('dom-ready', () => void contents.insertCSS(':root { --ef-chrome-left: 84px; }'));
 }
@@ -479,7 +405,7 @@ export function isOverlay(win: BaseWindow): boolean {
 }
 
 /** Windows: the addon that gives the foreground back, once `watchForeground` set it. */
-let foreground: Pick<PipeAddon, 'giveForeground'> | null = null;
+let foreground: Pick<WinAddon, 'giveForeground'> | null = null;
 
 /**
  * Windows: a window that takes the keyboard (the wheel, the collaboration bar) takes the foreground, and Chromium hides a
@@ -489,8 +415,8 @@ let foreground: Pick<PipeAddon, 'giveForeground'> | null = null;
  * `giveForeground`, and gives it back at once from an unfocusable overlay that took it. macOS's non-activating panels never
  * take it; its addon (and none) turns this off.
  */
-export function watchForeground(addon: { mac: unknown } | { pipe: Pick<PipeAddon, 'watchForeground' | 'giveForeground'> } | null): boolean {
-  foreground = addon !== null && 'pipe' in addon && addon.pipe.watchForeground() ? addon.pipe : null;
+export function watchForeground(addon: { mac: unknown } | { win: Pick<WinAddon, 'watchForeground' | 'giveForeground'> } | null): boolean {
+  foreground = addon !== null && 'win' in addon && addon.win.watchForeground() ? addon.win : null;
   return foreground !== null;
 }
 

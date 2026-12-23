@@ -50,10 +50,14 @@ class ServerTest(unittest.TestCase):
 
     def test_it_runs_while_used_and_stops_once_idle(self):
         self.server.IDLE_S = 0.2
+        left = self.server.root / "tmp/mocap-killed/video.mp4"  # of a run that was killed
+        left.parent.mkdir(parents=True)
+        left.write_bytes(b"video")
         self.assertIsNone(self.server.status().server_pid)
         with self.server.running() as url:
             with self.server.running() as other:
                 self.assertEqual(other, url)
+            self.assertFalse(left.parent.exists())
             support.until(self, lambda: self.server._streams == 1)
             self.assertEqual(urllib.request.urlopen(url + "/v1/health", timeout=5).status, 200)
         support.until(self, lambda: self.server.status().state == "stopped")

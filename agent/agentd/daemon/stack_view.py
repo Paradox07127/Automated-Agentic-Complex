@@ -2,8 +2,6 @@ import logging
 import threading
 import time
 
-from character_agent.services.deliveries import awaits_review
-
 LOG = logging.getLogger(__name__)
 DONE_LIFE = 20.0
 BRIEF_LIFE = 30.0
@@ -35,7 +33,7 @@ def _note(kind, text, session_id=None, trace_id=None, commitment_id=None, **task
 
 
 class StackView:
-    """The cards the bubble draws, and a delivery's or review's title for the shell's sound and system notification."""
+    """The cards the bubble draws, and a delivery's title for the shell's sound and system notification."""
 
     def __init__(self, feed, sources, notify, inbox, clock=time.time):
         """A source gives a list, None when agentd runs without it, or Unavailable."""
@@ -56,9 +54,8 @@ class StackView:
     def refresh(self):
         with self._lock:
             now = self._clock()
-            for read, sync in (("approvals", self._sync_approvals), ("coding", self._sync_coding),
-                               ("questions", self._sync_questions), ("tasks", self._sync_deliveries),
-                               ("commitments", self._sync_reminders)):
+            for read, sync in (("approvals", self._sync_approvals), ("questions", self._sync_questions),
+                               ("tasks", self._sync_deliveries), ("commitments", self._sync_reminders)):
                 try:
                     rows = getattr(self._sources, read)()
                 except Unavailable:
@@ -83,31 +80,22 @@ class StackView:
             {"card": {"id": q["request_id"], "kind": "question", "request": q}, "key": q["revision"],
              "at": ms(q["created_at"]), "run_id": q["run_id"]} for q in pending if q["kind"] == "approval"])
 
-    def _sync_coding(self, rows, now):
-        self._waiting["coding"] = sum(t["state"] == "needs_review" and t["target"] != "character" for t in rows)
-
     def _sync_deliveries(self, rows, now):
         rows = [row for row in rows if row.get("delivery")]
         hidden = {f"d-{row['delivery']['delivery_id']}" for row in rows if _is_hidden(row)}
         self._notes = [x for x in self._notes if x not in hidden]
-        listed = {f"d-{row['delivery']['delivery_id']}" for row in rows}
-        self._let_go("d-", listed)
+        self._let_go("d-", {f"d-{row['delivery']['delivery_id']}" for row in rows})
         fresh = []
         for row in rows:
             d = row["delivery"]
-            if _is_hidden(row) or d["state"] in ("accepted", "rejected"):
-                continue
-            review, done, until = awaits_review(row), f"d-{d['delivery_id']}", d["produced_at"] + DELIVERY_LIFE
-            if not review and (until <= now or done in self._away or d["state"] != "produced" and done not in self._entries):
+            ident, until = f"d-{d['delivery_id']}", d["produced_at"] + DELIVERY_LIFE
+            if _is_hidden(row) or until <= now or ident in self._away or d["state"] != "produced" and ident not in self._entries:
                 continue
             title, task = row.get("title") or d.get("title") or "", d.get("canonical_task_id") or row["canonical_task_id"]
             level = "error" if row["state"] == "failed" else "done"
-            fresh.append({"card": {"id": f"r-{d['delivery_id']}" if review else done, "kind": "review" if review else "delivery",
-                                   "title": title, "task_id": task},
-                          "key": (d["revision"], d["generation"]), "at": ms(d["produced_at"]),
-                          "run_id": d.get("run_id") or row.get("run_id"), "level": level if until > now else None,
-                          **({} if review else {"until": until, "note": _note(level, title, task_id=task)})})
-        self._waiting["tasks"] = sum(e["card"]["kind"] == "review" for e in fresh)
+            fresh.append({"card": {"id": ident, "kind": "delivery", "title": title, "task_id": task},
+                          "key": (d["revision"], d["generation"]), "at": ms(d["produced_at"]), "until": until,
+                          "run_id": d.get("run_id") or row.get("run_id"), "level": level, "note": _note(level, title, task_id=task)})
         self._sync("deliveries", fresh)
 
     def _sync_reminders(self, rows, now):
@@ -267,7 +255,7 @@ class StackView:
     def _mode(self, e):
         if e["part"] == "announce":
             return e["mode"]
-        level = e.get("level")  # None: a role's own approval and an old review do not sound
+        level = e.get("level")  # None: a role's own approval, which does not sound
         mode = self._notify()["modes"].get(level, "silent") if level else "card"
         return "card" if mode == "silent" and not self._noted(e) else mode
 
