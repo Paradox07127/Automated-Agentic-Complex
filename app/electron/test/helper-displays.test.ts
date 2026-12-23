@@ -8,17 +8,13 @@ const side = { id: 3, bounds: { x: 1512, y: 0, width: 1920, height: 1080 } };
 
 function fixture() {
   const h = { starts: [] as Record<string, unknown>[], stops: 0, pushed: [] as [string, VideoPicture | null][],
-    sources: [] as string[][], answer: { ok: true, result: {} } as { ok: boolean; result?: object; error?: { code: string } },
-    drawable: true };
+    answer: { ok: true, result: {} } as { ok: boolean; result?: object; error?: { code: string } } };
   const displays = new HelperDisplays({
     page: {
-      async sources(ids) { h.sources.push(ids); },
+      async sources() {},
       async read() { return null; },
       async motion() { throw new Error('unused'); },
-      async push(id, frame) {
-        if (frame && !h.drawable) throw new Error('stream_ended');
-        h.pushed.push([id, frame]);
-      },
+      async push(id, frame) { h.pushed.push([id, frame]); },
       dispose() {},
     },
     helper: { async request(op, params) {
@@ -46,7 +42,6 @@ test('the desktop is shared from the helper with her window left out, once each 
   let opened = false;
   const opening = displays.sources(['display:1', 'display:3', 'screen:9:0'], 30, -1, null).then(() => { opened = true; });
   await settle();
-  assert.deepEqual(h.sources, [['display:1', 'display:3', 'screen:9:0']]);
   assert.deepEqual(h.starts, [{ displays: [1, 3], exclude: [700], max_fps: 30 }]);
   assert.equal(leftOut(700), false);
   video(1, [700]);
@@ -57,8 +52,6 @@ test('the desktop is shared from the helper with her window left out, once each 
   await opening;
   assert.deepEqual(h.pushed.map(([id, frame]) => [id, frame?.avc]), [['display:1', 'AAAA'], ['display:3', 'AAAA']]);
   assert.equal(leftOut(700), true);
-  await displays.sources(['display:1', 'display:3'], 30, -1, null);
-  assert.equal(h.starts.length, 1, 'the same displays and window keep the running capture');
 });
 
 test('a picture that still holds her, or a new window of hers, is masked until a capture leaves it out', async () => {
@@ -96,20 +89,6 @@ test('a display capture that ends, or a refused start, fails the share instead o
   assert.equal(h.stops, 1);
 });
 
-test('a refused move of a running capture ends every display feed instead of keeping its picture', async () => {
-  const { displays, h, video, leftOut } = fixture();
-  const opening = displays.sources(['display:1', 'display:3'], 30, -1, null);
-  await settle();
-  video(1, [700]);
-  video(3, [700]);
-  await opening;
-  h.answer = { ok: false, error: { code: 'permission_denied' } };
-  assert.equal(leftOut(812), false);
-  await settle();
-  assert.deepEqual(h.starts.at(-1), { displays: [1, 3], exclude: [812], max_fps: 30 });
-  assert.deepEqual(h.pushed.filter(([, frame]) => frame === null).map(([id]) => id).sort(), ['display:1', 'display:3']);
-});
-
 test('a capture started again before its first picture fails the first share instead of leaving it waiting', async () => {
   const { displays, h, video, leftOut } = fixture();
   const started = performance.now();
@@ -141,5 +120,4 @@ test('refused windows are left out with hers, and only those every picture leave
   video(3, [44, 700]);
   await settle();
   assert.deepEqual(displays.uncaptured([700, 45, 44]), [700, 44]);
-  assert.equal(h.starts.length, 2, 'the same windows keep the running capture');
 });

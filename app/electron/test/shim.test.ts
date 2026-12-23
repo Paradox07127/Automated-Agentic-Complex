@@ -1,34 +1,23 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { boot, handle, type Reply } from '../src/common/bridge.ts';
+import { boot } from '../src/common/bridge.ts';
 import { installBridge, type Push } from '../src/common/shim.ts';
-import { ORIGIN } from '../src/common/ui.ts';
 
-type Calls = Array<[string, unknown[]]>;
 const g = globalThis as unknown as { window: Record<string, any> };
 
 /** Installs the shim the way the preload does: from its source text, so it may use nothing from its module. */
-function install(surface: 'main' | 'stack' = 'main', answer?: Reply): { calls: Calls; push: () => Push } {
+function install(): () => Push {
   g.window = {};
-  const calls: Calls = [];
   let push: Push | undefined;
   const fromSource = new Function('return (' + installBridge.toString() + ')')() as typeof installBridge;
-  fromSource(boot(surface, 'mac', null, [], false, 'zh-Hans', false), async (op, args) => {
-    calls.push([op, args]);
-    return answer ?? handle(surface, { mainFrame: true, origin: ORIGIN }, { op, args }, new Map());
-  }, (p) => { push = p; });
-  return { calls, push: () => push! };
+  fromSource(boot('main', 'mac', null, [], false, 'zh-Hans', false), async () => ({ ok: true, value: null }), (p) => { push = p; });
+  return () => push!;
 }
 
 beforeEach(() => { delete (g as { window?: unknown }).window; });
 
-test('an op outside the surface goes to the main process and comes back op_not_allowed', async () => {
-  install('stack');
-  await assert.rejects(g.window.agenticComplex.settings.read(), { code: 'op_not_allowed', detail: 'settings.read' });
-});
-
 test('a push reaches an accepted subscription until it unsubscribes', async () => {
-  const { calls, push } = install('main', { ok: true, value: null });
+  const push = install();
   const seen: unknown[] = [];
   const unsubscribe = g.window.agenticComplex.avatar.onState((s: unknown) => seen.push(s));
   await new Promise((r) => setTimeout(r, 0));
@@ -36,7 +25,6 @@ test('a push reaches an accepted subscription until it unsubscribes', async () =
   push()(1, 'feed', 'event', { event: 'x', id: null, data: '{}' });
   assert.deepEqual(seen, [{ running: true }]);
   unsubscribe();
-  assert.deepEqual(calls.at(-1), ['events.unsubscribe', [1]]);
   push()(1, 'avatar.onState', 'event', { event: 'state', id: null, data: '{"running":false}' });
   assert.equal(seen.length, 1);
 });

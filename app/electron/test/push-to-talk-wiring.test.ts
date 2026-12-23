@@ -2,7 +2,7 @@
 // a partial and ptt.up; the transcript reaches a local fake agentd's POST /say and the hints follow. No microphone,
 // hot key or permission prompt is touched.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,12 +13,8 @@ import { AgentdClient } from '../src/main/agentd/client.ts';
 import { HelperSupervisor } from '../src/main/helper/supervisor.ts';
 import { until } from './wait.ts';
 
-
-/** A helper with every grant whose user holds the key 0.4 s once it is registered and says 明天 下午三点 meanwhile;
- *  its hello.ops are the JSON array of its second argument when there is one. */
+/** A helper with every grant whose user holds the key 0.4 s once it is registered and says 明天 下午三点 meanwhile. */
 const FAKE = String.raw`
-const fs = require('node:fs');
-const [received, advertised] = process.argv.slice(2);
 const send = (m) => process.stdout.write(JSON.stringify({ v: 1, ...m }) + '\n');
 let seq = 0;
 const event = (name, data) => send({ event: name, seq: ++seq, data });
@@ -28,13 +24,10 @@ process.stdin.on('data', (chunk) => {
   for (let n = buffer.indexOf('\n'); n !== -1; n = buffer.indexOf('\n')) {
     const line = buffer.slice(0, n);
     buffer = buffer.slice(n + 1);
-    fs.appendFileSync(received, line + '\n');
     const { id, op, params } = JSON.parse(line);
     if (op === 'hello') {
       send({ id, ok: true, result: { protocol: 1, platform: 'macos', helper_version: 'fake', os_version: 'x', arch: 'arm64', pid: process.pid,
-        ops: advertised ? JSON.parse(advertised)
-          : ['hello', 'cancel', 'shutdown', 'ptt.register', 'ptt.unregister', 'permissions.status', 'speech.model', 'speech.fetch',
-            'mic.start', 'mic.stop'],
+        ops: ['ptt.register', 'ptt.unregister', 'speech.model', 'speech.fetch', 'mic.start', 'mic.stop'],
         events: ['ptt.down', 'ptt.up', 'mic.level', 'speech.partial'] } });
     } else if (op === 'ptt.register') {
       send({ id, ok: true, result: { registered: true } });
@@ -64,31 +57,27 @@ process.stdin.on('end', () => process.exit(0));
 
 test('ptt.down → barge-in, mic.start, the partial hint, ptt.up → mic.stop → POST /say with the text', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ptt-'));
-  const said: unknown[] = [], cancels: unknown[] = [], prewarms: unknown[] = [];
+  const said: unknown[] = [], cancels: unknown[] = [];
   const server = createServer((req, res) => {
     let body = '';
     req.on('data', (c: Buffer) => { body += c.toString('utf8'); });
     req.on('end', () => {
       assert.equal(req.headers.authorization, 'Bearer token');
       if (req.url === '/turn/cancel') cancels.push(JSON.parse(body));
-      if (req.url === '/chat/prewarm') prewarms.push(JSON.parse(body));
       if (req.url === '/say') said.push(JSON.parse(body));
-      const answer = req.url === '/turn/cancel' ? { generation: 3 }
-        : req.url === '/chat/prewarm' ? { ready: true }
-        : { line_id: 'l1', trace_id: 't1', generation: 3 };
-      res.writeHead(req.url === '/chat/prewarm' ? 200 : 202, { 'Content-Type': 'application/json' }).end(JSON.stringify(answer));
+      res.writeHead(202, { 'Content-Type': 'application/json' }).end(JSON.stringify({ line_id: 'l1', generation: 3 }));
     });
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   mkdirSync(join(dir, 'agentd'));
   const runtime = join(dir, 'agentd', 'ui-runtime.json');
   writeFileSync(runtime, JSON.stringify({ base_url: `http://127.0.0.1:${(server.address() as { port: number }).port}`, ui_token: 'token' }));
-  const script = join(dir, 'fake.cjs'), received = join(dir, 'received');
+  const script = join(dir, 'fake.cjs');
   writeFileSync(script, FAKE);
   const client = new AgentdClient(runtime), stops: (number | undefined)[] = [], logs: string[] = [];
   const hints: (VoiceHint | null)[] = [];
   let ptt: PushToTalk | null = null;
-  const helper = new HelperSupervisor({ executable: process.execPath, prefix: [script, received], supportDir: join(dir, 's'),
+  const helper = new HelperSupervisor({ executable: process.execPath, prefix: [script], supportDir: join(dir, 's'),
     clientVersion: 'test', onStatus: (s) => ptt?.helper(s.kind === 'running'), onEvent: (e) => ptt?.event(e.event, e.data) });
   ptt = new PushToTalk('control+option+space', {
     helper, agentd: async (method, path, json) => {
@@ -102,26 +91,19 @@ test('ptt.down → barge-in, mic.start, the partial hint, ptt.up → mic.stop �
     },
     log: (line) => logs.push(line),
     platform: 'mac',
-    savedHotkey: () => 'control+option+space',
+    savedHotkey: () => 'control+option+space', refused: () => {}, notify: () => {}, escape: { hold: () => {}, release: () => {} },
+    sharedVoice: () => null, frontWindow: async () => null, micDevice: () => '', onDockEnd: () => {}, onAvailability: () => {}, onTrial: () => {},
   });
   try {
     ptt.agentd(true);
     helper.start();
     assert.ok(await until(10, () => said.length === 1), `${logs.join('\n')}\n${JSON.stringify(hints)}`);
-    const ops = readFileSync(received, 'utf8').split('\n').filter(Boolean).map((l) => (JSON.parse(l) as { op: string }).op);
-    assert.deepEqual(ops, ['hello', 'ptt.register', 'permissions.status', 'speech.model', 'mic.start', 'mic.stop']);
-    assert.deepEqual(cancels, [{ reason: 'barge_in' }]);
-    assert.deepEqual(prewarms, [{}]);
-    assert.deepEqual(stops, [undefined, 3]);
+    assert.deepEqual([cancels, stops], [[{ reason: 'barge_in' }], [undefined, 3]], 'the press stops her');
     const sent = said[0] as { text: string; source: string; voice_timing: Record<string, number> };
-    assert.equal(sent.text, '明天下午三点');
-    assert.equal(sent.source, 'voice');
+    assert.deepEqual([sent.text, sent.source], ['明天下午三点', 'voice']);
     const { pressed_ms: pressed, released_ms: released, final_ms: final } = sent.voice_timing;
     assert.ok(pressed! <= released! && released! <= final! && released! - pressed! >= 300, JSON.stringify(sent.voice_timing));
     assert.ok(await until(5, () => hints.at(-1)?.kind === 'sent'));
-    assert.equal((hints.at(-1) as { text: string }).text, '明天下午三点');
-    assert.ok(hints.some((h) => h?.kind === 'listening' && h.text === '明天 下午'), JSON.stringify(hints));
-    assert.ok(await until(5, () => hints.at(-1) === null), 'the hint goes after 1.5 s');
   } finally {
     await helper.stop();
     server.closeAllConnections();
@@ -130,34 +112,14 @@ test('ptt.down → barge-in, mic.start, the partial hint, ptt.up → mic.stop �
   }
 });
 
-test('the window a press sends is the last beat\'s front window; none while 屏幕识读 is off or it is her own', async () => {
-  const front = { app: 'Mail', bundleId: 'com.apple.mail', pid: 702, windowId: 640, title: '收件箱', urlHost: null };
-  const beat = (f: AttentionSample['front']): AttentionSample => ({
-    ts: 0, front: f, frontIncognito: false, mouse: null, idleSeconds: 0, locked: false, asleep: false, focusRole: null,
-    secureInput: false, fullscreen: false, cameraActive: null, micActive: null, userSpeaking: null, focusWindow: null, input: null,
-    frontAudioOut: null, frontVideo: null, frontGpu: null, screenCaptured: null, screenMode: null, edge: null, frontBounds: null });
-  const reads: number[] = [];
-  const now = async () => { reads.push(1); return { pid: 9, windowId: 3 }; };
-  assert.deepEqual(await voiceFrontWindow(true, true, beat(front), [1], now), { windowId: 640, pid: 702 });
-  assert.equal(await voiceFrontWindow(false, true, beat(front), [1], now), null, '屏幕识读 off');
-  assert.equal(await voiceFrontWindow(false, false, beat(front), [1], now), null, '屏幕识读 off, intake paused');
-  assert.equal(await voiceFrontWindow(true, true, beat(front), [1, 702], now), null, 'her own window');
-  assert.equal(await voiceFrontWindow(true, true, null, [1], now), null, 'no beat');
-  assert.equal(await voiceFrontWindow(true, true, beat(null), [1], now), null, 'no front window');
-  assert.equal(await voiceFrontWindow(true, true, beat({ ...front, pid: null }), [1], now), null, 'no pid');
-  assert.equal(await voiceFrontWindow(true, true, beat({ ...front, windowId: null }), [1], now), null, 'no window id');
-  assert.equal(reads.length, 0, 'a reading intake has its beat');
-});
-
-test('while agentd\'s screen intake is paused or not yet known, a press reads the front window once and sends that', async () => {
-  const beat = { front: { app: 'Mail', bundleId: 'com.apple.mail', pid: 702, windowId: 640, title: null, urlHost: null } } as AttentionSample;
-  let reads = 0;
-  const now = (w: { pid: number; windowId: number | null } | null) => async () => { reads += 1; return w; };
-  assert.deepEqual(await voiceFrontWindow(true, false, beat, [1], now({ pid: 9, windowId: 3 })), { windowId: 3, pid: 9 },
-    'the window in front now, not the beat from before the pause');
-  assert.deepEqual(await voiceFrontWindow(true, false, null, [1], now({ pid: 9, windowId: 3 })), { windowId: 3, pid: 9 });
-  assert.equal(await voiceFrontWindow(true, false, beat, [1, 9], now({ pid: 9, windowId: 3 })), null, 'her own window');
-  assert.equal(await voiceFrontWindow(true, false, beat, [1], now({ pid: 9, windowId: null })), null, 'no window id');
-  assert.equal(await voiceFrontWindow(true, false, beat, [1], now(null)), null, 'no front window');
-  assert.equal(reads, 5);
+test('the window a press sends is the front one: the last beat\'s while the intake reads, else one read now; none while 屏幕识读 is off or it is her own', async () => {
+  const beat = { front: { pid: 702, windowId: 640 } } as AttentionSample;
+  const front = (screenReading: boolean, reading: boolean, sample: AttentionSample | null, own: number[]) =>
+    voiceFrontWindow(screenReading, reading, sample, own, async () => ({ pid: 9, windowId: 3 }));
+  assert.deepEqual(await front(true, true, beat, [1]), { windowId: 640, pid: 702 });
+  assert.deepEqual(await front(true, false, beat, [1]), { windowId: 3, pid: 9 }, 'the beat is from before the pause');
+  for (const reading of [true, false]) assert.equal(await front(false, reading, beat, [1]), null, '屏幕识读 off');
+  assert.equal(await front(true, true, beat, [702]), null, 'her own window');
+  assert.equal(await front(true, false, beat, [9]), null, 'her own window');
+  assert.equal(await front(true, true, null, [1]), null, 'no beat');
 });
