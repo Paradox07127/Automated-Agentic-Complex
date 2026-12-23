@@ -58,6 +58,7 @@
     "cannotStop": "This Operator version can’t stop motions yet"
   },
   "hotkey": {
+    "right": "Right ",
     "title": "Quick Input Shortcut Not Registered",
     "voiceTitle": "Hold to Talk Shortcut Not Registered",
     "invalid": "{{name}} isn’t a valid shortcut; change it in Settings › Shortcuts",

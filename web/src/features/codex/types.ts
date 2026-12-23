@@ -7,7 +7,7 @@ export type CodexTab = 'notice' | 'manual' | 'trouble';
 export interface CodexGroup {
   id: string;
   label: string;
-  labelEn?: string;
+  labelEn: string;
 }
 
 /** A manual page's text in one language. */

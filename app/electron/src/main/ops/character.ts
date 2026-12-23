@@ -678,10 +678,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     if (o.installed === 0) return;
     for (const id of o.repaired) {
       const recovery = await ctx.library!.recoverRole?.(id, true, o.hold ?? undefined);
-      if (recovery != null) {
-        if (!recovery.ok) ctx.log(`character recovery ${id}: ${recovery.reason}`);
-        return;
-      }
+      if (recovery != null) return;
     }
     // A generic child restart resolves the refreshed roster's default again.
     if (o.unconfirmed) return;

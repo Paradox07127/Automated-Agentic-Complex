@@ -117,15 +117,15 @@ const windowsCaps = (caps: string) => caps.replace(/[⌃⌥⇧⌘]/g, (cap, at: 
 
 /** A config.json name as the page shows it: key caps, in words on Windows; the name itself when it is no hot key. */
 export const hotkeyCaps = (name: string, platform: ShellPlatform): string =>
-  (platform === 'windows' ? windowsCaps(webHotkey(name, platform) ?? name) : webHotkey(name, platform) ?? name);
+  (platform === 'windows' ? windowsCaps(webHotkey(name, platform) ?? name) : webHotkey(name, platform) ?? name).replace('右', i18n.t('appCommon:hotkey.right'));
 
 /** `desktop.onState`'s `hotkeys`: these rows' key caps by web id, in words on Windows; a name that is no hot key is left out. */
 export function desktopHotkeys(saved: Record<string, unknown>, platform: ShellPlatform): Record<string, string> {
   const caps: Record<string, string> = {};
   for (const id of ['hk_ptt', 'hk_quick', 'hk_look', 'hk_hide', 'hk_pass', 'hk_wheel']) {
     const row = rowById(id)!, stored = saved[row.key];
-    const web = webHotkey(typeof stored === 'string' ? stored : String(defaultOf(row, platform)), platform);
-    if (web !== null) caps[id] = platform === 'windows' ? windowsCaps(web) : web;
+    const name = typeof stored === 'string' ? stored : String(defaultOf(row, platform));
+    if (canonicalHotkey(name, platform) !== null) caps[id] = hotkeyCaps(name, platform);
   }
   return caps;
 }

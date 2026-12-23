@@ -49,7 +49,7 @@ function mainKeys(): Array<[id: string, title: string, key: string]> {
 /** A combo as key caps: each modifier its own cap, the key after them one cap; Windows text splits on +. */
 export function capsOf(text: string): string[] {
   if (text.includes('+')) return text.split('+').map((k) => k.trim()).filter(Boolean);
-  const m = /^([⌃⌥⇧⌘]*)(.*)$/u.exec(text.replace(/\s+/g, ''));
+  const m = /^([⌃⌥⇧⌘]*)(.*)$/u.exec(text);
   return [...Array.from(m?.[1] ?? ''), ...(m?.[2] ? [m[2]] : [])];
 }
 

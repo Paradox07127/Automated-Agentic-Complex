@@ -165,8 +165,12 @@ class LibraryRouteTest(base.MotionCase):
         self.ids = seed(self.server.motion.tried, "a person waves", 2)
 
     def test_delete_drops_it_from_disk(self):
+        files = self.request("GET", f"/motions/{self.ids[0]}/files")[1]
+        self.assertTrue(all(Path(files[part]).is_file() for part in ("meta", "keys")))
         self.assertEqual(self.request("DELETE", f"/motions/library/{self.ids[0]}"), (204, None))
+        self.assertFalse(Path(files["meta"]).exists() or Path(files["keys"]).exists())
         self.assertEqual(self.fetch(f"/motions/{self.ids[0]}/meta")[0], 404)
+        self.assertEqual(self.request("GET", f"/motions/{self.ids[0]}/files"), (404, {"error": "unknown_motion"}))
         self.assertEqual([row["id"] for row in self.request("GET", "/motions/library")[1]["motions"]], [self.ids[1]])
         self.assertEqual(self.request("DELETE", f"/motions/library/{self.ids[0]}"), (404, {"error": "unknown_motion"}))
 

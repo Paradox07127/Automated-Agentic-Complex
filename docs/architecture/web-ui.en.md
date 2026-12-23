@@ -22,12 +22,10 @@ The main window uses hash routes: `main.html#/<page id>?state=loading|empty|erro
 
 ## Interface rules
 
-- The theme follows the system's light or dark setting; there is no default dark theme. Each theme has only four surface levels `canvas / base / raised / overlay`, each with one `-fg`.
-- Type sizes come only from role tokens (`font: var(--ef-t-…)`): H1 18/26/600 (page header, one per page), H2 15/22/600, H3 13/20/600 followed by [n], body 14/22, row title 14/20/500, table 13/20 (numbers tnum, right aligned), meta 12/18 text-2, numbers and keycaps 11/14 (digits or Latin letters only), monospace 12/18, and large numbers in the number font (`--ef-font-num`, at most two per page). Chinese text is never under 12px and no text is under 11px; text-3 is for disabled and placeholder text only.
-- English labels use Title Case; only module root titles (such as `// SETTINGS`) are all caps; Chinese letter spacing is 0.
-- Spacing uses only 4 / 8 / 12 / 16 / 24 / 32 / 48: page margin 24, between sections 32, inside a section 16, within a row 12, between controls 8; 2, 6, 20, 40 and 64 are only for strokes and chart internals.
-- Panels have square corners and a 1px `line-subtle` stroke, and do not nest. Shadows are only for overlays (dialogs, menus, tooltips, dropdowns, desktop panels); in-page elements use strokes.
-- `#FFF100` (`--ef-accent`) is only for primary buttons and the selected tab. The keyboard focus ring is the one double line in `base.css` (`--ef-focus`: yellow on dark, ink on light); a part whose ground is the same in both themes sets only that variable. Each view has at most one yellow primary button. Buttons are pill shaped; other panels have square corners.
+- The look follows the game and the approved design boards. Sizes, colours, spacing, corners and shadows come from the tokens in `src/design/tokens.css` (change them in `tokens.json`) and parts from `src/ui`; a value measured on a board is used as it is, not rounded to a fixed scale.
+- The theme follows the system's light or dark setting; there is no default dark theme.
+- English labels use Title Case.
+- The keyboard focus ring is the one double line in `base.css` (`--ef-focus`: yellow on dark, ink on light); a part whose ground is the same in both themes sets only that variable.
 - Art: a part has one look, the game sprites'. Shape, size and colour go in the base rule; a declaration that names `url('/game-ui/kit/<name>.png')` goes under `:global(html[data-kit])`, an attribute of `<html>` in a build that carries the sprites. In a build without them (the public one included) a part is a flat box, and `KitGlyph` draws a line icon in the sprite's place. Single-colour images that need tinting use `mask` with a colour token.
 - Game sprites: white templates sit under `game-ui/kit/` of the page's origin. The shell adds `data-kit` to `<html>` as it serves a page whose origin has `game-ui/`; `vite.config.ts` does for a preview in a browser. Only `src/ui/**` may name `html[data-kit]` and `/game-ui/kit/`; pages reach the sprites only through ui pieces, and without sprites a piece is a flat box.
 

@@ -71,12 +71,12 @@ describe('角色页 · 服装分层', () => {
   });
 
   it('shows what the avatar reported when a switch fails', async () => {
-    vi.spyOn(bridge.avatar, 'setLayers').mockRejectedValueOnce({ code: 'failed' });
+    vi.spyOn(bridge.avatar, 'setLayers').mockRejectedValueOnce({ code: 'failed', detail: '与角色的连接已断开' });
     const toast = vi.fn();
     render(<Op toast={toast} />, { wrapper: WithQuery });
     fireEvent.click(screen.getByRole('tab', { name: '分层' }));
     hide('外套');
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('服装分层未完成：角色没有回应，请确认角色在桌面上运行后重试', { severity: 'danger' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('服装分层未完成：与角色的连接已断开', { severity: 'danger' }));
     hide('披风');
     await waitFor(() => expect(layer('披风').getAttribute('aria-checked')).toBe('false'));
     expect(layer('外套').getAttribute('aria-checked')).toBe('true');

@@ -1,6 +1,4 @@
 // `avatar.preview.*`: the character page's live preview.
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
 import { asObject, clamp } from '../../../../../protocol/ui-bridge/values.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
@@ -13,11 +11,8 @@ import { watch } from './events.ts';
 /** A rect of the page's viewport in CSS px. */
 export interface PreviewRect { x: number; y: number; w: number; h: number }
 
-/** agentd's id of a generated (`GET /motions/<id>/meta|keys`) or mocap (`GET /mocap/clips/<id>/meta|keys`) clip. */
+/** agentd's id of a generated (`GET /motions/<id>/files`) or mocap (`GET /mocap/clips/<id>/files`) clip. */
 const GENERATED_ID = /^(?:gm|mc)-[0-9a-f]{16}$/;
-
-/** Where the app instance of `supportDir` keeps the generated clip it plays last, in a folder of its id under its private temp dir. */
-export const generatedClipDir = (supportDir: string): string => join(supportDir, 'tmp', 'generated');
 
 const numbers = (v: unknown, n: number): v is number[] => Array.isArray(v) && v.length === n && v.every(finite);
 /** A frame of the output: x, y, w, h shares with w, h > 0, inside 0–1. */
@@ -28,8 +23,6 @@ export function previewOps(ctx: OpsContext): PageOps {
     if (!ctx.preview) throw new BridgeFailure('not_implemented', op);
     return ctx.preview;
   };
-  /** The generated clip ids of the `avatar.preview.playGenerated` calls not answered yet. */
-  const loading: string[] = [];
   return {
     'avatar.preview.show': ([r]) => {
       const preview = host('avatar.preview.show');
@@ -75,36 +68,12 @@ export function previewOps(ctx: OpsContext): PageOps {
     'avatar.preview.playGenerated': ([id]) => {
       const preview = host('avatar.preview.playGenerated');
       if (typeof id !== 'string' || !GENERATED_ID.test(id)) throw new BridgeFailure('invalid_args', 'a generated clip id gm-<16 hex>');
-      const { agentd, config: { supportDir } } = ctx;
+      const { agentd } = ctx;
       if (!agentd) throw new BridgeFailure('offline', 'agentd is unreachable');
-      if (!supportDir) throw new BridgeFailure('op_failed', 'support dir missing');
-      const root = generatedClipDir(supportDir);
-      loading.push(id);
       return preview.playGenerated(async () => {
-        const prefix = id.startsWith('mc-') ? `/mocap/clips/${id}` : `/motions/${id}`;
-        const parts = [];
-        for (const part of ['meta', 'keys'] as const) {
-          const reply = await agentd.request('GET', `${prefix}/${part}`);
-          if (reply.status !== 200) throw new BridgeFailure('failed', i18n.t('appMain:preview.generatedGone', { status: reply.status }));
-          parts.push(reply.body);
-        }
-        // A clip's files are never rewritten: a load still reading one clip's pair cannot get another's.
-        const dir = join(root, id);
-        mkdirSync(dir, { recursive: true, mode: 0o700 });
-        const files: GeneratedFiles = { meta: join(dir, 'meta.json'), keys: join(dir, 'keys.bin') };
-        writeFileSync(files.meta, parts[0]!, { mode: 0o600 });
-        writeFileSync(files.keys, parts[1]!, { mode: 0o600 });
-        return files;
-      }).finally(() => {
-        loading.splice(loading.indexOf(id), 1);
-        // The preview has taken or turned down this clip: what it plays now and what a call still running loads stay.
-        if (!existsSync(root)) return;
-        const playing = preview.generatedFiles();
-        for (const other of readdirSync(root)) {
-          if (!loading.includes(other) && (playing === null || dirname(playing.meta) !== join(root, other))) {
-            rmSync(join(root, other), { recursive: true, force: true });
-          }
-        }
+        const { status, body: files } = await agentd.json('GET', `${id.startsWith('mc-') ? '/mocap/clips' : '/motions'}/${id}/files`);
+        if (status !== 200) throw new BridgeFailure('failed', i18n.t('appMain:preview.generatedGone', { status }));
+        return files as unknown as GeneratedFiles;
       });
     },
     'avatar.preview.view': ([v]) => {

@@ -250,7 +250,7 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(len(performer.library()), 1)
         status, body = self.request("POST", "/reset", CONFIRM)
         self.assertEqual(status, 200, body)
-        self.assertIsNone(self.server.mocap.store.get(clip))
+        self.assertIsNone(self.server.mocap.store.files(clip))
         self.assertFalse((self.server.mocap.store.root / clip).exists())
         self.assertEqual((performer.library(), performer.recent_prompts()), ([], []))
         self.assertEqual([path for path in (self.state / TRIED_DIR).rglob("*") if path.is_file()], [])

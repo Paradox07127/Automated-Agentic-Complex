@@ -2,10 +2,9 @@ import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry } from '../../bridge';
 import { ROSTER_KEY } from '../../data/roster';
-import { bridgeFailure } from '../../domain/errorText';
+import { shellReason } from '../../domain/errorText';
 import i18next from '../../i18n';
 import type { Toast } from '../../shell/feedback';
-import { hostReason } from '../../features/character/labels';
 import { previewLookChanged } from '../../features/character/usePreview';
 
 type Layers = CharacterEntry['layers'];
@@ -53,10 +52,8 @@ export function useLayers(ch: CharacterEntry | undefined, current: string, toast
           settle();
         },
         (e: unknown) => {
-          const code = bridgeFailure(e).code;
           answered(character, shown);
-          const reason = code === 'character_changed' ? hostReason(code) : i18next.t(code === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse');
-          toast(i18next.t('character:layers.failed', { reason }), { severity: 'danger' });
+          toast(i18next.t('character:layers.failed', { reason: shellReason(e) }), { severity: 'danger' });
           settle();
         },
       );

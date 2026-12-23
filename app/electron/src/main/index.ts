@@ -6,7 +6,7 @@ import {
   type NativeImage, type Rectangle, type WebContents,
 } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { release } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import routes from '../../../../protocol/ui-bridge/routes.json' with { type: 'json' };
@@ -93,7 +93,6 @@ import { adoptPasted, adoptPaths, dropOldPasted, filePage, SCOPE_FILE_TYPES } fr
 import { bundleBuild } from './ops/app.ts';
 import { resendOverrides } from './ops/avatar.ts';
 import { catalogGender, characterArt, danceOn, dropMmdScans, endLiveFollows, importMotion, shellMmdSync, stopTools as stopCharacterTools } from './ops/character.ts';
-import { generatedClipDir } from './ops/preview.ts';
 import { reloadAvatar } from './ops/holding.ts';
 import { watch } from './ops/events.ts';
 import { markSeen, seenIn } from './ops/guide.ts';
@@ -586,14 +585,13 @@ async function recoverRole(id: string, repaired = false, owner?: CharacterHold):
   const hold = owner ?? switcher.hold();
   if (!hold || !switcher.ownsHold(hold)) return { ok: false, stage: 'prepare', reason: 'busy' };
   try {
-    return await activateRole(id, config, startupTool(config), () => {
+    const recovery = await activateRole(id, config, startupTool(config), () => {
       blockedStartup = null;
       void supervisor.restart();
       void renderer.restart();
     });
-  } catch (error) {
-    companionLog(`character recovery ${id}: ${errorText(error)}`);
-    return { ok: false, stage: 'prepare', reason: 'load_failed' };
+    if (!recovery.ok) companionLog(`character recovery ${id}: ${recovery.reason} ${recovery.detail ?? ''}`);
+    return recovery;
   } finally {
     if (!owner) hold.release();
   }
@@ -1411,7 +1409,7 @@ const menus = shellMenus({
     async switchOutcome(id) {
       const recovery = await recoverRole(id);
       if (recovery === null) return switcher.switchOutcome(id);
-      return recovery.ok ? { kind: 'switched' } : { kind: 'failed', stage: recovery.stage, reason: recovery.reason };
+      return recovery.ok ? { kind: 'switched' } : { kind: 'failed', ...recovery };
     },
   }, observation, pushToTalk, setHidden: (hidden) => { setAvatarHidden(hidden); },
   desktop: () => desktop, placer: () => placer,
@@ -1649,8 +1647,6 @@ app.on('will-quit', (e) => {
   devReloader?.stop();
   stopCharacterTools();
   const dropMmd = () => stop('mmd scans', async () => dropMmdScans(supportDir));
-  // After the renderer and agentd: Windows refuses to delete a clip the renderer still has open.
-  const dropClips = () => stop('generated clips', async () => rmSync(generatedClipDir(supportDir), { recursive: true, force: true }));
   e.preventDefault();
   stopping = true;
   // Stop active CLI tools in parallel with child shutdown, then clear scan files once no tool holds them open.
@@ -1661,7 +1657,6 @@ app.on('will-quit', (e) => {
     await stop('agentd', () => supervisor.stop());
     await toolsStopped;
     await dropMmd();
-    await dropClips();
     await Promise.all([...services].map(([id, s]) => stop(`service ${id}`, () => s.stop())));
     await controlStopped;
     await stop('helper', () => helper.stop());

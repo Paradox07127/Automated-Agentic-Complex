@@ -1,4 +1,5 @@
 // `avatar.preview.*` over the main window's preview.
+import { existsSync } from 'node:fs';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { knownFailure } from '../../common/agentd.ts';
@@ -10,7 +11,7 @@ import type { MotionLibrary } from './library.ts';
 import type { CameraView, StageControl } from './session.ts';
 import type { WindowPreview } from './window.ts';
 
-/** A generated clip's files, as `avatar.preview.playGenerated` wrote them. */
+/** A generated clip's files, which agentd may delete at any time. */
 export interface GeneratedFiles { meta: string; keys: string }
 
 export type PreviewView = Pick<WindowPreview, 'place' | 'load' | 'sequence' | 'view' | 'hide' | 'control' | 'onReload'>
@@ -87,7 +88,7 @@ export class PreviewController {
     const { rect, action, loop, revision, stage } = shown;
     this.request += 1;
     const expected = this.request;
-    if (this.shown !== null && !sameSelection(shown, this.shown)) this.generated = null;
+    if ((this.shown !== null && !sameSelection(shown, this.shown)) || (this.generated && !existsSync(this.generated.meta))) this.generated = null;
     this.shown = shown;
     const resized = this.placed !== null && (this.placed.w !== rect.w || this.placed.h !== rect.h);
     this.placed = rect;
@@ -143,7 +144,7 @@ export class PreviewController {
     return this.again();
   }
 
-  /** Plays the generated clip `fetch` writes in place of the action of her last show; false while she is not shown, or when her
+  /** Plays the generated clip `fetch` finds in place of the action of her last show; false while she is not shown, or when her
    *  character, the page's selection or a newer call took over while it fetched. */
   async playGenerated(fetch: () => Promise<GeneratedFiles>): Promise<boolean> {
     const character = this.options.avatar().character;
@@ -155,10 +156,6 @@ export class PreviewController {
     if (take !== this.takes || this.placed === null || !sameSelection(s, this.shown) || this.options.avatar().character !== character) return false;
     this.generated = { ...files, character, take };
     return this.again();
-  }
-
-  generatedFiles(): GeneratedFiles | null {
-    return this.generated;
   }
 
   private again(): Promise<boolean> {

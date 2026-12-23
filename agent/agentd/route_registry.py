@@ -7,11 +7,12 @@ from infra.plugins_generated import PLUGINS
 DECISION_PATH = re.compile(r"^/approvals/([0-9a-f]{1,64})/decision$")
 FACT_PATH = re.compile(r"^/memory/facts/([^/]{1,64})$")
 MOTION_FILE_PATH = re.compile(r"^/motions/(gm-[0-9a-f]{16})/(meta|keys)$")
+MOTION_FILES_PATH = re.compile(r"^/motions/(gm-[0-9a-f]{16})/files$")
 MOTION_TRACKS_PATH = re.compile(r"^/motions/(gm-[0-9a-f]{16})/tracks$")
 MOTION_LIBRARY_PATH = re.compile(r"^/motions/library/(gm-[0-9a-f]{16})$")
 MOTION_LIBRARY_PLAY_PATH = re.compile(r"^/motions/library/(gm-[0-9a-f]{16})/play$")
 MOTION_LIBRARY_TABLE_PATH = re.compile(r"^/motions/library/(gm-[0-9a-f]{16})/table$")
-MOCAP_CLIP_PATH = re.compile(r"^/mocap/clips/(mc-[0-9a-f]{16})/(meta|keys)$")
+MOCAP_FILES_PATH = re.compile(r"^/mocap/clips/(mc-[0-9a-f]{16})/files$")
 CHARACTER_BINDING_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/binding$")
 CHARACTER_VOICE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice$")
 CHARACTER_VOICE_BREEZE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice/breeze$")
@@ -193,6 +194,7 @@ REGISTRY = (
     Route("GET", "/motion/settings", UI, ("main",), owner=MOTION, response="motion-settings.json"),
     Route("GET", MOTION_FILE_PATH, UI_EVENTS, (),
           templates=("/motions/:motion_id/meta", "/motions/:motion_id/keys"), owner=MOTION),
+    Route("GET", MOTION_FILES_PATH, UI, (), templates=("/motions/:motion_id/files",), owner=MOTION),
     Route("GET", MOTION_TRACKS_PATH, UI_EVENTS, (), templates=("/motions/:motion_id/tracks",),
           owner=MOTION),
     Route("GET", "/motions/library", UI, ("main",), owner=MOTION, response="motions-library.json",
@@ -200,8 +202,7 @@ REGISTRY = (
     Route("GET", "/mocap/settings", UI, ("main",), owner=MOCAP, response="mocap-settings.json"),
     Route("GET", "/mocap/health", UI, ("main",), owner=MOCAP, response="mocap-health.json"),
     Route("GET", "/mocap/live/stream", UI, (), owner=MOCAP),
-    Route("GET", MOCAP_CLIP_PATH, UI_EVENTS, (),
-          templates=("/mocap/clips/:clip_id/meta", "/mocap/clips/:clip_id/keys"), owner=MOCAP),
+    Route("GET", MOCAP_FILES_PATH, UI, (), templates=("/mocap/clips/:clip_id/files",), owner=MOCAP),
     Route("GET", "/tasks", UI, ("main",), action="_tasks_get", response="tasks.json"),
     Route("GET", "/capabilities", UI, ("main", "onboarding"), action="_capabilities",
           response="capabilities.json"),
