@@ -13,7 +13,10 @@ import { A1, A2, A3, DLV_T1_V2, Q1, Q_APPROVAL } from '../../src/mock/fixtures/i
 import { overviewOf, readRole, readSnapshot, type OverviewSnapshot } from '../../src/pages/overview/load';
 import { useOverview } from '../../src/pages/overview/useOverview';
 import { useOverviewActions } from '../../src/pages/overview/useOverviewActions';
+import { toast as pushToast } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset } from './plugins';
+
+vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 
 /** The other pages' routes for these reads, answered here in agentd's shapes. */
 const WIRE_SIDE: MockRoute[] = [
@@ -73,11 +76,11 @@ async function snap(): Promise<OverviewSnapshot> {
 
 function actions(extra: MockRoute[] = []) {
   const spy = serve(extra);
-  const toast = vi.fn();
+  const toast = vi.mocked(pushToast).mockClear();
   const refetch = vi.fn();
   const client = createQueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  const hook = renderHook(() => useOverviewActions(toast, refetch), { wrapper });
+  const hook = renderHook(() => useOverviewActions(refetch), { wrapper });
   return { spy, toast, refetch, client, hook };
 }
 

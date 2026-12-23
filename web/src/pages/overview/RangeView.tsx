@@ -1,7 +1,7 @@
 import { tKey } from '../../i18n';
 import type { BriefRange } from './briefDay';
 import { CalScale, DayCalendar, Tally } from './Charts';
-import type { Go } from './nav';
+import type { Go } from '../../shell/nav';
 import { StatPanel } from '../../ui/game';
 import { AppRows, ClipRows, Kpis, OffNote, Side, StanceRows, type Kpi, type SideTab } from './Parts';
 import { hm, md, sum } from './stats';

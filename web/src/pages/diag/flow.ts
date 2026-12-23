@@ -81,7 +81,6 @@ const EDGE_DEF: ReadonlyArray<[NodeId, NodeId]> = [
 export const STATE_TEXT: Record<NodeState, string> = labelTable(['ok', 'att', 'fail', 'idle'] as const, (id) =>
   id === 'idle' ? i18next.t('common:status.idle') : i18next.t(`diag:flow.state.${id}`),
 );
-export const hookTip = (): string => i18next.t('diag:flow.hookTip');
 
 const MAIN: NodeId[] = ['input', 'ctx', 'judge', 'model', 'line', 'tts', 'play', 'motion'];
 /** input.received sources that start from an observation rather than the user. */

@@ -8,7 +8,7 @@ import type { Task } from '../../domain/work';
 import i18next, { tKey } from '../../i18n';
 import type { BriefDay } from './briefDay';
 import type { DayConv } from './loadBrief';
-import type { NavTarget } from './nav';
+import type { NavTarget } from '../../shell/nav';
 import { dur } from './stats';
 
 export type EventKind = 'her' | 'seat' | 'done' | 'err' | 'ask' | 'rem' | 'talk' | 'mem' | 'you' | 'away';

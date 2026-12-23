@@ -1,4 +1,5 @@
 // Mission list pieces: list title, chapter groups and their task rows on the shared Row.
+import { minSec } from '../../domain/time';
 import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
@@ -71,7 +72,7 @@ function ShapeMark({ shape }: { shape: Shape }) {
 function Countdown({ seconds }: { seconds: number }) {
   const { t } = useTranslation('tasks');
   const left = useCountdown(seconds) ?? 0;
-  const text = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  const text = minSec(left);
   return <ClockTag label={t('rows.left', { time: text })}>{text}</ClockTag>;
 }
 

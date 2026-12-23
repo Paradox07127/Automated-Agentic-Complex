@@ -1,3 +1,4 @@
+import { minSec } from '../../domain/time';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
@@ -9,10 +10,7 @@ import styles from './Timeline.module.css';
 const STEP_S = 5;
 
 /** m:ss, seconds cut down (the epsilon keeps 3 s from reading 2). */
-function clock(s: number): string {
-  const t = Math.floor(Math.max(0, s) + 1e-6);
-  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
-}
+const clock = (s: number): string => minSec(Math.floor(Math.max(0, s) + 1e-6));
 
 interface TimelineProps {
   entry: MmdEntry;

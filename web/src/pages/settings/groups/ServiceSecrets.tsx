@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AgentdCallError } from '../../../bridge/agentd';
 import i18next from '../../../i18n';
@@ -11,9 +11,8 @@ import { Masked } from '../kit';
 import { SetRow } from '../SetRow';
 import { ApiKeyControl, keyNote } from './ApiKey';
 import { ModelTestNote, ModelTestTag } from './Model';
-import styles from './Services.module.css';
-import { testFailure, testFailureNote } from './SpeakService';
-import { useModelTest } from './useModelTest';
+import { testFailure, testFailureNote, TestRow } from './SpeakService';
+import { useConnectionTest, useModelTest } from './useModelTest';
 import type { ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
 
 const PARAMETERS = [
@@ -42,49 +41,6 @@ function mocapTestNote(reason: string | undefined, app: boolean, unpublished: bo
   const known = MOCAP_FAIL.find((x) => x === reason);
   if (!known) return testFailureNote(reason);
   return i18next.t(`settingsGroups:secrets.mocapFailNote.${known === 'no_service' && app ? (unpublished ? 'no_service_unpublished' : 'no_service_app') : known}`);
-}
-
-type TestResult = { ok: boolean; text: string; note?: string | undefined };
-
-/** 测试连接 of a service; its result, or a reply still out, is dropped when `rev` changes: it tested the token saved before. */
-function useServiceTest(rev: string, call: () => Promise<TestResult>, failText: (reason: string) => string) {
-  const [test, setTest] = useState<TestResult | null>(null);
-  const [testing, setTesting] = useState(false);
-  const current = useRef(rev);
-  useEffect(() => {
-    current.current = rev;
-    setTest(null);
-  }, [rev]);
-  const runTest = async () => {
-    setTesting(true);
-    setTest(null);
-    const result = await call().catch((e: unknown): TestResult => {
-      const { text, reason } = failure(e);
-      return { ok: false, text: failText(reason), note: text.slice(reason.length + 1) };
-    });
-    if (current.current === rev) setTest(result);
-    setTesting(false);
-  };
-  return { test, testing, runTest };
-}
-
-function TestRow({ id, pending, test, children }: { id: string; pending: boolean; test: TestResult | null; children: ReactNode }) {
-  const { t } = useTranslation('settingsGroups');
-  return (
-    <SetRow
-      id={id}
-      title={t('shared.testConnection')}
-      desc={pending ? t('shared.pendingTest') : undefined}
-      control={
-        <>
-          {test && <StatusTag state={test.ok ? 'ok' : 'broken'} label={test.text} />}
-          {children}
-        </>
-      }
-    >
-      {test?.note && <p className={styles.stateNote}>{test.note}</p>}
-    </SetRow>
-  );
 }
 
 /** A service's secrets read while its plug-in `on` runs, and its token saved through `write` with the rest of `src`. */
@@ -186,7 +142,7 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
   /** The numbers last sent: an earlier save's answer is older than what the fields show. */
   const latest = useRef<MotionSource['parameters']>(null);
   const { src, setSrc, token, setToken, savingToken, save, rev, notRead } = useServiceSecret<MotionSource>(motionOn, readMotion, (s, body) => saveMotion({ backend: s.backend, ...body }));
-  const { test, testing, runTest } = useServiceTest(rev, async () => {
+  const { test, testing, runTest } = useConnectionTest(rev, async () => {
     const typed = token.trim();
     const r = await testMotion(typed ? { token: typed } : {});
     return r.ok ? { ok: true, text: [t('secrets.motionPassed', { ms: String(r.total_ms) }), r.model, r.device].filter(Boolean).join(' │ ') } : { ok: false, text: testFailure(r.reason, motionOwn), note: testFailureNote(r.reason, motionOwn) };
@@ -336,7 +292,7 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
         saving={savingToken}
         save={save}
       />
-      <TestRow id="svc_motion_test" pending={pending} test={test}>
+      <TestRow id="svc_motion_test" desc={pending ? t('shared.pendingTest') : undefined} test={test}>
         <Btn loading={testing} disabled={off || !configured || pending} disabledReason={backendReason} onClick={() => void runTest()}>{t('shared.testConnection')}</Btn>
       </TestRow>
     </>
@@ -349,7 +305,7 @@ export function MocapTokenRow({ pending, app, unpublished = false }: { pending: 
   const { ro, agentdOff } = useSettings();
   const mocapOn = usePlugins().motion_capture;
   const { src, token, setToken, savingToken, save, rev, notRead } = useServiceSecret<MocapSource>(mocapOn, readMocap, (s, body) => saveMocap({ engine: s.engine, ...body }));
-  const { test, testing, runTest } = useServiceTest(rev, async () => {
+  const { test, testing, runTest } = useConnectionTest(rev, async () => {
     const r = await testMocap();
     const detail = r.service_backend ? `${r.service_backend}${r.device ? ` (${r.device})` : ''}` : '';
     return r.ok ? { ok: true, text: detail ? t('shared.connectedDetail', { detail }) : t('shared.connected') } : { ok: false, text: testFailure(r.reason, mocapOwn), note: mocapTestNote(r.reason, app, unpublished) };
@@ -373,7 +329,7 @@ export function MocapTokenRow({ pending, app, unpublished = false }: { pending: 
           save={save}
         />
       )}
-      <TestRow id="svc_mocap_test" pending={pending} test={test}>
+      <TestRow id="svc_mocap_test" desc={pending ? t('shared.pendingTest') : undefined} test={test}>
         {/* GET /mocap/health tries only the saved token. */}
         <Btn
           loading={testing}

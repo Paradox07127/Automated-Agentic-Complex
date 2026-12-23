@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { baseName } from '../../../../protocol/ui-bridge/values.mts';
 import { formatDuration, secToMs } from '../../domain';
-import { addFolder, clock, failure, revokeScope } from './api';
+import { appNow } from '../../bridge/clock';
+import { addFolder, failure, revokeScope } from './api';
 import { useSettings } from './ctx';
 import { Btn, Pill } from '../../ui';
 import { labelOf } from './registry';
@@ -18,7 +19,7 @@ export function ScopeList() {
   const { model, ro: groupRo, agentdOff, caps, scopes, reload } = useSettings();
   const ro = groupRo || agentdOff;
   const [adding, setAdding] = useState(false);
-  const now = clock();
+  const now = appNow();
   const live = (scopes ?? []).filter((s) => scopeLive(s, now));
   const current = model.vals.scope;
   const fail = (what: string) => (e: unknown) => model.notify({ message: t('lists.failed', { what, reason: failure(e).text }), severity: 'danger', persistent: true });

@@ -1,3 +1,4 @@
+import { DAY } from '../../domain/units';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { dayKey } from '../../domain';
@@ -12,7 +13,7 @@ import { BriefsSec } from '../observe/BriefsSec';
 import { useBriefs } from '../observe/useBriefs';
 import { Tally, HourChart, type LaneMark, type Span } from './Charts';
 import { itemLanding, LANE_KINDS, type DayEvent } from './events';
-import type { Go } from './nav';
+import type { Go } from '../../shell/nav';
 import { AppRows, ClipRows, Kpis, OffNote, Side, StanceRows, type Kpi, type SideTab } from './Parts';
 import { CAT_GROUPS, dayStart, dur, hm, hoursMinutes, hourStack, md, ms, shift, stanceBand, stanceStack, sum } from './stats';
 import s from './Stats.module.css';
@@ -108,7 +109,7 @@ function kpis({ day, isToday, onErrors, onCost, go }: DayViewProps): Kpi[] {
 
 function HourPanel({ day, day0, avg, events }: Pick<DayViewProps, 'day' | 'avg' | 'events'> & { day0: number }) {
   const f = day.focus;
-  const frac = (ms: number) => Math.max(0, Math.min(1, (ms - day0) / 86_400_000));
+  const frac = (ms: number) => Math.max(0, Math.min(1, (ms - day0) / DAY));
   const quiet: Span[] = f.quiet.map((q) => ({ kind: q.kind, a: frac(secToMs(q.start)), b: frac(secToMs(q.end)) }));
   const marks: LaneMark[] = events.filter((e) => LANE_KINDS.has(e.kind)).map((e) => ({ key: e.key, at: frac(e.at), kind: e.kind, title: `${formatClock(e.at)} ${e.title}` }));
   // Without 屏幕感知 the bars are her minutes on the desktop by stance, in place of yours at the computer.

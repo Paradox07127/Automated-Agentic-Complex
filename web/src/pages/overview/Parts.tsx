@@ -8,7 +8,7 @@ import { GameSeg, NumBlock, StatPanel } from '../../ui/game';
 import type { BriefClip, Stance } from './briefDay';
 import { STANCES } from './briefDay';
 import { Tally } from './Charts';
-import type { Go } from './nav';
+import type { Go } from '../../shell/nav';
 import { hm, ms } from './stats';
 import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 import s from './Stats.module.css';

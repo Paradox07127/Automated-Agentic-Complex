@@ -8,7 +8,8 @@ import type { Artifact, Delivery } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { failedChecks } from '../../features/delivery';
 import i18next from '../../i18n';
-import { Btn, ContextMenu, Dialog, type MenuItem } from '../../ui';
+import { Confirm } from '../../shell/feedback';
+import { ContextMenu, type MenuItem } from '../../ui';
 import { ItemSlot, KitGlyph } from '../../ui/game';
 import { versionWord } from './Papers';
 import styles from './Artifacts.module.css';
@@ -112,31 +113,22 @@ export function Artifacts({ delivery: d, canReveal, onOpen, onReveal, onCopy, on
         )}
       </div>
       <ContextMenu label={menu?.a.name ?? ''} items={menu ? items(menu.a) : []} at={menu} onClose={() => setMenu(null)} />
-      <Dialog
-        open={revert != null}
-        danger
-        title={t('artifacts.revert.title', { name: revert?.name ?? '', version: (revert?.version ?? 2) - 1 })}
-        onClose={() => setRevert(null)}
-        footer={
-          <>
-            <Btn variant="secondary" tail="close" kbd="esc" onClick={() => setRevert(null)}>
-              {t('artifacts.revert.cancel')}
-            </Btn>
-            <Btn
-              variant="danger"
-              tail="undo"
-              onClick={() => {
-                if (revert) sendRevert(revert);
-                setRevert(null);
-              }}
-            >
-              {t('artifacts.revert.confirm')}
-            </Btn>
-          </>
-        }
-      >
-        <p>{t('artifacts.revert.body', { next: (revert?.version ?? 1) + 1, version: revert?.version ?? '' })}</p>
-      </Dialog>
+      {revert && (
+        <Confirm
+          danger
+          tail="undo"
+          kbd="esc"
+          title={t('artifacts.revert.title', { name: revert.name, version: revert.version - 1 })}
+          note={t('artifacts.revert.body', { next: revert.version + 1, version: revert.version })}
+          cancelLabel={t('artifacts.revert.cancel')}
+          confirmLabel={t('artifacts.revert.confirm')}
+          onCancel={() => setRevert(null)}
+          onConfirm={() => {
+            sendRevert(revert);
+            setRevert(null);
+          }}
+        />
+      )}
     </section>
   );
 }

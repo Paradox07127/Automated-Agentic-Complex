@@ -51,6 +51,14 @@ describe('功能 canvas from GET /plugins', () => {
       await waitFor(() => expect(node(USER_PLUGIN.id)).toBeNull());
     });
 
+    it('calls no permission missing while the shell has not answered', async () => {
+      vi.spyOn(window.agenticComplex!.permissions, 'status').mockReturnValue(new Promise(() => {}));
+      await mount(`&item=${encodeURIComponent(USER_PLUGIN.id)}`);
+      const panel = await screen.findByRole('complementary');
+      await waitFor(() => expect(panel.textContent).toContain('屏幕录制'));
+      expect(panel.textContent).not.toContain('屏幕录制 · 未授权');
+    });
+
     it('imports a package: the confirm window lists what it needs, and 安装并开启 puts it on the canvas', async () => {
       await mount();
       await waitFor(() => expect(node(USER_PLUGIN.id)).not.toBeNull());

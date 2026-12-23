@@ -4,11 +4,9 @@ import {
 } from '../../bridge/agentd';
 import type { WireVoiceBase, WireVoiceModel } from '../../domain/wire';
 import i18next from '../../i18n';
-import { useDemo } from '../../shell/demo';
 import { failure } from '../settings/api';
 import { breezeBase, defaultModel, writeFailure } from '../settings/groups/breezeLibrary';
 import { voiceTestFailure } from '../settings/groups/SpeakService';
-import { demoVoiceBase } from './demo';
 import { backendReachable } from './useGuideBackend';
 import { IDLE, type GuideSettings, type ModelTest } from './useGuideSettings';
 
@@ -20,8 +18,6 @@ export type GuideVoice = ReturnType<typeof useGuideVoice>;
 /** The base model's download (Breeze's default model under Breeze) and the voice test, kept over the guide's steps. A download the user asked
  *  for goes on after a restart of agentd (the first character, a kernel switch), and once it is there the voice is tested. */
 export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean, who: string | null) {
-  const { demo } = useDemo();
-  const preview = !window.agenticComplex;
   const { reload, diag } = g.ctx;
   const { notify } = g.ctx.model;
   const live = on && backendReachable(g.backendStatus);
@@ -57,10 +53,9 @@ export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean, 
       readBase().then(
         (b) => {
           misses.current = 0;
-          setBase(preview ? demoVoiceBase(demo, b) : b);
+          setBase(b);
         },
         (e: unknown) => {
-          if (preview) return setBase(demoVoiceBase(demo, null));
           const was = baseNow.current;
           // The download goes on while its progress cannot be read: keep its row, and a new object reads again.
           if (was?.state !== 'downloading' && was?.state !== 'verifying') return;
@@ -69,7 +64,7 @@ export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean, 
           if (misses.current === 3) notify({ message: i18next.t('onboarding:voice.readFailed', { reason: failure(e).text }), severity: 'warning' });
         },
       ),
-    [readBase, preview, demo, notify],
+    [readBase, notify],
   );
   const download = useCallback(() => {
     if (inFlight.current) return;
@@ -111,7 +106,7 @@ export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean, 
     if (live) void read();
   }, [live, diag.agentdStartedAt, read]);
   useEffect(() => {
-    if (!live || !base || preview) return;
+    if (!live || !base) return;
     if (base.state === 'absent' && wanted.current) return download();
     if (base.state === 'ready' && wanted.current) {
       setTestDue(true);
@@ -123,7 +118,7 @@ export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean, 
     const wait = misses.current > 3 ? Math.min(POLL_MS * 2 ** (misses.current - 3), MISS_WAIT_MS) : POLL_MS;
     const t = window.setTimeout(() => void read(), wait);
     return () => window.clearTimeout(t);
-  }, [live, base, preview, download, read, reload]);
+  }, [live, base, download, read, reload]);
 
   const runTest = useCallback(() => {
     const setTest = (t: ModelTest) => setTested({ who, test: t });

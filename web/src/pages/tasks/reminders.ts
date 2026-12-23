@@ -6,7 +6,7 @@ import { failureText } from '../../domain/errorText';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next from '../../i18n';
 import type { DemoState } from '../../shell/demo';
-import type { PushToast } from '../../shell/toast';
+import { toast } from '../../shell/toast';
 import type { WireCommitment } from '../overview/wire';
 import { dayText, toolLabel, triggerText } from './schedules';
 
@@ -40,7 +40,7 @@ export function reminderWhen(c: WireCommitment, now: number): string {
 }
 
 /** 取消: POST /commitments/{id}/cancel, then the row leaves the list; each outcome is a toast. */
-export function useReminderCancel(state: DemoState | null, push: PushToast) {
+export function useReminderCancel(state: DemoState | null) {
   const client = useQueryClient();
   const [busy, setBusy] = useState<readonly string[]>([]);
   const cancel = async (c: WireCommitment) => {
@@ -48,7 +48,7 @@ export function useReminderCancel(state: DemoState | null, push: PushToast) {
     try {
       await post(`/commitments/${seg(c.id)}/cancel`);
       client.setQueryData<WireCommitment[]>(['reminders', state], (l) => l?.filter((x) => x.id !== c.id));
-      push(i18next.t('tasks:reminders.cancelled', { text: c.text }));
+      toast(i18next.t('tasks:reminders.cancelled', { text: c.text }));
     } catch (e) {
       // 409: it went off or was settled meanwhile; 404: it was deleted. Either way the list on screen is stale.
       const gone = e instanceof AgentdCallError && (e.code === 'illegal_transition' || e.code === 'unknown_commitment');
@@ -56,7 +56,7 @@ export function useReminderCancel(state: DemoState | null, push: PushToast) {
       const text = gone
         ? i18next.t('tasks:reminders.cancelGone', { text: c.text })
         : i18next.t('tasks:reminders.cancelFailed', { text: c.text, reason: failText(e).replace(/[。.]+$/, '') });
-      push(text, { severity: 'danger' });
+      toast(text, { severity: 'danger' });
     } finally {
       setBusy((b) => b.filter((id) => id !== c.id));
     }

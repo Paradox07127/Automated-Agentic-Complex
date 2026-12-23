@@ -3,7 +3,8 @@ import { useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDevMode } from '../../shell/devMode';
 import { pageKeysOff, Tabs } from '../../ui';
-import { useGo, useParam } from '../overview/nav';
+import { navigate as go } from '../../shell/nav';
+import { useParam } from '../overview/nav';
 import { TraceView } from '../trace/Page';
 import { BehaviorView } from './BehaviorView';
 import { NowView, tabLabel, TABS, type Tab } from './NowView';
@@ -17,10 +18,9 @@ export function DiagPage() {
 
 function DiagTabs() {
   const { t } = useTranslation('diag');
-  const go = useGo();
   const item = useParam('item');
   const tab: Tab = asTab(useParam('tab')) ?? (item === 'usage' ? 'flow' : item === 'state' ? 'state' : 'overview');
-  const setTab = useCallback((id: Tab) => go({ page: 'diag', ...(id === 'overview' ? {} : { tab: id }) }), [go]);
+  const setTab = useCallback((id: Tab) => go({ page: 'diag', ...(id === 'overview' ? {} : { tab: id }) }), []);
   const tabs = (marks: Partial<Record<Tab, string>> = {}) => (
     <Tabs label={t('tabs.label')} value={tab} tabs={TABS.map((x) => ({ id: x.id, label: tabLabel(x.id), icon: x.icon, mark: marks[x.id], gap: x.id === 'turns' }))} onChange={(id) => setTab(asTab(id) ?? 'overview')} />
   );

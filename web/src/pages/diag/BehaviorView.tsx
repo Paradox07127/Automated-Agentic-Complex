@@ -47,7 +47,7 @@ export function BehaviorView({ tabs }: { tabs: ReactNode }) {
   const conn = useAgentdConnection();
   const host = useHostCharacter(getBridge().capabilities.avatar);
   const sup = useQuery({ queryKey: ['diag', 'supervisor'], queryFn: () => readSupervisor(qc), staleTime: Number.POSITIVE_INFINITY });
-  const { restart } = useDiagActions(now, fb.toast, sup.data ?? null);
+  const { restart } = useDiagActions(now, sup.data ?? null);
 
   const avatarState = demo === 'offline' ? 'stopped' : host.avatar?.state;
   const offline = avatarState != null && RUNTIME_DOWN.has(avatarState);
@@ -62,10 +62,7 @@ export function BehaviorView({ tabs }: { tabs: ReactNode }) {
   // A failed first read shows its error bar; the chart still draws what the other reads brought.
   const charState = state === 'loading' ? undefined : none || (cs.isError && cs.data === undefined) ? null : cs.data;
   const t0 = startOf(range, now);
-  const askRestart = () => {
-    const c = confirmOf('agentd');
-    fb.ask({ title: c.title, note: c.note, danger: c.danger, confirmLabel: c.label, onConfirm: () => restart('agentd') });
-  };
+  const askRestart = () => fb.ask({ ...confirmOf('agentd'), onConfirm: () => restart('agentd') });
 
   const reset = () => {
     const s = cs.data;

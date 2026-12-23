@@ -14,7 +14,7 @@ import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
 import { getPlugins } from '../../shell/plugins';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
-import type { PushToast } from '../../shell/toast';
+import { toast } from '../../shell/toast';
 import { dropDraft, type SendOptions } from './Composer';
 import { bringOut, createDeliver, postActivate } from './deliver';
 import { kernelReasonOf, reasonOf } from './reasons';
@@ -74,7 +74,6 @@ export interface ChatDeps {
   settleReply: (id: string, r: Partial<LiveReply> | null) => void;
   /** `runtime(true)`: 重新检测, the rescanning read. */
   reload: { list: () => void | Promise<unknown>; turns: () => void; tasks: () => void; present: () => void; runtime: (refresh?: boolean) => Promise<ChatRuntime | undefined> };
-  push: PushToast;
   /** Demo `sendfail`: sends fail. */
   failSend: boolean;
 }
@@ -84,7 +83,7 @@ export function createChatActions(d: ChatDeps) {
     try {
       await fn();
     } catch (e) {
-      d.push(i18next.t('chat:actions.failed', { what, reason: why(e) }), { severity: 'warning' });
+      toast(i18next.t('chat:actions.failed', { what, reason: why(e) }), { severity: 'warning' });
       if (isConflict(e)) {
         d.reload.list();
         d.reload.tasks();
@@ -96,7 +95,7 @@ export function createChatActions(d: ChatDeps) {
     attempt(i18next.t(`chat:actions.${failed}`), async () => {
       await put(`/conversations/${seg(c.id)}`, conversationPatch(c, change));
       d.reload.list();
-      d.push(i18next.t(`chat:actions.${done}`, { title }));
+      toast(i18next.t(`chat:actions.${done}`, { title }));
     });
 
   const deliver = createDeliver(d);
@@ -112,7 +111,7 @@ export function createChatActions(d: ChatDeps) {
           const { cancelled } = await post<{ cancelled: boolean }>(`/agent/jobs/${seg(t.job_id)}/cancel`, {});
           if (!cancelled) throw { code: 'not_stopped' };
         } else await post(`/conversations/${seg(t.conv)}/cancel`, conversationCancel(t));
-        d.push(i18next.t('chat:actions.stopRequested', { title }));
+        toast(i18next.t('chat:actions.stopRequested', { title }));
         d.reload.tasks();
       }),
 
@@ -122,7 +121,7 @@ export function createChatActions(d: ChatDeps) {
         if (d.character != null && d.present != null && d.character !== d.present) throw { code: 'character_not_present' };
         const title = ellipsize(text, 16);
         await postJob({ title, text });
-        d.push(i18next.t('chat:actions.queued', { title }), { action: { label: i18next.t('chat:taskCard.view'), onClick: () => navigate(resolveWorkRoute(getPlugins(), { kind: 'jobs' })) } });
+        toast(i18next.t('chat:actions.queued', { title }), { action: { label: i18next.t('chat:taskCard.view'), onClick: () => navigate(resolveWorkRoute(getPlugins(), { kind: 'jobs' })) } });
         d.reload.tasks();
       }, kernelReasonOf),
 
@@ -153,7 +152,7 @@ export function createChatActions(d: ChatDeps) {
         if (d.shown() === c.id) d.select(null);
         d.reload.list();
         const undo = () => void patch(fromConversation(row, appNow()), { archived: false }, 'undoFailed', 'restored', c.title);
-        d.push(i18next.t('chat:actions.archived', { title: c.title }), { action: { label: i18next.t('common:actions.undo'), onClick: undo } });
+        toast(i18next.t('chat:actions.archived', { title: c.title }), { action: { label: i18next.t('common:actions.undo'), onClick: undo } });
       }),
 
     remove: (c: Conversation) =>
@@ -163,16 +162,16 @@ export function createChatActions(d: ChatDeps) {
         forgetFailures(c.id);
         if (d.shown() === c.id) d.select(null);
         d.reload.list();
-        d.push(i18next.t('chat:actions.deleted', { title: c.title }));
+        toast(i18next.t('chat:actions.deleted', { title: c.title }));
       }),
 
     swap: (id: string, name: string) =>
       attempt(i18next.t('chat:actions.swapFailed'), async () => {
-        d.push(i18next.t('chat:actions.swapping', { name }));
+        toast(i18next.t('chat:actions.swapping', { name }));
         await bringOut(id);
         d.reload.present();
         d.reload.list();
-        d.push(i18next.t('chat:actions.swapped', { name }));
+        toast(i18next.t('chat:actions.swapped', { name }));
       }),
 
     activate: (c: Conversation) =>
@@ -185,8 +184,8 @@ export function createChatActions(d: ChatDeps) {
     async recheck() {
       const r = await d.reload.runtime(true).catch(() => undefined);
       // agentd answers a line through the chat route, whatever the main kernel is.
-      if (r?.wire.routes.chat.ready) d.push(i18next.t('chat:actions.kernelReady'), { severity: 'success' });
-      else d.push(!r ? i18next.t('chat:actions.kernelNotReady') : r.wire.routes.chat.follows_main ? i18next.t('chat:actions.mainKernelNotReady') : i18next.t('chat:actions.chatKernelNotReady'), { severity: 'warning' });
+      if (r?.wire.routes.chat.ready) toast(i18next.t('chat:actions.kernelReady'), { severity: 'success' });
+      else toast(!r ? i18next.t('chat:actions.kernelNotReady') : r.wire.routes.chat.follows_main ? i18next.t('chat:actions.mainKernelNotReady') : i18next.t('chat:actions.chatKernelNotReady'), { severity: 'warning' });
     },
   };
 }

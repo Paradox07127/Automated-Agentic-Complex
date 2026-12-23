@@ -33,8 +33,9 @@ export const permTip = (kind: PermissionKind) => i18next.t(`settings:perms.${kin
 /** Terminal and the browser are listed under the app only once asked: not asked yet is unconfirmed rather than refused. */
 export const unconfirmed = (row: PermRow) => (row.kind === 'automation' || row.kind === 'browserAutomation') && row.state === 'notDetermined';
 
-/** A permission a feature lacks, as the features page names it. */
-export const permMissingText = (row: PermRow) => i18next.t(unconfirmed(row) ? 'settings:featureBoard.permNotConfirmed' : 'settings:featureBoard.permMissing', { perm: row.label });
+/** A permission a feature has not been granted, as the features page names it; while its state is not known, its name alone. */
+export const permMissingText = (row: PermRow) =>
+  row.state === 'loading' || row.state === 'unread' ? row.label : i18next.t(unconfirmed(row) ? 'settings:featureBoard.permNotConfirmed' : 'settings:featureBoard.permMissing', { perm: row.label });
 
 /** Whether the system has no audio input at all, counted again as devices come and go; false until counted or when the page cannot count. */
 export function useNoMicrophone(): boolean {

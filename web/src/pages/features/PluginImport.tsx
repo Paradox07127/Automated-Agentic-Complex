@@ -78,7 +78,7 @@ export function PluginImport({ on, onInstalled }: { on: (id: string) => boolean;
     ? p.permissions.flatMap((kind) => {
         const row = perms.find((r) => r.kind === kind);
         if (!row || row.state === 'unsupported') return [];
-        return [row.state === 'granted' ? `${row.label} ✓` : row.state === 'loading' || row.state === 'unread' ? row.label : permMissingText(row)];
+        return [row.state === 'granted' ? `${row.label} ✓` : permMissingText(row)];
       })
     : [];
   const was = p?.replaces;

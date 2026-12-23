@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 
-export { useGo, type Go, type NavTarget } from '../../shell/nav';
-
 /** Page-specific URL params (`tab`, `sel`, `item` …) as strings; the router may have parsed `1` into a number. */
 export function useParam(name: string): string | null {
   return useRouterState({

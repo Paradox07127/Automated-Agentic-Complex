@@ -6,7 +6,8 @@ import { LineChart, type Pt } from '../../charts';
 import { Btn, Icon, type IconName } from '../../ui';
 import { ErrorNotice } from '../../features/error';
 import { LoadBar, ReadTick, StatusLamp } from '../../ui/game';
-import { cpuParts, cpuText, memParts, memText } from './procText';
+import { usageText } from '../../features/usage/load';
+import { cpuParts, memParts, memText } from './procText';
 import { LIMITS, lampOf, levelOf, PART_OF, type DiagProcess, type ProcKey } from './status';
 import type { RowAction } from './useDiagActions';
 import type { ProcSample } from './useProcSamples';
@@ -45,7 +46,7 @@ export function ProcRow({ p, metric, samples, now, uptime, stale, action, highli
   const peak = Math.max(0, ...pts.map(([, v]) => v ?? 0));
   const max = Math.max(bad * 1.15, peak * 1.05);
   const mins = Math.max(1, Math.round((now - t0) / MINUTE));
-  const fmt = metric === 'cpu' ? cpuText : memText;
+  const fmt = metric === 'cpu' ? usageText : memText;
   const series = useMemo(() => [{ id: p.key, label: metricName, pts }], [p.key, metricName, pts]);
   const limit = useMemo(
     () => [

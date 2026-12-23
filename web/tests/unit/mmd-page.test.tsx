@@ -107,7 +107,7 @@ describe('演出列表 on disk', () => {
     const read = deferred<MotionPlaylist>();
     vi.spyOn(bridge.character, 'getPlaylist').mockReturnValue(read.promise);
     const set = vi.spyOn(bridge.character, 'setPlaylist');
-    const { result } = renderHook(() => useSetlist('si', IDS, vi.fn(), true));
+    const { result } = renderHook(() => useSetlist('si', IDS, true));
     await act(async () => result.current.put(['mmd_b']));
     expect(set).not.toHaveBeenCalled();
     await act(async () => read.resolve(LIST));
@@ -119,7 +119,7 @@ describe('演出列表 on disk', () => {
     const first = deferred<{ ok: true }>();
     const second = deferred<{ ok: true }>();
     const set = vi.spyOn(bridge.character, 'setPlaylist').mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
-    const { result } = renderHook(() => useSetlist('si', IDS, vi.fn(), true));
+    const { result } = renderHook(() => useSetlist('si', IDS, true));
     await act(async () => {});
     await act(async () => result.current.move(0, 1));
     await act(async () => result.current.setLoop('all'));

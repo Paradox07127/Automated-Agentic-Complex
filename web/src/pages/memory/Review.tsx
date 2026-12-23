@@ -9,7 +9,7 @@ import { get, seg } from '../../bridge/agentd';
 import type { ObservationSourcesResponse } from '../../bridge/agentd-routes.generated';
 import { Btn, Empty, ErrBar, InfoTip, KV, Pill, SearchField, Skel, Spinner } from '../../ui';
 import { IndexCell } from '../../ui/game';
-import { useGo } from '../../shell/nav';
+import { navigate as go } from '../../shell/nav';
 import { Frame, Note, Spacer, Text } from './Detail';
 import detail from './Detail.module.css';
 import { errorText } from './errors';
@@ -76,7 +76,6 @@ export function Review({ reads = true }: { reads?: boolean }) {
   const [sel, setSel] = useState<string | null>(null);
   const [drawer, setDrawer] = useState(false);
   const client = useQueryClient();
-  const go = useGo();
   const list = useInfiniteQuery({
     queryKey: [...KEY, kind, query],
     initialPageParam: '',

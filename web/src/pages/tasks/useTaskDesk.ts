@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Delivery } from '../../domain';
 import type { DemoState } from '../../shell/demo';
-import { useToast } from '../../shell/toast';
 import { joinTasks, PENDING_KEY, usePending, type PendingBase, type TasksList, type TasksListPage } from '../../data/tasksBase';
 import { createTasksActions, type DecideFailCode } from './actions';
 import { useClock, useReceipts } from './live';
@@ -88,7 +87,6 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
   const decideFailFor = (id: string) => (decided?.sel === id ? decided.code : null);
   const setDecideFail = (code: DecideFailCode | null, taskId: string | null = null) => setDecided(code ? { sel: taskId, code } : null);
   const [busy, setBusy] = useState(false);
-  const push = useToast();
 
   const view = useMemo(() => (data ? deriveView(data, local) : null), [data, local]);
   const runs = useMemo(() => (view ? runGroups(view, now) : []), [view, now]);
@@ -99,7 +97,6 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
     ? createTasksActions({
         view,
         setLocal,
-        push,
         order,
         select: (id) => {
           setDecideFail(null);

@@ -60,7 +60,7 @@ describe('notes and messages', () => {
 it('恢复至 v1 asks first, then writes that file back once', async () => {
   let land!: () => void;
   const { writes } = installBridge((_, p) => (p === '/agent/artifacts/revert' ? new Promise((r) => (land = () => r({ status: 200, body: { version: 3 } }))) : null));
-  const deps = mountTaskDetail(pick(TASKS, T1), { deliveries: DELIVERIES });
+  mountTaskDetail(pick(TASKS, T1), { deliveries: DELIVERIES });
   const file = within(screen.getByRole('group', { name: '产物' })).getByRole('button', { name: /2026-W44 周报/ });
   const restore = () => {
     fireEvent.contextMenu(file);
@@ -76,5 +76,5 @@ it('恢复至 v1 asks first, then writes that file back once', async () => {
   const a = v2.artifacts.find((x) => x.name === '2026-W44 周报.md')!;
   expect(writes()).toEqual([{ method: 'POST', path: '/agent/artifacts/revert', body: { run_id: v2.run_id, path: a.path, expected_version: a.version } }]);
   await act(async () => land());
-  expect(deps.push).toHaveBeenCalledWith(expect.stringContaining('现为 v3'));
+  await screen.findByText(/现为 v3/);
 });

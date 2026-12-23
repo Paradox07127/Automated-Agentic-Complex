@@ -194,6 +194,8 @@ const DEMO_ART = import.meta.env.VITE_AC_ART === '1';
 const art = (id: string, file: string) => (DEMO_ART ? { [file]: `characters/${id}/${file}.png` } : {});
 const thumb = (id: string, look: string) => (DEMO_ART ? { thumb: `characters/${id}/looks/${look}.png` } : {});
 
+export { guideDemo } from './guideDemo';
+
 export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge {
   const still = opts.still ?? hashQuery().get('still') === '1';
   const listeners = new Set<(e: StreamEvent) => void>();

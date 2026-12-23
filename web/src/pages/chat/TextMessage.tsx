@@ -26,7 +26,6 @@ export interface TextMessageProps extends Omit<MessageMenuProps, 'onQuote'> {
   at: number;
   text: string;
   roleName: string;
-  latest?: boolean;
   /** Turn end state; cancelled, interrupted and failed show at the reply's end. */
   state?: string;
   /** Why a failed turn failed, its next step and the model service's own text, in place of the bare 失败. */
@@ -70,7 +69,7 @@ const sameRow = (a: TextMessageProps, b: TextMessageProps) => {
 };
 
 /** User line (his bubble on the right) or her reply (her bubble beside her head on the left), with 「新增记忆 n 条」 below; the memories it used open from its menu. */
-export const TextMessage = memo(function TextMessage({ mine, at, text, roleName, latest, state, failure, source, streaming, selected, mems, learned = [], guideActions = [], headUrl, first = true, fresh, turnId, textOnly, onQuote, onOpenTrace }: TextMessageProps) {
+export const TextMessage = memo(function TextMessage({ mine, at, text, roleName, state, failure, source, streaming, selected, mems, learned = [], guideActions = [], headUrl, first = true, fresh, turnId, textOnly, onQuote, onOpenTrace }: TextMessageProps) {
   const { t } = useTranslation(['chat', 'common', 'domain']);
   const via = source ? turnSource(source) : undefined;
   const ended = (state ? turnState(state) : undefined) ?? (!mine && state === 'completed' && !text.trim() && !guideActions.length ? t('domain:reply.empty') : undefined);
@@ -78,7 +77,7 @@ export const TextMessage = memo(function TextMessage({ mine, at, text, roleName,
   const row = useRowIn<HTMLDivElement>(!!fresh, mine);
   const [raw, setRaw] = useState(false);
   return (
-    <div ref={row} className={styles.msg} data-g="cell" data-kind={mine ? 'me' : 'ai'} data-first={first || undefined} data-latest={latest || undefined} data-sel={selected || undefined} data-new={fresh || undefined}>
+    <div ref={row} className={styles.msg} data-g="cell" data-kind={mine ? 'me' : 'ai'} data-first={first || undefined} data-sel={selected || undefined} data-new={fresh || undefined}>
       <Who name={mine ? t('message.user') : roleName} at={at} via={via} />
       <ChatLine kind={mine ? 'me' : 'her'} head={mine ? undefined : headUrl} first={first} tabIndex={-1} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
         {(text || streaming) && <MessageText text={text} streaming={streaming} />}

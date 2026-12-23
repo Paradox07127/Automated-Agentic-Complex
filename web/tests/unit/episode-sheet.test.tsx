@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { NOW } from '../../src/mock/fixtures';
+import { EpisodeEvidence } from '../../src/pages/observe/EpisodeEvidence';
 import { EpisodeSheet } from '../../src/pages/overview/DayTimeline';
 import { pluginsOn, pluginsReset } from './plugins';
 
@@ -53,4 +54,18 @@ it('with 屏幕感知 off reads only the episodes and the memory; no app ranking
   await screen.findByText('排查 HostLink 断线');
   expect(reads.some((p) => p.startsWith('/episodes?date='))).toBe(true);
   expect(reads.filter((p) => /^\/(task-understanding|attention|blacklist|diag\/state)/.test(p))).toEqual([]);
+});
+
+it('evidence agentd refuses for a setting names that setting', async () => {
+  window.agenticComplex = createFakeBridge({
+    surface: 'main',
+    still: true,
+    routes: [{ method: 'GET', path: '/episodes/:id/evidence', handler: () => ({ status: 403, body: { error: 'page_text_off' } }) }],
+  });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <EpisodeEvidence id="7" onClose={() => {}} />
+    </QueryClientProvider>,
+  );
+  await screen.findByText(/未开启读取窗口文字/);
 });

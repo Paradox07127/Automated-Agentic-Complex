@@ -33,10 +33,6 @@ function dismiss(id: number): void {
   useQueue.setState((s) => ({ items: s.items.filter((x) => x.id !== id) }));
 }
 
-export function useToast(): PushToast {
-  return toast;
-}
-
 export function ToastHost() {
   const items = useQueue((s) => s.items);
   if (items.length === 0) return null;

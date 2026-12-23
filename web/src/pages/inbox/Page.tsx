@@ -8,7 +8,7 @@ import { isoToMs } from '../../domain/units';
 import { language } from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { usePageParams } from '../../shell/feedback';
-import { useToast } from '../../shell/toast';
+import { toast } from '../../shell/toast';
 import { Btn, delayClip, Empty, pageKeysOff, Skel, useGameClip } from '../../ui';
 import { Diamond, Ground, VersionMail } from '../../ui/game';
 import { Mail, type VersionNote } from './Mail';
@@ -26,7 +26,6 @@ const CELLS = 10;
 export function InboxPage() {
   const { t } = useTranslation(['inbox', 'common', 'settingsGroups']);
   const { state } = useDemo();
-  const toast = useToast();
   const { status, mails: releases, read, checkedAt, sync, markRead } = useReleaseMail();
   const [busy, setBusy] = useState(true);
   const [checking, setChecking] = useState(false);

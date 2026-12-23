@@ -1,3 +1,4 @@
+import { appNow } from '../../bridge/clock';
 import { createElement, Fragment, useEffect, useState } from 'react';
 import { AgentdCallError } from '../../bridge/agentd';
 import { CARD_TABLE } from '../../bridge/components';
@@ -5,7 +6,7 @@ import i18next from '../../i18n';
 import { pluginKey } from '../../shell/plugins';
 import { Btn } from '../../ui';
 import { pluginSaveChanges } from '../../shell/switches';
-import { clock, failure, readBriefSettings, saveBriefSettings } from './api';
+import { failure, readBriefSettings, saveBriefSettings } from './api';
 import { useSettings, type RuntimeView } from './ctx';
 import type { Vals } from './fields';
 import { firstUse, saveChoice } from './firstUse';
@@ -60,12 +61,12 @@ export function useSwitching(model: Pick<SettingsModel, 'pending' | 'vals'>): Sw
   const [, tick] = useState(0);
   const recent = PLUGINS.filter((p) => {
     const at = model.pending[pluginKey(p.id)]?.at;
-    return at != null && clock() - at < SWITCH_RESTART_MS;
+    return at != null && appNow() - at < SWITCH_RESTART_MS;
   });
   const first = Math.min(...recent.map((p) => model.pending[pluginKey(p.id)]!.at));
   useEffect(() => {
     if (!Number.isFinite(first)) return;
-    const timer = window.setTimeout(() => tick((n) => n + 1), first + SWITCH_RESTART_MS - clock());
+    const timer = window.setTimeout(() => tick((n) => n + 1), first + SWITCH_RESTART_MS - appNow());
     return () => window.clearTimeout(timer);
   }, [first]);
   return recent.map((p) => ({ id: p.id, on: model.vals[pluginKey(p.id)] === true }));

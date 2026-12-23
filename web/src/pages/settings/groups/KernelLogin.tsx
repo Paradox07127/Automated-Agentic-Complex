@@ -4,7 +4,7 @@ import { codeText } from '../../../domain/errorText';
 import { Btn } from '../../../ui';
 import { failure, loginCancel, loginLogout, loginStart } from '../api';
 import { useSettings, type Reloadable } from '../ctx';
-import { RUNTIME_ERROR } from '../../../domain/runtimeError';
+import { runtimeError } from '../../../domain/runtimeError';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 
@@ -39,7 +39,7 @@ export function KernelLoginRow({ backend, methods = [], before }: { backend: str
   const deepseek = backend === 'deepseek';
   const start = (method?: Method) =>
     act(`start:${method?.id ?? ''}`, async () => (await before?.(), loginStart(method?.id)), deepseek ? t('kernelLogin.openedDeepseek') : t('kernelLogin.openedBrowser'), (error) => t('shared.loginStartFailed', { error }));
-  const errorLabel = login.error ? (RUNTIME_ERROR[login.error]?.label ?? codeText(login.error) ?? t('kernelLogin.failedUnknown')) : null;
+  const errorLabel = login.error ? (runtimeError(login.error)?.label ?? codeText(login.error) ?? t('kernelLogin.failedUnknown')) : null;
   const failed = errorLabel && login.detail ? t('shared.withDetail', { text: errorLabel, detail: login.detail }) : errorLabel;
   const desc = login.pending
     ? deepseek

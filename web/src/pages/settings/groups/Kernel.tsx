@@ -262,7 +262,7 @@ function KernelPick({ acp }: { acp: AcpState }) {
             {list.map((r) => {
               const cmd = r.reason === 'runtime_missing' ? INSTALL[r.id] : undefined;
               return cmd && (
-                <div key={r.id} className={styles.note} data-install={r.id}>
+                <div key={r.id} className={styles.note}>
                   {t('kernel.install', { name: r.name })}
                   <div>
                     <code>{cmd}</code>{' '}

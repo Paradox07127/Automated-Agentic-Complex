@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Btn, IconBtn, Switch, TimeField } from '../../../ui';
 import { failure, readProactiveSettings, saveProactiveSettings, type ProactiveSettings, type QuietRange } from '../api';
@@ -10,25 +11,11 @@ import styles from '../groups.module.css';
 /** GET/PUT /proactive/settings for 主动交互 (companion_mode) and 免打扰时段; `saved` is null until read, `failed` once the last read was refused. */
 export function useProactiveSettings() {
   const { agentdOff } = useSettings();
-  const [saved, setSaved] = useState<ProactiveSettings | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (agentdOff) return;
-    let live = true;
-    readProactiveSettings().then(
-      (r) => {
-        if (!live) return;
-        setSaved(r);
-        setFailed(false);
-      },
-      () => live && setFailed(true),
-    );
-    return () => {
-      live = false;
-    };
-  }, [agentdOff]);
-  const save = (body: Partial<ProactiveSettings>) => saveProactiveSettings(body).then(setSaved);
-  return { saved, failed, save };
+  const qc = useQueryClient();
+  const queryKey = ['settings', 'proactive'];
+  const q = useQuery({ queryKey, queryFn: readProactiveSettings, enabled: !agentdOff, refetchOnWindowFocus: false });
+  const save = (body: Partial<ProactiveSettings>) => saveProactiveSettings(body).then((r) => void qc.setQueryData(queryKey, r));
+  return { saved: q.data ?? null, failed: q.isError, save };
 }
 
 export type ProactiveState = ReturnType<typeof useProactiveSettings>;

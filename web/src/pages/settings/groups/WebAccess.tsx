@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { get, put } from '../../../bridge/agentd';
 import type { AgentWebSearchResponse } from '../../../bridge/agentd-routes.generated';
@@ -27,29 +28,15 @@ function WebAccessSection() {
   const { runtime, ro, model, agentdOff } = useSettings();
   const c = useControls();
   const web = (runtime?.wire.capabilities as { features?: { web_access?: WebFeature } } | undefined)?.features?.web_access;
-  const [backend, setBackend] = useState<AgentWebSearchResponse | null>(null);
-  const [readFailed, setReadFailed] = useState<string | null>(null);
+  const qc = useQueryClient();
   const [saving, setSaving] = useState(false);
-  const read = useCallback(
-    () =>
-      void get<AgentWebSearchResponse>('/agent/web-search').then(
-        (b) => {
-          setBackend(b);
-          setReadFailed(null);
-        },
-        (e) => setReadFailed(failure(e).text),
-      ),
-    [],
-  );
   const needsService = web?.mode !== 'off' && web?.search_via === 'agentd';
-  // Read again each time the backend comes back.
-  useEffect(() => {
-    if (!agentdOff && needsService) read();
-  }, [agentdOff, needsService, read]);
+  const queryKey = ['settings', 'web-search'];
+  const { data: backend, error: readFailed, refetch } = useQuery({ queryKey, queryFn: () => get<AgentWebSearchResponse>('/agent/web-search'), enabled: !agentdOff && needsService, refetchOnWindowFocus: false });
   const save = async (body: Partial<{ provider: string | null; url: string; key: string }>): Promise<boolean> => {
     setSaving(true);
     try {
-      setBackend(await put<AgentWebSearchResponse>('/agent/web-search', body));
+      qc.setQueryData(queryKey, await put<AgentWebSearchResponse>('/agent/web-search', body));
       if ('key' in body) {
         model.notify({ message: body.key ? t('apiKey.saved') : t('apiKey.removed'), severity: body.key ? 'success' : undefined });
       } else {
@@ -86,11 +73,11 @@ function WebAccessSection() {
         <SetRow
           id="webSearchProvider"
           title={t('webAccess.searchService')}
-          desc={t('webAccess.readFailed', { error: readFailed })}
+          desc={t('webAccess.readFailed', { error: failure(readFailed).text })}
           descTone="bad"
           indent
           control={
-            <Btn disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={read}>
+            <Btn disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={() => void refetch()}>
               {t('common:actions.retry')}
             </Btn>
           }

@@ -6,7 +6,7 @@ import { pluginKey } from '../../shell/plugins';
 import { kernelOff } from '../../shell/switches';
 import { bridgeReason } from './api';
 import { useSettings } from './ctx';
-import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN, type RuntimeError } from '../../domain/runtimeError';
+import { runtimeErrorOr, type RuntimeError } from '../../domain/runtimeError';
 import type { Vals } from './fields';
 import { pluginOffText } from './registry';
 import { runInTerminal } from './terminal';
@@ -19,7 +19,7 @@ export function runtimeProblem(code: string, kernel: string, vals: Vals): Runtim
   if (code === 'plugin_off' && !pluginsSaved) {
     return { label: pluginOffText('light_ai'), fix: { row: 'plugins.light_ai', action: i18next.t('common:actions.turnOnInSettings') } };
   }
-  return RUNTIME_ERROR[code] ?? RUNTIME_ERROR_UNKNOWN;
+  return runtimeErrorOr(code);
 }
 
 export function useKernelActions() {

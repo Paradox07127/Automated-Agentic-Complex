@@ -97,7 +97,6 @@ const LogRow = memo(function LogRow({ line, times, q, selected, open, turnNoValu
     <div
       className={g.ln}
       data-l={line.level}
-      data-key={line.key}
       data-sel={selected || undefined}
       onMouseDown={handleMouseDown}
     >

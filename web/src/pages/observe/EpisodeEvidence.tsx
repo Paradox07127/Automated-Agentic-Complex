@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { get, seg } from '../../bridge/agentd';
+import type { EpisodeEvidenceResponse } from '../../bridge/agentd-routes.generated';
 import i18next from '../../i18n';
 import { unmasked } from '../../i18n/unmask';
 import { formatMs } from '../../domain';
@@ -9,19 +10,6 @@ import { ErrBar, KV, Pill, Sheet, Skel } from '../../ui';
 import { BACKEND } from '../pipeline/labels';
 import { errorText } from './data';
 import s from './Panels.module.css';
-
-/** GET /episodes/{id}/evidence (server.py `_episode_evidence`). */
-interface WireEvidence {
-  lines: Array<{ n: number; tag: string; text: string }>;
-  run: {
-    backend: string;
-    model: string;
-    attempt: number;
-    duration_ms: number;
-    outcome: string;
-    reasons: unknown[];
-  } | null;
-}
 
 const OUTCOME = {
   committed: 'observe:evidence.outcome.committed',
@@ -77,13 +65,12 @@ export function EpisodeEvidence({ id, onClose }: { id: string | null; onClose: (
   const { t } = useTranslation(['observe', 'common']);
   const q = useQuery({
     queryKey: ['observe', 'evidence', id],
-    queryFn: () => get<WireEvidence>(`/episodes/${seg(id ?? '')}/evidence`),
+    queryFn: () => get<EpisodeEvidenceResponse>(`/episodes/${seg(id ?? '')}/evidence`),
     enabled: id != null,
     // The lines quote what was on screen; nothing is kept after the sheet closes.
     gcTime: 0,
   });
   const d = q.data;
-  const run = d?.run;
   const lines = (d?.lines ?? []).map((l) => ({ ...l, shown: lineOf(l.text) }));
   const raw = [t('evidence.header'), ...lines.filter((l) => l.shown.raw).map((l) => `${l.n} ${l.text}`)];
   return (
@@ -96,33 +83,15 @@ export function EpisodeEvidence({ id, onClose }: { id: string | null; onClose: (
         <RawFold summary={[t('evidence.summary', { count: d.lines.length })]} raw={raw.join('\n')} rawLabel={t('evidence.rawLabel')}>
           <div className={s.evBody}>
             <KV
-              items={
-                run
-                  ? [
-                      {
-                        key: t('evidence.resultKey'),
-                        value: Object.hasOwn(OUTCOME, run.outcome) ? t(OUTCOME[run.outcome as keyof typeof OUTCOME]) : t('evidence.outcomeOther'),
-                      },
-                      {
-                        key: t('evidence.engine'),
-                        value: <span title={run.backend}>{BACKEND[run.backend] ?? t('evidence.engineOther')}</span>,
-                      },
-                      { key: t('evidence.model'), value: run.model, mono: true },
-                      {
-                        key: t('evidence.duration'),
-                        value: <span className="num">{formatMs(run.duration_ms)}</span>,
-                      },
-                      ...(run.attempt > 1
-                        ? [
-                            {
-                              key: t('evidence.attempt'),
-                              value: <span className="num">{t('evidence.attemptN', { n: run.attempt })}</span>,
-                            },
-                          ]
-                        : []),
-                    ]
-                  : [{ key: t('evidence.resultKey'), value: t('evidence.noRun') }]
-              }
+              items={[
+                {
+                  key: t('evidence.resultKey'),
+                  value: Object.hasOwn(OUTCOME, d.run.outcome) ? t(OUTCOME[d.run.outcome as keyof typeof OUTCOME]) : t('evidence.outcomeOther'),
+                },
+                { key: t('evidence.engine'), value: <span title={d.run.backend}>{BACKEND[d.run.backend] ?? t('evidence.engineOther')}</span> },
+                { key: t('evidence.model'), value: d.run.model, mono: true },
+                { key: t('evidence.duration'), value: <span className="num">{formatMs(d.run.duration_ms)}</span> },
+              ]}
             />
             <ol className={s.evLines}>
               {lines.map((l) => (

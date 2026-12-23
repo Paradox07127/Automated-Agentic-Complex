@@ -1,4 +1,5 @@
 // Demos `full` and `sparse` read the prototype data on the fake bridge instead of agentd.
+import { useDemo } from '../../shell/demo';
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { get } from '../../bridge/agentd';
@@ -14,9 +15,16 @@ import { appNow } from '../../bridge/clock';
 const ROW_LIMIT = 200;
 
 /** The prototype data of `full` / `sparse`, only on the fake bridge. */
-export function demoSource(demo: string | null): ChatDemoSource | null {
+function demoSource(demo: string | null): ChatDemoSource | null {
   if (window.agenticComplex) return null;
   return demo === 'full' || demo === 'sparse' ? (slot.sources?.[demo] ?? null) : null;
+}
+
+/** The preview state of a page that shows turns: `off` reads nothing, `src` stands in for agentd. */
+export function useTurnDemo() {
+  const d = useDemo();
+  const off = d.state === 'loading' || d.state === 'empty';
+  return { ...d, off, live: !off && d.state !== 'error', src: demoSource(d.demo) };
 }
 
 /** `/trace/turns` of the last 24 h by turn_id. */

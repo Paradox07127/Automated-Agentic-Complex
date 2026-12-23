@@ -17,7 +17,7 @@ import { EdgeDeco } from '../../shell/EdgeDeco';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
 import { chatRuns } from '../../shell/switches';
-import { useToast } from '../../shell/toast';
+import { toast } from '../../shell/toast';
 import { shellFailure } from '../character/labels';
 import { readBriefDay, readBriefRange } from './briefDay';
 import { EpisodeSheet, SummarySheet } from './DayTimeline';
@@ -26,7 +26,8 @@ import { ErrorSheet } from './ErrorSheet';
 import { dayEvents } from './events';
 import { useKernelRead } from './kernel';
 import { readConvs } from './loadBrief';
-import { useGo, useNow } from './nav';
+import { navigate as go } from '../../shell/nav';
+import { useNow } from './nav';
 import type { SideTab } from './Parts';
 import { isExpired } from './pending';
 import { RangeView } from './RangeView';
@@ -45,8 +46,6 @@ export function OverviewPage({ path, search }: { path: string; search: string })
   const { t } = useTranslation(['overview', 'common', 'plugins']);
   const { state, demo, still } = useDemo();
   const dev = useDevMode();
-  const go = useGo();
-  const toast = useToast();
   const plugins = usePlugins();
   const { q, data: snap } = useOverview(demo, state, { snapshot: true, role: false });
   const loading = !q.data && !q.isError;
@@ -179,7 +178,7 @@ export function OverviewPage({ path, search }: { path: string; search: string })
       toast(t('page.restartTimeout'), { severity: 'danger' });
     }, RESTART_WAIT_MS);
     return () => clearTimeout(id);
-  }, [restarting, offline, toast, t]);
+  }, [restarting, offline, t]);
 
   return (
     <div className={s.page} data-page="overview">

@@ -1,12 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge, type BridgeError, type CharacterEntry, type DesktopState, type OnboardingOps, type OnboardingState } from '../../bridge';
 import { failureLine, failureText, parseFailure, type Failure } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { usePackageImport } from '../character/PackageImport';
-import { useDemo } from '../../shell/demo';
 import { setRunningPlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
-import { demoOps, demoRoster } from './demo';
 
 type OpName = 'advance' | 'goto' | 'skip' | 'complete';
 
@@ -34,11 +32,7 @@ export type Onboarding = ReturnType<typeof useOnboarding>;
 
 /** The guide's state over the bridge's `onboarding` ops, the roster and what the desktop shows. */
 export function useOnboarding() {
-  const flags = useDemo();
-  const ops = useMemo(() => {
-    const base = getBridge().onboarding;
-    return window.agenticComplex ? base : demoOps(base, flags.demo, flags.state);
-  }, [flags.demo, flags.state]);
+  const ops = getBridge().onboarding;
   const [s, setS] = useState<OnboardingState | null>(null);
   /** The roster; null until read or when the read fails. */
   const [characters, setCharacters] = useState<CharacterEntry[] | null>(null);
@@ -69,14 +63,14 @@ export function useOnboarding() {
         (list) => {
           if (!live) return;
           setRosterError(null);
-          setCharacters(window.agenticComplex ? list : demoRoster(flags.demo, list));
+          setCharacters(list);
         },
         (e: unknown) => live && setRosterError(i18next.t('ui:pageIssues.readFailed', { what: i18next.t('onboarding:char.roster'), reason: opErrorText(e) })),
       );
     return () => {
       live = false;
     };
-  }, [reads, flags.demo]);
+  }, [reads]);
   const readCharacters = useCallback(() => setReads((n) => n + 1), []);
 
   // A character imported or switched elsewhere (the main window) changes the desktop's: read the roster again.

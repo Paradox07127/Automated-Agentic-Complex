@@ -2,7 +2,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { Btn, Dialog, ErrBar } from '../ui';
+import { Btn, Dialog, ErrBar, type BtnProps } from '../ui';
 import { toast, type PushToast } from './toast';
 
 /** Page-specific hash query (`?tab=…&ptab=…`) next to the shell's demo flags. */
@@ -11,8 +11,8 @@ export function usePageParams(): URLSearchParams {
   return useMemo(() => new URLSearchParams(search), [search]);
 }
 
-/** A confirm: the question, a note and a warning under it; danger makes the confirm red; alarm is the dialog's red strip over it. */
-export interface ConfirmSpec {
+/** What a confirm asks: `alarm` is the dialog's red strip over it, `warning` a bar under it. */
+interface Question {
   title: string;
   note?: string;
   children?: ReactNode;
@@ -21,44 +21,61 @@ export interface ConfirmSpec {
   alarm?: string;
   confirmLabel: string;
   cancelLabel?: string;
+}
+
+export interface ConfirmSpec extends Question {
   onConfirm: () => void;
+}
+
+interface ConfirmProps extends Question {
+  /** The confirm key's mark. */
+  tail?: BtnProps['tail'];
+  /** The Esc mark on 取消, on the pages that draw it. */
+  kbd?: 'esc';
+  busy?: boolean;
+  /** Why the confirm key cannot be pressed yet. */
+  off?: string | null;
+  /** A key between the two. */
+  extra?: ReactNode;
+  onCancel: () => void;
+  onConfirm: () => void;
+}
+
+/** The confirm dialog; its page says when it is there. */
+export function Confirm({ title, note, children, warning, danger, alarm, confirmLabel, cancelLabel, tail, kbd, busy, off, extra, onCancel, onConfirm }: ConfirmProps) {
+  const { t } = useTranslation();
+  return (
+    <Dialog
+      open
+      danger={danger}
+      alarm={alarm}
+      title={title}
+      onClose={onCancel}
+      footer={
+        <>
+          <Btn variant="secondary" tail="close" kbd={kbd} onClick={onCancel}>
+            {cancelLabel ?? t('actions.cancel')}
+          </Btn>
+          {extra}
+          <Btn variant={danger ? 'danger' : 'primary'} tail={tail ?? (danger ? 'warn' : undefined)} loading={busy} disabled={off != null} disabledReason={off ?? undefined} onClick={onConfirm}>
+            {confirmLabel}
+          </Btn>
+        </>
+      }
+    >
+      {note && <p>{note}</p>}
+      {children}
+      {warning && <ErrBar tone="warning" message={warning} />}
+    </Dialog>
+  );
 }
 
 export type Toast = PushToast;
 
 /** Page confirm dialog plus the shell toast. */
 export function useFeedback(): { toast: Toast; ask: (spec: ConfirmSpec) => void; node: ReactNode } {
-  const { t } = useTranslation();
-  const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
-  const node = confirm && (
-    <Dialog
-      open
-      danger={confirm.danger}
-      alarm={confirm.alarm}
-      title={confirm.title}
-      onClose={() => setConfirm(null)}
-      footer={
-        <>
-          <Btn variant="secondary" tail="close" kbd="esc" onClick={() => setConfirm(null)}>
-            {confirm.cancelLabel ?? t('actions.cancel')}
-          </Btn>
-          <Btn
-            variant={confirm.danger ? 'danger' : 'primary'}
-            tail={confirm.danger ? 'warn' : undefined}
-            onClick={() => {
-              setConfirm(null);
-              confirm.onConfirm();
-            }}
-          >
-            {confirm.confirmLabel}
-          </Btn>
-        </>
-      }
-    >
-      {confirm.note && <p>{confirm.note}</p>}
-      {confirm.children}
-      {confirm.warning && <ErrBar tone="warning" message={confirm.warning} />}
-    </Dialog>
-  );
-  return { toast, ask: setConfirm, node };
+  const [spec, setSpec] = useState<ConfirmSpec | null>(null);
+  const close = () => setSpec(null);
+  const node = spec && <Confirm {...spec} kbd="esc" onCancel={close} onConfirm={() => (close(), spec.onConfirm())} />;
+  return { toast, ask: setSpec, node };
 }

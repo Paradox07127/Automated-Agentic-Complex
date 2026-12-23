@@ -1,4 +1,5 @@
 // What each settings row that deletes, sends or stores the user's data does, and what it asks first.
+import { notifyManager } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -21,6 +22,9 @@ import type { Native } from '../../src/pages/settings/native';
 import type { WireModelSettings, WireScope } from '../../src/pages/settings/wire';
 import { pluginsOn, pluginsReset } from './plugins';
 import { FeatureRows, InFeatures, SettingsHost, type SettingsHostProps } from './settingsHarness';
+
+// Publishes a read as soon as it is answered, so an `act` sees it.
+notifyManager.setScheduler(queueMicrotask);
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());

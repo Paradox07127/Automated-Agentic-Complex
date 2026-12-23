@@ -1,3 +1,4 @@
+import { notifyManager } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -7,6 +8,9 @@ import type { ProactiveSettings, QuietRange } from '../../src/pages/settings/api
 import { ProactiveRows } from '../../src/pages/settings/groups/SpeakWhen';
 import { SettingsHost } from './settingsHarness';
 import type { Native } from '../../src/pages/settings/native';
+
+// Publishes a read as soon as it is answered, so an `act` sees it.
+notifyManager.setScheduler(queueMicrotask);
 
 let native: Native;
 let companion: boolean;

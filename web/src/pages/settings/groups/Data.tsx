@@ -1,9 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { AgentdCallError } from '../../../bridge/agentd';
-import { bridgeFailure } from '../../../domain/errorText';
 import i18next from '../../../i18n';
-import { bridgeReason, clearAttention, failure, forgetRecent, type Range } from '../api';
+import { appAction, bridgeReason, clearAttention, failure, forgetRecent, type Range } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { ARCHIVE } from '../fields';
@@ -126,13 +125,7 @@ export function DataSections() {
               size="sm"
               go
               onClick={() =>
-                void bridge.app.action('open_data_folder').then(
-                  () => model.notify({ message: t('data.folderOpened') }),
-                  (e) =>
-                    bridgeFailure(e).code === 'not_implemented'
-                      ? model.notify({ message: t('data.folderUnsupported'), severity: 'warning' })
-                      : model.notify({ message: t('data.folderFailed', { reason: bridgeReason(e) }), severity: 'danger', persistent: true }),
-                )
+                void appAction(model.notify, 'open_data_folder', t('data.folderUnsupported'), (reason) => t('data.folderFailed', { reason })).then((ok) => ok && model.notify({ message: t('data.folderOpened') }))
               }
             >
               {t('common:actions.open')}

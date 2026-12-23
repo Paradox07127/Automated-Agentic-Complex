@@ -24,7 +24,7 @@ function failedCheck(error: unknown): GuideBackendStatus {
 
 /** The onboarding surface has no feed connection; it polls diagnostics, again at each change of agentd's process the shell reports
  *  (the first imported character restarts it). */
-export function useGuideBackend(mockOffline: boolean, onReachable: (refreshAccount: boolean) => void) {
+export function useGuideBackend(onReachable: (refreshAccount: boolean) => void) {
   const [status, setStatus] = useState<GuideBackendStatus>('checking');
   const [diag, setDiag] = useState<WireDiagState | null>(null);
   const statusNow = useRef<GuideBackendStatus>('checking');
@@ -48,7 +48,6 @@ export function useGuideBackend(mockOffline: boolean, onReachable: (refreshAccou
       statusNow.current = next;
       setStatus(next);
     };
-    if (mockOffline) return publish('offline');
     const poll = async () => {
       const result = await readDiagState().then(
         (value) => ({ status: 'ready' as const, diag: value }),
@@ -80,7 +79,7 @@ export function useGuideBackend(mockOffline: boolean, onReachable: (refreshAccou
       publish('restarting');
       timer.current = window.setTimeout(poll, POLL_MS);
     } else void poll();
-  }, [cancel, mockOffline, onReachable]);
+  }, [cancel, onReachable]);
 
   useEffect(() => {
     run();

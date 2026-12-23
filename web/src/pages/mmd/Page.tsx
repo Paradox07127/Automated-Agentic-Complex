@@ -174,7 +174,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const baked = picked != null && why == null;
   const mine = dance && ch ? (motions.data ?? []).filter((a) => a.id.startsWith('mmd_')) : [];
   const ids = mine.map((a) => a.id);
-  const setlist = useSetlist(current, ids, toast, lib && dance && !offline && !switching);
+  const setlist = useSetlist(current, ids, lib && dance && !offline && !switching);
   const listOff = playOff ?? setlist.off;
   // Only the dance the desktop plays: her reports, 4 a second, draw the timeline alone.
   const [deskId, setDeskId] = useState<string | null>(null);
@@ -429,7 +429,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
             )}
             {/* Kept mounted under 舞蹈库 so a capture still running lands its clip here. */}
             <section className={styles.lib} aria-label={t('page.tabMocap')} hidden={lib}>
-              {noCharacter ? <p className={styles.why}>{noCharacter}</p> : <MocapTry character={current} toast={toast} hidden={lib} />}
+              {noCharacter ? <p className={styles.why}>{noCharacter}</p> : <MocapTry character={current} hidden={lib} />}
             </section>
           </Panel>
         </>

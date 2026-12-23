@@ -1,4 +1,5 @@
 // agentd shapes the settings page reads that the shared wire layer does not carry.
+import type { AgentScopesResponse, ChatgptAuthResponse, ModelTestResponse } from '../../bridge/agentd-routes.generated';
 import type { WireDiagBudget, WireDiagConnections, WireDiagGate, WireDiagHooks, WireDiagVoice } from '../../domain/wire';
 
 export type ModelProvider = 'anthropic' | 'chatgpt' | 'openai' | 'compatible' | 'deepseek' | 'xai' | 'pi_catalog';
@@ -23,12 +24,7 @@ export interface WireBackendConfig {
 }
 
 /** model_auth.py ChatGPTAuth.state(). */
-export interface WireChatgpt {
-  active: string | null;
-  pending: boolean;
-  error: string | null;
-  profiles: Array<{ id: string; email: string; connected: boolean; sharing: boolean }>;
-}
+export type WireChatgpt = Omit<ChatgptAuthResponse, 'error'> & { error: string | null };
 
 /** GET and POST /model/settings (model_backends.py public()): pi's credentials; `provider` and its `model` are pi's default connection. */
 export interface WireModelSettings {
@@ -41,17 +37,9 @@ export interface WireModelSettings {
 }
 
 /** POST /model/test: `provider`, `tokens` and `cost_usd` are null off Pi, and `cost_usd` also on an unpriced connection. */
-export interface WireModelTest {
-  ok: boolean;
-  kernel: string;
-  provider: string | null;
-  model: string;
-  elapsed_ms: number;
+export type WireModelTest = Omit<ModelTestResponse, 'tokens'> & {
   tokens: { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number } | null;
-  cost_usd: number | null;
-  /** The context window the local model's server holds the model with now; null when it is not such a server or cannot be read. */
-  served_context_window: number | null;
-}
+};
 
 /** One `/model/catalog` model; the capabilities are null in a compatible API's or ChatGPT's own list. */
 export interface WireCatalogModel {
@@ -72,18 +60,7 @@ export interface WireCatalog {
 }
 
 /** GET /agent/scopes rows (workspace.py create_scope / get_scope); times are epoch seconds. */
-export interface WireScope {
-  scope_id: string;
-  revision: number;
-  roots: Array<{ path: string }>;
-  /** Files dragged onto her, each readable alone; older grants have none. */
-  files?: Array<{ path: string; directory: string }>;
-  output: { path: string };
-  created_at: number;
-  /** Null: in force until revoked (an added folder). */
-  expires_at: number | null;
-  revoked: boolean;
-}
+export type WireScope = Omit<AgentScopesResponse['scopes'][number], 'kind' | 'files'> & Partial<Pick<AgentScopesResponse['scopes'][number], 'files'>>;
 
 /** In force: not revoked, and not past its expiry when it has one. */
 export const scopeLive = (s: WireScope, nowMs: number) => !s.revoked && (s.expires_at === null || s.expires_at * 1000 > nowMs);

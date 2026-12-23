@@ -4,7 +4,7 @@ import type { Approval, PendingItem, Question } from '../../domain';
 import { answer, decide } from '../../features/approval/decide';
 import PROTOCOL from '../../features/approval/protocolWords.json';
 import i18next from '../../i18n';
-import type { PushToast } from '../../shell/toast';
+import { toast } from '../../shell/toast';
 import { errText } from '../../features/error';
 
 /** agentd's option label of a character approval (interactions.py APPROVAL_OPTIONS), sent as it is. */
@@ -15,7 +15,7 @@ const decisionText = (d: 'allow' | 'deny' | 'allow_session') =>
 const answerText = (label: AnswerWord) =>
   i18next.t(label === PROTOCOL.answers.allow ? 'overview:act.allowed' : label === PROTOCOL.answers.allow_session ? 'overview:act.allowedChat' : 'overview:act.denied');
 
-export function useOverviewActions(toast: PushToast, refetch: () => void) {
+export function useOverviewActions(refetch: () => void) {
   const [decided, setDecided] = useState<Readonly<Record<string, true>>>({});
 
   const fail = useCallback(
@@ -28,7 +28,7 @@ export function useOverviewActions(toast: PushToast, refetch: () => void) {
       }
       toast(i18next.t('overview:act.failed', { what, reason: errText(e) }), { severity: 'danger', persistent: true });
     },
-    [toast, refetch],
+    [refetch],
   );
 
   const carryOn = useCallback(
@@ -42,7 +42,7 @@ export function useOverviewActions(toast: PushToast, refetch: () => void) {
           toast(i18next.t('chat:actions.failed', { what: i18next.t('chat:actions.resumeFailed'), reason: errText(e) }), { severity: 'danger', persistent: true });
           if (isConflict(e)) refetch();
         }),
-    [toast, refetch],
+    [refetch],
   );
 
   /** `resume`: the answer waits for 继续, offered on the line. */
@@ -52,7 +52,7 @@ export function useOverviewActions(toast: PushToast, refetch: () => void) {
       const action = resume ? { action: { label: i18next.t('common:actions.continue'), onClick: () => void carryOn(resume) } } : {};
       toast(i18next.t('overview:act.line', { text, title: item.title }), { severity: 'success', ...action });
     },
-    [toast, carryOn],
+    [carryOn],
   );
 
   // Requests with a decision out: a second press on one sends nothing until agentd has answered the first.
@@ -73,28 +73,19 @@ export function useOverviewActions(toast: PushToast, refetch: () => void) {
     [once, settle, fail],
   );
 
+  const reply = useCallback(
+    (item: Question, answers: Record<string, string[]>, said: string, what: 'decide' | 'answer') =>
+      once(item.id, () => answer(item, answers).then(({ resume }) => settle(item, said, resume)).catch(fail(what))),
+    [once, settle, fail],
+  );
   const onAnswer = useCallback(
     (item: Question, label: AnswerWord) => {
       const q = item.questions[0];
-      if (!q) return Promise.resolve();
-      return once(item.id, () =>
-        answer(item, { [q.id]: [label] })
-          .then(({ resume }) => settle(item, answerText(label), resume))
-          .catch(fail('decide')),
-      );
+      return q ? reply(item, { [q.id]: [label] }, answerText(label), 'decide') : Promise.resolve();
     },
-    [once, settle, fail],
+    [reply],
   );
-
-  const onReply = useCallback(
-    (item: Question, answers: Record<string, string[]>) =>
-      once(item.id, () =>
-        answer(item, answers)
-          .then(({ resume }) => settle(item, i18next.t('overview:act.answered'), resume))
-          .catch(fail('answer')),
-      ),
-    [once, settle, fail],
-  );
+  const onReply = useCallback((item: Question, answers: Record<string, string[]>) => reply(item, answers, i18next.t('overview:act.answered'), 'answer'), [reply]);
 
   return { decided, onApprove, onAnswer, onReply };
 }

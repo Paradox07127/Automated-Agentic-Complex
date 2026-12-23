@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { useBlocker } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { Btn, Dialog } from '../../ui';
+import { Confirm } from '../../shell/feedback';
+import { Btn } from '../../ui';
 import { useSettings } from './ctx';
 import { labelOf } from './registry';
 import { draftNeedsAgentd } from './servicesDraft';
@@ -48,25 +49,19 @@ export function LeaveGuard() {
   const stay = () => !busy.current && answer(true);
   const canApply = !agentdOff || !draftNeedsAgentd(drafts);
   return (
-    <Dialog
-      open
+    <Confirm
       danger={!canApply}
+      kbd="esc"
       title={t('leave.title', { count: drafts.length })}
-      onClose={stay}
-      footer={
-        <>
-          <Btn variant="secondary" tail="close" kbd="esc" onClick={stay}>
-            {t('leave.stay')}
-          </Btn>
-          {canApply && <Btn onClick={drop}>{t('leave.discard')}</Btn>}
-          <Btn variant={canApply ? 'primary' : 'danger'} tail={canApply ? undefined : 'warn'} loading={model.applying} onClick={() => (canApply ? void apply() : drop())}>
-            {canApply ? t('common:actions.apply') : t('leave.discard')}
-          </Btn>
-        </>
-      }
+      cancelLabel={t('leave.stay')}
+      extra={canApply && <Btn onClick={drop}>{t('leave.discard')}</Btn>}
+      confirmLabel={canApply ? t('common:actions.apply') : t('leave.discard')}
+      busy={model.applying}
+      onCancel={stay}
+      onConfirm={() => (canApply ? void apply() : drop())}
     >
       {drafts.length > 0 && <p>{t('leave.drafts', { list: drafts.map(labelOf).join(t('listSep')) })}</p>}
       <p>{canApply ? t('leave.applyNote') : t('leave.agentdOff')}</p>
-    </Dialog>
+    </Confirm>
   );
 }

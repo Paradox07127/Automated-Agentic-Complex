@@ -144,24 +144,12 @@ export function fromTurnNow(w: WireDiagTurn): TurnNow | null {
   };
 }
 
-function avatarChild(p?: ProcessState): Health['avatar']['child'] {
-  const s = p?.state;
-  if (!s || s === 'stopped') return 'stopped';
-  if (s === 'running' || s === 'external' || s === 'starting') return s;
-  if (s === 'portInUse') return 'port_in_use';
-  const backoff = /^backoff\((\d+)\)$/.exec(s);
-  if (backoff) return { backoff: Number(backoff[1]) };
-  if (s.startsWith('failed(')) return 'failed';
-  return 'stopped';
-}
-
 /** Link health from the bridge connection, `/character/runtime`, supervisor state and `/diag/state` connections. */
 export function composeHealth(
   connection: AgentdConnection,
   runtime: WireRuntimePublic | null,
   supervisor: Partial<Record<SupervisorTarget, ProcessState>> | null,
   diag: { connections: WireDiagConnections } | null,
-  fps: number | null = null,
 ): Health {
   const tts = diag?.connections.tts;
   const voice = tts ? voiceState(tts) : { state: 'off' as const, retryAfterS: null };
@@ -175,10 +163,7 @@ export function composeHealth(
       name: runtime ? (runtime.available_backends.find((b) => b.id === runtime.backend)?.title ?? runtime.backend) : '',
       error: runtime?.error ?? null,
     },
-    avatar: {
-      child: avatarChild(supervisor?.avatar),
-      fps,
-    },
+    avatar: { up: /^(running|external)$/.test(supervisor?.avatar?.state ?? '') },
     voice,
   };
 }

@@ -11,7 +11,7 @@ import { notStopped } from '../../features/task';
 import { codeText, conflictText, failureText } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { isPluginOff } from '../../shell/plugins';
-import type { PushToast } from '../../shell/toast';
+import { toast } from '../../shell/toast';
 import { nextAfter, pendingOf, stopMark, type AskItem, type TasksLocal, type TasksView } from './model';
 
 /** Delivery decision failures (deliveries.py:240-283, http.py:42-43,64) and the step that fixes each; null when there is none. */
@@ -32,7 +32,6 @@ export type DecideFailCode = keyof typeof DECIDE_FAIL;
 export interface ActionDeps {
   view: TasksView;
   setLocal: Dispatch<SetStateAction<TasksLocal>>;
-  push: PushToast;
   /** Task rows in drawn order, for picking the row that takes a decided item's task's place. */
   order: string[];
   /** After a decision: the row that took its task's place. */
@@ -128,15 +127,15 @@ export function createTasksActions(d: ActionDeps) {
         void getBridge()
           .app.action('copy_diagnostics')
           .then(
-            () => d.push(i18next.t('tasks:actions.copiedCode')),
-            () => d.push(i18next.t('tasks:actions.copyCodeFailed'), { severity: 'danger' }),
+            () => toast(i18next.t('tasks:actions.copiedCode')),
+            () => toast(i18next.t('tasks:actions.copyCodeFailed'), { severity: 'danger' }),
           ),
     },
   };
   const fail = (e: unknown) => {
     const text = failMessage(e);
     if (text === null) return;
-    d.push(text, { severity: 'danger', ...(unknownCause(e) ? copyDiagnostics : {}) });
+    toast(text, { severity: 'danger', ...(unknownCause(e) ? copyDiagnostics : {}) });
     if (isConflict(e)) void d.reload();
   };
   /** Resolves true once agentd took the write, so its composer can clear. */
@@ -147,19 +146,19 @@ export function createTasksActions(d: ActionDeps) {
       onFail(e);
       return false;
     }
-    d.push(done);
+    toast(done);
     void d.reload();
     return true;
   };
   const native = async (op: Promise<void>, done: string) => {
     try {
       await op;
-      d.push(done);
+      toast(done);
       return true;
     } catch (e) {
       const code = (e as { code?: string } | null)?.code;
       const known = codeText(code);
-      d.push(known ?? i18next.t('tasks:actions.clientFailed'), { severity: 'danger', ...(!known && code != null ? copyDiagnostics : {}) });
+      toast(known ?? i18next.t('tasks:actions.clientFailed'), { severity: 'danger', ...(!known && code != null ? copyDiagnostics : {}) });
       return false;
     }
   };
@@ -169,7 +168,7 @@ export function createTasksActions(d: ActionDeps) {
       await stopOne(task, d.view);
       const at = appNow();
       d.setLocal((l) => ({ ...l, stopped: { ...l.stopped, [task.id]: { at, mark: stopMark(task, d.view) } } }));
-      d.push(i18next.t('tasks:actions.stoppedOne', { title: task.title, time: formatClock(at) }));
+      toast(i18next.t('tasks:actions.stoppedOne', { title: task.title, time: formatClock(at) }));
     } catch (e) {
       fail(e);
     }
@@ -199,7 +198,7 @@ export function createTasksActions(d: ActionDeps) {
   };
   const accept = async (task: Task, delivery: Delivery) => {
     if (!(await decide(task, delivery, 'accepted'))) return;
-    d.push(i18next.t('tasks:actions.accepted', { version: delivery.version }));
+    toast(i18next.t('tasks:actions.accepted', { version: delivery.version }));
     void d.reload();
   };
   const reject = async (task: Task, delivery: Delivery, note: string, useCurrentKernel: boolean) => {
@@ -207,10 +206,10 @@ export function createTasksActions(d: ActionDeps) {
     const { version } = delivery;
     try {
       await sendNote(task, note, useCurrentKernel);
-      d.push(i18next.t('tasks:actions.rejectedWithNote', { version }));
+      toast(i18next.t('tasks:actions.rejectedWithNote', { version }));
     } catch (e) {
       const reason = failMessage(e);
-      if (reason !== null) d.push(i18next.t('tasks:actions.rejectedNoteFailed', { version, reason }), { severity: 'danger' });
+      if (reason !== null) toast(i18next.t('tasks:actions.rejectedNoteFailed', { version, reason }), { severity: 'danger' });
     }
     void d.reload();
   };
@@ -230,7 +229,7 @@ export function createTasksActions(d: ActionDeps) {
     }
     resolve(`c-${task.task_id}`);
     leave(task.id);
-    d.push(i18next.t(verdict === 'accept' ? 'tasks:actions.reviewAccepted' : 'tasks:actions.reviewRejected', { title: task.title }));
+    toast(i18next.t(verdict === 'accept' ? 'tasks:actions.reviewAccepted' : 'tasks:actions.reviewRejected', { title: task.title }));
     void d.reload();
   };
 
@@ -244,7 +243,7 @@ export function createTasksActions(d: ActionDeps) {
     resolve(a.id);
     leave(a.id);
     const session = d.view.sessions.find((s) => s.id === a.session_id || s.id === a.display_session)?.title || (AGENT_NAME[a.agent] ?? a.agent);
-    d.push(i18next.t(decision === 'deny' ? 'tasks:actions.denied' : 'tasks:actions.approved', { session }));
+    toast(i18next.t(decision === 'deny' ? 'tasks:actions.denied' : 'tasks:actions.approved', { session }));
     void d.reload();
   };
 
@@ -259,7 +258,7 @@ export function createTasksActions(d: ActionDeps) {
     }
     resolve(q.id);
     if (!unmounted) leave(q.id);
-    d.push(
+    toast(
       i18next.t('tasks:actions.answered', { answer: Object.values(answers).flat()[0] ?? '' }),
       resume && { action: { label: i18next.t('common:actions.continue'), onClick: () => void send(resume, i18next.t('tasks:actions.resumed')) } },
     );
@@ -283,13 +282,13 @@ export function createTasksActions(d: ActionDeps) {
     sendSession: (sessionId: string, text: string) =>
       send(() => post(`/sessions/${seg(sessionId)}/messages`, { text }), i18next.t('tasks:actions.sentToSession'), (e) => {
         // 409 busy: the session is still running its turn (own.py message), not someone else's change.
-        if (e instanceof AgentdCallError && e.code === 'busy') d.push(i18next.t('tasks:actions.sessionBusy'), { severity: 'danger' });
+        if (e instanceof AgentdCallError && e.code === 'busy') toast(i18next.t('tasks:actions.sessionBusy'), { severity: 'danger' });
         else fail(e);
       }),
     openLatest: (task: Task) => {
       d.select(task.id);
       void d.reload();
-      d.push(i18next.t('tasks:actions.latest'));
+      toast(i18next.t('tasks:actions.latest'));
     },
     openArtifact: async (delivery: Delivery, a: Artifact) => {
       if (!(await native(getBridge().open.artifact(a.absolute_path), i18next.t('tasks:actions.opened', { name: a.name })))) return;
@@ -308,12 +307,12 @@ export function createTasksActions(d: ActionDeps) {
         .open.jumpToSession(s.id)
         .then(() => {
           void post('/desktop/sessions/seen', { session_id: s.id }).catch(fail);
-          d.push(i18next.t('tasks:actions.jumped', { agent: s.agent, title: s.title }));
+          toast(i18next.t('tasks:actions.jumped', { agent: s.agent, title: s.title }));
         }, fail),
     /** Writes the kept previous version back as a new version; settles once the new version is read. */
     revert: (delivery: Delivery, a: Artifact) =>
       post('/agent/artifacts/revert', { run_id: delivery.run_id, path: a.path, expected_version: a.version }).then(async () => {
-        d.push(i18next.t('tasks:actions.reverted', { name: a.name, next: a.version + 1, prev: a.version - 1 }));
+        toast(i18next.t('tasks:actions.reverted', { name: a.name, next: a.version + 1, prev: a.version - 1 }));
         await d.reload();
       }, fail),
   };

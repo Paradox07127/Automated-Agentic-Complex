@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { WireKernelModel, WireRoutePurpose } from '../../../domain/wire';
 import { Table, TableCell, TableHead, TableRow } from '../../../ui';
@@ -26,50 +27,30 @@ const split = (key: string): [string, string | null] => (key.startsWith('acp:') 
 /** Keys name kernels as the route cells do ('codex', `acp:<id>`); a new `stamp` (the saved kernel, account source or executable) reads them all again. */
 export function useKernelModels(keys: readonly string[], stamp: string): KernelModels {
   const { t } = useTranslation('settingsGroups');
-  const { model } = useSettings();
-  const [lists, setLists] = useState<Record<string, WireKernelModel[]>>({});
-  const [failed, setFailed] = useState<Record<string, string>>({});
+  const { notify } = useSettings().model;
+  const qc = useQueryClient();
   const [refreshing, setRefreshing] = useState<string | null>(null);
-  const asked = useRef<{ stamp: string; keys: Set<string> }>({ stamp, keys: new Set() });
-  const wanted = [...new Set(keys.filter((k) => k && k !== 'acp:'))].sort().join('\n');
-  useEffect(() => {
-    if (asked.current.stamp !== stamp) {
-      asked.current = { stamp, keys: new Set() };
-      setLists({});
-      setFailed({});
-    }
-    const round = asked.current;
-    for (const k of wanted ? wanted.split('\n') : []) {
-      if (round.keys.has(k)) continue;
-      round.keys.add(k);
-      readKernelModels(...split(k)).then(
-        (r) => asked.current === round && setLists((l) => ({ ...l, [k]: r.models })),
-        (e) => {
-          if (asked.current !== round) return;
-          // Read again on the next change of the route kernels.
-          round.keys.delete(k);
-          setFailed((f) => ({ ...f, [k]: failure(e).reason }));
+  const wanted = [...new Set(keys.filter((k) => k && k !== 'acp:'))];
+  const keyOf = (k: string) => ['settings', 'kernel-models', stamp, k];
+  const reads = useQueries({ queries: wanted.map((k) => ({ queryKey: keyOf(k), queryFn: () => readKernelModels(...split(k)).then((r) => r.models), refetchOnWindowFocus: false })) });
+  const refresh = (k: string) => {
+    setRefreshing(k);
+    void readKernelModels(...split(k), true)
+      .then(
+        (r) => {
+          qc.setQueryData(keyOf(k), r.models);
+          notify({ message: t('shared.modelsFetched', { count: r.models.length }) });
         },
-      );
-    }
-  }, [wanted, stamp]);
-  const { notify } = model;
-  const refresh = useCallback(
-    (k: string) => {
-      setRefreshing(k);
-      void readKernelModels(...split(k), true)
-        .then(
-          (r) => {
-            setLists((l) => ({ ...l, [k]: r.models }));
-            notify({ message: t('shared.modelsFetched', { count: r.models.length }) });
-          },
-          (e) => notify({ message: t('shared.modelsFetchFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
-        )
-        .finally(() => setRefreshing((cur) => (cur === k ? null : cur)));
-    },
-    [notify, t],
-  );
-  return { lists, failed, refreshing, refresh };
+        (e) => notify({ message: t('shared.modelsFetchFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
+      )
+      .finally(() => setRefreshing((cur) => (cur === k ? null : cur)));
+  };
+  return {
+    lists: Object.fromEntries(wanted.flatMap((k, i) => (reads[i]!.data ? [[k, reads[i]!.data]] : []))),
+    failed: Object.fromEntries(wanted.flatMap((k, i) => (reads[i]!.isError ? [[k, failure(reads[i]!.error).reason]] : []))),
+    refreshing,
+    refresh,
+  };
 }
 
 export function KernelRoutes({ agents, models }: { agents: AcpAgent[]; models: KernelModels }) {

@@ -17,7 +17,7 @@ import { useDevMode } from '../../shell/devMode';
 import { usePageParams } from '../../shell/feedback';
 import { EdgeDeco } from '../../shell/EdgeDeco';
 import { PageHeaderSlot } from '../../shell/headerSlot';
-import { useGo } from '../../shell/nav';
+import { navigate as go } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason, switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
@@ -53,7 +53,6 @@ function srcQuery(v: string | null): string | null {
 export function MemoryPage() {
   const { state, demo, still } = useDemo();
   const params = usePageParams();
-  const go = useGo();
   const qc = useQueryClient();
   const now = appNow();
 

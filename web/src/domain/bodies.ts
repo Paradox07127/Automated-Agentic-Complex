@@ -67,32 +67,7 @@ export const paused = (minutes: number) => ({ minutes });
 /** PUT /observation/meeting. */
 export const meeting = (on: boolean) => ({ on });
 
-/** settings.py DEFAULTS keys; PUT /character/runtime refuses any other key. */
-const RUNTIME_KEYS = [
-  'backend',
-  'runtime_source',
-  'executable',
-  'auth_source',
-  'provider',
-  'model',
-  'effort',
-  'max_budget_usd',
-  'scope_id',
-  'interactive_tools',
-  'history_retention',
-  'web_access',
-  'routes',
-  'acp_agent',
-  'acp_launcher',
-  'workspace_dir',
-  'reply_language',
-  'pi_tool_approval',
-  'daily_budget_usd',
-  'daily_token_cap',
-  'unpriced_usd_per_mtok',
-] as const satisfies ReadonlyArray<keyof WireRuntimeSettings>;
-
 /** PUT /character/runtime merges a patch. Omitted settings stay server-owned, including picked executable paths. */
 export function runtimeSettings(current: WireRuntimeSettings, patch: Partial<WireRuntimeSettings>): Partial<WireRuntimeSettings> {
-  return Object.fromEntries(RUNTIME_KEYS.filter((k) => Object.hasOwn(patch, k) && patch[k] !== current[k]).map((k) => [k, patch[k]]));
+  return Object.fromEntries(Object.entries(patch).filter(([k, v]) => v !== current[k as keyof WireRuntimeSettings]));
 }

@@ -8,7 +8,7 @@ import { useEpisodes } from '../../data/episodes';
 import { useMemory } from '../../data/memory';
 import { dayKey, fromAttention, fromEpisode, secToMs, type WireAttention } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { useGo } from '../../shell/nav';
+import { navigate as go } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { ErrBar, Region, Sheet } from '../../ui';
@@ -80,7 +80,6 @@ export function SummarySheet({ row, error, onRetry, onClose }: { row: MemorySess
  *  With 每日简报 off agentd refuses the episodes and the sheet says so; the memories follow 轻量 AI, the app colours 屏幕感知. */
 export function EpisodeSheet({ ep, onClose }: { ep: string; onClose: () => void }) {
   const { t } = useTranslation(['overview', 'common', 'plugins']);
-  const go = useGo();
   const plugins = usePlugins();
   const now = appNow();
   const [id, date = dayKey(now)] = ep.split('@');

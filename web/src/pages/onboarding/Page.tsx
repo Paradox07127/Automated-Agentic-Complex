@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type OnboardingStep } from '../../bridge';
-import { bridgeFailure, codeText } from '../../domain/errorText';
+import type { OnboardingStep } from '../../bridge';
 import { voiceLamp, voiceSource } from '../../domain/voiceState';
 import { pad2 } from '../../../../protocol/ui-bridge/time.mts';
 import { EdgeDeco } from '../../shell/EdgeDeco';
@@ -11,6 +10,7 @@ import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { Btn, ErrBar, InfoTip, Tabs } from '../../ui';
 import { FootBar, LoadBar, PageMark, StatusLamp } from '../../ui/game';
+import { appAction } from '../settings/api';
 import { SettingsCtx } from '../settings/ctx';
 import { labelOf } from '../settings/registry';
 import { SettingsOverlays } from '../settings/SettingsOverlays';
@@ -119,13 +119,9 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
       title: t('settingsGroups:about.onboarding.confirmTitle'),
       confirmLabel: t('settingsGroups:about.onboarding.start'),
       onConfirm: () =>
-        getBridge().app.action('open_onboarding').then(
-          () => navigate({ page: 'home' }),
-          (e: unknown) =>
-            bridgeFailure(e).code === 'not_implemented'
-              ? g.ctx.model.notify({ message: t('settingsGroups:about.onboarding.unsupported'), severity: 'warning' })
-              : g.ctx.model.notify({ message: t('settingsGroups:about.actionFailed', { action: labelOf('onb'), reason: codeText(bridgeFailure(e).code) ?? t('settingsGroups:shared.unknownReason') }), severity: 'danger', persistent: true }),
-        ),
+        appAction(g.ctx.model.notify, 'open_onboarding', t('settingsGroups:about.onboarding.unsupported'), (reason) => t('settingsGroups:about.actionFailed', { action: labelOf('onb'), reason })).then((ok) => {
+          if (ok) navigate({ page: 'home' });
+        }),
     });
   // A step cell or E onto the next step passes this one, as 下一步 does; any other cell only jumps.
   const onTab = (id: string) => {

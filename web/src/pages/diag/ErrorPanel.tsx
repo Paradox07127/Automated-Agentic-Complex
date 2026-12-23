@@ -6,7 +6,7 @@ import { getBridge } from '../../bridge';
 import type { ErrorRecordRow } from '../../bridge/logs';
 import { formatClock, pad2 } from '../../../../protocol/ui-bridge/time.mts';
 import { Btn, Region, SecHead } from '../../ui';
-import type { NavTarget } from '../overview/nav';
+import type { NavTarget } from '../../shell/nav';
 import s from './ErrorPanel.module.css';
 
 interface Group {

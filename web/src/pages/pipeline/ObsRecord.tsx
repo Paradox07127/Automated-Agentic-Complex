@@ -7,7 +7,7 @@ import { fromObservationDetail, type ObservationDetail, type WireObservationDeta
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { RawFold } from '../../features/trace';
 import i18next from '../../i18n';
-import { useToast } from '../../shell/toast';
+import { toast } from '../../shell/toast';
 import { ErrBar, KV, Skel } from '../../ui';
 import { isOne } from '../observe/data';
 import { modeLabel, obsReason } from './labels';
@@ -35,7 +35,6 @@ const at = (ms: number | null, none: string) => (ms == null ? none : <span class
 
 export function useCopyRaw() {
   const { t } = useTranslation('pipeline');
-  const toast = useToast();
   return (text: string) => {
     getBridge()
       .clipboard.writeText(text)

@@ -18,7 +18,7 @@ it('a message names the window to read only with 屏幕识读 on, and is not sen
   const deps: ChatDeps = {
     conv: fromConversation(WIRE_CONVERSATIONS[0]!, NOW), character: 'si', present: 'si', askSwap: async () => true, shown: () => WIRE_CONVERSATIONS[0]!.id,
     busy: false, setFailed: no, dropFailed: no, setSending: no, setNotice: no, select: no, editTitle: no, addReply: no, settleReply: no,
-    reload: { list: no, turns: no, tasks: no, present: no, runtime: async () => undefined }, push: no, failSend: false,
+    reload: { list: no, turns: no, tasks: no, present: no, runtime: async () => undefined }, failSend: false,
   };
   const { send } = createChatActions(deps);
   await send('看下这个', { look: true });

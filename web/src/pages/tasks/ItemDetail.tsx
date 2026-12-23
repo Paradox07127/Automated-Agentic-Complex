@@ -38,7 +38,7 @@ export function ItemDetail({ item, desk, onOpenTurn, onOpenTask }: ItemDetailPro
           </span>
         </div>
       </div>
-      <div className={styles.scroll} data-detail-scroll="">
+      <div className={styles.scroll}>
         {isAsk(item) ? (
           <AskPaper
             key={item.id}

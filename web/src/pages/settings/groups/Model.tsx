@@ -5,7 +5,7 @@ import i18next from '../../../i18n';
 import type { VisualStateKey } from '../../../domain/states';
 import { openHelp } from '../../../features/help';
 import { Btn, Fold, NumberField, StatusTag } from '../../../ui';
-import { failure, readCatalog, readServices } from '../api';
+import { failure, readCatalog, useServiceRecords } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { COMPATIBLE_THINKING, isLoopback, keyOptions, listsOwnModels, modelCaps, SVC, thinkOptions, type Opt } from '../fields';
@@ -68,17 +68,7 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
   const [keySaves, setKeySaves] = useState(0);
   const { test, testing, runTest } = useModelTest([models?.provider, savedCfg?.pi_provider, savedCfg?.has_key, savedCfg?.model, savedCfg?.base_url, keySaves, model.vals.provider, model.vals.acct, model.vals.mainModel].join('\n'));
   // The compatible service's address is the shell's `services.llm`: its card's draft or what 应用 saved, else as read here.
-  const [llmUrl, setLlmUrl] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    readServices().then(
-      (s) => live && setLlmUrl(s.llm.url),
-      (e) => console.error('reading services failed', e),
-    );
-    return () => {
-      live = false;
-    };
-  }, []);
+  const llmUrl = useServiceRecords().data?.llm.url ?? null;
   const svc = String(model.value('svc') ?? models?.provider ?? 'chatgpt') as ModelProvider;
   const cfg = models?.backends[svc];
   const drafted = MODEL_DRAFTS.some((id) => id in model.draft) || (svc === 'compatible' && 'svc_llm' in model.draft);

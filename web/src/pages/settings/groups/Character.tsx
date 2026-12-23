@@ -8,7 +8,6 @@ import i18next from '../../../i18n';
 import { toast, type PushToast } from '../../../shell/toast';
 import { ErrBar, Skel, SRow } from '../../../ui';
 import { PowerState } from '../../../ui/game';
-import type { Toast } from '../../../shell/feedback';
 import type { CharTab } from '../../character/sections';
 import { isChanged, SettingRows, tabRows } from '../../character/SettingRows';
 import { readFail, saveSettings, useCharSettings } from '../../character/settings';
@@ -23,7 +22,7 @@ const QUALITY = 'rnd.quality';
 const TIER_ROWS = Object.keys(QUALITY_ROWS);
 
 /** 角色大小: sent once the slider rests; only the newest request rolls back. Held while she is not running: the size goes to the renderer only. */
-function SizeRow({ toast, offline }: { toast: Toast; offline: boolean }) {
+function SizeRow({ offline }: { offline: boolean }) {
   const { t } = useTranslation('settingsGroups');
   const look = useLook();
   const asked = useRef(0);
@@ -187,7 +186,7 @@ export function CharGroup({ tab }: { tab: CharTab }) {
         </PowerState>
       )}
       <SettingRows
-        lead={tab === 'render' && avatar ? <SizeRow toast={toast} offline={offline} /> : undefined}
+        lead={tab === 'render' && avatar ? <SizeRow offline={offline} /> : undefined}
         load={tab === 'render' && avatar ? <RenderLoad cap={Number(n.saved['rnd.fps'])} reloading={Object.keys(pending).length > 0} /> : undefined}
         n={n}
         tab={tab}

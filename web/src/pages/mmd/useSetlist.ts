@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { getBridge, type MotionPlaylist, type PlaylistState } from '../../bridge';
-import type { Toast } from '../../shell/feedback';
+import { toast } from '../../shell/toast';
 import i18next from '../../i18n';
 import { refusal } from './labels';
 
@@ -8,7 +8,7 @@ const EMPTY: MotionPlaylist = { items: [], loop: 'off', speed: 1 };
 const IDLE: PlaylistState = { playing: false, index: null, id: null };
 
 const said = (what: 'readFailed' | 'saveFailed' | 'stopFailed' | 'playFailed', e: unknown) => i18next.t(`mmd:setlist.${what}`, { reason: refusal(e) });
-const failed = (what: 'saveFailed' | 'stopFailed' | 'playFailed', toast: Toast) => (e: unknown) => toast(said(what, e), { severity: 'danger' });
+const failed = (what: 'saveFailed' | 'stopFailed' | 'playFailed') => (e: unknown) => toast(said(what, e), { severity: 'danger' });
 
 export interface Setlist {
   items: string[];
@@ -28,7 +28,7 @@ export interface Setlist {
 }
 
 /** The MMD list of every character as far as it is hers, and the desktop's run of it, read only while she has `mmd_` actions (`ids`). */
-export function useSetlist(character: string, ids: string[], toast: Toast, active: boolean): Setlist {
+export function useSetlist(character: string, ids: string[], active: boolean): Setlist {
   const [saved, setSaved] = useState<MotionPlaylist>(EMPTY);
   // Whom `saved` was read for; edits wait for it, or a save would write over the list on disk.
   const [read, setRead] = useState<string | null>(null);
@@ -123,7 +123,7 @@ export function useSetlist(character: string, ids: string[], toast: Toast, activ
         await getBridge().character.setPlaylist(character, next);
         onDisk.current = next;
       } catch (e) {
-        failed('saveFailed', toast)(e);
+        failed('saveFailed')(e);
         if (newest.current === next) setSaved(onDisk.current);
       }
     });
@@ -149,7 +149,7 @@ export function useSetlist(character: string, ids: string[], toast: Toast, activ
     setSpeed: (speed) => save({ ...saved, speed }),
     toggle: () =>
       void (now.playing
-        ? getBridge().avatar.stopPlaylist().then(() => refresh.current?.(), failed('stopFailed', toast))
+        ? getBridge().avatar.stopPlaylist().then(() => refresh.current?.(), failed('stopFailed'))
         : // The desktop plays the list on disk, so it starts once the edits are there.
           (async () => {
             for (let s: Promise<void> | null = null; s !== saves.current; await s) s = saves.current;
@@ -158,7 +158,7 @@ export function useSetlist(character: string, ids: string[], toast: Toast, activ
             .then((r) => {
               if (!r.ok) toast(i18next.t(r.reason === 'empty' ? 'mmd:setlist.emptyList' : 'mmd:setlist.refused'), { severity: 'danger' });
               refresh.current?.();
-            }, failed('playFailed', toast))),
+            }, failed('playFailed'))),
     off: read === character ? playbackError : i18next.t(readError ? 'mmd:setlist.unread' : 'mmd:setlist.reading'),
     readError: readError ?? playbackError,
     retry: () => {

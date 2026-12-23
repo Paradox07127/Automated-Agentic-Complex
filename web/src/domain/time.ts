@@ -68,3 +68,6 @@ export function formatRemaining(secondsLeft: number | null | undefined): string 
 export function isUrgent(secondsLeft: number | null | undefined): boolean {
   return secondsLeft != null && secondsLeft <= 10;
 }
+
+/** m:ss of whole seconds; the minutes run past 59. */
+export const minSec = (s: number): string => `${Math.floor(s / 60)}:${pad2(s % 60)}`;

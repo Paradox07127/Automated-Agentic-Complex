@@ -11,7 +11,7 @@ import { WithQuery } from './withQuery';
 
 let bridge: AgenticComplexBridge;
 const click = (el: Element) => act(async () => void fireEvent.click(el));
-const pane = (over: { character?: string; hidden?: boolean } = {}) => <MocapTry character="voice_a" toast={vi.fn()} hidden={false} {...over} />;
+const pane = (over: { character?: string; hidden?: boolean } = {}) => <MocapTry character="voice_a" hidden={false} {...over} />;
 async function begin() {
   await screen.findByRole('button', { name: 'Bilibili Dance' });
   await click(screen.getByRole('button', { name: /开始实时跟跳/ }));

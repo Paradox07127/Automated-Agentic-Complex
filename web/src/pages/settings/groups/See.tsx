@@ -56,7 +56,7 @@ export function SeeGroup() {
   );
 }
 
-const STATE: Record<PermRow['state'], VisualStateKey> = {
+export const PERM_TONE: Record<PermRow['state'], VisualStateKey> = {
   granted: 'ok',
   denied: 'broken',
   notDetermined: 'waiting',
@@ -152,7 +152,7 @@ function PermSection({ open: linked }: { open: boolean }) {
             const ok = p.state === 'granted';
             const isKnown = p.state !== 'loading' && p.state !== 'unread';
             const askable = p.state === 'notDetermined' && ASKABLE.has(p.kind) && (p.kind !== 'notifications' || asksForNotifications());
-            const [state, text] = unconfirmed(p) ? (['waiting', t('act.perm.notConfirmed')] as const) : [STATE[p.state], stateText(p.state)] as const;
+            const [state, text] = unconfirmed(p) ? (['waiting', t('act.perm.notConfirmed')] as const) : [PERM_TONE[p.state], stateText(p.state)] as const;
             const tone = ok || !isKnown || needed(p) ? state : 'idle';
             const by = users(p);
             return (

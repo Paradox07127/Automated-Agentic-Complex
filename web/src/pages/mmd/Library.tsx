@@ -1,3 +1,4 @@
+import { minSec } from '../../domain/time';
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MmdEntry, MmdListResult } from '../../bridge';
@@ -49,10 +50,7 @@ interface LibraryProps {
   under: ReactNode;
 }
 
-export const length = (s: number) => {
-  const t = Math.round(s);
-  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
-};
+export const length = (s: number) => minSec(Math.round(s));
 
 export function ReadError({ message, onRetry }: { message: string; onRetry: () => void }) {
   const { t } = useTranslation(['mmd', 'common', 'features']);

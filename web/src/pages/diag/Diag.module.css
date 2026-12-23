@@ -119,11 +119,6 @@
   contain: none;
 }
 
-.dialogText {
-  margin: 0;
-  color: var(--ef-text-2);
-}
-
 @media (max-width: 1100px) {
   .opt,
   .long {

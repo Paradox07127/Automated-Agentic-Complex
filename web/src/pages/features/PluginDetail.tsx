@@ -5,8 +5,9 @@ import { del, put, seg } from '../../bridge/agentd';
 import { codeText } from '../../domain/errorText';
 import { errText } from '../../features/error/errText';
 import { localized, offWhy, PLUGIN_TABLE_KEY, type UserPlugin, type UserPluginSetting } from '../../shell/pluginTable';
+import { Confirm } from '../../shell/feedback';
 import { toast } from '../../shell/toast';
-import { Btn, Dialog, Field, Pill, Select, SRow, StatusTag, Switch } from '../../ui';
+import { Btn, Field, Pill, Select, SRow, StatusTag, Switch } from '../../ui';
 import { FeatureIcon, SideKV } from '../../ui/game';
 import { useSettings } from '../settings/ctx';
 import { permMissingText } from '../settings/perms';
@@ -219,22 +220,9 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
             </Btn>
           ))}
       </div>
-      <Dialog
-        open={asking}
-        title={t('detail.removeTitle', { name })}
-        danger
-        onClose={() => setAsking(false)}
-        footer={
-          <>
-            <Btn variant="secondary" tail="close" onClick={() => setAsking(false)}>{t('common:actions.cancel')}</Btn>
-            <Btn variant="danger" tail="del" loading={removing} onClick={() => void remove()}>
-              {t('detail.removeConfirm')}
-            </Btn>
-          </>
-        }
-      >
-        <p>{t('detail.removeBody')}</p>
-      </Dialog>
+      {asking && (
+        <Confirm danger tail="del" busy={removing} title={t('detail.removeTitle', { name })} note={t('detail.removeBody')} confirmLabel={t('detail.removeConfirm')} onCancel={() => setAsking(false)} onConfirm={() => void remove()} />
+      )}
     </div>
   );
 }

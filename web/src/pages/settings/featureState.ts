@@ -8,7 +8,7 @@ import { PLUGIN_TABLE_KEY, readPluginTable, type BuiltinPlugin } from '../../she
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { prerequisiteReason, unmetRequires } from '../../shell/switches';
 import { useSettings } from './ctx';
-import { SERVICE_NAME } from './servicesDraft';
+import { serviceName } from './servicesDraft';
 import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
 
 type FeatureStateId = 'off' | 'restart' | 'missing_permission' | 'missing_prerequisite' | 'missing_account' | 'missing_service' | 'unknown' | 'usable';
@@ -77,7 +77,7 @@ export function useFeature(plugin: PluginId): Feature {
     .filter(([id, s]) => s.state === 'off' || s.state === 'unavailable' || s.state === 'degraded' || (s.state === 'unknown' && down(runtimeServices[id as ServiceId])))
     .map(([id]) => id);
   if (agentd.state === 'missing_service' || gone.length) {
-    const names = gone.map((id) => SERVICE_NAME[id as ServiceId] ?? id).join(i18next.t('settings:listSep'));
+    const names = gone.map((id) => serviceName(id as ServiceId)).join(i18next.t('settings:listSep'));
     return state('missing_service', gone, names ? i18next.t('settings:feature.why.service', { names }) : null);
   }
   // agentd's reading behind the shell's: it has not yet seen the switches the shell runs.

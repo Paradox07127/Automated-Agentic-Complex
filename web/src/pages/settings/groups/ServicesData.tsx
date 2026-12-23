@@ -1,42 +1,34 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
 import { useDevMode } from '../../../shell/devMode';
-import { Region, type RegionSource } from '../../../ui';
-import { readServices } from '../api';
+import { Region } from '../../../ui';
+import { useServiceRecords } from '../api';
 import { useSettings } from '../ctx';
-import { SERVICE_NAME } from '../servicesDraft';
+import { serviceName } from '../servicesDraft';
 import type { Components } from './Components';
 import { ServicesGroup, type ServiceAct, type ServiceCard } from './Services';
-import { SERVICE_IDS, type ServiceId, type ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
+import { SERVICE_IDS, type ServiceId } from '../../../../../protocol/ui-bridge/shell.mts';
 
 /** One per page: app.runtime and the records are read again after each 应用. */
 export function useServices() {
   const { t } = useTranslation('settingsGroups');
   const { model, goPage } = useSettings();
   const devMode = useDevMode();
-  const [records, setRecords] = useState<RegionSource<Record<ServiceId, ServiceRecord>>>({ status: 'pending', data: undefined });
   const [busy, setBusy] = useState(false);
   const [runtime, rereadRuntimes] = useRuntimeSnapshot();
-
-  const read = useCallback(
-    () =>
-      readServices().then(
-        (data) => setRecords({ status: 'success', data, dataUpdatedAt: Date.now() }),
-        (error: unknown) => setRecords((q) => ({ ...q, status: 'error', error })),
-      ),
-    [],
-  );
+  const records = useServiceRecords();
+  const { refetch } = records;
   const applied = SERVICE_IDS.map((id) => model.vals[`svc_${id}`]).join('\n');
   useEffect(() => {
-    void read();
+    void refetch();
     rereadRuntimes();
-  }, [read, rereadRuntimes, applied]);
+  }, [refetch, rereadRuntimes, applied]);
 
   const run = async (act: ServiceAct, id: ServiceId) => {
     setBusy(true);
-    const name = SERVICE_NAME[id];
+    const name = serviceName(id);
     const failed = t(`servicesData.failed.${act}`, { name });
     // A start can take longer than ten seconds; the line stays until the result replaces it.
     model.notify({ message: t(`servicesData.pending.${act}`, { name }), persistent: true });
@@ -53,7 +45,7 @@ export function useServices() {
   };
 
   return {
-    records: { ...records, refetch: read },
+    records,
     runtimes: runtime?.services ?? {},
     busy,
     onRun: (act: ServiceAct, id: ServiceId) => void run(act, id),

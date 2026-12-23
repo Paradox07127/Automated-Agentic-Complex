@@ -6,7 +6,7 @@ import type { ProcessState, SupervisorTarget } from '../../bridge/protocol';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next from '../../i18n';
 import { navigate, type NavTarget } from '../../shell/nav';
-import { useToast, type PushToast } from '../../shell/toast';
+import { toast } from '../../shell/toast';
 import { parseChild, procName, type ProcKey } from './status';
 import { appNow } from '../../bridge/clock';
 import { bridgeFailure } from '../../domain/errorText';
@@ -28,18 +28,17 @@ export const serviceTarget = (key: ServiceId): NavTarget => ({ page: 'settings',
 export const serviceSettings = (key: ServiceId) => navigate(serviceTarget(key));
 
 /** The restart dialog of a target. */
-export const confirmOf = (target: RestartTarget): { title: string; note: string; danger: boolean; label: string } => ({
+export const confirmOf = (target: RestartTarget): { title: string; note: string; danger: boolean; confirmLabel: string } => ({
   title: i18next.t(`diag:confirm.${target}.title`),
   note: i18next.t(`diag:confirm.${target}.note`),
   danger: target !== 'avatar',
-  label: target === 'agentd' ? i18next.t('common:actions.restartBackgroundService') : target === 'avatar' ? i18next.t('diag:shared.restartAvatar') : i18next.t('diag:confirm.all.label'),
+  confirmLabel: target === 'agentd' ? i18next.t('common:actions.restartBackgroundService') : target === 'avatar' ? i18next.t('diag:shared.restartAvatar') : i18next.t('diag:confirm.all.label'),
 });
 
 /** A bridge op's rejection as one short reason; the shell may not implement the op. A `failed` detail may be a raw exception, so it is not shown. */
 export const why = (e: unknown) => (bridgeFailure(e).code === 'not_implemented' ? i18next.t('diag:actions.notSupported') : i18next.t('diag:actions.failed'));
 
 export function useCopyRaw() {
-  const toast = useToast();
   return (text: string) => {
     getBridge()
       .clipboard.writeText(text)
@@ -67,7 +66,7 @@ const names = (keys: SupervisorTarget[]) => keys.map(procName).join(i18next.t('a
 
 /** Restart and copy: every control shows progress in its row and ends with a toast. A restart is done when
  *  supervisor.state (`sup`) shows the process running with a new pid, or failed. */
-export function useDiagActions(now: number, toast: PushToast, sup: Partial<Record<SupervisorTarget, ProcessState>> | null) {
+export function useDiagActions(now: number, sup: Partial<Record<SupervisorTarget, ProcessState>> | null) {
   const qc = useQueryClient();
   const [actions, setActions] = useState<Partial<Record<ProcKey, RowAction>>>({});
   const mark = useCallback((keys: ProcKey[], a: RowAction) => setActions((x) => ({ ...x, ...Object.fromEntries(keys.map((k) => [k, a])) })), []);
@@ -96,7 +95,7 @@ export function useDiagActions(now: number, toast: PushToast, sup: Partial<Recor
           persistent: true,
         });
     },
-    [mark, toast],
+    [mark],
   );
 
   useEffect(() => {
@@ -147,13 +146,13 @@ export function useDiagActions(now: number, toast: PushToast, sup: Partial<Recor
           toast(i18next.t('diag:actions.restartFailed', { why: why(e) }), { severity: 'danger', persistent: true });
         });
     },
-    [mark, now, toast, qc, settle],
+    [mark, now, qc, settle],
   );
 
   /** The shell builds the report itself; it holds no conversation text. */
   const copyDiag = useCallback(() => {
     void OPS['app.action copy_diagnostics']!().then(({ message, ...opts }) => toast(message, opts));
-  }, [toast]);
+  }, []);
 
   return { actions, restart, copyDiag };
 }

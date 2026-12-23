@@ -1,36 +1,37 @@
 import { useEffect, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { failure, testModels } from '../api';
 import { modelTestText } from '../fields';
 
-interface Result { ok: boolean; text: string; note?: string; served?: number }
+export interface TestResult { ok: boolean; text: string; note?: string | undefined; served?: number | null }
 
-/** 测试 of the model connection in use (Pi's own); the result clears when `saved`, the saved service it describes, changes, and a reply for an earlier `saved` is dropped. */
-export function useModelTest(saved: string) {
-  const { t } = useTranslation('settingsGroups');
-  const [test, setTest] = useState<Result | null>(null);
+/** 测试连接 of a connection; its result, or a reply still out, is dropped when `rev` changes: it tested what was saved before. A test
+ *  that throws reads `failed`, the service's own text (often raw JSON) as its note. */
+export function useConnectionTest(rev: string, call: () => Promise<TestResult>, failed: (reason: string) => string, fallback?: string) {
+  const [test, setTest] = useState<TestResult | null>(null);
   const [testing, setTesting] = useState(false);
-  const current = useRef(saved);
+  const current = useRef(rev);
   useEffect(() => {
-    current.current = saved;
+    current.current = rev;
     setTest(null);
-  }, [saved]);
+  }, [rev]);
   const runTest = async () => {
-    const asked = saved;
     setTesting(true);
     setTest(null);
-    let result: Result;
-    try {
-      const r = await testModels();
-      result = { ok: r.ok, text: r.ok ? t('shared.connectedDetail', { detail: modelTestText(r) }) : t('shared.notConnected', { error: modelTestText(r) || t('shared.unknownReason') }), ...(r.served_context_window != null ? { served: r.served_context_window } : {}) };
-    } catch (e) {
-      // The service's own text (often raw JSON) goes to a folded 详情 under the tag, so it never pushes the reason out of view.
-      const f = failure(e, i18next.t('settings:api.testFailed'));
-      result = { ok: false, text: t('shared.notConnected', { error: f.reason }), ...(f.text !== f.reason ? { note: f.text.slice(f.reason.length + 1) } : {}) };
-    }
-    if (current.current === asked) setTest(result);
+    const result = await call().catch((e: unknown): TestResult => {
+      const { text, reason } = failure(e, fallback);
+      return { ok: false, text: failed(reason), note: text.slice(reason.length + 1) };
+    });
+    if (current.current === rev) setTest(result);
     setTesting(false);
   };
   return { test, testing, runTest };
+}
+
+/** 测试 of the model connection in use (Pi's own); `saved` describes the saved service. */
+export function useModelTest(saved: string) {
+  return useConnectionTest(saved, async () => {
+    const r = await testModels();
+    return { ok: true, text: i18next.t('settingsGroups:shared.connectedDetail', { detail: modelTestText(r) }), served: r.served_context_window };
+  }, (error) => i18next.t('settingsGroups:shared.notConnected', { error }), i18next.t('settings:api.testFailed'));
 }

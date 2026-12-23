@@ -146,10 +146,6 @@ export const navigate: Go = (target) => {
   else window.location.hash = `#${route}`;
 };
 
-export function useGo(): Go {
-  return navigate;
-}
-
 /** How long the landing frame stays before it fades; `still` keeps it for screenshots. */
 const HIGHLIGHT_MS = 1200;
 

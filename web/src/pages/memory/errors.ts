@@ -1,28 +1,5 @@
 import { BRIDGE_REFUSED, isConflict } from '../../bridge/agentd';
 import { callErrorText } from '../../domain/errorText';
-import i18next from '../../i18n';
 
-const reasons = (): Readonly<Record<string, string>> => ({
-  no_memory: i18next.t('memory:errors.no_memory'),
-  unknown_fact: i18next.t('memory:errors.unknown_fact'),
-  invalid_text: i18next.t('memory:errors.invalid_text'),
-  invalid_kind: i18next.t('memory:errors.invalid_kind'),
-  unknown_character: i18next.t('memory:errors.unknown_character'),
-  no_episodes: i18next.t('memory:errors.no_episodes'),
-  unknown_episode: i18next.t('memory:errors.unknown_episode'),
-  invalid_title: i18next.t('memory:errors.invalid_title'),
-  invalid_description: i18next.t('memory:errors.invalid_description'),
-  page_text_off: i18next.t('memory:errors.page_text_off'),
-  source_permission_revoked: i18next.t('memory:errors.source_permission_revoked'),
-  evidence_expired: i18next.t('memory:errors.evidence_expired'),
-  task_understanding_unavailable: i18next.t('memory:errors.task_understanding_unavailable'),
-  no_attention: i18next.t('memory:errors.no_attention'),
-});
-
-export const errorText = (e: unknown): string =>
-  callErrorText(e, {
-    codes: reasons(),
-    isConflict,
-    bridgeRefused: BRIDGE_REFUSED,
-    bridgeRefusedText: i18next.t('memory:errors.bridgeRefused'),
-  });
+/** `tables`: a page with words of its own puts them before the memory page's. */
+export const errorText = (e: unknown, tables: readonly string[] = ['memory:errors']): string => callErrorText(e, { tables, isConflict, bridgeRefused: BRIDGE_REFUSED });

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import type { Fact, FactKind } from '../../domain';
-import { Btn, Dialog, Field, TextArea } from '../../ui';
+import { Confirm } from '../../shell/feedback';
+import { Btn, Field, TextArea } from '../../ui';
 import { GameSeg, Pop } from '../../ui/game';
 import { ADD_CATS, catName, catOf, CATS, factText } from './model';
 import styles from './Papers.module.css';
@@ -12,23 +13,7 @@ export function DeleteCard({ fact, gone, onCancel, onConfirm }: { fact: Fact; go
   const { t } = useTranslation(['memory', 'common']);
   const shown = gone.filter((f) => f != null);
   return (
-    <Dialog
-      open
-      danger
-      title={t('papers.deleteTitle')}
-      alarm={t('papers.deleteFinal')}
-      onClose={onCancel}
-      footer={
-        <>
-          <Btn variant="secondary" tail="close" onClick={onCancel}>
-            {t('common:actions.cancel')}
-          </Btn>
-          <Btn variant="danger" tail="del" onClick={onConfirm}>
-            {t('common:actions.delete')}
-          </Btn>
-        </>
-      }
-    >
+    <Confirm danger tail="del" title={t('papers.deleteTitle')} alarm={t('papers.deleteFinal')} confirmLabel={t('common:actions.delete')} onCancel={onCancel} onConfirm={onConfirm}>
       <div className={styles.paper}>
         <q>{factText(fact)}</q>
         <p>{t('papers.deleteNoCite')}</p>
@@ -48,7 +33,7 @@ export function DeleteCard({ fact, gone, onCancel, onConfirm }: { fact: Fact; go
           </>
         )}
       </div>
-    </Dialog>
+    </Confirm>
   );
 }
 
@@ -62,22 +47,15 @@ export function ClearCard({ who, facts, onCancel, onConfirm }: { who: string | n
   const count = facts.length;
   const cats = CATS.map((c) => ({ id: c.id, n: facts.filter((f) => catOf(f) === c.id).length })).filter((c) => c.n > 0);
   return (
-    <Dialog
-      open
+    <Confirm
       danger
+      tail="del"
       title={who ? t('papers.clearOneTitle', { who }) : t('papers.clearAllTitle')}
       alarm={t('papers.deleteFinal')}
-      onClose={onCancel}
-      footer={
-        <>
-          <Btn variant="secondary" tail="close" onClick={onCancel}>
-            {t('common:actions.cancel')}
-          </Btn>
-          <Btn variant="danger" tail="del" disabled={!armed} disabledReason={t('papers.clearNeedWord', { word: confirmWord })} onClick={onConfirm}>
-            {t('papers.clear')}
-          </Btn>
-        </>
-      }
+      confirmLabel={t('papers.clear')}
+      off={armed ? null : t('papers.clearNeedWord', { word: confirmWord })}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
     >
       <div className={styles.paper}>
         <p>
@@ -98,7 +76,7 @@ export function ClearCard({ who, facts, onCancel, onConfirm }: { who: string | n
         )}
         <Field label={t('papers.clearField')} value={word} placeholder={confirmWord} onChange={setWord} />
       </div>
-    </Dialog>
+    </Confirm>
   );
 }
 

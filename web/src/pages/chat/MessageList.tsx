@@ -171,7 +171,6 @@ export function MessageList(p: MessageListProps) {
             roleName={other ? (p.names[m.character_id!] ?? t('common:nav.operator')) : roleName}
             headUrl={other ? undefined : headUrl}
             first={first[i]!}
-            latest={i === lastReply}
             textOnly={!!p.textOnly && i === lastReply && m.text.trim() !== ''}
             state={m.state}
             failure={m.state === 'failed' && m.turn_id ? p.failureOf(m.turn_id) : null}

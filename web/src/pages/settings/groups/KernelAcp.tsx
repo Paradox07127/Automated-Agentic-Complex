@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
-import { Fold } from '../../../ui/Fold';
-import { Btn, Missing, RadioDot, Skel, StatusTag, Table, TableCell, TableHead, TableRow } from '../../../ui';
+import { Btn, Fold, Missing, RadioDot, Skel, StatusTag, Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { useSettings } from '../ctx';
 import { failure, installAcpAgent, readAcpAgents, type AcpAgent, type AcpAgents, type AcpInstall } from '../api';
 import { RUNSRC } from '../fields';

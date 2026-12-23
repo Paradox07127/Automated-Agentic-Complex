@@ -14,7 +14,7 @@ import { DAY } from '../../domain/units';
 import { stateVisual } from '../../domain/status';
 import { useDemo } from '../../shell/demo';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
-import { useGo } from '../../shell/nav';
+import { navigate as go } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { Btn, ErrBar, Kbd, type KbdItem, pageKeysOff, Skel, SkelShapes } from '../../ui';
 import { GameFrame, LoadBar, StatusLamp } from '../../ui/game';
@@ -63,7 +63,6 @@ export function PipelineView() {
   const { t } = useTranslation(['pipeline', 'common', 'plugins']);
   const { state, still } = useDemo();
   const params = usePageParams();
-  const go = useGo();
   const qc = useQueryClient();
   const base = useMemo(() => appNow(), []);
   const now = useNow(base, still);

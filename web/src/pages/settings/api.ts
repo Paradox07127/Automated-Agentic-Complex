@@ -1,5 +1,4 @@
 import { AgentdCallError, del, get, isConflict, post, put, seg } from '../../bridge/agentd';
-import { appNow } from '../../bridge/clock';
 import { bridgeFailure, codeText, conflictText, serverFaultText } from '../../domain/errorText';
 import { getBridge } from '../../bridge';
 import type {
@@ -15,11 +14,13 @@ import type {
   WireModelTest,
   WireScope,
 } from './wire';
-import { RUNTIME_ERROR } from '../../domain/runtimeError';
+import { runtimeError } from '../../domain/runtimeError';
 import i18next from '../../i18n';
 import type { ToastOptions } from '../../shell/toast';
+import type { SettingsModel } from './model';
+import type { AppActionName } from '../../../../protocol/ui-bridge/shell.mts';
+import { useQuery } from '@tanstack/react-query';
 
-export const clock = appNow;
 
 export interface LocalKernel {
   backend: 'codex' | 'claude' | 'acp';
@@ -71,7 +72,7 @@ export const readCatalog = () => post<WireCatalog>('/model/catalog', {});
 /** The providers of Pi's catalog, whichever service is saved. */
 export const readProviders = () => post<WireCatalog>('/model/catalog', { providers: true });
 /** config.json's `services`, read through the shell. */
-export const readServices = () => getBridge().services.read();
+export const useServiceRecords = () => useQuery({ queryKey: ['settings', 'services'], queryFn: () => getBridge().services.read(), refetchOnWindowFocus: false });
 /** agentd opens the sign-in page in the browser itself and answers with the account state; a saved account's id signs that one in again, none adds one. */
 export const chatgptStart = (profile_id?: string) => post<WireChatgpt>('/model/chatgpt/start', profile_id ? { profile_id } : {});
 export const chatgptCancel = () => post<WireChatgpt>('/model/chatgpt/cancel', {});
@@ -177,6 +178,16 @@ export const revokeScope = (id: string) => post<AgentScopeRevokedResponse>(`/age
 /** A rejected bridge op's reason in words; its detail is the shell's raw error, so it is not shown. */
 export const bridgeReason = (e: unknown): string => codeText(bridgeFailure(e).code) ?? i18next.t('settingsGroups:shared.unknownReason');
 
+/** Runs a shell action and resolves true; a shell without it says `unsupported`, a failed one `failed` with the reason. */
+export const appAction = (notify: SettingsModel['notify'], name: AppActionName, unsupported: string, failed: (reason: string) => string): Promise<boolean> =>
+  getBridge().app.action(name).then(
+    () => true,
+    (e: unknown) => {
+      notify(bridgeFailure(e).code === 'not_implemented' ? { message: unsupported, severity: 'warning' } : { message: failed(bridgeReason(e)), severity: 'danger', persistent: true });
+      return false;
+    },
+  );
+
 /** The codes with their own reason in `settings:api.reason`. */
 const REASON = [
   'invalid_runtime_settings', 'provider_not_supported_by_harness', 'handle_required', 'invalid_base_url', 'invalid_output_budget',
@@ -198,6 +209,6 @@ export function failure(e: unknown, unknown: string = i18next.t('settings:api.re
   if (e.code === 'offline') return plain(i18next.t('settings:api.offline'));
   if (isConflict(e)) return plain(conflictText(), true);
   const reason = serverFaultText(e) ?? (isReason(e.code) ? i18next.t(`settings:api.reason.${e.code}`) : null) ?? codeText(e.code) ??
-    RUNTIME_ERROR[e.code]?.label ?? unknown;
+    runtimeError(e.code)?.label ?? unknown;
   return { text: e.detail ? `${reason}\n${e.detail}` : reason, reason, conflict: false };
 }

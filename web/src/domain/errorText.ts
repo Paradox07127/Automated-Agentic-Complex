@@ -152,22 +152,24 @@ export function readReasonText(e: unknown, codes?: Readonly<Record<string, strin
   return err.status === 0 ? i18next.t('domain:errorText.read.notSent') : i18next.t('domain:errorText.read.status', { status: err.status });
 }
 
+/** `tables`: where a code's own words are looked up, in order; their `bridgeRefused` and `rejected` word a request the bridge kept
+ *  back and a code nothing names. */
 export function callErrorText(
   e: unknown,
-  opts: {
-    codes?: Readonly<Record<string, string>>;
-    isConflict?: (e: unknown) => boolean;
-    bridgeRefused?: ReadonlySet<string>;
-    bridgeRefusedText?: string;
-    fallback?: (e: CallErrorShape) => string;
-  } = {},
+  opts: { tables?: readonly string[]; isConflict?: (e: unknown) => boolean; bridgeRefused?: ReadonlySet<string> } = {},
 ): string {
+  const own = (code: string) => {
+    const key = opts.tables?.map((table) => `${table}.${code}`).find((k) => i18next.exists(k));
+    return key ? tKey(key) : null;
+  };
   const err = asAgentdCallError(e);
   if (!err) return i18next.t('domain:errorText.call.unfinished');
   if (err.code === 'offline') return i18next.t('domain:errorText.code.offline');
   const fault = serverFaultText(err);
   if (fault) return fault;
   if (opts.isConflict?.(e)) return conflictText();
-  if (opts.bridgeRefusedText && opts.bridgeRefused?.has(err.code)) return opts.bridgeRefusedText;
-  return opts.codes?.[err.code] ?? codeText(err.code) ?? (opts.fallback ? opts.fallback(err) : i18next.t('domain:errorText.call.refused', { status: err.status }));
+  return (
+    (opts.bridgeRefused?.has(err.code) && own('bridgeRefused')) ||
+    (own(err.code) ?? codeText(err.code) ?? own('rejected') ?? i18next.t('domain:errorText.call.refused', { status: err.status }))
+  );
 }

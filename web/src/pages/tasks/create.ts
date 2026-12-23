@@ -5,7 +5,7 @@ import type { SessionStartedResponse } from '../../bridge/agentd-routes.generate
 import { ellipsize } from '../../domain';
 import i18next from '../../i18n';
 import { isPluginOff } from '../../shell/plugins';
-import type { PushToast } from '../../shell/toast';
+import { toast } from '../../shell/toast';
 import { failMessage } from './actions';
 import type { EditDraft } from './draft';
 
@@ -37,13 +37,13 @@ export function dispatchFailText(e: unknown, kind: EditDraft['type']): string | 
 }
 
 /** The folder a coding task runs in, from the native picker; null when none was picked or the picker failed, either said in a toast. */
-export async function pickFolder(push: PushToast) {
+export async function pickFolder() {
   try {
     const h = await getBridge().files.pickFolder({ purpose: 'session_cwd' });
-    if (!h) push(i18next.t('tasks:page.pickFolder.none'));
+    if (!h) toast(i18next.t('tasks:page.pickFolder.none'));
     return h;
   } catch {
-    push(i18next.t('tasks:page.pickFolder.unsupported'), { severity: 'danger' });
+    toast(i18next.t('tasks:page.pickFolder.unsupported'), { severity: 'danger' });
     return null;
   }
 }

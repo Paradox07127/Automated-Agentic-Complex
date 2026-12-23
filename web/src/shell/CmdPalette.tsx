@@ -13,7 +13,7 @@ import { refreshRuntime, RUNTIME_KEY, useRuntimePublic } from '../data/runtime';
 import { gameClips } from '../design/gameClips.generated';
 import i18next from '../i18n';
 import { ellipsize, fromRuntimePublic, paused, runCancel, splitCanonical, type Task, type WireRuntimePublic } from '../domain';
-import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN } from '../domain/runtimeError';
+import { runtimeErrorOr } from '../domain/runtimeError';
 import { useHotkeyLabels, useSavedSettingsRead } from './hotkeys';
 import { canContinue, notStopped, StopConfirm } from '../features/task';
 import { errText } from '../features/error';
@@ -68,7 +68,7 @@ async function recheck(qc: QueryClient) {
     if (!rt) toast(i18next.t('shell:palette.recheck.noEngine'), { severity: 'danger' });
     else if (rt.authenticated === false) toast(i18next.t('shell:palette.recheck.notSignedIn', { name: rt.name }), { severity: 'warning' });
     else if (!view.ready) {
-      const why = view.error ? (RUNTIME_ERROR[view.error] ?? RUNTIME_ERROR_UNKNOWN).label : null;
+      const why = view.error ? runtimeErrorOr(view.error).label : null;
       toast(why ? i18next.t('shell:palette.recheck.notReadyWhy', { name: rt.name, why }) : i18next.t('shell:palette.recheck.notReady', { name: rt.name }), { severity: 'warning' });
     } else toast(i18next.t('shell:palette.recheck.ready', { name: rt.name }), { severity: 'success' });
   } catch (e) {
@@ -89,9 +89,10 @@ async function pluginChanges(qc: QueryClient, id: PluginId, on: boolean, withIds
 }
 
 /** 开启 / 关闭 a plug-in: saved to config.json as its card on 功能 saves it; agentd runs it after its restart, offered in the notice
- *  unless the host restarts it on its own. 语音 where agentd says it would be slow, and 和角色打牌 without its card table, go to
- *  their card instead, which asks first. */
+ *  unless the host restarts it on its own. 屏幕感知 off, 语音 where agentd says it would be slow, and 和角色打牌 without its card
+ *  table go to their card instead, which asks first. */
 async function flipPlugin(qc: QueryClient, id: PluginId, on: boolean, withIds: readonly PluginId[], savedKernel: SettingValue | undefined) {
+  if (id === 'screen_awareness' && !on) return navigate(switchRoute(id));
   const bridge = getBridge();
   const name = i18next.t(`plugins:${id}`);
   const fail = (reason: string) =>

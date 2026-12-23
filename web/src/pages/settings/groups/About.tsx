@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AppInfo } from '../../../bridge';
-import { bridgeFailure } from '../../../domain/errorText';
 import i18next from '../../../i18n';
 import { setDevMode, useDevMode } from '../../../shell/devMode';
-import { bridgeReason } from '../api';
+import { appAction } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { Btn, StatusTag, Switch } from '../../../ui';
@@ -41,13 +40,7 @@ export function AboutGroup() {
   }, [bridge]);
   const running = !agentdOff && agentd?.running === true;
   const act = (name: AppActionName, row: string, done: string, unsupported: string) => () =>
-    bridge.app.action(name).then(
-      () => model.notify({ message: done }),
-      (e) =>
-        bridgeFailure(e).code === 'not_implemented'
-          ? model.notify({ message: unsupported, severity: 'warning' })
-          : model.notify({ message: t('about.actionFailed', { action: labelOf(row), reason: bridgeReason(e) }), severity: 'danger', persistent: true }),
-    );
+    appAction(model.notify, name, unsupported, (reason) => t('about.actionFailed', { action: labelOf(row), reason })).then((ok) => { if (ok) model.notify({ message: done }); });
 
   return (
     <>

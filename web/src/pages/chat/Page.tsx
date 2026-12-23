@@ -10,8 +10,7 @@ import { bridgeFailure, codeText } from '../../domain/errorText';
 import { failedOf, modelTrouble, storedFailure } from '../../domain/replyFailure';
 import { pronounOf } from '../../i18n';
 import { stopSpeech } from '../../shell/desktopOps';
-import { useToast } from '../../shell/toast';
-import { useDemo } from '../../shell/demo';
+import { toast } from '../../shell/toast';
 import { useDevMode } from '../../shell/devMode';
 import { usePageParams } from '../../shell/feedback';
 import { usePlugins } from '../../shell/plugins';
@@ -34,7 +33,7 @@ import { RosterEnd } from './RosterEnd';
 import { chatStream, runEndLabel } from './stream';
 import { demoQuery, kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, usePiKeyMissing, usePresent, useRuntime, useTurns, type ChatCharacter, type ChatTasks } from './useChatData';
 import { useChatFeed } from './useChatFeed';
-import { demoSource, learnedOf, useTraceRows, useTurnFacts } from './useTurnData';
+import { useTurnDemo, learnedOf, useTraceRows, useTurnFacts } from './useTurnData';
 import styles from './Chat.module.css';
 import { newTopic, useSendState } from './useSendState';
 import { useStreamScroll } from './useStreamScroll';
@@ -53,13 +52,10 @@ const ENGINE_CHECKED: ReadonlySet<string> = new Set(['pi_connection_missing', 'n
 
 export function ChatPage() {
   const { t } = useTranslation(['chat', 'common']);
-  const { state, demo, still } = useDemo();
+  const { state, demo, still, off, live, src } = useTurnDemo();
   const dev = useDevMode();
   const q = usePageParams();
   const qc = useQueryClient();
-  const off = state === 'loading' || state === 'empty';
-  const live = !off && state !== 'error';
-  const src = demoSource(demo);
   const now = appNow();
   const chars = useCharacters();
   const presentQ = usePresent();
@@ -105,7 +101,6 @@ export function ChatPage() {
   /** Shows the swap card for `who`; settles with the user's answer. */
   const ask = (who: ChatCharacter, text: string) =>
     new Promise<boolean>((settle) => setSwapAsk({ who, from: charList.find((c) => c.id === present) ?? null, text, settle }));
-  const push = useToast();
   const scroller = useRef<HTMLDivElement>(null);
   const motion = useChatMotion(conv, still);
   const [speaking, setSpeaking] = useState(false);
@@ -215,7 +210,7 @@ export function ChatPage() {
       void fetchNextPage();
     } else if (!hasNextPage && !isError) {
       setAim(null);
-      push(t('stream.turnGone'), { severity: 'warning' });
+      toast(t('stream.turnGone'), { severity: 'warning' });
     }
   }, [aim, conv, answering, hasNextPage, isFetching, isError, isFetchNextPageError, turns.turnIds]);
 
@@ -250,7 +245,6 @@ export function ChatPage() {
         return read;
       },
     },
-    push,
     failSend: demo === 'sendfail',
   });
   // A stored reply's retry keeps the closure of the render it first showed in (TextMessage sameRow): it sends with this render's.
@@ -457,7 +451,7 @@ export function ChatPage() {
                   setAim(null);
                   return actions.send(text, o);
                 }
-                push(t('send.listUnread'), { severity: 'warning' });
+                toast(t('send.listUnread'), { severity: 'warning' });
                 return Promise.resolve('kept' as const);
               }}
               onResend={() => failed && void actions.resend(failed.text, failed.options, { conv: failed.conv, character: failed.character, failed: failed.id })}

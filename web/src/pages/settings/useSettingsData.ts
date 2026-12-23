@@ -25,7 +25,7 @@ const PENDING_POLL_MS = 2000;
 export function useSettingsData(demo: string | null) {
   const bridge = getBridge();
   const qc = useQueryClient();
-  const fake = !window.agenticComplex;
+  const fake = import.meta.env.MODE !== 'app' && !window.agenticComplex;
   const plugins = usePlugins();
 
   const native = useQuery({ queryKey: CHAR_SETTINGS_KEY, queryFn: () => loadNative(bridge), ...once });

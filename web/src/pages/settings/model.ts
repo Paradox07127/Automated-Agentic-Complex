@@ -1,3 +1,4 @@
+import { appNow } from '../../bridge/clock';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { getBridge, type PickedHandle, type SettingValue } from '../../bridge';
 import { saveRefused } from '../../bridge/settings';
@@ -6,12 +7,12 @@ import type { WireRuntimePublic } from '../../domain/wire';
 import type { WireCapabilities } from '../diag/wire';
 import { HTML_LANG } from '../../../../protocol/i18n/language.mts';
 import i18next, { language } from '../../i18n';
-import { clock, failure, saveModels, saveRuntime } from './api';
+import { failure, saveModels, saveRuntime } from './api';
 import { modelsBody, modelVals, runtimeBody, runtimeVals, targetOf, type Handles, type Target, type Vals } from './fields';
 import type { Native } from './native';
 import { loadPendingRestart, PENDING_KEY, type Pending } from './pendingRestart';
-import { DELETE_WHAT, DRAFT_SECTION, labelOf } from './registry';
-import { applyService, SERVICE_NAME, serviceOf, type ServiceDraft, type ServiceRejected } from './servicesDraft';
+import { DELETE_WHAT, DRAFT_GROUP, labelOf } from './registry';
+import { applyService, serviceName, serviceOf, type ServiceDraft, type ServiceRejected } from './servicesDraft';
 import type { WireModelSettings } from './wire';
 
 /** One confirm dialog; danger ones open with focus on cancel. */
@@ -80,7 +81,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   // A demo's own pending rows are not stored.
   const stored = useRef(init.pending === undefined);
   const [pending, setPending] = useState<Record<string, Pending>>(() =>
-    init.pending ? Object.fromEntries(init.pending.map((id) => [id, { at: clock(), old: false }])) : loadPendingRestart());
+    init.pending ? Object.fromEntries(init.pending.map((id) => [id, { at: appNow(), old: false }])) : loadPendingRestart());
   const [ok, setOk] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(init.confirm ?? null);
   const [toast, setToast] = useState<ToastSpec | null>(null);
@@ -158,7 +159,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
             const old = p[id]?.old ?? before[id]!;
             // Back to the value the backend runs with: nothing waits.
             if (changes[id] === old) delete next[id];
-            else next[id] = { at: clock(), old };
+            else next[id] = { at: appNow(), old };
           }
           return next;
         });
@@ -261,7 +262,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   /** Writes one setting; `extra`: values saved with it, undone without it. Resolves false when a write sent at once was not saved. */
   const set = useCallback(
     (id: string, v: SettingValue, extra?: Vals): void | Promise<boolean> => {
-      if (DRAFT_SECTION[id]) {
+      if (DRAFT_GROUP[id]) {
         // A row 应用 is sending stays a draft: settle drops it if it holds the value taken, a failed save keeps it.
         const held = id in sending.current;
         setDraft((d) => {
@@ -350,7 +351,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
           settle({ [row]: v }, {});
           setVals((x) => ({ ...x, [row]: JSON.stringify(r.record) }));
           if (r.tokenCleared) {
-            const message = r.record.mode === 'off' ? i18next.t('settings:services.tokenRemoved', { name: SERVICE_NAME[id] }) : i18next.t('settings:services.tokenCleared');
+            const message = r.record.mode === 'off' ? i18next.t('settings:services.tokenRemoved', { name: serviceName(id) }) : i18next.t('settings:services.tokenCleared');
             notes.push({ message, severity: 'warning', persistent: true });
           }
           continue;

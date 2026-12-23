@@ -1,3 +1,4 @@
+import { labelOf } from './registry';
 import { SERVICE_IDS, type ServiceId, type ServiceRecord } from '../../../../protocol/ui-bridge/shell.mts';
 import { getBridge } from '../../bridge';
 import type { ServicesSaveResult } from '../../bridge/services';
@@ -43,15 +44,7 @@ function quoteArg(a: string): string {
     .join('');
 }
 
-export const SERVICE_NAME: Record<ServiceId, string> = {
-  get tts() { return i18next.t('settingsItems:options.voice_provider.gsv_remote'); },
-  get tts_api() { return i18next.t('settingsItems:options.voice_provider.gsv_api'); },
-  get tts_openai() { return i18next.t('settingsItems:options.voice_provider.openai_speech'); },
-  get tts_breeze() { return i18next.t('settingsItems:options.voice_provider.breeze_api'); },
-  get motion() { return i18next.t('settings:rows.svc_motion'); },
-  get mocap() { return i18next.t('settings:rows.svc_mocap'); },
-  get llm() { return i18next.t('settings:rows.svc_llm'); },
-};
+export const serviceName = (id: ServiceId): string => (id === 'tts' ? i18next.t('settingsItems:options.voice_provider.gsv_remote') : labelOf(serviceRow(id)));
 
 /** The card's row id, which is also its draft key. */
 export const serviceRow = (id: ServiceId) => `svc_${id}`;
@@ -115,7 +108,7 @@ export async function applyService(id: ServiceId, draft: ServiceDraft): Promise<
   const record = recordOf(draft);
   // agentd appends /v1/audio/speech to this address, so the /v1 a provider's base URL ends in would come twice.
   if (id === 'tts_openai') record.url = record.url.replace(/\/v1\/?$/, '');
-  const fail = (why: string, rejected?: ServiceRejected): ServiceApplied => ({ ok: false, message: i18next.t('settings:services.notSaved', { name: SERVICE_NAME[id], why }), rejected });
+  const fail = (why: string, rejected?: ServiceRejected): ServiceApplied => ({ ok: false, message: i18next.t('settings:services.notSaved', { name: serviceName(id), why }), rejected });
   const bad = problem(record, id);
   if (bad) return fail(bad[1], { field: bad[0], message: bad[1] });
   let r: ServicesSaveResult;

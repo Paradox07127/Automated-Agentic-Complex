@@ -3,7 +3,7 @@ import { getBridge, type SettingValue } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import { saveRefused } from '../../bridge/settings';
 import type { WireRuntimePublic, WireRuntimeSettings } from '../../domain';
-import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN } from '../../domain/runtimeError';
+import { runtimeErrorOr } from '../../domain/runtimeError';
 import { useDemo } from '../../shell/demo';
 import { pluginKey } from '../../shell/plugins';
 import i18next from '../../i18n';
@@ -17,7 +17,6 @@ import type { Native } from '../settings/native';
 import { usePerms } from '../settings/perms';
 import { labelOf } from '../settings/registry';
 import type { WireCatalog, WireModelSettings } from '../settings/wire';
-import { demoAgentdOff, demoKernels, demoModels, demoPerms, demoRuntime, demoSaved } from './demo';
 import { backendReachable, useGuideBackend } from './useGuideBackend';
 import type { PermissionKind } from '../../../../protocol/ui-bridge/shell.mts';
 
@@ -66,7 +65,6 @@ const AUTO_TEST_MS = 800;
 export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   const bridge = getBridge();
   const { demo } = useDemo();
-  const preview = !window.agenticComplex;
   const [native, setNative] = useState<Native | null>(null);
   const [models, setModels] = useState<WireModelSettings | null>(null);
   const [accountError, setAccountError] = useState(false);
@@ -86,16 +84,14 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   /** Why the service's model list could not be read, the last time 模型 asked. */
   const [modelsFailed, listFailed] = useState<string | null>(null);
 
-  const mockOffline = preview && demoAgentdOff(demo);
   const loadModels = useCallback(() => {
-    if (mockOffline) return;
     const current = ++accountGeneration.current;
     accountMissing.current = false;
     void readModels().then(
       (value) => {
         if (current !== accountGeneration.current) return;
         setAccountError(false);
-        setModels(preview ? demoModels(demo, value) : value);
+        setModels(value);
       },
       () => {
         if (current !== accountGeneration.current) return;
@@ -103,7 +99,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
         setAccountError(true);
       },
     );
-  }, [preview, demo, mockOffline]);
+  }, []);
   const invalidateAccount = useCallback(() => {
     accountGeneration.current += 1;
     accountMissing.current = true;
@@ -112,15 +108,11 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   const reloadAccount = useCallback((force: boolean) => {
     if (force || accountMissing.current) loadModels();
   }, [loadModels]);
-  const { status: backendStatus, diag, refresh, retry: retryAgentd, waitForRestart } = useGuideBackend(mockOffline, reloadAccount);
+  const { status: backendStatus, diag, refresh, retry: retryAgentd, waitForRestart } = useGuideBackend(reloadAccount);
   const reachable = backendReachable(backendStatus);
   const agentdOff = backendStatus === 'offline';
 
-  const permBridge = useMemo(
-    () => (preview ? { ...bridge, permissions: { ...bridge.permissions, status: () => bridge.permissions.status().then((s) => demoPerms(demo, s)) } } : bridge),
-    [bridge, preview, demo],
-  );
-  const { perms, recheckPerms } = usePerms(permBridge);
+  const { perms, recheckPerms } = usePerms(bridge);
 
   const merge = useCallback((target: Target, reply: unknown) => {
     if (target === 'runtime') return setRuntime(reply as WireRuntimePublic);
@@ -141,16 +133,14 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
     let live = true;
     bridge.settings.read().then(
       (snap) => {
-        if (!live) return;
-        const saved = preview ? demoSaved(demo, snap.saved) : snap.saved;
-        setNative({ rows: {}, saved, statuses: snap.statuses });
+        if (live) setNative({ rows: {}, saved: snap.saved, statuses: snap.statuses });
       },
       () => live && notify({ message: i18next.t('settings:page.nativeRo'), severity: 'danger', persistent: true }),
     );
     return () => {
       live = false;
     };
-  }, [bridge, preview, demo, notify]);
+  }, [bridge, notify]);
 
   const startedAt = useRef(view.agentdStartedAt);
   startedAt.current = view.agentdStartedAt;
@@ -204,7 +194,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   const connected = local ? USABLE.has(runtime!.error) && !login?.pending : piConnected;
   /** A sign-in is what the local kernel on screen lacks, or one is running. */
   const signsIn = local && (!!login?.pending || SIGN_IN.has(runtime!.error));
-  const kernelError = local && !connected && !signsIn ? (RUNTIME_ERROR[runtime!.error ?? ''] ?? RUNTIME_ERROR_UNKNOWN).label : null;
+  const kernelError = local && !connected && !signsIn ? runtimeErrorOr(runtime!.error ?? '').label : null;
   // With agentd out of reach or Pi's account unread nothing is known to work, whatever an earlier test said.
   const usable = reachable && !(!local && accountError);
   const test = usable && tested && tested.change === change && tested.kernel === kernel ? tested.test : IDLE;
@@ -214,32 +204,32 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
     [notify],
   );
   const loadRuntime = useCallback(
-    () => get<WireRuntimePublic>('/character/runtime').then((r) => setRuntime(preview ? demoRuntime(demo, r) : r), kernelReadFailed),
-    [preview, demo, kernelReadFailed],
+    () => get<WireRuntimePublic>('/character/runtime').then(setRuntime, kernelReadFailed),
+    [kernelReadFailed],
   );
   useEffect(() => {
     if (talks && reachable) void loadRuntime();
   }, [talks, reachable, loadRuntime]);
   // Discovery and a sign-in settle on their own: read again until they do.
   useEffect(() => {
-    if (!local || !reachable || preview || !(SETTLING.has(runtime!.error) || runtime!.product_login.pending)) return;
+    if (!local || !reachable || !(SETTLING.has(runtime!.error) || runtime!.product_login.pending)) return;
     const t = window.setTimeout(() => void loadRuntime(), PENDING_POLL_MS);
     return () => window.clearTimeout(t);
-  }, [local, reachable, preview, runtime, loadRuntime]);
+  }, [local, reachable, runtime, loadRuntime]);
   // Probing the local kernels runs their CLIs for seconds: once per guide, its answer kept whatever changed meanwhile.
   const probed = useRef(false);
   useEffect(() => {
     if (!talks || !reachable || probed.current) return;
     probed.current = true;
     readLocalKernels().then(
-      (r) => setKernels(preview ? demoKernels(demo, r.kernels) : r.kernels),
+      (r) => setKernels(r.kernels),
       (e: unknown) => {
         probed.current = false;
         setKernels([]);
         kernelReadFailed(e);
       },
     );
-  }, [talks, reachable, preview, demo, kernelReadFailed]);
+  }, [talks, reachable, kernelReadFailed]);
 
   // Pi's other providers do not change while the app runs: read once, again after a failure once agentd is back.
   const listed = useRef(false);
@@ -309,7 +299,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
     };
     on({ state: 'testing', text: '' });
     testModels().then(
-      (r) => on(r.ok ? { state: 'ok', text: i18next.t('onboarding:test.ok', { seconds: (r.elapsed_ms / 1000).toFixed(1) }) } : { state: 'bad', text: i18next.t('onboarding:test.noResponse') }),
+      (r) => on({ state: 'ok', text: i18next.t('onboarding:test.ok', { seconds: (r.elapsed_ms / 1000).toFixed(1) }) }),
       (e: unknown) => on({ state: 'bad', text: i18next.t('onboarding:test.failed', { reason: failure(e).text }) }),
     );
   }, [change, kernel]);
@@ -330,11 +320,11 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']) {
   // after that the window's focus reads them.
   const voiceChecking = view.voice?.state === 'probing' || view.voice?.state === 'unknown';
   useEffect(() => {
-    if (!voiceChecking || !reachable || preview) return;
+    if (!voiceChecking || !reachable) return;
     const ends = Date.now() + VOICE_CHECK_LIMIT_MS;
     const t = window.setInterval(() => (Date.now() < ends ? refresh() : window.clearInterval(t)), PENDING_POLL_MS);
     return () => window.clearInterval(t);
-  }, [voiceChecking, reachable, preview, refresh]);
+  }, [voiceChecking, reachable, refresh]);
   // A sign-in that came through is a change too; a ChatGPT one that ended without an account says why.
   const signingIn = local ? !!login?.pending : !!gpt?.pending;
   const asked = useRef(false);

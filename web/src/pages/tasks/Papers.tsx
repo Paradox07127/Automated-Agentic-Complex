@@ -116,7 +116,7 @@ function stepOptions(e: KeyboardEvent<HTMLDivElement>) {
 /** Her question: QuestionBox on paper; without `onCancel`, no 取消请求. */
 export function QuestionPaper({ question, now, onAnswer, onCancel }: { question: Question; now: number; onAnswer: (a: Record<string, string[]>, unmounted?: boolean) => Promise<unknown>; onCancel?: (() => void) | undefined }) {
   return (
-    <div className={styles.paper} data-theme="light" data-focus-card tabIndex={-1}>
+    <div className={styles.paper} data-theme="light" tabIndex={-1}>
       <QuestionBox question={question} now={now} onAnswer={onAnswer} onCancel={onCancel} />
     </div>
   );
@@ -136,7 +136,7 @@ export function StepQuestion({ question, now, onAnswer }: { question: Question; 
     void onAnswer({ [item.id]: [label] }).finally(() => setPicked(null));
   };
   return (
-    <div className={styles.paper} data-theme="light" data-focus-card data-ask="" tabIndex={-1}>
+    <div className={styles.paper} data-theme="light" data-ask="" tabIndex={-1}>
       <h4 className={styles.ask}>
         {question.title}
         <small>{t('papers.waited', { time: formatDuration(Math.max(0, now - question.since)) })}</small>

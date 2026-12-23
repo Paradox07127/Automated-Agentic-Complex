@@ -20,7 +20,7 @@ import { useDevMode } from '../../shell/devMode';
 import { useSavedSettingsRead } from '../../shell/hotkeys';
 import { look, openQuickInput, stopSpeech, useDesktopOff } from '../../shell/desktopOps';
 import { OPEN_PALETTE } from '../../shell/Layout';
-import { pageTitle, useGo, type PageId } from '../../shell/nav';
+import { pageTitle, navigate as go, type PageId } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { useVisibleRoutes } from '../../shell/registry';
 import { pluginBlock, routeBlock } from '../../shell/switches';
@@ -38,7 +38,7 @@ import { useLook } from '../character/useLook';
 import { readNote } from '../inbox/notes';
 import { dayText } from '../inbox/when';
 import { isCandidate } from '../memory/model';
-import { useToast } from '../../shell/toast';
+import { toast } from '../../shell/toast';
 import { BottomBar, Counters, LiveCharMeta } from './Cards';
 import { Disc } from './Disc';
 import { at, BANNER, CARD, CLOSE, COUNTERS, KEY_SHIFT, LEFT_KEYS, QUIT, STAGE, STATUS, TOP_ICONS, type Box } from './geometry';
@@ -102,7 +102,6 @@ function connOf(connection: AgentdConnection | undefined, isError: boolean): Con
 export function HomePage() {
   const { t } = useTranslation(['home', 'common', 'character']);
   const { state, demo, still } = useDemo();
-  const go = useGo();
   const plugins = usePlugins();
   const routes = useVisibleRoutes();
   const routeOf = (id: string) => routes.find((r) => r.id === id);
@@ -131,8 +130,7 @@ export function HomePage() {
   const { q, data: snap } = useOverview(demo, state, { snapshot: snapshotOn, role: true });
   const health = useQuery({ queryKey: ['home', 'health'], queryFn: readHealth, enabled: !snapshotOn && state !== 'loading', refetchInterval: 60_000 });
   const now = useNow(snap.now, still);
-  const toast = useToast();
-  const act = useOverviewActions(toast, () => void q.refetch());
+  const act = useOverviewActions(() => void q.refetch());
   const [quitting, setQuitting] = useState(false);
   const [quitBusy, setQuitBusy] = useState(false);
   const closeQuit = () => {
@@ -193,7 +191,7 @@ export function HomePage() {
       </div>
     );
     // `listed` reads `routes`.
-  }, [routes, plugins, todayOn, go, t]);
+  }, [routes, plugins, todayOn, t]);
   // A disabled read still returns what it cached while 档案 was on.
   const asks = plugins.light_ai ? (facts.data?.facts.filter(isCandidate).length ?? 0) : 0;
   const right = useMemo(() => {
@@ -209,7 +207,7 @@ export function HomePage() {
     });
     // The keys of switched-off plug-ins go to the list's end, under what can be used now.
     return [...keys.filter((k) => !k.dormant), ...keys.filter((k) => k.dormant)];
-  }, [routes, plugins, dev, off, asks, go, t]);
+  }, [routes, plugins, dev, off, asks, t]);
   const rightKeys = useMemo(() => <RightList keys={right} scale={k} style={z(40)} />, [right, k]);
   const next = remindersOn && q.data ? nextReminder(snap.reminders, now) : null;
   const t0 = localMidnight(now);
@@ -260,7 +258,7 @@ export function HomePage() {
       if (inbox && mail) news.push({ kind: pageTitle(inbox), title: mailTitle, at: dayText(isoToMs(mail.published_at)), go: () => go({ page: 'inbox', sel: mail.tag }) });
     }
     return <NewsBanner box={BANNER} items={news} still={still} />;
-  }, [next, nextAt, delivered, notice, mail, mailTitle, inbox, plugins, go, t, still]);
+  }, [next, nextAt, delivered, notice, mail, mailTitle, inbox, plugins, t, still]);
   // New versions' mails and notices are fetched once a visit, and only while 自动检查更新 is on.
   const saved = useSavedSettingsRead();
   // The cached settings of an earlier visit may predate its being turned off.
@@ -289,7 +287,7 @@ export function HomePage() {
           onClick={() => go({ page: 'character' })}
         />
       ),
-    [character, snap.character.name, snap.character.head, doing, outfit, go],
+    [character, snap.character.name, snap.character.head, doing, outfit],
   );
   const bar = useMemo(() => {
     // As the 对话 key: locked while every chat plug-in is off, and then it opens the first one's switch.
@@ -298,7 +296,7 @@ export function HomePage() {
     const talk = { icon: 'send', title: t('page.openChat'), dormant: chatOff?.reason, onClick: () => go(chatOff ? chatOff.to : { page: 'chat' }) } as const;
     return <BottomBar left={talk} right={today && { icon: 'grid', title: pageTitle(today), dormant: todayOff?.reason, onClick: () => go(todayOff ? todayOff.to : { page: 'overview' }) }} />;
     // `routeOf` reads `routes`; `todayOff` follows `plugins`.
-  }, [routes, plugins, today, go, t]);
+  }, [routes, plugins, today, t]);
 
   return (
     <div ref={fit} className={styles.page} data-page="home" onPointerMove={onMove} onPointerLeave={onLeave} onScroll={keepPut}>

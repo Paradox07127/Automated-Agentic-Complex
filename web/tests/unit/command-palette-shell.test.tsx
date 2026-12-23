@@ -89,6 +89,15 @@ it('开启语音 on a slow machine saves nothing and opens its card, which asks 
   expect(save).not.toHaveBeenCalled();
 });
 
+it('关闭屏幕感知 saves nothing and opens its card, which asks about the records it made', async () => {
+  await getBridge().settings.save({ 'plugins.screen_awareness': true });
+  const save = vi.spyOn(getBridge().settings, 'save');
+  mount('屏幕感知');
+  await choose(/^关闭 屏幕感知/);
+  await waitFor(() => expect(window.location.hash).toMatch(/item=plugins\.screen_awareness/));
+  expect(save).not.toHaveBeenCalled();
+});
+
 it('search reads no tasks, sessions or conversations while their plug-ins are off', async () => {
   const spy = serve();
   setPlugins({ 'plugins.light_ai': false, 'plugins.harness_bridge': false, 'plugins.personal_agent': false, 'plugins.coding_sessions': false });

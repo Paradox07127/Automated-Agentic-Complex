@@ -1,4 +1,6 @@
 // Trace events and run rows only the diag page reads, as agentd sends them; the /diag/state blocks are in domain/wire.
+import type { CapabilitiesResponse } from '../../bridge/agentd-routes.generated';
+
 /** trace_store.py event (`_emit`); `text` only with `?with_text=1`. */
 export interface WireTraceEvent {
   event_id: string;
@@ -37,12 +39,5 @@ export interface WireTurnEvents {
   skew_ms: Record<string, number>;
 }
 
-/** GET /capabilities (capabilities.py `collect`). */
-export interface WireCapabilities {
-  /** The plug-ins agentd started with. */
-  plugins: Record<string, boolean>;
-  items: Record<string, { state: string; reason?: string | null }>;
-  /** Her local voice would be slow on this machine (no NVIDIA or Apple GPU to run on); null while unknown or without it. */
-  voice_slow: boolean | null;
-  at: string;
-}
+/** GET /capabilities (capabilities.py `collect`); `voice_slow` is null while unknown or without a local voice. */
+export type WireCapabilities = Omit<CapabilitiesResponse, 'items'> & { items: Record<string, { state: string; reason?: string | null }> };

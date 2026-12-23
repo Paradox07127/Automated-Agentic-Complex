@@ -4,8 +4,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AgentdCallError, del, get, isConflict, put, seg } from '../../bridge/agentd';
 import type { WireSession } from '../../domain';
 import i18next from '../../i18n';
-import { useToast } from '../../shell/toast';
-import { Btn, Dialog, Field, Menu } from '../../ui';
+import { Confirm } from '../../shell/feedback';
+import { toast } from '../../shell/toast';
+import { Field, Menu } from '../../ui';
 import { failMessage } from './actions';
 import styles from './SessionMenu.module.css';
 
@@ -23,7 +24,6 @@ function whyNot(e: unknown): string | null {
 export function SessionMenu({ sessionId }: { sessionId: string }) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const qc = useQueryClient();
-  const toast = useToast();
   const key = ['tasks-page', 'session', sessionId];
   const row = useQuery({
     queryKey: key,
@@ -74,58 +74,26 @@ export function SessionMenu({ sessionId }: { sessionId: string }) {
         ]}
       />
       {dialog === 'rename' && (
-        <Dialog
-          open
-          title={t('session.renameTitle')}
-          onClose={() => setDialog(null)}
-          footer={
-            <>
-              <Btn variant="secondary" tail="close" onClick={() => setDialog(null)}>
-                {t('common:actions.cancel')}
-              </Btn>
-              <Btn
-                variant="primary"
-                disabled={badTitle}
-                disabledReason={t('session.titleLength', { max: TITLE_MAX })}
-                onClick={rename}
-              >
-                {t('common:actions.save')}
-              </Btn>
-            </>
-          }
-        >
+        <Confirm title={t('session.renameTitle')} confirmLabel={t('common:actions.save')} off={badTitle ? t('session.titleLength', { max: TITLE_MAX }) : null} onCancel={() => setDialog(null)} onConfirm={rename}>
           <label className={styles.field} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && !badTitle && rename()}>
             {t('session.titleLabel')}
             <Field label={t('session.titleLabel')} value={title} maxLength={TITLE_MAX + 20} onChange={setTitle} />
           </label>
-        </Dialog>
+        </Confirm>
       )}
       {dialog === 'delete' && (
-        <Dialog
-          open
+        <Confirm
           danger
+          tail="del"
           title={t('session.deleteTitle', { name })}
-          onClose={() => setDialog(null)}
-          footer={
-            <>
-              <Btn variant="secondary" tail="close" onClick={() => setDialog(null)}>
-                {t('common:actions.cancel')}
-              </Btn>
-              <Btn
-                variant="danger"
-                tail="del"
-                onClick={() => {
-                  setDialog(null);
-                  void write((v) => del(`/sessions/${seg(sessionId)}`, { expected_version: v }), t('session.deleted'));
-                }}
-              >
-                {t('common:actions.delete')}
-              </Btn>
-            </>
-          }
-        >
-          <p>{t('session.deleteBody')}</p>
-        </Dialog>
+          note={t('session.deleteBody')}
+          confirmLabel={t('common:actions.delete')}
+          onCancel={() => setDialog(null)}
+          onConfirm={() => {
+            setDialog(null);
+            void write((v) => del(`/sessions/${seg(sessionId)}`, { expected_version: v }), t('session.deleted'));
+          }}
+        />
       )}
     </>
   );

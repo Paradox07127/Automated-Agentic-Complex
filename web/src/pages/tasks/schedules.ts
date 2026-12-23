@@ -1,4 +1,5 @@
 // 定时 tab data: GET /schedules and its writes, the scopes and conversations a task can use, and the trigger wording.
+import { DAY } from '../../domain/units';
 import { useCallback, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AgentdCallError, del, get, post, put, seg } from '../../bridge/agentd';
@@ -10,7 +11,7 @@ import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { fromSchedule, weekdayLabel, type Schedule, type ScheduleTrigger, type WireSchedule } from '../../domain/schedules';
 import i18next from '../../i18n';
 import type { DemoState } from '../../shell/demo';
-import type { PushToast } from '../../shell/toast';
+import { toast } from '../../shell/toast';
 
 /** Her proposal, still waiting for the user. */
 export const isProposal = (s: Schedule) => s.created_from === 'agent_proposal' && s.accepted_at == null;
@@ -94,7 +95,7 @@ export interface SchedulePayload {
 }
 
 /** PUT enabled, POST run, DELETE, POST / PUT a schedule; each toasts its outcome and reads the list again, failed or not. */
-export function useScheduleWrites(push: PushToast) {
+export function useScheduleWrites() {
   const client = useQueryClient();
   const refresh = () => void client.invalidateQueries({ queryKey: ['schedules'] });
   // The create agentd may have taken without the page hearing back: its sent body and key, until a save succeeds.
@@ -103,10 +104,10 @@ export function useScheduleWrites(push: PushToast) {
   const run = async <T,>(op: () => Promise<T>, done: string): Promise<T | null> => {
     try {
       const r = await op();
-      push(done);
+      toast(done);
       return r;
     } catch (e) {
-      push(scheduleErrMsg(e), { severity: 'danger' });
+      toast(scheduleErrMsg(e), { severity: 'danger' });
       return null;
     } finally {
       refresh();
@@ -169,8 +170,6 @@ export function triggerText(t: ScheduleTrigger): string {
   const tool = toolLabel(t.target);
   return t.project ? i18next.t('tasks:schedules.trigger.sessionDoneIn', { tool, project: t.project }) : i18next.t('tasks:schedules.trigger.sessionDone', { tool });
 }
-
-const DAY = 86_400_000;
 
 /** 「今天」「明天」「昨天」「11.18 周三」. */
 export function dayName(ms: number, now: number): string {

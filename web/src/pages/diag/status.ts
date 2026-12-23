@@ -1,13 +1,11 @@
 import type { FailureComponent } from '../../../../protocol/errors/errors.generated.ts';
 import type { AgentdConnection, ProcessState, SupervisorTarget } from '../../bridge/protocol';
-import type { Health, VisualStateKey, WireRuntimePublic } from '../../domain';
-import { composeHealth } from '../../domain/adapt';
+import type { VisualStateKey } from '../../domain';
 import { failureEntry, failureWords, type Failure } from '../../domain/errorText';
 import { VOICE_REASON_PREFIX } from '../../domain/voiceState';
 import { labelTable } from '../../features/labelTable';
 import i18next from '../../i18n';
-import type { NavTarget } from '../overview/nav';
-import type { WireDiagState } from '../../domain/wire';
+import type { NavTarget } from '../../shell/nav';
 import type { WireCapabilities } from './wire';
 import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
 
@@ -141,18 +139,6 @@ export const LIMITS: Readonly<Record<ProcKey, typeof SERVICE_LIMIT>> = {
 export const levelOf = (v: number | null, [warn, bad]: [number, number]): 'warn' | 'bad' | null => (v == null ? null : v >= bad ? 'bad' : v >= warn ? 'warn' : null);
 
 export const lampOf = (p: DiagProcess): VisualStateKey => (p.tone === 'running' ? 'ok' : p.tone);
-
-export function healthOf(
-  connection: AgentdConnection,
-  runtime: WireRuntimePublic | null,
-  sup: Partial<Record<SupervisorTarget, ProcessState>> | null,
-  d: WireDiagState | null,
-  fps: number | null,
-): Health {
-  const h = composeHealth(connection, runtime, sup, d, fps);
-  const c = parseChild(sup?.avatar?.state);
-  return c.kind === 'backoff' ? { ...h, avatar: { child: { backoff: sup?.avatar?.backoff ?? 0 }, fps: null } } : h;
-}
 
 export interface DiagIssue {
   id: string;

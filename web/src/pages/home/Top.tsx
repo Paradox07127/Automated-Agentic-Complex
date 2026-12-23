@@ -7,7 +7,7 @@ import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { voiceShort } from '../../domain/voiceState';
 import i18next from '../../i18n';
 import { useDevMode } from '../../shell/devMode';
-import { useGo, type NavTarget } from '../../shell/nav';
+import { navigate as go, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { chatRuns, switchRoute } from '../../shell/switches';
 import { StatusLamp, StatusRow } from '../../ui/game';
@@ -94,7 +94,6 @@ export function Status({ box, conn }: { box: Box; conn: Conn }) {
   const [rt] = useRuntimeSnapshot();
   const plugins = usePlugins();
   const dev = useDevMode();
-  const go = useGo();
   const [desk, setDesk] = useState<DesktopState | null>(null);
   useEffect(() => getBridge().desktop.onState(setDesk), []);
   // The read is off with chat, but the shared entry another page read stays: plugin_off there is no fault.

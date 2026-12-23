@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { AgentdCallError, post, testVoice } from '../../../bridge/agentd';
@@ -6,9 +6,10 @@ import type { OkResponse } from '../../../bridge/agentd-routes.generated';
 import { Btn, Field, StatusTag } from '../../../ui';
 import { failure } from '../api';
 import { useSettings } from '../ctx';
-import { SERVICE_NAME } from '../servicesDraft';
+import { serviceName } from '../servicesDraft';
 import { SetRow } from '../SetRow';
 import styles from './Services.module.css';
+import { useConnectionTest, type TestResult } from './useModelTest';
 
 type OwnFailure = (reason: string) => string | null;
 
@@ -56,56 +57,52 @@ function openaiTestFailure(reason: string | null, keyGiven: boolean, unvoiced: b
   return null;
 }
 
+/** 测试连接 of a service: how its last test went beside `children`, its key. */
+export function TestRow({ id, desc, test, children }: { id: string; desc?: string | undefined; test: TestResult | null; children: ReactNode }) {
+  const { t } = useTranslation('settingsGroups');
+  return (
+    <SetRow
+      id={id}
+      title={t('shared.testConnection')}
+      desc={desc}
+      control={
+        <>
+          {test && <StatusTag state={test.ok ? 'ok' : 'broken'} label={test.text} />}
+          {children}
+        </>
+      }
+    >
+      {test?.note && <p className={styles.stateNote}>{test.note}</p>}
+    </SetRow>
+  );
+}
+
 /** 测试连接 of the voice provider, with `token` when one is on screen. `pending`: a draft hides the running address; `waiting`: runs only after a restart; `saves`: tokens saved here. */
 function VoiceTestRow({ token, pending, waiting, apiKey, saves }: { token: string; pending: boolean; waiting: boolean; apiKey: boolean; saves: number }) {
   const { t } = useTranslation('settingsGroups');
   const { agentdOff, diag } = useSettings();
-  const [test, setTest] = useState<{ ok: boolean; text: string; note?: string | undefined } | null>(null);
-  const [testing, setTesting] = useState(false);
   // A test reply for the provider or token in use before is dropped.
-  const inUse = `${diag.voiceSource?.provider}\n${diag.voiceTokenSet}\n${saves}`;
-  const testedFor = useRef(inUse);
-  useEffect(() => {
-    testedFor.current = inUse;
-    setTest(null);
-  }, [inUse]);
-  const runTest = async () => {
-    const asked = inUse;
-    setTesting(true);
-    setTest(null);
+  const { test, testing, runTest } = useConnectionTest(`${diag.voiceSource?.provider}\n${diag.voiceTokenSet}\n${saves}`, async () => {
     const typed = token.trim();
-    let result: NonNullable<typeof test>;
     try {
       const r = await testVoice(typed ? { token: typed } : {});
-      const openai = apiKey && !r.ok ? openaiTestFailure(r.reason, typed !== '' || diag.voiceTokenSet, diag.voice?.reason === 'unsupported:no_openai_voice') : null;
-      result = r.ok ? { ok: true, text: t('voiceTest.passed', { ms: String(r.first_audio_ms) }) }
-        : openai ? { ok: false, text: t(`voiceTest.${openai}`), note: t(`voiceTest.${openai}Note`) }
-        : { ok: false, text: voiceTestFailure(r.reason), note: testFailureNote(r.reason, voiceOwn) };
+      if (r.ok) return { ok: true, text: t('voiceTest.passed', { ms: String(r.first_audio_ms) }) };
+      const openai = apiKey ? openaiTestFailure(r.reason, typed !== '' || diag.voiceTokenSet, diag.voice?.reason === 'unsupported:no_openai_voice') : null;
+      return openai ? { ok: false, text: t(`voiceTest.${openai}`), note: t(`voiceTest.${openai}Note`) } : { ok: false, text: voiceTestFailure(r.reason), note: testFailureNote(r.reason, voiceOwn) };
     } catch (e) {
-      result = { ok: false, text: e instanceof AgentdCallError && e.code === 'no_tts' ? t('voiceTest.ttsOff') : failure(e).text };
+      return { ok: false, text: e instanceof AgentdCallError && e.code === 'no_tts' ? t('voiceTest.ttsOff') : failure(e).text };
     }
-    if (testedFor.current === asked) setTest(result);
-    setTesting(false);
-  };
+  }, (reason) => reason);
   return (
-    <SetRow
-      id="ttsTest"
-      title={t('shared.testConnection')}
-      control={
-        waiting ? (
-          <StatusTag state="waiting" label={t('shared.restartToApply')} />
-        ) : (
-          <>
-            {test && <StatusTag state={test.ok ? 'ok' : 'broken'} label={test.text} />}
-            <Btn loading={testing} disabled={agentdOff || pending} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.pendingApply')} onClick={() => void runTest()}>
-              {t('shared.test')}
-            </Btn>
-          </>
-        )
-      }
-    >
-      {!waiting && test?.note ? <p className={styles.stateNote}>{test.note}</p> : null}
-    </SetRow>
+    <TestRow id="ttsTest" test={waiting ? null : test}>
+      {waiting ? (
+        <StatusTag state="waiting" label={t('shared.restartToApply')} />
+      ) : (
+        <Btn loading={testing} disabled={agentdOff || pending} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.pendingApply')} onClick={() => void runTest()}>
+          {t('shared.test')}
+        </Btn>
+      )}
+    </TestRow>
   );
 }
 
@@ -142,7 +139,7 @@ export function TtsSecretRows({ pending, waiting, service }: { pending: boolean;
         title={what}
         // diag reads the running interface's token, which is not this one's while it waits for 应用 or the restart.
         desc={t(`ttsSecret.${kind}.${diag.voiceTokenSet && !waiting && !pending ? 'saved' : 'stored'}`)}
-        info={t(`ttsSecret.${kind}.info`, { service: SERVICE_NAME[service] })}
+        info={t(`ttsSecret.${kind}.info`, { service: serviceName(service) })}
         control={
           <>
             <Field type="password" label={what} placeholder={apiKey ? t('ttsSecret.apiKey.paste') : t('shared.pasteToken')} value={token} disabled={agentdOff || saving} onChange={setToken} />

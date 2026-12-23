@@ -156,7 +156,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
           </span>
         </div>
       </div>
-      <div className={styles.scroll} data-detail-scroll="">
+      <div className={styles.scroll}>
         {failure && (
           <div className={page.tipsR} role="status">
             <Warn />
@@ -237,7 +237,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
           )
         )}
         {note && (
-          <div className={paper.paper} data-theme="light" data-task-note="">
+          <div className={paper.paper} data-theme="light">
             <h4>{ended ? t('detail.note.endedTitle') : t('detail.note.title')}</h4>
             <p>{ended ? t('detail.note.endedBody') : t('detail.note.body')}</p>
             <RejectBox

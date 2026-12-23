@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { Conversation } from '../../domain';
-import { Btn, Dialog, Icon } from '../../ui';
+import { Confirm } from '../../shell/feedback';
+import { Btn, Icon } from '../../ui';
 import { Face } from './CharTabs';
 import type { ChatCharacter } from './useChatData';
 import styles from './ConvDialogs.module.css';
@@ -13,29 +14,22 @@ export function DeleteCard({ conv, onClose, onArchive, onDelete }: { conv: Conve
     f(conv);
   };
   return (
-    <Dialog
-      open
+    <Confirm
       danger
+      tail="del"
       title={t('dialogs.deleteTitle', { title: conv.title })}
-      onClose={onClose}
-      footer={
-        <>
-          <Btn variant="secondary" tail="close" onClick={onClose}>
-            {t('common:actions.cancel')}
+      note={`${t('dialogs.deleteBody', { count: conv.turn_count })}${conv.archived ? '' : t('dialogs.deleteHint')}`}
+      confirmLabel={t('common:actions.delete')}
+      extra={
+        !conv.archived && (
+          <Btn variant="ghost" onClick={pick(onArchive)}>
+            {t('dialogs.archiveInstead')}
           </Btn>
-          {!conv.archived && (
-            <Btn variant="ghost" onClick={pick(onArchive)}>
-              {t('dialogs.archiveInstead')}
-            </Btn>
-          )}
-          <Btn variant="danger" tail="del" onClick={pick(onDelete)}>
-            {t('common:actions.delete')}
-          </Btn>
-        </>
+        )
       }
-    >
-      <p>{`${t('dialogs.deleteBody', { count: conv.turn_count })}${conv.archived ? '' : t('dialogs.deleteHint')}`}</p>
-    </Dialog>
+      onCancel={onClose}
+      onConfirm={pick(onDelete)}
+    />
   );
 }
 
@@ -53,21 +47,7 @@ export function SwapCard({ ask, onPick }: { ask: SwapAsk | null; onPick: (yes: b
   if (!ask) return null;
   const { who, from, text } = ask;
   return (
-    <Dialog
-      open
-      title={t('dialogs.swapTitle', { name: who.name })}
-      onClose={() => onPick(false)}
-      footer={
-        <>
-          <Btn variant="secondary" tail="close" onClick={() => onPick(false)}>
-            {t('common:actions.cancel')}
-          </Btn>
-          <Btn variant="primary" onClick={() => onPick(true)}>
-            {text ? t('dialogs.switchAndSend') : t('dialogs.switch')}
-          </Btn>
-        </>
-      }
-    >
+    <Confirm title={t('dialogs.swapTitle', { name: who.name })} confirmLabel={text ? t('dialogs.switchAndSend') : t('dialogs.switch')} onCancel={() => onPick(false)} onConfirm={() => onPick(true)}>
       <div className={styles.body}>
         <div className={styles.who2} aria-hidden="true">
           {from && (
@@ -81,6 +61,6 @@ export function SwapCard({ ask, onPick }: { ask: SwapAsk | null; onPick: (yes: b
         {text && <q className={styles.q}>{text}</q>}
         <p>{`${t('dialogs.swapAway', { name: who.name })}${from ? t('dialogs.swapFrom', { name: from.name }) : ''}${text ? t('dialogs.swapSend', { name: who.name }) : ''}`}</p>
       </div>
-    </Dialog>
+    </Confirm>
   );
 }

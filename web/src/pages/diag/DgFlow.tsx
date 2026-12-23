@@ -2,7 +2,7 @@ import { useWidth } from '../../charts/useWidth';
 import { formatMs } from '../../domain';
 import { CountBadge } from '../../ui';
 import i18next from '../../i18n';
-import { COLS, hookTip, LANES, laneName, STATE_TEXT, type FlowEdge, type FlowNode, type NodeId, type NodeStat } from './flow';
+import { COLS, LANES, laneName, STATE_TEXT, type FlowEdge, type FlowNode, type NodeId, type NodeStat } from './flow';
 import styles from './DgFlow.module.css';
 
 const LH = 88;
@@ -40,7 +40,7 @@ function nodeTip(n: FlowNode): string {
     : n.sub
       ? n.sub
       : t('diag:flow.tip.none');
-  return [head, body, n.id === 'hook' ? hookTip() : null].filter(Boolean).join('\n');
+  return [head, body, n.id === 'hook' ? i18next.t('diag:flow.hookTip') : null].filter(Boolean).join('\n');
 }
 
 export function DgFlow({ nodes, edges, sel, onPick, onStation, live, dead, calm }: DgFlowProps) {

@@ -13,7 +13,7 @@ import { voiceInterface, voiceLamp, VOICE_INTERFACES, type VoiceInterface } from
 import { Btn, Field, IconBtn, InfoTip, RadioDot, Select, StatusTag, Table, TableCell, TableHead, TableRow, useCompact } from '../../../ui';
 import { GameSeg } from '../../../ui/game';
 import { useSettings } from '../ctx';
-import { draftOf, problem, recordOf, SERVICE_NAME, serviceRow, type ServiceDraft } from '../servicesDraft';
+import { draftOf, problem, recordOf, serviceName, serviceRow, type ServiceDraft } from '../servicesDraft';
 import { FirstUseLine, firstUse, saveChoice } from '../firstUse';
 import { groupLabel, groupOf, labelOf, usePluginsOn } from '../registry';
 import { SetRow } from '../SetRow';
@@ -95,9 +95,9 @@ export function ServicesGroup({ ids, records, runtimes, disabled, components, ..
     const owner = OWNER.get(id);
     if (owner && !plugins[owner]) {
       const sw = pluginKey(owner);
-      return i18next.t('settings:fold.service', { name: SERVICE_NAME[id], plugin: labelOf(sw), group: groupLabel(groupOf(sw)!) });
+      return i18next.t('settings:fold.service', { name: serviceName(id), plugin: labelOf(sw), group: groupLabel(groupOf(sw)!) });
     }
-    return id === 'llm' && !llmUsed ? i18next.t('settings:fold.llm', { name: SERVICE_NAME[id] }) : null;
+    return id === 'llm' && !llmUsed ? i18next.t('settings:fold.llm', { name: serviceName(id) }) : null;
   };
   return (
     <>
@@ -126,7 +126,7 @@ function useServiceDraft(id: ServiceId, record: ServiceRecord, disabled: boolean
   const { t } = useTranslation('settingsGroups');
   const { model } = useSettings();
   const row = serviceRow(id);
-  const name = SERVICE_NAME[id];
+  const name = serviceName(id);
   const held = model.draft[row];
   const dirty = typeof held === 'string';
   const draft: ServiceDraft = dirty ? (JSON.parse(held) as ServiceDraft) : draftOf(record);
@@ -210,7 +210,7 @@ function useServiceDraft(id: ServiceId, record: ServiceRecord, disabled: boolean
 
 function useRun(id: ServiceId, record: ServiceRecord, runtime: RuntimeService | null, { disabled, onRun, onLogs }: RunProps, pluginOff = false) {
   const { t } = useTranslation('settingsGroups');
-  const name = SERVICE_NAME[id];
+  const name = serviceName(id);
   const offReason = t('shared.cantOperate');
   // The lamp and the run controls describe the saved record, which is what runs.
   const runs = record.mode === 'ssh' || record.mode === 'local';

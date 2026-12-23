@@ -46,16 +46,15 @@ export function isGroup(v: string | null | undefined): v is GroupId {
   return SETTING_GROUPS.some((g) => g.id === v);
 }
 
-/** Rows edited as a draft and applied per section. */
-export const DRAFT_SECTION: Record<string, string> = {
-  kernel: 'kernel', runsrc: 'kernel', exe: 'kernel', workspace: 'kernel', acpAgent: 'kernel', acpLauncher: 'kernel', acct: 'kernel', provider: 'kernel', mainModel: 'kernel', mainEffort: 'kernel',
-  ...Object.fromEntries(ROUTES.flatMap((p) => Object.values(routeIds(p)).map((id) => [id, 'kernel']))),
-  maxCost: 'kernel', piApproval: 'kernel',
-  svc: 'm_acct', piProvider: 'm_acct', apiBase: 'm_acct', chatModel: 'm_chat', ctxWindow: 'm_chat', maxOut: 'm_chat', images: 'm_chat', reasoning: 'm_chat', think: 'm_chat',
-  ...Object.fromEntries(SERVICE_IDS.map((id) => [`svc_${id}`, id === 'llm' ? 'llm' : 'services'])),
+/** Rows edited as a draft and applied together, by the group they stand in. */
+export const DRAFT_GROUP: Partial<Record<string, GroupId>> = {
+  ...Object.fromEntries([
+    'kernel', 'runsrc', 'exe', 'workspace', 'acpAgent', 'acpLauncher', 'acct', 'provider', 'mainModel', 'mainEffort', 'maxCost', 'piApproval',
+    'svc', 'piProvider', 'apiBase', 'chatModel', 'ctxWindow', 'maxOut', 'images', 'reasoning', 'think',
+    ...ROUTES.flatMap((p) => Object.values(routeIds(p))),
+  ].map((id) => [id, 'kernel'])),
+  ...Object.fromEntries(SERVICE_IDS.map((id) => [`svc_${id}`, id === 'llm' ? 'kernel' : 'perm'])),
 };
-
-export const SECTION_GROUP: Record<string, GroupId> = { kernel: 'kernel', m_acct: 'kernel', m_chat: 'kernel', llm: 'kernel', services: 'perm' };
 
 export const DELETE_WHAT: Record<string, string> = {
   get wintext() { return i18next.t('settings:deleteWhat.wintext'); },
@@ -280,7 +279,7 @@ const DRAFT_LABEL: Readonly<Record<string, string>> = {
   get agent_sessions() {
     return i18next.t('plugins:coding_sessions');
   },
-  // The voice card's services other than svc_tts, as servicesDraft's SERVICE_NAME names them.
+  // The voice card's services other than svc_tts, as servicesDraft's serviceName names them.
   get svc_tts_api() {
     return i18next.t('settingsItems:options.voice_provider.gsv_api');
   },

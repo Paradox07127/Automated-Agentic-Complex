@@ -10,7 +10,7 @@ import type { ErrorRecordRow } from '../../bridge/logs';
 import { useRuntimePublic } from '../../data/runtime';
 import type { WireRuntimePublic } from '../../domain';
 import { failureEntry, failureWords } from '../../domain/errorText';
-import { RUNTIME_ERROR } from '../../domain/runtimeError';
+import { runtimeError } from '../../domain/runtimeError';
 import { unmasked } from '../../i18n/unmask';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
@@ -226,7 +226,7 @@ export function LookPanel({ code, detail, actions, onNav }: LookPanelProps) {
 
 /** Why the model cannot answer: the error table's words and fixes, else the kernel's runtime words with 打开 AI 引擎设置. */
 function Why({ code, onNav }: { code: string; onNav: (() => void) | undefined }) {
-  const runtime = failureEntry(code) ? undefined : RUNTIME_ERROR[code];
+  const runtime = failureEntry(code) ? undefined : runtimeError(code);
   return (
     <span className={styles.why} data-look="off">
       <span>{runtime ? runtime.label : failureWords({ code }).reason}</span>

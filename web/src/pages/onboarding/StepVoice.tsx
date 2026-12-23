@@ -1,3 +1,4 @@
+import { PERM_TONE } from '../settings/groups/See';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type CharacterEntry } from '../../bridge';
@@ -152,8 +153,6 @@ function HerVoice({ v, her }: { v: GuideVoice; her: CharacterEntry | null }) {
     </>
   );
 }
-
-const PERM_TONE: Record<PermRow['state'], VisualStateKey> = { granted: 'ok', denied: 'broken', notDetermined: 'waiting', unsupported: 'stopped', loading: 'idle', unread: 'idle' };
 
 /** 你的声音: 按住说话's key and the permissions it needs, asked here only. */
 function YourVoice() {

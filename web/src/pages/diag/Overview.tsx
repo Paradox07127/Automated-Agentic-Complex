@@ -7,7 +7,7 @@ import { ttsText, voiceShort, voiceSource, voiceText } from '../../domain/voiceS
 import i18next from '../../i18n';
 import { Btn, ErrBar, SecHead, Skel } from '../../ui';
 import { Barcode, DeviceRow, ReadTick, type DeviceRowProps } from '../../ui/game';
-import type { NavTarget } from '../overview/nav';
+import type { NavTarget } from '../../shell/nav';
 import { ErrorPanel } from './ErrorPanel';
 import { STATE_TEXT } from './flow';
 import { gateHolds, SPEAK_WHEN } from './GatePanel';

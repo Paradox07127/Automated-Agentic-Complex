@@ -1,4 +1,5 @@
 // `full` demo: the hourly stage aggregate and the process history show only with the mock data.
+import { composeHealth } from '../../domain/adapt';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
@@ -14,13 +15,15 @@ import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { ttsText, voiceLamp, voiceState } from '../../domain/voiceState';
 import { HOUR, isoToMsOrNull } from '../../domain/units';
 import i18next from '../../i18n';
-import { Btn, Dialog, Empty, ErrBar, Kbd, Menu, pageKeysOff, Skel, type IconName } from '../../ui';
+import { Btn, Empty, ErrBar, Kbd, Menu, pageKeysOff, Skel, type IconName } from '../../ui';
 import { StatusLamp } from '../../ui/game';
 import { fxCalm } from '../../ui/fx/motion';
 import { useDemo } from '../../shell/demo';
+import { Confirm } from '../../shell/feedback';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
-import { useToast } from '../../shell/toast';
-import { useGo, useNow } from '../overview/nav';
+import { toast } from '../../shell/toast';
+import { navigate as go } from '../../shell/nav';
+import { useNow } from '../overview/nav';
 import { demo as slot } from './demoSlot';
 import { flowOf, liveEdgeOf, nodeOfKind, waitingApprovals, type NodeId } from './flow';
 import { FlowSection, type FailRow } from './FlowSection';
@@ -30,7 +33,7 @@ import { Overview, RestartAgentd, rowsOf, type DiagTab, type OverviewProps } fro
 import { Processes } from './Processes';
 import { renderWhy } from './renderWhy';
 import { overBudget, Resources } from './Resources';
-import { healthOf, issuesOf, processesOf } from './status';
+import { issuesOf, processesOf } from './status';
 import { UsageCard } from './UsageCard';
 import { useAgentdRuntime, useDecisions, useDiagSnap, useDiagStream, useFailEvents, useRenderStats, useSideReads, useTurns } from './useDiag';
 import { confirmOf, serviceSettings, useDiagActions, viewLogs, type RestartTarget } from './useDiagActions';
@@ -81,8 +84,6 @@ export interface NowViewProps {
 export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   const { t } = useTranslation(['diag', 'common']);
   const { state, demo, still } = useDemo();
-  const go = useGo();
-  const toast = useToast();
   const qc = useQueryClient();
   const full = demo === 'full';
   const [paused, setPaused] = useState(demo === 'paused');
@@ -103,7 +104,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   const decisions = useDecisions(enabled);
   const renderAvailable = getBridge().capabilities.avatar;
   const samples = useRenderStats(renderAvailable && !paused, tab === 'overview' || tab === 'render', tab === 'overview' ? overviewReads : undefined);
-  const act = useDiagActions(now, toast, side.supervisor.data ?? null);
+  const act = useDiagActions(now, side.supervisor.data ?? null);
   const seed = useMemo(() => seedOf(full), [full]);
   const load = useLoad(live && procsShown);
   const sup = useMemo(() => {
@@ -177,7 +178,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
         toast(t('now.voiceReconnectFailed', { why: reasonOf(e) }), { severity: 'danger', persistent: true });
       },
     );
-  }, [qc, toast, t, go]);
+  }, [qc, t]);
 
   useEffect(() => {
     if (item && ROW_ITEMS.has(item)) setHighlight(item);
@@ -203,7 +204,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   const unanswered = ds.isError && !(ds.error instanceof AgentdCallError && ds.error.status !== 0 && ds.error.status !== 503);
   const connection = unanswered ? 'offline' : (side.connection.data ?? 'connected');
   const last = samples.at(-1) ?? null;
-  const health = d || ds.isError ? healthOf(connection, side.runtime.data ?? null, sup, d, last?.fps ?? null) : null;
+  const health = d || ds.isError ? composeHealth(connection, side.runtime.data ?? null, sup, d) : null;
   const offline = connection === 'offline';
   const staleAt = offline ? (ds.data ? ds.at : 0) : null;
   const unreadAt = ds.isError && !offline && d ? ds.at : null;
@@ -323,8 +324,6 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   const gone = staleAt != null && tab !== 'overview' && (
     <ErrBar message={t('shared.agentdNotResponding')} staleAt={staleAt || undefined} extra={<RestartAgentd onClick={() => setConfirm('agentd')} />} />
   );
-  const c = confirm ? confirmOf(confirm) : null;
-  const close = () => setConfirm(null);
   const marks: Partial<Record<Tab, string>> = {
     ...(health?.avatar && procs?.find((p) => p.key === 'avatar')?.tone === 'failed' ? { proc: t('now.avatarDown') } : {}),
     ...(staleAt != null ? { proc: t('shared.agentdNotResponding') } : {}),
@@ -466,32 +465,15 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
           )}
         </div>
       )}
-      {c && confirm && (
-        <Dialog
-          open
-          danger={c.danger}
-          title={c.title}
-          onClose={close}
-          footer={
-            <>
-              <Btn variant="secondary" tail="close" onClick={close}>
-                {t('common:actions.cancel')}
-              </Btn>
-              <Btn
-                variant={c.danger ? 'danger' : 'primary'}
-                tail={c.danger ? 'warn' : undefined}
-                onClick={() => {
-                  close();
-                  act.restart(confirm);
-                }}
-              >
-                {c.label}
-              </Btn>
-            </>
-          }
-        >
-          <p className={styles.dialogText}>{c.note}</p>
-        </Dialog>
+      {confirm && (
+        <Confirm
+          {...confirmOf(confirm)}
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => {
+            setConfirm(null);
+            act.restart(confirm);
+          }}
+        />
       )}
     </div>
   );

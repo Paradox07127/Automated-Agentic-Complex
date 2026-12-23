@@ -5,7 +5,7 @@ import { FixActions } from '../../../features/fix';
 import { KernelChain, kernelBreak } from '../../../features/kernel';
 import { Btn, Fold, Pill, StatusTag } from '../../../ui';
 import { useSettings } from '../ctx';
-import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN, type RuntimeError } from '../../../domain/runtimeError';
+import { runtimeError, runtimeErrorOr, type RuntimeError } from '../../../domain/runtimeError';
 import { labelOf } from '../registry';
 import { Slab } from '../Slab';
 import i18next from '../../../i18n';
@@ -50,8 +50,8 @@ export function KernelCard({ cur, altOf, onSwitch }: { cur: RuntimeInfo; altOf: 
   // agentd's own code wins over the discovery row, which knows nothing of keys, Pi or the runtime settings file.
   const code = !ready && saved ? runtime!.error : null;
   const reason: RuntimeError | null = ready ? null
-    : code ? runtimeProblem(code, cur.id, model.vals) : cur.pending ? RUNTIME_ERROR.runtime_discovery_pending! : { label: breakLabel(kernelBreak(cur)) || t('shared.unknownReason') };
-  const unknown = reason === RUNTIME_ERROR_UNKNOWN || reason?.label === t('shared.unknownReason');
+    : code ? runtimeProblem(code, cur.id, model.vals) : cur.pending ? runtimeErrorOr('runtime_discovery_pending') : { label: breakLabel(kernelBreak(cur)) || t('shared.unknownReason') };
+  const unknown = (code !== null && !runtimeError(code)) || reason?.label === t('shared.unknownReason');
   const chain = !readyOf(cur) && (!code || DISCOVERY_CODES.has(code));
   const computerUse = model.value('plugins.computer_use') === true;
   const shown = FEATURE.filter((key) => features[key]?.implemented);
@@ -65,7 +65,7 @@ export function KernelCard({ cur, altOf, onSwitch }: { cur: RuntimeInfo; altOf: 
           ) : reason == null ? (
             <StatusTag state="ok" label={[t('kernel.status.ready'), runtime!.wire.auto_selected && t('kernelCard.autoSelected')].filter(Boolean).join(' │ ')} />
           ) : (
-            <span className={styles.wrapTag} title={(code && !RUNTIME_ERROR[code] && codeText(code)) || undefined}>
+            <span className={styles.wrapTag} title={(code && !runtimeError(code) && codeText(code)) || undefined}>
               <StatusTag state="broken" label={t('kernelCard.notReady', { reason: reason.label })} />
             </span>
           )}

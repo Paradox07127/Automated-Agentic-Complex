@@ -11,7 +11,7 @@ import {
 import { get } from '../../bridge/agentd';
 import { bridgeFailure } from '../../domain/errorText';
 import { MOCAP_SERVICE, type WireComponents } from '../../bridge/components';
-import type { Toast } from '../../shell/feedback';
+import { toast } from '../../shell/toast';
 import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
@@ -28,7 +28,6 @@ import styles from './MocapTry.module.css';
 interface MocapTryProps {
   /** The character the page shows; a clip made for another one is dropped. */
   character: string;
-  toast: Toast;
   /** Its tab is not shown: the pane keeps its result, reads nothing and ends a live follow. */
   hidden: boolean;
 }
@@ -83,7 +82,7 @@ const MAX_VIDEO_MB = 256;
 
 const errorReason = (e: unknown, other?: 'unreachable') => mocapReason(bridgeFailure(e).code ?? '', other);
 
-const failed = (key: 'pickFailed' | 'playFailed', toast: Toast) => (e: unknown) => {
+const failed = (key: 'pickFailed' | 'playFailed') => (e: unknown) => {
   toast(i18next.t(`mmd:mocap.${key}`, { reason: refusal(e) }), { severity: 'danger' });
 };
 
@@ -132,7 +131,7 @@ export function MocapTry(p: MocapTryProps) {
       void getBridge()
         .mocap.stopLive({ streamId })
         .catch((e: unknown) => {
-          if (reportError) p.toast(t('mocap.stopFailed', { reason: errorReason(e) }), { severity: 'danger' });
+          if (reportError) toast(t('mocap.stopFailed', { reason: errorReason(e) }), { severity: 'danger' });
         });
   };
 
@@ -279,10 +278,10 @@ export function MocapTry(p: MocapTryProps) {
             : picked.size === 0
               ? t('mocap.videoEmpty')
               : (picked.size ?? 0) > MAX_VIDEO_MB * 1024 * 1024 && t('mocap.videoTooLarge', { limit: MAX_VIDEO_MB });
-          if (bad) p.toast(t('mocap.pickFailed', { reason: bad }), { severity: 'danger' });
+          if (bad) toast(t('mocap.pickFailed', { reason: bad }), { severity: 'danger' });
           else setVideo(picked);
         },
-        failed('pickFailed', p.toast),
+        failed('pickFailed'),
       );
   };
 
@@ -308,7 +307,7 @@ export function MocapTry(p: MocapTryProps) {
   const play = (id: string) =>
     void getBridge()
       .avatar.preview.playGenerated(id)
-      .then((ok) => ok || p.toast(t('mocap.noStage'), { severity: 'warning' }), failed('playFailed', p.toast));
+      .then((ok) => ok || toast(t('mocap.noStage'), { severity: 'warning' }), failed('playFailed'));
 
   const pluginOff = enabled ? null : offReason('motion_capture');
   if (!pluginOff) {

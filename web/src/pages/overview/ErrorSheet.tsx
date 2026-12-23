@@ -5,7 +5,7 @@ import type { WireBriefError } from '../../domain/wire';
 import { useDevMode } from '../../shell/devMode';
 import { Btn, Region, Row, Sheet } from '../../ui';
 import { errorOpen, reasonText } from './events';
-import type { Go } from './nav';
+import type { Go } from '../../shell/nav';
 import s from './ErrorSheet.module.css';
 
 export function ErrorSheet({ errors, isToday, go, onClose }: { errors: WireBriefError[] | undefined; isToday: boolean; go: Go; onClose: () => void }) {

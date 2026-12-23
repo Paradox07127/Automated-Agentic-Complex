@@ -1,8 +1,8 @@
-import { BRIDGE_REFUSED, get, isConflict } from '../../bridge/agentd';
+import { get } from '../../bridge/agentd';
 import type { TaskUnderstandingResponse } from '../../bridge/agentd-routes.generated';
-import { callErrorText } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { activityLabel, secToMs, type WireDiagState } from '../../domain';
+import { errorText as recordErrorText } from '../memory/errors';
 
 export const TASK_KEY = ['observe', 'task'] as const;
 
@@ -45,20 +45,4 @@ export async function readTask(): Promise<TaskGuess | null> {
   return h ? { id: h.id, revision: h.revision, task: h.task, expiresAt: secToMs(h.expires_at) } : null;
 }
 
-export const errorText = (e: unknown): string =>
-  callErrorText(e, {
-    codes: {
-      unknown_fact: i18next.t('observe:errors.unknown_fact'),
-      no_episodes: i18next.t('observe:errors.no_episodes'),
-      unknown_episode: i18next.t('observe:errors.unknown_episode'),
-      evidence_expired: i18next.t('observe:errors.evidence_expired'),
-      task_understanding_unavailable: i18next.t('observe:errors.task_understanding_unavailable'),
-      no_attention: i18next.t('observe:errors.no_attention'),
-      invalid_range: i18next.t('observe:errors.invalid_range'),
-      invalid_payload: i18next.t('observe:errors.invalid_payload'),
-    },
-    isConflict,
-    bridgeRefused: BRIDGE_REFUSED,
-    bridgeRefusedText: i18next.t('observe:errors.bridgeRefused'),
-    fallback: () => i18next.t('observe:errors.rejected'),
-  });
+export const errorText = (e: unknown): string => recordErrorText(e, ['observe:errors', 'memory:errors']);

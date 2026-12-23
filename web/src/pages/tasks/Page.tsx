@@ -11,13 +11,14 @@ import { canContinue, StopConfirm } from '../../features/task';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { EdgeDeco } from '../../shell/EdgeDeco';
+import { Confirm } from '../../shell/feedback';
 import { PageHeaderSlot } from '../../shell/headerSlot';
-import { useGo } from '../../shell/nav';
+import { navigate as go } from '../../shell/nav';
 import { isPluginOff, usePlugins } from '../../shell/plugins';
 import { routeOff, switchRoute } from '../../shell/switches';
-import { useToast } from '../../shell/toast';
+import { toast } from '../../shell/toast';
 import { addFolder } from '../settings/api';
-import { Btn, Dialog, Empty, isTyping, overlayOpen, SearchField, Skel, Tabs } from '../../ui';
+import { Btn, Empty, isTyping, overlayOpen, SearchField, Skel, Tabs } from '../../ui';
 import { Ground, PowerState } from '../../ui/game';
 import { TasksLoadError } from '../../data/tasksBase';
 import type { Approval, Question, Task } from '../../domain';
@@ -65,8 +66,6 @@ export function TasksPage() {
     { id: 'done', label: t('common:nav.history'), icon: 'narrate' as const },
   ];
   const { state, demo } = useDemo();
-  const go = useGo();
-  const push = useToast();
   const qc = useQueryClient();
   const dev = useDevMode();
   const navigate = useNavigate();
@@ -102,9 +101,9 @@ export function TasksPage() {
     put({ sel: id ?? undefined });
   });
   const sched = useSchedules(state, agentOn);
-  const writes = useScheduleWrites(push);
+  const writes = useScheduleWrites();
   const rem = useReminders(state, agentOn);
-  const remCancel = useReminderCancel(state, push);
+  const remCancel = useReminderCancel(state);
   const opts = useContextOptions(state !== 'loading' && agentOn, desk.now);
   const convTitle = (id: string) => opts.data?.conversations?.find((c) => c.id === id)?.label ?? null;
   const view = desk.view;
@@ -157,7 +156,7 @@ export function TasksPage() {
     for (const id of [...(was ?? []), ...fresh]) {
       if (ids.has(id) || view.effective[id] !== 'failed' || id === params.sel) continue;
       const title = view.tasks.find((x) => x.id === id)?.title || t('overview:events.untitled');
-      push(t('page.failedNotice', { title }), { severity: 'danger', action: { label: t('common:actions.view'), onClick: () => latest.current.goTo({ tab: 'done', sel: id }) } });
+      toast(t('page.failedNotice', { title }), { severity: 'danger', action: { label: t('common:actions.view'), onClick: () => latest.current.goTo({ tab: 'done', sel: id }) } });
     }
   }, [view, desk.runs, params.sel]);
 
@@ -222,11 +221,11 @@ export function TasksPage() {
     if (agentOn) guard(() => open(newDraft(kind, title)));
   };
   const chooseFolder = async () => {
-    const cwd = await pickFolder(push);
+    const cwd = await pickFolder();
     if (cwd) setDraft((d) => d && { ...d, cwd });
   };
   const addScope = async () => {
-    const scope = await addFolder(push);
+    const scope = await addFolder(toast);
     if (!scope) return;
     void qc.invalidateQueries({ queryKey: ['settings', 'scopes'] });
     await opts.refetch();
@@ -241,7 +240,7 @@ export function TasksPage() {
     try {
       if (draft.when === 'now') {
         const r = await submitDraft(draft);
-        push(t('page.dispatched', { label: r.label }));
+        toast(t('page.dispatched', { label: r.label }));
         void desk.reload();
         if (untouched()) {
           close();
@@ -256,7 +255,7 @@ export function TasksPage() {
       }
     } catch (e) {
       const text = dispatchFailText(e, draft.type);
-      if (text !== null) push(text, { severity: 'danger' });
+      if (text !== null) toast(text, { severity: 'danger' });
     } finally {
       setBusy(false);
     }
@@ -357,7 +356,7 @@ export function TasksPage() {
       <Skel rows={3} height={66} />
     </div>
   ) : (
-    <div className={styles.scroll} data-list="" data-g="listBody">
+    <div className={styles.scroll} data-g="listBody">
       {codeOff}
       {agentOff}
       {failures.map((f) => (
@@ -513,33 +512,23 @@ export function TasksPage() {
           void desk.actions?.stopNow(stopTask).finally(() => setStopping((s) => s.filter((id) => id !== stopTask.id)));
         }}
       />
-      <Dialog
-        open={delSched != null}
-        danger
-        title={t('page.deleteSchedule.title', { title: delSched?.title ?? '' })}
-        onClose={() => setDel(null)}
-        footer={
-          <>
-            <Btn variant="secondary" tail="close" kbd="esc" onClick={() => setDel(null)}>{t('common:actions.cancel')}</Btn>
-            <Btn variant="danger" tail="del" onClick={() => { if (delSched) void writes.remove(delSched); if (del === sel) put({ tab: 'sched', sel: undefined }); setDel(null); }}>{t('common:actions.delete')}</Btn>
-          </>
-        }
-      >
-        <p>{t('page.deleteSchedule.body')}</p>
-      </Dialog>
-      <Dialog
-        open={leave != null}
-        title={t('page.leave.title')}
-        onClose={keep}
-        footer={
-          <>
-            <Btn variant="secondary" tail="close" kbd="esc" onClick={keep}>{t('page.leave.keep')}</Btn>
-            <Btn variant="primary" onClick={() => leave?.()}>{t('page.leave.discard')}</Btn>
-          </>
-        }
-      >
-        <p>{t('page.leave.body')}</p>
-      </Dialog>
+      {delSched && (
+        <Confirm
+          danger
+          tail="del"
+          kbd="esc"
+          title={t('page.deleteSchedule.title', { title: delSched.title })}
+          note={t('page.deleteSchedule.body')}
+          confirmLabel={t('common:actions.delete')}
+          onCancel={() => setDel(null)}
+          onConfirm={() => {
+            void writes.remove(delSched);
+            if (del === sel) put({ tab: 'sched', sel: undefined });
+            setDel(null);
+          }}
+        />
+      )}
+      {leave && <Confirm kbd="esc" title={t('page.leave.title')} note={t('page.leave.body')} cancelLabel={t('page.leave.keep')} confirmLabel={t('page.leave.discard')} onCancel={keep} onConfirm={leave} />}
     </div>
   );
 }

@@ -11,15 +11,14 @@ import { isoToMs, isoWithOffset } from '../../domain';
 import type { VisualStateKey } from '../../domain/states';
 import type { WireTraceTurn } from '../../domain/wire';
 import { intlLocale } from '../../i18n';
-import { useDemo } from '../../shell/demo';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as jump } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { useToast } from '../../shell/toast';
+import { toast } from '../../shell/toast';
 import { Btn, isTyping, Kbd, type KbdItem, overlayOpen, pageKeysOff, Sheet } from '../../ui';
 import { StatusLamp } from '../../ui/game';
 import { shellFailure } from '../character/labels';
-import { demoSource, learnedOf, useTraceRows, useTurnFacts } from '../chat/useTurnData';
+import { useTurnDemo, learnedOf, useTraceRows, useTurnFacts } from '../chat/useTurnData';
 import { useDiagStream } from '../diag/useDiag';
 import type { WireDiagItem } from '../diag/wire';
 import { useParam } from '../overview/nav';
@@ -62,14 +61,10 @@ export interface TraceViewProps {
 
 export function TraceView({ tab, tabs }: TraceViewProps) {
   const { t: tr } = useTranslation(['trace', 'common']);
-  const { state, demo, still } = useDemo();
+  const { state, still, live, src } = useTurnDemo();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const toast = useToast();
   const plugins = usePlugins();
-  const off = state === 'loading' || state === 'empty';
-  const live = !off && state !== 'error';
-  const src = demoSource(demo);
   const rows = useTraceRows(live, src);
   const all = useMemo(() => (state === 'empty' ? [] : [...(rows.data?.values() ?? [])].sort(newestFirst)), [rows.data, state]);
   const noOf = useMemo(() => new Map(all.map((r, i) => [r.turn_id, all.length - i])), [all]);
@@ -161,7 +156,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
 
   const copy = useCallback((text: string, done: string) => {
     getBridge().clipboard.writeText(text).then(() => toast(done)).catch((e: unknown) => toast(tr('page.copyFailed', { reason: shellFailure(e) }), { severity: 'danger' }));
-  }, [toast, tr]);
+  }, [tr]);
   const reveal = () => {
     getBridge().app.action('reveal_logs').then(() => toast(revealText(tr('page.revealed')))).catch((e: unknown) => toast(revealText(tr('page.revealFailed', { reason: shellFailure(e) })), { severity: 'danger' }));
   };

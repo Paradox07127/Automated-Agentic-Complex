@@ -103,6 +103,9 @@ export function getBridge(): AgenticComplexBridge {
   // The shell opens the first-run guide as main.html#/onboarding on its own `onboarding` surface.
   const surface = document.documentElement.dataset.surface === 'stack' ? 'stack' : window.location.hash.startsWith('#/onboarding') ? 'onboarding' : 'main';
   if (!fake) throw new Error('no window.agenticComplex and the fake bridge is not loaded (loadFakeBridge)');
-  fallback ??= fake.createFakeBridge({ surface });
+  if (!fallback) {
+    const made = fake.createFakeBridge({ surface });
+    fallback = surface === 'onboarding' ? fake.guideDemo(made) : made;
+  }
   return fallback;
 }

@@ -35,7 +35,7 @@ import { useSettingsModel } from './model';
 import type { Native } from './native';
 import { permUsers, usePerms } from './perms';
 import { demoInit } from './demoInit';
-import { DEFAULT_GROUP, DRAWN_WHEN, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, NOT_PI_ROWS, PI_ONLY_ROWS, pluginsSavedOn, rowOf, rowShown, SECTION_GROUP, searchSettings, DRAFT_SECTION, type RegEntry } from './registry';
+import { DEFAULT_GROUP, DRAWN_WHEN, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, NOT_PI_ROWS, PI_ONLY_ROWS, pluginsSavedOn, rowOf, rowShown, searchSettings, DRAFT_GROUP, type RegEntry } from './registry';
 import type { GroupId } from '../../domain/pageTabs';
 import { SearchResults } from './SearchResults';
 import { SetNav, SetSearch } from './SetNav';
@@ -146,7 +146,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     },
     [qc, demo],
   );
-  const model = useSettingsModel(useMemo(() => demoInit(demo), [demo]), {
+  const model = useSettingsModel(useMemo(() => (import.meta.env.MODE === 'app' ? {} : demoInit(demo)), [demo]), {
     native: nativeQ.data ?? null,
     runtime: data.runtime.data ?? null,
     models: data.models.data ?? null,
@@ -267,7 +267,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     if (g) (reasons[g] ??= []).push(why);
   }
   const marks = Object.fromEntries(Object.entries(reasons).map(([g, list]) => [g, t('page.attention.group', { list: list.join(t('listSep')) })])) as Partial<Record<GroupId, string>>;
-  const drafts = [...new Set(Object.keys(model.draft).map((k) => SECTION_GROUP[DRAFT_SECTION[k] ?? ''] ?? null))].filter((g): g is GroupId => g != null);
+  const drafts = [...new Set(Object.keys(model.draft).flatMap((k) => DRAFT_GROUP[k] ?? []))];
 
   const ctx: SettingsCtxValue = {
     model,
