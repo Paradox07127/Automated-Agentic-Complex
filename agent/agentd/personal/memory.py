@@ -14,7 +14,6 @@ from personal.history import match_query, terms
 
 SOURCES = ("asserted_by_user", "observed_context", "inferred_hypothesis", "confirmed_by_user")
 TRUSTED = ("asserted_by_user", "confirmed_by_user")
-KINDS = ("fact", "preference", "experience", "agreement", "name", "birthday")
 OBSERVED = ("observed_context", "inferred_hypothesis")
 COLUMNS = ("fact_id", "version", "kind", "text", "source", "evidence", "occurred_at", "recorded_at", "last_used_at",
            "reinforcement", "reinforced_at", "owner")

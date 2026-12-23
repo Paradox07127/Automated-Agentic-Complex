@@ -218,6 +218,7 @@ class TraceStore:
         self.purged_at = None
         self.archive_due = None  # the archive work the last purge check found due
         self.hold_rows, self.held = HOLD_ROWS, {}  # held: event_id -> its row not stored yet, oldest first
+        self.paused = False  # while a reset runs no event is stored
         self.cleared = 0  # how many times every event was deleted
         self.capped = {}  # (day, motion) -> events of the day that count against DAILY_CAP; seeded from the store
         _stores[id(db)] = self
@@ -234,9 +235,9 @@ class TraceStore:
                 self._insert_held()
                 self.db.commit()
 
-    def hold(self, on):
-        """Off, each event is stored at once."""
-        self.hold_rows = HOLD_ROWS if on else 1
+    def store_at_once(self):
+        """From here on no event waits in memory."""
+        self.hold_rows = 1
         self.flush()
 
     @contextmanager
@@ -314,6 +315,8 @@ class TraceStore:
             self._report_dropped()
 
     def _write(self, event, now):
+        if self.paused:
+            return False
         day = local(now).date().isoformat()
         if self.purged_at is None or now - self.purged_at >= PURGE_EVERY:
             keep = self.retention()

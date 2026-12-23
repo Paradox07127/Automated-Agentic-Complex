@@ -5,7 +5,9 @@ It answers control requests; mcp_set_servers starts its agentic_complex server a
 claude-fake-1, the MCP tools, the built-in agents and plugin the real CLI lists) before its reply. Each turn starts with
 system/init again, as the real CLI's does. FAKE_CLAUDE_SCRIPT picks the turn:
 normal  streams "Hello ", calls the first MCP tool as toolu_1, streams "world", then a result with usage and cost;
-permission  asks the --permission-prompt-tool about a Bash call and answers with the behavior it returned.
+permission  asks the --permission-prompt-tool about a Bash call and answers with the behavior it returned;
+offline  reports retries of a request that got no answer, and no result; blip  four of them, then answers;
+busy  ten retries of a 529, then answers.
 FAKE_CLAUDE_LOG names a JSON-lines file that records the permission tool's replies.
 """
 import json
@@ -117,6 +119,13 @@ def turn():
         behavior = json.loads(reply["result"]["content"][0]["text"])["behavior"]
         text_message("msg_1", behavior)
         result(result=behavior)
+    else:
+        for attempt in range(1, 5 if SCRIPT == "blip" else 11):
+            send({"type": "system", "subtype": "api_retry", "attempt": attempt, "max_retries": 10, "retry_delay_ms": 10,
+                  "error_status": 529 if SCRIPT == "busy" else None, "error": "unknown"})
+        if SCRIPT != "offline":
+            text_message("msg_1", "Hello")
+            result(result="Hello")
 
 
 def main():

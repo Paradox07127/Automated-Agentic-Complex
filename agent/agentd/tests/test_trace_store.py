@@ -197,7 +197,7 @@ class TraceStoreTest(unittest.TestCase):
         with self.trace.lock, self.db:
             forget_text(self.db, ["t1"])  # as a conversation's deletion does
         held("你好")
-        self.trace.hold(False)
+        self.trace.store_at_once()
         [forgotten, kept] = self.db.execute("SELECT event, text FROM trace_events ORDER BY id").fetchall()
         self.assertNotIn("猫", str(forgotten))
         self.assertIn("你好", str(kept))

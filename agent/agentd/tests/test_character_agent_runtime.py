@@ -22,6 +22,7 @@ from personal.history import History
 from personal.memory import Memory
 from infra.store import open_store
 from sessions.tasks import TaskLedger
+from support import link_file
 from tool_gateway.gateway import ToolGateway
 
 
@@ -217,6 +218,22 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(len(self.sessions), 1)
         names = [r[0] for r in self.sessions[0].responses]
         self.assertIn('artifact_verify', names); self.assertIn('personal_profile', names)
+
+    def test_files_a_kernel_writes_with_its_own_tools_are_the_tasks_output_files(self):
+        def script(session, prompt, options):
+            folder = Path(self.workspace.output_folder(self.scope, options['run_id']))
+            (folder / 'data').mkdir(parents=True)
+            (folder / 'report.md').write_text('# Conclusion', encoding='utf-8')
+            (folder / 'data' / 'sheet.xlsx').write_bytes(b'PK\x03\x04\xff\x00')
+            for name, size in (('.notes.md', 9), ('.env', 9), ('huge.md', 1024 * 1024 + 1), ('empty.md', 0)):
+                (folder / name).write_bytes(b'x' * size)
+            link_file(self, folder / 'private.md', self.inputs / 'source.md')
+            yield from chat(session, prompt, options)
+        self.script = script
+        reply = self.run_agent()
+        self.assertEqual([a['path'] for a in reply.result['artifacts']], ['data/sheet.xlsx', 'report.md'])
+        self.assertTrue(reply.result['ok'], reply.result['checks'])
+        self.assertEqual(self.tasks.get(reply.task_id)['state'], 'needs_review')
 
     def restart_product_runtime(self):
         """Reopen durable stores as a new agentd would, without synthesizing a graceful run finish."""

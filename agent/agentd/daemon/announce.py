@@ -124,7 +124,7 @@ class AnnounceMixin:
                 with FAILURES("trace.flush"):
                     self.trace.flush()
         if self.trace is not None:
-            self.trace.hold(False)
+            self.trace.store_at_once()
 
     def schedules_store(self):
         if self.memory is None:

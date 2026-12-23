@@ -136,6 +136,21 @@ class ClaudeRunnerTest(unittest.TestCase):
                 self.assertEqual(runner.close(), 0)
                 self.assertIsNone(c8.check(runner.lines))
 
+    def test_a_turn_without_a_network_ends_as_network_and_one_that_gets_its_answer_late_goes_on(self):
+        for script, kind in (("offline", "error"), ("blip", "result"), ("busy", "result")):
+            with self.subTest(script=script):
+                runner = RunnerProcess(self, script)
+                runner.next("ready")
+                runner.query("run-1")
+                frame, _ = runner.next(kind, timeout=8)
+                if kind == "result":
+                    self.assertEqual((frame["success"], frame["final_text"]), (True, "Hello"))
+                    continue
+                self.assertEqual((frame["run_id"], frame["code"], frame["failure"]["code"]), ("run-1", "network", "network"))
+                # The CLI would go on with the turn: it ends, and the next query starts another.
+                self.assertEqual(runner.proc.wait(10), 0)
+                self.assertIsNone(runner.frames.get(timeout=5))
+
 class UnansweredInterruptTest(unittest.IsolatedAsyncioTestCase):
     async def test_a_turn_the_cli_goes_on_with_after_a_cancel_stays_out_of_the_next_run(self):
         sys.path.insert(0, str(AGENTD))

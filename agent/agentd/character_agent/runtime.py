@@ -863,6 +863,8 @@ class PersonalAgentRuntime:
             if sdk_result is None or not sdk_result.get("success"):
                 raise ValueError((sdk_result or {}).get("error") or "sdk_incomplete")
             final_text = sdk_result['final_text']
+            if scope_id and self.workspace.record_files(scope_id, run_id):
+                begin_task()
             background_only = bool(orchestration_session and orchestration_session.spawned) and \
                 not self.workspace.run_artifacts(run_id) and not self.tools.ledger.effects(run_id)
             if background_only:

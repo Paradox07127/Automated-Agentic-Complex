@@ -9,7 +9,7 @@ import uuid
 import weakref
 
 from character_agent.services.interactions import REFUSED, approved
-from personal.memory import KINDS, normalized_text
+from personal.memory import normalized_text
 from tool_gateway.registry import tool_error
 from brain.language import localized
 from infra.canonical_json import dump
@@ -164,7 +164,7 @@ class MemoryTurn:
                 "operation": {"type": "string", "enum": ["add", "correct", "forget"], "description": "add a new fact, correct an existing one, or forget one."},
                 "text": {"type": "string", "maxLength": 2000, "description": "The fact as stored (required for add and correct)."},
                 "scope": {"type": "string", "enum": ["shared", "character"], "description": "For add, use character for nicknames, promises, private jokes and instructions specific to this relationship. General user facts are shared (default)."},
-                "kind": {"type": "string", "enum": list(KINDS), "description": "Category; defaults to fact. Ignored for correct/forget."},
+                "kind": {"type": "string", "enum": ["fact", "preference", "experience", "agreement", "birthday"], "description": "Category; defaults to fact. Ignored for correct/forget. The user's name is kept from their own words without this tool."},
                 "evidence_quote": {"type": "string", "maxLength": 2000, "description": "Optional verbatim excerpt of the current user message this change is based on."},
                 "fact_id": {"type": "string", "maxLength": 128, "description": "correct/forget only: id of the existing fact."},
                 "expected_version": {"type": "integer", "minimum": 1, "description": "correct/forget only: the fact's current version."},

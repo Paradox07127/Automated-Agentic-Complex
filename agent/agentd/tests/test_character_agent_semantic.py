@@ -94,6 +94,18 @@ class SemanticTests(unittest.TestCase):
         self.assertEqual(self.server.memory.active()[0]['source'],'confirmed_by_user')
         self.assertIsNotNone(self.c.memory_journal.get(result['run_id'])['detail'])
 
+    def test_a_name_the_user_says_is_kept_as_the_name_alone_and_never_as_her_sentence(self):
+        said = '我叫小明，记一下'
+        turn = self.c.memory_journal.turn('turn-one', said, 'codex', '', 'aster', {'input': said})
+        turn.open(lambda: True)
+        self.assertEqual(turn.call('memory_propose', {'operation': 'add', 'text': '我叫小明', 'evidence_quote': '我叫小明',
+                                                      'kind': 'name'})['error']['code'], 'invalid_memory_proposal')
+        self.source(said, reply='记住了。')
+        self.reply = self.findings('我叫小明')
+        self.reply['memories'][0].update(kind='name', text='小明')
+        self.pipeline.run_once()
+        self.assertEqual([(f['kind'], f['text']) for f in self.server.memory.active()], [('name', '小明')])
+
     def test_fabricated_quote_cannot_become_memory(self):
         self.source();self.reply=self.findings('我喜欢每天被打扰。')
         result=self.pipeline.run_once();self.assertFalse(result['memories'])

@@ -47,6 +47,7 @@ WORKSPACE_SCHEMA = '''
 '''
 MAX_BYTES = 1024 * 1024
 MAX_TEXT = 32000
+RUN_ARTIFACTS = 12  # as many as a delivery lists
 
 
 class WorkspaceError(ValueError):
@@ -93,9 +94,19 @@ def _relative(value):
     path = PurePosixPath(value)
     if path.is_absolute() or any(p in ('', '.', '..') or p.lower() == VERSIONS for p in value.split('/')):
         raise WorkspaceError('invalid_path')
-    if _is_env_file(path) or path.suffix.lower() in BINARY_SUFFIXES:
-        raise WorkspaceError('unsupported_format', 'Supported formats: UTF-8 ' + ', '.join(sorted(s[1:].upper() for s in TEXT_SUFFIXES)))
+    if _is_env_file(path): raise _unsupported()
     return path.as_posix()
+
+
+def _unsupported():
+    return WorkspaceError('unsupported_format', 'Supported formats: UTF-8 ' + ', '.join(sorted(s[1:].upper() for s in TEXT_SUFFIXES)))
+
+
+def _text_path(value):
+    """_relative of a file the model writes as text."""
+    path = _relative(value)
+    if PurePosixPath(path).suffix.lower() in BINARY_SUFFIXES: raise _unsupported()
+    return path
 
 
 def _resolve(root, relative):
@@ -127,7 +138,7 @@ def _replace(source, target, digest):
             if changed: raise WorkspaceError('artifact_changed')
 
 
-def _read(root, relative):
+def _bytes(root, relative):
     path = _resolve(root, relative)
     try:
         # Only regular files are opened: opening a FIFO would block.
@@ -141,13 +152,22 @@ def _read(root, relative):
         raise WorkspaceError('path_not_allowed') from e
     if len(data) > MAX_BYTES:
         raise WorkspaceError('file_too_large')
+    return data
+
+
+def _decode(data):
     try:
         text = data.decode('utf-8-sig')
     except UnicodeDecodeError as e:
         raise WorkspaceError('unsupported_encoding') from e
     if '\x00' in text:
         raise WorkspaceError('unsupported_encoding')
-    return text, _hash(data), len(data)
+    return text
+
+
+def _read(root, relative):
+    data = _bytes(root, relative)
+    return _decode(data), _hash(data)
 
 
 VERSIONS = '.versions'
@@ -361,7 +381,7 @@ class WorkspaceService:
 
     def set_expectations(self, run_id, expected):
         """The artifacts run_id has to write; the request's checks are validated where it enters (routes validate_say)."""
-        for artifact in expected['artifacts']: _relative(artifact['path'])
+        for artifact in expected['artifacts']: _text_path(artifact['path'])
         with self.lock:
             old = self.db.execute('SELECT data FROM expectations WHERE run_id=?', (run_id,)).fetchone()
             if old and old[0] != dump(expected): raise WorkspaceError('expectations_frozen')
@@ -398,7 +418,7 @@ class WorkspaceService:
                        is_current=lambda: True, effect_id=None, previous_run_id=None):
         """previous_run_id: the run this one continues; a first write of a path that run wrote, and nobody changed since,
         is that artifact's next version."""
-        path = _relative(path)
+        path = _text_path(path)
         data = content.encode(); digest = _hash(data)
         if len(data) > MAX_BYTES: raise WorkspaceError('invalid_content')
         if '\x00' in content: raise WorkspaceError('unsupported_encoding')
@@ -432,7 +452,7 @@ class WorkspaceService:
                 # A previous version the user has since changed or removed is no longer one to restore.
                 if prior['scope_id'] != scope_id or prior_hash != prior['sha256']: prior = None
             if old:
-                _, current_hash, _ = _read(output['path'], relative)
+                _, current_hash = _read(output['path'], relative)
                 if current_hash != old['sha256']: raise WorkspaceError('artifact_changed')
                 if digest == old['sha256']:
                     return {**self._public(old), 'effect_id': effect_id, 'unchanged': True}
@@ -505,6 +525,29 @@ class WorkspaceService:
         self.db.execute('UPDATE effects SET state=? WHERE id=?', ('committed', receipt['effect_id']))
         self.db.commit()
 
+    def record_files(self, scope_id, run_id):
+        """Records what the kernel's own tools left in run_id's folder, up to RUN_ARTIFACTS in all; whether any was."""
+        with self.lock:
+            output = self.get_scope(scope_id)['output']['path']
+            folder = Path(output) / self._run_folder(run_id)
+            known = {artifact['path'] for artifact in self.run_artifacts(run_id)}
+            recorded = False
+            for directory, folders, names in os.walk(folder):
+                folders[:] = sorted(name for name in folders if not name.startswith('.'))
+                for name in sorted(names):
+                    file = Path(directory, name)
+                    path = file.relative_to(folder).as_posix()
+                    if path in known or name.startswith('.') or file.is_symlink(): continue
+                    if len(known) >= RUN_ARTIFACTS: return recorded
+                    try: data = _bytes(output, self._run_path(run_id, path))
+                    except WorkspaceError: continue
+                    if not data: continue
+                    self.db.execute("INSERT INTO artifacts(id,run_id,scope_id,path,sha256,version,checks) VALUES (?,?,?,?,?,1,'{}')",
+                                    (secrets.token_hex(16), run_id, scope_id, path, _hash(data)))
+                    self.db.commit()
+                    known.add(path); recorded = True
+            return recorded
+
     def reconcile(self, run_id):
         """Commit the prepared effects whose file matches; the others stay unknown."""
         outcomes = []
@@ -513,7 +556,7 @@ class WorkspaceService:
                 receipt = json.loads(row['receipt']); outcome = 'unknown'
                 try:
                     out = self.validate_scope(receipt['scope_id'])['output']
-                    _, digest, _ = _read(out['path'], self._run_path(run_id, receipt['path']))
+                    _, digest = _read(out['path'], self._run_path(run_id, receipt['path']))
                     if digest == receipt['sha256']:
                         old = self._artifact(run_id, receipt['path'])
                         self._commit_receipt(receipt, old['checks'] if old else receipt.get('checks', '{}')); outcome = 'committed'
@@ -527,7 +570,7 @@ class WorkspaceService:
             row = self._artifact(run_id, path)
             if not row or scope_id is not None and row['scope_id'] != scope_id: raise WorkspaceError('unknown_artifact')
             out = self.validate_scope(row['scope_id'])['output']
-            text, digest, _ = _read(out['path'], self._run_path(run_id, path))
+            text, digest = _read(out['path'], self._run_path(run_id, path))
             return {**self._public(row), 'text': self.egress.observed(text)[:MAX_TEXT], 'current_sha256': digest,
                     'changed': digest != row['sha256'], 'truncated': len(text) > MAX_TEXT}
 
@@ -603,11 +646,16 @@ class WorkspaceService:
             scope_id = row['scope_id']; findings = []
             try:
                 scope = self.validate_scope(scope_id)
-                text, digest, _ = _read(scope['output']['path'], self._run_path(run_id, path))
-                findings.append({'check': 'artifact_current', 'ok': digest == row['sha256']})
-                findings.append({'check': 'nonempty', 'ok': bool(text.strip())})
-                for spec in [assertions, *self._expected(run_id, path)]:
-                    findings.extend(validate_text(path, text, spec))
+                data = _bytes(scope['output']['path'], self._run_path(run_id, path))
+                findings.append({'check': 'artifact_current', 'ok': _hash(data) == row['sha256']})
+                specs = [assertions, *self._expected(run_id, path)]
+                try: text = _decode(data)
+                except WorkspaceError:
+                    # A file a kernel wrote with its own tools may be no text; then no assertion can hold.
+                    if any(specs): raise
+                else:
+                    findings.append({'check': 'nonempty', 'ok': bool(text.strip())})
+                    for spec in specs: findings.extend(validate_text(path, text, spec))
             except WorkspaceError as error:
                 findings.append({'check': error.code, 'ok': False})
             result = {'ok': all(x['ok'] for x in findings), 'checks': findings,

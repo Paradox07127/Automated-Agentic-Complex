@@ -1,6 +1,7 @@
 """Shutdown, chat clear, POST /reset and server close."""
 from contextlib import closing, ExitStack, nullcontext
 import json
+import logging
 import math
 from pathlib import Path
 import shutil
@@ -20,6 +21,7 @@ from personal import conversation_deletion
 from personal.history import History
 from personal.worklog import WorkLog
 
+LOG = logging.getLogger(__name__)
 CLEARED = "0" * 32  # the conversation id a chat clear's pending deletion goes under: no conversation has it
 # what the replay keeps of a cleared line's end, for a stream still showing it: none of what it said
 LINE_END = ("seq", "line_id", "run_id", "conversation_id", "final", "generation", "cancelled", "lane")
@@ -316,7 +318,7 @@ class LifecycleMixin:
             with self._slot_lock:  # a claim already admitted registers its line before reset clears the index
                 self.resetting = True
             if self.trace is not None:
-                self.trace.hold(False)  # an event that waits in memory would be stored after the rows are counted
+                self.trace.paused = True  # a model run that ends late traces its usage after the rows are gone
             with self._switch_lock:  # finish pending deletes before any reset step can discard their records
                 domain = self.history or self.memory
                 if domain is not None:
@@ -432,11 +434,13 @@ class LifecycleMixin:
             if self.character_agent is not None:
                 rows.update(self.character_agent.data_counts())
             if any(rows.values()) or kept:
+                LOG.error("reset incomplete: rows left in %s; files left: %s",
+                          [table for table, count in rows.items() if count], [Path(path).name for path in kept])
                 return 500, {"error": "reset_incomplete", "rows": rows}
             return 200, {"deleted": deleted, "rows": rows, "logs": logs}
         finally:
             if self.trace is not None:
-                self.trace.hold(True)
+                self.trace.paused = False
             self.resetting = False
             self._reset_lock.release()
 

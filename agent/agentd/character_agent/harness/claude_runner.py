@@ -23,6 +23,7 @@ STREAM_ARGS = ("-p", "--input-format", "stream-json", "--output-format", "stream
                "--no-session-persistence", "--no-chrome")
 ISOLATED_ARGS = ("--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands")
 TOOL_INVENTORY_UNREPORTED = "tool_inventory_unreported"
+OFFLINE_RETRIES = 4  # retries of a request that got no answer before its turn ends as "network": about 8 s
 PERMISSION_TOOL = "agentic_complex_permission"
 # --permission-prompt-tool is called with {tool_name, input, tool_use_id} and answers one text block of
 # {"behavior": "allow"} or {"behavior": "deny", "message": ...}.
@@ -125,7 +126,7 @@ class ClaudeRunner(BridgedRunner):
     def __init__(self):
         super().__init__()
         self.inventory_verified = False
-        self.inventory_refused = False
+        self.aborted = False
         # (tool name, canonical args) -> tool_use ids the CLI announced and has not yet called through the bridge.
         self.tool_ids = {}
         self.seen_tool_ids = set()
@@ -176,7 +177,7 @@ class ClaudeRunner(BridgedRunner):
         if self.abandoned or run and "done" not in run:
             return error_result("run_cancelled")
         if run and not run["cancelled"] and not run["inventory"]:
-            self.refuse_inventory(TOOL_INVENTORY_UNREPORTED)
+            self.abort_turn(TOOL_INVENTORY_UNREPORTED)
             return error_result(TOOL_INVENTORY_UNREPORTED)
         ids = self.tool_ids.get(tool_key(name, args))
         return await super().mcp_call(name, args, ids.popleft() if ids else None)
@@ -204,19 +205,20 @@ class ClaudeRunner(BridgedRunner):
                 return
             tools = message.get("tools")
             if not isinstance(tools, list):
-                self.refuse_inventory(TOOL_INVENTORY_UNREPORTED)
+                self.abort_turn(TOOL_INVENTORY_UNREPORTED)
                 return
             expected = {TOOL_PREFIX + name for name in self.allowed_names}
             # Its built-in agents and plugins are always listed; agents need a tool it has not got.
             if not expected.issuperset(tools) or message.get("slash_commands") or message.get("skills"):
-                self.refuse_inventory("tool_inventory_mismatch")
+                self.abort_turn("tool_inventory_mismatch")
                 return
             self.inventory_verified = set(tools) == expected
             # The CLI takes turns in order: while a cancelled turn's result is due, an init is that turn's.
             if run and "done" in run and not self.abandoned:
                 run["inventory"] = True
             return
-        if kind not in ("stream_event", "assistant", "result"):
+        retry = kind == "system" and message.get("subtype") == "api_retry"
+        if not retry and kind not in ("stream_event", "assistant", "result"):
             return
         if self.abandoned:
             if kind == "result":
@@ -225,9 +227,13 @@ class ClaudeRunner(BridgedRunner):
         # A subagent's messages carry the tool_use id that started it; there is no subagent tool here.
         if not run or "done" not in run or message.get("parent_tool_use_id") is not None:
             return
+        if retry:
+            # attempt counts one request's retries from 1; error_status is null when no HTTP response came.
+            if message["error_status"] is None and message["attempt"] > OFFLINE_RETRIES:
+                self.abort_turn("network")
         # Each turn of the CLI starts with its init, so a restricted turn's output before that init's check is refused.
-        if not run["inventory"]:
-            self.refuse_inventory(TOOL_INVENTORY_UNREPORTED)
+        elif not run["inventory"]:
+            self.abort_turn(TOOL_INVENTORY_UNREPORTED)
         elif kind == "stream_event":
             self.stream_event(run, message["event"])
         elif kind == "assistant":
@@ -235,10 +241,11 @@ class ClaudeRunner(BridgedRunner):
         elif not run["done"].done():
             run["done"].set_result(message)
 
-    def refuse_inventory(self, failure):
-        """A restricted CLI listed a tool beyond the bridge's, a slash command or a skill (mismatch), or did not list
-        its tools before the turn's output (unreported): it ends, and the init or run waiting on it fails."""
-        self.inventory_refused = True
+    def abort_turn(self, failure):
+        """Ends the CLI, and fails the init or run waiting on it: a restricted CLI listed a tool beyond the bridge's, a
+        slash command or a skill (mismatch), or did not list its tools before the turn's output (unreported), or the
+        model service cannot be reached (network)."""
+        self.aborted = True
         self.client.abort(failure)
         run = self.active
         if run and "done" in run and not run["done"].done():
@@ -293,8 +300,8 @@ class ClaudeRunner(BridgedRunner):
                        "phase": "final", "status": "completed"})
 
     def cli_exited(self, code):
-        # After refuse_inventory the init or run it failed reports the failure.
-        if self.shutdown or self.inventory_refused:
+        # After abort_turn the init or run it failed reports the failure.
+        if self.shutdown or self.aborted:
             return
         if not self.ready_sent:
             # A prewarmed CLI that ends before its first init takes the runner with it, so the next query starts both.

@@ -1,8 +1,8 @@
 {
  "agent/agentd": {
   "generated": 2989,
-  "product": 84780,
-  "test": 47235
+  "product": 84843,
+  "test": 47313
  },
  "app/electron": {
   "generated": 1036,
@@ -133,6 +133,20 @@
    "from": 47208,
    "to": 47235,
    "why": "A finished task follows the done row and a failed one the error row; a voice model download goes on after agentd restarts."
+  },
+  {
+   "area": "agent/agentd",
+   "kind": "product",
+   "from": 84780,
+   "to": 84843,
+   "why": "ends a turn without a network at once, records the files a task wrote with the engine's own tools, and stores no trace during a reset"
+  },
+  {
+   "area": "agent/agentd",
+   "kind": "test",
+   "from": 47235,
+   "to": 47313,
+   "why": "ends a turn without a network at once, records the files a task wrote with the engine's own tools, and stores no trace during a reset"
   }
  ]
 }

@@ -443,18 +443,43 @@ class ResetTest(unittest.TestCase):
         self.assertEqual((self.count("agentd.sqlite", "history_turns"), self.count("agentd.sqlite", "trace_events")),
                          (0, 0))
 
-    def test_an_event_that_comes_once_the_rows_are_gone_is_not_left_behind_a_success(self):
-        for owner, name in ((self.server, "forget_user_state"), (self.server.trace, "clear")):
-            run = getattr(owner, name)
+    def test_a_model_run_that_ends_once_the_rows_are_gone_leaves_none_behind(self):
+        from character_agent.integration import CharacterAgentController
+        started, emptied = threading.Event(), threading.Event()
 
-            def late():
-                run()
-                self.server.trace.emit("motion.fallback", "f" * 32, attrs={"reason": "late"}, texts={"text": "转个圈"})
+        class Session:
+            def stream(self, *_, cancelled, **__):
+                started.set()
+                while not cancelled():
+                    time.sleep(0.01)
+                yield from ()
 
-            with patch.object(owner, name, late):
-                status, body = self.server.reset(timeout=0.2)
-            self.server.trace.flush()
-            self.assertEqual(self.count("agentd.sqlite", "trace_events"), 0 if status == 200 else 1, (name, body))
+            def interrupt(self):
+                pass
+
+            def close(self):
+                emptied.wait(HANG)
+        controller = self.server.character_agent = CharacterAgentController(self.server, self.state,
+                                                                            session_factory=lambda _: Session())
+        self.addCleanup(controller.store.close); self.addCleanup(controller.workspace.close)
+        controller.settings.save({"backend": "codex", "runtime_source": "local"})
+        controller.semantic.on_usage = self.server._decision
+
+        def summarize():
+            with self.assertRaises(ValueError):
+                controller.semantic.run("worklog_deep", "Return JSON", {})
+        worker = threading.Thread(target=summarize, daemon=True)
+        worker.start()
+        self.assertTrue(started.wait(HANG))
+        forget = self.server.forget_user_state
+
+        def late():
+            forget()
+            emptied.set()
+            worker.join(HANG)
+        with patch.object(self.server, "forget_user_state", late):
+            status, body = self.server.reset()
+        self.assertEqual((status, {table: n for table, n in body["rows"].items() if n}), (200, {}))
 
     def test_reset_needs_the_exact_confirmation_and_the_ui_token(self):
         self.turn("留着")
