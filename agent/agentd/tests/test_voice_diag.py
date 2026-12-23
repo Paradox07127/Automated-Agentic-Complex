@@ -84,6 +84,8 @@ class VoiceSettingsTest(unittest.TestCase):
             self.assertEqual(credential.get(), "new-token")
             assert_private(self, credential.ref)
             self.assertEqual(relay.token, "new-token")
+            self.assertEqual(self.request("/voice/token", {"token": "", "service": "tts_api"}), (200, {"ok": True}))
+            self.assertEqual((credential.get(), credential.saved(), credential.secrets._values, relay.token), (None, False, {}, None))
 
     def test_each_interface_keeps_its_own_token_and_the_running_one_takes_its_own(self):
         relay, credentials = self.server.speech, self.server.tts_credentials

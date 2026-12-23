@@ -4,7 +4,6 @@ import { VOICE_PROVIDERS, voiceSource } from '../../domain/voiceState';
 import i18next from '../../i18n';
 import { usePlugins, type PluginState } from '../../shell/plugins';
 import { useSettings } from './ctx';
-import { unreadText } from './diag';
 import { KERNEL_LABEL, SVC } from './fields';
 import { optionsOf } from './native';
 import { labelOf, REGISTRY, rowShown } from './registry';
@@ -164,7 +163,6 @@ export function OutboundPlate() {
           ];
         })}
       </div>
-      {!diag.screenshots && diag.unread != null && <div className={styles.foot}>{unreadText(diag, 'screenshots')}</div>}
     </Slab>
   );
 }

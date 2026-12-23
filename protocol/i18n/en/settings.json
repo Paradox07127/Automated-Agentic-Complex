@@ -59,7 +59,6 @@
       "chatgpt": "ChatGPT Account (Automatic)"
     },
     "defaultAccount": "Default Account",
-    "inherit": "Use AI Engine’s Settings",
     "archive": {
       "7d": "7 days",
       "30d": "30 days",
@@ -94,8 +93,7 @@
       "thinking": "Thinking",
       "priced": "Catalog price",
       "unpriced": "Not priced"
-    },
-    "modelDefault": "Model Default"
+    }
   },
   "api": {
     "noNative": "The settings service isn’t responding",
@@ -191,8 +189,7 @@
     "voiceNeedsMacos": "Voice input needs macOS 26 or later"
   },
   "overlays": {
-    "failed": "Couldn’t finish “{{action}}”: {{reason}}. Try again; if it keeps happening, copy the diagnostics",
-    "busy": "Working…"
+    "failed": "Couldn’t finish “{{action}}”: {{reason}}. Try again; if it keeps happening, copy the diagnostics"
   },
   "page": {
     "nativeRo": "Couldn’t read the settings, so this group can’t be changed for now",
@@ -234,7 +231,7 @@
     "notSaved": "“{{what}}” wasn’t saved: {{reason}}",
     "savedNeedsRestart": "Saved. {{list}} takes effect after Agentic Complex restarts",
     "changed": "Changed “{{label}}”",
-    "restartFailed": "Couldn’t restart the background service: the desktop app isn’t responding",
+    "changedAgain": "“{{label}}” has changed again, so it wasn’t undone",
     "keyCleared": "The model service URL changed and the API Key saved for the old one was cleared. Enter the key again in the API Key row.",
     "defaults": "Default settings"
   },
@@ -286,7 +283,6 @@
     "switchOff": "turn off “{{name}}”",
     "switchRow": "change “{{name}}”",
     "resetPage": "Restore This Page’s Defaults",
-    "saving": "Saving changes",
     "regionPage": "This page’s settings",
     "back": "Back",
     "resetNone": "This page already uses the defaults",

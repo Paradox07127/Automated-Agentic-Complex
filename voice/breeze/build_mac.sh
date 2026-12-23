@@ -1,6 +1,6 @@
 #!/bin/bash
-# build_mac.sh OUT_DIR: builds breeze-server for macOS arm64 (Metal + CPU, ggml linked statically with its Metal library
-# embedded, no MP3 encoder) from the sources and patches pinned in lock.json, and writes OUT_DIR/breeze-server.
+# build_mac.sh OUT_DIR: builds breeze-server for macOS arm64 (Metal + CPU, ggml linked statically with its compiled Metal
+# library embedded, no MP3 encoder) from the sources and patches pinned in lock.json, and writes OUT_DIR/breeze-server.
 set -euo pipefail
 [ $# -eq 1 ] || { echo "usage: $0 OUT_DIR" >&2; exit 2; }
 HERE="$(cd "$(dirname "$0")" && pwd)"

@@ -5,25 +5,25 @@ import type { SettingValue } from '../../bridge';
 import { getBridge } from '../../bridge';
 import i18next from '../../i18n';
 import type { Toast } from '../../shell/feedback';
-import { Btn, DevMark, Fold, OrbitPad, Pill, Select, SRow, Switch, type OrbitAxis } from '../../ui';
-import type { Native, SchemaRow } from '../settings/native';
-import { SettingsCtx } from '../settings/ctx';
-import { DEV_ROWS, rowOf, useRowShown } from '../settings/registry';
-import { SavedMark } from '../settings/SetRow';
-import { SetSection } from '../settings/SetSection';
-import { CHAR_SECTIONS, CUSTOM_ROWS, DROPDOWN_ROWS, LOOK_SECTIONS, MORE_ROWS, PADS, type Pad, OFF_WHEN, rowDesc, rowTip, SHOWN_WHEN, TOUCH_PAIR, type CharTab } from './sections';
-import { dropWidth, gameControl, valueText } from './settings';
-import rowStyles from '../settings/rows.module.css';
+import { Btn, DevMark, Fold, OrbitPad, Pill, SRow, Switch, type OrbitAxis } from '../../ui';
+import type { Native, SchemaRow } from './native';
+import { SettingsCtx } from './ctx';
+import { DEV_ROWS, rowOf, useRowShown } from './registry';
+import { SavedMark } from './SetRow';
+import { SetSection } from './SetSection';
+import { CHAR_SECTIONS, CUSTOM_ROWS, LOOK_SECTIONS, MORE_ROWS, PADS, type Pad, OFF_WHEN, rowDesc, rowTip, SHOWN_WHEN, TOUCH_PAIR, type CharTab } from './sections';
+import { RowControl, valueText } from './controls';
+import rowStyles from './rows.module.css';
 import styles from './SettingRows.module.css';
 
 interface SettingRowsProps {
   n: Native;
   tab: CharTab;
   /** Resolves false when the save failed. */
-  set: (id: string, v: SettingValue) => Promise<boolean>;
+  set: (id: string, v: SettingValue) => void | Promise<boolean>;
   /** Several values of the row `id`. */
   setMany: (id: string, changes: Record<string, SettingValue>, label: string) => Promise<boolean>;
-  pending: Set<string>;
+  pending: ReadonlySet<string>;
   offline: boolean;
   toast: Toast;
   lead?: ReactNode;
@@ -100,11 +100,7 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
           control={
             <>
               {cost && <Pill title={t('renderLoad.impactTip', { what: cost })}>{cost}</Pill>}
-              {DROPDOWN_ROWS.has(id) ? (
-                <Select label={r.label} value={String(value)} options={r.options ?? []} width={dropWidth(r.options ?? [])} disabled={held} onChange={save} />
-              ) : (
-                gameControl(r, value, held, save)
-              )}
+              <RowControl row={r} value={value} disabled={held} onChange={save} />
             </>
           }
         />
@@ -141,7 +137,7 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
           <div id={`set-${sub.id}`} className={styles.sub} data-row={sub.id}>
             <span className={styles.subLabel}>{sub.label}</span>
             <SavedMark id={sub.id} />
-            {gameControl(sub, n.saved[sub.id], false, (v) => set(sub.id, v))}
+            <RowControl row={sub} value={n.saved[sub.id]} onChange={(v) => set(sub.id, v)} />
           </div>
         )}
       </SRow>

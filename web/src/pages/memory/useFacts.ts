@@ -6,7 +6,7 @@ import { FACTS_KEY, factsKey, type MemoryView } from '../../data/memory';
 import { factWrite, type Fact, type FactKind } from '../../domain';
 import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
-import { errorText } from './errors';
+import { errorText } from '../../features/error/recordError';
 import { factText, isCandidate } from './model';
 
 /** `toast.failed.*`: what a failed write could not do. */

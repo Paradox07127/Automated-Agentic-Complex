@@ -59,7 +59,6 @@
       "chatgpt": "ChatGPT アカウント（自動）"
     },
     "defaultAccount": "デフォルトのアカウント",
-    "inherit": "AIエンジンの設定に従う",
     "archive": {
       "7d": "7日",
       "30d": "30日",
@@ -94,8 +93,7 @@
       "thinking": "思考",
       "priced": "カタログ価格あり",
       "unpriced": "価格未設定"
-    },
-    "modelDefault": "モデルのデフォルト"
+    }
   },
   "api": {
     "noNative": "設定サービスが応答しません",
@@ -189,8 +187,7 @@
     "voiceNeedsMacos": "音声入力には macOS 26 以降が必要です"
   },
   "overlays": {
-    "failed": "「{{action}}」を完了できませんでした：{{reason}}。もう一度お試しください。繰り返す場合は診断情報をコピーしてください",
-    "busy": "処理中…"
+    "failed": "「{{action}}」を完了できませんでした：{{reason}}。もう一度お試しください。繰り返す場合は診断情報をコピーしてください"
   },
   "page": {
     "nativeRo": "設定を読み込めなかったため、このグループは変更できません",
@@ -231,7 +228,7 @@
     "notSaved": "「{{what}}」を保存できませんでした：{{reason}}",
     "savedNeedsRestart": "保存しました。{{list}}は Agentic Complex の再起動後に反映されます",
     "changed": "「{{label}}」を変更しました",
-    "restartFailed": "バックグラウンドサービスを再起動できませんでした：デスクトップアプリが応答しません",
+    "changedAgain": "「{{label}}」はその後また変更されたため、元に戻しませんでした",
     "keyCleared": "モデルサービスのアドレスが変わったため、以前のアドレス用の API Key を消去しました。「API Key」の行でもう一度入力してください",
     "defaults": "デフォルト設定"
   },
@@ -283,7 +280,6 @@
     "switchOff": "「{{name}}」をオフにする",
     "switchRow": "「{{name}}」を変更する",
     "resetPage": "このページを既定値に戻す",
-    "saving": "変更を保存中",
     "regionPage": "このページの設定",
     "back": "戻る",
     "resetNone": "このページはすでに既定値です",

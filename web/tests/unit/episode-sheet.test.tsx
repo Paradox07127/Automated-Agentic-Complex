@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { NOW } from '../../src/mock/fixtures';
-import { EpisodeEvidence } from '../../src/pages/observe/EpisodeEvidence';
+import { EpisodeEvidence } from '../../src/pages/overview/EpisodeEvidence';
 import { EpisodeSheet } from '../../src/pages/overview/DayTimeline';
 import { setDevMode } from '../../src/shell/devMode';
 import { pluginsOn, pluginsReset } from './plugins';

@@ -9,7 +9,7 @@ import type { Resources } from '../../../../protocol/i18n/resources';
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { itemKey } from '../../../../protocol/i18n/settings-keys.mts';
-import { SHOWN_WHEN } from '../character/sections';
+import { SHOWN_WHEN } from './sections';
 import { useDevMode } from '../../shell/devMode';
 import type { NavTarget } from '../../shell/nav';
 import { pluginKey, usePlugins, type PluginState } from '../../shell/plugins';
@@ -34,7 +34,7 @@ export const GROUP_ICON: Record<GroupId, KitGlyphName> = {
 export const groupLabel = (id: string): string => SETTING_GROUPS.find((g) => g.id === id)!.label;
 
 /** Rows that exist only while the kernel is Pi; search leaves them out for other kernels. */
-const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'piApproval', 'piTools', 'maxCost', 'svc', 'apiBase', 'chatModel', 'think', 'mtest', 'ctxWindow', 'images', 'reasoning', 'svc_llm']);
+const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'provider', 'piApproval', 'piTools', 'maxCost', 'svc', 'apiBase', 'chatModel', 'think', 'mtest', 'ctxWindow', 'images', 'reasoning', 'svc_llm']);
 
 /** Rows of the other kernels' account and model; search leaves them out for Pi. */
 const NOT_PI_ROWS: ReadonlySet<string> = new Set(['acct', 'kernelLogin', 'mainModel', 'mainEffort']);

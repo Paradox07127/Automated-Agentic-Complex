@@ -2,9 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { previewVoice, put, readBreezeReferences, readBreezeVoice, readCharacterVoice, readVoiceModels, readVoiceReference, seg } from '../../bridge/agentd';
+import { useNative } from '../../data/settings';
 import { bridgeFailure } from '../../domain/errorText';
 import { speechGain } from '../../domain/pcm';
-import { ttsText, voiceInterface, voiceUnsupported, VOICE_PROVIDERS } from '../../domain/voiceState';
+import { voiceInterface } from '../../../../protocol/ui-bridge/services.mts';
+import { ttsText, voiceUnsupported, VOICE_PROVIDERS } from '../../domain/voiceState';
 import type { WireCharacterVoice, WireCharacterVoiceSave, WireGsvApiVoice, WireOpenaiVoice, WireVoiceTuning } from '../../domain/wire';
 import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
@@ -19,11 +21,10 @@ import { MODELS_KEY } from '../settings/groups/BreezeModels';
 import { BreezeVoice, failText, refsKey, voiceKey } from './BreezeVoice';
 import { SETTLE_MS, useAutosave } from './useAutosave';
 import { Panel } from './Panel';
-import { useCharSettings } from './settings';
 import { usePcmPlayer } from './usePcmPlayer';
 import { voiceLanguage } from '../../domain/pcm';
 import { voiceLines } from './voiceLines';
-import rowStyles from './SettingRows.module.css';
+import rowStyles from '../../ui/PaneRow.module.css';
 import styles from './VoicePane.module.css';
 
 type VoiceTab = 'log' | 'cfg';
@@ -92,7 +93,7 @@ export function VoicePane({ character, toast, tab: opensOn }: VoicePaneProps) {
   const plugins = usePlugins();
   const [tab, setTab] = useState<VoiceTab>(opensOn ?? 'log');
   const q = useQuery({ queryKey: ['character', 'voice', character], queryFn: () => readCharacterVoice(character), enabled: character !== '' && plugins.voice });
-  const settings = useCharSettings().q;
+  const settings = useNative();
   const provider = settings.data?.saved.voiceProvider;
   const volume = settings.data?.saved.voice_volume;
   const body = !q.data || !settings.data ? (

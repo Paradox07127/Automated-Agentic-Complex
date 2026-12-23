@@ -1,5 +1,4 @@
 import { createElement, Fragment } from 'react';
-import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { CARD_TABLE } from '../../../../protocol/ui-bridge/components.mts';
 import i18next from '../../i18n';
 import { pluginKey } from '../../shell/plugins';
@@ -7,7 +6,7 @@ import { Btn } from '../../ui';
 import { pluginSaveChanges } from '../../shell/switches';
 import { useSettings, type RuntimeView, type SettingsCtxValue } from './ctx';
 import type { Vals } from './fields';
-import { firstUse, saveChoice } from './firstUse';
+import { firstUse } from './firstUse';
 import { nameOf } from './groups/Components';
 import type { SettingsModel } from './model';
 import { labelOf } from './registry';
@@ -37,9 +36,9 @@ export const selectedKernel = (model: Pick<SettingsModel, 'value'>, runtime: Run
  * at once with undo. Resolves false when nothing was saved: the save failed or was cancelled at its ask, or the card table is
  * downloaded first.
  */
-export const usePluginFlip = () => pluginFlip({ ...useSettings(), client: useQueryClient() });
+export const usePluginFlip = () => pluginFlip(useSettings());
 
-export function pluginFlip({ model, goRow, client }: Pick<SettingsCtxValue, 'model' | 'goRow'> & { client: QueryClient }) {
+export function pluginFlip({ model, goRow }: Pick<SettingsCtxValue, 'model' | 'goRow'>) {
   return (id: PluginId, next: boolean, withIds: readonly PluginId[] = []): Promise<boolean> => {
     const prereqs: Vals = Object.assign({}, ...withIds.map((p) => pluginSaveChanges(p, true)));
     if (id === 'light_ai') {
@@ -58,7 +57,7 @@ export function pluginFlip({ model, goRow, client }: Pick<SettingsCtxValue, 'mod
       const saved = model.set(pluginKey(id), next, Object.keys(extra).length ? extra : undefined);
       return Promise.resolve(saved).then((ok) => ok !== false);
     };
-    if (next && [id, ...withIds].includes('card_game')) return firstUse(CARD_TABLE, model.ask, write, () => saveChoice(client, { ...extra, [pluginKey(id)]: true }, labelOf(pluginKey(id))));
+    if (next && [id, ...withIds].includes('card_game')) return firstUse(CARD_TABLE, model.ask, write, { ...extra, [pluginKey(id)]: true });
     if (id !== 'screen_awareness' || next) return write();
     // Turning it off keeps what it observed: asked once, with the way to clear those records first.
     return new Promise((resolve) => {

@@ -4,7 +4,7 @@ import { isObject, oneOf } from './json.ts';
 import { SETTING_ROWS } from './looks.ts';
 import { itemKey, optionKey } from '../../../../protocol/i18n/settings-keys.mts';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
-import { QUALITY_ROWS, QUALITY_TIERS, qualityPreset } from '../../../../protocol/settings/quality.mts';
+import { tierOf, withQuality } from '../../../../protocol/settings/quality.mts';
 import { type Setting, SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { UNSURE } from './push-to-talk.ts';
 import { contextPolicy, revokedKinds } from './screen-context.ts';
@@ -65,9 +65,6 @@ const defaultOf = (row: Setting, platform: ShellPlatform): SettingValue => (plat
 /** 录屏或共享屏幕时把她藏起来; config.json may still hold what it was before: a switch (`false`: off), or `together`. */
 export const captureMode = (saved: Record<string, unknown>): 'always' | 'never' =>
   ([false, 'together', 'never'].includes(saved.hide_on_screen_capture as string | boolean) ? 'never' : 'always');
-const QUALITY_KEYS = Object.values(QUALITY_ROWS);
-const tierOf = (values: Record<string, SettingValue>): string =>
-  Object.entries(QUALITY_TIERS).find(([, rows]) => QUALITY_KEYS.every((k) => rows[k] === values[k]))?.[0] ?? 'custom';
 
 /** Whether config.json has never held 语音 (`plugins.voice`), which a first launch then sets by the machine. */
 export const voiceUnset = (saved: Record<string, unknown>): boolean => !(isObject(saved.plugins) && Object.hasOwn(saved.plugins, 'voice'));
@@ -375,6 +372,8 @@ type SaveEffect =
 interface SavePlan {
   /** Changed values to write, as config.json keeps them; empty when nothing changed. */
   write: Record<string, SettingValue>;
+  /** What every asked and every written key now holds. */
+  values: Record<string, SettingValue>;
   effects: SaveEffect[];
   restart: Setting['restart'];
   /** A refused batch's message. */
@@ -389,11 +388,7 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   const old = { ...state.values };
   for (const row of ROWS) if (state.broken[row.id] !== undefined) old[row.key] = saved[row.key]!;
   for (const row of ROWS) if (state.unregistered[row.id] !== undefined && changes[row.key] === '') old[row.key] = state.unregistered[row.id]!;
-  const next = { ...old, ...changes };
-  // A tier writes its rows; one of them changed alone makes 画质总档 自定义.
-  const tier = qualityPreset(changes.render_quality);
-  if (tier) Object.assign(next, tier);
-  else if (QUALITY_KEYS.some((k) => changes[k] !== undefined && changes[k] !== old[k])) next.render_quality = 'custom';
+  const next = withQuality(old, changes);
   const hotkeys = ROWS.filter(isHotkey);
   for (const row of hotkeys) {
     if (changes[row.key] === undefined) continue;
@@ -402,11 +397,12 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
     const taken = hotkeys.find((r) => r.key !== row.key && next[r.key] === name);
     const other = mainWindowKey(name, platform) ?? (taken && itemLabel(taken.key));
     if (other !== undefined) {
-      return { write: {}, effects: [], restart: 'none', error: i18n.t('settingsItems:messages.hotkeyTaken', { keys: hotkeyCaps(name, platform), other }) };
+      return { write: {}, values: {}, effects: [], restart: 'none', error: i18n.t('settingsItems:messages.hotkeyTaken', { keys: hotkeyCaps(name, platform), other }) };
     }
   }
   const changed = Object.keys(next).filter((k) => old[k] !== next[k]);
-  if (changed.length === 0) return { write: {}, effects: [], restart: 'none' };
+  const values = Object.fromEntries([...Object.keys(changes), ...changed].map((k) => [k, next[k]!]));
+  if (changed.length === 0) return { write: {}, values, effects: [], restart: 'none' };
   const write: Record<string, SettingValue> = {};
   for (const key of changed) write[key] = next[key]!;
   const effects: SaveEffect[] = [];
@@ -450,7 +446,7 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   if (changed.includes('render_weather')) effects.push({ kind: 'weather' });
   if (changed.includes('sound_output_device')) effects.push({ kind: 'soundOutput' });
   const backend = changed.some((k) => rowByKey(k)?.restart === 'backend');
-  return { write, effects, restart: backend ? 'backend' : restartAvatar ? 'avatar' : 'none' };
+  return { write, values, effects, restart: backend ? 'backend' : restartAvatar ? 'avatar' : 'none' };
 }
 
 /** 留在原地: config.json `stay_mode` is `stay` or `framing` is `bust`. */
@@ -473,4 +469,8 @@ export function behaviorSwitches(raw: Record<string, unknown>, platform: ShellPl
 }
 
 /** notApplied: the web ids of the config keys whose effect failed, in schema order. */
+/** Config values as the pages hold them: by web id, hot keys as caps. */
+export const valuesById = (values: Record<string, SettingValue>, platform: ShellPlatform): Record<string, SettingValue> =>
+  Object.fromEntries(ROWS.filter((r) => Object.hasOwn(values, r.key)).map((r) => [r.id, webValue(r, values[r.key]!, platform)]));
+
 export const idsOfKeys = (keys: string[]) => ROWS.filter((r) => keys.includes(r.key)).map((r) => r.id);

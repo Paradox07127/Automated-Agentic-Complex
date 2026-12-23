@@ -139,8 +139,7 @@
     },
     "web": {
       "settings": [
-        "features.scope",
-        "keys.hk_new"
+        "features.scope"
       ]
     }
   },

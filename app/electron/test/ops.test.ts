@@ -14,6 +14,7 @@ import { liveRenderPayload } from '../src/common/camera-model.ts';
 import { PageSession } from '../src/common/page.ts';
 import { checkRequest, isExportPath, RouteTable, swapHandles } from '../src/common/routes.ts';
 import { current, ROWS, settingValues } from '../src/common/settings.ts';
+import type { Installs } from '../src/common/start-installs.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
@@ -164,21 +165,27 @@ test('复制诊断信息 holds states and error codes, no title, path or message
 
 test('settings.save writes only what changed, says what was not applied, and a failed save blocks no later one', async (t) => {
   const dir = scratch(t, { python: '/usr/bin/python3', plugins: { voice: false }, settings_defaulted: true });
-  const hotkeys: string[][] = [];
+  const hotkeys: string[][] = [], chosen: string[][] = [];
   let login = false;
   const save = ((call) => (changes: unknown) => call('settings.save', changes))(caller(opsContext(dir, {
     saved: saved({ hotkey: (...a) => { hotkeys.push(a); }, touch: () => { throw new Error('touch port broke'); } }),
-    loginItem: { enabled: () => login, set: (on) => { if (on) login = on; } } })));
+    loginItem: { enabled: () => login, set: (on) => { if (on) login = on; } }, installs: { chosen: (keys: string[]) => { chosen.push(keys); } } as unknown as Installs })));
   assert.equal(await save({ 'beh.pat': false }), 'op_failed');
-  assert.deepEqual(await save({ mute: true, login: true, 'plugins.daily_brief': true, hk_quick: '⌃⌥K' }), { restart: 'backend', notApplied: [] });
+  assert.deepEqual(await save({ mute: true, login: true, 'plugins.daily_brief': true, hk_quick: '⌃⌥K' }),
+    { restart: 'backend', values: { login: true, mute: true, 'plugins.daily_brief': true, hk_quick: '⌃⌥K' }, notApplied: [] });
   assert.deepEqual([login, hotkeys], [true, [['hotkey_quick_input', 'control+option+k']]]);
-  assert.deepEqual(await save({ login: false }), { restart: 'none', notApplied: ['login'] });
+  assert.deepEqual(await save({ login: false }), { restart: 'none', values: { login: false }, notApplied: ['login'] });
   for (const bad of [{ python: '/x' }, { appTheme: 'nope' }, { hk_quick: '⌃⌥H' }]) {
     const reply = await save(bad) as { error: string; message: string };
     assert.deepEqual([reply.error, typeof reply.message], ['refused', 'string']);
   }
   const { python, mute, plugins, settings_defaulted } = configOf(dir);
   assert.deepEqual([python, mute, plugins, settings_defaulted], ['/usr/bin/python3', true, { voice: false, daily_brief: true }, true]);
+  // A value picked again counts as a choice too; a refused one does not.
+  chosen.length = 0;
+  await save({ mute: true });
+  await save({ hk_quick: '⌃⌥H' });
+  assert.deepEqual(chosen, [['mute']]);
   // The mark keeps agentd from deleting shared data for a switch she never set.
   await save({ web: true });
   assert.ok(!('settings_defaulted' in configOf(dir)));

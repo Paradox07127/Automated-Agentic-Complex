@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry, type MmdEntry, type PreviewControl, type PreviewView } from '../../bridge';
 import { useRoster } from '../../data/roster';
+import { useNative } from '../../data/settings';
 import type { CharacterProfile } from '../../domain';
 import { bridgeFailure, shellReason } from '../../domain/errorText';
 import { PageHeaderSlot } from '../../shell/headerSlot';
@@ -17,11 +18,12 @@ import opStyles from '../character/Operator.module.css';
 import { useSceneReport, type SceneReport } from '../character/operatorScene';
 import { Panel } from '../character/Panel';
 import { Rail } from '../character/Rail';
-import { saveSettings, useCharSettings } from '../character/settings';
 import { goTo } from '../character/Side';
 import { stageFrame } from '../character/useInspect';
 import type { SwitchState } from '../character/useSwitch';
 import { Off } from '../memory/Power';
+import { useSettingsModel } from '../settings/model';
+import { SettingsOverlays } from '../settings/SettingsOverlays';
 import { motionImportReason, PLAY_REFUSED, playRefusedSeverity, playStopped } from '../../features/character/labels';
 import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
 import { ONCE, PlayBar } from '../../features/character/PlayBar';
@@ -177,18 +179,15 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   // Only the dance the desktop plays: her reports, 4 a second, draw the timeline alone.
   const [deskId, setDeskId] = useState<string | null>(null);
   useEffect(() => getBridge().avatar.onActionProgress((p) => setDeskId(p?.id ?? null)), []);
-  const charSettings = useCharSettings();
-  const native = charSettings.q.data;
+  const native = useNative().data;
+  const settings = useSettingsModel({ native, everyUndo: true });
   const trackRow = native?.rows['rnd.track'];
   const track =
     native && trackRow?.options
       ? {
           options: [...trackRow.options].sort((x, y) => Number(x.value !== 'stage') - Number(y.value !== 'stage')),
           value: String(native.saved['rnd.track'] ?? trackRow.default),
-          onChange: (v: string) =>
-            void saveSettings({ 'rnd.track': v }, { ok: t('common:status.saved'), fail: t('page.saveFailed', { label: trackRow.label }) }, native.rows, toast).then(
-              (ok) => ok && charSettings.merge({ 'rnd.track': v }),
-            ),
+          onChange: (v: string) => void settings.set('rnd.track', v),
         }
       : null;
   const desk = picked != null && deskId === picked.id;
@@ -295,6 +294,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
       <PageHeaderSlot
         tabs={<HeadStrip roster={roster ?? NO_ROSTER} current={current} pending={shell.pending} offline={offline} importing={mmdImport.running || importing.running} onPick={shell.onPick} onImport={shell.onImport} />}
       />
+      <SettingsOverlays model={settings} />
       {(roster || !rosterQ.isError) && (
         <>
           <div className={styles.left}>

@@ -288,6 +288,14 @@
   color: var(--ef-text-2);
 }
 
+.body > ul {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto var(--ef-sp-8);
+  padding-left: var(--ef-sp-20);
+  list-style: disc;
+}
+
 .body > p + :not(p) {
   margin-top: var(--ef-sp-8);
 }

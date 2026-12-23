@@ -59,7 +59,6 @@
       "chatgpt": "ChatGPT 账号（自动选择）"
     },
     "defaultAccount": "默认账号",
-    "inherit": "沿用 AI 引擎配置",
     "archive": {
       "7d": "7 天",
       "30d": "30 天",
@@ -94,8 +93,7 @@
       "thinking": "思考",
       "priced": "有目录价格",
       "unpriced": "不计价"
-    },
-    "modelDefault": "模型默认"
+    }
   },
   "api": {
     "noNative": "设置服务无响应",
@@ -189,8 +187,7 @@
     "voiceNeedsMacos": "语音输入需要 macOS 26 或更新"
   },
   "overlays": {
-    "failed": "未能完成「{{action}}」：{{reason}}。请再试一次；反复出现时复制诊断信息",
-    "busy": "正在处理…"
+    "failed": "未能完成「{{action}}」：{{reason}}。请再试一次；反复出现时复制诊断信息"
   },
   "page": {
     "nativeRo": "读取设置失败，这一组暂不能修改",
@@ -231,7 +228,7 @@
     "notSaved": "未能保存「{{what}}」：{{reason}}",
     "savedNeedsRestart": "已保存，{{list}}须重启 Agentic Complex 后生效",
     "changed": "已更改「{{label}}」",
-    "restartFailed": "未能重启后台服务：桌面端无响应",
+    "changedAgain": "「{{label}}」已被再次修改，未执行撤销",
     "keyCleared": "模型服务地址已更改，原来的 API Key 已清除，请在「API Key」一行重新填写",
     "defaults": "默认设置"
   },
@@ -283,7 +280,6 @@
     "switchOff": "关闭「{{name}}」",
     "switchRow": "更改「{{name}}」",
     "resetPage": "恢复这一页的默认值",
-    "saving": "正在保存更改",
     "regionPage": "本页设置",
     "back": "返回",
     "resetNone": "这一页已经是默认值",

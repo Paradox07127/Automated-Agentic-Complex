@@ -87,17 +87,10 @@ export interface ProviderProfile {
   auth_source: string;
 }
 
-/** Codex and Claude Code take only their own provider or none; Pi takes its connection page's, a built-in one or a catalog profile. */
-export function providerOptions(backend: string, profiles: readonly ProviderProfile[] = []): Opt[] {
-  if (backend === 'pi') {
-    const svc = (v: string) => ({ value: v, label: SVC.find((o) => o.value === v)?.label ?? v });
-    return [{ value: '', label: i18next.t('settings:fields.defaultAccount') }, svc('anthropic'), svc('openai'), ...profiles.map((p) => ({ value: p.id, label: p.title })), svc('compatible')];
-  }
-  const own = backend === 'claude' ? 'anthropic' : 'openai';
-  return [
-    { value: '', label: i18next.t('settings:fields.inherit') },
-    { value: own, label: own },
-  ];
+/** Pi's providers: its connection page's, a built-in one or a catalog profile. */
+export function providerOptions(profiles: readonly ProviderProfile[]): Opt[] {
+  const svc = (v: string) => ({ value: v, label: SVC.find((o) => o.value === v)?.label ?? v });
+  return [{ value: '', label: i18next.t('settings:fields.defaultAccount') }, svc('anthropic'), svc('openai'), ...profiles.map((p) => ({ value: p.id, label: p.title })), svc('compatible')];
 }
 
 export const ARCHIVE: Opt[] = (['7d', '30d', 'keep'] as const).map((value) => ({
@@ -198,8 +191,8 @@ export function modelTestText(r: WireModelTest): string {
     .join(' │ ');
 }
 
-/** 思考强度: the model's own levels, after 模型默认 (the route's effort, else off). */
-export const thinkOptions = (levels: readonly ThinkingLevel[]): Opt[] => [{ value: '', label: i18next.t('settings:fields.modelDefault') }, ...levels.map((l) => ({ value: l, label: level(l) }))];
+/** 思考强度: the model's own levels, after 应用默认 (off). */
+export const thinkOptions = (levels: readonly ThinkingLevel[]): Opt[] => [{ value: '', label: i18next.t('settings:fields.appDefault') }, ...levels.map((l) => ({ value: l, label: level(l) }))];
 
 /** pi-ai getSupportedThinkingLevels of a thinking model without a level map, which a compatible API's model is. */
 export const COMPATIBLE_THINKING: readonly ThinkingLevel[] = ['off', 'minimal', 'low', 'medium', 'high'];

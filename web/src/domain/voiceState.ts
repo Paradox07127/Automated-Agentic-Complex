@@ -1,4 +1,5 @@
 // `/diag/state` connections.tts → the voice state every surface shows.
+import type { VoiceInterface } from '../../../protocol/ui-bridge/services.mts';
 import i18next, { tKey } from '../i18n';
 import type { VisualStateKey } from './states';
 import type { Health } from './system';
@@ -133,8 +134,6 @@ export const VOICE_PROVIDERS: ReadonlyArray<{ readonly value: string; readonly l
   { value: 'openai_speech', get label() { return sourceText('openai'); } },
 ];
 
-export type VoiceInterface = 'breeze' | 'gsv' | 'openai';
-
 /** The engines the user picks between; Breeze runs built in (breeze_cpp) or on a Breeze 服务 (breeze_api), the GPT-SoVITS one built in
  *  (gsv_cpp) or as a service (gsv_api). */
 export const VOICE_INTERFACES: ReadonlyArray<{ readonly value: VoiceInterface; readonly label: string }> = [
@@ -142,13 +141,6 @@ export const VOICE_INTERFACES: ReadonlyArray<{ readonly value: VoiceInterface; r
   { value: 'gsv', get label() { return sourceText('gsv'); } },
   { value: 'openai', get label() { return sourceText('openai'); } },
 ];
-
-export function voiceInterface(provider: unknown): VoiceInterface | null {
-  if (provider === 'breeze_cpp' || provider === 'breeze_api') return 'breeze';
-  if (provider === 'gsv_cpp' || provider === 'gsv_api') return 'gsv';
-  if (provider === 'openai_speech') return 'openai';
-  return null;
-}
 
 /** Reasons with words of their own, in the state they come with (any state when none is given), for voiceText, voiceShort and the lamp. */
 const REASONS: Readonly<Record<string, { state?: VoiceState; tone: VisualStateKey; text: string; short: string }>> = {

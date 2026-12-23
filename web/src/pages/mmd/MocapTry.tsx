@@ -11,8 +11,7 @@ import {
 } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import { bridgeFailure, shellReason } from '../../domain/errorText';
-import { MOCAP_SERVICE } from '../../../../protocol/ui-bridge/components.mts';
-import type { WireComponents } from '../../../../protocol/ui-bridge/components.mts';
+import { MOCAP_SERVICE, type WireComponents } from '../../../../protocol/ui-bridge/components.mts';
 import { toast } from '../../shell/toast';
 import i18next from '../../i18n';
 import { useDevMode } from '../../shell/devMode';
@@ -23,7 +22,7 @@ import { noMocapVersion } from '../settings/groups/Components';
 import { offReason, switchRoute } from '../../shell/switches';
 import { Btn, ReadIssue, SecHead, Skel, SRow, Switch } from '../../ui';
 import { DarkRow, GameSeg, LoadBar } from '../../ui/game';
-import rowStyles from '../character/SettingRows.module.css';
+import rowStyles from '../../ui/PaneRow.module.css';
 import styles from './MocapTry.module.css';
 
 interface MocapTryProps {

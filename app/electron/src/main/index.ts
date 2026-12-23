@@ -36,6 +36,7 @@ import { DEV_WEB_FLAG, devWebServer } from '../common/dev-web.ts';
 import { type LookWindow, PushToTalk, replyLocale, voiceFrontWindow } from '../common/push-to-talk.ts';
 import { afterSeconds, sleep } from '../common/sleep.ts';
 import { startInstalls } from '../common/start-installs.ts';
+import { wishFile } from './component-wishes.ts';
 import { agentdTts, diagTts, diagVoicePids, RuntimeState, type ServiceView } from '../common/runtime.ts';
 import { captureMode, current, desktopBubble, desktopHotkeys, settingValues, stayInPlace } from '../common/settings.ts';
 import { type CharacterHold, CharacterSwitch } from '../common/switch.ts';
@@ -576,8 +577,9 @@ const agentdRestart = coalescedRestart((full) => {
   return [...new Set(pushToTalk?.speaking ? [...found, 'reply' as const] : found)].filter((what) => what !== 'live' || pluginsNow().screen_live);
 }, (restarting, restartWaits) => runtime.set({ restarting, restartWaits }));
 const installs = startInstalls({
-  agentd: agentdClient, used: () => composition?.inUse ?? null, saved: () => settingValues(readObject()), wait: sleep,
-  changed: (list) => runtime.set({ installs: list }), restart: (id) => agentdRestart.restartSoon([id]),
+  agentd: agentdClient, used: () => composition?.inUse ?? null, saved: () => settingValues(readObject()), wait: sleep, log: companionLog,
+  save: (values) => { saveSettings(configPath, values); settingsChanges.changed(Object.keys(values)); }, wishes: wishFile(supportDir, companionLog),
+  changed: (list) => runtime.set({ installs: list }), restart: (what) => agentdRestart.restartSoon(what),
 });
 const pluginsNow = () => pluginsInUse(supervisor.plugins, asObject(peekObject().plugins));
 const plan = (): ReadonlySet<Subsystem> => shellPlan(pluginsNow());
@@ -1167,7 +1169,7 @@ function opsContext(surface: Surface): OpsContext {
     config: { path: configPath, supportDir: config.supportDir, paths: composition?.paths, agentdStateDir: config.agentdStateDir },
     agentd: agentdClient, feedSource: store,
     diag: diagSource,
-    components: () => composition?.inUse ?? null,
+    components: () => composition?.inUse ?? null, installs,
     supervisor: {
       state: () => supervisor.state, pid: () => supervisor.pid, ...agentdRestart, avatar: () => rendererState,
       restartAvatar: restartAfterPackageChange, avatarPid: () => renderer.pid,

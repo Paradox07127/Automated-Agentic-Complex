@@ -1,21 +1,31 @@
 import { Field, NumberField, Select, Switch, useCompact } from '../../ui';
 import { GameSeg } from '../../ui/game';
+import type { SettingValue } from '../../bridge';
 import i18next from '../../i18n';
 import { usePlugins } from '../../shell/plugins';
 import { useSettings } from './ctx';
 import { targetOf, type Opt } from './fields';
-import { optionsOf } from './native';
+import { optionsOf, type SchemaRow } from './native';
 import { labelOf, pluginOffText } from './registry';
 import { SettleSlider } from './SettleSlider';
 import styles from './groups.module.css';
 
-/** A settings dropdown's width (.g-drop.w). */
+/** What a label takes at 13 px type: 13 px a CJK character, 7.5 px any other. */
+const wide = (label: string) => [...label].reduce((w, ch) => w + (ch > '\u2e7f' ? 13 : 7.5), 0);
 const DROP_W = 220;
+/** The widest segment that fits beside its title and marks in the page's narrowest window. */
+const SEG_MAX = 340;
 
-/** GameSeg's own width, or wider for long labels: 13 px a CJK character, 7.5 px any other, 20 px padding a segment. */
-function segWidth(opts: Opt[], asked?: number): number {
-  const fit = opts.length * Math.max(0, ...opts.map((o) => [...o.label].reduce((w, ch) => w + (ch > '\u2e7f' ? 13 : 7.5), 20)));
-  return Math.max(asked ?? (opts.length > 2 ? 220 : 120), Math.ceil(fit));
+/** One of `options`: up to four as a segment while their labels fit in SEG_MAX, else a dropdown. `width`: px in place of GameSeg's own. */
+function Choice({ options, width, onChange, ...rest }: { label: string; value: string; options: Opt[]; width?: number; disabled?: boolean; onChange: (v: string) => void }) {
+  // The narrow column's segments and dropdowns are as wide as their words.
+  const compact = useCompact();
+  const longest = Math.max(0, ...options.map((o) => wide(o.label)));
+  // 10 px beside a segment's label on each side; 47 px of padding, gap and arrow in a dropdown.
+  const seg = Math.ceil(options.length * (longest + 20));
+  if (options.length <= 4 && seg <= SEG_MAX)
+    return <GameSeg {...rest} options={options} width={compact ? undefined : Math.max(width ?? (options.length > 2 ? 220 : 120), seg)} onChange={onChange} />;
+  return <Select {...rest} options={options} width={compact ? undefined : Math.max(DROP_W, Math.ceil(longest + 47))} onChange={onChange} />;
 }
 
 const UNIT: Record<string, string> = {
@@ -26,12 +36,50 @@ const UNIT: Record<string, string> = {
     return i18next.t('settings:controls.days');
   },
 };
+const scale = (row: SchemaRow | undefined) => (row?.format === 'percent' ? 100 : 1);
+/** A slider row's value as it reads. */
+const shown = (row: SchemaRow | undefined, v: unknown) => Number((Number(v) * scale(row)).toFixed(6));
+
+export const valueText = (row: SchemaRow, v: SettingValue | undefined): string => `${shown(row, v)}${UNIT[row.format ?? ''] ?? ''}`;
+
+interface RowProps {
+  /** Absent while the schema is not read. */
+  row: SchemaRow | undefined;
+  value: SettingValue | undefined;
+  label?: string;
+  disabled?: boolean;
+  onChange: (v: SettingValue) => void | Promise<boolean>;
+}
+
+/** A slider row's control: its range, step and unit from the schema; a typed value is kept as typed. */
+function RowSlider({ row, value, label = row?.label ?? '', disabled, onChange }: RowProps) {
+  return (
+    <SettleSlider
+      label={label}
+      value={shown(row, value ?? row?.default ?? row?.min ?? 0)}
+      min={shown(row, row?.min ?? 0)}
+      max={shown(row, row?.max ?? 1)}
+      step={shown(row, row?.step ?? 1)}
+      defaultValue={row?.default == null ? undefined : shown(row, row.default)}
+      unit={UNIT[row?.format ?? '']}
+      disabled={disabled}
+      onSettle={(n) => onChange(Number((n / scale(row)).toFixed(6)))}
+    />
+  );
+}
+
+/** The control of a schema row: a switch, a slider, or a choice. */
+export function RowControl(props: RowProps & { row: SchemaRow }) {
+  const { row, value, disabled, onChange } = props;
+  if (row.kind === 'toggle') return <Switch label={row.label} checked={value === true} disabled={disabled} onChange={onChange} />;
+  if (row.kind === 'slider') return <RowSlider {...props} />;
+  return <Choice label={row.label} value={String(value)} options={optionsOf(row)} disabled={disabled} onChange={onChange} />;
+}
 
 /** Control factories bound to the settings model; a row agentd has not answered for is read-only and reads「未读到」. */
 export function useControls() {
   const { model, ro: groupRo, roReason, agentdOff, native, schema } = useSettings();
   const plugins = usePlugins();
-  // The narrow column's segments and dropdowns are as wide as their words.
   const compact = useCompact();
   const v = model.value;
   const unread = (id: string) => targetOf(id) != null && v(id) === undefined;
@@ -51,17 +99,18 @@ export function useControls() {
       unread(id) ? unreadMark(label) : (
         <Switch checked={v(id) === true} label={label} disabled={lock(id) || dis} disabledReason={why(id, reason)} onChange={(on) => model.set(id, on)} />
       ),
-    /** `width`: px in place of GameSeg's 120 for two segments and 220 for three or more; widened to fit the labels either way. */
-    seg: (id: string, given?: Opt[], dis?: boolean, label = labelOf(id), width?: number) =>
+    /** A row whose options are fixed. */
+    choice: (id: string, given?: Opt[], dis?: boolean, label = labelOf(id), width?: number) =>
       unread(id) ? unreadMark(label) : (
-        <GameSeg label={label} value={String(v(id) ?? '')} options={opts(id, given)} width={compact ? undefined : segWidth(opts(id, given), width)} disabled={lock(id) || dis} onChange={(x) => model.set(id, x)} />
+        <Choice label={label} value={String(v(id) ?? '')} options={opts(id, given)} width={width} disabled={lock(id) || dis} onChange={(x) => model.set(id, x)} />
       ),
-    select: (id: string, given?: Opt[], dis?: boolean, label = labelOf(id), set?: (v: string) => void) => unread(id) ? unreadMark(label) : (
+    /** A row whose options are listed at run time (models, devices, accounts). */
+    select: (id: string, given: Opt[], dis?: boolean, label = labelOf(id), set?: (v: string) => void) => unread(id) ? unreadMark(label) : (
       <Select
         label={label}
         width={compact ? undefined : DROP_W}
         value={String(v(id) ?? '')}
-        options={opts(id, given)}
+        options={given}
         disabled={lock(id) || dis}
         onChange={set ?? ((x) => model.set(id, x))}
       />
@@ -94,24 +143,8 @@ export function useControls() {
         />
       );
     },
-    /** A native slider row: its range, step and unit from the schema; a typed value is kept as typed. */
-    slider: (id: string, dis?: boolean, label = labelOf(id)) => {
-      const row = native?.rows[id] ?? schema?.[id];
-      const k = row?.format === 'percent' ? 100 : 1;
-      const at = (n: unknown) => Number((Number(n) * k).toFixed(6));
-      return (
-        <SettleSlider
-          label={label}
-          value={at(v(id) ?? row?.default ?? row?.min ?? 0)}
-          min={at(row?.min ?? 0)}
-          max={at(row?.max ?? 1)}
-          step={at(row?.step ?? 1)}
-          defaultValue={row?.default == null ? undefined : at(row.default)}
-          unit={UNIT[row?.format ?? '']}
-          disabled={lock(id) || dis}
-          onSettle={(n) => model.set(id, Number((n / k).toFixed(6)))}
-        />
-      );
-    },
+    slider: (id: string, dis?: boolean, label = labelOf(id)) => (
+      <RowSlider row={native?.rows[id] ?? schema?.[id]} value={v(id)} label={label} disabled={lock(id) || dis} onChange={(n) => model.set(id, n)} />
+    ),
   };
 }

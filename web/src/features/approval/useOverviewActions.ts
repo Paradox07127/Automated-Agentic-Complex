@@ -1,11 +1,11 @@
 import { useCallback, useRef, useState } from 'react';
 import { isConflict } from '../../bridge/agentd';
 import type { Approval, PendingItem, Question } from '../../domain';
-import { answer, decide } from '../../features/approval/decide';
-import { roleView } from '../../features/approval/approvalView';
+import { answer, decide } from './decide';
+import { roleView } from './approvalView';
 import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
-import { errText } from '../../features/error';
+import { errText } from '../error';
 
 const decisionText = (d: 'allow' | 'deny' | 'allow_session') =>
   i18next.t(d === 'allow' ? 'overview:act.approved' : d === 'allow_session' ? 'overview:act.approvedSession' : 'overview:act.denied');

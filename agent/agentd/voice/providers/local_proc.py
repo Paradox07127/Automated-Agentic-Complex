@@ -86,7 +86,6 @@ class Supervisor:
     STABLE_S = 60.0  # seconds ready after which a crash no longer counts as in a row
     TERM_S = 2.0  # seconds a stopped process gets before it is killed
 
-    server = None  # the file of an engine whose first start takes long, as the system builds its GPU programs then
     on_idle = staticmethod(lambda: None)  # called once the idle time stopped the processes
     awaited = staticmethod(lambda: False)  # whether a line is on its way, however long it takes: no idle time then
 
@@ -138,11 +137,18 @@ class Supervisor:
             self._life.release()
 
     def new(self):
-        """Whether the engine file, as it is now, was never ready on this machine."""
+        """Whether the engine file, as it is now, never spoke on this machine."""
         try:
-            return (self.root / "ready.txt").read_text(encoding="utf-8") != self._file()
+            return (self.root / "spoke.txt").read_text(encoding="utf-8") != self._file()
         except OSError:
             return True
+
+    def spoke(self):
+        """Keeps that the engine file is no longer new()."""
+        try:
+            atomic_write_text(self.root / "spoke.txt", self._file())
+        except OSError as error:  # she speaks without it
+            logging.getLogger(__name__).warning("%s spoke.txt: %s", self.NAME, type(error).__name__)
 
     def _file(self):
         info = self.server.stat()
@@ -240,11 +246,6 @@ class Supervisor:
         """The rest of a run whose processes are ready, serving at url."""
         ready_at.append(time.monotonic())
         self._set(state=READY, reason=None, url=url, token=token)
-        if self.server is not None and self.new():
-            try:
-                atomic_write_text(self.root / "ready.txt", self._file())
-            except OSError as error:  # she speaks without it; the next start of agentd starts the engine again
-                logging.getLogger(__name__).warning("%s ready.txt: %s", self.NAME, type(error).__name__)
         while not stop.wait(self.POLL_S):
             self._check_exits(procs)
             if self._idle():

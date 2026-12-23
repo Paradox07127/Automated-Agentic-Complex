@@ -140,8 +140,7 @@ export const PLUGINS = [
     },
     "web": {
       "settings": [
-        "features.scope",
-        "keys.hk_new"
+        "features.scope"
       ]
     }
   },

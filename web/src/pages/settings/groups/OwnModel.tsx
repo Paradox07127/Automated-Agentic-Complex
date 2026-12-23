@@ -73,7 +73,7 @@ export function OwnModelRows({ onKey, onAddress }: { onKey?: () => void; onAddre
         descTone={keyless || models?.backends.compatible?.has_key ? undefined : 'attention'}
         control={
           <>
-            {(noKey || isLoopback(url)) && c.seg('acct', keyOptions(model.value('acct')), false, 'API Key')}
+            {(noKey || isLoopback(url)) && c.choice('acct', keyOptions(model.value('acct')), false, 'API Key')}
             {!noKey && <ApiKeyControl provider="compatible" pending={shown.trim() !== url} onSaved={onKey} />}
           </>
         }

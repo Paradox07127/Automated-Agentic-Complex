@@ -57,8 +57,6 @@ export function ApplyBar({ features = false }: { features?: boolean }) {
         <Btn
           size="lg"
           go
-          disabled={reset.busy}
-          disabledReason={t('applyBar.saving')}
           onClick={() => (reset.n === 0 ? model.notify({ message: t('applyBar.resetNone') }) : reset.run())}
         >
           {t('applyBar.resetPage')}

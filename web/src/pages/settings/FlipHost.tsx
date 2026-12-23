@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { useRuntimePublic } from '../../data/runtime';
 import type { WireRuntimePublic } from '../../domain/wire';
 import type { PluginFlipRequest } from '../../shell/CmdPalette.data';
 import { navigate } from '../../shell/nav';
-import { useCharSettings } from '../character/settings';
+import { useNative } from '../../data/settings';
 import { pluginFlip } from './flip';
 import { useSettingsModel } from './model';
 import type { Native } from './native';
@@ -12,7 +11,7 @@ import { SettingsOverlays } from './SettingsOverlays';
 
 /** ⌘K's plug-in switch, by the rules of its card on 功能. Stays mounted after a flip: its asks and its 撤销 need the model. */
 export function FlipHost({ request }: { request: PluginFlipRequest }) {
-  const native = useCharSettings().q;
+  const native = useNative();
   const runtime = useRuntimePublic();
   // The model starts from the values saved now, not from a page's earlier read of them.
   const [read, setRead] = useState(false);
@@ -22,9 +21,8 @@ export function FlipHost({ request }: { request: PluginFlipRequest }) {
 
 function Flip({ request, native, runtime }: { request: PluginFlipRequest; native: Native; runtime: WireRuntimePublic | null }) {
   const model = useSettingsModel({ native, runtime, everyUndo: true });
-  const client = useQueryClient();
   useEffect(() => {
-    void pluginFlip({ model, goRow: (item) => navigate({ page: 'features', item }), client })(request.id, request.on, request.with);
+    void pluginFlip({ model, goRow: (item) => navigate({ page: 'features', item }) })(request.id, request.on, request.with);
     // Once for each press in ⌘K.
   }, [request]);
   return <SettingsOverlays model={model} />;

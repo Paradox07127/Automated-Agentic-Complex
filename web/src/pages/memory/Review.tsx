@@ -15,7 +15,7 @@ import detail from './Detail.module.css';
 import { LeftCol } from './Index';
 import { Block, DetailCol, DetailHead, Glyph, List, Lnk, Panel, Quote, Row, useNarrow } from './parts';
 import styles from './Cols.module.css';
-import { NowGuess } from '../observe/NowGuess';
+import { NowGuess } from './NowGuess';
 import { isAccessChange } from '../../data/accessReset';
 import { dayKey } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';

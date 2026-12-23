@@ -251,31 +251,28 @@ class EngineTest(Case):
         voice.close()
         self.assertEqual(procs.status().state, STOPPED)
 
-    def test_a_new_engine_file_starts_once_ahead_of_her_first_line(self):
+    def test_a_new_engine_file_says_one_line_unheard_ahead_of_her_first(self):
         server = self.dir / "gsv_server"
         server.write_bytes(b"one")
 
-        def started(speaks=True, state=READY, **env):
-            """Whether agentd's start brings the engine up, waited for until it is in state."""
+        def start(speaks=True, **env):
+            """The state agentd's start leaves the engine in."""
             procs, relay, voice = self.make(server, **env)
             procs.MAX_CRASHES = 1
             voice.speaks = lambda: speaks
-            voice.probe()
-            support.until(self, lambda: voice.state().state != "probing")
-            self.assertEqual(voice.state().state, "cold", "a start ahead of a line is not shown")
-            if procs.status().state == STOPPED:
-                return False
-            self.assertIsNotNone(procs.wait_for(lambda s: s.state == state, 60), procs.status())
+            voice._probe()
+            self.assertEqual(voice.state().state, "cold", "a line ahead of hers is not shown")
+            state = procs.status().state
             procs.stop()
-            return True
-        self.assertFalse(started(speaks=False), "muted")
-        self.assertTrue(started(state=FAILED, FAKE_GSV_SERVER_EXIT="1"))
-        self.assertTrue(started(), "one that failed is tried again")
-        self.assertFalse(started(), "known")
+            return state
+        self.assertEqual(start(speaks=False), STOPPED, "muted")
+        self.assertEqual(start(FAKE_GSV_SERVER_EXIT="1"), FAILED)
+        self.assertEqual(start(), READY, "one that failed is tried again")
+        self.assertEqual(start(), STOPPED, "known")
         server.write_bytes(b"three")
-        self.assertTrue(started(), "an update")
-        self.assertFalse(started())
-        self.assertEqual(self.records("tts"), [])
+        self.assertEqual(start(), READY, "an update")
+        self.assertEqual(start(), STOPPED)
+        self.assertEqual(len(self.records("tts")), 2, "one line for each file")
 
     def test_a_new_engine_file_starts_once_its_base_model_is_there(self):
         self.base.name = "downloading"

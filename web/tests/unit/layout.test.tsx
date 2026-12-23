@@ -49,7 +49,7 @@ it('功能 says that the switches could not be read while agentd runs, 重试 re
   const followers: Array<(s: RuntimeSnapshot) => void> = [];
   vi.spyOn(bridge.app, 'onRuntime').mockImplementation((f) => (followers.push(f), () => {}));
   const agentd = (agentd_connection: string, pid: number) =>
-    act(async () => followers.forEach((f) => f({ agentd_connection, processes: { agentd: { state: 'running', pid } }, installs: {} } as unknown as RuntimeSnapshot)));
+    act(async () => followers.forEach((f) => f({ agentd_connection, processes: { agentd: { state: 'running', pid }, avatar: { state: 'running' } }, installs: {} } as unknown as RuntimeSnapshot)));
   const client = createQueryClient();
   refetchFailedWhenAgentdUp(client, bridge.app.onRuntime);
   mount({ '/features': FeaturesPage }, '/features?still=1', client);

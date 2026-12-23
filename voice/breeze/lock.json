@@ -19,7 +19,8 @@
       {"file": "patches/0006-breeze-server-tty-progress.patch", "sha256": "a5527daf7419f163928172de4c921c2fa705b4b83b34431ce3b94313c6835c4f"},
       {"file": "patches/0007-breeze-server-list-devices.patch", "sha256": "0cea6f787996378de1f211e0b25dbd7287f919dcf8dd6a370053437e58b358ff"},
       {"file": "patches/0008-breeze-server-voices-slot.patch", "sha256": "091f72feed9b3bc05728a36caaa166509bfddfef595bea41be9a4545f44fcc60"},
-      {"file": "patches/0009-breeze-vulkan-delay-load.patch", "sha256": "a986bc7ab666a1694adbb9c8b274132f157383af473c79cb3b0a70cc2feff707"}
+      {"file": "patches/0009-breeze-vulkan-delay-load.patch", "sha256": "a986bc7ab666a1694adbb9c8b274132f157383af473c79cb3b0a70cc2feff707"},
+      {"file": "patches/0010-ggml-metal-compiled-library.patch", "sha256": "e216062cbca95aaaa7126194b8417fcb2134a33d1528b25c8d186ddddf8eed6b"}
     ]
   },
   "vc_runtime": {

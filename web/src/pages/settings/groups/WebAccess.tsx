@@ -5,7 +5,7 @@ import { get, put } from '../../../bridge/agentd';
 import type { AgentWebSearchResponse } from '../../../bridge/agentd-routes.generated';
 import i18next from '../../../i18n';
 import { settled } from '../../../shell/toast';
-import { Btn, Field, ReadIssue, Select } from '../../../ui';
+import { Field, ReadIssue, Select } from '../../../ui';
 import { failure } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
@@ -13,6 +13,7 @@ import { labelOf } from '../registry';
 import { RowSource } from '../RowSource';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
+import { KeyEditor } from './ApiKey';
 
 interface WebFeature { mode: string; search_via: 'kernel' | 'agentd' | null; fetch_via: 'kernel' | 'agentd' | null; backend_required: boolean }
 
@@ -35,20 +36,14 @@ function WebAccessSection() {
   const queryKey = ['settings', 'web-search'];
   const search = useQuery({ queryKey, queryFn: () => get<AgentWebSearchResponse>('/agent/web-search'), enabled: needsService, refetchOnWindowFocus: false });
   const backend = search.data;
-  const save = async (body: Partial<{ provider: string | null; url: string; key: string }>): Promise<boolean> => {
+  const save = async (body: { provider: string | null } | { url: string }): Promise<void> => {
     setSaving(true);
     try {
       qc.setQueryData(queryKey, await put<AgentWebSearchResponse>('/agent/web-search', body));
       settled(Object.keys(body));
-      if ('key' in body) {
-        model.notify({ message: body.key ? t('apiKey.saved') : t('apiKey.removed'), severity: body.key ? 'success' : undefined });
-      } else {
-        model.flash('url' in body ? 'webSearchUrl' : 'webSearchProvider');
-      }
-      return true;
+      model.flash('url' in body ? 'webSearchUrl' : 'webSearchProvider');
     } catch (e) {
       model.notify({ message: t('webAccess.saveFailed', { error: failure(e).text }), severity: 'danger', about: Object.keys(body) });
-      return false;
     } finally {
       setSaving(false);
     }
@@ -59,20 +54,23 @@ function WebAccessSection() {
   const desc = same ? t('webAccess.codexSame') : !web || web.mode === 'off' ? i18next.t('settings:rowDesc.webAccess')
     : web.backend_required ? t('webAccess.noSearch')
     : [searchVia && t('webAccess.searchVia', { via: searchVia }), web.fetch_via && t('webAccess.fetchVia', { via: web.fetch_via === 'kernel' ? t('webAccess.viaKernel') : t('webAccess.builtIn') })].filter(Boolean).join(' │ ');
-  // agentd drops the saved key whenever the service changes, so a switch asks as 移除 does.
-  const removeKey = (provider?: string | null) =>
+  const name = PROVIDERS.find((o) => o.value === backend?.provider)?.label ?? backend?.provider ?? '';
+  const pickProvider = (v: string) => {
+    const pick = () => save({ provider: v || null });
+    if (!backend?.key_set) return void pick();
+    // agentd drops the saved key whenever the service changes, so a switch asks as 移除 does.
     model.ask({
-      title: t('apiKey.removeTitle', { name: PROVIDERS.find((o) => o.value === backend?.provider)?.label ?? backend?.provider ?? '' }),
+      title: t('apiKey.removeTitle', { name }),
       danger: true,
-      warning: t('apiKey.removeWarning'),
-      note: i18next.t(provider === undefined ? 'settings:webSearch.removeNote' : 'settings:webSearch.switchNote'),
+      alarm: t('apiKey.removeWarning'),
+      note: i18next.t('settings:webSearch.switchNote'),
       confirmLabel: t('common:actions.remove'),
-      onConfirm: async () => void (await save(provider === undefined ? { key: '' } : { provider })),
+      onConfirm: pick,
     });
-  const pickProvider = (v: string) => (backend?.key_set ? removeKey(v || null) : void save({ provider: v || null }));
+  };
   return (
     <>
-      <SetRow id="webAccess" title={labelOf('webAccess')} desc={desc} keepDesc={same} descTone={web?.backend_required ? 'attention' : undefined} control={c.seg('webAccess', LEVELS.map((value) => ({ value, label: t(`webAccess.level.${value}`) })))} />
+      <SetRow id="webAccess" title={labelOf('webAccess')} desc={desc} keepDesc={same} descTone={web?.backend_required ? 'attention' : undefined} control={c.choice('webAccess', LEVELS.map((value) => ({ value, label: t(`webAccess.level.${value}`) })))} />
       {needsService && <ReadIssue q={search} what={t('webAccess.searchService')} />}
       {needsService && backend && (
         <>
@@ -102,18 +100,8 @@ function WebAccessSection() {
               title={t('webAccess.key')}
               desc={i18next.t('settings:rowDesc.webSearchKey')}
               indent
-              control={
-                <>
-                  <Field key={String(backend.key_set)} label={t('webAccess.key')} type="password" placeholder={backend.key_set ? t('common:status.saved') : t('webAccess.pasteKey')} disabled={ro || saving} spellCheck={false}
-                    onBlur={(e) => { const input = e.currentTarget; const v = input.value.trim(); if (v) void save({ key: v }).then((ok) => { if (ok) input.value = ''; }); }}
-                    onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
-                  {backend.key_set && (
-                    <Btn variant="danger" tail="del" disabled={ro || saving} onClick={() => removeKey()}>
-                      {t('common:actions.remove')}
-                    </Btn>
-                  )}
-                </>
-              }
+              control={<KeyEditor key={backend.provider} label={t('webAccess.key')} name={name} saved={backend.key_set} locked={ro || saving} offReason={t('shared.cantOperate')} removeNote={i18next.t('settings:webSearch.removeNote')}
+                update={async (key) => void qc.setQueryData(queryKey, await put<AgentWebSearchResponse>('/agent/web-search', { key: key ?? '' }))} />}
             />
           )}
         </>

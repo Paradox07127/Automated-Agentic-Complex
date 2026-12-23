@@ -4,16 +4,16 @@ import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-libr
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
-import { useNative } from '../../src/data/settings';
+import { SAVED_QUERY, useNative } from '../../src/data/settings';
 import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { runtimeBody } from '../../src/pages/settings/fields';
 import { useSettingsModel } from '../../src/pages/settings/model';
+import { labelOf } from '../../src/pages/settings/registry';
 import { SettingsOverlays } from '../../src/pages/settings/SettingsOverlays';
 import { ToastHost } from '../../src/shell/toast';
 
 /** The model over the bridge's saved settings, read. */
-async function savedModel() {
-  const client = createQueryClient();
+async function savedModel(client = createQueryClient()) {
   const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
   const { result } = renderHook(() => useSettingsModel({ native: useNative().data ?? null }), { wrapper });
   await waitFor(() => expect(result.current.value('glassAlpha')).toBe(55));
@@ -44,7 +44,7 @@ it('saves a move back to the saved value made while the move before it is still 
   const bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
   const held: Array<() => void> = [];
-  const save = vi.spyOn(bridge.settings, 'save').mockImplementation(() => new Promise((done) => held.push(() => done({ restart: 'none', notApplied: [] }))));
+  const save = vi.spyOn(bridge.settings, 'save').mockImplementation(() => new Promise((done) => held.push(() => done({ restart: 'none', values: {}, notApplied: [] }))));
   const result = await savedModel();
   act(() => void result.current.set('glassAlpha', 70));
   act(() => void result.current.set('glassAlpha', 55));
@@ -65,6 +65,32 @@ it('one value saved shows on its row alone; several offer 撤销, which puts all
   const save = vi.spyOn(bridge.settings, 'save');
   await act(async () => result.current.toast!.action!.onClick());
   expect(save.mock.calls).toEqual([[{ n_done: 'card', n_err: 'sound' }]]);
+});
+
+it('撤销 puts nothing back and says so once a row it would write has changed again, here or elsewhere', async () => {
+  const bridge = createFakeBridge({ surface: 'main', still: true });
+  window.agenticComplex = bridge;
+  const client = createQueryClient();
+  const result = await savedModel(client);
+  const undo = async () => {
+    const save = vi.spyOn(bridge.settings, 'save');
+    await act(async () => result.current.toast!.action!.onClick());
+    const sent = save.mock.calls.length;
+    save.mockRestore();
+    return [sent, result.current.toast!.message];
+  };
+  await act(async () => void (await result.current.set('n_done', 'silent', { n_err: 'silent' })));
+  await bridge.settings.save({ n_err: 'card' });
+  await act(() => client.invalidateQueries(SAVED_QUERY));
+  expect(await undo()).toEqual([0, `「${labelOf('n_done')}」已被再次修改，未执行撤销`]);
+  expect((await bridge.settings.read()).saved).toMatchObject({ n_done: 'silent', n_err: 'card' });
+
+  await act(async () => void (await result.current.set('rnd.quality', 'medium')));
+  const back = result.current.toast!;
+  await act(async () => void (await result.current.set('rnd.bloom', false)));
+  await act(async () => void (await result.current.set('rnd.bloom', true)));
+  act(() => result.current.notify(back));
+  expect(await undo()).toEqual([0, `「${labelOf('rnd.quality')}」已被再次修改，未执行撤销`]);
 });
 
 it('her voice output going on asks first where it would be slow, 语音 itself does not', async () => {
@@ -89,7 +115,7 @@ it('her voice output going on asks first where it would be slow, 语音 itself d
 it('a change the shell refuses keeps the old value and says it was not saved', async () => {
   const bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
-  vi.spyOn(bridge.settings, 'save').mockResolvedValue({ restart: 'none', notApplied: [], error: 'config_unreadable' });
+  vi.spyOn(bridge.settings, 'save').mockResolvedValue({ restart: 'none', values: {}, notApplied: [], error: 'config_unreadable' });
   const result = await savedModel();
   await act(async () => void result.current.set('glassAlpha', 70));
   expect(result.current.value('glassAlpha')).toBe(55);
@@ -106,7 +132,7 @@ it('the notice of a failed save stays until that row is saved, and no other save
   }
   render(createElement(QueryClientProvider, { client: createQueryClient() }, createElement(Page), createElement(ToastHost)));
   await waitFor(() => expect(model.value('glassAlpha')).toBe(55));
-  vi.spyOn(bridge.settings, 'save').mockResolvedValueOnce({ restart: 'none', notApplied: [], error: 'write_failed' });
+  vi.spyOn(bridge.settings, 'save').mockResolvedValueOnce({ restart: 'none', values: {}, notApplied: [], error: 'write_failed' });
   await act(async () => void (await model.set('glassAlpha', 70)));
   expect(screen.getByRole('alert').textContent).toContain('磨砂强度');
   await act(async () => void (await model.set('capHide', false)));

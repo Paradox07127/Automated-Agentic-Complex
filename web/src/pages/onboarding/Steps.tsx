@@ -111,7 +111,7 @@ export function StepChar({ o }: { o: Onboarding }) {
         id="rnd.quality"
         title={t('char.quality')}
         info={t('char.qualityTip')}
-        control={controls.select('rnd.quality', [...QUALITIES, ...(quality === 'custom' ? ['custom'] : [])].map((v) => ({ value: v, label: tKey(`settingsItems:options.render_quality.${v}`) })))}
+        control={controls.choice('rnd.quality', [...QUALITIES, ...(quality === 'custom' ? ['custom'] : [])].map((v) => ({ value: v, label: tKey(`settingsItems:options.render_quality.${v}`) })))}
       />
       {o.packageDialog}
     </div>

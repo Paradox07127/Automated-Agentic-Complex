@@ -35,7 +35,7 @@ export function useTasksList() {
   });
   const joined = more ? rest.data : undefined;
   // A first page read after the later pages takes them over until they are read again from it.
-  // Structural sharing hands back a copy of `later.head`, so it is compared by content; a rebuild would drop patchDelivery's revisions.
+  // Structural sharing hands back a copy of `later.head`, so it is compared by content.
   const data = useMemo(
     () => (first.data && joined?.later ? (replaceEqualDeep(first.data.wire, joined.later.head) === first.data.wire ? joined : joinLater(first.data, joined.later)) : first.data),
     [first.data, joined],

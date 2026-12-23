@@ -9,7 +9,7 @@ import { useDevMode } from '../../shell/devMode';
 import { RawFold } from '../../features/trace';
 import { KV, Pill, Region, Sheet } from '../../ui';
 import { KERNEL_LABEL } from '../settings/fields';
-import { errorText } from './data';
+import { errorText } from '../../features/observe/data';
 import s from './Timeline.module.css';
 
 const OUTCOME = {

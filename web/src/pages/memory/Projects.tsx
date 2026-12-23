@@ -12,7 +12,7 @@ import { keyText } from '../../bridge/platformText';
 import { Btn, Empty, InfoTip, KV, ReadIssue, SearchField, SecHead, Skel, TextArea } from '../../ui';
 import { Frame, Line, Lines, Note, Spacer, Text } from './Detail';
 import detail from './Detail.module.css';
-import { errorText } from './errors';
+import { errorText } from '../../features/error/recordError';
 import { ymd } from './model';
 import { Block, DetailCol, DetailHead, List, Lnk, Panel, Row, Glyph, useNarrow } from './parts';
 import styles from './Cols.module.css';
