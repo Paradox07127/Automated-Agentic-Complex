@@ -60,9 +60,8 @@ export interface GameWheelProps {
 /** Radii of the desktop ring: the shade fades out at 261, the line ring, the yellow arrow's centre, the slots' centres,
  *  the cancel circle and its red ring. */
 const R = { shade: 261, line: 99, arrow: 122, icon: 178, cancel: 30, cancelRing: 60 } as const;
-/** Shade alpha by radius share: 0.7 under the disc and its rings, about a fifth at the names so white names still read over
- *  a light desktop, gone at the edge. */
-const SHADE: ReadonlyArray<readonly [number, number]> = [[0, 0.7], [0.48, 0.7], [0.68, 0.42], [0.85, 0.22], [1, 0]];
+/** Shade alpha by radius share: 0.7 out past the names so white names read over a light desktop, gone at the edge. */
+const SHADE: ReadonlyArray<readonly [number, number]> = [[0, 0.7], [0.8, 0.7], [0.92, 0.35], [1, 0]];
 /** How far the wheel reaches from its centre: half a slot past the slots' circle. */
 const EXTENT = R.icon + 48;
 /** The outgoing level's slots stay this long while they turn out (GameWheel.module.css `gw-out`). */

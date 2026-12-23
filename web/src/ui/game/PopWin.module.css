@@ -15,7 +15,7 @@
   min-height: 0;
   border-radius: var(--ef-r-window);
   background: var(--ef-pop-body);
-  box-shadow: var(--ef-shadow-popup);
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-k-grey88), var(--ef-shadow-popup);
   color: var(--ef-k-pp-text);
 }
 
@@ -45,6 +45,18 @@
   background: var(--ef-k-ink-12-33);
   -webkit-mask: url('/game-ui/kit/deco_btn_contour_lines.png') right center / auto 100% no-repeat;
   mask: url('/game-ui/kit/deco_btn_contour_lines.png') right center / auto 100% no-repeat;
+  pointer-events: none;
+}
+
+/* A short hatch under each end of the band, over the body's top padding. */
+.band::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  right: var(--ef-sp-18);
+  left: var(--ef-sp-18);
+  height: 4px;
+  background: var(--ef-hatch) left / 80px 100% no-repeat, var(--ef-hatch) right / 80px 100% no-repeat;
   pointer-events: none;
 }
 

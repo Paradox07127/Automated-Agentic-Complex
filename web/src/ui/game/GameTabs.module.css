@@ -58,7 +58,7 @@
   padding: var(--ef-sp-4) var(--gt-pad) 0;
   border: 0;
   background: var(--ef-kit-ttab);
-  color: var(--ef-kit-ttab-ink);
+  color: var(--ef-kit-seg-paper-ink);
   font: var(--ef-fw-medium) var(--ef-fs-title-2) / 1 var(--ef-font-sans);
   white-space: nowrap;
   cursor: pointer;
@@ -176,7 +176,7 @@
   padding: 0 var(--ef-sp-12);
   border: 0;
   background: var(--ef-kit-ttab);
-  color: var(--ef-kit-ttab-ink);
+  color: var(--ef-kit-seg-paper-ink);
   font: var(--ef-fw-bold) var(--ef-fs-text) / 1 var(--ef-font-sans);
   white-space: nowrap;
   cursor: pointer;

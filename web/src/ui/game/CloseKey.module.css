@@ -80,6 +80,11 @@
   filter: drop-shadow(3px 2.5px 0 rgb(31 9 9 / 0.31));
 }
 
+/* A light page shows through the twill: a dark plate under it keeps the white sign readable. */
+:global([data-theme='light']) .close[data-danger] {
+  background: var(--ef-k-plate-deep);
+}
+
 .close[data-danger]::before {
   width: 100%;
   height: 100%;

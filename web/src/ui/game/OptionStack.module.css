@@ -1,10 +1,10 @@
 /* The F interaction options (interactoptionpanel: rows 78 high, the plate 407 × 66) at half size. The plate is dark in both
    themes, as the game's: its white names need it on a light desktop too. Every row as wide as the widest, at least 204. */
 .stack {
-  --os-fill: rgb(28 28 28 / 72%);
-  --os-rim: rgb(0 0 0 / 26%);
+  --os-fill: rgb(46 46 46 / 80%);
+  --os-rim: rgb(255 255 255 / 55%);
   --os-shade: rgb(18 18 18 / 70%);
-  --os-ink: rgb(238 238 238 / 70%);
+  --os-ink: var(--os-hot);
   --os-icon: rgb(238 238 238 / 50%);
   --os-hot: #fff;
   --os-sel: rgb(255 255 255 / 71%);
@@ -74,7 +74,7 @@
 }
 
 .plate {
-  border: 2px solid var(--os-rim);
+  border: var(--ef-lw-hair) solid var(--os-rim);
   border-right: 0;
   background: var(--os-fill) padding-box;
   mask: linear-gradient(var(--os-dir), var(--os-hot) calc(100% - var(--os-fade)), transparent);
@@ -83,7 +83,7 @@
 }
 
 .stack[data-side='left'] .plate {
-  border-right: 2px solid var(--os-rim);
+  border-right: var(--ef-lw-hair) solid var(--os-rim);
   border-left: 0;
 }
 
