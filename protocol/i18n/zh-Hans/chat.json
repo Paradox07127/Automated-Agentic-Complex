@@ -98,6 +98,9 @@
     "busyNew": "{{ta}}执行中，结束后可新建",
     "new": "新话题",
     "search": "搜索话题",
+    "said": "说过的话",
+    "saidShort": "搜说过的话至少要两个字",
+    "saidFailed": "说过的话没查成",
     "whose": "{{name}}的话题",
     "archived": "已归档 {{n}}",
     "noMatch": "{{name}}的话题中未找到「{{query}}」",
@@ -124,7 +127,8 @@
     "thinking": "{{name}} 正在写回复",
     "thinkingLong": "{{name}} 还在写回复。较慢的模型或本机模型可能要一分钟以上，写好后会显示在这里。",
     "asks_other": "去任务页看 · 等你回答 {{count}} 件",
-    "textOnly": "只有文字：还没有语音模型 │ 去「功能 › 语音」下载"
+    "textOnly": "只有文字：还没有语音模型 │ 去「功能 › 语音」下载",
+    "turnGone": "这一轮已不在，可能已被删除"
   },
   "examples": {
     "morning": "早上好呀",

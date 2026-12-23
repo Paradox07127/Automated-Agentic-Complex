@@ -3,21 +3,22 @@ import { turnsToMessages, type WireTurn } from '../../domain';
 
 /**
  * The stream rests at the bottom and stays there while turn tags, tool rows and the composer's hint line arrive, until the
- * user scrolls up; or, when a link names a turn (`aim`) of the pages read so far, on that turn's reply (marked `data-sel`).
+ * user scrolls up; or, when a link names a turn (`aim`, a new object each time it is asked for) of the pages read so far, on that
+ * turn's reply (marked `data-sel`) until the user is back at the bottom.
  */
-export function useStreamScroll(scroller: RefObject<HTMLDivElement | null>, aim: string | null, wire: WireTurn[], conv: string | null) {
+export function useStreamScroll(scroller: RefObject<HTMLDivElement | null>, aim: { turn: string } | null, wire: WireTurn[], conv: string | null) {
   // A turn with no reply row (completed with an empty reply) has nothing to rest on.
-  const aimed = useMemo(() => aim != null && turnsToMessages(wire).some((m) => m.kind === 'ai' && m.turn_id === aim), [aim, wire]);
+  const aimed = useMemo(() => aim != null && turnsToMessages(wire).some((m) => m.kind === 'ai' && m.turn_id === aim.turn), [aim, wire]);
   useEffect(() => {
     const el = scroller.current;
-    if (!el || aimed) return;
+    if (!el) return;
     const place = () => {
       el.scrollTop = el.scrollHeight;
     };
-    place();
-    let pinned = true;
+    let pinned = !aimed;
+    if (pinned) place();
     // Anchoring's own scroll would unpin the bottom; once the user is higher up it holds the text still while rows above take their size.
-    el.style.overflowAnchor = 'none';
+    el.style.overflowAnchor = pinned ? 'none' : '';
     // Our own scroll's event lands a frame later, after growth; only a position we did not set can unpin. The bottom always pins.
     let lastSet = el.scrollTop;
     let frame = 0;

@@ -116,3 +116,79 @@ it('派发任务 pressed again after a lost answer does not start a second job',
   expect(keys[1]).toBe(keys[0]);
   expect(keys[2]).not.toBe(keys[0]);
 });
+
+it('the topic search also finds what was said, and a hit opens the chat at that turn though it is pages back', async () => {
+  const turn = (id: number, turnId: string, said: string) => ({ ...WIRE_TURNS[0]!, id, turn_id: turnId, user_text: said, reply: '好。', conversation_id: C1 });
+  const pages: Record<string, MockResponse> = {
+    '': { status: 200, body: { turns: [turn(301, 'new', '按项目分组，不要按日期。')], before: 301 } },
+    '301': { status: 200, body: { turns: [turn(200, 'mid', '中午吃什么')], before: 200 } },
+    '200': { status: 200, body: { turns: [turn(100, 'old', '去年冬天那只猫叫什么来着')], before: null } },
+  };
+  chatBridge([
+    { method: 'GET', path: '/conversations/:id/turns', handler: ({ query }) => pages[query.get('before') ?? '']! },
+    { method: 'GET', path: '/history', handler: ({ query }) => ({ status: 200, body: { turns: query.get('q') === '那只猫' ? [turn(100, 'old', '去年冬天那只猫叫什么来着')] : [] } }) },
+  ]);
+  const thread = await mountChat();
+  fireEvent.change(within(topics()).getByRole('textbox', { name: '搜索话题' }), { target: { value: '那只猫' } });
+  fireEvent.click(await within(topics()).findByText(/去年冬天那只猫/));
+  await waitFor(() => expect(thread.querySelector('[data-sel]')).not.toBeNull());
+  expect(within(thread).getByText('去年冬天那只猫叫什么来着')).toBeTruthy();
+});
+
+describe('a hit in what was said', () => {
+  const turn = (id: number, turnId: string, said: string, reply = '好。') => ({ ...WIRE_TURNS[0]!, id, turn_id: turnId, user_text: said, reply, conversation_id: C1 });
+  const hits = (...turns: unknown[]) => ({ method: 'GET' as const, path: '/history', handler: () => ({ status: 200, body: { turns } }) });
+  const first: MockResponse = { status: 200, body: { turns: [turn(301, 'new', '按项目分组，不要按日期。')], before: 301 } };
+  const search = (q: string) => fireEvent.change(within(topics()).getByRole('textbox', { name: '搜索话题' }), { target: { value: q } });
+
+  it('reads the older page once when that fails, and once more when it is asked for again', async () => {
+    const older = (): number => b.calls.filter((x) => x.path.endsWith('before=301')).length;
+    const b = chatBridge([
+      // A loop of reads hangs here instead of filling the test's time.
+      { method: 'GET', path: '/conversations/:id/turns', handler: ({ query }) => (!query.get('before') ? first : older() > 5 ? new Promise<MockResponse>(() => {}) : { status: 500, body: { error: 'internal' } }) },
+      hits(turn(100, 'old', '去年冬天那只猫')),
+    ]);
+    await mountChat();
+    search('那只猫');
+    fireEvent.click(await within(topics()).findByText(/去年冬天那只猫/));
+    await waitFor(() => expect(older()).toBe(1));
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    expect(older()).toBe(1);
+    fireEvent.click(within(topics()).getByText(/去年冬天那只猫/));
+    await waitFor(() => expect(older()).toBe(2));
+  });
+
+  it('says that the turn is gone once the topic is read to its start', async () => {
+    chatBridge([
+      { method: 'GET', path: '/conversations/:id/turns', handler: ({ query }) => (query.get('before') ? { status: 200, body: { turns: [turn(200, 'mid', '中午吃什么')], before: null } } : first) },
+      hits(turn(100, 'old', '去年冬天那只猫')),
+    ]);
+    await mountChat();
+    search('那只猫');
+    fireEvent.click(await within(topics()).findByText(/去年冬天那只猫/));
+    expect(await screen.findByText(/这一轮已不在/)).toBeTruthy();
+  });
+
+  it('shows the word that was found, and her reply where the user typed nothing', async () => {
+    chatBridge([hits(turn(100, 'a', '前面先说了很长很长的一段别的事情，后来才说到猫粮放在柜子里'), turn(90, 'b', '', '摸摸头，猫粮快没了'))]);
+    await mountChat();
+    search('猫粮 柜子');
+    expect(await within(topics()).findByText(/^….{4}猫粮放在柜子里/)).toBeTruthy();
+    expect(within(topics()).getByText(/^摸摸头，猫粮快没了/)).toBeTruthy();
+  });
+
+  it('does not say nothing was found while the search failed or cannot run', async () => {
+    let fails = true;
+    const b = chatBridge([{ method: 'GET', path: '/history', handler: () => (fails ? { status: 500, body: { error: 'internal' } } : { status: 200, body: { turns: [turn(100, 'old', '去年冬天那只猫')] } }) }]);
+    await mountChat();
+    search('猫');
+    expect(await within(topics()).findByText(/至少要两个字/)).toBeTruthy();
+    expect(b.calls.some((x) => x.path.startsWith('/history'))).toBe(false);
+    search('那只猫');
+    const retry = await within(topics()).findByRole('button', { name: '重试' });
+    expect(within(topics()).queryByText(/未找到/)).toBeNull();
+    fails = false;
+    fireEvent.click(retry);
+    expect(await within(topics()).findByText(/去年冬天那只猫/)).toBeTruthy();
+  });
+});

@@ -104,7 +104,7 @@ export interface MessageListProps extends Pick<TextMessageProps, 'roleName' | 'h
 
 /** One day's rows, skipped whole at the height they have while far off screen. The day is laid out again well before it comes near:
  *  its rows then take their real heights one by one, which scroll anchoring holds the text still for; a day at once it does not. */
-function Day({ children }: { children: ReactNode }) {
+function Day({ rows, children }: { rows: number; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current!;
@@ -113,8 +113,12 @@ function Day({ children }: { children: ReactNode }) {
       el.style.contentVisibility = e!.isIntersecting ? '' : 'auto';
     }, { scrollMargin: '3000px 0px' });
     near.observe(el);
-    return () => near.disconnect();
-  }, []);
+    return () => {
+      near.disconnect();
+      // Rows an older page adds are not in the height it was skipped at, and a jump into it would show the next day.
+      el.style.contentVisibility = '';
+    };
+  }, [rows]);
   return (
     <div ref={ref} className={msg.day}>
       {children}
@@ -205,7 +209,7 @@ export function MessageList(p: MessageListProps) {
       {days.map(({ day, from }, d) => {
         const to = days[d + 1]?.from;
         return (
-          <Day key={day}>
+          <Day key={day} rows={(to ?? messages.length) - from}>
             {messages.slice(from, to).map((m, k) => {
               const i = from + k;
               return (

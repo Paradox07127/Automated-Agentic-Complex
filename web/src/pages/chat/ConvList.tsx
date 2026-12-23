@@ -1,10 +1,13 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { get } from '../../bridge/agentd';
+import type { HistoryResponse } from '../../bridge/agentd-routes.generated';
 import { gameClips } from '../../design/gameClips.generated';
 import type { Conversation } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { pronounOf } from '../../i18n';
-import { capCount, ContextMenu, Field, Icon, Pill, SearchField, type MenuItem } from '../../ui';
+import { Btn, capCount, ContextMenu, Field, Icon, Pill, SearchField, type MenuItem } from '../../ui';
 import { Diamond, FieldKey, TopicCell, TopicGroup } from '../../ui/game';
 import { startClip } from '../../ui/ToggleClip';
 import { Face } from './CharTabs';
@@ -27,6 +30,8 @@ export interface ConvListProps {
   busy: boolean;
   now: number;
   onSelect: (c: Conversation) => void;
+  /** Opens a topic at one of its turns. */
+  onTurn: (c: Conversation, turnId: string) => void;
   onNew: () => void;
   manageItems: (c: Conversation) => MenuItem[];
   renaming: string | null;
@@ -35,11 +40,23 @@ export interface ConvListProps {
   onDelete: (c: Conversation) => void;
 }
 
+/** Characters kept before a found word: the row shows about 14, and the word must be among them. */
+const LEAD = 4;
+
 /** 「14:02」 today; another day 「11-02」. */
 function whenOf(at: number, now: number): string {
   const d = new Date(at);
   if (d.toDateString() === new Date(now).toDateString()) return formatClock(at);
   return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** What was said around the search, the user's line first (empty for a turn the user did not start): around the whole of `low`, else its
+ *  first word found, else from the start, as the index matches pairs of characters. */
+function excerpt(texts: string[], low: string): string {
+  const said = texts.filter((s) => s.trim() !== '');
+  const at = [low, ...low.split(/\s+/)].flatMap((word) => said.map((text) => ({ text, from: text.toLocaleLowerCase().indexOf(word) - LEAD }))).find((x) => x.from >= -LEAD);
+  const from = Math.max(0, at?.from ?? 0);
+  return (from > 0 ? '…' : '') + (at?.text ?? said[0] ?? '').slice(from, from + 80);
 }
 
 /** The row's title box: Enter or leaving it saves, Esc keeps the title. `onDone` also gets the row as it was when the box opened: the save carries that revision. */
@@ -156,7 +173,7 @@ function Contact({ c, topics, unread }: { c: ChatCharacter; topics: Conversation
 
 /** Her topics: her contact line, the search, the topic open now as 默认, the others under 话题 n, then 已归档 n, and 新话题 at the foot; right click manages a row. */
 export function ConvList(p: ConvListProps) {
-  const { t } = useTranslation('chat');
+  const { t } = useTranslation(['chat', 'common']);
   const { conversations, archived, selected, busy, now } = p;
   const [q, setQ] = useState('');
   const [openArch, setOpenArch] = useState(false);
@@ -181,7 +198,16 @@ export function ConvList(p: ConvListProps) {
   // The row whose title box opens must be on screen: a search that hides it is cleared.
   const editing = all.find((c) => c.id === p.renaming);
   if (editing && q !== '' && !hit(editing)) setQ('');
-  const listed = needle === '' || home || live.length > 0 || arch.length > 0;
+  const character = p.contact?.id;
+  // The index holds pairs of characters: one alone finds nothing.
+  const tooShort = /^[^\x00-\x7f]$/.test(needle);
+  const search = useQuery({
+    queryKey: ['chat-said', character, needle],
+    queryFn: () => get<HistoryResponse>(`/history?${new URLSearchParams({ character: character!, q: needle }).toString()}`),
+    enabled: character != null && needle !== '' && !tooShort,
+  });
+  const said = (search.data?.turns ?? []).flatMap((turn) => all.filter((c) => c.id === turn.conversation_id).map((topic) => ({ turn, topic })));
+  const listed = needle === '' || home || live.length > 0 || arch.length > 0 || said.length > 0;
   // data-after fades the list's foot while topics lie below it: macOS shows no scroll bar at rest.
   useLayoutEffect(() => {
     const el = scroll.current!;
@@ -256,9 +282,35 @@ export function ConvList(p: ConvListProps) {
               </span>
             )}
             {(openArch || needle !== '') && arch.map(row)}
+            {said.length > 0 && <TopicGroup icon={<Icon name="search" size={14} />} title={t('topics.said')} count={said.length} />}
+            {said.map(({ turn, topic }) => (
+              <TopicCell
+                key={turn.turn_id}
+                role="button"
+                tabIndex={0}
+                title={excerpt([turn.user_text, turn.reply], low)}
+                sub={topic.title}
+                time={whenOf(turn.started_at * 1000, now)}
+                onClick={() => p.onTurn(topic, turn.turn_id)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return;
+                  e.preventDefault();
+                  p.onTurn(topic, turn.turn_id);
+                }}
+              />
+            ))}
           </div>
-        ) : (
+        ) : tooShort || search.isError || search.isLoading ? null : (
           <p className={styles.none}>{t('topics.noMatch', { name: p.who, query: needle })}</p>
+        )}
+        {tooShort && <p className={styles.none}>{t('topics.saidShort')}</p>}
+        {search.isError && (
+          <p className={styles.none}>
+            {t('topics.saidFailed')}{' '}
+            <Btn size="sm" variant="text" loading={search.isFetching} onClick={() => void search.refetch()}>
+              {t('common:actions.retry')}
+            </Btn>
+          </p>
         )}
         {(home || live.length > 0) && <Play clip={gameClips.snsCellIn} root={root} />}
       </div>

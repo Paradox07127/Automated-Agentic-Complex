@@ -72,7 +72,8 @@ export function ChatPage() {
   const convs = useConversations(character, state === 'error', !off, demoQuery(demo === 'sparse', '&demo=sparse'));
   const [picked, setPicked] = useState<string | null>(q.get('conv'));
   // The turn a link points at: it is marked and scrolled to.
-  const [aim, setAim] = useState<string | null>(q.get('turn'));
+  const linked = () => (q.get('turn') ? { turn: q.get('turn')!, conv: q.get('conv') } : null);
+  const [aim, setAim] = useState<{ turn: string; conv: string | null } | null>(linked);
   const list = state === 'empty' ? [] : (convs.data?.conversations ?? []);
   const archived = convs.data?.archived ?? [];
   const found = picked ? [...list, ...archived].find((c) => c.id === picked) : undefined;
@@ -130,7 +131,7 @@ export function ChatPage() {
 
   useEffect(() => {
     setPicked(q.get('conv'));
-    setAim(q.get('turn'));
+    setAim(linked());
     setStopAsk(null);
   }, [q, demo]);
 
@@ -202,6 +203,21 @@ export function ChatPage() {
   // The refused send the user's last 重新检测 was made for.
   const [rechecked, setRechecked] = useState<typeof failed>(null);
   useStreamScroll(scroller, aim, wire, conv);
+  const { hasNextPage, isFetching, isError, isFetchNextPageError, fetchNextPage } = turns.query;
+  // A turn further back than the pages read: read on until it is there. A failed read ends it; the banner's retry, or asking for the
+  // turn again, goes on. The bubble's link names no topic: its turn is a new one.
+  const readFrom = useRef<typeof aim>(null);
+  const answering = aim != null && replies.some((r) => r.line_id === aim.turn);
+  useEffect(() => {
+    if (!aim || isFetching || answering || !turns.query.data || aim.conv !== conv || turns.turnIds.has(aim.turn)) return;
+    if (hasNextPage && !(isFetchNextPageError && readFrom.current === aim)) {
+      readFrom.current = aim;
+      void fetchNextPage();
+    } else if (!hasNextPage && !isError) {
+      setAim(null);
+      push(t('stream.turnGone'), { severity: 'warning' });
+    }
+  }, [aim, conv, answering, hasNextPage, isFetching, isError, isFetchNextPageError, turns.turnIds]);
 
   const actions = createChatActions({
     conv: current,
@@ -365,7 +381,7 @@ export function ChatPage() {
           now={now}
           memsOf={memsOf}
           failureOf={failureOf}
-          selectedTurn={aim}
+          selectedTurn={aim?.turn ?? null}
           textOnly={textOnly && replies.length === 0}
           onQuote={history ? undefined : quoteLine}
           onOpenTrace={onOpenTrace}
@@ -392,6 +408,10 @@ export function ChatPage() {
             busy={topBusy}
             now={now}
             onSelect={openTopic}
+            onTurn={(c, turn) => {
+              openTopic(c);
+              setAim({ turn, conv: c.id });
+            }}
             onNew={() => void actions.newConversation()}
             manageItems={manageItems}
             renaming={renaming}
@@ -433,7 +453,10 @@ export function ChatPage() {
               quote={quote} onClearQuote={() => setQuote(null)}
               onSend={(text, o) => {
                 // An unread list names no topic, and a line with none would open a new one.
-                if (!listFailed) return actions.send(text, o);
+                if (!listFailed) {
+                  setAim(null);
+                  return actions.send(text, o);
+                }
                 push(t('send.listUnread'), { severity: 'warning' });
                 return Promise.resolve('kept' as const);
               }}

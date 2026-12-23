@@ -95,7 +95,7 @@ Quick Input takes at most 2000 characters at a time. The Chat page takes at most
 **On the Chat page**:
 
 - Each Operator has a tab. Topics are listed on the left. What you say to her on the desktop also goes into the topic marked “Default”.
-- Right-click a topic to pin, rename, archive or delete it. Archiving can be undone; deleting cannot. When you have many topics, use “Search topics” at the top.
+- Right-click a topic to pin, rename, archive or delete it. Archiving can be undone; deleting cannot. When you have many topics, use “Search topics” at the top. It also finds what was said (type at least two characters); click a result to jump to it.
 - When you send a message to an Operator who is not on the desktop, the app first asks whether to switch to that Operator. Click “Switch and Send”. The message is sent once the switch is done.
 - Right-click a message to copy it, or quote it to ask a follow-up. For a reply that used memories, you can also see which ones.
 - If you ask something while she is busy with a task, the answer is marked “Side”. She only answers. She does not change files, and the task goes on as before.
