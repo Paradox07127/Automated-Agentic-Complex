@@ -374,16 +374,31 @@ class ObservationService:
         with self.server.consent.lock:
             permissions,epoch=self.server.consent.snapshot()
             known=self.server.consent.known()
+        # Every scope held-back observations were stored under: a later capture rewrites the signature, not these.
+        raw=self.memory.setting('observation_held_signatures')
+        try:
+            held=[] if raw is None else json.loads(raw)
+            if type(held) is not list: raise ValueError(raw)
+        except (ValueError,RecursionError):
+            held=[None]  # a damaged record vouches for no scope
         if not known:
             # No switch is known to be off, nor on: what is stored stays, unread, for a start that reads to compare.
             with self.lock:
                 self.unverified=frozenset(r[0] for table in ('observation_frames','observation_work_events') for r in self.db.execute('SELECT id FROM '+table))
+                if old not in held:
+                    self.db.execute("INSERT OR REPLACE INTO memory_settings(key,value) VALUES('observation_held_signatures',?)",(dump([*held,old]),))
+                    self.db.commit()
             return
         with self.lock:
-            if not same_scope(old,permissions,self.server.consent.level):
+            self.db.execute("DELETE FROM memory_settings WHERE key='observation_held_signatures'")
+            if not all(same_scope(signature,permissions,self.server.consent.level) for signature in [old,*held]):
                 delete_stored(self.db)
             else:
                 self.permissions_restored=True
+                if held:
+                    # What was held back is within these grants now: they, not a later narrower capture's, cover the store.
+                    self.db.execute("INSERT OR REPLACE INTO memory_settings(key,value) VALUES('observation_permission_signature',?)",
+                                    (scope_signature(permissions,self.server.consent.level),))
                 # The consent counter is process-local. Rebase only when all saved grants and scope match.
                 self.db.execute('UPDATE observation_frames SET consent_epoch=?',(epoch,))
                 for table in ('observation_analyses','observation_work_events'):
@@ -1131,8 +1146,12 @@ class ObservationService:
             if None in made: raise ValueError('observation_source_changed')
             made_of=[d for row in made for raw in row for d in json.loads(raw)]
             own=[*checked,*[self.dependency(r) for r in [*rows,*read] if r['origin']!='work_event']]
+            lent={}
             dependencies=list({d['id']:d for d in [*made_of,*own]}.values())
-            if not valid() or not self.valid_dependencies(own) or not self.valid_dependencies(made_of,allow_expired=True): raise ValueError('observation_source_changed')
+            if not valid() or not self.valid_dependencies(own) or not self.valid_dependencies(made_of,allow_expired=True,memo=lent): raise ValueError('observation_source_changed')
+            # A lent source whose frame aged out stays on the work events, which allow it, and so goes with a hidden frame;
+            # the analysis is read only by frames still readable.
+            current=[d for d in dependencies if lent.get(d['id'],True) is not None]
             body=run['value'];ident='analysis-'+uuid.uuid4().hex;now=self.clock()
             prior={t['task_key']:t for t in tasks if now-(t.get('last_observed_at') or t.get('last_interpreted_at',now))<TASK_KEEP}
             for item in body['task_updates']:
@@ -1153,7 +1172,7 @@ class ObservationService:
                 if correction['action']=='reject': prior.pop(key,None)
             # A carried task keeps its quotes: the analysis depends on the frames they cite, and goes without one.
             updates=[(task,cited) for task in prior.values() if None not in (cited:=[self.get(e.get('observation_id')) for e in task.get('evidence',[])])][-32:]
-            analysis_dependencies=list({d['id']:d for d in [*dependencies,*(self.dependency(r) for _,cited in updates for r in cited)]}.values())
+            analysis_dependencies=list({d['id']:d for d in [*current,*(self.dependency(r) for _,cited in updates for r in cited)]}.values())
             body={**body,'task_corrections':corrections,'task_updates':[task for task,_ in updates],'input_signature':signature,
                 'as_of_observations':[r['id'] for r in rows],
                 'batch':{**evidence['batch'],'duration_ms':round((time.monotonic()-started)*1000)}}
@@ -1292,6 +1311,10 @@ class ObservationService:
             while True:
                 made = {table: [ident for ident, raw in self.db.execute('SELECT id,dependencies FROM ' + table) if any(d['id'] in sources for d in json.loads(raw))]
                         for table in ('observation_analyses', 'observation_work_events')}
+                # An analysis that read an aged-out source keeps it on its work events only, and goes with such an event.
+                aged = {ident for ident, at in self.db.execute('SELECT id,at FROM observation_frames') if ident in sources and at < self.clock() - FRAME_KEEP_S}
+                made['observation_analyses'] = list(set(made['observation_analyses']) | {analysis for analysis, raw in self.db.execute('SELECT analysis_id,dependencies FROM observation_work_events')
+                                                                                       if any(d['id'] in aged for d in json.loads(raw))})
                 gone = set(made['observation_analyses'])
                 made['observation_work_events'] = list(set(made['observation_work_events']) | {ident for ident, analysis in self.db.execute('SELECT id,analysis_id FROM observation_work_events') if analysis in gone})
                 if sources >= set(made['observation_work_events']): break

@@ -352,6 +352,32 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(self.o.events(),[])
         self.assertEqual(self.db.execute('SELECT count(*) FROM observation_analyses').fetchone()[0],0)
 
+    def test_an_analysis_that_read_a_work_event_whose_frame_aged_out_stays_current_and_the_frame_unread(self):
+        self.ready();base=self.o.clock;ahead=[0.0];self.o.clock=lambda:base()+ahead[0]
+        first=self.o.ingest('native_ax','Vault deploy key rotated',source_key='old-editor',at=time.time()-3600,
+            metadata={'app':'Xcode','coverage':{'status':'complete','scope':'window'}})
+        self.reply=self.finding(first,'Vault deploy',key='vault');self.o.run_once()
+        [earlier]=self.o.events()
+        ahead[0]=FRAME_KEEP_S-1800  # the frame aged out; the work event made of it has not
+        self.assertIsNone(self.o.get(first))
+        result=self.finding(self.source('Build succeeded; tests not run',key='terminal',app='Terminal'),'Build succeeded',
+            key='deploy',state='result_observed')
+        def factory(definitions):
+            def script(session,prompt,options):
+                found=yield from session.use(options,'observation_search',{'kind':'work_events'})
+                self.assertEqual([i['id'] for i in found['items']],[earlier['id']])
+                yield {'type':'result','success':True,'final_text':dump(result),'model':'fixture'}
+            return FakeSession(script)
+        self.c.session_factory_override=factory
+        self.assertEqual(self.o.run_once()['state'],'completed')
+        self.assertEqual([t['task_key'] for t in self.o.understanding()['tasks']],['deploy'])
+        self.assertEqual((self.o.get(first),self.o.read(first),self.o.search('Vault',kind='raw')['items']),
+                         (None,{'error':{'code':'source_unavailable'}},[]))
+        # What the run made of the aged-out event still goes when its app is hidden with what it showed.
+        self.assertTrue(self.o.events())
+        self.o.forget_hidden(lambda window:window.get('app')=='Xcode',True)
+        self.assertEqual((self.o.events(),self.o.understanding()['tasks']),([],[]))
+
     def test_continuous_events_feed_memory_and_daily_weekly_briefs(self):
         self.ready();ident=self.source();self.reply=self.finding(ident);self.o.run_once()
         events=self.o.events();self.assertTrue(events)
@@ -417,6 +443,54 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(self.db.execute('SELECT count(*) FROM observation_frames').fetchone()[0],2)
         restart(False)
         self.assertEqual((self.o.get(ident)['id'],[e['id'] for e in self.o.events()]),(ident,[event['id']]))
+
+    def test_what_a_start_that_cannot_read_the_switches_held_back_goes_by_the_scope_it_was_stored_under(self):
+        self.ready();ident=self.source();self.reply=self.finding(ident);self.o.run_once()
+        [event]=self.o.events();consent=self.server.consent
+        stored=self.db.execute('SELECT consent_epoch FROM observation_frames WHERE id=?',(ident,)).fetchone()[0]
+        def restart(unread):
+            consent.epoch,consent.unread_at_start=stored,unread
+            self.c.observations=self.o=ObservationService(self.c)
+        self.addCleanup(setattr,consent,'unread_at_start',False)
+        restart(False)  # an unchanged scope keeps what is stored readable
+        self.assertEqual((self.o.get(ident)['id'],[e['id'] for e in self.o.events()]),(ident,[event['id']]))
+        self.server.share_typed_text=False
+        restart(True)
+        # A capture under the narrower scope rewrites the store's signature.
+        later=self.source('Linker warning: unused symbol',key='terminal')
+        self.assertIsNotNone(self.o.get(later))
+        restart(False)
+        unavailable={'error':{'code':'source_unavailable'}}
+        self.assertEqual((self.o.get(ident),self.o.read(ident),self.o.changes(ident),self.o.image(ident),self.o.get(event['id']),
+                          self.o.search('Compile')['items'],self.o.search('检查',kind='work_events')['items'],self.o.events(),
+                          self.o.understanding()['tasks'],self.o.task_understanding_context()['hypotheses'],
+                          self.o.refresh(observation_id=ident)),
+                         (None,unavailable,unavailable,{'error':{'code':'image_unavailable'}},None,[],[],[],[],[],
+                          {'state':'unavailable','reason':'source_unavailable'}))
+        for rows in (self.o.latest(),self.o.pending(),self.o.context()['current_sources']):
+            self.assertNotIn(ident,[r['id'] for r in rows])
+
+    def test_held_back_content_stays_out_after_a_wider_start_between_and_under_a_damaged_record(self):
+        self.ready();ident=self.source();consent=self.server.consent
+        stored=self.db.execute('SELECT consent_epoch FROM observation_frames WHERE id=?',(ident,)).fetchone()[0]
+        def restart(unread,typed):
+            self.server.share_typed_text=typed
+            consent.epoch,consent.unread_at_start=stored,unread
+            self.c.observations=self.o=ObservationService(self.c)
+        self.addCleanup(setattr,consent,'unread_at_start',False)
+        restart(True,False)
+        self.assertIsNotNone(self.o.get(self.source('Linker warning: unused symbol',key='terminal')))
+        restart(False,True)  # the wide grants are back and nothing is captured: what was held is readable again
+        self.assertEqual(self.o.get(ident)['id'],ident)
+        restart(False,False)
+        self.assertIsNone(self.o.get(ident))
+        self.assertEqual(self.db.execute('SELECT count(*) FROM observation_frames').fetchone()[0],0)
+        for damaged in ('not json','','{}','null','5'):
+            with self.subTest(damaged):
+                restart(False,True);ident=self.source(key='again'+damaged)
+                self.server.memory.set_setting('observation_held_signatures',damaged)
+                restart(False,True)
+                self.assertIsNone(self.o.get(ident))
 
     def test_a_search_a_pause_or_revocation_comes_during_returns_nothing(self):
         self.ready();ident=self.source();reply=self.finding(ident)
