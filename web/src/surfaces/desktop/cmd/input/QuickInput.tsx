@@ -13,34 +13,22 @@ import { FeatureIcon, PalList, PalRow } from '../../../../ui/game';
 import type { SentLine } from '../../bubble/useQuickInput';
 import { usePresence } from '../../hooks/usePresence';
 import { reasonOrOff, reasonText } from '../../reason';
-import { fakeDemo, readPresence } from '../../tags/presence';
+import { readPresence } from '../../tags/presence';
 import { Attached } from './Attached';
 import { QuickInputBox, sayText, type SayFailure } from './QuickInputBox';
 import { dropSay, type Attachment } from './selection';
+import { close, edit, endRound, forgetRequest, send, useSend } from './sendStore';
 
 /** How long after a restart agentd may stay unreachable before the restart counts as failed. */
 const RESTART_WAIT_MS = 30_000;
-
-/** The unsent text, kept in the page while native closes and reopens the panel; only a sent line clears it. */
-let draft = '';
-/** The draft a line now going out was sent from: a box opened meanwhile does not offer it again. */
-let outgoing: string | null = null;
-/** A line that failed after its box closed, with its draft untouched since: the plain box open now, or the next one, shows it. */
-let failedSend: { draft: string; res: SayFailure } | null = null;
-/** The open plain box's way to take `failedSend` in. */
-let showFailure: ((f: { draft: string; res: SayFailure }) => void) | null = null;
-/** Bumped by 结束: a line that returns after it does not go back into the ended conversation. */
-let ends = 0;
 
 /** Why no model can answer (`GET /character/runtime`'s chat route, the one `/say` uses, not ready), or why that could not be
  *  read (`unread`), read at open and on recheck; null while one can or nothing was read. */
 function useNoModel() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const [why, setWhy] = useState<{ reason: string; pluginOff?: boolean; unread?: boolean } | null>(null);
-  const probe = (refresh: boolean) => {
-    const demo = fakeDemo();
-    const qs = [refresh ? 'refresh=1' : '', demo ? `demo=${demo}` : ''].filter(Boolean).join('&');
-    return get<WireRuntimePublic>(`/character/runtime${qs ? `?${qs}` : ''}`).then(
+  const probe = (refresh: boolean) =>
+    get<WireRuntimePublic>(`/character/runtime${refresh ? '?refresh=1' : ''}`).then(
       ({ routes: { chat: r } }) => {
         if (!r.ready && r.error && !r.error.endsWith('_pending')) {
           return { reason: codeText(r.error) ?? t('quickInput.noModel') };
@@ -53,7 +41,6 @@ function useNoModel() {
         return { reason: t('quickInput.runtimeUnread', { reason: reasonText(e) }), unread: true };
       },
     );
-  };
   useEffect(() => {
     let live = true;
     void probe(false).then((next) => live && setWhy(next));
@@ -109,36 +96,30 @@ export interface QuickInputProps {
 export function QuickInput({ role, kind, prefill, voice, recording = false, autoFocus, look, attachment, surface, replyTo, onDrop, onClose, onEnd, onSent }: QuickInputProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins', 'userPlugins', 'appCommon', 'chat']);
   const bridge = getBridge();
-  const [text, setText] = useState(prefill ?? (draft === outgoing ? '' : draft));
+  const { draft, sending, failure } = useSend();
+  /** Still at its prefill: the kept text and its reason wait for the next plain box. */
+  const [pristine, setPristine] = useState(prefill != null);
+  useEffect(() => (pristine ? undefined : close), [pristine]);
+  const text = pristine ? prefill! : draft;
+  const setText = (t: string) => {
+    setPristine(false);
+    edit(t);
+  };
   const [attach, setAttach] = useState(false);
   // A window toggled on before 屏幕识读 was turned off goes out no more.
   const attachOn = look && attach;
-  const [error, setError] = useState<SayFailure | null>(prefill == null && failedSend?.draft === draft ? failedSend.res : null);
-  const [sending, setSending] = useState(false);
+  /** The microphone or a restart failed. */
+  const [trouble, setTrouble] = useState<SayFailure | null>(null);
+  const error = trouble ?? (pristine ? null : (failure?.res ?? null));
+  const clearError = () => {
+    setTrouble(null);
+    if (!pristine) useSend.setState({ failure: null });
+  };
   /** 重启后台服务: asked, or done and waiting for agentd to answer. */
   const [restarting, setRestarting] = useState<'asked' | 'waiting' | null>(null);
   const [talking, setTalking] = useState(false);
   const talkingRef = useRef(false);
   talkingRef.current = talking;
-  /** The last request sent, which 重新检测 sends again. */
-  const last = useRef<SayRequest | null>(null);
-  const inFlight = useRef(false);
-  /** Bumped by an edit, a send and closing: a 重新检测 whose probe returns after one sends nothing. */
-  const turn = useRef(0);
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    const show = (f: { draft: string; res: SayFailure }) => {
-      setText(f.draft);
-      setError(f.res);
-    };
-    // A prefilled box keeps its prefix: the failed line waits for the next plain box.
-    if (prefill == null) showFailure = show;
-    return () => {
-      mounted.current = false;
-      if (showFailure === show) showFailure = null;
-    };
-  }, []);
   const offline = readPresence(usePresence()).offline;
   // 「/」: the actions of the user's plug-ins that are on (shell/pluginTable.ts, the list ⌘K shows too).
   const slash = text.startsWith('/');
@@ -157,7 +138,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
   useEffect(() => {
     if (aiOn && !wasOn.current) {
       void recheckRuntime();
-      setError((e) => (e?.code === 'plugin_off' ? null : e));
+      if (error?.code === 'plugin_off') clearError();
     }
     wasOn.current = aiOn;
   }, [aiOn]);
@@ -175,7 +156,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
   const noMic = useNoMicrophone();
   const talk = () => {
     const next = !talking;
-    setError(null);
+    clearError();
     setMissing(null);
     // The shell answers this panel's press with nothing and its hint card stays behind the open box, so the box says it.
     if (next && noMic) return setMissing(t('chat:actions.voiceNoMic'));
@@ -184,98 +165,51 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
       setTalking(false);
       const { code } = bridgeFailure(e);
       const detail = code === 'plugin_off' ? t('quickInput.pluginOff') : code === 'mic_denied' ? t('quickInput.micDenied') : t('quickInput.voiceFailed', { reason: reasonText(e) });
-      setError({ ok: false, reason: 'rejected', detail });
+      setTrouble({ ok: false, reason: 'rejected', detail });
     });
   };
 
-  // A removed attachment or a changed toggle makes the last request stale: 重新检测 then builds one from the box.
-  useEffect(() => {
-    last.current = null;
-    return () => void turn.current++;
-  }, [attachment, attach, look]);
+  useEffect(() => forgetRequest, [attachment, attach, look]);
 
-  const send = async (sent: SayRequest) => {
-    if (inFlight.current) return;
+  /** Sends the box by `go`; it stays with its reason when that fails. `said`: the line for the log. */
+  const deliver = async (said: string, go: () => Promise<SayResult>, request?: SayRequest) => {
+    if (useSend.getState().sending) return;
+    if (pristine) setText(text);
+    setTrouble(null);
     const since = Date.now();
-    inFlight.current = true;
-    turn.current++;
+    const out = await send(go, request);
+    if (!out) return;
+    if (out.open) onDrop?.();
+    onSent(said, since, out.line && request ? { line: out.line, request } : undefined);
+  };
+  const say = (sent: SayRequest) => {
     const r = { ...sent, surface, ...(replyTo && { replyTo }) };
-    last.current = r;
-    const sentDraft = draft;
-    const era = ends;
-    outgoing = sentDraft;
-    failedSend = null;
-    setSending(true);
-    let res: SayResult;
-    try {
-      res = await bridge.desktop.say(r);
-    } catch (e) {
-      res = { ok: false, reason: 'rejected', detail: reasonText(e) };
-    }
-    outgoing = null;
-    inFlight.current = false;
-    setSending(false);
-    if (res.ok) {
-      // Retyped while it went out: the box now holds a newer line and attachment. Closed or reopened since: the line still goes to the log.
-      const retyped = draft !== sentDraft;
-      if (!retyped) draft = '';
-      if (era !== ends) return;
-      const line = res.line ? { line: res.line, request: r } : undefined;
-      if (retyped || !mounted.current) return onSent(r.text, since, line);
-      setError(null);
-      onDrop?.();
-      onSent(r.text, since, line);
-    } else if (!mounted.current && draft === sentDraft) {
-      failedSend = { draft: sentDraft, res };
-      showFailure?.(failedSend);
-    } else setError(res);
+    void deliver(r.text, () => bridge.desktop.say(r).catch((e: unknown) => ({ ok: false, reason: 'rejected', detail: reasonText(e) })), r);
   };
 
   /** A picked 「/」 action: POST /plugins/<id>/actions/<action> with what it reads, or what it lacks under the box. */
-  const runAction = async ({ action: a, typed: words }: { action: PluginAction; typed: string }) => {
-    if (inFlight.current) return;
+  const runAction = ({ action: a, typed: words }: { action: PluginAction; typed: string }) => {
     const quote = attachment?.kind === 'selection' ? { text: attachment.text, app: attachment.app } : null;
     if (a.off) return setMissing(a.off);
     if (a.inputs.includes('typed') && !words) {
-      draft = `/${a.label} `;
-      setText(draft);
+      setText(`/${a.label} `);
       return setMissing(t('userPlugins:quick.needTyped', { name: a.label }));
     }
     if (a.inputs.includes('selection') && !quote) return setMissing(t('userPlugins:quick.needSelection', { name: a.label }));
-    const said = text.trim();
-    const sentDraft = draft;
-    const since = Date.now();
-    inFlight.current = true;
-    turn.current++;
-    setSending(true);
-    let failed: SayFailure | null = null;
-    // An attached window goes unchecked here, as a line about it does: agentd and the shell check it before the capture.
-    const target = !a.inputs.includes('screenshot')
-      ? null
-      : attachment?.kind === 'window'
-        ? { window: { window_id: attachment.windowId, pid: attachment.pid, app: attachment.app, bundle_id: attachment.bundleId, title: attachment.title } }
-        : await lookTarget();
-    if (target && 'why' in target) failed = { ok: false, reason: 'rejected', detail: target.why };
-    else {
-      try {
-        await post(`/plugins/${seg(a.plugin)}/actions/${seg(a.action)}`, {
-          ...(a.inputs.includes('typed') && { typed: words }),
-          ...(a.inputs.includes('selection') && quote && { quote }),
-          ...(target && { look_window: target.window }),
-        });
-      } catch (e) {
-        failed = { ok: false, reason: 'rejected', detail: reasonOrOff(e) };
-      }
-    }
-    inFlight.current = false;
-    setSending(false);
-    if (failed) return setError(failed);
-    if (draft !== sentDraft) return;
-    draft = '';
-    if (!mounted.current) return;
-    setError(null);
-    onDrop?.();
-    onSent(said, since);
+    void deliver(text.trim(), async () => {
+      // An attached window goes unchecked here, as a line about it does: agentd and the shell check it before the capture.
+      const target = !a.inputs.includes('screenshot')
+        ? null
+        : attachment?.kind === 'window'
+          ? { window: { window_id: attachment.windowId, pid: attachment.pid, app: attachment.app, bundle_id: attachment.bundleId, title: attachment.title } }
+          : await lookTarget();
+      if (target && 'why' in target) return { ok: false, reason: 'rejected', detail: target.why };
+      return post(`/plugins/${seg(a.plugin)}/actions/${seg(a.action)}`, {
+        ...(a.inputs.includes('typed') && { typed: words }),
+        ...(a.inputs.includes('selection') && quote && { quote }),
+        ...(target && { look_window: target.window }),
+      }).then(() => ({ ok: true }), (e: unknown) => ({ ok: false, reason: 'rejected', detail: reasonOrOff(e) }));
+    });
   };
 
   const tableReason = tableFailed == null ? null : reasonText(tableFailed);
@@ -303,7 +237,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
             label={m.action.label}
             hint={m.action.off ?? m.action.hint}
             onHover={() => setPick(i)}
-            onPress={() => void runAction(m)}
+            onPress={() => runAction(m)}
           />
         ))}
       </PalList>
@@ -315,7 +249,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
       }
       if (!matches.length) return false;
       if (key === 'ArrowDown' || key === 'ArrowUp') setPick(Math.min(Math.max(picked + (key === 'ArrowDown' ? 1 : -1), 0), matches.length - 1));
-      else if (key === 'Enter') void runAction(matches[picked]!);
+      else if (key === 'Enter') runAction(matches[picked]!);
       else return false;
       return true;
     },
@@ -331,7 +265,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
       () => setRestarting('waiting'),
       (e: unknown) => {
         setRestarting(null);
-        setError({ ok: false, reason: 'agentd', detail: t('agentd.restartFailed', { reason: reasonText(e) }) });
+        setTrouble({ ok: false, reason: 'agentd', detail: t('agentd.restartFailed', { reason: reasonText(e) }) });
       },
     );
   };
@@ -341,7 +275,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
     if (offline) sawDown.current = true;
     else if (restarting === 'waiting' && sawDown.current) {
       setRestarting(null);
-      setError(null);
+      clearError();
     }
   }, [restarting, offline]);
   // Not back by RESTART_WAIT_MS, or a restart too quick for native to see it offline: one read of agentd decides.
@@ -353,12 +287,12 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
         () => {
           if (!live) return;
           setRestarting(null);
-          setError(null);
+          clearError();
         },
         () => {
           if (!live) return;
           setRestarting(null);
-          setError({ ok: false, reason: 'agentd', detail: t('agentd.restartFailed', { reason: t('quickInput.restartNoAnswer') }) });
+          setTrouble({ ok: false, reason: 'agentd', detail: t('agentd.restartFailed', { reason: t('quickInput.restartNoAnswer') }) });
         },
       );
     }, RESTART_WAIT_MS);
@@ -393,11 +327,8 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
       kind={kind}
       text={text}
       onText={(t) => {
-        draft = t;
-        failedSend = null;
-        turn.current++;
         setText(t);
-        setError(null);
+        setTrouble(null);
         setMissing(null);
         setFolded(false);
         setPick(0);
@@ -406,30 +337,30 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
       notice={missing}
       prefix={prefill}
       voice={voice ? { live: talking, onToggle: talk } : undefined}
-      attachment={attachment && <Attached attachment={attachment} typed={text} sending={sending} onDrop={onDrop} onSend={(r) => void send(r)} />}
+      attachment={attachment && <Attached attachment={attachment} typed={text} sending={sending != null} onDrop={onDrop} onSend={say} />}
       blank={blank}
       attach={attachOn}
       onAttach={look && attachment?.kind !== 'window' ? setAttach : undefined}
       unlinked={unlinked}
       error={error}
-      sending={sending}
+      sending={sending != null}
       autoFocus={autoFocus}
-      onSend={(r) => void send(dropSay(r, attachment))}
+      onSend={(r) => say(dropSay(r, attachment))}
       onClose={onClose}
       onEnd={onEnd && (() => {
-        ends++;
+        endRound();
         onEnd();
       })}
       restarting={restarting != null}
       onRestartBackend={restartBackend}
       onRecheck={() => {
-        const t = ++turn.current;
         // As ⏎ would: a box left with nothing to say sends nothing.
         const said = sayText(text, prefill, blank);
         void recheckRuntime().then(() => {
-          if (t !== turn.current) return;
-          if (last.current) void send(last.current);
-          else if (said) void send(dropSay({ text: said, attachWindow: attachOn }, attachment));
+          // An edit, a send, closing or a changed attachment since makes this one stale.
+          if (useSend.getState().failure !== failure) return;
+          if (failure?.request) say(failure.request);
+          else if (said) say(dropSay({ text: said, attachWindow: attachOn }, attachment));
         });
       }}
       onOpenChat={() => {

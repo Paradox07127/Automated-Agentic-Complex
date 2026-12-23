@@ -20,9 +20,9 @@ export interface CardFaces {
   /** By suit: RGBA, 0 to 1. */
   rankColor: Record<CardSuit, [number, number, number, number]>;
   /** An enhanced card's look, by enhance, for the enhances the art has. */
-  enh?: Partial<Record<CardEnh, CardStyle>>;
-  /** The shop's catalogue (shop/catalogue.json); none without one. */
-  shop?: ShopArt;
+  enh: Partial<Record<CardEnh, CardStyle>>;
+  /** The shop's catalogue (shop/catalogue.json). */
+  shop: ShopArt;
 }
 
 export type CardEnh = 'colorful' | 'gold' | 'rewind' | 'kingdom';
@@ -73,8 +73,6 @@ export interface ShopArt {
   enhances: Partial<Record<CardEnh, ShopEntry>>;
   /** Icon URL by the type of a relic's effect. */
   effects: Record<string, string>;
-  /** The line under a relic's name when it fires; null for none. */
-  report: string | null;
 }
 
 export interface CardsOps {

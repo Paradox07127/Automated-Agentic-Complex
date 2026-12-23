@@ -58,6 +58,18 @@ describe('a line that returns after its box closed', () => {
     expect(input().value).toBe('');
   });
 
+  it('stays out of the log once 结束 ended the talk', async () => {
+    let land: (r: SayResult) => void = () => {};
+    vi.spyOn(withBridge().desktop, 'say').mockImplementation(() => new Promise((resolve) => (land = resolve)));
+    const sent = vi.fn();
+    render(box(1, { kind: 'comm', onSent: sent, onEnd: () => {} }));
+    type('算了');
+    await enter();
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '结束' })));
+    await flush(async () => land({ ok: true }));
+    expect(sent).not.toHaveBeenCalled();
+  });
+
   it('comes back with its reason when it failed, but not into a prefilled box', async () => {
     const { land, rerender } = await reopened('要发的话', { prefill: '派发任务：' });
     await land({ ok: false, reason: 'rejected', detail: '坏了' });

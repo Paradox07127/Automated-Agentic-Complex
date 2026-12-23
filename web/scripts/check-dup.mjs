@@ -20,7 +20,6 @@ const IGNORE = [
   'src/design/tokens.css',
   'src/mock/**',
   'src/bridge/fake/**',
-  '**/demos.ts',
   'src/locales/**',
   'src/i18n/**',
   'src/i18n.ts',

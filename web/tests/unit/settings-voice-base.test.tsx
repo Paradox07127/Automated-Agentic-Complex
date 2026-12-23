@@ -51,7 +51,7 @@ const dialog = (name: string) => within(screen.getByRole('dialog', { name }));
 
 /** The voice card on built-in GPT-SoVITS with 语音模型 open. */
 async function draw() {
-  const n = await demoNative(null);
+  const n = await demoNative();
   render(
     <SettingsHost native={{ ...n, saved: { ...n.saved, voiceProvider: 'gsv_cpp' } }}>
       <ServicesGroup ids={['tts']} records={RECORDS} runtimes={RUNTIMES} onRun={vi.fn()} disabled={false} />

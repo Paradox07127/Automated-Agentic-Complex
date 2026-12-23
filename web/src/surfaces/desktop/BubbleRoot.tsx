@@ -23,7 +23,6 @@ import { BubbleInput } from './bubble/BubbleInput';
 import { CommWindow } from './bubble/CommWindow';
 import { ConfirmCard } from './bubble/ConfirmCard';
 import { DropCard } from './bubble/DropCard';
-import { bubbleCards, bubblePresence } from './bubble/demo';
 import { HeadBubble, type BubbleKind } from './bubble/HeadBubble';
 import { NoticeStrip, StripOut, type NoticeTone } from './bubble/NoticeStrip';
 import { pickShown, type Shown } from './bubble/rank';
@@ -31,7 +30,7 @@ import { keepShownThought, shownThoughts } from './bubble/shownThoughts';
 import { Speech } from './bubble/Speech';
 import { isLong, TalkFloat } from './bubble/TalkFloat';
 import { Thought } from './bubble/Thought';
-import { sayOrWhy, why } from './bubble/why';
+import { sayOrWhy } from './bubble/why';
 import { useBubbleCards } from './bubble/useBubbleCards';
 import { CARD_W, useCardWidth } from './bubble/useCardWidth';
 import { useCollapse } from './bubble/useCollapse';
@@ -50,7 +49,8 @@ import { useDesktopState } from './hooks/useDesktopState';
 import { useMountedLog } from './hooks/useMountedLog';
 import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
-import { fakeDemo, readPresence } from './tags/presence';
+import { reasonOrOff } from './reason';
+import { readPresence } from './tags/presence';
 import bubble from './bubble/Bubble.module.css';
 import styles from './BubbleRoot.module.css';
 
@@ -141,12 +141,8 @@ export function BubbleRoot() {
     pips: { voice: s.pips.voice }, dock: { talking: s.dock.talking },
   });
   const plugins = usePlugins();
-  const [demo] = useState(() => {
-    const name = fakeDemo();
-    return { name, cards: bubbleCards(name) };
-  });
   const pushed = usePresence();
-  const { thought: latest } = useMemo(() => readPresence(bubblePresence(pushed, demo.name)), [pushed, demo]);
+  const { thought: latest } = useMemo(() => readPresence(pushed), [pushed]);
   const input = useQuickInput();
   const { notice, unfold, again, setAgain } = useCommands();
   // Feedback stays attached to the originating line as the bubble content changes.
@@ -167,7 +163,7 @@ export function BubbleRoot() {
   const voiceOn = state?.tts !== 'off' && state?.tts !== 'unreachable';
   const { bar, side, before, deleted, dispatch, preparing, heldForVoice } = useSpeech(still, hovered || subHover.hovered, state?.playback ?? {}, voiceOn);
   // After useSpeech: the shell replays the events that woke the bubble to the first `/feed` subscriber alone.
-  const cards = useBubbleCards(demo.cards, plugins.personal_agent);
+  const cards = useBubbleCards(plugins.personal_agent);
   const commOpen = input.open != null;
   // 对话气泡 off: her lines and thoughts draw nothing here, and her own go unread once finished.
   const quiet = state?.showBubble === false;
@@ -198,7 +194,7 @@ export function BubbleRoot() {
   const bridge = getBridge();
   const openChat = (id: string) => bridge.window.openMain(`/chat?turn=${encodeURIComponent(id)}`);
   const go = (to: NavTarget) => bridge.window.openMain(navRoute(to));
-  const stopFailed = (e: unknown) => setActionError(t('bubble.stopFailed', { reason: why(e) }));
+  const stopFailed = (e: unknown) => setActionError(t('bubble.stopFailed', { reason: reasonOrOff(e) }));
   // 停止 ends the line in agentd (a side line's spares the foreground run) and her voice while it plays; ✕ only hides the line.
   const stopOf = (b: Bar) => {
     const turn = isLive(b);
@@ -261,7 +257,7 @@ export function BubbleRoot() {
       setVoted({ id, value });
       void feedback(id, value).catch((e: unknown) => {
         setVoted((v) => (v?.id === id ? null : v));
-        setFeedbackError({ id, reason: why(e) });
+        setFeedbackError({ id, reason: reasonOrOff(e) });
       });
     },
   });
@@ -289,12 +285,12 @@ export function BubbleRoot() {
   }, [lookId]);
   const hint = cards.voice?.phase === 'listening' ? null : cards.voice;
   const broken = cards.loading?.phase === 'failed' ? cards.loading : null;
-  // Stack cards put away here: their stack drops them from the next push, a demo never.
+  // Stack cards put away here: their stack drops them from the next push.
   const [putAway, setPutAway] = useState<ReadonlySet<string>>(() => new Set());
   const hideCard = (id: string) => setPutAway((s) => new Set([...s, `card:${id}`]));
   const putCard = (id: string) => {
     hideCard(id);
-    if (!demo.cards) void collapseCard(id).catch(logError);
+    void collapseCard(id).catch(logError);
   };
 
   // What may show, by rank (lower first) and in order within a rank: her line being said, a due reminder, a failure, her
@@ -424,7 +420,7 @@ export function BubbleRoot() {
               // agentd drops the card of the commitments it settled itself.
               (ids.length > 0 ? hideCard : putCard)(due.id);
             },
-            (e: unknown) => setActionError(t('stack.toast.completeFailed', { reason: why(e) })),
+            (e: unknown) => setActionError(t('stack.toast.completeFailed', { reason: reasonOrOff(e) })),
           ),
       };
     }

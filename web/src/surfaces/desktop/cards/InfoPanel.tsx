@@ -7,7 +7,7 @@ import type { WireCard } from './api';
 import type { SideView } from './model';
 import type { Seat } from './Settle';
 import { Avatar } from './Avatar';
-import { Coin, entryOf, isExtra, ItemIcon, SuitFigure, TableCard } from './art';
+import { Carrots, Coin, entryOf, isExtra, ItemIcon, SuitFigure, TableCard } from './art';
 import { hud } from './gameUi';
 import styles from './Info.module.css';
 
@@ -52,9 +52,7 @@ export function InfoPanel({ side, seat, maxHp, faces, initialTab = 'relics', onC
                   <b>{side.hp}</b>/{maxHp}
                 </dd>
                 <dd className={styles.carrots} aria-hidden="true">
-                  {Array.from({ length: maxHp }, (_, i) => (
-                    <i key={i} data-on={i < side.hp || undefined} />
-                  ))}
+                  <Carrots max={maxHp} cell={(i) => (i < side.hp ? 'on' : 'off')} />
                 </dd>
               </div>
               <div data-cell="gold">

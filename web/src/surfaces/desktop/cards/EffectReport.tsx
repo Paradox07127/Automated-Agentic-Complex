@@ -46,7 +46,6 @@ export function EffectReport({ game, art, held }: { game: WireGame | null; art: 
       </span>
       <div className={styles.reportHead}>
         <b>{relic?.name ?? t('shop.kind.relic')}</b>
-        {art?.report && <small>{art.report}</small>}
       </div>
       <ul className={styles.effects}>
         {head.effects.map((e, i) => (

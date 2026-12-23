@@ -42,7 +42,7 @@ const checked = (seg: HTMLElement) => within(seg).queryAllByRole('radio').filter
 beforeEach(async () => {
   localStorage.clear();
   window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
-  native = await demoNative(null);
+  native = await demoNative();
   quiet = { enabled: false, ranges: [[22 * 60, 8 * 60]] };
 });
 

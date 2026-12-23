@@ -6,9 +6,10 @@ import type { AgentScopeResponse, CharacterRuntimeResponse } from '../../../brid
 import i18next from '../../../i18n';
 import { isApprovalCard, type ApprovalStackItem } from '../../../features/approval';
 import type { StackCard } from '../../stack/model';
+import { reasonOrOff } from '../reason';
 import { stageDrop } from '../cmd/input/selection';
 import { dropChoices, dropSayOf, type DropAct, type DropKind, type DropScope } from './drop';
-import { sayOrWhy, why } from './why';
+import { sayOrWhy } from './why';
 
 type Variant = Extract<StackCard, { kind: 'notice' }>['variant'];
 type Notice<V extends Variant> = Extract<StackCard, { kind: 'notice' }> & { variant: V };
@@ -64,7 +65,7 @@ function waitingOffer(card: DropCard, agent: boolean): DropOffer | null {
 }
 
 /** What the bubble takes from the stack: the approvals (oldest first; `folded`: put away by ✕) and the newest of each notice. `agent`: the personal agent runs. */
-export function useBubbleCards(demo: StackCard[] | null, agent: boolean) {
+export function useBubbleCards(agent: boolean) {
   const [cards, setCards] = useState<StackCard[]>([]);
   const [offer, setOffer] = useState<DropOffer | null>(null);
   const asked = useRef(new Set<string>());
@@ -72,10 +73,7 @@ export function useBubbleCards(demo: StackCard[] | null, agent: boolean) {
   const agentOn = useRef(agent);
   agentOn.current = agent;
 
-  useEffect(() => {
-    if (demo) return setCards(demo);
-    return watchStack((p) => setCards(p.cards));
-  }, [demo]);
+  useEffect(() => watchStack((p) => setCards(p.cards)), []);
 
   const drop = newestNotice(cards, 'drop');
   useEffect(() => {
@@ -98,7 +96,7 @@ export function useBubbleCards(demo: StackCard[] | null, agent: boolean) {
         if (gone()) return;
         // Unscoped, the card keeps 问角色… (the paths go with the message) and ✕.
         const kind = dropChoices(drop.items, null, false, false)?.kind ?? 'files';
-        setOffer({ card: drop, scope: null, kind, acts: [], busy: null, note: i18next.t('surfaces:bubble.dropFailed', { reason: why(e) }) });
+        setOffer({ card: drop, scope: null, kind, acts: [], busy: null, note: i18next.t('surfaces:bubble.dropFailed', { reason: reasonOrOff(e) }) });
       });
   }, [drop]);
 
@@ -117,7 +115,7 @@ export function useBubbleCards(demo: StackCard[] | null, agent: boolean) {
     if (a === 'ask') {
       return askAbout(o.card, o.scope).then(
         () => putDrop(id),
-        (e: unknown) => noteDrop(id, i18next.t('surfaces:bubble.dropFailed', { reason: why(e) })),
+        (e: unknown) => noteDrop(id, i18next.t('surfaces:bubble.dropFailed', { reason: reasonOrOff(e) })),
       );
     }
     const failed = await sayOrWhy(dropSayOf(a, o.kind, o.card.items, o.scope?.scope_id ?? null));

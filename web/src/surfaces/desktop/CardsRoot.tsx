@@ -16,7 +16,7 @@ import { Settle, type Seat } from './cards/Settle';
 import { Avatar } from './cards/Avatar';
 import { FinalSettle } from './cards/FinalSettle';
 import { ShopPanel } from './cards/ShopPanel';
-import { cardLabel } from './cards/art';
+import { cardLabel, Carrots, TableClock } from './cards/art';
 import { GameCardBack, GameCardFace } from './GameCard';
 import { useActiveCharacter } from './hooks/useActiveCharacter';
 import { useOut } from './hooks/useOut';
@@ -199,7 +199,7 @@ export function CardsRoot() {
               <Fan side={user} round={v.round} faces={faces} missing={missing} />
               {missing && <p className={styles.artMissing}>{t('artMissing')}</p>}
               {user.mark && <Bubble state={user.mark} cap={user.cap} />}
-              {(v.phase === 'turn' || v.phase === 'shop') && clock != null && <Countdown left={clock} />}
+              {(v.phase === 'turn' || v.phase === 'shop') && clock != null && <TableClock className={styles.clock} left={clock} warnUnder={5} />}
               <span className={styles.row}>
                 {game?.dealer === 'user' && <Dealer />}
                 <span className={styles.emblem}>
@@ -420,20 +420,7 @@ function Hp({ side, view }: { side: SideView; view: TableView }) {
   const cell = (i: number) => (i < keep ? 'on' : i < side.hp ? 'stake' : i < side.hp + side.lost ? 'lost' : 'off');
   return (
     <span className={styles.hp} role="meter" aria-valuemin={0} aria-valuemax={view.maxHp} aria-valuenow={side.hp} aria-label={t('aria.hp', { hp: side.hp, max: view.maxHp })}>
-      {Array.from({ length: view.maxHp }, (_, i) => (
-        <i key={i} data-cell={cell(i)} />
-      ))}
-    </span>
-  );
-}
-
-/** The seconds left of the user's choice (at 0 agentd stands for them), or of the shop, on the game's table clock. */
-function Countdown({ left }: { left: number }) {
-  const { t } = useTranslation('play');
-  return (
-    <span className={styles.clock} data-warn={left < 5 || undefined} role="timer" aria-label={t('countdown', { n: left })}>
-      <img src={hud('deco_card_game_hud_33_1')} alt="" draggable={false} />
-      <b aria-hidden="true">{left}</b>
+      <Carrots max={view.maxHp} cell={cell} />
     </span>
   );
 }

@@ -486,7 +486,7 @@ export const routes: MockRoute[] = [
 
 ## 演示边界
 
-演示代码是 `src/mock/**`、`src/bridge/fake/**` 和 `src/` 下任何名为 `demos.ts` 的文件（如 `src/surfaces/desktop/cmd/console/demos.ts`）。边界外的模块不许 import 边界内的模块（静态 import、`import type`、`import()` 和 `import.meta.glob` 都算），这样 `vite build --mode app` 打出的包里没有演示数据。页面时钟用 `src/bridge/clock.ts` 的 `appNow()`，假桥加载时把它钉在 fixtures 的 `NOW`。
+演示代码是 `src/mock/**`、`src/bridge/fake/**` 和 `src/surfaces/` 下任何名为 `demo*.ts` 或 `*Demo.ts` 的文件。边界外的模块不许 import 边界内的模块（静态 import、`import type`、`import()` 和 `import.meta.glob` 都算），这样 `vite build --mode app` 打出的包里没有演示数据。页面时钟用 `src/bridge/clock.ts` 的 `appNow()`，假桥加载时把它钉在 fixtures 的 `NOW`。
 
 `npm run check:boundary` 检查这条规则。固定的例外写在 `scripts/check-boundary.mjs` 的 `EXCEPTIONS` 里并注明理由；其余越界的 import 都按 `文件:行` 列出并以 1 退出。
 

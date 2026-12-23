@@ -40,7 +40,7 @@ afterEach(() => {
 it('saves one purpose’s kernel, model and effort, keeps the others, and sends no kernel a model picked for another', async () => {
   const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
   render(
-    <SettingsHost native={await demoNative(null)} runtime={runtimeView(WIRE)}>
+    <SettingsHost native={await demoNative()} runtime={runtimeView(WIRE)}>
       <KernelGroup />
       <ApplyBar />
     </SettingsHost>,

@@ -53,7 +53,7 @@ const pickMode = (iface: string, name: string) => click(within(within(card(VOICE
 
 beforeEach(async () => {
   window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
-  native = await demoNative(null);
+  native = await demoNative();
   pluginsOn();
 });
 afterEach(() => {

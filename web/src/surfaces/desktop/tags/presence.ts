@@ -1,9 +1,9 @@
 // What the 状态签 and 任务轨 read from agentd's `/desktop/presence` (desktop_presence.py `snapshot`): epoch seconds, ≤3 rows per list.
 import i18next from '../../../i18n';
 import type { MoodKey } from '../../../ui/game/MoodMark';
-import type { Bar } from '../comm/commReducer';
+import type { NavTarget } from '../../../shell/nav';
+import { failOf, type Bar } from '../comm/commReducer';
 import type { Ritual } from './useRitual';
-import { pageQuery } from '../../../ui/pageQuery';
 import { asObject, finiteNumber, nonEmptyString } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** Session and run states that count as in progress (desktop_presence.py `ACTIVE`). */
@@ -44,6 +44,7 @@ interface PresenceRole {
 
 interface PresenceSession {
   id: string;
+  title: string | null;
   /** desktop_presence.py `_status`: needs_you, error, done or running. */
   status: string;
   /** Waits for a permission answer in its own app, which Agentic Complex cannot give. */
@@ -131,7 +132,7 @@ export function readPresence(raw: unknown): PresenceView {
     sessions: sessions.flatMap((s) => {
       const row = asObject(s);
       const id = nonEmptyString(row?.id);
-      return id ? [{ id, status: nonEmptyString(row?.status) ?? 'running', ownApp: row?.own_app === true, updatedAt: typeof row?.updated_at === 'number' ? row.updated_at * 1000 : 0 }] : [];
+      return id ? [{ id, title: nonEmptyString(row?.title), status: nonEmptyString(row?.status) ?? 'running', ownApp: row?.own_app === true, updatedAt: typeof row?.updated_at === 'number' ? row.updated_at * 1000 : 0 }] : [];
     }),
     ritual: ritualKind ? { kind: ritualKind, since: ritualSince != null ? ritualSince * 1000 : Date.now() } : null,
     agent: { state: nonEmptyString(agent?.state), since: finiteNumber(agent?.since) },
@@ -155,12 +156,19 @@ const BODY_MOODS: ReadonlySet<string> = new Set(['normal', 'happy', 'sad', 'surp
 /** What waits on the user or is unseen, in the order the column takes them; offline stands alone. */
 type PrimaryKind = 'offline' | 'review' | 'waiting' | 'error' | 'reminder' | 'unread' | 'ritual';
 
+/** One unseen error: what tells it apart, why in one sentence (null: nothing more to say) and the page that shows it. */
+interface UnseenError {
+  key: string;
+  why: string | null;
+  to: NavTarget;
+}
+
 export interface PrimaryMark {
   kind: PrimaryKind;
   /** waiting: approvals, questions and own-app waits; reminder: due ones; unread: her lines put away unseen; else 0. */
   count: number;
-  /** error: the errors it stands for, which stay until seen. */
-  errors: string[];
+  /** error: the errors it stands for, which stay until seen; the first is the one it tells and opens. */
+  errors: UnseenError[];
   /** ritual: its kind (birthday, morning, report). */
   ritual: string | null;
 }
@@ -220,13 +228,19 @@ export function columnOf(p: PresenceView, bar: Bar | null, now: number, { collab
   const own = Math.max(p.observedWaiting, p.sessions.filter((s) => s.ownApp).length);
   const asks = Math.max(p.pending.approvals + p.pending.questions, p.sessions.filter((s) => s.status === 'needs_you' && !s.ownApp).length);
   const waiting = asks + own > 0 || role === 'awaiting_approval' || role === 'awaiting_input';
-  const errors = [
-    bar?.phase === 'error' ? `line:${bar.id}` : null,
-    // A session's next failure moves its updated_at: a new error to see.
-    ...p.sessions.filter((s) => s.status === 'error').map((s) => `session:${s.id}:${s.updatedAt}`),
-    p.agent.state === 'failed' ? `agent:${p.agent.since ?? ''}` : null,
-    role === 'error' ? `role:${p.role?.runId ?? p.role?.since ?? ''}` : null,
-  ].filter((k): k is string => k != null && !seen.has(k));
+  const runId = p.role?.runId;
+  const failures: (UnseenError | false)[] = [
+    bar?.phase === 'error' && { key: `line:${bar.id}`, why: failOf(bar).reason, to: { page: 'chat', turn: bar.id } },
+    // agentd sends them newest first. A session's next failure moves its updated_at: a new error to see.
+    ...p.sessions.filter((s) => s.status === 'error').map((s) => ({
+      key: `session:${s.id}:${s.updatedAt}`, why: s.title && `${s.title} │ ${i18next.t('common:status.error')}`, to: { page: 'tasks' as const, sel: s.id },
+    })),
+    // Her run's id is its line's.
+    role === 'error' && { key: `role:${runId ?? p.role?.since ?? ''}`, why: null, to: { page: 'chat', ...(runId && { turn: runId }) } },
+    // Her state sums up the sessions and the run above.
+    p.agent.state === 'failed' && { key: `agent:${p.agent.since ?? ''}`, why: null, to: { page: 'tasks' } },
+  ];
+  const errors = failures.filter((e): e is UnseenError => e !== false && !seen.has(e.key));
   // An armed one later today has not rung yet: the stack it opens lists only the ones due.
   const reminders = p.reminders.filter((x) => x.state === 'triggered' || (x.dueAt != null ? x.dueAt * 1000 <= now : x.state == null)).length;
   const primary = [
@@ -275,9 +289,4 @@ export function columnOf(p: PresenceView, bar: Bar | null, now: number, { collab
     : BODY_MOODS.has(bodyMood) ? (bodyMood as MoodKey)
     : 'normal';
   return { mood, primary: primary.slice(0, PRIMARY_MAX), ambient, until: changes.length > 0 ? Math.min(...changes) : null };
-}
-
-/** `demo=` of a desktop page on the fake bridge; null under the shell. */
-export function fakeDemo(): string | null {
-  return window.agenticComplex ? null : pageQuery().get('demo');
 }

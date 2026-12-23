@@ -30,7 +30,7 @@ it.each([
   [KernelGroup, 'capUsd', ['capTokens', 'unpricedIn']],
   [KeysGroup, 'hk_quick', ['hk_main', 'hk_cmdk']],
 ])('keeps the rows few change shut, and opens them for a search hit or a link: %o', async (Group, always, folded) => {
-  const native = await demoNative(null);
+  const native = await demoNative();
   const runtime = runtimeView({ ...WIRE_RUNTIME, daily_token_cap: null });
   const open = async (item: string | null) => {
     render(<SettingsHost native={native} runtime={runtime} item={item} hl={item}><Group /></SettingsHost>);
@@ -49,6 +49,6 @@ it.each([
   [GeneralGroup, ['n_done', 'n_remind']],
   [RenderGroup, ['rnd.scale', 'rnd.sharpen']],
 ])('shows the notice kinds and the custom quality rows without a click: %o', async (Group, ids) => {
-  render(<SettingsHost native={await demoNative(null)}><Group /></SettingsHost>);
+  render(<SettingsHost native={await demoNative()}><Group /></SettingsHost>);
   for (const id of ids) await screen.findByText((_, e) => e?.id === `set-${id}`);
 });

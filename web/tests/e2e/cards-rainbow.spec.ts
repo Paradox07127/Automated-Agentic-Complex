@@ -20,7 +20,7 @@ test('the enhanced card animates while the plain and gold cards stay static', as
   const side = (rainbow: boolean) => ({
     keywords: rainbow ? ['_PLAYINGCARD_RAINBOW'] : [],
     properties: {
-      _BaseColorMap: map('base.png'), _RainbowLUT: map('lut.png'), _RainbowNoise: map('base.png'),
+      _BaseColor: [1, 1, 1, 1], _BaseColorMap: map('base.png'), _RainbowLUT: map('lut.png'), _RainbowNoise: map('base.png'),
       _RainbowTint: [1, 1, 1, 1], _RainbowIntensity: 0.6, _RainbowLutFlowSpeed: 0.5,
       _RainbowAffectBaseColor: 0.5, _RainbowAffectEmissive: 1,
     },
@@ -35,7 +35,7 @@ test('the enhanced card animates while the plain and gold cards stay static', as
   };
   await page.route('**/game-ui/**', (route) => {
     const name = new URL(route.request().url()).pathname.split('/').pop()!;
-    if (name.endsWith('.json')) return route.fulfill({ json: name === 'face2d.json' ? faces : {} });
+    if (name.endsWith('.json')) return route.fulfill({ json: name === 'face2d.json' ? faces : { relics: [], goods: [], enhances: [], effect_types: {} } });
     const image = name === 'base.png' ? textures.base : name === 'lut.png' ? textures.lut : textures.clear;
     return route.fulfill({ contentType: 'image/png', body: Buffer.from(image, 'base64') });
   });

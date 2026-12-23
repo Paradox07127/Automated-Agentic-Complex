@@ -1,10 +1,9 @@
 // The Breeze model library (voice/breeze_models.py state()) in agentd's shapes, with q8_0 current, and the GPT-SoVITS base model
-// (voice_provider.py base_wire): downloading under `voice-builtin-base`, else ready; in use under the `voice-builtin` demos.
+// (voice_provider.py base_wire), ready and not in use.
 import type { WireVoiceBaseModel, WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../domain/wire';
 import { shellPlatform } from '../bridge/platformText';
 import type { MockResponse, MockRoute } from './types';
 import { bad, ok } from './respond';
-import { hashQuery } from '../ui/pageQuery';
 
 const CATALOG: WireVoiceModel[] = [
   { id: 'q8_0', name: 'Q8_0', precision: 'q8_0', bytes: 3_568_844_480, estimate_gib: 3.8, default: true, installed: false, current: false, source: null },
@@ -34,21 +33,14 @@ const BASE_READY: WireVoiceBaseModel = {
   state: 'ready', fraction: 1, bytes_done: BASE_BYTES, bytes_total: BASE_BYTES, reason: null, version: 'gsv-v5-9bee803', variant: 'v5turbo', in_use: false, old: [],
 };
 
-function baseOpening(): WireVoiceBaseModel {
-  const demo = hashQuery().get('demo') ?? '';
-  const in_use = demo.startsWith('voice-builtin');
-  return demo === 'voice-builtin-base' ? { ...BASE_READY, state: 'downloading', fraction: 0.42, bytes_done: Math.round(0.42 * BASE_BYTES), in_use } : { ...BASE_READY, in_use };
-}
-
-let base: WireVoiceBaseModel | null = null;
-const baseNow = (): WireVoiceBaseModel => (base ??= baseOpening());
+let base = BASE_READY;
 const baseSet = (patch: Partial<WireVoiceBaseModel>): MockResponse => {
-  base = { ...baseNow(), ...patch };
+  base = { ...base, ...patch };
   return ok(base);
 };
-const baseRuns = () => baseNow().state === 'downloading' || baseNow().state === 'verifying';
+const baseRuns = () => base.state === 'downloading' || base.state === 'verifying';
 const baseStart = (fraction: number): MockResponse =>
-  baseRuns() || baseNow().state === 'ready' ? baseSet({}) : baseSet({ state: 'downloading', fraction, bytes_done: Math.round(fraction * baseNow().bytes_total), reason: null });
+  baseRuns() || base.state === 'ready' ? baseSet({}) : baseSet({ state: 'downloading', fraction, bytes_done: Math.round(fraction * base.bytes_total), reason: null });
 const baseAbsent: Partial<WireVoiceBaseModel> = { state: 'absent', fraction: null, bytes_done: null, reason: null };
 
 export const routes: MockRoute[] = [
@@ -61,7 +53,7 @@ export const routes: MockRoute[] = [
     method: 'DELETE',
     path: '/voice/base/old/:version',
     handler: ({ params }) =>
-      params.version === baseNow().version ? bad('current', 409) : baseSet({ old: baseNow().old.filter((o) => o.version !== params.version) }),
+      params.version === base.version ? bad('current', 409) : baseSet({ old: base.old.filter((o) => o.version !== params.version) }),
   },
   { method: 'GET', path: '/voice/models', handler: () => ok(now()) },
   {

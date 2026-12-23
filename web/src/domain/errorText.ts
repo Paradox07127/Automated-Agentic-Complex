@@ -106,7 +106,7 @@ export function serverFaultText(f: { status: number; code?: string | null; body?
 }
 
 /**
- * A failed read or write as one sentence: the code's sentence, agentd's own detail when it is Chinese, else a sentence by status.
+ * A failed read or write as one sentence: the code's sentence, the detail when it is Chinese or the shell's words for the user (`failed`), else a sentence by status.
  * `code` is set only when the sentence is generic, so the page can keep it in a tooltip or a copy action.
  */
 export function failureText(f: { status: number; code?: string | null; detail?: string | null; body?: unknown }): { text: string; code: string | null } {
@@ -114,7 +114,7 @@ export function failureText(f: { status: number; code?: string | null; detail?: 
   if (fault) return { text: fault, code: null };
   const known = codeText(f.code);
   if (known) return { text: known, code: null };
-  if (f.detail && CJK.test(f.detail)) return { text: f.detail, code: null };
+  if (f.detail && (f.code === 'failed' || CJK.test(f.detail))) return { text: f.detail, code: null };
   return { text: statusText(f.status), code: f.code ?? null };
 }
 

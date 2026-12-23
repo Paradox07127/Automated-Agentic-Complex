@@ -259,7 +259,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const imports = fakeImports(() => character);
   const outfit = fakeOutfit(() => character, avatar);
   const importing = fakeCharacterImport(imports.progressed, still, hashQuery);
-  const request = createDispatcher([...mockRoutes, ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...releaseMailRoutes(), ...voiceRoutes(() => hashQuery().get('demo')), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes, ...importing.routes, ...(opts.routes ?? [])], () => character);
+  const request = createDispatcher([...mockRoutes, ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes, ...importing.routes, ...(opts.routes ?? [])], () => character);
   // One list for every character, as native's `motion_playlist`.
   let playlist: MotionPlaylist = { items: [], loop: 'off', speed: 1 };
   let playing: number | null = null;
@@ -267,7 +267,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const hiddenLayers: Record<string, string[]> = {};
   let tries = 0;
   const saved: Record<SettingId, SettingValue> = {};
-  const services = fakeServices(hashQuery().get('demo'));
+  const services = fakeServices();
   // The plug-ins of the URL the app opened on stay on while it navigates.
   const plugins = demoPlugins(hashQuery().get('plugins'));
   const permissions: Record<PermissionKind, PermissionState> = {
@@ -329,9 +329,9 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       usage: async () => fakeUsage(),
     },
     settings: {
-      // The demo copy of the native schema; `demo=configerr` rejects like an unreadable config.json, `plugins=` turns plug-ins on.
-      schema: async () => Object.values((await demoNative(hashQuery().get('demo'))).rows),
-      read: async () => ({ saved: { ...(await demoNative(hashQuery().get('demo'))).saved, ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }, statuses: {}, statusActions: {} }),
+      // The demo copy of the native schema; `plugins=` turns plug-ins on.
+      schema: async () => Object.values((await demoNative()).rows),
+      read: async () => ({ saved: { ...(await demoNative()).saved, ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }, statuses: {}, statusActions: {} }),
       save: async (changes) => {
         Object.assign(saved, changes);
         // As the shell's preload does for 界面语言; 跟随系统 reads the browser's languages.

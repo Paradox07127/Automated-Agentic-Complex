@@ -61,7 +61,7 @@ function mountObserve() {
 describe('settings › 观察 › 每日简报', () => {
   it('shows the daily and weekly switches from GET settings and posts only the changed key', async () => {
     const spy = install();
-    const native = await demoNative(null);
+    const native = await demoNative();
     render(
       <InFeatures>
         <SettingsHost native={native} recheckPerms={async () => 'denied'}>
@@ -87,7 +87,7 @@ describe('settings › 观察 › 每日简报', () => {
     let up = () => {};
     const backend = new Promise<void>((r) => (up = r));
     const spy = install([{ ...dailyOff[0]!, handler: async (req) => (await backend, dailyOff[0]!.handler(req)) }]);
-    const base = await demoNative(null);
+    const base = await demoNative();
     const native = { ...base, saved: { ...base.saved, 'plugins.daily_brief': false } };
     render(
       <InFeatures>

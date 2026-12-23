@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
 import type { SideView, TableView } from './model';
 import { Avatar } from './Avatar';
-import { Coin, TableCard } from './art';
+import { Carrots, Coin, TableCard } from './art';
 import { hud } from './gameUi';
 import styles from './Settle.module.css';
 
@@ -101,9 +101,7 @@ function Row({ s, i, seat, maxHp, faces }: { s: SideView; i: number; seat: Seat;
         </span>
         <span className={styles.hp} role="img" aria-label={t('aria.hp', { hp: s.hp, max: maxHp })}>
           <span className={styles.carrots} aria-hidden="true">
-            {Array.from({ length: maxHp }, (_, k) => (
-              <i key={k} data-cell={k < s.hp ? 'on' : k < s.hp + s.lost ? 'lost' : 'off'} />
-            ))}
+            <Carrots max={maxHp} cell={(k) => (k < s.hp ? 'on' : k < s.hp + s.lost ? 'lost' : 'off')} />
           </span>
           <b aria-hidden="true">{s.hp}</b>
           <small aria-hidden="true">/{maxHp}</small>

@@ -1,4 +1,4 @@
-// Lists production modules that import a demo module (mock data, the fake bridge, demo presets); exits 1 on any.
+// Lists production modules that import a demo module (mock data, the fake bridge, a desktop page's demo file); exits 1 on any.
 // Imports counted: static and type-only `import` / `export … from`, `import()` (also `typeof import()`), and `import.meta.glob` patterns.
 // Comment lines are skipped.
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
@@ -7,15 +7,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /** Whether a module (path from the web root, `src/…`) is demo code. */
 export function inside(rel) {
-  return (
-    /^src\/(mock|bridge\/fake)\//.test(rel) || /^src\/(.+\/)?demos\.ts$/.test(rel)
-  );
+  return /^src\/(mock|bridge\/fake)\//.test(rel) || /^src\/surfaces\/(.+\/)?(demo[^/]*|[^/]*Demo)\.ts$/.test(rel);
 }
 
 /** [file, specifier, reason]: imports into the boundary that the build already keeps out of the shipped app. */
 const EXCEPTIONS = [
   ['src/bridge/index.ts', './fake', 'the fake bridge type, the MODE === test import and the import guarded by MODE !== app'],
-  ['src/surfaces/desktop/cmd/console/ConsoleSlot.tsx', './demos', 'the menu bar presets are read behind MODE !== app'],
 ];
 
 const CODE = /\.(ts|tsx|js|jsx|mjs|mts)$/;

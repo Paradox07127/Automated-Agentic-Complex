@@ -20,13 +20,8 @@ const origin = (url: string) => URL.parse(url)?.origin ?? url;
 const copy = (r: Record<ServiceId, ServiceRecord>) =>
   Object.fromEntries(Object.entries(r).map(([id, x]) => [id, { ...x, command: [...x.command] }])) as Record<ServiceId, ServiceRecord>;
 
-/** `demo=voice-api` / `voice-api-empty`, `voice-openai`, `voice-sync`, `voice-breeze-api`: that voice interface's service on 地址. */
-const DEMO_ON: Readonly<Record<string, ServiceId>> = { 'voice-api': 'tts_api', 'voice-api-empty': 'tts_api', 'voice-openai': 'tts_openai', 'voice-sync': 'tts', 'voice-breeze-api': 'tts_breeze' };
-
-export function fakeServices(demo: string | null = null): { ops: ServicesOps; runtime: () => RuntimeSnapshot['services'] } {
+export function fakeServices(): { ops: ServicesOps; runtime: () => RuntimeSnapshot['services'] } {
   const records = copy(DEFAULTS);
-  const on = DEMO_ON[demo ?? ''];
-  if (on) records[on].mode = 'url';
   const supervised = (id: ServiceId) => records[id].mode === 'ssh' || records[id].mode === 'local';
   const act = async (id: ServiceId) => (supervised(id) ? { ok: true as const, line: null } : { ok: false as const, error: 'not_supervised' as const, line: null });
   return {

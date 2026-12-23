@@ -42,7 +42,7 @@ afterEach(() => {
 });
 
 async function draw() {
-  const n = await demoNative(null);
+  const n = await demoNative();
   render(
     <SettingsHost native={{ ...n, saved: { ...n.saved, voiceProvider: 'breeze_cpp' } }}>
       <ServicesGroup ids={['tts']} records={RECORDS} runtimes={RUNTIMES} onRun={vi.fn()} disabled={false} />

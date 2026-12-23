@@ -52,18 +52,8 @@ const DEMO_SCHEMA: SchemaRow[] = [
 /** What the demo user changed from the defaults: reads text from windows and pages, attaches screenshots. */
 const DEMO_SAVED: Record<string, SettingValue> = { wintext: true, web: true, shot: true };
 
-/** The voice provider each voice demo speaks through. */
-const DEMO_VOICE: Readonly<Record<string, string>> = {
-  'voice-builtin': 'gsv_cpp', 'voice-builtin-base': 'gsv_cpp', 'voice-builtin-noref': 'gsv_cpp',
-  'voice-api': 'gsv_api', 'voice-api-empty': 'gsv_api', 'voice-openai': 'openai_speech', 'voice-sync': 'gsv_remote', 'voice-breeze-api': 'breeze_api',
-};
-
-export async function demoNative(demo: string | null): Promise<Native> {
-  if (demo === 'configerr') throw { code: 'config_unreadable', detail: 'config.json' };
-  const voice = DEMO_VOICE[demo ?? ''];
-  const saved = {
-    ...Object.fromEntries(DEMO_SCHEMA.map((r) => [r.id, r.default])), ...DEMO_SAVED, ...(voice ? { voiceProvider: voice } : {}),
-  };
+export async function demoNative(): Promise<Native> {
+  const saved = { ...Object.fromEntries(DEMO_SCHEMA.map((r) => [r.id, r.default])), ...DEMO_SAVED };
   return { rows: Object.fromEntries(DEMO_SCHEMA.map((r) => [r.id, r])), saved, statuses: {} };
 }
 

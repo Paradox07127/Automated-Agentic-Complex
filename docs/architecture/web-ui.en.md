@@ -486,7 +486,7 @@ Shared mock data (`src/mock/fixtures/`):
 
 ## Demo boundary
 
-Demo code is `src/mock/**`, `src/bridge/fake/**` and every file named `demos.ts` under `src/` (such as `src/surfaces/desktop/cmd/console/demos.ts`). Modules outside the boundary may not import modules inside it (static imports, `import type`, `import()` and `import.meta.glob` all count), so the bundle from `vite build --mode app` holds no demo data. Page clocks use `appNow()` from `src/bridge/clock.ts`; the fake bridge pins it to the fixtures' `NOW` when it loads.
+Demo code is `src/mock/**`, `src/bridge/fake/**` and every file named `demo*.ts` or `*Demo.ts` under `src/surfaces/`. Modules outside the boundary may not import modules inside it (static imports, `import type`, `import()` and `import.meta.glob` all count), so the bundle from `vite build --mode app` holds no demo data. Page clocks use `appNow()` from `src/bridge/clock.ts`; the fake bridge pins it to the fixtures' `NOW` when it loads.
 
 `npm run check:boundary` checks this rule. Fixed exceptions live in `EXCEPTIONS` in `scripts/check-boundary.mjs` with their reasons; every other import across the boundary is listed as `file:line` and the script exits 1.
 

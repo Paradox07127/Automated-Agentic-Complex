@@ -33,6 +33,9 @@ export const inboxRoutes: MockRoute[] = [
   { method: 'POST', path: '/desktop/inbox/read', handler: () => ({ status: 200, body: { session_id: null } }) },
 ];
 
+/** `demo=thought`: her thought with an offer, for the bubble. */
+const THOUGHT: DesktopPresenceResponse['thought'] = { id: 'd-bubble-thought', text: '测试又红了，像是同一个超时。', offer: '帮我看看', reply: '好，帮我看看报错', reason: 'error', at: 0, session_id: null };
+
 /**
  * She stands settled at the right of one screen; the bubble and her hover buttons sit on her left, the command layer
  * and the stack cards' page under her.
@@ -119,7 +122,7 @@ export function createFakeDesktop(
       agent: { state: 'working', since: PRESENCE_ROLE.since / 1000, count: 1 },
       focus: null,
       proactive_speech: true,
-      thought: null,
+      thought: demo() === 'thought' ? THOUGHT : null,
       voice: { state: 'off', muted: false },
       observation: { paused: false, active: false },
     };

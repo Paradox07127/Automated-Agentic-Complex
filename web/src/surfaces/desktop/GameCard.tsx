@@ -18,7 +18,7 @@ function Rainbow({ faces, look, card }: { faces: CardFaces; look: CardStyle; car
 /** A face-up card in the game's proportion; `label` is its name for screen readers. */
 export function GameCardFace({ card, faces, label }: { card: WireCard; faces: CardFaces; label: string }) {
   const rank = String(card.rank);
-  const look = card.enh ? faces.enh?.[card.enh] : undefined;
+  const look = card.enh ? faces.enh[card.enh] : undefined;
   return (
     <span className={styles.card} role="img" aria-label={label} data-suit={card.suit} data-enh={look ? card.enh : undefined} style={frame(faces)}>
       <img className={styles.layer} src={look?.face ?? faces.face} alt="" draggable={false} />
@@ -32,7 +32,7 @@ export function GameCardFace({ card, faces, label }: { card: WireCard; faces: Ca
 
 /** The back of a card in the game's proportion; an enhanced card's back when the package has its look. */
 export function GameCardBack({ faces, enh }: { faces: CardFaces; enh?: CardEnh | null }) {
-  const look = enh ? faces.enh?.[enh] : undefined;
+  const look = enh ? faces.enh[enh] : undefined;
   return (
     <span className={styles.card} aria-hidden="true" data-enh={look ? enh : undefined} style={frame(faces)}>
       <img className={styles.layer} src={look?.back ?? faces.back} alt="" draggable={false} />

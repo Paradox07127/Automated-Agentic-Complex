@@ -48,7 +48,7 @@ const job = (state: 'downloading' | 'done', fraction: number | null) =>
 describe('settings › 服务 › 组件', () => {
   beforeEach(async () => {
     vi.useFakeTimers({ shouldAdvanceTime: false });
-    native = await demoNative(null);
+    native = await demoNative();
   });
   afterEach(() => {
     cleanup();

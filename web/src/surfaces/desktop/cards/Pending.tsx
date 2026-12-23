@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useOverlayFocus } from '../../../ui/Dialog';
 import type { CardFaces, CardSuit } from '../../../bridge';
 import type { ChangeOption, Choice, WireCard, WirePending } from './api';
-import { entryOf, GameKey, ItemIcon, rankText, SuitFigure, TableCard } from './art';
+import { entryOf, GameKey, ItemIcon, rankText, SuitFigure, TableCard, TableClock } from './art';
 import { hud, SUITS } from './gameUi';
 import panel from './panel.module.css';
 import styles from './Pending.module.css';
@@ -59,7 +59,6 @@ function Key({ k, busy }: { k: KeySpec; busy: boolean }) {
 function Frame({ kind, title, line, left, busy, children, keys }: {
   kind: string; title: string; line: string; left: number | null; busy: boolean; children: ReactNode; keys: KeySpec[];
 }) {
-  const { t } = useTranslation('play');
   const ref = useRef<HTMLElement>(null);
   const trap = useOverlayFocus(ref, undefined);
   return (
@@ -69,12 +68,7 @@ function Frame({ kind, title, line, left, busy, children, keys }: {
           <h2>{title}</h2>
           <p>{line}</p>
         </header>
-        {left != null && (
-          <span className={panel.clock} role="timer" aria-label={t('countdown', { n: left })} data-warn={left < 6 || undefined}>
-            <img src={hud('deco_card_game_hud_33_1')} alt="" draggable={false} />
-            <b aria-hidden="true">{left}</b>
-          </span>
-        )}
+        {left != null && <TableClock className={panel.clock} left={left} warnUnder={6} />}
         <div className={styles.body}>{children}</div>
         <footer className={styles.keys}>
           {keys

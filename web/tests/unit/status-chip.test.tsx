@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChipRoot } from '../../src/surfaces/desktop/ChipRoot';
 import { desktopHarness, state } from './desktopHarness';
 import { stubMatchMedia } from './mediaStub';
@@ -7,6 +7,7 @@ import { stubMatchMedia } from './mediaStub';
 stubMatchMedia();
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   delete window.agenticComplex;
   window.location.hash = '';
@@ -74,4 +75,49 @@ it('shows while the screen is shared with her, and when that waits for the user'
   screen.getByRole('button', { name: '所有屏幕 │ 正在协作' });
   await h.push.state(state({ live: { ...live, pending: 1 } }));
   screen.getByText('等待确认');
+});
+
+describe('an error', () => {
+  const error = (h: ReturnType<typeof mount>) => {
+    const open = vi.spyOn(h.bridge.window, 'openMain');
+    const action = vi.spyOn(h.bridge.desktop, 'action').mockResolvedValue();
+    return { open: async () => (await press('出错'), open.mock.lastCall?.[0]), action };
+  };
+  /** Past the bubble's own time for an error line. */
+  const fade = () => act(async () => vi.advanceTimersByTime(10_000));
+
+  it.each([
+    ['a session', { sessions: [{ id: 's1', title: '修复登录', status: 'error', updated_at: 1 }], agent: { state: 'failed', since: 1 } }, /^\/tasks\?.*sel=s1/, '修复登录 │ 出错'],
+    ['her run', { role: { state: 'error', run_id: 'r1' } }, /^\/chat\?turn=r1$/, '出错'],
+    ['her state alone', { agent: { state: 'failed', since: 1 } }, /^\/tasks\?$/, '出错'],
+  ])('of %s opens where it can be read', async (_, presence, route, tip) => {
+    const h = mount();
+    const { open, action } = error(h);
+    await h.push.presence(presence);
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '出错' }).closest('[data-item]')!);
+    expect(screen.getByRole('tooltip').textContent).toBe(tip);
+    expect(await open()).toMatch(route);
+    expect(action).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: '出错' })).toBeNull();
+  });
+
+  it('of her reply opens that turn, and goes once a later reply works', async () => {
+    vi.useFakeTimers();
+    const h = mount();
+    const { open } = error(h);
+    await h.push.presence({});
+    const fail = async (id: string) => {
+      await h.push.line(id, '', { final: true, error: 'timeout' });
+      await fade();
+      await fade();
+    };
+    await fail('u1');
+    expect(await open()).toBe('/chat?turn=u1');
+    await fail('u2');
+    screen.getByRole('button', { name: '出错' });
+    await h.push.line('u3', '好了。', { final: true });
+    await fade();
+    await fade();
+    expect(screen.queryByRole('button', { name: '出错' })).toBeNull();
+  });
 });

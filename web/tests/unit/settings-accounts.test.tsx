@@ -26,7 +26,7 @@ it('uses, reconnects or signs out the ChatGPT account whose button was pressed',
   ];
   const models = { ...saved, provider: 'chatgpt' as const, chatgpt: { active: 'p1', pending: false, error: null, profiles } };
   const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
-  render(<SettingsHost native={await demoNative(null)} models={models}><PiSections /></SettingsHost>);
+  render(<SettingsHost native={await demoNative()} models={models}><PiSections /></SettingsHost>);
   const items = within(screen.getByRole('list', { name: 'ChatGPT 账号' })).getAllByRole('listitem');
   expect(items[0]!.textContent).toContain('使用中');
   await click(within(items[1]!).getByRole('button', { name: '使用' }));
@@ -40,7 +40,7 @@ it('uses, reconnects or signs out the ChatGPT account whose button was pressed',
 });
 
 it('恢复默认 names the recording it would turn on before it asks', async () => {
-  const native = await demoNative(null);
+  const native = await demoNative();
   render(<SettingsHost native={{ ...native, saved: { ...native.saved, keys: false } }}><ResetRow /></SettingsHost>);
   await click(screen.getByRole('button', { name: '恢复默认' }));
   expect(screen.getByRole('dialog').textContent).toContain('将开启：记录键鼠交互频次');

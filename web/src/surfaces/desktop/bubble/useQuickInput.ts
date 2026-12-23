@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge, type SayReplyTo, type SayRequest } from '../../../bridge';
 import type { Bar } from '../comm/commReducer';
+import { reasonOrOff } from '../reason';
 import { useAttachment, type Attachment } from '../cmd/input/selection';
 import { sentAt } from './useTalkLog';
-import { why } from './why';
 
 /** One unfolding of 快速输入; `n` counts them, so each open starts its box afresh. */
 export interface OpenInput {
@@ -74,7 +74,7 @@ export function useQuickInput() {
     setError(null);
     setOpen({ n, ...o });
     void getBridge().desktop.action('quickInput').catch((failure: unknown) => {
-      if (opens.current === n) setError(why(failure));
+      if (opens.current === n) setError(reasonOrOff(failure));
     });
   };
 

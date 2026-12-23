@@ -116,6 +116,20 @@ describe('an approval', () => {
   });
 });
 
+describe('a decision the shell did not send', () => {
+  it.each([
+    ['its sentence', 'failed', 'The helper is not running', /The helper is not running/],
+    ['the words of its code', 'offline', 'connect ECONNREFUSED 127.0.0.1', /后台服务未运行/],
+  ])('says %s', async (_, code, detail, words) => {
+    const h = mount();
+    vi.spyOn(h.bridge.stack, 'decide').mockRejectedValue(Object.assign(new Error(`${code}: ${detail}`), { code, detail }));
+    await h.push.cards({ id: 'voice-hint', kind: 'notice', variant: 'voice', at: 1, phase: 'download_failed', title: '语音识别模型下载失败', text: '网络断开' });
+    await click('重试');
+    expect(screen.getByRole('alert').textContent).toMatch(words);
+    expect(screen.getByRole('alert').textContent).not.toMatch(/ECONNREFUSED|failed/);
+  });
+});
+
 describe('a due reminder', () => {
   const reminder: Card = { id: 'rem-1', kind: 'notice', variant: 'reminder', at: 1, title: '关台灯', commitment_revisions: { a: 2, b: 4 } };
 

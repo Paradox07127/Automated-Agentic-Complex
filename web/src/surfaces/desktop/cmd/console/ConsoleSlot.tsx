@@ -14,7 +14,6 @@ import { Btn } from '../../../../ui/Btn';
 import { Icon } from '../../../../ui/Icon';
 import { isStill } from '../../../../ui/still';
 import { CharCard, CloseKey, DarkRow, NewsBanner, PowerMark, StatusLamp, StatusRow, YellowKey } from '../../../../ui/game';
-import { consoleDemo } from './demos';
 import { doingOf } from '../../bubble/doing';
 import { useActiveCharacter } from '../../hooks/useActiveCharacter';
 import { reasonText } from '../../reason';
@@ -50,7 +49,6 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const [switching, setSwitching] = useState(false);
   const [asking, setAsking] = useState(false);
   const cancelQuit = useCallback(() => setAsking(false), []);
-  const [demo] = useState(() => (import.meta.env.MODE !== 'app' ? consoleDemo() : {}));
   const [runtime] = useRuntimeSnapshot();
   const plugins = usePlugins();
   const recent = useRecent();
@@ -58,8 +56,8 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const process = state?.pips.agentd.state;
   const backoff = state?.pips.agentd.backoff ?? null;
   const starting = process === 'starting' || process?.startsWith('backoff');
-  const offline = demo.agentdDown || (process != null && process !== 'running' && process !== 'external');
-  const configError = demo.configError ?? runtime?.config_error ?? null;
+  const offline = process != null && process !== 'running' && process !== 'external';
+  const configError = runtime?.config_error ?? null;
   const tight = maxHeight !== undefined && maxHeight < TIGHT_BELOW;
   const waiting = offline ? null : waitingOf(presence, state?.live);
   const unread = recent.filter((r) => r.unread);
@@ -99,7 +97,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   };
 
   const dev = useDevMode();
-  const cells = statusCells(runtime, state?.pips.helper, demo.agentdDown === true, dev);
+  const cells = statusCells(runtime, state?.pips.helper, dev);
   const hidden = state?.hidden === true;
   // Its name, Operator and doing lines need the full height in the short form too. 隐藏 or 显示 takes the arrow's place.
   const card = (

@@ -8,7 +8,7 @@ import type { Tab } from './InfoPanel';
 import type { SideView } from './model';
 import type { Seat } from './Settle';
 import { Avatar } from './Avatar';
-import { Coin, entryOf, GameKey, isExtra, ItemIcon } from './art';
+import { Carrots, Coin, entryOf, GameKey, isExtra, ItemIcon, TableClock } from './art';
 import { hud } from './gameUi';
 import styles from './ShopPanel.module.css';
 
@@ -64,12 +64,10 @@ export function ShopPanel({ shop, round, maxHp, sides: { user: me, character: sh
           </GameKey>
         </span>
         <span className={styles.round}>{t('round', { round })}</span>
-        <span className={styles.clock} role="timer" data-warn={(left != null && left < 10) || undefined}>
-          <img src={hud('deco_card_game_hud_33_1')} alt="" draggable={false} />
-          <b>{left ?? '—'}</b>
+        <TableClock className={styles.clock} left={left} warnUnder={10}>
           <span>{t('shop.closes')}</span>
           <img className={styles.bunny} src={hud('icon_shopmain_2')} alt="" draggable={false} />
-        </span>
+        </TableClock>
         <span className={styles.gold} aria-label={t('shop.goldHave', { n: me.gold })}>
           <Coin />
           <b aria-hidden="true">{me.gold}</b>
@@ -147,9 +145,7 @@ export function ShopPanel({ shop, round, maxHp, sides: { user: me, character: sh
             <b>{me.hp}</b>/{maxHp}
           </p>
           <span className={styles.cells} aria-hidden="true">
-            {Array.from({ length: maxHp }, (_, i) => (
-              <i key={i} data-on={i < me.hp || undefined} />
-            ))}
+            <Carrots max={maxHp} cell={(i) => (i < me.hp ? 'on' : 'off')} />
           </span>
         </section>
         <section className={styles.block} data-wide>

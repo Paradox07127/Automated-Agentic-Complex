@@ -24,7 +24,7 @@ beforeEach(async () => {
   pluginsOn();
   window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
   await window.agenticComplex.settings.save({ [pluginKey('daily_brief')]: false });
-  native = await demoNative(null);
+  native = await demoNative();
 });
 afterEach(() => {
   cleanup();

@@ -28,7 +28,7 @@ it('saves a daily cap, refuses one of 0 or less with the reason, and takes an em
   const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
   const wire = { ...WIRE_RUNTIME, daily_budget_usd: 5, daily_token_cap: null, unpriced_usd_per_mtok: { input: 3, output: 15 } };
   render(
-    <SettingsHost native={await demoNative(null)} runtime={runtimeView(wire)}>
+    <SettingsHost native={await demoNative()} runtime={runtimeView(wire)}>
       <KernelGroup />
     </SettingsHost>,
   );

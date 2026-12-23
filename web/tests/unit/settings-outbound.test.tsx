@@ -17,7 +17,7 @@ import { SettingsHost, type SettingsHostProps } from './settingsHarness';
 let native: Native;
 beforeEach(async () => {
   window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
-  native = await demoNative(null);
+  native = await demoNative();
 });
 afterEach(() => {
   cleanup();

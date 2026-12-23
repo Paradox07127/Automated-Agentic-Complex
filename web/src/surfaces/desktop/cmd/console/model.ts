@@ -104,13 +104,13 @@ interface StatusCell {
 
 /** 后台服务, 角色 and 语音, as the home page's row; 系统联动 only while the platform helper is in trouble. `agentdDown` stands the
  *  service in as unanswering. */
-export function statusCells(rt: RuntimeSnapshot | null, helper: ProcessState | null | undefined, agentdDown: boolean, dev: boolean): StatusCell[] {
+export function statusCells(rt: RuntimeSnapshot | null, helper: ProcessState | null | undefined, dev: boolean): StatusCell[] {
   if (!rt) return [];
   const t = i18next.t;
   const cell = (name: string, [tone, label]: CellState, to: NavTarget): StatusCell => ({ name, tone, label: t(label), ...(dev ? { to } : {}) });
   const helperState = helper && helperCell(helper.state);
   return [
-    cell(t('surfaces:console.cell.agentd'), agentdDown ? PROCESS.failed : PROCESS[rt.processes.agentd.state], { page: 'diag', item: 'agentd' }),
+    cell(t('surfaces:console.cell.agentd'), PROCESS[rt.processes.agentd.state], { page: 'diag', item: 'agentd' }),
     cell(t('common:nav.operator'), PROCESS[rt.processes.avatar.state], { page: 'diag', item: 'avatar' }),
     { name: t('plugins:voice'), tone: TTS_TONE[rt.tts.state], label: voiceText(rt.tts.state, rt.tts.retry_after_s, rt.tts.reason), to: { page: 'features', item: 'tts' } },
     ...(helperState ? [cell(t('surfaces:console.cell.helper'), helperState, { page: 'diag' })] : []),

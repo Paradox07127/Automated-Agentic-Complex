@@ -2,6 +2,7 @@
 // words and drawn marks when not, the game's gold icon, and a card as the game's 2D card, or its name in words when the app
 // has no card art.
 import type { CSSProperties, ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { CardFaces, ShopArt, ShopEntry } from '../../../bridge';
 import { tKey } from '../../../i18n';
 import type { WireCard } from './api';
@@ -36,6 +37,21 @@ export function Coin() {
   return <img className={styles.coin} src={hud('icon_shopmain_15')} alt="" draggable={false} />;
 }
 
+/** A side's HP, one carrot a point; `cell` says how the i-th draws. */
+export const Carrots = ({ max, cell }: { max: number; cell: (i: number) => string }) => Array.from({ length: max }, (_, i) => <i key={i} data-cell={cell(i)} />);
+
+/** The game's clock; `children`: the words after the seconds, which then read as text. */
+export function TableClock({ className, left, warnUnder, children }: { className: string | undefined; left: number | null; warnUnder: number; children?: ReactNode }) {
+  const { t } = useTranslation('play');
+  return (
+    <span className={className} role="timer" aria-label={children || left == null ? undefined : t('countdown', { n: left })} data-warn={(left != null && left < warnUnder) || undefined}>
+      <img src={hud('deco_card_game_hud_33_1')} alt="" draggable={false} />
+      <b aria-hidden={!children || undefined}>{left ?? '—'}</b>
+      {children}
+    </span>
+  );
+}
+
 /** A key of the shop or of a choice; `name`: its name for a reader when the label is not all of it; `off`: why it cannot be pressed now. */
 export function GameKey({ label, name, busy, off, onPress, children }: {
   label: string; name?: string; busy: boolean; off: string | null; onPress: () => void; children?: ReactNode;
@@ -52,7 +68,7 @@ export function GameKey({ label, name, busy, off, onPress, children }: {
  *  one, and whether it is temporary. */
 export function cardLabel(card: WireCard, faces: CardFaces | null): string {
   const plain = tKey('play:aria.card', { suit: tKey(`play:suit.${card.suit}`), rank: rankText(card.rank) });
-  const enh = card.enh ? faces?.shop?.enhances[card.enh]?.name : undefined;
+  const enh = card.enh ? faces?.shop.enhances[card.enh]?.name : undefined;
   const named = enh ? tKey('play:aria.cardEnh', { card: plain, enh }) : plain;
   return card.temp ? tKey('play:aria.cardTemp', { card: named }) : named;
 }

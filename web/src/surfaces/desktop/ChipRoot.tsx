@@ -49,13 +49,14 @@ const chipState = (s: DesktopState | null) =>
     quietUntil: s.quietUntil, meeting: s.meeting, pausedUntil: s.pausedUntil, plugins: s.plugins, freeRoam: s.freeRoam, framing: s.framing,
   };
 
-/** Her main line, as the bubble picks it; an error line counts once the bubble has put it away, and stays until it is seen. */
+/** Her main line, as the bubble picks it; an error line counts once the bubble has put it away, and stays until it is seen or a later line of hers works. */
 function useLine(still: boolean): Bar | null {
   const [comm] = useComm(still);
   const bar = comm.bars.find((b) => b.kind === 'main') ?? comm.bars[0] ?? null;
   const [failed, setFailed] = useState<Bar | null>(null);
   useEffect(() => {
     if (bar?.phase === 'error') setFailed(bar);
+    else if (bar?.kind === 'main' && bar.phase !== 'thinking' && bar.phase !== 'fading') setFailed(null);
   }, [bar]);
   if (bar && bar.phase !== 'fading') return bar.phase === 'error' ? null : bar;
   return failed;
@@ -172,14 +173,16 @@ export function ChipRoot() {
         return { key: m.kind, shape: 'waiting', label: liveTip, tip: liveTip, cap: t(live?.phase === 'manual' ? 'live.manual' : 'live.review'), onClick: openPanel };
       case 'waiting':
         return { key: m.kind, shape: 'waiting', label: t('chip.waiting', { count: m.count }), tip: t('chip.waiting', { count: m.count }), count: m.count, onClick: openStack };
-      case 'error':
+      case 'error': {
+        const { why, to } = m.errors[0]!;
         return {
-          key: m.kind, shape: 'error', label: t('common:status.error'), tip: t('common:status.error'), cap: t('common:status.error'),
+          key: m.kind, shape: 'error', label: t('common:status.error'), tip: why ?? t('common:status.error'), cap: t('common:status.error'),
           onClick: () => {
-            setSeen((s) => new Set([...s, ...m.errors]));
-            openStack();
+            setSeen((s) => new Set([...s, ...m.errors.map((e) => e.key)]));
+            bridge.window.openMain(navRoute(to));
           },
         };
+      }
       case 'reminder':
         return { key: m.kind, shape: 'reminder', label: t('chip.reminders', { count: m.count }), tip: t('chip.reminders', { count: m.count }), count: m.count, onClick: openStack };
       case 'unread':

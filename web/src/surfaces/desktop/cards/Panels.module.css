@@ -42,11 +42,6 @@
   overflow-wrap: anywhere;
 }
 
-.reportHead small {
-  color: var(--ef-g-prts-blue);
-  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
-}
-
 .effects {
   grid-area: effects;
   display: flex;

@@ -16,7 +16,7 @@ const draw = (n: Native, tab: CharTab, over: Partial<Parameters<typeof SettingRo
 
 describe('SettingRows', () => {
   it('takes a typed angle for each axis of the direction ball, kept in range, with the other axis as it is', async () => {
-    const n = await demoNative(null);
+    const n = await demoNative();
     const setMany = vi.fn(async () => true);
     draw({ ...n, saved: { ...n.saved, 'rnd.lightPitch': 10 } }, 'render', { setMany });
     const light = within(document.getElementById('set-rnd.lightYaw')!);

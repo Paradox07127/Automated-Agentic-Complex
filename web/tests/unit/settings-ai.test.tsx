@@ -21,7 +21,7 @@ let models: WireModelSettings;
 beforeEach(async () => {
   pluginsOn();
   window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
-  native = await demoNative(null);
+  native = await demoNative();
   models = (await window.agenticComplex.agentd.request<WireModelSettings>('GET', '/model/settings')).body as WireModelSettings;
 });
 afterEach(() => {

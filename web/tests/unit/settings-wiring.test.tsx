@@ -41,7 +41,7 @@ type Loaded = {
 async function load(): Promise<Loaded> {
   const get = async <T,>(p: string) => (await window.agenticComplex!.agentd.request<T>('GET', p)).body as T;
   return {
-    native: await demoNative(null),
+    native: await demoNative(),
     runtime: await get<WireRuntimePublic>('/character/runtime'),
     models: await get<WireModelSettings>('/model/settings'),
     blacklist: await get<WireBlacklist>('/blacklist'),

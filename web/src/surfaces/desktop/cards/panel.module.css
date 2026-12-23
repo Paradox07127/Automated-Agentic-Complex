@@ -71,7 +71,7 @@
   opacity: 0.6;
 }
 
-.carrots i[data-on] {
+.carrots i[data-cell='on'] {
   background-image: var(--icon_info_04);
   opacity: 1;
 }

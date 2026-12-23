@@ -83,7 +83,7 @@ describe('GPT-SoVITS with 应用内置', () => {
   }
   async function draw() {
     pluginsOn();
-    const native = await demoNative(null);
+    const native = await demoNative();
     native.saved.voiceProvider = 'breeze_cpp';
     const host = render(<SettingsHost native={native}><Cards /></SettingsHost>);
     await pass(0);

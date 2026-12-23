@@ -2,7 +2,6 @@
 // the shop's catalogue and icons (shop/), and the table's HUD pieces by their game names (hud/). Every URL of it is built here.
 import { useEffect, useState } from 'react';
 import type { CardEnh, CardFaces, CardRainbow, CardStyle, CardSuit, ShopArt, ShopEntry } from '../../../bridge';
-import { finiteNumber } from '../../../../../protocol/ui-bridge/values.mts';
 
 const ROOT = '/game-ui/cardtable/';
 
@@ -13,113 +12,105 @@ export const hud = (name: string) => gameUi(`hud/${name}.png`);
 
 /** In the game's order for a choice and a deck's count: ♠ ♥ ♣ ♦. */
 export const SUITS: readonly CardSuit[] = ['spades', 'hearts', 'clubs', 'diamonds'];
-const RANKS = Array.from({ length: 13 }, (_, i) => String(i + 1));
-const ENHS: readonly CardEnh[] = ['colorful', 'gold', 'rewind', 'kingdom'];
 
-type Doc = Record<string, unknown>;
-const isDoc = (v: unknown): v is Doc => typeof v === 'object' && v !== null && !Array.isArray(v);
-const image = (v: unknown) => (typeof v === 'string' && v !== '' ? gameUi(v) : null);
-const numbers = (v: unknown, n: number) => (Array.isArray(v) && v.length === n && v.every((x) => finiteNumber(x) !== null) ? (v as number[]) : null);
-const colour = (v: unknown) => numbers(v, 4) as [number, number, number, number] | null;
-const pair = (v: unknown) => numbers(v, 2) as [number, number] | null;
+type Rgba = [number, number, number, number];
 
-/** `v`'s value for each of `keys`; null when one does not read. */
-function record<K extends string, T>(v: unknown, keys: readonly K[], read: (v: unknown) => T | null): Record<K, T> | null {
-  if (!isDoc(v)) return null;
-  const values = keys.map((k) => [k, read(v[k])] as const);
-  return values.every(([, x]) => x !== null) ? (Object.fromEntries(values) as Record<K, T>) : null;
-}
-const byRank = (v: unknown) => record(v, RANKS, image);
-
-/** A texture property's scale and offset as [sx, sy, ox, oy]; null where either does not read. */
-function st(m: Doc): [number, number, number, number] | null {
-  const s = pair(m.scale), o = pair(m.offset);
-  return s && o ? [...s, ...o] : null;
+/** A material's texture: its PNG, null for none, with its scale and offset. */
+interface Texture {
+  png: string | null;
+  scale: [number, number];
+  offset: [number, number];
 }
 
-/** The rainbow layer of a style's front material: none without the _PLAYINGCARD_RAINBOW keyword, a strip image, or with a value
- *  that does not read. */
-function rainbowOf(side: unknown): CardRainbow | null {
-  if (!isDoc(side) || !Array.isArray(side.keywords) || !side.keywords.includes('_PLAYINGCARD_RAINBOW') || !isDoc(side.properties)) return null;
-  const p = side.properties, lutMap = p._RainbowLUT, noiseMap = p._RainbowNoise, tint = colour(p._RainbowTint);
-  const lut = isDoc(lutMap) ? image(lutMap.png) : null;
-  const lutST = isDoc(lutMap) ? st(lutMap) : null, noiseST = isDoc(noiseMap) ? st(noiseMap) : null;
-  const intensity = finiteNumber(p._RainbowIntensity), flow = finiteNumber(p._RainbowLutFlowSpeed);
-  const affectBase = finiteNumber(p._RainbowAffectBaseColor), affectEmissive = finiteNumber(p._RainbowAffectEmissive);
-  if (!lut || !lutST || !noiseST || !tint || intensity === null || flow === null || affectBase === null || affectEmissive === null) return null;
-  return { lut, noise: image((noiseMap as Doc).png), lutST, noiseST, intensity, tint: [tint[0], tint[1], tint[2]], flow, affectBase, affectEmissive };
-}
-
-/** face2d.json `styles`: each enhance whose back reads, its face the style's base map (the plain face where that map is a rank
- *  image) tinted by its base colour, with the rainbow layer where its material has one. */
-function cardStyles(v: unknown, face: string, ranks: Set<string>): Partial<Record<CardEnh, CardStyle>> | null {
-  if (!isDoc(v)) return null;
-  const prop = (s: unknown, side: string, key: string) => {
-    const p = isDoc(s) && isDoc(s[side]) ? s[side].properties : null;
-    return isDoc(p) ? p[key] : undefined;
+interface Side {
+  keywords: string[];
+  properties: {
+    _BaseColor: Rgba;
+    _BaseColorMap: Texture;
+    _RainbowLUT: Texture;
+    _RainbowNoise: Texture;
+    _RainbowTint: Rgba;
+    _RainbowIntensity: number;
+    _RainbowLutFlowSpeed: number;
+    _RainbowAffectBaseColor: number;
+    _RainbowAffectEmissive: number;
   };
-  const map = (s: unknown, side: string) => {
-    const m = prop(s, side, '_BaseColorMap');
-    return isDoc(m) ? image(m.png) : null;
-  };
-  const styles = ENHS.flatMap((e) => {
-    const front = map(v[e], 'front'), back = map(v[e], 'back');
-    const tint = colour(prop(v[e], 'front', '_BaseColor')) ?? ([1, 1, 1, 1] as [number, number, number, number]);
-    const rainbow = rainbowOf(isDoc(v[e]) ? v[e].front : null);
-    return back ? [[e, { face: front && !ranks.has(front) ? front : face, back, tint, ...(rainbow && { rainbow }) }] as const] : [];
-  });
-  return styles.length > 0 ? Object.fromEntries(styles) : null;
 }
 
-/** face2d.json as the page draws it; null with a part that does not read. */
-function readFace2d(f: unknown): Omit<CardFaces, 'shop'> | null {
-  if (!isDoc(f)) return null;
-  const size = pair(f.size), face = image(f.face), back = image(f.back), rank = byRank(f.rank);
-  const suit = record(f.suit, SUITS, byRank), rankColor = record(f.rank_color, SUITS, colour);
-  if (!size || !face || !back || !rank || !suit || !rankColor) return null;
-  const enh = cardStyles(f.styles, face, new Set(Object.values(rank)));
-  return { size, face, back, rank, suit, rankColor, ...(enh && { enh }) };
+/** face2d.json, its paths relative to ROOT. */
+interface Face2dFile {
+  size: [number, number];
+  face: string;
+  back: string;
+  rank: Record<string, string>;
+  suit: Record<CardSuit, Record<string, string>>;
+  rank_color: Record<CardSuit, Rgba>;
+  styles: Partial<Record<CardEnh, { front: Side; back: Side }>>;
 }
 
-/** shop/catalogue.json: the game's words and icons for agentd's ids; an entry without a name is left out. */
-function readCatalogue(doc: unknown): ShopArt | null {
-  if (!isDoc(doc)) return null;
-  const entry = (v: Doc): ShopEntry | null =>
-    typeof v.name === 'string' && v.name !== '' ? { name: v.name, desc: typeof v.description === 'string' ? v.description : '', icon: image(v.icon) } : null;
-  const byId = <T>(v: unknown, read: (v: Doc) => T | null, keys?: readonly string[]) =>
-    Object.fromEntries(
-      (Array.isArray(v) ? v : []).flatMap((e) => {
-        const r = isDoc(e) && typeof e.id === 'string' && (!keys || keys.includes(e.id)) ? read(e) : null;
-        return r === null ? [] : [[(e as { id: string }).id, r] as const];
-      }),
-    );
+interface Entry {
+  id: string;
+  name: string | null;
+  description: string | null;
+  icon: string | null;
+}
+
+/** shop/catalogue.json: the game's words and icons for agentd's ids. */
+interface CatalogueFile {
+  relics: Entry[];
+  goods: Entry[];
+  enhances: Entry[];
+  effect_types: Record<string, { type: string | null; icon: string }>;
+}
+
+const urls = (images: Record<string, string>) => Object.fromEntries(Object.entries(images).map(([k, v]) => [k, gameUi(v)]));
+const st = ({ scale, offset }: Texture): [number, number, number, number] => [...scale, ...offset];
+
+/** The rainbow layer of a style's front material; none without the _PLAYINGCARD_RAINBOW keyword. */
+function rainbowOf({ keywords, properties: p }: Side): CardRainbow | undefined {
+  if (!keywords.includes('_PLAYINGCARD_RAINBOW')) return undefined;
+  const [r, g, b] = p._RainbowTint, noise = p._RainbowNoise;
   return {
-    relics: byId(doc.relics, entry),
-    goods: byId(doc.goods, entry),
-    enhances: byId(doc.enhances, entry, ENHS),
-    effects: Object.fromEntries(
-      (isDoc(doc.effect_types) ? Object.values(doc.effect_types) : []).flatMap((v) => {
-        const i = isDoc(v) && typeof v.type === 'string' ? image(v.icon) : null;
-        return i === null ? [] : [[(v as { type: string }).type, i] as const];
-      }),
-    ),
-    report: typeof doc.report === 'string' ? doc.report : null,
+    lut: gameUi(p._RainbowLUT.png!), noise: noise.png && gameUi(noise.png), lutST: st(p._RainbowLUT), noiseST: st(noise), intensity: p._RainbowIntensity,
+    tint: [r, g, b], flow: p._RainbowLutFlowSpeed, affectBase: p._RainbowAffectBaseColor, affectEmissive: p._RainbowAffectEmissive,
   };
 }
 
-const json = (path: string) => fetch(gameUi(path)).then((r) => (r.ok ? (r.json() as Promise<unknown>) : null)).catch(() => null);
+function facesOf(f: Face2dFile, shop: ShopArt): CardFaces {
+  const ranks = new Set(Object.values(f.rank));
+  return {
+    size: f.size, face: gameUi(f.face), back: gameUi(f.back), rank: urls(f.rank), rankColor: f.rank_color, shop,
+    suit: Object.fromEntries(Object.entries(f.suit).map(([s, images]) => [s, urls(images)])) as CardFaces['suit'],
+    enh: Object.fromEntries(Object.entries(f.styles).map(([e, { front, back }]): [string, CardStyle] => {
+      const face = front.properties._BaseColorMap.png!, rainbow = rainbowOf(front);
+      // A rank image as the base map stands for the plain face.
+      return [e, { face: gameUi(ranks.has(face) ? f.face : face), back: gameUi(back.properties._BaseColorMap.png!), tint: front.properties._BaseColor, ...(rainbow && { rainbow }) }];
+    })),
+  };
+}
 
-/** The game's cards and shop catalogue: `faces` null until they read; `missing` once face2d.json did not read, when no card
- *  face can be shown. */
+function shopOf(c: CatalogueFile): ShopArt {
+  // A relic pool of the goods has no name.
+  const byId = (entries: Entry[]) =>
+    Object.fromEntries(entries.flatMap((e): [string, ShopEntry][] => (e.name ? [[e.id, { name: e.name, desc: e.description ?? '', icon: e.icon && gameUi(e.icon) }]] : [])));
+  return {
+    relics: byId(c.relics),
+    goods: byId(c.goods),
+    enhances: byId(c.enhances),
+    effects: Object.fromEntries(Object.values(c.effect_types).flatMap((v) => (v.type ? [[v.type, gameUi(v.icon)]] : []))),
+  };
+}
+
+const json = <T>(path: string) => fetch(gameUi(path)).then((r) => r.json() as Promise<T>);
+
+/** The game's cards and shop catalogue: `faces` null until they read; `missing` when the app has no card art. */
 export function useCardArt(): { faces: CardFaces | null; missing: boolean } {
   const [art, setArt] = useState<{ faces: CardFaces | null; missing: boolean }>({ faces: null, missing: false });
   useEffect(() => {
     let alive = true;
-    void Promise.all([json('face2d.json'), json('shop/catalogue.json')]).then(([f, c]) => {
-      const faces = readFace2d(f);
-      const shop = readCatalogue(c);
-      if (alive) setArt(faces ? { faces: { ...faces, ...(shop && { shop }) }, missing: false } : { faces: null, missing: true });
-    });
+    void Promise.all([json<Face2dFile>('face2d.json'), json<CatalogueFile>('shop/catalogue.json')])
+      .then(([f, c]) => ({ faces: facesOf(f, shopOf(c)), missing: false }), () => ({ faces: null, missing: true }))
+      .then((next) => alive && setArt(next));
     return () => {
       alive = false;
     };

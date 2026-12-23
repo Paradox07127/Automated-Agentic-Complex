@@ -22,8 +22,6 @@ import {
   WIRE_DIAG_HOOKS,
   WIRE_DIAG_TURN,
   WIRE_OBSERVATION,
-  WIRE_TTS,
-  WIRE_TTS_LOCAL,
 } from './fixtures';
 import { BY_CHANNEL, SPARSE_BY_CALL, SPARSE_BY_CHANNEL, SPARSE_TURNS, use } from './diagDemo';
 import type { MockRoute } from './types';
@@ -323,29 +321,11 @@ const SUMMARY_RUNS: WireSummaryRun[] = [
   sumRun('mr-1', isoAt(9, 50), 'committed', 6400, 'claude_agent_sdk', [isoAt(9, 2), isoAt(9, 48)], E1),
 ];
 
-/** The voice demos: `voice-builtin` / `voice-builtin-base` speak through the built-in engine, ready or with its base model downloading;
- *  `voice-builtin-noref` has it picked but the current package carries no reference clip; `voice-api`, `voice-openai` and
- *  `voice-sync` speak through that interface, `voice-breeze-api` through a Breeze 服务; `voice-api-empty` has the GPT-SoVITS 接口 with no voice named for the character. */
-const localVoice = (): WireDiagState | null => {
-  const ready = WIRE_TTS.ready;
-  const tts = {
-    'voice-builtin': WIRE_TTS_LOCAL.ready,
-    'voice-builtin-base': WIRE_TTS_LOCAL.base_downloading,
-    'voice-builtin-noref': { ...WIRE_TTS.off, reason: 'unsupported:no_reference' },
-    'voice-api': { ...ready, provider: 'gsv-api' as const },
-    'voice-api-empty': { ...WIRE_TTS.off, provider: 'gsv-api' as const, reason: 'unsupported:no_api_voice' },
-    'voice-openai': { ...ready, provider: 'openai-speech' as const },
-    'voice-breeze-api': { ...ready, provider: 'breeze-api' as const },
-    'voice-sync': ready,
-  }[hashQuery().get('demo') ?? ''];
-  return tts ? { ...DIAG_STATE, connections: { ...DIAG_STATE.connections, tts } } : null;
-};
-
 export const routes: MockRoute[] = [
   {
     method: 'GET',
     path: '/diag/state',
-    handler: () => (hashQuery().get('state') === 'error' ? { status: 0, body: null, error: { code: 'offline' } } : ok(hashQuery().get('demo') === 'sparse' ? SPARSE_STATE() : localVoice() ?? DIAG_STATE)),
+    handler: () => (hashQuery().get('state') === 'error' ? { status: 0, body: null, error: { code: 'offline' } } : ok(hashQuery().get('demo') === 'sparse' ? SPARSE_STATE() : DIAG_STATE)),
   },
   {
     method: 'GET',

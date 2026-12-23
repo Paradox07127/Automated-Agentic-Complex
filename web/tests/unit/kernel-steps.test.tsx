@@ -26,7 +26,7 @@ it('stops Pi at ② while its provider has no key, and leads to the key row', as
   const runtime = runtimeView({ ...WIRE_RUNTIME, backend: 'pi', provider: '', auth_source: 'api_key', ready: true, error: null } as WireRuntimePublic);
   const goRow = vi.fn();
   render(
-    <SettingsHost native={await demoNative(null)} runtime={runtime} models={models} goRow={goRow}>
+    <SettingsHost native={await demoNative()} runtime={runtime} models={models} goRow={goRow}>
       <KernelGroup />
     </SettingsHost>,
   );
