@@ -1,5 +1,4 @@
 // What a preview `load` needs of a character package. A reference is relative to the entry that holds it.
-import { statSync } from 'node:fs';
 import { posix } from 'node:path';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { isObject } from '../../common/json.ts';
@@ -23,13 +22,12 @@ type Json = Record<string, unknown>;
 /** The library entry's package, or null when the catalog has no such character; throws a BridgeFailure of an errors.json code
  *  when the package has nothing the preview can play. */
 export function loadMotionLibrary(catalog: string, characterID: string, platform: ShellPlatform): MotionLibrary | null {
-  const onDocument = () => new BridgeFailure('invalid_package', 'a package document is not a JSON object');
-  const character = loadCatalogCharacter(catalog, characterID, { onNonObject: onDocument });
+  const character = loadCatalogCharacter(catalog, characterID);
   if (!character) return null;
   const { package: pkg, json: def } = character;
   const read = (name: string) => {
     if (!entryNameOk(name)) throw new BridgeFailure('missing_or_escaping_file', `entry ${name} is outside the package`);
-    return readEntryJson(pkg, name, onDocument);
+    return readEntryJson(pkg, name);
   };
   const reference = (owner: string, raw: unknown) => {
     if (!isObject(raw) || typeof raw.file !== 'string') throw new BridgeFailure('invalid_package', `a reference in ${owner} names no file`);
@@ -74,6 +72,5 @@ export function loadMotionLibrary(catalog: string, characterID: string, platform
   if (rendererNeedsVulkanFrame(platform) && (!isObject(role.vulkan_frame) || typeof role.vulkan_frame.file !== 'string')) {
     throw new BridgeFailure('pack_frame_missing', `${bundle} names no vulkan_frame for ${characterID}`);
   }
-  const overlay = pkg.overlay !== null && statSync(pkg.overlay, { throwIfNoEntry: false })?.isDirectory() === true ? pkg.overlay : null;
-  return { package: pkg.path, overlay, character: characterID, clips };
+  return { package: pkg.path, overlay: pkg.overlayDir, character: characterID, clips };
 }

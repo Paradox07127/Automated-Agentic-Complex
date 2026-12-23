@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { looksCommands, type LooksCommandOptions } from '../src/main/commands/looks.ts';
+import { looksCommands } from '../src/main/commands/looks.ts';
 import { until } from './wait.ts';
 
 test('her own change of outfit stops at the first failure, and one meant for another character changes nothing; the receipt says which', async () => {
   const calls: string[] = [], posted: Record<string, unknown>[] = [];
   const link = { currentCharacter: 'pelica', currentAppearance: 'default' };
   const looks = { setAppearance: async (id: string) => { calls.push(id); throw new Error('no link'); }, setLayers: async () => { calls.push('layers'); },
-    modSettings: () => ({}) } as unknown as LooksCommandOptions['looks'];
+    modSettings: () => ({}) } as unknown as Parameters<typeof looksCommands>[0]['looks'];
   const feed = looksCommands({ looks, link, log: () => {},
     post: async (_path, body) => { posted.push(body as Record<string, unknown>); return { status: 200 }; } });
   for (const character of ['pelica', 'chen']) {

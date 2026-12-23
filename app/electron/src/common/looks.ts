@@ -1,5 +1,6 @@
 // Appearance, layers, mod settings and action switches from the renderer and saved config.
 import { MAX_LINE } from './c3.ts';
+import { motionID } from './character.ts';
 import { isObject, utf8Bytes } from './json.ts';
 
 export interface AppearanceOption { id: string; name: string; kind?: string; desc?: string }
@@ -12,7 +13,6 @@ export interface ModReceipt { req: number | null; character: string; appearance:
 /** C3 `action_switches`. */
 export interface SwitchReply { character: string; switches: Record<string, boolean>; adjusted: Adjusted[]; error?: string }
 
-const MAX_ID = 64;
 const MAX_MODS = 64;
 
 const ID = /^[a-z][a-z0-9_]{0,31}$/;
@@ -26,16 +26,10 @@ export function modValues(v: unknown): ModValues | null {
   return v as ModValues;
 }
 
-/** 1–64 bytes. */
-export const modAppearance = (v: unknown): string | null => (typeof v === 'string' && utf8Bytes(v) >= 1 && utf8Bytes(v) <= MAX_ID ? v : null);
-
-const sorted = (o: Record<string, unknown>): Record<string, unknown> =>
-  Object.fromEntries(Object.keys(o).sort().map((k) => [k, isObject(o[k]) ? sorted(o[k] as Record<string, unknown>) : o[k]]));
-
-/** `--agentic-complex-mod-settings`'s JSON, keys sorted; null with nothing to pass or over a line. */
+/** `--agentic-complex-mod-settings`'s JSON; null with nothing to pass or over a line. */
 export function modArgument(all: Record<string, ModValues>): string | null {
   if (Object.keys(all).length === 0) return null;
-  const text = JSON.stringify(sorted(all));
+  const text = JSON.stringify(all);
   return utf8Bytes(text) <= MAX_LINE ? text : null;
 }
 
@@ -46,7 +40,7 @@ export function storedModSettings(config: Record<string, unknown>, character: st
   if (!isObject(all)) return out;
   for (const [appearance, v] of Object.entries(all)) {
     const values = modValues(v);
-    if (modAppearance(appearance) !== null && values !== null) out[appearance] = values;
+    if (motionID(appearance) !== null && values !== null) out[appearance] = values;
   }
   return out;
 }

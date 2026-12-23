@@ -1,14 +1,5 @@
-// The first-run guide's flow and its `onboarding.*` value: 01 角色 → 02 对话 → 03 声音 → 完成, each step done, skipped or not
-// reached; and the session hook commands and `<support>/bin` scripts the shell gives the settings.
-import { i18n } from './i18n.ts';
+// What the first-run guide may save, and the session hook commands and `<support>/bin` scripts the shell gives the settings.
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
-
-const STEPS = [{ id: 1, number: '01', title: 'operator' }, { id: 2, number: '02', title: 'chat' }, { id: 3, number: '03', title: 'voice' },
-  { id: 4, number: '04', title: 'finish' }] as const;
-
-const LAST = STEPS.length;
-
-type StepResult = 'done' | 'skipped' | 'todo';
 
 /** The setting ids the guide's rows save through `settings.save`; it refuses the others. */
 export const GUIDE_SETTINGS: ReadonlySet<string> = new Set(['rnd.quality', 'plugins.light_ai', 'plugins.harness_bridge', 'mute', 'hk_ptt']);
@@ -80,46 +71,4 @@ export function cliScript(python: string, flags: string[], agentdDir: string, st
  *  on agentd's state dir, with the arguments the browser adds. */
 export function nativeHostScript(python: string, flags: string[], script: string, stateDir: string, platform: ShellPlatform): { name: string; text: string } {
   return binScript('native-host', python, flags, script, ['--state-dir', stateDir], platform);
-}
-
-export class OnboardingModel {
-  step = 1;
-  completed = false;
-  characterName = '';
-  completionError: string | null = null;
-  /** The results of the steps passed with 下一步, by step id. */
-  private results = new Map<number, StepResult>();
-
-  /** Steps 1–3 go on; 完成 only completes. */
-  get canAdvance(): boolean {
-    return !this.completed && this.step < LAST;
-  }
-
-  /** The step left counts as done, or as skipped (「稍后再连」「先不导入」). */
-  advance(skip = false): void {
-    this.results.set(this.step, skip ? 'skipped' : 'done');
-    this.step += 1;
-  }
-
-  /** A step cell: any step, forward too; the steps passed keep their results. */
-  goto(step: number): void {
-    this.step = step;
-  }
-
-  /** 「完成」 or 「跳过引导」 with `onboarding_done` stored. */
-  finished(): void {
-    this.completionError = null;
-    this.completed = true;
-  }
-
-  completionNotSaved(): void {
-    this.completed = false;
-    this.completionError = i18n.t('appCommon:onboarding.notSaved');
-  }
-
-  /** The `onboarding.*` value; `done` is this guide's own end, not config.json's mark. */
-  json(): Record<string, unknown> {
-    const steps = STEPS.map((s) => ({ ...s, title: i18n.t(`appCommon:onboarding.steps.${s.title}`), result: this.results.get(s.id) ?? 'todo' }));
-    return { steps, step: this.step, done: this.completed, canAdvance: this.canAdvance, characterName: this.characterName, completionError: this.completionError };
-  }
 }

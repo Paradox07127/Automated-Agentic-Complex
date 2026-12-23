@@ -1,10 +1,9 @@
-// C11 composition locks and component manifests as the shell reads them, the failure reasons, and what a missing component does
-// to the supervised children (docs/components.md §4). Reading files is src/main/components.ts's.
+// C11 composition locks and component manifests, and what a missing component does to the renderer (docs/components.md §4).
 import { type Backoff, type ChildState, crashState, failedState } from './agentd.ts';
 import type { Failure } from './c3.ts';
 import type { Config } from './config.ts';
 import { i18n } from './i18n.ts';
-import { isObject } from './json.ts';
+import { finite, isObject, parseJson } from './json.ts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** The values `missing_components` takes, and `lockInvalid` for a lock that cannot be used at all. */
@@ -27,10 +26,11 @@ export class ComponentFailure extends Error {
 }
 
 export interface LockEntry { id: string; version: string }
-export interface Lock { platform: string; host: LockEntry; components: LockEntry[] }
+export interface Lock { host: LockEntry; components: LockEntry[] }
 export interface Manifest {
-  id: string; version: string; platform: string; files: number; bytes: number;
+  id: string; version: string; bytes: number;
   entrypoints: Record<string, string>; provides: Record<string, string>; requires: Record<string, string>;
+  /** Of host and renderer: where each file sits instead of in a payload. */
   placed: Record<string, string>;
 }
 
@@ -41,73 +41,28 @@ export function componentPlatform(os: ShellPlatform): ComponentPlatform {
   return os === 'windows' ? 'windows-x64' : 'macos-arm64';
 }
 
-const whole = (re: RegExp) => (s: unknown): s is string => typeof s === 'string' && re.test(s);
-const isID = whole(/^[a-z][a-z0-9._-]{0,63}$/);
-const isInterface = whole(/^[A-Z][A-Za-z0-9.-]{0,63}$/);
-export const isVersion = whole(/^[0-9]+(?:\.[0-9]+)*$/);
+/** An interface's name starts with a capital, a component's id with a small letter. */
+const isInterface = (name: string) => /^[A-Z]/.test(name);
 
-/** A relative POSIX path without empty, `.` or `..` segments, backslashes or NUL. */
-export function isRelative(path: string): boolean {
-  return !path.includes('\\') && !path.includes('\0') && path.split('/').every((s) => s !== '' && s !== '.' && s !== '..');
-}
+const isEntry = (v: unknown): v is LockEntry => isObject(v) && typeof v.id === 'string' && typeof v.version === 'string';
+const isStringMap = (v: unknown): v is Record<string, string> => isObject(v) && Object.values(v).every((x) => typeof x === 'string');
 
-function json(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
-
-function identity(doc: unknown): { id: string; version: string } | null {
-  if (!isObject(doc) || !isID(doc.id) || !isVersion(doc.version)) return null;
-  return { id: doc.id, version: doc.version };
-}
-
-const count = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
-
-function stringMap(v: unknown): Record<string, string> | null {
-  return isObject(v) && Object.values(v).every((x) => typeof x === 'string') ? v as Record<string, string> : null;
-}
-
-/** The app's portable `composition.lock.json` for `platform`; throws `lockInvalid`, naming the entry when one is at fault. */
+/** The app's `composition.lock.json` for `platform`; throws `lockInvalid`. */
 export function parseLock(text: string, platform: ComponentPlatform): Lock {
-  const doc = json(text);
-  if (!isObject(doc) || doc.edition !== 'portable' || doc.platform !== platform) {
+  const doc = parseJson(text);
+  if (!isObject(doc) || doc.platform !== platform || !isEntry(doc.host) || !Array.isArray(doc.components) || !doc.components.every(isEntry)) {
     throw new ComponentFailure(null, 'lockInvalid');
   }
-  const host = identity(doc.host);
-  if (host === null) throw new ComponentFailure(isObject(doc.host) && typeof doc.host.id === 'string' ? doc.host.id : null, 'lockInvalid');
-  if (!Array.isArray(doc.components)) throw new ComponentFailure(null, 'lockInvalid');
-  const ids = new Set([host.id]), components: LockEntry[] = [];
-  for (const item of doc.components as unknown[]) {
-    const ref = identity(item);
-    if (ref === null) throw new ComponentFailure(isObject(item) && typeof item.id === 'string' ? item.id : null, 'lockInvalid');
-    if (ids.has(ref.id)) throw new ComponentFailure(ref.id, 'lockInvalid');
-    ids.add(ref.id);
-    components.push(ref);
-  }
-  return { platform, host, components };
+  return { host: doc.host, components: doc.components };
 }
 
-/** A `component.json` whose fields are all well-formed for `platform`; null otherwise. */
+/** A `component.json` for `platform`; null when a field is not well-formed. */
 export function parseManifest(text: string, platform: ComponentPlatform): Manifest | null {
-  const doc = json(text);
-  const id = identity(doc);
-  if (id === null || !isObject(doc) || doc.platform !== platform
-    || !count(doc.files) || !count(doc.bytes)) return null;
-  const entrypoints = stringMap(doc.entrypoints), provides = stringMap(doc.provides), requires = stringMap(doc.requires);
-  if (entrypoints === null || !Object.entries(entrypoints).every(([k, v]) => k !== '' && isRelative(v))) return null;
-  if (provides === null || !Object.entries(provides).every(([k, v]) => isInterface(k) && isVersion(v))) return null;
-  if (requires === null || !Object.entries(requires).every(([k, v]) => (isInterface(k) || isID(k)) && isVersion(v))) return null;
-  let placed: Record<string, string> = {};
-  if (doc.placed !== undefined) {
-    const map = stringMap(doc.placed);
-    if (!['host', 'renderer'].includes(id.id) || map === null
-      || !Object.entries(map).every(([k, v]) => isRelative(k) && isRelative(v))) return null;
-    placed = map;
-  }
-  return { ...id, platform, files: doc.files, bytes: doc.bytes, entrypoints, provides, requires, placed };
+  const doc = parseJson(text);
+  if (!isObject(doc) || !isEntry(doc) || doc.platform !== platform || !finite(doc.bytes)) return null;
+  const { id, version, bytes, entrypoints, provides, requires, placed = {} } = doc;
+  if (!isStringMap(entrypoints) || !isStringMap(provides) || !isStringMap(requires) || !isStringMap(placed)) return null;
+  return { id, version, bytes, entrypoints, provides, requires, placed };
 }
 
 /**

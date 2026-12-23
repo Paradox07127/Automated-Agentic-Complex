@@ -1,14 +1,11 @@
-// The character library ops' values (`character.*`, `playlist.*`, `mmd.*`): character.list entries, motion_tool
-// lines and failures, config.json `motion_playlist`.
+// The values of `character.*` and `mmd.*`: character.list entries, motion_tool's lines and failures, config.json `motion_playlist`.
 import { BridgeFailure } from './bridge.ts';
-import { isRelative } from './components.ts';
 import { characterDefinitionFromObject } from './config.ts';
 import { isObject, utf8Bytes } from './json.ts';
 
 type Json = Record<string, unknown>;
 
-/** protocol.ts `CharacterEntry` of a package's `character.json`. Appearances and layers come from the renderer, so none yet;
- *  head, portrait and background depend on the package's files. `voice`: the package has a voice profile (character_library.py
+/** protocol.ts `CharacterEntry` of a package's `character.json`. `voice`: the package has a voice profile (character_library.py
  *  `voice_enabled`). */
 export function characterEntry(def: Json, id: string, active: boolean): Json {
   const { name } = characterDefinitionFromObject(def, id);
@@ -19,20 +16,17 @@ export function characterEntry(def: Json, id: string, active: boolean): Json {
 
 export type CharacterGender = 'female' | 'male';
 
-/** The value of the 性别 field among a game data document's `fields` (character_library.py `game_data()`), as the packages write
- *  it; none for any other value. */
+/** The value of the 性别 field among a game data document's `fields` (character_library.py `game_data()`). */
 export function characterGender(gameData: Json): CharacterGender | undefined {
   const field = Array.isArray(gameData.fields) ? gameData.fields.find((f: unknown) => isObject(f) && f.label === '性别') : undefined;
   const value = isObject(field) ? field.value : undefined;
   return value === '女' ? 'female' : value === '男' ? 'male' : undefined;
 }
 
-export interface ImportCounts { outfits: number; motions: number }
-
 /** character_library.py `import_counts` from the parsed `user/<id>/imports/{outfit,motion}/imports.json` and
  *  `mmd-library/index.json` (undefined for a missing file): the live records, a shared dance counted when `baked(id)`.
  *  Null for a document of another shape. */
-export function importCounts(outfits: unknown, motions: unknown, mmd: unknown, baked: (id: string) => boolean): ImportCounts | null {
+export function importCounts(outfits: unknown, motions: unknown, mmd: unknown, baked: (id: string) => boolean): { outfits: number; motions: number } | null {
   const live = (doc: unknown, key: string): Json[] | null => {
     if (doc === undefined) return [];
     if (!isObject(doc)) return null;
@@ -44,7 +38,7 @@ export function importCounts(outfits: unknown, motions: unknown, mmd: unknown, b
   return { outfits: o.length, motions: m.length + d.filter((e) => typeof e.id === 'string' && baked(e.id)).length };
 }
 
-/** An action id of 1–64 UTF-8 bytes, else null. */
+/** An action, appearance or character id of 1–64 UTF-8 bytes, else null. */
 export function motionID(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const bytes = utf8Bytes(value);
@@ -96,11 +90,6 @@ export class MotionFailureError extends Error {
   }
 }
 
-/** `{ok: true, ...fields}`, or motion_tool's `{ok: false, reason, detail}`. */
-export function motionReply(result: Json | MotionFailure, ok: boolean): Json {
-  return ok ? { ...result, ok: true } : { ok: false, reason: result.reason, detail: result.detail };
-}
-
 /** motion_tool `list`'s motions as `character.listImportedMotions` sends them. */
 export function importedMotions(line: Json): Json[] {
   return (line.motions as Json[]).map((m: Json) => ({ id: m.id, clip: m.clip, title: m.title, format: m.format, durationS: m.duration_s,
@@ -116,20 +105,6 @@ export function mmdEntries(line: Json): Json[] {
 
 /** The files `characters/<id>/<kind>.png` may name. */
 export type ArtKind = 'head' | 'portrait';
-
-interface AssetReference { file: string }
-
-const EXECUTABLE_SUFFIXES = new Set(['py', 'pyc', 'sh', 'command', 'dylib', 'so', 'exe', 'dll']);
-
-/** The head or portrait before the file is read: `components.ui.<kind>` of `character.json` when its `file` is a package
- *  path (CharacterPackage.validate); null otherwise. */
-export function artReference(def: Json, kind: ArtKind): AssetReference | null {
-  if (!isObject(def.components) || !isObject(def.components.ui)) return null;
-  const ref = def.components.ui[kind];
-  if (!isObject(ref) || typeof ref.file !== 'string' || !isRelative(ref.file)) return null;
-  if (EXECUTABLE_SUFFIXES.has(/\.([^./]*)$/.exec(ref.file)?.[1]?.toLowerCase() ?? '')) return null;
-  return { file: ref.file };
-}
 
 export interface Playlist { items: string[]; loop: 'off' | 'one' | 'all'; speed: number }
 

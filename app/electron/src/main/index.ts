@@ -98,7 +98,7 @@ import { adoptPasted, adoptPaths, dropOldPasted, filePage, SCOPE_FILE_TYPES } fr
 import { approvalDialogs } from './ops/agentd.ts';
 import { bundleBuild } from './ops/app.ts';
 import { processUsageReader, resendOverrides } from './ops/avatar.ts';
-import { catalogGender, characterArt, danceOn, dropMmdScans, endLiveFollows, importDroppedMotion, mmdScanRoot, shellMmdSync, stopTools as stopCharacterTools } from './ops/character.ts';
+import { catalogGender, characterArt, danceOn, dropMmdScans, endLiveFollows, importMotion, shellMmdSync, stopTools as stopCharacterTools } from './ops/character.ts';
 import { generatedClipDir } from './ops/preview.ts';
 import { reloadAvatar } from './ops/holding.ts';
 import { watch } from './ops/events.ts';
@@ -405,7 +405,7 @@ const reports = config && agentdClient !== null ? rendererReports({
 /** What is dropped on her or handed over from the clipboard, on its way to the cards. */
 const drops = config && new DropHandover({
   desktop: () => desktop && { addDrop: (items, truncated) => desktop!.source.addDrop(items, truncated), notice: (text) => desktop!.notice(text) },
-  importMotion: (files) => importDroppedMotion(mainCtx!, files),
+  importMotion: (files) => importMotion(mainCtx!, async () => files),
   dance: (paths) => opsDance(mainCtx!, openMainAt)(paths),
 });
 const hostLink = config && new HostLink({
@@ -854,8 +854,7 @@ const screenKeys = config && helper && displayKeys((op) => helper.request(op), (
 axWatch = helper && !process.argv.includes('--no-attention') ? new AxWatchMux(helper) : null;
 workspaceWatch = helper && !process.argv.includes('--no-attention') ? new WorkspaceWatch(helper) : null;
 /** The status monitor's CPU and memory readings, shared across surfaces via `ac-helper` when running. */
-const processUsage = helper ? processUsageReader(helper) : null;
-const cpuSeconds = processUsage?.cpuSeconds ?? null;
+const cpuSeconds = helper ? processUsageReader(helper) : null;
 const processHistory = new ProcessHistory();
 
 /** A test run's switch: push-to-talk is left out, so the helper registers no key and opens no microphone. */
@@ -2038,7 +2037,7 @@ app.on('will-quit', (e) => {
   devReloader?.stop();
   stopCharacterTools();
   const dropMmd = () => stop('mmd scans', async () => {
-    if (config) dropMmdScans(mmdScanRoot(config.supportDir));
+    if (config) dropMmdScans(config.supportDir);
   });
   // After the renderer and agentd: Windows refuses to delete a clip the renderer still has open.
   const dropClips = () => stop('generated clips', async () => {
@@ -2075,7 +2074,7 @@ void app.whenReady().then(async () => {
   setInterval(() => dropOldPasted(pastedRoot), 3600_000);
   // Left by a crash or a quit that could not delete them.
   try {
-    if (config) dropMmdScans(mmdScanRoot(config.supportDir));
+    if (config) dropMmdScans(config.supportDir);
   } catch (e) {
     log(`mmd scans not deleted: ${errorText(e)}`);
   }

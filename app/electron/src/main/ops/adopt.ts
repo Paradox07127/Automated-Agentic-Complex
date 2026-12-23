@@ -1,6 +1,5 @@
-// Files the user drops on or pastes into a page, held by the page only as `scope_file` handles like a picked file.
-// Only the preload calls these, over their own IPC channels: a dropped file's
-// path comes from `webUtils.getPathForFile`, which gives none for a File the page made itself.
+// Files the user drops on or pastes into a page, held by the page only as `scope_file` handles like a picked file. Only the
+// preload calls these: a dropped file's path comes from `webUtils.getPathForFile`, which gives none for a File the page made.
 import type { Surface } from '../../common/bridge.ts';
 import type { PageSession } from '../../common/page.ts';
 import { ORIGIN } from '../../common/ui.ts';
@@ -89,8 +88,8 @@ export async function adoptPasted(items: unknown, page: PageSession, dir: string
   const images = pastedImages(items);
   if (!images.length) return [];
   const generation = page.generation, batch = pasteGeneration;
+  /** Written and not handed over yet. */
   const files: { path: string; name: string; size: number }[] = [];
-  let committed = false;
   pastingPages.add(page);
   await mkdir(dir, { recursive: true });
   try {
@@ -101,12 +100,9 @@ export async function adoptPasted(items: unknown, page: PageSession, dir: string
       await writeFile(path, new Uint8Array(data), { mode: 0o600 });
       if (generation !== page.generation || batch !== pasteGeneration) return [];
     }
-    const handles = files.map(({ path, name, size }) =>
-      hold(page.picked, path, name, size, () => rmSync(path, { force: true })));
-    committed = true;
-    return handles;
+    return files.splice(0).map(({ path, name, size }) => hold(page.picked, path, name, size, () => rmSync(path, { force: true })));
   } finally {
-    if (!committed) for (const { path } of files) rmSync(path, { force: true });
+    for (const { path } of files) rmSync(path, { force: true });
   }
 }
 

@@ -1,11 +1,11 @@
-// Shared character library catalog and package definition loader: each catalog entry is one package file read in place with
-// its overlay directory (character-package.ts).
+// The character library's catalog and its packages, each read in place with its overlay directory (character-package.ts).
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { BridgeFailure } from '../common/bridge.ts';
 import { i18n } from '../common/i18n.ts';
-import { catalogDocumentFromObject, CatalogError, ConfigError } from '../common/config.ts';
-import { isObject } from '../common/json.ts';
-import { CharacterPackage, forgetPackages, MAX_JSON_ENTRY_BYTES } from './character-package.ts';
+import { catalogDocumentFromObject, ConfigError } from '../common/config.ts';
+import { isObject, parseJson } from '../common/json.ts';
+import { CharacterPackage, forgetPackages } from './character-package.ts';
 
 export interface CatalogEntry {
   id: string;
@@ -14,66 +14,38 @@ export interface CatalogEntry {
   package: string;
 }
 
-export interface CatalogDocument {
+interface CatalogDocument {
   root: string;
   entries: CatalogEntry[];
   defaultCharacter: string | null;
-  /** The catalog's revision; every publication counts it up by 1. */
+  /** Every publication counts it up by 1. */
   revision: number;
 }
 
-export interface CharacterDefinition {
-  package: CharacterPackage;
-  json: Record<string, unknown>;
+interface CharacterDefinition { package: CharacterPackage; json: Record<string, unknown> }
+
+export function readEntryJson(pkg: CharacterPackage, name: string): Record<string, unknown> {
+  const doc = parseJson(pkg.read(name).toString('utf8'));
+  if (!isObject(doc)) throw new BridgeFailure('invalid_package', i18n.t('appMain:catalog.invalidJson'));
+  return doc;
 }
 
-interface LoadDefinitionOptions {
-  onNonObject?: () => Error;
-}
-
-/** Parses `text` as a JSON object; throws ConfigError on invalid JSON and `onNonObject()` when not an object. */
-function parseJsonObject(
-  text: string,
-  onNonObject: () => Error = () => new ConfigError(i18n.t('appMain:catalog.invalidJson')),
-): Record<string, unknown> {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    throw new ConfigError(i18n.t('appMain:catalog.invalidJson'));
-  }
-  if (!isObject(parsed)) throw onNonObject();
-  return parsed;
-}
-
-/** Reads and parses package entry `name` as a JSON object. */
-export function readEntryJson(pkg: CharacterPackage, name: string, onNonObject?: () => Error): Record<string, unknown> {
-  return parseJsonObject(pkg.read(name, MAX_JSON_ENTRY_BYTES).toString('utf8'), onNonObject);
-}
-
-/** Reads and validates a library catalog document and its resolved root directory. */
 export function readCatalogDocument(catalogPath: string): CatalogDocument {
-  const raw = parseJsonObject(readFileSync(catalogPath, 'utf8'), () => new CatalogError('unsupported_catalog_schema'));
-  const { entries, defaultCharacter } = catalogDocumentFromObject(raw);
-  const root = resolve(dirname(catalogPath));
+  const raw = parseJson(readFileSync(catalogPath, 'utf8'));
+  if (raw === null) throw new ConfigError(i18n.t('appMain:catalog.invalidJson'));
+  const { entries, defaultCharacter } = catalogDocumentFromObject(raw), root = resolve(dirname(catalogPath));
   forgetPackages(root, new Set(entries.map((e) => join(root, ...e.package.split('/')))));
-  return { root, entries, defaultCharacter,
-    revision: Number.isInteger(raw.revision) ? raw.revision as number : 0 };
+  return { root, entries, defaultCharacter, revision: Number((raw as { revision?: unknown }).revision ?? 0) };
 }
 
-/** Opens one catalog entry's package with its overlay `user/<id>/<version>` (it need not exist) and reads its `character.json`. */
-export function readCatalogEntry(root: string, entry: CatalogEntry, options: LoadDefinitionOptions = {}): CharacterDefinition {
+/** One catalog entry's package with its overlay `user/<id>/<version>`, which need not exist, and its `character.json`. */
+export function readCatalogEntry(root: string, entry: CatalogEntry): CharacterDefinition {
   const pkg = CharacterPackage.open(join(root, ...entry.package.split('/')), join(root, 'user', entry.id, entry.version));
-  return { package: pkg, json: readEntryJson(pkg, 'character.json', options.onNonObject) };
+  return { package: pkg, json: readEntryJson(pkg, 'character.json') };
 }
 
-/** Finds `id` in `catalogPath` and reads its definition; returns null when the id is not in the catalog. */
-export function loadCatalogCharacter(
-  catalogPath: string,
-  id: string,
-  options: LoadDefinitionOptions = {},
-): CharacterDefinition | null {
-  const doc = readCatalogDocument(catalogPath);
-  const entry = doc.entries.find((e) => e.id === id);
-  return entry === undefined ? null : readCatalogEntry(doc.root, entry, options);
+/** `readCatalogEntry` of `id`; null when the catalog has no such character. */
+export function loadCatalogCharacter(catalogPath: string, id: string): CharacterDefinition | null {
+  const doc = readCatalogDocument(catalogPath), entry = doc.entries.find((e) => e.id === id);
+  return entry === undefined ? null : readCatalogEntry(doc.root, entry);
 }

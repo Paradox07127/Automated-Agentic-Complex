@@ -52,9 +52,7 @@ export function readCatalog(path: string, platform: ShellPlatform): Catalog | nu
   const damagedCharacters: string[] = [];
   const characters = doc.entries.flatMap((entry) => {
     try {
-      const { package: pkg, json } = readCatalogEntry(doc.root, entry, {
-        onNonObject: () => new CatalogError('catalog_character_identity_mismatch'),
-      });
+      const { package: pkg, json } = readCatalogEntry(doc.root, entry);
       const { id, name, renderEnabled, nativeBundle } = characterDefinitionFromObject(json, entry.id);
       if (!rendererNeedsVulkanFrame(platform) || !renderEnabled) return [{ id, name, renderEnabled }];
       if (nativeBundle === null) throw new CatalogError('missing_base_component');
