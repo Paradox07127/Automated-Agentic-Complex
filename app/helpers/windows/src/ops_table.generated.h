@@ -581,6 +581,11 @@ inline std::string params_mic_devices(const json::Value& value) {
     return {};
 }
 
+inline std::string params_audio_outputs(const json::Value& value) {
+    if (!(value.type == json::Type::Obj)) return "audio.outputs.params: expected object";
+    return {};
+}
+
 inline std::string params_mic_start(const json::Value& value) {
     if (!(value.type == json::Type::Obj)) return "mic.start.params: expected object";
     if (value.type == json::Type::Obj) {
@@ -996,6 +1001,7 @@ inline const std::vector<Op>& ops() {
         {"desktop.start", Platforms::mac, params_desktop_start},
         {"desktop.stop", Platforms::mac, params_desktop_stop},
         {"mic.devices", Platforms::both, params_mic_devices},
+        {"audio.outputs", Platforms::mac, params_audio_outputs},
         {"mic.start", Platforms::both, params_mic_start},
         {"mic.stop", Platforms::both, params_mic_stop},
         {"speech.model", Platforms::both, params_speech_model},

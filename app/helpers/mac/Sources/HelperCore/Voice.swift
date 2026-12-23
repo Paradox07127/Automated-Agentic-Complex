@@ -91,7 +91,7 @@ struct SilenceWatch {
     }
 }
 
-/// `mic.devices` and mic.start's `device`: the HAL's audio inputs by their UID, read without opening one.
+/// `mic.devices`, `audio.outputs` and mic.start's `device`: the HAL's audio devices by their UID, read without opening one.
 enum MicInputs {
     struct Input: Equatable {
         let id: String
@@ -117,11 +117,18 @@ enum MicInputs {
     }
 
     static func devices(_ params: [String: Any]) -> Outcome {
-        .success(["devices": list().map { ["id": $0.id, "name": $0.name, "default": $0.isDefault] }])
+        .success(["devices": list().map(row)])
     }
 
-    /// The devices with input streams; empty when the HAL does not answer.
-    static func list() -> [Input] {
+    static func outputs(_ params: [String: Any]) -> Outcome {
+        .success(["devices": list(kAudioObjectPropertyScopeOutput, default: kAudioHardwarePropertyDefaultOutputDevice).map(row)])
+    }
+
+    private static func row(_ device: Input) -> [String: Any] { ["id": device.id, "name": device.name, "default": device.isDefault] }
+
+    /// The devices with streams in `scope`; empty when the HAL does not answer.
+    static func list(_ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeInput,
+                     default: AudioObjectPropertySelector = kAudioHardwarePropertyDefaultInputDevice) -> [Input] {
         let system = AudioObjectID(kAudioObjectSystemObject)
         var a = address(kAudioHardwarePropertyDevices)
         var size: UInt32 = 0
@@ -129,11 +136,11 @@ enum MicInputs {
         var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
         guard AudioObjectGetPropertyData(system, &a, 0, nil, &size, &ids) == noErr else { return [] }
         var fallback = AudioObjectID(kAudioObjectUnknown)
-        var b = address(kAudioHardwarePropertyDefaultInputDevice)
+        var b = address(`default`)
         var one = UInt32(MemoryLayout<AudioObjectID>.size)
         _ = AudioObjectGetPropertyData(system, &b, 0, nil, &one, &fallback)
         return ids.prefix(Int(size) / MemoryLayout<AudioObjectID>.size).compactMap { id in
-            var streams = address(kAudioDevicePropertyStreams, kAudioObjectPropertyScopeInput)
+            var streams = address(kAudioDevicePropertyStreams, scope)
             var bytes: UInt32 = 0
             guard AudioObjectGetPropertyDataSize(id, &streams, 0, nil, &bytes) == noErr, bytes > 0,
                   let uid = string(id, kAudioDevicePropertyDeviceUID), !uid.isEmpty else { return nil }

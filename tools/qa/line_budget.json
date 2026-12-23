@@ -5,17 +5,17 @@
   "test": 89713
  },
  "app/electron": {
-  "generated": 1036,
+  "generated": 1038,
   "product": 48969,
   "test": 36452
  },
  "app/helpers/mac": {
-  "generated": 1082,
-  "product": 7865,
+  "generated": 1088,
+  "product": 7873,
   "test": 5513
  },
  "app/helpers/windows": {
-  "generated": 1107,
+  "generated": 1113,
   "product": 12381,
   "test": 6235
  },
@@ -77,6 +77,34 @@
    "from": 1035,
    "to": 1036,
    "why": "The generated C3 types name the message that carries the sound output device."
+  },
+  {
+   "area": "app/electron",
+   "kind": "generated",
+   "from": 1036,
+   "to": 1038,
+   "why": "The setting for where her sound plays lists the output devices, which the platform helper reads."
+  },
+  {
+   "area": "app/helpers/mac",
+   "kind": "generated",
+   "from": 1082,
+   "to": 1088,
+   "why": "The setting for where her sound plays lists the output devices, which the platform helper reads."
+  },
+  {
+   "area": "app/helpers/mac",
+   "kind": "product",
+   "from": 7865,
+   "to": 7873,
+   "why": "The setting for where her sound plays lists the output devices, which the platform helper reads."
+  },
+  {
+   "area": "app/helpers/windows",
+   "kind": "generated",
+   "from": 1107,
+   "to": 1113,
+   "why": "The setting for where her sound plays lists the output devices, which the platform helper reads."
   }
  ]
 }

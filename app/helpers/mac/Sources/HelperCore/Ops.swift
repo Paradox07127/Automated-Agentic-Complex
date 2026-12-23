@@ -84,6 +84,7 @@ enum Ops {
                                      answered: { DesktopStream.shared.state.answered($0) }, queue: desktop),
             "desktop.stop": Handler(onMain: false, run: { DesktopStream.shared.stop($0) }, queue: desktop),
             "mic.devices": Handler(onMain: false, run: MicInputs.devices),
+            "audio.outputs": Handler(onMain: false, run: MicInputs.outputs),
             "ptt.register": Handler(onMain: true, run: PushToTalk.register),
             "ptt.unregister": Handler(onMain: true, run: PushToTalk.unregister),
             "control.observe": Handler(onMain: false, cancellable: Control.observe),

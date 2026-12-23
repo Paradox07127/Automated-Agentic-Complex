@@ -383,11 +383,11 @@ def check_answer(checks, name, request, got, hello, helper, trusted):
         checks.expect(result.get('session') == params['session'] and result.get('sample_rate') == 16000
                       and isinstance(result.get('locale'), str) and result.get('device', 'absent') is None,
                       f'{name} records the synthetic tone, no input', f'result {shape(result)}')
-    elif op == 'mic.devices':
+    elif op in ('mic.devices', 'audio.outputs'):
         devices = result.get('devices', [])
         checks.expect(all(d['id'] for d in devices) and len({d['id'] for d in devices}) == len(devices)
-                      and sum(d['default'] for d in devices) <= 1, f'{name} lists inputs by distinct ids, at most one default',
-                      f'{len(devices)} inputs')
+                      and sum(d['default'] for d in devices) <= 1, f'{name} lists devices by distinct ids, at most one default',
+                      f'{len(devices)} devices')
     elif op == 'mic.stop':
         checks.expect(result.get('session') == params['session'] and result.get('text') == ''
                       and result.get('duration_ms', -1) >= 0, f'{name} answers without a transcript', f'result {shape(result)}')

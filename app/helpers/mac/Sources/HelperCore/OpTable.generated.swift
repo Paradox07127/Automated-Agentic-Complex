@@ -54,6 +54,7 @@ enum C12Ops {
         Op(name: "desktop.start", platforms: .mac, params: Params.desktopStart),
         Op(name: "desktop.stop", platforms: .mac, params: Params.desktopStop),
         Op(name: "mic.devices", platforms: .both, params: Params.micDevices),
+        Op(name: "audio.outputs", platforms: .mac, params: Params.audioOutputs),
         Op(name: "mic.start", platforms: .both, params: Params.micStart),
         Op(name: "mic.stop", platforms: .both, params: Params.micStop),
         Op(name: "speech.model", platforms: .both, params: Params.speechModel),
@@ -558,6 +559,11 @@ enum C12Ops {
         static func micDevices(_ params: [String: Any]) -> String? {
             let value: Any = params
             guard value is [String: Any] else { return "mic.devices.params: expected object" }
+            return nil
+        }
+        static func audioOutputs(_ params: [String: Any]) -> String? {
+            let value: Any = params
+            guard value is [String: Any] else { return "audio.outputs.params: expected object" }
             return nil
         }
         static func micStart(_ params: [String: Any]) -> String? {

@@ -85,7 +85,7 @@
       },
       "required": ["pid", "name", "app_id"]
     },
-    "mic_device": {
+    "audio_device": {
       "type": "object",
       "properties": {"id": {"type": "string", "minLength": 1}, "name": {"type": "string"}, "default": {"type": "boolean"}},
       "required": ["id", "name", "default"]
@@ -826,7 +826,20 @@
       "params": {"type": "object"},
       "result": {
         "type": "object",
-        "properties": {"devices": {"type": "array", "items": {"$ref": "#/types/mic_device"}}},
+        "properties": {"devices": {"type": "array", "items": {"$ref": "#/types/audio_device"}}},
+        "required": ["devices"]
+      },
+      "errors": []
+    },
+    "audio.outputs": {
+      "group": "voice",
+      "platforms": ["macos"],
+      "timeout_ms": 3000,
+      "description": "The audio outputs now, as mic.devices lists the inputs; default is the system's default output.",
+      "params": {"type": "object"},
+      "result": {
+        "type": "object",
+        "properties": {"devices": {"type": "array", "items": {"$ref": "#/types/audio_device"}}},
         "required": ["devices"]
       },
       "errors": []

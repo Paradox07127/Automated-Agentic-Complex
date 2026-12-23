@@ -38,7 +38,7 @@ export type C12App = {
   launched_at?: number | null;
   regular?: boolean;
 };
-export type C12MicDevice = { id: string; name: string; default: boolean };
+export type C12AudioDevice = { id: string; name: string; default: boolean };
 export type C12AudioClient = {
   pid: number;
   app_id: string | null;
@@ -199,7 +199,8 @@ export interface HelperResults {
   'stream.stop': { stopped: boolean };
   'desktop.start': { displays: number[]; excluded: number[]; capturer_pid: number };
   'desktop.stop': { stopped: boolean };
-  'mic.devices': { devices: C12MicDevice[] };
+  'mic.devices': { devices: C12AudioDevice[] };
+  'audio.outputs': { devices: C12AudioDevice[] };
   'mic.start': { session: string; locale: string; sample_rate: number; device: string | null };
   'mic.stop': { session: string; text: string; duration_ms: number };
   'speech.model': { state: 'ready' | 'missing' | 'unsupported'; bytes: number | null; source: string };
@@ -279,7 +280,7 @@ const isC12AxElement = (v: unknown): v is C12AxElement => isObject(v) && (typeof
 const isC12AxWindow = (v: unknown): v is C12AxWindow => isObject(v) && (typeof v.title === 'string' || v.title === null) && (typeof v.doc === 'string' || v.doc === null);
 const isC12Image = (v: unknown): v is C12Image => isObject(v) && (['png', 'jpeg'] as unknown[]).includes(v.format) && Number.isInteger(v.width) && Number.isInteger(v.height) && typeof v.data === 'string';
 const isC12OcrLine = (v: unknown): v is C12OcrLine => isObject(v) && typeof v.text === 'string' && isC12Rect(v.bounds) && (v.confidence === undefined || (typeof v.confidence === 'number' || v.confidence === null));
-const isC12MicDevice = (v: unknown): v is C12MicDevice => isObject(v) && typeof v.id === 'string' && typeof v.name === 'string' && typeof v.default === 'boolean';
+const isC12AudioDevice = (v: unknown): v is C12AudioDevice => isObject(v) && typeof v.id === 'string' && typeof v.name === 'string' && typeof v.default === 'boolean';
 const isC12ControlTarget = (v: unknown): v is C12ControlTarget => isObject(v) && Number.isInteger(v.pid) && typeof v.app_id === 'string' && Number.isInteger(v.window_id) && isC12Rect(v.bounds) && typeof v.launched_at === 'number';
 const isC12ControlElement = (v: unknown): v is C12ControlElement => isObject(v) && typeof v.element_id === 'string' && typeof v.role === 'string' && typeof v.native_role === 'string' && typeof v.enabled === 'boolean' && Array.isArray(v.actions) && v.actions.every((i1: unknown) => typeof i1 === 'string') && (v.bounds === undefined || isC12Rect(v.bounds));
 const isC12ClipItem = (v: unknown): v is C12ClipItem => isObject(v) && Array.isArray(v.types) && v.types.every((i1: unknown) => typeof i1 === 'string') && (v.file === undefined || typeof v.file === 'string') && (v.url === undefined || typeof v.url === 'string') && (v.text === undefined || typeof v.text === 'string');
@@ -318,7 +319,8 @@ const RESULTS: { readonly [K in HelperOp]: (v: Record<string, unknown>) => boole
   'stream.stop': (v) => typeof v.stopped === 'boolean',
   'desktop.start': (v) => Array.isArray(v.displays) && v.displays.every((i1: unknown) => Number.isInteger(i1)) && Array.isArray(v.excluded) && v.excluded.every((i1: unknown) => Number.isInteger(i1)) && Number.isInteger(v.capturer_pid),
   'desktop.stop': (v) => typeof v.stopped === 'boolean',
-  'mic.devices': (v) => Array.isArray(v.devices) && v.devices.every((i1: unknown) => isC12MicDevice(i1)),
+  'mic.devices': (v) => Array.isArray(v.devices) && v.devices.every((i1: unknown) => isC12AudioDevice(i1)),
+  'audio.outputs': (v) => Array.isArray(v.devices) && v.devices.every((i1: unknown) => isC12AudioDevice(i1)),
   'mic.start': (v) => typeof v.session === 'string' && typeof v.locale === 'string' && Number.isInteger(v.sample_rate) && (typeof v.device === 'string' || v.device === null),
   'mic.stop': (v) => typeof v.session === 'string' && typeof v.text === 'string' && Number.isInteger(v.duration_ms),
   'speech.model': (v) => (['ready', 'missing', 'unsupported'] as unknown[]).includes(v.state) && (Number.isInteger(v.bytes) || v.bytes === null) && typeof v.source === 'string',
