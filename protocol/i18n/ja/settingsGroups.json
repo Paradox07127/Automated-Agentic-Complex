@@ -779,7 +779,6 @@
     "motionFail": {
       "busy": "サービスが混雑しています",
       "no_service": "モーション生成サービスが未設定です",
-      "ensure_failed": "モーション生成サービスを起動できませんでした",
       "unsupported_motion_format": "サービスが対応するモーション形式を宣言していません",
       "invalid_motion_skeleton": "スケルトン形式が無効です",
       "invalid_motion_format": "返された値は有効なモーションデータではありません",

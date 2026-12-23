@@ -43,8 +43,8 @@ export interface Health {
   agentd: { up: boolean; started_at: number };
   runtime: { ready: boolean; name: string; error: string | null };
   avatar: { up: boolean };
-  /** unknown: not checked yet. retryAfterS: seconds until agentd tries an unreachable TTS again, null when it may now. */
-  voice: { state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off'; retryAfterS: number | null; reason?: string | null };
+  /** unknown: not checked yet. */
+  voice: { state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off'; reason?: string | null };
 }
 
 /** One second of host render stats. gpu is milliseconds. */

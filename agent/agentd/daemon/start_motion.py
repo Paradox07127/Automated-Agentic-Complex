@@ -2,7 +2,6 @@ import threading
 
 from character.binding import effective
 from components.store import Store as ComponentStore
-from daemon.remote_services import ensurer
 from infra import paths, plugins
 from infra.platform import MODEL_MEMORY
 from infra.service_http import ServiceError
@@ -62,8 +61,8 @@ class HandedOff:
 
 def vram_handoff(server, args, generation):
     """For local motion generation beside breeze_cpp with its speech model in graphics memory (Windows); else None."""
-    if not (generation and args.motion_url and is_loopback(args.motion_url) and args.motion_ssh_host is None
-            and args.voice_provider == "breeze_cpp" and args.breeze_server and MODEL_MEMORY == "win_vram_gib"):
+    if not (generation and args.motion_url and is_loopback(args.motion_url) and args.voice_provider == "breeze_cpp"
+            and args.breeze_server and MODEL_MEMORY == "win_vram_gib"):
         return None
     return HandedOff(HttpMotionProvider(), server, lambda: list_devices(args.breeze_server, args.state_dir))
 
@@ -80,8 +79,7 @@ def start(server, args, motion_settings, mocap_settings):
                               offer=server.spatial.offer, stage=lambda: server.spatial.motion_stage(), trace=server._trace,
                               generation=server.spatial.generation,
                               client=server.vram_handoff,
-                              service_url=args.motion_url if generation else None,
-                              ensurer=ensurer(args, "motion") if generation else None)
+                              service_url=args.motion_url if generation else None)
     server.spatial.asked_acting = server.motion.acting
     if generation:
         from motion.ambient import Ambient
@@ -96,7 +94,6 @@ def start(server, args, motion_settings, mocap_settings):
                                 lambda: server.characters.package(server.character), state_dir / "mocap-cache",
                                 state_dir / "motion-cache",
                                 service_url=args.mocap_url,
-                                ensurer=ensurer(args, "mocap"),
                                 installed=InstalledMocap(state_dir / "mocap-run", lambda: server.component_store.payload(COMPONENT))
                                 if args.mocap_app else None) \
         if plugins.on("motion_capture") else None

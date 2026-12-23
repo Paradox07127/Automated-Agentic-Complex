@@ -125,7 +125,7 @@ export function composeHealth(
   diag: { connections: WireDiagConnections } | null,
 ): Health {
   const tts = diag?.connections.tts;
-  const voice = tts ? voiceState(tts) : { state: 'off' as const, retryAfterS: null };
+  const voice = tts ? voiceState(tts) : { state: 'off' as const };
   return {
     agentd: {
       up: connection === 'connected',

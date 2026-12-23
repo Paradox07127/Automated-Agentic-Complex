@@ -779,7 +779,6 @@
     "motionFail": {
       "busy": "服务繁忙",
       "no_service": "未配置动作生成服务",
-      "ensure_failed": "未能启动动作生成服务",
       "unsupported_motion_format": "服务未声明兼容的动作格式",
       "invalid_motion_skeleton": "骨架格式无效",
       "invalid_motion_format": "返回值非有效动作数据",

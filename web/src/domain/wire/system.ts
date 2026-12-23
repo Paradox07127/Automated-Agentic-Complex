@@ -45,7 +45,6 @@ export type WireDiagTurn = DiagBlock<DiagStateResponse['turn']>;
 
 export type WireDiagHooks = DiagBlock<DiagStateResponse['hooks']>;
 
-/** retry_after_s: seconds left of the TTS negative cache, null when none. */
 export type WireVoice = VoiceResetResponse['tts'];
 
 export type WireVoiceModel = VoiceModelsResponse['models'][number];

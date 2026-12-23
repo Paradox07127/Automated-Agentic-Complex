@@ -198,8 +198,6 @@ class TurnsMixin:
     def wake_voice(self, source):
         if not self._text_only(source):
             self.voice.wake()
-            if self.tts_ensurer is not None and self.voice.voiced():
-                self.tts_ensurer.request()
 
     def set_mute(self, on):
         self.muted = on
@@ -304,9 +302,6 @@ class TurnsMixin:
                 return
         if material:
             self._line_material[cancel] = material
-        if source in ("ritual", "tap") and self.tts_ensurer is not None and not self._text_only(source) \
-                and self.voice.voiced():
-            self.tts_ensurer.request()
         if source == "proactive":
             self._glance_until_first_word(trace)
         threading.Thread(target=self._run_character_line,
@@ -687,8 +682,6 @@ class TurnsMixin:
                         self._line_context.pop(key, None)
                 self._line_context[cancel] = (line_id, prepared_kinds if prepared_line == line_id else set())
             trace["held"] = self.speech is not None and not self._text_only(source) and not self.voice.voiced()
-            if self.tts_ensurer is not None and not self._text_only(source) and not trace["held"]:
-                self.tts_ensurer.request()
             if scripted is None:
                 from character_agent.presentation import StreamedReply
                 if isinstance(prepared, StreamedReply):

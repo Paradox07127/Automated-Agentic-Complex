@@ -59,12 +59,6 @@ def parse_args(argv=None):
                         help="component site directory for harness.pi (node/bin/node and pi-runtime/)")
     for service, name in REMOTE.items():
         parser.add_argument(f"--{service}-url", help=f"{name} base URL; off without it")
-        parser.add_argument(f"--{service}-ssh-host",
-                            help=f"ssh host of the {name} whenever --{service}-url is its tunnel")
-        parser.add_argument(f"--{service}-ensure-host",
-                            help=f"ssh host that runs --{service}-ensure-script to start the {name} on demand")
-        parser.add_argument(f"--{service}-ensure-script",
-                            help=f"script on that host whose `ensure` starts the {name} and answers ready or fail")
     for service in SERVICES.values():
         parser.add_argument(f"--{service}-token-file",
                             help=f"credential reference basename; default {service}-token in the app support directory")
@@ -132,10 +126,6 @@ def parse_args(argv=None):
             parser.error(f"--{option}: http:// only to a local address; use https://")
         if name in ("motion", "mocap", "llm"):
             setattr(args, attribute, url.rstrip("/"))
-    for service in REMOTE:
-        host = getattr(args, f"{service}_ssh_host")
-        if host is not None and (not host or any(c.isspace() for c in host) or getattr(args, f"{service}_url") is None):
-            parser.error(f"--{service}-ssh-host: expected a host name, given with --{service}-url")
     args.settings_unread = args.settings_defaulted
     try:
         saved = saved_settings(args.privacy_config, SAVED_LIVE)

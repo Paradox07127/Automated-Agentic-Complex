@@ -137,7 +137,6 @@
       "invalid_revocation_endpoint": "The sign-out address from the sign-in service can’t be used",
       "invalid_supports_images": "Image Input must be on or off",
       "invalid_token_response": "The credentials from the sign-in service can’t be read",
-      "llm_ensure_failed": "The Self-Hosted Model API didn’t start",
       "llm_service_off": "No address is set for the Self-Hosted Model API (Compatible API)",
       "sign_in_denied": "The sign-in was declined",
       "sign_in_expired": "The sign-in waited too long and expired; sign in again",

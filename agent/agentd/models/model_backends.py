@@ -3,7 +3,6 @@ import json
 from pathlib import Path
 import re
 import threading
-import time
 from urllib.parse import urlparse
 
 import httpx
@@ -13,7 +12,6 @@ from models.model_auth import ChatGPTAuth, RESOURCE, read_json
 from character_agent.harness.pi_config import user_models_path
 from character_agent.harness.transport import classify_failure, failure_detail
 from character_agent.services.providers import DEEPSEEK_BASE_URL, XAI_BASE_URL
-from infra import service_ensure
 from infra.secrets import ModelError, setting_secret
 from infra.paths import model_settings
 from infra.set_aside import set_aside
@@ -99,10 +97,10 @@ def user_providers():
 
 
 class ModelSettings:
-    def __init__(self, directory, secrets, llm_url=None, llm_ensurer=None):
-        """llm_url: the compatible API's address, None when off; llm_ensurer: starts that API, or None."""
+    def __init__(self, directory, secrets, llm_url=None):
+        """llm_url: the compatible API's address, None when off."""
         self.secrets = secrets
-        self.llm_url, self.llm_ensurer = llm_url, llm_ensurer
+        self.llm_url = llm_url
         self.directory = Path(directory)
         self.path = model_settings(self.directory)
         self.lock = threading.RLock()
@@ -331,21 +329,6 @@ class ModelSettings:
             raise ModelError("missing_api_key")
         return provider, config, key
 
-    def llm_ready(self, cancelled=lambda: False, timeout=None):
-        """timeout: seconds, None for the ensure's own limit. False soon after cancelled() turns true."""
-        if self.llm_ensurer is None:
-            return True
-        self.llm_ensurer.request()
-        deadline = time.monotonic() + (service_ensure.TIMEOUT if timeout is None else min(timeout, service_ensure.TIMEOUT))
-        while not cancelled():
-            step = min(0.1, max(0.0, deadline - time.monotonic()))
-            waited = time.monotonic()
-            if self.llm_ensurer.wait_ready(step):
-                return True
-            if time.monotonic() >= deadline or time.monotonic() - waited < step / 2:
-                return False
-        return False
-
     def catalog(self, pi_models):
         """pi_models(Pi provider id or None): the SDK's offline catalog."""
         self._recover()
@@ -357,12 +340,8 @@ class ModelSettings:
             pi = data["backends"]["pi_catalog"]["pi_provider"] or None if data["provider"] == "pi_catalog" else data["provider"]
             return pi_models(pi)
         provider, config, key = self.connection()
-        if provider == "compatible":
-            if self.llm_url is None:
-                raise ModelError("llm_service_off")
-            if not self.llm_ready():
-                ensurer = self.llm_ensurer
-                raise ModelError("llm_ensure_failed", failure_detail(f"{ensurer.script} ensure on {ensurer.host}: {ensurer.why or 'no answer'}"))
+        if provider == "compatible" and self.llm_url is None:
+            raise ModelError("llm_service_off")
         url = (self.llm_url if provider == "compatible" else config["base_url"]) + "/models"
         headers = {"Authorization": "Bearer " + key} if key else {}
         max_bytes = 4 * 1024 * 1024

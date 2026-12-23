@@ -919,7 +919,6 @@ export interface DiagStateResponse {
       provider: 'local-gsv' | 'local-breeze' | 'breeze-api' | 'gsv-api' | 'openai-speech' | 'none';
       state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off';
       reason: string | null;
-      retry_after_s: number | null;
       token_set: boolean;
       processes: { server: number | null; sidecar: number | null };
       breeze_model: string | null;
@@ -2630,7 +2629,6 @@ export interface VoiceResetResponse {
     provider: 'local-gsv' | 'local-breeze' | 'breeze-api' | 'gsv-api' | 'openai-speech' | 'none';
     state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off';
     reason: string | null;
-    retry_after_s: number | null;
     fraction?: number | null;
     bytes_total?: number | null;
     sources?: string[];

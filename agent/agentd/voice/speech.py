@@ -230,33 +230,6 @@ def probe(at, path, timeout):
         conn.close()
 
 
-def with_ensurer(ensurer, expires_at_ms, closed, attempt, failed):
-    """attempt()'s result. When it raises OSError, failed() runs, and unless ensurer is None or closed() the service
-    is started through ensurer and attempt() runs once more once it is ready; None when closed() turns true while it
-    waits for that."""
-    for retried in (False, True):
-        try:
-            return attempt()
-        except OSError:
-            failed()
-            if retried or ensurer is None or closed():
-                raise
-            ensurer.request()
-            deadline = time.monotonic() + min(60.0, expires_at_ms / 1000 - time.time())
-            while True:
-                step = min(CUT_POLL, max(0.0, deadline - time.monotonic()))
-                waited = time.monotonic()
-                ready = ensurer.wait_ready(step)
-                if closed():
-                    return None
-                if ready:
-                    break
-                # wait_ready answers False before its timeout only once the ensure ended without ready; half a step
-                # leaves room for timer slack.
-                if time.monotonic() >= deadline or time.monotonic() - waited < step / 2:
-                    raise
-
-
 def read_capped(response):
     """response's body; one over MAX_BODY bytes is a failed read and raises http.client.HTTPException."""
     body = response.read(MAX_BODY + 1)
@@ -267,7 +240,7 @@ def read_capped(response):
 
 class SpeechRelay:
     def __init__(self, tts_url, epoch, character, language, buffer=512, clock=time.monotonic, token=None,
-                 ensurer=None, package=None, *, engine):
+                 package=None, *, engine):
         """tts_url: None for an engine that runs here. character, language: the TTS voice of the character on screen.
         package: the id of the package whose voice model speaks her; None for a user's voice.
         engine: callable(relay) -> the engine that synthesizes each clause."""
@@ -275,7 +248,6 @@ class SpeechRelay:
             Endpoint(None, None, None, "", token) if tts_url is None else endpoint(tts_url, token)
         self.epoch = str(epoch)
         self.character, self.language, self.package = character, language, package
-        self.ensurer = ensurer
         self.lines = Feed(buffer)  # C2 lines for /speech; its seq is their stream_seq
         self._current = None
         self._speeches = OrderedDict()

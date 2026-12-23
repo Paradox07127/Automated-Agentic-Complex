@@ -2179,7 +2179,6 @@ export interface Resources {
       "reasonPrefix": {
         "notConfigured": "语音合成服务未配置完整",
         "unsupported": "当前角色不支持语音",
-        "ensure": "语音服务未能启动",
         "baseNotReady": "语音底模未就绪",
         "engineFailed": "语音引擎异常",
         "engineUnresponsive": "语音引擎无响应",
@@ -2259,7 +2258,6 @@ export interface Resources {
       "voice": {
         "go": "功能 › 语音状态",
         "gone": "后台服务未运行，无法读取语音状态",
-        "retryIn_other": "{{count}} 秒后自动重试，期间仅展示文字回复",
         "textOnly": "当前仅展示文字回复",
         "reconnect": "重新连接",
         "lastLine": "上一句 {{time}}"
@@ -2601,7 +2599,6 @@ export interface Resources {
       "startFailed": "启动失败：{{why}}",
       "unreachableBecause": "无法连接：{{why}}",
       "noAnswer": "语音服务没有响应，请确认它已启动、地址填写正确",
-      "retryIn_other": "{{text}} │ {{count}} 秒后可重试",
       "speaks": "会出声",
       "speaksVia": "会出声 │ {{name}}",
       "short": {
@@ -6307,7 +6304,6 @@ export interface Resources {
         "invalid_revocation_endpoint": "登录服务返回的登出地址无效",
         "invalid_supports_images": "「图像输入」仅支持开启或关闭",
         "invalid_token_response": "无法解析登录服务返回的凭据",
-        "llm_ensure_failed": "未能启动自建模型接口",
         "llm_service_off": "尚未填写自建模型接口（兼容 API）的服务地址",
         "sign_in_denied": "登录请求已被拒绝",
         "sign_in_expired": "登录超时已失效，请重新发起登录",
@@ -8164,7 +8160,6 @@ export interface Resources {
       "motionFail": {
         "busy": "服务繁忙",
         "no_service": "未配置动作生成服务",
-        "ensure_failed": "未能启动动作生成服务",
         "unsupported_motion_format": "服务未声明兼容的动作格式",
         "invalid_motion_skeleton": "骨架格式无效",
         "invalid_motion_format": "返回值非有效动作数据",

@@ -782,7 +782,6 @@
     "motionFail": {
       "busy": "The service is busy",
       "no_service": "No motion generation service set up",
-      "ensure_failed": "Couldn’t start the motion generation service",
       "unsupported_motion_format": "The service doesn’t declare a compatible motion format",
       "invalid_motion_skeleton": "Invalid skeleton format",
       "invalid_motion_format": "The reply isn’t valid motion data",

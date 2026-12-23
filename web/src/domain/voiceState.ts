@@ -10,7 +10,7 @@ export type VoiceState = Voice['state'];
 
 /** unloaded: /diag/state's flag that Breeze gave the graphics card to local motion generation, read as the reason `unloaded`. */
 export function voiceState(tts: WireVoice & { unloaded?: boolean }): Voice {
-  return { state: tts.state, retryAfterS: tts.retry_after_s, reason: tts.unloaded ? UNLOADED : tts.reason };
+  return { state: tts.state, reason: tts.unloaded ? UNLOADED : tts.reason };
 }
 
 const UNLOADED = 'unloaded';
@@ -81,7 +81,6 @@ export const voiceUnsupported = (reason: string): string | null => {
 export const VOICE_REASON_PREFIX = [
   ['not_configured:', 'notConfigured'],
   ['unsupported:', 'unsupported'],
-  ['ensure:', 'ensure'],
   ['probe:base_not_ready', 'baseNotReady'],
   ['probe:engine_failed', 'engineFailed'],
   ['probe:engine_unresponsive', 'engineUnresponsive'],
@@ -166,12 +165,12 @@ const reasonOf = (state: VoiceState, reason: string | null | undefined) => {
 
 /** The synthesis' lamp: ready or cold is ok, a probe, the base model, absent or downloading, or Breeze's absent model waits,
  *  anything that keeps it silent is broken. */
-export function voiceLamp(v: Voice, retryLeft: number | null): [VisualStateKey, string] {
+export function voiceLamp(v: Voice): [VisualStateKey, string] {
   const r = reasonOf(v.state, v.reason);
   const tone = r ? r.tone : v.state === 'ready' || v.state === 'cold' ? 'ok' : v.state === 'unknown' || v.state === 'probing' ? 'waiting' : 'broken';
   const why = tone === 'broken' && v.state === 'off' && v.reason ? voiceUnsupported(v.reason) : null;
   if (why) return [tone, i18next.t('domain:voice.unsupported', { why })];
-  return [tone, voiceText(v.state === 'unknown' ? 'probing' : v.state, retryLeft, v.reason)];
+  return [tone, voiceText(v.state === 'unknown' ? 'probing' : v.state, v.reason)];
 }
 
 export function voiceCauseUnknown(v: Voice): boolean {
@@ -181,16 +180,16 @@ export function voiceCauseUnknown(v: Voice): boolean {
 }
 
 /** Whether a reply is read out: 会出声 │ <provider> when it is, else the synthesis' own lamp. */
-export function voiceVerdict(v: Voice, provider: WireVoice['provider'] | null, retryLeft: number | null): [VisualStateKey, string] {
-  const [tone, text] = voiceLamp(v, retryLeft);
+export function voiceVerdict(v: Voice, provider: WireVoice['provider'] | null): [VisualStateKey, string] {
+  const [tone, text] = voiceLamp(v);
   if (tone !== 'ok') return [tone, text];
   const name = provider && voiceSource(provider);
   return ['ok', name ? i18next.t('domain:voice.speaksVia', { name }) : i18next.t('domain:voice.speaks')];
 }
 
 /** The state's label with agentd's reason: an off voice that was configured failed to start, one the character or the plug-in
- *  rules out says so, an unreachable one says what failed and the whole seconds left until a retry. */
-export function voiceText(state: VoiceState, retryLeft: number | null, reason?: string | null): string {
+ *  rules out says so, an unreachable one says what failed. */
+export function voiceText(state: VoiceState, reason?: string | null): string {
   const r = reasonOf(state, reason);
   if (r) return tKey(r.text);
   if (state === 'off') {
@@ -201,8 +200,7 @@ export function voiceText(state: VoiceState, retryLeft: number | null, reason?: 
   if (state !== 'unreachable') return stateText(state);
   const said = reason ? ttsText(reason) : null;
   const why = said === stateText('unreachable') ? i18next.t('domain:voice.noAnswer') : said;
-  const text = why ? i18next.t('domain:voice.unreachableBecause', { why }) : stateText('unreachable');
-  return retryLeft != null && retryLeft > 0 ? i18next.t('domain:voice.retryIn', { text, count: Math.ceil(retryLeft) }) : text;
+  return why ? i18next.t('domain:voice.unreachableBecause', { why }) : stateText('unreachable');
 }
 
 const SHORT = {

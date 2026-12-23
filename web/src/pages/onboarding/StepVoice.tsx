@@ -107,8 +107,8 @@ function HerVoice({ v, her }: { v: GuideVoice; her: CharacterEntry | null }) {
   const mute = model.value('mute');
   // A failed test outranks the service's health check, which a synthesis failure leaves ready.
   const failed = v.test.state === 'bad';
-  const verdict = !v.base && voice && mute === false && !failed ? voiceVerdict(voice, provider, null) : null;
-  const lamp: [VisualStateKey, string] | null = failed ? ['broken', v.test.text] : voice ? voiceLamp(voice, null) : null;
+  const verdict = !v.base && voice && mute === false && !failed ? voiceVerdict(voice, provider) : null;
+  const lamp: [VisualStateKey, string] | null = failed ? ['broken', v.test.text] : voice ? voiceLamp(voice) : null;
   return (
     <>
       <SetRow

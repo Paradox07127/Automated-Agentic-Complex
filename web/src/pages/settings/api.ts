@@ -198,7 +198,7 @@ const REASON = [
   'provider_request_failed', 'sign_in_pending', 'hook_file_unavailable', 'hook_settings_unreadable_or_changed',
   'hook_settings_write_failed', 'invalid_scope',
   'scope_expired', 'no_attention', 'acp_install_unsupported', 'acp_installer_missing', 'runtime_unavailable', 'auth_required',
-  'models_unavailable', 'model_list_unavailable', 'semantic_incomplete', 'llm_service_off', 'llm_ensure_failed',
+  'models_unavailable', 'model_list_unavailable', 'semantic_incomplete', 'llm_service_off',
   'account_mismatch', 'auth_unavailable', 'sign_in_denied', 'sign_in_expired', 'unknown_profile', 'invalid_identity',
   'invalid_registration', 'invalid_revocation_endpoint', 'invalid_token_response', 'invalid_provider', 'invalid_pi_provider',
   'invalid_model', 'invalid_api_key', 'invalid_context_window', 'invalid_supports_images', 'invalid_reasoning',

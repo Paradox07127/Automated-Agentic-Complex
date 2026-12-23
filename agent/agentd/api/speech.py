@@ -190,7 +190,7 @@ class SpeechMixin:
         voice.reset()
         if isinstance(voice, EngineVoice):
             voice.probe()
-        self.json(200, {"tts": voice.state().wire(voice.clock())})
+        self.json(200, {"tts": voice.state().wire()})
 
     def _base_reply(self, base):
         self.json(200, base_wire(base, in_use=self.server.voice.base is base))

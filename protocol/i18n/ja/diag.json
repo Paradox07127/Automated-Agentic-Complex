@@ -134,7 +134,6 @@
     "reasonPrefix": {
       "notConfigured": "音声合成サービスの設定が不完全です",
       "unsupported": "現在のオペレーターはボイスに対応していません",
-      "ensure": "音声サービスを起動できませんでした",
       "baseNotReady": "音声ベースモデルが準備できていません",
       "engineFailed": "音声エンジンエラー",
       "engineUnresponsive": "音声エンジンが応答しません",
@@ -214,7 +213,6 @@
     "voice": {
       "go": "機能 › 音声の状態",
       "gone": "バックグラウンドサービスが停止しているため、ボイスの状態を読み込めません",
-      "retryIn_other": "{{count}}秒後に自動で再試行します。それまではテキストの返答のみ表示します",
       "textOnly": "現在はテキストの返答のみ表示しています",
       "reconnect": "再接続",
       "lastLine": "前回の発話 {{time}}"

@@ -390,7 +390,7 @@ function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
   const [tone, text]: [VisualStateKey, string] = id && card.dirty ? ['waiting', t('services.unsaved')] : id && record.mode === 'off' ? ['broken', t('services.noUrl')] : waiting ? ['waiting', t('shared.restartToApply')]
     : !diag.voice ? ['idle', t('shared.unread')]
     : picked === 'breeze' && diag.voice.reason === 'breeze_model_absent' ? ['waiting', t('breeze.noModel')]
-    : voiceLamp(diag.voice, null);
+    : voiceLamp(diag.voice);
   const client = useQueryClient();
   const speak = async (v: string) => {
     setHeld(v);

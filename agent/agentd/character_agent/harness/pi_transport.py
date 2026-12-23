@@ -2,17 +2,15 @@ import json
 from pathlib import Path
 import queue
 import re
-import secrets
 import subprocess
 import threading
-import time
 
 from infra.platform import new_group_options, release_group, signal_group, track_group
 from infra.secrets import ModelError
 from infra.urls import is_loopback
 
 from .pi_config import pi_runner_environment
-from .transport import (FAILURE_TEXT, HarnessError, ManagedRunnerSession, cancelled_now, classify_failure,
+from .transport import (FAILURE_TEXT, HarnessError, ManagedRunnerSession, classify_failure,
                         failure_detail)
 
 RUNNER = Path(__file__).with_name("pi_runner.mjs")
@@ -71,7 +69,6 @@ class ManagedPiSession(ManagedRunnerSession):
     credential = None
     # The key the last query carried: the provider may echo it in its error text.
     _sent_key = None
-    service_ready = None
     # The provider's entry in the user's models.json the runner started with.
     _user_entry = None
 
@@ -110,21 +107,6 @@ class ManagedPiSession(ManagedRunnerSession):
                 failure["detail"] = failure_detail(f"{self.config.provider}/{self.config.model} via {where}: {text}", keys)
                 event.update(error=event.get("subtype"), failure=failure)
         super()._queue(event, events, proc)
-
-    def stream(self, prompt, *, cancelled=None, run_id=None, timeout=None, **options):
-        run_id = run_id or secrets.token_hex(12)
-        if self.service_ready is not None:
-            # Before the stream lock: a start can take minutes, and a cancel or the caller's timeout ends the wait.
-            started = time.monotonic()
-            ready = self.service_ready(cancelled=lambda: cancelled_now(cancelled), timeout=timeout)
-            if cancelled_now(cancelled):
-                yield {"type": "result", "success": False, "subtype": "cancelled", "run_id": run_id}
-                return
-            if timeout is not None:
-                timeout -= time.monotonic() - started
-            if not ready:
-                raise HarnessError("run_timeout" if timeout is not None and timeout <= 0 else "llm_ensure_failed")
-        yield from super().stream(prompt, cancelled=cancelled, run_id=run_id, timeout=timeout, **options)
 
     def _address(self):
         """Where the model answers: the user's models.json names it for a provider of their own Pi."""

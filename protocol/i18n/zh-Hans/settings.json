@@ -137,7 +137,6 @@
       "invalid_revocation_endpoint": "登录服务返回的登出地址无效",
       "invalid_supports_images": "「图像输入」仅支持开启或关闭",
       "invalid_token_response": "无法解析登录服务返回的凭据",
-      "llm_ensure_failed": "未能启动自建模型接口",
       "llm_service_off": "尚未填写自建模型接口（兼容 API）的服务地址",
       "sign_in_denied": "登录请求已被拒绝",
       "sign_in_expired": "登录超时已失效，请重新发起登录",

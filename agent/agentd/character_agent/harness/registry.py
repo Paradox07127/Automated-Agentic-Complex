@@ -66,8 +66,6 @@ def _pi_session(integration, config, common, definitions):
     session.credential = credential
     if common["native_tools"]:
         session.on_ready = integration._pi_ready
-    if compatible:
-        session.service_ready = integration.server.models.llm_ready
     return session
 
 

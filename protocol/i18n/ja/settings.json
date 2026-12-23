@@ -137,7 +137,6 @@
       "invalid_revocation_endpoint": "サインインサービスのサインアウト先が使えません",
       "invalid_supports_images": "「画像入力」はオンかオフのどちらかです",
       "invalid_token_response": "サインインサービスから返った認証情報を読めません",
-      "llm_ensure_failed": "自前のモデルAPIが起動しませんでした",
       "llm_service_off": "自前のモデルAPI（互換API）のアドレスが未設定です",
       "sign_in_denied": "サインインが拒否されました",
       "sign_in_expired": "サインインの待ち時間が切れました。もう一度サインインしてください",

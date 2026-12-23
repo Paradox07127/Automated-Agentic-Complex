@@ -403,7 +403,7 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
   const [voiceTone, voiceLabel]: Lamp =
     v.base && v.base.state !== 'ready' ? baseText(v.base, model.value('voiceProvider') === 'breeze_cpp')
       : v.test.state === 'bad' ? ['broken', v.test.text]
-      : voice ? voiceLamp(voice, null) : ['idle', t('done.textOnly')];
+      : voice ? voiceLamp(voice) : ['idle', t('done.textOnly')];
   const voicePlugin = usePlugins().voice;
   const backend = backendIndicator(g.backendStatus);
   const pi = g.kernel === 'pi';

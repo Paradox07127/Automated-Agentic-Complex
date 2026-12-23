@@ -283,8 +283,6 @@ class SpeechControlMixin:
                 with self._announce_lock:
                     self._announce_slots.clear()
             if row["warm"] and not self.muted:
-                if self.tts_ensurer is not None:
-                    self.tts_ensurer.request()
                 if self.voice is not None:
                     self.voice.wake()
             looks = ({self._look, *self._looks} - {None}) if row["look"] else set()

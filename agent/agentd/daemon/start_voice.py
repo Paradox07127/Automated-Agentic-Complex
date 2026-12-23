@@ -43,7 +43,7 @@ def use_voice(server, args, cid):
                                              server.voice_tuning.get(server.character)["loudness_db"])
     if not start_optional(server, "speech", build):
         server.voice = NoVoice(START_FAILED)
-    server.speech, server.tts_ensurer = server.voice.relay(), server.voice.ensurer
+    server.speech = server.voice.relay()
     if isinstance(server.voice, EngineVoice):
         threading.Thread(target=__import__, args=("voice.postprocess",), name="voice-import", daemon=True).start()
         server.voice.probe()

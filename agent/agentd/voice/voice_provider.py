@@ -3,7 +3,6 @@ from dataclasses import dataclass, replace
 import json
 from pathlib import Path
 import threading
-import time
 from urllib.parse import urlsplit
 
 from infra import paths
@@ -25,9 +24,7 @@ from voice.reasons_generated import (BREEZE_MODEL_ABSENT, NOT_CONFIGURED, UNSUPP
                                      UNSUPPORTED_NO_REFERENCE, UNSUPPORTED_NO_VOICE)
 from voice.references import References
 from voice.speech import SpeechRelay
-from infra.service_ensure import ServiceEnsurer
 
-IDLE = 3600.0  # seconds; a service started on demand stops when unused, so an older success predicts `cold`
 # Seconds without a line after which a local engine stops, by voice_unload_after in minutes; None: it stays.
 IDLE_S = {"1": 60.0, "5": 300.0, "15": 900.0, "60": 3600.0, "never": None}
 BASE_MANIFEST = Path(__file__).with_name("gsv_base_manifest.json")
@@ -37,20 +34,16 @@ BASE_MANIFEST = Path(__file__).with_name("gsv_base_manifest.json")
 class VoiceState:
     provider: str  # "local-gsv" | "local-breeze" | "breeze-api" | "gsv-api" | "openai-speech" | "none"
     state: str  # "unknown" | "probing" | "ready" | "cold" | "unreachable" | "off"
-    # NoVoice's reason | a speech failure code | "probe:<code>" | "ensure:<first line>" | "base_absent" |
-    # "base_downloading" | "base_failed:<BaseModel reason>"
+    # NoVoice's reason | a speech failure code | "probe:<code>" | "base_absent" | "base_downloading" |
+    # "base_failed:<BaseModel reason>"
     reason: str | None
-    since: float  # monotonic time of the last state change
-    last_ok: float | None = None  # monotonic time of the last success
-    retry_after: float | None = None  # monotonic end of the ensurer's negative cache
     fraction: float | None = None  # the base model's share on disk while it downloads
     bytes_total: int | None = None  # what the absent base model's download brings
     sources: tuple[str, ...] | None = None  # the host names the absent base model downloads from, sorted
     retired: bool = False  # the absent base model takes the place of one no longer offered
 
-    def wire(self, now):
-        left = None if self.retry_after is None or self.retry_after <= now else round(self.retry_after - now, 1)
-        out = {"provider": self.provider, "state": self.state, "reason": self.reason, "retry_after_s": left}
+    def wire(self):
+        out = {"provider": self.provider, "state": self.state, "reason": self.reason}
         if self.reason == "base_downloading":
             out["fraction"] = self.fraction
         if self.reason == "base_absent":
@@ -58,25 +51,15 @@ class VoiceState:
         return out
 
 
-def _to(s, state, now, reason=None, **changes):
-    if state == "ready":
-        changes["last_ok"] = now
-    return replace(s, state=state, since=s.since if state == s.state else now, reason=reason, **changes)
-
-
-def _shown(s):
-    return s.state, s.reason, s.retry_after, s.fraction, s.bytes_total, s.sources, s.retired
-
-
 class NoVoice:
     """No TTS: always off and text only, for reason: "not_configured", "not_configured:<provider>",
     "breeze_model_absent", "start_failed", "plugin_off" or an unsupported() one. base: the BaseModel of a gsv_cpp
     without a character, which can already be downloaded."""
-    ensurer = on_change = None
+    on_change = None
 
     def __init__(self, reason=NOT_CONFIGURED, base=None):
-        self.reason, self.base, self.clock = reason, base, time.monotonic
-        self._state = VoiceState("none", "off", reason, self.clock())
+        self.reason, self.base = reason, base
+        self._state = VoiceState("none", "off", reason)
 
     def state(self):
         return self._state
@@ -91,20 +74,17 @@ class NoVoice:
 
 
 class EngineVoice:
-    """A TTS engine behind a SpeechRelay, plus the ServiceEnsurer that starts it on demand when one is given."""
-    on_change = None  # callable(VoiceState), called once per change of what wire() shows
+    """A TTS engine behind a SpeechRelay."""
+    on_change = None  # callable(VoiceState), called once per change
 
-    def __init__(self, speech, ensurer=None, clock=time.monotonic, base=None, processes=None):
+    def __init__(self, speech, base=None, processes=None):
         """processes: the Supervisor a local engine runs on, from wake() or a line until its idle time; None for a remote
         one. base: the BaseModel a gsv.cpp engine runs from, None for another."""
-        self.clock = clock
         self._lock = threading.Lock()
-        self._state = VoiceState(speech.engine.wire_provider, "unknown", None, clock())
-        self.speech, self.ensurer, self.base, self.processes = speech, ensurer, base, processes
+        self._state = VoiceState(speech.engine.wire_provider, "unknown", None)
+        self.speech, self.base, self.processes = speech, base, processes
         if processes is not None:
             processes.on_idle = lambda: self._move("cold", "probe:idle")
-        if ensurer is not None:
-            ensurer.on_change = self._on_ensure
         if base is not None:
             base.on_change = self._on_base
             self._follow_base()  # a provider this one replaced may have started the download
@@ -113,25 +93,17 @@ class EngineVoice:
         return self.speech
 
     def state(self):
-        return self._apply(lambda s, now: s)
+        return self._state
 
     def _apply(self, change):
-        def observed(s):
-            """s after the clock rules: a remote service that had no success for IDLE has stopped; a past retry_after
-            clears."""
-            if self.processes is None and s.state == "ready" and now - s.last_ok > IDLE:
-                s = replace(s, state="cold", since=s.last_ok + IDLE)
-            return replace(s, retry_after=None) if s.retry_after is not None and now > s.retry_after else s
         with self._lock:
-            now = self.clock()
             before = self._state
-            self._state = after = observed(change(observed(before), now))
-        if self.on_change is not None and _shown(after) != _shown(before):
+            self._state = after = change(before)
+        if self.on_change is not None and after != before:
             self.on_change(after)
-        return after
 
-    def _move(self, state, reason=None, **changes):
-        self._apply(lambda s, now: _to(s, state, now, reason, **changes))
+    def _move(self, state, reason=None):
+        self._apply(lambda s: replace(s, state=state, reason=reason))
 
     def on_speech(self, kind, attrs):
         """SpeechRelay events as server.on_speech_event receives them."""
@@ -156,15 +128,13 @@ class EngineVoice:
 
     def reset(self):
         """Forgets the voice's failures."""
-        if self.ensurer is not None:
-            self.ensurer.clear_negative()
-        self._move("unknown", retry_after=None)
+        self._move("unknown")
         if self.base is not None:
             self._follow_base()
 
     def probe(self):
-        """Folds the engine's health into the state in a background thread: when not healthy, cold if something can
-        start the TTS, unreachable else."""
+        """Folds the engine's health into the state in a background thread: when not healthy, cold if a line starts it,
+        unreachable else."""
         self._probed("probing")
         threading.Thread(target=self._probe, daemon=True).start()
 
@@ -173,18 +143,12 @@ class EngineVoice:
         if ok:
             return self._probed("ready")
         # start() restarts neither a failed engine nor a hung one, which runs but does not answer.
-        startable = self.ensurer is not None \
-            or self.processes is not None and why not in (f"engine_{FAILED}", "engine_unresponsive")
+        startable = self.processes is not None and why not in (f"engine_{FAILED}", "engine_unresponsive")
         self._probed("cold" if startable else "unreachable", f"probe:{why}")
 
     def _probed(self, state, reason=None):
         # The base watcher owns the state while the base downloads or failed.
-        self._apply(lambda s, now: s if (s.reason or "").startswith("base_") else _to(s, state, now, reason))
-
-    def _on_ensure(self, event, why, retry_after):
-        state, reason = {"ensure_started": ("probing", None), "ensure_ready": ("ready", None),
-                         "ensure_failed": ("unreachable", f"ensure:{why}")}[event]
-        self._move(state, reason, retry_after=retry_after)
+        self._apply(lambda s: s if (s.reason or "").startswith("base_") else replace(s, state=state, reason=reason))
 
     def voiced(self):
         """Whether a line may be voiced now: until the base model is ready it is text only."""
@@ -195,19 +159,19 @@ class EngineVoice:
         reported from two threads at once the later one lands last."""
         base = None
 
-        def fold(s, now):
+        def fold(s):
             nonlocal base
             base = self.base.state()
             if base.name in ("downloading", "verifying"):
-                return _to(s, "cold", now, "base_downloading",
-                           fraction=s.fraction if base.fraction is None else round(base.fraction, 2))
+                return replace(s, state="cold", reason="base_downloading",
+                               fraction=s.fraction if base.fraction is None else round(base.fraction, 2))
             if base.name == "absent":
-                return _to(s, "cold", now, "base_absent", fraction=None, bytes_total=self.base.missing_bytes(),
-                           sources=tuple(sorted({urlsplit(f.url).hostname for f in self.base.manifest.files})),
-                           retired=bool(self.base.retired()))
+                return replace(s, state="cold", reason="base_absent", fraction=None, bytes_total=self.base.missing_bytes(),
+                               sources=tuple(sorted({urlsplit(f.url).hostname for f in self.base.manifest.files})),
+                               retired=bool(self.base.retired()))
             if base.name == "failed":
-                return _to(s, "unreachable", now, f"base_failed:{base.reason}", fraction=None)
-            return _to(s, "unknown", now, fraction=None) if (s.reason or "").startswith("base_") else s
+                return replace(s, state="unreachable", reason=f"base_failed:{base.reason}", fraction=None)
+            return replace(s, state="unknown", reason=None, fraction=None) if (s.reason or "").startswith("base_") else s
         self._apply(fold)
         return base.name
 
@@ -295,12 +259,9 @@ def make_provider(args, bindings, character, epoch, token, *, models=None, tunin
     voice, language = bindings.voice(character)
     repository = bindings.repository
     idle_s = lambda: IDLE_S.get(saved_value(args.privacy_config, "voice_unload_after"))  # noqa: E731
-    url = ensurer = base = processes = None
+    url = base = processes = None
     if provider in SERVICES:
-        service = SERVICES[provider]
-        url, host, script = (getattr(args, f"{service}_{name}") for name in ("url", "ensure_host", "ensure_script"))
-        if host and script:
-            ensurer = ServiceEnsurer(service, host, script)
+        url = getattr(args, f"{SERVICES[provider]}_url")
     if provider == "breeze_cpp":
         # One server for every character: a switch keeps this provider, and with it the server.
         processes = BreezeCppProcesses(args.breeze_server, models.root / model / MODEL_FILE, args.state_dir, idle_s)
@@ -323,6 +284,6 @@ def make_provider(args, bindings, character, epoch, token, *, models=None, tunin
         engine = lambda relay: OpenAiSpeechEngine(relay, lambda cid: bindings.interface(cid, "openai_speech"))  # noqa: E731
     else:
         engine = lambda relay: BreezeApiEngine(relay, tuning, References(repository, tuning).current)  # noqa: E731
-    speech = SpeechRelay(url, epoch, character=voice, language=language, token=token, ensurer=ensurer, engine=engine,
+    speech = SpeechRelay(url, epoch, character=voice, language=language, token=token, engine=engine,
                          package=bindings.package(character))
-    return EngineVoice(speech, ensurer, base=base, processes=processes)
+    return EngineVoice(speech, base=base, processes=processes)
