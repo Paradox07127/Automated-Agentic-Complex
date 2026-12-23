@@ -1,4 +1,3 @@
-// The process ends as it would without the report, so Windows Error Reporting still sees the exception.
 #define NOMINMAX
 #include <windows.h>
 #include <dbghelp.h>
@@ -7,7 +6,6 @@
 #include <csignal>
 #include <cstdint>
 #include <cstdlib>
-#include <cstring>
 #include <cwchar>
 #include <intrin.h>
 
@@ -34,7 +32,8 @@ HANDLE g_stderr = nullptr;
 wchar_t g_exe[MAX_PATH] = {};
 wchar_t g_dir[MAX_PATH] = {};  // ends in a backslash; empty when stderr is not a file
 std::atomic<DWORD> g_reporter{0};
-thread_local const char* t_op = nullptr;
+const char* g_name = nullptr;
+int (*g_extra)(char*) = nullptr;
 
 bool in_dir(const wchar_t* name, wchar_t (&path)[MAX_PATH]) {
     if (std::wcslen(g_dir) + std::wcslen(name) + 1 > MAX_PATH) return false;
@@ -43,8 +42,9 @@ bool in_dir(const wchar_t* name, wchar_t (&path)[MAX_PATH]) {
 }
 
 void make_room() {
-    wchar_t pattern[MAX_PATH];
-    if (!in_dir(L"ac-helper-*.dmp", pattern)) return;
+    wchar_t dumps[48], pattern[MAX_PATH];
+    wsprintfW(dumps, L"%S-*.dmp", g_name);
+    if (!in_dir(dumps, pattern)) return;
     for (int pass = 0; pass < 64; ++pass) {
         WIN32_FIND_DATAW found;
         HANDLE search = FindFirstFileW(pattern, &found);
@@ -89,8 +89,8 @@ bool dump(EXCEPTION_POINTERS* pointers, wchar_t (&name)[48]) {
     make_room();
     SYSTEMTIME now;
     GetLocalTime(&now);
-    wsprintfW(name, L"ac-helper-%04u%02u%02u-%02u%02u%02u-%lu.dmp", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute,
-              now.wSecond, GetCurrentProcessId());
+    wsprintfW(name, L"%S-%04u%02u%02u-%02u%02u%02u-%lu.dmp", g_name, now.wYear, now.wMonth, now.wDay, now.wHour,
+              now.wMinute, now.wSecond, GetCurrentProcessId());
     wchar_t path[MAX_PATH];
     if (!in_dir(name, path)) return false;
     wsprintfW(job.command, L"\"%s\" %s %lu %lu %Iu \"%s\"", g_exe, kWriterFlag, GetCurrentProcessId(), GetCurrentThreadId(),
@@ -109,7 +109,7 @@ DWORD WINAPI end_both(void* crashed) {
     return 0;
 }
 
-// The writer: ac-helper.exe --write-crash-dump <process id> <thread id> <address of its EXCEPTION_POINTERS> <path>.
+// The writer: <program> --write-crash-dump <process id> <thread id> <address of its EXCEPTION_POINTERS> <path>.
 bool write_dump(wchar_t** argv) {
     const DWORD id = std::wcstoul(argv[2], nullptr, 10);
     HANDLE crashed = OpenProcess(PROCESS_ALL_ACCESS, FALSE, id);
@@ -152,7 +152,7 @@ void report(const char* reason, EXCEPTION_POINTERS* pointers) {
     }
     const EXCEPTION_RECORD* record = pointers->ExceptionRecord;
     char line[1024];
-    int used = wsprintfA(line, "ac-helper: crash %s code=0x%08X address=0x%IX", reason, record->ExceptionCode,
+    int used = wsprintfA(line, "%s: crash %s code=0x%08X address=0x%IX", g_name, reason, record->ExceptionCode,
                          record->ExceptionAddress);
     used += module_of(line + used, record->ExceptionAddress);
     if (record->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
@@ -160,11 +160,12 @@ void report(const char* reason, EXCEPTION_POINTERS* pointers) {
         used += wsprintfA(line + used, " %s=0x%IX", how == 0 ? "read" : how == 8 ? "execute" : "write",
                           record->ExceptionInformation[1]);
     }
-    used += wsprintfA(line + used, " thread=%lu op=%s%s\n", me, t_op ? t_op : "none",
-                      GetErrorMode() & SEM_NOGPFAULTERRORBOX ? " wer=off" : "");
+    used += wsprintfA(line + used, " thread=%lu", me);
+    if (g_extra) used += g_extra(line + used);
+    used += wsprintfA(line + used, "%s\n", GetErrorMode() & SEM_NOGPFAULTERRORBOX ? " wer=off" : "");
     say(line, used);  // before the dump, which may end the process
     wchar_t name[48];
-    if (dump(pointers, name)) say(line, wsprintfA(line, "ac-helper: crash dump=%S\n", name));
+    if (dump(pointers, name)) say(line, wsprintfA(line, "%s: crash dump=%S\n", g_name, name));
 }
 
 __declspec(noinline) void report_here(const char* reason, DWORD code) {
@@ -197,8 +198,10 @@ void aborted(int) { report_here("abort", kFatalAppExit); }
 
 }  // namespace
 
-void crash_install(int argc, wchar_t** argv) {
+void crash_install(int argc, wchar_t** argv, const char* name, int (*extra)(char*)) {
     if (argc == 6 && std::wcscmp(argv[1], kWriterFlag) == 0) ExitProcess(write_dump(argv) ? 0 : 1);
+    g_name = name;
+    g_extra = extra;
     g_stderr = GetStdHandle(STD_ERROR_HANDLE);
     if (g_stderr == INVALID_HANDLE_VALUE) g_stderr = nullptr;
     if (GetModuleFileNameW(nullptr, g_exe, MAX_PATH) >= MAX_PATH) g_exe[0] = L'\0';
@@ -215,14 +218,4 @@ void crash_install(int argc, wchar_t** argv) {
     _set_invalid_parameter_handler(invalid_parameter);
     _set_purecall_handler(pure_call);
     std::signal(SIGABRT, aborted);
-}
-
-void crash_set_op(const char* op) { t_op = op; }
-
-const char* crash_op() { return t_op; }
-
-void crash_probe(const char* op) {
-    char asked[96];
-    const DWORD length = GetEnvironmentVariableA("AC_HELPER_FAULT", asked, sizeof asked);
-    if (length && length < sizeof asked && std::strcmp(asked, op) == 0) *reinterpret_cast<volatile int*>(0x10ull) = 1;
 }

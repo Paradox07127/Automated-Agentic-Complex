@@ -27,6 +27,7 @@ HANDLE g_stdout = nullptr;
 std::mutex g_lock;
 std::map<int64_t, std::shared_ptr<Request>> g_running;  // each request whose handler has not answered yet
 thread_local std::shared_ptr<Request> t_request;
+thread_local const char* t_op = nullptr;
 bool g_ready = false;                      // hello answered
 int64_t g_seq = 0;                         // the last event's seq
 int64_t g_last_id = 0;                     // the highest request id read so far; only the stdin loop uses it
@@ -154,6 +155,15 @@ void cancel(int64_t id, int64_t target) {
     ExitProcess(0);
 }
 
+int crash_text(char* line) { return wsprintfA(line, " op=%s", t_op ? t_op : "none"); }
+
+// The replay's switch AC_HELPER_FAULT=<op>: as a request of op starts on its thread, it faults there.
+void probe_crash(const char* op) {
+    char asked[96];
+    const DWORD length = GetEnvironmentVariableA("AC_HELPER_FAULT", asked, sizeof asked);
+    if (length && length < sizeof asked && std::strcmp(asked, op) == 0) *reinterpret_cast<volatile int*>(0x10ull) = 1;
+}
+
 void run(int64_t id, const char* op, Handler handler, json::Value params, bool commits) {
     {
         std::lock_guard<std::mutex> hold(g_lock);
@@ -162,8 +172,8 @@ void run(int64_t id, const char* op, Handler handler, json::Value params, bool c
         t_request = found->second;
         if (!commits) t_request->committed = true;
     }
-    crash_set_op(op);
-    crash_probe(op);
+    t_op = op;
+    probe_crash(op);
     Outcome out;
     try {
         out = handler(params);
@@ -224,6 +234,10 @@ void handle_line(const std::string& line) {
 
 std::shared_ptr<Request> this_request() { return t_request; }
 
+void set_crash_op(const char* op) { t_op = op; }
+
+const char* crash_op() { return t_op; }
+
 bool commit(Request& request) {
     std::lock_guard<std::mutex> hold(g_lock);
     if (!request.open) return false;
@@ -248,7 +262,7 @@ void send_event(const char* name, json::Value data, const std::atomic<bool>& liv
 }
 
 int wmain(int argc, wchar_t** argv) {
-    crash_install(argc, argv);
+    crash_install(argc, argv, "ac-helper", crash_text);
     if (argc == 3 && std::wcscmp(argv[1], L"--console-of") == 0) return console_of(argv[2]);
     // Window and screen coordinates in physical pixels.
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);

@@ -2,7 +2,6 @@
 #include "uia.h"
 
 #include "ancestors.h"
-#include "crash.h"
 
 #include <algorithm>
 #include <array>
@@ -81,13 +80,13 @@ void thread_main(std::promise<bool> started) {
             task.done->started = true;
         }
         bool threw = false;
-        crash_set_op(task.op);
+        set_crash_op(task.op);
         try {
             task.work(automation.Get());
         } catch (const std::exception&) {
             threw = true;
         }
-        crash_set_op(nullptr);
+        set_crash_op(nullptr);
         if (task.done) {
             std::lock_guard<std::mutex> hold(task.done->lock);
             task.done->threw = threw;

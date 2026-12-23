@@ -38,6 +38,10 @@ std::shared_ptr<Request> this_request();
 // Right before an op's side effect. True: no cancel stops it from now on. False: it was answered, and must not act.
 bool commit(Request& request);
 
+// The op a crash on this thread is logged with, from the op table; nullptr for none.
+void set_crash_op(const char* op);
+const char* crash_op();
+
 using OpSpec = c12_generated::Op;
 
 inline bool on_windows(const OpSpec& op) { return op.platforms != c12_generated::Platforms::mac; }
